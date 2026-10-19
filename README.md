@@ -1,46 +1,161 @@
-# TechCrunch + Qwen desktop widget
+# Freeda — AI Agent & Assistant
 
-A small ISKG desktop window that fetches TechCrunch RSS, summarizes article excerpts with a local Qwen model served by LM Studio, caches summaries, and refreshes every 30 minutes.
+Freeda is an AI agent and desktop assistant. You can talk to it through the large orb or the mini orb, choose Brain and Work modes, and use its connected tools to work with Jira and local files. Freeda can speak its responses, summarize news locally with Qwen, and control its media player.
 
-## Requirements
+Freeda's desktop interface is built from several `pywebview` windows: the assistant orbs, clock and weather, system metrics, Jira, news, recent files, and media controls. The folder also contains separate utilities and interface prototypes; those are identified below so they are not mistaken for integrated agent capabilities.
 
-- macOS with Python 3.12 and a virtual environment
-- ISKG 0.4.12
-- LM Studio with Qwen loaded and the local server enabled (default port 1234)
+## Start Freeda
 
-## Install
-
-From this folder, activate your existing virtual environment and run:
+Launch Freeda from this directory:
 
 ```bash
+python freeda.py
+```
+
+Freeda loads local settings from `.env` when present. Its weather, system, Jira, news, and recent-file panels start their background refresh workers as the windows finish loading.
+
+### Assistant and models
+
+- Direct assistant requests and news summaries use the OpenAI-compatible local model server configured in `freeda.config.json`.
+- Brain and Work modes use Freeda's PyClaw agent integration. Provider and model settings come from `~/.pyclaw/pyclaw.json`; configure that file with PyClaw before using provider-backed routes.
+- The assistant can speak responses using `pyttsx3`. Set `FREEDA_TTS=0` to disable speech.
+- The native Jira tools let the assistant search issues, read a ticket, and create an issue when explicitly asked. They use the Jira credentials listed under Configuration.
+
+To use local Qwen, start the backend configured in `freeda.config.json`. The assistant client reads its host, port, and model from that same file; `FREEDA_LOCAL_BASE_URL` and `FREEDA_LOCAL_MODEL` can override those values.
+
+## Setup
+
+Use the Python environment configured for this project. The checked-in `requirements.txt` currently pins only `iskg==0.4.12`; it is not a complete dependency lock for the composite app. Freeda also imports `pywebview`, `requests`, `psutil`, `python-dotenv`, and `pyttsx3`; media features use `yt-dlp`. PyClaw is needed for the agent-backed routes and Jira tools.
+
+For example, create and activate a virtual environment, then install the listed requirement and the app's runtime dependencies:
+
+```bash
+python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+python -m pip install pywebview requests psutil python-dotenv pyttsx3 yt-dlp
 ```
 
-## Start LM Studio
+Install or activate PyClaw in the same environment using the setup appropriate to your PyClaw installation. The repository does not currently declare or pin its distribution/version. On macOS, `pywebview` may also require its platform GUI dependencies.
 
-In LM Studio, load Qwen and enable the local server in the Developer tab. The default API URL is `http://127.0.0.1:1234/v1`.
+## Freeda CLI: local model server
 
-Check the model IDs exposed by the server:
+The `freeda` command in `freeda-cli/` starts and detects an inference backend. On Apple Silicon Macs, it can run the local Qwen3.5 MLX model used by this project. The CLI and the MLX server must be installed in the same Python environment so `freeda` can find `mlx-openai-server`.
+
+### Install on Apple Silicon
+
+Qwen3.5 support requires a recent `mlx-lm`. Use Python 3.12 for this environment; current `mlx-openai-server` releases require Python 3.11 or 3.12. From the project root, create a virtual environment if you do not already have one, activate it, then install the CLI and server:
 
 ```bash
-curl -s http://127.0.0.1:1234/v1/models
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install --no-build-isolation -e ./freeda-cli
+python -m pip install mlx-openai-server
 ```
 
-The client starts with `qwen/qwen3.5-9b`. If LM Studio reports a different ID, the client logs the mismatch and uses the configured model ID. Set `FREEDA_LOCAL_BASE_URL` or `FREEDA_LOCAL_MODEL` to override the local endpoint and model. These settings apply to the direct route and all one-shot summary requests, independently of PyClaw's selected provider.
-
-## Run
+If `.venv` already exists, do not recreate it; activate it and run the install commands. `--no-build-isolation` uses the setuptools already installed in the environment. Check that it has the expected versions and architecture:
 
 ```bash
-python main.py
+python --version
+python -m pip show mlx-openai-server mlx-lm
 ```
 
-Click an article headline to open the story in your browser. Use **Refresh now** to fetch early. Article summaries are cached in `~/Library/Caches/TechCrunchQwenWidget/summaries.json`.
+The MLX server should be version 1.8.1 or newer, with `mlx-lm` 0.30.7 or newer for Qwen3.5. MLX requires an Apple Silicon Mac. Keep the model downloaded in LM Studio; the CLI uses its local model folder and does not need LM Studio's server to be running.
 
-## Notes
+### Configure and use
 
-- ISKG creates a normal desktop application window. This is not a native macOS Notification Center widget.
-- The direct route and news summaries use local LM Studio. PyClaw routes can use configured providers.
-- For eligible PyClaw payment/quota errors or OpenCode CLI failures, the client can switch providers with `~/.pyclaw/pyclaw-use` in this order: TokenHarbor → OpenCode → OpenRouter → LM Studio. Configure each provider with PyClaw before relying on fallback. Set `FREEDA_NO_FALLBACK=1` to disable automatic switching.
-- If RSS is available but LM Studio is not, article excerpts are shown as a fallback.
-- Closing the window stops the app; it is not configured to launch at login.
+Copy `freeda.config.example.json` to `freeda.config.json` and edit it. Point `model` at the local MLX model directory, and choose the backend host and port:
+
+```json
+{
+  "backend": "mlx",
+  "model": "/absolute/path/to/Qwen3.5-9B-MLX-4bit",
+  "host": "127.0.0.1",
+  "port": 8000
+}
+```
+
+The CLI also accepts `FREEDA_BACKEND`, `FREEDA_MODEL`, `FREEDA_HOST`, and `FREEDA_PORT` environment overrides. With the virtual environment active, use:
+
+```bash
+freeda detect       # show installed backends
+freeda config       # show the selected configuration
+freeda power up     # start the configured backend
+freeda status       # inspect the configured endpoint, PID, and model health
+freeda power down   # stop the managed backend
+freeda wake         # start the backend if needed, then launch Freeda
+```
+
+When it starts, the MLX server provides an OpenAI-compatible API at `http://127.0.0.1:8000/v1`. `freeda wake` launches `freeda.py` with the same Python environment as the `freeda` command, so install the CLI and app dependencies in `.venv`. The backend stays running after the app exits; stop it with `freeda power down`.
+
+### Troubleshooting MLX/Qwen3.5
+
+- **`freeda detect` finds MLX but startup fails:** confirm `freeda` is running from the same activated environment that contains `mlx-openai-server`. `freeda detect` prints the executable path; it should point inside this project's `.venv/bin/`.
+- **Qwen3.5 model type is unsupported:** check `python -m pip show mlx-lm mlx-openai-server`. Older installations such as `mlx-lm 0.25.3` do not support Qwen3.5. Upgrade the packages inside the active Python 3.12 environment with `python -m pip install --upgrade mlx-openai-server`.
+- **Port 8000 is already in use:** find the listener with `lsof -nP -iTCP:8000 -sTCP:LISTEN`. If it is an old Freeda/MLX server, stop that process with `kill <PID>` (replace `<PID>` with the PID shown by `lsof`) and try `freeda power up` again. If it is another service you need, change `port` in `freeda.config.json`, for example to `8001`.
+- **`freeda power up` only says the server did not come up:** run the full launch command printed by Freeda directly in the terminal. For the default model and port, it is:
+
+  ```bash
+  .venv/bin/mlx-openai-server launch \
+    --model-path "$HOME/.lmstudio/models/lmstudio-community/Qwen3.5-9B-MLX-4bit" \
+    --host 127.0.0.1 \
+    --port 8000
+  ```
+
+  This shows the server's actual startup error. If it reports that the address is already in use, check which process owns that port as described above. If it completes startup and continues running, the model loaded successfully; leave that terminal open while using the server.
+- **Freeda reports success but you are unsure which server answered:** check the listener with `lsof -nP -iTCP:8000 -sTCP:LISTEN`. The CLI reports success when the configured port becomes reachable, so an existing listener may be the one serving requests.
+- **`freeda status` says there is no state file while a server is running:** status checks the configured port and `/v1/models` endpoint even when the CLI has no saved PID record. `freeda power down` can also discover and stop a matching configured backend process; it leaves unrelated processes on that port alone.
+- **`freeda wake` reports a missing Python module:** check that `which freeda` points to `.venv/bin/freeda`, then install Freeda's app dependencies in that same environment. `wake` launches `freeda.py` with the interpreter used by the CLI.
+- **Need to use another backend:** set `backend` in `freeda.config.json` to `lmstudio`, `ollama`, or `llamacpp`; install and configure that backend separately. Use `freeda power up --help` to see command-line overrides.
+
+## Configuration
+
+Set values in your shell or a local `.env` file. Do not commit credentials.
+
+| Variable | Purpose |
+|---|---|
+| `FREEDA_LOCAL_BASE_URL` | Optional override for the local model server API base URL. Otherwise it is built from `host` and `port` in `freeda.config.json`. |
+| `FREEDA_LOCAL_MODEL` | Optional override for the model ID. Otherwise the `model` in `freeda.config.json` is used. |
+| `FREEDA_LOCAL_API_KEY` | Optional API key for the local OpenAI-compatible endpoint; defaults to `lm-studio`. |
+| `JIRA_SITE` | Jira Cloud site, such as `your-domain.atlassian.net`. |
+| `JIRA_EMAIL` | Jira account email for API-token authentication. |
+| `JIRA_TOKEN` | Jira API token. Required for Jira dashboard data and assistant tools. |
+| `JIRA_BOARD_ID` | Jira board to display; defaults to `1`. |
+| `JIRA_JQL` | Optional JQL filter for the dashboard. |
+| `RECENT_ROOT` | Folder scanned by Recent Work; defaults to `~/Documents`. |
+| `FREEDA_TTS` | Set to `0` to disable spoken replies; enabled by default. |
+| `FREEDA_MEDIA_STATE` | Optional path for saved media queues and preferences. |
+
+Freeda loads `.env` before importing its feature modules. If you launch `agent.py` separately, note that Jira's client captures some environment values during import; export the Jira variables in the shell before starting it.
+
+## Other programs in this folder
+
+| Command | Description |
+|---|---|
+| `python agent.py` | Start Freeda's PyClaw agent in a terminal REPL. |
+| `python main.py` | Launch the standalone TechCrunch and Qwen news widget. This is separate from Freeda's dashboard. |
+| `python youtube.py music` | Launch the standalone music player. `video` and `both` are also supported. |
+| `python test_jira.py` | Manually check Jira connectivity; requires valid Jira credentials. |
+
+`github.py`, `ide.py`, `jira.py`, and `notes.py` launch standalone interface prototypes. They are not integrated into `freeda.py`, and their mock controls do not connect to GitHub, an editor backend, Jira, or note storage. The actual Jira integrations are `jira_client.py`, `jira_tools.py`, and the Jira panel embedded in `freeda.py`.
+
+## Project map
+
+- `freeda.py` — main multi-window dashboard and embedded widgets.
+- `assistant.py`, `local_qwen_client.py`, `agent.py` — assistant orchestration, model routing, PyClaw tools, and REPL.
+- `jira_client.py`, `jira_tools.py` — Jira REST client and assistant search/read/create tools.
+- `mini_orb.py`, `orb_widget.py` — launcher and main orb interfaces.
+- `youtube.py` — media player and dock.
+- `recent_work.py` — recent-file panel and scanner.
+- `main.py`, `news_widget.py`, `weather_widget.py`, `system_widget.py`, `metrics_widget.py`, `jira_widget.py` — standalone or overlapping widget implementations.
+- `PROJECT_ATLAS.md` — detailed architecture, configuration, storage, and code reference.
+
+## Troubleshooting
+
+- **No local model response:** confirm the backend in `freeda.config.json` is running and `model` matches an ID exposed by its `/v1/models` endpoint.
+- **Jira authentication fails:** verify `JIRA_SITE`, `JIRA_EMAIL`, and `JIRA_TOKEN`; the token must be an Atlassian API token.
+- **Media search or playback fails:** check that `yt-dlp` is installed and the network is available.
+- **A standalone demo looks disconnected:** that is expected for the GitHub, IDE, Jira, and Notes prototype windows; they are UI-only at this stage.
+
+There is no automated test suite or complete dependency lockfile in the repository. `test_jira.py` is a manual connectivity check, not an automated test suite.

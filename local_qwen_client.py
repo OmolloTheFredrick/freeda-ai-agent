@@ -50,8 +50,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-DEFAULT_BASE_URL = "http://127.0.0.1:1234/v1"
-DEFAULT_MODEL = "qwen/qwen3.5-9b"
 DEFAULT_MAX_TOKENS = 1500
 DEFAULT_TIMEOUT = 180.0
 DEFAULT_AGENT_TIMEOUT = 300.0
@@ -63,7 +61,52 @@ PLAIN_SYSTEM = "You are Freeda, a precise executive assistant. Lead with the ans
 
 
 class APIError(RuntimeError):
-    """Raised when LM Studio, TokenHarbor or PyClaw cannot complete a request."""
+    """Raised when the local model server, TokenHarbor or PyClaw cannot complete a request."""
+
+
+def _local_config() -> dict[str, Any]:
+    """Read the same backend config used by the Freeda CLI."""
+    candidates = [
+        Path.cwd() / "freeda.config.json",
+        Path(__file__).resolve().with_name("freeda.config.json"),
+        Path.home() / ".freeda" / "config.json",
+    ]
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError) as exc:
+            raise APIError(f"Could not read local backend config {path}: {exc}") from exc
+        if not isinstance(data, dict):
+            raise APIError(f"Local backend config must contain a JSON object: {path}")
+        return data
+    return {}
+
+
+def _local_connection(base_url: Optional[str], model: Optional[str]) -> tuple[str, str]:
+    """Resolve endpoint and model from explicit args, env overrides, or Freeda config."""
+    config = _local_config()
+    configured_host = str(config.get("host") or os.environ.get("FREEDA_HOST") or "127.0.0.1")
+    configured_port = config.get("port") or os.environ.get("FREEDA_PORT")
+    if ":" in configured_host and not configured_host.startswith("["):
+        configured_host = f"[{configured_host}]"
+    config_url = (
+        f"http://{configured_host}:{configured_port}/v1" if configured_port else None
+    )
+    resolved_url = (base_url or os.environ.get("FREEDA_LOCAL_BASE_URL") or config_url or "").rstrip("/")
+    resolved_model = model or os.environ.get("FREEDA_LOCAL_MODEL") or str(config.get("model") or "")
+    if not resolved_url:
+        raise APIError(
+            "No local model endpoint is configured. Set backend, host, and port in "
+            "freeda.config.json (or set FREEDA_LOCAL_BASE_URL)."
+        )
+    if not resolved_model:
+        raise APIError(
+            "No local model is configured. Set model in freeda.config.json "
+            "(or set FREEDA_LOCAL_MODEL)."
+        )
+    return resolved_url, resolved_model
 
 
 # ---------------------------------------------------------------------------
@@ -184,12 +227,9 @@ class LocalLMClient:
         agent_timeout: float = DEFAULT_AGENT_TIMEOUT,
         verbose: bool = True,
     ) -> None:
-        # These settings are for local LM Studio paths only. PyClaw provider
-        # selection is resolved separately in _provider_info().
-        self.base_url = (
-            base_url or os.environ.get("FREEDA_LOCAL_BASE_URL") or DEFAULT_BASE_URL
-        ).rstrip("/")
-        self.model = model or os.environ.get("FREEDA_LOCAL_MODEL") or DEFAULT_MODEL
+        # Both direct HTTP and local PyClaw routes use the CLI's configured
+        # OpenAI-compatible backend endpoint and model.
+        self.base_url, self.model = _local_connection(base_url, model)
         self.timeout = timeout
         self.max_tokens = max_tokens
         self.temperature = temperature
@@ -316,7 +356,7 @@ class LocalLMClient:
 
     # ------------------------------------------------------------------- models
     def list_models(self) -> list[dict[str, Any]]:
-        """Return models advertised by the local LM Studio server."""
+        """Return models advertised by the configured local server."""
         request = urllib.request.Request(
             f"{self.base_url}/models",
             headers={"Accept": "application/json"},
@@ -326,16 +366,16 @@ class LocalLMClient:
                 data = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:500]
-            raise APIError(f"LM Studio HTTP {exc.code}: {detail}") from exc
+            raise APIError(f"Local model server HTTP {exc.code}: {detail}") from exc
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             raise APIError(
-                f"Could not reach LM Studio at {self.base_url}. "
-                "Open LM Studio, load Qwen, and start the local server."
+                f"Could not reach the local model server at {self.base_url}. "
+                "Start the backend configured in freeda.config.json."
             ) from exc
 
         models = data.get("data", [])
         if not isinstance(models, list):
-            raise APIError(f"Unexpected LM Studio /models response: {data!r}")
+            raise APIError(f"Unexpected local server /models response: {data!r}")
         return models
 
     def _resolve_model(self) -> str:
@@ -349,12 +389,12 @@ class LocalLMClient:
             if isinstance(item, dict) and item.get("id")
         ]
         if not available:
-            raise APIError("LM Studio returned no models. Load Qwen and start its server.")
+            raise APIError("The configured local server returned no models at /v1/models.")
         self._models_checked = time.monotonic()
         if self.model not in available:
-            # LM Studio may use a different ID format; PyClaw can still send the configured alias.
+            # Some servers advertise a different ID format; keep the configured alias.
             print(
-                f"[LM Studio] Configured model {self.model!r} is not an exact match "
+                f"[Local model server] Configured model {self.model!r} is not an exact match "
                 f"for advertised IDs {available!r}; keeping the configured ID."
             )
         return self.model
@@ -677,7 +717,7 @@ class LocalLMClient:
         max_tokens: int,
         emit: Callable[..., None],
     ) -> tuple[str, bool]:
-        """One streamed /chat/completions call to LM Studio. Returns (answer, reasoning_seen)."""
+        """One streamed /chat/completions call to the configured local server."""
         fa = _agent()
         body = json.dumps({
             "model": self.model,
@@ -731,11 +771,11 @@ class LocalLMClient:
                             emit("text", text=visible)
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:400]
-            raise APIError(f"LM Studio HTTP {exc.code}: {detail}") from exc
+            raise APIError(f"Local model server HTTP {exc.code}: {detail}") from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise APIError(
-                f"Could not reach LM Studio at {self.base_url}. "
-                "Open LM Studio, load Qwen, and start the local server."
+                f"Could not reach the local model server at {self.base_url}. "
+                "Start the backend configured in freeda.config.json."
             ) from exc
         answer += filt.end_segment()
         return answer.strip(), field_reasoning or filt.reasoning_segments > 0

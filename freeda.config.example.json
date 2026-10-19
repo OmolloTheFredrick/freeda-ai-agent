@@ -1,0 +1,6 @@
+{
+  "backend": "mlx",
+  "host": "127.0.0.1",
+  "port": 8000,
+  "model": "/absolute/path/to/Qwen3.5-9B-MLX-4bit"
+}

@@ -12,6 +12,8 @@ mcp.json
 
 # App state
 saved.json
+/freeda.config.json
+/logs/
 /freeda-cli/freeda.config.json
 /freeda-cli/logs/
 
