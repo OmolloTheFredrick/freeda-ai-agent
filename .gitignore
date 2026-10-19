@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+*.egg-info/
 
 # Secrets / local-only config
 .env
@@ -11,6 +12,8 @@ mcp.json
 
 # App state
 saved.json
+/freeda-cli/freeda.config.json
+/freeda-cli/logs/
 
 # Backups and OS cruft
 *.bak
