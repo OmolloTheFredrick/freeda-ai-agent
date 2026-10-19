@@ -43,6 +43,15 @@ freeda wake         # start the backend if needed, then launch freeda.py
 
 `freeda wake` leaves the backend running after the desktop app exits. Use `freeda power down` to stop it.
 
+## Code layout
+
+- `freeda_cli.py` builds the parser and dispatches commands.
+- `freeda_cli_config.py` reads configuration and saves backend run state.
+- `freeda_cli_utils.py` contains shared process, port, and URL helpers.
+- `freeda_cli_backends.py` detects and starts MLX, llama.cpp, Ollama, and LM Studio.
+- `freeda_cli_power.py`, `freeda_cli_status.py`, and `freeda_cli_wake.py` implement the user-facing commands.
+- `pyproject.toml` declares the console command and installs the CLI modules.
+
 ## Troubleshooting
 
 - **`No module named freeda_cli`:** reinstall with `python -m pip install --no-build-isolation -e ./freeda-cli`, then run `hash -r` and check that `which freeda` points inside `.venv/bin/`.

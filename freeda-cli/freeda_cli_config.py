@@ -1,0 +1,104 @@
+"""Configuration and persisted run-state helpers for the Freeda CLI."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+SUPPORTED_BACKENDS = ("mlx", "llamacpp", "ollama", "lmstudio")
+
+CONFIG_PATHS = [
+    Path.cwd() / "freeda.config.json",
+    Path.home() / ".freeda" / "config.json",
+]
+
+STATE_PATH = Path.home() / ".freeda" / "run.json"
+
+DEFAULT_CONFIG: dict = {
+    "backend": "auto",
+    "port": None,
+    "model": None,
+    "host": "127.0.0.1",
+}
+
+BACKEND_DEFAULT_PORTS = {
+    "mlx": 8000,
+    "llamacpp": 8080,
+    "ollama": 11434,
+    "lmstudio": 1234,
+}
+
+BACKEND_PRIORITY = ["mlx", "llamacpp", "ollama", "lmstudio"]
+
+BACKEND_ALIASES = {
+    "mlx-openai-server": "mlx",
+    "llama.cpp": "llamacpp",
+    "llama_cpp": "llamacpp",
+    "lm-studio": "lmstudio",
+    "lm_studio": "lmstudio",
+}
+
+def load_config() -> dict:
+    cfg = dict(DEFAULT_CONFIG)
+    for path in CONFIG_PATHS:
+        if path.exists():
+            try:
+                data = json.loads(path.read_text())
+                if not isinstance(data, dict):
+                    raise ValueError("config root must be a JSON object")
+                cfg.update({k: v for k, v in data.items() if v is not None})
+                cfg["_source"] = str(path)
+                break
+            except Exception as exc:
+                print(f"⚠ Failed to read {path}: {exc}", file=sys.stderr)
+    for env_key, cfg_key in [
+        ("FREEDA_BACKEND", "backend"),
+        ("FREEDA_PORT", "port"),
+        ("FREEDA_MODEL", "model"),
+        ("FREEDA_HOST", "host"),
+    ]:
+        if os.environ.get(env_key):
+            cfg[cfg_key] = os.environ[env_key]
+    if isinstance(cfg.get("backend"), str):
+        backend = cfg["backend"].strip().lower()
+        cfg["backend"] = BACKEND_ALIASES.get(backend, backend)
+    return cfg
+
+def config_error(cfg: dict) -> str | None:
+    backend = cfg.get("backend")
+    if not isinstance(backend, str) or backend not in {"auto", *SUPPORTED_BACKENDS}:
+        return f"Unsupported backend: {backend!r}. Choose one of: auto, {', '.join(SUPPORTED_BACKENDS)}."
+    host = cfg.get("host")
+    if not isinstance(host, str) or not host.strip():
+        return "The configured host must be a non-empty hostname or IP address."
+    cfg["host"] = host.strip()
+    port = cfg.get("port")
+    if port is not None:
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            return f"Invalid port: {cfg['port']!r}. Use an integer from 1 to 65535."
+        if not 1 <= port <= 65535:
+            return f"Invalid port: {port}. Use an integer from 1 to 65535."
+        cfg["port"] = port
+    return None
+
+def save_state(state: dict) -> None:
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    STATE_PATH.write_text(json.dumps(state, indent=2))
+
+def load_state() -> dict | None:
+    if not STATE_PATH.exists():
+        return None
+    try:
+        return json.loads(STATE_PATH.read_text())
+    except Exception as exc:
+        print(f"⚠ Could not read state file {STATE_PATH}: {exc}", file=sys.stderr)
+        return None
+
+def clear_state() -> None:
+    try:
+        STATE_PATH.unlink()
+    except FileNotFoundError:
+        pass

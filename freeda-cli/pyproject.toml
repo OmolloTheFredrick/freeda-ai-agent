@@ -9,7 +9,15 @@ dependencies = []
 freeda = "freeda_cli:main"
 
 [tool.setuptools]
-py-modules = ["freeda_cli"]
+py-modules = [
+    "freeda_cli",
+    "freeda_cli_config",
+    "freeda_cli_utils",
+    "freeda_cli_backends",
+    "freeda_cli_power",
+    "freeda_cli_status",
+    "freeda_cli_wake",
+]
 
 [build-system]
 requires = ["setuptools>=68"]
