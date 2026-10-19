@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Secrets / local-only config
+.env
+mcp.json
+.local/
+
+# App state
+saved.json
+
+# Backups and OS cruft
+*.bak
+*.bak2
+.DS_Store

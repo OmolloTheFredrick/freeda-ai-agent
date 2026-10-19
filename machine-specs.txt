@@ -1,0 +1,31 @@
+Machine Specifications
+======================
+
+System: MacBook Pro 14" M3 Pro
+Operating System: macOS
+Processor: Apple M3 Pro (11-core CPU, 14-core GPU with 16-core Neural Engine)
+Memory (RAM): 18 GB unified memory
+Storage: SSD (capacity not specified)
+Graphics: Integrated 16-core GPU + 14-core GPU (Unified Memory Architecture)
+
+Local LLM Setup:
+---------------
+Server: LM Studio
+Server URL: http://localhost:1234
+Port: 1234
+Model: qwen/qwen3.5-9b
+Model Size: 5.98 GB (quantized)
+
+AI Client:
+---------
+Local Qwen Client: Python local_qwen_client.py
+API Style: OpenAI-compatible
+Usage Modes: Interactive chat, single message, streaming response
+
+Context Notes:
+-------------
+- Using Qwen 3.5 9B (5.98 GB quantized version)
+- Server is running locally on port 1234
+- Client uses only Python standard library (no external packages)
+- Client configured with auto-append conversation history for context
+- Configuration via environment variables or JSON config file
