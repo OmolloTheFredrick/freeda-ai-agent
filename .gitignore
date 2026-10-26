@@ -21,3 +21,14 @@ saved.json
 *.bak
 *.bak2
 .DS_Store
+
+# Local dependencies and databases
+pyclaw/
+.jcode/
+recall/
+*.db
+
+# Assets and reference files
+*.png
+*.txt
+codex-accounts-reference.md
