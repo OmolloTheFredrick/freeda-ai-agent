@@ -254,8 +254,11 @@ def cmd_wake(args: argparse.Namespace) -> int:
             proc.kill()
         rc = 130
     finally:
-        # The orb is gone; drop its PID but keep the backend state intact.
-        update_state(app_pid=None)
+        # Drop our orb's PID, but only if a newer one (e.g. from `freeda
+        # refresh`) has not already replaced it. Keeps backend state intact.
+        current = load_state() or {}
+        if current.get("app_pid") == proc.pid:
+            update_state(app_pid=None)
 
     print(f"✓ Freeda exited (code {rc})")
     print(f"→ Backend left running at {base_url}.")

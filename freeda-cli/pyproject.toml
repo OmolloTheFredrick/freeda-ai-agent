@@ -20,6 +20,7 @@ py-modules = [
     "freeda_cli_agent",
     "freeda_cli_code_brain",
     "freeda_cli_exit",
+    "freeda_cli_refresh",
     "opencode_model",
 ]
 

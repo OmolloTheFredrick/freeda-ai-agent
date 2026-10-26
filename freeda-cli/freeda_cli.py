@@ -11,6 +11,7 @@ from freeda_cli_wake import cmd_wake
 from freeda_cli_agent import cmd_agent
 from freeda_cli_code_brain import cmd_code_brain
 from freeda_cli_exit import cmd_exit
+from freeda_cli_refresh import cmd_refresh
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -85,6 +86,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Close the running Freeda orb (same as Ctrl+C). Backend stays up.",
     )
     exit_parser.set_defaults(func=cmd_exit)
+
+    refresh = sub.add_parser(
+        "refresh",
+        help="Close the running Freeda orb and wake it again (backend stays up).",
+    )
+    refresh.add_argument("--backend", choices=["auto", "mlx", "llamacpp", "ollama", "lmstudio"],
+                         default=None, help="Backend to start if none is running.")
+    refresh.add_argument("--port", type=int, default=None, help="Override port if starting.")
+    refresh.add_argument("--model", default=None, help="Override model if starting.")
+    refresh.add_argument("--app", default=None, help="Path to freeda.py (default: auto-detect).")
+    refresh.add_argument("app_args", nargs=argparse.REMAINDER,
+                         help="Extra args forwarded to freeda.py (use `--` before them).")
+    refresh.set_defaults(func=cmd_refresh)
 
     return parser
 

@@ -19,6 +19,21 @@ from freeda_cli_utils import pid_alive
 GRACE_SECONDS = 5.0
 
 
+def current_app_pid() -> int | None:
+    """Return the live orb PID recorded in the run-state, or None."""
+    state = load_state()
+    if not state:
+        return None
+    pid = state.get("app_pid")
+    if not pid:
+        return None
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return None
+    return pid if pid_alive(pid) else None
+
+
 def _terminate(pid: int) -> str:
     """Send SIGTERM (what Ctrl+C's cleanup does) and escalate if it lingers."""
     try:
