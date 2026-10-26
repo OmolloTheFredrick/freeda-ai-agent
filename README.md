@@ -16,12 +16,11 @@ Freeda loads local settings from `.env` when present. Its weather, system, Jira,
 
 ### Assistant and models
 
-- Direct assistant requests and news summaries use the OpenAI-compatible local model server configured in `freeda.config.json`.
-- Brain and Work modes use Freeda's PyClaw agent integration. Provider and model settings come from `~/.pyclaw/pyclaw.json`; configure that file with PyClaw before using provider-backed routes.
+- All interactive routes use the default provider and model from `~/.pyclaw/pyclaw.json`. Brain and Work modes control tool access; they do not select a separate provider. News summaries always use the local Qwen server configured in `freeda.config.json`, regardless of the PyClaw provider selection.
 - The assistant can speak responses using `pyttsx3`. Set `FREEDA_TTS=0` to disable speech.
 - The native Jira tools let the assistant search issues, read a ticket, and create an issue when explicitly asked. They use the Jira credentials listed under Configuration.
 
-To use local Qwen, start the backend configured in `freeda.config.json`. The assistant client reads its host, port, and model from that same file; `FREEDA_LOCAL_BASE_URL` and `FREEDA_LOCAL_MODEL` can override those values.
+To use local Qwen for news summaries, start the backend configured in `freeda.config.json`. `FREEDA_LOCAL_BASE_URL` and `FREEDA_LOCAL_MODEL` can override its endpoint and model. To use a different provider for interactive assistant conversations, set it as the default in `~/.pyclaw/pyclaw.json`.
 
 ## Setup
 

@@ -7,7 +7,7 @@
 
 ## 1. Executive Summary
 
-This repository contains Freeda, a Python desktop assistant with a multi-window `pywebview` dashboard, a large and mini orb, Jira tools, local news summaries, recent-file search, and media controls. `freeda.py` is the composite app entry point. Its assistant client reads the OpenAI-compatible local endpoint and model from `freeda.config.json` (with explicit `FREEDA_LOCAL_*` overrides); the backend can be MLX or another configured server. PyClaw handles agent routes and native Jira search/read/create tools. The `freeda-cli/` package detects, starts, checks, and stops inference backends, and `freeda wake` launches `freeda.py` using the CLI's Python environment. Several older standalone widgets and four disconnected UI prototypes remain in the repository; cleanup candidates are catalogued in `REPOCLEANUP.md`.
+This repository contains Freeda, a Python desktop assistant with a multi-window `pywebview` dashboard, a large and mini orb, Jira tools, local news summaries, recent-file search, and media controls. `freeda.py` is the composite app entry point. All interactive assistant routes use the default provider and model from `~/.pyclaw/pyclaw.json`; Brain and Work modes control tool access rather than provider selection. News summaries use the local OpenAI-compatible endpoint and model from `freeda.config.json` (with `FREEDA_LOCAL_*` overrides). PyClaw handles the assistant agent routes and native Jira search/read/create tools. The `freeda-cli/` package detects, starts, checks, and stops inference backends, and `freeda wake` launches `freeda.py` using the CLI's Python environment. Several older standalone widgets and four disconnected UI prototypes remain in the repository; cleanup candidates are catalogued in `REPOCLEANUP.md`.
 
 ## 2. Quick Reference (Agent On-Ramp)
 
@@ -34,7 +34,7 @@ The repository has Git history and a separate distributable CLI package. No lock
 |---|---|---|
 | `freeda.py` | Composite desktop entry point; builds the screen layout and owns embedded clock/weather, system, Jira, and news pages plus polling loops. Public entry: `main()`. | Imports `cache`, `jira_client`, `recent_work`, `mini_orb`, `youtube` (aliased as media player), `assistant`, `orb_widget`, `LocalLMClient`, `webview`, `requests`, `psutil`, `dotenv`, `pyttsx3` (`freeda.py:19-55,2204-2346`). |
 | `assistant.py` | Coordinates one assistant turn, route/mode selection, activity log, mini/big orb state, and speech. Public surfaces: `Assistant.ask`, `OrbApi`, `route_name`, `configure`. | Uses `mini_orb`, `local_qwen_client.ROUTES`, PyClaw-backed client, `pyttsx3` (`assistant.py:43-45,63-120,151-205,212-263,276-330`). |
-| `local_qwen_client.py` | Compatibility client for direct OpenAI-compatible local chat and PyClaw routes; emits normalized events and filters reasoning from visible answers. Public class: `LocalLMClient`; errors: `APIError`; route table: `ROUTES`. | Reads endpoint/model from `freeda.config.json` and honors `FREEDA_LOCAL_BASE_URL`/`FREEDA_LOCAL_MODEL`; dynamically loads sibling `agent.py`. |
+| `local_qwen_client.py` | Widget model client; all interactive routes use the PyClaw default provider/model, while Brain and Work modes control tool access. One-shot news summaries stay on local Qwen. Emits normalized events and filters reasoning. Public class: `LocalLMClient`; errors: `APIError`; route table: `ROUTES`. | Reads provider/model from `~/.pyclaw/pyclaw.json` for interactive assistant routes; local summaries use `freeda.config.json` and `FREEDA_LOCAL_*`; dynamically loads sibling `agent.py`. |
 | `agent.py` | PyClaw tool discovery/selection, model config, reasoning/event display, persistent REPL sessions, and OpenCode subprocess branch. Registers Jira search/get/create tools unconditionally in `select_tools()`. Public entry: async `main`; core `chat`, `discover_tools`, `select_tools`, `make_model`. | Imports PyClaw APIs, `jira_tools`, and Python stdlib; runs `opencode` CLI when configured (`agent.py:31-48,74-136,165-235,300-346,350-361,500-638`). |
 | `freeda-cli/` | Separate installable CLI package. `freeda wake` ensures a backend is running and launches the desktop app; `detect`, `config`, `status`, `power up`, and `power down` operate backend lifecycle. | `pyproject.toml` exposes the `freeda` console command. The CLI should be installed in the same virtual environment as the desktop app so `wake` launches it with the right interpreter. Current working-tree module breakdown is listed in the file index. |
 | `jira_tools.py` | Three native PyClaw `BaseTool` adapters: `jira_search` (JQL), `jira_get` (details/description/latest comment), and `jira_create` (explicitly requested issue creation). No MCP server required. | `requests`, PyClaw `BaseTool`/`ToolResult`, `jira_client`; direct Jira REST calls for get/create (`jira_tools.py:21-31,71-104,120-186,192-257`). Registered from `agent.py:48,233-235`. |
@@ -201,8 +201,8 @@ Values below are defaults in code; required means a feature cannot authenticate/
 
 | Variable(s) | Required? / default | Consumed by |
 |---|---|---|
-| `FREEDA_LOCAL_BASE_URL` | Optional; override for endpoint derived from host/port in `freeda.config.json` | Direct HTTP and local PyClaw routes (`local_qwen_client.py`). `freeda wake` sets this for the launched app. |
-| `FREEDA_LOCAL_MODEL` | Optional; override for `model` in `freeda.config.json` | Direct/local model (`local_qwen_client.py`). `freeda wake` sets this for the launched app. |
+| `FREEDA_LOCAL_BASE_URL` | Optional; override for endpoint derived from host/port in `freeda.config.json` | Local one-shot news-summary route (`local_qwen_client.py`). `freeda wake` sets this for the launched app. |
+| `FREEDA_LOCAL_MODEL` | Optional; override for `model` in `freeda.config.json` | Local one-shot news-summary model (`local_qwen_client.py`). `freeda wake` sets this for the launched app. |
 | `FREEDA_LOCAL_API_KEY` | Optional; `lm-studio` placeholder | Local OpenAI-compatible auth (`local_qwen_client.py:197`). |
 | `FREEDA_AGENT_PATH` | Optional; sibling `agent.py` | Dynamic agent module path (`local_qwen_client.py:107-124`). |
 | `FREEDA_MAX_TOKENS` | Optional; client/agent defaults otherwise | Model token cap (`local_qwen_client.py:255-260,296-301`; `agent.py:110-120`); also consulted for turn limits at `local_qwen_client.py:491-492`. |
@@ -231,10 +231,11 @@ Values below are defaults in code; required means a feature cannot authenticate/
 
 1. Freeda calls `load_dotenv()` before importing app modules; environment variables are then read when modules initialize (`freeda.py:44-55`).
 2. CLI settings resolve from `./freeda.config.json`, then `~/.freeda/config.json`, then `FREEDA_BACKEND`, `FREEDA_HOST`, `FREEDA_PORT`, and `FREEDA_MODEL` environment overrides (`freeda_cli_config.py`). The project example is `freeda.config.example.json`; the machine-specific file is ignored.
-3. `LocalLMClient` resolves explicit constructor arguments, then `FREEDA_LOCAL_BASE_URL`/`FREEDA_LOCAL_MODEL`, then the local config file. It builds the URL from configured host and port. `freeda wake` supplies the effective URL and model explicitly to `freeda.py`.
-4. TokenHarbor values prefer environment variables, then `~/.pyclaw/pyclaw.json`, then provider defaults; missing API key is an error (`local_qwen_client.py`). PyClaw agent defaults also read `~/.pyclaw/pyclaw.json` (`agent.py`).
-5. Assistant Brain/Work flags load from `~/.pyclaw/freeda_modes.json`; absent/invalid files default both flags to false (`assistant.py`).
-6. Media state uses `FREEDA_MEDIA_STATE` or the home-directory default; saved news is alongside source; the summary cache uses the user cache directory (`youtube.py`; `freeda.py`; `cache.py`).
+3. `freeda.py` opts all interactive `LocalLMClient` routes into the provider/model selected by `agents.defaults` in `~/.pyclaw/pyclaw.json`. Brain and Work modes control tool access, not provider selection.
+4. Lean news summaries use the local endpoint/model from `freeda.config.json`, with `FREEDA_LOCAL_BASE_URL`/`FREEDA_LOCAL_MODEL` overrides. `freeda wake` supplies the configured local endpoint/model for this path.
+5. The terminal agent also reads its provider/model from `~/.pyclaw/pyclaw.json` through `agent.py`; TokenHarbor credentials are stored in that file or its environment overrides.
+6. Assistant Brain/Work flags load from `~/.pyclaw/freeda_modes.json`; absent/invalid files default both flags to false (`assistant.py`).
+7. Media state uses `FREEDA_MEDIA_STATE` or the home-directory default; saved news is alongside source; the summary cache uses the user cache directory (`youtube.py`; `freeda.py`; `cache.py`).
 
 Secret-bearing inputs include Jira credentials and the TokenHarbor API key. Values from local `.env` files are not included in this atlas; no actual secret value is hardcoded in the cited code paths. The native Jira tools share `JIRA_SITE`, `JIRA_EMAIL`, and `JIRA_TOKEN` with the Jira client/widget.
 
