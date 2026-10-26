@@ -18,7 +18,7 @@ from pyclaw.agents.types import ModelConfig
 from jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
 from email_tool import SendEmailTool
 from freeda_memory import MemorySearchTool, MemoryAddTool
-from memory_tools import (
+from identity_tools import (
     IdentityGetTool, ContactsSearchTool, ContactsGetTool,
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
     begin_session,

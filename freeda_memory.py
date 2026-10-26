@@ -178,15 +178,15 @@ class MemoryAddTool(BaseTool):
     description = (
         "Save a fact or decision to long-term memory. Use this when the user "
         "says 'remember that...', or after a decision worth carrying across "
-        "sessions. Arguments: content (string, required), title (string, "
-        "optional), tags (list of strings, optional)."
+        "sessions. Arguments: content (string, required), tags (list of "
+        "strings, optional), source (string, optional)."
     )
     parameters = {
         "type": "object",
         "properties": {
             "content": {"type": "string"},
-            "title": {"type": "string"},
             "tags": {"type": "array", "items": {"type": "string"}},
+            "source": {"type": "string"},
         },
         "required": ["content"],
     }
@@ -197,8 +197,8 @@ class MemoryAddTool(BaseTool):
             return ToolResult.text("content is required", is_error=True)
         payload = {
             "content": content,
-            "title": str(args.get("title") or content[:60]),
             "tags": list(args.get("tags") or []),
+            "source": str(args.get("source") or "freeda"),
         }
         try:
             result = _run_blocking(lambda: _SESSION.call("save_memory", payload))
