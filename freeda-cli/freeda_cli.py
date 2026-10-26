@@ -10,6 +10,7 @@ from freeda_cli_status import cmd_config, cmd_detect, cmd_status
 from freeda_cli_wake import cmd_wake
 from freeda_cli_agent import cmd_agent
 from freeda_cli_code_brain import cmd_code_brain
+from freeda_cli_exit import cmd_exit
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -78,6 +79,12 @@ def build_parser() -> argparse.ArgumentParser:
     code_brain.add_argument("--update-pyclaw", action="store_true",
                             help="Also update ~/.pyclaw/pyclaw.json when opencode is active.")
     code_brain.set_defaults(func=cmd_code_brain)
+
+    exit_parser = sub.add_parser(
+        "exit",
+        help="Close the running Freeda orb (same as Ctrl+C). Backend stays up.",
+    )
+    exit_parser.set_defaults(func=cmd_exit)
 
     return parser
 

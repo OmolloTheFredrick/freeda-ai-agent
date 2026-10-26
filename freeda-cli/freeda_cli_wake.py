@@ -5,14 +5,18 @@ import argparse
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 from freeda_cli_backends import STARTERS, resolve_backend
 from freeda_cli_config import (
-    BACKEND_DEFAULT_PORTS, config_error, load_config, load_state,
+    BACKEND_DEFAULT_PORTS, config_error, load_config, load_state, update_state,
 )
 from freeda_cli_utils import format_host_port, pid_alive, port_listening, server_url
+
+# Words typed at the wake prompt that close the orb, like Ctrl+C.
+_EXIT_WORDS = {"exit", "quit"}
 
 
 def _find_freeda_entry() -> Path | None:
@@ -216,6 +220,28 @@ def cmd_wake(args: argparse.Namespace) -> int:
         print(f"✗ Failed to launch freeda.py: {exc}", file=sys.stderr)
         return 1
 
+    # Record the orb PID so `freeda exit` (from this or another terminal) can
+    # find and close it later. Backend bookkeeping in the state file is kept.
+    update_state(app_pid=proc.pid)
+
+    # Typing `exit` (or `quit`) at the prompt closes the orb, mirroring Ctrl+C.
+    # Only watched on an interactive terminal so piped/scripted runs are unaffected.
+    def _watch_stdin() -> None:
+        try:
+            for line in sys.stdin:
+                if line.strip().lower() in _EXIT_WORDS:
+                    print("\n-> exit; closing Freeda...")
+                    try:
+                        proc.terminate()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    return
+        except Exception:  # noqa: BLE001
+            pass
+
+    if sys.stdin is not None and sys.stdin.isatty():
+        threading.Thread(target=_watch_stdin, daemon=True).start()
+
     # 4. Wait for the orb to close.
     try:
         rc = proc.wait()
@@ -227,6 +253,9 @@ def cmd_wake(args: argparse.Namespace) -> int:
         except subprocess.TimeoutExpired:
             proc.kill()
         rc = 130
+    finally:
+        # The orb is gone; drop its PID but keep the backend state intact.
+        update_state(app_pid=None)
 
     print(f"✓ Freeda exited (code {rc})")
     print(f"→ Backend left running at {base_url}.")

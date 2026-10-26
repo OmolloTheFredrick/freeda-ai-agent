@@ -97,6 +97,18 @@ def load_state() -> dict | None:
         print(f"⚠ Could not read state file {STATE_PATH}: {exc}", file=sys.stderr)
         return None
 
+def update_state(**changes) -> dict:
+    """Merge ``changes`` into the persisted run-state and return the result.
+
+    Unlike :func:`save_state`, this preserves fields written by other commands
+    (e.g. the backend ``pid`` recorded by ``freeda power up``) so recording the
+    orb's ``app_pid`` never clobbers backend bookkeeping.
+    """
+    state = load_state() or {}
+    state.update(changes)
+    save_state(state)
+    return state
+
 def clear_state() -> None:
     try:
         STATE_PATH.unlink()
