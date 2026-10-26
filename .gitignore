@@ -32,3 +32,7 @@ recall/
 *.png
 *.txt
 codex-accounts-reference.md
+
+# SQLite sidecar files
+*.db-shm
+*.db-wal
