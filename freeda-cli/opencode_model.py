@@ -15,20 +15,64 @@ via ``local_qwen_client._opencode_provider()``.
 
 ``set_opencode_model()`` keeps all three in sync: it writes (1) so a bare
 ``opencode`` invocation uses the new model, updates (2)'s source of truth by
-setting the env var for the current process, and optionally rewrites the
-pyclaw config when OpenCode is the active provider so Freeda's code mode picks
-it up on the next turn.
+setting the env var for the current process and persisting an ``export`` line
+to the user's shell rc file, and optionally rewrites the pyclaw config when
+OpenCode is the active provider so Freeda's code mode picks it up on the next
+turn.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Optional
 
 
 DEFAULT_OPENCODE_MODEL = "opencode/beam-free"
+
+ENV_VAR_NAME = "FREEDA_OPENCODE_MODEL"
+
+
+def shell_rc_path(shell: Optional[str] = None) -> Path:
+    """Pick the rc file that new interactive shells read.
+
+    Honours ``$SHELL`` (zsh → ``~/.zshrc``, bash → ``~/.bashrc``), falling back
+    to whichever common rc file exists and finally ``~/.profile``.
+    """
+    name = Path(shell or os.environ.get("SHELL", "")).name
+    home = Path.home()
+    if name == "zsh":
+        return home / ".zshrc"
+    if name == "bash":
+        return home / ".bashrc"
+    for candidate in (".zshrc", ".bashrc", ".profile"):
+        if (home / candidate).is_file():
+            return home / candidate
+    return home / ".profile"
+
+
+def persist_env_var(name: str, value: str, rc_path: Path) -> str:
+    """Add/replace an ``export NAME="value"`` line in a shell rc file.
+
+    Idempotent: an existing ``export NAME=...`` line is rewritten in place,
+    otherwise the line is appended. Returns the rc file path as a string.
+    """
+    line = f'export {name}="{value}"'
+    rc_path = Path(rc_path).expanduser()
+    text = rc_path.read_text() if rc_path.is_file() else ""
+    pattern = re.compile(rf"^[ \t]*export[ \t]+{re.escape(name)}=.*$", re.MULTILINE)
+    if pattern.search(text):
+        new_text = pattern.sub(lambda _m: line, text)
+    else:
+        if text and not text.endswith("\n"):
+            text += "\n"
+        new_text = text + line + "\n"
+    if new_text != text:
+        rc_path.parent.mkdir(parents=True, exist_ok=True)
+        rc_path.write_text(new_text)
+    return str(rc_path)
 
 
 def opencode_config_dir() -> Path:
@@ -85,9 +129,11 @@ def set_opencode_model(
     model_id: str,
     *,
     update_env: bool = True,
+    persist_env: bool = True,
     update_pyclaw: bool = False,
     opencode_path: Optional[Path] = None,
     pyclaw_path: Optional[Path] = None,
+    env_rc: Optional[Path] = None,
 ) -> dict[str, Any]:
     """Set the model that OpenCode (and Freeda's code mode) will use.
 
@@ -99,6 +145,10 @@ def set_opencode_model(
     update_env:
         When True (default) set ``FREEDA_OPENCODE_MODEL`` for the current
         process so Freeda's code mode picks it up immediately.
+    persist_env:
+        When True (default) also write ``export FREEDA_OPENCODE_MODEL="..."`` to
+        the user's shell rc file so new terminals (and any Freeda they launch)
+        inherit it. Ignored when ``update_env`` is False.
     update_pyclaw:
         When True, also rewrite ``~/.pyclaw/pyclaw.json`` so that, if the
         active provider is ``opencode``, its ``agents.defaults.model`` matches.
@@ -107,10 +157,12 @@ def set_opencode_model(
         Override the opencode.json location (useful for tests).
     pyclaw_path:
         Override the pyclaw.json location (useful for tests).
+    env_rc:
+        Override the shell rc file used by ``persist_env`` (useful for tests).
 
     Returns
     -------
-    dict with keys ``ok``, ``model``, ``opencode_config``, ``env``,
+    dict with keys ``ok``, ``model``, ``opencode_config``, ``env``, ``env_file``,
     ``pyclaw_config`` describing what was touched.
     """
     model_id = (model_id or "").strip()
@@ -132,6 +184,7 @@ def set_opencode_model(
         "model": model_id,
         "opencode_config": None,
         "env": None,
+        "env_file": None,
         "pyclaw_config": None,
     }
 
@@ -144,8 +197,15 @@ def set_opencode_model(
 
     # 2. Freeda's runtime source of truth (drives `opencode run --model`).
     if update_env:
-        os.environ["FREEDA_OPENCODE_MODEL"] = model_id
-        result["env"] = "FREEDA_OPENCODE_MODEL"
+        os.environ[ENV_VAR_NAME] = model_id
+        result["env"] = ENV_VAR_NAME
+        # 2b. Persist it so new terminals inherit the value too.
+        if persist_env:
+            rc = Path(env_rc).expanduser() if env_rc is not None else shell_rc_path()
+            try:
+                result["env_file"] = persist_env_var(ENV_VAR_NAME, model_id, rc)
+            except OSError as exc:
+                result["env_file"] = f"failed: {exc}"
 
     # 3. Optional: keep pyclaw.json in sync when opencode is the active provider.
     if update_pyclaw:
@@ -182,9 +242,12 @@ if __name__ == "__main__":
     parser.add_argument("model", help="Model id, e.g. anthropic/claude-sonnet-4-5")
     parser.add_argument("--update-pyclaw", action="store_true",
                         help="Also update ~/.pyclaw/pyclaw.json when opencode is active.")
+    parser.add_argument("--no-persist-env", dest="persist_env", action="store_false",
+                        help="Do not write FREEDA_OPENCODE_MODEL to the shell rc file.")
     args = parser.parse_args()
     try:
-        out = set_opencode_model(args.model, update_pyclaw=args.update_pyclaw)
+        out = set_opencode_model(args.model, persist_env=args.persist_env,
+                                 update_pyclaw=args.update_pyclaw)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(2)

@@ -79,6 +79,8 @@ def build_parser() -> argparse.ArgumentParser:
     code_brain.add_argument("model", help="Model id, e.g. anthropic/claude-sonnet-4-5")
     code_brain.add_argument("--update-pyclaw", action="store_true",
                             help="Also update ~/.pyclaw/pyclaw.json when opencode is active.")
+    code_brain.add_argument("--no-persist-env", action="store_true",
+                            help="Do not write FREEDA_OPENCODE_MODEL to the shell rc file.")
     code_brain.set_defaults(func=cmd_code_brain)
 
     exit_parser = sub.add_parser(
