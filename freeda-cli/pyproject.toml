@@ -18,6 +18,8 @@ py-modules = [
     "freeda_cli_status",
     "freeda_cli_wake",
     "freeda_cli_agent",
+    "freeda_cli_code_brain",
+    "opencode_model",
 ]
 
 [build-system]

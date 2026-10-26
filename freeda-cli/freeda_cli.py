@@ -9,6 +9,7 @@ from freeda_cli_power import cmd_power_down, cmd_power_up
 from freeda_cli_status import cmd_config, cmd_detect, cmd_status
 from freeda_cli_wake import cmd_wake
 from freeda_cli_agent import cmd_agent
+from freeda_cli_code_brain import cmd_code_brain
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -68,6 +69,15 @@ def build_parser() -> argparse.ArgumentParser:
     agent.add_argument("agent_args", nargs=argparse.REMAINDER,
                        help="Extra args forwarded to agent.py (use `--` before them).")
     agent.set_defaults(func=cmd_agent)
+
+    code_brain = sub.add_parser(
+        "code-brain",
+        help="Set the model OpenCode (Freeda's code mode) will use.",
+    )
+    code_brain.add_argument("model", help="Model id, e.g. anthropic/claude-sonnet-4-5")
+    code_brain.add_argument("--update-pyclaw", action="store_true",
+                            help="Also update ~/.pyclaw/pyclaw.json when opencode is active.")
+    code_brain.set_defaults(func=cmd_code_brain)
 
     return parser
 
