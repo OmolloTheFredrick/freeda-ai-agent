@@ -1,354 +1,404 @@
-"""One Freeda turn, end to end: modes -> route -> reasoning log -> speech -> both orbs.
+"""One Freeda turn: modes -> route -> reasoning log -> speech -> both orbs.
 
-The big orb and the launcher orb's input both call ask() here, so a turn behaves the
-same wherever it starts:
-
-  * Brain / Work mode buttons (persisted in ~/.pyclaw/freeda_modes.json) choose the route
-        neither  -> Qwen directly, no PyClaw
-        Brain    -> PyClaw, local Qwen, no tools
-        Work     -> PyClaw, local Qwen, tools
-        both     -> PyClaw, TokenHarbor, tools
-  * The model's progress (route, reasoning, tool calls) becomes a short activity log that is
-    pushed to the launcher orb's panel and to the big orb's sub-title.
-  * Python is the single driver of the orbs' states (thinking -> speaking -> idle) and of the
-    voice, so "speaking" lasts exactly as long as the speech does and both orbs stay in sync.
-
-Wiring (freeda.py):
-    assistant.configure(client=_client, orb_window=lambda: orb_window,
-                        system_prompt=SYSTEM_PROMPT, close_all=_close_all, relayout=apply_layout)
-    js_api=assistant.OrbApi()              # big orb
-    mini_orb.on_ask = lambda t: assistant.ask(t, source="mini")
+Mode logic (which mode is active, what tools it has, what the system prompt
+looks like) lives in context.py. This file owns:
+  * The turn lifecycle (thinking -> speaking -> idle) and TTS.
+  * The activity log that the mini orb's reasoning card shows.
+  * The OrbApi JS bridge and the mobile-source bypass.
 """
 from __future__ import annotations
-
-import json
-import os
-import re
-import threading
-import time
+import asyncio
+import json, os, re, threading as T, time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import mini_orb
-from local_qwen_client import ROUTES
+import markdown as md_lib
+import html as html_lib
 
-MODES_PATH = Path.home() / ".pyclaw" / "freeda_modes.json"
-DEFAULT_SYSTEM = (
-    "You are Freeda, a concise, friendly desktop assistant. Answer in at most two short sentences."
+import context as ctx
+from audio_client import speak as fish_speak
+
+
+P = Path.home() / ".pyclaw/freeda_modes.json"
+S = "You are Freeda, a concise, friendly desktop assistant. Answer in at most two short sentences."
+L = 3
+I = .12
+M = re.compile(r"[*`#>]+")
+D = re.compile(r"^\s*(?:\d+[.)]|[-•])\s*")
+K = re.compile(r"^(thinking process|let me think|okay|ok|wait|hmm|alright)\W*$", re.I)
+
+
+# ---------------------------------------------------------------------------
+# Markdown / speech helpers
+# ---------------------------------------------------------------------------
+def _to_html(text: str) -> str:
+    return md_lib.markdown(text, extensions=["fenced_code", "tables"])
+
+
+_EMOJI = re.compile(
+    "["
+    "\U0001F000-\U0001FAFF"
+    "\U00002600-\U000027BF"
+    "\U00002B00-\U00002BFF"
+    "\U0001F1E6-\U0001F1FF"
+    "\uFE0F\u200D\u2022"
+    "]+"
 )
-LOG_LINES = 3            # bullets shown in the launcher orb's panel
-PUSH_INTERVAL = 0.12     # seconds between log pushes to the webviews
 
 
-def route_name(brain: bool, work: bool) -> str:
-    return {(False, False): "direct", (True, False): "brain",
-            (False, True): "work", (True, True): "brain+work"}[(bool(brain), bool(work))]
+def _to_speech(text: str) -> str:
+    """Turn a Markdown reply into clean prose for the TTS engines."""
+    text = text or ""
+    text = re.sub(r"(?s)```.*?```", " ", text)
+    text = re.sub(r"(?s)~~~.*?~~~", " ", text)
+    text = re.sub(r"(?m)^[ \t]*(?:```|~~~).*$", " ", text)
+    text = html_lib.unescape(text)
+    text = re.sub(r"(?s)<!--.*?-->", " ", text)
+    text = re.sub(r"(?is)<(?:script|style)\b.*?</(?:script|style)>", " ", text)
+    text = re.sub(r"<[A-Za-z/][^>]*>", " ", text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\[([^\]]+)\]\[[^\]]*\]", r"\1", text)
+    text = re.sub(r"(?m)^\s*\[[^\]]+\]:\s*\S+.*$", " ", text)
+    text = re.sub(r"(?i)<(?:https?://|mailto:)[^>]+>", " ", text)
+    text = re.sub(r"(?i)\b(?:https?://|ftp://|www\.)[^\s<>()]*[^\s<>().,;:!?]", " ", text)
+    text = re.sub(r"`([^`\n]+)`", r"\1", text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
+    text = re.sub(r"__(.+?)__", r"\1", text)
+    text = re.sub(r"~~(.+?)~~", r"\1", text)
+    text = re.sub(r"\*(.+?)\*", r"\1", text)
+    text = re.sub(r"(?<!\w)_(.+?)_(?!\w)", r"\1", text)
+    text = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", text)
+    text = re.sub(r"(?m)^\s*>\s?", "", text)
+    text = re.sub(r"(?m)^\s*(?:[-+*]|\d+[.)])\s+", "", text)
+    text = re.sub(r"(?m)^\s*(?:[-*_]\s*){3,}$", " ", text)
+    text = re.sub(r"(?m)^\s*\|?[\s:|-]*-{3,}[\s:|-]*\|?\s*$", " ", text)
+    text = text.replace("|", " ")
+    text = re.sub(r"[*_`~]+", " ", text)
+    text = _EMOJI.sub(" ", text)
+    text = re.sub(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff]", "", text)
+    text = re.sub(r"\s+", " ", text).strip(" :;-")
+    text = re.sub(r"\s+([,.;:!?])", r"\1", text)
+    return text
 
 
-# ---------------------------------------------------------------------------
-# Activity log: turns raw reasoning text and tool events into a few readable bullets
-# ---------------------------------------------------------------------------
-_MARKUP = re.compile(r"[*`#>]+")
-_LEADING = re.compile(r"^\s*(?:\d+[.)]|[-•])\s*")
-_SKIP = re.compile(r"^(thinking process|let me think|okay|ok|wait|hmm|alright)\W*$", re.I)
-
-
-def _clean_line(text: str, limit: int = 96) -> str:
-    text = _LEADING.sub("", text)
-    text = _MARKUP.sub("", text)
-    text = re.sub(r"\s+", " ", text).strip(" :-")
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
-
-
-class ActivityLog:
-    def __init__(self) -> None:
-        self.items: List[str] = []
-        self.tail = ""
-        self._lock = threading.Lock()
-
-    def reset(self) -> None:
-        with self._lock:
-            self.items, self.tail = [], ""
-
-    def add(self, line: str) -> None:
-        line = _clean_line(line)
-        with self._lock:
-            if line and (not self.items or self.items[-1] != line):
-                self.items.append(line)
-                del self.items[:-24]
-
-    def reasoning(self, text: str) -> None:
-        with self._lock:
-            self.tail += text
-            parts = re.split(r"(?<=[.!?])\s+|\n+", self.tail)
-            done, self.tail = parts[:-1], parts[-1]
-        for sentence in done:
-            cleaned = _clean_line(sentence)
-            if len(cleaned) > 3 and not _SKIP.match(cleaned):
-                self.add(cleaned)
-
-    def lines(self, n: int = LOG_LINES) -> List[str]:
-        with self._lock:
-            shown = list(self.items)
-            tail = _clean_line(self.tail)
-        if len(tail) > 3 and not _SKIP.match(tail):
-            shown.append(tail if tail.endswith("…") else tail + "…")
-        return shown[-n:]
+def cl(t, n=96):
+    t = D.sub("", t); t = M.sub("", t); t = re.sub(r"\s+", " ", t).strip(" :-")
+    return t if len(t) <= n else t[:n - 1].rstrip() + "…"
 
 
 # ---------------------------------------------------------------------------
-# Assistant
+# Activity log
 # ---------------------------------------------------------------------------
-class Assistant:
-    def __init__(self) -> None:
-        self.client: Any = None
-        self.system_prompt = DEFAULT_SYSTEM
-        self._orb_window: Callable[[], Any] = lambda: None
-        self._close_all: Optional[Callable[[], None]] = None
-        self._relayout: Optional[Callable[[], None]] = None
-        self.modes = self._load_modes()
-        self.log = ActivityLog()
-        self._busy = False
-        self._turn = 0
-        self._guard = threading.Lock()
-        self._push_lock = threading.Lock()
-        self._last_push = 0.0
-        self._push_timer: Optional[threading.Timer] = None
-        self._answering = False
-        self._engine: Any = None
+class A:
+    def __init__(s): s.items = []; s.tail = ""; s.lk = T.Lock()
+    def rs(s):
+        with s.lk: s.items, s.tail = [], ""
+    def ad(s, l):
+        l = cl(l)
+        with s.lk:
+            if l and (not s.items or s.items[-1] != l):
+                s.items.append(l); del s.items[:-24]
+    def rz(s, t):
+        with s.lk:
+            s.tail += t; p = re.split(r"(?<=[.!?])\s+|\n+", s.tail); d, s.tail = p[:-1], p[-1]
+        for x in d:
+            c = cl(x)
+            if len(c) > 3 and not K.match(c): s.ad(c)
+    def ln(s, n=L):
+        with s.lk: sh = list(s.items); tl = cl(s.tail)
+        if len(tl) > 3 and not K.match(tl):
+            sh.append(tl if tl.endswith("…") else tl + "…")
+        return sh[-n:]
 
-    # ------------------------------------------------------------------ setup
-    def configure(self, *, client: Any, orb_window: Callable[[], Any], system_prompt: str = DEFAULT_SYSTEM,
-                  close_all: Optional[Callable[[], None]] = None,
-                  relayout: Optional[Callable[[], None]] = None) -> None:
-        self.client = client
-        self._orb_window = orb_window
-        self.system_prompt = system_prompt
-        self._close_all = close_all
-        self._relayout = relayout
 
-    # ------------------------------------------------------------------ modes
-    def _load_modes(self) -> Dict[str, bool]:
+# ---------------------------------------------------------------------------
+# The turn driver
+# ---------------------------------------------------------------------------
+class B:
+    def __init__(s):
+        s.c = None; s.sp = S; s.ow = lambda: None; s.ca = None; s.rl = None
+        s.m = s.lm(); s.l = A(); s.b = False; s.t = 0
+        s.g = T.Lock(); s.pl = T.Lock(); s.lp = 0.; s.pt = None
+        s.an = False; s.e = None
+        s._kokoro = None
+        s._kokoro_lock = T.Lock()
+
+    def cf(s, *, client, orb_window, system_prompt=S, close_all=None, relayout=None):
+        s.c = client; s.ow = orb_window; s.sp = system_prompt
+        s.ca = close_all; s.rl = relayout
+
+    # -- mode helpers delegate to context.py --------------------------------
+    def lm(s):
         try:
-            data = json.loads(MODES_PATH.read_text())
-            return {"brain": bool(data.get("brain")), "work": bool(data.get("work"))}
+            d = json.loads(P.read_text())
+            return {"brain": bool(d.get("brain")), "work": bool(d.get("work")),
+                    "mode": ctx.current_mode()}
         except (OSError, ValueError):
-            return {"brain": False, "work": False}
+            return {"brain": 0, "work": 0, "mode": ctx.current_mode()}
 
-    def get_modes(self) -> Dict[str, Any]:
-        route = route_name(self.modes["brain"], self.modes["work"])
-        return {**self.modes, "route": route, "label": ROUTES[route].label}
+    def gm(s):
+        mode = ctx.current_mode()
+        if mode == "code":
+            return {**s.m, "mode": mode, "route": "code",
+                    "label": ctx.label_for_mode(mode)}
+        route = ctx.route_name(s.m.get("brain"), s.m.get("work"))
+        return {**s.m, "mode": mode, "route": route,
+                "label": ctx.label_for_mode(mode)}
 
-    def set_modes(self, brain: bool, work: bool) -> Dict[str, Any]:
-        self.modes = {"brain": bool(brain), "work": bool(work)}
+    def sm(s, b, w):
+        mode = ctx.current_mode()
+        s.m = {"brain": bool(b), "work": bool(w), "mode": mode}
         try:
-            MODES_PATH.parent.mkdir(parents=True, exist_ok=True)
-            MODES_PATH.write_text(json.dumps(self.modes))
+            P.parent.mkdir(parents=True, exist_ok=True)
+            P.write_text(json.dumps(s.m))
         except OSError:
             pass
-        return self.get_modes()
+        return s.gm()
 
-    # ------------------------------------------------------- talking to the orbs
-    def _orb_js(self, js: str) -> None:
-        win = self._orb_window()
-        if win is None:
-            return
-        try:
-            win.evaluate_js(js)
-        except Exception:  # noqa: BLE001  (window closing or not loaded yet)
-            pass
+    # -- orb plumbing -------------------------------------------------------
+    def oj(s, j):
+        w = s.ow()
+        if w is None: return
+        try: w.evaluate_js(j)
+        except Exception: pass
 
-    def _set_state(self, name: str) -> None:
-        mini_orb.set_state(name)
-        self._orb_js(f"remoteState({json.dumps(name)})")
+    def st(s, n): mini_orb.set_state(n); s.oj(f"remoteState({json.dumps(n)})")
+    def sb(s, o): s.b = o; mini_orb.set_busy(o); s.oj(f"remoteBusy({json.dumps(o)})")
 
-    def _set_busy(self, on: bool) -> None:
-        self._busy = on
-        mini_orb.set_busy(on)
-        self._orb_js(f"remoteBusy({json.dumps(on)})")
-
-    def _push(self, force: bool = False) -> None:
-        """Send the current log lines to the launcher orb (and the latest one to the big orb)."""
-        with self._push_lock:
-            now = time.monotonic()
-            if not force and now - self._last_push < PUSH_INTERVAL:
-                if self._push_timer is None:
-                    self._push_timer = threading.Timer(PUSH_INTERVAL, lambda: self._flush())
-                    self._push_timer.daemon = True
-                    self._push_timer.start()
+    def ps(s, f=0):
+        with s.pl:
+            n = time.monotonic()
+            if not f and n - s.lp < I:
+                if s.pt is None:
+                    s.pt = T.Timer(I, lambda: s.fl()); s.pt.daemon = 1; s.pt.start()
                 return
-            self._last_push = now
-        lines = self.log.lines()
-        mini_orb.set_log(lines)
-        if lines and not self._answering:
-            self._orb_js(f"setActivity({json.dumps(lines[-1])})")
+            s.lp = n
+        L2 = s.l.ln(); mini_orb.set_log(L2)
+        if L2 and not s.an:
+            s.oj(f"setActivity({json.dumps(L2[-1])})")
 
-    def _flush(self) -> None:
-        with self._push_lock:
-            self._push_timer = None
-        self._push(force=True)
+    def fl(s):
+        with s.pl: s.pt = None
+        s.ps(1)
 
-    # ----------------------------------------------------------------- events
-    def _on_event(self, kind: str, payload: Dict[str, Any], turn: int) -> None:
-        if turn != self._turn:
-            return
-        if kind == "route":
-            mini_orb.set_route(payload.get("label", ""))
-        elif kind == "reasoning":
-            self.log.reasoning(payload.get("text", ""))
-        elif kind == "tool_start":
-            self.log.add(f"Calling {payload.get('name', 'a tool')}…")
-        elif kind == "tool_end":
-            self.log.add(f"{payload.get('name', 'Tool')} finished")
-        elif kind == "text":
-            if not self._answering:
-                self._answering = True
-                self.log.add("Preparing a response…")
-        elif kind == "error":
-            self.log.add(f"Error: {str(payload.get('error', ''))[:70]}")
-        self._push()
+    def ev(s, k, p, t):
+        if t != s.t: return
+        if k == "route": mini_orb.set_route(p.get("label", ""))
+        elif k == "reasoning": s.l.rz(p.get("text", ""))
+        elif k == "tool_start": s.l.ad(f"Calling {p.get('name', 'a tool')}…")
+        elif k == "tool_end": s.l.ad(f"{p.get('name', 'Tool')} finished")
+        elif k == "text":
+            if not s.an: s.an = 1; s.l.ad("Preparing a response…")
+        elif k == "error": s.l.ad(f"Error: {str(p.get('error', ''))[:70]}")
+        s.ps()
 
-    # ------------------------------------------------------------------- a turn
-    def ask(self, text: str, source: str = "orb") -> Dict[str, Any]:
-        text = (text or "").strip()[:2000]
-        if not text:
+    # -- the turn -----------------------------------------------------------
+    def ask(s, t, source="orb"):
+        t = (t or "").strip()[:2000]
+        if not t:
             return {"reply": "", "error": None}
-        if self.client is None:
-            return {"reply": "", "error": "local_qwen_client.py not found next to freeda.py."}
-        with self._guard:
-            if self._busy:
-                return {"reply": "", "error": "Freeda is still working on your last request.", "busy": True}
-            self._busy = True
-            self._turn += 1
-            turn = self._turn
+        if s.c is None:
+            return {"reply": "", "error": "The model client failed to start."}
+        with s.g:
+            if s.b:
+                return {"reply": "", "error": "Freeda is still working.", "busy": 1}
+            s.b = 1; s.t += 1; t2 = s.t
 
-        mini_orb.begin_prompt(source)
-        route = route_name(self.modes["brain"], self.modes["work"])
-        self.log.reset()
-        self._answering = False
-        mini_orb.set_reply("")
-        mini_orb.set_route(ROUTES[route].label)
-        self._set_busy(True)
-        self._set_state("thinking")
-        self._orb_js(f"setActivity({json.dumps('Thinking…')})")
-        self._push(force=True)
+        mode = ctx.current_mode()
+        route = "code" if mode == "code" else ctx.route_name(s.m.get("brain"), s.m.get("work"))
 
-        messages = [
-            {"role": "system", "content": self.system_prompt},
-            {"role": "user", "content": text},
-        ]
+        if source != "mobile":
+            mini_orb.begin_prompt(source)
+            s.l.rs()
+            s.an = 0
+            mini_orb.set_reply("")
+            mini_orb.set_route(ctx.label_for_mode(mode))
+            s.sb(1)
+            s.st("thinking")
+            s.oj(f"setActivity({json.dumps('Thinking…')})")
+            s.ps(1)
+
         try:
-            result = self.client.chat(messages, route=route, on_event=lambda k, p: self._on_event(k, p, turn))
-            reply = (result["choices"][0]["message"].get("content") or "").strip()
-            if not reply:
+            R = s.c.chat(
+                [{"role": "system", "content": s.sp}, {"role": "user", "content": t}],
+                route=route,
+                on_event=lambda k, p: s.ev(k, p, t2) if source != "mobile" else None,
+            )
+            rp = (R["choices"][0]["message"].get("content") or "").strip()
+            if not rp:
                 raise RuntimeError("The model returned an empty reply")
-        except Exception as exc:  # noqa: BLE001
-            message = f"{type(exc).__name__}: {exc}"
-            self._finish_error(message, turn)
-            return {"reply": "", "error": message}
+        except Exception as x:
+            msg = f"{type(x).__name__}: {x}"
+            if source != "mobile": s.fe(msg, t2)
+            if source == "mobile":
+                with s.g: s.b = False
+            return {"reply": "", "error": msg}
 
-        self._answering = True
-        self.log.add("Done")
-        self._push(force=True)
-        self._set_state("speaking")
-        mini_orb.set_reply(reply)
-        self._orb_js(f"remoteSub({json.dumps(reply)}, false)")
-        threading.Thread(target=self._speak_then_idle, args=(reply, turn), daemon=True).start()
-        return {
-            "reply": reply,
-            "error": None,
-            "route": route,
-            "provider": result.get("provider"),
-            "tools": result.get("tools_used", []),
-        }
+        if source != "mobile":
+            s.an = 1
+            s.l.ad("Done")
+            s.ps(1)
+            s.st("speaking")
+            html_reply = _to_html(rp)
+            mini_orb.set_reply(html_reply, is_html=True)
+            s.oj(f"remoteSub({json.dumps(html_reply)}, false, true)")
+            T.Thread(target=s.si, args=(rp, t2), daemon=1).start()
+        else:
+            with s.g: s.b = False
 
-    def _finish_error(self, message: str, turn: int) -> None:
-        if turn != self._turn:
-            return
-        self.log.add("Something went wrong")
-        self._push(force=True)
-        mini_orb.set_reply(message, error=True)
-        self._orb_js(f"remoteSub({json.dumps('⚠ ' + message)}, true)")
-        self._set_state("idle")
-        self._set_busy(False)
+        return {"reply": rp, "error": None, "route": route,
+                "provider": R.get("provider"), "tools": R.get("tools_used", [])}
 
-    # ------------------------------------------------------------------- voice
-    def _speak(self, reply: str) -> None:
-        if os.environ.get("FREEDA_TTS", "1") == "0":
-            return
+    def fe(s, m, t):
+        if t != s.t: return
+        s.l.ad("Something went wrong"); s.ps(1)
+        mini_orb.set_reply(m, error=1)
+        s.oj(f"remoteSub({json.dumps('⚠ ' + m)}, true)")
+        s.st("idle"); s.sb(0)
+
+    # -- TTS ----------------------------------------------------------------
+    def _kokoro_model(s):
+        if s._kokoro is not None:
+            return s._kokoro
+        with s._kokoro_lock:
+            if s._kokoro is not None:
+                return s._kokoro
+            from mlx_audio.tts.utils import load_model
+            local_dir = os.path.expanduser("~/models/kokoro-82m")
+            if not os.path.isdir(local_dir):
+                print(f"[tts] Kokoro weights not found at {local_dir}; "
+                      "falling back to the Hub repo ID", flush=1)
+                s._kokoro = load_model("mlx-community/Kokoro-82M-bf16")
+            else:
+                s._kokoro = load_model(local_dir)
+            return s._kokoro
+
+    def _speak_kokoro(s, text: str) -> bool:
+        try:
+            import subprocess, tempfile
+            import soundfile as sf
+            model = s._kokoro_model()
+            voice = os.environ.get("FREEDA_KOKORO_VOICE", "af_heart")
+            speed = float(os.environ.get("FREEDA_KOKORO_SPEED", "1.0"))
+            lang = os.environ.get("FREEDA_KOKORO_LANG", "a")
+            chunks = list(model.generate(text=text, voice=voice, speed=speed, lang_code=lang))
+            if not chunks:
+                print("[tts] Kokoro returned no audio", flush=1)
+                return False
+            audio = chunks[0].audio
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+                sf.write(tmp.name, audio, 24000)
+                path = tmp.name
+            try:
+                subprocess.run(["afplay", path], check=True)
+            finally:
+                try: os.unlink(path)
+                except OSError: pass
+            return True
+        except Exception as x:
+            print(f"[tts] Kokoro error: {type(x).__name__}: {x}", flush=1)
+            return False
+
+    def _speak_pyttsx(s, text: str) -> None:
         try:
             import pyttsx3
-            engine = pyttsx3.init()
-            voices = engine.getProperty("voices")
-            index = int(os.environ.get("FREEDA_VOICE_INDEX", "132"))
-            if len(voices) > index:
-                engine.setProperty("voice", voices[index].id)
-            engine.setProperty("rate", 145)      # words per minute
-            engine.setProperty("volume", 0.5)    # 0.0 to 1.0
-            self._engine = engine
-            engine.say(reply)
-            engine.runAndWait()
-        except Exception as exc:  # noqa: BLE001
-            print(f"[tts] {type(exc).__name__}: {exc}", flush=True)
+            e = pyttsx3.init()
+            v = e.getProperty("voices")
+            i = int(os.environ.get("FREEDA_VOICE_INDEX", "132"))
+            if len(v) > i: e.setProperty("voice", v[i].id)
+            e.setProperty("rate", 145)
+            e.setProperty("volume", .5)
+            s.e = e
+            e.say(text)
+            e.runAndWait()
+        except Exception as x:
+            print(f"[tts] pyttsx error: {type(x).__name__}: {x}", flush=1)
         finally:
-            self._engine = None
+            s.e = None
 
-    def _speak_then_idle(self, reply: str, turn: int) -> None:
-        started = time.monotonic()
-        speaker = threading.Thread(target=self._speak, args=(reply,), daemon=True)
-        speaker.start()
-        speaker.join(timeout=max(30.0, len(reply) * 0.25))      # watchdog: never stay "busy" forever
-        if speaker.is_alive():
+    def sk(s, rp):
+        if os.environ.get("FREEDA_TTS", "1") == "0": return
+        engine = os.environ.get("FREEDA_TTS_ENGINE", "kokoro").lower()
+        print(f"[tts] engine={engine!r}", flush=1)
+        if engine == "kokoro":
+            if s._speak_kokoro(rp): return
+            print("[tts] falling back to pyttsx3", flush=1)
+            s._speak_pyttsx(rp)
+        elif engine == "fish":
             try:
-                self._engine.stop()
-            except Exception:  # noqa: BLE001
-                pass
-        # With the voice off or failing, still show the speaking animation long enough to read the reply.
-        minimum = min(max(len(reply) * 0.055, 2.5), 12.0)
-        time.sleep(max(0.0, minimum - (time.monotonic() - started)))
-        if turn == self._turn:
-            self._set_state("idle")
-            self._set_busy(False)
+                fish_speak(rp, output_file="/tmp/freeda_reply.mp3", play_audio=True)
+            except Exception as x:
+                print(f"[tts] Fish Audio error: {type(x).__name__}: {x}", flush=1)
+        else:
+            s._speak_pyttsx(rp)
 
-    # -------------------------------------------------------------- misc hooks
-    def relayout(self) -> None:
-        if self._relayout:
-            self._relayout()
+    def si(s, rp, t):
+        speech = _to_speech(rp)
+        if not speech:
+            if t == s.t: s.st("idle"); s.sb(0)
+            return
+        a = time.monotonic()
+        th = T.Thread(target=s.sk, args=(speech,), daemon=1); th.start()
+        th.join(timeout=max(30., len(speech) * .25))
+        if th.is_alive():
+            try: s.e.stop()
+            except Exception: pass
+        time.sleep(max(0., min(max(len(speech) * .055, 2.5), 12.) - (time.monotonic() - a)))
+        if t == s.t: s.st("idle"); s.sb(0)
 
-    def close_all(self) -> None:
-        if self._close_all:
-            self._close_all()
+    def rl(s):
+        if s.rl: s.rl()
+
+    def ca(s):
+        if s.ca: s.ca()
 
 
-ASSISTANT = Assistant()
-configure = ASSISTANT.configure
-ask = ASSISTANT.ask
-get_modes = ASSISTANT.get_modes
-set_modes = ASSISTANT.set_modes
+Z = B()
+configure = Z.cf
+ask = Z.ask
+get_modes = Z.gm
+set_modes = Z.sm
+
+
+# ---------------------------------------------------------------------------
+# OrbApi + mobile bypass
+# ---------------------------------------------------------------------------
+DL = T.Lock()
 
 
 class OrbApi:
-    """JS bridge for the big orb (stateless on purpose: pywebview introspects public attributes)."""
+    def ask(s, t): return Z.ask(t, source="orb")
 
-    def ask(self, text: str) -> Dict[str, Any]:
-        return ASSISTANT.ask(text, source="orb")
+    def transcribe_audio(s):
+        import subprocess, sys
+        if not DL.acquire(blocking=0): return ""
+        try:
+            print("[Freeda] Recording (subprocess)...", flush=1)
+            worker = Path(__file__).with_name("dictate.py")
+            r = subprocess.run(
+                [sys.executable, str(worker)],
+                capture_output=True, text=True, timeout=None,
+            )
+            if r.returncode != 0:
+                detail = (r.stderr or "").strip()[-300:]
+                print(f"[Freeda] Dictation error: {detail}", flush=1)
+                return ""
+            t = r.stdout.strip()
+            print(f"[Freeda] Heard: {t}", flush=1)
+            return t
+        except Exception as x:
+            print(f"[Freeda] Dictation error: {type(x).__name__}: {x}", flush=1)
+            return ""
+        finally:
+            DL.release()
 
-    def get_modes(self) -> Dict[str, Any]:
-        return ASSISTANT.get_modes()
-
-    def set_modes(self, brain: bool, work: bool) -> Dict[str, Any]:
-        return ASSISTANT.set_modes(brain, work)
-
-    def state_changed(self, name: str) -> None:
-        mini_orb.set_state(name)
-
-    def relayout(self) -> None:
-        ASSISTANT.relayout()
-
-    def close_all(self) -> None:
-        ASSISTANT.close_all()
+    def get_modes(s): return Z.gm()
+    def set_modes(s, b, w): return Z.sm(b, w)
+    def state_changed(s, n): mini_orb.set_state(n)
+    def relayout(s): Z.rl()
+    def close_all(s): Z.ca()
 
 
-def set_close_callback(cb: Callable[[], None]) -> None:
-    """Kept for orb_widget.py compatibility."""
-    ASSISTANT._close_all = cb
+def set_close_callback(cb): Z.ca = cb
