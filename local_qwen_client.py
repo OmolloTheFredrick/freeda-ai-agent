@@ -29,6 +29,7 @@ import asyncio
 import concurrent.futures
 import importlib.util
 import json
+import logging
 import os
 import re
 import subprocess
@@ -42,6 +43,19 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import context as ctx
+
+# The OpenAI SDK is what PyClaw / OpenCode use under the hood. Import its rate
+# limit error when available so we can recognise it precisely; fall back to a
+# local placeholder so this module still imports if the SDK is missing.
+try:  # pragma: no cover - import guard
+    from openai import RateLimitError  # type: ignore
+except Exception:  # pragma: no cover - optional dependency
+    class RateLimitError(Exception):  # type: ignore
+        """Placeholder used when the OpenAI SDK is not installed."""
+
+# Logger for Freeda's own API traffic. Attach handlers/filters elsewhere
+# (e.g. freeda_debug.log) without changing the call sites below.
+logger = logging.getLogger("freeda.api")
 
 DEFAULT_MAX_TOKENS = 1500
 DEFAULT_TIMEOUT = 180.0
@@ -192,6 +206,21 @@ class APIError(RuntimeError):
     """Raised when the model server, TokenHarbor, OpenCode or PyClaw cannot complete a request."""
 
 
+class RateLimitAPIError(APIError):
+    """Raised on an HTTP 429 / provider rate limit.
+
+    Carries ``provider``, ``model`` and ``retry_after`` so callers can back off
+    or surface a clear message instead of hanging.
+    """
+
+    def __init__(self, message: str, *, provider: str = "", model: str = "",
+                 retry_after: str = "unknown") -> None:
+        super().__init__(message)
+        self.provider = provider
+        self.model = model
+        self.retry_after = retry_after
+
+
 # ---------------------------------------------------------------------------
 # pyclaw.json helpers
 # ---------------------------------------------------------------------------
@@ -322,6 +351,70 @@ def _emitter(on_event: Optional[Callable[[str, dict], None]]) -> Callable[..., N
             except Exception:
                 pass
     return emit
+
+
+# ---------------------------------------------------------------------------
+# Rate-limit detection & reporting (HTTP 429 / provider throttling)
+# ---------------------------------------------------------------------------
+def _retry_after_seconds(exc: Exception) -> str:
+    """Best-effort extraction of a Retry-After value from an error."""
+    headers = None
+    response = getattr(exc, "response", None)
+    if response is not None:
+        headers = getattr(response, "headers", None)
+    if headers is None:
+        headers = getattr(exc, "headers", None)  # urllib.error.HTTPError
+    if headers is not None:
+        try:
+            value = headers.get("retry-after") or headers.get("Retry-After")
+        except Exception:
+            value = None
+        if value:
+            return str(value).strip()
+    return "unknown"
+
+
+def _is_rate_limit_error(exc: Exception) -> bool:
+    """True when ``exc`` looks like an HTTP 429 / rate-limit failure."""
+    if isinstance(exc, RateLimitError):
+        return True
+    if isinstance(exc, urllib.error.HTTPError) and exc.code == 429:
+        return True
+    status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    if status == 429:
+        return True
+    text = str(exc).lower()
+    return "429" in text or "rate limit" in text or "too many requests" in text
+
+
+def _handle_rate_limit(exc: Exception, provider: str, model: str,
+                       emit: Optional[Callable[..., None]] = None) -> bool:
+    """Log/print/emit a rate-limit notice. Returns True if it was a 429.
+
+    Never raises: all reporting is best-effort so callers can safely decide
+    whether to retry or exit.
+    """
+    try:
+        if not _is_rate_limit_error(exc):
+            return False
+        retry_after = _retry_after_seconds(exc)
+        logger.warning(
+            "Rate limit hit! Provider: %s | Model: %s | Retry after: %ss",
+            provider, model, retry_after,
+        )
+        message = f"Rate limited by {provider}. Retry after {retry_after}s."
+        try:
+            print(f"\n[Freeda] \u26a0\ufe0f {message}\n", flush=True)
+        except Exception:
+            pass
+        if emit is not None:
+            try:
+                emit("error", error=message)
+            except Exception:
+                pass
+        return True
+    except Exception:  # pragma: no cover - reporting must never break a call
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -679,6 +772,15 @@ class LocalLMClient:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            provider = getattr(model_config, "provider", "") or "pyclaw"
+            model = getattr(model_config, "model_id", "") or "unknown"
+            if _handle_rate_limit(exc, provider, model, emit=emit):
+                raise RateLimitAPIError(
+                    f"Rate limited by {provider} ({model}). "
+                    f"Retry after {_retry_after_seconds(exc)}s.",
+                    provider=provider, model=model,
+                    retry_after=_retry_after_seconds(exc),
+                ) from exc
             raise APIError(f"PyClaw request failed ({type(exc).__name__}): {exc}") from exc
 
         close_segment()
@@ -695,8 +797,19 @@ class LocalLMClient:
         session = fa.SessionManager.in_memory()
         model_config = self._model_config(provider, agent_mode=use_tools)
         tools = self.get_tools() if use_tools else []
-        answer = await fa.chat(prompt=user_text, session=session, tools=tools,
-                               model=model_config, debug=False)
+        emit = _emitter(on_event)
+        try:
+            answer = await fa.chat(prompt=user_text, session=session, tools=tools,
+                                   model=model_config, debug=False)
+        except Exception as exc:
+            if _handle_rate_limit(exc, provider.name, provider.model, emit=emit):
+                raise RateLimitAPIError(
+                    f"Rate limited by {provider.name} ({provider.model}). "
+                    f"Retry after {_retry_after_seconds(exc)}s.",
+                    provider=provider.name, model=provider.model,
+                    retry_after=_retry_after_seconds(exc),
+                ) from exc
+            raise
         answer = _strip_fake_tool_calls(answer)
         if on_event is not None and answer:
             try:
@@ -851,6 +964,13 @@ class LocalLMClient:
                             answer += visible
                             emit("text", text=visible)
         except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                _handle_rate_limit(exc, prov.name, prov.model, emit=emit)
+                retry_after = _retry_after_seconds(exc)
+                raise RateLimitAPIError(
+                    f"{prov.name} rate limited (HTTP 429). Retry after {retry_after}s.",
+                    provider=prov.name, model=prov.model, retry_after=retry_after,
+                ) from exc
             detail = exc.read().decode("utf-8", errors="replace")[:400]
             raise APIError(f"{prov.name} HTTP {exc.code}: {detail}") from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
@@ -872,8 +992,18 @@ class LocalLMClient:
             fa = _agent()
             session = fa.SessionManager.in_memory()
             model_config = self._model_config(prov, agent_mode=False)
-            answer = asyncio.run(fa.chat(prompt=user_text, session=session,
-                                         tools=[], model=model_config, debug=False))
+            try:
+                answer = asyncio.run(fa.chat(prompt=user_text, session=session,
+                                             tools=[], model=model_config, debug=False))
+            except Exception as exc:
+                if _handle_rate_limit(exc, prov.name, prov.model, emit=emit):
+                    raise RateLimitAPIError(
+                        f"Rate limited by {prov.name} ({prov.model}). "
+                        f"Retry after {_retry_after_seconds(exc)}s.",
+                        provider=prov.name, model=prov.model,
+                        retry_after=_retry_after_seconds(exc),
+                    ) from exc
+                raise
             answer = _strip_fake_tool_calls(answer)
             if on_event is not None and answer:
                 try:
