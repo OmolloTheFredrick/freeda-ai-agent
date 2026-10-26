@@ -243,6 +243,39 @@ def _opencode_model_from_config() -> Optional[str]:
     return None
 
 
+def _opencode_model_from_env_file() -> Optional[str]:
+    """Read ``FREEDA_OPENCODE_MODEL`` from the project ``.env`` file.
+
+    The ``.env`` file is the user's chosen source of truth for code mode, and
+    reading it directly means it wins over a stale value exported in the shell
+    (the orb is usually started from a shell whose env predates the change).
+    """
+    path = Path(__file__).resolve().with_name(".env")
+    if not path.is_file():
+        return None
+    try:
+        from dotenv import dotenv_values  # type: ignore
+
+        value = dotenv_values(path).get("FREEDA_OPENCODE_MODEL")
+    except Exception:
+        value = None
+    if value is None:
+        # Fall back to a simple KEY=VALUE scan if python-dotenv is unavailable.
+        try:
+            for raw in path.read_text().splitlines():
+                line = raw.strip()
+                if line.startswith("#") or "=" not in line:
+                    continue
+                key, _, val = line.partition("=")
+                if key.strip() == "FREEDA_OPENCODE_MODEL":
+                    value = val.strip().strip('"').strip("'")
+                    break
+        except OSError:
+            return None
+    value = (value or "").strip()
+    return value or None
+
+
 def _tokenharbor_config() -> tuple[str, str, str]:
     cfg = _pyclaw_config()
     provider_cfg = cfg.get("models", {}).get("providers", {}).get("tokenharbor", {}) or {}
@@ -413,9 +446,10 @@ class LocalLMClient:
         api_key = self._explicit_api_key or cfg.get("apiKey") or "lm-studio"
         model_id = self._explicit_model or model
         if name == "opencode":
-            return _Provider("opencode", "", api_key,
-                             model_id or _opencode_model_from_config()
-                             or "opencode/beam-free")
+            model = (model_id or _opencode_model_from_env_file()
+                     or (os.environ.get("FREEDA_OPENCODE_MODEL") or "").strip()
+                     or _opencode_model_from_config() or "opencode/beam-free")
+            return _Provider("opencode", "opencode", api_key, model)
         if not base_url:
             raise APIError(
                 f"pyclaw.json selects provider '{name}' but it has no baseUrl. "
@@ -433,16 +467,21 @@ class LocalLMClient:
         return _Provider("tokenharbor", base_url, api_key, model)
 
     def _opencode_provider(self) -> _Provider:
-        # OpenCode's own config is the source of truth: `freeda code-brain`
-        # writes it, so reading it live lets a running orb honour a model change
-        # on the next turn without a restart. FREEDA_OPENCODE_MODEL stays as an
-        # explicit fallback for setups that never touch opencode.json.
-        model = _opencode_model_from_config() or ""
+        # Precedence: the project .env file (what `freeda code-brain` edits and
+        # the user treats as the source of truth), then the process
+        # environment, then OpenCode's own config, then the built-in default.
+        model = _opencode_model_from_env_file()
         if not model:
             model = (os.environ.get("FREEDA_OPENCODE_MODEL") or "").strip()
         if not model:
+            model = _opencode_model_from_config() or ""
+        if not model:
             model = "opencode/beam-free"
-        return _Provider("opencode", "", "none", model)
+        # The "opencode" base_url is the marker agent.py uses to route to the
+        # `opencode run` CLI. Without it a model id like
+        # "tokenharbor/deepseek-v4.1-flash:free" is not recognised as OpenCode
+        # and gets sent to the PyClaw/OpenAI loop with an empty base URL.
+        return _Provider("opencode", "opencode", "none", model)
 
     def _provider_for_route(self, plan: Route) -> _Provider:
         if plan.provider == "tokenharbor":
@@ -452,7 +491,7 @@ class LocalLMClient:
         return self._active_provider()
 
     def _is_opencode(self, prov: _Provider) -> bool:
-        if prov.name == "opencode":
+        if prov.name == "opencode" or prov.base_url == "opencode":
             return True
         if not prov.base_url and prov.model.lower().startswith("opencode/"):
             return True

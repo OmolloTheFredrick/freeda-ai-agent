@@ -90,12 +90,24 @@ def cmd_code_brain(args: argparse.Namespace) -> int:
     print("─" * 40)
     print(f"  model: {model}")
 
+    env_file = getattr(args, "env_file", None)
+    if env_file is None:
+        # Prefer an existing project .env from the candidate roots.
+        for root in _candidate_roots():
+            candidate = root / ".env"
+            if candidate.is_file():
+                env_file = candidate
+                break
+        else:
+            env_file = _WORKSPACE / ".env"
+
     try:
         result = om.set_opencode_model(
             model,
             update_env=True,
             persist_env=not getattr(args, "no_persist_env", False),
             update_pyclaw=getattr(args, "update_pyclaw", False),
+            env_file=env_file,
         )
     except ValueError as exc:
         print(f"✗ {exc}", file=sys.stderr)
@@ -105,22 +117,20 @@ def cmd_code_brain(args: argparse.Namespace) -> int:
         return 1
 
     print(f"  ✓ opencode.json updated: {result.get('opencode_config')}")
-    print(f"  ✓ FREEDA_OPENCODE_MODEL set for this process")
-    env_file = result.get("env_file")
-    if env_file and not str(env_file).startswith("failed"):
-        print(f"  ✓ FREEDA_OPENCODE_MODEL persisted to: {env_file}")
-    elif env_file:
-        print(f"  ! could not persist env var: {env_file}", file=sys.stderr)
+    print("  ✓ FREEDA_OPENCODE_MODEL set for this process")
+    wrote = result.get("env_file")
+    if wrote and not str(wrote).startswith("failed"):
+        print(f"  ✓ FREEDA_OPENCODE_MODEL saved to .env: {wrote}")
+    elif wrote:
+        print(f"  ! could not update .env: {wrote}", file=sys.stderr)
     if result.get("pyclaw_config"):
         print(f"  ✓ pyclaw: {result.get('pyclaw_config')}")
     print()
-    if env_file and not str(env_file).startswith("failed"):
-        print(f"New terminals will export FREEDA_OPENCODE_MODEL=\"{model}\".")
-        print("Code mode reads opencode.json every turn, so a running Freeda")
-        print("picks it up on its next message.")
+    if wrote and not str(wrote).startswith("failed"):
+        print("Restart Freeda to apply it: `freeda refresh` (or `freeda wake`).")
     else:
-        print("FREEDA_OPENCODE_MODEL was NOT persisted; export it yourself if you")
-        print("want new terminals to pick it up.")
+        print("FREEDA_OPENCODE_MODEL was NOT saved to .env; add it manually if you")
+        print("want it to stick.")
     return 0
 
 
@@ -130,6 +140,7 @@ if __name__ == "__main__":
     parser.add_argument("--update-pyclaw", action="store_true",
                         help="Also update ~/.pyclaw/pyclaw.json when opencode is active.")
     parser.add_argument("--no-persist-env", action="store_true",
-                        help="Do not write FREEDA_OPENCODE_MODEL to the shell rc file.")
+                        help="Do not write FREEDA_OPENCODE_MODEL to the .env file.")
+    parser.add_argument("--env-file", default=None, help="Path to the .env file to edit.")
     ns = parser.parse_args()
     raise SystemExit(cmd_code_brain(ns))

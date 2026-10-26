@@ -10,15 +10,15 @@ OpenCode resolves its default model from two places:
 
 Freeda's code mode drives OpenCode through ``agent.stream_opencode()``, which
 always passes ``--model <model.model_id>``. The value it passes comes from the
-``FREEDA_OPENCODE_MODEL`` environment variable (default ``"opencode/beam-free"``)
-via ``local_qwen_client._opencode_provider()``.
+``FREEDA_OPENCODE_MODEL`` variable (default ``"opencode/beam-free"``) via
+``local_qwen_client._opencode_provider()``. That value is read, in order, from
+the project ``.env`` file, the process environment, then ``opencode.json``.
 
-``set_opencode_model()`` keeps all three in sync: it writes (1) so a bare
-``opencode`` invocation uses the new model, updates (2)'s source of truth by
-setting the env var for the current process and persisting an ``export`` line
-to the user's shell rc file, and optionally rewrites the pyclaw config when
-OpenCode is the active provider so Freeda's code mode picks it up on the next
-turn.
+``set_opencode_model()`` keeps everything in sync: it writes (1) so a bare
+``opencode`` invocation uses the new model, sets ``FREEDA_OPENCODE_MODEL`` for
+the current process, persists a ``FREEDA_OPENCODE_MODEL=...`` line to the
+project ``.env`` (so the orb picks it up on its next start/refresh), and
+optionally rewrites the pyclaw config when OpenCode is the active provider.
 """
 
 from __future__ import annotations
@@ -34,35 +34,43 @@ DEFAULT_OPENCODE_MODEL = "opencode/beam-free"
 
 ENV_VAR_NAME = "FREEDA_OPENCODE_MODEL"
 
+# Candidate locations for the project's .env, nearest first.
+_ENV_SEARCH = (Path.cwd(), Path(__file__).resolve().parent,
+               Path.home() / "Documents" / "Agentic Work" / "freeda-ai")
 
-def shell_rc_path(shell: Optional[str] = None) -> Path:
-    """Pick the rc file that new interactive shells read.
 
-    Honours ``$SHELL`` (zsh → ``~/.zshrc``, bash → ``~/.bashrc``), falling back
-    to whichever common rc file exists and finally ``~/.profile``.
+def find_env_file(start: Optional[Path] = None) -> Optional[Path]:
+    """Return the project ``.env`` to edit, or ``None`` if none exists."""
+    candidates = [Path(start).expanduser()] if start is not None else list(_ENV_SEARCH)
+    for base in candidates:
+        if base.is_file() and base.name == ".env":
+            return base
+        candidate = base / ".env"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def default_env_file(start: Optional[Path] = None) -> Path:
+    """The ``.env`` to write to: the nearest existing one, else cwd/.env."""
+    found = find_env_file(start)
+    if found is not None:
+        return found
+    base = Path(start).expanduser() if start is not None else Path.cwd()
+    return base / ".env"
+
+
+def persist_env_file_var(name: str, value: str, path: Path) -> str:
+    """Add/replace a ``NAME=value`` line in a dotenv file.
+
+    Idempotent: an existing ``NAME=...`` line is rewritten in place, otherwise
+    the line is appended. Comments and other lines are preserved. Returns the
+    file path as a string.
     """
-    name = Path(shell or os.environ.get("SHELL", "")).name
-    home = Path.home()
-    if name == "zsh":
-        return home / ".zshrc"
-    if name == "bash":
-        return home / ".bashrc"
-    for candidate in (".zshrc", ".bashrc", ".profile"):
-        if (home / candidate).is_file():
-            return home / candidate
-    return home / ".profile"
-
-
-def persist_env_var(name: str, value: str, rc_path: Path) -> str:
-    """Add/replace an ``export NAME="value"`` line in a shell rc file.
-
-    Idempotent: an existing ``export NAME=...`` line is rewritten in place,
-    otherwise the line is appended. Returns the rc file path as a string.
-    """
-    line = f'export {name}="{value}"'
-    rc_path = Path(rc_path).expanduser()
-    text = rc_path.read_text() if rc_path.is_file() else ""
-    pattern = re.compile(rf"^[ \t]*export[ \t]+{re.escape(name)}=.*$", re.MULTILINE)
+    path = Path(path).expanduser()
+    text = path.read_text() if path.is_file() else ""
+    line = f"{name}={value}"
+    pattern = re.compile(rf"^[ \t]*{re.escape(name)}=.*$", re.MULTILINE)
     if pattern.search(text):
         new_text = pattern.sub(lambda _m: line, text)
     else:
@@ -70,9 +78,9 @@ def persist_env_var(name: str, value: str, rc_path: Path) -> str:
             text += "\n"
         new_text = text + line + "\n"
     if new_text != text:
-        rc_path.parent.mkdir(parents=True, exist_ok=True)
-        rc_path.write_text(new_text)
-    return str(rc_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(new_text)
+    return str(path)
 
 
 def opencode_config_dir() -> Path:
@@ -111,21 +119,19 @@ def _write_json(path: Path, data: dict[str, Any]) -> None:
 def get_opencode_model() -> Optional[str]:
     """Return the model OpenCode is currently configured to use.
 
-    Prefers the ``model`` key in ``opencode.json`` (what ``freeda code-brain``
-    and code mode both use), then falls back to the ``FREEDA_OPENCODE_MODEL``
-    environment variable.
+    Prefers the ``FREEDA_OPENCODE_MODEL`` environment variable (which
+    ``freeda code-brain`` sets, including in the shell env file), then the
+    ``model`` key in ``opencode.json``.
     """
+    env = os.environ.get("FREEDA_OPENCODE_MODEL", "").strip()
+    if env:
+        return env
     try:
         cfg = _read_json(opencode_config_path())
     except (OSError, ValueError):
-        cfg = {}
+        return None
     model = cfg.get("model")
-    if model:
-        value = str(model).strip()
-        if value:
-            return value
-    env = os.environ.get("FREEDA_OPENCODE_MODEL", "").strip()
-    return env or None
+    return str(model).strip() if model else None
 
 
 def set_opencode_model(
@@ -136,7 +142,7 @@ def set_opencode_model(
     update_pyclaw: bool = False,
     opencode_path: Optional[Path] = None,
     pyclaw_path: Optional[Path] = None,
-    env_rc: Optional[Path] = None,
+    env_file: Optional[Path] = None,
 ) -> dict[str, Any]:
     """Set the model that OpenCode (and Freeda's code mode) will use.
 
@@ -149,9 +155,9 @@ def set_opencode_model(
         When True (default) set ``FREEDA_OPENCODE_MODEL`` for the current
         process so Freeda's code mode picks it up immediately.
     persist_env:
-        When True (default) also write ``export FREEDA_OPENCODE_MODEL="..."`` to
-        the user's shell rc file so new terminals (and any Freeda they launch)
-        inherit it. Ignored when ``update_env`` is False.
+        When True (default) also write a ``FREEDA_OPENCODE_MODEL=...`` line to
+        the project ``.env`` file, which the orb loads at startup (so
+        ``freeda refresh`` applies it). Ignored when ``update_env`` is False.
     update_pyclaw:
         When True, also rewrite ``~/.pyclaw/pyclaw.json`` so that, if the
         active provider is ``opencode``, its ``agents.defaults.model`` matches.
@@ -160,8 +166,9 @@ def set_opencode_model(
         Override the opencode.json location (useful for tests).
     pyclaw_path:
         Override the pyclaw.json location (useful for tests).
-    env_rc:
-        Override the shell rc file used by ``persist_env`` (useful for tests).
+    env_file:
+        Override the ``.env`` used by ``persist_env`` (useful for tests);
+        defaults to the nearest existing project ``.env``.
 
     Returns
     -------
@@ -202,11 +209,12 @@ def set_opencode_model(
     if update_env:
         os.environ[ENV_VAR_NAME] = model_id
         result["env"] = ENV_VAR_NAME
-        # 2b. Persist it so new terminals inherit the value too.
+        # 2b. Persist it to the project .env, which the orb loads at startup
+        # (so `freeda refresh` applies it).
         if persist_env:
-            rc = Path(env_rc).expanduser() if env_rc is not None else shell_rc_path()
+            target = Path(env_file).expanduser() if env_file is not None else default_env_file()
             try:
-                result["env_file"] = persist_env_var(ENV_VAR_NAME, model_id, rc)
+                result["env_file"] = persist_env_file_var(ENV_VAR_NAME, model_id, target)
             except OSError as exc:
                 result["env_file"] = f"failed: {exc}"
 

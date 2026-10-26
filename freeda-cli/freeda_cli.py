@@ -80,7 +80,9 @@ def build_parser() -> argparse.ArgumentParser:
     code_brain.add_argument("--update-pyclaw", action="store_true",
                             help="Also update ~/.pyclaw/pyclaw.json when opencode is active.")
     code_brain.add_argument("--no-persist-env", action="store_true",
-                            help="Do not write FREEDA_OPENCODE_MODEL to the shell rc file.")
+                            help="Do not write FREEDA_OPENCODE_MODEL to the .env file.")
+    code_brain.add_argument("--env-file", default=None,
+                            help="Path to the .env file to edit (default: auto-detect).")
     code_brain.set_defaults(func=cmd_code_brain)
 
     exit_parser = sub.add_parser(
