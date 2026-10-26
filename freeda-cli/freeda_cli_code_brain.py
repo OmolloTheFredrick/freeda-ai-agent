@@ -116,7 +116,8 @@ def cmd_code_brain(args: argparse.Namespace) -> int:
     print()
     if env_file and not str(env_file).startswith("failed"):
         print(f"New terminals will export FREEDA_OPENCODE_MODEL=\"{model}\".")
-        print("A running Freeda picks it up after `freeda refresh` (or restart).")
+        print("Code mode reads opencode.json every turn, so a running Freeda")
+        print("picks it up on its next message.")
     else:
         print("FREEDA_OPENCODE_MODEL was NOT persisted; export it yourself if you")
         print("want new terminals to pick it up.")

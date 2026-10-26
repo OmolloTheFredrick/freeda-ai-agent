@@ -111,18 +111,21 @@ def _write_json(path: Path, data: dict[str, Any]) -> None:
 def get_opencode_model() -> Optional[str]:
     """Return the model OpenCode is currently configured to use.
 
-    Prefers the env var (Freeda's runtime source of truth), then falls back to
-    the ``model`` key in ``opencode.json``.
+    Prefers the ``model`` key in ``opencode.json`` (what ``freeda code-brain``
+    and code mode both use), then falls back to the ``FREEDA_OPENCODE_MODEL``
+    environment variable.
     """
-    env = os.environ.get("FREEDA_OPENCODE_MODEL", "").strip()
-    if env:
-        return env
     try:
         cfg = _read_json(opencode_config_path())
     except (OSError, ValueError):
-        return None
+        cfg = {}
     model = cfg.get("model")
-    return str(model).strip() if model else None
+    if model:
+        value = str(model).strip()
+        if value:
+            return value
+    env = os.environ.get("FREEDA_OPENCODE_MODEL", "").strip()
+    return env or None
 
 
 def set_opencode_model(

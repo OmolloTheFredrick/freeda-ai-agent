@@ -214,6 +214,35 @@ def _active_provider_from_config() -> tuple[str, dict[str, Any], str]:
     return name, provider_cfg, model
 
 
+def _opencode_config_path() -> Path:
+    """Locate OpenCode's ``opencode.json`` (honours OPENCODE_CONFIG_DIR)."""
+    override = os.environ.get("OPENCODE_CONFIG_DIR")
+    if override:
+        return Path(override).expanduser() / "opencode.json"
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg).expanduser() if xdg else (Path.home() / ".config")
+    return base / "opencode" / "opencode.json"
+
+
+def _opencode_model_from_config() -> Optional[str]:
+    """Read the ``model`` key from OpenCode's config, if present.
+
+    This is the value ``freeda code-brain`` writes, so reading it live lets a
+    running orb honour a model change without needing a restart.
+    """
+    path = _opencode_config_path()
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    if isinstance(data, dict) and data.get("model"):
+        model = str(data["model"]).strip()
+        return model or None
+    return None
+
+
 def _tokenharbor_config() -> tuple[str, str, str]:
     cfg = _pyclaw_config()
     provider_cfg = cfg.get("models", {}).get("providers", {}).get("tokenharbor", {}) or {}
@@ -384,7 +413,9 @@ class LocalLMClient:
         api_key = self._explicit_api_key or cfg.get("apiKey") or "lm-studio"
         model_id = self._explicit_model or model
         if name == "opencode":
-            return _Provider("opencode", "", api_key, model_id or "opencode/beam-free")
+            return _Provider("opencode", "", api_key,
+                             model_id or _opencode_model_from_config()
+                             or "opencode/beam-free")
         if not base_url:
             raise APIError(
                 f"pyclaw.json selects provider '{name}' but it has no baseUrl. "
@@ -402,7 +433,15 @@ class LocalLMClient:
         return _Provider("tokenharbor", base_url, api_key, model)
 
     def _opencode_provider(self) -> _Provider:
-        model = os.environ.get("FREEDA_OPENCODE_MODEL", "opencode/beam-free")
+        # OpenCode's own config is the source of truth: `freeda code-brain`
+        # writes it, so reading it live lets a running orb honour a model change
+        # on the next turn without a restart. FREEDA_OPENCODE_MODEL stays as an
+        # explicit fallback for setups that never touch opencode.json.
+        model = _opencode_model_from_config() or ""
+        if not model:
+            model = (os.environ.get("FREEDA_OPENCODE_MODEL") or "").strip()
+        if not model:
+            model = "opencode/beam-free"
         return _Provider("opencode", "", "none", model)
 
     def _provider_for_route(self, plan: Route) -> _Provider:
