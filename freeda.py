@@ -49,7 +49,7 @@ import cache  # noqa: E402
 import jira_client  # noqa: E402
 import recent_work  # noqa: E402
 import mini_orb  # noqa: E402
-import youtube as media_player  # noqa: E402
+import media_player  # noqa: E402
 import orb_widget
 import assistant  # noqa: E402
 from local_qwen_client import APIError, LocalLMClient  # noqa: E402
@@ -159,6 +159,7 @@ ORB_HEIGHT = 700
 try:
     _client: Optional[LocalLMClient] = LocalLMClient()
 except Exception:  # noqa: BLE001
+    traceback.print_exc()
     _client = None
 
 CACHE = cache.load()
@@ -2269,6 +2270,7 @@ def main() -> None:
         client=_client, orb_window=lambda: orb_window, system_prompt=SYSTEM_PROMPT,
         close_all=_close_all, relayout=apply_layout,
     )
+    threading.Thread(target=lambda: assistant.Z._kokoro_model(), daemon=True).start()
 
     started = {"bar": False, "sys": False, "jira": False, "news": False}
     placed: set = set()

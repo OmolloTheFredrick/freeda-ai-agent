@@ -1,35 +1,18 @@
-"""Freeda launcher orb: window stacking, reasoning panel and quick input.
+"""Freeda launcher orb: window stacking, reasoning panel, quick input and visual modes.
 
-A small glowing globe (launcher-icon size) that floats above everything at the
-bottom-right of the screen. It mirrors the state of the big orb (idle / listening /
-thinking / speaking) and controls where the other widgets sit:
-
-    click 1  ->  big orb jumps in front of everything
-    click 2  ->  every widget jumps in front of everything
-    click 3  ->  every widget drops to desktop level (visible only on the
-                 desktop, behind all other windows); the launcher orb stays on top
-    ...and the cycle repeats. Widgets start in the "desktop level" state.
-
-Reasoning panel: it is visible while Freeda is listening, thinking or speaking, or
-while the mini orb window has focus. The X hides the reasoning card while leaving the
-prompt input available.
-
-How the stacking works (macOS): each widget's NSWindow level is switched between
-  LEVEL_DESKTOP  just above the desktop icons, below every normal window
-  LEVEL_FRONT    above normal windows, Dock and floating panels
-  LEVEL_ORB      the launcher orb, always the top-most of ours
-Windows also join all Spaces so the widgets follow you between desktops.
-
-Wiring (freeda.py):
-    mini_window = webview.create_window("Freeda Launcher", html=mini_orb.PAGE,
-                                        js_api=mini_orb.Api(), ...)
-    mini_orb.attach(mini_window, lambda: [("bar", bar_window), ..., ("orb", orb_window)],
-                    geometry=mini_geometry, orb_size=MINI_SIZE)   # geometry(expanded) -> (x, y, w, h)
-    mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
+Visual modes (switch with right-click on Freeda, the ◐ button in the reasoning
+card, or `set_visual("face")` / `cycle_visual()` from Python):
+  orb   the glass globe
+  face  Freeda's face: a living node network (afro, hoop earrings, orbit arcs,
+        ripple base). Eyes follow the pointer and blink, the mouth moves with
+        her voice, and the network lights up per state like the orb does.
+Set FREEDA_VISUAL=face to start in face mode.
 """
+
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -38,30 +21,32 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 # Window levels
 # ---------------------------------------------------------------------------
 def _desktop_level() -> int:
-    """Level just above the Finder desktop icons (so widgets stay clickable)."""
     try:
         from Quartz import CGWindowLevelForKey, kCGDesktopIconWindowLevelKey  # type: ignore
         return int(CGWindowLevelForKey(kCGDesktopIconWindowLevelKey)) + 1
     except Exception:  # noqa: BLE001
-        # INT32_MIN + 1 (min) + 20 (desktop) + 20 (desktop icons) + 1
         return -2147483648 + 1 + 20 + 20 + 1
 
 
 LEVEL_DESKTOP = _desktop_level()
-LEVEL_FRONT = 24   # kCGMainMenuWindowLevel: above normal windows, Dock, floating panels
-LEVEL_ORB = 25     # kCGStatusWindowLevel: always above the widgets
+LEVEL_FRONT = 24
+LEVEL_ORB = 25
 
-# CanJoinAllSpaces | Stationary | IgnoresCycle | FullScreenAuxiliary
 _BEHAVIOR = (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8)
 
 STACK_BACK, STACK_ORB, STACK_ALL = 0, 1, 2
 STACK_NAMES = {STACK_BACK: "desktop", STACK_ORB: "orb in front", STACK_ALL: "all in front"}
+
+VISUALS = ("orb", "face")
 
 # ---------------------------------------------------------------------------
 # State
 # ---------------------------------------------------------------------------
 window: Any = None
 mode: int = STACK_BACK
+visual: str = os.environ.get("FREEDA_VISUAL", "orb").strip().lower()
+if visual not in VISUALS:
+    visual = "orb"
 panel_open = False
 on_ask: Optional[Callable[[str], Dict[str, Any]]] = None
 on_layout: Optional[Callable[[], None]] = None
@@ -78,7 +63,7 @@ _focus_timer: Optional[threading.Timer] = None
 _focus_generation = 0
 _panel_generation = 0
 _log_lines: List[str] = []
-_reply: Tuple[str, bool] = ("", False)
+_reply: Tuple[str, bool, bool] = ("", False, False)
 _route = ""
 _lock = threading.Lock()
 _panel_lock = threading.RLock()
@@ -88,9 +73,6 @@ _warned: set = set()
 def attach(win: Any, widgets: Callable[[], List[Tuple[str, Any]]],
            geometry: Optional[Callable[[bool], Tuple[int, int, int, int]]] = None,
            orb_size: int = 131) -> None:
-    """`widgets()` returns [(name, window), ...] for every stackable widget; the big
-    orb must be named "orb" (it is the one raised in STACK_ORB mode). `geometry(expanded)`
-    returns the launcher window's (x, y, w, h); without it the panel is disabled."""
     global window, _widgets, _geometry, _orb_size
     window, _widgets, _geometry, _orb_size = win, widgets, geometry, orb_size
 
@@ -105,7 +87,7 @@ def _js(code: str) -> None:
         return
     try:
         window.evaluate_js(code)
-    except Exception:  # noqa: BLE001  (not loaded yet, or closing)
+    except Exception:
         pass
 
 
@@ -128,8 +110,7 @@ def _place(expanded: bool) -> None:
 
     def work() -> None:
         try:
-            # Apply one non-animated native frame change. Separate resize/move calls
-            # cause WebKit to paint an intermediate frame at the old anchor.
+            # Simply resize. The JS handles the settling via a debounce timer.
             try:
                 ns = _ns_window(window)
                 if ns is None:
@@ -140,10 +121,11 @@ def _place(expanded: bool) -> None:
                 ns.setFrame_display_animate_(
                     NSMakeRect(screen.origin.x + x, cocoa_y, w, h), True, False
                 )
-            except Exception:  # noqa: BLE001  (fall back on non-macOS backends)
+            except Exception:
                 window.resize(w, h)
                 window.move(x, y)
-        except Exception as exc:  # noqa: BLE001
+
+        except Exception as exc:
             print(f"[panel] could not resize the launcher window: {type(exc).__name__}: {exc}", flush=True)
 
     _on_main(work)
@@ -152,7 +134,7 @@ def _place(expanded: bool) -> None:
 def _expand() -> None:
     _place(True)
     _js(f"setLog({json.dumps(_log_lines)})")
-    _js(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])})")
+    _js(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
     _js(f"setBusy({json.dumps(_busy)})")
     _js(f"setRoute({json.dumps(_route)})")
     _js(f"setState({json.dumps(_state)})")
@@ -173,10 +155,8 @@ def _collapse(generation: int) -> None:
 
 
 def refresh_panel() -> None:
-    """Open or close the panel to match the current stack mode and Freeda state."""
     global panel_open, _panel_generation
     with _panel_lock:
-        # Read visibility inputs under the same lock used by state changes.
         want = _want_panel()
         if want == panel_open:
             return
@@ -192,7 +172,7 @@ def refresh_panel() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Orb state, activity log, input (called from assistant.py / the big orb)
+# Orb state, activity log, input
 # ---------------------------------------------------------------------------
 def set_state(name: str) -> None:
     global _state, _linger_until
@@ -211,8 +191,23 @@ def set_state(name: str) -> None:
     refresh_panel()
 
 
+def set_visual(name: str) -> str:
+    """Switch Freeda's look ("orb" or "face"). Returns the active look."""
+    global visual
+    name = (name or "").strip().lower()
+    if name in VISUALS:
+        visual = name
+        _js(f"setVisual({json.dumps(visual)})")
+    return visual
+
+
+def cycle_visual() -> str:
+    nxt = VISUALS[(VISUALS.index(visual) + 1) % len(VISUALS)]
+    print(f"[look] {nxt}", flush=True)
+    return set_visual(nxt)
+
+
 def begin_prompt(source: str) -> None:
-    """Keep a reply from the larger orb readable briefly after Freeda returns idle."""
     global _external_prompt, _linger_until
     with _panel_lock:
         _external_prompt = source != "mini"
@@ -226,15 +221,14 @@ def set_log(lines: List[str]) -> None:
         _js(f"setLog({json.dumps(_log_lines)})")
 
 
-def set_reply(text: str, error: bool = False) -> None:
+def set_reply(text: str, error: bool = False, is_html: bool = False) -> None:
     global _reply
-    _reply = (text or "", bool(error))
+    _reply = (text or "", bool(error), bool(is_html))
     if panel_open:
-        _js(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])})")
+        _js(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
 
 
 def set_route(label: str) -> None:
-    """Which engine is answering (e.g. "PyClaw · TokenHarbor · tools"), pinned in the card header."""
     global _route
     _route = label or ""
     if panel_open:
@@ -249,7 +243,6 @@ def set_busy(on: bool) -> None:
 
 
 def set_mini_focus(on: bool) -> None:
-    """Show the reasoning panel while the mini orb window has focus."""
     global _mini_focused, _focus_timer, _focus_generation
     with _panel_lock:
         _focus_generation += 1
@@ -261,8 +254,6 @@ def set_mini_focus(on: bool) -> None:
             _mini_focused = True
             refresh_panel()
         else:
-            # WebKit briefly reports blur while the native window is resizing or
-            # focusing its input. Debounce it so the panel doesn't collapse/reopen.
             _focus_timer = threading.Timer(0.25, _finish_focus_loss, args=(generation,))
             _focus_timer.daemon = True
             _focus_timer.start()
@@ -279,8 +270,8 @@ def _finish_focus_loss(generation: int) -> None:
 
 
 def on_loaded() -> None:
-    """Call from the launcher window's `loaded` event to push the current state."""
     _js(f"setOrbSize({int(_orb_size)})")
+    _js(f"setVisual({json.dumps(visual)})")
     _js(f"setState({json.dumps(_state)})")
 
 
@@ -291,12 +282,11 @@ def _on_main(fn: Callable[[], None]) -> None:
     try:
         from PyObjCTools import AppHelper  # type: ignore
         AppHelper.callAfter(fn)
-    except Exception:  # noqa: BLE001
+    except Exception:
         fn()
 
 
 def _ns_window(win: Any) -> Any:
-    """The NSWindow behind a pywebview window (None if it can't be found)."""
     if win is None:
         return None
     try:
@@ -308,14 +298,14 @@ def _ns_window(win: Any) -> Any:
                 cand = cand()
             if cand is not None and hasattr(cand, "setLevel_"):
                 return cand
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
-    try:  # fallback: match by title
+    try:
         from AppKit import NSApplication  # type: ignore
         for w in NSApplication.sharedApplication().windows():
             if str(w.title()) == str(getattr(win, "title", "")):
                 return w
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
     title = str(getattr(win, "title", "?"))
     if title not in _warned:
@@ -325,7 +315,6 @@ def _ns_window(win: Any) -> Any:
 
 
 def apply(new_mode: int) -> None:
-    """Put the widgets and the launcher orb at the levels for `new_mode`."""
     global mode
     with _lock:
         mode = new_mode
@@ -349,11 +338,11 @@ def apply(new_mode: int) -> None:
             try:
                 from AppKit import NSApplication  # type: ignore
                 NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
     _on_main(work)
-    refresh_panel()   # the panel only exists in the "everything at the back" state
+    refresh_panel()
 
 
 def cycle() -> int:
@@ -364,25 +353,22 @@ def cycle() -> int:
 
 
 def focus_input() -> None:
-    """Let the panel's input take keyboard focus even though our app may be in the background."""
     def work() -> None:
         try:
             from AppKit import NSApplication  # type: ignore
             NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         ns = _ns_window(window)
         if ns is not None:
             try:
                 ns.makeKeyAndOrderFront_(None)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
     _on_main(work)
 
 
 class Api:
-    """JS bridge for the launcher orb (stateless on purpose)."""
-
     def toggle(self) -> None:
         cycle()
 
@@ -397,9 +383,15 @@ class Api:
     def focus_changed(self, on: bool) -> None:
         set_mini_focus(on)
 
+    def cycle_visual(self) -> str:
+        return cycle_visual()
+
+    def set_visual(self, name: str) -> str:
+        return set_visual(name)
+
 
 # ---------------------------------------------------------------------------
-# Page: the globe (same look and animation as the big orb) + reasoning panel
+# Page
 # ---------------------------------------------------------------------------
 PAGE = r"""<!DOCTYPE html>
 <html><head><meta charset="utf-8">
@@ -418,10 +410,11 @@ html, body {
 #panel {
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px;
   margin: 0 0 12px 4px;
-  opacity: 0; transform: none;
-  pointer-events: none; transition: opacity .18s ease;
+  opacity: 0; transform: translateX(12px);
+  pointer-events: none;
+  transition: opacity .28s ease, transform .28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-body.open #panel { opacity: 1; pointer-events: auto; }
+body.open #panel { opacity: 1; transform: translateX(0); pointer-events: auto; }
 body.card-hidden #card { display: none; }
 #card, #dock {
   border-radius: 18px;
@@ -439,12 +432,13 @@ body.card-hidden #card { display: none; }
 #rt { flex: 1; min-width: 0; margin-left: 2px; font-size: 10px; letter-spacing: .03em; color: #8fa6cc;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #mw { width: 74px; height: 20px; flex: none; }
-#hide-card {
+#hide-card, #vis {
   flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; cursor: pointer;
   color: #9fb3d4; background: rgba(255,255,255,.06); border: 1px solid rgba(170,195,235,.22);
   font: 15px/20px -apple-system, BlinkMacSystemFont, sans-serif;
 }
-#hide-card:hover { color: #fff; background: rgba(255,255,255,.14); }
+#vis { font-size: 12px; line-height: 19px; }
+#hide-card:hover, #vis:hover { color: #fff; background: rgba(255,255,255,.14); }
 #log { margin: 0; padding: 0 0 0 4px; list-style: none; }
 #log li {
   position: relative; padding-left: 13px; font-size: 11.5px; line-height: 1.55; color: #dbe8ff;
@@ -482,7 +476,7 @@ body.has-reply #reply { display: block; }
 #send svg { width: 14px; height: 14px; fill: none; stroke: #e6f0ff; stroke-width: 1.8;
             stroke-linecap: round; stroke-linejoin: round; }
 
-/* Globe */
+/* Globe / face */
 #orbbox { position: relative; flex: none; width: var(--orb); height: var(--orb); }
 #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #name {
@@ -490,6 +484,11 @@ body.has-reply #reply { display: block; }
   font-size: calc(var(--R) * .38); font-weight: 500; letter-spacing: .01em;
   color: hsl(var(--h), 100%, 82%); text-shadow: 0 0 10px hsla(var(--h), 100%, 62%, .8);
   pointer-events: none; transition: color .5s;
+}
+/* In face mode the name sits under her, on the ripple base, instead of over her. */
+body.face #name {
+  top: auto; bottom: 2px; transform: translateX(-50%);
+  font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; font-weight: 600;
 }
 
 /* Thin link from the card's corner to the globe */
@@ -510,6 +509,7 @@ body.card-hidden #link { opacity: 0; }
         <span id="title">Reasoning…</span>
         <span id="rt"></span>
         <canvas id="mw"></canvas>
+        <button id="vis" type="button" title="Switch look (orb / face)" aria-label="Switch look">&#9680;</button>
         <button id="hide-card" type="button" title="Hide reasoning" aria-label="Hide reasoning">×</button>
       </div>
       <ul id="log"></ul>
@@ -531,6 +531,7 @@ const hsla = (h, s, l, a) => 'hsla(' + h.toFixed(1) + ',' + s + '%,' + l + '%,' 
 
 const cv = $('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, R = 28;
+
 function resize() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   W = cv.clientWidth || 131; H = cv.clientHeight || 131;
@@ -540,18 +541,30 @@ function resize() {
   R = Math.min(W, H) / 3;
   document.documentElement.style.setProperty('--R', R.toFixed(1) + 'px');
 }
-window.addEventListener('resize', () => { resize(); drawLink(); });
+
+// Debounced resize to prevent jitter when the native window expands
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    resize();
+    drawLink();
+  }, 150);
+});
+
 resize();
 
-// Same state table as the big orb.
+// Shared by both looks. hue/amp/spin/arc/web/glow/rim/shrink/twist drive the orb;
+// the face reuses them and adds wave (energy strength), ws (wave speed) and spark (neural firing).
 const STATES = {
-  idle:      { hue: 214, amp: 0.10, spin: 0.16, arc: 0.35, web: 0.55, glow: 0.75, rim: 0.80, shrink: 0.00, twist: 0 },
-  listening: { hue: 192, amp: 0.18, spin: 0.28, arc: 0.60, web: 0.70, glow: 0.90, rim: 1.00, shrink: 0.04, twist: 0 },
-  thinking:  { hue: 268, amp: 0.30, spin: 1.00, arc: 1.60, web: 1.00, glow: 1.00, rim: 0.95, shrink: 0.02, twist: 1 },
-  speaking:  { hue: 200, amp: 0.20, spin: 0.42, arc: 0.80, web: 0.85, glow: 1.00, rim: 1.00, shrink: 0.00, twist: 0 },
+  idle:      { hue: 214, amp: 0.10, spin: 0.16, arc: 0.35, web: 0.55, glow: 0.75, rim: 0.80, shrink: 0.00, twist: 0, wave: 0.30, ws: 110, spark: 0.00 },
+  listening: { hue: 192, amp: 0.18, spin: 0.28, arc: 0.60, web: 0.70, glow: 0.90, rim: 1.00, shrink: 0.04, twist: 0, wave: 0.60, ws: 230, spark: 0.00 },
+  thinking:  { hue: 268, amp: 0.30, spin: 1.00, arc: 1.60, web: 1.00, glow: 1.00, rim: 0.95, shrink: 0.02, twist: 1, wave: 0.85, ws: 380, spark: 0.55 },
+  speaking:  { hue: 200, amp: 0.20, spin: 0.42, arc: 0.80, web: 0.85, glow: 1.00, rim: 1.00, shrink: 0.00, twist: 0, wave: 0.70, ws: 300, spark: 0.00 },
 };
 const cur = Object.assign({}, STATES.idle);
 let target = 'idle';
+let visual = 'orb';
 
 const N_P = 240, GA = Math.PI * (3 - Math.sqrt(5));
 const pts = [];
@@ -591,6 +604,7 @@ function getSprite(h) {
 }
 
 let voice = 0, voiceTarget = 0, nextBurst = 0, kick = 0, hover = 0, hoverT = 0;
+let gazeTX = 0, gazeTY = 0;
 function updateVoice(t, dt, mode) {
   if (mode === 'speaking' || mode === 'listening') {
     if (t > nextBurst) {
@@ -707,11 +721,515 @@ function drawSphere(t, rot, Rr, h, energy, sprite) {
   ctx.globalAlpha = 1;
 }
 
+// ---------------------------------------------------------------------------
+// Face: Freeda's face as a living node network.
+// Everything is designed in "art space" (1108 x 960, taken from the reference
+// image) and mapped to the canvas each frame with a little parallax, so the
+// head sways, the eyes follow the pointer and the afro drifts behind her face.
+// Same vocabulary as the orb: glowing sprite nodes, additive web, hue per state.
+// ---------------------------------------------------------------------------
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+const Face = (function () {
+  const IW = 1108, IH = 960, AX = 528, HEAD = [535, 400];
+  const rnd = mulberry32(20261021);
+  const HAIR = { cx: 527, cy: 337, rx: 330, ry: 272 };
+  const FG = { cx: 530, cy: 486, rx: 128, ry: 176 };
+  const DISC = { cx: 525, cy: 853, rx: 355, ry: 58 };
+  const WAVE_P = 330, WAVE_W = 70;
+  const ORIGINS = {
+    idle: [[525, 855]],
+    listening: [[400, 505], [656, 505]],
+    thinking: [[530, 330]],
+    speaking: [[530, 612]],
+  };
+
+  const hairBump = (a) => 1 + 0.030 * Math.sin(a * 13 + 1.3) + 0.022 * Math.sin(a * 27 + 0.4) + 0.014 * Math.sin(a * 47 + 2.1);
+  const faceW = (ty) => FG.rx * Math.sqrt(Math.max(0, 1 - ty * ty)) * (1 - 0.26 * Math.pow(Math.max(0, ty), 1.5));
+  function insideFace(x, y, d) {
+    const ty = (y - FG.cy) / FG.ry;
+    if (Math.abs(ty) > 1 + d / FG.ry) return false;
+    return Math.abs(x - FG.cx) <= faceW(clamp(ty, -1, 1)) + d;
+  }
+  function insideHair(x, y, m) {
+    const dx = (x - HAIR.cx) / HAIR.rx, dy = (y - HAIR.cy) / HAIR.ry;
+    return Math.hypot(dx, dy) < hairBump(Math.atan2(dy, dx)) - m / HAIR.rx;
+  }
+  function pip(poly, x, y) {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) c = !c;
+    }
+    return c;
+  }
+
+  // neck + shoulders, ending on the ripple base
+  const SHOULDER = [[448, 650], [440, 700], [436, 735], [410, 768], [330, 800], [240, 818]];
+  const BODY = SHOULDER.slice();
+  for (let x = 240; x <= 816; x += 48) {
+    BODY.push([x, DISC.cy - DISC.ry * Math.sqrt(Math.max(0, 1 - Math.pow((x - 525) / 355, 2)))]);
+  }
+  for (let i = SHOULDER.length - 1; i >= 0; i--) BODY.push([2 * AX - SHOULDER[i][0], SHOULDER[i][1]]);
+
+  const HAIR_OUT = [];
+  for (let i = 0; i < 120; i++) {
+    const a = TAU * i / 120, r = hairBump(a);
+    HAIR_OUT.push([HAIR.cx + HAIR.rx * r * Math.cos(a), HAIR.cy + HAIR.ry * r * Math.sin(a)]);
+  }
+  const FACE_OUT = [];
+  for (let k = 0; k < 64; k++) {
+    const ph = TAU * k / 64, ty = -Math.cos(ph), side = Math.sin(ph) >= 0 ? 1 : -1;
+    FACE_OUT.push([FG.cx + side * faceW(ty), FG.cy + FG.ry * ty]);
+  }
+
+  // Poisson-disc scatter inside a region (grid accelerated)
+  function scatter(inside, b, minD, attempts) {
+    const cell = minD / Math.SQRT2, gw = Math.ceil(IW / cell) + 1, gh = Math.ceil(IH / cell) + 1;
+    const grid = new Int32Array(gw * gh).fill(-1), out = [];
+    const ok = (x, y) => {
+      const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+      for (let j = Math.max(0, gy - 2); j <= Math.min(gh - 1, gy + 2); j++) {
+        for (let i = Math.max(0, gx - 2); i <= Math.min(gw - 1, gx + 2); i++) {
+          const k = grid[j * gw + i];
+          if (k >= 0) { const p = out[k]; if ((p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y) < minD * minD) return false; }
+        }
+      }
+      return true;
+    };
+    for (let n = 0; n < attempts; n++) {
+      const x = b[0] + rnd() * (b[2] - b[0]), y = b[1] + rnd() * (b[3] - b[1]);
+      if (inside(x, y) && ok(x, y)) { grid[Math.floor(y / cell) * gw + Math.floor(x / cell)] = out.length; out.push([x, y]); }
+    }
+    return out;
+  }
+
+  // ---- the node network: region 0 afro, 1 face, 2 neck + shoulders
+  const NODES = [];
+  function addNode(x, y, z, reg) {
+    const n = { x, y, z, reg, ph: rnd() * TAU, sp: 0.8 + rnd() * 1.4, s: 0.5 + rnd() * 0.8,
+                e: 0, f: 0, pending: false, wake: 0, hop: 0, nb: [], sx: 0, sy: 0 };
+    NODES.push(n);
+    return n;
+  }
+  scatter((x, y) => insideHair(x, y, 10) && !insideFace(x, y, 16), [190, 60, 870, 625], 30, 9000)
+    .forEach((p) => addNode(p[0], p[1], -0.15 - 0.5 * rnd(), 0));
+  const contourStart = NODES.length;
+  FACE_OUT.forEach((p) => addNode(p[0], p[1], 0.55, 1));
+  scatter((x, y) => insideFace(x, y, -14), [FG.cx - FG.rx, FG.cy - FG.ry, FG.cx + FG.rx, FG.cy + FG.ry], 26, 4000)
+    .forEach((p) => {
+      const u = (p[0] - FG.cx) / FG.rx;
+      addNode(p[0], p[1], 0.55 + 0.4 * (1 - u * u), 1);
+    });
+  scatter((x, y) => pip(BODY, x, y), [170, 640, 890, 860], 34, 6000)
+    .forEach((p) => addNode(p[0], p[1], 0.15, 2));
+
+  const edgeSet = new Set(), EDGES = [];
+  function addEdge(i, j) {
+    const key = i < j ? i * 4096 + j : j * 4096 + i;
+    if (i === j || edgeSet.has(key)) return;
+    edgeSet.add(key); EDGES.push(i < j ? [i, j] : [j, i]);
+  }
+  const KN = [4, 3, 4], MAXD = [58, 52, 68];
+  for (let i = 0; i < NODES.length; i++) {
+    const a = NODES[i], cand = [];
+    for (let j = 0; j < NODES.length; j++) {
+      const b = NODES[j];
+      if (j === i || b.reg !== a.reg) continue;
+      const dx = a.x - b.x, dy = a.y - b.y, d = dx * dx + dy * dy;
+      if (d < MAXD[a.reg] * MAXD[a.reg]) cand.push([d, j]);
+    }
+    cand.sort((p, q) => p[0] - q[0]);
+    for (let k = 0; k < Math.min(KN[a.reg], cand.length); k++) addEdge(i, cand[k][1]);
+  }
+  for (let k = 0; k < FACE_OUT.length; k++) addEdge(contourStart + k, contourStart + (k + 1) % FACE_OUT.length);
+  const EA = new Int32Array(EDGES.length), EB = new Int32Array(EDGES.length);
+  EDGES.forEach((e, i) => {
+    EA[i] = e[0]; EB[i] = e[1];
+    NODES[e[0]].nb.push(NODES[e[1]]); NODES[e[1]].nb.push(NODES[e[0]]);
+  });
+  const LV = [[], [], [], [], [], []];
+
+  // orbit arcs around the head (3D rings, drawn behind and in front of her)
+  const ORBITS = [
+    { R: 455, roll: -0.42, pitch: 0.30, a0: 0.4, sp: 0.55, len: 2.3, hue: 0 },
+    { R: 420, roll: 0.34, pitch: 0.36, a0: 2.6, sp: -0.42, len: 2.0, hue: 30 },
+    { R: 385, roll: -0.12, pitch: 0.52, a0: 4.4, sp: 0.33, len: 1.7, hue: -20 },
+  ];
+  const ORBIT_M = 42;
+
+  // ---- per-frame projection state
+  let sc = 0.1, OX = 0, OY = 0, yawS = 0, pitchS = 0, breS = 1, mx = 0, my = 0;
+  let gx = 0, gy = 0, lastT = 0, blinkStart = -10, nextBlink = 2.2, pxs = 1;
+  function M(x, y, z) {
+    const xx = AX + (x + z * yawS * 95 - AX) * breS;
+    const yy = 480 + (y + z * pitchS * 70 - 480) * breS;
+    mx = OX + xx * sc; my = OY + yy * sc;
+  }
+  function trace(pts, z, close) {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      M(pts[i][0], pts[i][1], z);
+      if (i) ctx.lineTo(mx, my); else ctx.moveTo(mx, my);
+    }
+    if (close) ctx.closePath();
+  }
+  function glowStroke(h, pulse, k) {
+    const passes = [[7, 0.07], [3.8, 0.15], [1.8, 0.42]];
+    for (const ps of passes) {
+      ctx.lineWidth = ps[0] * pxs * (k || 1);
+      ctx.strokeStyle = hsla(h, 100, 60, ps[1] * pulse);
+      ctx.stroke();
+    }
+  }
+  function ellipseGlow(cx, cy, rx, ry, color0, color1, mid) {
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(1, ry / rx);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    g.addColorStop(0, color0); if (mid) g.addColorStop(mid[0], mid[1]); g.addColorStop(1, color1);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawDisc(t, h, pulse) {
+    M(DISC.cx, DISC.cy, 0.1);
+    const cx = mx, cy = my, rx = DISC.rx * sc, ry = DISC.ry * sc;
+    ctx.globalCompositeOperation = 'source-over';
+    ellipseGlow(cx, cy, rx, ry, hsla(h, 100, 45, 0.55), hsla(h, 100, 50, 0.38),
+                [0.5, 'rgba(5,13,42,0.64)']);
+    ctx.globalCompositeOperation = 'lighter';
+    const p = (t * (1.1 + cur.arc * 0.9)) % 11;
+    for (let i = 0; i < 9; i++) {
+      const f = Math.pow((i + 1) / 9, 1.25), I = Math.exp(-Math.pow(p - i * 1.1, 2) * 0.7);
+      ctx.lineWidth = (0.6 + 0.9 * I) * pxs;
+      ctx.strokeStyle = hsla(h, 100, 66 + 14 * I, (0.15 + 0.55 * I + voice * 0.15) * cur.rim);
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx * f, ry * f, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU);
+    glowStroke(h, pulse, 0.8);
+    const g = ctx.createLinearGradient(cx, cy, cx, cy - 92 * sc);
+    g.addColorStop(0, hsla(h, 100, 82, 0.75)); g.addColorStop(1, hsla(h, 100, 70, 0));
+    ctx.strokeStyle = g; ctx.lineWidth = 1.3 * pxs;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - 92 * sc); ctx.stroke();
+    const s = 18 * pxs;
+    ctx.globalAlpha = clamp(0.7 + 0.3 * pulse, 0, 1);
+    ctx.drawImage(getSprite(h), cx - s / 2, cy - s / 2, s, s);
+    ctx.globalAlpha = 1;
+  }
+
+  function drawOrbits(t, h, front) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    const arcGain = 0.55 + 0.45 * Math.min(1.4, cur.arc);
+    for (let k = 0; k < ORBITS.length; k++) {
+      const A = ORBITS[k], cr = Math.cos(A.roll), sr = Math.sin(A.roll), cp = Math.cos(A.pitch), sp = Math.sin(A.pitch);
+      const head = A.a0 + t * A.sp * (0.35 + cur.arc * 0.9), dir = A.sp > 0 ? 1 : -1, hh = h + A.hue;
+      let px = 0, py = 0, pz = 0;
+      for (let i = 0; i <= ORBIT_M; i++) {
+        const a = head - dir * i * (A.len / ORBIT_M);
+        const x0 = A.R * Math.cos(a), z0 = A.R * Math.sin(a);
+        const x1 = x0 * cr, y1 = x0 * sr, y2 = y1 * cp - z0 * sp, z2 = y1 * sp + z0 * cp;
+        const persp = 1 / (1 - z2 / (A.R * 5));
+        M(HEAD[0] + x1 * persp, HEAD[1] + y2 * persp, 0);
+        if (i > 0 && ((z2 + pz) * 0.5 > 0) === front) {
+          const u = 1 - i / ORBIT_M;
+          ctx.lineWidth = (0.5 + 1.5 * u) * pxs;
+          ctx.strokeStyle = hsla(hh, 100, 62 + 22 * u, (0.04 + 0.62 * u * u) * arcGain * (front ? 1 : 0.55));
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(mx, my); ctx.stroke();
+        }
+        if (i === 0 && (z2 > 0) === front) {
+          const s = 8 * pxs;
+          ctx.globalAlpha = front ? 0.95 : 0.45;
+          ctx.drawImage(getSprite(hh), mx - s / 2, my - s / 2, s, s);
+          ctx.globalAlpha = 1;
+        }
+        px = mx; py = my; pz = z2;
+      }
+    }
+  }
+
+  function updateNodes(t, dt) {
+    const O = ORIGINS[curState] || ORIGINS.idle;
+    const strength = cur.wave * (curState === 'speaking' ? 0.5 + voice * 1.1 : 1);
+    const jit = 1.2 + cur.amp * 8, tw = cur.twist * Math.sin(t * 0.8) * 0.05;
+    if (cur.spark > 0.02 && Math.random() < cur.spark * dt * 12) {
+      const n = NODES[(Math.random() * NODES.length) | 0];
+      if (n.reg < 2 && !n.pending) { n.pending = true; n.wake = t; n.hop = 5; }
+    }
+    const decay = Math.exp(-dt * 3);
+    for (let i = 0; i < NODES.length; i++) {
+      const n = NODES[i];
+      let x = n.x, y = n.y;
+      if (n.reg === 0 && tw) {
+        const dx = x - HAIR.cx, dy = y - HAIR.cy, a = tw * (1 - Math.hypot(dx / HAIR.rx, dy / HAIR.ry) * 0.5);
+        const c = Math.cos(a), s = Math.sin(a);
+        x = HAIR.cx + dx * c - dy * s; y = HAIR.cy + dx * s + dy * c;
+      }
+      const j = n.reg === 0 ? 1 : 0.4;
+      x += Math.sin(t * 1.3 + n.ph) * jit * j; y += Math.cos(t * 1.1 + n.ph * 1.7) * jit * j;
+      M(x, y, n.z); n.sx = mx; n.sy = my;
+
+      let d = 1e9;
+      for (let k = 0; k < O.length; k++) d = Math.min(d, Math.hypot(n.x - O[k][0], n.y - O[k][1]));
+      const dd = ((d - t * cur.ws) % WAVE_P + WAVE_P) % WAVE_P, m = Math.min(dd, WAVE_P - dd);
+      const wv = Math.exp(-(m * m) / (WAVE_W * WAVE_W)) * (1 - Math.min(0.6, d / 1100)) * strength;
+
+      if (n.pending && t >= n.wake) {
+        n.pending = false; n.f = 1;
+        if (n.hop > 0) for (const b of n.nb) if (b.f < 0.25 && !b.pending) { b.pending = true; b.wake = t + 0.05 + Math.random() * 0.06; b.hop = n.hop - 1; }
+      }
+      n.f *= decay;
+      const twk = 0.5 + 0.5 * Math.sin(t * n.sp + n.ph);
+      n.e = clamp(0.16 + twk * 0.34 * cur.glow + wv * 0.75 + n.f, 0, 1.3) + voice * 0.08;
+    }
+  }
+
+  function drawFills(t, h) {
+    ctx.globalCompositeOperation = 'source-over';
+    // neck + shoulders
+    trace(BODY, 0.15, true);
+    ctx.fillStyle = 'rgba(5,12,40,0.62)'; ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    M(AX, 650, 0.15); const g0 = ctx.createLinearGradient(0, my, 0, OY + 850 * sc);
+    g0.addColorStop(0, hsla(h, 100, 50, 0.20 * cur.glow)); g0.addColorStop(1, hsla(h, 100, 45, 0.04));
+    ctx.fillStyle = g0; ctx.fill();
+    // afro
+    ctx.globalCompositeOperation = 'source-over';
+    trace(HAIR_OUT, -0.3, true);
+    M(HAIR.cx, HAIR.cy, -0.3);
+    let g = ctx.createRadialGradient(mx, my, 0, mx, my, HAIR.rx * sc);
+    g.addColorStop(0.00, 'rgba(5,12,38,0.58)'); g.addColorStop(0.70, 'rgba(6,16,50,0.60)');
+    g.addColorStop(0.93, hsla(h, 100, 40, 0.28)); g.addColorStop(1.00, hsla(h, 100, 56, 0.50));
+    ctx.fillStyle = g; ctx.fill();
+    ctx.save(); ctx.clip();
+    ctx.globalCompositeOperation = 'lighter';
+    const Rr = HAIR.rx * sc, blobs = [
+      [mx + Rr * 0.45 * Math.cos(t * 0.30), my - Rr * 0.30 * Math.sin(t * 0.26), 0.75, h + 55, 0.17],
+      [mx - Rr * 0.48 * Math.cos(t * 0.22 + 1), my + Rr * 0.22 * Math.sin(t * 0.31), 0.70, h, 0.15],
+      [mx + Rr * 0.10 * Math.sin(t * 0.4), my + Rr * 0.40, 0.55, h - 12, 0.10],
+    ];
+    for (const b of blobs) {
+      g = ctx.createRadialGradient(b[0], b[1], 0, b[0], b[1], Rr * b[2]);
+      g.addColorStop(0, hsla(b[3], 95, 60, b[4] * cur.glow + voice * 0.05));
+      g.addColorStop(1, hsla(b[3], 95, 55, 0));
+      ctx.fillStyle = g; ctx.fillRect(mx - Rr * 1.2, my - Rr * 1.2, Rr * 2.4, Rr * 2.4);
+    }
+    ctx.restore();
+    // face
+    ctx.globalCompositeOperation = 'source-over';
+    trace(FACE_OUT, 0.55, true);
+    M(FG.cx, FG.cy - 30, 0.55);
+    g = ctx.createRadialGradient(mx, my, 0, mx, my, FG.ry * sc);
+    g.addColorStop(0, hsla(h, 80, 24, 0.50)); g.addColorStop(0.6, 'rgba(8,20,60,0.56)');
+    g.addColorStop(1, hsla(h, 100, 40, 0.30));
+    ctx.fillStyle = g; ctx.fill();
+  }
+
+  function drawMesh(h) {
+    for (let i = 0; i < EA.length; i++) {
+      const e = (NODES[EA[i]].e + NODES[EB[i]].e) * 0.5;
+      let L = (e * 5.2) | 0; if (L > 5) L = 5;
+      LV[L].push(i);
+    }
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    const lw = Math.max(0.55, sc * 6);
+    for (let L = 0; L < 6; L++) {
+      const list = LV[L];
+      if (!list.length) continue;
+      ctx.beginPath();
+      for (let k = 0; k < list.length; k++) {
+        const a = NODES[EA[list[k]]], b = NODES[EB[list[k]]];
+        ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy);
+      }
+      ctx.lineWidth = lw * (0.7 + L * 0.16);
+      ctx.strokeStyle = hsla(h + (L > 3 ? 24 : 0), 100, 58 + L * 6, (0.05 + 0.11 * L) * cur.web);
+      ctx.stroke();
+      list.length = 0;
+    }
+    const sprite = getSprite(h);
+    for (let i = 0; i < NODES.length; i++) {
+      const n = NODES[i], e = clamp(n.e, 0, 1.3), depth = (n.z + 1) / 2;
+      ctx.globalAlpha = clamp((0.22 + 0.78 * Math.min(1, e)) * (0.55 + 0.45 * depth) * (0.65 + 0.35 * cur.glow), 0, 1);
+      const sz = (3.0 + n.s * 3.2) * (0.6 + 0.7 * e) * pxs;
+      ctx.drawImage(sprite, n.sx - sz / 2, n.sy - sz / 2, sz, sz);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawOutlines(t, h, pulse) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // afro rim
+    trace(HAIR_OUT, -0.3, true);
+    ctx.lineWidth = 1.2 * pxs; ctx.strokeStyle = hsla(h, 100, 70, 0.30 * pulse); ctx.stroke();
+    // neck + shoulders
+    for (const s of [-1, 1]) {
+      const P = (dx, y) => { M(AX + s * dx, y, 0.15); return [mx, my]; };
+      const a = P(80, 650), b = P(88, 690), c = P(92, 725), d = P(118, 760), e = P(150, 795), f = P(215, 805), g = P(290, 822);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]);
+      ctx.bezierCurveTo(b[0], b[1], c[0], c[1], d[0], d[1]);
+      ctx.bezierCurveTo(e[0], e[1], f[0], f[1], g[0], g[1]);
+      glowStroke(h, pulse * 0.9, 0.8);
+    }
+    // face contour
+    trace(FACE_OUT, 0.55, true);
+    glowStroke(h, pulse, 1);
+    M(FG.cx - FG.rx, FG.cy - FG.ry, 0.55); const x0 = mx, y0 = my;
+    M(FG.cx + FG.rx, FG.cy + FG.ry, 0.55);
+    const g = ctx.createLinearGradient(x0, y0, mx, my);
+    g.addColorStop(0, hsla(h - 8, 100, 90, 1)); g.addColorStop(0.4, hsla(h, 100, 72, 0.95));
+    g.addColorStop(0.7, hsla(h + 48, 100, 68, 0.9)); g.addColorStop(1, hsla(h, 100, 64, 0.85));
+    ctx.lineWidth = 1.4 * pxs; ctx.globalAlpha = clamp(0.7 + 0.3 * pulse, 0, 1); ctx.strokeStyle = g; ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawFeatures(t, h, open) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const glow = cur.glow, lift = cur.twist * 7 + voice * 3;
+    // brows
+    ctx.lineWidth = 1.3 * pxs; ctx.strokeStyle = hsla(h, 100, 74, 0.10 + 0.34 * glow);
+    for (const s of [-1, 1]) {
+      M(AX + s * 102, 442 - lift * 0.4, 0.8); const x0 = mx, y0 = my;
+      M(AX + s * 64, 418 - lift, 0.9); const xc = mx, yc = my;
+      M(AX + s * 24, 432 - lift * 0.6, 0.9);
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(xc, yc, mx, my); ctx.stroke();
+    }
+    // eyes: dark sockets, lids, an iris that follows the pointer
+    const sprite = getSprite(h);
+    for (const s of [-1, 1]) {
+      M(AX + s * 62, 474, 0.85);
+      const cx = mx, cy = my, ew = 40 * sc, eh = 17 * sc * open + 0.5;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(1, 0.55);
+      const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, ew * 1.35);
+      sg.addColorStop(0, 'rgba(2,6,22,0.62)'); sg.addColorStop(1, 'rgba(2,6,22,0)');
+      ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, 0, ew * 1.35, 0, TAU); ctx.fill();
+      ctx.restore();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineWidth = 1.4 * pxs; ctx.strokeStyle = hsla(h, 100, 80, 0.30 + 0.5 * glow);
+      ctx.beginPath(); ctx.moveTo(cx - ew, cy); ctx.quadraticCurveTo(cx, cy - eh * 2.1, cx + ew, cy); ctx.stroke();
+      ctx.lineWidth = 1 * pxs; ctx.strokeStyle = hsla(h, 100, 72, 0.16 + 0.2 * glow);
+      ctx.beginPath(); ctx.moveTo(cx - ew, cy); ctx.quadraticCurveTo(cx, cy + eh * 1.2, cx + ew, cy); ctx.stroke();
+      if (open > 0.18) {
+        const ix = cx + gx * 9 * sc * 1.6, iy = cy - eh * 0.2 + gy * 5 * sc * 1.6, is = Math.max(5, 34 * sc) * pxs;
+        ctx.globalAlpha = clamp((0.4 + 0.55 * glow) * open, 0, 1);
+        ctx.drawImage(sprite, ix - is / 2, iy - is / 2, is, is);
+        ctx.globalAlpha = 1;
+      }
+    }
+    // nose
+    ctx.lineWidth = 1 * pxs; ctx.strokeStyle = hsla(h, 100, 72, 0.12 + 0.12 * glow);
+    for (const s of [-1, 1]) {
+      M(AX + s * 5, 490, 0.95); const x0 = mx, y0 = my;
+      M(AX + s * 18, 540, 1); const xc = mx, yc = my;
+      M(AX + s * 27, 566, 1); const x1 = mx, y1 = my;
+      M(AX + s * 18, 580, 1); const xd = mx, yd = my;
+      M(AX + s * 6, 572, 1);
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(xc, yc, x1, y1); ctx.quadraticCurveTo(xd, yd, mx, my); ctx.stroke();
+    }
+    // mouth: follows her voice
+    const gap = clamp(voice * 0.9 + (curState === 'speaking' ? 0.1 : 0), 0, 1) * 22;
+    const w = 42 - voice * 4, smile = 4 - gap * 0.15, cyM = 612;
+    M(AX - w, cyM - smile, 1); const lx = mx, ly = my;
+    M(AX + w, cyM - smile, 1); const rx = mx, ry = my;
+    M(AX, cyM - 9 - gap * 0.5, 1); const ux = mx, uy = my;
+    M(AX, cyM + 11 + gap * 0.9, 1); const dx = mx, dy = my;
+    if (gap > 1.5) {
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.quadraticCurveTo(ux, uy, rx, ry); ctx.quadraticCurveTo(dx, dy, lx, ly);
+      ctx.fillStyle = hsla(h, 100, 38, 0.28 + 0.2 * voice); ctx.fill();
+      const ms = (26 + gap * 1.6) * sc * 3 * pxs / 3;
+      ctx.globalAlpha = clamp(0.25 + voice * 0.5, 0, 1);
+      ctx.drawImage(sprite, (lx + rx) / 2 - ms, (ly + ry) / 2 - ms / 2 + gap * sc * 0.4, ms * 2, ms);
+      ctx.globalAlpha = 1;
+    }
+    ctx.lineWidth = 1.4 * pxs;
+    ctx.strokeStyle = hsla(h, 100, 78, 0.40 + 0.35 * glow);
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.quadraticCurveTo(ux, uy, rx, ry); ctx.stroke();
+    ctx.strokeStyle = hsla(h, 100, 72, 0.28 + 0.3 * glow);
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.quadraticCurveTo(dx, dy, rx, ry); ctx.stroke();
+  }
+
+  function drawEars(t, h) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    for (const s of [-1, 1]) {
+      M(AX + s * 128, 505, 0.25);
+      const ex = mx, ey = my, a0 = s < 0 ? Math.PI / 2 : -Math.PI / 2, a1 = s < 0 ? Math.PI * 1.5 : Math.PI / 2;
+      ctx.lineWidth = 1.6 * pxs; ctx.strokeStyle = hsla(h, 100, 74, 0.55);
+      ctx.beginPath(); ctx.ellipse(ex, ey, 22 * sc, 60 * sc, 0, a0, a1); ctx.stroke();
+      ctx.lineWidth = 1 * pxs; ctx.strokeStyle = hsla(h, 100, 70, 0.28);
+      ctx.beginPath(); ctx.ellipse(ex + s * 3 * sc, ey, 11 * sc, 33 * sc, 0, a0, a1); ctx.stroke();
+      // hoop earring, swinging from the lobe
+      M(AX + s * 134, 566, 0.25);
+      const ax = mx, ay = my;
+      const ang = Math.sin(t * 1.4 + s) * 0.05 + (curState === 'speaking' ? Math.sin(t * 16 + s) * 0.03 * voice : 0) - yawS * 0.4;
+      ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
+      ctx.beginPath(); ctx.ellipse(0, 55 * sc, 28 * sc, 55 * sc, 0, 0, TAU);
+      ctx.lineWidth = 4.5 * pxs; ctx.strokeStyle = hsla(h, 100, 60, 0.12); ctx.stroke();
+      ctx.lineWidth = 1.5 * pxs; ctx.strokeStyle = hsla(h, 100, 76, 0.62); ctx.stroke();
+      const sp = getSprite(h), sz = 6 * pxs;
+      ctx.globalAlpha = 0.8; ctx.drawImage(sp, -sz / 2, 110 * sc - sz / 2, sz, sz); ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+  }
+
+  function draw(t) {
+    const dt = Math.min(0.05, Math.max(0, t - lastT)); lastT = t;
+    const h = cur.hue;
+    sc = Math.min(W / IW, H / IH) * 0.97;
+    OX = CX - AX * sc; OY = CY - 480 * sc + H * 0.012;
+    pxs = clamp(sc / 0.11, 0.8, 1.7);
+
+    // gaze + head motion: look at the pointer, drift when alone, glance up while thinking
+    const wantX = curState === 'thinking' ? -0.35 : (hoverT ? gazeTX : Math.sin(t * 0.23) * 0.3);
+    const wantY = curState === 'thinking' ? -0.45 : (hoverT ? gazeTY : Math.sin(t * 0.31 + 1) * 0.12);
+    const kg = 1 - Math.exp(-dt * 4);
+    gx += (wantX - gx) * kg; gy += (wantY - gy) * kg;
+    yawS = gx * 0.16 + Math.sin(t * 0.32) * 0.04;
+    pitchS = gy * 0.10 + Math.sin(t * 0.27 + 1) * 0.02 - voice * 0.03;
+    breS = 1 + 0.005 * Math.sin(t * 1.4) + voice * 0.004 + hover * 0.006;
+
+    if (t > nextBlink) { blinkStart = t; nextBlink = t + 2.2 + Math.random() * 4.5; }
+    const bp = (t - blinkStart) / 0.17, blink = bp >= 0 && bp <= 1 ? Math.sin(bp * Math.PI) : 0;
+    const open = (curState === 'thinking' ? 0.78 : 1) * (1 - blink * 0.95);
+    const pulse = (0.88 + 0.12 * Math.sin(t * 2.0) + voice * 0.3) * cur.rim;
+
+    updateNodes(t, dt);
+
+    // soft halo behind her
+    ctx.globalCompositeOperation = 'lighter';
+    const hg = ctx.createRadialGradient(CX, CY - H * 0.05, 0, CX, CY - H * 0.05, H * 0.5);
+    hg.addColorStop(0, hsla(h, 100, 50, 0.10 * cur.glow)); hg.addColorStop(1, hsla(h, 100, 45, 0));
+    ctx.fillStyle = hg; ctx.fillRect(0, 0, W, H);
+
+    drawDisc(t, h, pulse);
+    drawOrbits(t, h, false);
+    drawFills(t, h);
+    drawMesh(h);
+    drawOutlines(t, h, pulse);
+    drawFeatures(t, h, open);
+    drawEars(t, h);
+    drawOrbits(t, h, true);
+    ctx.globalAlpha = 1;
+  }
+
+  return { draw: draw, hitRadius: () => Math.min(W, H) * 0.46, linkCircle: () => [CX, CY - H * 0.05, Math.min(W, H) * 0.42] };
+})();
+
 function draw(t, rot) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, W, H);
+  if (visual === 'face') {
+    Face.draw(t);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    return;
+  }
   const h = cur.hue;
   const Rr = R * (1 - cur.shrink + voice * 0.035 + 0.012 * Math.sin(t * 1.5) + hover * 0.05);
   drawSphere(t, rot, Rr, h, cur.amp + voice * 0.5, getSprite(h));
@@ -725,7 +1243,6 @@ const TITLES = { thinking: 'Reasoning…', listening: 'Listening…', speaking: 
 let curState = 'idle', panelOn = false;
 
 function syncLabel() {
-  // "Freeda" while the panel is open (it already names the state); otherwise the state is shown on the globe.
   const el = $('name');
   el.textContent = (panelOn || curState === 'idle') ? 'Freeda' : curState.charAt(0).toUpperCase() + curState.slice(1);
 }
@@ -734,8 +1251,19 @@ function setState(name) {
   target = name; curState = name;
   $('title').textContent = TITLES[name] || 'Reasoning…';
   syncLabel();
-  // Snapping back to idle is instant so the orb never sticks in 'speaking' if a frame was missed.
   if (name === 'idle') Object.assign(cur, STATES.idle);
+}
+function setVisual(name) {
+  if (name !== 'orb' && name !== 'face') return;
+  visual = name;
+  document.body.classList.toggle('face', name === 'face');
+  syncLabel();
+  requestAnimationFrame(drawLink);
+}
+function cycleVisual() {
+  const a = api();
+  if (a && a.cycle_visual) a.cycle_visual();
+  else setVisual(visual === 'orb' ? 'face' : 'orb');
 }
 function setRoute(label) { $('rt').textContent = label || ''; }
 function setOrbSize(px) {
@@ -756,9 +1284,13 @@ function setLog(lines) {
   (lines || []).forEach((s) => { const li = document.createElement('li'); li.textContent = s; ul.appendChild(li); });
   requestAnimationFrame(drawLink);
 }
-function setReply(text, isErr) {
+function setReply(text, isErr, isHtml) {
   const el = $('reply');
-  el.textContent = text || '';
+  if (isHtml) {
+    el.innerHTML = text || '';
+  } else {
+    el.textContent = text || '';
+  }
   el.classList.toggle('err', !!isErr);
   el.scrollTop = 0;
   document.body.classList.toggle('has-reply', !!text);
@@ -771,12 +1303,15 @@ function setBusy(on) {
   q.placeholder = on ? 'Freeda is working…' : 'Ask or send a command…';
 }
 
-// dot on the card's top-right corner, linked to the globe's rim
+// dot on the card's top-right corner, linked to the globe's rim (or her head)
+function linkCircle() {
+  return visual === 'face' ? Face.linkCircle() : [CX, CY, R * 1.06];
+}
 function drawLink() {
   if (!panelOn || document.body.classList.contains('card-hidden')) return;
   const c = $('card').getBoundingClientRect(), o = cv.getBoundingClientRect();
   const dx = c.right + 3, dy = c.top + 3;
-  const ox = o.left + CX, oy = o.top + CY, rr = R * 1.06;
+  const lc = linkCircle(), ox = o.left + lc[0], oy = o.top + lc[1], rr = lc[2];
   const ang = Math.atan2(dy - oy, dx - ox);
   const ex = ox + Math.cos(ang) * rr, ey = oy + Math.sin(ang) * rr;
   $('lp').setAttribute('d', 'M ' + dx.toFixed(1) + ' ' + dy.toFixed(1) + ' L ' + ex.toFixed(1) + ' ' + ey.toFixed(1));
@@ -821,6 +1356,7 @@ $('hide-card').addEventListener('click', (ev) => {
   ev.stopPropagation();
   document.body.classList.add('card-hidden');
 });
+$('vis').addEventListener('click', (ev) => { ev.stopPropagation(); cycleVisual(); });
 async function send() {
   const q = $('q'), text = q.value.trim();
   if (!text || q.disabled) return;
@@ -841,14 +1377,17 @@ $('q').addEventListener('keydown', (e) => {
 });
 $('q').addEventListener('focus', () => { const a = api(); if (a && a.focus_input) a.focus_input(); });
 
-// globe interaction: only the sphere itself toggles the window stack
+// globe / face interaction: only Freeda herself toggles the window stack
 function inside(ev) {
   const r = cv.getBoundingClientRect();
-  return Math.hypot(ev.clientX - (r.left + CX), ev.clientY - (r.top + CY)) <= R * 1.25;
+  const rad = visual === 'face' ? Face.hitRadius() : R * 1.25;
+  return Math.hypot(ev.clientX - (r.left + CX), ev.clientY - (r.top + CY)) <= rad;
 }
 document.addEventListener('mousemove', (ev) => {
-  const on = inside(ev);
+  const on = inside(ev), r = cv.getBoundingClientRect();
   hoverT = on ? 1 : 0;
+  gazeTX = clamp((ev.clientX - (r.left + CX)) / (r.width * 0.6), -1, 1);
+  gazeTY = clamp((ev.clientY - (r.top + CY)) / (r.height * 0.6), -1, 1);
   document.body.style.cursor = on ? 'pointer' : 'default';
 });
 document.addEventListener('mouseleave', () => { hoverT = 0; });
@@ -859,12 +1398,18 @@ document.addEventListener('click', (ev) => {
   if (a && a.focus_changed) a.focus_changed(true);
   if (a && a.toggle) a.toggle();
 });
+document.addEventListener('contextmenu', (ev) => {
+  if (!inside(ev)) return;
+  ev.preventDefault();
+  cycleVisual();
+});
 
 const WAVE_LEVEL = { idle: 0.1, listening: 0.55, thinking: 0.3, speaking: 0.9 };
 let last = performance.now(), t = 0, rot = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now; t += dt;
+
   const k = 1 - Math.exp(-dt * 2.5);
   const S = STATES[target];
   for (const key in S) cur[key] += (S[key] - cur[key]) * k;
@@ -876,6 +1421,7 @@ function frame(now) {
   document.documentElement.style.setProperty('--h', cur.hue.toFixed(1));
   draw(t, rot);
   if (panelOn) drawMiniWave(t, clamp((WAVE_LEVEL[curState] || 0.2) * 0.6 + voice * 0.8, 0, 1), cur.hue);
+
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
