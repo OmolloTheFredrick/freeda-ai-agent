@@ -134,22 +134,25 @@ class B:
         try:
             d = json.loads(P.read_text())
             return {"brain": bool(d.get("brain")), "work": bool(d.get("work")),
+                    "code": bool(d.get("code")),
                     "mode": ctx.current_mode()}
         except (OSError, ValueError):
-            return {"brain": 0, "work": 0, "mode": ctx.current_mode()}
+            return {"brain": 0, "work": 0, "code": 0,
+                    "mode": ctx.current_mode()}
 
     def gm(s):
-        mode = ctx.current_mode()
-        if mode == "code":
-            return {**s.m, "mode": mode, "route": "code",
-                    "label": ctx.label_for_mode(mode)}
-        route = ctx.route_name(s.m.get("brain"), s.m.get("work"))
-        return {**s.m, "mode": mode, "route": route,
-                "label": ctx.label_for_mode(mode)}
+        modes = ctx.active_modes_from_toggles(
+            s.m.get("brain"), s.m.get("work"), s.m.get("code"))
+        label = ctx.label_for_modes(modes)
+        return {**s.m, "modes": sorted(modes), "label": label}
 
-    def sm(s, b, w):
-        mode = ctx.current_mode()
-        s.m = {"brain": bool(b), "work": bool(w), "mode": mode}
+    def sm(s, b, w, c=0):
+        modes = ctx.active_modes_from_toggles(b, w, c)
+        # Write the dominant mode to pyclaw.json for agent.py
+        dominant = "code" if "code" in modes else ("work" if "work" in modes else ("plan" if "plan" in modes else "chat"))
+        ctx.set_mode(dominant)
+        s.m = {"brain": bool(b), "work": bool(w), "code": bool(c),
+               "mode": dominant}
         try:
             P.parent.mkdir(parents=True, exist_ok=True)
             P.write_text(json.dumps(s.m))
@@ -206,15 +209,15 @@ class B:
                 return {"reply": "", "error": "Freeda is still working.", "busy": 1}
             s.b = 1; s.t += 1; t2 = s.t
 
-        mode = ctx.current_mode()
-        route = "code" if mode == "code" else ctx.route_name(s.m.get("brain"), s.m.get("work"))
+        modes = ctx.active_modes_from_toggles(
+            s.m.get("brain"), s.m.get("work"), s.m.get("code"))
 
         if source != "mobile":
             mini_orb.begin_prompt(source)
             s.l.rs()
             s.an = 0
             mini_orb.set_reply("")
-            mini_orb.set_route(ctx.label_for_mode(mode))
+            mini_orb.set_route(ctx.label_for_modes(modes))
             s.sb(1)
             s.st("thinking")
             s.oj(f"setActivity({json.dumps('Thinking…')})")
@@ -223,7 +226,7 @@ class B:
         try:
             R = s.c.chat(
                 [{"role": "system", "content": s.sp}, {"role": "user", "content": t}],
-                route=route,
+                modes=modes,
                 on_event=lambda k, p: s.ev(k, p, t2) if source != "mobile" else None,
             )
             rp = (R["choices"][0]["message"].get("content") or "").strip()
@@ -248,7 +251,7 @@ class B:
         else:
             with s.g: s.b = False
 
-        return {"reply": rp, "error": None, "route": route,
+        return {"reply": rp, "error": None, "modes": sorted(modes),
                 "provider": R.get("provider"), "tools": R.get("tools_used", [])}
 
     def fe(s, m, t):
@@ -395,7 +398,7 @@ class OrbApi:
             DL.release()
 
     def get_modes(s): return Z.gm()
-    def set_modes(s, b, w): return Z.sm(b, w)
+    def set_modes(s, b, w, c=0): return Z.sm(b, w, c)
     def state_changed(s, n): mini_orb.set_state(n)
     def relayout(s): Z.rl()
     def close_all(s): Z.ca()

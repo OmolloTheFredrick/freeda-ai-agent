@@ -246,17 +246,8 @@ class Route:
 
 # Mode names. `assistant.route_name()` returns these, and `_plan()` maps them
 # to the Route objects below.
-ROUTES: dict[str, Route] = {
-    "chat":   Route("chat",   "pyclaw", False, "active", "Qwen · chat"),
-    "plan":   Route("plan",   "pyclaw", False, "active", "Qwen · plan (read-only)"),
-    "work":   Route("work",   "pyclaw", True,  "active", "Qwen · work (full tools)"),
-    "code":   Route("code",   "pyclaw", False, "opencode", "OpenCode · code mode"),
-    # Legacy brain/work toggle routes. Kept so an old caller that still passes
-    # "brain" or "brain+work" doesn't break.
-    "direct":     Route("direct",     "direct", False, "active", "Direct · pyclaw default"),
-    "brain":      Route("brain",      "pyclaw", False, "active", "PyClaw · memory · no tools"),
-    "brain+work": Route("brain+work", "pyclaw", True,  "tokenharbor", "PyClaw · TokenHarbor · tools"),
-}
+# No ROUTES dict anymore — modes replace routes entirely.
+_OPENCODE_ROUTE = Route("code", "pyclaw", False, "opencode", "OpenCode · code mode")
 _AGENT_ROUTE = Route("agent", "pyclaw", True, "active", "PyClaw · active · tools")
 _LEAN_ROUTE = Route("lean",  "pyclaw", False, "active", "PyClaw · lean", lean=True)
 
@@ -366,6 +357,7 @@ class LocalLMClient:
 
         self._tools: Optional[list] = None
         self._tools_mode: Optional[str] = None
+        self._active_modes: set[str] = {"chat"}
         self._tool_report: tuple = ([], [])
         self._tools_lock = threading.Lock()
         self._sessions: dict[str, Any] = {}
@@ -525,14 +517,24 @@ class LocalLMClient:
     # -------------------------------------------------------------------- tools
     def get_tools(self) -> list:
         fa = _agent()
-        mode = ctx.current_mode()        # <- context, not agent
         with self._tools_lock:
-            if self._tools is None or self._tools_mode != mode:
+            if self._tools is None or self._tools_mode != self._active_modes:
                 found, modules, skipped = fa.discover_tools()
                 tools, left_out = fa.select_tools(found, modules)
+                # Apply combined mode filter
+                combined = ctx.combined_tools(self._active_modes)
+                if combined is not None:
+                    combined_set = set(combined)
+                    filtered = []
+                    for t in tools:
+                        if t.name in combined_set:
+                            filtered.append(t)
+                        else:
+                            left_out.append((t.name, f"mode:{sorted(self._active_modes)}"))
+                    tools = filtered
                 self._tools, self._tool_report = tools, (left_out, skipped)
-                self._tools_mode = mode
-                self._log(f"[freeda] mode={mode} tools={len(tools)}: "
+                self._tools_mode = set(self._active_modes)
+                self._log(f"[freeda] modes={self._active_modes} tools={len(tools)}: "
                           f"{[t.name for t in tools]}")
                 if left_out:
                     self._log("[freeda] left out: "
@@ -734,6 +736,12 @@ class LocalLMClient:
 
         if plan.tools:
             tools = await loop.run_in_executor(None, self.get_tools)
+            # Filter by combined mode tool set
+            import context as ctx
+            combined = ctx.combined_tools(self._active_modes)
+            if combined is not None:
+                combined_set = set(combined)
+                tools = [t for t in tools if t.name in combined_set]
             names = {t.name for t in tools}
             system = fa.build_system_prompt(tools)
             if caller_system:
@@ -873,7 +881,7 @@ class LocalLMClient:
                 except Exception:
                     pass
             self._check_answer(answer, None)
-            return self._payload(answer, ROUTES["direct"], prov, [], "")
+            return self._payload(answer, _LEAN_ROUTE, prov, [], "")
 
         if not prov.base_url:
             raise APIError(
@@ -901,7 +909,7 @@ class LocalLMClient:
         self._check_answer(answer, None)
         self._reasoning_tip(seen)
 
-        return self._payload(answer, ROUTES["direct"], prov, [], "")
+        return self._payload(answer, _LEAN_ROUTE, prov, [], "")
 
     def clear_direct_history(self) -> None:
         with self._direct_lock:
@@ -947,20 +955,20 @@ class LocalLMClient:
             "provider": prov.name,
         }
 
-    def _plan(self, route: Optional[str], use_tools: Optional[bool]) -> Route:
-        # `code` is driven by the active mode, not the route name.
-        try:
-            if ctx.current_mode() == "code":
-                return ROUTES["code"]
-        except Exception:
-            pass
-        if route:
-            try:
-                return ROUTES[route]
-            except KeyError:
-                raise APIError(f"unknown route {route!r}; choose from {sorted(ROUTES)}") from None
-        tools_on = self.use_tools if use_tools is None else use_tools
-        return _AGENT_ROUTE if tools_on else _LEAN_ROUTE
+    def _resolve(self, modes: set[str], use_tools: Optional[bool] = None) -> Route:
+        """Resolve active modes into a Route."""
+        import context as ctx
+        is_code = "code" in modes
+        has_tools = ctx.needs_tools(modes) if use_tools is None else use_tools
+        persistent = ctx.needs_memory(modes)
+        if is_code:
+            return Route("code", "pyclaw", False, "opencode",
+                        "OpenCode · code mode", lean=False)
+        if has_tools:
+            return Route("modes", "pyclaw", True, "active",
+                        ctx.label_for_modes(modes), lean=False)
+        return Route("modes", "pyclaw", False, "active",
+                    ctx.label_for_modes(modes), lean=False)
 
     def _timeout_for(self, plan: Route) -> float:
         if plan.provider == "opencode":
@@ -968,16 +976,16 @@ class LocalLMClient:
         return self.agent_timeout if (plan.engine == "pyclaw" and not plan.lean) else self.timeout
 
     async def _run_chat(self, messages: list[dict[str, Any]], max_tokens: Optional[int],
-                        plan: Route, on_event) -> dict[str, Any]:
+                        modes: set[str], on_event) -> dict[str, Any]:
         emit = _emitter(on_event)
+        plan = self._resolve(modes)
+        self._active_modes = set(modes)
 
-        if plan.engine == "direct":
+        if plan.provider == "opencode":
             emit("route", label=plan.label, route=plan.name)
-            return await asyncio.get_running_loop().run_in_executor(
-                None, self._run_direct, messages, max_tokens, on_event
-            )
+            return await self._run_opencode(messages, plan.tools, on_event, self._opencode_provider())
 
-        prov = self._provider_for_route(plan)
+        prov = self._active_provider()
         if self._is_opencode(prov):
             emit("route", label=plan.label, route=plan.name)
             return await self._run_opencode(messages, plan.tools, on_event, prov)
@@ -985,20 +993,24 @@ class LocalLMClient:
         emit("route", label=plan.label, route=plan.name)
         return await self._run_pyclaw(messages, max_tokens, plan, on_event)
 
-    async def _guarded(self, messages, max_tokens, plan, on_event) -> dict[str, Any]:
+    async def _guarded(self, messages, max_tokens, modes, on_event) -> dict[str, Any]:
+        plan = self._resolve(modes)
         if plan.engine == "pyclaw" and not plan.lean and self.persist:
             if self._run_lock is None:
                 self._run_lock = asyncio.Lock()
             async with self._run_lock:
-                return await self._run_chat(messages, max_tokens, plan, on_event)
-        return await self._run_chat(messages, max_tokens, plan, on_event)
+                return await self._run_chat(messages, max_tokens, modes, on_event)
+        return await self._run_chat(messages, max_tokens, modes, on_event)
 
     # --------------------------------------------------------------- public API
     async def achat(self, messages, max_tokens=None, use_tools=None,
-                    on_event=None, route=None) -> dict[str, Any]:
-        plan = self._plan(route, use_tools)
+                    on_event=None, modes=None) -> dict[str, Any]:
+        if modes is None:
+            modes = {"chat"}
+        self._active_modes = set(modes)
+        plan = self._resolve(modes, use_tools)
         future = asyncio.run_coroutine_threadsafe(
-            self._guarded(messages, max_tokens, plan, on_event), _LoopThread.get().loop
+            self._guarded(messages, max_tokens, modes, on_event), _LoopThread.get().loop
         )
         timeout = self._timeout_for(plan)
         try:
@@ -1008,14 +1020,17 @@ class LocalLMClient:
             raise APIError(f"request timed out after {timeout:.0f}s") from exc
 
     def chat(self, messages, max_tokens=None, use_tools=None, on_event=None,
-             route=None, *, _plan_override: Optional[Route] = None) -> dict[str, Any]:
-        plan = _plan_override or self._plan(route, use_tools)
+             modes=None, *, _plan_override=None) -> dict[str, Any]:
+        if modes is None:
+            modes = {"chat"}
+        self._active_modes = set(modes)
+        plan = _plan_override or self._resolve(modes, use_tools)
         loop_thread = _LoopThread.get()
         if threading.current_thread() is loop_thread.thread:
             raise APIError("chat() was called from the agent loop itself; "
                            "use `await client.achat(...)`.")
         future = asyncio.run_coroutine_threadsafe(
-            self._guarded(messages, max_tokens, plan, on_event), loop_thread.loop
+            self._guarded(messages, max_tokens, modes, on_event), loop_thread.loop
         )
         timeout = self._timeout_for(plan)
         try:
@@ -1025,8 +1040,8 @@ class LocalLMClient:
             raise APIError(f"request timed out after {timeout:.0f}s") from exc
 
     def chat_no_think(self, messages, max_tokens: int = 200) -> dict[str, Any]:
-        return self.chat(messages, max_tokens=max_tokens, use_tools=False,
-                         _plan_override=_LEAN_ROUTE)
+        """Lean one-shot path used for news summaries and short widgets."""
+        return self.chat(messages, max_tokens=max_tokens, modes={"chat"})
 
     @staticmethod
     def _message_content(message: dict[str, Any]) -> str:

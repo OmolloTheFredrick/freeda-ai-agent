@@ -156,6 +156,32 @@ def select_tools(found: dict, modules: dict):
         WorkingMemoryAddTool(), WorkingMemoryGetTool(), WorkingMemoryClearTool(),
     ])
 
+    # Deduplicate by name (keep first occurrence)
+    seen_names = set()
+    deduped = []
+    for t in ordered:
+        n = getattr(t, "name", "")
+        if n in seen_names:
+            continue
+        seen_names.add(n)
+        deduped.append(t)
+    ordered = deduped
+
+    # Configure pyclaw memory tools with a persistent store
+    from pyclaw.memory.store import MemoryStore
+    from pyclaw.memory.manager import MemoryManager
+    from pyclaw.agents.tools.memory_tools import create_memory_tools
+    from pathlib import Path
+    workspace = Path.home() / ".pyclaw" / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    memory_manager = MemoryManager(workspace_dir=workspace)
+    memory_manager.open()
+    configured_memory = create_memory_tools(memory_manager=memory_manager)
+    # Replace unconfigured pyclaw memory tools with configured ones
+    memory_tool_names = {t.name for t in configured_memory}
+    ordered = [t for t in ordered if getattr(t, "name", "") not in memory_tool_names]
+    ordered.extend(configured_memory)
+
     mode = current_mode()
     wanted = MODE_TOOL_NAMES.get(mode, MODE_TOOL_NAMES["chat"])
     if wanted is not None:

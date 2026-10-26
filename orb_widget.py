@@ -200,9 +200,14 @@ body:hover #top { opacity: 1; }
       <span>Brain Mode</span>
     </button>
     <button id="mWork" class="modebtn work" onclick="toggleMode('work')"
-      title="Work Mode: Freeda can use tools (files, web, ...). With Brain Mode too, she uses TokenHarbor.">
+      title="Work Mode: Freeda can use tools (files, web, ...).">
       <span class="mi"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span>
       <span>Work Mode</span>
+    </button>
+    <button id="mCode" class="modebtn code" onclick="toggleMode('code')"
+      title="Code Mode: Freeda uses OpenCode for coding tasks.">
+      <span class="mi"><svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
+      <span>Code Mode</span>
     </button>
   </div>
   <div id="route"></div>
@@ -1202,20 +1207,22 @@ function remoteBusy(on) { busy = !!on; }
 function remoteSub(text, isErr, isHtml) { setSub(text, isErr, isHtml); }
 function setActivity(text) { if (busy && target === 'thinking') setSub(text, false, false); }
 
-const MODES = { brain: false, work: false };
+const MODES = { brain: false, work: false, code: false };
 function renderModes(info) {
   if (!info) return;
-  MODES.brain = !!info.brain; MODES.work = !!info.work;
+  MODES.brain = !!info.brain; MODES.work = !!info.work; MODES.code = !!info.code;
   $('mBrain').classList.toggle('on', MODES.brain);
   $('mWork').classList.toggle('on', MODES.work);
+  $('mCode').classList.toggle('on', MODES.code);
   $('mBrain').setAttribute('aria-pressed', MODES.brain);
   $('mWork').setAttribute('aria-pressed', MODES.work);
+  $('mCode').setAttribute('aria-pressed', MODES.code);
   if (info.label) $('route').textContent = info.label;
 }
 async function toggleMode(which) {
   MODES[which] = !MODES[which];
-  renderModes({ brain: MODES.brain, work: MODES.work });
-  try { renderModes(await pywebview.api.set_modes(MODES.brain, MODES.work)); } catch (e) {}
+  renderModes({ brain: MODES.brain, work: MODES.work, code: MODES.code });
+  try { renderModes(await pywebview.api.set_modes(MODES.brain, MODES.work, MODES.code)); } catch (e) {}
 }
 window.addEventListener('pywebviewready', async () => {
   try { renderModes(await pywebview.api.get_modes()); } catch (e) {}

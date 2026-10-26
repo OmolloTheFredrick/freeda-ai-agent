@@ -50,11 +50,62 @@ DEFAULT_MODE = "chat"
 VALID_MODES = tuple(MODE_TOOL_NAMES.keys())
 
 _TOGGLE_TO_MODE = {
-    (False, False): "chat",
-    (True,  False): "plan",
-    (False, True):  "work",
-    (True,  True):  "work",
+    (False, False, False): {"chat"},
+    (True,  False, False): {"chat", "plan"},
+    (False, True,  False): {"chat", "work"},
+    (True,  True,  False): {"chat", "plan", "work"},
+    # Code overrides everything
+    (False, False, True):  {"chat", "code"},
+    (True,  False, True):  {"chat", "plan", "code"},
+    (False, True,  True):  {"chat", "work", "code"},
+    (True,  True,  True):  {"chat", "plan", "work", "code"},
 }
+
+
+def active_modes_from_toggles(brain: bool, work: bool, code: bool) -> set[str]:
+    return _TOGGLE_TO_MODE[(bool(brain), bool(work), bool(code))]
+
+
+def combined_tools(modes: set[str]) -> Optional[list[str]]:
+    """Union of tool names across active modes. None = all tools, [] = no tools."""
+    if "code" in modes:
+        return []  # OpenCode handles its own
+    if "work" in modes:
+        return None  # all tools
+    allowed: set[str] = set()
+    for m in modes:
+        tools = MODE_TOOL_NAMES.get(m)
+        if tools is None:
+            return None
+        allowed.update(tools)
+    return sorted(allowed)
+
+
+def needs_memory(modes: set[str]) -> bool:
+    return bool(modes & {"plan", "work", "code"})
+
+
+def needs_tools(modes: set[str]) -> bool:
+    return bool(modes & {"plan", "work"})
+
+
+def label_for_modes(modes: set[str]) -> str:
+    if "code" in modes:
+        return "OpenCode · code mode"
+    names = sorted(modes - {"chat"})
+    if not names:
+        return MODE_LABELS["chat"]
+    return " + ".join(MODE_LABELS[m] for m in names)
+
+
+def route_name(brain: bool, work: bool) -> str:
+    """Legacy helper: maps orb toggles to a single mode name (most powerful)."""
+    modes = active_modes_from_toggles(brain, work, False)
+    if "work" in modes:
+        return "work"
+    if "plan" in modes:
+        return "plan"
+    return "chat"
 
 
 def _clean_mode(value: Any) -> str:
