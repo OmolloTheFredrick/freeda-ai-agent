@@ -80,15 +80,6 @@ body:hover #top { opacity: 1; }
   border: 1px solid rgba(90,160,255,.5);
   box-shadow: 0 0 22px rgba(40,110,255,.22), inset 0 0 18px rgba(60,130,255,.1);
 }
-#mic {
-  flex: none; width: 38px; height: 38px; border-radius: 50%; cursor: pointer;
-  background: rgba(20,60,130,.45); border: 1px solid rgba(110,175,255,.65);
-  display: flex; align-items: center; justify-content: center; padding: 0;
-  transition: all .2s;
-}
-#mic:hover { background: rgba(40,100,200,.55); }
-#mic.on { background: hsla(190,90%,50%,.35); border-color: hsl(190,95%,65%); box-shadow: 0 0 14px hsla(190,95%,60%,.6); }
-#mic svg { width: 17px; height: 17px; fill: none; stroke: #bfe0ff; stroke-width: 1.8; stroke-linecap: round; }
 #dictate {
   flex: none; width: 38px; height: 38px; border-radius: 50%; cursor: pointer;
   background: rgba(20,60,130,.45); border: 1px solid rgba(110,175,255,.65);
@@ -180,9 +171,6 @@ body:hover #top { opacity: 1; }
   </div>
 
   <div id="bar">
-    <button id="mic" title="Listening mode (visual only)" onclick="toggleMic()">
-      <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-    </button>
     <button id="dictate" title="Dictate query (records 5s)" onclick="startDictation()">
       <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
     </button>
@@ -195,19 +183,19 @@ body:hover #top { opacity: 1; }
 
   <div id="modes">
     <button id="mBrain" class="modebtn brain" onclick="toggleMode('brain')"
-      title="Brain Mode: Freeda reasons through PyClaw (no tools). With Work Mode too, she uses TokenHarbor.">
+      title="Brain: Freeda reasons through PyClaw (no tools). With Work too, she uses TokenHarbor.">
       <span class="mi"><svg viewBox="0 0 24 24"><path d="M9.5 3A2.5 2.5 0 0 0 7 5.5v.2A3 3 0 0 0 5 8.5a3 3 0 0 0 .8 2A3 3 0 0 0 5 13a3 3 0 0 0 1.6 2.6A2.8 2.8 0 0 0 9.5 19 2.5 2.5 0 0 0 12 16.5v-12A2.5 2.5 0 0 0 9.5 3z"/><path d="M14.5 3A2.5 2.5 0 0 1 17 5.5v.2a3 3 0 0 1 2 2.8 3 3 0 0 1-.8 2A3 3 0 0 1 19 13a3 3 0 0 1-1.6 2.6 2.8 2.8 0 0 1-2.9 3.4 2.5 2.5 0 0 1-2.5-2.5"/><path d="M9 9h1.5M13.5 12H15"/></svg></span>
-      <span>Brain Mode</span>
+      <span>Brain</span>
     </button>
     <button id="mWork" class="modebtn work" onclick="toggleMode('work')"
-      title="Work Mode: Freeda can use tools (files, web, ...).">
+      title="Work: Freeda can use tools (files, web, ...).">
       <span class="mi"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span>
-      <span>Work Mode</span>
+      <span>Work</span>
     </button>
     <button id="mCode" class="modebtn code" onclick="toggleMode('code')"
-      title="Code Mode: Freeda uses OpenCode for coding tasks.">
+      title="Code: Freeda uses OpenCode for coding tasks.">
       <span class="mi"><svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
-      <span>Code Mode</span>
+      <span>Code</span>
     </button>
   </div>
   <div id="route"></div>
@@ -1124,11 +1112,9 @@ function applyState(name) {
   const labels = { idle: 'Freeda', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking' };
   $('name').textContent = labels[name];
   document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.s === name));
-  $('mic').classList.toggle('on', name === 'listening');
 }
 function pick(name) { demo = false; applyState(name); }
 function setState(name) { pick(name); }
-function toggleMic() { pick(target === 'listening' ? 'idle' : 'listening'); }
 function setSub(text, isErr, isHtml) {
   const el = $('sub');
   if (!el) return;
