@@ -70,8 +70,13 @@ def start_mlx(cfg: dict) -> int:
         return 0
 
     print(f"→ Starting mlx-openai-server on port {port} (model: {model})…")
-    cmd = [str(binary), "launch", "--model-path", str(Path(model).expanduser()),
-           "--host", host, "--port", str(port)]
+    cmd = [
+        str(binary), "launch",
+        "--model-path", str(Path(model).expanduser()),
+        "--host", host,
+        "--port", str(port),
+        "--tool-call-parser", "qwen3_coder",      # ADD THIS
+    ]
     proc = subprocess.Popen(
         cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
     )

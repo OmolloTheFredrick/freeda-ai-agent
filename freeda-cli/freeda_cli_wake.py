@@ -5,6 +5,7 @@ import argparse
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from freeda_cli_backends import STARTERS, resolve_backend
@@ -12,6 +13,7 @@ from freeda_cli_config import (
     BACKEND_DEFAULT_PORTS, config_error, load_config, load_state,
 )
 from freeda_cli_utils import format_host_port, pid_alive, port_listening, server_url
+
 
 def _find_freeda_entry() -> Path | None:
     """Locate freeda.py — the orb's entry point."""
@@ -27,6 +29,7 @@ def _find_freeda_entry() -> Path | None:
             return c
     return None
 
+
 def _backend_already_running() -> dict | None:
     """Return run.json state if a live backend is confirmed, else None."""
     state = load_state()
@@ -41,6 +44,91 @@ def _backend_already_running() -> dict | None:
         # Port is live but the recorded process is gone — probably a different server.
         return None
     return state
+
+
+def _start_mlx_vlm_server(host: str, port: int, model: str | None) -> int:
+    """Fallback starter: run mlx_vlm.server as an OpenAI-compatible backend.
+
+    mlx-openai-server fails on non-standard MLX packs (e.g. ternary weight
+    formats) because its loader doesn't understand custom model types.
+    mlx_vlm.server uses mlx-vlm's loader, which handles those packs.
+
+    Returns the process return code. 0 means it started and the port is up.
+    """
+    if not model:
+        print("✗ mlx-vlm fallback needs a model path; set model in freeda.config.json",
+              file=sys.stderr)
+        return 1
+
+    cmd = [
+        sys.executable, "-m", "mlx_vlm.server",
+        "--model", str(model),
+        "--port", str(port),
+        "--host", host,
+    ]
+    print(f"  fallback: {' '.join(cmd)}")
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+    except OSError as exc:
+        print(f"✗ could not spawn mlx_vlm.server: {exc}", file=sys.stderr)
+        return 1
+
+    # Watch stdout for the "Uvicorn running" line, and the port for liveness.
+    deadline = time.monotonic() + 300  # 5 minutes; ternary packs are slow to load
+    started = False
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            print(f"  {line.rstrip()}")
+            if "Uvicorn running" in line or "Application startup complete" in line:
+                started = True
+                break
+            if time.monotonic() > deadline:
+                break
+    except Exception as exc:  # noqa: BLE001
+        print(f"✗ reading mlx_vlm.server output failed: {exc}", file=sys.stderr)
+
+    if not started:
+        # Either the read loop ended (process exited) or the deadline hit.
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        print("✗ mlx_vlm.server did not come up", file=sys.stderr)
+        return 1
+
+    # The server prints the Uvicorn line before the port is actually accepting
+    # connections. Wait for it.
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if port_listening(port, host):
+            # Record state so power down can stop it.
+            from freeda_cli_config import save_state
+            save_state({
+                "backend": "mlx",
+                "host": host,
+                "port": port,
+                "model": str(model),
+                "pid": proc.pid,
+                "started_by": "mlx-vlm-fallback",
+            })
+            print(f"  ✓ mlx_vlm.server listening on {format_host_port(host, port)} (pid {proc.pid})")
+            return 0
+        time.sleep(0.5)
+
+    print(f"✗ mlx_vlm.server started but {format_host_port(host, port)} is not listening",
+          file=sys.stderr)
+    proc.terminate()
+    return 1
+
 
 def cmd_wake(args: argparse.Namespace) -> int:
     """Bring Freeda up: start a backend if needed, then launch the orb.
@@ -77,17 +165,28 @@ def cmd_wake(args: argparse.Namespace) -> int:
         backend = resolve_backend(cfg)
         if not backend:
             print("✗ No inference backend installed. Install one of: "
-                  "mlx-openai-server, llama.cpp, ollama, LM Studio", file=sys.stderr)
+                  "mlx-openai-server, mlx-vlm, llama.cpp, ollama, LM Studio", file=sys.stderr)
             return 1
 
+        host = cfg.get("host", "127.0.0.1")
+        port = int(cfg.get("port") or BACKEND_DEFAULT_PORTS[backend])
+        model = cfg.get("model")
+
         rc = STARTERS[backend](cfg)
+        if rc != 0 and backend == "mlx":
+            # mlx-openai-server failed. Try mlx-vlm's server, which handles
+            # custom MLX model types (ternary packs, etc.) that the standard
+            # loader rejects.
+            print("→ mlx-openai-server failed; trying mlx-vlm fallback…")
+            rc = _start_mlx_vlm_server(host, port, model)
+
         if rc != 0:
             return rc
 
         state = load_state() or {}
-        host = state.get("host", cfg.get("host", "127.0.0.1"))
-        port = int(state.get("port") or cfg.get("port") or BACKEND_DEFAULT_PORTS[backend])
-        model = state.get("model") or cfg.get("model")
+        host = state.get("host", host)
+        port = int(state.get("port") or port)
+        model = state.get("model") or model
 
     # 2. Prepare env for the orb.
     base_url = server_url(host, port)

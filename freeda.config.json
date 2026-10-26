@@ -1,0 +1,13 @@
+{
+  "backend": "mlx",
+  "model": "/Users/fredomollo/.lmstudio/models/lmstudio-community/Qwen3.5-9B-MLX-4bit",
+  "port": 8000,
+  "id": "qwen/qwen3.5-9b",
+  "extras": {
+    "qwen/qwen3.5-9b": {
+      "model":"/Users/fredomollo/.lmstudio/models/lmstudio-community/Qwen3.5-9B-MLX-4bit",
+      "port": 8000
+    }
+  }
+}
+

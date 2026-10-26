@@ -8,6 +8,7 @@ import sys
 from freeda_cli_power import cmd_power_down, cmd_power_up
 from freeda_cli_status import cmd_config, cmd_detect, cmd_status
 from freeda_cli_wake import cmd_wake
+from freeda_cli_agent import cmd_agent
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -53,6 +54,21 @@ def build_parser() -> argparse.ArgumentParser:
     wake.add_argument("app_args", nargs=argparse.REMAINDER,
                       help="Extra args forwarded to freeda.py (use `--` before them).")
     wake.set_defaults(func=cmd_wake)
+
+    agent = sub.add_parser(
+        "agent",
+        help="Run agent.py (PyClaw terminal REPL) against the backend. "
+             "Backend stays up until `freeda power down`.",
+    )
+    agent.add_argument("--backend", choices=["auto", "mlx", "llamacpp", "ollama", "lmstudio"],
+                       default=None, help="Backend to start if none is running.")
+    agent.add_argument("--port", type=int, default=None, help="Override port if starting.")
+    agent.add_argument("--model", default=None, help="Override model if starting.")
+    agent.add_argument("--agent", default=None, help="Path to agent.py (default: auto-detect).")
+    agent.add_argument("agent_args", nargs=argparse.REMAINDER,
+                       help="Extra args forwarded to agent.py (use `--` before them).")
+    agent.set_defaults(func=cmd_agent)
+
     return parser
 
 

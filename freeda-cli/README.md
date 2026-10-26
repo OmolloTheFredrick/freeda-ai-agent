@@ -39,6 +39,7 @@ freeda power up     # start the configured backend
 freeda status       # inspect endpoint, listener PID, and /v1/models health
 freeda power down   # stop the backend
 freeda wake         # start the backend if needed, then launch freeda.py
+freeda agent        # start the backend if needed, then launch agent.py
 ```
 
 `freeda wake` leaves the backend running after the desktop app exits. Use `freeda power down` to stop it.
@@ -50,6 +51,7 @@ freeda wake         # start the backend if needed, then launch freeda.py
 - `freeda_cli_utils.py` contains shared process, port, and URL helpers.
 - `freeda_cli_backends.py` detects and starts MLX, llama.cpp, Ollama, and LM Studio.
 - `freeda_cli_power.py`, `freeda_cli_status.py`, and `freeda_cli_wake.py` implement the user-facing commands.
+- `freeda_cli_agent.py` launches the terminal PyClaw agent using the configured backend.
 - `pyproject.toml` declares the console command and installs the CLI modules.
 
 ## Troubleshooting
