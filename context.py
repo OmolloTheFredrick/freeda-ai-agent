@@ -40,10 +40,10 @@ MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
 }
 
 MODE_LABELS = {
-    "chat": "Qwen · chat",
-    "plan": "Qwen · plan (read-only)",
-    "work": "Qwen · work (full tools)",
-    "code": "OpenCode · code mode",
+    "chat": "Chat Mode",
+    "plan": "Brain Mode",
+    "work": "Work Mode",
+    "code": "Code Mode",
 }
 
 DEFAULT_MODE = "chat"
