@@ -5,6 +5,7 @@
       "identity_get",
       "contacts_search",
       "contacts_get",
+      "simple_search",
       "memory_search",
       "memory_add"
     ],
@@ -16,6 +17,8 @@
       "ls",
       "grep",
       "find",
+      "simple_search",
+      "exa_search",
       "working_memory_add",
       "working_memory_clear",
       "working_memory_get",
@@ -80,6 +83,26 @@
       "cmd": "/fetch",
       "desc": "Fetch a URL as readable text",
       "source": "web_tools"
+    },
+    "simple_search": {
+      "cmd": "/search",
+      "desc": "Fast built-in web search for quick facts",
+      "source": "simple_search_tool"
+    },
+    "exa_search": {
+      "cmd": "/exa",
+      "desc": "Semantic web search via Exa AI",
+      "source": "exa_tool"
+    },
+    "exa_fetch": {
+      "cmd": "/exa_fetch",
+      "desc": "Fetch a URL as clean Markdown via Exa's crawler",
+      "source": "exa_tool"
+    },
+    "exa_agent": {
+      "cmd": "/exa_agent",
+      "desc": "Run a deep research task with Exa's Agent",
+      "source": "exa_tool"
     },
     "jira_search": {
       "cmd": "/jira",
