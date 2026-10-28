@@ -4,10 +4,17 @@ Wraps the native PyClaw web_search and web_fetch tools into a single, fast inter
 from __future__ import annotations
 
 import asyncio
+import html
+import re
 from typing import Any, Dict, List
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
+
+# web_search renders results as markdown links: "[Title](url)\n   snippet".
+_MD_LINK_RE = re.compile(r"\[[^\]]*\]\(\s*([^)\s]+)\s*\)")
+_BARE_URL_RE = re.compile(r"https?://[^\s\"'<>()\[\]]+")
 
 
 def _result_text(res: ToolResult) -> str:
@@ -17,6 +24,41 @@ def _result_text(res: ToolResult) -> str:
         for block in getattr(res, "content", [])
         if block.get("type") == "text"
     )
+
+
+def _clean_url(raw: str) -> str:
+    """Normalise a search-result URL into something WebFetchTool can fetch.
+
+    DuckDuckGo (the default, keyless provider) returns protocol-relative
+    redirect links: ``//duckduckgo.com/l/?uddg=<url-encoded target>&rut=...``.
+    Those are not fetchable URLs, so unwrap them to the real target.
+    """
+    url = html.unescape(raw.strip().strip("<>").rstrip(".,;"))
+    if url.startswith("//"):
+        url = "https:" + url
+    parts = urlsplit(url)
+    if parts.netloc.endswith("duckduckgo.com") and parts.path.startswith("/l/"):
+        target = parse_qs(parts.query).get("uddg", [""])[0]
+        if target:
+            url = unquote(target)
+    return url
+
+
+def _extract_urls(text: str, limit: int = 3) -> list[str]:
+    """Pull result URLs out of ``web_search`` output.
+
+    The old implementation looked for whitespace-delimited tokens starting with
+    ``http``, which never matches a markdown link — so every search reported
+    "No URLs found".
+    """
+    found: list[str] = []
+    for candidate in _MD_LINK_RE.findall(text) + _BARE_URL_RE.findall(text):
+        url = _clean_url(candidate)
+        if url.startswith(("http://", "https://")) and url not in found:
+            found.append(url)
+        if len(found) >= limit:
+            break
+    return found
 
 
 class SimpleSearchTool(BaseTool):
@@ -58,21 +100,9 @@ class SimpleSearchTool(BaseTool):
             if search_res.is_error:
                 return ToolResult.text(f"Search failed: {_result_text(search_res)}", is_error=True)
 
-            # The search output is usually a formatted string like:
-            # 1. Title - URL
-            # 2. Title - URL
-            # We need to extract the URLs. 
-            lines = _result_text(search_res).splitlines()
-            urls = []
-            for line in lines:
-                if "http" in line:
-                    # Try to extract the URL (rudimentary parser)
-                    for word in line.split():
-                        if word.startswith("http"):
-                            urls.append(word.strip("(),[]"))
-                            break
-                if len(urls) >= 3:
-                    break
+            # The search output is markdown links (see _extract_urls), so pull
+            # the real result URLs out of it — unwrapping DuckDuckGo redirects.
+            urls = _extract_urls(_result_text(search_res))
 
             if not urls:
                 return ToolResult.text(f"No URLs found in search results for: {query}")
