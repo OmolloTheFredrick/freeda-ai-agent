@@ -297,7 +297,7 @@ Rules:
 3. Keep any reasoning to a couple of sentences, then act. No step-by-step plans, no fake tool results.
 4. Never say you lack internet or file access: use the tools.
 5. After a tool returns, answer briefly using only that result.
-6. If a tool fails, say so in one sentence and stop.
+6. If a tool returns an error, say plainly that it failed and what that means; never claim or imply the action succeeded.
 
 ## CLI tools available via `exec`
 - `agent-reach --help` — YouTube transcripts, Twitter/Reddit/XHS access, RSS, Exa search

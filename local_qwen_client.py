@@ -267,6 +267,33 @@ def _strip_fake_tool_calls(text: str) -> str:
     return cleaned or text
 
 
+# Words that show the model already understood a tool failed. Small local models
+# happily announce success after an error, so when the reply says nothing about
+# it we append the notice ourselves rather than let the claim stand.
+_FAILURE_WORDS = ("fail", "error", "couldn't", "could not", "cannot", "can't",
+                  "unable", "didn't", "did not", "unsuccessful", "no luck")
+
+
+def _mentions_failure(text: str) -> bool:
+    low = (text or "").lower()
+    return any(w in low for w in _FAILURE_WORDS)
+
+
+def _tool_failure_notice(tool_errors) -> str:
+    """A one-line, deterministic report that a tool call failed.
+
+    Returns "" when there is nothing to report. The notice is appended to the
+    reply (and streamed) only if the model didn't mention the failure itself.
+    """
+    names = list(dict.fromkeys(str(n) for n, _ in tool_errors or [] if n))
+    if not names:
+        return ""
+    if len(names) == 1:
+        return f"\n\n\u26a0 `{names[0]}` failed \u2014 that step did not complete."
+    listed = ", ".join(f"`{n}`" for n in names)
+    return f"\n\n\u26a0 {listed} failed \u2014 those steps did not complete."
+
+
 class APIError(RuntimeError):
     """Raised when the model server, TokenHarbor, OpenCode or PyClaw cannot complete a request."""
 
@@ -790,6 +817,7 @@ class LocalLMClient:
         final_text: Optional[str] = None
         last_error: Optional[str] = None
         tool_calls: list[str] = []
+        tool_errors: list[tuple[str, str]] = []
 
         def close_segment() -> None:
             nonlocal current
@@ -831,6 +859,8 @@ class LocalLMClient:
                 elif etype in fa.TOOL_END and name:
                     text, is_error = fa.tool_result_text(fa._first(event, "result"))
                     self._log(f"[tool done] {name}" + (" (error)" if is_error else ""))
+                    if is_error:
+                        tool_errors.append((name, text))
                     emit("tool_end", name=name, result=text, error=is_error)
                 elif etype in fa.ERROR_EVENTS:
                     last_error = str(fa._first(event, "error", "message")
@@ -852,6 +882,7 @@ class LocalLMClient:
         close_segment()
         answer = _strip_fake_tool_calls((segments[-1] if segments else (final_text or "")).strip())
         return {"answer": answer, "tools": tool_calls, "error": last_error,
+                "tool_errors": tool_errors,
                 "reasoning_seen": filt.reasoning_segments > 0}
 
     # ------------------------------------------------------------- OpenCode path
@@ -960,6 +991,16 @@ class LocalLMClient:
 
         answer = result["answer"]
         self._check_answer(answer, result["error"])
+        # A failed tool must not be reported as success. The prompt asks for
+        # this, but a small local model often ignores it, so back it up.
+        notice = _tool_failure_notice(result.get("tool_errors"))
+        if notice and not _mentions_failure(answer):
+            answer += notice
+            if on_event is not None:
+                try:
+                    on_event("text", {"text": notice})
+                except Exception:
+                    pass
 
         if needed and not result["tools"]:
             self._log(f"[hint] '{needed}' looked needed but the model answered "
