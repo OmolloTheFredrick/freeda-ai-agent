@@ -16,8 +16,12 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shutil
+import subprocess
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, Optional
 
@@ -154,8 +158,9 @@ details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem
           <div class="p-2.5 rounded-lg hover:bg-white/5 flex items-center gap-2.5"><i data-lucide="file-code" class="w-4 h-4 text-cyan-300"></i>mini_orb.py</div>
         </div>
         <div id="section-projects" class="space-y-2 hidden">
-          <div class="p-3 rounded-xl card"><div class="display text-[13px] font-medium text-cyan-200">freeda-ai</div><p class="text-[12px] text-slate-400 mt-1">Desktop assistant · PyClaw + pywebview</p></div>
-          <div class="p-3 rounded-xl card"><div class="display text-[13px] font-medium text-cyan-200">grabtv-backend</div><p class="text-[12px] text-slate-400 mt-1">Nest API · events-service</p></div>
+          <div id="recentProjects" class="space-y-2">
+            <p class="tag px-2 py-1">Loading OpenCode projects&hellip;</p>
+          </div>
         </div>
       </div>
 
@@ -551,6 +556,36 @@ function refreshSessions() {
   }).catch(() => {});
 }
 
+function renderProjects(data) {
+  const box = $('recentProjects'); if (!box) return;
+  if (!data || !data.ok) {
+    box.innerHTML = '<p class="tag px-2 py-1 text-amber-300">' +
+      esc((data && data.error) || 'OpenCode project service is unavailable.') + '</p>';
+    return;
+  }
+  const list = data.projects || [];
+  if (!list.length) {
+    box.innerHTML = '<p class="tag px-2 py-1">No OpenCode projects found.</p>';
+    return;
+  }
+  box.innerHTML = list.map((p) =>
+    '<div class="p-3 rounded-xl card">' +
+      '<div class="flex items-center justify-between gap-2">' +
+        '<div class="display text-[13px] font-medium text-cyan-200 truncate">' + esc(p.name) + '</div>' +
+        (p.current ? '<span class="tag text-cyan-300 shrink-0">Current</span>' : '') +
+      '</div>' +
+      '<p class="text-[11px] text-slate-400 mt-1 break-all">' + esc(p.path || 'Path unavailable') + '</p>' +
+      (p.vcs ? '<p class="tag mt-1">' + esc(p.vcs) + '</p>' : '') +
+    '</div>'
+  ).join('');
+}
+
+function refreshProjects() {
+  return bridgeCall('list_projects').then(renderProjects).catch((error) => {
+    renderProjects({ ok: false, error: String(error || 'Could not load OpenCode projects.') });
+  });
+}
+
 function historyTool(turnEl, tool) {
   const savedTurn = curTurn, savedText = curText, savedRaw = curRaw, savedTools = tools;
   curTurn = turnEl; curText = null; curRaw = ''; tools = {};
@@ -611,6 +646,7 @@ const FreedaBridge = {
   setState(s) { Orb.setState(s); setBusy(s === 'thinking'); },
   setMode(m) { setMode(m, false); },
   refreshSessions() { window.refreshSessions(); },
+  refreshProjects() { window.refreshProjects(); },
   newSession() { window.newSession(); },
   onEvent(kind, p = {}) {
     if (kind === 'turn_start') { startTurn(); Orb.setState('thinking'); setBusy(true); }
@@ -841,6 +877,7 @@ function switchTab(n) {
     $('tab-' + t).className = 'flex-1 py-1 rounded-lg ' + (t === n ? 'bg-blue-500/20 text-cyan-200' : 'hover:text-slate-200');
     $('section-' + t).classList.toggle('hidden', t !== n);
   });
+  if (n === 'projects') refreshProjects();
 }
 let voiceOn = true;
 function renderVoice() {
@@ -864,7 +901,7 @@ $('closeRightSidebar').addEventListener('click', () => $('rightSidebar').classLi
 setMode('work', false); renderMcp(); renderCtx(); renderVoice();
 const tick = () => { const el = $('clock'); if (el) el.textContent = new Date().toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 log('workspace ready · ' + (HAS_PY() ? 'pywebview bridge' : 'mock mode'));
-window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); });
+window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); });
 setInterval(() => {
   if (HAS_PY()) return;
   MCP.jcode.latency = 8 + Math.floor(Math.random() * 10);
@@ -944,6 +981,258 @@ PAGE = _inject_tools(_embed_face(PAGE))
 # ---------------------------------------------------------------------------
 # Python Bridge (JS -> Python)
 # ---------------------------------------------------------------------------
+class _OpenCodeProjectService:
+    """Read OpenCode's project registry through its local HTTP API.
+
+    OpenCode v2 serves JSON under ``/api`` from its *background service*
+    (``opencode service``), not from the port the web UI advertises. Every
+    ``/api`` route requires HTTP Basic auth with the shared password the
+    service writes to ``~/.config/opencode/service.json``. There is no
+    "/project/current" endpoint: the active project is whichever one has the
+    most recent ``time.active`` stamp.
+    """
+
+    _PROJECTS_PATH = "/api/project"
+
+    def __init__(self) -> None:
+        self._configured_url = os.environ.get("FREEDA_OPENCODE_SERVER_URL", "").strip().rstrip("/")
+        self._base_url: Optional[str] = None
+        self._lock = threading.RLock()
+
+    # -- server discovery --------------------------------------------------
+    @staticmethod
+    def _opencode_bin() -> Optional[str]:
+        """Absolute path to the opencode CLI, tolerating a minimal PATH.
+
+        Freeda is often launched from Finder/launchd, which does not include
+        ``~/.local/bin`` or Homebrew in ``PATH``.
+        """
+        found = shutil.which("opencode")
+        if found:
+            return found
+        for candidate in (
+            Path.home() / ".local" / "bin" / "opencode",
+            Path("/opt/homebrew/bin/opencode"),
+            Path("/usr/local/bin/opencode"),
+        ):
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return str(candidate)
+        return None
+
+    @staticmethod
+    def _status_url(executable: str) -> Optional[str]:
+        """URL of the running background service, or None when it is stopped."""
+        try:
+            result = subprocess.run(
+                [executable, "service", "status"],
+                capture_output=True, text=True, timeout=10, check=False,
+            )
+        except Exception:
+            return None
+        for token in (result.stdout or "").split():
+            if token.startswith("http://") or token.startswith("https://"):
+                return token.rstrip("/")
+        return None
+
+    def _service_url(self) -> str:
+        """Resolve the base URL of OpenCode's API server."""
+        if self._configured_url:
+            return self._configured_url
+
+        executable = self._opencode_bin()
+        if executable is None:
+            raise RuntimeError(
+                "OpenCode CLI not found. Install OpenCode, or point Freeda at a "
+                "running server with FREEDA_OPENCODE_SERVER_URL."
+            )
+
+        url = self._status_url(executable)
+        if url is None:
+            # The background service is stopped; ask OpenCode to start it.
+            try:
+                subprocess.run(
+                    [executable, "service", "start"],
+                    capture_output=True, text=True, timeout=30, check=False,
+                )
+            except Exception:
+                pass
+            url = self._status_url(executable)
+        if url is None:
+            raise RuntimeError(
+                "OpenCode's background service is not running. Start it with "
+                "`opencode service start`, or set FREEDA_OPENCODE_SERVER_URL."
+            )
+        return url
+
+    def _ensure_server(self) -> str:
+        with self._lock:
+            if self._base_url is None:
+                self._base_url = self._service_url()
+            return self._base_url
+
+    def _invalidate(self) -> None:
+        with self._lock:
+            self._base_url = None
+
+    # -- auth / transport --------------------------------------------------
+    def _service_password(self) -> str:
+        password = os.environ.get("OPENCODE_SERVER_PASSWORD", "").strip()
+        if password:
+            return password
+        # The background service stores its shared password here.
+        path = Path.home() / ".config" / "opencode" / "service.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return ""
+        if isinstance(data, dict):
+            return str(data.get("password") or "")
+        return ""
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Accept": "application/json"}
+        password = self._service_password()
+        if password:
+            username = os.environ.get("OPENCODE_SERVER_USERNAME", "").strip() or "opencode"
+            token = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
+            headers["Authorization"] = f"Basic {token}"
+        return headers
+
+    def _get_json(self, base_url: str, path: str) -> Any:
+        request = urllib.request.Request(
+            f"{base_url}{path}", headers=self._headers(), method="GET",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=4.0) as response:
+                payload = response.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                raise RuntimeError(
+                    "OpenCode rejected the request (HTTP 401/403). The shared "
+                    "password in ~/.config/opencode/service.json may be stale."
+                ) from exc
+            raise RuntimeError(f"OpenCode returned HTTP {exc.code} for {path}.") from exc
+        except Exception as exc:
+            raise RuntimeError(f"Could not reach OpenCode at {base_url}: {exc}") from exc
+        try:
+            return json.loads(payload)
+        except ValueError as exc:
+            raise RuntimeError(f"OpenCode returned a non-JSON response for {path}.") from exc
+
+    def _cli_json(self, path: str) -> Any:
+        """Fallback: let the CLI talk to its own service (it handles auth)."""
+        executable = self._opencode_bin()
+        if executable is None:
+            return None
+        try:
+            result = subprocess.run(
+                [executable, "api", "GET", path],
+                capture_output=True, text=True, timeout=20, check=False,
+            )
+        except Exception:
+            return None
+        if result.returncode != 0:
+            return None
+        text = (result.stdout or "").strip()
+        if not text or text.startswith("<"):
+            return None
+        try:
+            return json.loads(text)
+        except ValueError:
+            return None
+
+    # -- shaping -----------------------------------------------------------
+    @staticmethod
+    def _timestamp(project: dict[str, Any]) -> float:
+        value = project.get("time")
+        if isinstance(value, dict):
+            value = value.get("active") or value.get("updated") or value.get("created")
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return 0.0
+
+    @classmethod
+    def _normalise_projects(cls, raw: Any) -> list[dict[str, Any]]:
+        if isinstance(raw, dict):
+            items = raw.get("projects") or raw.get("data") or []
+        elif isinstance(raw, list):
+            items = raw
+        else:
+            items = []
+
+        # "Current" = the project OpenCode touched most recently.
+        active_id = ""
+        newest = -1.0
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            stamp = cls._timestamp(item)
+            if stamp > newest:
+                newest = stamp
+                active_id = str(item.get("id") or "")
+
+        rows: list[dict[str, Any]] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            path = str(
+                item.get("canonical") or item.get("worktree")
+                or item.get("path") or item.get("directory") or ""
+            )
+            project_id = str(item.get("id") or "")
+            name = str(item.get("name") or "").strip() or (Path(path).name if path else "")
+            vcs = item.get("vcs")
+            if isinstance(vcs, dict):
+                vcs = vcs.get("type") or vcs.get("name")
+            rows.append({
+                "id": project_id,
+                "name": name or "OpenCode project",
+                "path": path,
+                "vcs": vcs if isinstance(vcs, str) else "",
+                "active": cls._timestamp(item),
+                "current": bool(active_id) and project_id == active_id,
+            })
+
+        rows.sort(key=lambda row: (
+            not row["current"], -row["active"], row["name"].casefold(), row["path"].casefold(),
+        ))
+        for row in rows:
+            row.pop("active", None)
+        return rows
+
+    # -- public ------------------------------------------------------------
+    def list_projects(self) -> dict[str, Any]:
+        last_error: Optional[Exception] = None
+        for _ in range(2):  # a restarted service may be on a new port
+            base_url = self._ensure_server()
+            try:
+                raw = self._get_json(base_url, self._PROJECTS_PATH)
+            except Exception as exc:
+                last_error = exc
+                self._invalidate()
+                continue
+            return {"ok": True, "projects": self._normalise_projects(raw), "server": base_url}
+
+        # HTTP failed; when a URL was explicitly configured we respect it and
+        # report the failure rather than silently using a different server.
+        if not self._configured_url:
+            raw = self._cli_json(self._PROJECTS_PATH)
+            if raw is not None:
+                return {
+                    "ok": True,
+                    "projects": self._normalise_projects(raw),
+                    "server": self._configured_url or "",
+                }
+        raise RuntimeError(
+            f"OpenCode did not return a project list ({last_error}). "
+            "Check that `opencode service status` reports a running server."
+        )
+
+    def close(self) -> None:
+        self._invalidate()
+
+
 class WorkspaceApi:
     """pywebview bridge: JS -> Python for turns, modes, sessions and voice.
 
@@ -971,10 +1260,15 @@ class WorkspaceApi:
         self._tool_ids: dict[str, list[tuple[str, float]]] = {}
         self._tool_seq = 0
         self._last_reason = 0.0
+        self._opencode_projects = _OpenCodeProjectService()
 
     # -- wiring ------------------------------------------------------------
     def attach(self, win: webview.Window) -> None:
         self._window = win
+        try:
+            win.events.closed += lambda *args: self._opencode_projects.close()
+        except Exception:
+            pass
         try:
             import assistant
 
@@ -1000,6 +1294,8 @@ class WorkspaceApi:
         # sidebar before anything that can bail out.
         self._js("window.FreedaBridge && FreedaBridge.refreshSessions && "
                  "FreedaBridge.refreshSessions()")
+        self._js("window.FreedaBridge && FreedaBridge.refreshProjects && "
+                 "FreedaBridge.refreshProjects()")
         try:
             import assistant
 
@@ -1039,6 +1335,15 @@ class WorkspaceApi:
         return {"mode": mode, "note": note, **snapshot}
 
     # -- sessions ----------------------------------------------------------
+    def list_projects(self) -> dict[str, Any]:
+        """Return known OpenCode projects for the workspace sidebar."""
+        try:
+            return self._opencode_projects.list_projects()
+        except Exception as exc:
+            message = f"Could not load OpenCode projects: {type(exc).__name__}: {exc}"
+            print(f"[workspace] {message}", flush=True)
+            return {"ok": False, "error": message, "projects": []}
+
     def _client(self) -> Any:
         try:
             import assistant
