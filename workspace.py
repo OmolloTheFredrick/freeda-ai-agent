@@ -984,12 +984,14 @@ PAGE = _inject_tools(_embed_face(PAGE))
 class _OpenCodeProjectService:
     """Read OpenCode's project registry through its local HTTP API.
 
-    OpenCode v2 serves JSON under ``/api`` from its *background service*
-    (``opencode service``), not from the port the web UI advertises. Every
-    ``/api`` route requires HTTP Basic auth with the shared password the
-    service writes to ``~/.config/opencode/service.json``. There is no
-    "/project/current" endpoint: the active project is whichever one has the
-    most recent ``time.active`` stamp.
+    OpenCode v2 serves JSON under ``/api``. Freeda normally talks to the server
+    it starts itself (``freeda power up`` -> ``opencode serve``, whose URL and
+    password arrive as ``FREEDA_OPENCODE_SERVER_URL`` /
+    ``FREEDA_OPENCODE_PASSWORD``); failing that it falls back to OpenCode's
+    background service (``opencode service``) and its password in
+    ``~/.config/opencode/service.json``. Every ``/api`` route requires HTTP
+    Basic auth, and there is no "/project/current" endpoint: the active project
+    is whichever one has the most recent ``time.active`` stamp.
     """
 
     _PROJECTS_PATH = "/api/project"
@@ -1076,10 +1078,13 @@ class _OpenCodeProjectService:
 
     # -- auth / transport --------------------------------------------------
     def _service_password(self) -> str:
-        password = os.environ.get("OPENCODE_SERVER_PASSWORD", "").strip()
-        if password:
-            return password
-        # The background service stores its shared password here.
+        # FREEDA_OPENCODE_PASSWORD is set by `freeda wake` for the server Freeda
+        # runs itself; it takes precedence over the background service's secret.
+        for key in ("FREEDA_OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD"):
+            password = os.environ.get(key, "").strip()
+            if password:
+                return password
+        # Otherwise the background service stores its shared password here.
         path = Path.home() / ".config" / "opencode" / "service.json"
         try:
             data = json.loads(path.read_text(encoding="utf-8"))

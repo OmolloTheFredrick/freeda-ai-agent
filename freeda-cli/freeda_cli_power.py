@@ -1,4 +1,8 @@
-"""Commands for starting and stopping configured inference backends."""
+"""Commands for starting and stopping configured inference backends.
+
+``freeda power up`` also starts Freeda's OpenCode server (the API behind the
+orb's Projects tab and code mode); ``freeda power down`` stops both.
+"""
 from __future__ import annotations
 
 import argparse
@@ -7,9 +11,11 @@ import signal
 import sys
 import time
 
+import freeda_cli_opencode as opencode_server
 from freeda_cli_backends import STARTERS, detect_lmstudio, resolve_backend
 from freeda_cli_config import (
-    BACKEND_DEFAULT_PORTS, config_error, load_config, load_state, clear_state,
+    BACKEND_DEFAULT_PORTS, STATE_PATH, clear_state, config_error, load_config,
+    load_state,
 )
 from freeda_cli_utils import (
     format_host_port, listener_pids, looks_like_backend_process, pid_alive,
@@ -48,14 +54,28 @@ def cmd_power_up(args: argparse.Namespace) -> int:
     print(f"  port:    {port}")
     print(f"  model:   {model}")
 
-    return STARTERS[backend](cfg)
+    rc = STARTERS[backend](cfg)
+    # The OpenCode server is part of power up too. It is independent of the
+    # inference backend, so try it even when the backend failed, and let either
+    # failure show up in the exit code.
+    oc_rc = opencode_server.start(cfg)
+    return rc or oc_rc
 
 def cmd_power_down(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    rc = _power_down_backend(cfg)
+    # Stop Freeda's OpenCode server as well, then drop the run state -- but only
+    # on success, so a failed shutdown can still be retried.
+    oc_rc = opencode_server.stop(cfg)
+    if rc == 0:
+        clear_state()
+    return rc or oc_rc
+
+def _power_down_backend(cfg: dict) -> int:
     state = load_state()
     if not state:
         # Older CLI versions and manually launched servers have no run.json.
         # Fall back to the active configuration and inspect its listener.
-        cfg = load_config()
         backend = resolve_backend(cfg)
         if not backend:
             print("No recorded run state and no configured backend was detected.")
@@ -97,11 +117,10 @@ def cmd_power_down(args: argparse.Namespace) -> int:
     if backend == "lmstudio":
         binary = detect_lmstudio()
         if binary:
-            print("→ Stopping LM Studio server via lms…")
+            print("→ Stopping LM Studio server via lms...")
             run([str(binary), "server", "stop"], check=False, capture=True)
         if port and not port_listening(port, host):
             print("✓ Server stopped")
-            clear_state()
             return 0
         print("⚠ Server still listening on the recorded port. Stop it from LM Studio.", file=sys.stderr)
         return 1
@@ -111,7 +130,7 @@ def cmd_power_down(args: argparse.Namespace) -> int:
         if not looks_like_backend_process(pid, backend):
             print(f"⚠ Recorded pid {pid} does not look like a {backend} server; leaving it running.", file=sys.stderr)
             return 1
-        print(f"→ Sending SIGTERM to pid {pid}…")
+        print(f"→ Sending SIGTERM to pid {pid}...")
         try:
             os.kill(pid, signal.SIGTERM)
         except OSError as exc:
@@ -122,7 +141,7 @@ def cmd_power_down(args: argparse.Namespace) -> int:
                 break
             time.sleep(0.25)
         if pid_alive(pid):
-            print(f"→ Process still alive, sending SIGKILL…")
+            print(f"→ Process still alive, sending SIGKILL...")
             try:
                 os.kill(pid, signal.SIGKILL)
             except OSError:
@@ -136,5 +155,4 @@ def cmd_power_down(args: argparse.Namespace) -> int:
         print(f"⚠ Something is still listening at {format_host_port(host, port)}.", file=sys.stderr)
         return 1
 
-    clear_state()
     return 0

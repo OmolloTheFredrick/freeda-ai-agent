@@ -15,11 +15,23 @@ CONFIG_PATHS = [
 
 STATE_PATH = Path.home() / ".freeda" / "run.json"
 
+# The OpenCode server Freeda starts (`opencode serve`). Kept in its own file so
+# the backend's run-state bookkeeping never clobbers its PID or password.
+OPENCODE_STATE_PATH = Path.home() / ".freeda" / "opencode.json"
+
+# OpenCode's API server: `freeda power up` starts it, `freeda power down` stops
+# it, and the orb's Projects tab talks to it.
+OPENCODE_DEFAULT_HOST = "127.0.0.1"
+OPENCODE_DEFAULT_PORT = 4096
+
 DEFAULT_CONFIG: dict = {
     "backend": "auto",
     "port": None,
     "model": None,
     "host": "127.0.0.1",
+    "opencode": True,
+    "opencode_port": OPENCODE_DEFAULT_PORT,
+    "opencode_host": None,
 }
 
 BACKEND_DEFAULT_PORTS = {
@@ -57,13 +69,26 @@ def load_config() -> dict:
         ("FREEDA_PORT", "port"),
         ("FREEDA_MODEL", "model"),
         ("FREEDA_HOST", "host"),
+        ("FREEDA_OPENCODE_PORT", "opencode_port"),
+        ("FREEDA_OPENCODE_HOST", "opencode_host"),
     ]:
         if os.environ.get(env_key):
             cfg[cfg_key] = os.environ[env_key]
+    if os.environ.get("FREEDA_OPENCODE"):
+        cfg["opencode"] = as_bool(os.environ["FREEDA_OPENCODE"])
+    cfg["opencode"] = as_bool(cfg.get("opencode"), True)
     if isinstance(cfg.get("backend"), str):
         backend = cfg["backend"].strip().lower()
         cfg["backend"] = BACKEND_ALIASES.get(backend, backend)
     return cfg
+
+def as_bool(value, default: bool = True) -> bool:
+    """Interpret config/env values like ``false``, ``0`` or ``off`` as False."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() not in {"", "0", "false", "no", "off"}
 
 def config_error(cfg: dict) -> str | None:
     backend = cfg.get("backend")
@@ -82,6 +107,28 @@ def config_error(cfg: dict) -> str | None:
         if not 1 <= port <= 65535:
             return f"Invalid port: {port}. Use an integer from 1 to 65535."
         cfg["port"] = port
+    if cfg.get("opencode", True):
+        error = _opencode_error(cfg)
+        if error:
+            return error
+    return None
+
+def _opencode_error(cfg: dict) -> str | None:
+    """Validate the OpenCode server settings (only when it is enabled)."""
+    port = cfg.get("opencode_port")
+    if port is not None:
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            return f"Invalid opencode_port: {cfg['opencode_port']!r}. Use an integer from 1 to 65535."
+        if not 1 <= port <= 65535:
+            return f"Invalid opencode_port: {port}. Use an integer from 1 to 65535."
+        cfg["opencode_port"] = port
+    host = cfg.get("opencode_host")
+    if host is not None:
+        if not isinstance(host, str) or not host.strip():
+            return "The configured opencode_host must be a non-empty hostname or IP address."
+        cfg["opencode_host"] = host.strip()
     return None
 
 def save_state(state: dict) -> None:

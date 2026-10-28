@@ -14,6 +14,7 @@ from freeda_cli_config import (
     BACKEND_DEFAULT_PORTS, config_error, load_config, load_state, update_state,
 )
 from freeda_cli_utils import format_host_port, pid_alive, port_listening, server_url
+import freeda_cli_opencode as opencode_server
 
 # Words typed at the wake prompt that close the orb, like Ctrl+C.
 _EXIT_WORDS = {"exit", "quit"}
@@ -137,13 +138,14 @@ def _start_mlx_vlm_server(host: str, port: int, model: str | None) -> int:
 def cmd_wake(args: argparse.Namespace) -> int:
     """Bring Freeda up: start a backend if needed, then launch the orb.
 
-    The backend is always left running after the orb closes. Only
-    `freeda power down` stops it.
+    Freeda's OpenCode server is started too if it is not already up. Both are
+    left running after the orb closes; only `freeda power down` stops them.
     """
     print("⚡ Freeda wake")
     print("─" * 40)
 
     # 1. Ensure a backend is running.
+    cfg = load_config()
     state = _backend_already_running()
     if state:
         print(f"✓ Backend already running: {state.get('backend')} "
@@ -153,7 +155,6 @@ def cmd_wake(args: argparse.Namespace) -> int:
         model = state.get("model")
     else:
         print("→ No backend running. Starting one…")
-        cfg = load_config()
         if args.backend:
             cfg["backend"] = args.backend
         if args.port is not None:
@@ -202,7 +203,11 @@ def cmd_wake(args: argparse.Namespace) -> int:
     if model:
         print(f"  model:    {model}")
 
-    # 3. Locate and launch freeda.py.
+    # 3. Make sure Freeda's OpenCode server is up, and point the orb at it so
+    #    the Projects tab and code mode use the server power down will stop.
+    env.update(opencode_server.ensure(cfg))
+
+    # 4. Locate and launch freeda.py.
     entry = args.app or _find_freeda_entry()
     if not entry or not Path(entry).is_file():
         print("✗ Could not find freeda.py. Pass --app /path/to/freeda.py.", file=sys.stderr)
@@ -242,7 +247,7 @@ def cmd_wake(args: argparse.Namespace) -> int:
     if sys.stdin is not None and sys.stdin.isatty():
         threading.Thread(target=_watch_stdin, daemon=True).start()
 
-    # 4. Wait for the orb to close.
+    # 5. Wait for the orb to close.
     try:
         rc = proc.wait()
     except KeyboardInterrupt:

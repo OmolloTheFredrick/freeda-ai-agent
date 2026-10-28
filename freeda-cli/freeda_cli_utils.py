@@ -103,3 +103,14 @@ def looks_like_backend_process(pid: int, backend: str) -> bool:
         "lmstudio": ("lm studio", "lm-studio", "lms server"),
     }
     return any(marker in command for marker in markers.get(backend, ()))
+
+def looks_like_opencode_process(pid: int) -> bool:
+    """True only for `opencode serve`, never OpenCode's own background service.
+
+    The desktop app runs `opencode-cli serve --service`; that server belongs to
+    the app and must outlive Freeda, so it is explicitly excluded.
+    """
+    command = process_command(pid).lower()
+    if "opencode" not in command or "--service" in command:
+        return False
+    return " serve" in command or "serve " in command or command.endswith("serve")
