@@ -175,6 +175,38 @@ NO_TOOLS_NOTICE = (
     "search or read files."
 )
 
+# A small local model will happily repeat a stale capability claim from the
+# conversation even when the system prompt lists tools (seen with Qwen3.5-9B: a
+# session that once answered "no tools available" keeps answering that way, and
+# the prompt listing the tools does not override it). When a turn *does* have
+# tools, drop prior assistant turns that claimed there were none so the model
+# has nothing to anchor on. The on-disk transcript is left intact.
+_STALE_NO_TOOL_MARKERS = ("no tools available",)
+
+
+def _drop_stale_no_tool_claims(session: Any) -> int:
+    """Remove assistant messages claiming no tools from a live session window."""
+    msgs = getattr(session, "messages", None)
+    if not msgs:
+        return 0
+
+    def _claims_no_tools(msg: Any) -> bool:
+        if getattr(msg, "role", "") != "assistant":
+            return False
+        content = getattr(msg, "content", "")
+        text = content if isinstance(content, str) else str(content)
+        low = text.lower()
+        return any(marker in low for marker in _STALE_NO_TOOL_MARKERS)
+
+    keep = [m for m in msgs if not _claims_no_tools(m)]
+    dropped = len(msgs) - len(keep)
+    if dropped:
+        del msgs[:]
+        msgs.extend(keep)
+        print(f"[freeda] dropped {dropped} stale 'no tools' assistant "
+              "turn(s) from history", flush=True)
+    return dropped
+
 _FAKE_TOOL_CALL_RE = re.compile(
     r"<(?:(?:dots_)?function_call|(?:dots_)?tool_call|invoke)\b.*?</(?:(?:dots_)?function_call|(?:dots_)?tool_call|invoke)>",
     re.DOTALL | re.IGNORECASE,
@@ -803,6 +835,11 @@ class LocalLMClient:
 
         if persistent and self.persist:
             session = self._get_session(prov.name)
+            if plan.tools:
+                # Tools are available this turn, so any earlier "I have no
+                # tools" claim in the transcript is now false and only serves
+                # to anchor the model. Clear it before running.
+                _drop_stale_no_tool_claims(session)
             prompt = user_text
         else:
             session = fa.SessionManager.in_memory()
