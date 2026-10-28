@@ -19,7 +19,7 @@ from jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
 from email_tool import SendEmailTool
 from freeda_memory import MemorySearchTool, MemoryAddTool
 from exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
-from simple_search_tool import SimpleSearchTool
+from simple_web_search_tool import SimpleWebSearchTool
 from mode_tool import SwitchModeTool
 from identity_tools import (
     IdentityGetTool, ContactsSearchTool, ContactsGetTool,
@@ -164,7 +164,7 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     ])
     # Freeda search tools
     ordered.extend([
-        SimpleSearchTool(),    # Fast, built-in
+        SimpleWebSearchTool(),    # Fast, built-in
         ExaSearchTool(),       # Semantic
         ExaFetchTool(),        # Deep page fetch
         ExaAgentTool(),        # Deep research agent

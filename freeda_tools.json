@@ -6,7 +6,7 @@
       "identity_get",
       "contacts_search",
       "contacts_get",
-      "simple_search",
+      "simple_web_search",
       "memory_search",
       "memory_add"
     ],
@@ -19,7 +19,7 @@
       "ls",
       "grep",
       "find",
-      "simple_search",
+      "simple_web_search",
       "exa_search",
       "exa_fetch",
       "exa_agent",
@@ -93,10 +93,10 @@
       "desc": "Fetch a URL as readable text",
       "source": "web_tools"
     },
-    "simple_search": {
+    "simple_web_search": {
       "cmd": "/search",
       "desc": "Fast built-in web search for quick facts",
-      "source": "simple_search_tool"
+      "source": "simple_web_search_tool"
     },
     "exa_search": {
       "cmd": "/exa",

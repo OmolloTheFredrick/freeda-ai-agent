@@ -61,8 +61,8 @@ def _extract_urls(text: str, limit: int = 3) -> list[str]:
     return found
 
 
-class SimpleSearchTool(BaseTool):
-    name = "simple_search"
+class SimpleWebSearchTool(BaseTool):
+    name = "simple_web_search"
     description = (
         "A fast, simple web search. Use this for general knowledge, quick facts, "
         "or when you don't need deep research. It searches the web, picks the top 3 results, "
@@ -96,7 +96,7 @@ class SimpleSearchTool(BaseTool):
 
         try:
             # 1. Search
-            search_res = await search_tool.execute("simple_search_call", {"query": query, "num_results": 3})
+            search_res = await search_tool.execute("simple_web_search_call", {"query": query, "num_results": 3})
             if search_res.is_error:
                 return ToolResult.text(f"Search failed: {_result_text(search_res)}", is_error=True)
 
@@ -110,7 +110,7 @@ class SimpleSearchTool(BaseTool):
             # 2. Fetch Top 3 concurrently
             fetch_tasks = []
             for url in urls:
-                fetch_tasks.append(fetch_tool.execute("simple_search_call", {"url": url}))
+                fetch_tasks.append(fetch_tool.execute("simple_web_search_call", {"url": url}))
             
             fetch_results = await asyncio.gather(*fetch_tasks, return_exceptions=True)
 
