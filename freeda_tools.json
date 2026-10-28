@@ -4,6 +4,7 @@
     "chat": [
       "switch_mode",
       "identity_get",
+      "identity_add",
       "contacts_search",
       "contacts_get",
       "simple_web_search",
@@ -13,6 +14,7 @@
     "plan": [
       "switch_mode",
       "identity_get",
+      "identity_add",
       "contacts_search",
       "contacts_get",
       "read",
@@ -156,6 +158,11 @@
     "identity_get": {
       "cmd": "/whoami",
       "desc": "Read the user's identity file",
+      "source": "identity_tools"
+    },
+    "identity_add": {
+      "cmd": "/identity_add",
+      "desc": "Append a fact or preference to the identity file",
       "source": "identity_tools"
     },
     "contacts_search": {

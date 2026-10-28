@@ -22,7 +22,7 @@ from exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
 from simple_web_search_tool import SimpleWebSearchTool
 from mode_tool import SwitchModeTool
 from identity_tools import (
-    IdentityGetTool, ContactsSearchTool, ContactsGetTool,
+    IdentityGetTool, IdentityAddTool, ContactsSearchTool, ContactsGetTool,
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
     begin_session,
 )
@@ -168,7 +168,7 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
     # Freeda contact / working-memory tools
     ordered.extend([
-        IdentityGetTool(), ContactsSearchTool(), ContactsGetTool(),
+        IdentityGetTool(), IdentityAddTool(), ContactsSearchTool(), ContactsGetTool(),
         WorkingMemoryAddTool(), WorkingMemoryGetTool(), WorkingMemoryClearTool(),
     ])
     # Freeda search tools
@@ -230,6 +230,7 @@ Rules:
 4. Never say you lack internet or file access: use the tools.
 5. After a tool returns, answer briefly using only that result.
 6. If a tool returns an error, say plainly that it failed and what that means; never claim or imply the action succeeded.
+7. When the user states a standing preference or a lasting personal fact, save it with `identity_add` (or `memory_add` for anything else worth recalling later); use `working_memory_add` for session-only notes. Do not ask permission first.
 
 ## CLI tools available via `exec`
 - `agent-reach --help` — YouTube transcripts, Twitter/Reddit/XHS access, RSS, Exa search

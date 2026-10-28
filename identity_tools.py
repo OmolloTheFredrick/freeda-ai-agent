@@ -1,7 +1,7 @@
 """Memory tools for Freeda: identity, contacts, working memory.
 
 This module owns the curated markdown files:
-  * freeda_identity.md   - name, preferences, active project
+  * freeda_identity.md   - name, preferences, active project (read + append)
   * freeda_contacts.md   - people directory
   * freeda_working.md    - session-scoped working memory
 
@@ -280,6 +280,49 @@ def _format_fields(fields: Dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 # Identity
 # ---------------------------------------------------------------------------
+IDENTITY_MAX_LINE = 1000
+IDENTITY_DEFAULT_SECTION = "Preferences"
+
+
+def _section_bounds(lines: List[str], heading: str) -> Optional[int]:
+    """Index of the `# heading` line, or None when the section is missing."""
+    target = heading.strip().lower()
+    for index, line in enumerate(lines):
+        if line.strip().lower() == target:
+            return index
+    return None
+
+
+def _append_to_section(text: str, section: str, line: str) -> str:
+    """Append one ``- line`` bullet to ``# section``, creating it if needed.
+
+    The bullet goes after the section's last content line and before the next
+    ``# `` heading, so the file keeps its section order and a blank separator.
+    """
+    lines = text.rstrip().splitlines() if text.strip() else []
+    heading = f"# {section}".strip()
+    entry = f"- {line}"
+
+    start = _section_bounds(lines, heading)
+    if start is None:
+        block = [heading, "", entry]
+        if lines:
+            return "\n".join(lines + [""] + block) + "\n"
+        return "\n".join(block) + "\n"
+
+    end = len(lines)
+    for index in range(start + 1, len(lines)):
+        if lines[index].startswith("# "):
+            end = index
+            break
+    # Insert after the last non-blank line, leaving a blank line before the
+    # next heading (or at the end of the file).
+    while end - 1 > start and not lines[end - 1].strip():
+        end -= 1
+    lines.insert(end, entry)
+    return "\n".join(lines) + "\n"
+
+
 class IdentityGetTool(BaseTool):
     name = "identity_get"
     description = (
@@ -294,6 +337,55 @@ class IdentityGetTool(BaseTool):
         if not text:
             return ToolResult.text("identity file is empty", is_error=True)
         return ToolResult.text(text)
+
+
+class IdentityAddTool(BaseTool):
+    name = "identity_add"
+    description = (
+        "Append a lasting fact or preference to the user's identity file. Use "
+        "this when the user states a durable preference, a personal fact, or "
+        "asks you to remember something about them across sessions. Not for "
+        "session notes (use working_memory_add) or general recall (use "
+        "memory_add). Arguments: line (string, one sentence), section "
+        "(string, optional; e.g. Preferences, Work, Interests; defaults to "
+        "Preferences)."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "line": {"type": "string"},
+            "section": {"type": "string", "default": IDENTITY_DEFAULT_SECTION},
+        },
+        "required": ["line"],
+    }
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        line = re.sub(r"\s+", " ", str(args.get("line", ""))).strip()
+        if line.startswith("- "):
+            line = line[2:].strip()
+        if not line:
+            return ToolResult.text("line is required", is_error=True)
+        if len(line) > IDENTITY_MAX_LINE:
+            line = line[:IDENTITY_MAX_LINE].rstrip()
+
+        section = re.sub(
+            r"\s+", " ", str(args.get("section") or IDENTITY_DEFAULT_SECTION)
+        ).strip().lstrip("#").strip() or IDENTITY_DEFAULT_SECTION
+
+        try:
+            with _file_lock():
+                current = _read_unlocked(IDENTITY)
+                existing = {
+                    _normalise(item[2:])
+                    for item in current.splitlines()
+                    if item.startswith("- ")
+                }
+                if _normalise(line) in existing:
+                    return ToolResult.text(f"already recorded: {line}")
+                _write_unlocked(IDENTITY, _append_to_section(current, section, line))
+        except OSError as exc:
+            return ToolResult.text(f"could not write identity: {exc}", is_error=True)
+        return ToolResult.text(f"added to {section}: {line}")
 
 
 # ---------------------------------------------------------------------------
