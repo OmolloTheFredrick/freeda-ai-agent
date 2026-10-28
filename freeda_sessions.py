@@ -333,6 +333,23 @@ def list_sessions() -> list[dict[str, Any]]:
     return rows
 
 
+def _timeline_error(message: dict[str, Any]) -> bool:
+    """True when PyClaw marked this tool message as failed.
+
+    The runner stores no ``is_error`` field on the message itself, but it does
+    attach a ``tool_result`` timeline entry whose summary ends in ``": error"``.
+    """
+    for entry in message.get("timeline") or []:
+        if not isinstance(entry, dict):
+            continue
+        activity = entry.get("activity") or {}
+        if not isinstance(activity, dict):
+            continue
+        if str(activity.get("summary") or "").rstrip().endswith(": error"):
+            return True
+    return False
+
+
 def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:
     """Group a transcript into display items for the workspace chat area.
 
@@ -386,6 +403,8 @@ def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:
                 if len(text) > MAX_RESULT_CHARS:
                     text = text[:MAX_RESULT_CHARS] + "\n\u2026 (truncated)"
                 item["result"] = text
+                if _timeline_error(message):
+                    item["error"] = True
 
     truncated = len(order) > max_items
     items = order[-max_items:] if truncated else order

@@ -21,7 +21,9 @@ to one of the four mode names. The route passed into chat() is therefore
 "chat", "plan", "work", or "code"; ROUTES knows all four.
 
 chat_no_think() / summarize() stay on the lean local path so news summaries
-do not burn cloud credits and are never hijacked by code mode.
+do not burn cloud credits and are never hijacked by code mode. They are also
+*ephemeral*: widget and summariser work runs in a throwaway in-memory session,
+so it never lands in the user's chat transcript.
 """
 from __future__ import annotations
 
@@ -880,7 +882,8 @@ class LocalLMClient:
 
     # --------------------------------------------------------------- PyClaw turn
     async def _run_pyclaw(self, messages: list[dict[str, Any]], max_tokens: Optional[int],
-                          plan: Route, on_event) -> dict[str, Any]:
+                          plan: Route, on_event,
+                          ephemeral: bool = False) -> dict[str, Any]:
         fa = _agent()
         loop = asyncio.get_running_loop()
         prov = self._provider_for_route(plan)
@@ -898,7 +901,7 @@ class LocalLMClient:
         await loop.run_in_executor(None, self._resolve_model)
         caller_system, flat_prompt = self._split_messages(messages)
         user_text = self._last_user(messages) or flat_prompt
-        persistent = not plan.lean
+        persistent = not plan.lean and not ephemeral
 
         if plan.tools:
             tools = await loop.run_in_executor(None, self.get_tools)
@@ -1151,10 +1154,15 @@ class LocalLMClient:
         return self.agent_timeout if (plan.engine == "pyclaw" and not plan.lean) else self.timeout
 
     async def _run_chat(self, messages: list[dict[str, Any]], max_tokens: Optional[int],
-                        modes: set[str], on_event) -> dict[str, Any]:
+                        modes: set[str], on_event,
+                        ephemeral: bool = False,
+                        use_tools: Optional[bool] = None) -> dict[str, Any]:
         emit = _emitter(on_event)
-        plan = self._resolve(modes)
-        self._active_modes = set(modes)
+        plan = self._resolve(modes, use_tools)
+        if not ephemeral:
+            # Ephemeral one-shots (widget summaries) must not race a live turn's
+            # mode, which decides the tool subset for that turn.
+            self._active_modes = set(modes)
 
         if plan.provider == "opencode":
             emit("route", label=plan.label, route=plan.name)
@@ -1166,26 +1174,35 @@ class LocalLMClient:
             return await self._run_opencode(messages, plan.tools, on_event, prov)
 
         emit("route", label=plan.label, route=plan.name)
-        return await self._run_pyclaw(messages, max_tokens, plan, on_event)
+        return await self._run_pyclaw(messages, max_tokens, plan, on_event,
+                                      ephemeral=ephemeral)
 
-    async def _guarded(self, messages, max_tokens, modes, on_event) -> dict[str, Any]:
-        plan = self._resolve(modes)
-        if plan.engine == "pyclaw" and not plan.lean and self.persist:
+    async def _guarded(self, messages, max_tokens, modes, on_event,
+                       ephemeral: bool = False,
+                       use_tools: Optional[bool] = None) -> dict[str, Any]:
+        plan = self._resolve(modes, use_tools)
+        if (plan.engine == "pyclaw" and not plan.lean and self.persist
+                and not ephemeral):
             if self._run_lock is None:
                 self._run_lock = asyncio.Lock()
             async with self._run_lock:
-                return await self._run_chat(messages, max_tokens, modes, on_event)
-        return await self._run_chat(messages, max_tokens, modes, on_event)
+                return await self._run_chat(messages, max_tokens, modes, on_event,
+                                            ephemeral=ephemeral, use_tools=use_tools)
+        return await self._run_chat(messages, max_tokens, modes, on_event,
+                                    ephemeral=ephemeral, use_tools=use_tools)
 
     # --------------------------------------------------------------- public API
     async def achat(self, messages, max_tokens=None, use_tools=None,
-                    on_event=None, modes=None) -> dict[str, Any]:
+                    on_event=None, modes=None, ephemeral: bool = False) -> dict[str, Any]:
         if modes is None:
             modes = {"chat"}
-        self._active_modes = set(modes)
+        if not ephemeral:
+            self._active_modes = set(modes)
         plan = self._resolve(modes, use_tools)
         future = asyncio.run_coroutine_threadsafe(
-            self._guarded(messages, max_tokens, modes, on_event), _LoopThread.get().loop
+            self._guarded(messages, max_tokens, modes, on_event,
+                          ephemeral=ephemeral, use_tools=use_tools),
+            _LoopThread.get().loop
         )
         timeout = self._timeout_for(plan)
         try:
@@ -1195,17 +1212,20 @@ class LocalLMClient:
             raise APIError(f"request timed out after {timeout:.0f}s") from exc
 
     def chat(self, messages, max_tokens=None, use_tools=None, on_event=None,
-             modes=None, *, _plan_override=None) -> dict[str, Any]:
+             modes=None, *, _plan_override=None, ephemeral: bool = False) -> dict[str, Any]:
         if modes is None:
             modes = {"chat"}
-        self._active_modes = set(modes)
+        if not ephemeral:
+            self._active_modes = set(modes)
         plan = _plan_override or self._resolve(modes, use_tools)
         loop_thread = _LoopThread.get()
         if threading.current_thread() is loop_thread.thread:
             raise APIError("chat() was called from the agent loop itself; "
                            "use `await client.achat(...)`.")
         future = asyncio.run_coroutine_threadsafe(
-            self._guarded(messages, max_tokens, modes, on_event), loop_thread.loop
+            self._guarded(messages, max_tokens, modes, on_event,
+                          ephemeral=ephemeral, use_tools=use_tools),
+            loop_thread.loop
         )
         timeout = self._timeout_for(plan)
         try:
@@ -1217,11 +1237,12 @@ class LocalLMClient:
     def chat_no_think(self, messages, max_tokens: int = 200) -> dict[str, Any]:
         """Lean one-shot path used for news summaries and short widgets.
 
-        Explicitly tool-less: chat mode now exposes tools, so without this the
-        news/widget summaries would start running the full agent loop.
+        Explicitly tool-less *and* ephemeral: widget work must never be
+        appended to the chat transcript, so it runs in a throwaway session
+        instead of the user's conversation.
         """
         return self.chat(messages, max_tokens=max_tokens, use_tools=False,
-                         modes={"chat"})
+                         modes={"chat"}, ephemeral=True)
 
     def summarize_title(self, prompt: str, max_tokens: int = 40) -> str:
         """Return a short session title for a first prompt.
@@ -1278,5 +1299,5 @@ class LocalLMClient:
                 f"Article title: {title}\n\nArticle excerpt: {excerpt[:3500]}"
             )},
         ]
-        result = self.chat(messages, use_tools=False)
+        result = self.chat(messages, use_tools=False, ephemeral=True)
         return self._message_content(result["choices"][0]["message"])
