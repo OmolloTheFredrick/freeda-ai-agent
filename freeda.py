@@ -52,6 +52,7 @@ import mini_orb  # noqa: E402
 import media_player  # noqa: E402
 import orb_widget
 import assistant  # noqa: E402
+import workspace  # noqa: E402
 from local_qwen_client import APIError, LocalLMClient  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -244,6 +245,13 @@ html, body {
 }
 #bar:hover #close { opacity: 1; }
 #close:hover { color: #fff; background: rgba(248,113,113,.45); }
+#ws {
+  position: absolute; top: 5px; right: 30px; width: 18px; height: 18px; padding: 0;
+  font-size: 10px; line-height: 1; border-radius: 5px; cursor: pointer; opacity: 0; transition: opacity .2s;
+  color: #9fb4d8; background: rgba(8,16,36,.75); border: 1px solid rgba(120,170,255,.3);
+}
+#bar:hover #ws { opacity: 1; }
+#ws:hover { color: #fff; background: rgba(96,165,250,.5); }
 .spin { transform-box: view-box; animation: spin 28s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .float { animation: float 6s ease-in-out infinite; }
@@ -267,6 +275,7 @@ html, body {
       <div id="loc"></div>
     </div>
   </div>
+  <button id="ws" onclick="pywebview.api.toggle_workspace()" title="Freeda Workspace">▦</button>
   <button id="close" onclick="pywebview.api.close_all()" title="Close">✕</button>
 </div>
 <script>
@@ -1692,6 +1701,9 @@ news_window: Optional[webview.Window] = None
 orb_window: Optional[webview.Window] = None
 recent_window: Optional[webview.Window] = None
 mini_window: Optional[webview.Window] = None
+workspace_window: Optional[webview.Window] = None
+workspace_open = False
+workspace_destroying = False
 stop_event = threading.Event()
 weather_refresh_event = threading.Event()
 jira_refresh_event = threading.Event()
@@ -1708,11 +1720,14 @@ news_items_by_link: Dict[str, Dict[str, str]] = {}
 
 
 def _close_all() -> None:
+    global workspace_destroying
+    workspace_destroying = True
     stop_event.set()
     weather_refresh_event.set()
     jira_refresh_event.set()
     news_refresh_event.set()
-    for w in (mini_window, orb_window, recent_window, news_window, jira_window, sys_window, bar_window):
+    for w in (mini_window, orb_window, recent_window, news_window, jira_window,
+              sys_window, bar_window, workspace_window):
         if w is not None:
             try:
                 w.destroy()
@@ -1720,9 +1735,47 @@ def _close_all() -> None:
                 pass
 
 
+def _toggle_workspace() -> None:
+    """Raise or lower the Freeda Workspace overlay (bar grid button / hotkey)."""
+    global workspace_open
+    win = workspace_window
+    if win is None:
+        return
+    try:
+        if workspace_open:
+            win.hide()
+            workspace_open = False
+        else:
+            win.show()
+            mini_orb.raise_window(win)
+            workspace_open = True
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _workspace_closing() -> bool:
+    """Title-bar close hides the overlay instead of destroying it.
+
+    Returning False cancels the native close; ``_close_all`` flips
+    ``workspace_destroying`` first so quitting still tears the window down.
+    """
+    global workspace_open
+    if workspace_destroying:
+        return True
+    workspace_open = False
+    try:
+        if workspace_window is not None:
+            workspace_window.hide()
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
 class BarApi:
     def refresh_weather(self) -> None:
         weather_refresh_event.set()
+    def toggle_workspace(self) -> None:
+        _toggle_workspace()
     def close_all(self) -> None:
         _close_all()
 
@@ -2122,6 +2175,12 @@ def compute_layout() -> Dict[str, Tuple[int, int, int, int]]:
     bar_x = orb_x - BAR_PAD
     bar_y = orb_y - BAR_HEIGHT - g
 
+    # Workspace overlay: hidden until the bar's grid button raises it.
+    ws_w = _clamp(int(uw * 0.86), 900, 1280)
+    ws_h = _clamp(int(uh * 0.88), 620, 900)
+    ws_x = ux + (uw - ws_w) // 2
+    ws_y = uy + (uh - ws_h) // 2
+
     return {
         "bar":    (bar_x, bar_y, bar_w, BAR_HEIGHT),
         "sys":    (right_x, sys_y, side, sys_h),
@@ -2130,6 +2189,7 @@ def compute_layout() -> Dict[str, Tuple[int, int, int, int]]:
         "recent": (left_x, recent_y, side, recent_h),
         "orb":    (orb_x, orb_y, orb_w, orb_h),
         "mini":   (ux + uw - MINI_SIZE, uy + uh - MINI_SIZE, MINI_SIZE, MINI_SIZE),
+        "workspace": (ws_x, ws_y, ws_w, ws_h),
     }
 
 
@@ -2204,6 +2264,7 @@ def _inject_drag(win: Optional[webview.Window]) -> None:
 
 def main() -> None:
     global bar_window, sys_window, jira_window, news_window, recent_window, orb_window, mini_window
+    global workspace_window, workspace_open
 
     kwargs: Dict[str, Any] = {}
     if TRANSPARENT:
@@ -2261,6 +2322,15 @@ def main() -> None:
         frameless=True, easy_drag=False, on_top=True, resizable=False,
         js_api=mini_orb.Api(), **geom("mini"), **kwargs,
     )
+    workspace_api = workspace.WorkspaceApi()
+    workspace_window = webview.create_window(
+        "Freeda Workspace", html=workspace.PAGE, js_api=workspace_api,
+        hidden=True, min_size=(900, 600), on_top=True,
+        background_color=FALLBACK_BG, **geom("workspace"),
+    )
+    workspace.attach(workspace_window, workspace_api)
+    workspace_window.events.loaded += workspace_api.sync_state
+    workspace_window.events.closing += _workspace_closing
     mini_orb.attach(mini_window, _stackable_windows, geometry=mini_geometry, orb_size=MINI_SIZE)
     mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
     media_player.configure(screen_area=get_screen_area, stop_event=stop_event,

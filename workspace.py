@@ -1,0 +1,1036 @@
+"""Freeda Workspace - a full desktop UI bridging the HTML design to Python.
+
+Run this directly for a standalone window:
+    python workspace.py
+
+Integrate with Freeda:
+    import workspace
+
+    api = workspace.WorkspaceApi()
+    win = webview.create_window("Freeda Workspace", html=workspace.PAGE,
+                                js_api=api)
+    workspace.attach(win, api)   # shares assistant.TTS + one busy lock
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import threading
+import time
+from pathlib import Path
+from typing import Any, Optional
+
+import webview
+
+# ---------------------------------------------------------------------------
+# The UI (Your HTML)
+# ---------------------------------------------------------------------------
+# (This is the exact HTML you provided, just wrapped in a Python string)
+PAGE = r"""<!DOCTYPE html>
+<html lang="en" class="h-full antialiased">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Freeda – Desktop Workspace</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+<script>
+tailwind.config = { theme: { extend: {
+  colors: {
+    cyan:  { 50:'#eef3ff',100:'#dde7ff',200:'#bcd0ff',300:'#93b4ff',400:'#6a96ff',500:'#4a78f5',600:'#3a5fdc',700:'#2f4bb0',800:'#273e8a',900:'#1f3068' },
+    blue:  { 50:'#eef3ff',100:'#dde7ff',200:'#bcd0ff',300:'#93b4ff',400:'#6a96ff',500:'#4a78f5',600:'#3a5fdc',700:'#2f4bb0',800:'#273e8a',900:'#1f3068' },
+    sky:   { 200:'#bcd0ff',300:'#93b4ff',400:'#6a96ff',500:'#4a78f5' },
+    violet:{ 200:'#dcc8ff',300:'#c3a4ff',400:'#a56bff',500:'#8b4dff' },
+    slate: { 100:'#e7edff',200:'#d3dcf7',300:'#b0bde0',400:'#8a97b8',500:'#66739a',600:'#4a5679',700:'#2c3555',800:'#1a2140',900:'#0e1530',950:'#070c1c' } },
+  fontFamily: {
+    sans: ['-apple-system','BlinkMacSystemFont','SF Pro Text','Inter','system-ui','sans-serif'],
+    display: ['-apple-system','BlinkMacSystemFont','SF Pro Display','Inter','system-ui','sans-serif'],
+    mono: ['SF Mono','JetBrains Mono','ui-monospace','monospace'] } } } }
+</script>
+<style>
+:root { --bg:#050913; --line:rgba(110,140,255,.15); --line2:rgba(110,140,255,.32); --acc:#6a96ff; --acc2:#4a78f5; --vio:#a56bff; --ink:#e7edff; --mute:#8a97b8; --cyan:#6a96ff; }
+html { background:radial-gradient(60% 45% at 50% 0%, rgba(74,120,245,.11), transparent 70%), var(--bg); }
+body { background:transparent; color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter',system-ui,sans-serif; font-size:14px; letter-spacing:-.006em; -webkit-font-smoothing:antialiased; }
+::-webkit-scrollbar { width:6px; height:6px; } ::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:rgba(106,150,255,.24); border-radius:9999px; } ::-webkit-scrollbar-thumb:hover { background:rgba(106,150,255,.5); }
+:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+.display { font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Inter',sans-serif; letter-spacing:-.015em; }
+.tag { font-size:11px; letter-spacing:.01em; color:var(--mute); font-variant-numeric:tabular-nums; }
+.hair { border-color:var(--line); }
+.grad-text { background:linear-gradient(90deg,#fff,#b9ccff 60%,#93b4ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+
+/* Surfaces: windows, widgets, composer, palette, dock all share one panel style */
+.glass, .window, .widget, #dock { background:linear-gradient(180deg,#0c1530c9,#08101f4f); border:1px solid var(--line); border-radius:18px; box-shadow:0 18px 44px -24px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.04); }
+.widget { overflow:hidden; }
+#leftSidebar { overflow-x:hidden; overflow-y:auto; }
+#rightSidebar > .widget { flex-shrink:0; } #rightSidebar { scrollbar-gutter:stable; }
+.card { background:#0c1630; border:1px solid var(--line); }
+.card-user { background:linear-gradient(135deg,rgba(74,120,245,.34),rgba(74,120,245,.14)); border:1px solid rgba(106,150,255,.42); }
+.card-bot { border-left:2px solid var(--acc); }
+#menubar { background:rgba(5,9,19,.8); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); border-bottom:1px solid var(--line); }
+.titlebar { background:linear-gradient(180deg,rgba(255,255,255,.035),transparent); }
+.wh { display:flex; align-items:center; justify-content:space-between; padding:13px 16px 4px; font-weight:600; font-size:14px; letter-spacing:-.012em; }
+.wx { width:26px; height:26px; border-radius:8px; display:grid; place-items:center; color:var(--mute); border:1px solid var(--line); transition:all .15s; }
+.wx:hover { color:#fff; border-color:var(--line2); background:rgba(106,150,255,.14); }
+.chip { border:1px solid var(--line2); background:rgba(106,150,255,.07); color:#d3dcf7; transition:all .15s; }
+.chip:hover { background:rgba(106,150,255,.18); border-color:rgba(106,150,255,.7); color:#fff; }
+
+/* Composer */
+#composer { transition:border-color .25s, box-shadow .25s; border-radius:22px; }
+#composer:focus-within { border-color:rgba(106,150,255,.7); box-shadow:0 0 0 1px rgba(106,150,255,.3), 0 0 28px -6px rgba(106,150,255,.45); }
+#composer.code-mode { border-color:#b79bff; animation:codePulse 2.6s ease-in-out infinite; }
+@keyframes codePulse { 0%,100% { box-shadow:0 0 0 1px rgba(165,107,255,.55), 0 0 16px rgba(165,107,255,.25); } 50% { box-shadow:0 0 0 1px #c4a6ff, 0 0 32px 2px rgba(165,107,255,.45); } }
+.wave { display:flex; align-items:center; gap:3px; height:22px; } .wave i { width:2px; height:7px; border-radius:2px; background:var(--acc); opacity:.6; }
+.wave i:nth-child(3n) { height:13px; } .wave i:nth-child(3n+1) { height:10px; } .wave i:nth-child(5n) { height:17px; }
+body[data-busy="1"] .wave i { animation:eq 1s ease-in-out infinite; } body[data-busy="1"] .wave i:nth-child(3n) { animation-delay:-.3s; } body[data-busy="1"] .wave i:nth-child(3n+1) { animation-delay:-.6s; }
+@keyframes eq { 0%,100% { transform:scaleY(.45); } 50% { transform:scaleY(1.5); } }
+
+/* Outlined capsules (modes, orb views) */
+.mode-btn, .view-btn { transition:all .15s; font-weight:500; border:1px solid transparent; }
+.mode-btn.on, .view-btn.on { background:rgba(106,150,255,.16); border-color:rgba(106,150,255,.6); color:#e7edff; box-shadow:0 0 14px -4px rgba(106,150,255,.7); }
+.mode-btn.on[data-mode="code"] { background:rgba(165,107,255,.18); border-color:rgba(165,107,255,.65); box-shadow:0 0 14px -4px rgba(165,107,255,.75); }
+.view-btn { flex:1; padding:5px 0; font-size:12px; border-radius:9px; color:var(--mute); } .view-btn:hover { color:#fff; }
+
+/* Tool calls + message text */
+details.tool > summary { list-style:none; cursor:pointer; } details.tool > summary::-webkit-details-marker { display:none; }
+details.tool[open] .chev { transform:rotate(90deg); } .chev { transition:transform .15s; }
+details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem; overflow:auto; }
+@keyframes spin { to { transform:rotate(360deg); } } .spin { animation:spin 1s linear infinite; }
+.caret::after { content:'▍'; color:var(--acc); animation:blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity:0; } }
+.prose-f { line-height:1.65; } .prose-f strong { font-weight:600; color:#fff; }
+.prose-f code { font-family:'SF Mono','JetBrains Mono',monospace; font-size:12px; padding:1px 6px; border-radius:6px; background:rgba(106,150,255,.12); border:1px solid rgba(106,150,255,.24); color:#bcd0ff; }
+.prose-f pre.code { font-family:'SF Mono','JetBrains Mono',monospace; font-size:12px; margin:8px 0; padding:12px 14px; border-radius:12px; background:#050916; border:1px solid var(--line); color:#d3dcf7; overflow:auto; max-height:24rem; white-space:pre; }
+
+/* Dock */
+#dock { position:relative; z-index:30; align-self:center; margin:10px 0 12px; display:flex; gap:6px; padding:7px 9px; border-radius:20px; }
+.dock-i { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#b9ccff; background:rgba(106,150,255,.08); border:1px solid rgba(106,150,255,.26); transition:all .15s; }
+.dock-i:hover { color:#fff; background:rgba(106,150,255,.2); border-color:rgba(106,150,255,.6); transform:translateY(-4px); box-shadow:0 8px 18px -8px rgba(106,150,255,.7); }
+.dock-sep { width:1px; background:var(--line); margin:5px 3px; }
+
+/* Orb dock (lower left of the left column) */
+#orbDock { position:relative; height:19rem; flex-shrink:0; overflow:hidden; border-top:1px solid var(--line); background:radial-gradient(75% 62% at 50% 38%, rgba(74,120,245,.18), transparent 75%); }
+#stage { position:absolute; inset:0 0 3.6rem 0; }
+#stage canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+#orbFace { position:absolute; opacity:0; pointer-events:none; filter:drop-shadow(0 0 16px rgba(106,150,255,.5)); transition:filter .8s; }
+#orbDock[data-state="thinking"] #orbFace { filter:hue-rotate(62deg) drop-shadow(0 0 22px rgba(165,107,255,.75)); }
+#orbDock[data-state="speaking"] #orbFace { filter:brightness(1.15) saturate(1.2) drop-shadow(0 0 24px rgba(106,150,255,.8)); }
+#orbDock[data-state="listening"] #orbFace { filter:drop-shadow(0 0 22px rgba(106,150,255,.7)); }
+.dots::after { content:''; animation:dots 1.4s steps(4) infinite; } @keyframes dots { 0% { content:''; } 25% { content:'.'; } 50% { content:'..'; } 75% { content:'...'; } }
+@media (prefers-reduced-motion: reduce) { #composer.code-mode, .spin, .caret::after, .dots::after, body[data-busy="1"] .wave i { animation:none; } }
+</style>
+</head>
+
+<body class="h-full overflow-hidden flex flex-col select-none" data-busy="0">
+<!-- Desktop -->
+<div id="desktop" class="relative z-10 flex-1 min-h-0 flex gap-3 p-3 pb-0">
+
+  <!-- Left widget: workspace + Freeda orb (lower left) -->
+  <aside id="leftSidebar" class="widget w-[19rem] shrink-0 flex flex-col min-h-0">
+    <div class="p-4 space-y-3.5 border-b hair">
+      <div class="relative">
+        <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+        <input type="text" placeholder="Search chats, files, projects" class="w-full bg-[#060b1c]/70 text-[13px] placeholder-slate-500 rounded-xl pl-9 pr-3 py-2 border border-blue-300/15 focus:outline-none focus:border-blue-300/60 select-text">
+      </div>
+      <div class="flex p-1 bg-[#060b1c]/70 rounded-xl border border-blue-300/10 text-[13px] font-medium text-slate-400" role="tablist">
+        <button onclick="switchTab('chats')" id="tab-chats" class="flex-1 py-1 rounded-lg bg-blue-500/25 text-cyan-200">Chats</button>
+        <button onclick="switchTab('files')" id="tab-files" class="flex-1 py-1 rounded-lg hover:text-slate-200">Files</button>
+        <button onclick="switchTab('projects')" id="tab-projects" class="flex-1 py-1 rounded-lg hover:text-slate-200">Projects</button>
+        <button style="margin-left: 0.6rem;" class="wx" title="New session" onclick="bridgeCall('new_session')" aria-label="New session"><i data-lucide="square-plus" class="w-4 h-4"></i></button>
+      </div>
+    </div>
+    <div class="flex-1 min-h-[9rem] overflow-y-auto p-3">
+        <div id="section-chats" class="space-y-1.5">
+          <button class="w-full text-left p-3 rounded-xl bg-blue-500/15 border border-cyan-400/30 flex items-start gap-3 shadow-[0_0_24px_-10px_rgba(106,150,255,.6)]">
+            <i data-lucide="terminal" class="w-4 h-4 text-cyan-300 mt-0.5 shrink-0"></i>
+            <div class="flex-1 min-w-0"><div class="text-[13px] font-medium text-white truncate">Where is select_tools called?</div><div class="tag truncate mt-0.5">freeda-ai · work mode</div></div>
+            <span class="tag text-cyan-300">now</span>
+          </button>
+          <button class="w-full text-left p-3 rounded-xl hover:bg-white/5 border border-transparent flex items-start gap-3 group">
+            <i data-lucide="terminal" class="w-4 h-4 text-slate-500 group-hover:text-cyan-300 mt-0.5 shrink-0"></i>
+            <div class="flex-1 min-w-0"><div class="text-[13px] text-slate-200 truncate">OpenCode session decode error</div><div class="tag truncate mt-0.5">code mode</div></div>
+            <span class="tag">2h</span>
+          </button>
+          <button class="w-full text-left p-3 rounded-xl hover:bg-white/5 border border-transparent flex items-start gap-3 group">
+            <i data-lucide="terminal" class="w-4 h-4 text-slate-500 group-hover:text-cyan-300 mt-0.5 shrink-0"></i>
+            <div class="flex-1 min-w-0"><div class="text-[13px] text-slate-200 truncate">GTV-20 OIDC migration</div><div class="tag truncate mt-0.5">Jira · work mode</div></div>
+            <span class="tag">1d</span>
+          </button>
+        </div>
+        <div id="section-files" class="space-y-1 hidden font-mono text-[12px] text-slate-300">
+          <div class="p-2.5 rounded-lg hover:bg-white/5 flex items-center gap-2.5"><i data-lucide="file-code" class="w-4 h-4 text-cyan-300"></i>agent.py</div>
+          <div class="p-2.5 rounded-lg hover:bg-white/5 flex items-center gap-2.5"><i data-lucide="file-code" class="w-4 h-4 text-blue-300"></i>local_qwen_client.py</div>
+          <div class="p-2.5 rounded-lg hover:bg-white/5 flex items-center gap-2.5"><i data-lucide="file-code" class="w-4 h-4 text-cyan-300"></i>mini_orb.py</div>
+        </div>
+        <div id="section-projects" class="space-y-2 hidden">
+          <div class="p-3 rounded-xl card"><div class="display text-[13px] font-medium text-cyan-200">freeda-ai</div><p class="text-[12px] text-slate-400 mt-1">Desktop assistant · PyClaw + pywebview</p></div>
+          <div class="p-3 rounded-xl card"><div class="display text-[13px] font-medium text-cyan-200">grabtv-backend</div><p class="text-[12px] text-slate-400 mt-1">Nest API · events-service</p></div>
+        </div>
+      </div>
+
+
+      <!-- ORB DOCK: lower left. Views mirror orb_widget.py layers -->
+      <section id="orbDock" data-state="idle">
+        <div id="stage">
+          <canvas id="orbBack"></canvas>
+          <img id="orbFace" src="freeda-face.png" alt="">
+          <canvas id="orbFront"></canvas>
+          <div id="avatarBox" class="absolute inset-0 cursor-pointer" title="Click to pulse Freeda"></div>
+          <div class="absolute left-4 top-3 pointer-events-none">
+            <div class="display text-[15px] font-semibold text-white leading-none" style="display:none;">Freeda</div>
+            <div class="tag text-cyan-300 mt-1.5"><span id="orbLabel">Idle</span><span id="orbDots" class="dots"></span></div>
+          </div>
+          <div class="absolute right-3 top-3 flex items-center gap-2">
+            <span id="voiceStatus" class="tag">Speech on</span>
+            <button id="voiceToggleBtn" onclick="toggleVoice()" class="w-8 h-8 rounded-full bg-cyan-300 text-white shadow-[0_0_20px_rgba(106,150,255,.7)] flex items-center justify-center" aria-label="Toggle speech"><i data-lucide="volume-2" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+        <div id="viewSwitch" style="display: flex;border: none;" class="absolute inset-x-3 bottom-3 flex gap-1 p-1 rounded-xl bg-[#050a1a]/85 border border-slate-700/50" role="radiogroup" aria-label="Orb view (V to cycle)" style="display: block;">
+          <div style="margin:auto;" class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      
+        </div>
+      </section>
+  </aside>
+
+  <!-- Center: chat window -->
+  <main class="window flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+    <div class="titlebar h-14 px-4 grid grid-cols-[auto_1fr_auto] items-center gap-4 border-b hair shrink-0 pywebview-drag-region" style="display: inline-flex;
+  justify-content: space-between;">
+      <div class="min-w-0"><h2 class="display text-[14px] font-semibold truncate">Where is select_tools called?</h2><p id="modeDesc" class="tag truncate"></p></div>
+      <div id="modeSwitch" class="flex p-1 bg-[#060b1c]/70 rounded-xl border border-blue-300/15 text-[13px]" role="radiogroup" aria-label="Freeda mode"></div>
+    </div>
+
+    <div id="chatStream" class="flex-1 overflow-y-auto px-6 py-7 space-y-6 scroll-smooth select-text">
+      <div id="welcome" class="max-w-2xl mx-auto pt-[9vh]">
+          <h3 class="display text-[30px] font-semibold grad-text leading-tight">Welcome sir.</h3>
+          <p class="text-slate-400 mt-2 text-[14px]">What are we working on today?</p>
+          <br>
+          <p class="text-slate-400 mt-2 text-[10px]">Type <span class="font-mono text-cyan-300">/</span> to use a tool.</p>
+          <div class="flex flex-wrap gap-2.5 mt-6">
+            <button class="chip rounded-full px-4 py-2 text-[13px] text-slate-200" onclick="quick('Summarize my inbox')">Summarize my inbox</button>
+            <button class="chip rounded-full px-4 py-2 text-[13px] text-slate-200" onclick="quick('What\'s on my calendar?')">What's on my calendar?</button>
+            <button class="chip rounded-full px-4 py-2 text-[13px] text-slate-200" onclick="quick('Check Jira updates')">Check Jira updates</button>
+            <button class="chip rounded-full px-4 py-2 text-[13px] text-slate-200" onclick="quick('Draft a response')">Draft a response</button>
+          </div>
+        </div>
+    </div>
+
+    <div class="px-5 pb-5 pt-2 shrink-0 relative z-30">
+      <div class="max-w-3xl mx-auto relative">
+        <div id="palette" class="hidden absolute bottom-full left-0 right-0 mb-2 glass rounded-2xl overflow-hidden max-h-64 overflow-y-auto z-40 shadow-[0_20px_60px_-20px_rgba(37,99,235,.7)]" role="listbox" aria-label="Freeda tools"></div>
+
+          <form id="composer" onsubmit="handleSend(event)" class="glass p-3 space-y-2">
+            <div id="codeBanner" class="hidden items-center gap-2 px-2 tag text-violet-300">
+              <i data-lucide="terminal" class="w-3 h-3"></i>
+              <span>OpenCode has control · jcode, context7 and ai-memory attached · output streams from the CLI</span>
+            </div>
+            <textarea id="userPrompt" rows="2" class="w-full bg-transparent text-[14px] placeholder-slate-500 resize-none focus:outline-none px-3 pt-1 select-text max-h-40" aria-label="Message Freeda"></textarea>
+            <div class="flex items-center justify-between pt-2 border-t hair px-1">
+              <div class="flex items-center gap-2 text-slate-400">
+                <button type="button" class="p-1.5 rounded-lg hover:bg-white/5 hover:text-cyan-300" title="Attach file"><i data-lucide="paperclip" class="w-4 h-4"></i></button>
+                <button type="button" onclick="openPalette()" class="p-1.5 w-7 rounded-lg hover:bg-white/5 hover:text-cyan-300 font-mono text-sm leading-none" title="Browse tools (/)">/</button>
+                <span id="toolBadge" class="tag bg-cyan-400/10 text-cyan-300 border border-cyan-400/25 px-2.5 py-1 rounded-lg flex items-center gap-1.5"></span>
+              </div>
+                <div class="flex items-center gap-2">
+                <button id="stopBtn" type="button" onclick="handleStop()" class="hidden p-2.5 rounded-xl border border-rose-400/50 bg-rose-500/10 text-rose-300 hover:bg-rose-500/25 items-center justify-center" title="Stop generation" aria-label="Stop generation"><i data-lucide="square" class="w-4 h-4 fill-current"></i></button>
+                <button id="sendBtn" type="submit" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 text-white font-semibold text-[13px] flex items-center gap-2 hover:brightness-110 active:scale-95 shadow-[0_0_22px_-4px_rgba(106,150,255,.7)] disabled:opacity-40 disabled:cursor-not-allowed"><span>Send</span><i data-lucide="send" class="w-3.5 h-3.5"></i></button>
+              </div>
+            </div>
+          </form>
+      </div>
+    </div>
+  </main>
+
+  <!-- Right: diagnostics widgets -->
+  <aside id="rightSidebar" class="w-72 shrink-0 flex flex-col gap-3 min-h-0 overflow-y-auto pb-1">
+    <section class="widget">
+      <div class="wh"><span class="flex items-center gap-2"><i data-lucide="brain" class="w-4 h-4 text-cyan-300"></i>Model</span></div>
+      <div class="p-4 pt-2 space-y-2">
+        <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center" style="gap: 2rem;">
+            
+              <div style="line-height: 1.4rem;">
+                <div>
+                
+                <p class="tag text-cyan-300/80">Local · MLX · Qwen 3.5 9B · 4-bit</p>
+              </div>
+              <div class="model-specifics">
+                <div class="tag">
+                  <span class="flex items-center gap-1.5"><span id="srvDot" class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span><span id="srvTxt" class="text-sky-300">127.0.0.1:8000</span></span>
+                  
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+    </section>
+    <section class="widget">
+      <div class="wh"><span class="flex items-center gap-2"><i data-lucide="gauge" class="w-4 h-4 text-cyan-300"></i>Context window</span><span id="ctxTxt" class="tag text-cyan-300"></span></div>
+      <div class="p-4 pt-2 space-y-2">
+        <div class="w-full h-1.5 bg-[#060b1c] rounded-full overflow-hidden border border-blue-300/15" role="progressbar" aria-label="Context window usage"><div id="ctxBar" class="h-full rounded-full transition-all duration-500"></div></div>
+        <div id="ctxHint" class="tag"></div>
+        <div class="tag">
+          <span class="flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="activity" class="lucide lucide-activity w-3 h-3 text-blue-300"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path></svg><span id="tps" class="text-blue-200">--</span> tokens/second</span>
+        </div>
+      </div>
+    </section>
+    <section class="widget">
+      <div class="wh"><span class="flex items-center gap-2"><i data-lucide="server" class="w-4 h-4 text-cyan-300"></i>MCP servers</span><button id="closeRightSidebar" class="wx" aria-label="Close diagnostics"><i data-lucide="x" class="w-3.5 h-3.5"></i></button></div>
+      <div id="mcpList" class="p-4 pt-2 space-y-2 max-h-72 overflow-y-auto"></div>
+    </section>
+    <section class="widget">
+      <div class="wh"><span class="flex items-center gap-2"><i data-lucide="wrench" class="w-4 h-4 text-cyan-300"></i><span>Tools in <span id="toolsMode" class="text-cyan-300"></span> mode</span></span></div>
+      <div id="toolChips" class="p-4 pt-2 flex flex-wrap content-start gap-1.5 max-h-44 overflow-y-auto"></div>
+    </section>
+    <section class="widget grow min-h-[9rem] flex flex-col">
+      <div class="wh"><span class="flex items-center gap-2"><i data-lucide="scroll-text" class="w-4 h-4 text-cyan-300"></i>Bridge log</span></div>
+      <div id="log" class="m-4 mt-2 flex-1 max-h-64 bg-[#050916]/80 p-3 rounded-xl border border-blue-300/10 font-mono text-[10.5px] text-slate-400 leading-relaxed space-y-1 overflow-y-auto select-text"></div>
+    </section>
+  </aside>
+</div>
+
+<!-- Dock -->
+<nav id="dock" aria-label="Dock">
+  <button class="dock-i" title="New session" aria-label="New session" onclick="bridgeCall('new_session')"><i data-lucide="square-plus" class="w-5 h-5"></i></button>
+  <span class="dock-sep"></span>
+  <button id="toggleSidePanelBtn" class="dock-i" title="Workspace panel" aria-label="Toggle workspace panel"><i data-lucide="panel-left" class="w-5 h-5"></i></button>
+  <button id="toggleArtifactsBtn" class="dock-i" title="Diagnostics" aria-label="Toggle diagnostics"><i data-lucide="panel-right" class="w-5 h-5"></i></button>
+  <span class="dock-sep"></span>
+  <button class="dock-i" title="Cycle orb view (V)" aria-label="Cycle orb view" onclick="Orb.cycle()"><i data-lucide="orbit" class="w-5 h-5"></i></button>
+  <button class="dock-i" title="Speech" aria-label="Toggle speech" onclick="toggleVoice()"><i data-lucide="volume-2" class="w-5 h-5"></i></button>
+</nav>
+
+<script>
+lucide.createIcons();
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const fmt = (s) => esc(s).replace(/```(\w*)\n?([\s\S]*?)(```|$)/g, (_, l, c) => '<pre class="code">' + c.replace(/\n$/, '') + '</pre>')
+  .replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+
+/* ---------- Python <-> JS bridge ---------- */
+const HAS_PY = () => !!(window.pywebview && window.pywebview.api);
+function bridgeCall(method, ...args) {
+  if (HAS_PY() && typeof window.pywebview.api[method] === 'function') {
+    try { return Promise.resolve(window.pywebview.api[method](...args)); } catch (e) { log('bridge error: ' + e, 'rose'); }
+  }
+  log('mock: ' + method + '(' + args.map(a => JSON.stringify(a)).join(', ') + ')');
+  return Promise.resolve(null);
+}
+function log(msg, color) {
+  const el = $('log'), t = new Date().toTimeString().slice(0, 8);
+  el.insertAdjacentHTML('beforeend', '<p><span class="text-' + (color || 'cyan') + '-400">[' + t + ']</span> ' + esc(msg) + '</p>');
+  while (el.children.length > 60) el.firstChild.remove();
+  el.scrollTop = el.scrollHeight;
+}
+
+/* ---------- Modes & tools (mirrors context.py) ---------- */
+const MODES = {
+  chat: { label: 'Chat', icon: 'message-circle', desc: 'Memory tools only' },
+  plan: { label: 'Plan', icon: 'map',            desc: 'Read-only tools: ls, grep, read' },
+  work: { label: 'Work', icon: 'briefcase',      desc: 'Full toolset: Jira, email, media, memory, web' },
+  code: { label: 'Code', icon: 'terminal',       desc: 'OpenCode CLI takes over this chat' },
+};
+const TOOLS = [
+  { cmd: '/memory',      name: 'aimemory_search', desc: 'Search the long-term memory graph',  modes: ['chat','plan','work','code'] },
+  { cmd: '/ls',          name: 'ls',              desc: 'List a directory',                    modes: ['plan','work'] },
+  { cmd: '/grep',        name: 'grep',            desc: 'Search file contents',                modes: ['plan','work'] },
+  { cmd: '/read',        name: 'read',            desc: 'Read a file',                         modes: ['plan','work'] },
+  { cmd: '/search_code', name: 'jcode_search',    desc: 'AST-level code search',               modes: ['plan','work','code'] },
+  { cmd: '/docs',        name: 'context7_docs',   desc: 'Fetch live library docs',             modes: ['plan','work','code'] },
+  { cmd: '/jira',        name: 'jira_issues',     desc: 'In-progress issues in the sprint',    modes: ['work'] },
+  { cmd: '/email',       name: 'brevo_email',     desc: 'Draft or send an email',              modes: ['work'] },
+  { cmd: '/play_music',  name: 'play_music',      desc: 'Play audio through yt-dlp',           modes: ['work'] },
+  { cmd: '/web',         name: 'web_search',      desc: 'Search the web',                      modes: ['work'] },
+  { cmd: '/opencode',    name: 'opencode_run',    desc: 'Run a task through the OpenCode CLI', modes: ['code'] },
+];
+let mode = 'work', busy = false;
+
+function renderModes() {
+  $('modeSwitch').innerHTML = Object.entries(MODES).map(([k, m]) =>
+    '<button type="button" role="radio" aria-checked="' + (k === mode) + '" data-mode="' + k + '" class="mode-btn px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 text-slate-400 hover:text-slate-100 ' + (k === mode ? 'on' : '') + '" onclick="setMode(\'' + k + '\', true)">' +
+    '<i data-lucide="' + m.icon + '" class="w-3.5 h-3.5"></i>' + m.label + '</button>').join('');
+  lucide.createIcons();
+}
+function setMode(next, fromUser) {
+  if (!MODES[next] || (busy && fromUser)) return;
+  mode = next;
+  const code = mode === 'code';
+  renderModes();
+  $('modeDesc').textContent = MODES[mode].desc + (code ? ' · OpenCode subprocess' : ' · PyClaw agent loop');
+  $('composer').classList.toggle('code-mode', code);
+  const b = $('codeBanner'); b.classList.toggle('hidden', !code); b.classList.toggle('flex', code);
+  $('userPrompt').placeholder = code ? 'Describe a coding task. It runs through `opencode run`…' : 'Message Freeda, or type / to see tools…';
+  const list = TOOLS.filter(t => t.modes.includes(mode));
+  $('toolBadge').innerHTML = '<i data-lucide="zap" class="w-3 h-3"></i>' + list.length + ' tools · ' + MODES[mode].label;
+  $('toolsMode').textContent = MODES[mode].label.toLowerCase();
+  $('toolChips').innerHTML = list.map(t => '<span class="px-2 py-1 rounded-md bg-cyan-400/10 border border-cyan-400/20 text-cyan-200 font-mono text-[10.5px]">' + t.name + '</span>').join('');
+  lucide.createIcons();
+  Orb.hueBias = code ? 42 : 0;
+  if (fromUser) { log('mode -> ' + mode); bridgeCall('set_mode', mode); }
+}
+
+/* ---------- Slash command palette ---------- */
+let palIdx = 0, palItems = [];
+function paletteItems(q) {
+  q = q.toLowerCase();
+  return TOOLS.filter(t => t.cmd.slice(1).startsWith(q) || t.name.includes(q))
+    .map(t => ({ ...t, locked: !t.modes.includes(mode) })).sort((a, b) => a.locked - b.locked);
+}
+function renderPalette(q) {
+  palItems = paletteItems(q);
+  const p = $('palette');
+  if (!palItems.length) { p.classList.add('hidden'); return; }
+  palIdx = Math.min(palIdx, palItems.length - 1);
+  p.innerHTML = '<div class="px-4 py-2 tag border-b hair">Tools · ↑↓ move · Enter insert · Esc close</div>' +
+    palItems.map((t, i) =>
+      '<button type="button" role="option" aria-selected="' + (i === palIdx) + '" data-i="' + i + '" class="w-full text-left px-4 py-2.5 flex items-center gap-3 ' + (i === palIdx ? 'bg-blue-500/20' : 'hover:bg-white/5') + (t.locked ? ' opacity-50' : '') + '">' +
+      '<span class="font-mono text-[12px] text-cyan-300 w-28 shrink-0">' + t.cmd + '</span>' +
+      '<span class="text-[13px] text-slate-200 flex-1 truncate">' + t.desc + '</span>' +
+      '<span class="tag">' + (t.locked ? 'needs ' + t.modes[0] : t.name) + '</span></button>').join('');
+  p.classList.remove('hidden');
+  const on = p.querySelector('[aria-selected="true"]'); if (on) on.scrollIntoView({ block: 'nearest' });
+}
+function closePalette() { $('palette').classList.add('hidden'); }
+function openPalette() { const t = $('userPrompt'); if (!t.value.startsWith('/')) t.value = '/' + t.value; t.focus(); palIdx = 0; renderPalette(t.value.slice(1)); }
+function pickCommand(i) {
+  const t = palItems[i]; if (!t) return;
+  if (t.locked) setMode(t.modes[0], true);
+  const a = $('userPrompt'); a.value = t.cmd + ' '; closePalette(); a.focus();
+}
+$('palette').addEventListener('mousedown', (e) => { const b = e.target.closest('[data-i]'); if (b) { e.preventDefault(); pickCommand(+b.dataset.i); } });
+const ta = $('userPrompt');
+ta.addEventListener('input', () => {
+  ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
+  const m = ta.value.match(/^\/(\w*)$/);
+  if (m) { palIdx = 0; renderPalette(m[1]); } else closePalette();
+});
+ta.addEventListener('keydown', (e) => {
+  if (!$('palette').classList.contains('hidden')) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); palIdx = (palIdx + 1) % palItems.length; renderPalette(ta.value.slice(1)); return; }
+    if (e.key === 'ArrowUp')   { e.preventDefault(); palIdx = (palIdx - 1 + palItems.length) % palItems.length; renderPalette(ta.value.slice(1)); return; }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickCommand(palIdx); return; }
+    if (e.key === 'Escape') { e.preventDefault(); closePalette(); return; }
+  }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('composer').requestSubmit(); }
+});
+ta.addEventListener('blur', () => setTimeout(closePalette, 120));
+function quick(t) { ta.value = t; $('composer').requestSubmit(); }
+
+/* ---------- Chat rendering ---------- */
+const stream = $('chatStream');
+let curTurn = null, curText = null, curRaw = '', tools = {};
+function scrollDown() { stream.scrollTop = stream.scrollHeight; }
+function addUser(text) {
+  const w = $('welcome'); if (w) w.remove();
+  stream.insertAdjacentHTML('beforeend',
+    '<div class="flex gap-3.5 max-w-4xl mx-auto justify-end"><div class="max-w-2xl space-y-1.5"><div class="flex justify-end tag">You</div>' +
+    '<div class="card-user rounded-2xl rounded-tr-md px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap">' + esc(text) + '</div></div>' +
+    '<div class="w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-600/50 flex items-center justify-center shrink-0"><i data-lucide="user" class="w-4 h-4 text-slate-300"></i></div></div>');
+  lucide.createIcons(); scrollDown();
+}
+function startTurn() {
+  const w = $('welcome'); if (w) w.remove();
+  stream.insertAdjacentHTML('beforeend',
+    '<div class="flex gap-3.5 max-w-4xl mx-auto"><div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_20px_-3px_rgba(106,150,255,.6)]"><i data-lucide="bot" class="w-[18px] h-[18px] text-white"></i></div>' +
+    '<div class="flex-1 min-w-0 space-y-2"><div class="display text-[13px] font-semibold text-cyan-200 flex items-center gap-2">Freeda<span class="tag font-normal">' + MODES[mode].label.toLowerCase() + ' mode</span></div><div class="turn space-y-2"></div></div></div>');
+  curTurn = stream.querySelector('.turn:last-of-type'); curText = null; curRaw = ''; tools = {};
+  lucide.createIcons(); scrollDown();
+}
+function toolStart({ id, name, args }) {
+  if (!curTurn) startTurn();
+  const d = document.createElement('details');
+  d.className = 'tool card rounded-xl';
+  const short = args && (args.query || args.path || args.task || args.url || JSON.stringify(args));
+  d.innerHTML =
+    '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono"><i data-lucide="chevron-right" class="chev w-3.5 h-3.5 text-slate-400"></i>' +
+    '<i data-lucide="cog" class="w-3.5 h-3.5 text-cyan-300"></i><span class="text-cyan-200">' + esc(name) + '</span>' +
+    '<span class="text-slate-400 truncate">"' + esc(String(short || '').slice(0, 60)) + '"</span>' +
+    '<span class="st ml-auto flex items-center gap-1 text-amber-300"><i data-lucide="loader" class="w-3 h-3 spin"></i>running</span></summary>' +
+    '<div class="px-3.5 pb-3.5 space-y-2 text-[11px] font-mono"><div class="text-slate-500">arguments</div>' +
+    '<pre class="bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(JSON.stringify(args || {}, null, 2)) + '</pre>' +
+    '<div class="text-slate-500">result</div><pre class="res bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-slate-500">waiting…</pre></div>';
+  curTurn.appendChild(d); tools[id] = d; curText = null; curRaw = '';
+  lucide.createIcons(); scrollDown();
+}
+function toolEnd({ id, result, ms, error }) {
+  const d = tools[id]; if (!d) return;
+  const st = d.querySelector('.st');
+  st.className = 'st ml-auto flex items-center gap-1 ' + (error ? 'text-rose-400' : 'text-sky-400');
+  st.innerHTML = '<i data-lucide="' + (error ? 'x' : 'check') + '" class="w-3 h-3"></i>' + (error ? 'failed ' : '') + (ms != null ? ms + 'ms' : '');
+  const r = d.querySelector('.res');
+  r.className = 'res bg-[#030612] border border-slate-800 rounded-lg p-2.5 ' + (error ? 'text-rose-300' : 'text-sky-200');
+  r.textContent = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+  lucide.createIcons(); scrollDown();
+}
+function appendText(t) {
+  if (!curText) {
+    curText = document.createElement('div');
+    curText.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] whitespace-pre-wrap caret';
+    curTurn.appendChild(curText); curRaw = '';
+  }
+  curRaw += t; curText.innerHTML = fmt(curRaw); scrollDown();
+}
+
+/* ---------- Bridge surface (called from Python) ---------- */
+const FreedaBridge = {
+  setState(s) { Orb.setState(s); setBusy(s === 'thinking'); },
+  setMode(m) { setMode(m, false); },
+  onEvent(kind, p = {}) {
+    if (kind === 'turn_start') { startTurn(); Orb.setState('thinking'); setBusy(true); }
+    else if (kind === 'route') { $('modeDesc').textContent = p.label || ''; log('route: ' + (p.label || '')); }
+    else if (kind === 'reasoning') { log('thinking: ' + String(p.text || '').slice(0, 80)); }
+    else if (kind === 'tool_start') toolStart(p);
+    else if (kind === 'tool_end') toolEnd(p);
+    else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
+    else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); }
+    else if (kind === 'done') finish();
+  },
+  setMcp(o) { Object.assign(MCP, o); renderMcp(); },
+  setContext(used, max) { ctx.used = used; if (max) ctx.max = max; renderCtx(); },
+  setTps(n) { $('tps').textContent = n == null ? '--' : n; },
+  setVoice(on) { voiceOn = !!on; renderVoice(); },
+  pushOrbData(d) { Orb.feed(d); },
+};
+window.FreedaBridge = FreedaBridge;
+function finish() {
+  if (curText) curText.classList.remove('caret');
+  curTurn = null; curText = null; Orb.setState('idle'); setBusy(false);
+}
+function setBusy(on) {
+  busy = on;
+  $('stopBtn').classList.toggle('hidden', !on); $('stopBtn').classList.toggle('flex', on);
+  $('sendBtn').disabled = on; document.body.dataset.busy = on ? '1' : '0';
+  document.querySelectorAll('.mode-btn').forEach(b => b.disabled = on);
+}
+
+/* ---------- Send / stop ---------- */
+let runId = 0;
+async function handleSend(e) {
+  e.preventDefault();
+  const text = ta.value.trim();
+  if (!text || busy) return;
+  ta.value = ''; ta.style.height = 'auto'; closePalette();
+  addUser(text);
+  log('ask [' + mode + ']: ' + text.slice(0, 48));
+  if (HAS_PY() && typeof window.pywebview.api.ask === 'function') {
+    FreedaBridge.onEvent('turn_start');
+    window.pywebview.api.ask(text, mode).catch((err) => FreedaBridge.onEvent('error', { error: String(err) }));
+  } else mockRun(text);
+}
+function handleStop() {
+  runId++;
+  bridgeCall('stop');
+  if (curText) { curRaw += '\n[stopped]'; curText.innerHTML = fmt(curRaw); }
+  log('generation stopped', 'amber');
+  finish();
+}
+
+/* ---------- Mock agent run (when there is no Python behind the page) ---------- */
+async function mockRun(text) {
+  const me = ++runId, alive = () => me === runId;
+  FreedaBridge.onEvent('turn_start');
+  ctx.used += Math.round(text.length / 3) + 40; renderCtx();
+  await sleep(700); if (!alive()) return;
+  const slash = text.match(/^\/(\w+)/), t = slash && TOOLS.find(x => x.cmd === '/' + slash[1]);
+  const plan = mode === 'code'
+    ? { name: 'opencode_run', args: { task: text, model: 'local/Qwen3.5-9B-MLX-4bit' }, result: '$ opencode run …\n✓ read local_qwen_client.py\n✓ patched get_tools()\n3 files changed', ms: 4210 }
+    : mode === 'chat' ? null
+    : { name: (t || TOOLS.find(x => x.modes.includes(mode) && x.name === 'jcode_search')).name, args: { query: text.replace(/^\/\w+\s*/, '') || 'select_tools' }, result: { matches: 2, top: 'local_qwen_client.py:241' }, ms: 180 + Math.floor(Math.random() * 300) };
+  if (plan) {
+    FreedaBridge.onEvent('tool_start', { id: 'm' + me, name: plan.name, args: plan.args });
+    await sleep(plan.ms > 1000 ? 1400 : 900); if (!alive()) return;
+    FreedaBridge.onEvent('tool_end', { id: 'm' + me, result: plan.result, ms: plan.ms });
+    await sleep(250); if (!alive()) return;
+  }
+  const reply = mode === 'code'
+    ? 'OpenCode finished the task and changed **3 files**. Review the diff before committing.'
+    : mode === 'chat' ? 'Chat mode only has memory tools, so I answered from the conversation. Switch to Plan or Work to let me search the code.'
+    : 'Done. The tool returned two matches and the top hit is `local_qwen_client.py:241`. I can open it or search related call sites next.';
+  for (const w of reply.split(' ')) {
+    FreedaBridge.onEvent('text', { text: w + ' ' }); ctx.used += 2; renderCtx(); FreedaBridge.setTps(24 + Math.floor(Math.random() * 6));
+    await sleep(45); if (!alive()) return;
+  }
+  FreedaBridge.onEvent('done'); FreedaBridge.setTps(null);
+}
+
+/* ---------- MCP status + context window ---------- */
+const MCP = {
+  context7: { status: 'ok',   latency: 640, tools: 2, transport: 'remote' },
+  jcode:    { status: 'ok',   latency: 12,  tools: 8, transport: 'stdio' },
+  aimemory: { status: 'warn', latency: 95,  tools: 5, transport: 'stdio' },
+};
+const ST = { ok: ['bg-sky-400', 'text-sky-300', 'connected'], warn: ['bg-amber-400', 'text-amber-300', 'slow'], down: ['bg-rose-500', 'text-rose-400', 'offline'] };
+function renderMcp() {
+  $('mcpList').innerHTML = Object.entries(MCP).map(([n, s]) => {
+    const c = ST[s.status] || ST.down;
+    return '<div class="rounded-xl card p-3 flex items-center gap-3">' +
+      '<span class="w-2 h-2 rounded-full ' + c[0] + (s.status === 'ok' ? ' animate-pulse' : '') + '"></span>' +
+      '<div class="flex-1 min-w-0"><div class="text-[13px] font-medium text-slate-100">' + n + '</div><div class="tag">' + s.transport + ' · ' + s.tools + ' tools</div></div>' +
+      '<div class="text-right"><div class="' + c[1] + ' text-[11px] font-medium">' + c[2] + '</div><div class="tag">' + (s.status === 'down' ? '--' : s.latency + 'ms') + '</div></div></div>';
+  }).join('');
+}
+const ctx = { used: 6840, max: 32768 };
+function renderCtx() {
+  const p = Math.min(100, ctx.used / ctx.max * 100);
+  $('ctxTxt').textContent = ctx.used.toLocaleString() + ' / ' + ctx.max.toLocaleString();
+  const bar = $('ctxBar'); bar.style.width = p.toFixed(1) + '%';
+  bar.className = 'h-full rounded-full transition-all duration-500 ' + (p > 90 ? 'bg-rose-500' : p > 70 ? 'bg-amber-400' : 'bg-gradient-to-r from-cyan-400 to-blue-500');
+  $('ctxHint').textContent = p > 90 ? 'Nearly full. Start a new session soon.' : p.toFixed(0) + '% used';
+}
+
+/* ---------- Orb: face / particles / orb views (layers ported from orb_widget.py) ----------
+   face      freeda-face.png lit by state, with tilted comet belts over it
+   particles rotating particle cloud with a live network between nodes
+   orb       glass globe on its platform
+   all       particles + globe + face + belts stacked (the full widget) */
+const Orb = (() => {
+  const back = $('orbBack'), front = $('orbFront'), bg = back.getContext('2d'), fg = front.getContext('2d'), faceEl = $('orbFace'), stageEl = $('stage');
+  const S = { idle: [222, .5, .15], listening: [214, .8, .28], thinking: [268, 1.5, .55], speaking: [210, .9, .7] };
+  const VIEWS = { face: ['face', 'orbit'], particles: ['dots'], orb: ['orb'], all: ['dots', 'orb', 'face', 'orbit'] };
+  const KEYS = ['dots', 'orb', 'face', 'orbit'], ORDER = Object.keys(VIEWS);
+  const L = { dots: 0, orb: 0, face: 0, orbit: 0 };
+  let view = 'all'; try { view = localStorage.getItem('freeda.view') || 'all'; } catch (e) {}
+  if (!VIEWS[view]) view = 'all';
+  let st = 'idle', hue = 222, spin = .5, glow = .15, level = 0, kick = 0, W = 0, H = 0, D = 1, hueOverride = null, rot = 0, last = 0, tt = 0;
+  let faceOk = false, faceBad = false, S_ = .25, OX = 0, OY = 0, GX = 0, GY = 0, GR = 60;
+  faceEl.addEventListener('load', () => faceOk = true);
+  faceEl.addEventListener('error', () => { faceBad = true; faceEl.remove(); });
+  if (faceEl.complete) { if (faceEl.naturalWidth) faceOk = true; else faceBad = true; }
+  const P = Array.from({ length: 140 }, () => { const u = Math.random() * 2 - 1, th = Math.random() * 6.283, r = Math.cbrt(Math.random()) * .9 + .1, s = Math.sqrt(1 - u * u); return [Math.cos(th) * s * r, u * r, Math.sin(th) * s * r]; });
+  const BELTS = [[0, .42, 1, 1], [.8, -.3, 1.14, -.7], [-.6, .2, .9, .5]];
+  const hs = (h, l, a) => 'hsla(' + h + ',100%,' + l + '%,' + a + ')';
+  const ART_W = 1108, ART_H = 960;
+
+  function size() {
+    D = Math.min(2, devicePixelRatio || 1);
+    const r = stageEl.getBoundingClientRect(); W = r.width; H = r.height; if (!W || !H) return;
+    for (const c of [back, front]) { c.width = W * D; c.height = H * D; }
+    S_ = Math.min(W / ART_W, H / ART_H) * .98; OX = W / 2 - 543 * S_; OY = H / 2 - 459 * S_;
+    Object.assign(faceEl.style, { left: OX + 'px', top: OY + 'px', width: ART_W * S_ + 'px', height: ART_H * S_ + 'px' });
+  }
+  new ResizeObserver(size).observe(stageEl); size();
+
+  function drawDots(a, h, v, t) {
+    bg.globalAlpha = a; bg.globalCompositeOperation = 'lighter';
+    const c = Math.cos(rot), s = Math.sin(rot), ct = Math.cos(.3), sn = Math.sin(.3), pr = [], src = (api.nodes || P).slice(0, 200);
+    for (const p of src) {
+      const x = p[0] * c + p[2] * s, z = -p[0] * s + p[2] * c, y = p[1] * ct - z * sn, z2 = p[1] * sn + z * ct, k = 1 + v * .07 * Math.sin(p[1] * 9 - t * 11);
+      pr.push([GX + x * GR * k, GY + y * GR * k, (z2 + 1) / 2]);
+    }
+    const lim = GR * .42; bg.lineWidth = .8;
+    for (let i = 0; i < pr.length; i++) for (let j = i + 1; j < pr.length; j++) {
+      const dx = pr[i][0] - pr[j][0], dy = pr[i][1] - pr[j][1], d = Math.hypot(dx, dy);
+      if (d < lim) { bg.strokeStyle = hs(h, 70, (1 - d / lim) * .4 * (.3 + (pr[i][2] + pr[j][2]) / 2)); bg.beginPath(); bg.moveTo(pr[i][0], pr[i][1]); bg.lineTo(pr[j][0], pr[j][1]); bg.stroke(); }
+    }
+    for (const q of pr) { bg.fillStyle = hs(h, 78, .2 + .8 * q[2]); bg.beginPath(); bg.arc(q[0], q[1], .6 + 1.7 * q[2], 0, 7); bg.fill(); }
+    bg.globalCompositeOperation = 'source-over';
+  }
+  function drawOrb(a, h, v) {
+    bg.globalAlpha = a; bg.globalCompositeOperation = 'source-over';
+    const x = GX, y = GY, r = GR * (1 + v * .05);
+    for (let i = 0; i < 4; i++) { bg.strokeStyle = hs(h, 70, .42 - i * .09); bg.lineWidth = 1.2; bg.beginPath(); bg.ellipse(x, y + r * 1.28, r * (1.55 - i * .3), r * (.34 - i * .07), 0, 0, 7); bg.stroke(); }
+    const body = bg.createRadialGradient(x - r * .3, y - r * .35, r * .1, x, y, r);
+    body.addColorStop(0, hs(h, 70, .26)); body.addColorStop(.7, 'hsla(' + h + ',90%,12%,.45)'); body.addColorStop(1, hs(h, 55, .4));
+    bg.fillStyle = body; bg.beginPath(); bg.arc(x, y, r, 0, 7); bg.fill();
+    bg.lineWidth = 1.4; bg.strokeStyle = hs(h, 70, .85); bg.stroke();
+    bg.strokeStyle = 'rgba(255,255,255,.35)'; bg.lineWidth = 1.6; bg.beginPath(); bg.arc(x, y, r * .86, 3.6, 4.4); bg.stroke();
+  }
+  function drawOrbit(a, h, v) {
+    fg.globalAlpha = a; fg.globalCompositeOperation = 'lighter';
+    const cx = OX + 535 * S_, cy = OY + 370 * S_, R0 = 330 * S_ * (1 + v * .03);
+    BELTS.forEach((b, i) => {
+      const ry = Math.abs(Math.sin(.9 + b[1])) * .55 + .2, rr = R0 * b[2], head = rot * 2.2 * b[3] + i * 2.1;
+      fg.save(); fg.translate(cx, cy); fg.rotate(b[0]);
+      fg.strokeStyle = hs(h + i * 14, 70, .12); fg.lineWidth = 1; fg.beginPath(); fg.ellipse(0, 0, rr, rr * ry, 0, 0, 7); fg.stroke();
+      for (let k = 0; k < 40; k++) {
+        const ang = head - k * .075 * b[3], f = 1 - k / 40, back = Math.sin(ang) < 0;
+        fg.fillStyle = hs(h + i * 14, 76, f * f * (back ? .3 : .95));
+        fg.beginPath(); fg.arc(Math.cos(ang) * rr, Math.sin(ang) * rr * ry, .6 + 2.4 * f * (back ? .7 : 1), 0, 7); fg.fill();
+      }
+      const hx = Math.cos(head) * rr, hy = Math.sin(head) * rr * ry, gl = fg.createRadialGradient(hx, hy, 0, hx, hy, 9);
+      gl.addColorStop(0, hs(h + i * 14, 88, .9)); gl.addColorStop(1, hs(h, 70, 0)); fg.fillStyle = gl; fg.beginPath(); fg.arc(hx, hy, 9, 0, 7); fg.fill();
+      fg.restore();
+    });
+  }
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; tt += dt;
+    const tgt = S[st], k = 1 - Math.exp(-dt * 5);
+    hue += (tgt[0] - hue) * .05; spin += (tgt[1] - spin) * .05; glow += (tgt[2] - glow) * .05; rot += dt * spin * .9; kick *= .94;
+    let on = VIEWS[view].filter(x => !(x === 'face' && faceBad));
+    if (!on.length || (on.length === 1 && on[0] === 'orbit')) on = ['orb'];
+    for (const key of KEYS) { const g = on.includes(key) ? 1 : 0; L[key] += (g - L[key]) * k; if (Math.abs(g - L[key]) < .003) L[key] = g; }
+    if (W && H) {
+      const h = (hueOverride ?? hue) + api.hueBias, fa = faceOk ? L.face : 0;
+      const sv = st === 'speaking' ? .35 + .3 * Math.abs(Math.sin(tt * 7) * Math.sin(tt * 2.3)) : st === 'listening' ? .15 + .15 * Math.abs(Math.sin(tt * 4)) : 0;
+      const v = Math.max(level, kick, sv);
+      GX = W / 2 + (OX + 535 * S_ - W / 2) * fa; GY = H * .46 + (OY + 370 * S_ - H * .46) * fa; GR = Math.min(W, H) * .3 + (338 * S_ - Math.min(W, H) * .3) * fa;
+      for (const c of [bg, fg]) { c.setTransform(D, 0, 0, D, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); }
+      bg.globalCompositeOperation = 'lighter';
+      const halo = bg.createRadialGradient(GX, GY, GR * .4, GX, GY, GR * 2);
+      halo.addColorStop(0, hs(h, 55, .2 + glow * .3)); halo.addColorStop(1, hs(h, 50, 0)); bg.fillStyle = halo; bg.fillRect(0, 0, W, H);
+      if (L.dots > .01) drawDots(L.dots, h, v, tt);
+      if (L.orb > .01) drawOrb(L.orb, h, v);
+      faceEl.style.opacity = fa;
+      if (L.orbit > .01 && faceOk) drawOrbit(L.orbit, h, v);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  $('avatarBox').addEventListener('click', () => { kick = 1; });
+  function paint() { document.querySelectorAll('.view-btn').forEach(b => { const o = b.dataset.v === view; b.classList.toggle('on', o); b.setAttribute('aria-checked', o); }); }
+  document.querySelectorAll('.view-btn').forEach(b => b.addEventListener('click', () => api.setView(b.dataset.v)));
+  document.addEventListener('keydown', (e) => { if (e.key === 'v' && !e.metaKey && !e.ctrlKey && !/TEXTAREA|INPUT/.test(e.target.tagName)) api.setView(ORDER[(ORDER.indexOf(view) + 1) % ORDER.length]); });
+  const api = {
+    hueBias: 0, nodes: null,
+    setView(v) { if (!VIEWS[v]) return; view = v; try { localStorage.setItem('freeda.view', v); } catch (e) {} paint(); log('orb view -> ' + v); },
+    setState(s) {
+      if (!S[s]) return; st = s;
+      $('orbDock').dataset.state = s;
+      $('orbLabel').textContent = s === 'idle' ? 'Idle' : s === 'listening' ? 'Listening' : s === 'thinking' ? 'Thinking' : 'Speaking';
+      $('orbDots').className = s === 'thinking' ? 'dots' : '';
+    },
+    feed(d) { if (d.level != null) level = d.level; if (d.hue != null) hueOverride = d.hue; if (d.nodes) this.nodes = d.nodes; },
+    kick() { kick = 1; },
+    cycle() { this.setView(ORDER[(ORDER.indexOf(view) + 1) % ORDER.length]); },
+  };
+  paint();
+  return api;
+})();
+
+/* ---------- Misc UI ---------- */
+function switchTab(n) {
+  ['chats', 'files', 'projects'].forEach(t => {
+    $('tab-' + t).className = 'flex-1 py-1 rounded-lg ' + (t === n ? 'bg-blue-500/20 text-cyan-200' : 'hover:text-slate-200');
+    $('section-' + t).classList.toggle('hidden', t !== n);
+  });
+}
+let voiceOn = true;
+function renderVoice() {
+  $('voiceStatus').textContent = voiceOn ? 'Speech on' : 'Speech off';
+  $('voiceStatus').className = 'tag ' + (voiceOn ? 'text-cyan-300' : '');
+  const btn = $('voiceToggleBtn');
+  btn.className = 'w-8 h-8 rounded-full flex items-center justify-center ' + (voiceOn ? 'bg-cyan-300 text-white shadow-[0_0_20px_rgba(106,150,255,.7)]' : 'bg-cyan-400/15 border border-cyan-300/50 text-cyan-200 hover:bg-cyan-400/35');
+  btn.innerHTML = '<i data-lucide="' + (voiceOn ? 'volume-2' : 'volume-x') + '" class="w-4 h-4"></i>';
+  if (window.lucide) lucide.createIcons();
+}
+function toggleVoice() {
+  voiceOn = !voiceOn;
+  renderVoice();
+  bridgeCall('toggle_voice', voiceOn);
+}
+$('toggleSidePanelBtn').addEventListener('click', () => $('leftSidebar').classList.toggle('hidden'));
+$('toggleArtifactsBtn').addEventListener('click', () => $('rightSidebar').classList.toggle('hidden'));
+$('closeRightSidebar').addEventListener('click', () => $('rightSidebar').classList.add('hidden'));
+
+/* Boot */
+setMode('work', false); renderMcp(); renderCtx(); renderVoice();
+const tick = () => { const el = $('clock'); if (el) el.textContent = new Date().toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
+log('workspace ready · ' + (HAS_PY() ? 'pywebview bridge' : 'mock mode'));
+window.addEventListener('pywebviewready', () => log('pywebview bridge connected'));
+setInterval(() => {
+  if (HAS_PY()) return;
+  MCP.jcode.latency = 8 + Math.floor(Math.random() * 10);
+  MCP.context7.latency = 560 + Math.floor(Math.random() * 180);
+  renderMcp();
+}, 4000);
+</script>
+</body>
+</html>
+"""
+
+
+def _embed_face(html: str) -> str:
+    """Inline ``freeda-face.png`` so the orb face survives ``html=`` loading.
+
+    pywebview renders a raw HTML string without a base URL, so relative asset
+    paths never resolve. The orb already removes the <img> on error, which is
+    why the face silently disappeared; a data URI fixes that.
+    """
+    path = Path(__file__).with_name("freeda-face.png")
+    if not path.is_file():
+        return html
+    try:
+        data = base64.b64encode(path.read_bytes()).decode("ascii")
+    except OSError:
+        return html
+    return html.replace('src="freeda-face.png"', f'src="data:image/png;base64,{data}"')
+
+
+PAGE = _embed_face(PAGE)
+
+
+# ---------------------------------------------------------------------------
+# Python Bridge (JS -> Python)
+# ---------------------------------------------------------------------------
+class WorkspaceApi:
+    """pywebview bridge: JS -> Python for turns, modes, sessions and voice.
+
+    Python -> JS goes through ``window.FreedaBridge.onEvent(...)``. The model
+    client's own stream (route/reasoning/tool_start/tool_end/text/error) is
+    forwarded by registering this object as an event sink on ``assistant``.
+    """
+
+    # The UI has one mode; Freeda has three independent toggles.
+    _TOGGLES = {
+        "chat": (0, 0, 0),
+        "plan": (1, 0, 0),   # "Brain" in the UI
+        "work": (0, 1, 0),
+        "code": (0, 0, 1),
+    }
+
+    def __init__(self) -> None:
+        self._window: Optional[webview.Window] = None
+        self._sink = self._on_client_event
+        self._registered = False
+        self._lock = threading.Lock()
+        self._active = False
+        self._stop = False
+        self._streamed = ""
+        self._tool_ids: dict[str, list[tuple[str, float]]] = {}
+        self._tool_seq = 0
+        self._last_reason = 0.0
+
+    # -- wiring ------------------------------------------------------------
+    def attach(self, win: webview.Window) -> None:
+        self._window = win
+        try:
+            import assistant
+
+            assistant.add_sink(self._sink)
+            self._registered = True
+        except Exception as exc:  # pragma: no cover - defensive
+            print(f"[workspace] assistant not attached: {exc}", flush=True)
+
+    def detach(self) -> None:
+        if not self._registered:
+            return
+        try:
+            import assistant
+
+            assistant.remove_sink(self._sink)
+        except Exception:
+            pass
+        self._registered = False
+
+    def sync_state(self) -> None:
+        """Push the current Freeda mode into a freshly loaded page."""
+        try:
+            import assistant
+
+            m = assistant.get_modes()
+        except Exception:
+            return
+        mode = ("code" if m.get("code") else
+                "work" if m.get("work") else
+                "plan" if m.get("brain") else "chat")
+        self._js(f"window.FreedaBridge && FreedaBridge.setMode({json.dumps(mode)})")
+        voice = os.environ.get("FREEDA_TTS", "1") != "0"
+        self._js(f"window.FreedaBridge && FreedaBridge.setVoice({json.dumps(voice)})")
+
+    # -- Python -> JS ------------------------------------------------------
+    def _js(self, code: str) -> None:
+        win = self._window
+        if win is None:
+            return
+        try:
+            win.evaluate_js(code)
+        except Exception:
+            pass
+
+    def _emit(self, kind: str, payload: Optional[dict[str, Any]] = None) -> None:
+        self._js(
+            "window.FreedaBridge && FreedaBridge.onEvent("
+            f"{json.dumps(kind)}, {json.dumps(payload or {}, default=str)})"
+        )
+
+    def _log(self, msg: str) -> None:
+        self._js(f"window.FreedaBridge && log({json.dumps(str(msg))})")
+
+    # -- client event sink -------------------------------------------------
+    def _on_client_event(self, kind: str, payload: Optional[dict[str, Any]]) -> None:
+        with self._lock:
+            if not self._active or self._stop:
+                return
+        p = payload or {}
+
+        if kind == "route":
+            self._emit("route", {"label": p.get("label", "")})
+        elif kind == "reasoning":
+            # Deltas arrive per token; throttle so the activity log stays readable.
+            now = time.monotonic()
+            if now - self._last_reason >= 0.6:
+                self._last_reason = now
+                self._log("thinking: " + str(p.get("text", ""))[:80])
+        elif kind == "tool_start":
+            name = str(p.get("name", "tool"))
+            with self._lock:
+                self._tool_seq += 1
+                tid = f"t{self._tool_seq}"
+                self._tool_ids.setdefault(name, []).append((tid, time.monotonic()))
+            self._emit("tool_start", {"id": tid, "name": name,
+                                      "args": p.get("args") or {}})
+        elif kind == "tool_end":
+            name = str(p.get("name", "tool"))
+            with self._lock:
+                stack = self._tool_ids.get(name) or []
+                tid, started = (
+                    stack.pop(0) if stack else (f"t{self._tool_seq}", time.monotonic())
+                )
+            ms = int((time.monotonic() - started) * 1000)
+            self._emit("tool_end", {"id": tid, "name": name,
+                                    "result": "finished", "ms": ms})
+        elif kind == "text":
+            text = str(p.get("text", ""))
+            if text:
+                with self._lock:
+                    self._streamed += text
+                self._emit("text", {"text": text})
+        elif kind == "error":
+            self._emit("error", {"error": str(p.get("error", "unknown"))})
+
+    # -- modes -------------------------------------------------------------
+    def _set_mode(self, mode: str) -> None:
+        b, w, c = self._TOGGLES.get(str(mode or "").strip().lower(), (0, 1, 0))
+        try:
+            import assistant
+
+            assistant.set_modes(b, w, c)
+        except Exception as exc:
+            print(f"[workspace] set_modes failed: {exc}", flush=True)
+
+    # -- JS -> Python ------------------------------------------------------
+    def ask(self, text: str, mode: str) -> None:
+        """Run one Freeda turn in the background; events stream over the bridge."""
+        text = (text or "").strip()
+        if not text:
+            return
+        self._set_mode(mode)
+        with self._lock:
+            self._active = True
+            self._stop = False
+            self._streamed = ""
+            self._tool_ids = {}
+        threading.Thread(target=self._run, args=(text,), daemon=True).start()
+
+    def _run(self, text: str) -> None:
+        started = time.monotonic()
+        reply, error, usage = "", None, {}
+        try:
+            import assistant
+
+            result = assistant.ask(text) or {}
+            reply = result.get("reply") or ""
+            error = result.get("error")
+            usage = result.get("usage") or {}
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+
+        with self._lock:
+            stopped = self._stop
+            streamed = self._streamed
+            self._active = False
+        if stopped:
+            return
+
+        if error:
+            self._emit("error", {"error": str(error)})
+        elif reply:
+            tail = reply[len(streamed):] if reply.startswith(streamed) else ""
+            if tail:
+                self._emit("text", {"text": tail})
+
+            # TTS keeps assistant.busy set after the text is ready. Wait for it
+            # so a quick follow-up doesn't bounce off "Freeda is still working."
+            import assistant
+
+            deadline = time.monotonic() + min(30.0, max(8.0, len(reply) * 0.06))
+            while time.monotonic() < deadline:
+                with self._lock:
+                    if self._stop:
+                        return
+                if not getattr(assistant.Z, "b", False):
+                    break
+                time.sleep(0.1)
+
+        total = usage.get("total_tokens") if isinstance(usage, dict) else None
+        if total:
+            self._js(f"window.FreedaBridge && FreedaBridge.setContext({int(total)})")
+        elapsed = time.monotonic() - started
+        if reply and elapsed >= 0.25:
+            tps = max(1, min(9999, int((len(reply) / 4) / elapsed)))
+            self._js(f"window.FreedaBridge && FreedaBridge.setTps({tps})")
+        self._emit("done", {})
+
+    def set_mode(self, mode: str) -> None:
+        self._set_mode(mode)
+        self._log(f"mode -> {mode}")
+
+    def new_session(self) -> None:
+        rotated = []
+        try:
+            import assistant
+
+            client = getattr(assistant.Z, "c", None)
+            if client is not None:
+                rotated = client.reset_session()
+        except Exception as exc:
+            print(f"[workspace] new session failed: {exc}", flush=True)
+        self._js("document.getElementById('chatStream').innerHTML = '';")
+        self._js("try{ctx.used=0;renderCtx();}catch(e){}")
+        self._log("new session" + (f" · {len(rotated)} archived" if rotated else ""))
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stop = True
+        self._log("stop requested")
+
+    def toggle_voice(self, on: bool) -> None:
+        os.environ["FREEDA_TTS"] = "1" if on else "0"
+        self._log(f"voice {'on' if on else 'off'}")
+
+
+def attach(win: webview.Window, api: Optional[WorkspaceApi] = None) -> WorkspaceApi:
+    """Register the bridge against a window created by ``freeda.py``."""
+    api = api or WorkspaceApi()
+    api.attach(win)
+    return api
+
+
+# ---------------------------------------------------------------------------
+# Standalone Launcher
+# ---------------------------------------------------------------------------
+if __name__ == "__main__":
+    print("Starting Freeda Workspace...", flush=True)
+
+    import assistant
+    from local_qwen_client import LocalLMClient
+
+    try:
+        _client = LocalLMClient()
+    except Exception as exc:  # noqa: BLE001 - report, then let the bridge surface it
+        print(f"[workspace] model client failed to start: {exc}", flush=True)
+        _client = None
+
+    # The orb window is optional here; assistant tolerates orb_window() -> None.
+    assistant.configure(client=_client, orb_window=lambda: None)
+
+    api = WorkspaceApi()
+    window = webview.create_window(
+        "Freeda Workspace",
+        html=PAGE,
+        js_api=api,
+        width=1280,
+        height=850,
+        min_size=(900, 600),
+        background_color="#050913",
+    )
+    api.attach(window)
+    window.events.loaded += api.sync_state
+    webview.start(debug=False)

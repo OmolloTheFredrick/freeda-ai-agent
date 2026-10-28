@@ -314,6 +314,22 @@ def _ns_window(win: Any) -> Any:
     return None
 
 
+def raise_window(win: Any, level: int = LEVEL_ORB + 1) -> None:
+    """Lift a non-stacked window (the workspace) above the widget stack."""
+    def work() -> None:
+        ns = _ns_window(win)
+        if ns is None:
+            return
+        try:
+            ns.setCollectionBehavior_(_BEHAVIOR)
+            ns.setLevel_(level)
+            ns.makeKeyAndOrderFront_(None)
+            ns.orderFrontRegardless()
+        except Exception:  # noqa: BLE001
+            pass
+    _on_main(work)
+
+
 def apply(new_mode: int) -> None:
     global mode
     with _lock:

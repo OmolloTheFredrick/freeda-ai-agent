@@ -122,6 +122,7 @@ class B:
         s.m = s.lm(); s.l = A(); s.b = False; s.t = 0
         s.g = T.Lock(); s.pl = T.Lock(); s.lp = 0.; s.pt = None
         s.an = False; s.e = None
+        s.sinks: List[Callable[[str, dict], None]] = []
         s._kokoro = None
         s._kokoro_lock = T.Lock()
 
@@ -196,6 +197,17 @@ class B:
             if not s.an: s.an = 1; s.l.ad("Preparing a response…")
         elif k == "error": s.l.ad(f"Error: {str(p.get('error', ''))[:70]}")
         s.ps()
+        for fn in list(s.sinks):
+            try: fn(k, p)
+            except Exception: pass
+
+    def add_sink(s, fn):
+        if fn not in s.sinks:
+            s.sinks.append(fn)
+
+    def remove_sink(s, fn):
+        try: s.sinks.remove(fn)
+        except ValueError: pass
 
     # -- the turn -----------------------------------------------------------
     def ask(s, t, source="orb"):
@@ -252,7 +264,8 @@ class B:
             with s.g: s.b = False
 
         return {"reply": rp, "error": None, "modes": sorted(modes),
-                "provider": R.get("provider"), "tools": R.get("tools_used", [])}
+                "provider": R.get("provider"), "tools": R.get("tools_used", []),
+                "usage": R.get("usage") or {}}
 
     def fe(s, m, t):
         if t != s.t: return
@@ -363,6 +376,8 @@ configure = Z.cf
 ask = Z.ask
 get_modes = Z.gm
 set_modes = Z.sm
+add_sink = Z.add_sink
+remove_sink = Z.remove_sink
 
 
 # ---------------------------------------------------------------------------

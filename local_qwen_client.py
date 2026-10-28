@@ -567,6 +567,31 @@ class LocalLMClient:
                     self._sessions[provider] = session
             return self._sessions[provider]
 
+    def reset_session(self, provider: Optional[str] = None) -> list[str]:
+        """Start a fresh conversation for one provider (or all of them).
+
+        Drops the cached ``SessionManager`` objects and rotates the on-disk
+        ``freeda-*.jsonl`` history aside, so the next turn opens an empty
+        session without destroying the previous transcript.
+        """
+        fa = _agent()
+        with self._session_lock:
+            for name in list(self._sessions):
+                if provider is None or name == provider:
+                    self._sessions.pop(name, None)
+        rotated: list[str] = []
+        stamp = int(time.time())
+        try:
+            for path in Path(fa.SESSION_DIR).glob("freeda-*.jsonl"):
+                if provider and path.name != f"freeda-{provider}.jsonl":
+                    continue
+                dest = path.with_name(f"{path.name}.{stamp}.bak")
+                path.replace(dest)
+                rotated.append(str(dest))
+        except OSError:
+            pass
+        return rotated
+
     # ----------------------------------------------------------------- messages
     @staticmethod
     def _text_of(content: Any) -> str:
