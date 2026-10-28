@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import sys
 import threading
 from pathlib import Path
@@ -31,6 +32,73 @@ def _db_path() -> Path:
     folder = Path.cwd() / "recall"
     folder.mkdir(parents=True, exist_ok=True)
     return folder / "aimemory.db"
+
+
+# ---------------------------------------------------------------------------
+# Query rewriting: natural language -> FTS5 OR-of-prefixes
+# ---------------------------------------------------------------------------
+# The aimemory server passes the query straight to `memories_fts MATCH`, where
+# bare words are AND-ed. A natural-language question such as "who built Freeda
+# and what language" therefore matches nothing, even when the fact is stored.
+# We rewrite it into `"built"* OR "freeda"* OR "language"*` so recall works.
+_STOPWORDS = frozenset(
+    """
+    a about above after again against all also am an and another any are as at
+    be because been before being below between both but by can cannot could did
+    do does doing down during each either few for from further had has have
+    having he her here hers him his how i if in into is it its itself just me
+    more most much must my no nor not of off on once only or other our out over
+    own same she should so some such than that the their them then there these
+    they this those through to too under until up us very was we were what when
+    where whether which while who whom why will with would you your yours
+    """.split()
+)
+_TERM_RE = re.compile(r"[\w']+", re.UNICODE)
+_QUOTED_RE = re.compile(r'"([^"]+)"')
+_FTS_SYNTAX_RE = re.compile(r"\b(?:AND|OR|NOT|NEAR)\b|\*")
+_MAX_TERMS = 8
+
+
+def _rewrite_query(query: str) -> str:
+    """Return an FTS5 query that tolerates natural-language input.
+
+    Explicit FTS5 syntax (AND/OR/NOT/NEAR, `*`) is passed through untouched.
+    Quoted phrases are preserved as phrases; every other word is lower-cased,
+    stripped of stopwords/short tokens and de-duplicated, then emitted as a
+    quoted prefix term joined with OR. If nothing survives the filter the
+    original query is returned, so the backend still reports honestly.
+    """
+    text = query.strip()
+    if not text or _FTS_SYNTAX_RE.search(text):
+        return text
+
+    terms: List[str] = []
+
+    # Phrases the caller quoted on purpose are kept as exact phrases.
+    for phrase in _QUOTED_RE.findall(text):
+        cleaned = " ".join(_TERM_RE.findall(phrase))
+        if cleaned:
+            terms.append(f'"{cleaned}"')
+
+    # Everything outside those phrases becomes a prefix term.
+    for word in _TERM_RE.findall(_QUOTED_RE.sub(" ", text)):
+        low = word.lower()
+        if len(low) < 2 or low in _STOPWORDS:
+            continue
+        terms.append(f'"{low}"*')
+
+    seen: set = set()
+    unique: List[str] = []
+    for term in terms:
+        key = term.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(term)
+
+    if not unique:
+        return text
+    return " OR ".join(unique[:_MAX_TERMS])
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +232,9 @@ class MemorySearchTool(BaseTool):
         limit = int(args.get("limit", 5))
         try:
             result = _run_blocking(
-                lambda: _SESSION.call("search_memories", {"query": query, "limit": limit})
+                lambda: _SESSION.call(
+                    "search_memories", {"query": _rewrite_query(query), "limit": limit}
+                )
             )
         except Exception as exc:
             return ToolResult.text(
