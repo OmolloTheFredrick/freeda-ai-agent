@@ -1,1 +1,5 @@
+# jcode's MCP server does `from mcp.server.fastmcp import FastMCP` (the mcp 1.x
+# API), so mcp has to stay <2. That in turn pins fastmcp to the 2.x line:
+# fastmcp>=3 requires mcp>=2.2 and leaves aimemory-mcp-server unable to start,
+# which takes Freeda's memory_search / memory_add offline.
 mcp<2

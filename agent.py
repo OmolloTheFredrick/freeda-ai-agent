@@ -98,6 +98,10 @@ OPT_IN_MODULES = {"exec_tool", "process_tool", "browser_tool", "cron_tool", "mes
 RISKY_NAME_WORDS = ("exec", "bash", "shell", "process", "spawn", "kill", "browser", "cron", "send")
 PREFERRED_ORDER = ("read", "write", "edit", "ls", "find", "grep", "web_fetch", "web_search")
 FACTORY_RE = re.compile(r"^(create|build|make|load|get)_\w*tools?$")
+PYCLAW_MEMORY_TOOL_NAMES = {
+    "memory_search", "memory_add", "memory_get", "memory_update_preference",
+    "memory_forget", "memory_stats",
+}
 
 def _env_set(name: str) -> set: return {x.strip().lower() for x in os.environ.get(name, "").split(",") if x.strip()}
 
@@ -135,77 +139,17 @@ def discover_tools():
             except Exception as exc: skipped.append((f"{short}.{cname}", f"needs setup: {type(exc).__name__}: {exc}"))
     return found, modules, skipped
 
-def open_memory_manager(workspace):
-    """Open a PyClaw MemoryManager whose SQLite handle is thread-safe.
-
-    PyClaw opens the memory store on whichever thread builds the tool set, but
-    runs the tools on the agent loop thread. Freeda builds its tools inside an
-    executor worker (`LocalLMClient._run_pyclaw` offloads the blocking
-    `get_tools` call), so SQLite's default ``check_same_thread=True`` rejected
-    every ``memory_*`` call with "SQLite objects created in a thread can only
-    be used in that same thread".
-
-    The store therefore hands out one connection per thread instead of sharing
-    a single handle. WAL mode (already enabled) makes concurrent per-thread
-    connections safe.
-    """
-    import threading
-    from pyclaw.memory.store import MemoryStore
-    from pyclaw.memory.manager import MemoryManager
-
-    class _ThreadLocalStore(MemoryStore):
-        def __init__(self, db_path):
-            # Must exist before super().__init__, which assigns self._conn.
-            self._local = threading.local()
-            self._all = []
-            self._all_lock = threading.Lock()
-            super().__init__(db_path)
-
-        @property
-        def _conn(self):
-            conn = getattr(self._local, "conn", None)
-            if conn is None:
-                # Opens through MemoryStore.open(), whose `self._conn = ...`
-                # lands in the setter below and so is local to this thread.
-                MemoryStore.open(self)
-                conn = self._local.conn
-            return conn
-
-        @_conn.setter
-        def _conn(self, value):
-            self._local.conn = value
-            if value is not None:
-                with self._all_lock:
-                    self._all.append(value)
-
-        def close(self):
-            with self._all_lock:
-                conns, self._all = self._all, []
-            for conn in conns:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
-            self._local = threading.local()
-
-    class _Manager(MemoryManager):
-        def _init_components(self):
-            super()._init_components()
-            store = _ThreadLocalStore(self._workspace_dir / "memory.db")
-            self._store = store
-            self._long_term_memory._store = store
-
-    manager = _Manager(workspace_dir=workspace)
-    manager.open()
-    return manager
-
-
 def select_tools(found: dict, modules: dict, mode: str = None):
     reload_tool_config()
     allow, exclude, only = _env_set("FREEDA_ALLOW"), _env_set("FREEDA_EXCLUDE"), _env_set("FREEDA_ONLY")
     active, left_out = {}, []
     for name, tool in found.items():
         lname, mod = name.lower(), modules[name]
+        # Freeda's adapters use aimemory-mcp-server and recall/aimemory.db.
+        # Exclude PyClaw's same-named and companion memory tools so search and
+        # writes cannot silently land in ~/.pyclaw/workspace/memory.db instead.
+        if lname in PYCLAW_MEMORY_TOOL_NAMES:
+            continue
         if only:
             if lname in only: active[name] = tool
             continue
@@ -245,18 +189,6 @@ def select_tools(found: dict, modules: dict, mode: str = None):
         seen_names.add(n)
         deduped.append(t)
     ordered = deduped
-
-    # Configure pyclaw memory tools with a persistent store
-    from pyclaw.agents.tools.memory_tools import create_memory_tools
-    from pathlib import Path
-    workspace = Path.home() / ".pyclaw" / "workspace"
-    workspace.mkdir(parents=True, exist_ok=True)
-    memory_manager = open_memory_manager(workspace)
-    configured_memory = create_memory_tools(memory_manager=memory_manager)
-    # Replace unconfigured pyclaw memory tools with configured ones
-    memory_tool_names = {t.name for t in configured_memory}
-    ordered = [t for t in ordered if getattr(t, "name", "") not in memory_tool_names]
-    ordered.extend(configured_memory)
 
     mode = mode or current_mode()
     wanted = MODE_TOOL_NAMES.get(mode, MODE_TOOL_NAMES["chat"])
