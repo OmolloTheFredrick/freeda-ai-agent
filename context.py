@@ -358,7 +358,14 @@ def needs_memory(modes: set[str]) -> bool:
 
 
 def needs_tools(modes: set[str]) -> bool:
-    return bool(modes & {"plan", "work"})
+    """Whether these modes expose any tools (follows the editable config).
+
+    ``combined_tools`` returns None for "all tools", [] for "none", or a list.
+    Previously this hardcoded {plan, work}, which silently dropped the tools
+    configured for chat mode.
+    """
+    allowed = combined_tools(modes)
+    return allowed is None or len(allowed) > 0
 
 
 def label_for_modes(modes: set[str]) -> str:
