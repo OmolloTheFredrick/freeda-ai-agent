@@ -317,6 +317,21 @@ _TOGGLE_TO_MODE = {
     (True,  True,  True):  {"chat", "plan", "work", "code"},
 }
 
+# Reverse of the dominant-mode rule in _TOGGLE_TO_MODE, for callers that only
+# know a single mode name (e.g. the switch_mode tool).
+MODE_TO_TOGGLES = {
+    "chat": (False, False, False),
+    "plan": (True,  False, False),
+    "work": (False, True,  False),
+    "code": (False, False, True),
+}
+
+
+def toggles_for_mode(mode: str) -> tuple[bool, bool, bool]:
+    """Map a single mode name to the orb's (brain, work, code) toggles."""
+    name = str(mode or "").strip().lower()
+    return MODE_TO_TOGGLES.get(name, MODE_TO_TOGGLES[DEFAULT_MODE])
+
 
 def active_modes_from_toggles(brain: bool, work: bool, code: bool) -> set[str]:
     return _TOGGLE_TO_MODE[(bool(brain), bool(work), bool(code))]

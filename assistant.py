@@ -161,6 +161,17 @@ class B:
             pass
         return s.gm()
 
+    def pm(s):
+        """Push the current mode to the orb buttons and every registered sink."""
+        info = s.gm()
+        s.oj(f"renderModes({json.dumps(info)})")
+        for fn in list(s.sinks):
+            try:
+                fn("mode", info)
+            except Exception:
+                pass
+        return info
+
     # -- orb plumbing -------------------------------------------------------
     def oj(s, j):
         w = s.ow()
@@ -376,6 +387,7 @@ configure = Z.cf
 ask = Z.ask
 get_modes = Z.gm
 set_modes = Z.sm
+push_modes = Z.pm
 add_sink = Z.add_sink
 remove_sink = Z.remove_sink
 

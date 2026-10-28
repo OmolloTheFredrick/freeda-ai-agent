@@ -2,6 +2,7 @@
   "version": 1,
   "modes": {
     "chat": [
+      "switch_mode",
       "identity_get",
       "contacts_search",
       "contacts_get",
@@ -10,6 +11,7 @@
       "memory_add"
     ],
     "plan": [
+      "switch_mode",
       "identity_get",
       "contacts_search",
       "contacts_get",
@@ -31,6 +33,11 @@
     "code": []
   },
   "tools": {
+    "switch_mode": {
+      "cmd": "/mode",
+      "desc": "Switch Freeda's operating mode",
+      "source": "mode_tool"
+    },
     "read": {
       "cmd": "/read",
       "desc": "Read a file with line numbers",

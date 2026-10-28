@@ -508,6 +508,7 @@ const FreedaBridge = {
   onEvent(kind, p = {}) {
     if (kind === 'turn_start') { startTurn(); Orb.setState('thinking'); setBusy(true); }
     else if (kind === 'route') { $('modeDesc').textContent = p.label || ''; log('route: ' + (p.label || '')); }
+    else if (kind === 'mode') { if (p.mode && p.mode !== mode) { setMode(p.mode, false); log('mode -> ' + p.mode); } }
     else if (kind === 'reasoning') { log('thinking: ' + String(p.text || '').slice(0, 80)); }
     else if (kind === 'tool_start') toolStart(p);
     else if (kind === 'tool_end') toolEnd(p);
@@ -947,10 +948,17 @@ class WorkspaceApi:
 
     # -- client event sink -------------------------------------------------
     def _on_client_event(self, kind: str, payload: Optional[dict[str, Any]]) -> None:
+        p = payload or {}
+        # Mode changes must reach the UI even outside a workspace turn, so this
+        # is handled before the active-turn guard below.
+        if kind == "mode":
+            mode = str(p.get("mode") or "")
+            if mode:
+                self._emit("mode", {"mode": mode})
+            return
         with self._lock:
             if not self._active or self._stop:
                 return
-        p = payload or {}
 
         if kind == "route":
             self._emit("route", {"label": p.get("label", "")})

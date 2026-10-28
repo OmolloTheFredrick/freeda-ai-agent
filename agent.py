@@ -18,6 +18,9 @@ from pyclaw.agents.types import ModelConfig
 from jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
 from email_tool import SendEmailTool
 from freeda_memory import MemorySearchTool, MemoryAddTool
+from exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
+from simple_search_tool import SimpleSearchTool
+from mode_tool import SwitchModeTool
 from identity_tools import (
     IdentityGetTool, ContactsSearchTool, ContactsGetTool,
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
@@ -149,6 +152,8 @@ def select_tools(found: dict, modules: dict, mode: str = None):
         active[name] = tool
     order = {n: i for i, n in enumerate(PREFERRED_ORDER)}
     ordered = [active[n] for n in sorted(active, key=lambda n: (order.get(n, len(order)), n))]
+    # Always offer the mode switcher first (it still passes the per-mode filter).
+    ordered.insert(0, SwitchModeTool())
     ordered.extend([JiraSearchTool(), JiraGetTool(), JiraCreateTool(), SendEmailTool()])
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
@@ -156,6 +161,13 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     ordered.extend([
         IdentityGetTool(), ContactsSearchTool(), ContactsGetTool(),
         WorkingMemoryAddTool(), WorkingMemoryGetTool(), WorkingMemoryClearTool(),
+    ])
+    # Freeda search tools
+    ordered.extend([
+        SimpleSearchTool(),    # Fast, built-in
+        ExaSearchTool(),       # Semantic
+        ExaFetchTool(),        # Deep page fetch
+        ExaAgentTool(),        # Deep research agent
     ])
 
     # Deduplicate by name (keep first occurrence)
