@@ -19,6 +19,8 @@
       "find",
       "simple_search",
       "exa_search",
+      "exa_fetch",
+      "exa_agent",
       "working_memory_add",
       "working_memory_clear",
       "working_memory_get",
