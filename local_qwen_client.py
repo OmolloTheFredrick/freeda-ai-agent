@@ -734,12 +734,13 @@ class LocalLMClient:
                 elif etype in fa.TOOL_START and name:
                     close_segment()
                     tool_calls.append(name)
-                    args = fa._first(event, "args", "arguments", "input")
+                    args = fa.tool_call_args(session, fa._first(event, "tool_call_id"))
                     self._log(f"[tool] {name}" + (f" {fa._short(args, 100)}" if args else "") + " ...")
                     emit("tool_start", name=name, args=args)
                 elif etype in fa.TOOL_END and name:
-                    self._log(f"[tool done] {name}")
-                    emit("tool_end", name=name)
+                    text, is_error = fa.tool_result_text(fa._first(event, "result"))
+                    self._log(f"[tool done] {name}" + (" (error)" if is_error else ""))
+                    emit("tool_end", name=name, result=text, error=is_error)
                 elif etype in fa.ERROR_EVENTS:
                     last_error = str(fa._first(event, "error", "message")
                                      or fa._short(fa._event_dict(event)))

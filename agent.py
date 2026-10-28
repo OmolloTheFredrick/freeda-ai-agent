@@ -307,6 +307,60 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool):
 WORKING_TOOL_NAMES = {"working_memory_add", "working_memory_get", "working_memory_clear"}
 
 
+def tool_result_text(result, limit=8000):
+    """Flatten a PyClaw ``tool_end`` payload into ``(text, is_error)``."""
+    if not isinstance(result, dict):
+        return _short("" if result is None else result, limit), False
+    is_error = bool(result.get("is_error"))
+    blocks = result.get("content")
+    parts = []
+    if isinstance(blocks, list):
+        for block in blocks:
+            if not isinstance(block, dict):
+                parts.append(str(block))
+            elif block.get("type") == "text":
+                parts.append(str(block.get("text", "")))
+            elif block.get("json") is not None:
+                parts.append(json.dumps(block["json"], indent=2, ensure_ascii=False))
+            else:
+                parts.append(str(block))
+    text = "\n".join(part for part in parts if part and part.strip())
+    if not text:
+        # plan_step-style payloads ({"step": ..., "progress": ...}) have no
+        # content blocks; show the raw dict rather than nothing.
+        text = json.dumps(result, indent=2, ensure_ascii=False)
+    return _short(text, limit), is_error
+
+
+def tool_call_args(session, tool_call_id):
+    """Look up the arguments a tool call was made with, from session history.
+
+    PyClaw yields ``tool_start`` before executing the tool and its event object
+    has no ``args`` field. The assistant message that carries the call is
+    already appended to the session by then, so read it from there.
+    """
+    if session is None or not tool_call_id:
+        return None
+    messages = getattr(session, "messages", None) or []
+    for message in reversed(messages[-8:]):
+        calls = getattr(message, "tool_calls", None)
+        if calls is None and isinstance(message, dict):
+            calls = message.get("tool_calls")
+        for call in calls or []:
+            if not isinstance(call, dict):
+                continue
+            if str(call.get("id") or "") != str(tool_call_id):
+                continue
+            arguments = (call.get("function") or {}).get("arguments")
+            if isinstance(arguments, str):
+                try:
+                    return json.loads(arguments)
+                except (TypeError, ValueError):
+                    return arguments
+            return arguments
+    return None
+
+
 async def run_agent(*args, **kwargs):
     """Run PyClaw, resetting working memory when a new tool session starts."""
     session = kwargs.get("session")

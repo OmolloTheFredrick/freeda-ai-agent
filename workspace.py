@@ -476,20 +476,25 @@ function toolStart({ id, name, args }) {
     '<i data-lucide="cog" class="w-3.5 h-3.5 text-cyan-300"></i><span class="text-cyan-200">' + esc(name) + '</span>' +
     '<span class="text-slate-400 truncate">"' + esc(String(short || '').slice(0, 60)) + '"</span>' +
     '<span class="st ml-auto flex items-center gap-1 text-amber-300"><i data-lucide="loader" class="w-3 h-3 spin"></i>running</span></summary>' +
-    '<div class="px-3.5 pb-3.5 space-y-2 text-[11px] font-mono"><div class="text-slate-500">arguments</div>' +
+    '<div class="px-3.5 pb-3.5 space-y-2 text-[11px] font-mono"><div class="text-slate-500">arguments sent</div>' +
     '<pre class="bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(JSON.stringify(args || {}, null, 2)) + '</pre>' +
-    '<div class="text-slate-500">result</div><pre class="res bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-slate-500">waiting…</pre></div>';
+    '<div class="text-slate-500">output</div><pre class="res bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-slate-500">waiting for the tool to finish</pre></div>';
   curTurn.appendChild(d); tools[id] = d; curText = null; curRaw = '';
   lucide.createIcons(); scrollDown();
 }
 function toolEnd({ id, result, ms, error }) {
   const d = tools[id]; if (!d) return;
   const st = d.querySelector('.st');
-  st.className = 'st ml-auto flex items-center gap-1 ' + (error ? 'text-rose-400' : 'text-sky-400');
-  st.innerHTML = '<i data-lucide="' + (error ? 'x' : 'check') + '" class="w-3 h-3"></i>' + (error ? 'failed ' : '') + (ms != null ? ms + 'ms' : '');
+  st.className = 'st ml-auto flex items-center gap-1 ' + (error ? 'text-rose-400' : 'text-emerald-400');
+  st.innerHTML = '<i data-lucide="' + (error ? 'x' : 'check') + '" class="w-3 h-3"></i>' +
+    (error ? 'finished with an error' : 'finished successfully') +
+    (ms != null ? ' \u00b7 ' + ms + 'ms' : '');
   const r = d.querySelector('.res');
-  r.className = 'res bg-[#030612] border border-slate-800 rounded-lg p-2.5 ' + (error ? 'text-rose-300' : 'text-sky-200');
-  r.textContent = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+  r.className = 'res bg-[#030612] border rounded-lg p-2.5 ' +
+    (error ? 'border-rose-500/40 text-rose-300' : 'border-slate-800 text-sky-200');
+  const out = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+  r.textContent = (out && out.trim()) ? out : (error ? '(no output)' : '(empty result)');
+  if (error) d.open = true;  // surface failures without a click
   lucide.createIcons(); scrollDown();
 }
 function appendText(t) {
@@ -985,7 +990,9 @@ class WorkspaceApi:
                 )
             ms = int((time.monotonic() - started) * 1000)
             self._emit("tool_end", {"id": tid, "name": name,
-                                    "result": "finished", "ms": ms})
+                                    "result": p.get("result") or "",
+                                    "error": bool(p.get("error")),
+                                    "ms": ms})
         elif kind == "text":
             text = str(p.get("text", ""))
             if text:
