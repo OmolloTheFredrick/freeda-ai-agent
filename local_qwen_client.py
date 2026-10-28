@@ -1084,8 +1084,13 @@ class LocalLMClient:
             raise APIError(f"request timed out after {timeout:.0f}s") from exc
 
     def chat_no_think(self, messages, max_tokens: int = 200) -> dict[str, Any]:
-        """Lean one-shot path used for news summaries and short widgets."""
-        return self.chat(messages, max_tokens=max_tokens, modes={"chat"})
+        """Lean one-shot path used for news summaries and short widgets.
+
+        Explicitly tool-less: chat mode now exposes tools, so without this the
+        news/widget summaries would start running the full agent loop.
+        """
+        return self.chat(messages, max_tokens=max_tokens, use_tools=False,
+                         modes={"chat"})
 
     @staticmethod
     def _message_content(message: dict[str, Any]) -> str:
