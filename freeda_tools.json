@@ -12,7 +12,8 @@
       "contacts_get",
       "simple_web_search",
       "memory_search",
-      "memory_add"
+      "memory_add",
+      "exec"
     ],
     "plan": [
       "switch_mode",

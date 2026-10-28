@@ -17,6 +17,7 @@ from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ModelConfig
 from jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
 from email_tool import SendEmailTool
+from reach_tools import ReachTranscribeTool, ReachFormatTool, ReachDoctorTool
 from freeda_memory import MemorySearchTool, MemoryAddTool
 from exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
 from simple_web_search_tool import SimpleWebSearchTool
@@ -180,6 +181,12 @@ def select_tools(found: dict, modules: dict, mode: str = None):
         ExaSearchTool(),       # Semantic
         ExaFetchTool(),        # Deep page fetch
         ExaAgentTool(),        # Deep research agent
+    ])
+    # Agent Reach tools
+    ordered.extend([
+        ReachTranscribeTool(),
+        ReachFormatTool(),
+        ReachDoctorTool(),
     ])
 
     # Deduplicate by name (keep first occurrence)
