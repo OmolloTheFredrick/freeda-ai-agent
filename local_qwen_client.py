@@ -891,23 +891,48 @@ class LocalLMClient:
         fa = _agent()
         caller_system, flat_prompt = self._split_messages(messages)
         user_text = self._last_user(messages) or flat_prompt
-        session = fa.SessionManager.in_memory()
         model_config = self._model_config(provider, agent_mode=use_tools)
-        tools = self.get_tools() if use_tools else []
-        answer = await fa.chat(prompt=user_text, session=session, tools=tools,
-                               model=model_config, debug=False)
-        answer = _strip_fake_tool_calls(answer)
-        if on_event is not None and answer:
-            try:
-                on_event("text", {"text": answer})
-            except Exception:
-                pass
+        prompt = f"{caller_system}\n\n{user_text}" if caller_system else user_text
+        emit = _emitter(on_event)
+        answer_parts: list[str] = []
+        tools_used: list[str] = []
+        session_id = ""
+        last_error = None
+        try:
+            async for kind, payload in fa.stream_opencode(
+                prompt, model_config, cont=fa.OPENCODE_CONTINUE,
+            ):
+                if kind == "text":
+                    answer_parts.append(payload)
+                    emit("text", text=payload)
+                elif kind == "reasoning":
+                    emit("reasoning", **payload)
+                elif kind == "tool_start":
+                    name = str(payload.get("name") or "tool")
+                    if name not in tools_used:
+                        tools_used.append(name)
+                    emit("tool_start", **payload)
+                elif kind == "tool_end":
+                    emit("tool_end", **payload)
+                elif kind == "session":
+                    session_id = str(payload or "")
+                elif kind == "error":
+                    last_error = str(payload)
+                    emit("error", error=last_error)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            raise APIError(f"OpenCode request failed ({type(exc).__name__}): {exc}") from exc
+
+        answer = _strip_fake_tool_calls("".join(answer_parts).strip())
+        if last_error and not answer:
+            raise APIError(last_error)
         return {
-            "id": "", "object": "chat.completion", "model": provider.model,
+            "id": session_id, "object": "chat.completion", "model": provider.model,
             "choices": [{"index": 0, "message": {"role": "assistant",
                                                  "content": answer or ""},
                          "finish_reason": "stop"}],
-            "usage": None, "tools_used": [], "route": "opencode",
+            "usage": None, "tools_used": tools_used, "route": "opencode",
             "provider": "opencode",
         }
 

@@ -278,27 +278,100 @@ def _is_opencode(model: ModelConfig) -> bool:
     return mid.startswith("opencode/") or base == "opencode"
 
 async def stream_opencode(prompt: str, model: ModelConfig, cont: bool):
-    import codecs
-    cmd = ["opencode", "run", "--model", model.model_id]
-    if cont: cmd.append("--continue")
+    """Stream OpenCode JSONL events using Freeda's normalized event names."""
+    cmd = ["opencode", "run", "--model", model.model_id,
+           "--format", "json", "--thinking"]
+    if cont:
+        cmd.append("--continue")
     cmd.append(prompt)
     try:
-        proc = await asyncio.create_subprocess_exec(*cmd, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )
     except FileNotFoundError:
         yield ("error", "'opencode' CLI not found on PATH")
         return
+
     loop = asyncio.get_running_loop()
     deadline = loop.time() + OPENCODE_TIMEOUT
-    decoder = codecs.getincrementaldecoder("utf-8")("replace")
     stderr_task = asyncio.ensure_future(proc.stderr.read())
+    started_tools: set[str] = set()
+    finished_tools: set[str] = set()
+    tool_index = 0
+
+    async def handle_line(raw: bytes):
+        nonlocal tool_index
+        line = raw.decode("utf-8", "replace").strip()
+        if not line:
+            return
+        try:
+            event = json.loads(line)
+        except (TypeError, ValueError):
+            # Older OpenCode builds may ignore --format and print plain text.
+            yield ("text", strip_ansi(line) + "\n")
+            return
+        if not isinstance(event, dict):
+            return
+
+        kind = str(event.get("type", "")).lower().replace("-", "_")
+        part = event.get("part") if isinstance(event.get("part"), dict) else {}
+        state = part.get("state") if isinstance(part.get("state"), dict) else {}
+        session_id = event.get("sessionID") or event.get("session_id")
+        if session_id:
+            yield ("session", str(session_id))
+
+        if kind in {"text", "text_delta", "message_delta", "content_delta"}:
+            text = part.get("text", event.get("text", event.get("delta", "")))
+            if isinstance(text, str) and text:
+                yield ("text", text)
+        elif kind in {"reasoning", "reasoning_delta"}:
+            text = part.get("text", event.get("text", event.get("delta", "")))
+            if isinstance(text, str) and text:
+                yield ("reasoning", {"text": text})
+        elif kind in {"tool_use", "tool", "tool_call"} or part.get("type") == "tool":
+            name = str(part.get("tool") or event.get("tool") or
+                       part.get("name") or event.get("name") or "tool")
+            call_id = str(part.get("callID") or event.get("callID") or
+                          part.get("call_id") or event.get("call_id") or
+                          part.get("id") or "")
+            if not call_id:
+                tool_index += 1
+                call_id = f"{name}:{tool_index}"
+            status = str(state.get("status") or part.get("status") or
+                         event.get("status") or "").lower()
+            args = state.get("input", part.get("input", event.get("input")))
+            if call_id not in started_tools and call_id not in finished_tools:
+                started_tools.add(call_id)
+                yield ("tool_start", {
+                    "name": name, "args": args, "call_id": call_id,
+                })
+            if (status in {"completed", "complete", "success", "error", "failed"}
+                    and call_id not in finished_tools):
+                output = state.get("output", part.get("output", event.get("output")))
+                is_error = status in {"error", "failed"} or bool(state.get("error"))
+                yield ("tool_end", {
+                    "name": name, "result": state.get("error") or output,
+                    "error": is_error, "call_id": call_id,
+                })
+                started_tools.discard(call_id)
+                finished_tools.add(call_id)
+        elif kind == "error":
+            error = event.get("error") or event.get("message") or part.get("message") or event
+            if isinstance(error, dict):
+                error = error.get("message") or json.dumps(error, ensure_ascii=False)
+            yield ("error", f"opencode error: {error}")
+
     try:
         while True:
             remaining = deadline - loop.time()
-            if remaining <= 0: raise asyncio.TimeoutError
-            chunk = await asyncio.wait_for(proc.stdout.read(2048), remaining)
-            if not chunk: break
-            text = decoder.decode(chunk)
-            if text: yield ("text", text)
+            if remaining <= 0:
+                raise asyncio.TimeoutError
+            line = await asyncio.wait_for(proc.stdout.readline(), remaining)
+            if not line:
+                break
+            async for event in handle_line(line):
+                yield event
         rc = await proc.wait()
         err = (await stderr_task).decode("utf-8", "replace")
         if rc != 0:
@@ -308,9 +381,13 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool):
         yield ("error", f"opencode timed out after {OPENCODE_TIMEOUT:.0f}s")
     finally:
         if proc.returncode is None:
-            try: proc.kill(); await proc.wait()
-            except Exception: pass
-        if not stderr_task.done(): stderr_task.cancel()
+            try:
+                proc.kill()
+                await proc.wait()
+            except Exception:
+                pass
+        if not stderr_task.done():
+            stderr_task.cancel()
 
 WORKING_TOOL_NAMES = {"working_memory_add", "working_memory_get", "working_memory_clear"}
 

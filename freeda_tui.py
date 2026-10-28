@@ -465,6 +465,17 @@ class AssistantBlock(Block):
             self._key = key
         return self._lines
 
+class ReasoningBlock(Block):
+    def __init__(self) -> None:
+        self.text = ""
+    def render(self, w, tui):
+        inner = max(8, w - 6)
+        out = [[("bold fg:" + MUTED, "  Reasoning")]]
+        for src in self.text.splitlines() or ([self.text] if self.text else []):
+            for ln in wrap_frags([(f"fg:{MUTED}", src)], inner):
+                out.append([("", "  ")] + ln)
+        return out
+
 class ToolBlock(Block):
     def __init__(self, name: str, args, call_id=None) -> None:
         self.name = name
@@ -1137,6 +1148,8 @@ class FreedaTUI:
         cur = None
         produced = False
         interrupted = False
+        opencode_tools = {}
+        opencode_reasoning = None
 
         def emit(text: str) -> None:
             nonlocal cur, produced
@@ -1155,9 +1168,40 @@ class FreedaTUI:
                     if kind == "text":
                         self.activity = "Responding"
                         emit(payload)
+                    elif kind == "reasoning":
+                        self.activity = "Thinking"
+                        if opencode_reasoning is None:
+                            cur = None
+                            opencode_reasoning = ReasoningBlock()
+                            self.blocks.append(opencode_reasoning)
+                        opencode_reasoning.text += str(payload.get("text", ""))
+                    elif kind == "tool_start":
+                        cur = None
+                        opencode_reasoning = None
+                        tool = ToolBlock(
+                            str(payload.get("name") or "tool"),
+                            payload.get("args"), payload.get("call_id"),
+                        )
+                        self.blocks.append(tool)
+                        opencode_tools[str(payload.get("call_id") or tool.name)] = tool
+                        self.activity = f"Running {tool.name}"
+                        produced = True
+                    elif kind == "tool_end":
+                        key = str(payload.get("call_id") or payload.get("name") or "")
+                        tool = opencode_tools.pop(key, None)
+                        if tool is None:
+                            tool = next((item for item in reversed(self.blocks)
+                                         if isinstance(item, ToolBlock)
+                                         and item.status == "run"
+                                         and item.name == payload.get("name")), None)
+                        if tool is not None:
+                            tool.finish(payload.get("result"), bool(payload.get("error")))
+                        self.activity = "Thinking"
+                    elif kind == "session":
+                        continue
                     else:
                         ok = False
-                        self.blocks.append(NoticeBlock(payload, "error"))
+                        self.blocks.append(NoticeBlock(str(payload), "error"))
                         produced = True
                 if ok: self.oc_used = True
             else:
