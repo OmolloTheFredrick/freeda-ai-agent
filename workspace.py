@@ -144,21 +144,9 @@ details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem
     </div>
     <div class="flex-1 min-h-[9rem] overflow-y-auto p-3">
         <div id="section-chats" class="space-y-1.5">
-          <button class="w-full text-left p-3 rounded-xl bg-blue-500/15 border border-cyan-400/30 flex items-start gap-3 shadow-[0_0_24px_-10px_rgba(106,150,255,.6)]">
-            <i data-lucide="terminal" class="w-4 h-4 text-cyan-300 mt-0.5 shrink-0"></i>
-            <div class="flex-1 min-w-0"><div class="text-[13px] font-medium text-white truncate">Where is select_tools called?</div><div class="tag truncate mt-0.5">freeda-ai · work mode</div></div>
-            <span class="tag text-cyan-300">now</span>
-          </button>
-          <button class="w-full text-left p-3 rounded-xl hover:bg-white/5 border border-transparent flex items-start gap-3 group">
-            <i data-lucide="terminal" class="w-4 h-4 text-slate-500 group-hover:text-cyan-300 mt-0.5 shrink-0"></i>
-            <div class="flex-1 min-w-0"><div class="text-[13px] text-slate-200 truncate">OpenCode session decode error</div><div class="tag truncate mt-0.5">code mode</div></div>
-            <span class="tag">2h</span>
-          </button>
-          <button class="w-full text-left p-3 rounded-xl hover:bg-white/5 border border-transparent flex items-start gap-3 group">
-            <i data-lucide="terminal" class="w-4 h-4 text-slate-500 group-hover:text-cyan-300 mt-0.5 shrink-0"></i>
-            <div class="flex-1 min-w-0"><div class="text-[13px] text-slate-200 truncate">GTV-20 OIDC migration</div><div class="tag truncate mt-0.5">Jira · work mode</div></div>
-            <span class="tag">1d</span>
-          </button>
+          <div id="recentChats" class="space-y-1.5">
+            <p class="tag px-2 py-1">Loading sessions&hellip;</p>
+          </div>
         </div>
         <div id="section-files" class="space-y-1 hidden font-mono text-[12px] text-slate-300">
           <div class="p-2.5 rounded-lg hover:bg-white/5 flex items-center gap-2.5"><i data-lucide="file-code" class="w-4 h-4 text-cyan-300"></i>agent.py</div>
@@ -199,7 +187,7 @@ details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem
   <main class="window flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
     <div class="titlebar h-14 px-4 grid grid-cols-[auto_1fr_auto] items-center gap-4 border-b hair shrink-0 pywebview-drag-region" style="display: inline-flex;
   justify-content: space-between;">
-      <div class="min-w-0"><h2 class="display text-[14px] font-semibold truncate">Where is select_tools called?</h2><p id="modeDesc" class="tag truncate"></p></div>
+      <div class="min-w-0"><h2 id="sessionTitle" class="display text-[14px] font-semibold truncate">New session</h2><p id="modeDesc" class="tag truncate"></p></div>
       <div id="modeSwitch" class="flex p-1 bg-[#060b1c]/70 rounded-xl border border-blue-300/15 text-[13px]" role="radiogroup" aria-label="Freeda mode"></div>
     </div>
 
@@ -458,7 +446,7 @@ function addUser(text) {
     '<div class="w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-600/50 flex items-center justify-center shrink-0"><i data-lucide="user" class="w-4 h-4 text-slate-300"></i></div></div>');
   lucide.createIcons(); scrollDown();
 }
-function startTurn() {
+function newBotTurn() {
   const w = $('welcome'); if (w) w.remove();
   const row = document.createElement('div');
   row.className = 'flex gap-3.5 max-w-4xl mx-auto';
@@ -468,7 +456,10 @@ function startTurn() {
   stream.appendChild(row);
   // Anchor to *this* row: querySelector('.turn:last-of-type') used to return
   // the first turn in the stream, so every reply piled into the first bubble.
-  curTurn = row.querySelector('.turn');
+  return row.querySelector('.turn');
+}
+function startTurn() {
+  curTurn = newBotTurn();
   curText = null; curRaw = ''; tools = {};
   lucide.createIcons(); scrollDown();
 }
@@ -512,10 +503,115 @@ function appendText(t) {
   curRaw += t; curText.innerHTML = fmt(curRaw); scrollDown();
 }
 
+/* ---------- Sessions (sidebar list + transcript replay) ---------- */
+let curSession = null;
+const WELCOME_HTML = (() => { const w = $('welcome'); return w ? w.outerHTML : ''; })();
+const escAttr = (s) => esc(s).replace(/"/g, '&quot;');
+
+function setSessionData(d) {
+  curSession = d || null;
+  const h = $('sessionTitle');
+  if (h) h.textContent = d && d.title ? d.title : 'New session';
+}
+
+function renderSessions(list) {
+  const box = $('recentChats'); if (!box) return;
+  if (!list || !list.length) {
+    box.innerHTML = '<p class="tag px-2 py-1">No saved sessions yet.</p>';
+    if (window.lucide) lucide.createIcons();
+    return;
+  }
+  box.innerHTML = list.map((s) => {
+    const on = !!(s.active || (curSession && curSession.name === s.name));
+    return '<button data-name="' + escAttr(s.name) + '" onclick="openSession(this.dataset.name)" ' +
+      'class="w-full text-left p-3 rounded-xl flex items-start gap-3 group ' +
+      (on ? 'bg-blue-500/15 border border-cyan-400/30' : 'hover:bg-white/5 border border-transparent') + '" ' +
+      'title="' + escAttr(s.preview || s.title) + '">' +
+      '<i data-lucide="' + (s.rotated ? 'archive' : 'message-square') + '" class="w-4 h-4 mt-0.5 shrink-0 ' +
+      (on ? 'text-cyan-300' : 'text-slate-500 group-hover:text-cyan-300') + '"></i>' +
+      '<div class="flex-1 min-w-0"><div class="text-[13px] truncate ' +
+      (on ? 'font-medium text-white' : 'text-slate-200') + '">' + esc(s.title) + '</div>' +
+      '<div class="tag truncate mt-0.5">' + esc(s.subtitle) + '</div></div>' +
+      '<span class="tag ' + (on ? 'text-cyan-300' : '') + '">' + esc(s.age) + '</span></button>';
+  }).join('');
+  if (window.lucide) lucide.createIcons();
+}
+
+function refreshSessions() {
+  return bridgeCall('list_sessions').then((list) => {
+    list = list || [];
+    renderSessions(list);
+    // A fresh conversation has no title until the model names it; adopt the
+    // active row once it appears so the header follows along.
+    if (!curSession) {
+      const on = list.find((s) => s.active);
+      if (on) setSessionData(on);
+    }
+    return list;
+  }).catch(() => {});
+}
+
+function historyTool(turnEl, tool) {
+  const savedTurn = curTurn, savedText = curText, savedRaw = curRaw, savedTools = tools;
+  curTurn = turnEl; curText = null; curRaw = ''; tools = {};
+  toolStart({ id: tool.id, name: tool.name, args: tool.args || {} });
+  toolEnd({ id: tool.id, name: tool.name, result: tool.result || '',
+            error: !!tool.error, ms: null });
+  curTurn = savedTurn; curText = savedText; curRaw = savedRaw; tools = savedTools;
+}
+
+function renderTranscript(d) {
+  curTurn = null; curText = null; curRaw = ''; tools = {};
+  stream.innerHTML = '';
+  if (d.truncated) {
+    stream.insertAdjacentHTML('afterbegin',
+      '<p class="tag max-w-4xl mx-auto">earlier messages hidden &middot; showing the last ' +
+      d.items.length + ' of ' + d.total_items + '</p>');
+  }
+  let turn = null;
+  (d.items || []).forEach((it, i) => {
+    if (it.kind === 'user') { addUser(it.text); turn = null; return; }
+    if (!turn) turn = newBotTurn();
+    if (it.kind === 'assistant') {
+      const box = document.createElement('div');
+      box.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] whitespace-pre-wrap';
+      box.innerHTML = fmt(it.text);
+      turn.appendChild(box);
+    } else if (it.kind === 'tool') {
+      historyTool(turn, Object.assign({}, it, { id: 'h' + i }));
+    }
+  });
+  curTurn = null; curText = null;
+  if (window.lucide) lucide.createIcons();
+  scrollDown();
+}
+
+async function openSession(name) {
+  if (busy) { log('Freeda is still working', 'amber'); return; }
+  const d = await bridgeCall('open_session', name);
+  if (!d || !d.ok) { log('open failed: ' + ((d && d.error) || 'unknown'), 'rose'); return; }
+  setSessionData(d);
+  renderTranscript(d);
+  refreshSessions();
+  log('session: ' + (d.title || d.name));
+  if (d.warning) log('resume warning: ' + d.warning, 'amber');
+}
+
+function newSession() {
+  curTurn = null; curText = null; curRaw = ''; tools = {};
+  setSessionData(null);
+  stream.innerHTML = WELCOME_HTML;
+  try { ctx.used = 0; renderCtx(); } catch (e) {}
+  finish();
+  refreshSessions();
+}
+
 /* ---------- Bridge surface (called from Python) ---------- */
 const FreedaBridge = {
   setState(s) { Orb.setState(s); setBusy(s === 'thinking'); },
   setMode(m) { setMode(m, false); },
+  refreshSessions() { window.refreshSessions(); },
+  newSession() { window.newSession(); },
   onEvent(kind, p = {}) {
     if (kind === 'turn_start') { startTurn(); Orb.setState('thinking'); setBusy(true); }
     else if (kind === 'route') { $('modeDesc').textContent = p.label || ''; log('route: ' + (p.label || '')); }
@@ -525,7 +621,7 @@ const FreedaBridge = {
     else if (kind === 'tool_end') toolEnd(p);
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); }
-    else if (kind === 'done') finish();
+    else if (kind === 'done') { finish(); refreshSessions(); setTimeout(refreshSessions, 3000); }
   },
   setMcp(o) { Object.assign(MCP, o); renderMcp(); },
   setContext(used, max) { ctx.used = used; if (max) ctx.max = max; renderCtx(); },
@@ -900,6 +996,10 @@ class WorkspaceApi:
 
     def sync_state(self) -> None:
         """Push the current Freeda mode into a freshly loaded page."""
+        # Sessions do not depend on assistant being configured, so populate the
+        # sidebar before anything that can bail out.
+        self._js("window.FreedaBridge && FreedaBridge.refreshSessions && "
+                 "FreedaBridge.refreshSessions()")
         try:
             import assistant
 
@@ -937,6 +1037,72 @@ class WorkspaceApi:
 
         snapshot = ctx.tools_snapshot(modes, discovered)
         return {"mode": mode, "note": note, **snapshot}
+
+    # -- sessions ----------------------------------------------------------
+    def _client(self) -> Any:
+        try:
+            import assistant
+
+            return getattr(assistant.Z, "c", None)
+        except Exception:
+            return None
+
+    def list_sessions(self) -> list[dict[str, Any]]:
+        """Sidebar rows: every stored transcript, newest first."""
+        try:
+            import freeda_sessions as sessions
+
+            rows = sessions.list_sessions()
+        except Exception as exc:
+            print(f"[workspace] list sessions failed: {exc}", flush=True)
+            return []
+        active = ""
+        client = self._client()
+        if client is not None:
+            try:
+                active = Path(client.active_session_path()).name
+            except Exception:
+                active = ""
+        for row in rows:
+            row["active"] = bool(active) and row["name"] == active
+        return rows
+
+    def open_session(self, name: str) -> dict[str, Any]:
+        """Load a transcript for display and continue it on the next turn."""
+        with self._lock:
+            if self._active:
+                return {"ok": False, "error": "Freeda is still working."}
+        try:
+            import freeda_sessions as sessions
+        except Exception as exc:  # pragma: no cover - defensive
+            return {"ok": False, "error": str(exc)}
+        try:
+            data = sessions.open_session(name)
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        client = self._client()
+        if client is not None:
+            try:
+                info = client.resume_session(sessions.session_path(name))
+                dropped = int(info.get("dropped") or 0) if isinstance(info, dict) else 0
+                if dropped:
+                    data["warning"] = (
+                        f"resumed with the last {info.get('kept')} messages in context "
+                        f"({dropped} older messages stay on disk)"
+                    )
+            except Exception as exc:
+                data["warning"] = str(exc)
+        self._log(f"session: {data.get('title') or name}")
+        return {"ok": True, **data}
+
+    def rename_session(self, name: str, title: str) -> bool:
+        try:
+            import freeda_sessions as sessions
+
+            return sessions.rename(name, title)
+        except Exception as exc:
+            print(f"[workspace] rename session failed: {exc}", flush=True)
+            return False
 
     # -- Python -> JS ------------------------------------------------------
     def _js(self, code: str) -> None:
@@ -1095,8 +1261,8 @@ class WorkspaceApi:
                 rotated = client.reset_session()
         except Exception as exc:
             print(f"[workspace] new session failed: {exc}", flush=True)
-        self._js("document.getElementById('chatStream').innerHTML = '';")
-        self._js("try{ctx.used=0;renderCtx();}catch(e){}")
+        self._js("window.FreedaBridge && FreedaBridge.newSession && "
+                 "FreedaBridge.newSession()")
         self._log("new session" + (f" · {len(rotated)} archived" if rotated else ""))
 
     def stop(self) -> None:

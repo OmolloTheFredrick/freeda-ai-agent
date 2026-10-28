@@ -51,6 +51,9 @@ DIRECT_HISTORY_TURNS = 6
 TOKENHARBOR_URL = "https://tokenharbor.ai/v1"
 TOKENHARBOR_MODEL = "deepseek-v4.1-flash:free"
 OPENCODE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_TIMEOUT", "600"))
+#: Token budget for a resumed transcript's live context.  Older messages stay
+#: on disk; they are just not sent to the model (and would blow a local window).
+RESUME_TOKEN_BUDGET = int(os.environ.get("FREEDA_RESUME_TOKENS", "24000"))
 PLAIN_SYSTEM = "You are Freeda, a precise executive assistant. Lead with the answer. Be brief."
 
 
@@ -175,6 +178,15 @@ NO_TOOLS_NOTICE = (
     "search or read files."
 )
 
+# Sessions are named from their first prompt; this asks the active model for a
+# short label. The call runs through the direct streaming path, so it never
+# touches a PyClaw session.
+TITLE_SYSTEM = (
+    "You name chat sessions. Reply with a title of 2 to 5 plain words that "
+    "captures what the user is asking about. Use Title Case, no quotes, no "
+    "trailing punctuation, and never explain the title."
+)
+
 # A small local model will happily repeat a stale capability claim from the
 # conversation even when the system prompt lists tools (seen with Qwen3.5-9B: a
 # session that once answered "no tools available" keeps answering that way, and
@@ -182,6 +194,39 @@ NO_TOOLS_NOTICE = (
 # tools, drop prior assistant turns that claimed there were none so the model
 # has nothing to anchor on. The on-disk transcript is left intact.
 _STALE_NO_TOOL_MARKERS = ("no tools available",)
+
+
+def _trim_transcript(session: Any, budget: int) -> int:
+    """Drop the oldest messages until the in-memory window fits ``budget``.
+
+    Only the live context is trimmed: the JSONL transcript keeps every message,
+    so reopening the session later still shows (and can re-load) all of it.
+    Returns the number of messages dropped.
+    """
+    if budget <= 0 or not getattr(session, "messages", None):
+        return 0
+    try:
+        if session.estimate_tokens() <= budget:
+            return 0
+    except Exception:
+        return 0
+    kept: list[Any] = []
+    used = 0
+    for message in reversed(session.messages):
+        try:
+            cost = max(1, len(json.dumps(message.to_dict(), ensure_ascii=False)) // 4)
+        except Exception:
+            cost = 200
+        if kept and used + cost > budget:
+            break
+        kept.append(message)
+        used += cost
+    kept.reverse()
+    dropped = len(session.messages) - len(kept)
+    if dropped <= 0:
+        return 0
+    session.messages = kept
+    return dropped
 
 
 def _drop_stale_no_tool_claims(session: Any) -> int:
@@ -395,6 +440,9 @@ class LocalLMClient:
         self._tools_lock = threading.Lock()
         self._sessions: dict[str, Any] = {}
         self._session_lock = threading.Lock()
+        # Set by resume_session(): the transcript to continue instead of the
+        # provider's live file.  Cleared by reset_session().
+        self._resumed: Optional[Path] = None
         self._run_lock: Optional[asyncio.Lock] = None
         self._models_checked = 0.0
         self._models_checked_name = ""
@@ -605,9 +653,13 @@ class LocalLMClient:
         ]
 
     def _get_session(self, provider: str) -> Any:
+        fa = _agent()
         with self._session_lock:
+            if self._resumed is not None and self._resumed.exists():
+                if "__resumed__" not in self._sessions:
+                    self._sessions["__resumed__"] = fa.SessionManager.open(self._resumed)
+                return self._sessions["__resumed__"]
             if provider not in self._sessions:
-                fa = _agent()
                 if provider == "lmstudio":
                     self._sessions[provider] = fa.get_session(persist=True)
                 else:
@@ -618,15 +670,52 @@ class LocalLMClient:
                     self._sessions[provider] = session
             return self._sessions[provider]
 
+    def active_session_path(self) -> str:
+        """The transcript new turns are appended to, if any."""
+        with self._session_lock:
+            if self._resumed is not None:
+                return str(self._resumed)
+        try:
+            fa = _agent()
+            prov = self._active_provider()
+            if self._is_opencode(prov):
+                return ""
+            return str(Path(fa.SESSION_DIR) / f"freeda-{prov.name}.jsonl")
+        except Exception:
+            return ""
+
+    def resume_session(self, path: Any) -> str:
+        """Continue an existing transcript instead of the live provider file.
+
+        The chosen file is *not* moved: subsequent turns append to it in place,
+        which keeps the sidebar row and the on-disk history in sync.  The pin is
+        dropped by :meth:`reset_session` (or by resuming another transcript).
+        """
+        fa = _agent()
+        target = Path(path)
+        if target.parent != Path(fa.SESSION_DIR):
+            target = Path(fa.SESSION_DIR) / target.name
+        if not target.exists():
+            raise APIError(f"session file not found: {target}")
+        session = fa.SessionManager.open(target)
+        dropped = _trim_transcript(session, RESUME_TOKEN_BUDGET)
+        with self._session_lock:
+            self._resumed = target
+            self._sessions["__resumed__"] = session
+        return {"path": str(target), "dropped": dropped, "kept": len(session.messages)}
+
     def reset_session(self, provider: Optional[str] = None) -> list[str]:
         """Start a fresh conversation for one provider (or all of them).
 
         Drops the cached ``SessionManager`` objects and rotates the on-disk
         ``freeda-*.jsonl`` history aside, so the next turn opens an empty
-        session without destroying the previous transcript.
+        session without destroying the previous transcript.  Also clears any
+        transcript selected with :meth:`resume_session`.
         """
         fa = _agent()
         with self._session_lock:
+            self._resumed = None
+            self._sessions.pop("__resumed__", None)
             for name in list(self._sessions):
                 if provider is None or name == provider:
                     self._sessions.pop(name, None)
@@ -873,6 +962,10 @@ class LocalLMClient:
             self._log(f"[hint] '{needed}' looked needed but the model answered "
                       "without a tool call.")
         self._reasoning_tip(result["reasoning_seen"])
+        if persistent and self.persist:
+            # Sessions are named from the first prompt; this is a no-op once
+            # the index already has a title.
+            self._maybe_title(session)
         return self._payload(answer, plan, prov, result["tools"],
                              getattr(session, "session_id", ""))
 
@@ -1129,6 +1222,45 @@ class LocalLMClient:
         """
         return self.chat(messages, max_tokens=max_tokens, use_tools=False,
                          modes={"chat"})
+
+    def summarize_title(self, prompt: str, max_tokens: int = 40) -> str:
+        """Return a short session title for a first prompt.
+
+        Uses the direct streaming path, so nothing is written to any PyClaw
+        session.  Raises if the provider is unreachable; callers fall back to
+        :func:`freeda_sessions.heuristic_title`.
+        """
+        prov = self._active_provider()
+        if not prov.base_url or self._is_opencode(prov):
+            return ""
+        messages = [
+            {"role": "system", "content": TITLE_SYSTEM},
+            {"role": "user",
+             "content": f"Opening messages:\n\n{str(prompt)[:600]}\n\nTitle:"},
+        ]
+        answer, _ = self._stream_completion(messages, max_tokens,
+                                            lambda *a, **k: None, prov)
+        return answer.strip()
+
+    def _maybe_title(self, session: Any) -> None:
+        """Name the transcript from its first prompt (once, in the background)."""
+        raw = getattr(session, "path", None)
+        if raw is None:
+            return
+        path = Path(raw)
+        if str(path) == "/dev/null" or not path.is_file():
+            return
+
+        def work() -> None:
+            try:
+                import freeda_sessions
+
+                freeda_sessions.ensure_title(path, client=self)
+            except Exception as exc:
+                print(f"[freeda] session title failed: {type(exc).__name__}: {exc}",
+                      flush=True)
+
+        threading.Thread(target=work, name="freeda-session-title", daemon=True).start()
 
     @staticmethod
     def _message_content(message: dict[str, Any]) -> str:
