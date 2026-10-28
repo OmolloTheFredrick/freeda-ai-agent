@@ -330,27 +330,52 @@ function log(msg, color) {
   el.scrollTop = el.scrollHeight;
 }
 
-/* ---------- Modes & tools (mirrors context.py) ---------- */
+/* ---------- Modes & tools (modes from context.py, tools from freeda_tools.json) ---------- */
 const MODES = {
   chat: { label: 'Chat', icon: 'message-circle', desc: 'Memory tools only' },
   plan: { label: 'Plan', icon: 'map',            desc: 'Read-only tools: ls, grep, read' },
   work: { label: 'Work', icon: 'briefcase',      desc: 'Full toolset: Jira, email, media, memory, web' },
   code: { label: 'Code', icon: 'terminal',       desc: 'OpenCode CLI takes over this chat' },
 };
-const TOOLS = [
-  { cmd: '/memory',      name: 'aimemory_search', desc: 'Search the long-term memory graph',  modes: ['chat','plan','work','code'] },
-  { cmd: '/ls',          name: 'ls',              desc: 'List a directory',                    modes: ['plan','work'] },
-  { cmd: '/grep',        name: 'grep',            desc: 'Search file contents',                modes: ['plan','work'] },
-  { cmd: '/read',        name: 'read',            desc: 'Read a file',                         modes: ['plan','work'] },
-  { cmd: '/search_code', name: 'jcode_search',    desc: 'AST-level code search',               modes: ['plan','work','code'] },
-  { cmd: '/docs',        name: 'context7_docs',   desc: 'Fetch live library docs',             modes: ['plan','work','code'] },
-  { cmd: '/jira',        name: 'jira_issues',     desc: 'In-progress issues in the sprint',    modes: ['work'] },
-  { cmd: '/email',       name: 'brevo_email',     desc: 'Draft or send an email',              modes: ['work'] },
-  { cmd: '/play_music',  name: 'play_music',      desc: 'Play audio through yt-dlp',           modes: ['work'] },
-  { cmd: '/web',         name: 'web_search',      desc: 'Search the web',                      modes: ['work'] },
-  { cmd: '/opencode',    name: 'opencode_run',    desc: 'Run a task through the OpenCode CLI', modes: ['code'] },
-];
+// Fallback tool list, injected from freeda_tools.json by workspace.py at load.
+// The live list (discovered ∩ allowed) arrives from the bridge and supersedes it.
+const TOOLS = /*FREEDA_TOOLS*/[];
 let mode = 'work', busy = false;
+let liveTools = null;  // {mode, tools:[...], missing:[...], note} from Python
+
+function toolsInMode(m) {
+  if (liveTools && liveTools.mode === m) return liveTools.tools || [];
+  return TOOLS.filter(t => t.modes.includes(m));
+}
+function renderTools() {
+  const live = liveTools && liveTools.mode === mode;
+  const list = toolsInMode(mode);
+  const missing = live ? (liveTools.missing || []) : [];
+  const note = live ? (liveTools.note || '') : '';
+  $('toolBadge').innerHTML = '<i data-lucide="zap" class="w-3 h-3"></i>' + list.length + ' tools · ' + MODES[mode].label;
+  $('toolsMode').textContent = MODES[mode].label.toLowerCase();
+  const chip = (t, dim) =>
+    '<span title="' + esc(t.desc || t.name) + '" class="px-2 py-1 rounded-md ' +
+    (dim ? 'bg-slate-700/30 border border-slate-600/40 text-slate-500'
+         : 'bg-cyan-400/10 border border-cyan-400/20 text-cyan-200') +
+    ' font-mono text-[10.5px]">' + esc(t.name) + '</span>';
+  let html = list.map(t => chip(t, false)).join('') + missing.map(t => chip(t, true)).join('');
+  if (!list.length && !missing.length && note) {
+    html = '<div class="text-[11px] text-slate-400 leading-relaxed">' + esc(note) + '</div>';
+  }
+  $('toolChips').innerHTML = html;
+  lucide.createIcons();
+}
+async function refreshTools() {
+  if (!HAS_PY() || typeof window.pywebview.api.get_tools !== 'function') {
+    liveTools = null; renderTools(); return;
+  }
+  try {
+    const payload = await window.pywebview.api.get_tools(mode);
+    if (payload && payload.mode === mode) liveTools = payload;
+  } catch (e) { liveTools = null; }
+  renderTools();
+}
 
 function renderModes() {
   $('modeSwitch').innerHTML = Object.entries(MODES).map(([k, m]) =>
@@ -367,11 +392,8 @@ function setMode(next, fromUser) {
   $('composer').classList.toggle('code-mode', code);
   const b = $('codeBanner'); b.classList.toggle('hidden', !code); b.classList.toggle('flex', code);
   $('userPrompt').placeholder = code ? 'Describe a coding task. It runs through `opencode run`…' : 'Message Freeda, or type / to see tools…';
-  const list = TOOLS.filter(t => t.modes.includes(mode));
-  $('toolBadge').innerHTML = '<i data-lucide="zap" class="w-3 h-3"></i>' + list.length + ' tools · ' + MODES[mode].label;
-  $('toolsMode').textContent = MODES[mode].label.toLowerCase();
-  $('toolChips').innerHTML = list.map(t => '<span class="px-2 py-1 rounded-md bg-cyan-400/10 border border-cyan-400/20 text-cyan-200 font-mono text-[10.5px]">' + t.name + '</span>').join('');
-  lucide.createIcons();
+  renderTools();
+  refreshTools();
   Orb.hueBias = code ? 42 : 0;
   if (fromUser) { log('mode -> ' + mode); bridgeCall('set_mode', mode); }
 }
@@ -380,8 +402,8 @@ function setMode(next, fromUser) {
 let palIdx = 0, palItems = [];
 function paletteItems(q) {
   q = q.toLowerCase();
-  return TOOLS.filter(t => t.cmd.slice(1).startsWith(q) || t.name.includes(q))
-    .map(t => ({ ...t, locked: !t.modes.includes(mode) })).sort((a, b) => a.locked - b.locked);
+  return toolsInMode(mode)
+    .filter(t => !q || (t.cmd || '').replace(/^\//, '').startsWith(q) || (t.name || '').includes(q));
 }
 function renderPalette(q) {
   palItems = paletteItems(q);
@@ -390,10 +412,10 @@ function renderPalette(q) {
   palIdx = Math.min(palIdx, palItems.length - 1);
   p.innerHTML = '<div class="px-4 py-2 tag border-b hair">Tools · ↑↓ move · Enter insert · Esc close</div>' +
     palItems.map((t, i) =>
-      '<button type="button" role="option" aria-selected="' + (i === palIdx) + '" data-i="' + i + '" class="w-full text-left px-4 py-2.5 flex items-center gap-3 ' + (i === palIdx ? 'bg-blue-500/20' : 'hover:bg-white/5') + (t.locked ? ' opacity-50' : '') + '">' +
-      '<span class="font-mono text-[12px] text-cyan-300 w-28 shrink-0">' + t.cmd + '</span>' +
-      '<span class="text-[13px] text-slate-200 flex-1 truncate">' + t.desc + '</span>' +
-      '<span class="tag">' + (t.locked ? 'needs ' + t.modes[0] : t.name) + '</span></button>').join('');
+      '<button type="button" role="option" aria-selected="' + (i === palIdx) + '" data-i="' + i + '" class="w-full text-left px-4 py-2.5 flex items-center gap-3 ' + (i === palIdx ? 'bg-blue-500/20' : 'hover:bg-white/5') + '">' +
+      '<span class="font-mono text-[12px] text-cyan-300 w-28 shrink-0">' + esc(t.cmd || '· ' + t.name) + '</span>' +
+      '<span class="text-[13px] text-slate-200 flex-1 truncate">' + esc(t.desc || t.name) + '</span>' +
+      '<span class="tag">' + esc(t.name) + '</span></button>').join('');
   p.classList.remove('hidden');
   const on = p.querySelector('[aria-selected="true"]'); if (on) on.scrollIntoView({ block: 'nearest' });
 }
@@ -401,8 +423,9 @@ function closePalette() { $('palette').classList.add('hidden'); }
 function openPalette() { const t = $('userPrompt'); if (!t.value.startsWith('/')) t.value = '/' + t.value; t.focus(); palIdx = 0; renderPalette(t.value.slice(1)); }
 function pickCommand(i) {
   const t = palItems[i]; if (!t) return;
-  if (t.locked) setMode(t.modes[0], true);
-  const a = $('userPrompt'); a.value = t.cmd + ' '; closePalette(); a.focus();
+  const a = $('userPrompt');
+  a.value = t.cmd ? t.cmd + ' ' : 'Use the `' + t.name + '` tool: ';
+  closePalette(); a.focus();
 }
 $('palette').addEventListener('mousedown', (e) => { const b = e.target.closest('[data-i]'); if (b) { e.preventDefault(); pickCommand(+b.dataset.i); } });
 const ta = $('userPrompt');
@@ -733,7 +756,7 @@ $('closeRightSidebar').addEventListener('click', () => $('rightSidebar').classLi
 setMode('work', false); renderMcp(); renderCtx(); renderVoice();
 const tick = () => { const el = $('clock'); if (el) el.textContent = new Date().toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 log('workspace ready · ' + (HAS_PY() ? 'pywebview bridge' : 'mock mode'));
-window.addEventListener('pywebviewready', () => log('pywebview bridge connected'));
+window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); });
 setInterval(() => {
   if (HAS_PY()) return;
   MCP.jcode.latency = 8 + Math.floor(Math.random() * 10);
@@ -763,7 +786,51 @@ def _embed_face(html: str) -> str:
     return html.replace('src="freeda-face.png"', f'src="data:image/png;base64,{data}"')
 
 
-PAGE = _embed_face(PAGE)
+def _bootstrap_tools() -> list[dict[str, Any]]:
+    """Fallback tool list for the UI, built from ``freeda_tools.json``.
+
+    The live list (discovered ∩ allowed) arrives from the bridge; this only
+    fills the gap before that first response and in mock mode. Deriving it from
+    the config keeps the page in step with whatever the user has edited.
+    """
+    try:
+        import context as ctx
+
+        ctx.reload_tool_config()
+        membership: dict[str, set[str]] = {}
+        for mode in ctx.VALID_MODES:
+            names = ctx.MODE_TOOL_NAMES.get(mode)
+            if names is None:
+                continue
+            for name in names:
+                membership.setdefault(name, set()).add(mode)
+        every = set(membership) | set(ctx.TOOL_META)
+        if ctx.MODE_TOOL_NAMES.get("work") is None:
+            for name in every:
+                membership.setdefault(name, set()).add("work")
+        out: list[dict[str, Any]] = []
+        for name in sorted(every):
+            meta = ctx.TOOL_META.get(name, {})
+            out.append({
+                "name": name,
+                "cmd": meta.get("cmd", ""),
+                "desc": meta.get("desc", ""),
+                "source": meta.get("source", ""),
+                "modes": sorted(membership.get(name, set())),
+            })
+        return out
+    except Exception as exc:  # pragma: no cover - page must still load
+        print(f"[workspace] tool bootstrap failed: {exc}", flush=True)
+        return []
+
+
+def _inject_tools(html: str) -> str:
+    """Replace the ``/*FREEDA_TOOLS*/[]`` placeholder with the config-derived list."""
+    payload = json.dumps(_bootstrap_tools())
+    return html.replace("/*FREEDA_TOOLS*/[]", payload, 1)
+
+
+PAGE = _inject_tools(_embed_face(PAGE))
 
 
 # ---------------------------------------------------------------------------
@@ -833,6 +900,31 @@ class WorkspaceApi:
         self._js(f"window.FreedaBridge && FreedaBridge.setMode({json.dumps(mode)})")
         voice = os.environ.get("FREEDA_TTS", "1") != "0"
         self._js(f"window.FreedaBridge && FreedaBridge.setVoice({json.dumps(voice)})")
+
+    def get_tools(self, mode: str) -> dict[str, Any]:
+        """Tools the agent would get for a mode, merged with config metadata."""
+        import context as ctx
+
+        mode = str(mode or "").strip().lower()
+        if mode not in self._TOGGLES:
+            mode = "work"
+        b, w, c = self._TOGGLES[mode]
+        modes = ctx.active_modes_from_toggles(b, w, c)
+        note = ctx.ui_note(mode)
+        try:
+            import assistant
+
+            client = getattr(assistant.Z, "c", None)
+            if client is None:
+                raise RuntimeError("model client not ready")
+            discovered = client.describe_tools(modes)
+        except Exception as exc:
+            print(f"[workspace] tools for {mode} failed: {exc}", flush=True)
+            return {"mode": mode, "tools": [], "missing": [],
+                    "note": note or f"Tools unavailable: {exc}"}
+
+        snapshot = ctx.tools_snapshot(modes, discovered)
+        return {"mode": mode, "note": note, **snapshot}
 
     # -- Python -> JS ------------------------------------------------------
     def _js(self, code: str) -> None:

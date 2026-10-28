@@ -16,16 +16,24 @@ This module owns:
   * label_for_mode()       - the orb's label string
   * route_name()           - legacy brain/work -> mode name (for the orb)
   * tools_for_mode()       - filter a discovered tool list by mode
+  * reload_tool_config()   - (re)read freeda_tools.json; edits apply live
+
+Tool membership is editable in ``freeda_tools.json`` (repo default) with an
+optional ``~/.freeda/tools.json`` override or ``FREEDA_TOOLS_CONFIG`` path.
+``reload_tool_config()`` mutates ``MODE_TOOL_NAMES`` in place so a long-running
+process picks up edits without a restart; a broken file keeps the last good
+config.
 
 Nothing here imports agent.py at module load.
 """
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any, List, Optional
 
-MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
+DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
     "chat": [
         "identity_get", "contacts_search", "contacts_get","memory_search","memory_add"
     ],
@@ -39,6 +47,17 @@ MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
     "code": [],     # OpenCode handles its own tools
 }
 
+# Mutated in place by reload_tool_config(): agent.py imports this dict object,
+# so rebinding the name would leave the agent on stale data.
+MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
+    mode: (list(names) if isinstance(names, list) else names)
+    for mode, names in DEFAULT_MODE_TOOL_NAMES.items()
+}
+
+# Per-tool display metadata (cmd/desc/source) and per-mode UI hints.
+TOOL_META: dict[str, dict[str, Any]] = {}
+UI_META: dict[str, dict[str, Any]] = {}
+
 MODE_LABELS = {
     "chat": "Qwen · chat",
     "plan": "Qwen · plan (read-only)",
@@ -48,6 +67,243 @@ MODE_LABELS = {
 
 DEFAULT_MODE = "chat"
 VALID_MODES = tuple(MODE_TOOL_NAMES.keys())
+
+
+# ---------------------------------------------------------------------------
+# Editable tool config (freeda_tools.json)
+# ---------------------------------------------------------------------------
+TOOLS_CONFIG_NAME = "freeda_tools.json"
+_CONFIG_CACHE: dict[str, Any] = {"stamp": None, "path": None, "loaded": False,
+                                 "warnings": (), "data": {}}
+
+
+def _config_candidates() -> list[Path]:
+    paths: list[Path] = []
+    override = os.environ.get("FREEDA_TOOLS_CONFIG")
+    if override:
+        paths.append(Path(override).expanduser())
+    paths.append(Path.home() / ".freeda" / "tools.json")
+    paths.append(Path(__file__).resolve().with_name(TOOLS_CONFIG_NAME))
+    return paths
+
+
+def active_tool_config_path() -> Optional[Path]:
+    """The first existing config: env override, user file, then repo file."""
+    for path in _config_candidates():
+        if path.is_file():
+            return path
+    return None
+
+
+def _stamp(path: Optional[Path]) -> Optional[tuple[str, int, int]]:
+    if path is None:
+        return None
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (str(path), st.st_mtime_ns, st.st_size)
+
+
+def _defaults() -> dict[str, Optional[list[str]]]:
+    return {
+        mode: (list(names) if isinstance(names, list) else names)
+        for mode, names in DEFAULT_MODE_TOOL_NAMES.items()
+    }
+
+
+def _clean_names(value: Any) -> Optional[list[str]]:
+    """De-duplicated tool names. None means '*' / null (all tools)."""
+    if value is None or value == "*":
+        return None
+    if not isinstance(value, list):
+        return None
+    seen: set[str] = set()
+    names: list[str] = []
+    for item in value:
+        name = str(item or "").strip()
+        if name and name not in seen:
+            seen.add(name)
+            names.append(name)
+    return names
+
+
+def _normalize_modes(raw: Any) -> tuple[dict[str, Optional[list[str]]], list[str]]:
+    warnings: list[str] = []
+    modes = _defaults()
+    if not isinstance(raw, dict):
+        return modes, warnings
+    for mode in VALID_MODES:
+        if mode not in raw:
+            continue  # keep the built-in default for a missing mode
+        value = raw[mode]
+        if value is None or value == "*":
+            modes[mode] = None
+        elif isinstance(value, list):
+            modes[mode] = _clean_names(value) or []
+        else:
+            warnings.append(
+                f"modes.{mode}: expected a list or '*', got {type(value).__name__}; "
+                "using the default"
+            )
+    extras = set(raw) - set(VALID_MODES)
+    if extras:
+        warnings.append(f"unknown modes ignored: {', '.join(sorted(extras))}")
+    return modes, warnings
+
+
+def _normalize_meta(raw: Any) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    warnings: list[str] = []
+    meta: dict[str, dict[str, Any]] = {}
+    if not isinstance(raw, dict):
+        return meta, warnings
+    for name, value in raw.items():
+        if not isinstance(value, dict):
+            warnings.append(f"tools.{name}: expected an object")
+            continue
+        entry: dict[str, Any] = {}
+        for key in ("cmd", "desc", "source", "label"):
+            if value.get(key) is not None:
+                entry[key] = str(value[key])
+        if entry:
+            meta[str(name)] = entry
+    return meta, warnings
+
+
+def _normalize_ui(raw: Any) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    warnings: list[str] = []
+    ui: dict[str, dict[str, Any]] = {}
+    if not isinstance(raw, dict):
+        return ui, warnings
+    for mode, value in raw.items():
+        if not isinstance(value, dict):
+            warnings.append(f"ui.{mode}: expected an object")
+            continue
+        entry: dict[str, Any] = {}
+        if value.get("note"):
+            entry["note"] = str(value["note"])
+        if isinstance(value.get("tools"), list):
+            entry["tools"] = _clean_names(value["tools"]) or []
+        if entry:
+            ui[str(mode)] = entry
+    return ui, warnings
+
+
+def reload_tool_config(force: bool = False) -> dict[str, Any]:
+    """(Re)load ``freeda_tools.json`` when it changes on disk.
+
+    ``MODE_TOOL_NAMES`` is mutated in place because ``agent.py`` imports the
+    dict object at module load. A broken file keeps the last good config, so a
+    typo never takes the agent down.
+    """
+    path = active_tool_config_path()
+    stamp = _stamp(path)
+    if not force and _CONFIG_CACHE["loaded"] and stamp == _CONFIG_CACHE["stamp"]:
+        return _CONFIG_CACHE["data"]
+
+    data: dict[str, Any] = {}
+    warnings: list[str] = []
+    if path is not None:
+        try:
+            data = json.loads(path.read_text())
+            if not isinstance(data, dict):
+                raise ValueError("top level must be an object")
+        except (OSError, ValueError) as exc:
+            warnings.append(f"{path}: {exc}")
+            if _CONFIG_CACHE["loaded"]:
+                _CONFIG_CACHE["stamp"] = stamp
+                _CONFIG_CACHE["warnings"] = tuple(warnings)
+                print(f"[tools] keeping last good config: {exc}", flush=True)
+                return _CONFIG_CACHE["data"]
+            data = {}
+
+    modes, mode_warnings = _normalize_modes(data.get("modes"))
+    meta, meta_warnings = _normalize_meta(data.get("tools"))
+    ui, ui_warnings = _normalize_ui(data.get("ui"))
+    warnings.extend(mode_warnings + meta_warnings + ui_warnings)
+
+    MODE_TOOL_NAMES.clear()
+    MODE_TOOL_NAMES.update(modes)
+    TOOL_META.clear()
+    TOOL_META.update(meta)
+    UI_META.clear()
+    UI_META.update(ui)
+
+    _CONFIG_CACHE.update({"stamp": stamp, "path": path, "loaded": True,
+                          "warnings": tuple(warnings), "data": data})
+    if warnings:
+        print("[tools] " + "; ".join(warnings), flush=True)
+    if path is not None:
+        summary = ", ".join(
+            f"{mode}:{'*' if names is None else len(names)}"
+            for mode, names in modes.items()
+        )
+        print(f"[tools] config {path} · {summary}", flush=True)
+    return data
+
+
+def tool_meta(name: str) -> dict[str, Any]:
+    """Display metadata for one tool (empty dict when unknown)."""
+    reload_tool_config()
+    return dict(TOOL_META.get(str(name), {}))
+
+
+def ui_note(mode: str) -> str:
+    reload_tool_config()
+    return str(UI_META.get(str(mode), {}).get("note", ""))
+
+
+def tools_snapshot(modes: set[str],
+                   discovered: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
+    """Resolve the tools available for ``modes`` and merge config metadata.
+
+    ``discovered`` entries only need a ``name`` (and optionally
+    ``description``). Returns ``{"tools": [...], "missing": [...]}`` where
+    ``missing`` is declared in the config but not currently loaded.
+    """
+    reload_tool_config()
+    allowed = combined_tools(modes)
+    found = {
+        str(item.get("name", "")): item
+        for item in (discovered or [])
+        if item.get("name")
+    }
+
+    if allowed is None:
+        names = list(found)
+    elif allowed == []:
+        names = []
+    else:
+        names = [name for name in allowed if name in found]
+
+    tools: list[dict[str, Any]] = []
+    for name in names:
+        meta = TOOL_META.get(name, {})
+        item = found.get(name, {})
+        tools.append({
+            "name": name,
+            "desc": meta.get("desc") or str(item.get("description", "")),
+            "cmd": meta.get("cmd", ""),
+            "source": meta.get("source", ""),
+            "available": True,
+        })
+
+    missing: list[dict[str, Any]] = []
+    if isinstance(allowed, list):
+        seen = set(names)
+        for name in allowed:
+            if name in seen or name in found:
+                continue
+            meta = TOOL_META.get(name, {})
+            missing.append({
+                "name": name,
+                "desc": meta.get("desc", ""),
+                "cmd": meta.get("cmd", ""),
+                "source": meta.get("source", ""),
+                "available": False,
+            })
+    return {"tools": tools, "missing": missing}
+
 
 _TOGGLE_TO_MODE = {
     (False, False, False): {"chat"},
@@ -68,6 +324,7 @@ def active_modes_from_toggles(brain: bool, work: bool, code: bool) -> set[str]:
 
 def combined_tools(modes: set[str]) -> Optional[list[str]]:
     """Union of tool names across active modes. None = all tools, [] = no tools."""
+    reload_tool_config()
     if "code" in modes:
         return []  # OpenCode handles its own
     if "work" in modes:
@@ -166,6 +423,7 @@ def route_name(brain: bool, work: bool) -> str:
 
 def tools_for_mode(mode: str, tools: List[Any]) -> List[Any]:
     """Filter a discovered tool list by mode. `None` = allow all."""
+    reload_tool_config()
     allowed = MODE_TOOL_NAMES.get(mode)
     if allowed is None:
         return list(tools)

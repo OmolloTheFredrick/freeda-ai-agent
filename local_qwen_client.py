@@ -356,8 +356,9 @@ class LocalLMClient:
         self.verbose = verbose
 
         self._tools: Optional[list] = None
-        self._tools_mode: Optional[str] = None
+        self._tools_mode: Optional[set[str]] = None
         self._active_modes: set[str] = {"chat"}
+        self._discovered: Optional[tuple] = None
         self._tool_report: tuple = ([], [])
         self._tools_lock = threading.Lock()
         self._sessions: dict[str, Any] = {}
@@ -515,14 +516,24 @@ class LocalLMClient:
         return prov.model
 
     # -------------------------------------------------------------------- tools
-    def get_tools(self) -> list:
+    @staticmethod
+    def _dominant_mode(modes: set[str]) -> str:
+        return ("code" if "code" in modes else
+                "work" if "work" in modes else
+                "plan" if "plan" in modes else "chat")
+
+    def get_tools(self, modes: Optional[set[str]] = None) -> list:
         fa = _agent()
+        use = set(modes) if modes is not None else set(self._active_modes)
         with self._tools_lock:
-            if self._tools is None or self._tools_mode != self._active_modes:
-                found, modules, skipped = fa.discover_tools()
-                tools, left_out = fa.select_tools(found, modules)
-                # Apply combined mode filter
-                combined = ctx.combined_tools(self._active_modes)
+            if self._tools is None or self._tools_mode != use:
+                if self._discovered is None:
+                    self._discovered = fa.discover_tools()
+                found, modules, skipped = self._discovered
+                tools, left_out = fa.select_tools(
+                    found, modules, mode=self._dominant_mode(use))
+                # Apply the combined mode filter (union across toggles).
+                combined = ctx.combined_tools(use)
                 if combined is not None:
                     combined_set = set(combined)
                     filtered = []
@@ -530,11 +541,11 @@ class LocalLMClient:
                         if t.name in combined_set:
                             filtered.append(t)
                         else:
-                            left_out.append((t.name, f"mode:{sorted(self._active_modes)}"))
+                            left_out.append((t.name, f"mode:{sorted(use)}"))
                     tools = filtered
                 self._tools, self._tool_report = tools, (left_out, skipped)
-                self._tools_mode = set(self._active_modes)
-                self._log(f"[freeda] modes={self._active_modes} tools={len(tools)}: "
+                self._tools_mode = use
+                self._log(f"[freeda] modes={use} tools={len(tools)}: "
                           f"{[t.name for t in tools]}")
                 if left_out:
                     self._log("[freeda] left out: "
@@ -543,15 +554,23 @@ class LocalLMClient:
                     self._log("[freeda] not loaded: " + f"{what} - {why}")
             return list(self._tools)
 
+    def tools_for_modes(self, modes: set[str]) -> list:
+        """Tools the agent would get for an explicit mode set (no turn needed)."""
+        return self.get_tools(modes)
+
     def reload_tools(self) -> list:
         with self._tools_lock:
             self._tools = None
             self._tools_mode = None
+            self._discovered = None
         return self.get_tools()
 
-    def describe_tools(self) -> list[dict[str, str]]:
+    def describe_tools(self, modes: Optional[set[str]] = None) -> list[dict[str, str]]:
         fa = _agent()
-        return [{"name": t.name, "description": fa._describe(t, 200)} for t in self.get_tools()]
+        return [
+            {"name": t.name, "description": fa._describe(t, 200)}
+            for t in self.get_tools(modes)
+        ]
 
     def _get_session(self, provider: str) -> Any:
         with self._session_lock:

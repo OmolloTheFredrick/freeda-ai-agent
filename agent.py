@@ -28,6 +28,7 @@ from identity_tools import (
 from context import (
     MODE_TOOL_NAMES, VALID_MODES,
     current_mode, label_for_mode, set_mode, tools_for_mode,
+    reload_tool_config,
 )
 
 # Import the TUI implementation
@@ -131,7 +132,8 @@ def discover_tools():
             except Exception as exc: skipped.append((f"{short}.{cname}", f"needs setup: {type(exc).__name__}: {exc}"))
     return found, modules, skipped
 
-def select_tools(found: dict, modules: dict):
+def select_tools(found: dict, modules: dict, mode: str = None):
+    reload_tool_config()
     allow, exclude, only = _env_set("FREEDA_ALLOW"), _env_set("FREEDA_EXCLUDE"), _env_set("FREEDA_ONLY")
     active, left_out = {}, []
     for name, tool in found.items():
@@ -182,7 +184,7 @@ def select_tools(found: dict, modules: dict):
     ordered = [t for t in ordered if getattr(t, "name", "") not in memory_tool_names]
     ordered.extend(configured_memory)
 
-    mode = current_mode()
+    mode = mode or current_mode()
     wanted = MODE_TOOL_NAMES.get(mode, MODE_TOOL_NAMES["chat"])
     if wanted is not None:
         wanted_set = set(wanted)

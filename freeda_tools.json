@@ -1,0 +1,231 @@
+{
+  "version": 1,
+  "modes": {
+    "chat": [
+      "identity_get",
+      "contacts_search",
+      "contacts_get",
+      "memory_search",
+      "memory_add"
+    ],
+    "plan": [
+      "identity_get",
+      "contacts_search",
+      "contacts_get",
+      "read",
+      "ls",
+      "grep",
+      "find",
+      "working_memory_add",
+      "working_memory_clear",
+      "working_memory_get",
+      "memory_search",
+      "memory_add"
+    ],
+    "work": "*",
+    "code": []
+  },
+  "tools": {
+    "read": {
+      "cmd": "/read",
+      "desc": "Read a file with line numbers",
+      "source": "file_tools"
+    },
+    "write": {
+      "cmd": "/write",
+      "desc": "Create or overwrite a file",
+      "source": "file_tools"
+    },
+    "edit": {
+      "cmd": "/edit",
+      "desc": "Replace an exact string in a file",
+      "source": "file_tools"
+    },
+    "apply_patch": {
+      "cmd": "/patch",
+      "desc": "Apply a unified diff patch",
+      "source": "patch_tool"
+    },
+    "ls": {
+      "cmd": "/ls",
+      "desc": "List a directory",
+      "source": "fs_tools"
+    },
+    "grep": {
+      "cmd": "/grep",
+      "desc": "Search file contents with a regex",
+      "source": "fs_tools"
+    },
+    "find": {
+      "cmd": "/find",
+      "desc": "Find files by glob pattern",
+      "source": "fs_tools"
+    },
+    "exec": {
+      "cmd": "/exec",
+      "desc": "Run a shell command",
+      "source": "exec_tool"
+    },
+    "process": {
+      "cmd": "/process",
+      "desc": "Manage background exec sessions",
+      "source": "process_tool"
+    },
+    "web_search": {
+      "cmd": "/web",
+      "desc": "Search the web",
+      "source": "web_tools"
+    },
+    "web_fetch": {
+      "cmd": "/fetch",
+      "desc": "Fetch a URL as readable text",
+      "source": "web_tools"
+    },
+    "jira_search": {
+      "cmd": "/jira",
+      "desc": "Search Jira issues with JQL",
+      "source": "jira_tools"
+    },
+    "jira_get": {
+      "cmd": "/jira_get",
+      "desc": "Read one Jira issue",
+      "source": "jira_tools"
+    },
+    "jira_create": {
+      "cmd": "/jira_create",
+      "desc": "Create a Jira issue",
+      "source": "jira_tools"
+    },
+    "send_email": {
+      "cmd": "/email",
+      "desc": "Draft or send an email via Brevo",
+      "source": "email_tool"
+    },
+    "memory_search": {
+      "cmd": "/memory",
+      "desc": "Search long-term memory",
+      "source": "memory_tools"
+    },
+    "memory_add": {
+      "cmd": "/remember",
+      "desc": "Save a fact or decision to memory",
+      "source": "memory_tools"
+    },
+    "memory_get": {
+      "cmd": "/memory_get",
+      "desc": "Read a memory snippet by id",
+      "source": "memory_tools"
+    },
+    "memory_forget": {
+      "cmd": "/forget",
+      "desc": "Delete a memory entry by id",
+      "source": "memory_tools"
+    },
+    "identity_get": {
+      "cmd": "/whoami",
+      "desc": "Read the user's identity file",
+      "source": "identity_tools"
+    },
+    "contacts_search": {
+      "cmd": "/contact",
+      "desc": "Search contacts",
+      "source": "identity_tools"
+    },
+    "contacts_get": {
+      "cmd": "/contact_get",
+      "desc": "Read one contact record",
+      "source": "identity_tools"
+    },
+    "working_memory_add": {
+      "cmd": "/note",
+      "desc": "Append a line to working memory",
+      "source": "identity_tools"
+    },
+    "working_memory_get": {
+      "cmd": "/notes",
+      "desc": "Read the working memory",
+      "source": "identity_tools"
+    },
+    "working_memory_clear": {
+      "cmd": "/notes_clear",
+      "desc": "Clear the working memory",
+      "source": "identity_tools"
+    },
+    "read_pdf": {
+      "cmd": "/pdf",
+      "desc": "Extract text from a PDF",
+      "source": "office_tools"
+    },
+    "read_docx": {
+      "cmd": "/docx",
+      "desc": "Extract text from a Word document",
+      "source": "office_tools"
+    },
+    "read_xlsx": {
+      "cmd": "/xlsx",
+      "desc": "Read an Excel spreadsheet",
+      "source": "office_tools"
+    },
+    "read_pptx": {
+      "cmd": "/pptx",
+      "desc": "Extract text from a PowerPoint deck",
+      "source": "office_tools"
+    },
+    "browser": {
+      "cmd": "/browser",
+      "desc": "Drive a headless browser",
+      "source": "browser_tool"
+    },
+    "desktop_screenshot": {
+      "cmd": "/screenshot",
+      "desc": "Capture the desktop",
+      "source": "desktop_screenshot"
+    },
+    "clipboard_read": {
+      "cmd": "/clipboard",
+      "desc": "Read the system clipboard",
+      "source": "clipboard_tool"
+    },
+    "clipboard_write": {
+      "cmd": "/clipboard_set",
+      "desc": "Write to the system clipboard",
+      "source": "clipboard_tool"
+    },
+    "cron": {
+      "cmd": "/cron",
+      "desc": "Manage reminders and scheduled wakes",
+      "source": "cron_tool"
+    },
+    "sessions_list": {
+      "cmd": "/sessions",
+      "desc": "List sessions and sub-agents",
+      "source": "session_tools"
+    },
+    "sessions_spawn": {
+      "cmd": "/spawn",
+      "desc": "Spawn a sub-agent session",
+      "source": "subagent_tools"
+    },
+    "session_status": {
+      "cmd": "/status",
+      "desc": "Show model, tokens and context use",
+      "source": "subagent_tools"
+    },
+    "image": {
+      "cmd": "/image",
+      "desc": "Analyze an image file",
+      "source": "tts_tool"
+    },
+    "tts": {
+      "cmd": "/tts",
+      "desc": "Generate speech audio",
+      "source": "tts_tool"
+    }
+  },
+  "ui": {
+    "code": {
+      "note": "OpenCode runs with its own tools. Freeda delegates this turn to `opencode run`.",
+      "tools": []
+    }
+  }
+}
