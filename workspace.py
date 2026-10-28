@@ -460,10 +460,16 @@ function addUser(text) {
 }
 function startTurn() {
   const w = $('welcome'); if (w) w.remove();
-  stream.insertAdjacentHTML('beforeend',
-    '<div class="flex gap-3.5 max-w-4xl mx-auto"><div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_20px_-3px_rgba(106,150,255,.6)]"><i data-lucide="bot" class="w-[18px] h-[18px] text-white"></i></div>' +
-    '<div class="flex-1 min-w-0 space-y-2"><div class="display text-[13px] font-semibold text-cyan-200 flex items-center gap-2">Freeda<span class="tag font-normal">' + MODES[mode].label.toLowerCase() + ' mode</span></div><div class="turn space-y-2"></div></div></div>');
-  curTurn = stream.querySelector('.turn:last-of-type'); curText = null; curRaw = ''; tools = {};
+  const row = document.createElement('div');
+  row.className = 'flex gap-3.5 max-w-4xl mx-auto';
+  row.innerHTML =
+    '<div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_20px_-3px_rgba(106,150,255,.6)]"><i data-lucide="bot" class="w-[18px] h-[18px] text-white"></i></div>' +
+    '<div class="flex-1 min-w-0 space-y-2"><div class="display text-[13px] font-semibold text-cyan-200 flex items-center gap-2">Freeda<span class="tag font-normal">' + MODES[mode].label.toLowerCase() + ' mode</span></div><div class="turn space-y-2"></div></div>';
+  stream.appendChild(row);
+  // Anchor to *this* row: querySelector('.turn:last-of-type') used to return
+  // the first turn in the stream, so every reply piled into the first bubble.
+  curTurn = row.querySelector('.turn');
+  curText = null; curRaw = ''; tools = {};
   lucide.createIcons(); scrollDown();
 }
 function toolStart({ id, name, args }) {
@@ -486,9 +492,9 @@ function toolEnd({ id, result, ms, error }) {
   const d = tools[id]; if (!d) return;
   const st = d.querySelector('.st');
   st.className = 'st ml-auto flex items-center gap-1 ' + (error ? 'text-rose-400' : 'text-emerald-400');
+  st.title = error ? 'finished with an error' : 'finished successfully';
   st.innerHTML = '<i data-lucide="' + (error ? 'x' : 'check') + '" class="w-3 h-3"></i>' +
-    (error ? 'finished with an error' : 'finished successfully') +
-    (ms != null ? ' \u00b7 ' + ms + 'ms' : '');
+    (ms != null ? ms + 'ms' : '');
   const r = d.querySelector('.res');
   r.className = 'res bg-[#030612] border rounded-lg p-2.5 ' +
     (error ? 'border-rose-500/40 text-rose-300' : 'border-slate-800 text-sky-200');
