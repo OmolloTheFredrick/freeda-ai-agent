@@ -35,10 +35,14 @@ from typing import Any, List, Optional
 
 DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
     "chat": [
-        "identity_get", "contacts_search", "contacts_get","memory_search","memory_add"
+        "identity_get", "identity_add",
+        "skill_read", "skill_add", "skill_used",
+        "contacts_search", "contacts_get", "memory_search", "memory_add",
     ],
     "plan": [
-        "identity_get", "contacts_search", "contacts_get",
+        "identity_get", "identity_add",
+        "skill_read", "skill_add", "skill_used",
+        "contacts_search", "contacts_get",
         "read", "ls", "grep", "find",
         "working_memory_add", "working_memory_clear", "working_memory_get",
         "memory_search", "memory_add",

@@ -5,6 +5,9 @@
       "switch_mode",
       "identity_get",
       "identity_add",
+      "skill_read",
+      "skill_add",
+      "skill_used",
       "contacts_search",
       "contacts_get",
       "simple_web_search",
@@ -15,6 +18,9 @@
       "switch_mode",
       "identity_get",
       "identity_add",
+      "skill_read",
+      "skill_add",
+      "skill_used",
       "contacts_search",
       "contacts_get",
       "read",
@@ -164,6 +170,21 @@
       "cmd": "/identity_add",
       "desc": "Append a fact or preference to the identity file",
       "source": "identity_tools"
+    },
+    "skill_read": {
+      "cmd": "/skill",
+      "desc": "Read the full recipe for one skill",
+      "source": "skill_tools"
+    },
+    "skill_add": {
+      "cmd": "/skill_add",
+      "desc": "Record a new procedure as a draft skill",
+      "source": "skill_tools"
+    },
+    "skill_used": {
+      "cmd": "/skill_used",
+      "desc": "Log that a skill ran, with evidence",
+      "source": "skill_tools"
     },
     "contacts_search": {
       "cmd": "/contact",

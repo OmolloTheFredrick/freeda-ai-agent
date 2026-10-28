@@ -69,6 +69,7 @@ flowchart TD
 | `workspace.py`, `freeda_sessions.py` | Desktop workspace window: chat stream, tool palette, mode switch, and the `WorkspaceApi` bridge that streams turns and tool events. `freeda_sessions.py` indexes `~/.pyclaw/sessions/*.jsonl` by session id (titles in `~/.freeda/sessions.json`), lists and re-reads transcripts, names new sessions from their first prompt, and resumes a chosen transcript in place. |
 | `media_player.py`, `media_tools.py`, `audio_client.py`, `dictate.py`, `transcribe_mobile.py` | Media playback/search windows and dock; PyClaw music/video tools; speech output; desktop dictation; mobile audio transcription worker. |
 | `identity_tools.py`, `freeda_memory.py` | Identity/contact/working-memory tools and long-term recall tools. Identity and contact records plus working memory use `~/.pyclaw/`; long-term recall wraps `aimemory-mcp-server` and defaults its SQLite database to `./recall/aimemory.db` (or `AIMEMORY_DB`). |
+| `skill_tools.py` | Procedural memory: a reviewed catalog of reusable procedures (`~/.pyclaw/freeda_skills.md`, plus `<project>/.freeda/skills.md`, overridable with `FREEDA_PROJECT_DIR`). Only `active` skills are injected into the system prompt (id + "use when"); `skill_read` loads a full recipe, `skill_add` records a draft, `skill_used` logs the outcome and the evidence that verified it. Review drafts with `python skill_tools.py list \| promote <id> \| demote <id> \| remove <id> \| history`. |
 | `jira_client.py`, `jira_tools.py` | Jira REST client and PyClaw tools for search, read, and explicitly requested issue creation. |
 | `mobile_bridge.py` | Primary phone bridge: WebSocket auth, chat forwarding into `assistant.ask`, event streaming, transcription worker dispatch, and port ownership handling. `mobile_client.py` is an older/simpler bridge implementation that remains alongside it. |
 
@@ -121,6 +122,7 @@ Tool discovery and filters are implemented in `agent.py`. The module includes na
 | `~/.pyclaw/freeda_modes.json` | Runtime/fallback mode settings, according to `context.py`. |
 | `~/.freeda/run.json` | CLI-managed process state, including backend/app process information. |
 | `~/.pyclaw/freeda_identity.md`, `freeda_contacts.md`, `freeda_working.md` | Local identity, contacts, and session working-memory data managed by `identity_tools.py`. |
+| `~/.pyclaw/freeda_skills.md`, `freeda_skill_history.jsonl` | Global procedural-memory catalog and its append-only execution log, managed by `skill_tools.py`. Project-scoped skills live in `<project>/.freeda/skills.md`. |
 | `./recall/aimemory.db` | Long-term recall database, configurable with `AIMEMORY_DB`. `recall/` is ignored. |
 | `saved.json`, logs, generated assets and local databases | Local app state or machine artifacts; ignored or untracked in the current workspace. |
 

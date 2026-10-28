@@ -26,6 +26,7 @@ from identity_tools import (
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
     begin_session,
 )
+from skill_tools import SkillReadTool, SkillAddTool, SkillUsedTool, prompt_block
 
 # Mode logic lives in context.py, shared with assistant.py and the orb.
 from context import (
@@ -171,6 +172,8 @@ def select_tools(found: dict, modules: dict, mode: str = None):
         IdentityGetTool(), IdentityAddTool(), ContactsSearchTool(), ContactsGetTool(),
         WorkingMemoryAddTool(), WorkingMemoryGetTool(), WorkingMemoryClearTool(),
     ])
+    # Freeda procedural memory: the reviewed skill catalog
+    ordered.extend([SkillReadTool(), SkillAddTool(), SkillUsedTool()])
     # Freeda search tools
     ordered.extend([
         SimpleWebSearchTool(),    # Fast, built-in
@@ -212,8 +215,17 @@ def _describe(tool, limit: int = 70) -> str:
 # ---------------------------------------------------------------------------
 # Prompting & OpenCode
 # ---------------------------------------------------------------------------
+def _skills_block() -> str:
+    """The always-loaded skill index (ids + "use when"), never full recipes."""
+    try:
+        return prompt_block()
+    except Exception:
+        return ""
+
+
 def build_system_prompt(tools) -> str:
     listing = "\n".join(f"- `{t.name}`: {_describe(t)}" for t in tools)
+    skills = _skills_block()
     return f"""\
 You are Freeda, a precise executive assistant.
 
@@ -231,7 +243,8 @@ Rules:
 5. After a tool returns, answer briefly using only that result.
 6. If a tool returns an error, say plainly that it failed and what that means; never claim or imply the action succeeded.
 7. When the user states a standing preference or a lasting personal fact, save it with `identity_add` (or `memory_add` for anything else worth recalling later); use `working_memory_add` for session-only notes. Do not ask permission first.
-
+8. Before a multi-step task, check the skill list below if one is shown. When you work out a new repeatable procedure, record it with `skill_add`; it stays a draft until Fred reviews it, so do not rely on it again yet.
+{skills}
 ## CLI tools available via `exec`
 - `agent-reach --help` — YouTube transcripts, Twitter/Reddit/XHS access, RSS, Exa search
 - `yt-dlp <url> --dump-json` — YouTube video metadata and subtitles
