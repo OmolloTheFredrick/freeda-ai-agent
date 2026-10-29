@@ -75,6 +75,8 @@ body { background:transparent; color:var(--ink); font-family:-apple-system,Blink
 .card { background:#0c1630; border:1px solid var(--line); }
 .card-user { background:linear-gradient(135deg,rgba(74,120,245,.34),rgba(74,120,245,.14)); border:1px solid rgba(106,150,255,.42); }
 .card-bot { border-left:2px solid var(--acc); }
+/* Freeda's chat avatar: the profile portrait, bevelled and rounded to sit with the bubbles. */
+.freeda-avatar { position:relative; width:2.25rem; height:2.25rem; flex-shrink:0; border-radius:14px; object-fit:cover; background:#050a1a; border:1px solid rgba(147,197,253,.38); box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -4px 8px rgba(2,6,23,.9), inset 0 0 0 1px rgba(255,255,255,.06), 0 0 22px -4px rgba(106,150,255,.85); }
 #menubar { background:rgba(5,9,19,.8); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); border-bottom:1px solid var(--line); }
 .titlebar { background:linear-gradient(180deg,rgba(255,255,255,.035),transparent); }
 .wh { display:flex; align-items:center; justify-content:space-between; padding:13px 16px 4px; font-weight:600; font-size:14px; letter-spacing:-.012em; }
@@ -491,13 +493,30 @@ function addUser(text) {
     '<div class="w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-600/50 flex items-center justify-center shrink-0"><i data-lucide="user" class="w-4 h-4 text-slate-300"></i></div></div>');
   lucide.createIcons(); scrollDown();
 }
+function freedaAvatar() {
+  // Freeda's portrait replaces the generic bot glyph in the chat row. If the
+  // asset is missing (or fails to decode) fall back to the old gradient badge
+  // so the turn still renders.
+  const img = document.createElement('img');
+  img.className = 'freeda-avatar';
+  img.alt = 'Freeda';
+  img.src = 'freeda-avatar.jpg';
+  img.addEventListener('error', () => {
+    const box = document.createElement('div');
+    box.className = 'w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_20px_-3px_rgba(106,150,255,.6)]';
+    box.innerHTML = '<i data-lucide="bot" class="w-[18px] h-[18px] text-white"></i>';
+    img.replaceWith(box);
+    if (window.lucide) lucide.createIcons();
+  });
+  return img;
+}
 function newBotTurn() {
   const w = $('welcome'); if (w) w.remove();
   const row = document.createElement('div');
   row.className = 'flex gap-3.5 max-w-4xl mx-auto';
-  row.innerHTML =
-    '<div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_20px_-3px_rgba(106,150,255,.6)]"><i data-lucide="bot" class="w-[18px] h-[18px] text-white"></i></div>' +
-    '<div class="flex-1 min-w-0 space-y-2"><div class="display text-[13px] font-semibold text-cyan-200 flex items-center gap-2">Freeda<span class="tag font-normal">' + MODES[mode].label.toLowerCase() + ' mode</span></div><div class="turn space-y-2"></div></div>';
+  row.appendChild(freedaAvatar());
+  row.insertAdjacentHTML('beforeend',
+    '<div class="flex-1 min-w-0 space-y-2"><div class="display text-[13px] font-semibold text-cyan-200 flex items-center gap-2">Freeda<span class="tag font-normal">' + MODES[mode].label.toLowerCase() + ' mode</span></div><div class="turn space-y-2"></div></div>');
   stream.appendChild(row);
   // Anchor to *this* row: querySelector('.turn:last-of-type') used to return
   // the first turn in the stream, so every reply piled into the first bubble.
@@ -1064,21 +1083,42 @@ setInterval(() => {
 """
 
 
-def _embed_face(html: str) -> str:
-    """Inline ``freeda-face.png`` so the orb face survives ``html=`` loading.
+def _embed_asset(html: str, filename: str, needle: Optional[str] = None,
+                 mime: Optional[str] = None, replace: str = "{uri}") -> str:
+    """Inline a local image as a data URI in ``html``.
 
     pywebview renders a raw HTML string without a base URL, so relative asset
-    paths never resolve. The orb already removes the <img> on error, which is
-    why the face silently disappeared; a data URI fixes that.
+    paths never resolve. ``needle`` (default: the bare filename) is what gets
+    replaced, so callers can scope the substitution to avoid bloating comments.
+    ``replace`` is the template written in its place: ``{uri}`` becomes the data
+    URI, letting callers keep surrounding markup (such as ``src="..."``) intact.
+    A missing file is left untouched; callers keep a fallback for that case.
     """
-    path = Path(__file__).with_name("freeda-face.png")
+    path = Path(__file__).with_name(filename)
     if not path.is_file():
         return html
+    if mime is None:
+        mime = {
+            ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+            ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml",
+        }.get(path.suffix.lower(), "application/octet-stream")
     try:
         data = base64.b64encode(path.read_bytes()).decode("ascii")
     except OSError:
         return html
-    return html.replace('src="freeda-face.png"', f'src="data:image/png;base64,{data}"')
+    uri = f"data:{mime};base64,{data}"
+    return html.replace(needle or filename, replace.format(uri=uri))
+
+
+def _embed_face(html: str) -> str:
+    """Inline ``freeda-face.png`` so the orb face survives ``html=`` loading."""
+    return _embed_asset(html, "freeda-face.png",
+                        needle='src="freeda-face.png"', replace='src="{uri}"')
+
+
+def _embed_avatar(html: str) -> str:
+    """Inline ``freeda-avatar.jpg`` so the chat avatar survives ``html=`` loading."""
+    return _embed_asset(html, "freeda-avatar.jpg")
 
 
 def _bootstrap_tools() -> list[dict[str, Any]]:
@@ -1125,7 +1165,7 @@ def _inject_tools(html: str) -> str:
     return html.replace("/*FREEDA_TOOLS*/[]", payload, 1)
 
 
-PAGE = _inject_tools(_embed_face(PAGE))
+PAGE = _inject_tools(_embed_avatar(_embed_face(PAGE)))
 
 
 # ---------------------------------------------------------------------------
