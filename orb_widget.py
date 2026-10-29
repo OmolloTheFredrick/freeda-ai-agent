@@ -569,108 +569,57 @@ function drawRingLayer(t, dt, h) {
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 }
 
-const CLOUD_WAVE = { idle: [0.20, 0.30], listening: [-0.45, 0.50], thinking: [0.85, 0.55], speaking: [0.65, 0.70] };
-const Cloud = (function () {
-  const N = 520, rnd = mulberry32(90210);
-  const gauss = () => { let u = 0; while (u === 0) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * rnd()); };
-  const K = 8, centers = [];
-  for (let k = 0; k < K; k++) {
-    const x = gauss(), y = gauss(), z = gauss(), d = Math.hypot(x, y, z) || 1, r = 0.25 + 0.5 * rnd();
-    centers.push([x / d * r, y / d * r, z / d * r]);
-  }
-  const P = [];
-  for (let i = 0; i < N; i++) {
-    let x, y, z;
-    if (rnd() < 0.72) {
-      const c = centers[(rnd() * K) | 0], s = 0.15 + 0.12 * rnd();
-      x = c[0] + gauss() * s; y = c[1] + gauss() * s * 0.9; z = c[2] + gauss() * s;
-    } else { x = gauss() * 0.42; y = gauss() * 0.38; z = gauss() * 0.42; }
-    let d = Math.hypot(x, y, z);
-    if (d > 0.97) { const k = (0.78 + 0.19 * rnd()) / d; x *= k; y *= k; z *= k; d = Math.hypot(x, y, z); }
-    P.push({ x, y, z, d, ph: rnd() * TAU, sp: 0.7 + rnd() * 1.3, s: 0.5 + rnd() * 0.9,
-             e: 0, f: 0, pending: false, wake: 0, hop: 0, nb: [], sx: 0, sy: 0, sz: 0 });
-  }
-  const seen = new Set(), E = [];
-  for (let i = 0; i < N; i++) {
-    const a = P[i], c = [];
-    for (let j = 0; j < N; j++) {
-      if (j === i) continue;
-      const b = P[j], d = (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z);
-      if (d < 0.05) c.push([d, j]);
-    }
-    c.sort((p, q) => p[0] - q[0]);
-    for (let k = 0; k < Math.min(3, c.length); k++) {
-      const j = c[k][1], key = i < j ? i * 1024 + j : j * 1024 + i;
-      if (!seen.has(key)) { seen.add(key); E.push([Math.min(i, j), Math.max(i, j)]); }
-    }
-  }
-  const EA = new Int16Array(E.length), EB = new Int16Array(E.length);
-  E.forEach((e, i) => { EA[i] = e[0]; EB[i] = e[1]; P[e[0]].nb.push(P[e[1]]); P[e[1]].nb.push(P[e[0]]); });
-  const LV = [[], [], [], [], []];
-  let rot = 0;
+// Particle cloud ported from the workspace left panel (its `drawDots`): a sparse,
+// slowly turning spherical shell of points joined by proximity lines, instead of
+// the old gaussian-blob cluster. Motion and energy follow the orb state so it
+// stays in step with the rest of the widget; the signature matches the layer
+// contract draw(t, dt, h).
+const DOTS_STATE = { idle: [0.50, 0.15], listening: [0.80, 0.28], thinking: [1.50, 0.55], speaking: [0.90, 0.70] };
+const Dots = (function () {
+  const P = Array.from({ length: 140 }, () => {
+    const u = Math.random() * 2 - 1, th = Math.random() * TAU;
+    const r = Math.cbrt(Math.random()) * 0.9 + 0.1, s = Math.sqrt(1 - u * u);
+    return [Math.cos(th) * s * r, u * r, Math.sin(th) * s * r];
+  });
+  let rot = 0, spin = DOTS_STATE.idle[0], glow = DOTS_STATE.idle[1];
 
   function draw(t, dt, h) {
-    rot += dt * (0.07 + 0.30 * cur.spin);
-    const cr = Math.cos(rot), sr = Math.sin(rot), tx = 0.36 + 0.06 * Math.sin(t * 0.3), ct = Math.cos(tx), st = Math.sin(tx);
-    const wv = CLOUD_WAVE[target] || CLOUD_WAVE.idle;
-    const breathe = 1 + 0.025 * Math.sin(t * 0.9) + voice * 0.06 - (target === 'listening' ? 0.03 : 0);
-    const Rx = GR * 1.22 * breathe, Ry = Rx * 0.93;
-    const strength = wv[1] * (target === 'speaking' ? 0.5 + voice * 1.1 : 1), span = 1.4;
-    const wr = ((t * wv[0]) % span + span) % span;
-    igniteRandom(P, t, dt, cur.spark, 5);
-    updatePending(P, t);
-    const decay = Math.exp(-dt * 3), scale = clamp(GR / 150, 0.8, 1.6);
-
-    ctx.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < centers.length; k++) {
-      const c = centers[k], x = c[0] * cr + c[2] * sr, z = -c[0] * sr + c[2] * cr;
-      const y2 = c[1] * ct - z * st, z2 = c[1] * st + z * ct, persp = 1 / (1 - z2 * 0.14);
-      const hx = GX + x * Rx * persp, hy = GY + y2 * Ry * persp, hr = Rx * 0.5;
-      const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, hr);
-      g.addColorStop(0, hsla(h + (k % 3) * 14, 95, 58, (0.07 + voice * 0.04) * cur.glow));
-      g.addColorStop(1, hsla(h, 95, 55, 0));
-      ctx.fillStyle = g; ctx.fillRect(hx - hr, hy - hr, hr * 2, hr * 2);
-    }
-
+    const goal = DOTS_STATE[target] || DOTS_STATE.idle, k = 1 - Math.exp(-dt * 5);
+    spin += (goal[0] - spin) * k; glow += (goal[1] - glow) * k;
+    rot += dt * spin * 0.9;
+    const v = clamp(Math.max(voice, cur.wave * 0.35), 0, 1);
+    const Rr = GR * 1.08, c = Math.cos(rot), s = Math.sin(rot), ct = Math.cos(0.3), sn = Math.sin(0.3);
+    const scale = clamp(GR / 150, 0.8, 1.6);
+    const pr = [];
     for (let i = 0; i < P.length; i++) {
       const p = P[i];
-      const x = p.x + Math.sin(t * 0.9 + p.ph) * 0.018, y = p.y + Math.cos(t * 0.7 + p.ph * 1.3) * 0.018, z = p.z + Math.sin(t * 0.8 + p.ph * 0.7) * 0.018;
-      const X = x * cr + z * sr, Z = -x * sr + z * cr, Y2 = y * ct - Z * st, Z2 = y * st + Z * ct;
-      const persp = 1 / (1 - Z2 * 0.14);
-      p.sx = GX + X * Rx * persp; p.sy = GY + Y2 * Ry * persp; p.sz = Z2;
-      const dd = p.d - wr, w = Math.exp(-(dd * dd) / 0.0256) * strength;
-      p.f *= decay;
-      const tw = 0.5 + 0.5 * Math.sin(t * p.sp + p.ph);
-      p.e = clamp(0.20 + tw * 0.30 * cur.glow + w * 0.9 + p.f + voice * 0.10, 0, 1.3);
+      const x = p[0] * c + p[2] * s, z = -p[0] * s + p[2] * c;
+      const y = p[1] * ct - z * sn, z2 = p[1] * sn + z * ct;
+      const grow = 1 + v * 0.07 * Math.sin(p[1] * 9 - t * 11);
+      pr.push([GX + x * Rr * grow, GY + y * Rr * grow, (z2 + 1) / 2]);
     }
-    for (let i = 0; i < EA.length; i++) {
-      const e = (P[EA[i]].e + P[EB[i]].e) * 0.5;
-      let L = (e * 4.2) | 0; if (L > 4) L = 4;
-      LV[L].push(i);
-    }
-    ctx.lineCap = 'round';
-    const lw = clamp(0.5 * scale, 0.45, 0.9);
-    for (let L = 0; L < 5; L++) {
-      const list = LV[L];
-      if (!list.length) continue;
-      ctx.beginPath();
-      for (let k = 0; k < list.length; k++) {
-        const a = P[EA[list[k]]], b = P[EB[list[k]]];
-        ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy);
+    ctx.globalCompositeOperation = 'lighter';
+    const halo = ctx.createRadialGradient(GX, GY, Rr * 0.4, GX, GY, Rr * 2);
+    halo.addColorStop(0, hsla(h, 100, 55, 0.20 + glow * 0.30));
+    halo.addColorStop(1, hsla(h, 100, 50, 0));
+    ctx.fillStyle = halo; ctx.fillRect(GX - Rr * 2, GY - Rr * 2, Rr * 4, Rr * 4);
+    const lim = Rr * 0.42;
+    ctx.lineWidth = 0.8 * scale;
+    for (let i = 0; i < pr.length; i++) {
+      for (let j = i + 1; j < pr.length; j++) {
+        const dx = pr[i][0] - pr[j][0], dy = pr[i][1] - pr[j][1], d = Math.hypot(dx, dy);
+        if (d < lim) {
+          ctx.strokeStyle = hsla(h, 100, 70, (1 - d / lim) * 0.4 * (0.3 + (pr[i][2] + pr[j][2]) / 2));
+          ctx.beginPath(); ctx.moveTo(pr[i][0], pr[i][1]); ctx.lineTo(pr[j][0], pr[j][1]); ctx.stroke();
+        }
       }
-      ctx.lineWidth = lw * (0.8 + L * 0.2);
-      ctx.strokeStyle = hsla(h + (L > 2 ? 22 : 0), 100, 60 + L * 6, (0.05 + 0.10 * L) * cur.web);
-      ctx.stroke();
-      list.length = 0;
     }
-    const sprite = getSprite(h);
-    for (let i = 0; i < P.length; i++) {
-      const p = P[i], e = Math.min(1.3, p.e), depth = (p.sz + 1) / 2;
-      ctx.globalAlpha = clamp((0.18 + 0.72 * Math.min(1, e)) * (0.5 + 0.5 * depth) * (0.65 + 0.35 * cur.glow), 0, 1);
-      const sz = (3 + p.s * 3.4) * (0.6 + 0.7 * e) * scale * (1 + voice * 0.2);
-      ctx.drawImage(sprite, p.sx - sz / 2, p.sy - sz / 2, sz, sz);
+    for (let i = 0; i < pr.length; i++) {
+      const q = pr[i];
+      ctx.fillStyle = hsla(h, 100, 78, 0.2 + 0.8 * q[2]);
+      ctx.beginPath(); ctx.arc(q[0], q[1], (0.6 + 1.7 * q[2]) * scale, 0, TAU); ctx.fill();
     }
-    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    ctx.globalCompositeOperation = 'source-over';
   }
   return { draw: draw };
 })();
@@ -1288,7 +1237,7 @@ function frame(now) {
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, W, H);
     if (key === 'ring') drawRingLayer(t, dt, h);
-    else if (key === 'dots') Cloud.draw(t, dt, h);
+    else if (key === 'dots') Dots.draw(t, dt, h);
     else if (key === 'orb') drawOrbLayer(t, rot);
     else if (key === 'face') drawFaceLayer(t, dt, h);
     else if (key === 'orbit') drawOrbitLayer(t, dt, h);
