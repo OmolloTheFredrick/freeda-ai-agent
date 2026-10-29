@@ -45,6 +45,7 @@ from typing import Any, Callable, Optional
 
 import context as ctx
 from context_utils import context_info, estimate_tokens as _estimate_tokens
+from context_utils import tokens_per_second
 
 DEFAULT_MAX_TOKENS = 1500
 DEFAULT_TIMEOUT = 180.0
@@ -864,6 +865,12 @@ class LocalLMClient:
         tool_calls: list[str] = []
         tool_errors: list[tuple[str, str]] = []
         usage: Optional[dict[str, int]] = None
+        # Throughput: accumulate the time each model response spends streaming
+        # and the tokens it produced. Summing across the tool loop gives one
+        # honest tokens/second for the whole turn, excluding tool latency.
+        gen_started: Optional[float] = None
+        gen_tokens = 0
+        gen_seconds = 0.0
 
         def close_segment() -> None:
             nonlocal current
@@ -887,6 +894,8 @@ class LocalLMClient:
                 delta = fa._first(event, "delta", "text")
                 name = fa._first(event, "name", "tool_name")
                 if etype in fa.TEXT_EVENTS and isinstance(delta, str):
+                    if gen_started is None:
+                        gen_started = time.monotonic()
                     was_hiding = filt.hiding
                     visible = filt.feed(delta)
                     current += visible
@@ -922,6 +931,10 @@ class LocalLMClient:
                     event_usage = getattr(event, "usage", None)
                     if isinstance(event_usage, dict) and event_usage:
                         usage = dict(event_usage)
+                        gen_tokens += int(event_usage.get("output_tokens") or 0)
+                        if gen_started is not None:
+                            gen_seconds += max(0.0, time.monotonic() - gen_started)
+                    gen_started = None
         except APIError:
             raise
         except asyncio.CancelledError:
@@ -933,6 +946,7 @@ class LocalLMClient:
         answer = _strip_fake_tool_calls((segments[-1] if segments else (final_text or "")).strip())
         return {"answer": answer, "tools": tool_calls, "error": last_error,
                 "tool_errors": tool_errors, "usage": usage,
+                "gen_tokens": gen_tokens, "gen_seconds": gen_seconds,
                 "reasoning_seen": filt.reasoning_segments > 0}
 
     # ------------------------------------------------------------- OpenCode path
@@ -948,6 +962,7 @@ class LocalLMClient:
         tools_used: list[str] = []
         session_id = ""
         last_error = None
+        call_started = time.monotonic()
         try:
             async for kind, payload in fa.stream_opencode(
                 prompt, model_config, cont=fa.OPENCODE_CONTINUE,
@@ -979,8 +994,12 @@ class LocalLMClient:
             raise APIError(last_error)
         # OpenCode reports no usage block, so estimate from what we sent and
         # what came back. The window comes from context_utils (code model).
-        used = _estimate_tokens(prompt) + _estimate_tokens(answer)
-        context = context_info("opencode", provider.model, used)
+        elapsed = max(0.0, time.monotonic() - call_started)
+        out_tokens = _estimate_tokens(answer)
+        used = _estimate_tokens(prompt) + out_tokens
+        context = context_info("opencode", provider.model, used,
+                               tps=tokens_per_second(out_tokens, elapsed),
+                               elapsed=elapsed)
         return {
             "id": session_id, "object": "chat.completion", "model": provider.model,
             "choices": [{"index": 0, "message": {"role": "assistant",
@@ -1053,6 +1072,7 @@ class LocalLMClient:
         budget = max_tokens
         attempts = 2 if plan.lean else 1
         result: dict[str, Any] = {}
+        call_started = time.monotonic()
         for attempt in range(attempts):
             if attempt:
                 base = budget if budget is not None else self.max_tokens
@@ -1099,7 +1119,24 @@ class LocalLMClient:
                 used = 0
         if not used:
             used = _estimate_tokens(f"{system}\n\n{prompt}")
-        context = context_info(prov.name, prov.model, used)
+
+        # Throughput. Prefer the summed per-response generation time (excludes
+        # tool latency); fall back to the whole call when no response streamed
+        # a measurement.
+        call_elapsed = max(0.0, time.monotonic() - call_started)
+        gen_tokens = int(result.get("gen_tokens") or 0)
+        gen_seconds = float(result.get("gen_seconds") or 0.0)
+        out_tokens = int((usage or {}).get("output_tokens") or 0)
+        measured: Optional[float]
+        if gen_tokens and gen_seconds > 0:
+            tps = tokens_per_second(gen_tokens, gen_seconds)
+            measured = round(gen_seconds, 2)
+        elif (gen_tokens or out_tokens) and call_elapsed > 0:
+            tps = tokens_per_second(gen_tokens or out_tokens, call_elapsed)
+            measured = round(call_elapsed, 2)
+        else:
+            tps, measured = 0.0, None
+        context = context_info(prov.name, prov.model, used, tps=tps, elapsed=measured)
 
         if persistent and self.persist:
             # Sessions are named from the first prompt; this is a no-op once
@@ -1200,6 +1237,7 @@ class LocalLMClient:
             fa = _agent()
             session = fa.SessionManager.in_memory()
             model_config = self._model_config(prov, agent_mode=False)
+            started = time.monotonic()
             answer = asyncio.run(fa.chat(prompt=user_text, session=session,
                                          tools=[], model=model_config, debug=False))
             answer = _strip_fake_tool_calls(answer)
@@ -1209,7 +1247,13 @@ class LocalLMClient:
                 except Exception:
                     pass
             self._check_answer(answer, None)
-            return self._payload(answer, _LEAN_ROUTE, prov, [], "")
+            elapsed = max(0.0, time.monotonic() - started)
+            out_tokens = _estimate_tokens(answer)
+            context = context_info(prov.name, prov.model,
+                                   out_tokens + _estimate_tokens(user_text),
+                                   tps=tokens_per_second(out_tokens, elapsed),
+                                   elapsed=elapsed)
+            return self._payload(answer, _LEAN_ROUTE, prov, [], "", context=context)
 
         if not prov.base_url:
             raise APIError(
@@ -1227,6 +1271,7 @@ class LocalLMClient:
 
         budget = max_tokens if max_tokens is not None else DIRECT_MAX_TOKENS
         answer, seen = "", False
+        started = time.monotonic()
         for attempt in range(2):
             if attempt:
                 budget = min(max(budget * 2, 4096), 8192)
@@ -1237,7 +1282,13 @@ class LocalLMClient:
         self._check_answer(answer, None)
         self._reasoning_tip(seen)
 
-        return self._payload(answer, _LEAN_ROUTE, prov, [], "")
+        elapsed = max(0.0, time.monotonic() - started)
+        out_tokens = _estimate_tokens(answer)
+        used = _estimate_tokens(system_text) + _estimate_tokens(user_text) + out_tokens
+        context = context_info(prov.name, prov.model, used,
+                               tps=tokens_per_second(out_tokens, elapsed),
+                               elapsed=elapsed)
+        return self._payload(answer, _LEAN_ROUTE, prov, [], "", context=context)
 
     def clear_direct_history(self) -> None:
         with self._direct_lock:

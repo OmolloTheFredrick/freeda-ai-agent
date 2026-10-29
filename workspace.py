@@ -686,12 +686,17 @@ async function openSession(name) {
   if (!d || !d.ok) { log('open failed: ' + ((d && d.error) || 'unknown'), 'rose'); return; }
   setSessionData(d);
   renderTranscript(d);
-  // Restore the Context window gauge from the last turn the session stored
-  // (falling back to a transcript estimate for transcripts written before
-  // usage was recorded).
+  // Restore the Context window gauge and the throughput chip from the last
+  // turn the session stored (falling back to a transcript estimate for
+  // transcripts written before usage was recorded).
   try {
-    if (d.context) FreedaBridge.setContext(d.context);
-    else FreedaBridge.setContext(0);
+    if (d.context) {
+      FreedaBridge.setContext(d.context);
+      FreedaBridge.setTps(d.context.tps);
+    } else {
+      FreedaBridge.setContext(0);
+      FreedaBridge.setTps(null);
+    }
   } catch (e) {}
   refreshSessions();
   log('session: ' + (d.title || d.name));
@@ -702,7 +707,7 @@ function newSession() {
   curTurn = null; curText = null; curRaw = ''; tools = {};
   setSessionData(null);
   stream.innerHTML = WELCOME_HTML;
-  try { ctx.used = 0; renderCtx(); } catch (e) {}
+  try { ctx.used = 0; ctx.info = null; renderCtx(); FreedaBridge.setTps(null); } catch (e) {}
   finish();
   refreshSessions();
 }
@@ -809,7 +814,7 @@ const FreedaBridge = {
     }
     renderCtx();
   },
-  setTps(n) { $('tps').textContent = n == null ? '--' : n; },
+  setTps(n) { $('tps').textContent = (n == null || n === 0) ? '--' : Number(n).toFixed(1); },
   setVoice(on) { voiceOn = !!on; renderVoice(); },
   pushOrbData(d) { Orb.feed(d); },
 };
@@ -1819,10 +1824,20 @@ class WorkspaceApi:
             total = usage.get("total_tokens") if isinstance(usage, dict) else None
             if total:
                 self._js(f"window.FreedaBridge && FreedaBridge.setContext({int(total)})")
-        elapsed = time.monotonic() - started
-        if reply and elapsed >= 0.25:
-            tps = max(1, min(9999, int((len(reply) / 4) / elapsed)))
-            self._js(f"window.FreedaBridge && FreedaBridge.setTps({tps})")
+
+        # Throughput: prefer the real number the client measured; fall back to
+        # a rough reply-length estimate only when the client had none.
+        tps = None
+        if isinstance(context, dict):
+            tps = context.get("tps")
+        if not tps:
+            elapsed = time.monotonic() - started
+            if reply and elapsed >= 0.25:
+                tps = round((len(reply) / 4) / elapsed, 1)
+        if tps:
+            self._js(f"window.FreedaBridge && FreedaBridge.setTps({float(tps):.1f})")
+        else:
+            self._js("window.FreedaBridge && FreedaBridge.setTps(null)")
         self._emit("done", {})
 
     def set_mode(self, mode: str) -> None:

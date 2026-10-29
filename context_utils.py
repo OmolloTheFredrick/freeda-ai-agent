@@ -169,12 +169,29 @@ def format_usage(provider: str, model_id: str, used_tokens: int) -> str:
     return f"{_fmt(int(used_tokens or 0))} / {_fmt(limit)} ({pct:.1f}%)"
 
 
-def context_info(provider: str, model_id: str, used_tokens: int) -> dict:
+def tokens_per_second(tokens: int, elapsed_seconds: float) -> float:
+    """Tokens per second, rounded to one decimal. Safe for tiny/zero inputs."""
+    if elapsed_seconds is None or elapsed_seconds <= 0.001 or tokens <= 0:
+        return 0.0
+    return round(int(tokens) / float(elapsed_seconds), 1)
+
+
+def format_tps(tps: float) -> str:
+    """Human-readable throughput, e.g. ``'42.3 tok/s'``; ``'--'`` when unknown."""
+    if not tps or tps <= 0:
+        return "--"
+    return f"{float(tps):.1f} tok/s"
+
+
+def context_info(provider: str, model_id: str, used_tokens: int, *,
+                 tps: Optional[float] = None,
+                 elapsed: Optional[float] = None) -> dict:
     """The one dict every caller shares: the gauge, the bridge and the log.
 
     Keys: ``used``, ``limit``, ``percent``, ``remaining``, ``display``,
-    ``provider``, ``model`` and ``known_model`` (False means the limit above
-    is the conservative fallback, not a real measurement).
+    ``tps``, ``tps_display``, ``provider``, ``model`` and ``known_model``
+    (False means the limit above is the conservative fallback, not a real
+    measurement). ``elapsed`` is included only when the caller measured it.
 
     When the model is unknown but the *provider* is one we know, the
     provider's representative window is used instead of the tiny generic
@@ -190,16 +207,22 @@ def context_info(provider: str, model_id: str, used_tokens: int) -> dict:
             model = representative
             known = True
     limit = get_context_window(provider, model)
-    return {
+    rate = max(0.0, float(tps or 0.0))
+    info = {
         "used": used,
         "limit": limit,
         "percent": round(context_percent(provider, model, used), 1),
         "remaining": max(0, limit - used),
         "display": format_usage(provider, model, used),
+        "tps": round(rate, 1),
+        "tps_display": format_tps(rate),
         "provider": _norm_provider(provider),
         "model": model,
         "known_model": known,
     }
+    if elapsed is not None:
+        info["elapsed"] = round(float(elapsed), 2)
+    return info
 
 
 # ---------------------------------------------------------------------------
