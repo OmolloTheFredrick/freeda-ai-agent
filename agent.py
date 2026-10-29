@@ -31,6 +31,7 @@ from session_tools import (
     SessionSummariseTool, SessionListTool, SessionReadTool, SessionSearchTool
 )
 from skill_tools import SkillReadTool, SkillAddTool, SkillUsedTool, prompt_block
+from meta_tools import ListAllToolsTool, ListAllSkillsTool
 
 # Mode logic lives in context.py, shared with assistant.py and the orb.
 from context import (
@@ -178,6 +179,8 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     ])
     # Freeda procedural memory: the reviewed skill catalog
     ordered.extend([SkillReadTool(), SkillAddTool(), SkillUsedTool()])
+    # Freeda meta tools: self-inspection of the toolset and skill catalog
+    ordered.extend([ListAllToolsTool(), ListAllSkillsTool()])
     # Freeda search tools
     ordered.extend([
         SimpleWebSearchTool(),    # Fast, built-in

@@ -267,6 +267,20 @@ def active_skills() -> List[Dict[str, Any]]:
     return out
 
 
+def all_skills() -> List[Tuple[str, Dict[str, Any]]]:
+    """Every skill across the catalogs as ``(scope, skill)``, drafts included.
+
+    ``active_skills`` powers the always-loaded prompt index; this is the full
+    picture for the ``list_all_skills`` meta tool, so a draft can still be
+    found and read even before it is approved.
+    """
+    out: List[Tuple[str, Dict[str, Any]]] = []
+    for scope, path in catalogs():
+        for skill in _parse(_read_text(path)):
+            out.append((scope, skill))
+    return out
+
+
 def draft_ids() -> List[str]:
     out: List[str] = []
     for _scope, path in catalogs():

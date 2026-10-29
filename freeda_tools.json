@@ -8,6 +8,8 @@
       "skill_read",
       "skill_add",
       "skill_used",
+      "list_all_tools",
+      "list_all_skills",
       "contacts_search",
       "contacts_get",
       "simple_web_search",
@@ -22,6 +24,8 @@
       "skill_read",
       "skill_add",
       "skill_used",
+      "list_all_tools",
+      "list_all_skills",
       "contacts_search",
       "contacts_get",
       "read",
@@ -186,6 +190,16 @@
       "cmd": "/skill_used",
       "desc": "Log that a skill ran, with evidence",
       "source": "skill_tools"
+    },
+    "list_all_tools": {
+      "cmd": "/all_tools",
+      "desc": "List every tool Freeda can access, grouped by mode",
+      "source": "meta_tools"
+    },
+    "list_all_skills": {
+      "cmd": "/all_skills",
+      "desc": "List every skill with its trigger, drafts included",
+      "source": "meta_tools"
     },
     "contacts_search": {
       "cmd": "/contact",
