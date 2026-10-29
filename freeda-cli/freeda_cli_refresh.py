@@ -51,6 +51,7 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=None)
     parser.add_argument("--model", default=None)
     parser.add_argument("--app", default=None)
+    parser.add_argument("--debug-mode", "-d", action="store_true")
     parser.add_argument("app_args", nargs=argparse.REMAINDER)
     ns = parser.parse_args()
     raise SystemExit(cmd_refresh(ns))

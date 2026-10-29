@@ -39,10 +39,31 @@ freeda power up     # start the configured backend
 freeda status       # inspect endpoint, listener PID, and /v1/models health
 freeda power down   # stop the backend
 freeda wake         # start the backend if needed, then launch freeda.py
+freeda wake -d      # same, but stream the app's diagnostics to the terminal
 freeda agent        # start the backend if needed, then launch agent.py
 ```
 
 `freeda wake` leaves the backend running after the desktop app exits. Use `freeda power down` to stop it.
+
+## Logs
+
+The desktop app prints a lot of `[tag] ...` diagnostics. `freeda wake` captures
+them to a per-run log under `~/.freeda/logs/wake-<timestamp>.log`, so the
+terminal shows only the CLI's own progress. The newest 20 runs are kept.
+
+Pass `--debug-mode` (`-d`) to also stream the diagnostics live. Each process is
+grouped under a banner, so lines from different processes never blur together:
+
+```text
+┌── debug ── freeda.py (orb) · pid 4711 ───────────────────────
+│ [tools] config freeda_tools.json · chat:12, plan:21, work:*, code:0
+│ [layout] orb     x=536 y=131 w=440 h=700
+│ [jira] JQL: assignee = currentUser() AND statusCategory = 'In Progress'
+└── end freeda.py (orb) · pid 4711 ────────────────────────────
+```
+
+If the app exits with an error, its last lines are replayed (demarcated the same
+way) even without `--debug-mode`, so a failure is visible without the noise.
 
 ## Code layout
 
@@ -51,6 +72,8 @@ freeda agent        # start the backend if needed, then launch agent.py
 - `freeda_cli_utils.py` contains shared process, port, and URL helpers.
 - `freeda_cli_backends.py` detects and starts MLX, llama.cpp, Ollama, and LM Studio.
 - `freeda_cli_power.py`, `freeda_cli_status.py`, and `freeda_cli_wake.py` implement the user-facing commands.
+- `freeda_cli_opencode.py` manages the `opencode serve` instance Freeda starts for the Projects tab and code mode.
+- `freeda_cli_logs.py` captures each process's output per run and renders the `--debug-mode` banners.
 - `freeda_cli_agent.py` launches the terminal PyClaw agent using the configured backend.
 - `pyproject.toml` declares the console command and installs the CLI modules.
 
@@ -61,3 +84,4 @@ freeda agent        # start the backend if needed, then launch agent.py
 - **Qwen3.5 is unsupported:** upgrade `mlx-openai-server` and `mlx-lm` in the project's Python 3.12 environment.
 - **Port is already in use:** inspect it with `lsof -nP -iTCP:8000 -sTCP:LISTEN`. `freeda status` checks the configured port and model endpoint even if no CLI state file exists. `freeda power down` stops a matching backend process and leaves unrelated listeners alone.
 - **Startup error is hidden:** run the printed `mlx-openai-server launch ...` command directly in a terminal to see the server's diagnostic output.
+- **App diagnostics are quiet or noisy:** `freeda wake` writes them to `~/.freeda/logs/wake-<timestamp>.log` (the newest file is always the current run). Use `freeda wake --debug-mode` to stream them live, or `tail -f` that file.

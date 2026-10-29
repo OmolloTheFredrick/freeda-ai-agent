@@ -54,6 +54,8 @@ def build_parser() -> argparse.ArgumentParser:
     wake.add_argument("--port", type=int, default=None, help="Override port if starting.")
     wake.add_argument("--model", default=None, help="Override model if starting.")
     wake.add_argument("--app", default=None, help="Path to freeda.py (default: auto-detect).")
+    wake.add_argument("--debug-mode", "-d", action="store_true",
+                      help="Stream the orb's diagnostics to the terminal, per process.")
     wake.add_argument("app_args", nargs=argparse.REMAINDER,
                       help="Extra args forwarded to freeda.py (use `--` before them).")
     wake.set_defaults(func=cmd_wake)
@@ -96,6 +98,8 @@ def build_parser() -> argparse.ArgumentParser:
     refresh.add_argument("--port", type=int, default=None, help="Override port if starting.")
     refresh.add_argument("--model", default=None, help="Override model if starting.")
     refresh.add_argument("--app", default=None, help="Path to freeda.py (default: auto-detect).")
+    refresh.add_argument("--debug-mode", "-d", action="store_true",
+                         help="Stream the orb's diagnostics to the terminal, per process.")
     refresh.add_argument("app_args", nargs=argparse.REMAINDER,
                          help="Extra args forwarded to freeda.py (use `--` before them).")
     refresh.set_defaults(func=cmd_refresh)

@@ -75,14 +75,16 @@ flowchart TD
 
 ### 3.3 CLI package (`freeda-cli/`)
 
-The CLI is packaged separately with console entry point `freeda = freeda_cli:main`. The parser is in `freeda_cli.py`; focused command modules handle configuration/state, backend detection/start, power control, status, wake, agent launch, OpenCode model selection, exit, and refresh. Configuration is loaded by `freeda_cli_config.py`, process/network helpers live in `freeda_cli_utils.py`, and backend implementations live in `freeda_cli_backends.py`.
+The CLI is packaged separately with console entry point `freeda = freeda_cli:main`. The parser is in `freeda_cli.py`; focused command modules handle configuration/state, backend detection/start, power control, status, wake, agent launch, OpenCode model selection, exit, and refresh. Configuration is loaded by `freeda_cli_config.py`, process/network helpers live in `freeda_cli_utils.py`, and backend implementations live in `freeda_cli_backends.py`. `freeda_cli_opencode.py` owns the OpenCode server Freeda starts, and `freeda_cli_logs.py` captures and renders the output of the processes wake launches.
 
 | Module | Responsibility |
 |---|---|
 | `freeda_cli.py` | Parser and dispatch for CLI commands. |
 | `freeda_cli_config.py`, `freeda_cli_utils.py` | Config resolution, runtime state, process checks, port checks, URL and executable helpers. |
 | `freeda_cli_backends.py`, `freeda_cli_power.py`, `freeda_cli_status.py` | Detect and manage MLX, llama.cpp, Ollama, and LM Studio; report config and health. |
-| `freeda_cli_wake.py`, `freeda_cli_agent.py` | Start/check backend then launch desktop app or terminal agent in the CLI's interpreter. Wake contains an MLX-VLM fallback path. |
+| `freeda_cli_wake.py`, `freeda_cli_agent.py` | Start/check backend then launch desktop app or terminal agent in the CLI's interpreter. Wake contains an MLX-VLM fallback path and captures child output per run. |
+| `freeda_cli_logs.py` | Per-run log capture and rendering for `freeda wake`: one section per process, plus `--debug-mode` banners on the terminal. |
+| `freeda_cli_opencode.py` | Lifecycle for the `opencode serve` instance Freeda owns (start/ensure/stop, `~/.freeda/opencode.json`). |
 | `freeda_cli_exit.py`, `freeda_cli_refresh.py` | Close the running orb process or close and relaunch it while leaving the backend running. |
 | `freeda_cli_code_brain.py`, `opencode_model.py` | Set/read the model used by OpenCode code mode. |
 | `freeda-cli/README.md` | CLI install, configuration, command, and troubleshooting notes. |
@@ -121,6 +123,8 @@ Tool discovery and filters are implemented in `agent.py`. The module includes na
 | `~/.pyclaw/pyclaw.json` | User-level PyClaw provider/model and default agent mode. Used by interactive PyClaw paths. |
 | `~/.pyclaw/freeda_modes.json` | Runtime/fallback mode settings, according to `context.py`. |
 | `~/.freeda/run.json` | CLI-managed process state, including backend/app process information. |
+| `~/.freeda/opencode.json` | CLI-managed state for the `opencode serve` instance Freeda starts (host, port, pid, password; mode `0600`). |
+| `~/.freeda/logs/wake-<timestamp>.log` | Per-run `freeda wake` capture of the app's (and fallback backend's) diagnostics, one section per process. The newest 20 runs are kept. |
 | `~/.pyclaw/freeda_identity.md`, `freeda_contacts.md`, `freeda_working.md` | Local identity, contacts, and session working-memory data managed by `identity_tools.py`. |
 | `~/.pyclaw/freeda_skills.md`, `freeda_skill_history.jsonl` | Global procedural-memory catalog and its append-only execution log, managed by `skill_tools.py`. Project-scoped skills live in `<project>/.freeda/skills.md`. |
 | `./recall/aimemory.db` | Long-term recall database, configurable with `AIMEMORY_DB`. `recall/` is ignored. |
@@ -224,7 +228,7 @@ At the time of the scan, the repository was on `main` at commit `da3309a` (`feat
 
 - `freeda-cli/pyproject.toml` — package metadata and console entry point.
 - `freeda-cli/freeda_cli.py` — CLI command parser.
-- `freeda-cli/freeda_cli_config.py`, `freeda_cli_utils.py`, `freeda_cli_backends.py`, `freeda_cli_power.py`, `freeda_cli_status.py`, `freeda_cli_wake.py`, `freeda_cli_agent.py`, `freeda_cli_code_brain.py`, `freeda_cli_exit.py`, `freeda_cli_refresh.py`, `opencode_model.py` — command and backend modules.
+- `freeda-cli/freeda_cli_config.py`, `freeda_cli_utils.py`, `freeda_cli_backends.py`, `freeda_cli_power.py`, `freeda_cli_status.py`, `freeda_cli_wake.py`, `freeda_cli_logs.py`, `freeda_cli_opencode.py`, `freeda_cli_agent.py`, `freeda_cli_code_brain.py`, `freeda_cli_exit.py`, `freeda_cli_refresh.py`, `opencode_model.py` — command and backend modules.
 - `freeda-cli/README.md` — CLI guide.
 
 ### Standalone apps, prototypes, docs, and config
