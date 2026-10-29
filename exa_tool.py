@@ -41,6 +41,7 @@ EXA_BASE_URL = "https://api.exa.ai"
 MCPORTER_NAME = "mcporter"
 EXA_SERVER = "exa"
 EXA_SEARCH_TOOL = "web_search_exa"
+EXA_FETCH_TOOL = "web_fetch_exa"
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 _BIN_CACHE: Optional[str] = None
@@ -138,6 +139,13 @@ def _clean(text: str) -> str:
     return _ANSI_RE.sub("", text).strip()
 
 
+def _cap(text: str, limit: int) -> str:
+    """Shorten text to ``limit`` characters with a truncation marker."""
+    if len(text) > limit:
+        return text[:limit].rstrip() + "\n\n...[truncated]"
+    return text
+
+
 def _trim(text: str, per_block: int = 1500, total: int = 9000) -> str:
     """Cap a search result without flooding the context window.
 
@@ -150,13 +158,8 @@ def _trim(text: str, per_block: int = 1500, total: int = 9000) -> str:
         block = block.strip("\n")
         if not block.strip():
             continue
-        if len(block) > per_block:
-            block = block[:per_block].rstrip() + "\n...[truncated]"
-        blocks.append(block)
-    out = "\n\n---\n\n".join(blocks)
-    if len(out) > total:
-        out = out[:total].rstrip() + "\n\n...[truncated]"
-    return out
+        blocks.append(_cap(block, per_block))
+    return _cap("\n\n---\n\n".join(blocks), total)
 
 
 def _auth_headers() -> Dict[str, str]:
@@ -245,29 +248,29 @@ class ExaFetchTool(BaseTool):
         if not url:
             return ToolResult.text("url is required", is_error=True)
 
-        payload = {
-            "ids": [url],
-            "contents": {"text": {"maxCharacters": 8000}}  # Cap at 8k chars to save context
-        }
+        # web_fetch_exa takes an array; a single element is passed as one argv
+        # token (comma-joining multiple URLs is NOT supported by mcporter).
+        outcome, failure = await _call_mcporter(
+            ["call", f"{EXA_SERVER}.{EXA_FETCH_TOOL}", f"urls={url}",
+             "maxCharacters=8000"], 60
+        )
+        if failure is not None:
+            return failure
 
-        try:
-            r = requests.post(f"{EXA_BASE_URL}/contents", headers=_auth_headers(), json=payload, timeout=20)
-            if r.status_code == 401:
-                return ToolResult.text("Exa API: 401 Unauthorized — check EXA_API_KEY.", is_error=True)
-            r.raise_for_status()
-            data = r.json()
-        except Exception as exc:
-            return ToolResult.text(f"Exa fetch failed: {type(exc).__name__}: {exc}", is_error=True)
+        returncode, stdout, stderr = outcome
+        if returncode != 0:
+            detail = _clean(stderr or stdout or "Unknown error")
+            return ToolResult.text(
+                f"Exa fetch failed (exit {returncode}): {detail[:500]}", is_error=True
+            )
 
-        results = data.get("results", [])
-        if not results:
-            return ToolResult.text(f"Could not fetch content for: {url}", is_error=True)
-
-        text = results[0].get("text", "")
+        text = _clean(stdout)
         if not text:
-            return ToolResult.text(f"Fetched {url} but no text content was returned.", is_error=True)
+            return ToolResult.text(
+                f"Could not fetch content for: {url}", is_error=True
+            )
 
-        return ToolResult.text(f"Content from {url}:\n\n{text}")
+        return ToolResult.text(f"Content from {url}:\n\n{_cap(text, 9000)}")
 
 
 # ---------------------------------------------------------------------------
