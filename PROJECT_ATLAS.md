@@ -111,6 +111,8 @@ Mode definitions are in `context.py`; the assistant and client apply them when f
 
 `chat_no_think()` and `summarize()` use the local OpenAI-compatible endpoint for short one-shot jobs such as news summaries. Its endpoint/model come from the Freeda backend config and `FREEDA_LOCAL_*` overrides; interactive provider/model selection remains a separate path. The exact default-provider configuration shape belongs to the user's `~/.pyclaw/pyclaw.json`, which is not in this repository.
 
+**Code mode specifics.** `agent.stream_opencode` runs `opencode run --format json` and translates OpenCode's JSONL events into Freeda's `text`/`reasoning`/`tool_start`/`tool_end`, so code-mode tool calls and their real output appear in the workspace like any other tool. Because that subprocess is non-interactive it cannot answer OpenCode permission prompts, so Freeda passes `--auto` (an explicit `"deny"` rule in `opencode.json` is still enforced); set `FREEDA_OPENCODE_AUTO=0` to omit it. Stopping a turn is a real abort: the workspace Stop button reaches `assistant.stop()` → `LocalLMClient.abort()`, which cancels the in-flight future and, for code mode, terminates the `opencode` child process. Ephemeral one-shots (widget summaries, titles) are deliberately not abortable.
+
 Tool discovery and filters are implemented in `agent.py`. The module includes native Jira, media, email, identity/contact, working-memory and long-term-memory tools, plus optional tools discovered from PyClaw modules. Check the current code and mode allowlists before assuming every discovered tool is active in every mode.
 
 ## 5. Configuration and Data
@@ -138,7 +140,7 @@ Tool discovery and filters are implemented in `agent.py`. The module includes na
 | `FREEDA_BACKEND`, `FREEDA_HOST`, `FREEDA_PORT`, `FREEDA_MODEL` | CLI backend/config overrides. |
 | `FREEDA_LOCAL_BASE_URL`, `FREEDA_LOCAL_MODEL`, `FREEDA_LOCAL_API_KEY` | One-shot local OpenAI-compatible model endpoint/model/key. |
 | `FREEDA_AGENT_PATH` | Override location of `agent.py` loaded by the client. |
-| `FREEDA_MAX_TOKENS`, `FREEDA_MAX_TURNS`, `FREEDA_MODEL_EXTRA`, `FREEDA_THINK_MODE`, `FREEDA_ENABLE_THINKING`, `FREEDA_FRESH_SESSION`, `FREEDA_DEBUG`, `FREEDA_OPENCODE_TIMEOUT`, `FREEDA_OPENCODE_MODEL` | Agent/client generation, session, debugging, and OpenCode behavior. |
+| `FREEDA_MAX_TOKENS`, `FREEDA_MAX_TURNS`, `FREEDA_MODEL_EXTRA`, `FREEDA_THINK_MODE`, `FREEDA_ENABLE_THINKING`, `FREEDA_FRESH_SESSION`, `FREEDA_DEBUG`, `FREEDA_OPENCODE_TIMEOUT`, `FREEDA_OPENCODE_MODEL`, `FREEDA_OPENCODE_AUTO` | Agent/client generation, session, debugging, and OpenCode behavior. |
 | `FREEDA_TTS`, `FREEDA_VOICE_INDEX` | Desktop speech behavior and voice selection. |
 | `FREEDA_MOBILE_TOKEN`, `FREEDA_ASR_PYTHON` | Mobile bridge authentication and transcription interpreter selection. |
 | `AIMEMORY_DB` | Long-term memory database path. |

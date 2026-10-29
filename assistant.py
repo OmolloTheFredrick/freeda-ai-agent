@@ -278,6 +278,17 @@ class B:
                 "provider": R.get("provider"), "tools": R.get("tools_used", []),
                 "usage": R.get("usage") or {}}
 
+    def stop(s):
+        """Abort the in-flight turn if the client can cancel it."""
+        c = s.c
+        fn = getattr(c, "abort", None)
+        if not callable(fn):
+            return False
+        try:
+            return bool(fn())
+        except Exception:
+            return False
+
     def fe(s, m, t):
         if t != s.t: return
         s.l.ad("Something went wrong"); s.ps(1)
@@ -385,6 +396,7 @@ class B:
 Z = B()
 configure = Z.cf
 ask = Z.ask
+stop = Z.stop
 get_modes = Z.gm
 set_modes = Z.sm
 push_modes = Z.pm

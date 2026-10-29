@@ -285,6 +285,10 @@ def expects_tool(prompt: str, names: set) -> str:
 
 OPENCODE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_TIMEOUT", "600"))
 OPENCODE_CONTINUE = os.environ.get("FREEDA_OPENCODE_CONTINUE", "1") != "0"
+# `opencode run` is non-interactive, so permission prompts it would normally ask
+# cannot be answered. Auto-approve unless the user opts out; an explicit "deny"
+# rule in opencode.json is still enforced by OpenCode.
+OPENCODE_AUTO = os.environ.get("FREEDA_OPENCODE_AUTO", "1") != "0"
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 
 def strip_ansi(text: str) -> str: return ANSI_RE.sub("", text)
@@ -300,6 +304,8 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool):
            "--format", "json", "--thinking"]
     if cont:
         cmd.append("--continue")
+    if OPENCODE_AUTO:
+        cmd.append("--auto")
     cmd.append(prompt)
     try:
         proc = await asyncio.create_subprocess_exec(
@@ -397,14 +403,20 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool):
     except asyncio.TimeoutError:
         yield ("error", f"opencode timed out after {OPENCODE_TIMEOUT:.0f}s")
     finally:
+        # Runs on normal end, timeout, and cancellation (Stop). Cancellation
+        # must actually terminate the child, or the OpenCode run keeps working
+        # in the background after the UI says it stopped.
+        if not stderr_task.done():
+            stderr_task.cancel()
         if proc.returncode is None:
             try:
                 proc.kill()
-                await proc.wait()
             except Exception:
                 pass
-        if not stderr_task.done():
-            stderr_task.cancel()
+            try:
+                await proc.wait()
+            except BaseException:
+                pass
 
 WORKING_TOOL_NAMES = {"working_memory_add", "working_memory_get", "working_memory_clear"}
 

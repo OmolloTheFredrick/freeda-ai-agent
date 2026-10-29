@@ -1760,7 +1760,14 @@ class WorkspaceApi:
     def stop(self) -> None:
         with self._lock:
             self._stop = True
-        self._log("stop requested")
+        aborted = False
+        try:
+            import assistant
+
+            aborted = bool(assistant.stop())
+        except Exception as exc:  # pragma: no cover - defensive
+            print(f"[workspace] stop failed: {exc}", flush=True)
+        self._log("stop requested" + (" · turn aborted" if aborted else ""))
 
     def toggle_voice(self, on: bool) -> None:
         os.environ["FREEDA_TTS"] = "1" if on else "0"

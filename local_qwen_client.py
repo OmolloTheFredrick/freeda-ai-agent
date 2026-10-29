@@ -478,6 +478,25 @@ class LocalLMClient:
         self._reasoning_tip_shown = False
         self._direct_history: list[tuple[str, str]] = []
         self._direct_lock = threading.Lock()
+        # The user turn currently in flight, so Stop can really cancel it
+        # (and kill any child process the turn started) instead of only
+        # hiding its output.
+        self._inflight: Optional[concurrent.futures.Future] = None
+        self._abort = threading.Event()
+
+    def abort(self) -> bool:
+        """Cancel the in-flight user turn. Returns True if one was running."""
+        self._abort.set()
+        future = self._inflight
+        if future is None:
+            return False
+        if future.done():
+            return True
+        try:
+            future.cancel()
+        except Exception:
+            pass
+        return True
 
     # ------------------------------------------------------------------ logging
     def _log(self, message: str) -> None:
@@ -1276,6 +1295,9 @@ class LocalLMClient:
         except asyncio.TimeoutError as exc:
             future.cancel()
             raise APIError(f"request timed out after {timeout:.0f}s") from exc
+        except asyncio.CancelledError:
+            future.cancel()
+            raise
 
     def chat(self, messages, max_tokens=None, use_tools=None, on_event=None,
              modes=None, *, _plan_override=None, ephemeral: bool = False) -> dict[str, Any]:
@@ -1288,17 +1310,31 @@ class LocalLMClient:
         if threading.current_thread() is loop_thread.thread:
             raise APIError("chat() was called from the agent loop itself; "
                            "use `await client.achat(...)`.")
+        abortable = not ephemeral
+        if abortable:
+            self._abort.clear()
         future = asyncio.run_coroutine_threadsafe(
             self._guarded(messages, max_tokens, modes, on_event,
                           ephemeral=ephemeral, use_tools=use_tools),
             loop_thread.loop
         )
+        if abortable:
+            self._inflight = future
+            # A Stop that arrived between scheduling and tracking must not be
+            # lost: honour it now that there is a future to cancel.
+            if self._abort.is_set():
+                future.cancel()
         timeout = self._timeout_for(plan)
         try:
             return future.result(timeout)
+        except concurrent.futures.CancelledError as exc:
+            raise APIError("the request was stopped") from exc
         except concurrent.futures.TimeoutError as exc:
             future.cancel()
             raise APIError(f"request timed out after {timeout:.0f}s") from exc
+        finally:
+            if abortable and self._inflight is future:
+                self._inflight = None
 
     def chat_no_think(self, messages, max_tokens: int = 200) -> dict[str, Any]:
         """Lean one-shot path used for news summaries and short widgets.
