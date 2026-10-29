@@ -276,7 +276,7 @@ class B:
 
         return {"reply": rp, "error": None, "modes": sorted(modes),
                 "provider": R.get("provider"), "tools": R.get("tools_used", []),
-                "usage": R.get("usage") or {}}
+                "usage": R.get("usage") or {}, "_context": R.get("_context")}
 
     def stop(s):
         """Abort the in-flight turn if the client can cancel it."""

@@ -205,6 +205,23 @@ def set_title(session_id: str, title: str, **extra: Any) -> None:
     _save_index(data)
 
 
+def set_context(session_id: str, context: dict[str, Any]) -> None:
+    """Store the last turn's context usage for a session.
+
+    Kept on the same index entry as the title so reopening a chat can restore
+    the Context window gauge to what the transcript actually last used.
+    """
+    if not session_id or not isinstance(context, dict) or not context:
+        return
+    data = _load_index()
+    current = data.get(session_id) or {}
+    current["context"] = context
+    current.setdefault("created", time.time())
+    current["updated"] = time.time()
+    data[session_id] = current
+    _save_index(data)
+
+
 # ---------------------------------------------------------------------------
 # naming
 # ---------------------------------------------------------------------------
@@ -328,6 +345,7 @@ def list_sessions() -> list[dict[str, Any]]:
             "preview": info["first_prompt"][:120],
             "rotated": ".bak" in info["name"],
             "subtitle": f"{info['provider']} · {info['turns']} turns",
+            "context": stored.get("context"),
         })
     rows.sort(key=lambda row: row["updated"], reverse=True)
     return rows
@@ -348,6 +366,37 @@ def _timeline_error(message: dict[str, Any]) -> bool:
         if str(activity.get("summary") or "").rstrip().endswith(": error"):
             return True
     return False
+
+
+def _context_for(info: dict[str, Any], items: list[dict[str, Any]],
+                 stored: dict[str, Any]) -> dict[str, Any] | None:
+    """Return the stored context usage, or estimate one from the transcript.
+
+    Live turns store the provider's real usage (see ``set_context``).  A
+    transcript written before that existed has none, so we estimate from the
+    text it contains and mark the result ``estimated`` so the UI can say so.
+    """
+    context = stored.get("context")
+    if isinstance(context, dict) and context:
+        return context
+    text = "\n".join(
+        str(item.get("text") or item.get("result") or "")
+        for item in items
+        if isinstance(item, dict)
+    )
+    if not text.strip():
+        return None
+    try:
+        import context_utils
+
+        used = context_utils.estimate_tokens(text)
+        context = context_utils.context_info(str(info.get("provider") or ""), "", used)
+    except Exception as exc:  # noqa: BLE001 - a missing gauge is not fatal
+        print(f"[freeda] could not estimate context: {type(exc).__name__}: {exc}",
+              flush=True)
+        return None
+    context["estimated"] = True
+    return context
 
 
 def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:
@@ -419,6 +468,7 @@ def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:
         "items": items,
         "truncated": truncated,
         "total_items": len(order),
+        "context": _context_for(info, items, stored),
     }
 
 

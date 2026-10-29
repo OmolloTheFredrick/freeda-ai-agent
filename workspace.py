@@ -686,6 +686,13 @@ async function openSession(name) {
   if (!d || !d.ok) { log('open failed: ' + ((d && d.error) || 'unknown'), 'rose'); return; }
   setSessionData(d);
   renderTranscript(d);
+  // Restore the Context window gauge from the last turn the session stored
+  // (falling back to a transcript estimate for transcripts written before
+  // usage was recorded).
+  try {
+    if (d.context) FreedaBridge.setContext(d.context);
+    else FreedaBridge.setContext(0);
+  } catch (e) {}
   refreshSessions();
   log('session: ' + (d.title || d.name));
   if (d.warning) log('resume warning: ' + d.warning, 'amber');
@@ -790,7 +797,18 @@ const FreedaBridge = {
     else if (kind === 'done') { finish(); refreshSessions(); setTimeout(refreshSessions, 3000); }
   },
   setMcp(o) { Object.assign(MCP, o); renderMcp(); },
-  setContext(used, max) { ctx.used = used; if (max) ctx.max = max; renderCtx(); },
+  setContext(a, b) {
+    if (a && typeof a === 'object') {
+      if (typeof a.used === 'number') ctx.used = a.used;
+      if (a.limit) ctx.max = a.limit;
+      ctx.info = a;
+    } else {
+      ctx.used = Number(a) || 0;
+      if (b) ctx.max = b;
+      ctx.info = null;
+    }
+    renderCtx();
+  },
   setTps(n) { $('tps').textContent = n == null ? '--' : n; },
   setVoice(on) { voiceOn = !!on; renderVoice(); },
   pushOrbData(d) { Orb.feed(d); },
@@ -873,13 +891,17 @@ function renderMcp() {
       '<div class="text-right"><div class="' + c[1] + ' text-[11px] font-medium">' + c[2] + '</div><div class="tag">' + (s.status === 'down' ? '--' : s.latency + 'ms') + '</div></div></div>';
   }).join('');
 }
-const ctx = { used: 6840, max: 32768 };
+const ctx = { used: 0, max: 32768, info: null };
 function renderCtx() {
-  const p = Math.min(100, ctx.used / ctx.max * 100);
+  const p = ctx.max ? Math.min(100, ctx.used / ctx.max * 100) : 0;
   $('ctxTxt').textContent = ctx.used.toLocaleString() + ' / ' + ctx.max.toLocaleString();
   const bar = $('ctxBar'); bar.style.width = p.toFixed(1) + '%';
   bar.className = 'h-full rounded-full transition-all duration-500 ' + (p > 90 ? 'bg-rose-500' : p > 70 ? 'bg-amber-400' : 'bg-gradient-to-r from-cyan-400 to-blue-500');
-  $('ctxHint').textContent = p > 90 ? 'Nearly full. Start a new session soon.' : p.toFixed(0) + '% used';
+  const bits = [];
+  if (ctx.info && ctx.info.estimated) bits.push('estimated');
+  if (ctx.info && ctx.info.known_model === false) bits.push('assumed limit');
+  const note = bits.length ? ' (' + bits.join(', ') + ')' : '';
+  $('ctxHint').textContent = p > 90 ? 'Nearly full. Start a new session soon.' : p.toFixed(0) + '% used' + note;
 }
 
 /* ---------- Orb: face / particles / orb views (layers ported from orb_widget.py) ----------
@@ -1751,7 +1773,7 @@ class WorkspaceApi:
 
     def _run(self, text: str) -> None:
         started = time.monotonic()
-        reply, error, usage = "", None, {}
+        reply, error, usage, context = "", None, {}, None
         try:
             import assistant
 
@@ -1759,6 +1781,7 @@ class WorkspaceApi:
             reply = result.get("reply") or ""
             error = result.get("error")
             usage = result.get("usage") or {}
+            context = result.get("_context")
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
 
@@ -1789,9 +1812,13 @@ class WorkspaceApi:
                     break
                 time.sleep(0.1)
 
-        total = usage.get("total_tokens") if isinstance(usage, dict) else None
-        if total:
-            self._js(f"window.FreedaBridge && FreedaBridge.setContext({int(total)})")
+        if context:
+            self._js("window.FreedaBridge && FreedaBridge.setContext("
+                     f"{json.dumps(context)})")
+        else:
+            total = usage.get("total_tokens") if isinstance(usage, dict) else None
+            if total:
+                self._js(f"window.FreedaBridge && FreedaBridge.setContext({int(total)})")
         elapsed = time.monotonic() - started
         if reply and elapsed >= 0.25:
             tps = max(1, min(9999, int((len(reply) / 4) / elapsed)))

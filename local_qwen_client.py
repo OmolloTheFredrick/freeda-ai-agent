@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import context as ctx
+from context_utils import context_info, estimate_tokens as _estimate_tokens
 
 DEFAULT_MAX_TOKENS = 1500
 DEFAULT_TIMEOUT = 180.0
@@ -63,6 +64,15 @@ def _thinking_enabled() -> bool:
     """FREEDA_ENABLE_THINKING=0 keeps local Qwen from generating reasoning."""
     value = os.environ.get("FREEDA_ENABLE_THINKING", "0").strip().lower()
     return value in {"1", "true", "yes", "on"}
+
+
+def _usage_total(usage: Any) -> int:
+    """Tokens in a usage block, accepting either naming convention."""
+    if not isinstance(usage, dict):
+        return 0
+    if usage.get("total_tokens") is not None:
+        return int(usage.get("total_tokens") or 0)
+    return int(usage.get("input_tokens") or 0) + int(usage.get("output_tokens") or 0)
 
 
 def _local_endpoint(base_url: Optional[str]) -> bool:
@@ -109,6 +119,10 @@ def _install_pyclaw_no_think() -> None:
             "model": model.model_id,
             "messages": messages,
             "stream": True,
+            # Ask for the trailing usage chunk. Without it every OpenAI-
+            # compatible stream ends with no token counts, so the workspace
+            # gauge and PyClaw's cost ledger would both stay empty.
+            "stream_options": {"include_usage": True},
         }
         if model.max_tokens:
             kwargs["max_tokens"] = model.max_tokens
@@ -122,9 +136,24 @@ def _install_pyclaw_no_think() -> None:
 
         tool_calls_acc: dict[int, dict[str, Any]] = {}
         current_text = ""
+        usage_obj = None
 
-        stream = await client.chat.completions.create(**kwargs)
+        try:
+            stream = await client.chat.completions.create(**kwargs)
+        except Exception as exc:  # noqa: BLE001 - retry without stream_options
+            # A few OpenAI-compatible servers reject stream_options outright.
+            # Retry once without it rather than failing the whole turn.
+            if kwargs.pop("stream_options", None):
+                ps.logger.debug("retrying without stream_options: %s", exc)
+                stream = await client.chat.completions.create(**kwargs)
+            else:
+                raise
+
         async for chunk in stream:
+            # The final usage chunk carries empty choices; read it before the
+            # guard below skips the chunk.
+            if getattr(chunk, "usage", None):
+                usage_obj = chunk.usage
             choice = chunk.choices[0] if chunk.choices else None
             if not choice:
                 continue
@@ -151,15 +180,12 @@ def _install_pyclaw_no_think() -> None:
                         if tc_delta.function.arguments:
                             tool_calls_acc[idx]["arguments"] += tc_delta.function.arguments
 
-            if choice.finish_reason:
-                break
-
-        if hasattr(stream, "usage") and stream.usage:
+        if usage_obj is not None:
             yield ps.AgentEvent(
                 type="message_end",
                 usage={
-                    "input_tokens": stream.usage.prompt_tokens or 0,
-                    "output_tokens": stream.usage.completion_tokens or 0,
+                    "input_tokens": getattr(usage_obj, "prompt_tokens", 0) or 0,
+                    "output_tokens": getattr(usage_obj, "completion_tokens", 0) or 0,
                 },
             )
 
@@ -837,6 +863,7 @@ class LocalLMClient:
         last_error: Optional[str] = None
         tool_calls: list[str] = []
         tool_errors: list[tuple[str, str]] = []
+        usage: Optional[dict[str, int]] = None
 
         def close_segment() -> None:
             nonlocal current
@@ -891,6 +918,10 @@ class LocalLMClient:
                     if isinstance(content, str) and content.strip():
                         final_text = content
                     close_segment()
+                elif etype == "message_end":
+                    event_usage = getattr(event, "usage", None)
+                    if isinstance(event_usage, dict) and event_usage:
+                        usage = dict(event_usage)
         except APIError:
             raise
         except asyncio.CancelledError:
@@ -901,7 +932,7 @@ class LocalLMClient:
         close_segment()
         answer = _strip_fake_tool_calls((segments[-1] if segments else (final_text or "")).strip())
         return {"answer": answer, "tools": tool_calls, "error": last_error,
-                "tool_errors": tool_errors,
+                "tool_errors": tool_errors, "usage": usage,
                 "reasoning_seen": filt.reasoning_segments > 0}
 
     # ------------------------------------------------------------- OpenCode path
@@ -946,12 +977,17 @@ class LocalLMClient:
         answer = _strip_fake_tool_calls("".join(answer_parts).strip())
         if last_error and not answer:
             raise APIError(last_error)
+        # OpenCode reports no usage block, so estimate from what we sent and
+        # what came back. The window comes from context_utils (code model).
+        used = _estimate_tokens(prompt) + _estimate_tokens(answer)
+        context = context_info("opencode", provider.model, used)
         return {
             "id": session_id, "object": "chat.completion", "model": provider.model,
             "choices": [{"index": 0, "message": {"role": "assistant",
                                                  "content": answer or ""},
                          "finish_reason": "stop"}],
-            "usage": None, "tools_used": tools_used, "route": "opencode",
+            "usage": {"total_tokens": used}, "_context": context,
+            "tools_used": tools_used, "route": "opencode",
             "provider": "opencode",
         }
 
@@ -1050,12 +1086,41 @@ class LocalLMClient:
             self._log(f"[hint] '{needed}' looked needed but the model answered "
                       "without a tool call.")
         self._reasoning_tip(result["reasoning_seen"])
+
+        # Context-window usage. The provider reports real tokens when it can;
+        # otherwise fall back to the session's own estimate so the workspace
+        # gauge is never silently empty.
+        usage = result.get("usage") if isinstance(result.get("usage"), dict) else None
+        used = _usage_total(usage)
+        if not used and persistent:
+            try:
+                used = int(session.estimate_tokens())
+            except Exception:
+                used = 0
+        if not used:
+            used = _estimate_tokens(f"{system}\n\n{prompt}")
+        context = context_info(prov.name, prov.model, used)
+
         if persistent and self.persist:
             # Sessions are named from the first prompt; this is a no-op once
             # the index already has a title.
             self._maybe_title(session)
+            self._remember_context(getattr(session, "session_id", ""), context)
         return self._payload(answer, plan, prov, result["tools"],
-                             getattr(session, "session_id", ""))
+                             getattr(session, "session_id", ""),
+                             usage=usage, context=context)
+
+    def _remember_context(self, session_id: str, context: dict[str, Any]) -> None:
+        """Persist the last turn's context usage for a stored session."""
+        if not session_id or not context:
+            return
+        try:
+            import freeda_sessions
+
+            freeda_sessions.set_context(session_id, context)
+        except Exception as exc:  # noqa: BLE001 - never break a turn over this
+            print(f"[freeda] could not record context usage: "
+                  f"{type(exc).__name__}: {exc}", flush=True)
 
     # --------------------------------------------------- direct (no PyClaw loop)
     def _stream_completion(self, messages: list[dict[str, str]], max_tokens: int,
@@ -1202,7 +1267,9 @@ class LocalLMClient:
                       "thinking off (then FREEDA_THINK_MODE=stream) speeds things up.")
 
     def _payload(self, answer: str, plan: Route, prov: _Provider,
-                 tools_used: list, session_id: str) -> dict[str, Any]:
+                 tools_used: list, session_id: str,
+                 usage: Optional[dict[str, Any]] = None,
+                 context: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         return {
             "id": session_id,
             "object": "chat.completion",
@@ -1212,7 +1279,8 @@ class LocalLMClient:
                 "message": {"role": "assistant", "content": answer},
                 "finish_reason": "stop",
             }],
-            "usage": None,
+            "usage": usage,
+            "_context": context,
             "tools_used": tools_used,
             "route": plan.name,
             "provider": prov.name,
