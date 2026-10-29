@@ -11,7 +11,7 @@ for it, so the always-loaded index costs a few tokens per skill instead of the
 whole catalog.
 
 New skills are written as ``draft``. Freeda can record what she learned, but a
-draft is never offered as a reusable recipe until Fred reviews it::
+draft is never offered as a reusable recipe until it is approved::
 
     .venv/bin/python skill_tools.py list
     .venv/bin/python skill_tools.py promote <id> --evidence "why it is trusted"
@@ -22,7 +22,7 @@ be spotted and corrected instead of being trusted forever.
 
 This complements the other two memories rather than replacing them:
 
-  * ``identity_add``  - who Fred is: standing preferences, lasting facts
+  * ``identity_add``  - who the user is: standing preferences, lasting facts
   * ``memory_add``    - episodic recall: facts and decisions, searched on demand
   * ``skill_*``       - procedural: how to do a repeatable task
 """
@@ -290,7 +290,7 @@ def prompt_block() -> str:
         "`skill_read` to load the full recipe before you start -- do not re-derive it. "
         "When you work out a new procedure (3+ steps, or something you would otherwise "
         "re-derive), call `skill_add`; it is saved as a draft and is only offered again "
-        "after Fred reviews it.",
+        "once it is approved.",
     ]
     lines += [
         f"- **{skill['id']}** - use when: {skill['fields'].get('use when', '')}"
@@ -400,8 +400,10 @@ def add_skill(skill_id: Any, use_when: Any, steps: Any,
     except OSError:
         pass
     return True, (
-        f"saved draft '{name}' ({scope_name}). It is NOT offered in your skill index "
-        "until Fred reviews it; do not rely on it from memory in the meantime."
+        f"saved draft '{name}' ({scope_name}) to {path}. The save succeeded, but "
+        "a draft is not offered in your skill index until it is promoted to "
+        f"active (python skill_tools.py promote {name}); do not rely on it from "
+        "memory in the meantime."
     )
 
 
@@ -503,7 +505,7 @@ def record_use(skill_id: str, outcome: str, evidence: str) -> Tuple[bool, str]:
     if len(recent) >= 3 and all(item == "failed" for item in recent):
         message += (
             ". The last 3 attempts failed: the recipe is probably stale. "
-            "Tell Fred which step broke instead of following it again."
+            "Say which step broke instead of following it again."
         )
     return True, message
 
