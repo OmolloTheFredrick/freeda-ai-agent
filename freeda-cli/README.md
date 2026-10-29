@@ -15,6 +15,12 @@ which freeda
 
 The final command should resolve to `.venv/bin/freeda`. `--no-build-isolation` uses the environment's installed setuptools, avoiding a build-time download when network access is unavailable.
 
+`pyproject.toml` lists each CLI module explicitly (`py-modules`), and an editable install resolves them through a map that is written once, at install time. **After adding a new `freeda_cli_*.py` module, re-run the editable install** so the map picks it up; otherwise importing that module fails with `No module named freeda_cli_<name>`. To avoid re-running the install every time, point the environment at the source directory once (from the project root):
+
+```bash
+printf '%s\n' "$PWD/freeda-cli" > .venv/lib/python3.12/site-packages/freeda_cli_src.pth
+```
+
 ## Configure
 
 Create `freeda.config.json` in the project root. The CLI and local Qwen client read the same backend, host, port, and model settings.
@@ -79,7 +85,7 @@ way) even without `--debug-mode`, so a failure is visible without the noise.
 
 ## Troubleshooting
 
-- **`No module named freeda_cli`:** reinstall with `python -m pip install --no-build-isolation -e ./freeda-cli`, then run `hash -r` and check that `which freeda` points inside `.venv/bin/`.
+- **`No module named freeda_cli` (or `freeda_cli_<name>`, right after a new module was added):** the editable install's module map is stale. Reinstall with `python -m pip install --no-build-isolation -e ./freeda-cli`, then run `hash -r` and check that `which freeda` points inside `.venv/bin/`. The `freeda_cli_src.pth` from the Install section prevents a repeat.
 - **`No module named pyttsx3` (or another app dependency):** `freeda wake` starts `freeda.py` with the Python interpreter that runs the `freeda` executable. Install the app dependencies in `.venv` and ensure the `.venv/bin/freeda` command is selected.
 - **Qwen3.5 is unsupported:** upgrade `mlx-openai-server` and `mlx-lm` in the project's Python 3.12 environment.
 - **Port is already in use:** inspect it with `lsof -nP -iTCP:8000 -sTCP:LISTEN`. `freeda status` checks the configured port and model endpoint even if no CLI state file exists. `freeda power down` stops a matching backend process and leaves unrelated listeners alone.
