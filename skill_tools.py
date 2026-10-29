@@ -28,6 +28,7 @@ This complements the other two memories rather than replacing them:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -45,6 +46,8 @@ except ImportError:  # pragma: no cover - non-POSIX fallback
 
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
+
+import approvals
 
 HOME = Path.home() / ".pyclaw"
 GLOBAL_SKILLS = HOME / "freeda_skills.md"
@@ -328,30 +331,50 @@ def recent_outcomes(skill_id: str, limit: int = 3) -> List[str]:
     return outcomes[-limit:]
 
 
-def add_skill(skill_id: Any, use_when: Any, steps: Any,
-              scope: str = "global") -> Tuple[bool, str]:
-    """Create a draft skill. Returns ``(ok, message)``."""
+def prepare_new_skill(skill_id: Any, use_when: Any, steps: Any,
+                      scope: str = "global") -> Tuple[Optional[str], Optional[dict]]:
+    """Validate a proposed draft without writing it.
+
+    Returns ``(error, preview)``; ``preview`` holds the normalised values that
+    ``add_skill`` would store. This lets a caller show the approval card before
+    anything touches the catalog.
+    """
     name = _clean_id(skill_id)
     trigger = _clean_use_when(use_when)
     body = _clean_steps(steps)
     if not name:
-        return False, "name is required (short kebab-case, e.g. deploy-mac-mini)"
+        return "name is required (short kebab-case, e.g. deploy-mac-mini)", None
     if not trigger:
-        return False, "use_when is required: one line saying when to use the skill"
+        return "use_when is required: one line saying when to use the skill", None
     if not body:
-        return False, "steps is required: numbered steps for the procedure"
+        return "steps is required: numbered steps for the procedure", None
 
     existing = find(name)
     if existing:
         status = existing[2]["fields"].get("status", STATUS_DRAFT)
-        return False, (
+        return (
             f"skill '{name}' already exists ({status}). "
             f"Use skill_read to inspect it."
-        )
+        ), None
 
     scope_name = (scope or "global").strip().lower()
     path = project_skills() if scope_name in {"project", "repo", "local"} else GLOBAL_SKILLS
     scope_name = "project" if path == project_skills() else "global"
+    return None, {"name": name, "use_when": trigger, "steps": body, "scope": scope_name}
+
+
+def add_skill(skill_id: Any, use_when: Any, steps: Any,
+              scope: str = "global") -> Tuple[bool, str]:
+    """Create a draft skill. Returns ``(ok, message)``."""
+    error, preview = prepare_new_skill(skill_id, use_when, steps, scope)
+    if error or preview is None:
+        return False, error or "invalid skill"
+
+    name = preview["name"]
+    trigger = preview["use_when"]
+    body = preview["steps"]
+    scope_name = preview["scope"]
+    path = project_skills() if scope_name == "project" else GLOBAL_SKILLS
 
     skill = {
         "id": name,
@@ -556,9 +579,47 @@ class SkillAddTool(BaseTool):
 
     async def execute(self, call_id: str, args: dict) -> ToolResult:
         use_when = args.get("use_when", args.get("trigger", args.get("when")))
+        scope = str(args.get("scope") or "global")
+
+        # Validate first, so the user is never asked to approve something that
+        # add_skill would reject anyway (missing fields, duplicate id).
+        error, preview = prepare_new_skill(
+            args.get("name"), use_when, args.get("steps"), scope
+        )
+        if error or preview is None:
+            return ToolResult.text(error or "invalid skill", is_error=True)
+
+        # Saving a draft changes Freeda's durable state, so ask first. The
+        # workspace renders the card; a terminal gets a plain prompt; without
+        # either, the request is denied rather than saved silently.
+        decision = await asyncio.to_thread(
+            approvals.request_approval,
+            title="Freeda needs your approval",
+            message=(
+                "I worked out a repeatable procedure and want to save it as a "
+                "draft skill. Drafts are not offered back to me until you "
+                "promote them, so nothing is reused automatically."
+            ),
+            code=preview["steps"],
+            meta=[
+                {"label": "Skill", "value": preview["name"], "icon": "sparkles"},
+                {"label": "Use when", "value": preview["use_when"], "icon": "compass"},
+                {"label": "Scope", "value": preview["scope"], "icon": "folder"},
+                {"label": "Status", "value": "draft — review before reuse",
+                 "icon": "file-clock"},
+            ],
+            question="Do you want me to save this skill draft?",
+            approve_label="Save draft",
+            deny_label="Discard",
+            kind="skill_draft",
+        )
+        if not decision.approved:
+            return ToolResult.text(
+                f"skill '{preview['name']}' was not saved: {decision.reason}."
+            )
+
         ok, message = add_skill(
-            args.get("name"), use_when, args.get("steps"),
-            scope=str(args.get("scope") or "global"),
+            args.get("name"), use_when, args.get("steps"), scope=scope,
         )
         return ToolResult.text(message, is_error=not ok)
 

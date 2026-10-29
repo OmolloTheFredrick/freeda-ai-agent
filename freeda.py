@@ -1753,6 +1753,25 @@ def _toggle_workspace() -> None:
         pass
 
 
+def _present_workspace() -> None:
+    """Show and raise the workspace so an approval card is actually visible.
+
+    Approval requests can originate from the orb or a background tool, so the
+    window must come forward before the card is rendered -- a prompt nobody can
+    see would just time out and deny the action.
+    """
+    global workspace_open
+    win = workspace_window
+    if win is None:
+        return
+    try:
+        win.show()
+        mini_orb.raise_window(win)
+        workspace_open = True
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _workspace_closing() -> bool:
     """Title-bar close hides the overlay instead of destroying it.
 
@@ -2323,6 +2342,7 @@ def main() -> None:
         js_api=mini_orb.Api(), **geom("mini"), **kwargs,
     )
     workspace_api = workspace.WorkspaceApi()
+    workspace_api.set_presenter(_present_workspace)
     workspace_window = webview.create_window(
         "Freeda Workspace", html=workspace.PAGE, js_api=workspace_api,
         hidden=True, min_size=(900, 600), on_top=True,
@@ -2330,6 +2350,7 @@ def main() -> None:
     )
     workspace.attach(workspace_window, workspace_api)
     workspace_window.events.loaded += workspace_api.sync_state
+    workspace_window.events.closed += lambda *args: workspace_api.detach()
     workspace_window.events.closing += _workspace_closing
     mini_orb.attach(mini_window, _stackable_windows, geometry=mini_geometry, orb_size=MINI_SIZE)
     mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")

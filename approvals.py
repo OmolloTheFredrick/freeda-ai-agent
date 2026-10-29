@@ -1,0 +1,246 @@
+"""Reusable human-approval requests for tools that change things.
+
+A tool that should not act on its own calls :func:`request_approval` and waits
+for an answer. The request is presented by whichever UI is attached -- today
+the workspace's approval card -- and the decision comes back as an
+:class:`ApprovalDecision`.
+
+The API is deliberately generic so new tools can reuse it without new UI:
+
+    decision = request_approval(
+        title="Freeda needs your approval",
+        message="I want to save this skill draft.",
+        code="1. ...\\n2. ...",
+        meta=[{"label": "Skill", "value": "deploy-mac-mini"},
+              {"label": "Scope", "value": "global"}],
+        question="Do you want me to save this draft?",
+        approve_label="Save draft",
+        deny_label="Discard",
+        kind="skill_draft",
+    )
+    if not decision.approved:
+        return f"not saved: {decision.reason}"
+
+Fallbacks, in order:
+
+1. a registered UI sink (``set_sink``) that returns ``True`` if it displayed
+   the request;
+2. an interactive terminal, where the request is printed and answered with
+   ``y``/``N``;
+3. otherwise the request is **denied** -- never silently approved.
+
+The broker lives in-process, so a UI sink and the tool that asks for approval
+must run in the same Python process (they do: the workspace bridge and the
+PyClaw tool loop share the Freeda process).
+"""
+from __future__ import annotations
+
+import itertools
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable, Optional
+
+# How long a UI gets to answer before the request is treated as declined.
+# Generous enough for a person to read the card, short enough that a closed
+# window cannot wedge an agent turn forever.
+DEFAULT_TIMEOUT = 300.0
+
+
+@dataclass
+class ApprovalRequest:
+    """One question for the user, in the shape the approval card renders."""
+
+    title: str = "Freeda needs your approval"
+    message: str = ""
+    code: str = ""
+    meta: list[dict[str, str]] = field(default_factory=list)
+    question: str = "Do you want me to proceed?"
+    approve_label: str = "Approve"
+    deny_label: str = "Deny"
+    kind: str = "approval"
+    id: str = ""
+
+    def payload(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "title": self.title,
+            "message": self.message,
+            "code": self.code,
+            "meta": [dict(row) for row in self.meta],
+            "question": self.question,
+            "approve_label": self.approve_label,
+            "deny_label": self.deny_label,
+        }
+
+
+@dataclass
+class ApprovalDecision:
+    """The user's answer. Truthy when approved, so ``if decision:`` works."""
+
+    approved: bool
+    reason: str = ""
+    source: str = "ui"
+
+    def __bool__(self) -> bool:
+        return self.approved
+
+
+class ApprovalBroker:
+    """Tracks pending requests and routes decisions to the waiting caller."""
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._sinks: list[Callable[[dict[str, Any]], bool]] = []
+        self._pending: dict[str, tuple[threading.Event, dict[str, Any]]] = {}
+        self._seq = itertools.count(1)
+
+    # -- wiring ------------------------------------------------------------
+    def set_sink(self, fn: Callable[[dict[str, Any]], bool]) -> None:
+        """Register a UI presenter. It must return True if it showed the card."""
+        with self._lock:
+            if fn not in self._sinks:
+                self._sinks.append(fn)
+
+    def clear_sink(self, fn: Optional[Callable[[dict[str, Any]], bool]] = None) -> None:
+        """Remove one presenter, or every presenter when ``fn`` is omitted."""
+        with self._lock:
+            if fn is None:
+                self._sinks.clear()
+            else:
+                self._sinks = [item for item in self._sinks if item is not fn]
+
+    def has_sink(self) -> bool:
+        with self._lock:
+            return bool(self._sinks)
+
+    # -- request / resolve -------------------------------------------------
+    def request(self, req: ApprovalRequest,
+                timeout: float = DEFAULT_TIMEOUT) -> ApprovalDecision:
+        if not req.id:
+            req.id = f"ap-{next(self._seq)}-{int(time.time() * 1000)}"
+        payload = req.payload()
+        event = threading.Event()
+        slot: dict[str, Any] = {"decision": None}
+        with self._lock:
+            self._pending[req.id] = (event, slot)
+            sinks = list(self._sinks)
+
+        delivered = False
+        for sink in sinks:
+            try:
+                if sink(payload):
+                    delivered = True
+                    break
+            except Exception:  # noqa: BLE001 - a broken UI must not approve
+                continue
+
+        if not delivered:
+            with self._lock:
+                self._pending.pop(req.id, None)
+            return self._fallback(req)
+
+        answered = event.wait(timeout)
+        with self._lock:
+            self._pending.pop(req.id, None)
+        if not answered:
+            return ApprovalDecision(
+                False, "the request timed out before it was answered", "timeout"
+            )
+        decision = slot.get("decision")
+        if isinstance(decision, ApprovalDecision):
+            return decision
+        return ApprovalDecision(False, "no decision was recorded", "ui")
+
+    def resolve(self, request_id: str, approved: bool, reason: str = "") -> bool:
+        """Answer a pending request. Called from the UI bridge."""
+        if not request_id:
+            return False
+        with self._lock:
+            entry = self._pending.get(request_id)
+        if not entry:
+            return False
+        event, slot = entry
+        slot["decision"] = ApprovalDecision(
+            bool(approved),
+            reason or ("approved" if approved else "declined"),
+            "ui",
+        )
+        event.set()
+        return True
+
+    def deny_all(self, reason: str = "cancelled") -> int:
+        """Deny every pending request, e.g. when the UI goes away."""
+        with self._lock:
+            ids = list(self._pending)
+        for request_id in ids:
+            self.resolve(request_id, False, reason)
+        return len(ids)
+
+    # -- terminal fallback -------------------------------------------------
+    def _fallback(self, req: ApprovalRequest) -> ApprovalDecision:
+        stream = sys.stdin
+        if stream is None or not stream.isatty():
+            return ApprovalDecision(
+                False,
+                "no approval UI is available (open the Freeda workspace and try again)",
+                "no-ui",
+            )
+        print("\n" + "=" * 64, file=sys.stderr)
+        print(req.title, file=sys.stderr)
+        if req.message:
+            print(req.message, file=sys.stderr)
+        if req.code:
+            print("\n" + req.code, file=sys.stderr)
+        for row in req.meta:
+            print(f"  {row.get('label', '')}: {row.get('value', '')}", file=sys.stderr)
+        try:
+            answer = input(f"{req.question} [y/N] ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+        approved = answer in {"y", "yes"}
+        return ApprovalDecision(
+            approved,
+            "approved at the terminal" if approved else "declined at the terminal",
+            "terminal",
+        )
+
+
+BROKER = ApprovalBroker()
+
+# Module-level aliases: the broker is process-wide, like Freeda's tool catalog.
+set_sink = BROKER.set_sink
+clear_sink = BROKER.clear_sink
+resolve = BROKER.resolve
+deny_all = BROKER.deny_all
+has_sink = BROKER.has_sink
+
+
+def request_approval(
+    *,
+    title: str = "Freeda needs your approval",
+    message: str = "",
+    code: str = "",
+    meta: Optional[list[dict[str, str]]] = None,
+    question: str = "Do you want me to proceed?",
+    approve_label: str = "Approve",
+    deny_label: str = "Deny",
+    kind: str = "approval",
+    timeout: float = DEFAULT_TIMEOUT,
+) -> ApprovalDecision:
+    """Ask the user to approve an action; returns their decision."""
+    return BROKER.request(
+        ApprovalRequest(
+            title=title,
+            message=message,
+            code=code,
+            meta=[dict(row) for row in (meta or [])],
+            question=question,
+            approve_label=approve_label,
+            deny_label=deny_label,
+            kind=kind,
+        ),
+        timeout=timeout,
+    )

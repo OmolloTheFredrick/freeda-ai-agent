@@ -125,6 +125,42 @@ details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem
 #orbDock[data-state="listening"] #orbFace { filter:drop-shadow(0 0 22px rgba(106,150,255,.7)); }
 .dots::after { content:''; animation:dots 1.4s steps(4) infinite; } @keyframes dots { 0% { content:''; } 25% { content:'.'; } 50% { content:'..'; } 75% { content:'...'; } }
 @media (prefers-reduced-motion: reduce) { #composer.code-mode, .spin, .caret::after, .dots::after, body[data-busy="1"] .wave i { animation:none; } }
+
+/* Reusable approval card: skill drafts today, any tool tomorrow. */
+#approvalLayer { position:fixed; inset:0; z-index:120; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(3,7,18,.66); backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px); }
+#approvalLayer.hidden { display:none; }
+.fap-card { position:relative; width:100%; max-width:580px; border-radius:24px; padding:24px; color:#e7edff; user-select:text; background:linear-gradient(180deg,rgba(8,18,37,.98),rgba(6,13,28,.98)); border:1px solid rgba(59,130,246,.22); box-shadow:0 28px 80px -24px rgba(2,6,23,.95),0 0 0 1px rgba(59,130,246,.05),inset 0 1px 0 rgba(255,255,255,.04); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); }
+.fap-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:16px; }
+.fap-head-left { display:flex; align-items:center; gap:12px; min-width:0; }
+.fap-icon { display:flex; align-items:center; justify-content:center; width:32px; height:32px; flex-shrink:0; border-radius:9999px; border:1px solid rgba(96,165,250,.5); background:rgba(59,130,246,.1); color:#60a5fa; box-shadow:0 0 12px rgba(59,130,246,.3); }
+.fap-title { font-size:18px; font-weight:600; letter-spacing:.01em; color:#fff; }
+.fap-x { padding:4px; border-radius:8px; color:#94a3b8; transition:color .15s,background .15s; }
+.fap-x:hover { color:#fff; background:rgba(59,130,246,.12); }
+.fap-message { margin-bottom:16px; font-size:13.5px; line-height:1.65; color:#cbd5e1; white-space:pre-wrap; }
+.fap-message.hidden { display:none; }
+.fap-code { margin-bottom:20px; padding:16px; border-radius:16px; background:rgba(4,9,20,.8); border:1px solid rgba(30,64,175,.4); }
+.fap-code.hidden { display:none; }
+.fap-code-row { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.fap-code-left { display:flex; align-items:flex-start; gap:12px; min-width:0; }
+.fap-prompt { margin-top:1px; color:#60a5fa; font-family:'SF Mono','JetBrains Mono',monospace; font-weight:500; user-select:none; }
+.fap-pre { margin:0; max-height:15rem; overflow:auto; white-space:pre-wrap; word-break:break-word; font-family:'SF Mono','JetBrains Mono',monospace; font-size:12.5px; line-height:1.7; color:rgba(147,197,253,.92); }
+.fap-copy { flex-shrink:0; padding:6px; border-radius:8px; color:#94a3b8; transition:color .15s,background .15s; }
+.fap-copy:hover { color:#93c5fd; background:rgba(59,130,246,.12); }
+.fap-meta { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; padding-bottom:20px; border-bottom:1px solid rgba(30,64,175,.3); }
+.fap-meta.hidden { display:none; }
+.fap-meta-item { display:flex; align-items:center; gap:12px; min-width:0; }
+.fap-meta-icon { flex-shrink:0; color:rgba(96,165,250,.8); }
+.fap-meta-label { display:block; font-size:11px; font-weight:500; color:#94a3b8; }
+.fap-meta-value { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:'SF Mono','JetBrains Mono',monospace; font-size:11px; color:#cbd5e1; }
+.fap-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding-top:20px; }
+.fap-question { font-size:13px; font-weight:500; color:#cbd5e1; }
+.fap-actions { display:flex; align-items:center; gap:12px; }
+.fap-btn { border-radius:12px; padding:10px 20px; font-size:13px; font-weight:500; transition:all .15s; }
+.fap-deny { border:1px solid rgba(30,64,175,.5); background:rgba(23,37,84,.2); color:#e2e8f0; }
+.fap-deny:hover { border-color:rgba(59,130,246,.5); background:rgba(30,58,138,.3); }
+.fap-approve { display:flex; align-items:center; gap:8px; background:#2563eb; color:#fff; box-shadow:0 0 20px rgba(37,99,235,.5); }
+.fap-approve:hover { background:#3b82f6; box-shadow:0 0 25px rgba(59,130,246,.7); }
+@media (max-width:640px) { .fap-meta { grid-template-columns:1fr; } .fap-foot { flex-direction:column; align-items:flex-start; } .fap-actions { width:100%; justify-content:flex-end; } }
 </style>
 </head>
 
@@ -641,6 +677,64 @@ function newSession() {
   refreshSessions();
 }
 
+/* ---------- Approval card (reusable: skill drafts today, any tool tomorrow) ---------- */
+let approvalCurrent = null;
+function showApproval(p) {
+  p = p || {};
+  approvalCurrent = p.id || null;
+  $('approvalTitle').textContent = p.title || 'Freeda needs your approval';
+  const msg = $('approvalMessage');
+  msg.textContent = p.message || '';
+  msg.classList.toggle('hidden', !p.message);
+  const code = String(p.code || '');
+  $('approvalCodeBox').classList.toggle('hidden', !code);
+  $('approvalCode').textContent = code;
+  $('approvalQuestion').textContent = p.question || 'Do you want me to proceed?';
+  $('approvalApproveLabel').textContent = p.approve_label || 'Approve';
+  $('approvalDenyLabel').textContent = p.deny_label || 'Deny';
+  const rows = Array.isArray(p.meta) ? p.meta.filter(r => r && (r.label || r.value)) : [];
+  const meta = $('approvalMeta');
+  meta.classList.toggle('hidden', !rows.length);
+  meta.innerHTML = rows.map(r =>
+    '<div class="fap-meta-item">' +
+      '<span class="fap-meta-icon"><i data-lucide="' + escAttr(r.icon || 'dot') + '" class="w-5 h-5"></i></span>' +
+      '<div class="overflow-hidden">' +
+        '<span class="fap-meta-label">' + esc(r.label || '') + '</span>' +
+        '<span class="fap-meta-value" title="' + escAttr(r.value || '') + '">' + esc(r.value || '') + '</span>' +
+      '</div>' +
+    '</div>').join('');
+  $('approvalLayer').classList.remove('hidden');
+  if (window.lucide) lucide.createIcons();
+  log('approval requested' + (p.kind ? ' (' + p.kind + ')' : ''));
+}
+function hideApproval() {
+  $('approvalLayer').classList.add('hidden');
+  approvalCurrent = null;
+}
+function resolveApproval(approved) {
+  const id = approvalCurrent;
+  if (!id) { hideApproval(); return; }
+  bridgeCall('resolve_approval', id, !!approved);
+  log(approved ? 'approval -> granted' : 'approval -> denied', approved ? 'cyan' : 'amber');
+  hideApproval();
+}
+function copyApprovalCode() {
+  const el = $('approvalCode');
+  const text = el ? el.textContent : '';
+  if (!text) return;
+  try {
+    navigator.clipboard.writeText(text);
+    log('approval details copied');
+  } catch (e) { log('copy failed: ' + e, 'rose'); }
+}
+document.addEventListener('keydown', (e) => {
+  const layer = $('approvalLayer');
+  if (e.key === 'Escape' && layer && !layer.classList.contains('hidden')) {
+    e.preventDefault();
+    resolveApproval(false);
+  }
+});
+
 /* ---------- Bridge surface (called from Python) ---------- */
 const FreedaBridge = {
   setState(s) { Orb.setState(s); setBusy(s === 'thinking'); },
@@ -657,6 +751,7 @@ const FreedaBridge = {
     else if (kind === 'tool_end') toolEnd(p);
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); }
+    else if (kind === 'approval_request') { showApproval(p); }
     else if (kind === 'done') { finish(); refreshSessions(); setTimeout(refreshSessions, 3000); }
   },
   setMcp(o) { Object.assign(MCP, o); renderMcp(); },
@@ -909,6 +1004,44 @@ setInterval(() => {
   renderMcp();
 }, 4000);
 </script>
+
+<!-- Reusable approval card: any tool that must ask first renders through here. -->
+<div id="approvalLayer" class="hidden" role="dialog" aria-modal="true" aria-labelledby="approvalTitle">
+  <div class="fap-card">
+    <div class="fap-head">
+      <div class="fap-head-left">
+        <div class="fap-icon"><i data-lucide="info" class="w-5 h-5"></i></div>
+        <h3 id="approvalTitle" class="fap-title">Freeda needs your approval</h3>
+      </div>
+      <button type="button" class="fap-x" title="Deny and close" aria-label="Deny and close" onclick="resolveApproval(false)">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+    <p id="approvalMessage" class="fap-message"></p>
+    <div id="approvalCodeBox" class="fap-code">
+      <div class="fap-code-row">
+        <div class="fap-code-left">
+          <span class="fap-prompt">&gt;_</span>
+          <pre id="approvalCode" class="fap-pre"></pre>
+        </div>
+        <button type="button" class="fap-copy" title="Copy" aria-label="Copy" onclick="copyApprovalCode()">
+          <i data-lucide="copy" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+    <div id="approvalMeta" class="fap-meta"></div>
+    <div class="fap-foot">
+      <span id="approvalQuestion" class="fap-question">Do you want me to proceed?</span>
+      <div class="fap-actions">
+        <button type="button" class="fap-btn fap-deny" onclick="resolveApproval(false)"><span id="approvalDenyLabel">Deny</span></button>
+        <button type="button" class="fap-btn fap-approve" onclick="resolveApproval(true)">
+          <span id="approvalApproveLabel">Approve</span>
+          <i data-lucide="chevron-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
 </body>
 </html>
 """
@@ -1266,6 +1399,10 @@ class WorkspaceApi:
         self._tool_seq = 0
         self._last_reason = 0.0
         self._opencode_projects = _OpenCodeProjectService()
+        # Approval requests arrive on the agent thread; the card is only usable
+        # if this window is actually on screen, so a presenter callback raises it.
+        self._approval_sink = self._on_approval_request
+        self._presenter: Optional[Any] = None
 
     # -- wiring ------------------------------------------------------------
     def attach(self, win: webview.Window) -> None:
@@ -1275,6 +1412,12 @@ class WorkspaceApi:
         except Exception:
             pass
         try:
+            import approvals
+
+            approvals.set_sink(self._approval_sink)
+        except Exception as exc:  # pragma: no cover - defensive
+            print(f"[workspace] approvals not attached: {exc}", flush=True)
+        try:
             import assistant
 
             assistant.add_sink(self._sink)
@@ -1283,6 +1426,14 @@ class WorkspaceApi:
             print(f"[workspace] assistant not attached: {exc}", flush=True)
 
     def detach(self) -> None:
+        try:
+            import approvals
+
+            approvals.clear_sink(self._approval_sink)
+            # A card nobody can answer must not leave a tool waiting: deny it.
+            approvals.deny_all("the Freeda workspace was closed")
+        except Exception:
+            pass
         if not self._registered:
             return
         try:
@@ -1292,6 +1443,10 @@ class WorkspaceApi:
         except Exception:
             pass
         self._registered = False
+
+    def set_presenter(self, fn: Optional[Any]) -> None:
+        """Register a callback that raises the window before a card is shown."""
+        self._presenter = fn
 
     def sync_state(self) -> None:
         """Push the current Freeda mode into a freshly loaded page."""
@@ -1415,20 +1570,47 @@ class WorkspaceApi:
             return False
 
     # -- Python -> JS ------------------------------------------------------
-    def _js(self, code: str) -> None:
+    def _js(self, code: str) -> bool:
         win = self._window
         if win is None:
-            return
+            return False
         try:
             win.evaluate_js(code)
+            return True
         except Exception:
-            pass
+            return False
 
-    def _emit(self, kind: str, payload: Optional[dict[str, Any]] = None) -> None:
-        self._js(
+    def _emit(self, kind: str, payload: Optional[dict[str, Any]] = None) -> bool:
+        return self._js(
             "window.FreedaBridge && FreedaBridge.onEvent("
             f"{json.dumps(kind)}, {json.dumps(payload or {}, default=str)})"
         )
+
+    # -- approvals ---------------------------------------------------------
+    def _on_approval_request(self, payload: dict[str, Any]) -> bool:
+        """Presenter for ``approvals``: raise the window, then render the card.
+
+        Return True only if the card reached the page, so the broker falls back
+        to the terminal (or a denial) instead of waiting on an unseen request.
+        """
+        if self._presenter is not None:
+            try:
+                self._presenter()
+            except Exception:
+                pass
+        return self._emit("approval_request", payload)
+
+    def resolve_approval(self, request_id: str, approved: bool) -> bool:
+        """JS -> Python: the user answered an approval card."""
+        try:
+            import approvals
+
+            ok = approvals.resolve(str(request_id or ""), bool(approved))
+        except Exception as exc:  # pragma: no cover - defensive
+            print(f"[workspace] resolve approval failed: {exc}", flush=True)
+            return False
+        self._log(("approved " if approved else "denied ") + str(request_id or ""))
+        return ok
 
     def _log(self, msg: str) -> None:
         self._js(f"window.FreedaBridge && log({json.dumps(str(msg))})")
