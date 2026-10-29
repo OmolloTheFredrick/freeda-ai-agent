@@ -599,8 +599,8 @@ class SkillAddTool(BaseTool):
             title="Freeda needs your approval",
             message=(
                 "I worked out a repeatable procedure and want to save it as a "
-                "draft skill. Drafts are not offered back to me until you "
-                "promote them, so nothing is reused automatically."
+                "skill. A draft stays out of my skill index until it is approved; "
+                "choose 'Save & activate' to make it reusable right away."
             ),
             code=preview["steps"],
             meta=[
@@ -610,10 +610,11 @@ class SkillAddTool(BaseTool):
                 {"label": "Status", "value": "draft — review before reuse",
                  "icon": "file-clock"},
             ],
-            question="Do you want me to save this skill draft?",
+            question="Do you want me to save this skill?",
             approve_label="Save draft",
             deny_label="Discard",
             kind="skill_draft",
+            options=[{"id": "active", "label": "Save & activate"}],
         )
         if not decision.approved:
             return ToolResult.text(
@@ -623,6 +624,18 @@ class SkillAddTool(BaseTool):
         ok, message = add_skill(
             args.get("name"), use_when, args.get("steps"), scope=scope,
         )
+        if ok and decision.option == "active":
+            name = preview["name"]
+            if promote(name, evidence="approved with 'Save & activate'"):
+                message += (
+                    f" Promoted '{name}' to active, so it is offered in your skill "
+                    "index from now on."
+                )
+            else:
+                message += (
+                    f" It was saved as a draft but could not be promoted; promote it "
+                    f"with `python skill_tools.py promote {name}`."
+                )
         return ToolResult.text(message, is_error=not ok)
 
 

@@ -17,9 +17,12 @@ The API is deliberately generic so new tools can reuse it without new UI:
         approve_label="Save draft",
         deny_label="Discard",
         kind="skill_draft",
+        options=[{"id": "active", "label": "Save & activate"}],
     )
     if not decision.approved:
         return f"not saved: {decision.reason}"
+    if decision.option == "active":
+        ...  # the user picked the extra affirmative
 
 Fallbacks, in order:
 
@@ -61,6 +64,11 @@ class ApprovalRequest:
     deny_label: str = "Deny"
     kind: str = "approval"
     id: str = ""
+    # Extra affirmative choices rendered next to the approve button, e.g. a
+    # "save and activate" variant. Each entry is ``{"id": ..., "label": ...}``.
+    # Choosing one still counts as approved; ``ApprovalDecision.option`` says
+    # which, so the caller can act differently from a plain approve.
+    options: list[dict[str, str]] = field(default_factory=list)
 
     def payload(self) -> dict[str, Any]:
         return {
@@ -73,6 +81,7 @@ class ApprovalRequest:
             "question": self.question,
             "approve_label": self.approve_label,
             "deny_label": self.deny_label,
+            "options": [dict(row) for row in self.options],
         }
 
 
@@ -83,6 +92,9 @@ class ApprovalDecision:
     approved: bool
     reason: str = ""
     source: str = "ui"
+    # Which affirmative was chosen: "" for the default approve button, or the
+    # ``id`` of one of the request's extras.
+    option: str = ""
 
     def __bool__(self) -> bool:
         return self.approved
@@ -154,7 +166,8 @@ class ApprovalBroker:
             return decision
         return ApprovalDecision(False, "no decision was recorded", "ui")
 
-    def resolve(self, request_id: str, approved: bool, reason: str = "") -> bool:
+    def resolve(self, request_id: str, approved: bool, reason: str = "",
+                option: str = "") -> bool:
         """Answer a pending request. Called from the UI bridge."""
         if not request_id:
             return False
@@ -167,6 +180,7 @@ class ApprovalBroker:
             bool(approved),
             reason or ("approved" if approved else "declined"),
             "ui",
+            str(option or ""),
         )
         event.set()
         return True
@@ -196,15 +210,32 @@ class ApprovalBroker:
             print("\n" + req.code, file=sys.stderr)
         for row in req.meta:
             print(f"  {row.get('label', '')}: {row.get('value', '')}", file=sys.stderr)
+        options = [opt for opt in req.options if opt.get("id") and opt.get("label")]
+        if options:
+            print(f"  y) {req.approve_label}", file=sys.stderr)
+            for idx, opt in enumerate(options, 1):
+                print(f"  {idx}) {opt['label']}", file=sys.stderr)
+            print(f"  N) {req.deny_label}", file=sys.stderr)
+            prompt = f"{req.question} [y/#/N] "
+        else:
+            prompt = f"{req.question} [y/N] "
         try:
-            answer = input(f"{req.question} [y/N] ").strip().lower()
+            answer = input(prompt).strip().lower()
         except (EOFError, KeyboardInterrupt):
             answer = ""
-        approved = answer in {"y", "yes"}
+        option = ""
+        if answer in {"y", "yes"}:
+            approved = True
+        elif options and answer.isdigit() and 1 <= int(answer) <= len(options):
+            approved = True
+            option = options[int(answer) - 1]["id"]
+        else:
+            approved = False
         return ApprovalDecision(
             approved,
             "approved at the terminal" if approved else "declined at the terminal",
             "terminal",
+            option,
         )
 
 
@@ -228,9 +259,15 @@ def request_approval(
     approve_label: str = "Approve",
     deny_label: str = "Deny",
     kind: str = "approval",
+    options: Optional[list[dict[str, str]]] = None,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> ApprovalDecision:
-    """Ask the user to approve an action; returns their decision."""
+    """Ask the user to approve an action; returns their decision.
+
+    ``options`` adds affirmative choices beyond the approve button, such as
+    ``[{"id": "active", "label": "Save & activate"}]``; the chosen id comes back
+    on ``ApprovalDecision.option``.
+    """
     return BROKER.request(
         ApprovalRequest(
             title=title,
@@ -241,6 +278,7 @@ def request_approval(
             approve_label=approve_label,
             deny_label=deny_label,
             kind=kind,
+            options=[dict(row) for row in (options or [])],
         ),
         timeout=timeout,
     )

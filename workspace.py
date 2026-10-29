@@ -160,6 +160,10 @@ details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem
 .fap-deny:hover { border-color:rgba(59,130,246,.5); background:rgba(30,58,138,.3); }
 .fap-approve { display:flex; align-items:center; gap:8px; background:#2563eb; color:#fff; box-shadow:0 0 20px rgba(37,99,235,.5); }
 .fap-approve:hover { background:#3b82f6; box-shadow:0 0 25px rgba(59,130,246,.7); }
+.fap-options { display:flex; align-items:center; gap:12px; }
+.fap-options.hidden { display:none; }
+.fap-alt { border:1px solid rgba(52,211,153,.45); background:rgba(16,185,129,.12); color:#a7f3d0; }
+.fap-alt:hover { border-color:rgba(52,211,153,.7); background:rgba(16,185,129,.22); color:#d1fae5; }
 @media (max-width:640px) { .fap-meta { grid-template-columns:1fr; } .fap-foot { flex-direction:column; align-items:flex-start; } .fap-actions { width:100%; justify-content:flex-end; } }
 </style>
 </head>
@@ -692,6 +696,18 @@ function showApproval(p) {
   $('approvalQuestion').textContent = p.question || 'Do you want me to proceed?';
   $('approvalApproveLabel').textContent = p.approve_label || 'Approve';
   $('approvalDenyLabel').textContent = p.deny_label || 'Deny';
+  const opts = Array.isArray(p.options) ? p.options.filter(o => o && o.id && o.label) : [];
+  const optBox = $('approvalOptions');
+  optBox.innerHTML = '';
+  opts.forEach(o => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'fap-btn fap-alt';
+    b.textContent = o.label;
+    b.addEventListener('click', () => resolveApproval(true, o.id));
+    optBox.appendChild(b);
+  });
+  optBox.classList.toggle('hidden', !opts.length);
   const rows = Array.isArray(p.meta) ? p.meta.filter(r => r && (r.label || r.value)) : [];
   const meta = $('approvalMeta');
   meta.classList.toggle('hidden', !rows.length);
@@ -711,11 +727,11 @@ function hideApproval() {
   $('approvalLayer').classList.add('hidden');
   approvalCurrent = null;
 }
-function resolveApproval(approved) {
+function resolveApproval(approved, option) {
   const id = approvalCurrent;
   if (!id) { hideApproval(); return; }
-  bridgeCall('resolve_approval', id, !!approved);
-  log(approved ? 'approval -> granted' : 'approval -> denied', approved ? 'cyan' : 'amber');
+  bridgeCall('resolve_approval', id, !!approved, option || '');
+  log(approved ? (option ? 'approval -> granted (' + option + ')' : 'approval -> granted') : 'approval -> denied', approved ? 'cyan' : 'amber');
   hideApproval();
 }
 function copyApprovalCode() {
@@ -1034,6 +1050,7 @@ setInterval(() => {
       <span id="approvalQuestion" class="fap-question">Do you want me to proceed?</span>
       <div class="fap-actions">
         <button type="button" class="fap-btn fap-deny" onclick="resolveApproval(false)"><span id="approvalDenyLabel">Deny</span></button>
+        <span id="approvalOptions" class="fap-options hidden"></span>
         <button type="button" class="fap-btn fap-approve" onclick="resolveApproval(true)">
           <span id="approvalApproveLabel">Approve</span>
           <i data-lucide="chevron-right" class="w-4 h-4"></i>
@@ -1600,12 +1617,14 @@ class WorkspaceApi:
                 pass
         return self._emit("approval_request", payload)
 
-    def resolve_approval(self, request_id: str, approved: bool) -> bool:
+    def resolve_approval(self, request_id: str, approved: bool,
+                         option: str = "") -> bool:
         """JS -> Python: the user answered an approval card."""
         try:
             import approvals
 
-            ok = approvals.resolve(str(request_id or ""), bool(approved))
+            ok = approvals.resolve(str(request_id or ""), bool(approved),
+                                   option=str(option or ""))
         except Exception as exc:  # pragma: no cover - defensive
             print(f"[workspace] resolve approval failed: {exc}", flush=True)
             return False
