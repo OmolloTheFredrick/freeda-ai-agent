@@ -27,6 +27,9 @@ from identity_tools import (
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
     begin_session,
 )
+from session_tools import (
+    SessionSummariseTool, SessionListTool, SessionReadTool, SessionSearchTool
+)
 from skill_tools import SkillReadTool, SkillAddTool, SkillUsedTool, prompt_block
 
 # Mode logic lives in context.py, shared with assistant.py and the orb.
@@ -187,6 +190,13 @@ def select_tools(found: dict, modules: dict, mode: str = None):
         ReachTranscribeTool(),
         ReachFormatTool(),
         ReachDoctorTool(),
+    ])
+    #Freeda session management tools
+    ordered.extend([
+        SessionSummariseTool(),
+        SessionListTool(),
+        SessionReadTool(),
+        SessionSearchTool(),
     ])
 
     # Deduplicate by name (keep first occurrence)
