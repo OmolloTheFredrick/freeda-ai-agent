@@ -582,12 +582,15 @@ const cur = Object.assign({}, STATES.idle);
 let target = 'idle';
 let visual = 'orb';
 
-const N_P = 240, GA = Math.PI * (3 - Math.sqrt(5));
+// Particle constellation, ported from the workspace left panel's drawDots: a
+// spherical shell of points joined by proximity lines, replacing the globe's
+// old surface sparkles. Kept as {x,y,z} so it rides the globe's rotation.
+const N_P = 140;
 const pts = [];
 for (let i = 0; i < N_P; i++) {
-  const y = 1 - 2 * i / (N_P - 1), r = Math.sqrt(1 - y * y), th = GA * i;
-  pts.push({ x: Math.cos(th) * r, y: y, z: Math.sin(th) * r,
-             rad: 0.8 + 0.2 * Math.random(), ph: Math.random() * TAU, s: 0.6 + Math.random() * 0.9 });
+  const u = Math.random() * 2 - 1, th = Math.random() * TAU;
+  const r = Math.cbrt(Math.random()) * 0.9 + 0.1, s = Math.sqrt(1 - u * u);
+  pts.push({ x: Math.cos(th) * s * r, y: u * r, z: Math.sin(th) * s * r });
 }
 const SEG = 56;
 const COS = new Float32Array(SEG + 1), SIN = new Float32Array(SEG + 1);
@@ -695,23 +698,40 @@ function drawSphere(t, rot, Rr, h, energy, sprite) {
     ctx.strokeStyle = hsla(hh, 100, 76, 0.40 * cur.web);
     strokeSide(bx, by, bz, SEG + 1, true);
   }
-  const cosA = Math.cos(rot), sinA = Math.sin(rot);
-  const twistAmt = cur.twist * Math.sin(t * 0.7) * 1.6;
+  // Particle constellation (workspace drawDots): a shell of points joined by
+  // proximity lines, replacing the old surface sparkles. The glass body, the
+  // arcs and the rim are untouched.
+  const cosA = Math.cos(cloudRot), sinA = Math.sin(cloudRot);
+  const dct = Math.cos(0.3), dsn = Math.sin(0.3), pk = [];
   for (let i = 0; i < N_P; i++) {
     const p = pts[i];
-    const tw = twistAmt * p.y, ct = Math.cos(tw), st = Math.sin(tw);
-    let x = p.x * ct - p.z * st, z = p.x * st + p.z * ct, y = p.y;
-    const n = Math.sin(x * 3.1 + t * 1.7 + p.ph * 0.15) * Math.sin(y * 2.7 - t * 1.3) * Math.sin(z * 3.3 + t * 1.1);
-    const d = p.rad * (1 + energy * 0.22 * n + voice * 0.08 * Math.sin(y * 9 - t * 10 + p.ph * 0.1));
-    x *= d; y *= d; z *= d;
-    const X = x * cosA + z * sinA, Z = -x * sinA + z * cosA;
-    const Y2 = y * cosT - Z * sinT, Z2 = y * sinT + Z * cosT;
-    const persp = 1 / (1 - Z2 * 0.16);
-    const depth = clamp((Z2 + 1) / 2, 0, 1);
-    const sz = (2 + p.s * 2.6) * persp * scale * (1 + voice * 0.35) * 1.5;
-    ctx.globalAlpha = clamp((0.2 + 0.8 * depth) * (0.4 + 0.6 * p.rad) * (0.6 + cur.glow * 0.4), 0, 1);
-    ctx.drawImage(sprite, CX + X * Rr * persp - sz / 2, CY + Y2 * Rr * persp - sz / 2, sz, sz);
+    const x = p.x * cosA + p.z * sinA, z = -p.x * sinA + p.z * cosA;
+    const y = p.y * dct - z * dsn, z2 = p.y * dsn + z * dct;
+    const grow = 1 + energy * 0.07 * Math.sin(p.y * 9 - t * 11);
+    pk.push([CX + x * Rr * grow, CY + y * Rr * grow, (z2 + 1) / 2]);
   }
+  ctx.globalCompositeOperation = 'lighter';
+  const halo = ctx.createRadialGradient(CX, CY, Rr * 0.4, CX, CY, Rr * 2);
+  halo.addColorStop(0, hsla(h, 100, 55, 0.12 + cur.glow * 0.20));
+  halo.addColorStop(1, hsla(h, 100, 50, 0));
+  ctx.fillStyle = halo; ctx.fillRect(CX - Rr * 2, CY - Rr * 2, Rr * 4, Rr * 4);
+  const lim = Rr * 0.42;
+  ctx.lineWidth = 0.8 * scale;
+  for (let i = 0; i < pk.length; i++) {
+    for (let j = i + 1; j < pk.length; j++) {
+      const dx = pk[i][0] - pk[j][0], dy = pk[i][1] - pk[j][1], d = Math.hypot(dx, dy);
+      if (d < lim) {
+        ctx.strokeStyle = hsla(h, 100, 70, (1 - d / lim) * 0.4 * (0.3 + (pk[i][2] + pk[j][2]) / 2));
+        ctx.beginPath(); ctx.moveTo(pk[i][0], pk[i][1]); ctx.lineTo(pk[j][0], pk[j][1]); ctx.stroke();
+      }
+    }
+  }
+  for (let i = 0; i < pk.length; i++) {
+    const q = pk[i];
+    ctx.fillStyle = hsla(h, 100, 78, 0.2 + 0.8 * q[2]);
+    ctx.beginPath(); ctx.arc(q[0], q[1], (0.6 + 1.7 * q[2]) * scale, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   ctx.globalAlpha = 1;
   const pulse = (0.88 + 0.12 * Math.sin(t * 2.0) + voice * 0.3) * cur.rim;
   g = ctx.createRadialGradient(CX, CY, Rr * 0.96, CX, CY, Rr * 1.38);
@@ -1421,7 +1441,7 @@ document.addEventListener('contextmenu', (ev) => {
 });
 
 const WAVE_LEVEL = { idle: 0.1, listening: 0.55, thinking: 0.3, speaking: 0.9 };
-let last = performance.now(), t = 0, rot = 0;
+let last = performance.now(), t = 0, rot = 0, cloudRot = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now; t += dt;
@@ -1434,6 +1454,9 @@ function frame(now) {
   voice = Math.max(voice, kick * 0.85);
   hover += (hoverT - hover) * (1 - Math.exp(-dt * 8));
   rot += dt * cur.spin;
+  // The constellation turns a touch faster than the globe, matching the feel
+  // of the workspace left panel that it is ported from.
+  cloudRot += dt * (0.45 + cur.spin * 0.9);
   document.documentElement.style.setProperty('--h', cur.hue.toFixed(1));
   draw(t, rot);
   if (panelOn) drawMiniWave(t, clamp((WAVE_LEVEL[curState] || 0.2) * 0.6 + voice * 0.8, 0, 1), cur.hue);
