@@ -7,8 +7,11 @@ venv/
 
 # Secrets / local-only config
 .env
+.env.*
+!.env.example
 mcp.json
 .local/
+.freeda/
 
 # App state
 saved.json
