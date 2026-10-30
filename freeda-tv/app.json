@@ -20,13 +20,25 @@
           }
         }
       ],
-      "./withTransparentActivity",
+      [
+        "./withTransparentActivity",
+        {
+          "architectures": "armeabi-v7a"
+        }
+      ],
       [
         "expo-build-properties",
         {
           "android": {
             "usesCleartextTraffic": true
           }
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true,
+          "recordAudioAndroid": false
         }
       ]
     ],

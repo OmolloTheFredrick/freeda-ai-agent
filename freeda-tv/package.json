@@ -14,6 +14,7 @@
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "expo": "~57.0.13",
+    "expo-audio": "~57.0.5",
     "expo-build-properties": "~57.0.22",
     "expo-intent-launcher": "~57.0.1",
     "expo-splash-screen": "~57.0.6",
@@ -21,12 +22,13 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "npm:react-native-tvos@0.86-stable",
-    "react-native-track-player": "^4.1.2",
     "react-native-web": "~0.21.0"
   },
   "devDependencies": {
     "@react-native-tvos/config-tv": "^0.1.6",
     "@types/react": "~19.2.2",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~57.0.2",
     "typescript": "~6.0.3"
   },
   "private": true

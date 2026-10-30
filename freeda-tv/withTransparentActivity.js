@@ -1,16 +1,52 @@
-const { withAndroidManifest } = require('expo/config-plugins');
+const {
+  AndroidConfig,
+  withAndroidManifest,
+  withAndroidStyles,
+  withGradleProperties,
+  withProjectBuildGradle,
+} = require('expo/config-plugins');
 
 // Must match SCHEME in radio.py.
 const SCHEME = 'freedaradio';
 const ACTIVITY = '.MainActivity';
-const TRANSPARENT_THEME = '@style/Theme.AppCompat.Transparent.NoActionBar';
+const APP_THEME = '@style/AppTheme';
 
-/**
- * Turns the main activity into a transparent, single-task overlay that can be
- * woken with a `freedaradio://play?...` deep link (this is how radio.py pushes a
- * station to the TV over adb).
- */
-module.exports = function withTransparentActivity(config) {
+// Turns the app into a transparent, single-task overlay that can be woken with a
+// `freedaradio://play?...` deep link (this is how radio.py pushes a station to
+// the TV over adb).
+//
+// Why we modify `AppTheme` instead of pointing the activity at a stock
+// transparent theme:
+//   * `MainActivity extends ReactActivity`, which extends AppCompat's
+//     `AppCompatActivity`, so the theme MUST be AppCompat-derived. AppCompat
+//     ships no `Transparent`/`Translucent` theme at all.
+//   * `MainActivity.onCreate` also calls `setTheme(R.style.AppTheme)`, which
+//     overrides the manifest theme at runtime. Making `AppTheme` itself
+//     translucent keeps the manifest theme and the runtime theme identical.
+const TRANSPARENT_ITEMS = {
+  'android:windowIsTranslucent': 'true',
+  'android:windowBackground': '@android:color/transparent',
+  'android:windowNoTitle': 'true',
+  'android:windowContentOverlay': '@null',
+  'android:backgroundDimEnabled': 'false',
+};
+
+function withTransparentTheme(config) {
+  return withAndroidStyles(config, (config) => {
+    const parent = AndroidConfig.Styles.getAppThemeGroup();
+    for (const [name, value] of Object.entries(TRANSPARENT_ITEMS)) {
+      config.modResults = AndroidConfig.Styles.assignStylesValue(config.modResults, {
+        add: true,
+        name,
+        value,
+        parent,
+      });
+    }
+    return config;
+  });
+}
+
+function withDeepLinkActivity(config) {
   return withAndroidManifest(config, (config) => {
     const manifest = config.modResults;
     const application = manifest.manifest.application && manifest.manifest.application[0];
@@ -25,8 +61,8 @@ module.exports = function withTransparentActivity(config) {
       );
     }
 
-    // 1. Transparent, borderless window.
-    activity.$['android:theme'] = TRANSPARENT_THEME;
+    // 1. Transparent, borderless window (see TRANSPARENT_ITEMS above).
+    activity.$['android:theme'] = APP_THEME;
 
     // 2. singleTask so repeated `am start` calls deliver onNewIntent instead of
     //    stacking a new activity on top of the previous one.
@@ -50,4 +86,58 @@ module.exports = function withTransparentActivity(config) {
 
     return config;
   });
+}
+
+// `expo prebuild --clean` rewrites android/gradle.properties from the template,
+// which resets `reactNativeArchitectures`. Re-apply it here so the documented
+// `prebuild && gradlew assembleRelease` flow needs no manual edit.
+function withTargetArchitectures(config, architectures) {
+  if (!architectures) {
+    return config;
+  }
+  return withGradleProperties(config, (config) => {
+    const items = config.modResults;
+    const existing = items.find(
+      (item) => item.type === 'property' && item.key === 'reactNativeArchitectures',
+    );
+    if (existing && existing.type === 'property') {
+      existing.value = architectures;
+    } else {
+      items.push({
+        type: 'property',
+        key: 'reactNativeArchitectures',
+        value: architectures,
+      });
+    }
+    return config;
+  });
+}
+
+// AGP runs "lint vital" on release builds. Its Kotlin analysis boots AWT, and
+// the Homebrew OpenJDK's AWT font manager fails to load on this machine
+// (`libfontmanager.dylib` -> missing `/usr/lib/libhvf.dylib`), which aborts the
+// release build. Lint is not required to ship, so skip those tasks.
+const LINT_VITAL_OPT_OUT = `
+// --- Freeda Radio: skip release lint-vital (broken AWT in Homebrew OpenJDK) ---
+subprojects {
+    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
+}
+`;
+
+function withReleaseLintDisabled(config) {
+  return withProjectBuildGradle(config, (config) => {
+    const { language, contents } = config.modResults;
+    if (language === 'groovy' && !contents.includes('lintVital')) {
+      config.modResults.contents = `${contents}\n${LINT_VITAL_OPT_OUT}`;
+    }
+    return config;
+  });
+}
+
+module.exports = function withTransparentActivity(config, props = {}) {
+  config = withTargetArchitectures(config, props.architectures ?? 'armeabi-v7a');
+  config = withReleaseLintDisabled(config);
+  config = withTransparentTheme(config);
+  config = withDeepLinkActivity(config);
+  return config;
 };

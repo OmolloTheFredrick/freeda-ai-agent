@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import TrackPlayer, { useIsPlaying } from 'react-native-track-player';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 
 interface RadioWidgetProps {
   streamUrl: string;
@@ -8,99 +8,122 @@ interface RadioWidgetProps {
   onClose: () => void;
 }
 
-// setupPlayer() may only be called once per app process, and only while the app
-// is in the foreground. Cache the promise so every mount reuses the same player.
-let playerPromise: Promise<void> | null = null;
+// `expo-audio` streams http(s) sources through media3's `OkHttpDataSource`, which
+// sends a default `User-Agent: okhttp/4.x`. Some radio CDNs (e.g. the StreamGuys
+// "AIS Streaming Server" behind Kiss 100) reject that with a bare `403 Forbidden`.
+// Setting the header ourselves makes OkHttp keep it instead of its default.
+const USER_AGENT = 'FreedaRadio/1.0 (Android TV; ExoPlayer)';
 
-function ensurePlayer(): Promise<void> {
-  if (!playerPromise) {
-    playerPromise = TrackPlayer.setupPlayer({ autoHandleInterruptions: true }).catch(
-      (error: unknown) => {
-        const message = String((error as Error)?.message ?? error);
-        // Resuming / reopening the widget reuses the already-running player.
-        if (message.includes('already been initialized')) {
-          return;
-        }
-        playerPromise = null; // allow a later retry
-        throw error;
-      },
-    );
-  }
-  return playerPromise;
+/** Messages produced by calls the widget makes (as opposed to a native error). */
+function describeError(error: unknown): string {
+  return String((error as Error)?.message ?? error);
 }
 
 export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWidgetProps) {
-  const [status, setStatus] = useState('Connecting…');
   const [focused, setFocused] = useState(false);
-  const { playing } = useIsPlaying();
-  const isPlaying = playing === true;
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  // Load and start the live stream whenever the widget is given a new station.
+  // One player for the widget's lifetime. Its source is `null` so the hook keeps
+  // the same instance across renders; `replace()` swaps the station in place.
+  // The hook releases the player automatically when the widget unmounts.
+  const player = useAudioPlayer(null, { updateInterval: 500 });
+  const playback = useAudioPlayerStatus(player);
+  const isPlaying = playback.playing === true;
+
+  // Configure the session once. `doNotMix` is required for the Android
+  // media-session controls to be tied to this player.
+  useEffect(() => {
+    setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: true,
+      interruptionMode: 'doNotMix',
+    }).catch((error: unknown) => {
+      console.error('[RadioWidget] setAudioModeAsync failed:', describeError(error));
+    });
+  }, []);
+
+  // Load and start the live stream whenever the widget is given a station.
   useEffect(() => {
     let cancelled = false;
 
-    (async () => {
+    // The work is launched asynchronously so state is only updated from a
+    // callback, never synchronously inside the effect body.
+    const start = async () => {
       try {
-        setStatus('Connecting…');
-        await ensurePlayer();
-        await TrackPlayer.reset();
-        await TrackPlayer.add({
-          id: 'radio-stream',
-          url: streamUrl,
-          title: stationName,
-          artist: 'Live Radio',
-          isLiveStream: true,
-        });
-        await TrackPlayer.setVolume(1);
-        await TrackPlayer.play();
+        player.replace({ uri: streamUrl, headers: { 'User-Agent': USER_AGENT } });
+        // Android needs an active media session for sustained background
+        // playback (otherwise the OS stops the stream after ~3 minutes in the
+        // background).
+        player.setActiveForLockScreen(
+          true,
+          { title: stationName, artist: 'Live Radio' },
+          { isLiveStream: true, showSeekForward: false, showSeekBackward: false },
+        );
+        player.play();
         if (!cancelled) {
-          setStatus('Live');
+          setActionError(null);
         }
       } catch (error) {
-        // Never fail silently: surface the reason both here and in the UI.
-        const message = String((error as Error)?.message ?? error);
-        console.error('[RadioWidget] playback failed:', message);
-        if (!cancelled) {
-          setStatus(`Error: ${message}`);
+        if (cancelled) {
+          return;
         }
+        // Never fail silently: surface the reason both here and in the UI.
+        const message = describeError(error);
+        console.error('[RadioWidget] playback failed:', message);
+        setActionError(message);
       }
-    })();
+    };
 
+    void start();
     return () => {
       cancelled = true;
     };
-  }, [streamUrl, stationName]);
+  }, [player, streamUrl, stationName]);
 
-  // Release the player when the widget goes away.
-  useEffect(
-    () => () => {
-      TrackPlayer.reset().catch(() => {});
-    },
-    [],
-  );
+  // Log native playback errors (the UI reads them from `playback` directly).
+  const nativeError = playback.error ? String(playback.error) : null;
+  useEffect(() => {
+    if (nativeError) {
+      console.error('[RadioWidget] playback error:', nativeError);
+    }
+  }, [nativeError]);
 
-  const toggle = useCallback(async () => {
+  const toggle = useCallback(() => {
     try {
       if (isPlaying) {
-        await TrackPlayer.pause();
+        player.pause();
       } else {
-        await TrackPlayer.play();
+        player.play();
       }
     } catch (error) {
-      const message = String((error as Error)?.message ?? error);
+      const message = describeError(error);
       console.error('[RadioWidget] toggle failed:', message);
-      setStatus(`Error: ${message}`);
+      setActionError(message);
     }
-  }, [isPlaying]);
+  }, [isPlaying, player]);
 
-  const close = useCallback(async () => {
+  const close = useCallback(() => {
     try {
-      await TrackPlayer.reset();
+      player.pause();
+      // Drop the media notification / lock-screen controls before we tear down.
+      player.setActiveForLockScreen(false);
     } catch {
-      // ignore — we are tearing down anyway
+      // ignore — we are closing anyway
     }
     onClose();
-  }, [onClose]);
+  }, [onClose, player]);
+
+  // The subtitle is derived from the native player, so it always reflects the
+  // real state without extra renders.
+  const subtitle = actionError
+    ? `Error: ${actionError}`
+    : nativeError
+      ? `Error: ${nativeError}`
+      : isPlaying
+        ? 'Live stream'
+        : playback.isBuffering
+          ? 'Buffering...'
+          : 'Connecting...';
 
   return (
     <View style={styles.stage}>
@@ -111,7 +134,7 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
             {stationName}
           </Text>
           <Text style={styles.subtitle} numberOfLines={1}>
-            {isPlaying ? 'Live stream' : status}
+            {subtitle}
           </Text>
         </View>
         <View style={styles.controls}>

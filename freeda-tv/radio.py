@@ -193,7 +193,12 @@ def main() -> None:
     if not app_installed():
         print(f"\nThe Freeda Radio app ({TARGET_PACKAGE}) is not installed on the TV.")
         print("Build and install it first, then re-run this script. For example:")
-        print(f"  adb -s {TV_ADDRESS} install -r android/app/build/outputs/apk/debug/app-debug.apk")
+        print("  cd android && ./gradlew assembleRelease")
+        print(
+            f"  adb -s {TV_ADDRESS} install -r "
+            "android/app/build/outputs/apk/release/app-release.apk"
+        )
+        print("(Use the release APK: a debug APK needs a Metro dev server running.)")
         sys.exit(1)
 
     relay = None
