@@ -1,21 +1,21 @@
 """Native PyClaw tools for Exa AI (Semantic Web Search, Fetch, and Agent).
 
-Exposes three tools to Freeda:
-    exa_search(query, num_results) -> Semantic web search results
-    exa_fetch(url)                 -> Fetches a webpage as clean markdown
-    exa_agent(objective)           -> Runs Exa's deep research agent
+Exposes three tools to Freeda, all routed through the ``mcporter`` CLI:
+    exa_search(query, num_results) -> semantic web search (web_search_exa)
+    exa_fetch(url)                 -> clean page markdown (web_fetch_exa)
+    exa_agent(objective)           -> deep research (agent_run)
 
-``exa_search`` shells out to the Exa MCP server through the ``mcporter`` CLI
-(``mcporter call exa.web_search_exa query=... numResults=...``), which is how
-Exa is wired up on this machine. ``exa_fetch`` and ``exa_agent`` still call the
-Exa HTTP API directly.
+Search and fetch use the configured ``exa`` MCP server. Deep research is only
+exposed by Exa's MCP endpoint once it is authenticated, so ``exa_agent`` calls
+the endpoint ad-hoc with ``EXA_API_KEY`` in an ``x-api-key`` header — mcporter
+expands ``${EXA_API_KEY}`` itself, so the key never appears on the command line.
 
 The CLI is resolved to an absolute path because Freeda is often launched from
 Finder/launchd, which hands it a minimal ``PATH`` that omits Homebrew. Each call
 runs in a worker thread so a blocking subprocess never stalls the event loop.
 
-Requires: requests, mcporter (Exa MCP server configured as ``exa``)
-Env:      EXA_API_KEY (fetch/agent only)
+Requires: mcporter, with the Exa MCP server configured as ``exa``
+Env:      EXA_API_KEY (exa_agent only)
 """
 from __future__ import annotations
 
@@ -25,15 +25,12 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
-
-import requests
+from typing import Dict, List, Optional, Tuple
 
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
-
-EXA_BASE_URL = "https://api.exa.ai"
 
 # ---------------------------------------------------------------------------
 # mcporter (Exa MCP server) discovery + execution
@@ -42,6 +39,21 @@ MCPORTER_NAME = "mcporter"
 EXA_SERVER = "exa"
 EXA_SEARCH_TOOL = "web_search_exa"
 EXA_FETCH_TOOL = "web_fetch_exa"
+EXA_AGENT_TOOL = "agent_run"
+
+# Exa exposes ``agent_run`` only on an authenticated endpoint. The ``freeda=1``
+# marker keeps this ad-hoc URL distinct from the configured ``exa`` server,
+# otherwise mcporter dedupes them by URL and silently uses the unauthenticated
+# entry (which has no research tools).
+EXA_MCP_URL = "https://mcp.exa.ai/mcp"
+EXA_MCP_RESEARCH_URL = f"{EXA_MCP_URL}?freeda=1"
+_AGENT_URL_HEADER = "x-api-key=${EXA_API_KEY}"
+
+# Terminal run states. Anything else (queued/running/...) is polled.
+_AGENT_DONE = {
+    "completed", "complete", "succeeded", "success", "done",
+    "failed", "error", "cancelled", "canceled", "stopped",
+}
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 _BIN_CACHE: Optional[str] = None
@@ -162,15 +174,61 @@ def _trim(text: str, per_block: int = 1500, total: int = 9000) -> str:
     return _cap("\n\n---\n\n".join(blocks), total)
 
 
-def _auth_headers() -> Dict[str, str]:
-    api_key = os.environ.get("EXA_API_KEY", "").strip()
-    if not api_key:
-        raise PermissionError("EXA_API_KEY is not set in the environment or .env file.")
-    return {
-        "x-api-key": api_key,
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
+# ---------------------------------------------------------------------------
+# Exa Agent (deep research) helpers
+# ---------------------------------------------------------------------------
+def _agent_args(payload: Dict[str, object]) -> List[str]:
+    """mcporter argv for an authenticated ``agent_run`` call.
+
+    The endpoint is passed ad-hoc because the configured server does not expose
+    research tools; ``--args`` JSON avoids ambiguity with the URL query string.
+    """
+    return [
+        "call",
+        "--http-url", EXA_MCP_RESEARCH_URL,
+        "--header", _AGENT_URL_HEADER,
+        "--tool", EXA_AGENT_TOOL,
+        "--output", "json",
+        "--timeout", "240000",
+        "--args", json.dumps(payload),
+    ]
+
+
+def _agent_payload(stdout: str) -> Optional[dict]:
+    """Parse an ``agent_run`` result, or None when the output is not one."""
+    try:
+        data = json.loads(stdout)
+    except (TypeError, ValueError):
+        return None
+    if isinstance(data, dict) and (
+        "status" in data or "output" in data or "runId" in data
+    ):
+        return data
+    return None
+
+
+def _agent_report(data: dict) -> str:
+    """Render a run's text plus its grounding citations."""
+    output = data.get("output") if isinstance(data.get("output"), dict) else {}
+    text = str(output.get("text") or data.get("text") or "").strip()
+
+    citations: List[str] = []
+    for group in output.get("grounding") or []:
+        if not isinstance(group, dict):
+            continue
+        for cite in group.get("citations") or []:
+            if isinstance(cite, dict) and cite.get("url"):
+                title = cite.get("title") or cite["url"]
+                citations.append(f"- {title} — {cite['url']}")
+
+    parts = [text] if text else []
+    if citations:
+        if parts:
+            parts.append("")
+        parts.append("Sources:")
+        parts.extend(dict.fromkeys(citations))
+    return "\n".join(parts).strip()
+
 
 # ---------------------------------------------------------------------------
 # Tool 1: Exa Search
@@ -279,9 +337,9 @@ class ExaFetchTool(BaseTool):
 class ExaAgentTool(BaseTool):
     name = "exa_agent"
     description = (
-        "Run a deep research task using Exa's autonomous Agent. "
+        "Run a deep research task using Exa's autonomous Agent (via mcporter). "
         "Provide a complex objective (e.g., 'Compare the pricing of Pinecone vs Weaviate'). "
-        "The agent will perform multiple searches, read pages, and return a structured report. "
+        "The agent performs multiple searches, reads pages, and returns a report with sources. "
         "Arguments: objective (string, required)."
     )
     parameters = {
@@ -297,24 +355,68 @@ class ExaAgentTool(BaseTool):
         if not objective:
             return ToolResult.text("objective is required", is_error=True)
 
-        payload = {
-            "objective": objective,
-            "outputSchema": {"type": "text"}  # simple text output
-        }
+        if not os.environ.get("EXA_API_KEY", "").strip():
+            return ToolResult.text(
+                "exa_agent needs EXA_API_KEY: Exa only exposes its research tool "
+                "on an authenticated MCP endpoint. Add EXA_API_KEY to your .env.",
+                is_error=True,
+            )
 
-        try:
-            # The agent endpoint can take longer, so we use a higher timeout
-            r = requests.post(f"{EXA_BASE_URL}/research/v1", headers=_auth_headers(), json=payload, timeout=120)
-            if r.status_code == 401:
-                return ToolResult.text("Exa API: 401 Unauthorized — check EXA_API_KEY.", is_error=True)
-            r.raise_for_status()
-            data = r.json()
-        except Exception as exc:
-            return ToolResult.text(f"Exa agent failed: {type(exc).__name__}: {exc}", is_error=True)
+        # Start a run, then resume it with the returned run id until it finishes.
+        payload: Dict[str, object] = {"query": objective}
+        deadline = time.monotonic() + 180.0
+        data: Optional[dict] = None
+        latest = ""
 
-        # The response structure might be nested depending on the schema requested
-        report = data.get("result", "")
-        if not report:
-            return ToolResult.text("Exa agent completed but returned no output.", is_error=True)
+        while True:
+            outcome, failure = await _call_mcporter(_agent_args(payload), 240)
+            if failure is not None:
+                return failure
 
-        return ToolResult.text(f"Exa Research Report: {objective}\n\n{report}")
+            returncode, stdout, stderr = outcome
+            if returncode != 0:
+                detail = _clean(stderr or stdout or "Unknown error")
+                return ToolResult.text(
+                    f"Exa agent failed (exit {returncode}): {detail[:500]}",
+                    is_error=True,
+                )
+
+            raw = _clean(stdout)
+            data = _agent_payload(raw)
+            if data is None:
+                # Older endpoint or a plain error string: return it verbatim.
+                if raw:
+                    return ToolResult.text(raw)
+                return ToolResult.text("Exa agent returned no output.", is_error=True)
+
+            report = _agent_report(data)
+            if report:
+                latest = report
+
+            status = str(data.get("status") or "").lower()
+            if data.get("success") is False:
+                message = data.get("error") or latest or "the run failed"
+                return ToolResult.text(f"Exa agent failed: {message}", is_error=True)
+            if status in _AGENT_DONE or data.get("outputReady"):
+                if status in {"failed", "error", "cancelled", "canceled", "stopped"}:
+                    return ToolResult.text(
+                        f"Exa agent stopped ({status}): {latest or 'no output'}",
+                        is_error=True,
+                    )
+                if latest:
+                    return ToolResult.text(f"Exa Research Report: {objective}\n\n{latest}")
+                return ToolResult.text(
+                    "Exa agent completed but returned no output.", is_error=True
+                )
+
+            run_id = str(data.get("id") or data.get("runId") or "")
+            if not run_id or time.monotonic() >= deadline:
+                note = "Exa agent is still running"
+                if run_id:
+                    note += f" (run {run_id}); ask me to continue when it finishes"
+                return ToolResult.text(
+                    f"{latest}\n\n{note}" if latest else note
+                )
+
+            payload = {"runId": run_id}
+            await asyncio.sleep(3.0)
