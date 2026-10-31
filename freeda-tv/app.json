@@ -4,6 +4,7 @@
     "slug": "freeda-radio",
     "version": "1.0.0",
     "plugins": [
+      "./withLauncherActivity",
       [
         "@react-native-tvos/config-tv",
         {
@@ -49,7 +50,8 @@
         "android.permission.WAKE_LOCK",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ],
       "splash": {
         "image": "./assets/images/icon-1920x720.png"
@@ -58,7 +60,8 @@
     "ios": {
       "splash": {
         "image": "./assets/images/icon-1920x720.png"
-      }
+      },
+      "bundleIdentifier": "com.fredomollo.radiowidget"
     }
   }
 }
