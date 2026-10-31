@@ -8,9 +8,9 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "prebuild:tv": "EXPO_TV=1 expo prebuild --clean",
-    "prebuild": "node scripts/build-launcher-page.mjs && expo prebuild -p android --clean",
-    "build:launcher": "node scripts/build-launcher-page.mjs",
-    "lint": "expo lint"
+    "prebuild": "node scripts/build-orb-page.mjs && expo prebuild -p android --clean",
+    "lint": "expo lint",
+    "build:orb": "node scripts/build-orb-page.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -23,6 +23,7 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "npm:react-native-tvos@0.86-stable",
+    "react-native-svg": "15.15.4",
     "react-native-web": "~0.21.0",
     "react-native-webview": "13.16.1"
   },

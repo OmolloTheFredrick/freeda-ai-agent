@@ -21,6 +21,10 @@ function launcherKotlin(packageName) {
   return `package ${packageName}
 
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.webkit.WebView
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -40,6 +44,46 @@ class LauncherActivity : ReactActivity() {
     // theme is replaced by the app default.
     setTheme(R.style.AppTheme_Launcher)
     super.onCreate(null)
+    blockWebViewFocus()
+  }
+
+  /**
+   * The orb is a WebView, but D-pad focus belongs to the React Native cards.
+   * A WebView is focusable by default, so without this the first Up press would
+   * move focus into the page and never come back out.
+   *
+   * React mounts the WebView asynchronously, so the tree is inspected after
+   * each layout pass until one shows up. Renderer restarts re-mount the view;
+   * if that ever happens the listener is gone, so relaunch the activity.
+   */
+  private fun blockWebViewFocus() {
+    val root = findViewById<View>(android.R.id.content)
+    root.viewTreeObserver.addOnGlobalLayoutListener(
+      object : ViewTreeObserver.OnGlobalLayoutListener {
+        override fun onGlobalLayout() {
+          if (neutralizeWebViews(root)) {
+            val observer = root.viewTreeObserver
+            if (observer.isAlive) observer.removeOnGlobalLayoutListener(this)
+          }
+        }
+      }
+    )
+  }
+
+  private fun neutralizeWebViews(view: View): Boolean {
+    var found = false
+    if (view is WebView) {
+      view.isFocusable = false
+      view.isFocusableInTouchMode = false
+      view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+      found = true
+    }
+    if (view is ViewGroup) {
+      for (index in 0 until view.childCount) {
+        if (neutralizeWebViews(view.getChildAt(index))) found = true
+      }
+    }
+    return found
   }
 
   override fun getMainComponentName(): String = "${COMPONENT}"

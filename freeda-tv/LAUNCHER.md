@@ -3,23 +3,30 @@
 A 10-foot dashboard for Android TV: Freeda's real orb in the middle, a greeting,
 a status panel and six action cards, driven entirely by the TV remote.
 
+The chrome is **native React Native**; the only thing in a WebView is Freeda
+herself. That is one render pass for the whole layout instead of a browser
+paint, and the D-pad uses the platform's own focus engine instead of a
+hand-rolled index — both of which matter on a TV-class SoC.
+
 ```
 Mac                                   Android TV
 ───                                   ──────────
 freeda.py / orb_widget.py
   │  ORB_PAGE (ring · dots · face · orbit)
   ▼
-scripts/build-launcher-page.mjs
+scripts/build-orb-page.mjs
   │  inlines freeda-face.png + freeda-rings.png as data URIs
-  │  adds the launcher chrome + D-pad navigation
+  │  strips the desktop chrome, forces the mobile (no glass globe) mode
   ▼
-src/launcher/launcherPage.generated.ts
+src/launcher/orb/orbPage.generated.ts
   │
   ▼
-Launcher.tsx ── WebView ──▶ LauncherActivity  (opaque, MAIN+HOME, DEFAULT)
-                                  ▲
-                                  │ Home button
-                            Android TV
+src/launcher/orb/OrbLayer.tsx ── WebView ──┐
+src/launcher/components/*.tsx ── native ───┼─▶ LauncherActivity  (opaque,
+src/launcher/Launcher.tsx ─────────────────┘      MAIN+HOME, DEFAULT)
+                                        ▲
+                                        │ Home button
+                                  Android TV
 
 radio.py ── freedaradio:// ──▶ MainActivity   (transparent, singleTask)
                                   ▲
@@ -45,7 +52,7 @@ screen, while the radio overlay stays reachable only through its deep link.
 
 ## The orb is generated, not copied
 
-`scripts/build-launcher-page.mjs` reads `ORB_PAGE` straight out of
+`scripts/build-orb-page.mjs` reads `ORB_PAGE` straight out of
 `../orb_widget.py` and reuses it verbatim — the same five canvas layers as the
 desktop orb:
 
@@ -57,16 +64,23 @@ desktop orb:
 | `orbit` | tilted comet belts, drawn on top |
 
 The glass-globe layer is turned off via `window.__freedaMobile`, which is what
-the phone app already uses. Only three things are added:
+the phone app already uses. Only four things are changed:
 
 1. the two PNGs as `data:` URIs (file:// is blocked from html strings);
-2. the launcher chrome (header, greeting, status panel, cards, footer);
-3. D-pad navigation, which reports card presses over `postMessage`.
+2. `html, body` are made transparent and `#wrap`'s desktop padding removed, so
+   the WebView is a see-through hole in the native layout;
+3. the desktop chrome (input bar, mode buttons, layer bar, close button) is
+   hidden — but kept in the DOM, because the orb script binds to some of it;
+4. nothing else. No launcher markup, no navigation, no styling of the orb.
+
+The WebView is sized to the same box the old HTML stage used (40vw × 58vh), so
+`R = min(W / 3.7, H * 0.29)` resolves identically and the orb is pixel-for-pixel
+the size it was.
 
 Regenerate after changing `orb_widget.py` or the art:
 
 ```bash
-npm run build:launcher
+npm run build:orb
 ```
 
 `npm run prebuild` runs it automatically.
@@ -75,7 +89,7 @@ npm run build:launcher
 
 ```bash
 cd freeda-tv
-npm run prebuild                      # regenerates the page + android/
+npm run prebuild                      # regenerates the orb page + android/
 cd android && ./gradlew assembleRelease && cd ..
 adb -s 192.168.1.5:5555 install -r android/app/build/outputs/apk/release/app-release.apk
 ```
@@ -115,7 +129,7 @@ adb shell dumpsys role | grep -A1 android.app.role.HOME
 #   holders=com.fredomollo.radiowidget
 ```
 
-…but the **HOME key still opens the stock Google TV launcher**. TCL overrides
+...but the **HOME key still opens the stock Google TV launcher**. TCL overrides
 the framework's home dispatch in `com.android.server.policy.TclPhoneWindowManager`:
 
 ```
@@ -132,36 +146,70 @@ on a stock Android TV it will work as written above.
 
 ## Remote control
 
-Navigation runs inside the page (`scripts/build-launcher-page.mjs`), using
-geometry rather than a fixed order, so it survives layout changes:
+Focus is the **platform's own focus engine**, not a JavaScript index:
 
-- arrows move to the nearest focusable in that direction (cards, Settings, mic);
-- `Enter`/`DPAD_CENTER` activates;
-- the focused element is the one with the `.focused` class, styled to match the
-  glass cards.
+- each action card, the header's Settings gear and the footer's mic are real
+  focusable `Pressable`s, so React Native TV moves between them with the same
+  traversal it uses everywhere else;
+- `Chat` carries `hasTVPreferredFocus`, so a cold start lands on it;
+- `Enter`/`DPAD_CENTER` fires `onPress`, which calls back into `Launcher.tsx`.
 
-Cards deliberately carry **no `tabindex`**. With `tabindex="0"` Chromium takes
-over D-pad traversal, paints its own gold `:focus` ring on whichever element it
-picked, and desyncs from our index. Focus is therefore JS-only: `.focused` for
-the ring, plus a `focusin`/`blur()` guard so the browser cannot leave a native
-ring behind. Do not add `tabindex` or `:focus` styling back.
+This replaced an earlier build that ran spatial navigation *inside* the page
+over `.focusable` elements. The page version had to fight Chromium: with
+`tabindex="0"` Chromium takes over D-pad traversal, paints its own focus ring,
+and desyncs from the JS index. All of that is gone now — there is no navigation
+code in the page and no focusable element in it.
 
-If the WebView ever fails to take D-pad focus on another TV, the page exposes
-`window.__freedaNav.move(dir)` / `.activate()` so the native side can forward
-key events instead.
+### The WebView must not take focus
 
-Card presses arrive in `Launcher.tsx` as
-`{ action: 'open', id: 'chat' | 'tasks' | ... }`. Only `settings` is wired to an
-intent today (`android.settings.SETTINGS`); the rest are the hook points for
-whichever screens get built next.
+A WebView is focusable by default, and the orb sits in the middle of the screen.
+Without a guard the first D-pad press would move focus into the page and never
+come back out. `LauncherActivity.kt` therefore walks the view tree after each
+layout pass and sets `isFocusable = false`,
+`isFocusableInTouchMode = false` and `FOCUS_BLOCK_DESCENDANTS` on any WebView it
+finds. `OrbLayer` also sets `pointerEvents="none"` on its container. If you add
+another WebView to this screen, it is covered by the same sweep.
+
+Card presses are handled in `Launcher.tsx`:
+
+| Action | Handler |
+| --- | --- |
+| `settings` | `android.settings.SETTINGS` |
+| `chat` · `tasks` · `files` · `apps` · `calendar` | logged; the hook points for the screens still to be built |
+| `mic` | logged; will become push-to-talk |
+
+## Files
+
+| Path | Role |
+| --- | --- |
+| `scripts/build-orb-page.mjs` | Builds the orb-only page from `orb_widget.py`. |
+| `src/launcher/orb/orbPage.generated.ts` | Generated; ~1.5 MB, mostly the two inlined PNGs. |
+| `src/launcher/orb/OrbLayer.tsx` | The single WebView. Nothing but the orb. |
+| `src/launcher/Launcher.tsx` | Screen: composes the layers, owns the clock and actions. |
+| `src/launcher/theme.ts` | Colours and the `vh()`/`vw()` metrics helper. |
+| `src/launcher/components/Icon.tsx` | Inline SVG icons (no icon font to load). |
+| `src/launcher/components/Backdrop.tsx` | Vector room: gradient wash, ridges, glow. |
+| `src/launcher/components/Header.tsx` | Brand, status icons, Settings gear, clock. |
+| `src/launcher/components/Greeting.tsx` | Time-of-day greeting with the waving hand. |
+| `src/launcher/components/StatusPanel.tsx` | Weather + schedule card. |
+| `src/launcher/components/ActionCards.tsx` | The six-card row and its focus styling. |
+| `src/launcher/components/Footer.tsx` | Mic button and the status line. |
+| `withLauncherActivity.js` | Writes `LauncherActivity.kt`, the theme and the manifest entry. |
 
 ## Notes
 
+- **There are no Tailwind, lucide or Google Fonts dependencies.** The original
+  design was a CDN page; the launcher uses plain `StyleSheet`, inline SVG paths
+  and system fonts, so start-up does not wait on a font or icon webfont.
+- **The orb's glow is clipped at the WebView bounds.** This is inside
+  `ORB_PAGE` itself (the canvas glow is drawn to the full canvas and the canvas
+  ends at the stage box) and it is pixel-identical to the previous all-HTML
+  build, so the orb was left untouched. It shows as a faint brighter rectangle
+  around the orb.
 - The weather and schedule panel is placeholder content from the original
   design. Nothing is fetched.
-- The desktop keyboard shortcuts (`1`–`4`, `R`/`D`/`O`/`F`/`B`, `V`) still
-  exist in the page but are unreachable from a remote.
 - No `backdrop-filter` anywhere: blur is expensive on TV GPUs, so the panels use
   gradients, borders and inset shadows instead.
+- Freeda addresses the user by time of day only — never by name.
 - Back is a no-op in `LauncherActivity` — a home screen must not drop to a blank
   wallpaper.
