@@ -15,14 +15,23 @@ export function Footer({ metrics, onMic }: Props) {
   const pulse = useMemo(() => new Animated.Value(1), []);
 
   useEffect(() => {
-    const beat = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 0.45, duration: 1200, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 1200, useNativeDriver: true }),
-      ])
-    );
-    beat.start();
-    return () => beat.stop();
+    // A continuous `Animated.loop` keeps a Choreographer callback running on
+    // every vsync for the whole life of the screen. On this TV's SoC that costs
+    // about 0.45 of a core, which it steals from the orb WebView. A short fade
+    // every 1.5 s reads the same and idles in between.
+    let high = false;
+    const timer = setInterval(() => {
+      high = !high;
+      Animated.timing(pulse, {
+        toValue: high ? 1 : 0.45,
+        duration: 500,
+        useNativeDriver: true,
+      }).start();
+    }, 1500);
+    return () => {
+      clearInterval(timer);
+      pulse.stopAnimation();
+    };
   }, [pulse]);
 
   const iconBox = vh(3.2);
@@ -75,18 +84,19 @@ export function Footer({ metrics, onMic }: Props) {
       </View>
 
       <View style={[styles.right, { gap: vw(1) }]}>
-        <Animated.View
+        <View
           style={[
-            styles.online,
+            styles.onlineGlow,
             {
               width: vh(0.8),
               height: vh(0.8),
               borderRadius: vh(0.4),
-              opacity: pulse,
               boxShadow: `0 0 ${vh(1)} ${COLORS.online}`,
             },
           ]}
-        />
+        >
+          <Animated.View style={[styles.online, { borderRadius: vh(0.4), opacity: pulse }]} />
+        </View>
         <Text style={[styles.label, { fontSize: vh(1.2) }]}>Freeda Online</Text>
         <Text style={[styles.separator, { fontSize: vh(1.2) }]}>|</Text>
         <Text style={[styles.label, { fontSize: vh(1.2) }]}>
@@ -121,6 +131,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.micBorder,
   },
-  online: { backgroundColor: COLORS.online },
+  onlineGlow: { overflow: 'hidden' },
+  online: { flex: 1, backgroundColor: COLORS.online },
   separator: { color: COLORS.footerRule },
 });

@@ -85,6 +85,78 @@ npm run build:orb
 
 `npm run prebuild` runs it automatically.
 
+## Orb performance on TV-class hardware
+
+This TCL set (Amlogic V8-R51AT01, Mali-G31, four weak cores, 1080p at 50 Hz)
+drew the orb at **3–4 fps**. The window still presented at the panel rate, so the
+orb visibly stuttered while everything else looked fine.
+
+On-device measurement (a temporary probe timing `requestAnimationFrame` and
+cycling layers) gave this cost model:
+
+| Operation | Result |
+| --- | --- |
+| `clearRect` + rAF only | 50 fps |
+| full-canvas gradient fill, any blend mode | 50 fps |
+| 140 arc fills, or 140 sprite blits | ~50 fps |
+| **960 short disjoint stroked segments** | **15 fps (~47 µs each)** |
+| **bloom: reading the visible canvas back** | **~55 ms per frame** |
+
+Those last two rows were the whole problem. Draw-call count, fill rate and
+gradients are cheap here; many thin stroked segments are not, and reading back
+the canvas you are still drawing into forces a full-surface flush.
+
+Result, all four orb layers, measured on the TV:
+
+| Build | fps | frame |
+| --- | --- | --- |
+| original | 3–4 | ~260–300 ms |
+| batched web + orbit, DPR 1, single canvas | 5.3 | 181 ms |
+| + footer pulse fixed | 7.3 | 142 ms |
+| + bloom replaced with a glow | **13.4** | **24 ms** |
+
+Per layer without the bloom, for reference: ring 31 fps, face 24 fps, orbit
+31 fps.
+
+What changed in `orb_widget.py`:
+
+- **Bloom** — on the phone/TV build (`MOBILE_ORB_HIDDEN`) the real bloom, which
+  reads the canvas back into a 1/5-size buffer, is replaced by two additive
+  radial gradients. It read as the same haze and cost essentially nothing. The
+  desktop build still uses the real bloom.
+- **`WEB_LINKS`** — the particle web is now a 5-nearest-neighbour graph instead
+  of an all-pairs radius test, so ~2500 links became a few hundred strokes. This
+  applies everywhere, so the web is a little sparser on the desktop too.
+- **`WEB_LEVELS` / `ORBIT_LEVELS`** — web links and orbit segments are bucketed
+  by brightness and stroked once per level instead of once per segment.
+- **`MAX_DPR`** — 1 on the phone/TV build instead of 2. The WebView is upscaled
+  by the compositor anyway, so the extra pixels only bought work. Desktop keeps 2.
+- **`SINGLE_CANVAS`** — fully faded-in, purely additive layers draw straight into
+  the visible canvas instead of their own buffer, saving a full-canvas clear and
+  composite each. The ring keeps its buffer, because its band tints use
+  `source-over` internally and only match when composited as a whole.
+
+Outside the orb: the footer's "Freeda Online" dot used an `Animated.loop`, which
+keeps a Choreographer callback running on every vsync for the life of the screen.
+That alone cost about **0.45 of the set's four cores** and starved the WebView. It
+now fades on a 1.5 s timer and idles in between.
+
+Tuning knobs, if it needs to go faster (or looks too soft):
+
+| Constant | Effect |
+| --- | --- |
+| `MAX_DPR` | lower = faster, softer |
+| `WEB_LINKS` | fewer = fewer strokes, sparser web |
+| `WEB_LEVELS`, `ORBIT_LEVELS` | fewer = fewer strokes, visible banding |
+| `SINGLE_CANVAS` | per-layer buffer vs. direct draw |
+
+**Do not** monkey-patch `CanvasRenderingContext2D.prototype.drawImage` to
+instrument the page — it crashes the WebView renderer on this device.
+
+Known cosmetic issue: once the canvas draws, the WebView composites a faint
+(~2%) lighter rectangle over its box. It is not the bloom and not the layer
+setup — it survives every combination tested and predates this work.
+
 ## Build & install
 
 ```bash

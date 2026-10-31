@@ -237,6 +237,13 @@ const LKEYS = ['ring', 'dots', 'orb', 'face', 'orbit'];
 // The phone app supplies its own background, so it hides the glass globe
 // layer and keeps Freeda, the particles and the orbit belt.
 const MOBILE_ORB_HIDDEN = !!window.__freedaMobile;
+// The orb is hosted in a small view and upscaled by the compositor anyway, so a
+// 2x backing store buys little and costs every layer four times the pixel work.
+// That pixel work is the dominant frame cost on a TV-class GPU.
+const MAX_DPR = MOBILE_ORB_HIDDEN ? 1 : 2;
+// On the phone/TV build every layer is fully on, so the per-layer buffers only
+// exist to be composited straight away; see the layer loop in frame().
+const SINGLE_CANVAS = MOBILE_ORB_HIDDEN;
 const LAYERS = {};
 for (const k of LKEYS) {
   const c = document.createElement('canvas');
@@ -287,7 +294,7 @@ const faceTmp = document.createElement('canvas'), ftx = faceTmp.getContext('2d')
 const bloomCv = document.createElement('canvas'), bctx = bloomCv.getContext('2d');
 
 function sizeCanvas(c) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
   c._dpr = dpr;
   c.width = Math.max(1, Math.floor(c.clientWidth * dpr));
   c.height = Math.max(1, Math.floor(c.clientHeight * dpr));
@@ -295,7 +302,7 @@ function sizeCanvas(c) {
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
   if (!w || !h) return;
-  DPR = Math.min(2, window.devicePixelRatio || 1);
+  DPR = Math.min(MAX_DPR, window.devicePixelRatio || 1);
   W = w; H = h;
   cv.width = Math.max(1, Math.floor(W * DPR));
   cv.height = Math.max(1, Math.floor(H * DPR));
@@ -384,6 +391,22 @@ const ORBIT_CFG = [
 ];
 const ORBIT_SEG = 56;                       // samples per ring arc
 const ORBIT_TAIL = 10;                      // tail particles behind each head
+// Drawing a tail segment per stroke means ~560 strokes a frame, which is the
+// single biggest cost on a TV-class GPU. Segments are instead grouped into this
+// many brightness/width levels and each level is stroked as one path.
+// Buckets are per ring as well as per level: each ring carries its own hueOff
+// tint, so rings cannot share a path.
+const ORBIT_LEVELS = 12;
+const ORBIT_BUCKETS = ORBIT_CFG.map(() => Array.from({ length: ORBIT_LEVELS }, () => []));
+// Same trick for the particle web: one path per brightness level.
+const WEB_LEVELS = 16;
+const WEB_MAX_ALPHA = 0.52;                 // (1 - d/lim) * 0.4 * (0.3 + q) at d = 0, q = 1
+const WEB_BUCKETS = Array.from({ length: WEB_LEVELS }, () => []);
+// A stroked segment is the expensive primitive on TV-class GPUs: cost tracks the
+// number of segments (and their total length), not the number of stroke() calls.
+// An all-pairs radius test emits well over a thousand of them, so the web is a
+// k-nearest-neighbour graph instead — the shortest links carry the texture.
+const WEB_LINKS = 5;                        // neighbours kept per particle
 const ORBIT_HEAD = [535, 384];              // art px anchor (lifted 16px up to centre on her face)
 const ORBIT_Y_OFFSET = 0;                   // extra lift if you want to nudge further
 const SOLO_RADIUS_FACTOR = 1.30;            // solo orbit radius = GR * this (~= particle rotation radius)
@@ -582,6 +605,11 @@ const Dots = (function () {
     return [Math.cos(th) * s * r, u * r, Math.sin(th) * s * r];
   });
   let rot = 0, spin = DOTS_STATE.idle[0], glow = DOTS_STATE.idle[1];
+  // Reusable scratch for the neighbour search: per-particle nearest indices and a
+  // pair "seen" matrix so a mutual choice is only stroked once.
+  const NP = P.length;
+  const NB = new Int16Array(NP * WEB_LINKS);
+  const SEEN = new Uint8Array(NP * NP);
 
   function draw(t, dt, h) {
     const goal = DOTS_STATE[target] || DOTS_STATE.idle, k = 1 - Math.exp(-dt * 5);
@@ -603,16 +631,49 @@ const Dots = (function () {
     halo.addColorStop(0, hsla(h, 100, 55, 0.20 + glow * 0.30));
     halo.addColorStop(1, hsla(h, 100, 50, 0));
     ctx.fillStyle = halo; ctx.fillRect(GX - Rr * 2, GY - Rr * 2, Rr * 4, Rr * 4);
-    const lim = Rr * 0.42;
+    const lim = Rr * 0.42, lim2 = lim * lim;
     ctx.lineWidth = 0.8 * scale;
-    for (let i = 0; i < pr.length; i++) {
-      for (let j = i + 1; j < pr.length; j++) {
-        const dx = pr[i][0] - pr[j][0], dy = pr[i][1] - pr[j][1], d = Math.hypot(dx, dy);
-        if (d < lim) {
-          ctx.strokeStyle = hsla(h, 100, 70, (1 - d / lim) * 0.4 * (0.3 + (pr[i][2] + pr[j][2]) / 2));
-          ctx.beginPath(); ctx.moveTo(pr[i][0], pr[i][1]); ctx.lineTo(pr[j][0], pr[j][1]); ctx.stroke();
-        }
+    // Nearest WEB_LINKS neighbours per particle (O(n^2) in JS, which is far
+    // cheaper than the strokes it saves), then one link per unique pair.
+    const np = pr.length;
+    for (let i = 0; i < np; i++) {
+      const ax = pr[i][0], ay = pr[i][1];
+      let d1 = lim2, j1 = -1, d2 = lim2, j2 = -1, d3 = lim2, j3 = -1, d4 = lim2, j4 = -1, d5 = lim2, j5 = -1;
+      for (let j = 0; j < np; j++) {
+        if (j === i) continue;
+        const dx = ax - pr[j][0], dy = ay - pr[j][1], dd = dx * dx + dy * dy;
+        if (dd >= d5) continue;
+        if (dd < d1) { d5 = d4; j5 = j4; d4 = d3; j4 = j3; d3 = d2; j3 = j2; d2 = d1; j2 = j1; d1 = dd; j1 = j; }
+        else if (dd < d2) { d5 = d4; j5 = j4; d4 = d3; j4 = j3; d3 = d2; j3 = j2; d2 = dd; j2 = j; }
+        else if (dd < d3) { d5 = d4; j5 = j4; d4 = d3; j4 = j3; d3 = dd; j3 = j; }
+        else if (dd < d4) { d5 = d4; j5 = j4; d4 = dd; j4 = j; }
+        else { d5 = dd; j5 = j; }
       }
+      NB[i * 5] = j1; NB[i * 5 + 1] = j2; NB[i * 5 + 2] = j3; NB[i * 5 + 3] = j4; NB[i * 5 + 4] = j5;
+    }
+    for (let b = 0; b < WEB_LEVELS; b++) WEB_BUCKETS[b].length = 0;
+    SEEN.fill(0);
+    for (let i = 0; i < np; i++) {
+      const ax = pr[i][0], ay = pr[i][1], az = pr[i][2];
+      for (let n = 0; n < WEB_LINKS; n++) {
+        const j = NB[i * WEB_LINKS + n];
+        if (j < 0) continue;
+        const key = i < j ? i * np + j : j * np + i;
+        if (SEEN[key]) continue;
+        SEEN[key] = 1;
+        const q = pr[j];
+        const dx = ax - q[0], dy = ay - q[1], d2 = dx * dx + dy * dy;
+        const a = (1 - Math.sqrt(d2) / lim) * 0.4 * (0.3 + (az + q[2]) / 2);
+        WEB_BUCKETS[Math.min(WEB_LEVELS - 1, (a / WEB_MAX_ALPHA * WEB_LEVELS) | 0)].push(ax, ay, q[0], q[1]);
+      }
+    }
+    for (let b = 0; b < WEB_LEVELS; b++) {
+      const bk = WEB_BUCKETS[b];
+      if (!bk.length) continue;
+      ctx.strokeStyle = hsla(h, 100, 70, (b + 0.5) / WEB_LEVELS * WEB_MAX_ALPHA);
+      ctx.beginPath();
+      for (let i = 0; i < bk.length; i += 4) { ctx.moveTo(bk[i], bk[i + 1]); ctx.lineTo(bk[i + 2], bk[i + 3]); }
+      ctx.stroke();
     }
     for (let i = 0; i < pr.length; i++) {
       const q = pr[i];
@@ -889,23 +950,36 @@ function drawOrbitArcs(t, h, front) {
   // whole orbit layer composites on top.
   const backDim = front ? 1.0 : 0.28;
   ctx.lineCap = 'round';
+  // Brightness, width and tint all vary along an arc. Segments are gathered into
+  // ORBIT_LEVELS bands and each band is stroked as one path, so an arc costs a
+  // handful of strokes instead of one per sample.
+  for (let k = 0; k < ORBIT_BUCKETS.length; k++)
+    for (let b = 0; b < ORBIT_LEVELS; b++) ORBIT_BUCKETS[k][b].length = 0;
   for (let k = 0; k < ORBIT_CFG.length; k++) {
-    const A = ORBIT_CFG[k], buf = orbitPts[k];
-    const hh = h + A.hueOff;
-    let pen = false, px = 0, py = 0;
+    const buf = orbitPts[k];
+    let px = 0, py = 0;
     for (let i = 0; i <= ORBIT_SEG; i++) {
       const x = buf[i * 3], y = buf[i * 3 + 1], z = buf[i * 3 + 2];
-      const onFront = z > 0;
-      if (onFront === front && i > 0) {
+      if ((z > 0) === front && i > 0) {
         const u = 1 - i / ORBIT_SEG;                       // 1 at head, 0 at tail end
-        // Extra kick near the head so the comet compression reads.
-        const kick = 1 + 0.6 * Math.max(0, u - 0.7) / 0.3;
-        const a = (0.10 + 0.85 * u * u) * gain * pulse * backDim * kick;
-        ctx.strokeStyle = hsla(hh, 100, 66 + 26 * u, a);
-        ctx.lineWidth = (0.7 + 2.4 * u) * scale;
-        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke();
+        ORBIT_BUCKETS[k][Math.min(ORBIT_LEVELS - 1, (u * ORBIT_LEVELS) | 0)].push(px, py, x, y);
       }
       px = x; py = y;
+    }
+  }
+  for (let k = 0; k < ORBIT_CFG.length; k++) {
+    const buf = orbitPts[k], hh = h + ORBIT_CFG[k].hueOff;
+    for (let b = 0; b < ORBIT_LEVELS; b++) {
+      const bk = ORBIT_BUCKETS[k][b];
+      if (!bk.length) continue;
+      const u = (b + 0.5) / ORBIT_LEVELS;
+      // Extra kick near the head so the comet compression reads.
+      const kick = 1 + 0.6 * Math.max(0, u - 0.7) / 0.3;
+      ctx.strokeStyle = hsla(hh, 100, 66 + 26 * u, (0.10 + 0.85 * u * u) * gain * pulse * backDim * kick);
+      ctx.lineWidth = (0.7 + 2.4 * u) * scale;
+      ctx.beginPath();
+      for (let i = 0; i < bk.length; i += 4) { ctx.moveTo(bk[i], bk[i + 1]); ctx.lineTo(bk[i + 2], bk[i + 3]); }
+      ctx.stroke();
     }
     // Comet head: bright hot core + outer glow halo. Only on the front half,
     // and only when the layer is in front, so it never floats behind her.
@@ -1030,8 +1104,14 @@ function drawFaceLayer(t, dt, h) {
   for (let i = 0; i < FN.length; i++) {
     const n = FN[i];
     n.sx = A(n.x); n.sy = B(n.y);
-    let d = 1e9;
-    for (let k = 0; k < O.length; k++) d = Math.min(d, Math.hypot(n.x - O[k][0], n.y - O[k][1]));
+    // Nearest-node distance without Math.hypot: it is very slow and the squared
+    // form gives the same value.
+    let d2 = 1e18;
+    for (let k = 0; k < O.length; k++) {
+      const ox = n.x - O[k][0], oy = n.y - O[k][1], q = ox * ox + oy * oy;
+      if (q < d2) d2 = q;
+    }
+    const d = Math.sqrt(d2);
     const dd = ((d - t * cur.fs) % P + P) % P, m = Math.min(dd, P - dd);
     const wv = Math.exp(-(m * m) / (WW * WW)) * (1 - Math.min(0.6, d / 1100)) * strength;
     n.f *= decay;
@@ -1232,6 +1312,24 @@ function frame(now) {
   for (const key of LKEYS) {
     const L = LAYERS[key];
     if (L.a < 0.01) continue;
+    // The additive layers draw straight into the visible canvas when they are
+    // fully faded in: ring/dots/orbit all composite with 'lighter', so adding
+    // them to one buffer and then to the canvas is the same as adding them
+    // directly, and it saves a full-canvas clear + composite (+ a whole buffer of
+    // memory traffic) per layer. The ring keeps its own buffer because its band
+    // tints are drawn with source-over inside the layer and only match when the
+    // layer is composited as a whole. A layer mid-fade also stays buffered so
+    // its alpha still applies.
+    if (SINGLE_CANVAS && L.a === 1 && key !== 'ring') {
+      ctx = mainCtx;
+      mainCtx.globalCompositeOperation = 'source-over'; mainCtx.globalAlpha = 1;
+      if (key === 'dots') Dots.draw(t, dt, h);
+      else if (key === 'orb') drawOrbLayer(t, rot);
+      else if (key === 'face') drawFaceLayer(t, dt, h);
+      else if (key === 'orbit') drawOrbitLayer(t, dt, h);
+      ctx = mainCtx;
+      continue;
+    }
     ctx = L.ctx;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -1244,15 +1342,40 @@ function frame(now) {
     ctx = mainCtx;
     composite(L, key === 'ring' || key === 'dots' || key === 'orbit' ? 'lighter' : 'source-over');
   }
+  ctx = mainCtx;
+  mainCtx.globalCompositeOperation = 'source-over'; mainCtx.globalAlpha = 1;
 
-  bctx.setTransform(1, 0, 0, 1, 0, 0);
-  bctx.clearRect(0, 0, bloomCv.width, bloomCv.height);
-  bctx.imageSmoothingQuality = 'high';
-  bctx.drawImage(cv, 0, 0, bloomCv.width, bloomCv.height);
-  mainCtx.globalCompositeOperation = 'lighter'; mainCtx.globalAlpha = 0.45;
-  mainCtx.imageSmoothingQuality = 'high';
-  mainCtx.drawImage(bloomCv, 0, 0, W, H);
-  mainCtx.globalAlpha = 1; mainCtx.globalCompositeOperation = 'source-over';
+  if (MOBILE_ORB_HIDDEN) {
+    // Stand-in glow for the phone/TV build. The real bloom below re-reads the
+    // visible canvas mid-frame, which forces a full-surface flush and costs about
+    // 55 ms a frame on a TV-class GPU — it was 83% of the frame. Two additive
+    // radial gradients read as the same haze and are essentially free, because
+    // fills are cheap here and the readback is not.
+    const gx = CX, gy = CY;
+    const glow = mainCtx.createRadialGradient(gx, gy, R * 0.15, gx, gy, R * 1.85);
+    glow.addColorStop(0.00, hsla(h, 100, 72, 0.22));
+    glow.addColorStop(0.45, hsla(h, 100, 64, 0.09));
+    glow.addColorStop(1.00, hsla(h, 100, 58, 0));
+    mainCtx.globalCompositeOperation = 'lighter';
+    mainCtx.fillStyle = glow;
+    mainCtx.fillRect(0, 0, W, H);
+    const inner = mainCtx.createRadialGradient(gx, gy, 0, gx, gy, R * 0.75);
+    inner.addColorStop(0.00, hsla(h, 100, 80, 0.16));
+    inner.addColorStop(1.00, hsla(h, 100, 70, 0));
+    mainCtx.fillStyle = inner;
+    mainCtx.fillRect(0, 0, W, H);
+    mainCtx.globalCompositeOperation = 'source-over';
+  } else {
+    bctx.setTransform(1, 0, 0, 1, 0, 0);
+    bctx.clearRect(0, 0, bloomCv.width, bloomCv.height);
+    bctx.imageSmoothingQuality = 'high';
+    bctx.drawImage(cv, 0, 0, bloomCv.width, bloomCv.height);
+    mainCtx.globalCompositeOperation = 'lighter'; mainCtx.globalAlpha = 0.45;
+    // Upscaling the glow back to full size does not need a high-quality resample.
+    mainCtx.imageSmoothingQuality = 'low';
+    mainCtx.drawImage(bloomCv, 0, 0, W, H);
+    mainCtx.globalAlpha = 1; mainCtx.globalCompositeOperation = 'source-over';
+  }
 
   const level = clamp(cur.wave * 0.3 + voice * 0.8, 0, 1);
   drawWave(w1, t, level, cur.hue, 40);
