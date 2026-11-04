@@ -41,13 +41,13 @@ export function Greeting({ metrics, greeting }: Props) {
           which lands almost exactly on centre — a hair above it. */}
       <View style={{ transform: [{ translateY: -vh(1) }] }}>
         <View style={[styles.headline, { gap: vw(0.6) }]}>
-          <Text style={[styles.greeting, { fontSize: vh(4.4), lineHeight: vh(4.4) * 1.12 }]}>
+          <Text style={[styles.greeting, { fontSize: vh(4.8), lineHeight: vh(4.8) * 1.12 }]}>
             {greeting}
           </Text>
           <Animated.Text
             style={[
               styles.wave,
-              { fontSize: vh(4.4), lineHeight: vh(4.4) * 1.12, transform: [{ rotate }] },
+              { fontSize: vh(4.8), lineHeight: vh(4.8) * 1.12, transform: [{ rotate }] },
             ]}
           >
             {'\u{1F44B}'}
@@ -57,8 +57,8 @@ export function Greeting({ metrics, greeting }: Props) {
           style={[
             styles.body,
             {
-              fontSize: vh(1.45),
-              lineHeight: vh(1.45) * 1.65,
+              fontSize: vh(1.7),
+              lineHeight: vh(1.7) * 1.65,
               marginTop: vh(1.6),
               maxWidth: vw(24),
             },

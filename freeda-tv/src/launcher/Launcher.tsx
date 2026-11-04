@@ -28,7 +28,7 @@ const MONTHS = [
   'Dec',
 ];
 
-type Clock = { clock: string; greeting: string };
+type Clock = { clock: string; time: string; date: string; greeting: string };
 
 // Formatted by hand rather than with Intl: no locale data to ship, and the
 // launcher only needs one fixed format.
@@ -38,8 +38,13 @@ function readClock(now: Date): Clock {
   const minutes = String(now.getMinutes()).padStart(2, '0');
   const meridiem = hours >= 12 ? 'PM' : 'AM';
 
+  const date = `${WEEKDAYS[now.getDay()]}, ${MONTHS[now.getMonth()]} ${now.getDate()}`;
+  const time = `${hour12}:${minutes} ${meridiem}`;
+
   return {
-    clock: `${WEEKDAYS[now.getDay()]}, ${MONTHS[now.getMonth()]} ${now.getDate()}   ${hour12}:${minutes} ${meridiem}`,
+    clock: `${date}   ${time}`,
+    time,
+    date,
     greeting: hours < 12 ? 'Good morning' : hours < 18 ? 'Good afternoon' : 'Good evening',
   };
 }
@@ -68,7 +73,7 @@ type LauncherAction = ActionId | 'mic';
  */
 export default function Launcher() {
   const metrics = useMetrics();
-  const { clock, greeting } = useClock();
+  const { clock, time, date, greeting } = useClock();
   const [screen, setScreen] = useState<'home' | 'apps'>('home');
 
   const openSettings = useCallback(() => {
@@ -82,13 +87,9 @@ export default function Launcher() {
       console.log('[Launcher] action:', id);
       if (id === 'apps') {
         setScreen('apps');
-        return;
-      }
-      if (id === 'settings') {
-        openSettings();
       }
     },
-    [openSettings]
+    []
   );
 
   const goHome = useCallback(() => setScreen('home'), []);
@@ -123,9 +124,9 @@ export default function Launcher() {
     <View style={styles.root}>
       <Backdrop />
       <OrbLayer metrics={metrics} />
-      <Header metrics={metrics} clock={clock} onSettings={openSettings} />
+      <Header metrics={metrics} onSettings={openSettings} />
       <Greeting metrics={metrics} greeting={greeting} />
-      <StatusPanel metrics={metrics} />
+      <StatusPanel metrics={metrics} time={time} date={date} />
       <ActionCards metrics={metrics} onAction={runAction} />
       <Footer metrics={metrics} onMic={pressMic} />
     </View>

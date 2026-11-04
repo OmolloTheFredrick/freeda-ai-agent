@@ -34,8 +34,8 @@ export function Footer({ metrics, onMic }: Props) {
     };
   }, [pulse]);
 
-  const iconBox = vh(3.2);
-  const mic = vh(3.4);
+  const iconBox = vh(3.6);
+  const mic = vh(3.8);
 
   return (
     <View
@@ -51,10 +51,10 @@ export function Footer({ metrics, onMic }: Props) {
             { width: iconBox, height: iconBox, borderRadius: vh(1) },
           ]}
         >
-          <Icon name="sparkles" size={vh(1.7)} color={COLORS.iconIdle} />
+          <Icon name="sparkles" size={vh(1.9)} color={COLORS.iconIdle} />
         </View>
 
-        <Text style={[styles.label, { fontSize: vh(1.2) }]}>Press</Text>
+        <Text style={[styles.label, { fontSize: vh(1.5) }]}>Press</Text>
 
         <Pressable
           focusable
@@ -75,33 +75,29 @@ export function Footer({ metrics, onMic }: Props) {
         >
           <Icon
             name="mic"
-            size={vh(1.7)}
+            size={vh(1.9)}
             color={micFocused ? COLORS.accentSoft : COLORS.micColor}
           />
         </Pressable>
 
-        <Text style={[styles.label, { fontSize: vh(1.2) }]}>to talk to Freeda</Text>
+        <Text style={[styles.label, { fontSize: vh(1.5) }]}>to talk to Freeda</Text>
       </View>
 
-      <View style={[styles.right, { gap: vw(1) }]}>
+      <View style={[styles.right, { gap: vw(0.9) }]}>
         <View
           style={[
             styles.onlineGlow,
             {
-              width: vh(0.8),
-              height: vh(0.8),
-              borderRadius: vh(0.4),
-              boxShadow: `0 0 ${vh(1)} ${COLORS.online}`,
+              width: vh(1),
+              height: vh(1),
+              borderRadius: vh(0.5),
+              boxShadow: `0 0 ${vh(1.2)} ${COLORS.online}`,
             },
           ]}
         >
-          <Animated.View style={[styles.online, { borderRadius: vh(0.4), opacity: pulse }]} />
+          <Animated.View style={[styles.online, { borderRadius: vh(0.5), opacity: pulse }]} />
         </View>
-        <Text style={[styles.label, { fontSize: vh(1.2) }]}>Freeda Online</Text>
-        <Text style={[styles.separator, { fontSize: vh(1.2) }]}>|</Text>
-        <Text style={[styles.label, { fontSize: vh(1.2) }]}>
-          Think · Build · Create · Together
-        </Text>
+        <Text style={[styles.label, { fontSize: vh(1.5) }]}>Online</Text>
       </View>
     </View>
   );
@@ -133,5 +129,4 @@ const styles = StyleSheet.create({
   },
   onlineGlow: { overflow: 'hidden' },
   online: { flex: 1, backgroundColor: COLORS.online },
-  separator: { color: COLORS.footerRule },
 });

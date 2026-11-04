@@ -4,18 +4,23 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon, type IconName } from './Icon';
 import { COLORS, type Metrics } from '../theme';
 
-export type ActionId = 'chat' | 'tasks' | 'files' | 'apps' | 'calendar' | 'settings';
+export type ActionId = 'chat' | 'files' | 'apps';
 
 type Card = { id: ActionId; icon: IconName; name: string; desc: string };
 
 const CARDS: Card[] = [
   { id: 'chat', icon: 'chat', name: 'Chat', desc: 'Ask anything' },
-  { id: 'tasks', icon: 'tasks', name: 'Tasks', desc: 'Manage your work' },
   { id: 'files', icon: 'files', name: 'Files', desc: 'Find & open files' },
   { id: 'apps', icon: 'apps', name: 'Apps', desc: 'Launch tools' },
-  { id: 'calendar', icon: 'calendar', name: 'Calendar', desc: 'View your schedule' },
-  { id: 'settings', icon: 'settings', name: 'Settings', desc: 'Customize' },
 ];
+
+// The row used to hold six cards edge to edge. Keep that same per-card width
+// (the row spans 100vw minus the 3.2vw gutters, minus the five 1.2vw gaps,
+// divided six ways) so the three remaining cards are the size they always
+// were, just centred instead of stretched.
+const CARD_WIDTH_VW = (100 - 2 * 3.2 - 5 * 1.2) / 6;
+const ROW_WIDTH_VW = CARDS.length * CARD_WIDTH_VW + (CARDS.length - 1) * 1.2;
+const ROW_LEFT_VW = (100 - ROW_WIDTH_VW) / 2;
 
 type CardProps = {
   card: Card;
@@ -111,13 +116,13 @@ function ActionCard({ card, metrics, preferredFocus, onAction }: CardProps) {
         <Text
           style={[
             styles.name,
-            { fontSize: vh(1.5), marginTop: vh(1) },
+            { fontSize: vh(1.85), marginTop: vh(1) },
             focused && styles.nameFocused,
           ]}
         >
           {card.name}
         </Text>
-        <Text style={[styles.desc, { fontSize: vh(1.1), marginTop: vh(0.25) }]}>
+        <Text style={[styles.desc, { fontSize: vh(1.35), marginTop: vh(0.3) }]}>
           {card.desc}
         </Text>
       </Pressable>
@@ -143,8 +148,8 @@ export function ActionCards({ metrics, onAction }: Props) {
       style={[
         styles.row,
         {
-          left: vw(3.2),
-          right: vw(3.2),
+          left: vw(ROW_LEFT_VW),
+          width: vw(ROW_WIDTH_VW),
           bottom: vh(9),
           height: vh(12.5),
           gap: vw(1.2),

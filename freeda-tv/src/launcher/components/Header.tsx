@@ -7,7 +7,6 @@ import { COLORS, type Metrics } from '../theme';
 
 type Props = {
   metrics: Metrics;
-  clock: string;
   onSettings: () => void;
 };
 
@@ -54,12 +53,12 @@ function StatusIcon({ children, size, radius }: { children: React.ReactNode; siz
   );
 }
 
-export function Header({ metrics, clock, onSettings }: Props) {
+export function Header({ metrics, onSettings }: Props) {
   const { vh, vw } = metrics;
   const [gearfocused, setGearFocused] = useState(false);
 
-  const iconBox = vh(3.2);
-  const glyph = vh(1.7);
+  const iconBox = vh(3.6);
+  const glyph = vh(1.95);
 
   return (
     <View
@@ -74,8 +73,8 @@ export function Header({ metrics, clock, onSettings }: Props) {
       <View style={[styles.brand, { gap: vw(1.1) }]}>
         <BrandMark size={vh(3.4)} />
         <View>
-          <Text style={[styles.title, { fontSize: vh(1.55) }]}>Freeda</Text>
-          <Text style={[styles.subtitle, { fontSize: vh(1.1), marginTop: vh(0.2) }]}>
+          <Text style={[styles.title, { fontSize: vh(1.85) }]}>Freeda</Text>
+          <Text style={[styles.subtitle, { fontSize: vh(1.35), marginTop: vh(0.2) }]}>
             AI assistant
           </Text>
         </View>
@@ -112,18 +111,6 @@ export function Header({ metrics, clock, onSettings }: Props) {
             color={gearfocused ? COLORS.accentSoft : COLORS.iconIdle}
           />
         </Pressable>
-
-        <Text
-          style={[
-            styles.clock,
-            {
-              fontSize: vh(1.35),
-              paddingLeft: vw(1.2),
-            },
-          ]}
-        >
-          {clock}
-        </Text>
       </View>
     </View>
   );
@@ -149,11 +136,5 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.iconBoxBackground,
     borderWidth: 1,
     borderColor: COLORS.iconBoxBorder,
-  },
-  clock: {
-    color: COLORS.clock,
-    letterSpacing: 0.6,
-    borderLeftWidth: 1,
-    borderLeftColor: COLORS.clockRule,
   },
 });

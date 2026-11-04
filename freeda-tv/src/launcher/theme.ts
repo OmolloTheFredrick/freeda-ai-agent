@@ -35,6 +35,15 @@ export const COLORS = {
   clock: '#cfe0ff',
   clockRule: 'rgba(90,130,200,0.25)',
 
+  // Straight from the desktop weather widget (`freeda.py` BAR_PAGE) so the TV
+  // panel and the desktop bar read as the same design.
+  weatherTime: '#f2f7ff',
+  weatherTemp: '#f2f7ff',
+  weatherDate: '#dbe8ff',
+  weatherRange: '#8fa6cc',
+  weatherCond: '#cfe0ff',
+  weatherLoc: '#9db4d9',
+
   accent: '#00b0ff',
   accentSoft: '#5cc8ff',
   accentFill: 'rgba(0,120,220,0.22)',
@@ -45,10 +54,6 @@ export const COLORS = {
   panelBackground: 'rgba(8,22,48,0.62)',
   panelBorder: 'rgba(64,130,240,0.22)',
   panelDivider: 'rgba(90,130,200,0.18)',
-
-  weatherIcon: '#7cc4ff',
-  weatherIconBackground: 'rgba(18,36,72,0.6)',
-  weatherIconBorder: 'rgba(70,130,220,0.25)',
 
   rowIcon: '#59a8ff',
   rowLabel: '#7d90b3',
@@ -65,8 +70,7 @@ export const COLORS = {
 
   footerText: '#7186a8',
   footerStrong: '#a9bede',
-  footerRule: '#31435f',
-  online: '#4fc3ff',
+  online: '#3ddc84',
 
   micBackground: 'rgba(12,30,64,0.8)',
   micBorder: 'rgba(80,140,230,0.35)',
