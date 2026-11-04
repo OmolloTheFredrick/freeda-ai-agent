@@ -90,7 +90,10 @@ fs.writeFileSync(
   `// GENERATED FILE — do not edit.\n` +
     `// Source: orb_widget.py (ORB_PAGE) + freeda-face.png + freeda-rings.png\n` +
     `// Regenerate with: npm run build:orb\n` +
-    `export const ORB_HTML: string = ${JSON.stringify(html)};\n`
+    `export const ORB_HTML: string = ${JSON.stringify(html)};\n` +
+    `// The face artwork, reused by the small decorative orb on the apps screen.\n` +
+    `// Extracted from ORB_HTML so the ~700 KB image is not shipped twice.\n` +
+    `export const ORB_FACE_URI: string = (ORB_HTML.match(/data:image\\/png;base64,[A-Za-z0-9+/=]+/) || [''])[0];\n`
 );
 
 console.log(`wrote ${OUT} (${fs.statSync(OUT).size} bytes)`);

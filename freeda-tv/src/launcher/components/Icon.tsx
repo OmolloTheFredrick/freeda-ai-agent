@@ -19,7 +19,9 @@ export type IconName =
   | 'clock'
   | 'message'
   | 'mic'
-  | 'sparkles';
+  | 'sparkles'
+  | 'home'
+  | 'search';
 
 const shapes: Record<IconName, (color: string) => ReactNode> = {
   chat: () => (
@@ -88,6 +90,18 @@ const shapes: Record<IconName, (color: string) => ReactNode> = {
     <>
       <Path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z" />
       <Path d="m18.5 15 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />
+    </>
+  ),
+  home: () => (
+    <>
+      <Path d="M4 10.6 12 4l8 6.6" />
+      <Path d="M6 9.6V19a1 1 0 0 0 1 1h3.4v-4.6h3.2V20H17a1 1 0 0 0 1-1V9.6" />
+    </>
+  ),
+  search: () => (
+    <>
+      <Circle cx={11} cy={11} r={6.4} />
+      <Path d="m16 16 4 4" />
     </>
   ),
 };

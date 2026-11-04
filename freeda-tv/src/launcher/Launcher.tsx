@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
 
 import { ActionCards, type ActionId } from './components/ActionCards';
+import { AppsScreen } from './components/AppsScreen';
 import { Backdrop } from './components/Backdrop';
 import { Footer } from './components/Footer';
 import { Greeting } from './components/Greeting';
@@ -68,20 +69,55 @@ type LauncherAction = ActionId | 'mic';
 export default function Launcher() {
   const metrics = useMetrics();
   const { clock, greeting } = useClock();
+  const [screen, setScreen] = useState<'home' | 'apps'>('home');
 
-  const runAction = useCallback((id: LauncherAction) => {
-    console.log('[Launcher] action:', id);
-    // Settings is the only action wired to a real intent so far; the rest are
-    // the place to hang the corresponding screen once it exists.
-    if (id === 'settings') {
-      IntentLauncher.startActivityAsync('android.settings.SETTINGS').catch((error: unknown) => {
-        console.error('[Launcher] could not open settings:', String(error ?? ''));
-      });
-    }
+  const openSettings = useCallback(() => {
+    IntentLauncher.startActivityAsync('android.settings.SETTINGS').catch((error: unknown) => {
+      console.error('[Launcher] could not open settings:', String(error ?? ''));
+    });
   }, []);
 
-  const openSettings = useCallback(() => runAction('settings'), [runAction]);
+  const runAction = useCallback(
+    (id: LauncherAction) => {
+      console.log('[Launcher] action:', id);
+      if (id === 'apps') {
+        setScreen('apps');
+        return;
+      }
+      if (id === 'settings') {
+        openSettings();
+      }
+    },
+    [openSettings]
+  );
+
+  const goHome = useCallback(() => setScreen('home'), []);
   const pressMic = useCallback(() => runAction('mic'), [runAction]);
+
+  // Back on the Apps screen returns to the home screen instead of dropping out
+  // of the launcher (which would land on a blank wallpaper on a TV).
+  useEffect(() => {
+    if (screen !== 'apps') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setScreen('home');
+      return true;
+    });
+    return () => sub.remove();
+  }, [screen]);
+
+  if (screen === 'apps') {
+    return (
+      <View style={styles.root}>
+        <AppsScreen
+          metrics={metrics}
+          clock={clock}
+          onHome={goHome}
+          onSettings={openSettings}
+          onMic={pressMic}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
