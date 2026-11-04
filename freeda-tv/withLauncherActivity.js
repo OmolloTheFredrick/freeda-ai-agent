@@ -192,6 +192,15 @@ function withLauncherManifest(config) {
 
     activity['intent-filter'] = [
       {
+        // HOME is resolved by intent-filter priority on this TCL build, so a
+        // high value is kept for a privileged/system install. It does NOT win
+        // on an ordinary install: AOSP ComponentResolver.adjustPriority caps
+        // non-privileged apps at 0, while the stock launcher declares 2 and
+        // SetupWizard's recovery home declares 1. The working default-home
+        // setup is the `pm disable-user` pair in
+        // `scripts/set-default-launcher.sh`, which removes those two candidates.
+        // 100 is below IntentFilter.SYSTEM_HIGH_PRIORITY.
+        $: { 'android:priority': '100' },
         action: [{ $: { 'android:name': 'android.intent.action.MAIN' } }],
         category: [
           { $: { 'android:name': 'android.intent.category.HOME' } },

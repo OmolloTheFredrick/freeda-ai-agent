@@ -185,6 +185,38 @@ const haloR = Math.max(Rr * 0.4 + 1, Math.min(Rr * 2, Math.min(GX, GY, W - GX, H
 and blitted from the cached falloff sprite. Verified on device: the canvas edges
 are alpha 0 on all four sides and the boundary no longer shows.
 
+## The Apps screen
+
+The **Apps** card opens `AppsScreen.tsx`. It is native React Native — no
+WebView, no per-frame canvas — so it relies on the platform's D-pad focus
+engine and costs essentially nothing while open.
+
+- `src/launcher/apps.ts` holds the catalog: display name, description,
+  categories, Android package, badge letter and tint.
+- The grid is four columns; the sidebar filters by category and a search box
+  narrows by name/description.
+- Installed state is resolved at runtime, not baked in. Each tile is probed with
+  `IntentLauncher.getApplicationIconAsync`:
+  - a `PackageNotFoundException` (`Package not found: ...`) means the app is
+    genuinely absent, so the tile reads **please install**;
+  - any other failure means the package exists but its icon is not a
+    bitmap/adaptive drawable (some TCL and Plex apps), so the tile counts as
+    installed and falls back to its badge.
+- Android 11+ hides other packages unless they are declared.
+  `withLauncherActivity.js` writes explicit `<queries><package .../></queries>`
+  entries for the catalog, so the lookup can see YouTube, Netflix, Plex, VLC,
+  MovieArk, WatchIt, NBA and TCL Browser. Keep that list in sync with
+  `apps.ts`.
+- The mini Freeda face at the bottom right is the same `freeda-face.png` the
+  desktop workspace and the orb page use. It is a static `Image` plus a
+  timer-driven halo pulse (not `Animated.loop`), so it does not compete with
+  the orb for the frame budget.
+- Back returns to the home screen instead of dropping out of the launcher.
+
+On this set the installed apps are YouTube, Netflix, Plex, VLC, MovieArk,
+WatchIt, NBA and TCL Browser; Chrome, VS Code, GitHub and Freeda Chat correctly
+show **please install**.
+
 ## Build & install
 
 ```bash
@@ -199,50 +231,78 @@ Metro server, which is useless on a TV.
 
 ## Make it the home screen
 
+On a stock Android TV, the supported way is enough:
+
 ```bash
 adb -s 192.168.1.5:5555 shell cmd package set-home-activity --user 0 \
   com.fredomollo.radiowidget/.LauncherActivity
 ```
 
-**Revert to the stock Google TV launcher:**
-
-```bash
-adb -s 192.168.1.5:5555 shell cmd package set-home-activity --user 0 \
-  com.google.android.apps.tv.launcherx/.home.VanillaModeHomeActivity
-```
-
-The command only works once the app is installed and declares `HOME`; if it
-fails, confirm the component exists with:
-
-```bash
-adb -s 192.168.1.5:5555 shell cmd package resolve-activity --brief \
-  -a android.intent.action.MAIN -c android.intent.category.HOME
-```
-
-### Known limitation on TCL TVs (this set)
-
-On the TCL/RTD51A TV at `192.168.1.5`, `set-home-activity` reports `Success`
-and the role/preferred activity really do move to `LauncherActivity`:
+On **this TCL set** that command reports `Success` and does move the preferred
+activity and the `android.app.role.HOME` role to Freeda:
 
 ```bash
 adb shell dumpsys role | grep -A1 android.app.role.HOME
 #   holders=com.fredomollo.radiowidget
 ```
 
-...but the **HOME key still opens the stock Google TV launcher**. TCL overrides
-the framework's home dispatch in `com.android.server.policy.TclPhoneWindowManager`:
+...but the HOME key still opens `com.google.android.apps.tv.launcherx`, because
+`TclPhoneWindowManager.processHome` resolves the HOME intent by **intent-filter
+priority**:
 
 ```
 WindowManager: start home ainfo is com.google.android.apps.tv.launcherx reason is startDockOrHome
-ActivityTaskManager: START ... cat=[android.intent.category.HOME] flg=... cmp=com.google.android.apps.tv.launcherx/.home.VanillaModeHomeActivity
 ```
 
-That is a system-policy customization, not a manifest problem, so no adb
-command or app-side change can beat it. On this TV, launch the launcher
-directly (`adb shell am start -n com.fredomollo.radiowidget/.LauncherActivity`)
-or add it to the apps row; a launcher that truly replaces Home needs a set
-without that override (or root). The `HOME` intent filter is still correct, so
-on a stock Android TV it will work as written above.
+There are four HOME candidates on the device:
+
+| Package | Priority | What it is |
+| --- | --- | --- |
+| `com.google.android.apps.tv.launcherx` | 2 | Stock Google TV launcher |
+| `com.google.android.tungsten.setupwraith` | 1 | SetupWizard recovery home |
+| `com.fredomollo.radiowidget` | 0 | Freeda |
+| `com.android.tv.settings` (`FallbackHome`) | -1000 | "No launcher" fallback |
+
+Declaring `android:priority="100"` in Freeda's filter does not help: AOSP
+`ComponentResolver.adjustPriority` caps **non-privileged** apps at 0, while the
+two system homes keep their priorities. (The attribute is kept in
+`withLauncherActivity.js` for a privileged install, but it is not what makes
+this work on a normal install.)
+
+Removing the two higher-priority candidates is therefore the only
+shell-available fix:
+
+```bash
+adb -s 192.168.1.5:5555 shell pm disable-user --user 0 \
+  com.google.android.tungsten.setupwraith
+adb -s 192.168.1.5:5555 shell pm disable-user --user 0 \
+  com.google.android.apps.tv.launcherx
+```
+
+The helper does all three steps and prints the resolved HOME activity:
+
+```bash
+cd freeda-tv
+./scripts/set-default-launcher.sh apply     # Freeda as home
+./scripts/set-default-launcher.sh status    # what is disabled / resolved
+./scripts/set-default-launcher.sh restore   # stock Google TV launcher
+```
+
+Verified on the TCL set: **HOME from any app** and a **cold boot** both land on
+Freeda (`start home ainfo is com.fredomollo.radiowidget reason is startDockOrHome`).
+Waking from standby returns to Freeda as well.
+
+Notes:
+
+- Disabling `launcherx` removes the Google TV home; Freeda's Apps screen is the
+  app browser instead.
+- Disabling `setupwraith` removes the SetupWizard's recovery home. The set is
+  already provisioned (`device_provisioned=1`, `user_setup_complete=1`), and a
+  factory reset restores both packages (it wipes package restrictions).
+- A system update may re-enable preinstalled packages; re-run `apply`.
+- `pm disable-user` on a **single component** is refused for these system
+  packages (`Shell cannot change component state ...`), and `pm hide` needs
+  `MANAGE_USERS`, so the package-level disable is the available lever.
 
 ## Remote control
 
@@ -275,7 +335,8 @@ Card presses are handled in `Launcher.tsx`:
 | Action | Handler |
 | --- | --- |
 | `settings` | `android.settings.SETTINGS` |
-| `chat` · `tasks` · `files` · `apps` · `calendar` | logged; the hook points for the screens still to be built |
+| `apps` | switches to the Apps screen (`AppsScreen`) |
+| `chat` · `tasks` · `files` · `calendar` | logged; the hook points for the screens still to be built |
 | `mic` | logged; will become push-to-talk |
 
 ## Files
@@ -294,7 +355,11 @@ Card presses are handled in `Launcher.tsx`:
 | `src/launcher/components/StatusPanel.tsx` | Weather + schedule card. |
 | `src/launcher/components/ActionCards.tsx` | The six-card row and its focus styling. |
 | `src/launcher/components/Footer.tsx` | Mic button and the status line. |
+| `src/launcher/apps.ts` | App catalog, categories and metadata. |
+| `src/launcher/components/AppsScreen.tsx` | The native Apps screen (grid, search, categories). |
+| `src/launcher/components/MiniOrb.tsx` | Static mini Freeda face on the Apps screen. |
 | `withLauncherActivity.js` | Writes `LauncherActivity.kt`, the theme and the manifest entry. |
+| `scripts/set-default-launcher.sh` | Apply/restore Freeda as the TV home. |
 
 ## Notes
 
@@ -312,5 +377,5 @@ Card presses are handled in `Launcher.tsx`:
 - No `backdrop-filter` anywhere: blur is expensive on TV GPUs, so the panels use
   gradients, borders and inset shadows instead.
 - Freeda addresses the user by time of day only — never by name.
-- Back is a no-op in `LauncherActivity` — a home screen must not drop to a blank
-  wallpaper.
+- Back is a no-op on the home screen — a home screen must not drop to a blank
+  wallpaper — and returns from the Apps screen to home.
