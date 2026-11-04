@@ -208,9 +208,13 @@ engine and costs essentially nothing while open.
   MovieArk, WatchIt, NBA and TCL Browser. Keep that list in sync with
   `apps.ts`.
 - The mini Freeda face at the bottom right is the same `freeda-face.png` the
-  desktop workspace and the orb page use. It is a static `Image` plus a
-  timer-driven halo pulse (not `Animated.loop`), so it does not compete with
-  the orb for the frame budget.
+  desktop workspace and the orb page use, with the particle constellation from
+  the desktop face (`mini_orb.py`) behind it: two counter-rotating bands of
+  glowing points joined by a proximity web, drawn as static SVG and spun with a
+  native-driver transform, so the layer is rasterised once and only the
+  compositor turns it. The halo keeps its timer-driven pulse (not
+  `Animated.loop`), and the orb WebView is unmounted while this screen is open,
+  so neither animation competes with the orb for the frame budget.
 - Back returns to the home screen instead of dropping out of the launcher.
 
 On this set the installed apps are YouTube, Netflix, Plex, VLC, MovieArk,
