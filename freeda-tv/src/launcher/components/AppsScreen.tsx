@@ -161,7 +161,7 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
             >
               <Icon name="sparkles" size={vh(1.8)} color={COLORS.accentSoft} />
             </View>
-            <Text style={[styles.brandName, { fontSize: vh(1.8) }]}>Freeda</Text>
+            <Text style={[styles.brandName, { fontSize: vh(2.05) }]}>Freeda</Text>
           </Pressable>
 
           <View style={[styles.nav, { gap: vw(0.8) }]}>
@@ -173,7 +173,7 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
                 { paddingHorizontal: vw(1.6), paddingVertical: vh(0.7) },
               ]}
             >
-              <Text style={[styles.navText, styles.navTextActive, { fontSize: vh(1.3) }]}>
+              <Text style={[styles.navText, styles.navTextActive, { fontSize: vh(1.5) }]}>
                 Apps
               </Text>
             </View>
@@ -185,7 +185,7 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
                   { paddingHorizontal: vw(1.4), paddingVertical: vh(0.7) },
                 ]}
               >
-                <Text style={[styles.navText, { fontSize: vh(1.3) }]}>{label}</Text>
+                <Text style={[styles.navText, { fontSize: vh(1.5) }]}>{label}</Text>
               </View>
             ))}
           </View>
@@ -210,7 +210,7 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
           <Text
             style={[
               styles.clock,
-              { fontSize: vh(1.35), paddingLeft: vw(1.2) },
+              { fontSize: vh(1.55), paddingLeft: vw(1.2) },
             ]}
           >
             {clock}
@@ -232,7 +232,7 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
             onChangeText={setQuery}
             placeholder="Search apps…"
             placeholderTextColor={COLORS.cardDesc}
-            style={[styles.searchInput, { fontSize: vh(1.25) }]}
+            style={[styles.searchInput, { fontSize: vh(1.5) }]}
           />
         </View>
 
@@ -260,8 +260,8 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
           { left: vw(24), top: vh(10.5), right: vw(3.2) },
         ]}
       >
-        <Text style={[styles.title, { fontSize: vh(2.4) }]}>{title}</Text>
-        <Text style={[styles.subtitle, { fontSize: vh(1.2), marginTop: vh(0.2) }]}>
+        <Text style={[styles.title, { fontSize: vh(2.7) }]}>{title}</Text>
+        <Text style={[styles.subtitle, { fontSize: vh(1.45), marginTop: vh(0.2) }]}>
           Your apps, tools and services
         </Text>
 
@@ -293,7 +293,7 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
         ]}
       >
         <View style={[styles.recentWrap, { gap: vh(0.9) }]}>
-          <Text style={[styles.sectionLabel, { fontSize: vh(1.15) }]}>Recently used</Text>
+          <Text style={[styles.sectionLabel, { fontSize: vh(1.35) }]}>Recently used</Text>
           <View style={[styles.recentRow, { gap: vw(0.9) }]}>
             {recentApps.map((app) => (
               <RecentPill
@@ -309,9 +309,9 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
 
         <View style={[styles.quoteWrap, { gap: vw(1.4) }]}>
           <View style={styles.quote}>
-            <Text style={[styles.quoteText, { fontSize: vh(1.2) }]}>“Better tools.</Text>
-            <Text style={[styles.quoteText, { fontSize: vh(1.2) }]}>Bigger dreams.”</Text>
-            <Text style={[styles.quoteBy, { fontSize: vh(1.05) }]}>— Freeda</Text>
+            <Text style={[styles.quoteText, { fontSize: vh(1.45) }]}>“Better tools.</Text>
+            <Text style={[styles.quoteText, { fontSize: vh(1.45) }]}>Bigger dreams.”</Text>
+            <Text style={[styles.quoteBy, { fontSize: vh(1.25) }]}>— Freeda</Text>
           </View>
           <MiniOrb size={vh(15)} />
         </View>
@@ -319,7 +319,7 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
 
       {notice ? (
         <View style={[styles.notice, { left: vw(24), bottom: vh(5.4) }]}>
-          <Text style={[styles.noticeText, { fontSize: vh(1.15) }]}>{notice}</Text>
+          <Text style={[styles.noticeText, { fontSize: vh(1.35) }]}>{notice}</Text>
         </View>
       ) : null}
 
@@ -357,7 +357,7 @@ function NavPill({
       ]}
     >
       <Icon name="home" size={vh(1.3)} color={focused ? COLORS.accentSoft : COLORS.brandSub} />
-      <Text style={[styles.navText, { fontSize: vh(1.3) }, focused && styles.navTextActive]}>
+      <Text style={[styles.navText, { fontSize: vh(1.5) }, focused && styles.navTextActive]}>
         {label}
       </Text>
     </Pressable>
@@ -412,14 +412,14 @@ function CategoryButton({
       <Text
         style={[
           styles.categoryLabel,
-          { fontSize: vh(1.3) },
+          { fontSize: vh(1.5) },
           active && styles.categoryLabelActive,
           focused && styles.categoryLabelFocused,
         ]}
       >
         {label}
       </Text>
-      <Text style={[styles.categoryCount, { fontSize: vh(1.15) }]}>{count}</Text>
+      <Text style={[styles.categoryCount, { fontSize: vh(1.35) }]}>{count}</Text>
     </Pressable>
   );
 }
@@ -486,7 +486,7 @@ function AppTile({
           <Text
             style={[
               styles.badge,
-              { fontSize: app.badge.length > 2 ? vh(1.3) : vh(1.8), color: app.accent },
+              { fontSize: app.badge.length > 2 ? vh(1.5) : vh(2.05), color: app.accent },
             ]}
           >
             {app.badge}
@@ -497,7 +497,7 @@ function AppTile({
       <Text
         style={[
           styles.tileName,
-          { fontSize: vh(1.35), marginTop: vh(0.8) },
+          { fontSize: vh(1.6), marginTop: vh(0.8) },
           focused && styles.tileNameFocused,
         ]}
         numberOfLines={1}
@@ -507,7 +507,7 @@ function AppTile({
       <Text
         style={[
           styles.tileDesc,
-          { fontSize: vh(1.1), marginTop: vh(0.2) },
+          { fontSize: vh(1.35), marginTop: vh(0.2) },
           !installed && styles.tileInstall,
         ]}
         numberOfLines={1}
@@ -547,12 +547,12 @@ function RecentPill({
       {state?.icon ? (
         <Image source={{ uri: state.icon }} style={{ width: vh(2.2), height: vh(2.2) }} />
       ) : (
-        <Text style={[styles.recentBadge, { fontSize: vh(1.1), color: app.accent }]}>
+        <Text style={[styles.recentBadge, { fontSize: vh(1.3), color: app.accent }]}>
           {app.badge}
         </Text>
       )}
       <Text
-        style={[styles.recentName, { fontSize: vh(1.15) }, focused && styles.recentNameFocused]}
+        style={[styles.recentName, { fontSize: vh(1.35) }, focused && styles.recentNameFocused]}
       >
         {app.name}
       </Text>
