@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freeda Music</title>
+<link rel="stylesheet" href="music.css">
+</head>
+<body>
+<div id="wrap">
+  <div id="head">
+    <div class="drag pywebview-drag-region"><div class="hicon" data-i="music"></div><span class="ttl">Music Player</span></div>
+    <div class="grow pywebview-drag-region"></div>
+    <div class="btns">
+      <button class="cbtn" id="addbtn" title="Search or add (Cmd+L)" data-i="plus"></button>
+      <button class="cbtn" id="minimode" title="Mini player" data-i="pip"></button>
+      <button class="cbtn" id="minbtn" title="Minimise" data-i="min"></button>
+      <button class="cbtn" id="closebtn" title="Close" data-i="close"></button>
+    </div>
+  </div>
+  <form class="bar" id="addbar" hidden>
+    <input type="text" id="q" placeholder="Search songs, or paste a YouTube link or playlist…" autocomplete="off">
+    <button id="go" type="submit">Go</button>
+  </form>
+  <div id="card">
+    <img id="art" alt="">
+    <div id="meta">
+      <div class="r1"><div id="tt">Nothing playing</div>
+        <button class="ibtn heart" id="heart" title="Like" data-i="heart"></button>
+        <button class="ibtn" id="dots" title="More" data-i="dots"></button></div>
+      <div id="ar" class="dim">Search or paste a link to start</div>
+      <div id="al"></div>
+      <div id="st"></div>
+      <div id="seekrow"><input type="range" id="seek" min="0" max="1000" value="0" step="1">
+        <div id="times"><span id="cur">0:00</span> / <span id="dur">0:00</span></div></div>
+    </div>
+  </div>
+  <div id="ctrls">
+    <button class="ibtn" id="shuf" title="Shuffle (S)" data-i="shuffle"></button>
+    <button class="ibtn" id="prev" title="Previous (P)" data-i="prev"></button>
+    <button id="pp" title="Play / pause (Space)"></button>
+    <button class="ibtn" id="nxt" title="Next (N)" data-i="next"></button>
+    <button class="ibtn" id="rep" title="Repeat (R)" data-i="repeat"></button>
+  </div>
+  <div id="volrow"><button class="ibtn" id="mutebtn" title="Mute (Up/Down adjusts)"></button>
+    <input type="range" id="vol" min="0" max="100" value="80"><span id="vpct">80%</span></div>
+  <div id="lhead"><span id="ltitle">Now Playing</span>
+    <span class="r" id="lright"><span id="lcount">0 tracks</span><span data-i="chev"></span></span></div>
+  <div id="list"></div>
+  <div class="menu" id="menu" hidden></div>
+  <div id="toast"></div>
+  <audio id="a" preload="auto"></audio>
+</div>
+<div id="mini">
+  <img class="mart" id="mart" title="Expand" alt="">
+  <div class="mmid">
+    <div class="mdrag pywebview-drag-region"><div class="mtt" id="mtt">Nothing playing</div><div class="mar" id="mar"></div></div>
+    <input type="range" id="mseek" min="0" max="1000" value="0" step="1">
+    <div class="mrow"><span class="mtm"><span id="mcur">0:00</span> / <span id="mdur">0:00</span></span><canvas id="wave"></canvas></div>
+  </div>
+  <div class="mctl">
+    <button class="ibtn" id="mprev" title="Previous" data-i="prev"></button>
+    <button class="mpp" id="mpp" title="Play / pause"></button>
+    <button class="ibtn" id="mnext" title="Next" data-i="next"></button>
+    <button class="mx" id="mx" title="Close" data-i="close"></button>
+  </div>
+</div>
+<script src="music.js"></script>
+</body>
+</html>
