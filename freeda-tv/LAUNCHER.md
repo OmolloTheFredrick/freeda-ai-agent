@@ -113,17 +113,36 @@ Result, all four orb layers, measured on the TV:
 | original | 3–4 | ~260–300 ms |
 | batched web + orbit, DPR 1, single canvas | 5.3 | 181 ms |
 | + footer pulse fixed | 7.3 | 142 ms |
-| + bloom replaced with a glow | **13.4** | **24 ms** |
+| + bloom replaced with a glow | 13.4 | 24 ms |
+| + glow falloff cached as a sprite | **17.4** | **26 ms** |
 
 Per layer without the bloom, for reference: ring 31 fps, face 24 fps, orbit
 31 fps.
 
+The synthetic glow is itself two large additive radial gradients (the particle
+halo and the bloom stand-in). Rasterising a full-size radial gradient every frame
+is not free on this GPU; measuring the page with each glow switched off on device
+gave:
+
+| glow config | fps |
+| --- | --- |
+| both gradients on | 12.6 |
+| particle halo off | 16.1 |
+| synthetic bloom off | 14.7 |
+| neither | 17.4 |
+
+So the two gradient fills cost ~10 ms a frame. The falloff is now baked once into
+a 128×128 sprite (`getGlowSprite`) and blitted by `drawGlow` at whatever radius is
+needed, which recovers the full 17.4 fps while keeping the look — fills and
+stretched blits are cheap, rebuilding a large gradient every frame is not.
+
 What changed in `orb_widget.py`:
 
 - **Bloom** — on the phone/TV build (`MOBILE_ORB_HIDDEN`) the real bloom, which
-  reads the canvas back into a 1/5-size buffer, is replaced by two additive
-  radial gradients. It read as the same haze and cost essentially nothing. The
-  desktop build still uses the real bloom.
+  reads the canvas back into a 1/5-size buffer, is replaced by additive glow. It
+  read as the same haze and cost essentially nothing once the falloff was cached
+  as a sprite (see the glow table above). The desktop build still uses the real
+  bloom.
 - **`WEB_LINKS`** — the particle web is now a 5-nearest-neighbour graph instead
   of an all-pairs radius test, so ~2500 links became a few hundred strokes. This
   applies everywhere, so the web is a little sparser on the desktop too.
@@ -153,9 +172,18 @@ Tuning knobs, if it needs to go faster (or looks too soft):
 **Do not** monkey-patch `CanvasRenderingContext2D.prototype.drawImage` to
 instrument the page — it crashes the WebView renderer on this device.
 
-Known cosmetic issue: once the canvas draws, the WebView composites a faint
-(~2%) lighter rectangle over its box. It is not the bloom and not the layer
-setup — it survives every combination tested and predates this work.
+The orb's additive glows (the particle halo and the synthetic bloom) are radial
+gradients centred near the middle of the canvas. If their radius reaches past the
+canvas edge they get sliced by the WebView's rectangle, which showed up as a
+bright square around the face and particles. Both are now clamped so they reach
+full transparency inside the view:
+
+```js
+const haloR = Math.max(Rr * 0.4 + 1, Math.min(Rr * 2, Math.min(GX, GY, W - GX, H - GY) * 0.98));
+```
+
+and blitted from the cached falloff sprite. Verified on device: the canvas edges
+are alpha 0 on all four sides and the boundary no longer shows.
 
 ## Build & install
 
@@ -273,11 +301,12 @@ Card presses are handled in `Launcher.tsx`:
 - **There are no Tailwind, lucide or Google Fonts dependencies.** The original
   design was a CDN page; the launcher uses plain `StyleSheet`, inline SVG paths
   and system fonts, so start-up does not wait on a font or icon webfont.
-- **The orb's glow is clipped at the WebView bounds.** This is inside
-  `ORB_PAGE` itself (the canvas glow is drawn to the full canvas and the canvas
-  ends at the stage box) and it is pixel-identical to the previous all-HTML
-  build, so the orb was left untouched. It shows as a faint brighter rectangle
-  around the orb.
+- **The orb's glow is clamped inside the canvas.** The particle halo and the
+  mobile bloom stand-in are additive radial gradients; if their radius reached
+  past the canvas edge they were sliced by the WebView's rectangle and showed as
+  a square around the orb. Both now fade out inside the visible area
+  (`Math.min(GX, GY, W - GX, H - GY) * 0.98`) and are blitted from a cached
+  falloff sprite, which also removed their per-frame gradient cost.
 - The weather and schedule panel is placeholder content from the original
   design. Nothing is fetched.
 - No `backdrop-filter` anywhere: blur is expensive on TV GPUs, so the panels use

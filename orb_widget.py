@@ -451,6 +451,40 @@ function getHotSprite(h) {
   return c;
 }
 
+// Soft additive glows: the particle halo and the mobile bloom stand-in are both
+// large radial gradients. Rebuilding and rasterising one of those every frame is
+// expensive on a TV-class GPU (together they were ~10 ms a frame), while a
+// stretched sprite blit is close to free. The falloff is cached as a small
+// sprite and stretched to whatever radius is needed.
+const glowCache = new Map();
+function getGlowSprite(h, light, inner) {
+  const key = Math.round(h / 4) + '|' + Math.round(light) + '|' + Math.round(inner * 6);
+  let c = glowCache.get(key);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const hue = Math.round(h / 4) * 4;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  const i0 = Math.min(0.9, Math.round(inner * 6) / 6);
+  grad.addColorStop(0, hsla(hue, 100, light, 1));
+  if (i0 > 0.02) grad.addColorStop(i0, hsla(hue, 100, light, 1));
+  grad.addColorStop(1, hsla(hue, 100, light - 8, 0));
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  glowCache.set(key, c);
+  return c;
+}
+// Additive blit of a cached glow, centred on (cx, cy) with the given radius.
+function drawGlow(cx, cy, radius, h, light, inner, alpha) {
+  if (radius <= 1 || alpha <= 0.004) return;
+  const prev = ctx.globalCompositeOperation, prevA = ctx.globalAlpha;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.drawImage(getGlowSprite(h, light, inner), cx - radius, cy - radius, radius * 2, radius * 2);
+  ctx.globalAlpha = prevA; ctx.globalCompositeOperation = prev;
+}
+
 let voice = 0, voiceTarget = 0, nextBurst = 0;
 function updateVoice(t, dt, mode) {
   if (mode === 'speaking' || mode === 'listening') {
@@ -627,10 +661,12 @@ const Dots = (function () {
       pr.push([GX + x * Rr * grow, GY + y * Rr * grow, (z2 + 1) / 2]);
     }
     ctx.globalCompositeOperation = 'lighter';
-    const halo = ctx.createRadialGradient(GX, GY, Rr * 0.4, GX, GY, Rr * 2);
-    halo.addColorStop(0, hsla(h, 100, 55, 0.20 + glow * 0.30));
-    halo.addColorStop(1, hsla(h, 100, 50, 0));
-    ctx.fillStyle = halo; ctx.fillRect(GX - Rr * 2, GY - Rr * 2, Rr * 4, Rr * 4);
+    // An additive radial glow whose radius reaches past the canvas edge is cut
+    // off by the rectangular canvas, which reads as a bright square around the
+    // orb. Clamp the radius so it fades out inside the view, and blit a cached
+    // falloff sprite rather than rasterising the gradient every frame.
+    const haloR = Math.max(Rr * 0.4 + 1, Math.min(Rr * 2, Math.min(GX, GY, W - GX, H - GY) * 0.98));
+    drawGlow(GX, GY, haloR, h, 55, (Rr * 0.4) / haloR, 0.20 + glow * 0.30);
     const lim = Rr * 0.42, lim2 = lim * lim;
     ctx.lineWidth = 0.8 * scale;
     // Nearest WEB_LINKS neighbours per particle (O(n^2) in JS, which is far
@@ -1348,23 +1384,16 @@ function frame(now) {
   if (MOBILE_ORB_HIDDEN) {
     // Stand-in glow for the phone/TV build. The real bloom below re-reads the
     // visible canvas mid-frame, which forces a full-surface flush and costs about
-    // 55 ms a frame on a TV-class GPU — it was 83% of the frame. Two additive
-    // radial gradients read as the same haze and are essentially free, because
-    // fills are cheap here and the readback is not.
+    // 55 ms a frame on a TV-class GPU — it was 83% of the frame. A large additive
+    // radial gradient reads as the same haze without the flush, but rasterising
+    // it every frame still cost ~4 ms; it is blitted from a cached sprite instead.
     const gx = CX, gy = CY;
-    const glow = mainCtx.createRadialGradient(gx, gy, R * 0.15, gx, gy, R * 1.85);
-    glow.addColorStop(0.00, hsla(h, 100, 72, 0.22));
-    glow.addColorStop(0.45, hsla(h, 100, 64, 0.09));
-    glow.addColorStop(1.00, hsla(h, 100, 58, 0));
-    mainCtx.globalCompositeOperation = 'lighter';
-    mainCtx.fillStyle = glow;
-    mainCtx.fillRect(0, 0, W, H);
-    const inner = mainCtx.createRadialGradient(gx, gy, 0, gx, gy, R * 0.75);
-    inner.addColorStop(0.00, hsla(h, 100, 80, 0.16));
-    inner.addColorStop(1.00, hsla(h, 100, 70, 0));
-    mainCtx.fillStyle = inner;
-    mainCtx.fillRect(0, 0, W, H);
-    mainCtx.globalCompositeOperation = 'source-over';
+    // Same edge rule as the particle halo: keep the glow inside the canvas so it
+    // never gets cut into a bright rectangle.
+    const safe = Math.min(gx, gy, W - gx, H - gy) * 0.98;
+    const gOut = Math.max(R * 0.2, Math.min(R * 1.85, safe));
+    drawGlow(gx, gy, gOut, h, 72, (R * 0.15) / gOut, 0.22);
+    drawGlow(gx, gy, Math.min(R * 0.75, gOut), h, 80, 0, 0.16);
   } else {
     bctx.setTransform(1, 0, 0, 1, 0, 0);
     bctx.clearRect(0, 0, bloomCv.width, bloomCv.height);
