@@ -49,6 +49,9 @@ freeda wake -d      # same, but stream the app's diagnostics to the terminal
 freeda agent        # start the backend if needed, then launch agent.py
 freeda radio kiss   # play a local FM station (no backend needed)
 freeda radio off    # stop the local radio
+freeda music        # open the standalone music player (no backend needed)
+freeda music mini   # open the compact music bar
+freeda music off    # close the music player
 ```
 
 `freeda wake` leaves the backend running after the desktop app exits. Use `freeda power down` to stop it.
@@ -58,6 +61,13 @@ freeda radio off    # stop the local radio
 works before `freeda power up`. `freeda radio <station>` switches stations,
 `freeda radio off` stops playback, and `freeda radio` on its own lists the
 available stations.
+
+`freeda music` opens the standalone player from `music_player.py` (the music
+half of `media_player.py`, split out so it can run on its own). `freeda music`
+opens the full window, `freeda music mini` opens the compact bar, and
+`freeda music off` closes it. It also needs neither the backend nor a model.
+Because the player needs `pywebview` and `yt-dlp`, the command launches it with
+the project `.venv` interpreter rather than the CLI's own environment.
 
 ## Logs
 
@@ -87,6 +97,7 @@ way) even without `--debug-mode`, so a failure is visible without the noise.
 - `freeda_cli_backends.py` detects and starts MLX, llama.cpp, Ollama, and LM Studio.
 - `freeda_cli_power.py`, `freeda_cli_status.py`, and `freeda_cli_wake.py` implement the user-facing commands.
 - `freeda_cli_radio.py` plays local FM stations through `radio_local.py` (`freeda radio`).
+- `freeda_cli_music.py` opens the standalone music player from `music_player.py` (`freeda music`).
 - `freeda_cli_opencode.py` manages the `opencode serve` instance Freeda starts for the Projects tab and code mode.
 - `freeda_cli_logs.py` captures each process's output per run and renders the `--debug-mode` banners.
 - `freeda_cli_agent.py` launches the terminal PyClaw agent using the configured backend.

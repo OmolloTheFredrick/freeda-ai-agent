@@ -13,6 +13,7 @@ from freeda_cli_code_brain import cmd_code_brain
 from freeda_cli_exit import cmd_exit
 from freeda_cli_refresh import cmd_refresh
 from freeda_cli_radio import cmd_radio
+from freeda_cli_music import cmd_music
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -115,6 +116,21 @@ def build_parser() -> argparse.ArgumentParser:
              "Omit to list the stations.",
     )
     radio.set_defaults(func=cmd_radio)
+
+    music = sub.add_parser(
+        "music",
+        help="Open the standalone music player (no backend needed).",
+    )
+    music.add_argument(
+        "mode", nargs="?", default="full",
+        help="'full' (default) opens the window, 'mini' opens the compact bar, "
+             "'off' closes it.",
+    )
+    music.add_argument(
+        "--mini", "-m", action="store_true",
+        help="Open the compact bar (same as 'freeda music mini').",
+    )
+    music.set_defaults(func=cmd_music)
 
     return parser
 

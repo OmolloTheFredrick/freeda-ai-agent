@@ -23,6 +23,10 @@ OPENCODE_STATE_PATH = Path.home() / ".freeda" / "opencode.json"
 # station and the player's PID are unrelated to the backend's bookkeeping.
 RADIO_STATE_PATH = Path.home() / ".freeda" / "radio.json"
 
+# The standalone music player (`freeda music`). Its own file too, so its PID and
+# full/mini mode never touch backend, OpenCode, or radio bookkeeping.
+MUSIC_STATE_PATH = Path.home() / ".freeda" / "music.json"
+
 # OpenCode's API server: `freeda power up` starts it, `freeda power down` stops
 # it, and the orb's Projects tab talks to it.
 OPENCODE_DEFAULT_HOST = "127.0.0.1"
