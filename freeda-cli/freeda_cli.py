@@ -12,6 +12,7 @@ from freeda_cli_agent import cmd_agent
 from freeda_cli_code_brain import cmd_code_brain
 from freeda_cli_exit import cmd_exit
 from freeda_cli_refresh import cmd_refresh
+from freeda_cli_radio import cmd_radio
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -103,6 +104,17 @@ def build_parser() -> argparse.ArgumentParser:
     refresh.add_argument("app_args", nargs=argparse.REMAINDER,
                          help="Extra args forwarded to freeda.py (use `--` before them).")
     refresh.set_defaults(func=cmd_refresh)
+
+    radio = sub.add_parser(
+        "radio",
+        help="Play, switch, or stop a local FM station (no backend needed).",
+    )
+    radio.add_argument(
+        "station", nargs="?",
+        help="Station key (e.g. kiss, classic), or 'off' to stop. "
+             "Omit to list the stations.",
+    )
+    radio.set_defaults(func=cmd_radio)
 
     return parser
 

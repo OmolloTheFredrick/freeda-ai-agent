@@ -47,9 +47,17 @@ freeda power down   # stop the backend
 freeda wake         # start the backend if needed, then launch freeda.py
 freeda wake -d      # same, but stream the app's diagnostics to the terminal
 freeda agent        # start the backend if needed, then launch agent.py
+freeda radio kiss   # play a local FM station (no backend needed)
+freeda radio off    # stop the local radio
 ```
 
 `freeda wake` leaves the backend running after the desktop app exits. Use `freeda power down` to stop it.
+
+`freeda radio` plays a station's stream through `ffplay` using
+`freeda-tv/radio_local.py`; it needs neither the backend nor a model, so it
+works before `freeda power up`. `freeda radio <station>` switches stations,
+`freeda radio off` stops playback, and `freeda radio` on its own lists the
+available stations.
 
 ## Logs
 
@@ -78,6 +86,7 @@ way) even without `--debug-mode`, so a failure is visible without the noise.
 - `freeda_cli_utils.py` contains shared process, port, and URL helpers.
 - `freeda_cli_backends.py` detects and starts MLX, llama.cpp, Ollama, and LM Studio.
 - `freeda_cli_power.py`, `freeda_cli_status.py`, and `freeda_cli_wake.py` implement the user-facing commands.
+- `freeda_cli_radio.py` plays local FM stations through `radio_local.py` (`freeda radio`).
 - `freeda_cli_opencode.py` manages the `opencode serve` instance Freeda starts for the Projects tab and code mode.
 - `freeda_cli_logs.py` captures each process's output per run and renders the `--debug-mode` banners.
 - `freeda_cli_agent.py` launches the terminal PyClaw agent using the configured backend.
