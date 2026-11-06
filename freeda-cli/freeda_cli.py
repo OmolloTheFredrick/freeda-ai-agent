@@ -108,12 +108,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     radio = sub.add_parser(
         "radio",
-        help="Play, switch, or stop a local FM station (no backend needed).",
+        help="Open the radio mini player on a local FM station (no backend needed).",
     )
     radio.add_argument(
         "station", nargs="?",
-        help="Station key (e.g. kiss, classic), or 'off' to stop. "
-             "Omit to list the stations.",
+        help="Station key (e.g. kiss, classic), 'list' to print the stations, "
+             "or 'off' to stop. Omit to open the default station's mini player.",
+    )
+    radio.add_argument(
+        "--full", action="store_true",
+        help="Open the expanded window with the saved stations.",
     )
     radio.set_defaults(func=cmd_radio)
 

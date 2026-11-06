@@ -47,8 +47,9 @@ freeda power down   # stop the backend
 freeda wake         # start the backend if needed, then launch freeda.py
 freeda wake -d      # same, but stream the app's diagnostics to the terminal
 freeda agent        # start the backend if needed, then launch agent.py
-freeda radio kiss   # play a local FM station (no backend needed)
-freeda radio off    # stop the local radio
+freeda radio kiss   # open the radio mini player on Kiss 100 (no backend needed)
+freeda radio --full # open the expanded window with the saved stations
+freeda radio off    # close the radio player
 freeda music        # open the standalone music player (no backend needed)
 freeda music mini   # open the compact music bar
 freeda music off    # close the music player
@@ -56,11 +57,15 @@ freeda music off    # close the music player
 
 `freeda wake` leaves the backend running after the desktop app exits. Use `freeda power down` to stop it.
 
-`freeda radio` plays a station's stream through `ffplay` using
-`freeda-tv/radio_local.py`; it needs neither the backend nor a model, so it
-works before `freeda power up`. `freeda radio <station>` switches stations,
-`freeda radio off` stops playback, and `freeda radio` on its own lists the
-available stations.
+`freeda radio` opens the radio mini player from `radio_player.py`, streaming a
+station; it needs neither the backend nor a model, so it works before
+`freeda power up`. `freeda radio <station>` opens (or switches) the mini player
+to that station, and the player's prev/next buttons walk the saved stations.
+`freeda radio --full` opens the expanded window listing them, `freeda radio
+list` prints them, and `freeda radio off` closes the player. The station table
+still comes from `freeda-tv/radio_local.py`. Because the player needs
+`pywebview`, the command launches it with the project `.venv` interpreter rather
+than the CLI's own environment.
 
 `freeda music` opens the standalone player from `music_player.py` (the music
 half of `media_player.py`, split out so it can run on its own). `freeda music`
@@ -96,7 +101,7 @@ way) even without `--debug-mode`, so a failure is visible without the noise.
 - `freeda_cli_utils.py` contains shared process, port, and URL helpers.
 - `freeda_cli_backends.py` detects and starts MLX, llama.cpp, Ollama, and LM Studio.
 - `freeda_cli_power.py`, `freeda_cli_status.py`, and `freeda_cli_wake.py` implement the user-facing commands.
-- `freeda_cli_radio.py` plays local FM stations through `radio_local.py` (`freeda radio`).
+- `freeda_cli_radio.py` opens the radio mini player from `radio_player.py` (`freeda radio`).
 - `freeda_cli_music.py` opens the standalone music player from `music_player.py` (`freeda music`).
 - `freeda_cli_opencode.py` manages the `opencode serve` instance Freeda starts for the Projects tab and code mode.
 - `freeda_cli_logs.py` captures each process's output per run and renders the `--debug-mode` banners.
