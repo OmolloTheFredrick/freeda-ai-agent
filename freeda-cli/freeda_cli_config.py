@@ -27,6 +27,10 @@ RADIO_STATE_PATH = Path.home() / ".freeda" / "radio.json"
 # full/mini mode never touch backend, OpenCode, or radio bookkeeping.
 MUSIC_STATE_PATH = Path.home() / ".freeda" / "music.json"
 
+# The standalone video player (`freeda video`). Kept separate for the same
+# reason: its PID, mode, and last-opened target are its own bookkeeping.
+VIDEO_STATE_PATH = Path.home() / ".freeda" / "video.json"
+
 # OpenCode's API server: `freeda power up` starts it, `freeda power down` stops
 # it, and the orb's Projects tab talks to it.
 OPENCODE_DEFAULT_HOST = "127.0.0.1"

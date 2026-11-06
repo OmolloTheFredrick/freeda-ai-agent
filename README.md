@@ -136,6 +136,7 @@ Freeda loads `.env` before importing its feature modules. If you launch `agent.p
 | `python main.py` | Launch the standalone TechCrunch and Qwen news widget. This is separate from Freeda's dashboard. |
 | `python music_player.py` | Launch the standalone music player (`mini` for the compact bar). Also available as `freeda music`. |
 | `python radio_player.py` | Launch the standalone radio mini player (`--full` for the saved-station list). Also available as `freeda radio`. |
+| `python video_player.py` | Launch the standalone video player (`mini` for the compact bar; a URL or search opens it there). Also available as `freeda video`. |
 | `python test_jira.py` | Manually check Jira connectivity; requires valid Jira credentials. |
 
 `github.py`, `ide.py`, `jira.py`, and `notes.py` launch standalone interface prototypes. They are not integrated into `freeda.py`, and their mock controls do not connect to GitHub, an editor backend, Jira, or note storage. The actual Jira integrations are `jira_client.py`, `jira_tools.py`, and the Jira panel embedded in `freeda.py`.
@@ -146,7 +147,7 @@ Freeda loads `.env` before importing its feature modules. If you launch `agent.p
 - `assistant.py`, `local_qwen_client.py`, `agent.py` — assistant orchestration, model routing, PyClaw tools, and REPL.
 - `jira_client.py`, `jira_tools.py` — Jira REST client and assistant search/read/create tools.
 - `mini_orb.py`, `orb_widget.py` — launcher and main orb interfaces.
-- `media_player.py`, `media_core.py`, `music_player.py`, `radio_player.py` — media widgets: the video/dock hub, the shared page shell, and the standalone music and radio players.
+- `media_player.py`, `media_core.py`, `music_player.py`, `radio_player.py`, `video_player.py` — media widgets: the video/dock hub, the shared page shell, and the standalone music, radio, and video players.
 - `recent_work.py` — recent-file panel and scanner.
 - `main.py`, `news_widget.py`, `weather_widget.py`, `system_widget.py`, `metrics_widget.py`, `jira_widget.py` — standalone or overlapping widget implementations.
 - `PROJECT_ATLAS.md` — detailed architecture, configuration, storage, and code reference.

@@ -1,0 +1,57 @@
+"""Standalone Freeda video player (pywebview).
+
+A single frameless glass window: paste a link or search, quality + speed menu,
+captions (CC), Up Next, autoplay-next, loop, and a MAX mode that grows the
+window to ~92% of the screen (press the expand button, double-click the video,
+or press M; Esc leaves). It reuses the media hub's video window, yt-dlp
+resolver, and JS bridge from ``media_player`` - but it opens the video window
+on its own, without the dock or the mini_orb window-level juggling, so it
+starts as quickly as possible.
+
+Run it directly::
+
+    python video_player.py                       # full player
+    python video_player.py https://youtu.be/...  # open with a video
+    python video_player.py "lofi beats"          # open with a search
+    python video_player.py --mini                # compact bar
+
+It needs neither the inference backend nor any model.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from typing import List, Optional
+
+_MODE_WORDS = {"mini", "--mini", "-m"}
+
+
+def main(argv: Optional[List[str]] = None) -> None:
+    """Open the video player. ``mini``/``--mini`` opens the compact bar."""
+    import media_player          # local import keeps this module a thin shell
+    import webview
+
+    parser = argparse.ArgumentParser(prog="video_player.py", description="Freeda standalone video player.")
+    parser.add_argument("target", nargs="*", help="A video URL or search to open.")
+    parser.add_argument("--mini", "-m", action="store_true", help="Open the compact bar.")
+    parser.add_argument("--debug", "-d", action="store_true", help="Stream WebKit diagnostics.")
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv[1:])
+
+    words = [w for w in args.target if w.strip()]
+    mini = bool(args.mini)
+    if words and words[0].strip().lower() in _MODE_WORDS:
+        mini = True
+        words = words[1:]
+    target = " ".join(words).strip()
+
+    hub = media_player.HUB
+    hub.standalone = True         # no dock window, no mini_orb level juggling
+    hub.state["mini"]["video"] = mini
+    if target:
+        hub._pending_video = target
+    hub.open_video()
+    webview.start(debug=args.debug)
+
+
+if __name__ == "__main__":
+    main()

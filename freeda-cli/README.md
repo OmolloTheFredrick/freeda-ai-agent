@@ -53,6 +53,10 @@ freeda radio off    # close the radio player
 freeda music        # open the standalone music player (no backend needed)
 freeda music mini   # open the compact music bar
 freeda music off    # close the music player
+freeda video        # open the standalone video player (no backend needed)
+freeda video "lofi" # open it with a search (or pass a video URL)
+freeda video mini   # open the compact video bar
+freeda video off    # close the video player
 ```
 
 `freeda wake` leaves the backend running after the desktop app exits. Use `freeda power down` to stop it.
@@ -73,6 +77,13 @@ opens the full window, `freeda music mini` opens the compact bar, and
 `freeda music off` closes it. It also needs neither the backend nor a model.
 Because the player needs `pywebview` and `yt-dlp`, the command launches it with
 the project `.venv` interpreter rather than the CLI's own environment.
+
+`freeda video` opens the standalone video player from `video_player.py` (the
+video half of `media_player.py`, split out the same way). It opens the full
+window, `freeda video mini` opens the compact bar, and `freeda video off` closes
+it. A URL or search may follow the command, e.g. `freeda video https://youtu.be/...`
+or `freeda video "lofi beats"`, and is loaded on open. It also needs neither the
+backend nor a model, and is launched with the project `.venv` interpreter.
 
 ## Logs
 
@@ -103,6 +114,7 @@ way) even without `--debug-mode`, so a failure is visible without the noise.
 - `freeda_cli_power.py`, `freeda_cli_status.py`, and `freeda_cli_wake.py` implement the user-facing commands.
 - `freeda_cli_radio.py` opens the radio mini player from `radio_player.py` (`freeda radio`).
 - `freeda_cli_music.py` opens the standalone music player from `music_player.py` (`freeda music`).
+- `freeda_cli_video.py` opens the standalone video player from `video_player.py` (`freeda video`).
 - `freeda_cli_opencode.py` manages the `opencode serve` instance Freeda starts for the Projects tab and code mode.
 - `freeda_cli_logs.py` captures each process's output per run and renders the `--debug-mode` banners.
 - `freeda_cli_agent.py` launches the terminal PyClaw agent using the configured backend.

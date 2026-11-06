@@ -14,6 +14,7 @@ from freeda_cli_exit import cmd_exit
 from freeda_cli_refresh import cmd_refresh
 from freeda_cli_radio import cmd_radio
 from freeda_cli_music import cmd_music
+from freeda_cli_video import cmd_video
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -135,6 +136,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Open the compact bar (same as 'freeda music mini').",
     )
     music.set_defaults(func=cmd_music)
+
+    video = sub.add_parser(
+        "video",
+        help="Open the standalone video player (no backend needed).",
+    )
+    video.add_argument(
+        "target", nargs="*", default=[],
+        help="Optional video URL or search to open. Use 'mini' for the compact "
+             "bar or 'off' to close it.",
+    )
+    video.add_argument(
+        "--mini", "-m", action="store_true",
+        help="Open the compact bar (same as 'freeda video mini').",
+    )
+    video.set_defaults(func=cmd_video)
 
     return parser
 
