@@ -7,7 +7,8 @@ Two frameless glass windows that match the rest of the Freeda desktop:
 
   * Music Player  - queue ("Now Playing"), search / paste a link or playlist, shuffle, repeat,
                     volume, like, media keys (Media Session API), self-healing expired streams.
-  * Video Player  - paste a link or search, quality + speed menu, captions (CC), Up Next list,
+  * Video Player  - paste a link or search, a quality menu listing every available resolution,
+                    speed controls, captions (CC), Up Next list,
                     autoplay-next, loop, and a MAX mode: the window grows to ~92% of the screen
                     and the playlist/info chrome collapses (press the expand button, double-click
                     the video, or press M; Esc leaves). Press F for native full screen.
@@ -172,7 +173,7 @@ def _entry(info: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 class Resolver:
     AUDIO_FMT = "bestaudio[ext=m4a]/bestaudio/best"   # AAC plays everywhere in WebKit
-    VIDEO_FMT = "b"                                   # best single file with audio AND video
+    DEFAULT_VIDEO_MAX = 720                           # safe starting height for video-only DASH
 
     def __init__(self) -> None:
         self._cache: Dict[Any, tuple] = {}
@@ -214,11 +215,12 @@ class Resolver:
             opts["extractor_args"] = {"youtube": {"player_client": clients}}
         return opts
 
-    def _extract(self, target: str, fmt: Optional[str] = None, flat: bool = False) -> Dict[str, Any]:
+    def _extract(self, target: str, fmt: Optional[str] = None, flat: bool = False,
+                 order: tuple = (0, 1)) -> Dict[str, Any]:
         import yt_dlp           # deferred: importing it costs ~0.12s and startup should stay snappy
         last: Optional[BaseException] = None
         with self._slots:
-            for variant in (0, 1):
+            for variant in order:
                 try:
                     with yt_dlp.YoutubeDL(self._opts(fmt, variant, flat)) as ydl:
                         info = ydl.extract_info(target, download=False)
@@ -228,8 +230,9 @@ class Resolver:
                     last = exc
         raise RuntimeError(_clean_err(last) if last else "No information was returned.")
 
-    def _single(self, url: str, fmt: str) -> Dict[str, Any]:
-        info = self._extract(url, fmt)
+    def _single(self, url: str, fmt: Optional[str] = None,
+                order: tuple = (0, 1)) -> Dict[str, Any]:
+        info = self._extract(url, fmt, order=order)
         if info.get("_type") in ("playlist", "multi_video"):
             entries = [e for e in (info.get("entries") or []) if e]
             if not entries:
@@ -237,7 +240,7 @@ class Resolver:
             first = entries[0]
             if first.get("formats"):
                 return first
-            info = self._extract(first.get("webpage_url") or first.get("url") or url, fmt)
+            info = self._extract(first.get("webpage_url") or first.get("url") or url, fmt, order=order)
         return info
 
     # -- listing
@@ -282,43 +285,114 @@ class Resolver:
             hit = self._get(key)
             if hit:
                 return hit
-        info = self._single(url, self.VIDEO_FMT)
+        # Prefer the default clients: they expose every resolution as a separate
+        # video-only track, where the Android fallback returns one muxed file.
+        info = self._single(url, None, order=(1, 0))
         formats = info.get("formats") or []
-        muxed = [f for f in formats if f.get("url") and f.get("vcodec") not in (None, "none")
-                 and f.get("acodec") not in (None, "none") and f.get("ext") != "mhtml"]
+        videos = [f for f in formats if f.get("url") and f.get("vcodec") not in (None, "none")
+                  and f.get("ext") != "mhtml"]
+        muxed = [f for f in videos if f.get("acodec") not in (None, "none")]
+
+        # The best audio-only track. High resolutions (1080p and up) are usually
+        # video-only, so each of those qualities carries this URL to play sound
+        # through a paired <audio> element.
+        audio_url = ""
+        audio_only = [f for f in formats if f.get("url")
+                      and f.get("vcodec") in (None, "none")
+                      and f.get("acodec") not in (None, "none")]
+        if audio_only:
+            audio_only.sort(key=lambda f: (f.get("ext") == "m4a",
+                                           str(f.get("protocol") or "").startswith("https"),
+                                           f.get("abr") or 0), reverse=True)
+            audio_url = audio_only[0]["url"]
+
+        # One entry per height, holding the best rendering at that height: a
+        # muxed stream when the height has one, otherwise a video-only format.
+        best_by_height: Dict[int, Dict[str, Any]] = {}
+        for f in videos:
+            h = int(f.get("height") or 0)
+            if not h:
+                continue
+            if h not in best_by_height or self._video_rank(f) > self._video_rank(best_by_height[h]):
+                best_by_height[h] = f
+        qualities = []
+        for h, f in sorted(best_by_height.items(), reverse=True):
+            fps = int(round(f.get("fps") or 0))
+            is_muxed = f.get("acodec") not in (None, "none")
+            qualities.append({
+                "id": str(f["format_id"]),
+                "height": h,
+                "label": f"{h}p" + (str(fps) if fps >= 50 else ""),
+                "url": f["url"],
+                "fps": fps,
+                "ext": f.get("ext") or "",
+                "muxed": is_muxed,
+                "audio": "" if is_muxed else audio_url,
+            })
+
+        # Start on the stream yt-dlp picked when it picked one (the muxed
+        # fallback). Otherwise start on the best quality up to 720p, so the
+        # first frame is safe; the sound then comes from the paired audio track
+        # when that quality is video-only.
         stream = info.get("url")
         selected: Dict[str, Any] = info
-        if not stream and muxed:
-            muxed.sort(key=lambda f: (f.get("ext") == "mp4", str(f.get("vcodec", "")).startswith("avc1"),
-                                      f.get("height") or 0, f.get("tbr") or 0), reverse=True)
-            selected = muxed[0]
-            stream = selected["url"]
+        if stream:
+            # yt-dlp merges the selected format into the top-level info; map it
+            # back to its format entry so the codec check sees the real codecs.
+            selected = next((f for f in formats if f.get("url") == stream), info)
+        else:
+            if best_by_height:
+                heights = [h for h in best_by_height if h <= self.DEFAULT_VIDEO_MAX]
+                selected = best_by_height[max(heights) if heights else min(best_by_height)]
+            elif muxed:
+                selected = max(muxed, key=self._mux_rank)
+            stream = selected.get("url")
         if not stream:
-            raise RuntimeError("No direct stream with both audio and video was found. Try updating yt-dlp.")
+            raise RuntimeError("No playable video stream was found. Try updating yt-dlp.")
 
-        by_height: Dict[int, Dict[str, Any]] = {}
-        for f in muxed:
-            h = int(f.get("height") or 0)
-            if h and (h not in by_height or (f.get("tbr") or 0) > (by_height[h].get("tbr") or 0)):
-                by_height[h] = f
-        qualities = [{"id": str(f["format_id"]), "height": h, "label": f"{h}p", "url": f["url"]}
-                     for h, f in sorted(by_height.items(), reverse=True)]
+        is_muxed = selected.get("acodec") not in (None, "none")
+        sel_id = str(selected.get("format_id") or "")
+        label = next((q["label"] for q in qualities if q["id"] == sel_id), "")
+        if not label:
+            sel_h = int(selected.get("height") or 0)
+            sel_fps = int(round(selected.get("fps") or 0))
+            label = (f"{sel_h}p" + (str(sel_fps) if sel_fps >= 50 else "")) if sel_h else ""
 
         meta = _entry(info)
         out = {
             "pageUrl": meta["url"] if _is_url(meta["url"]) else url,
             "url": stream,
+            "audio": "" if is_muxed else audio_url,
             "title": meta["title"],
             "channel": info.get("channel") or info.get("uploader") or meta["artist"],
             "thumb": meta["thumb"],
             "duration": meta["duration"],
             "likes": info.get("like_count"),
             "views": info.get("view_count"),
-            "resolution": selected.get("resolution") or (f"{selected.get('height')}p" if selected.get("height") else ""),
+            "resolution": label or selected.get("resolution") or "",
             "qualities": qualities,
             "caption": self._caption_url(info),
         }
         return self._put(key, out)
+
+    @staticmethod
+    def _mux_rank(f: Dict[str, Any]) -> tuple:
+        """Sort key for muxed formats: progressive, then MP4/H.264, then the
+        largest picture."""
+        return (str(f.get("protocol") or "").startswith("https"),
+                f.get("ext") == "mp4", str(f.get("vcodec", "")).startswith("avc1"),
+                f.get("height") or 0, f.get("tbr") or 0)
+
+    @staticmethod
+    def _video_rank(f: Dict[str, Any]) -> tuple:
+        """Sort key for one quality: prefer a muxed stream, then HLS (WKWebView
+        stalls on progressive video-only DASH URLs), then MP4/H.264, then the
+        higher frame rate and bitrate."""
+        return (f.get("acodec") not in (None, "none"),
+                str(f.get("protocol") or "") == "m3u8_native",
+                f.get("ext") == "mp4",
+                str(f.get("vcodec", "")).startswith("avc1"),
+                f.get("fps") or 0, f.get("tbr") or 0)
 
     @staticmethod
     def _caption_url(info: Dict[str, Any]) -> str:
@@ -422,6 +496,7 @@ VIDEO_BODY = r"""
   </form>
   <div id="stage">
     <video id="v" playsinline preload="metadata"></video>
+    <audio id="va" preload="metadata"></audio>
     <div id="empty"><div>Paste a link above or search to start watching.<br><span class="dim">Videos load paused; press play to start. M for max mode, F for full screen.</span></div></div>
     <div id="busy" hidden><span id="busytxt">Loading…</span></div>
     <button id="bigplay" hidden></button>
@@ -464,10 +539,10 @@ VIDEO_BODY = r"""
 """
 
 VIDEO_JS = r"""
-const v = $('v'), stage = $('stage'), seek = $('seek');
+const v = $('v'), va = $('va'), stage = $('stage'), seek = $('seek');
 let cur = null, ups = [], P = {volume: .8, autoplay: true, loop: false, rate: 1, liked: []};
 let req = 0, qSel = 'auto', capLoaded = false, capOn = false, maxed = false, retried = null;
-let duck = 1, idleT, seeking = false, pendingSeek = 0, disliked = false, inited = false, saveT;
+let duck = 1, idleT, seeking = false, pendingSeek = 0, pendingAudio = 0, disliked = false, inited = false, saveT;
 let isMini = false;
 const mseek = $('mseek');
 function syncSeek(val, p, b) { for (const el of [seek, mseek]) { el.value = val; fillRange(el, p, b); } }
@@ -480,7 +555,24 @@ function updateMini() {
 $('mart').addEventListener('error', () => { $('mart').style.visibility = 'hidden'; });
 
 function savePrefs() { clearTimeout(saveT); saveT = setTimeout(() => { try { api().save_prefs(P); } catch (e) {} }, 400); }
-function applyVolume() { v.volume = Math.max(0, Math.min(1, P.volume * duck)); }
+function applyVolume() { const vol = Math.max(0, Math.min(1, P.volume * duck)); v.volume = vol; va.volume = vol; }
+
+// ---- paired audio: a video-only quality (1080p and up) plays its sound through
+// this hidden <audio>, kept in step with the <video>.
+va.addEventListener('loadedmetadata', () => { if (pendingAudio) { try { va.currentTime = pendingAudio; } catch (e) {} pendingAudio = 0; } });
+function loadAudio(url, at) {
+  va.pause();
+  if (!url) { pendingAudio = 0; va.removeAttribute('src'); try { va.load(); } catch (e) {} return; }
+  pendingAudio = at || 0; va.src = url; va.playbackRate = P.rate;
+  va.volume = Math.max(0, Math.min(1, P.volume * duck)); try { va.load(); } catch (e) {}
+}
+function playAudio() { if (va.getAttribute('src')) va.play().catch(() => {}); }
+function syncAudio(force) {
+  if (!va.getAttribute('src')) return;
+  if (force) { try { va.currentTime = v.currentTime; } catch (e) {} return; }
+  if (va.paused) return;
+  if (Math.abs(va.currentTime - v.currentTime) > 0.3) va.currentTime = v.currentTime;
+}
 function busy(msg) { const b = $('busy'); b.hidden = !msg; if (msg) $('busytxt').textContent = msg; }
 function showError(msg) { $('empty').hidden = false; $('empty').firstElementChild.innerHTML = '⚠ ' + esc(msg); busy(''); }
 function fmtN(n) { if (n == null) return ''; if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M'; if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K'; return String(n); }
@@ -509,7 +601,8 @@ function startVideo(d, o) {
   $('vc').textContent = [d.channel, d.resolution].filter(Boolean).join(' · ');
   const av = $('av'); if (d.thumb) av.src = d.thumb; else av.removeAttribute('src');
   setLikes(); 
-  v.poster = d.thumb || ''; v.src = d.url; pendingSeek = o.at || 0; v.playbackRate = P.rate; v.loop = P.loop; applyVolume(); v.load();
+  loadAudio(d.audio || '', o.at || 0);
+  v.poster = d.thumb || ''; v.src = d.url; pendingSeek = o.at || 0; v.playbackRate = P.rate; v.loop = P.loop; va.loop = P.loop; applyVolume(); v.load();
   if (o.play) { const p = v.play(); if (p && p.catch) p.catch(() => { busy(''); renderPlay(); }); }
   else { busy(''); toast('Ready. Press play to start.'); }
   renderPlay(); updateMini();
@@ -562,7 +655,7 @@ $('menu').addEventListener('click', async (ev) => {
   const k = ev.target.dataset.m; $('menu').hidden = true;
   if (k === 'open' && cur) api().open_external(cur.pageUrl);
   else if (k === 'copy' && cur) { await api().copy(cur.pageUrl); toast('Link copied'); }
-  else if (k === 'loop') { P.loop = !P.loop; v.loop = P.loop; savePrefs(); toast('Loop ' + (P.loop ? 'on' : 'off')); }
+  else if (k === 'loop') { P.loop = !P.loop; v.loop = P.loop; va.loop = P.loop; savePrefs(); toast('Loop ' + (P.loop ? 'on' : 'off')); }
   else if (k === 'auto') { P.autoplay = !P.autoplay; savePrefs(); toast('Autoplay ' + (P.autoplay ? 'on' : 'off')); }
   else if (k === 'max') setMax(!maxed);
   else if (k === 'fs') api().toggle_fullscreen();
@@ -602,21 +695,25 @@ function renderPop() {
   const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
   let h = '<h4>Speed</h4><div class="chips">' + speeds.map(s => '<span class="chip' + (P.rate === s ? ' on' : '') + '" data-rate="' + s + '">' + s + '×</span>').join('') + '</div>';
   if (cur && cur.qualities && cur.qualities.length) {
-    h += '<h4>Quality</h4><div class="chips"><span class="chip' + (qSel === 'auto' ? ' on' : '') + '" data-q="auto">Best</span>' +
+    h += '<h4>Quality</h4><div class="chips"><span class="chip' + (qSel === 'auto' ? ' on' : '') + '" data-q="auto">Auto</span>' +
       cur.qualities.map(q => '<span class="chip' + (String(qSel) === String(q.id) ? ' on' : '') + '" data-q="' + esc(q.id) + '">' + esc(q.label) + '</span>').join('') + '</div>';
   }
   pop.innerHTML = h; pop.hidden = false;
 }
 $('pop').addEventListener('click', (ev) => {
   const r = ev.target.dataset.rate, q = ev.target.dataset.q;
-  if (r) { P.rate = parseFloat(r); v.playbackRate = P.rate; savePrefs(); renderPop(); }
+  if (r) { P.rate = parseFloat(r); v.playbackRate = P.rate; va.playbackRate = P.rate; savePrefs(); renderPop(); }
   else if (q) { setQuality(q); $('pop').hidden = true; }
 });
 function setQuality(id) {
   if (!cur) return;
-  const at = v.currentTime, was = !v.paused; let url = cur.url;
-  if (id !== 'auto') { const q = cur.qualities.find(x => String(x.id) === String(id)); if (q) url = q.url; }
-  qSel = id; v.src = url; pendingSeek = at; v.load(); if (was) v.play().catch(() => {});
+  const at = v.currentTime, was = !v.paused;
+  let url = cur.url, audio = cur.audio || '';
+  if (id !== 'auto') {
+    const q = cur.qualities.find(x => String(x.id) === String(id));
+    if (q) { url = q.url; if (!q.muxed) audio = q.audio || ''; }
+  }
+  qSel = id; loadAudio(audio, at); v.src = url; pendingSeek = at; v.load(); if (was) v.play().catch(() => {});
 }
 
 // ---- playback / controls
@@ -629,13 +726,14 @@ function togglePlay() { if (!cur) return; if (v.paused) v.play().catch(() => {})
 $('bigplay').addEventListener('click', togglePlay);
 v.addEventListener('click', togglePlay);
 v.addEventListener('dblclick', () => (isMini ? setMini(false) : setMax(!maxed)));
-v.addEventListener('play', () => { renderPlay(); wake(); try { api().notify_playing(true); } catch (e) {} });
+v.addEventListener('play', () => { renderPlay(); playAudio(); wake(); try { api().notify_playing(true); } catch (e) {} });
 v.addEventListener('playing', () => { busy(''); retried = null; renderPlay(); });
-v.addEventListener('pause', () => { renderPlay(); wake(); try { api().notify_playing(false); } catch (e) {} });
+v.addEventListener('pause', () => { va.pause(); renderPlay(); wake(); try { api().notify_playing(false); } catch (e) {} });
 v.addEventListener('waiting', () => { if (cur) busy('Buffering…'); });
 v.addEventListener('canplay', () => busy(''));
 v.addEventListener('loadedmetadata', () => { busy(''); if (pendingSeek) { v.currentTime = pendingSeek; pendingSeek = 0; } upd(); });
 v.addEventListener('ended', () => {
+  va.pause();
   renderPlay();
   if (!P.loop && P.autoplay && ups.length) { const n = ups.shift(); renderUp(); loadVideo(n.url, {keep: true, play: true}); }
 });
@@ -653,11 +751,12 @@ function upd() {
   let b = 0; try { if (d && v.buffered.length) b = v.buffered.end(v.buffered.length - 1) / d * 100; } catch (e) {}
   syncSeek(p * 10, p, b);
   setTimes(fmt(v.currentTime, true), isFinite(d) ? fmt(d, true) : '00:00');
+  syncAudio(false);
 }
 v.addEventListener('timeupdate', upd); v.addEventListener('progress', upd);
 function bindSeek(el) {
   el.addEventListener('input', () => { seeking = true; syncSeek(el.value, el.value / 10); const c = fmt((v.duration || 0) * el.value / 1000, true); $('cur').textContent = c; $('mcur').textContent = c; });
-  el.addEventListener('change', () => { if (v.duration) v.currentTime = v.duration * el.value / 1000; seeking = false; });
+  el.addEventListener('change', () => { if (v.duration) v.currentTime = v.duration * el.value / 1000; seeking = false; syncAudio(true); });
 }
 bindSeek(seek); bindSeek(mseek);
 
@@ -725,8 +824,8 @@ document.addEventListener('keydown', (e) => {
   if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key;
   if (k === ' ') { e.preventDefault(); togglePlay(); }
-  else if (k === 'ArrowRight') { if (v.duration) v.currentTime = Math.min(v.duration, v.currentTime + 5); wake(); }
-  else if (k === 'ArrowLeft') { v.currentTime = Math.max(0, v.currentTime - 5); wake(); }
+  else if (k === 'ArrowRight') { if (v.duration) v.currentTime = Math.min(v.duration, v.currentTime + 5); syncAudio(true); wake(); }
+  else if (k === 'ArrowLeft') { v.currentTime = Math.max(0, v.currentTime - 5); syncAudio(true); wake(); }
   else if (k === 'ArrowUp') { e.preventDefault(); P.volume = Math.min(1, P.volume + .05); applyVolume(); savePrefs(); toast('Volume ' + Math.round(P.volume * 100) + '%'); }
   else if (k === 'ArrowDown') { e.preventDefault(); P.volume = Math.max(0, P.volume - .05); applyVolume(); savePrefs(); toast('Volume ' + Math.round(P.volume * 100) + '%'); }
   else if (k === 'm' || k === 'M') { if (isMini) setMini(false); else setMax(!maxed); }
@@ -739,7 +838,7 @@ window.remoteControl = (cmd) => {
   else if (cmd === 'play') { if (cur) v.play().catch(() => {}); }
   else if (cmd === 'toggle') togglePlay();
   else if (cmd === 'next') { if (ups.length) { const n = ups.shift(); renderUp(); loadVideo(n.url, {keep: true, play: true}); } }
-  else if (cmd === 'prev') { v.currentTime = 0; }
+  else if (cmd === 'prev') { v.currentTime = 0; syncAudio(true); }
 };
 window.pauseExternal = () => v.pause();
 window.setDuck = (on) => { duck = on ? 0.25 : 1; applyVolume(); };
@@ -748,7 +847,7 @@ async function init() {
   if (inited) return; inited = true;
   bindIcons(); setIcon('maxb', 'expand'); setIcon('bigplay', 'play'); setIcon('mpp', 'play');
   const b = await api().boot();
-  Object.assign(P, b.prefs); applyVolume(); v.playbackRate = P.rate; v.loop = P.loop;
+  Object.assign(P, b.prefs); applyVolume(); v.playbackRate = P.rate; v.loop = P.loop; va.loop = P.loop;
   renderUp(); updateMini();
   if (b.mini) { isMini = true; document.body.classList.add('mini'); miniVisuals(true); }
   if (b.pending) loadVideo(b.pending, {play: true}); else if (!isMini) $('url').focus();

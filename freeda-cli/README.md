@@ -82,7 +82,9 @@ the project `.venv` interpreter rather than the CLI's own environment.
 video half of `media_player.py`, split out the same way). It opens the full
 window, `freeda video mini` opens the compact bar, and `freeda video off` closes
 it. A URL or search may follow the command, e.g. `freeda video https://youtu.be/...`
-or `freeda video "lofi beats"`, and is loaded on open. It also needs neither the
+or `freeda video "lofi beats"`, and is loaded on open. The player's quality menu
+lists every resolution the video offers; high ones (1080p and up) are usually
+video-only and play with a paired audio track. It also needs neither the
 backend nor a model, and is launched with the project `.venv` interpreter.
 
 ## Logs
