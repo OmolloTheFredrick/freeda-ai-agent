@@ -1,12 +1,13 @@
 """Standalone Freeda video player (pywebview).
 
 A single frameless glass window: paste a link or search, quality + speed menu,
-captions (CC), Up Next, autoplay-next, loop, and a MAX mode that grows the
-window to ~92% of the screen (press the expand button, double-click the video,
-or press M; Esc leaves). It reuses the media hub's video window, yt-dlp
-resolver, and JS bridge from ``media_player`` - but it opens the video window
-on its own, without the dock or the mini_orb window-level juggling, so it
-starts as quickly as possible.
+captions (CC), Up Next, autoplay-next, loop, a MAX mode that grows the window to
+~92% of the screen (press the expand button, double-click the video, or press M;
+Esc leaves), and a true full screen mode (press the full screen button or F).
+In mini mode the video keeps playing inside the little thumbnail. It reuses the
+media hub's video window, yt-dlp resolver, and JS bridge from ``media_player`` -
+but it opens the video window on its own, without the dock or the mini_orb
+window-level juggling, so it starts as quickly as possible.
 
 Run it directly::
 

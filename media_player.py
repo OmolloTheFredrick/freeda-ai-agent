@@ -466,9 +466,18 @@ background:radial-gradient(circle at 35% 35%,#7d6bff,#142a6a)}
 .up .u2{font-size:11px;color:var(--dim);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .none{color:var(--dim);padding:22px;text-align:center}
 
-/* MINI: the real <video> floats over the thumbnail slot (inline left/top/width/height set by placeMiniVideo) */
+/* MINI: the real <video> floats over the thumbnail slot (inline left/top/width/height set by placeMiniVideo).
+   #mini is a later sibling of #wrap with z-index auto, so lift the (otherwise invisible) wrap above it or the
+   mini bar paints over the video and the static thumbnail stays on top. */
+body.mini #wrap{z-index:7}
 body.mini #v.minivid{visibility:visible;position:fixed;z-index:6;pointer-events:auto;object-fit:cover;overflow:hidden;
 border-radius:12px;border:1px solid var(--line-hi);cursor:pointer;background:#000}
+
+/* FULL SCREEN: native window fullscreen, stage fills the screen and chrome hides */
+body.fs #head,body.fs #bar,body.fs #info,body.fs #upnext{display:none}
+body.fs #wrap{background:#000;border:none;border-radius:0;box-shadow:none}
+body.fs #stage{position:fixed;inset:0;margin:0;border:none;border-radius:0;aspect-ratio:auto;box-shadow:none;z-index:20}
+body.fs #maxb{display:none}
 
 /* MAX mode: big player, no playlist, slim info row */
 body.max #upnext{display:none}
@@ -508,6 +517,7 @@ VIDEO_BODY = r"""
       <button class="ibtn" id="ccb" title="Captions (C)" data-i="cc"></button>
       <button class="ibtn" id="gear" title="Speed and quality" data-i="sliders"></button>
       <button class="ibtn" id="maxb" title="Max mode (M)"></button>
+      <button class="ibtn" id="fsb" title="Full screen (F)"></button>
     </div>
   </div>
   <div id="info">
@@ -541,7 +551,7 @@ VIDEO_BODY = r"""
 VIDEO_JS = r"""
 const v = $('v'), va = $('va'), stage = $('stage'), seek = $('seek');
 let cur = null, ups = [], P = {volume: .8, autoplay: true, loop: false, rate: 1, liked: []};
-let req = 0, qSel = 'auto', capLoaded = false, capOn = false, maxed = false, retried = null;
+let req = 0, qSel = 'auto', capLoaded = false, capOn = false, maxed = false, full = false, retried = null;
 let duck = 1, idleT, seeking = false, pendingSeek = 0, pendingAudio = 0, disliked = false, inited = false, saveT;
 let isMini = false;
 const mseek = $('mseek');
@@ -646,9 +656,9 @@ $('more').addEventListener('click', (ev) => {
     '<div data-m="loop">' + (P.loop ? '✓ ' : '') + 'Loop video</div>' +
     '<div data-m="auto">' + (P.autoplay ? '✓ ' : '') + 'Autoplay next</div>' +
     '<div data-m="max">' + (maxed ? 'Leave max mode' : 'Max mode') + '</div>' +
-    '<div data-m="fs">Native full screen</div>';
+    '<div data-m="fs">' + (full ? 'Leave full screen' : 'Full screen') + '</div>';
   m.style.right = '16px'; m.style.top = (stage.getBoundingClientRect().bottom + 46) + 'px';
-  if (maxed) { m.style.top = 'auto'; m.style.bottom = '60px'; } else { m.style.bottom = 'auto'; }
+  if (maxed || full) { m.style.top = 'auto'; m.style.bottom = '60px'; } else { m.style.bottom = 'auto'; }
   m.hidden = !m.hidden;
 });
 $('menu').addEventListener('click', async (ev) => {
@@ -658,7 +668,7 @@ $('menu').addEventListener('click', async (ev) => {
   else if (k === 'loop') { P.loop = !P.loop; v.loop = P.loop; va.loop = P.loop; savePrefs(); toast('Loop ' + (P.loop ? 'on' : 'off')); }
   else if (k === 'auto') { P.autoplay = !P.autoplay; savePrefs(); toast('Autoplay ' + (P.autoplay ? 'on' : 'off')); }
   else if (k === 'max') setMax(!maxed);
-  else if (k === 'fs') api().toggle_fullscreen();
+  else if (k === 'fs') setFullscreen(!full);
 });
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#menu,#more')) $('menu').hidden = true;
@@ -725,7 +735,7 @@ function renderPlay() {
 function togglePlay() { if (!cur) return; if (v.paused) v.play().catch(() => {}); else v.pause(); }
 $('bigplay').addEventListener('click', togglePlay);
 v.addEventListener('click', togglePlay);
-v.addEventListener('dblclick', () => (isMini ? setMini(false) : setMax(!maxed)));
+v.addEventListener('dblclick', () => (isMini ? setMini(false) : full ? setFullscreen(false) : setMax(!maxed)));
 v.addEventListener('play', () => { renderPlay(); playAudio(); wake(); try { api().notify_playing(true); } catch (e) {} });
 v.addEventListener('playing', () => { busy(''); retried = null; renderPlay(); });
 v.addEventListener('pause', () => { va.pause(); renderPlay(); wake(); try { api().notify_playing(false); } catch (e) {} });
@@ -768,12 +778,43 @@ stage.addEventListener('mousemove', wake);
 
 // ---- max mode
 async function setMax(on) {
+  if (full && on) return;
   if (isMini && on) return;
   maxed = !!on; document.body.classList.toggle('max', maxed);
   setIcon('maxb', maxed ? 'shrink' : 'expand'); $('maxb').title = maxed ? 'Leave max mode (M)' : 'Max mode (M)';
   try { await api().set_max(maxed); } catch (e) {}
 }
 $('maxb').addEventListener('click', () => setMax(!maxed));
+
+// ---- full screen
+// The window goes native fullscreen; the page then hides its chrome and lets the
+// stage fill the screen. The Python side reports native changes (Esc, the green
+// window button) through syncFullscreen so the class and button stay in step.
+let fsBusy = false, fsT;
+function applyFull(on) {
+  full = !!on; document.body.classList.toggle('fs', full);
+  setIcon('fsb', full ? 'shrink' : 'full');
+  $('fsb').title = full ? 'Leave full screen (F)' : 'Full screen (F)';
+  if (full) wake();
+}
+async function setFullscreen(on) {
+  on = !!on;
+  if (fsBusy) return;                     // one native transition at a time
+  if (on) {
+    if (isMini) { await setMini(false); await new Promise(r => setTimeout(r, 250)); }
+    if (maxed) await setMax(false);
+  }
+  fsBusy = true; clearTimeout(fsT);
+  fsT = setTimeout(() => { fsBusy = false; }, 1200);
+  applyFull(on);
+  try { const ok = await api().set_fullscreen(on); if (ok === false) applyFull(!on); }
+  catch (e) { applyFull(!on); }
+}
+window.syncFullscreen = (on) => {
+  fsBusy = false; clearTimeout(fsT);
+  applyFull(on);       // only mirror the native state; never resize mid-transition
+};
+$('fsb').addEventListener('click', () => setFullscreen(!full));
 
 // ---- mini mode
 // The <video> element itself is positioned over the mini thumbnail (never re-parented, so playback is not interrupted).
@@ -796,6 +837,7 @@ window.addEventListener('resize', placeMiniVideo);
 async function setMini(on) {
   on = !!on; if (on === isMini) return;
   if (on) {
+    if (full) { await setFullscreen(false); await new Promise(r => setTimeout(r, 800)); }
     if (maxed) await setMax(false);
     isMini = true; document.body.classList.add('mini'); $('menu').hidden = true; $('pop').hidden = true;
     try { await api().set_mini(true); } catch (e) {}
@@ -828,8 +870,8 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'ArrowLeft') { v.currentTime = Math.max(0, v.currentTime - 5); syncAudio(true); wake(); }
   else if (k === 'ArrowUp') { e.preventDefault(); P.volume = Math.min(1, P.volume + .05); applyVolume(); savePrefs(); toast('Volume ' + Math.round(P.volume * 100) + '%'); }
   else if (k === 'ArrowDown') { e.preventDefault(); P.volume = Math.max(0, P.volume - .05); applyVolume(); savePrefs(); toast('Volume ' + Math.round(P.volume * 100) + '%'); }
-  else if (k === 'm' || k === 'M') { if (isMini) setMini(false); else setMax(!maxed); }
-  else if (k === 'f' || k === 'F') api().toggle_fullscreen();
+  else if (k === 'm' || k === 'M') { if (isMini) setMini(false); else if (full) setFullscreen(false); else setMax(!maxed); }
+  else if (k === 'f' || k === 'F') setFullscreen(!full);
   else if (k === 'c' || k === 'C') toggleCaps();
 });
 
@@ -845,7 +887,7 @@ window.setDuck = (on) => { duck = on ? 0.25 : 1; applyVolume(); };
 
 async function init() {
   if (inited) return; inited = true;
-  bindIcons(); setIcon('maxb', 'expand'); setIcon('bigplay', 'play'); setIcon('mpp', 'play');
+  bindIcons(); setIcon('maxb', 'expand'); setIcon('fsb', 'full'); setIcon('bigplay', 'play'); setIcon('mpp', 'play');
   const b = await api().boot();
   Object.assign(P, b.prefs); applyVolume(); v.playbackRate = P.rate; v.loop = P.loop; va.loop = P.loop;
   renderUp(); updateMini();
@@ -907,6 +949,7 @@ class MediaHub:
         self.dock: Optional[webview.Window] = None
         self.dock_anchor: Optional[Callable[[], tuple]] = None
         self._geo: Dict[str, Optional[tuple]] = {"music": None, "video": None}   # full-size rect while mini/max
+        self._fs: Dict[str, bool] = {"video": False}                             # native fullscreen state (video)
         self._playing: Dict[str, bool] = {}
         self.stop_event: Optional[threading.Event] = None
         self.screen: Optional[Callable[[], Dict[str, int]]] = None
@@ -1068,6 +1111,11 @@ class MediaHub:
             )
             win.events.closed += lambda: self._on_closed(kind, win)
             win.events.loaded += lambda: self._raise(win, "player")
+            if not is_music:
+                # pywebview reports native fullscreen transitions (including Esc
+                # and the green window button) as maximized/restored.
+                win.events.maximized += lambda: self._native_fullscreen(win, True)
+                win.events.restored += lambda: self._native_fullscreen(win, False)
             if is_music:
                 self.music = win
             else:
@@ -1085,6 +1133,8 @@ class MediaHub:
                 return
             self._geo[kind] = None
             self._playing[kind] = False
+            if kind in self._fs:
+                self._fs[kind] = False
             self.state["mini"][kind] = False      # reopen as the full player next time
             self._save()
         threading.Thread(target=self._refresh_dock, daemon=True).start()
@@ -1205,6 +1255,43 @@ class MediaHub:
                 win.move(x, y)
                 self._geo["video"] = None
         except Exception:  # noqa: BLE001
+            return False
+        return True
+
+    # -- full screen (video)
+    def _native_fullscreen(self, win: webview.Window, on: bool) -> None:
+        """Keep the page in step when fullscreen changes outside the button."""
+        if win is not self.video:
+            return
+        if not on:
+            # Restore the player's floating-over-fullscreen behavior (the launcher
+            # sets FullScreenAuxiliary), which fullscreen entry had to drop. This
+            # event can arrive on a worker thread, and AppKit must run on the main
+            # thread, so schedule the change there.
+            prev = getattr(win, "_fs_prev_behavior", None)
+            ns = getattr(win, "native", None)
+            win._fs_prev_behavior = None
+            if prev is not None and ns is not None:
+                try:
+                    from PyObjCTools import AppHelper
+                    AppHelper.callAfter(lambda p=prev: ns.setCollectionBehavior_(p))
+                except Exception:  # noqa: BLE001
+                    pass
+        self._fs["video"] = bool(on)
+        self._js(win, f"syncFullscreen({'true' if on else 'false'})")
+
+    def set_fullscreen(self, on: bool) -> bool:
+        win = self.video
+        if win is None:
+            return False
+        on = bool(on)
+        if self._fs["video"] == on:
+            return True
+        self._fs["video"] = on
+        try:
+            _toggle_native_fullscreen(win, on)
+        except Exception:  # noqa: BLE001
+            self._fs["video"] = not on
             return False
         return True
 
@@ -1341,6 +1428,46 @@ play_video = HUB.play_video
 # ---------------------------------------------------------------------------
 # JS bridges (stateless on purpose: pywebview introspects public attributes)
 # ---------------------------------------------------------------------------
+def _toggle_native_fullscreen(win: webview.Window, on: bool) -> None:
+    """Toggle macOS native fullscreen, keeping the window fullscreen-capable.
+
+    pywebview's Window.toggle_fullscreen() flips its is_fullscreen flag *before*
+    the deferred Cocoa call, and the call then chooses the collection behavior
+    from that flipped flag. Half the requests therefore set
+    NSWindowCollectionBehaviorManaged (which makes macOS ignore the fullscreen
+    request). Drive the NSWindow directly instead.
+
+    The desktop app also gives player windows NSWindowCollectionBehaviorFullScreenAuxiliary
+    so they float over other apps' fullscreen spaces; that flag *prevents* a window
+    from starting its own fullscreen, so drop it while fullscreen is active and put
+    the original behavior back on exit.
+    """
+    ns = getattr(win, "native", None)
+    if ns is not None and hasattr(ns, "toggleFullScreen_"):
+        try:
+            from PyObjCTools import AppHelper
+
+            def work() -> None:
+                try:
+                    beh = int(ns.collectionBehavior())
+                    if on:
+                        win._fs_prev_behavior = beh
+                        beh = (beh | (1 << 7)) & ~((1 << 8) | (1 << 9))   # add Primary, drop Auxiliary/None
+                        ns.setCollectionBehavior_(beh)
+                    ns.toggleFullScreen_(None)
+                except Exception:  # noqa: BLE001
+                    pass
+
+            AppHelper.callAfter(work)
+            return
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        win.toggle_fullscreen()          # non-macOS fallback
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _copy_text(text: str) -> bool:
     for cmd in (["pbcopy"], ["clip"], ["xclip", "-selection", "clipboard"]):
         try:
@@ -1501,13 +1628,8 @@ class VideoApi(_CommonApi):
     def set_max(self, on: bool) -> bool:
         return HUB.set_max(bool(on))
 
-    def toggle_fullscreen(self) -> None:
-        win = HUB.video
-        if win is not None:
-            try:
-                win.toggle_fullscreen()
-            except Exception:  # noqa: BLE001
-                pass
+    def set_fullscreen(self, on: bool) -> bool:
+        return HUB.set_fullscreen(bool(on))
 
 
 # ---------------------------------------------------------------------------

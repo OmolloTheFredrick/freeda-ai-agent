@@ -84,8 +84,10 @@ window, `freeda video mini` opens the compact bar, and `freeda video off` closes
 it. A URL or search may follow the command, e.g. `freeda video https://youtu.be/...`
 or `freeda video "lofi beats"`, and is loaded on open. The player's quality menu
 lists every resolution the video offers; high ones (1080p and up) are usually
-video-only and play with a paired audio track. It also needs neither the
-backend nor a model, and is launched with the project `.venv` interpreter.
+video-only and play with a paired audio track. Press F (or the full screen
+button in the controls) for full screen; the compact bar keeps the video playing
+inside its thumbnail. It also needs neither the backend nor a model, and is
+launched with the project `.venv` interpreter.
 
 ## Logs
 
