@@ -13,6 +13,15 @@ Six frameless, always-on-top pywebview windows (Recent Work sits under News):
 A small launcher orb sits in the bottom-right corner (20% larger than before),
 raising and lowering every other window as needed. All windows are draggable
 and share the same glass theme.
+
+Which windows start depends on the launch arguments (`_wake_mode`):
+
+  * (none)      the big orb alone
+  * mini        the launcher orb alone
+  * full        both orbs
+  * dashboard   everything above
+
+`freeda wake [mini|full|dashboard]` sets these.
 """
 from __future__ import annotations
 
@@ -1705,6 +1714,9 @@ mini_window: Optional[webview.Window] = None
 workspace_window: Optional[webview.Window] = None
 workspace_open = False
 workspace_destroying = False
+# Which windows `freeda.py` opened: "orb", "mini", "full", or "dashboard"
+# (see `_wake_mode`). Read by `_stackable_windows`.
+WINDOW_MODE = "orb"
 stop_event = threading.Event()
 weather_refresh_event = threading.Event()
 jira_refresh_event = threading.Event()
@@ -2255,11 +2267,17 @@ def apply_layout() -> None:
 
 
 def _stackable_windows() -> List[Tuple[str, Optional[webview.Window]]]:
-    """Every widget the launcher orb raises/lowers (the big orb is last, so it ends up on top)."""
-    return [
-        ("bar", bar_window), ("sys", sys_window), ("jira", jira_window),
-        ("news", news_window), ("recent", recent_window), ("orb", orb_window),
-    ]
+    """Every window the launcher orb raises/lowers.
+
+    On the dashboard that is the whole desktop set (the big orb is last, so it
+    ends up on top); in `full` the big orb is the only other window.
+    """
+    if WINDOW_MODE == "dashboard":
+        return [
+            ("bar", bar_window), ("sys", sys_window), ("jira", jira_window),
+            ("news", news_window), ("recent", recent_window), ("orb", orb_window),
+        ]
+    return [("orb", orb_window)]
 
 
 DRAG_JS = (
@@ -2282,9 +2300,79 @@ def _inject_drag(win: Optional[webview.Window]) -> None:
         pass
 
 
-def _mini_only_requested() -> bool:
-    """True when launched as `freeda wake mini` (bare `mini` or `--mini`)."""
-    return any(arg in ("mini", "--mini") for arg in sys.argv[1:])
+def _wake_mode() -> str:
+    """Which windows to open, from the launch arguments.
+
+    ``orb``       the big orb page only, with its full UI (the default).
+    ``mini``      the launcher orb only.
+    ``full``      both orbs (launcher + big).
+    ``dashboard`` everything: both orbs, the clock/system/Jira/news/recent
+                  widgets, and the workspace overlay.
+    """
+    args = {arg.lstrip("-") for arg in sys.argv[1:]}
+    for mode in ("dashboard", "full", "mini"):
+        if mode in args:
+            return mode
+    return "orb"
+
+
+def _relayout_orb() -> None:
+    """Re-fit the lone big orb to the current screen (assistant 'L')."""
+    if orb_window is None:
+        return
+    x, y, w, h = compute_layout()["orb"]
+    try:
+        orb_window.resize(w, h)
+        orb_window.move(x, y)
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+
+
+def _main_orb() -> None:
+    """Run only the big orb page, with its full UI (`freeda wake`).
+
+    The launcher orb, the desktop widgets, and the workspace are not created,
+    so the orb stands alone: it shows its state, takes input, uses the mic,
+    switches modes, speaks, and runs turns.
+    """
+    global orb_window, WINDOW_MODE
+    WINDOW_MODE = "orb"
+
+    kwargs: Dict[str, Any] = {}
+    if TRANSPARENT:
+        kwargs["transparent"] = True
+    else:
+        kwargs["background_color"] = FALLBACK_BG
+
+    print(f"[layout] screen={get_screen_area()}", flush=True)
+    print("[layout] orb only (freeda wake)", flush=True)
+
+    x, y, w, h = compute_layout()["orb"]
+    orb_window = webview.create_window(
+        "Freeda", html=ORB_PAGE,
+        frameless=True, easy_drag=False, resizable=False,
+        js_api=OrbApi(), x=x, y=y, width=w, height=h, **kwargs,
+    )
+    assistant.configure(
+        client=_client, orb_window=lambda: orb_window, system_prompt=SYSTEM_PROMPT,
+        close_all=_close_all, relayout=_relayout_orb,
+    )
+    threading.Thread(target=lambda: assistant.Z._kokoro_model(), daemon=True).start()
+
+    def on_orb_loaded() -> None:
+        try:
+            orb_window.move(x, y)
+        except Exception:  # noqa: BLE001
+            pass
+        # Float the orb above other apps, as it does on the dashboard.
+        mini_orb.raise_window(orb_window, mini_orb.LEVEL_ORB)
+
+    orb_window.events.loaded += on_orb_loaded
+
+    try:
+        webview.start(debug=False)
+    finally:
+        stop_event.set()
 
 
 def _relayout_mini() -> None:
@@ -2308,7 +2396,8 @@ def _main_mini() -> None:
     controls the other widgets' layering -- clicking it keeps it in front
     (see ``mini_orb.standalone``).
     """
-    global mini_window
+    global mini_window, WINDOW_MODE
+    WINDOW_MODE = "mini"
 
     kwargs: Dict[str, Any] = {}
     if TRANSPARENT:
@@ -2353,12 +2442,25 @@ def _main_mini() -> None:
 
 
 def main() -> None:
-    global bar_window, sys_window, jira_window, news_window, recent_window, orb_window, mini_window
-    global workspace_window, workspace_open
+    global WINDOW_MODE
 
-    if _mini_only_requested():
+    mode = _wake_mode()
+    WINDOW_MODE = mode
+    if mode == "mini":
         _main_mini()
         return
+    if mode == "orb":
+        _main_orb()
+        return
+    _main_desktop(mode)
+
+
+def _main_desktop(mode: str) -> None:
+    """Create the windows for `full` (both orbs) or `dashboard` (everything)."""
+    global bar_window, sys_window, jira_window, news_window, recent_window
+    global orb_window, mini_window, workspace_window
+
+    dashboard = mode == "dashboard"
 
     kwargs: Dict[str, Any] = {}
     if TRANSPARENT:
@@ -2368,44 +2470,47 @@ def main() -> None:
 
     lay = compute_layout()
     print(f"[layout] screen={get_screen_area()}", flush=True)
+    print("[layout] " + ("dashboard (both orbs + clock/system/Jira/news/recent/workspace)"
+                         if dashboard else "both orbs (freeda wake full)"), flush=True)
     for _name, _g in lay.items():
         print(f"[layout] {_name:<7} x={_g[0]} y={_g[1]} w={_g[2]} h={_g[3]}", flush=True)
 
     def geom(name: str) -> Dict[str, int]:
         x, y, w, h = lay[name]
         return {"x": x, "y": y, "width": w, "height": h}
+    if dashboard:
+        bar_page = BAR_PAGE.replace("__LOCALE__", LOCALE).replace(
+            "__HOUR12__", "true" if HOUR12 else "false"
+        )
+        jira_page = JIRA_PAGE.replace("__CSS__", JIRA_CSS)
 
-    bar_page = BAR_PAGE.replace("__LOCALE__", LOCALE).replace(
-        "__HOUR12__", "true" if HOUR12 else "false"
-    )
-    jira_page = JIRA_PAGE.replace("__CSS__", JIRA_CSS)
+        bar_window = webview.create_window(
+            "Clock & Weather", html=bar_page, min_size=(200, 60),
+            frameless=True, easy_drag=False, resizable=False,
+            js_api=BarApi(), **geom("bar"), **kwargs,
+        )
+        sys_window = webview.create_window(
+            "System", html=SYS_PAGE,
+            frameless=True, easy_drag=False, resizable=True,
+            js_api=SysApi(), **geom("sys"), **kwargs,
+        )
+        jira_window = webview.create_window(
+            "Jira", html=jira_page,
+            frameless=True, easy_drag=False, resizable=True,
+            js_api=JiraApi(), **geom("jira"), **kwargs,
+        )
+        news_window = webview.create_window(
+            "News", html=render_news_page([], "Starting...", active_tab, active_sub, False),
+            frameless=True, easy_drag=False, resizable=True,
+            js_api=NewsApi(), **geom("news"), **kwargs,
+        )
+        recent_window = webview.create_window(
+            "Recent Work", html=recent_work.PAGE,
+            frameless=True, easy_drag=False, resizable=True,
+            js_api=recent_work.Api(), **geom("recent"), **kwargs,
+        )
+        recent_work.attach(recent_window, stop_event, _close_all)
 
-    bar_window = webview.create_window(
-        "Clock & Weather", html=bar_page, min_size=(200, 60),
-        frameless=True, easy_drag=False, resizable=False,
-        js_api=BarApi(), **geom("bar"), **kwargs,
-    )
-    sys_window = webview.create_window(
-        "System", html=SYS_PAGE,
-        frameless=True, easy_drag=False, resizable=True,
-        js_api=SysApi(), **geom("sys"), **kwargs,
-    )
-    jira_window = webview.create_window(
-        "Jira", html=jira_page,
-        frameless=True, easy_drag=False, resizable=True,
-        js_api=JiraApi(), **geom("jira"), **kwargs,
-    )
-    news_window = webview.create_window(
-        "News", html=render_news_page([], "Starting…", active_tab, active_sub, False),
-        frameless=True, easy_drag=False, resizable=True,
-        js_api=NewsApi(), **geom("news"), **kwargs,
-    )
-    recent_window = webview.create_window(
-        "Recent Work", html=recent_work.PAGE,
-        frameless=True, easy_drag=False, resizable=True,
-        js_api=recent_work.Api(), **geom("recent"), **kwargs,
-    )
-    recent_work.attach(recent_window, stop_event, _close_all)
     orb_window = webview.create_window(
         "Freeda", html=ORB_PAGE,
         frameless=True, easy_drag=False, resizable=False,
@@ -2416,23 +2521,32 @@ def main() -> None:
         frameless=True, easy_drag=False, on_top=True, resizable=False,
         js_api=mini_orb.Api(), **geom("mini"), **kwargs,
     )
-    workspace_api = workspace.WorkspaceApi()
-    workspace_api.set_presenter(_present_workspace)
-    workspace_window = webview.create_window(
-        "Freeda Workspace", html=workspace.PAGE, js_api=workspace_api,
-        frameless=True, easy_drag=False,
-        hidden=True, min_size=(900, 600), on_top=True,
-        **geom("workspace"), **kwargs,
-    )
-    workspace.attach(workspace_window, workspace_api)
-    workspace_window.events.loaded += workspace_api.sync_state
-    workspace_window.events.closed += lambda *args: workspace_api.detach()
-    workspace_window.events.closing += _workspace_closing
+    workspace_window = None
+    if dashboard:
+        workspace_api = workspace.WorkspaceApi()
+        workspace_api.set_presenter(_present_workspace)
+        workspace_window = webview.create_window(
+            "Freeda Workspace", html=workspace.PAGE, js_api=workspace_api,
+            frameless=True, easy_drag=False,
+            hidden=True, min_size=(900, 600), on_top=True,
+            **geom("workspace"), **kwargs,
+        )
+        workspace.attach(workspace_window, workspace_api)
+        workspace_window.events.loaded += workspace_api.sync_state
+        workspace_window.events.closed += lambda *args: workspace_api.detach()
+        workspace_window.events.closing += _workspace_closing
+
+    # The launcher orb stacks whatever else is on screen: the whole desktop
+    # set on the dashboard, the big orb alone in `full`.
+    mini_orb.standalone = False
     mini_orb.attach(mini_window, _stackable_windows, geometry=mini_geometry, orb_size=MINI_SIZE)
     mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
-    media_player.configure(screen_area=get_screen_area, stop_event=stop_event,
-                           window_kwargs=kwargs, dock_anchor=media_dock_anchor)
-    mini_orb.on_layout = media_player.relayout_dock
+    if dashboard:
+        media_player.configure(screen_area=get_screen_area, stop_event=stop_event,
+                               window_kwargs=kwargs, dock_anchor=media_dock_anchor)
+        mini_orb.on_layout = media_player.relayout_dock
+    else:
+        mini_orb.on_layout = None
     assistant.configure(
         client=_client, orb_window=lambda: orb_window, system_prompt=SYSTEM_PROMPT,
         close_all=_close_all, relayout=apply_layout,
@@ -2492,11 +2606,12 @@ def main() -> None:
         place("mini", mini_window)
         mini_orb.on_loaded()
 
-    bar_window.events.loaded += on_bar_loaded
-    sys_window.events.loaded += on_sys_loaded
-    jira_window.events.loaded += on_jira_loaded
-    news_window.events.loaded += on_news_loaded
-    recent_window.events.loaded += on_recent_loaded
+    if dashboard:
+        bar_window.events.loaded += on_bar_loaded
+        sys_window.events.loaded += on_sys_loaded
+        jira_window.events.loaded += on_jira_loaded
+        news_window.events.loaded += on_news_loaded
+        recent_window.events.loaded += on_recent_loaded
     orb_window.events.loaded += on_orb_loaded
     mini_window.events.loaded += on_mini_loaded
 

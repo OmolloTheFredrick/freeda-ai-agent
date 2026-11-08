@@ -29,6 +29,13 @@ _EXIT_WORDS = {"exit", "quit"}
 _ORB = "freeda.py (orb)"
 _BACKEND = "backend (mlx-vlm)"
 
+# One-line description of each `wake` window mode, for the log.
+_MODE_NOTES = {
+    "mini": "launcher orb only (the big orb and desktop widgets are skipped)",
+    "full": "both orbs (launcher + big); the desktop widgets are skipped",
+    "dashboard": "dashboard: both orbs + clock/system/Jira/news/recent/workspace",
+}
+
 
 def _find_freeda_entry() -> Path | None:
     """Locate freeda.py — the orb's entry point."""
@@ -245,14 +252,19 @@ def cmd_wake(args: argparse.Namespace) -> int:
         return 1
 
     log.note(f"→ Launching {entry}…")
-    # `freeda wake mini` (bare word) or `--mini` runs the launcher orb alone.
+    # `freeda wake mini|full|dashboard` (bare word) or the matching flag picks
+    # which windows freeda.py opens; plain `freeda wake` is the big orb alone.
     app_args = list(args.app_args)
-    mini_only = getattr(args, "mini", False) or app_args[:1] == ["mini"]
-    if app_args[:1] == ["mini"]:
+    mode = None
+    for name in ("dashboard", "full", "mini"):
+        if getattr(args, name, False) or app_args[:1] == [name]:
+            mode = name
+            break
+    if mode and app_args[:1] == [mode]:
         app_args = app_args[1:]
-    if mini_only:
-        app_args = ["--mini", *app_args]
-        log.note("  mode: launcher orb only (the workspace and other widgets are skipped)")
+    if mode:
+        app_args = [f"--{mode}", *app_args]
+        log.note(f"  mode: {_MODE_NOTES[mode]}")
 
     try:
         proc = subprocess.Popen(

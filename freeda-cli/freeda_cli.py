@@ -52,7 +52,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     wake = sub.add_parser(
         "wake",
-        help="Start the backend if needed and launch Freeda. Backend stays up until power down.",
+        help="Start the backend if needed and launch Freeda. Backend stays up until power down. "
+             "Opens the big orb alone; `wake mini`, `wake full`, or `wake dashboard` pick "
+             "the launcher orb, both orbs, or the whole desktop.",
     )
     wake.add_argument("--backend", choices=["auto", "mlx", "llamacpp", "ollama", "lmstudio"],
                       default=None, help="Backend to start if none is running.")
@@ -61,11 +63,19 @@ def build_parser() -> argparse.ArgumentParser:
     wake.add_argument("--app", default=None, help="Path to freeda.py (default: auto-detect).")
     wake.add_argument("--mini", "-m", action="store_true",
                       help="Open only the launcher orb, with its full panel and "
-                           "quick input; no other widgets. Same as `freeda wake mini`.")
+                           "quick input. Same as `freeda wake mini`.")
+    wake.add_argument("--full", action="store_true",
+                      help="Open both orbs (launcher + big). Same as `freeda wake full`.")
+    wake.add_argument("--dashboard", action="store_true",
+                      help="Open everything: both orbs plus the clock, system, Jira, "
+                           "news, and recent-work widgets and the workspace overlay. "
+                           "Same as `freeda wake dashboard`.")
     wake.add_argument("--debug-mode", "-d", action="store_true",
                       help="Stream the orb's diagnostics to the terminal, per process.")
     wake.add_argument("app_args", nargs=argparse.REMAINDER,
-                      help="Extra args forwarded to freeda.py (use `--` before them).")
+                      help="Extra args forwarded to freeda.py. A leading `mini`, "
+                           "`full`, or `dashboard` selects the window set (use "
+                           "`--` before other args).")
     wake.set_defaults(func=cmd_wake)
 
     agent = sub.add_parser(
