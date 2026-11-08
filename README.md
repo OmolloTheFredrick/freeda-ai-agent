@@ -133,6 +133,31 @@ Set values in your shell or a local `.env` file. Do not commit credentials.
 
 Freeda loads `.env` before importing its feature modules. If you launch `agent.py` separately, note that Jira's client captures some environment values during import; export the Jira variables in the shell before starting it.
 
+### Three brains (base, work, code)
+
+Freeda routes each kind of work to a *brain*:
+
+| Brain | Serves |
+|---|---|
+| `base` | chat mode, the lean/direct path, widget summaries, session titles |
+| `work` | plan + work modes (the tool loop) |
+| `code` | code mode — the model OpenCode runs |
+
+Each brain is an ordered chain of `{provider, model}` candidates; the first is active. Set the chains from the CLI or in `~/.freeda/config.json`:
+
+```sh
+freeda brain                                    # show all three brains
+freeda brain base mlx qwen/qwen3.5-9b           # set the base brain's provider/model
+freeda brain work tokenharbor deepseek-v4.1-flash:free
+freeda brain code tokenharbor deepseek-v4.1-flash:free   # also sets OpenCode's model
+freeda brain base --chain mlx,tokenharbor,openrouter     # reorder the chain
+freeda brain keys tokenharbor k1 k2 k3          # store a provider key pool
+```
+
+`freeda brain code ...` also writes `~/.config/opencode/opencode.json`, so OpenCode itself runs the chosen model. Providers resolve their `baseUrl` and keys from `~/.pyclaw/pyclaw.json`; a provider may carry an `apiKeys` pool that a chain can fall through. Chains live in `~/.freeda/config.json` (per-machine) and override `freeda.config.json`.
+
+Env overrides: `FREEDA_BASE_PROVIDER` / `FREEDA_BASE_MODEL` / `FREEDA_BASE_API_KEY` (and the same `_WORK_` / `_CODE_` forms), or `FREEDA_BRAINS` with the whole `brains` block as JSON. When no `brains` block is set, Freeda falls back to the active provider in `pyclaw.json` exactly as before.
+
 ## Other programs in this folder
 
 | Command | Description |
@@ -151,6 +176,7 @@ Freeda loads `.env` before importing its feature modules. If you launch `agent.p
 
 - `freeda.py` — main multi-window dashboard and embedded widgets.
 - `assistant.py`, `local_qwen_client.py`, `agent.py` — assistant orchestration, model routing, PyClaw tools, and REPL.
+- `brains.py` — the base/work/code brain chains and their candidate resolution (`freeda brain`).
 - `jira_client.py`, `jira_tools.py` — Jira REST client and assistant search/read/create tools.
 - `mini_orb.py`, `orb_widget.py` — launcher and main orb interfaces.
 - `media_player.py`, `media_core.py`, `music_player.py`, `radio_player.py`, `video_player.py` — media widgets: the video/dock hub, the shared page shell, and the standalone music, radio, and video players.

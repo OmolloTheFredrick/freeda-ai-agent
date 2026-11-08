@@ -10,6 +10,7 @@ from freeda_cli_status import cmd_config, cmd_detect, cmd_status
 from freeda_cli_wake import cmd_wake
 from freeda_cli_agent import cmd_agent
 from freeda_cli_code_brain import cmd_code_brain
+from freeda_cli_brain import cmd_brain
 from freeda_cli_exit import cmd_exit
 from freeda_cli_refresh import cmd_refresh
 from freeda_cli_radio import cmd_radio
@@ -100,6 +101,28 @@ def build_parser() -> argparse.ArgumentParser:
     code_brain.add_argument("--update-pyclaw", action="store_true",
                             help="Also update ~/.pyclaw/pyclaw.json when opencode is active.")
     code_brain.set_defaults(func=cmd_code_brain)
+
+    brain = sub.add_parser(
+        "brain",
+        help="Show or set the base, work, and code brains (each a chain of "
+             "provider+model candidates). `freeda brain code ...` also sets the "
+             "model OpenCode uses.",
+    )
+    brain.add_argument("action", nargs="?", default="show",
+                       help="base|work|code (set the chain head), keys, reset, "
+                            "or show (default).")
+    brain.add_argument("rest", nargs="*",
+                       help="provider [model], or the provider and keys for `keys`.")
+    brain.add_argument("--chain", default=None,
+                       help="Comma-separated providers for the brain's chain, "
+                            "e.g. `--chain mlx,tokenharbor,openrouter`.")
+    brain.add_argument("--key", default=None,
+                       help="API key for the chain-head candidate.")
+    brain.add_argument("--base-url", dest="base_url", default=None,
+                       help="Override the chain-head candidate's baseUrl.")
+    brain.add_argument("--keys", default=None,
+                       help="Comma-separated key pool for `freeda brain keys`.")
+    brain.set_defaults(func=cmd_brain)
 
     exit_parser = sub.add_parser(
         "exit",

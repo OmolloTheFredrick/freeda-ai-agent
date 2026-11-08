@@ -359,6 +359,20 @@ def combined_tools(modes: set[str]) -> Optional[list[str]]:
     return sorted(allowed)
 
 
+def brain_for_modes(modes: set[str]) -> str:
+    """Which brain serves these modes.
+
+    code -> the code brain (OpenCode); plan/work -> the work brain; anything
+    else (chat, widgets, lean/direct) -> the base brain. Single source of
+    truth, read by ``local_qwen_client`` and ``brains.py`` callers.
+    """
+    if "code" in modes:
+        return "code"
+    if modes & {"plan", "work"}:
+        return "work"
+    return "base"
+
+
 def needs_memory(modes: set[str]) -> bool:
     return bool(modes & {"plan", "work", "code"})
 

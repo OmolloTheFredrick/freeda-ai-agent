@@ -47,6 +47,21 @@ import context as ctx
 from context_utils import context_info, estimate_tokens as _estimate_tokens
 from context_utils import tokens_per_second
 
+
+def _load_brains() -> Any:
+    """The workspace ``brains`` module, or None if it cannot be imported.
+
+    Kept lazy and guarded: a missing/broken brains.py must never take the
+    client down — callers fall back to the legacy pyclaw.json lookup.
+    """
+    try:
+        import brains  # type: ignore
+
+        return brains
+    except Exception:  # noqa: BLE001
+        return None
+
+
 DEFAULT_MAX_TOKENS = 1500
 DEFAULT_TIMEOUT = 180.0
 DEFAULT_AGENT_TIMEOUT = 300.0
@@ -375,6 +390,7 @@ class Route:
     provider: str      # "active", "tokenharbor", or "opencode"
     label: str
     lean: bool = False
+    brain: str = "base"  # base | work | code — which brain's chain serves this
 
 
 # Mode names. `assistant.route_name()` returns these, and `_plan()` maps them
@@ -535,6 +551,9 @@ class LocalLMClient:
         if self._explicit_base_url and self._explicit_model:
             return _Provider("explicit", self._explicit_base_url,
                              self._explicit_api_key or "lm-studio", self._explicit_model)
+        brain = self._brain_provider("base")
+        if brain is not None:
+            return brain
         name, cfg, model = _active_provider_from_config()
         base_url = (self._explicit_base_url or cfg.get("baseUrl") or "").rstrip("/")
         api_key = self._explicit_api_key or cfg.get("apiKey") or "lm-studio"
@@ -553,19 +572,58 @@ class LocalLMClient:
             )
         return _Provider(name, base_url, api_key, model_id)
 
+    def _brain_candidate(self, brain: str) -> Optional[Any]:
+        """The active candidate from a configured brain, or None.
+
+        Returns None when no ``brains`` block is configured, so callers keep
+        their existing pyclaw.json behaviour.
+        """
+        mod = _load_brains()
+        if mod is None:
+            return None
+        try:
+            return mod.current(brain)
+        except Exception:  # noqa: BLE001 - never let config break a turn
+            return None
+
+    def _brain_provider(self, brain: str) -> Optional[_Provider]:
+        """Resolve a brain to a provider.
+
+        The ``code`` brain (and any candidate naming the ``opencode``
+        provider) still runs *through* OpenCode: its candidate names the model
+        OpenCode should use, written as ``provider/model``.
+        """
+        cand = self._brain_candidate(brain)
+        if cand is None:
+            return None
+        if brain == "code" or cand.provider == "opencode":
+            model = cand.model if "/" in cand.model else f"{cand.provider}/{cand.model}"
+            return _Provider("opencode", "", "none", model)
+        return _Provider(cand.provider, cand.base_url, cand.api_key, cand.model)
+
     def _tokenharbor_provider(self) -> _Provider:
         base_url, api_key, model = _tokenharbor_config()
         return _Provider("tokenharbor", base_url, api_key, model)
 
     def _opencode_provider(self) -> _Provider:
-        model = os.environ.get("FREEDA_OPENCODE_MODEL", "opencode/beam-free")
-        return _Provider("opencode", "", "none", model)
+        model = os.environ.get("FREEDA_OPENCODE_MODEL", "").strip()
+        if model:
+            return _Provider("opencode", "", "none", model)
+        brain = self._brain_provider("code")
+        if brain is not None:
+            return brain
+        return _Provider("opencode", "", "none", "opencode/beam-free")
 
     def _provider_for_route(self, plan: Route) -> _Provider:
-        if plan.provider == "tokenharbor":
-            return self._tokenharbor_provider()
         if plan.provider == "opencode":
             return self._opencode_provider()
+        # Base and work brains are resolved from their chains; a plain
+        # "active"/tokenharbor route still honours pyclaw.json.
+        brain = self._brain_provider(plan.brain)
+        if brain is not None:
+            return brain
+        if plan.provider == "tokenharbor":
+            return self._tokenharbor_provider()
         return self._active_provider()
 
     def _is_opencode(self, prov: _Provider) -> bool:
@@ -631,8 +689,8 @@ class LocalLMClient:
             raise APIError(f"Unexpected /models response from {prov.name}: {data!r}")
         return models
 
-    def _resolve_model(self) -> str:
-        prov = self._active_provider()
+    def _resolve_model(self, prov: Optional[_Provider] = None) -> str:
+        prov = prov or self._active_provider()
         if prov.name == "opencode":
             return prov.model
         if prov.name == "mlx":
@@ -1028,7 +1086,7 @@ class LocalLMClient:
                 "check the models.providers entry."
             )
 
-        await loop.run_in_executor(None, self._resolve_model)
+        await loop.run_in_executor(None, self._resolve_model, prov)
         caller_system, flat_prompt = self._split_messages(messages)
         user_text = self._last_user(messages) or flat_prompt
         persistent = not plan.lean and not ephemeral
@@ -1345,12 +1403,14 @@ class LocalLMClient:
         persistent = ctx.needs_memory(modes)
         if is_code:
             return Route("code", "pyclaw", False, "opencode",
-                        "OpenCode · code mode", lean=False)
+                        "OpenCode · code mode", lean=False, brain="code")
         if has_tools:
             return Route("modes", "pyclaw", True, "active",
-                        ctx.label_for_modes(modes), lean=False)
+                        ctx.label_for_modes(modes), lean=False,
+                        brain=ctx.brain_for_modes(modes))
         return Route("modes", "pyclaw", False, "active",
-                    ctx.label_for_modes(modes), lean=False)
+                    ctx.label_for_modes(modes), lean=False,
+                    brain=ctx.brain_for_modes(modes))
 
     def _timeout_for(self, plan: Route) -> float:
         if plan.provider == "opencode":

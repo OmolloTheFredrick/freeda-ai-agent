@@ -53,6 +53,11 @@ DEFAULT_CONFIG: dict = {
     "opencode": True,
     "opencode_port": OPENCODE_DEFAULT_PORT,
     "opencode_host": None,
+    # Per-brain provider/model chains (base, work, code). Kept in the config
+    # file for visibility, but the effective block is read by brains.py so the
+    # per-machine chains in ~/.freeda/config.json always apply. See
+    # `freeda brain`.
+    "brains": {},
 }
 
 BACKEND_DEFAULT_PORTS = {

@@ -2,5 +2,25 @@
   "backend": "mlx",
   "host": "127.0.0.1",
   "port": 8000,
-  "model": "/absolute/path/to/Qwen3.5-9B-MLX-4bit"
+  "model": "/absolute/path/to/Qwen3.5-9B-MLX-4bit",
+
+  "brains": {
+    "base": {
+      "chain": [
+        { "provider": "mlx", "model": "qwen/qwen3.5-9b" },
+        { "provider": "tokenharbor", "model": "deepseek-v4.1-flash:free" }
+      ]
+    },
+    "work": {
+      "chain": [
+        { "provider": "tokenharbor", "model": "deepseek-v4.1-flash:free" },
+        { "provider": "openrouter", "model": "openrouter/free" }
+      ]
+    },
+    "code": {
+      "chain": [
+        { "provider": "tokenharbor", "model": "deepseek-v4.1-flash:free" }
+      ]
+    }
+  }
 }
