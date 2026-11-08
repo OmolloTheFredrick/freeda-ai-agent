@@ -91,6 +91,7 @@ assistant.py
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -109,9 +110,38 @@ import webview
 from media_core import _page
 from music_player import MUSIC_PAGE
 
+import movie_providers
+
 STATE_PATH = Path(os.environ.get("FREEDA_MEDIA_STATE") or (Path.home() / ".pyclaw" / "freeda_media.json"))
 URL_TTL = 50 * 60            # resolved stream URLs expire after a few hours; refresh well before
 SEARCH_N = 8
+# Some HLS CDNs (e.g. the rousav "tiles" provider) reject the default
+# ``Python-urllib`` user agent, so playlist probes identify as a browser.
+BROWSER_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+              "(KHTML, like Gecko) Version/17.0 Safari/605.1.15")
+# Streaming-provider pages the resolver can turn into a playable HLS stream.
+# `freeda movie` opens one of these URLs, so the title and poster come from the
+# provider (or the link's query, when the CLI supplies them) instead of yt-dlp's
+# generic playlist name.
+REELIX_MOVIE_RE = re.compile(
+    r"^https?://(?:www\.)?reelix\.ac/watch/movie/([A-Za-z0-9._-]+)", re.I)
+REELIX_TV_RE = re.compile(
+    r"^https?://(?:www\.)?reelix\.ac/watch/tv/([A-Za-z0-9._-]+)", re.I)
+VIDBOLT_MOVIE_RE = re.compile(
+    r"^https?://(?:www\.)?vidbolt\.xyz/(?:embed/)?movie/(\d+)", re.I)
+VIDBOLT_TV_RE = re.compile(
+    r"^https?://(?:www\.)?vidbolt\.xyz/(?:embed/)?tv/(\d+)(?:/(\d+))?(?:/(\d+))?", re.I)
+VIDY_MOVIE_RE = re.compile(
+    r"^https?://(?:www\.)?vidy\.st/movie/(\d+)", re.I)
+VIDY_TV_RE = re.compile(
+    r"^https?://(?:www\.)?vidy\.st/tv/(\d+)(?:/(\d+))?(?:/(\d+))?", re.I)
+
+
+def _is_provider_url(url: str) -> bool:
+    """True when ``url`` looks like a streaming-provider page (regex only)."""
+    return bool(REELIX_MOVIE_RE.match(url) or REELIX_TV_RE.match(url)
+                or VIDBOLT_MOVIE_RE.match(url) or VIDBOLT_TV_RE.match(url)
+                or VIDY_MOVIE_RE.match(url) or VIDY_TV_RE.match(url))
 MUSIC_SIZE = (420, 650)
 VIDEO_SIZE = (700, 690)
 WINDOW_GAP = 14
@@ -200,11 +230,14 @@ class Resolver:
 
     # -- yt-dlp
     @staticmethod
-    def _opts(fmt: Optional[str], variant: int, flat: bool) -> Dict[str, Any]:
+    def _opts(fmt: Optional[str], variant: int, flat: bool,
+              headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         opts: Dict[str, Any] = {
             "quiet": True, "no_warnings": True, "skip_download": True,
             "noplaylist": not flat, "socket_timeout": 30, "retries": 2,
         }
+        if headers:
+            opts["http_headers"] = dict(headers)
         if flat:
             opts["extract_flat"] = "in_playlist"
         elif fmt:
@@ -216,13 +249,14 @@ class Resolver:
         return opts
 
     def _extract(self, target: str, fmt: Optional[str] = None, flat: bool = False,
-                 order: tuple = (0, 1)) -> Dict[str, Any]:
+                 order: tuple = (0, 1),
+                 headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         import yt_dlp           # deferred: importing it costs ~0.12s and startup should stay snappy
         last: Optional[BaseException] = None
         with self._slots:
             for variant in order:
                 try:
-                    with yt_dlp.YoutubeDL(self._opts(fmt, variant, flat)) as ydl:
+                    with yt_dlp.YoutubeDL(self._opts(fmt, variant, flat, headers)) as ydl:
                         info = ydl.extract_info(target, download=False)
                     if info:
                         return info
@@ -231,8 +265,9 @@ class Resolver:
         raise RuntimeError(_clean_err(last) if last else "No information was returned.")
 
     def _single(self, url: str, fmt: Optional[str] = None,
-                order: tuple = (0, 1)) -> Dict[str, Any]:
-        info = self._extract(url, fmt, order=order)
+                order: tuple = (0, 1),
+                headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        info = self._extract(url, fmt, order=order, headers=headers)
         if info.get("_type") in ("playlist", "multi_video"):
             entries = [e for e in (info.get("entries") or []) if e]
             if not entries:
@@ -240,8 +275,162 @@ class Resolver:
             first = entries[0]
             if first.get("formats"):
                 return first
-            info = self._extract(first.get("webpage_url") or first.get("url") or url, fmt, order=order)
+            info = self._extract(first.get("webpage_url") or first.get("url") or url,
+                                 fmt, order=order, headers=headers)
         return info
+
+    # -- streaming providers
+    @staticmethod
+    def _page_title(page: str, suffixes: tuple = ()) -> str:
+        """Read a human title from a provider page: og:title, then <title>, then
+        <h1>. ``suffixes`` (e.g. ``" | Reelix"``) are trimmed from the end."""
+        text = ""
+        meta = re.search(r"<meta[^>]+og:title[^>]*>", page, re.I)
+        if meta:
+            content = re.search(r"content=[\"']([^\"']*)[\"']", meta.group(0), re.I)
+            if content:
+                text = content.group(1)
+        if not text:
+            match = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
+            if match:
+                text = match.group(1)
+        if not text:
+            match = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S | re.I)
+            if match:
+                text = match.group(1)
+        text = html.unescape(re.sub(r"<[^>]+>", "", text)).strip()
+        for suffix in suffixes:
+            if text.lower().endswith(suffix.lower()):
+                text = text[: -len(suffix)].strip()
+        if text.lower().startswith("watch "):
+            text = text[6:].strip()
+        return text
+
+    @staticmethod
+    def _page_image(page: str) -> str:
+        """Read og:image (the provider's backdrop/poster) from a page."""
+        meta = re.search(r"<meta[^>]+og:image[^>]*>", page, re.I)
+        if not meta:
+            return ""
+        content = re.search(r"content=[\"']([^\"']*)[\"']", meta.group(0), re.I)
+        return html.unescape(content.group(1)).strip() if content else ""
+
+    def _http_get(self, url: str, timeout: float = 15.0, attempts: int = 3) -> str:
+        """Fetch a provider page/API, retrying through transient CDN failures."""
+        last: Optional[BaseException] = None
+        for attempt in range(max(1, attempts)):
+            try:
+                req = urllib.request.Request(url, headers={
+                    "User-Agent": BROWSER_UA, "Accept": "*/*",
+                    "Accept-Language": "en-US,en;q=0.9",
+                })
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    return resp.read().decode("utf-8", "replace")
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+                if attempt + 1 < attempts:
+                    time.sleep(0.4 * (attempt + 1))
+        raise RuntimeError(_clean_err(last) if last else "The provider did not respond.")
+
+    def _url_ok(self, url: str, attempts: int = 3) -> bool:
+        """True when a stream URL answers a small ranged request.
+
+        Provider playlists intermittently 404 for a moment while their CDN
+        catches up, so probe more than once before giving up on a quality.
+        """
+        if not url:
+            return False
+        for attempt in range(max(1, attempts)):
+            try:
+                req = urllib.request.Request(url, headers={
+                    "User-Agent": BROWSER_UA, "Accept": "*/*",
+                    "Range": "bytes=0-1023",
+                })
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    resp.read(1024)
+                    if int(getattr(resp, "status", 200)) < 400:
+                        return True
+            except Exception:  # noqa: BLE001  -- a probe must never break playback
+                pass
+            if attempt + 1 < attempts:
+                time.sleep(0.35 * (attempt + 1))
+        return False
+
+    @staticmethod
+    def _carry_query(master: str, formats: List[Dict[str, Any]]) -> None:
+        """Copy the master's query (the provider ``api_key``) onto every variant
+        playlist. yt-dlp resolves the master's relative URIs without the query,
+        and this CDN 404s a variant whose key is missing (often only on the
+        first request, which makes playback look randomly broken)."""
+        query = urllib.parse.urlsplit(master).query
+        if not query or "api_key=" not in query:
+            return
+        for f in formats:
+            url = f.get("url") or ""
+            if not url or "api_key=" in url:
+                continue
+            parsed = urllib.parse.urlsplit(url)
+            if parsed.scheme in ("http", "https") and parsed.path.lower().endswith(".m3u8"):
+                f["url"] = urllib.parse.urlunsplit(parsed._replace(query=query))
+
+    def _vidbolt_resolve(self, tmdb_id: str, media_type: str = "movie",
+                         attempts: int = 3) -> Dict[str, Any]:
+        """Ask VidBolt for a movie's HLS master, retrying transient failures."""
+        query = urllib.parse.urlencode({"type": media_type, "id": str(tmdb_id)})
+        api = f"https://vidbolt.xyz/api/resolve?{query}"
+        last: Optional[BaseException] = None
+        for attempt in range(max(1, attempts)):
+            try:
+                data = json.loads(self._http_get(api, timeout=15, attempts=1))
+                stream = data.get("stream") or {}
+                sources = [s for s in (stream.get("sources") or [])
+                           if str(s.get("url") or "").strip()]
+                hls = [s for s in sources if str(s.get("kind") or "").lower() == "hls"]
+                source = (hls or sources)[0]
+                return {
+                    "url": source["url"],
+                    "server": stream.get("server") or "",
+                    "quality": source.get("quality") or "",
+                    "kind": source.get("kind") or "",
+                }
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+                if attempt + 1 < attempts:
+                    time.sleep(0.5 * (attempt + 1))
+        detail = f" ({_clean_err(last)})" if last else ""
+        raise RuntimeError(f"Could not find a playable stream for that movie{detail}.")
+
+    def _provider_source(self, url: str) -> Optional[Dict[str, Any]]:
+        """Recognise a Reelix/VidBolt/Vidy movie or tv page and resolve its HLS master.
+
+        Returns ``{"url", "title", "thumb", "page_url", "server", "quality",
+        "referer"}`` or ``None`` when the URL is not a provider page.
+        """
+        ref = movie_providers.provider_ref(url)
+        if ref is None and not _is_provider_url(url):
+            return None
+        if ref is None:
+            raise RuntimeError("That page has no playable provider.")
+
+        page_url = url
+        # `freeda movie` carries the title/poster on the provider URL so the
+        # player does not depend on the movie site's page (which flakes).
+        params = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        title = (params.get("title") or [""])[0]
+        thumb = (params.get("poster") or [""])[0]
+        if not title:
+            try:
+                page = self._http_get(url)
+            except RuntimeError:
+                page = ""
+            title = self._page_title(page, suffixes=(" | Reelix", " — VidBolt",
+                                                     " - VidBolt", " | Vidy"))
+        source = movie_providers.resolve_title(
+            ref["id"], kind=ref["type"], season=ref.get("season", 1),
+            episode=ref.get("episode", 1))
+        source.update({"title": title, "thumb": thumb, "page_url": page_url,
+                       "tmdb_id": ref["id"], "type": ref["type"]})
+        return source
 
     # -- listing
     def search(self, query: str, n: int = SEARCH_N) -> List[Dict[str, Any]]:
@@ -285,25 +474,41 @@ class Resolver:
             hit = self._get(key)
             if hit:
                 return hit
+        # A movie page (Reelix/VidBolt) is a thin wrapper around a provider HLS
+        # master. Resolve that first, and keep the page's title/poster so the
+        # player does not show yt-dlp's generic playlist name.
+        provider: Optional[Dict[str, Any]] = None
+        if _is_provider_url(url):
+            pkey = ("p", url)
+            if not fresh:
+                provider = self._get(pkey)
+            if not provider:
+                provider = self._put(pkey, self._provider_source(url) or {})
+        target = provider.get("url") if provider else url
         # Prefer the default clients: they expose every resolution as a separate
         # video-only track, where the Android fallback returns one muxed file.
-        info = self._single(url, None, order=(1, 0))
+        referer = provider.get("referer") if provider else ""
+        headers = {"Referer": referer} if referer else None
+        info = self._single(target, None, order=(1, 0), headers=headers)
         formats = info.get("formats") or []
-        videos = [f for f in formats if f.get("url") and f.get("vcodec") not in (None, "none")
+        if provider:
+            self._carry_query(provider.get("url") or "", formats)
+        videos = [f for f in formats if f.get("url") and self._video_stream(f)
                   and f.get("ext") != "mhtml"]
-        muxed = [f for f in videos if f.get("acodec") not in (None, "none")]
+        # A generic HLS master (the kind a streaming provider serves through an
+        # iframe) lists its renditions without codec metadata and may hide a
+        # short "tiles" preview behind the top quality; drop those before use.
+        videos = self._drop_short_hls(videos)
+        muxed = [f for f in videos if self._audio_stream(f)]
 
         # The best audio-only track. High resolutions (1080p and up) are usually
         # video-only, so each of those qualities carries this URL to play sound
         # through a paired <audio> element.
         audio_url = ""
         audio_only = [f for f in formats if f.get("url")
-                      and f.get("vcodec") in (None, "none")
-                      and f.get("acodec") not in (None, "none")]
+                      and self._audio_stream(f) and not self._video_stream(f)]
         if audio_only:
-            audio_only.sort(key=lambda f: (f.get("ext") == "m4a",
-                                           str(f.get("protocol") or "").startswith("https"),
-                                           f.get("abr") or 0), reverse=True)
+            audio_only.sort(key=self._audio_rank, reverse=True)
             audio_url = audio_only[0]["url"]
 
         # One entry per height, holding the best rendering at that height: a
@@ -315,10 +520,22 @@ class Resolver:
                 continue
             if h not in best_by_height or self._video_rank(f) > self._video_rank(best_by_height[h]):
                 best_by_height[h] = f
+        ordered = sorted(best_by_height.items(), reverse=True)
+        if provider:
+            # The CDN occasionally 404s one rendition for a moment. Probe every
+            # quality and use only the ones that answer; if the probes all fail,
+            # keep them and let the player try anyway.
+            live = [(h, f) for h, f in ordered if self._url_ok(f.get("url") or "")]
+            if live:
+                ordered = live
+                best_by_height = dict(ordered)
+            if audio_url:
+                ranked = [f["url"] for f in audio_only]
+                audio_url = next((u for u in ranked if self._url_ok(u)), audio_url)
         qualities = []
-        for h, f in sorted(best_by_height.items(), reverse=True):
+        for h, f in ordered:
             fps = int(round(f.get("fps") or 0))
-            is_muxed = f.get("acodec") not in (None, "none")
+            is_muxed = self._audio_stream(f) and self._video_stream(f)
             qualities.append({
                 "id": str(f["format_id"]),
                 "height": h,
@@ -330,27 +547,37 @@ class Resolver:
                 "audio": "" if is_muxed else audio_url,
             })
 
-        # Start on the stream yt-dlp picked when it picked one (the muxed
-        # fallback). Otherwise start on the best quality up to 720p, so the
-        # first frame is safe; the sound then comes from the paired audio track
-        # when that quality is video-only.
-        stream = info.get("url")
+        # Start on the stream yt-dlp picked only when it is a muxed one (the
+        # Android fallback, or an HLS master that carries sound). Otherwise start
+        # on the best quality up to 720p, so the first frame is safe; the sound
+        # then comes from the paired audio track when that quality is video-only.
+        # yt-dlp's own pick is not trusted for video-only renditions: a generic
+        # HLS master can call a trick-play "tiles" track its best quality.
+        stream = ""
         selected: Dict[str, Any] = info
-        if stream:
-            # yt-dlp merges the selected format into the top-level info; map it
-            # back to its format entry so the codec check sees the real codecs.
-            selected = next((f for f in formats if f.get("url") == stream), info)
-        else:
-            if best_by_height:
-                heights = [h for h in best_by_height if h <= self.DEFAULT_VIDEO_MAX]
-                selected = best_by_height[max(heights) if heights else min(best_by_height)]
-            elif muxed:
-                selected = max(muxed, key=self._mux_rank)
+        picked = info.get("url")
+        picked_fmt = next((f for f in videos if f.get("url") == picked), None)
+        if picked_fmt is not None and self._audio_stream(picked_fmt):
+            selected = picked_fmt
+            stream = picked
+        elif best_by_height:
+            heights = [h for h in best_by_height if h <= self.DEFAULT_VIDEO_MAX]
+            selected = best_by_height[max(heights) if heights else min(best_by_height)]
+            stream = selected.get("url")
+        elif muxed:
+            selected = max(muxed, key=self._mux_rank)
+            stream = selected.get("url")
+        elif picked:
+            # Nothing usable by height: fall back to whatever yt-dlp selected.
+            selected = next((f for f in formats if f.get("url") == picked), info)
+            stream = picked
+        elif videos:
+            selected = videos[0]
             stream = selected.get("url")
         if not stream:
             raise RuntimeError("No playable video stream was found. Try updating yt-dlp.")
 
-        is_muxed = selected.get("acodec") not in (None, "none")
+        is_muxed = self._audio_stream(selected) and self._video_stream(selected)
         sel_id = str(selected.get("format_id") or "")
         label = next((q["label"] for q in qualities if q["id"] == sel_id), "")
         if not label:
@@ -358,13 +585,37 @@ class Resolver:
             sel_fps = int(round(selected.get("fps") or 0))
             label = (f"{sel_h}p" + (str(sel_fps) if sel_fps >= 50 else "")) if sel_h else ""
 
+        # Some CDNs need the master's query (the provider ``api_key``) on every
+        # segment, but their variant playlists omit it; and Vidy's CDN rejects
+        # playlist requests without its own referer. The ``<video>`` element can
+        # do neither, so those playlists are routed through the local relay,
+        # which adds the referer and rewrites the segments with the query.
+        carry = ""
+        if provider:
+            master_query = urllib.parse.urlsplit(provider.get("url") or "").query
+            if "api_key=" in master_query:
+                carry = master_query
+        if referer or carry:
+            def _relay(u: str) -> str:
+                return movie_providers.local_playlist(u, referer, carry) if u else u
+            for q in qualities:
+                q["url"] = _relay(q.get("url") or "")
+            audio_url = _relay(audio_url)
+            stream = _relay(stream)
+
         meta = _entry(info)
+        if provider:
+            meta["title"] = provider.get("title") or meta["title"]
+            meta["thumb"] = provider.get("thumb") or meta["thumb"]
+            # Keep the provider page so `refresh` can resolve a fresh stream.
+            meta["url"] = provider.get("page_url") or meta["url"]
         out = {
             "pageUrl": meta["url"] if _is_url(meta["url"]) else url,
             "url": stream,
             "audio": "" if is_muxed else audio_url,
             "title": meta["title"],
-            "channel": info.get("channel") or info.get("uploader") or meta["artist"],
+            "channel": "" if provider else
+                       (info.get("channel") or info.get("uploader") or meta["artist"]),
             "thumb": meta["thumb"],
             "duration": meta["duration"],
             "likes": info.get("like_count"),
@@ -374,6 +625,97 @@ class Resolver:
             "caption": self._caption_url(info),
         }
         return self._put(key, out)
+
+    @staticmethod
+    def _video_stream(f: Dict[str, Any]) -> bool:
+        """True for formats that carry picture, even when yt-dlp cannot name the
+        codec. A generic HLS master reports its renditions with ``vcodec=None``;
+        those still have a height (audio renditions never do)."""
+        codec = f.get("vcodec")
+        if codec not in (None, "none"):
+            return True
+        return codec is None and bool(f.get("height"))
+
+    @staticmethod
+    def _audio_stream(f: Dict[str, Any]) -> bool:
+        """True for formats that carry sound. Generic HLS audio renditions report
+        ``vcodec="none"`` with ``acodec=None``, so treat those as audio too."""
+        codec = f.get("acodec")
+        if codec not in (None, "none"):
+            return True
+        return codec is None and f.get("vcodec") == "none"
+
+    @staticmethod
+    def _audio_rank(f: Dict[str, Any]) -> tuple:
+        """Sort key for audio-only tracks: English first, then AAC/m4a, then the
+        higher bitrate. ``language`` is an ISO code ("eng") when the master names
+        its renditions."""
+        lang = str(f.get("language") or "").lower()
+        name = (str(f.get("format_id") or "") + " " + str(f.get("format_note") or "")).lower()
+        english = lang.startswith("en") or "english" in name
+        return (english, f.get("ext") == "m4a",
+                str(f.get("protocol") or "").startswith("https"), f.get("abr") or 0)
+
+    def _hls_duration(self, url: str) -> Optional[float]:
+        """Total EXTINF seconds of a media playlist (cached). Any failure, or a
+        playlist without segment durations, returns None. Provider playlists
+        flake briefly, so retry before concluding a rendition is unavailable."""
+        if not url:
+            return None
+        key = ("hlsdur", url)
+        hit = self._get(key)
+        if hit:
+            return hit.get("duration")
+        for attempt in range(3):
+            text = ""
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": BROWSER_UA, "Accept": "*/*"})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    text = resp.read(400_000).decode("utf-8", "replace")
+            except Exception:  # noqa: BLE001  -- a probe must never break playback
+                text = ""
+            spans = [float(x) for x in re.findall(r"#EXTINF:\s*([0-9.]+)", text)]
+            if spans:
+                total = float(sum(spans))
+                self._put(key, {"duration": total})
+                return total
+            if attempt + 1 < 3:
+                time.sleep(0.35 * (attempt + 1))
+        return None
+
+    def _drop_short_hls(self, videos: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Drop trick-play renditions of a generic HLS master.
+
+        Providers sometimes name a scrub/storyboard track as the top quality
+        (e.g. a "1080p" ``tiles.m3u8``) even though it will not play; its short
+        runtime, or a marker in its name, gives it away. Only codec-less HLS
+        renditions are compared, and only when there is more than one.
+        """
+        def is_hls(f: Dict[str, Any]) -> bool:
+            return str(f.get("protocol") or "") == "m3u8_native" and f.get("vcodec") is None
+
+        hls = [f for f in videos if is_hls(f)]
+        if len(hls) < 2:
+            return videos
+        named = [f for f in videos if not self._is_trick_play(f.get("url") or "")]
+        if named and len(named) < len(videos):
+            videos = named
+            hls = [f for f in videos if is_hls(f)]
+        if len(hls) < 2:
+            return videos
+        spans = {id(f): self._hls_duration(f.get("url") or "") for f in hls}
+        longest = max((d for d in spans.values() if d), default=0.0)
+        if longest <= 0:
+            return videos
+        kept = [f for f in videos if spans.get(id(f)) is None or spans[id(f)] >= longest * 0.5]
+        return kept or videos
+
+    @staticmethod
+    def _is_trick_play(url: str) -> bool:
+        """True for a scrub/preview playlist named like a trick-play track."""
+        path = urllib.parse.urlparse(url or "").path.lower()
+        return any(marker in path for marker in
+                   ("tiles", "sprite", "storyboard", "thumbs", "preview"))
 
     @staticmethod
     def _mux_rank(f: Dict[str, Any]) -> tuple:
@@ -485,6 +827,39 @@ body.max #stage{flex:1;aspect-ratio:auto;min-height:0;margin:0 14px 0}
 body.max #info{padding:8px 18px}
 body.max #av,body.max #acts .lbl{display:none}
 body.max #vt{font-size:13.5px}
+
+/* MOVIES: catalogue browser shown when the player is opened for movies */
+#movies{position:absolute;left:0;right:0;bottom:0;top:52px;z-index:16;display:flex;flex-direction:column;gap:12px;
+padding:12px 16px 12px;background:radial-gradient(120% 90% at 20% 0%,rgba(16,26,54,.985),rgba(6,10,22,.995));
+-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+#movies[hidden]{display:none}
+#mhead{display:flex;align-items:center;gap:12px;flex:none}
+#mhead .mttl{font-size:15px;letter-spacing:.02em}
+#mhead .mhint{flex:1;min-width:0;font-size:11.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mclose{width:28px;height:28px;border-radius:50%;border:1px solid var(--line-hi);background:rgba(8,16,36,.6);
+color:var(--text);cursor:pointer;display:grid;place-items:center;padding:0;flex:none}
+#mclose svg{width:14px;height:14px}
+#mclose:hover{background:rgba(138,180,255,.22)}
+#mbar{display:flex;gap:10px;flex:none}
+#mbar input{flex:1;min-width:0;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:10px;
+padding:10px 13px;color:var(--text);font-family:inherit;font-size:13px;outline:none;user-select:text;-webkit-user-select:text}
+#mbar input::placeholder{color:var(--dim)}
+#mbar input:focus{border-color:var(--line-hi)}
+#mbar button{background:rgba(138,180,255,.14);color:var(--text);border:1px solid var(--line-hi);border-radius:10px;
+padding:0 18px;font-family:inherit;font-size:12.5px;cursor:pointer}
+#mbar button:hover{background:rgba(138,180,255,.26)}
+#mgrid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));
+gap:14px 12px;align-content:start;padding:2px 2px 8px}
+.mcard{display:flex;flex-direction:column;gap:6px;background:none;border:none;color:var(--text);font-family:inherit;
+text-align:left;cursor:pointer;padding:0;min-width:0}
+.mcard .p{width:100%;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:linear-gradient(135deg,#1a2450,#0b1230);
+border:1px solid var(--line);display:block;position:relative}
+.mcard .p img{width:100%;height:100%;object-fit:cover;display:block}
+.mcard .k{position:absolute;top:6px;left:6px;background:rgba(8,16,36,.82);border:1px solid var(--line-hi);
+color:var(--text);font-size:9.5px;letter-spacing:.06em;padding:1px 5px;border-radius:5px}
+.mcard:hover .p,.mcard:focus-visible .p{border-color:var(--accent);box-shadow:0 0 14px rgba(120,170,255,.35)}
+.mcard .t{font-size:12px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mcard .y{font-size:10.5px;color:var(--dim);margin-top:-3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 """
 
 VIDEO_BODY = r"""
@@ -531,6 +906,18 @@ VIDEO_BODY = r"""
     </div>
   </div>
   <div id="upnext"><div id="uh">Up Next</div><div id="ul"></div></div>
+  <div id="movies" hidden>
+    <div id="mhead">
+      <span class="mttl">Movies &amp; Shows</span>
+      <span class="mhint" id="mstatus">Search a movie or show</span>
+      <button id="mclose" type="button" title="Close search (Esc)" data-i="close"></button>
+    </div>
+    <form id="mbar">
+      <input type="text" id="mq" placeholder="Search movies or shows… (a title, or a title and year)" autocomplete="off">
+      <button id="mgo" type="submit">Search</button>
+    </form>
+    <div id="mgrid"></div>
+  </div>
   <div class="menu" id="menu" hidden></div>
   <div id="toast"></div>
 </div>
@@ -600,13 +987,74 @@ async function loadVideo(text, o) {
     if (!keep || r.upnext) ups = r.upnext || [];
     renderUp(); startVideo(r.video, {play: !!o.play});
     if (!r.upnext && (!keep || !ups.length)) related(r.video, t);
-  } catch (e) { if (t === req) showError(e.message || String(e)); }
+  } catch (e) {
+    if (t === req) {
+      const msg = e.message || String(e);
+      if (!movieFail(msg)) showError(msg);
+    }
+  }
 }
 window.loadVideo = loadVideo;
+
+// ---- movies: a catalogue browser for `freeda movie`
+let movieMode = false, movieEntries = [];
+function setMovieStatus(msg) { const el = $('mstatus'); if (el) el.textContent = msg || ''; }
+function renderMovies(entries) {
+  movieEntries = entries || [];
+  const grid = $('mgrid');
+  if (!grid) return;
+  if (!movieEntries.length) { grid.innerHTML = ''; return; }
+  grid.innerHTML = movieEntries.map((m, i) => {
+    const poster = m.poster || m.backdrop || '';
+    const rating = (typeof m.rating === 'number') ? '  ★' + m.rating.toFixed(1) : '';
+    const kind = (m.type === 'tv') ? 'Series' : 'Movie';
+    return '<button class="mcard" type="button" data-i="' + i + '">' +
+      '<span class="p">' + (poster ? '<img src="' + esc(poster) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') +
+      (m.type === 'tv' ? '<span class="k">TV</span>' : '') + '</span>' +
+      '<span class="t">' + esc(m.title || '') + '</span>' +
+      '<span class="y">' + esc(m.year || '') + ' · ' + kind + rating + '</span>' +
+      '</button>';
+  }).join('');
+  setMovieStatus(movieEntries.length + ' result' + (movieEntries.length === 1 ? '' : 's') + ' — click one to play');
+}
+// A failed movie/series load should not strand the user on a black window:
+// reopen the catalogue with the reason so another result can be chosen.
+function movieFail(msg) {
+  if (!movieMode) return false;
+  showMovies(true);
+  setMovieStatus('⚠ ' + (msg || 'That title could not be played.') + ' — try another result');
+  return true;
+}
+async function searchMovies(q) {
+  q = (q || '').trim(); if (!q) return;
+  setMovieStatus('Searching…');
+  try {
+    const r = await api().search_movies(q);
+    if (r.error) { renderMovies([]); setMovieStatus(r.error); return; }
+    const entries = r.entries || [];
+    renderMovies(entries);
+    if (!entries.length) setMovieStatus('No movies found for “' + q + '”.');
+  } catch (e) { renderMovies([]); setMovieStatus(e && e.message ? e.message : String(e)); }
+}
+function showMovies(on) {
+  const panel = $('movies'); if (!panel) return;
+  panel.hidden = !on;
+  if (on) setTimeout(() => { const q = $('mq'); q.focus(); q.select(); }, 40);
+}
+$('mbar').addEventListener('submit', (ev) => { ev.preventDefault(); searchMovies($('mq').value); });
+$('mgrid').addEventListener('click', (ev) => {
+  const card = ev.target.closest('.mcard'); if (!card) return;
+  const m = movieEntries[+card.dataset.i]; if (!m) return;
+  $('mq').value = m.title || '';
+  showMovies(false);
+  loadVideo(m.target || m.watch, { play: true });
+});
+$('mclose').addEventListener('click', () => showMovies(false));
 
 function startVideo(d, o) {
   o = o || {}; cur = d; retried = null; qSel = 'auto'; clearCaps(); disliked = false;
   $('empty').hidden = true;
+  if (movieMode) showMovies(false);
   $('vt').textContent = d.title || 'Video';
   $('vc').textContent = [d.channel, d.resolution].filter(Boolean).join(' · ');
   const av = $('av'); if (d.thumb) av.src = d.thumb; else av.removeAttribute('src');
@@ -749,11 +1197,15 @@ v.addEventListener('ended', () => {
 });
 v.addEventListener('error', async () => {
   if (!cur || !v.getAttribute('src')) return;
+  // WebKit fires a stray `error` while it recovers an HLS stream, without
+  // setting `MediaError`. Only a real media failure (v.error) is worth a
+  // re-resolve; reloading on the transient event resets playback.
+  if (!v.error) return;
   if (retried !== cur.pageUrl) {
     retried = cur.pageUrl; const at = v.currentTime; busy('Refreshing stream…');
     try { const r = await api().refresh(cur.pageUrl); if (r.error) throw new Error(r.error); startVideo(r.video, {at, play: at > 0.5}); retried = cur.pageUrl; }
-    catch (e) { showError(e.message || String(e)); }
-  } else showError('The stream could not be played. The format may be unsupported or the link may have expired.');
+    catch (e) { const m = e.message || String(e); if (!movieFail(m)) showError(m); }
+  } else { const m = 'The stream could not be played. The format may be unsupported or the link may have expired.'; if (!movieFail(m)) showError(m); }
 });
 function upd() {
   if (seeking) return;
@@ -857,12 +1309,12 @@ $('mx').addEventListener('click', () => api().close());
 // ---- chrome
 $('bar').addEventListener('submit', (ev) => { ev.preventDefault(); const t = $('url').value.trim(); if (t) loadVideo(t); });
 function showBar(show) { const b = $('bar'); b.hidden = show === undefined ? !b.hidden : !show; if (!b.hidden) { $('url').focus(); $('url').select(); } }
-$('addbtn').addEventListener('click', () => showBar());
+$('addbtn').addEventListener('click', () => { if (movieMode) { showMovies($('movies').hidden); } else { showBar(); } });
 $('minbtn').addEventListener('click', () => api().minimize());
 $('closebtn').addEventListener('click', () => api().close());
 document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l') { e.preventDefault(); showBar(true); return; }
-  if (e.key === 'Escape') { $('menu').hidden = true; $('pop').hidden = true; if (maxed) setMax(false); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l') { e.preventDefault(); if (movieMode) { showMovies(true); $('mq').focus(); } else { showBar(true); } return; }
+  if (e.key === 'Escape') { if (movieMode && !$('movies').hidden) { showMovies(false); return; } $('menu').hidden = true; $('pop').hidden = true; if (maxed) setMax(false); return; }
   if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key;
   if (k === ' ') { e.preventDefault(); togglePlay(); }
@@ -892,7 +1344,14 @@ async function init() {
   Object.assign(P, b.prefs); applyVolume(); v.playbackRate = P.rate; v.loop = P.loop; va.loop = P.loop;
   renderUp(); updateMini();
   if (b.mini) { isMini = true; document.body.classList.add('mini'); miniVisuals(true); }
-  if (b.pending) loadVideo(b.pending, {play: true}); else if (!isMini) $('url').focus();
+  if (b.movies) {
+    movieMode = true;
+    document.title = 'Freeda Movies';
+    const t = document.querySelector('#head .ttl'); if (t) t.textContent = 'Movies & Shows';
+    $('addbtn').title = 'Search movies & shows (Cmd+L)';
+    if (b.pending) loadVideo(b.pending, {play: true}); else if (!isMini) showMovies(true);
+  } else if (b.pending) loadVideo(b.pending, {play: true});
+  else if (!isMini) $('url').focus();
 }
 window.addEventListener('pywebviewready', init);
 if (window.pywebview && window.pywebview.api) init();
@@ -958,6 +1417,9 @@ class MediaHub:
         self._active = "music"
         self._autoplay_music = False
         self._pending_video = ""
+        # Set by video_player.py --movies: the window opens as the movie player
+        # (a catalogue search built into the normal video page).
+        self.movie_mode = False
         # Standalone players (music_player.py) want one window and nothing else:
         # no dock window and no mini_orb level juggling, both of which add
         # startup cost and import Quartz.
@@ -1569,7 +2031,9 @@ class VideoApi(_CommonApi):
 
     def boot(self) -> Dict[str, Any]:
         pending, HUB._pending_video = HUB._pending_video, ""
-        return {"prefs": HUB.state["video"], "pending": pending, "mini": bool(HUB.state["mini"].get("video"))}
+        return {"prefs": HUB.state["video"], "pending": pending,
+                "mini": bool(HUB.state["mini"].get("video")),
+                "movies": bool(HUB.movie_mode)}
 
     def save_prefs(self, prefs: Dict[str, Any]) -> None:
         if not isinstance(prefs, dict):
@@ -1609,7 +2073,22 @@ class VideoApi(_CommonApi):
         except Exception as exc:  # noqa: BLE001
             return {"error": _clean_err(exc)}
 
+    def search_movies(self, query: str) -> Dict[str, Any]:
+        """Catalogue search for the movie player's built-in search box."""
+        query = (query or "").strip()
+        if not query:
+            return {"entries": []}
+        try:
+            return {"entries": movie_providers.search_titles(query, 18)}
+        except Exception as exc:  # noqa: BLE001
+            return {"error": _clean_err(exc), "entries": []}
+
     def related(self, page_url: str, title: str, channel: str) -> Dict[str, Any]:
+        # A movie is not followed by a YouTube clip: providers have no "next
+        # episode" list here, so leave Up Next empty instead of queueing the
+        # first search result for the title.
+        if _is_provider_url(page_url or ""):
+            return {"entries": []}
         try:
             return {"entries": HUB.res.related(title or "", channel or "", page_url or "")}
         except Exception as exc:  # noqa: BLE001

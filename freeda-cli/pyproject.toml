@@ -24,6 +24,7 @@ py-modules = [
     "freeda_cli_radio",
     "freeda_cli_music",
     "freeda_cli_video",
+    "freeda_cli_movie",
     "freeda_cli_logs",
     "freeda_cli_opencode",
     "opencode_model",

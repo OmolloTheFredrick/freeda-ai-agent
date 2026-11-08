@@ -15,6 +15,7 @@ from freeda_cli_refresh import cmd_refresh
 from freeda_cli_radio import cmd_radio
 from freeda_cli_music import cmd_music
 from freeda_cli_video import cmd_video
+from freeda_cli_movie import cmd_movie
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -151,6 +152,33 @@ def build_parser() -> argparse.ArgumentParser:
         help="Open the compact bar (same as 'freeda video mini').",
     )
     video.set_defaults(func=cmd_video)
+
+    movie = sub.add_parser(
+        "movie",
+        help="Open the movie player, or search a movie/show and play it (no backend needed).",
+    )
+    movie.add_argument(
+        "query", nargs="*", default=[],
+        help="Movie or show title to search, a provider URL to open, or 'off' to "
+             "close the movie player. Omit it to open the player with search.",
+    )
+    movie.add_argument(
+        "--mini", "-m", action="store_true",
+        help="Open the compact video bar.",
+    )
+    movie.add_argument(
+        "--pick", type=int, default=None, metavar="N",
+        help="Play the Nth search result (1-based) instead of asking.",
+    )
+    movie.add_argument(
+        "--list", action="store_true",
+        help="List the search results and exit.",
+    )
+    movie.add_argument(
+        "--url", action="store_true",
+        help="Print the resolved stream URL and exit.",
+    )
+    movie.set_defaults(func=cmd_movie)
 
     return parser
 

@@ -35,6 +35,8 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser = argparse.ArgumentParser(prog="video_player.py", description="Freeda standalone video player.")
     parser.add_argument("target", nargs="*", help="A video URL or search to open.")
     parser.add_argument("--mini", "-m", action="store_true", help="Open the compact bar.")
+    parser.add_argument("--movies", action="store_true",
+                        help="Open as the movie player (catalogue search built in).")
     parser.add_argument("--debug", "-d", action="store_true", help="Stream WebKit diagnostics.")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv[1:])
 
@@ -48,6 +50,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     hub = media_player.HUB
     hub.standalone = True         # no dock window, no mini_orb level juggling
     hub.state["mini"]["video"] = mini
+    hub.movie_mode = bool(args.movies)
     if target:
         hub._pending_video = target
     hub.open_video()

@@ -119,10 +119,10 @@ def _load_state() -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _save_state(mode: str, target: str, pid: int) -> None:
+def _save_state(mode: str, target: str, pid: int, movie: bool = False) -> None:
     VIDEO_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
     VIDEO_STATE_PATH.write_text(json.dumps(
-        {"mode": mode, "target": target, "pid": pid}, indent=2,
+        {"mode": mode, "target": target, "pid": pid, "movie": bool(movie)}, indent=2,
     ))
 
 
@@ -305,7 +305,8 @@ def _stop(silent: bool = False) -> int:
     return 0
 
 
-def _launch(script: Path, python: Path, mode: str, target: str) -> int:
+def _launch(script: Path, python: Path, mode: str, target: str,
+            extra_args: list[str] | None = None, movie: bool = False) -> int:
     env = os.environ.copy()
 
     VIDEO_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -314,6 +315,7 @@ def _launch(script: Path, python: Path, mode: str, target: str) -> int:
         cmd.append(target)
     if mode == "mini":
         cmd.append("--mini")
+    cmd.extend(extra_args or [])
     try:
         with VIDEO_LOG_PATH.open("wb") as log:
             proc = subprocess.Popen(
@@ -329,14 +331,15 @@ def _launch(script: Path, python: Path, mode: str, target: str) -> int:
         print(f"✗ Failed to start the video player: {exc}", file=sys.stderr)
         return 1
 
-    print(f"→ Opening the {'mini' if mode == 'mini' else 'full'} video player"
+    print(f"→ Opening the {'mini' if mode == 'mini' else 'full'} "
+          f"{'movie player' if movie else 'video player'}"
           + (f" for {target}" if target else "") + "...")
     if not _wait_for_start(proc):
         _report_failure(proc)
         _clear_state()
         return 1
 
-    _save_state(mode, target, proc.pid)
+    _save_state(mode, target, proc.pid, movie=movie)
     print(f"✓ Video playing (pid {proc.pid})")
     print(f"  log: {_short_path(VIDEO_LOG_PATH)}")
     return 0

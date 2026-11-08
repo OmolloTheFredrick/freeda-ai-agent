@@ -57,6 +57,12 @@ freeda video        # open the standalone video player (no backend needed)
 freeda video "lofi" # open it with a search (or pass a video URL)
 freeda video mini   # open the compact video bar
 freeda video off    # close the video player
+freeda movie        # open the movie player with built-in search (no backend needed)
+freeda movie "the dark knight"  # search a movie or show and play it
+freeda movie "silicon valley"   # finds the series when the movie namesake has no source
+freeda movie "dune" --list      # list the search results and exit
+freeda movie "dune" --pick 2    # play the second search result
+freeda movie off    # close the movie/video player
 ```
 
 `freeda wake` leaves the backend running after the desktop app exits. Use `freeda power down` to stop it.
@@ -89,6 +95,26 @@ button in the controls) for full screen; the compact bar keeps the video playing
 inside its thumbnail. It also needs neither the backend nor a model, and is
 launched with the project `.venv` interpreter.
 
+`freeda movie` opens the movie player: the same video player, in a movie mode
+with a catalogue search built in. With no title it opens straight to search, so
+you can browse posters and click one to play; the search box stays available
+from the header button after playback starts. With a title it searches Reelix's
+TMDB-backed catalogue and opens that title directly. The catalogue covers both
+films and TV series (results are labelled), so `freeda movie "silicon valley"`
+finds the 2014 series when the 2013 movie namesake has no source. The search runs
+against Reelix and the stream comes from VidBolt or Vidy (the provider is probed
+before it is used; series prefer Vidy, whose H.264 stream plays in WebKit where
+VidBolt's HEVC renditions stall). The provider page is what the player opens, so
+it still shows the title and poster. If a title has no source anywhere, the CLI
+says so and suggests `--list`/`--pick`, and the player reopens the catalogue with
+the reason instead of leaving a blank window. `freeda movie "the dark knight"`
+picks the top match, `--pick N` selects another, `--list` prints the results, and
+`--url` prints the resolved stream URL without opening the player. A trailing
+year is understood too, so `freeda movie "superman 2025"` finds the right film.
+`freeda movie off` closes the player (the same player `freeda video` uses). It
+also needs neither the backend nor a model, and is launched with the project
+`.venv` interpreter.
+
 ## Logs
 
 The desktop app prints a lot of `[tag] ...` diagnostics. `freeda wake` captures
@@ -119,6 +145,7 @@ way) even without `--debug-mode`, so a failure is visible without the noise.
 - `freeda_cli_radio.py` opens the radio mini player from `radio_player.py` (`freeda radio`).
 - `freeda_cli_music.py` opens the standalone music player from `music_player.py` (`freeda music`).
 - `freeda_cli_video.py` opens the standalone video player from `video_player.py` (`freeda video`).
+- `freeda_cli_movie.py` searches Reelix for movies and series, resolves a VidBolt/Vidy stream (via the shared `movie_providers.py`), and plays it via `freeda video`'s player (`freeda movie`).
 - `freeda_cli_opencode.py` manages the `opencode serve` instance Freeda starts for the Projects tab and code mode.
 - `freeda_cli_logs.py` captures each process's output per run and renders the `--debug-mode` banners.
 - `freeda_cli_agent.py` launches the terminal PyClaw agent using the configured backend.
