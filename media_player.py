@@ -993,11 +993,18 @@ function loadAudio(url, at) {
   va.volume = Math.max(0, Math.min(1, P.volume * duck)); try { va.load(); } catch (e) {}
 }
 function playAudio() { if (va.getAttribute('src')) va.play().catch(() => {}); }
+// Seeking an HLS audio track rebuffers it, so nudging it back every update makes
+// the sound stutter. Both elements follow the same media clock, so leave them
+// alone unless they genuinely drift far apart, and then correct only rarely.
+let lastAudioFix = 0;
 function syncAudio(force) {
   if (!va.getAttribute('src')) return;
-  if (force) { try { va.currentTime = v.currentTime; } catch (e) {} return; }
-  if (va.paused) return;
-  if (Math.abs(va.currentTime - v.currentTime) > 0.3) va.currentTime = v.currentTime;
+  if (force) { try { va.currentTime = v.currentTime; } catch (e) {} lastAudioFix = Date.now(); return; }
+  if (va.paused || v.paused) return;
+  if (Math.abs(va.currentTime - v.currentTime) > 1.0 && Date.now() - lastAudioFix > 5000) {
+    lastAudioFix = Date.now();
+    try { va.currentTime = v.currentTime; } catch (e) {}
+  }
 }
 function busy(msg) { const b = $('busy'); b.hidden = !msg; if (msg) $('busytxt').textContent = msg; }
 function showError(msg) { $('empty').hidden = false; $('empty').firstElementChild.innerHTML = '⚠ ' + esc(msg); busy(''); }
@@ -1214,9 +1221,14 @@ $('bigplay').addEventListener('click', togglePlay);
 v.addEventListener('click', togglePlay);
 v.addEventListener('dblclick', () => (isMini ? setMini(false) : full ? setFullscreen(false) : setMax(!maxed)));
 v.addEventListener('play', () => { renderPlay(); playAudio(); wake(); try { api().notify_playing(true); } catch (e) {} });
-v.addEventListener('playing', () => { busy(''); retried = null; renderPlay(); });
+v.addEventListener('playing', () => {
+  busy(''); retried = null; renderPlay();
+  // Resume the paired audio after a buffering gap; its clock was paused with
+  // the picture, so there is nothing to re-seek.
+  if (va.getAttribute('src') && va.paused) va.play().catch(() => {});
+});
 v.addEventListener('pause', () => { va.pause(); renderPlay(); wake(); try { api().notify_playing(false); } catch (e) {} });
-v.addEventListener('waiting', () => { if (cur) busy('Buffering…'); });
+v.addEventListener('waiting', () => { if (cur) busy('Buffering…'); if (va.getAttribute('src') && !va.paused) va.pause(); });
 v.addEventListener('canplay', () => busy(''));
 v.addEventListener('loadedmetadata', () => { busy(''); if (pendingSeek) { v.currentTime = pendingSeek; pendingSeek = 0; } upd(); });
 v.addEventListener('ended', () => {
