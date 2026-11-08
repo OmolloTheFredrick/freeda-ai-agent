@@ -68,7 +68,7 @@ body { color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Te
 .grad-text { background:linear-gradient(90deg,#fff,#b9ccff 60%,#93b4ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
 
 /* Surfaces: windows, widgets, composer, palette, dock all share one panel style */
-.glass, .window, .widget { background:linear-gradient(180deg,#0c1530c9,#08101f4f); border:1px solid var(--line); border-radius:18px; box-shadow:0 18px 44px -24px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.04); }
+.glass, .window, .widget { background:linear-gradient(180deg,#0c1530f7,#08101ff2); border:1px solid var(--line); border-radius:18px; box-shadow:0 18px 44px -24px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.04); }
 .widget { overflow:hidden; }
 #leftSidebar { overflow-x:hidden; overflow-y:auto; }
 #rightSidebar > .widget { flex-shrink:0; } #rightSidebar { scrollbar-gutter:stable; }
