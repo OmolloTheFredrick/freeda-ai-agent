@@ -68,7 +68,7 @@ body { background:transparent; color:var(--ink); font-family:-apple-system,Blink
 .grad-text { background:linear-gradient(90deg,#fff,#b9ccff 60%,#93b4ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
 
 /* Surfaces: windows, widgets, composer, palette, dock all share one panel style */
-.glass, .window, .widget, #dock { background:linear-gradient(180deg,#0c1530c9,#08101f4f); border:1px solid var(--line); border-radius:18px; box-shadow:0 18px 44px -24px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.04); }
+.glass, .window, .widget { background:linear-gradient(180deg,#0c1530c9,#08101f4f); border:1px solid var(--line); border-radius:18px; box-shadow:0 18px 44px -24px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.04); }
 .widget { overflow:hidden; }
 #leftSidebar { overflow-x:hidden; overflow-y:auto; }
 #rightSidebar > .widget { flex-shrink:0; } #rightSidebar { scrollbar-gutter:stable; }
@@ -110,12 +110,6 @@ details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem
 .prose-f { line-height:1.65; } .prose-f strong { font-weight:600; color:#fff; }
 .prose-f code { font-family:'SF Mono','JetBrains Mono',monospace; font-size:12px; padding:1px 6px; border-radius:6px; background:rgba(106,150,255,.12); border:1px solid rgba(106,150,255,.24); color:#bcd0ff; }
 .prose-f pre.code { font-family:'SF Mono','JetBrains Mono',monospace; font-size:12px; margin:8px 0; padding:12px 14px; border-radius:12px; background:#050916; border:1px solid var(--line); color:#d3dcf7; overflow:auto; max-height:24rem; white-space:pre; }
-
-/* Dock */
-#dock { position:relative; z-index:30; align-self:center; margin:10px 0 12px; display:flex; gap:6px; padding:7px 9px; border-radius:20px; }
-.dock-i { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#b9ccff; background:rgba(106,150,255,.08); border:1px solid rgba(106,150,255,.26); transition:all .15s; }
-.dock-i:hover { color:#fff; background:rgba(106,150,255,.2); border-color:rgba(106,150,255,.6); transform:translateY(-4px); box-shadow:0 8px 18px -8px rgba(106,150,255,.7); }
-.dock-sep { width:1px; background:var(--line); margin:5px 3px; }
 
 /* Orb dock (lower left of the left column) */
 #orbDock { position:relative; height:19rem; flex-shrink:0; overflow:hidden; border-top:1px solid var(--line); background:radial-gradient(75% 62% at 50% 38%, rgba(74,120,245,.18), transparent 75%); }
@@ -172,7 +166,7 @@ details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem
 
 <body class="h-full overflow-hidden flex flex-col select-none" data-busy="0">
 <!-- Desktop -->
-<div id="desktop" class="relative z-10 flex-1 min-h-0 flex gap-3 p-3 pb-0">
+<div id="desktop" class="relative z-10 flex-1 min-h-0 flex gap-3 p-3">
 
   <!-- Left widget: workspace + Freeda orb (lower left) -->
   <aside id="leftSidebar" class="widget w-[19rem] shrink-0 flex flex-col min-h-0">
@@ -329,17 +323,6 @@ details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem
     </section>
   </aside>
 </div>
-
-<!-- Dock -->
-<nav id="dock" aria-label="Dock">
-  <button class="dock-i" title="New session" aria-label="New session" onclick="bridgeCall('new_session')"><i data-lucide="square-plus" class="w-5 h-5"></i></button>
-  <span class="dock-sep"></span>
-  <button id="toggleSidePanelBtn" class="dock-i" title="Workspace panel" aria-label="Toggle workspace panel"><i data-lucide="panel-left" class="w-5 h-5"></i></button>
-  <button id="toggleArtifactsBtn" class="dock-i" title="Diagnostics" aria-label="Toggle diagnostics"><i data-lucide="panel-right" class="w-5 h-5"></i></button>
-  <span class="dock-sep"></span>
-  <button class="dock-i" title="Cycle orb view (V)" aria-label="Cycle orb view" onclick="Orb.cycle()"><i data-lucide="orbit" class="w-5 h-5"></i></button>
-  <button class="dock-i" title="Speech" aria-label="Toggle speech" onclick="toggleVoice()"><i data-lucide="volume-2" class="w-5 h-5"></i></button>
-</nav>
 
 <script>
 lucide.createIcons();
@@ -1050,8 +1033,6 @@ function toggleVoice() {
   renderVoice();
   bridgeCall('toggle_voice', voiceOn);
 }
-$('toggleSidePanelBtn').addEventListener('click', () => $('leftSidebar').classList.toggle('hidden'));
-$('toggleArtifactsBtn').addEventListener('click', () => $('rightSidebar').classList.toggle('hidden'));
 $('closeRightSidebar').addEventListener('click', () => $('rightSidebar').classList.add('hidden'));
 
 /* Boot */
@@ -1908,6 +1889,10 @@ if __name__ == "__main__":
         width=1280,
         height=850,
         min_size=(900, 600),
+        frameless=True,
+        easy_drag=False,
+        on_top=True,
+        transparent=True,
         background_color="#050913",
     )
     api.attach(window)

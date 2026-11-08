@@ -2345,8 +2345,9 @@ def main() -> None:
     workspace_api.set_presenter(_present_workspace)
     workspace_window = webview.create_window(
         "Freeda Workspace", html=workspace.PAGE, js_api=workspace_api,
+        frameless=True, easy_drag=False,
         hidden=True, min_size=(900, 600), on_top=True,
-        background_color=FALLBACK_BG, **geom("workspace"),
+        **geom("workspace"), **kwargs,
     )
     workspace.attach(workspace_window, workspace_api)
     workspace_window.events.loaded += workspace_api.sync_state
