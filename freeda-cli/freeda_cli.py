@@ -17,7 +17,6 @@ from freeda_cli_radio import cmd_radio
 from freeda_cli_music import cmd_music
 from freeda_cli_video import cmd_video
 from freeda_cli_movie import cmd_movie
-from freeda_cli_workspace import cmd_workspace
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -219,19 +218,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print the resolved stream URL and exit.",
     )
     movie.set_defaults(func=cmd_movie)
-
-    workspace = sub.add_parser(
-        "workspace",
-        help="Open Freeda's full desktop workspace window (the chat UI with "
-             "sessions, modes, the orb dock, and diagnostics).",
-    )
-    workspace.add_argument(
-        "action", nargs="?", default="open",
-        help="'open' (default) launches the window, 'off' closes it, "
-             "'restart' closes and reopens it, and 'status' reports whether it "
-             "is running.",
-    )
-    workspace.set_defaults(func=cmd_workspace)
 
     return parser
 

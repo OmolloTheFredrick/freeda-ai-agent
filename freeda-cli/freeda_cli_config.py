@@ -36,8 +36,8 @@ VIDEO_STATE_PATH = Path.home() / ".freeda" / "video.json"
 # reaches the movie window.
 MOVIE_STATE_PATH = Path.home() / ".freeda" / "movie.json"
 
-# The full desktop workspace (`freeda workspace`). Its own file so its PID never
-# touches the orb, backend, or any of the media players.
+# The full desktop workspace (`freeda wake workspace`). Its own file so its PID
+# never touches the orb, backend, or any of the media players.
 WORKSPACE_STATE_PATH = Path.home() / ".freeda" / "workspace.json"
 
 # OpenCode's API server: `freeda power up` starts it, `freeda power down` stops

@@ -1,9 +1,9 @@
-"""`freeda workspace` — launch and manage Freeda's full desktop workspace.
+"""Launch and manage Freeda's full desktop workspace (via `freeda wake`).
 
-`freeda workspace` opens ``workspace.py`` as its own window: the chat UI with
-the session list, the mode switch, the orb dock, and the diagnostics panel.
-``freeda workspace off`` closes it, ``freeda workspace restart`` reloads it, and
-``freeda workspace status`` reports whether it is running.
+``freeda wake workspace`` opens ``workspace.py`` as its own window: the chat UI
+with the session list, the mode switch, the orb dock, and the diagnostics panel.
+``freeda wake workspace off`` closes it, ``freeda wake workspace restart``
+reloads it, and ``freeda wake workspace status`` reports whether it is running.
 
 The workspace is a pywebview window, so it is launched detached and the command
 returns immediately. It imports ``assistant``, ``local_qwen_client`` and the
@@ -11,9 +11,9 @@ rest of the app, which live with the project rather than in the CLI's own
 (pipx) environment, so the launcher runs the script with the project's
 ``.venv`` interpreter and with the project root as its working directory.
 
-It is separate from `freeda wake`: ``workspace.py`` opens on its own, and it is
-also the same UI that ``freeda.py`` embeds, so it is handy when only the
-workspace is wanted. The inference backend is not started here; use
+It is separate from the orb in `freeda wake`: ``workspace.py`` opens on its own,
+and it is also the same UI that ``freeda.py`` embeds, so it is handy when only
+the workspace is wanted. The inference backend is not started here; use
 ``freeda power up`` (or ``freeda wake``) first if you want local replies.
 """
 from __future__ import annotations
@@ -251,7 +251,8 @@ def cmd_workspace(args: argparse.Namespace) -> int:
     restart = action in _RESTART_WORDS
     if not restart and action not in _START_WORDS:
         print(f"✗ Unknown option '{action}'.", file=sys.stderr)
-        print("  Usage: freeda workspace [open|off|restart|status]", file=sys.stderr)
+        print("  Usage: freeda wake workspace [open|off|restart|status]",
+              file=sys.stderr)
         return 2
 
     script = _find_script()
@@ -389,6 +390,6 @@ def _short_path(path: Path) -> str:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(prog="freeda workspace")
+    parser = argparse.ArgumentParser(prog="freeda wake workspace")
     parser.add_argument("action", nargs="?", default="open")
     raise SystemExit(cmd_workspace(parser.parse_args()))

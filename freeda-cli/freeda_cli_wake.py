@@ -266,8 +266,10 @@ def cmd_wake(args: argparse.Namespace) -> int:
     if variant == "workspace":
         # The workspace launcher detaches itself and records its own PID.
         os.environ.update(env)
-        log.note("→ Opening the Freeda workspace...")
-        rc = _wake_workspace()
+        action = app_args[0] if app_args else "open"
+        log.note("→ Opening the Freeda workspace..."
+                 if action in ("", "open") else f"→ Freeda workspace: {action}...")
+        rc = _wake_workspace(action)
         log.close()
         return rc
     if variant == "agent":
@@ -444,11 +446,14 @@ def _launch_attached(entry: str, app_args: list[str], env: dict[str, str],
     return rc if rc >= 0 else 1
 
 
-def _wake_workspace() -> int:
-    """Open the full workspace window via its own launcher (which detaches)."""
+def _wake_workspace(action: str = "open") -> int:
+    """Open (or manage) the workspace via its own launcher, which detaches.
+
+    ``freeda wake workspace [open|off|restart|status]`` forwards the action.
+    """
     from freeda_cli_workspace import cmd_workspace
 
-    return cmd_workspace(argparse.Namespace(action="open"))
+    return cmd_workspace(argparse.Namespace(action=action))
 
 
 def _wake_agent(app_args: list[str], env: dict[str, str], log: WakeLog,
