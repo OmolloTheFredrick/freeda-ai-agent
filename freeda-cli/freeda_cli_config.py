@@ -31,6 +31,11 @@ MUSIC_STATE_PATH = Path.home() / ".freeda" / "music.json"
 # reason: its PID, mode, and last-opened target are its own bookkeeping.
 VIDEO_STATE_PATH = Path.home() / ".freeda" / "video.json"
 
+# The movie player (`freeda movie`). Its own file so it can run alongside the
+# video player: opening a film never closes the video, and `movie off` only
+# reaches the movie window.
+MOVIE_STATE_PATH = Path.home() / ".freeda" / "movie.json"
+
 # OpenCode's API server: `freeda power up` starts it, `freeda power down` stops
 # it, and the orb's Projects tab talks to it.
 OPENCODE_DEFAULT_HOST = "127.0.0.1"

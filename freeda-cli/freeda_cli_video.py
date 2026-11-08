@@ -4,7 +4,8 @@
 bar. A URL or search may follow the command, and it is loaded as soon as the
 window opens. The player is a pywebview window rather than a terminal program,
 so it is launched detached with ``video_player.py`` and the command returns
-immediately. `freeda video off` closes whatever is open.
+immediately. `freeda video off` closes the video player only; the movie player
+(`freeda movie`) is a separate window with its own run-state and is left alone.
 
 The player needs ``pywebview`` and ``yt-dlp``, which live in the project's
 ``.venv`` and not in the CLI's own (pipx) environment, so the launcher runs the
@@ -23,12 +24,26 @@ import sys
 import time
 from pathlib import Path
 
-from freeda_cli_config import VIDEO_STATE_PATH
+from freeda_cli_config import MOVIE_STATE_PATH, VIDEO_STATE_PATH
 from freeda_cli_utils import find_bin, pid_alive
 
-# Where the player writes its diagnostics. Truncated on every start, so it
-# always describes the most recent run.
+# The two players are the same script with a flag, but they are independent
+# windows with their own run-state, so opening a film never closes the video
+# and ``freeda video off`` never reaches the movie window.
+KIND_VIDEO = "video"
+KIND_MOVIE = "movie"
+_STATE_PATHS = {KIND_VIDEO: VIDEO_STATE_PATH, KIND_MOVIE: MOVIE_STATE_PATH}
+
+# Where each player writes its diagnostics. Truncated on every start, so it
+# always describes the most recent run. The movie player keeps its own log so
+# the two windows running at once do not clobber each other.
 VIDEO_LOG_PATH = Path.home() / ".freeda" / "logs" / "video.log"
+MOVIE_LOG_PATH = Path.home() / ".freeda" / "logs" / "movie.log"
+_LOG_PATHS = {KIND_VIDEO: VIDEO_LOG_PATH, KIND_MOVIE: MOVIE_LOG_PATH}
+
+
+def _log_path(kind: str = KIND_VIDEO) -> Path:
+    return _LOG_PATHS.get(kind, VIDEO_LOG_PATH)
 
 # How long to wait for a fresh player to prove it is up. The window itself can
 # take a moment on first launch; a crash (missing pywebview, bad interpreter)
@@ -106,29 +121,35 @@ def _has_webview(python: Path) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Recorded run state (~/.freeda/video.json)
+# Recorded run state (~/.freeda/video.json, ~/.freeda/movie.json)
 # ---------------------------------------------------------------------------
-def _load_state() -> dict:
+def _state_path(kind: str = KIND_VIDEO) -> Path:
+    return _STATE_PATHS.get(kind, VIDEO_STATE_PATH)
+
+
+def _load_state(kind: str = KIND_VIDEO) -> dict:
+    path = _state_path(kind)
     try:
-        data = json.loads(VIDEO_STATE_PATH.read_text())
+        data = json.loads(path.read_text())
     except FileNotFoundError:
         return {}
     except Exception as exc:  # noqa: BLE001
-        print(f"⚠ Could not read {VIDEO_STATE_PATH}: {exc}", file=sys.stderr)
+        print(f"⚠ Could not read {path}: {exc}", file=sys.stderr)
         return {}
     return data if isinstance(data, dict) else {}
 
 
-def _save_state(mode: str, target: str, pid: int, movie: bool = False) -> None:
-    VIDEO_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    VIDEO_STATE_PATH.write_text(json.dumps(
-        {"mode": mode, "target": target, "pid": pid, "movie": bool(movie)}, indent=2,
+def _save_state(mode: str, target: str, pid: int, kind: str = KIND_VIDEO) -> None:
+    path = _state_path(kind)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(
+        {"mode": mode, "target": target, "pid": pid, "kind": kind}, indent=2,
     ))
 
 
-def _clear_state() -> None:
+def _clear_state(kind: str = KIND_VIDEO) -> None:
     try:
-        VIDEO_STATE_PATH.unlink()
+        _state_path(kind).unlink()
     except FileNotFoundError:
         pass
 
@@ -182,29 +203,45 @@ def _is_video_row(tokens: list[str]) -> bool:
     return any(Path(token).name == "video_player.py" for token in args)
 
 
-def _video_processes() -> list[tuple[int, str]]:
-    """Live video players as ``(pid, mode)``, inferred from the script's args."""
-    rows: list[tuple[int, str]] = []
+def _row_kind(tokens: list[str]) -> str:
+    """``"movie"`` for a player opened with ``--movies``, else ``"video"``."""
+    return KIND_MOVIE if any(t in ("--movies", "--movie") for t in tokens[1:]) else KIND_VIDEO
+
+
+def _player_processes(kind: str | None = None) -> list[tuple[int, str, str]]:
+    """Live players as ``(pid, mode, kind)``, inferred from the script's args.
+
+    Pass ``kind`` to narrow to just the video or just the movie player, so each
+    command only sees its own windows.
+    """
+    rows: list[tuple[int, str, str]] = []
     for pid, tokens in _process_table():
         if _is_video_row(tokens) and pid_alive(pid):
             mode = "mini" if any(t in _MODE_WORDS for t in tokens[1:]) else "full"
-            rows.append((pid, mode))
+            rows.append((pid, mode, _row_kind(tokens)))
+    if kind is not None:
+        rows = [row for row in rows if row[2] == kind]
     return rows
 
 
-def _video_pids() -> list[int]:
-    return [pid for pid, _ in _video_processes()]
+def _player_pids(kind: str = KIND_VIDEO) -> list[int]:
+    return [pid for pid, _, _ in _player_processes(kind)]
 
 
-def _recorded_pid() -> int | None:
-    pid = _load_state().get("pid")
+def _video_processes() -> list[tuple[int, str]]:
+    """Live video players as ``(pid, mode)`` -- the video kind only."""
+    return [(pid, mode) for pid, mode, _ in _player_processes(KIND_VIDEO)]
+
+
+def _recorded_pid(kind: str = KIND_VIDEO) -> int | None:
+    pid = _load_state(kind).get("pid")
     try:
         pid = int(pid)
     except (TypeError, ValueError):
         return None
     if not pid_alive(pid):
         return None
-    return pid if any(candidate == pid for candidate in _video_pids()) else None
+    return pid if any(candidate == pid for candidate in _player_pids(kind)) else None
 
 
 def _terminate(pid: int) -> None:
@@ -241,7 +278,7 @@ def cmd_video(args: argparse.Namespace) -> int:
 
     words = list(getattr(args, "target", None) or [])
     if len(words) == 1 and words[0].strip().lower() in _STOP_WORDS:
-        return _stop()
+        return _stop(KIND_VIDEO)
 
     mini = bool(getattr(args, "mini", False))
     if words and words[0].strip().lower() in _MODE_WORDS:
@@ -276,40 +313,42 @@ def cmd_video(args: argparse.Namespace) -> int:
             print(f"→ Video player already open ({mode}, pid {running[0][0]}).")
             return 0
         print("→ Switching video player...")
-        _stop(silent=True)
+        _stop(KIND_VIDEO, silent=True)
 
     return _launch(script, python, mode, target)
 
 
-def _stop(silent: bool = False) -> int:
-    """Stop the player, if any, and forget the recorded run."""
+def _stop(kind: str = KIND_VIDEO, silent: bool = False) -> int:
+    """Stop this kind of player, if any, and forget its recorded run."""
+    label = "movie player" if kind == KIND_MOVIE else "video player"
     targets: list[int] = []
-    recorded = _recorded_pid()
+    recorded = _recorded_pid(kind)
     if recorded:
         targets.append(recorded)
-    for pid in _video_pids():
+    for pid in _player_pids(kind):
         if pid not in targets:
             targets.append(pid)
     if not targets:
-        _clear_state()
+        _clear_state(kind)
         if not silent:
-            print("→ No video player is open.")
+            print(f"→ No {label} is open.")
         return 0
     if not silent:
-        print("→ Closing the video player...")
+        print(f"→ Closing the {label}...")
     for pid in targets:
         _terminate(pid)
-    _clear_state()
+    _clear_state(kind)
     if not silent:
-        print("✓ Video player closed")
+        print(f"✓ {label.capitalize()} closed")
     return 0
 
 
 def _launch(script: Path, python: Path, mode: str, target: str,
-            extra_args: list[str] | None = None, movie: bool = False) -> int:
+            extra_args: list[str] | None = None, kind: str = KIND_VIDEO) -> int:
     env = os.environ.copy()
+    log_path = _log_path(kind)
 
-    VIDEO_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [str(python), str(script)]
     if target:
         cmd.append(target)
@@ -317,7 +356,7 @@ def _launch(script: Path, python: Path, mode: str, target: str,
         cmd.append("--mini")
     cmd.extend(extra_args or [])
     try:
-        with VIDEO_LOG_PATH.open("wb") as log:
+        with log_path.open("wb") as log:
             proc = subprocess.Popen(
                 cmd,
                 env=env,
@@ -332,16 +371,16 @@ def _launch(script: Path, python: Path, mode: str, target: str,
         return 1
 
     print(f"→ Opening the {'mini' if mode == 'mini' else 'full'} "
-          f"{'movie player' if movie else 'video player'}"
+          f"{'movie player' if kind == KIND_MOVIE else 'video player'}"
           + (f" for {target}" if target else "") + "...")
     if not _wait_for_start(proc):
-        _report_failure(proc)
-        _clear_state()
+        _report_failure(proc, kind)
+        _clear_state(kind)
         return 1
 
-    _save_state(mode, target, proc.pid, movie=movie)
-    print(f"✓ Video playing (pid {proc.pid})")
-    print(f"  log: {_short_path(VIDEO_LOG_PATH)}")
+    _save_state(mode, target, proc.pid, kind=kind)
+    print(f"✓ {'Movie' if kind == KIND_MOVIE else 'Video'} playing (pid {proc.pid})")
+    print(f"  log: {_short_path(log_path)}")
     return 0
 
 
@@ -355,19 +394,20 @@ def _wait_for_start(proc: subprocess.Popen) -> bool:
     return proc.poll() is None
 
 
-def _report_failure(proc: subprocess.Popen) -> None:
-    print(f"✗ The video player exited (code {proc.returncode}).", file=sys.stderr)
-    tail = _tail_log()
+def _report_failure(proc: subprocess.Popen, kind: str = KIND_VIDEO) -> None:
+    label = "movie player" if kind == KIND_MOVIE else "video player"
+    print(f"✗ The {label} exited (code {proc.returncode}).", file=sys.stderr)
+    tail = _tail_log(kind)
     if tail:
         print("  last lines:", file=sys.stderr)
         for line in tail:
             print(f"  │ {line}", file=sys.stderr)
-    print(f"  full log: {_short_path(VIDEO_LOG_PATH)}", file=sys.stderr)
+    print(f"  full log: {_short_path(_log_path(kind))}", file=sys.stderr)
 
 
-def _tail_log(lines: int = 8) -> list[str]:
+def _tail_log(kind: str = KIND_VIDEO, lines: int = 8) -> list[str]:
     try:
-        content = VIDEO_LOG_PATH.read_text(errors="replace").splitlines()
+        content = _log_path(kind).read_text(errors="replace").splitlines()
     except OSError:
         return []
     cleaned = [line.replace("\x1b[2K", "").strip() for line in content]

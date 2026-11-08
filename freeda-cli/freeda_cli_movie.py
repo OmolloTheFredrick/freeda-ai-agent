@@ -6,8 +6,10 @@ catalogue, resolves a playable HLS stream (VidBolt, falling back to Vidy), and
 opens the movie player on that title. The catalogue includes both films and TV
 series, so a query like "silicon valley" finds the series when the movie
 namesake has no source. The player itself also searches, so you can browse for
-the next film without leaving the window. Like `freeda video`, it needs neither
-the inference backend nor any model.
+the next film without leaving the window. The movie player is independent of the
+`freeda video` window: it has its own run-state and neither command closes the
+other, so a film and a clip can be open at the same time. Like `freeda video`,
+it needs neither the inference backend nor any model.
 """
 from __future__ import annotations
 
@@ -23,12 +25,13 @@ from pathlib import Path
 from types import ModuleType
 
 from freeda_cli_video import (
+    KIND_MOVIE,
     _find_python,
     _find_script,
     _launch,
     _load_state,
+    _player_processes,
     _stop,
-    _video_processes,
 )
 
 SEARCH_API = "https://reelix.ac/api/search?q={}"
@@ -296,13 +299,12 @@ def _open_movie_player() -> int:
               file=sys.stderr)
         print("  or set FREEDA_VIDEO_PYTHON=/path/to/python.", file=sys.stderr)
         return 1
-    if _video_processes():
-        if _load_state().get("movie"):
-            print("→ The movie player is already open.")
-            return 0
-        print("→ Switching to the movie player...")
-        _stop(silent=True)
-    return _launch(script, python, "full", "", extra_args=["--movies"], movie=True)
+    # Only the movie player is checked; the video player is a separate window
+    # and opening the movie player leaves it alone.
+    if _player_processes(KIND_MOVIE):
+        print("→ The movie player is already open.")
+        return 0
+    return _launch(script, python, "full", "", extra_args=["--movies"], kind=KIND_MOVIE)
 
 
 def cmd_movie(args: argparse.Namespace) -> int:
@@ -312,7 +314,7 @@ def cmd_movie(args: argparse.Namespace) -> int:
 
     words = list(getattr(args, "query", None) or [])
     if len(words) == 1 and words[0].strip().lower() in _STOP_WORDS:
-        return _stop()
+        return _stop(KIND_MOVIE)
 
     mini = bool(getattr(args, "mini", False))
     if words and words[0].strip().lower() in _MODE_WORDS:
@@ -395,16 +397,18 @@ def cmd_movie(args: argparse.Namespace) -> int:
         print("  or set FREEDA_VIDEO_PYTHON=/path/to/python.", file=sys.stderr)
         return 1
 
-    if _video_processes():
-        current = (_load_state().get("target") or "").strip()
+    # Reuse the open movie window when it is already showing this title, but
+    # never touch the separate video player.
+    if _player_processes(KIND_MOVIE):
+        current = (_load_state(KIND_MOVIE).get("target") or "").strip()
         if current == target:
             print("→ That movie is already open.")
             return 0
-        print("→ Switching the video player to this movie...")
-        _stop(silent=True)
+        print("→ Switching the movie player to this title...")
+        _stop(KIND_MOVIE, silent=True)
 
     return _launch(script, python, "mini" if mini else "full", target,
-                   extra_args=["--movies"], movie=True)
+                   extra_args=["--movies"], kind=KIND_MOVIE)
 
 
 if __name__ == "__main__":
