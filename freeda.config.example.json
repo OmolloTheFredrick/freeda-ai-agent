@@ -11,7 +11,7 @@
         { "provider": "tokenharbor", "model": "deepseek-v4.1-flash:free" }
       ]
     },
-    "work": {
+    "think": {
       "chain": [
         { "provider": "tokenharbor", "model": "deepseek-v4.1-flash:free" },
         { "provider": "openrouter", "model": "openrouter/free" }

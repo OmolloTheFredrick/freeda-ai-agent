@@ -390,7 +390,7 @@ class Route:
     provider: str      # "active", "tokenharbor", or "opencode"
     label: str
     lean: bool = False
-    brain: str = "base"  # base | work | code — which brain's chain serves this
+    brain: str = "base"  # base | think | code — which brain's chain serves this
 
 
 # Mode names. `assistant.route_name()` returns these, and `_plan()` maps them
@@ -617,7 +617,7 @@ class LocalLMClient:
     def _provider_for_route(self, plan: Route) -> _Provider:
         if plan.provider == "opencode":
             return self._opencode_provider()
-        # Base and work brains are resolved from their chains; a plain
+        # Base and think brains are resolved from their chains; a plain
         # "active"/tokenharbor route still honours pyclaw.json.
         brain = self._brain_provider(plan.brain)
         if brain is not None:

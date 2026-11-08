@@ -109,7 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
              "model OpenCode uses.",
     )
     brain.add_argument("action", nargs="?", default="show",
-                       help="base|work|code (set the chain head), keys, reset, "
+                       help="base|think|code (set the chain head), keys, reset, "
                             "or show (default).")
     brain.add_argument("rest", nargs="*",
                        help="provider [model], or the provider and keys for `keys`.")

@@ -1,11 +1,11 @@
 """``freeda brain`` — set and inspect Freeda's three brains.
 
-Each brain (``base``, ``work``, ``code``) owns an ordered chain of provider +
-model candidates. The chain head is the active model:
+Each brain (``base``, ``think``, ``code``) owns an ordered chain of provider
++ model candidates. The chain head is the active model:
 
     freeda brain                       show every brain and its chain
     freeda brain base  mlx qwen/qwen3.5-9b
-    freeda brain work  tokenharbor deepseek-v4.1-flash:free
+    freeda brain think tokenharbor deepseek-v4.1-flash:free
     freeda brain code  tokenharbor deepseek-v4.1-flash:free
     freeda brain base  --chain mlx,tokenharbor,openrouter
     freeda brain keys  tokenharbor k1 k2 k3
@@ -103,7 +103,7 @@ def _show(brains: Any) -> int:
     if not providers:
         print("    (none)")
     print()
-    print("  set with: freeda brain <base|work|code> <provider> [model]")
+    print("  set with: freeda brain <base|think|code> <provider> [model]")
     return 0
 
 
@@ -145,7 +145,7 @@ def cmd_brain(args: argparse.Namespace) -> int:
         return 0
 
     if action not in brains.BRAIN_NAMES:
-        print(f"✗ unknown target {action!r}; use base, work, code, keys, or reset.",
+        print(f"✗ unknown target {action!r}; use base, think, code, keys, or reset.",
               file=sys.stderr)
         return 2
 

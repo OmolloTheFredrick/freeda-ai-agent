@@ -1,10 +1,10 @@
-"""Three brains — base, work, code — and their provider candidate chains.
+"""Three brains — base, think, code — and their provider candidate chains.
 
 A *brain* is the model + provider that serves a class of work:
 
-    base   chat mode, the lean/direct path, widget summaries, session titles
-    work   plan + work modes (the tool loop)
-    code   code mode: the model OpenCode runs
+    base    chat mode, the lean/direct path, widget summaries, session titles
+    think   plan + work modes (the tool loop)
+    code    code mode: the model OpenCode runs
 
 Each brain owns an ordered *chain* of candidates. The first is the active
 one. On a token-limit / auth / server failure the router is meant to cool
@@ -18,7 +18,7 @@ falling back to the repo's ``freeda.config.json``::
     {
       "brains": {
         "base": {"chain": [{"provider": "mlx", "model": "qwen/qwen3.5-9b"}]},
-        "work": {"chain": [{"provider": "tokenharbor",
+        "think": {"chain": [{"provider": "tokenharbor",
                              "model": "deepseek-v4.1-flash:free"}]},
         "code": {"chain": [{"provider": "tokenharbor",
                              "model": "deepseek-v4.1-flash:free"}]}
@@ -50,7 +50,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
-BRAIN_NAMES = ("base", "work", "code")
+BRAIN_NAMES = ("base", "think", "code")
+
+# Legacy brain names folded into their current spelling on read, so an
+# existing config keeps working after a rename.
+_LEGACY_BRAINS = {"work": "think"}
 
 # Model to assume when a chain entry omits one and pyclaw.json is silent.
 # Mirrors the defaults in ~/.pyclaw/pyclaw-use.py.
@@ -136,7 +140,7 @@ def load_brains() -> dict[str, Any]:
         try:
             parsed = json.loads(raw)
             if isinstance(parsed, dict):
-                brains = parsed
+                brains = _migrate_brains(parsed)
         except json.JSONDecodeError:
             pass
 
@@ -169,8 +173,21 @@ def _file_brains() -> dict[str, Any]:
     for path in (_user_config(), _repo_config()):
         block = _read_json(path).get("brains")
         if isinstance(block, dict) and block:
-            return json.loads(json.dumps(block))  # deep copy
+            block = json.loads(json.dumps(block))  # deep copy
+            return _migrate_brains(block)
     return {}
+
+
+def _migrate_brains(block: dict[str, Any]) -> dict[str, Any]:
+    """Fold legacy brain names (e.g. ``work`` -> ``think``) into current ones."""
+    for old, new in _LEGACY_BRAINS.items():
+        if old not in block:
+            continue
+        if new not in block:
+            block[new] = block.pop(old)
+        else:
+            del block[old]
+    return block
 
 
 def _pyclaw_providers() -> dict[str, Any]:
