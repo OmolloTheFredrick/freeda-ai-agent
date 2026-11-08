@@ -1,8 +1,18 @@
-"""Launch the Freeda desktop app after ensuring its backend is running.
+"""Launch the Freeda desktop app (or the terminal agent) after ensuring its
+backend is running.
 
-Child processes (the orb, and the fallback backend when it is used) print a lot
-of diagnostics. Those go to a per-run log file so the terminal stays clean;
-`freeda wake --debug-mode` also streams them live, grouped per process.
+Variants (default: the big orb)::
+
+    freeda wake               big orb, alone
+    freeda wake mini|full|dashboard
+    freeda wake workspace     the full workspace window
+    freeda wake agent         the terminal agent (takes over this terminal)
+
+Unless ``--debug-mode`` is given, a GUI variant is launched detached: the
+command returns to the shell promptly and the app keeps running in the
+background (its output still goes to the per-run log file). ``--debug-mode``
+stays attached and streams those diagnostics live, grouped per process. The
+``agent`` variant always runs in the foreground because it owns the terminal.
 """
 from __future__ import annotations
 
@@ -28,6 +38,12 @@ _EXIT_WORDS = {"exit", "quit"}
 # Labels that name each process in the log and the debug banners.
 _ORB = "freeda.py (orb)"
 _BACKEND = "backend (mlx-vlm)"
+
+# A bare leading word selects a launch variant for `freeda wake <variant>`.
+_VARIANT_WORDS = ("orb", "dashboard", "full", "mini", "workspace", "agent")
+
+# How long a detached GUI must stay up before we trust the launch.
+_START_GRACE = 0.5
 
 # One-line description of each `wake` window mode, for the log.
 _MODE_NOTES = {
@@ -162,13 +178,14 @@ def _start_mlx_vlm_server(host: str, port: int, model: str | None, log: WakeLog)
 
 
 def cmd_wake(args: argparse.Namespace) -> int:
-    """Bring Freeda up: start a backend if needed, then launch the orb.
+    """Bring Freeda up: start a backend if needed, then launch a variant.
 
     Freeda's OpenCode server is started too if it is not already up. Both are
-    left running after the orb closes; only `freeda power down` stops them.
+    left running after the app closes; only `freeda power down` stops them.
 
-    The orb and the fallback backend print diagnostics; those are captured to a
-    per-run log file. `--debug-mode` streams them live, one process at a time.
+    GUI variants launch detached so the command returns to the shell promptly;
+    `--debug-mode` stays attached and streams their diagnostics live. The
+    `agent` variant runs in the foreground because it owns the terminal.
     """
     log = WakeLog(debug=getattr(args, "debug_mode", False))
     log.note("⚡ Freeda wake")
@@ -243,7 +260,21 @@ def cmd_wake(args: argparse.Namespace) -> int:
     if log.debug:
         env["FREEDA_DEBUG"] = "1"
 
-    # 4. Locate and launch freeda.py.
+    # 4. Select the variant and launch it.
+    variant, app_args = _select_variant(args)
+
+    if variant == "workspace":
+        # The workspace launcher detaches itself and records its own PID.
+        os.environ.update(env)
+        log.note("→ Opening the Freeda workspace...")
+        rc = _wake_workspace()
+        log.close()
+        return rc
+    if variant == "agent":
+        rc = _wake_agent(app_args, env, log, base_url)
+        log.close()
+        return rc
+
     entry = args.app or _find_freeda_entry()
     if not entry or not Path(entry).is_file():
         log.err("✗ Could not find freeda.py. Pass --app /path/to/freeda.py.")
@@ -251,21 +282,94 @@ def cmd_wake(args: argparse.Namespace) -> int:
         log.close()
         return 1
 
-    log.note(f"→ Launching {entry}…")
-    # `freeda wake mini|full|dashboard` (bare word) or the matching flag picks
-    # which windows freeda.py opens; plain `freeda wake` is the big orb alone.
-    app_args = list(args.app_args)
-    mode = None
-    for name in ("dashboard", "full", "mini"):
-        if getattr(args, name, False) or app_args[:1] == [name]:
-            mode = name
-            break
-    if mode and app_args[:1] == [mode]:
-        app_args = app_args[1:]
-    if mode:
-        app_args = [f"--{mode}", *app_args]
-        log.note(f"  mode: {_MODE_NOTES[mode]}")
+    launch_args = _app_args_for(variant, app_args)
+    if variant in ("mini", "full", "dashboard"):
+        log.note(f"  mode: {_MODE_NOTES[variant]}")
 
+    if log.debug:
+        rc = _launch_attached(entry, launch_args, env, log, base_url)
+    else:
+        rc = _launch_detached(entry, launch_args, env, log, base_url)
+    log.close()
+    return rc
+
+
+# ---------------------------------------------------------------------------
+# Variant selection and launchers
+# ---------------------------------------------------------------------------
+def _select_variant(args: argparse.Namespace) -> tuple[str, list[str]]:
+    """Pick the launch variant and the args forwarded to it.
+
+    The ``--mini`` / ``--full`` / ``--dashboard`` flags win; otherwise a bare
+    leading word selects a variant. Anything left over is forwarded.
+    """
+    app_args = list(getattr(args, "app_args", []) or [])
+    bare = app_args[0] if app_args and app_args[0] in _VARIANT_WORDS else None
+    if bare:
+        app_args = app_args[1:]
+    for name in ("dashboard", "full", "mini"):
+        if getattr(args, name, False):
+            return name, app_args
+    return (bare or "orb"), app_args
+
+
+def _app_args_for(variant: str, forwarded: list[str]) -> list[str]:
+    """Turn a GUI variant into freeda.py's window flags."""
+    if variant in ("mini", "full", "dashboard"):
+        return [f"--{variant}", *forwarded]
+    return forwarded
+
+
+def _launch_detached(entry: str, app_args: list[str], env: dict[str, str],
+                     log: WakeLog, base_url: str) -> int:
+    """Start the GUI in its own session and return to the shell promptly."""
+    log.note(f"→ Launching {entry} in the background...")
+    log.open_process(_ORB)
+    try:
+        sink = log.path.open("ab")
+    except OSError as exc:
+        log.err(f"✗ Could not open the run log for the app: {exc}")
+        return 1
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(entry), *app_args],
+            env=env,
+            cwd=Path(entry).resolve().parent,
+            stdin=subprocess.DEVNULL,
+            stdout=sink,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
+    except OSError as exc:
+        log.err(f"✗ Failed to launch freeda.py: {exc}")
+        return 1
+    finally:
+        sink.close()
+
+    # Catch a launch that dies immediately (missing dependency, bad interpreter)
+    # without holding the shell for the app's whole lifetime.
+    deadline = time.monotonic() + _START_GRACE
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            log.err(f"✗ Freeda exited immediately (code {proc.returncode}).")
+            log.err(f"  log: {short_path(log.path)}")
+            return 1
+        time.sleep(0.05)
+
+    # Record the PID so `freeda exit` can close it from any terminal.
+    update_state(app_pid=proc.pid)
+    log.note(f"✓ Freeda is running in the background (pid {proc.pid})")
+    log.note(f"  log: {short_path(log.path)}")
+    log.note(f"  close: freeda exit   ·   backend: {base_url}")
+    log.note("  (use --debug-mode to stay attached and stream logs)")
+    return 0
+
+
+def _launch_attached(entry: str, app_args: list[str], env: dict[str, str],
+                     log: WakeLog, base_url: str) -> int:
+    """Run the GUI attached, streaming its diagnostics (debug mode)."""
+    log.note(f"→ Launching {entry}...")
     try:
         proc = subprocess.Popen(
             [sys.executable, "-u", str(entry), *app_args],
@@ -278,28 +382,26 @@ def cmd_wake(args: argparse.Namespace) -> int:
         )
     except OSError as exc:
         log.err(f"✗ Failed to launch freeda.py: {exc}")
-        log.close()
         return 1
 
-    # The orb's diagnostics go to the log file; the terminal shows them only
+    # The app's diagnostics go to the log file; the terminal shows them only
     # in debug mode, under a banner that names the process.
-    log.note(f"  log: {short_path(log.path)}"
-             + ("" if log.debug else "   (--debug-mode streams it live)"))
+    log.note(f"  log: {short_path(log.path)}")
     log.open_process(_ORB, proc.pid)
     reader = threading.Thread(target=pump, args=(proc.stdout, log, _ORB), daemon=True)
     reader.start()
 
-    # Record the orb PID so `freeda exit` (from this or another terminal) can
+    # Record the app PID so `freeda exit` (from this or another terminal) can
     # find and close it later. Backend bookkeeping in the state file is kept.
     update_state(app_pid=proc.pid)
 
-    # Typing `exit` (or `quit`) at the prompt closes the orb, mirroring Ctrl+C.
+    # Typing `exit` (or `quit`) at the prompt closes the app, mirroring Ctrl+C.
     # Only watched on an interactive terminal so piped/scripted runs are unaffected.
     def _watch_stdin() -> None:
         try:
             for line in sys.stdin:
                 if line.strip().lower() in _EXIT_WORDS:
-                    log.note("\n-> exit; closing Freeda…")
+                    log.note("\n-> exit; closing Freeda...")
                     try:
                         proc.terminate()
                     except Exception:  # noqa: BLE001
@@ -311,11 +413,10 @@ def cmd_wake(args: argparse.Namespace) -> int:
     if sys.stdin is not None and sys.stdin.isatty():
         threading.Thread(target=_watch_stdin, daemon=True).start()
 
-    # 5. Wait for the orb to close.
     try:
         rc = proc.wait()
     except KeyboardInterrupt:
-        log.note("\n→ Interrupted; closing orb…")
+        log.note("\n→ Interrupted; closing orb...")
         proc.terminate()
         try:
             proc.wait(timeout=5)
@@ -323,14 +424,14 @@ def cmd_wake(args: argparse.Namespace) -> int:
             proc.kill()
         rc = 130
     finally:
-        # Drop our orb's PID, but only if a newer one (e.g. from `freeda
+        # Drop our app's PID, but only if a newer one (e.g. from `freeda
         # refresh`) has not already replaced it. Keeps backend state intact.
         current = load_state() or {}
         if current.get("app_pid") == proc.pid:
             update_state(app_pid=None)
 
-    # Let the reader drain the orb's remaining lines, then close its banner
-    # before the CLI prints its own summary.
+    # Let the reader drain the remaining lines, then close its banner before
+    # the CLI prints its own summary.
     reader.join(timeout=2)
     log.close_process(_ORB, proc.pid)
     log.note(f"✓ Freeda exited (code {rc})")
@@ -340,6 +441,49 @@ def cmd_wake(args: argparse.Namespace) -> int:
         log.tail_block(_ORB, proc.pid)
     log.note(f"→ Backend left running at {base_url}.")
     log.note("  Stop it with: freeda power down")
-    log.close()
+    return rc if rc >= 0 else 1
 
+
+def _wake_workspace() -> int:
+    """Open the full workspace window via its own launcher (which detaches)."""
+    from freeda_cli_workspace import cmd_workspace
+
+    return cmd_workspace(argparse.Namespace(action="open"))
+
+
+def _wake_agent(app_args: list[str], env: dict[str, str], log: WakeLog,
+                base_url: str) -> int:
+    """Run agent.py in the foreground; the terminal agent owns this terminal."""
+    from freeda_cli_agent import _find_agent_entry
+
+    entry = _find_agent_entry()
+    if not entry or not Path(entry).is_file():
+        log.err("✗ Could not find agent.py. Set FREEDA_AGENT_PATH.")
+        return 1
+
+    log.note(f"→ Launching {entry} (terminal)...")
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(entry), *app_args],
+            env=env,
+            cwd=Path(entry).resolve().parent,
+        )
+    except OSError as exc:
+        log.err(f"✗ Failed to launch agent.py: {exc}")
+        return 1
+
+    try:
+        rc = proc.wait()
+    except KeyboardInterrupt:
+        log.note("\n→ Interrupted; closing agent...")
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        rc = 130
+
+    log.note(f"✓ Agent exited (code {rc})")
+    log.note(f"→ Backend left running at {base_url}.")
+    log.note("  Stop it with: freeda power down")
     return rc if rc >= 0 else 1

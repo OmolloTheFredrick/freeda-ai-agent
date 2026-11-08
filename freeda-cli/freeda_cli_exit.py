@@ -34,14 +34,35 @@ def current_app_pid() -> int | None:
     return pid if pid_alive(pid) else None
 
 
+def _signal(pid: int, sig: int) -> bool:
+    """Signal the app, using its process group when it leads one.
+
+    `freeda wake` launches detached apps with ``start_new_session=True``, so
+    the app leads its own group and any pywebview helpers go with it. A
+    directly-launched app shares the shell's group, so signalling the group
+    would be dangerous — fall back to the pid alone in that case.
+    """
+    try:
+        pgid = os.getpgid(pid)
+    except OSError:
+        pgid = None
+    if pgid == pid:
+        try:
+            os.killpg(pgid, sig)
+            return True
+        except OSError:
+            pass
+    try:
+        os.kill(pid, sig)
+        return True
+    except OSError:
+        return False
+
+
 def _terminate(pid: int) -> str:
     """Send SIGTERM (what Ctrl+C's cleanup does) and escalate if it lingers."""
-    try:
-        os.kill(pid, signal.SIGTERM)
-    except ProcessLookupError:
+    if not _signal(pid, signal.SIGTERM):
         return f"Freeda (pid {pid}) is no longer running."
-    except PermissionError:
-        return f"Not permitted to signal Freeda (pid {pid})."
 
     deadline = time.monotonic() + GRACE_SECONDS
     while time.monotonic() < deadline:
@@ -49,13 +70,9 @@ def _terminate(pid: int) -> str:
             return f"Closed Freeda (pid {pid})."
         time.sleep(0.1)
 
-    try:
-        os.kill(pid, signal.SIGKILL)
+    if _signal(pid, signal.SIGKILL):
         return f"Freeda (pid {pid}) did not exit in time; force-killed."
-    except ProcessLookupError:
-        return f"Closed Freeda (pid {pid})."
-    except PermissionError:
-        return f"Not permitted to force-kill Freeda (pid {pid})."
+    return f"Closed Freeda (pid {pid})."
 
 
 def cmd_exit(args: argparse.Namespace) -> int:

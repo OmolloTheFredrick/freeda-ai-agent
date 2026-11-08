@@ -83,13 +83,17 @@ freeda config       # show the selected configuration
 freeda power up     # start the configured backend
 freeda status       # inspect the configured endpoint, PID, and model health
 freeda power down   # stop the managed backend
-freeda wake         # start the backend if needed, then launch the big orb alone
+freeda wake         # start the backend if needed, launch the big orb, and return to the shell
 freeda wake mini    # ...the launcher orb alone (full panel + quick input)
 freeda wake full    # ...both orbs (launcher + big)
 freeda wake dashboard  # ...everything: both orbs + clock/system/Jira/news/recent + workspace
+freeda wake workspace  # ...the full workspace window
+freeda wake agent      # ...the terminal agent, in the foreground
 ```
 
 When it starts, the MLX server provides an OpenAI-compatible API at `http://127.0.0.1:8000/v1`. `freeda wake` launches `freeda.py` with the same Python environment as the `freeda` command, so install the CLI and app dependencies in `.venv`. The backend stays running after the app exits; stop it with `freeda power down`.
+
+By default a GUI variant is launched **detached**: `freeda wake` returns to the shell promptly and the app keeps running in the background, with its output captured to `~/.freeda/logs/wake-*.log`. Close it with `freeda exit`. Add `--debug-mode` (`-d`) to stay attached and stream the app's diagnostics live, one process at a time. `freeda wake agent` is the exception: it runs the terminal agent in the foreground because that variant owns the terminal.
 
 `freeda wake` opens only the big orb page, with its full UI (input, mic, mode switch, speech, and turns). `freeda wake mini` opens only the launcher orb, with its reasoning panel and quick input; `freeda wake full` opens both orbs; and `freeda wake dashboard` opens the whole desktop set (both orbs, the clock, system, Jira, news, and recent-work widgets, and the workspace overlay). The flags `--mini`, `--full`, and `--dashboard` are equivalents. With a single orb (`wake` or `wake mini`) there is nothing else to stack, so clicking the launcher orb brings it forward rather than cycling window layering; in `full` it stacks the big orb, and on the dashboard it stacks the whole set. Tool approvals only get a card in dashboard mode (the workspace owns that UI), so elsewhere they fall back to the terminal prompt.
 
