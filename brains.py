@@ -38,6 +38,10 @@ through several keys of one provider::
 
 Cooldowns and failures persist in ``~/.freeda/brain_state.json``.
 
+A local ``baseUrl`` makes Freeda map the candidate's model through
+``freeda.config.json`` (its ``id`` or ``extras[key].model``) to the path the
+local server actually serves; see ``resolve_candidate_model``.
+
 Env overrides (highest precedence):
 
     FREEDA_SECRETS            path to the secrets file (defaults to the repo)
@@ -56,6 +60,7 @@ import hashlib
 import json
 import os
 import time
+import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Optional
@@ -386,6 +391,52 @@ def _provider_keys(provider: str, pcfg: dict[str, Any]) -> list[str]:
         if k and k not in keys:
             keys.append(k)
     return keys or [""]
+
+
+# ---------------------------------------------------------------------------
+# Local model aliases
+# ---------------------------------------------------------------------------
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "0.0.0.0", "::1", "host.docker.internal"}
+
+
+def is_local_base_url(base_url: str) -> bool:
+    """True when ``base_url`` points at a machine-local server."""
+    try:
+        host = (urllib.parse.urlparse(str(base_url or "")).hostname or "").lower()
+    except ValueError:
+        return False
+    return host in _LOCAL_HOSTS
+
+
+def resolve_model_alias(model: str) -> str:
+    """Map a friendly model id to the id the local server actually serves.
+
+    ``freeda.config.json`` records the running local server's id and an
+    ``extras`` map, e.g. ``qwen/qwen3.5-9b`` ->
+    ``/Users/.../lmstudio-community/Qwen3.5-9B-MLX-4bit``. A local server
+    (LM Studio / mlx) rejects the friendly name, so resolve it before asking.
+    """
+    model = str(model or "").strip()
+    if not model:
+        return model
+    cfg = _read_json(_repo_config())
+    extras = cfg.get("extras") if isinstance(cfg, dict) else None
+    if isinstance(extras, dict):
+        entry = extras.get(model)
+        if isinstance(entry, dict):
+            mapped = str(entry.get("model") or "").strip()
+            if mapped:
+                return mapped
+    if model == str(cfg.get("id") or "").strip():
+        mapped = str(cfg.get("model") or "").strip()
+        if mapped:
+            return mapped
+    return model
+
+
+def resolve_candidate_model(model: str, base_url: str) -> str:
+    """Resolve ``model`` to its served id when ``base_url`` is a local server."""
+    return resolve_model_alias(model) if is_local_base_url(base_url) else model
 
 
 # ---------------------------------------------------------------------------

@@ -177,6 +177,10 @@ freeda brain import-opencode    # move opencode.json ApiKeys pools in, one activ
 
 The file is written `0600` and is ignored by git.
 
+#### Local model ids
+
+Local servers (LM Studio / mlx) only answer to the full model path, not the friendly name. When a candidate's `baseUrl` is local, Freeda maps the model through `freeda.config.json`: the top-level `id` or an `extras[key].model` entry is resolved to the served path. So a base brain can stay `mlx qwen/qwen3.5-9b` while the server is handed `/Users/…/lmstudio-community/Qwen3.5-9B-MLX-4bit`. Cloud providers are left untouched.
+
 #### Fallback and rotation
 
 A provider entry may carry an `apiKeys` pool; each key becomes a candidate, so one brain falls through several keys of one provider before moving to the next provider:

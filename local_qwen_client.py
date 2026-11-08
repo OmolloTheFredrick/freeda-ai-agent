@@ -604,7 +604,14 @@ class LocalLMClient:
             prefix = f"{cand.provider}/"
             model = cand.model if cand.model.startswith(prefix) else f"{prefix}{cand.model}"
             return _Provider("opencode", "", "none", model)
-        return _Provider(cand.provider, cand.base_url, cand.api_key, cand.model)
+        model = cand.model
+        mod = _load_brains()
+        if mod is not None:
+            try:
+                model = mod.resolve_candidate_model(model, cand.base_url)
+            except Exception:  # noqa: BLE001 - never let alias lookup break a turn
+                pass
+        return _Provider(cand.provider, cand.base_url, cand.api_key, model)
 
     def _brain_provider(self, brain: str) -> Optional[_Provider]:
         """Resolve a brain to its currently-active provider."""
