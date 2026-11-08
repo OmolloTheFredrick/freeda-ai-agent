@@ -201,6 +201,10 @@ class B:
     def ev(s, k, p, t):
         if t != s.t: return
         if k == "route": mini_orb.set_route(p.get("label", ""))
+        elif k == "brain_switch":
+            lbl = p.get("label") or f"{p.get('provider', '')}/{p.get('model', '')}"
+            s.l.ad(f"Switched {p.get('brain', '')} brain -> {lbl}")
+            mini_orb.set_route(lbl)
         elif k == "reasoning": s.l.rz(p.get("text", ""))
         elif k == "tool_start": s.l.ad(f"Calling {p.get('name', 'a tool')}…")
         elif k == "tool_end": s.l.ad(f"{p.get('name', 'Tool')} finished")

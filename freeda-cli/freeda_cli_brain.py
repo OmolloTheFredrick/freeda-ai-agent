@@ -9,16 +9,22 @@ Each brain (``base``, ``think``, ``code``) owns an ordered chain of provider
     freeda brain code  tokenharbor deepseek-v4.1-flash:free
     freeda brain base  --chain mlx,tokenharbor,openrouter
     freeda brain keys  tokenharbor k1 k2 k3
+    freeda brain import-pyclaw        # copy pyclaw.json keys into the secrets file
     freeda brain import-opencode      # import opencode.json ApiKeys pools
+    freeda brain health [brain]       # candidate availability and cooldowns
     freeda brain reset [brain]        # clear failure cooldowns
+
+Key pools live in the git-ignored ``freeda.secrets.json`` in the workspace
+(``FREEDA_SECRETS`` overrides the path); ``opencode.json`` keeps only the
+single active key that code-brain rotation writes.
 
 Setting the ``code`` brain also rewrites ``~/.config/opencode/opencode.json``
 (via ``opencode_model``) so OpenCode itself runs the chosen model; that is how
 the code brain "sets the model OpenCode uses".
 
-Config lives in ``~/.freeda/config.json``; the provider key pool lives in
-``~/.pyclaw/pyclaw.json``. Both are written through the workspace ``brains``
-module so there is a single source of truth.
+Config lives in ``~/.freeda/config.json``; the provider key pools live in the
+git-ignored ``freeda.secrets.json`` in the workspace. Both are written through
+the workspace ``brains`` module so there is a single source of truth.
 """
 from __future__ import annotations
 
@@ -51,6 +57,17 @@ def _candidate_roots() -> list[Path]:
             seen.add(key)
             out.append(r)
     return out
+
+
+def _locate_workspace() -> Optional[Path]:
+    """The freeda-ai checkout (the dir holding agent.py and brains.py)."""
+    for root in _candidate_roots():
+        try:
+            if (root / "agent.py").is_file() and (root / "brains.py").is_file():
+                return root
+        except OSError:
+            continue
+    return None
 
 
 def _load_module(name: str) -> Optional[Any]:
@@ -93,7 +110,7 @@ def _show(brains: Any) -> int:
         candidates = brains.chain(brain)
         print(f"  {brain}")
         if not candidates:
-            print("    (unset — falls back to pyclaw.json)")
+            print("    (unset — no model pinned)")
             text = True
             continue
         try:
@@ -127,10 +144,14 @@ def _show(brains: Any) -> int:
         print(f"    {provider}: {suffix}")
     if not providers:
         print("    (none)")
-    print()
+    try:
+        print(f"\n  secrets: {brains.secrets_path()}")
+    except Exception:  # noqa: BLE001
+        pass
     print("  set with: freeda brain <base|think|code> <provider> [model]")
-    print("  pools from opencode.json: freeda brain import-opencode")
-    print("  clear cooldowns:          freeda brain reset [brain]")
+    print("  pools:    freeda brain import-pyclaw | import-opencode")
+    print("  health:   freeda brain health [brain]")
+    print("  clear:    freeda brain reset [brain]")
     return 0
 
 
@@ -140,7 +161,58 @@ def _split_csv(value: Optional[str]) -> list[str]:
     return [part.strip() for part in value.split(",") if part.strip()]
 
 
+def _health(brains: Any, target: Optional[str]) -> int:
+    """Show candidate availability and cooldowns for one brain or all."""
+    names = [target] if target else list(brains.BRAIN_NAMES)
+    print("🩺 Brain health")
+    print("─" * 48)
+    if not getattr(brains, "BRAIN_NAMES", None):
+        print("  (no brains module)")
+        return 1
+    any_candidate = False
+    for brain in names:
+        candidates = brains.chain(brain)
+        print(f"  {brain}")
+        if not candidates:
+            print("    (unset)")
+            continue
+        try:
+            active = brains.current(brain)
+            snap = brains.health(brain)
+        except Exception as exc:  # noqa: BLE001
+            print(f"    ⚠ {exc}")
+            continue
+        for cand in candidates:
+            any_candidate = True
+            state = snap.get(cand.id) or {}
+            if not state.get("available", True):
+                print(f"    ✕ {cand.label}   cooling "
+                      f"{_human_seconds(state.get('cooldown_s', 0))}"
+                      f" · {state.get('category', 'error')}")
+            elif active is not None and cand.id == active.id:
+                print(f"    ● {cand.label}   (active)")
+            else:
+                print(f"    ○ {cand.label}")
+    if not any_candidate:
+        print("  (no candidates configured)")
+    print()
+    try:
+        print(f"  secrets: {brains.secrets_path()}")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        print(f"  state:   {brains._state_path()}")
+    except Exception:  # noqa: BLE001
+        pass
+    return 0
+
+
 def cmd_brain(args: argparse.Namespace) -> int:
+    # Freeda resolves its git-ignored secrets file relative to the workspace, so
+    # point the module at the checkout we found before importing it.
+    workspace = _locate_workspace()
+    if workspace is not None:
+        os.environ.setdefault("FREEDA_WORKSPACE", str(workspace))
     brains = _load_module("brains")
     if brains is None:
         print("✗ Could not locate brains.py in any workspace root.", file=sys.stderr)
@@ -151,6 +223,14 @@ def cmd_brain(args: argparse.Namespace) -> int:
 
     if action in ("show", ""):
         return _show(brains)
+
+    if action == "health":
+        target = rest[0].lower() if rest else None
+        if target and target not in brains.BRAIN_NAMES:
+            print(f"✗ unknown brain {target!r}; use base, think, or code.",
+                  file=sys.stderr)
+            return 2
+        return _health(brains, target)
 
     if action == "reset":
         target = rest[0].lower() if rest else None
@@ -163,7 +243,7 @@ def cmd_brain(args: argparse.Namespace) -> int:
         print(f"✓ cleared cooldowns for {scope} ({path})")
         return 0
 
-    if action in ("import-opencode", "import"):
+    if action in ("import-opencode", "import-open"):
         try:
             out = brains.import_opencode()
         except Exception as exc:  # noqa: BLE001
@@ -175,8 +255,23 @@ def cmd_brain(args: argparse.Namespace) -> int:
             return 0
         for name, count in imported.items():
             print(f"✓ {name}: imported {count} key(s)")
-        print(f"  pool written: {out.get('pyclaw')}")
+        print(f"  secrets: {out.get('secrets')}")
         print(f"  opencode.json: {out.get('opencode')} (one active key kept)")
+        return 0
+
+    if action in ("import-pyclaw", "import"):
+        try:
+            out = brains.import_pyclaw()
+        except Exception as exc:  # noqa: BLE001
+            print(f"✗ import failed: {exc}", file=sys.stderr)
+            return 1
+        imported = out.get("imported") or {}
+        if not imported:
+            print("• no provider keys found in pyclaw.json; nothing to import.")
+            return 0
+        for name, count in imported.items():
+            print(f"✓ {name}: copied {count} key(s)")
+        print(f"  secrets: {out.get('secrets')}")
         return 0
 
     if action == "keys":
@@ -195,7 +290,8 @@ def cmd_brain(args: argparse.Namespace) -> int:
         return 0
 
     if action not in brains.BRAIN_NAMES:
-        print(f"✗ unknown target {action!r}; use base, think, code, keys, or reset.",
+        print(f"✗ unknown target {action!r}; use base, think, code, health, "
+              f"keys, reset, import-pyclaw, or import-opencode.",
               file=sys.stderr)
         return 2
 

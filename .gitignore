@@ -12,6 +12,8 @@ venv/
 mcp.json
 .local/
 .freeda/
+# Provider key pools (freeda brain); see freeda.secrets.example.json
+freeda.secrets.json
 
 # App state
 saved.json

@@ -775,6 +775,7 @@ const FreedaBridge = {
   onEvent(kind, p = {}) {
     if (kind === 'turn_start') { startTurn(); Orb.setState('thinking'); setBusy(true); }
     else if (kind === 'route') { $('modeDesc').textContent = p.label || ''; log('route: ' + (p.label || '')); }
+    else if (kind === 'brain_switch') { const lbl = p.label || ((p.provider || '') + '/' + (p.model || '')); $('modeDesc').textContent = lbl; log('brain switch: ' + (p.brain || '') + ' -> ' + lbl); }
     else if (kind === 'mode') { if (p.mode && p.mode !== mode) { setMode(p.mode, false); log('mode -> ' + p.mode); } }
     else if (kind === 'reasoning') { log('thinking: ' + String(p.text || '').slice(0, 80)); }
     else if (kind === 'tool_start') toolStart(p);
@@ -1698,6 +1699,14 @@ class WorkspaceApi:
 
         if kind == "route":
             self._emit("route", {"label": p.get("label", "")})
+        elif kind == "brain_switch":
+            brain = str(p.get("brain", ""))
+            label = p.get("label") or f"{p.get('provider', '')}/{p.get('model', '')}"
+            self._emit("brain_switch", {
+                "brain": brain, "label": label,
+                "provider": p.get("provider", ""), "model": p.get("model", ""),
+            })
+            self._log(f"brain switch: {brain} -> {label}")
         elif kind == "reasoning":
             # Deltas arrive per token; throttle so the activity log stays readable.
             now = time.monotonic()

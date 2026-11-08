@@ -152,11 +152,30 @@ freeda brain think tokenharbor deepseek-v4.1-flash:free
 freeda brain code tokenharbor deepseek-v4.1-flash:free   # also sets OpenCode's model
 freeda brain base --chain mlx,tokenharbor,openrouter     # reorder the chain
 freeda brain keys tokenharbor k1 k2 k3          # store a provider key pool
+freeda brain health [brain]                     # candidate availability and cooldowns
+freeda brain import-pyclaw                      # copy pyclaw.json keys into the secrets file
 freeda brain import-opencode                    # pull OpenCode's ApiKeys pools in
 freeda brain reset [brain]                      # clear failure cooldowns
 ```
 
-`freeda brain code ...` also writes `~/.config/opencode/opencode.json`, so OpenCode itself runs the chosen model. Providers resolve their `baseUrl` and keys from `~/.pyclaw/pyclaw.json` **or** `~/.config/opencode/opencode.json`, so the OpenRouter key you put in `opencode.json` works for every brain too. Chains live in `~/.freeda/config.json` (per-machine) and override `freeda.config.json`.
+`freeda brain code ...` also writes `~/.config/opencode/opencode.json`, so OpenCode itself runs the chosen model. Chains live in `~/.freeda/config.json` (per-machine) and override `freeda.config.json`. `freeda brain health` is the read-only view: it marks the active candidate `●`, a cooling one `✕`, and prints the secrets-file and state paths.
+
+#### Provider keys live in `freeda.secrets.json`
+
+Provider `baseUrl` and keys resolve from, in order of precedence:
+
+1. the git-ignored **`freeda.secrets.json`** in this workspace (`FREEDA_SECRETS` overrides the path),
+2. `~/.pyclaw/pyclaw.json`,
+3. `~/.config/opencode/opencode.json`.
+
+Because the secrets file wins and merges the others, `opencode.json` can stay essentially key-free — Freeda keeps only the single active key that code-brain rotation writes, while the whole pool stays available to every brain. Copy `freeda.secrets.example.json` to `freeda.secrets.json` and fill in your keys, or build it from what you already have:
+
+```sh
+freeda brain import-pyclaw      # copy ~/.pyclaw/pyclaw.json provider keys into the secrets file
+freeda brain import-opencode    # move opencode.json ApiKeys pools in, one active key left behind
+```
+
+The file is written `0600` and is ignored by git.
 
 #### Fallback and rotation
 
@@ -167,11 +186,11 @@ A provider entry may carry an `apiKeys` pool; each key becomes a candidate, so o
                 "apiKey": "k1", "apiKeys": ["k1", "k2", "k3"] }
 ```
 
-When a turn fails with a token-limit, auth, or server error, Freeda cools that candidate, promotes the next viable one, rewrites the winner back into `pyclaw.json` (base/think) or `opencode.json` (code), and reports `brain_switch`. It also checks a provider's `dailyTokenBudget` against `~/.pyclaw/usage/usage.jsonl` *before* calling it. Cooldowns live in `~/.freeda/brain_state.json`; `freeda brain` marks a cooling candidate `✕` with its remaining time, and `freeda brain reset` clears them.
+When a turn fails with a token-limit, auth, or server error, Freeda cools that candidate, promotes the next viable one, rewrites the winner back into `freeda.secrets.json` (base/think) or `opencode.json` (code), and reports `brain_switch`. It also checks a provider's `dailyTokenBudget` against `~/.pyclaw/usage/usage.jsonl` *before* calling it. Cooldowns live in `~/.freeda/brain_state.json`; `freeda brain` marks a cooling candidate `✕` with its remaining time, and `freeda brain reset` clears them.
 
-`freeda brain import-opencode` moves every provider's `ApiKeys` pool out of `opencode.json` into `pyclaw.json`, leaving one active key behind — the way to "free" `opencode.json` while keeping the pool available to all brains.
+`freeda brain import-opencode` moves every provider's `ApiKeys` pool out of `opencode.json` into the secrets file, leaving one active key behind — the way to "free" `opencode.json` while keeping the pool available to all brains.
 
-Env overrides: `FREEDA_BASE_PROVIDER` / `FREEDA_BASE_MODEL` / `FREEDA_BASE_API_KEY` (and the same `_THINK_` / `_CODE_` forms), or `FREEDA_BRAINS` with the whole `brains` block as JSON. When no `brains` block is set, Freeda falls back to the active provider in `pyclaw.json` exactly as before.
+Env overrides: `FREEDA_BASE_PROVIDER` / `FREEDA_BASE_MODEL` / `FREEDA_BASE_API_KEY` (and the same `_THINK_` / `_CODE_` forms), `FREEDA_SECRETS` for the key-store path, or `FREEDA_BRAINS` with the whole `brains` block as JSON. When no `brains` block is set, Freeda falls back to the active provider in `pyclaw.json` exactly as before.
 
 ## Other programs in this folder
 

@@ -9,8 +9,8 @@ A *brain* is the model + provider that serves a class of work:
 Each brain owns an ordered *chain* of candidates — provider + model + key.
 The first candidate that is not cooling down is active. When a request fails
 with a token-limit / auth / server error, the runtime cools that candidate,
-promotes the next, and writes the winner back into ``pyclaw.json`` (base and
-think) or ``opencode.json`` (code), so the switch sticks.
+promotes the next, and writes the winner back into the git-ignored secrets
+file (base and think) or ``opencode.json`` (code), so the switch sticks.
 
 Config lives in ``~/.freeda/config.json`` (per-machine, not committed),
 falling back to the repo's ``freeda.config.json``::
@@ -25,10 +25,13 @@ falling back to the repo's ``freeda.config.json``::
       }
     }
 
-Provider defaults (``baseUrl``, ``apiKey``, the ``apiKeys`` pool) come from
-``~/.pyclaw/pyclaw.json`` *or* ``~/.config/opencode/opencode.json``. A
-provider entry may hold a pool; every key becomes a candidate, so one brain
-falls through several keys of one provider::
+Provider defaults (``baseUrl``, ``apiKey``, the ``apiKeys`` pool) are merged
+from, in order of precedence: the git-ignored ``freeda.secrets.json`` in the
+repo, ``~/.pyclaw/pyclaw.json``, then ``~/.config/opencode/opencode.json``.
+The secrets file is the canonical key store, so ``opencode.json`` can stay
+key-free apart from the single active key code rotation writes. A provider
+entry may hold a pool; every key becomes a candidate, so one brain falls
+through several keys of one provider::
 
     "tokenharbor": {"baseUrl": "...", "apiKey": "k1",
                     "apiKeys": ["k1", "k2", "k3"]}
@@ -37,7 +40,9 @@ Cooldowns and failures persist in ``~/.freeda/brain_state.json``.
 
 Env overrides (highest precedence):
 
-    FREEDA_BRAINS              JSON replacing the whole ``brains`` block
+    FREEDA_SECRETS            path to the secrets file (defaults to the repo)
+    FREEDA_WORKSPACE          the freeda-ai checkout, for locating the file
+    FREEDA_BRAINS             JSON replacing the whole ``brains`` block
     FREEDA_<BRAIN>_PROVIDER   chain-head provider
     FREEDA_<BRAIN>_MODEL      chain-head model
     FREEDA_<BRAIN>_API_KEY    chain-head key
@@ -118,8 +123,48 @@ class Candidate:
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
+def _repo_dir() -> Path:
+    """Locate the freeda-ai workspace (where ``agent.py`` and configs live).
+
+    The module file itself is the workspace when running from a checkout, but
+    an installed copy (pipx) lives in site-packages, so fall back to the same
+    roots ``freeda brain`` searches and to a walk up from the current dir.
+    """
+    env = os.environ.get("FREEDA_WORKSPACE")
+    if env:
+        p = Path(env).expanduser()
+        if p.is_dir():
+            return p
+    agent = os.environ.get("FREEDA_AGENT_PATH")
+    if agent:
+        p = Path(agent).expanduser()
+        return p if p.is_dir() else p.parent
+    here = Path(__file__).resolve().parent
+    if (here / "agent.py").is_file():
+        return here
+    start = Path.cwd().resolve()
+    for base in (start, *start.parents):
+        if (base / "agent.py").is_file() and (base / "brains.py").is_file():
+            return base
+    fallback = Path.home() / "Documents" / "Agentic Work" / "freeda-ai"
+    return fallback if fallback.is_dir() else here
+
+
 def _repo_config() -> Path:
-    return Path(__file__).resolve().with_name("freeda.config.json")
+    return _repo_dir() / "freeda.config.json"
+
+
+def secrets_path() -> Path:
+    """The per-machine provider-key store (git-ignored, inside the repo).
+
+    Holds ``{"providers": {name: {baseUrl, apiKey, apiKeys, ...}}}``; it is the
+    canonical key pool, so ``opencode.json`` can stay key-free apart from the
+    single active key rotation writes.
+    """
+    override = os.environ.get("FREEDA_SECRETS")
+    if override:
+        return Path(override).expanduser()
+    return _repo_dir() / "freeda.secrets.json"
 
 
 def _user_config() -> Path:
@@ -157,9 +202,14 @@ def _read_json(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def _write_json(path: Path, data: dict[str, Any]) -> None:
+def _write_json(path: Path, data: dict[str, Any], *, private: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + "\n")
+    if private:
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
 
 
 def _provider_key_env(provider: str) -> str:
@@ -278,33 +328,45 @@ def _pyclaw_providers() -> dict[str, Any]:
     return providers if isinstance(providers, dict) else {}
 
 
-def _providers() -> dict[str, Any]:
-    """Merge pyclaw's and OpenCode's provider tables (pyclaw wins).
+def _secrets_providers() -> dict[str, Any]:
+    """Provider entries from the git-ignored secrets file, if present."""
+    providers = _read_json(secrets_path()).get("providers", {})
+    return providers if isinstance(providers, dict) else {}
 
-    Merging means the OpenRouter key you drop into ``opencode.json`` is also
-    usable by the base and think brains, without copying it into pyclaw.json.
-    Unknown keys (e.g. ``dailyTokenBudget``) are carried through unchanged.
+
+def _providers() -> dict[str, Any]:
+    """Merge the secrets file, pyclaw, and OpenCode provider tables.
+
+    The secrets file (``freeda.secrets.json``) wins, then pyclaw.json, then
+    opencode.json. Merging means the OpenRouter key in opencode.json is usable
+    by every brain too, and that a provider's whole key pool is visible from
+    one place. Unknown keys (e.g. ``dailyTokenBudget``) are carried through.
     """
     merged: dict[str, Any] = {}
-    for src in (_opencode_providers(), _pyclaw_providers()):
+    order = (_secrets_providers(), _pyclaw_providers(), _opencode_providers())
+    for src in order:
         for name, pcfg in src.items():
             if not isinstance(pcfg, dict):
                 continue
             cur = merged.get(name)
+            is_first = not isinstance(cur, dict)
             cur = dict(cur) if isinstance(cur, dict) else {}
             keys = [k for k in (cur.get("apiKeys") or []) if k]
-            for k in (pcfg.get("apiKeys") or []):
+            primary = str(pcfg.get("apiKey") or "").strip()
+            for k in [primary, *(pcfg.get("apiKeys") or [])]:
+                k = str(k).strip()
                 if k and k not in keys:
                     keys.append(k)
-            primary = str(pcfg.get("apiKey") or cur.get("apiKey") or "")
-            if primary and primary not in keys:
-                keys.insert(0, primary)
             out = dict(cur)
             for extra_key, extra_val in pcfg.items():
-                if extra_key not in ("apiKey", "apiKeys", "baseUrl"):
+                if extra_key in ("apiKey", "apiKeys", "baseUrl"):
+                    continue
+                if is_first or extra_key not in out:
                     out[extra_key] = extra_val
-            out["baseUrl"] = pcfg.get("baseUrl") or cur.get("baseUrl") or ""
-            out["apiKey"] = primary
+            out["baseUrl"] = (pcfg.get("baseUrl") if is_first else
+                              cur.get("baseUrl") or pcfg.get("baseUrl") or "")
+            out["apiKey"] = (primary if is_first else
+                             cur.get("apiKey") or primary or (keys[0] if keys else ""))
             out["apiKeys"] = keys
             merged[name] = out
     return merged
@@ -585,8 +647,46 @@ def limit_reached(cand: Candidate) -> bool:
 # ---------------------------------------------------------------------------
 # Persisting the active candidate ("update the json config values")
 # ---------------------------------------------------------------------------
+def _merge_secrets(provider: str, keys: list[str], *, primary: str = "",
+                   base_url: str = "", extra: Optional[dict[str, Any]] = None) -> Path:
+    """Upsert a provider's key pool into the git-ignored secrets file.
+
+    The preferred key (``primary``) leads; existing keys are preserved so
+    rotation never drops one. Other fields are only filled when missing.
+    """
+    path = secrets_path()
+    cfg = _read_json(path)
+    providers = cfg.setdefault("providers", {})
+    entry = providers.get(provider)
+    if not isinstance(entry, dict):
+        entry = {}
+        providers[provider] = entry
+    pool = [str(k) for k in (entry.get("apiKeys") or []) if k]
+    lead = str(primary or (keys[0] if keys else "")).strip()
+    ordered: list[str] = []
+    for k in ([lead] if lead else []) + [str(x) for x in keys] + pool:
+        k = str(k).strip()
+        if k and k not in ordered:
+            ordered.append(k)
+    if ordered:
+        entry["apiKeys"] = ordered
+        entry["apiKey"] = ordered[0]
+    if base_url:
+        entry.setdefault("baseUrl", base_url)
+    for k, v in (extra or {}).items():
+        if k not in ("apiKey", "apiKeys", "baseUrl"):
+            entry.setdefault(k, v)
+    _write_json(path, cfg, private=True)
+    return path
+
+
 def persist_active(brain: str, cand: Candidate) -> dict[str, Any]:
-    """Write the newly-active candidate back into pyclaw.json / opencode.json."""
+    """Write the newly-active candidate back to the secrets / opencode config.
+
+    base and think read their keys from ``freeda.secrets.json``, so the winner
+    (and its key order) is recorded there. The code brain runs through OpenCode,
+    so its active provider key and model go into ``opencode.json`` instead.
+    """
     changed: dict[str, Any] = {}
     if brain == "code" or cand.provider == "opencode":
         path = _opencode_path()
@@ -609,21 +709,9 @@ def persist_active(brain: str, cand: Candidate) -> dict[str, Any]:
         os.environ["FREEDA_OPENCODE_MODEL"] = model
         changed = {"opencode": str(path), "model": model}
     else:
-        path = _pyclaw_path()
-        cfg = _read_json(path)
-        providers = cfg.setdefault("models", {}).setdefault("providers", {})
-        entry = providers.setdefault(cand.provider, {})
-        if not isinstance(entry, dict):
-            entry = {}
-            providers[cand.provider] = entry
-        entry["apiKey"] = cand.api_key
-        keys = [k for k in (entry.get("apiKeys") or []) if k]
-        if cand.api_key and cand.api_key not in keys:
-            keys.insert(0, cand.api_key)
-        if keys:
-            entry["apiKeys"] = keys
-        _write_json(path, cfg)
-        changed = {"pyclaw": str(path), "apiKey": cand.api_key[:12] + "…"}
+        path = _merge_secrets(cand.provider, [cand.api_key],
+                              primary=cand.api_key, base_url=cand.base_url)
+        changed = {"secrets": str(path), "apiKey": cand.api_key[:12] + "..."}
     return changed
 
 
@@ -654,40 +742,43 @@ def import_opencode() -> dict[str, Any]:
             stripped = True
 
     if imported:
-        pc = _read_json(_pyclaw_path())
-        providers = pc.setdefault("models", {}).setdefault("providers", {})
         for name, keys in imported.items():
-            entry = providers.setdefault(name, {})
-            if not isinstance(entry, dict):
-                entry = {}
-                providers[name] = entry
-            # Preserve anything already known (the previous primary + pool),
-            # then append the imported keys; the imported "current" key leads.
-            pool = [k for k in (entry.get("apiKeys") or []) if k]
-            old_primary = str(entry.get("apiKey") or "").strip()
-            if old_primary and old_primary not in pool:
-                pool.append(old_primary)
-            for k in keys:
-                if k not in pool:
-                    pool.append(k)
-            ordered = [k for k in keys if k in pool]
-            ordered += [k for k in pool if k not in ordered]
-            entry["apiKeys"] = ordered
-            entry["apiKey"] = ordered[0] if ordered else ""
-        _write_json(_pyclaw_path(), pc)
+            _merge_secrets(name, keys, primary=keys[0])
 
     if stripped:
         _write_json(path, cfg)
 
     return {
         "opencode": str(path),
-        "pyclaw": str(_pyclaw_path()),
+        "secrets": str(secrets_path()),
         "imported": {name: len(keys) for name, keys in imported.items()},
     }
 
 
+def import_pyclaw() -> dict[str, Any]:
+    """Copy pyclaw.json's provider keys into the git-ignored secrets file."""
+    imported: dict[str, int] = {}
+    for name, pcfg in _pyclaw_providers().items():
+        if not isinstance(pcfg, dict):
+            continue
+        primary = str(pcfg.get("apiKey") or "").strip()
+        keys: list[str] = []
+        for k in [primary, *(pcfg.get("apiKeys") or [])]:
+            k = str(k).strip()
+            if k and k not in keys:
+                keys.append(k)
+        if not keys:
+            continue
+        extra = {k: v for k, v in pcfg.items()
+                 if k in ("dailyTokenBudget", "daily_token_budget", "model")}
+        _merge_secrets(name, keys, primary=primary,
+                       base_url=str(pcfg.get("baseUrl") or ""), extra=extra)
+        imported[name] = len(keys)
+    return {"secrets": str(secrets_path()), "imported": imported}
+
+
 def provider_keys(provider: str) -> list[str]:
-    """The key pool Freeda knows for a provider (pyclaw + opencode + env)."""
+    """The key pool Freeda knows for a provider (secrets + pyclaw + opencode + env)."""
     pcfg = _providers().get(provider)
     return _provider_keys(provider, pcfg if isinstance(pcfg, dict) else {})
 
@@ -737,19 +828,20 @@ def remove_provider(brain: str, provider: str) -> Path:
 
 
 def set_provider_keys(provider: str, keys: list[str]) -> Path:
-    """Write a provider's key pool into ``~/.pyclaw/pyclaw.json``."""
+    """Write a provider's key pool into the git-ignored secrets file."""
     keys = [k.strip() for k in keys if k and k.strip()]
     if not provider:
         raise ValueError("a provider name is required")
     if not keys:
         raise ValueError("at least one key is required")
-    cfg = _read_json(_pyclaw_path())
-    providers = cfg.setdefault("models", {}).setdefault("providers", {})
-    entry = providers.setdefault(provider, {})
+    path = secrets_path()
+    cfg = _read_json(path)
+    providers = cfg.setdefault("providers", {})
+    entry = providers.get(provider)
     if not isinstance(entry, dict):
         entry = {}
         providers[provider] = entry
     entry["apiKeys"] = keys
     entry["apiKey"] = keys[0]
-    _write_json(_pyclaw_path(), cfg)
-    return _pyclaw_path()
+    _write_json(path, cfg, private=True)
+    return path
