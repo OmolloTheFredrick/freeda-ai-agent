@@ -137,6 +137,7 @@ Freeda loads `.env` before importing its feature modules. If you launch `agent.p
 | `python music_player.py` | Launch the standalone music player (`mini` for the compact bar). Also available as `freeda music`. |
 | `python radio_player.py` | Launch the standalone radio mini player (`--full` for the saved-station list). Also available as `freeda radio`. |
 | `python video_player.py` | Launch the standalone video player (`mini` for the compact bar; a URL or search opens it there). Full screen is F, and mini mode keeps playing in the thumbnail. Also available as `freeda video`, and as a movie player with built-in search via `freeda movie` (run it with no title to browse movies and shows; series play too). |
+| `python workspace.py` | Launch Freeda's full desktop workspace on its own: the chat UI with sessions, modes, the orb dock, and the diagnostics panel. Also available as `freeda workspace` (`off` closes it, `restart` reloads it, `status` reports it). The workspace opens without a backend; start one with `freeda power up` for local replies. |
 | `python test_jira.py` | Manually check Jira connectivity; requires valid Jira credentials. |
 
 `github.py`, `ide.py`, `jira.py`, and `notes.py` launch standalone interface prototypes. They are not integrated into `freeda.py`, and their mock controls do not connect to GitHub, an editor backend, Jira, or note storage. The actual Jira integrations are `jira_client.py`, `jira_tools.py`, and the Jira panel embedded in `freeda.py`.
