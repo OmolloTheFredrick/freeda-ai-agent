@@ -9,7 +9,8 @@ Each brain (``base``, ``think``, ``code``) owns an ordered chain of provider
     freeda brain code  tokenharbor deepseek-v4.1-flash:free
     freeda brain base  --chain mlx,tokenharbor,openrouter
     freeda brain keys  tokenharbor k1 k2 k3
-    freeda brain reset
+    freeda brain import-opencode      # import opencode.json ApiKeys pools
+    freeda brain reset [brain]        # clear failure cooldowns
 
 Setting the ``code`` brain also rewrites ``~/.config/opencode/opencode.json``
 (via ``opencode_model``) so OpenCode itself runs the chosen model; that is how
@@ -75,6 +76,15 @@ def _load_module(name: str) -> Optional[Any]:
     return None
 
 
+def _human_seconds(seconds: float) -> str:
+    seconds = max(0, int(round(seconds)))
+    if seconds >= 3600:
+        return f"{seconds // 3600}h{(seconds % 3600) // 60:02d}m"
+    if seconds >= 60:
+        return f"{seconds // 60}m{seconds % 60:02d}s"
+    return f"{seconds}s"
+
+
 def _show(brains: Any) -> int:
     print("🧠 Freeda brains")
     print("─" * 48)
@@ -86,9 +96,24 @@ def _show(brains: Any) -> int:
             print("    (unset — falls back to pyclaw.json)")
             text = True
             continue
-        for i, cand in enumerate(candidates):
-            marker = "●" if i == 0 else "○"
-            print(f"    {marker} {cand.label}   {cand.base_url or '(no baseUrl)'}")
+        try:
+            active = brains.current(brain)
+            snap = brains.health(brain)
+        except Exception:  # noqa: BLE001 - never let display break
+            active, snap = (candidates[0] if candidates else None), {}
+        for cand in candidates:
+            state = snap.get(cand.id) or {}
+            if not state.get("available", True):
+                marker = "✕"
+                extra = (f"  cooling {_human_seconds(state.get('cooldown_s', 0))}"
+                         f" · {state.get('category', 'error')}")
+            elif active is not None and cand.id == active.id:
+                marker = "●"
+                extra = ""
+            else:
+                marker = "○"
+                extra = ""
+            print(f"    {marker} {cand.label}   {cand.base_url or '(no baseUrl)'}{extra}")
             text = True
     print()
     print("  key pools:")
@@ -104,6 +129,8 @@ def _show(brains: Any) -> int:
         print("    (none)")
     print()
     print("  set with: freeda brain <base|think|code> <provider> [model]")
+    print("  pools from opencode.json: freeda brain import-opencode")
+    print("  clear cooldowns:          freeda brain reset [brain]")
     return 0
 
 
@@ -126,7 +153,30 @@ def cmd_brain(args: argparse.Namespace) -> int:
         return _show(brains)
 
     if action == "reset":
-        print("✓ No cooldowns to clear (the fallback engine is not wired yet).")
+        target = rest[0].lower() if rest else None
+        if target and target not in brains.BRAIN_NAMES:
+            print(f"✗ unknown brain {target!r}; use base, think, or code.",
+                  file=sys.stderr)
+            return 2
+        path = brains.reset_cooldowns(target)
+        scope = target or "all brains"
+        print(f"✓ cleared cooldowns for {scope} ({path})")
+        return 0
+
+    if action in ("import-opencode", "import"):
+        try:
+            out = brains.import_opencode()
+        except Exception as exc:  # noqa: BLE001
+            print(f"✗ import failed: {exc}", file=sys.stderr)
+            return 1
+        imported = out.get("imported") or {}
+        if not imported:
+            print("• no ApiKeys pools found in opencode.json; nothing to import.")
+            return 0
+        for name, count in imported.items():
+            print(f"✓ {name}: imported {count} key(s)")
+        print(f"  pool written: {out.get('pyclaw')}")
+        print(f"  opencode.json: {out.get('opencode')} (one active key kept)")
         return 0
 
     if action == "keys":
@@ -195,9 +245,25 @@ def _sync_code(brain: str, provider: str, model: Optional[str]) -> None:
         print("  ⚠ opencode_model.py not found; skipped opencode.json sync.",
               file=sys.stderr)
         return
+
+    # Keep OpenCode's single active key in sync with the provider's pool, so
+    # the subscription key Freeda rotates between still reaches OpenCode.
+    bm = _load_module("brains")
+    if bm is not None:
+        try:
+            keys = bm.provider_keys(provider)
+        except Exception:  # noqa: BLE001
+            keys = []
+        if keys:
+            try:
+                om.set_opencode_key(provider, keys[0])
+                print(f"  ✓ opencode.json apiKey -> {provider}")
+            except Exception as exc:  # noqa: BLE001
+                print(f"  ⚠ could not set opencode.json key: {exc}", file=sys.stderr)
+
     if not model:
         # Let OpenCode resolve its default model; only the provider is pinned.
-        print("  note: no model given; opencode.json left unchanged.")
+        print("  note: no model given; opencode.json model left unchanged.")
         return
     prefix = f"{provider}/"
     full = model if model.startswith(prefix) else f"{prefix}{model}"

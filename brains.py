@@ -6,31 +6,34 @@ A *brain* is the model + provider that serves a class of work:
     think   plan + work modes (the tool loop)
     code    code mode: the model OpenCode runs
 
-Each brain owns an ordered *chain* of candidates. The first is the active
-one. On a token-limit / auth / server failure the router is meant to cool
-that candidate and promote the next (the fallback engine lands in a later
-phase; ``current()`` returns the chain head and the health hooks are here so
-the schema does not have to change again).
+Each brain owns an ordered *chain* of candidates — provider + model + key.
+The first candidate that is not cooling down is active. When a request fails
+with a token-limit / auth / server error, the runtime cools that candidate,
+promotes the next, and writes the winner back into ``pyclaw.json`` (base and
+think) or ``opencode.json`` (code), so the switch sticks.
 
 Config lives in ``~/.freeda/config.json`` (per-machine, not committed),
 falling back to the repo's ``freeda.config.json``::
 
     {
       "brains": {
-        "base": {"chain": [{"provider": "mlx", "model": "qwen/qwen3.5-9b"}]},
+        "base":  {"chain": [{"provider": "mlx", "model": "qwen/qwen3.5-9b"}]},
         "think": {"chain": [{"provider": "tokenharbor",
                              "model": "deepseek-v4.1-flash:free"}]},
-        "code": {"chain": [{"provider": "tokenharbor",
-                             "model": "deepseek-v4.1-flash:free"}]}
+        "code":  {"chain": [{"provider": "openrouter",
+                             "model": "google/gemma-4-31b-it:free"}]}
       }
     }
 
 Provider defaults (``baseUrl``, ``apiKey``, the ``apiKeys`` pool) come from
-``~/.pyclaw/pyclaw.json`` under ``models.providers``. A provider may hold a
-pool so one brain can fall through several keys of the same provider::
+``~/.pyclaw/pyclaw.json`` *or* ``~/.config/opencode/opencode.json``. A
+provider entry may hold a pool; every key becomes a candidate, so one brain
+falls through several keys of one provider::
 
     "tokenharbor": {"baseUrl": "...", "apiKey": "k1",
                     "apiKeys": ["k1", "k2", "k3"]}
+
+Cooldowns and failures persist in ``~/.freeda/brain_state.json``.
 
 Env overrides (highest precedence):
 
@@ -44,11 +47,13 @@ Python (which has neither) can read and write the config.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 BRAIN_NAMES = ("base", "think", "code")
 
@@ -56,8 +61,8 @@ BRAIN_NAMES = ("base", "think", "code")
 # existing config keeps working after a rename.
 _LEGACY_BRAINS = {"work": "think"}
 
-# Model to assume when a chain entry omits one and pyclaw.json is silent.
-# Mirrors the defaults in ~/.pyclaw/pyclaw-use.py.
+# Model to assume when a chain entry omits one and the provider config is
+# silent. Mirrors the defaults in ~/.pyclaw/pyclaw-use.py.
 DEFAULT_MODELS = {
     "mlx": "qwen/qwen3.5-9b",
     "lmstudio": "qwen/qwen3.5-9b",
@@ -72,6 +77,16 @@ _PROVIDER_KEY_ENV = {
     "openrouter": "OPENROUTER_API_KEY",
 }
 
+# How long a failed candidate stays out of rotation, by error category.
+_COOLDOWN_S = {
+    "rate_limit": 300.0,
+    "auth_error": 900.0,
+    "auth_permanent": 30 * 24 * 3600.0,
+    "server_error": 120.0,
+    "unknown": 120.0,
+}
+_MAX_COOLDOWN_S = 6 * 3600.0
+
 
 @dataclass(frozen=True)
 class Candidate:
@@ -83,13 +98,20 @@ class Candidate:
     base_url: str
     api_key: str
     key_index: int = 0
+    key_count: int = 1
+
+    @property
+    def id(self) -> str:
+        """Stable identity for health tracking (distinct per key)."""
+        digest = hashlib.sha1(self.api_key.encode("utf-8")).hexdigest()[:10]
+        return f"{self.provider}:{self.model}:{digest}"
 
     @property
     def label(self) -> str:
         """``provider/model`` plus a key marker when part of a pool."""
         base = f"{self.provider}/{self.model}"
-        if self.key_index:
-            return f"{base} (key {self.key_index + 1})"
+        if self.key_count > 1:
+            return f"{base} (key {self.key_index + 1}/{self.key_count})"
         return base
 
 
@@ -106,6 +128,23 @@ def _user_config() -> Path:
 
 def _pyclaw_path() -> Path:
     return Path.home() / ".pyclaw" / "pyclaw.json"
+
+
+def _opencode_path() -> Path:
+    override = os.environ.get("OPENCODE_CONFIG_DIR")
+    if override:
+        return Path(override).expanduser() / "opencode.json"
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg).expanduser() if xdg else (Path.home() / ".config")
+    return base / "opencode" / "opencode.json"
+
+
+def _state_path() -> Path:
+    return Path.home() / ".freeda" / "brain_state.json"
+
+
+def _usage_path() -> Path:
+    return Path.home() / ".pyclaw" / "usage" / "usage.jsonl"
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -129,7 +168,7 @@ def _provider_key_env(provider: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Reading
+# Reading the brains block
 # ---------------------------------------------------------------------------
 def load_brains() -> dict[str, Any]:
     """The effective ``brains`` block (files, then env overrides)."""
@@ -144,7 +183,6 @@ def load_brains() -> dict[str, Any]:
         except json.JSONDecodeError:
             pass
 
-    # Per-brain chain-head overrides.
     for brain in BRAIN_NAMES:
         prefix = f"FREEDA_{brain.upper()}_"
         provider = os.environ.get(prefix + "PROVIDER")
@@ -190,79 +228,472 @@ def _migrate_brains(block: dict[str, Any]) -> dict[str, Any]:
     return block
 
 
+# ---------------------------------------------------------------------------
+# Provider tables (pyclaw.json + opencode.json)
+# ---------------------------------------------------------------------------
+def _opencode_key_pool(raw: Any) -> list[str]:
+    """Non-expired keys from an OpenCode ``ApiKeys`` block, current first."""
+    if isinstance(raw, dict):
+        items = list(raw.values())
+    elif isinstance(raw, list):
+        items = raw
+    else:
+        return []
+    current: list[str] = []
+    rest: list[str] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("key") or "").strip()
+        if not key or str(item.get("expired", "")).lower() == "true":
+            continue
+        (current if str(item.get("current", "")).lower() == "true" else rest).append(key)
+    return current + rest
+
+
+def _opencode_providers() -> dict[str, Any]:
+    cfg = _read_json(_opencode_path())
+    provs = cfg.get("provider", {})
+    out: dict[str, Any] = {}
+    if not isinstance(provs, dict):
+        return out
+    for name, entry in provs.items():
+        opts = entry.get("options") if isinstance(entry, dict) else None
+        opts = opts if isinstance(opts, dict) else {}
+        pool = _opencode_key_pool(opts.get("ApiKeys"))
+        primary = str(opts.get("apiKey") or "").strip()
+        if primary and primary not in pool:
+            pool.insert(0, primary)
+        entry_out = {k: v for k, v in opts.items()
+                     if k not in ("apiKey", "ApiKeys", "baseURL", "baseUrl")}
+        entry_out["baseUrl"] = str(opts.get("baseURL") or opts.get("baseUrl") or "")
+        entry_out["apiKey"] = primary or (pool[0] if pool else "")
+        entry_out["apiKeys"] = pool
+        out[str(name)] = entry_out
+    return out
+
+
 def _pyclaw_providers() -> dict[str, Any]:
     providers = _read_json(_pyclaw_path()).get("models", {}).get("providers", {})
     return providers if isinstance(providers, dict) else {}
 
 
-def _resolve_candidate(brain: str, entry: dict[str, Any],
-                       providers: dict[str, Any]) -> Optional[Candidate]:
+def _providers() -> dict[str, Any]:
+    """Merge pyclaw's and OpenCode's provider tables (pyclaw wins).
+
+    Merging means the OpenRouter key you drop into ``opencode.json`` is also
+    usable by the base and think brains, without copying it into pyclaw.json.
+    Unknown keys (e.g. ``dailyTokenBudget``) are carried through unchanged.
+    """
+    merged: dict[str, Any] = {}
+    for src in (_opencode_providers(), _pyclaw_providers()):
+        for name, pcfg in src.items():
+            if not isinstance(pcfg, dict):
+                continue
+            cur = merged.get(name)
+            cur = dict(cur) if isinstance(cur, dict) else {}
+            keys = [k for k in (cur.get("apiKeys") or []) if k]
+            for k in (pcfg.get("apiKeys") or []):
+                if k and k not in keys:
+                    keys.append(k)
+            primary = str(pcfg.get("apiKey") or cur.get("apiKey") or "")
+            if primary and primary not in keys:
+                keys.insert(0, primary)
+            out = dict(cur)
+            for extra_key, extra_val in pcfg.items():
+                if extra_key not in ("apiKey", "apiKeys", "baseUrl"):
+                    out[extra_key] = extra_val
+            out["baseUrl"] = pcfg.get("baseUrl") or cur.get("baseUrl") or ""
+            out["apiKey"] = primary
+            out["apiKeys"] = keys
+            merged[name] = out
+    return merged
+
+
+def _provider_keys(provider: str, pcfg: dict[str, Any]) -> list[str]:
+    """Ordered keys for a provider: env, then apiKey, then the pool."""
+    keys: list[str] = []
+    env = os.environ.get(_provider_key_env(provider))
+    if env:
+        keys.append(env)
+    primary = str(pcfg.get("apiKey") or "").strip()
+    if primary and primary not in keys:
+        keys.append(primary)
+    for k in (pcfg.get("apiKeys") or []):
+        k = str(k).strip()
+        if k and k not in keys:
+            keys.append(k)
+    return keys or [""]
+
+
+# ---------------------------------------------------------------------------
+# Chains
+# ---------------------------------------------------------------------------
+def _expand(brain: str, entry: dict[str, Any],
+            providers: dict[str, Any]) -> list[Candidate]:
     provider = str(entry.get("provider") or "").strip()
     if not provider:
-        return None
-    pcfg = providers.get(provider) if isinstance(providers.get(provider), dict) else {}
+        return []
+    pcfg = providers.get(provider)
+    pcfg = pcfg if isinstance(pcfg, dict) else {}
 
-    base_url = (
+    base_url = str(
         entry.get("baseUrl")
         or os.environ.get(_provider_key_env(provider).replace("_API_KEY", "_BASE_URL"))
         or pcfg.get("baseUrl")
         or ""
-    )
+    ).rstrip("/")
     model = str(entry.get("model") or pcfg.get("model") or DEFAULT_MODELS.get(provider) or "")
-    api_key = (
-        entry.get("apiKey")
-        or os.environ.get(_provider_key_env(provider))
-        or pcfg.get("apiKey")
-        or (pcfg.get("apiKeys") or [""])[0]
-    )
-    return Candidate(brain=brain, provider=provider, model=model,
-                     base_url=str(base_url).rstrip("/"), api_key=str(api_key))
+
+    if entry.get("apiKey"):
+        keys = [str(entry["apiKey"])]
+    elif entry.get("keyIndex") is not None:
+        pool = _provider_keys(provider, pcfg)
+        idx = int(entry["keyIndex"])
+        keys = [pool[idx] if 0 <= idx < len(pool) else pool[0]]
+    else:
+        keys = _provider_keys(provider, pcfg)
+
+    total = len(keys)
+    return [
+        Candidate(brain=brain, provider=provider, model=model,
+                  base_url=base_url, api_key=key, key_index=i, key_count=total)
+        for i, key in enumerate(keys)
+    ]
 
 
 def chain(brain: str) -> list[Candidate]:
-    """The ordered candidates for ``brain`` (empty when unconfigured)."""
+    """The ordered, de-duplicated candidates for ``brain``."""
     entry = load_brains().get(brain)
     if not isinstance(entry, dict):
         return []
     raw = entry.get("chain")
     if not isinstance(raw, list):
         return []
-    providers = _pyclaw_providers()
+    providers = _providers()
     out: list[Candidate] = []
+    seen: set[str] = set()
     for item in raw:
         if not isinstance(item, dict):
             continue
-        cand = _resolve_candidate(brain, item, providers)
-        if cand is not None:
-            out.append(cand)
+        for cand in _expand(brain, item, providers):
+            if cand.id not in seen:
+                seen.add(cand.id)
+                out.append(cand)
     return out
-
-
-def current(brain: str) -> Optional[Candidate]:
-    """The active candidate for ``brain`` (chain head), or None."""
-    candidates = chain(brain)
-    return candidates[0] if candidates else None
 
 
 def all_brains() -> dict[str, list[Candidate]]:
     return {brain: chain(brain) for brain in BRAIN_NAMES}
 
 
-def provider_keys(provider: str) -> list[str]:
-    """The key pool recorded for a provider in pyclaw.json."""
-    pcfg = _pyclaw_providers().get(provider)
-    if not isinstance(pcfg, dict):
-        return []
-    keys = pcfg.get("apiKeys")
-    pool = [str(k) for k in keys if str(k).strip()] if isinstance(keys, list) else []
-    primary = str(pcfg.get("apiKey") or "").strip()
-    if primary and primary not in pool:
-        pool.insert(0, primary)
-    return pool
+# ---------------------------------------------------------------------------
+# Health / rotation
+# ---------------------------------------------------------------------------
+def classify_error(error: Any) -> str:
+    """Bucket an error for a rotation decision (mirrors pyclaw's classifier)."""
+    text = str(error or "").lower()
+
+    def has(*words: str) -> bool:
+        return any(w in text for w in words)
+
+    if has("revoked", "expired", "disabled", "permanent") and has(
+            "401", "403", "key", "account", "unauthorized"):
+        return "auth_permanent"
+    if has("401", "403", "unauthorized", "invalid api key", "authentication",
+           "forbidden", "api key"):
+        return "auth_error"
+    if has("rate_limit", "rate limit", "too many requests", "429", "quota",
+           "throttl", "cooling down", "model_cooldown", "insufficient",
+           "credit", "balance", "token limit", "limit reached", "402",
+           "exceeded"):
+        return "rate_limit"
+    if has("context_length", "context length", "maximum context", "too long"):
+        return "context_overflow"
+    if has("500", "502", "503", "504", "server error", "internal error",
+           "overloaded", "unavailable"):
+        return "server_error"
+    return "unknown"
+
+
+def should_rotate(category: str) -> bool:
+    """Whether this category warrants trying the next candidate."""
+    return category != "context_overflow"
+
+
+def _load_state() -> dict[str, Any]:
+    brains = _read_json(_state_path()).get("brains", {})
+    return brains if isinstance(brains, dict) else {}
+
+
+def _save_state(brains: dict[str, Any]) -> None:
+    cfg = _read_json(_state_path())
+    cfg["brains"] = brains
+    _write_json(_state_path(), cfg)
+
+
+def _is_enabled(brain_state: dict[str, Any], cand_id: str, now: float) -> bool:
+    health = brain_state.get(cand_id)
+    if not isinstance(health, dict):
+        return True
+    return float(health.get("until", 0) or 0) <= now
+
+
+def current(brain: str) -> Optional[Candidate]:
+    """The active candidate: the first one not cooling down.
+
+    Falls open to the chain head when every candidate is cooling, so a turn
+    still runs (and reports) rather than blocking outright.
+    """
+    candidates = chain(brain)
+    if not candidates:
+        return None
+    brain_state = _load_state().get(brain, {})
+    now = time.time()
+    for cand in candidates:
+        if _is_enabled(brain_state, cand.id, now):
+            return cand
+    return candidates[0]
+
+
+def next_available(brain: str, exclude: Iterable[str] = ()) -> Optional[Candidate]:
+    """The first enabled candidate not in ``exclude``, or None."""
+    skip = set(exclude)
+    brain_state = _load_state().get(brain, {})
+    now = time.time()
+    for cand in chain(brain):
+        if cand.id in skip:
+            continue
+        if _is_enabled(brain_state, cand.id, now):
+            return cand
+    return None
+
+
+def report_success(brain: str, cand: Candidate) -> None:
+    """Clear a candidate's failure record after a good call."""
+    brains = _load_state()
+    brain_state = brains.get(brain)
+    if isinstance(brain_state, dict) and cand.id in brain_state:
+        brain_state.pop(cand.id, None)
+        _save_state(brains)
+
+
+def report_failure(brain: str, cand: Candidate, category: str,
+                   error: str = "") -> None:
+    """Cool (or permanently disable) a candidate after a failed call."""
+    brains = _load_state()
+    brain_state = brains.setdefault(brain, {})
+    health = brain_state.get(cand.id)
+    health = dict(health) if isinstance(health, dict) else {}
+    failures = int(health.get("failures", 0)) + 1
+    base = _COOLDOWN_S.get(category, _COOLDOWN_S["unknown"])
+    cooldown = min(base * (2 ** (failures - 1)), _MAX_COOLDOWN_S)
+    if category == "auth_permanent":
+        cooldown = _COOLDOWN_S["auth_permanent"]
+    brain_state[cand.id] = {
+        "until": time.time() + cooldown,
+        "failures": failures,
+        "category": category,
+        "error": str(error)[:200],
+    }
+    _save_state(brains)
+
+
+def reset_cooldowns(brain: Optional[str] = None) -> Path:
+    """Clear cooldowns for one brain (or all) and return the state path."""
+    if brain is None:
+        _write_json(_state_path(), {})
+        return _state_path()
+    brains = _load_state()
+    brains.pop(brain, None)
+    _save_state(brains)
+    return _state_path()
+
+
+def health(brain: str) -> dict[str, Any]:
+    """A candidate-by-candidate health snapshot for display."""
+    brain_state = _load_state().get(brain, {})
+    now = time.time()
+    snap: dict[str, Any] = {}
+    for cand in chain(brain):
+        h = brain_state.get(cand.id)
+        if isinstance(h, dict):
+            until = float(h.get("until", 0) or 0)
+            snap[cand.id] = {
+                "label": cand.label,
+                "available": until <= now,
+                "cooldown_s": max(0.0, round(until - now)),
+                "failures": int(h.get("failures", 0) or 0),
+                "category": h.get("category", ""),
+            }
+        else:
+            snap[cand.id] = {"label": cand.label, "available": True,
+                             "cooldown_s": 0.0, "failures": 0, "category": ""}
+    return snap
 
 
 # ---------------------------------------------------------------------------
-# Writing (used by `freeda brain`)
+# Usage / token-limit detection
+# ---------------------------------------------------------------------------
+def daily_budget(provider: str) -> int:
+    pcfg = _providers().get(provider)
+    if not isinstance(pcfg, dict):
+        return 0
+    raw = pcfg.get("dailyTokenBudget") or pcfg.get("daily_token_budget")
+    try:
+        return int(raw) if raw else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _today_tokens(provider: str, model: str) -> int:
+    """Today's recorded tokens for a provider/model, from usage.jsonl."""
+    path = _usage_path()
+    if not path.is_file():
+        return 0
+    midnight = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
+    total = 0
+    probe = f"/{provider}/"
+    try:
+        lines = path.read_text(errors="replace").splitlines()
+    except OSError:
+        return 0
+    for line in lines[-2000:]:
+        try:
+            rec = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(rec, dict):
+            continue
+        if float(rec.get("timestamp", 0) or 0) < midnight:
+            continue
+        rec_prov = str(rec.get("provider") or "").lower()
+        rec_model = str(rec.get("model") or "").lower()
+        if provider.lower() in rec_prov or model.lower() in rec_model or probe in rec_model:
+            total += int(rec.get("total_tokens", 0) or 0)
+    return total
+
+
+def limit_reached(cand: Candidate) -> bool:
+    """Whether a candidate's provider has used its configured daily budget."""
+    budget = daily_budget(cand.provider)
+    if budget <= 0:
+        return False
+    return _today_tokens(cand.provider, cand.model) >= budget
+
+
+# ---------------------------------------------------------------------------
+# Persisting the active candidate ("update the json config values")
+# ---------------------------------------------------------------------------
+def persist_active(brain: str, cand: Candidate) -> dict[str, Any]:
+    """Write the newly-active candidate back into pyclaw.json / opencode.json."""
+    changed: dict[str, Any] = {}
+    if brain == "code" or cand.provider == "opencode":
+        path = _opencode_path()
+        cfg = _read_json(path)
+        provs = cfg.setdefault("provider", {})
+        entry = provs.setdefault(cand.provider, {})
+        if not isinstance(entry, dict):
+            entry = {}
+            provs[cand.provider] = entry
+        opts = entry.setdefault("options", {})
+        if not isinstance(opts, dict):
+            opts = {}
+            entry["options"] = opts
+        if cand.api_key:
+            opts["apiKey"] = cand.api_key
+        model = cand.model if cand.model.startswith(f"{cand.provider}/") \
+            else f"{cand.provider}/{cand.model}"
+        cfg["model"] = model
+        _write_json(path, cfg)
+        os.environ["FREEDA_OPENCODE_MODEL"] = model
+        changed = {"opencode": str(path), "model": model}
+    else:
+        path = _pyclaw_path()
+        cfg = _read_json(path)
+        providers = cfg.setdefault("models", {}).setdefault("providers", {})
+        entry = providers.setdefault(cand.provider, {})
+        if not isinstance(entry, dict):
+            entry = {}
+            providers[cand.provider] = entry
+        entry["apiKey"] = cand.api_key
+        keys = [k for k in (entry.get("apiKeys") or []) if k]
+        if cand.api_key and cand.api_key not in keys:
+            keys.insert(0, cand.api_key)
+        if keys:
+            entry["apiKeys"] = keys
+        _write_json(path, cfg)
+        changed = {"pyclaw": str(path), "apiKey": cand.api_key[:12] + "…"}
+    return changed
+
+
+# ---------------------------------------------------------------------------
+# Importing OpenCode's key pools ("free opencode.json")
+# ---------------------------------------------------------------------------
+def import_opencode() -> dict[str, Any]:
+    """Move OpenCode's ``ApiKeys`` pools into pyclaw.json and strip them.
+
+    OpenCode only needs one active key per provider; Freeda owns the pool.
+    """
+    path = _opencode_path()
+    cfg = _read_json(path)
+    provs = cfg.get("provider", {})
+    imported: dict[str, list[str]] = {}
+    stripped = False
+    if isinstance(provs, dict):
+        for name, entry in provs.items():
+            opts = entry.get("options") if isinstance(entry, dict) else None
+            if not isinstance(opts, dict):
+                continue
+            pool = _opencode_key_pool(opts.get("ApiKeys"))
+            if not pool:
+                continue
+            imported[name] = pool
+            opts.pop("ApiKeys", None)
+            opts["apiKey"] = pool[0]
+            stripped = True
+
+    if imported:
+        pc = _read_json(_pyclaw_path())
+        providers = pc.setdefault("models", {}).setdefault("providers", {})
+        for name, keys in imported.items():
+            entry = providers.setdefault(name, {})
+            if not isinstance(entry, dict):
+                entry = {}
+                providers[name] = entry
+            # Preserve anything already known (the previous primary + pool),
+            # then append the imported keys; the imported "current" key leads.
+            pool = [k for k in (entry.get("apiKeys") or []) if k]
+            old_primary = str(entry.get("apiKey") or "").strip()
+            if old_primary and old_primary not in pool:
+                pool.append(old_primary)
+            for k in keys:
+                if k not in pool:
+                    pool.append(k)
+            ordered = [k for k in keys if k in pool]
+            ordered += [k for k in pool if k not in ordered]
+            entry["apiKeys"] = ordered
+            entry["apiKey"] = ordered[0] if ordered else ""
+        _write_json(_pyclaw_path(), pc)
+
+    if stripped:
+        _write_json(path, cfg)
+
+    return {
+        "opencode": str(path),
+        "pyclaw": str(_pyclaw_path()),
+        "imported": {name: len(keys) for name, keys in imported.items()},
+    }
+
+
+def provider_keys(provider: str) -> list[str]:
+    """The key pool Freeda knows for a provider (pyclaw + opencode + env)."""
+    pcfg = _providers().get(provider)
+    return _provider_keys(provider, pcfg if isinstance(pcfg, dict) else {})
+
+
+# ---------------------------------------------------------------------------
+# Writing config (used by `freeda brain`)
 # ---------------------------------------------------------------------------
 def save_chain(brain: str, entries: list[dict[str, Any]]) -> Path:
     """Replace ``brain``'s chain in ``~/.freeda/config.json``.
@@ -296,6 +727,13 @@ def set_head(brain: str, provider: str, model: Optional[str] = None,
                 if isinstance(c, dict)]
     rest = [c for c in existing if str(c.get("provider")) != provider]
     return save_chain(brain, [head, *rest])
+
+
+def remove_provider(brain: str, provider: str) -> Path:
+    """Drop a provider from a brain's chain."""
+    existing = [c for c in _file_brains().get(brain, {}).get("chain", [])
+                if isinstance(c, dict) and str(c.get("provider")) != provider]
+    return save_chain(brain, existing)
 
 
 def set_provider_keys(provider: str, keys: list[str]) -> Path:

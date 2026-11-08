@@ -143,7 +143,7 @@ Freeda routes each kind of work to a *brain*:
 | `think` | plan + work modes (the tool loop) |
 | `code` | code mode — the model OpenCode runs |
 
-Each brain is an ordered chain of `{provider, model}` candidates; the first is active. Set the chains from the CLI or in `~/.freeda/config.json`:
+Each brain is an ordered chain of `{provider, model}` candidates; the first available one is active. Set the chains from the CLI or in `~/.freeda/config.json`:
 
 ```sh
 freeda brain                                    # show all three brains
@@ -152,9 +152,24 @@ freeda brain think tokenharbor deepseek-v4.1-flash:free
 freeda brain code tokenharbor deepseek-v4.1-flash:free   # also sets OpenCode's model
 freeda brain base --chain mlx,tokenharbor,openrouter     # reorder the chain
 freeda brain keys tokenharbor k1 k2 k3          # store a provider key pool
+freeda brain import-opencode                    # pull OpenCode's ApiKeys pools in
+freeda brain reset [brain]                      # clear failure cooldowns
 ```
 
-`freeda brain code ...` also writes `~/.config/opencode/opencode.json`, so OpenCode itself runs the chosen model. Providers resolve their `baseUrl` and keys from `~/.pyclaw/pyclaw.json`; a provider may carry an `apiKeys` pool that a chain can fall through. Chains live in `~/.freeda/config.json` (per-machine) and override `freeda.config.json`.
+`freeda brain code ...` also writes `~/.config/opencode/opencode.json`, so OpenCode itself runs the chosen model. Providers resolve their `baseUrl` and keys from `~/.pyclaw/pyclaw.json` **or** `~/.config/opencode/opencode.json`, so the OpenRouter key you put in `opencode.json` works for every brain too. Chains live in `~/.freeda/config.json` (per-machine) and override `freeda.config.json`.
+
+#### Fallback and rotation
+
+A provider entry may carry an `apiKeys` pool; each key becomes a candidate, so one brain falls through several keys of one provider before moving to the next provider:
+
+```json
+"tokenharbor": { "baseUrl": "https://tokenharbor.ai/v1",
+                "apiKey": "k1", "apiKeys": ["k1", "k2", "k3"] }
+```
+
+When a turn fails with a token-limit, auth, or server error, Freeda cools that candidate, promotes the next viable one, rewrites the winner back into `pyclaw.json` (base/think) or `opencode.json` (code), and reports `brain_switch`. It also checks a provider's `dailyTokenBudget` against `~/.pyclaw/usage/usage.jsonl` *before* calling it. Cooldowns live in `~/.freeda/brain_state.json`; `freeda brain` marks a cooling candidate `✕` with its remaining time, and `freeda brain reset` clears them.
+
+`freeda brain import-opencode` moves every provider's `ApiKeys` pool out of `opencode.json` into `pyclaw.json`, leaving one active key behind — the way to "free" `opencode.json` while keeping the pool available to all brains.
 
 Env overrides: `FREEDA_BASE_PROVIDER` / `FREEDA_BASE_MODEL` / `FREEDA_BASE_API_KEY` (and the same `_THINK_` / `_CODE_` forms), or `FREEDA_BRAINS` with the whole `brains` block as JSON. When no `brains` block is set, Freeda falls back to the active provider in `pyclaw.json` exactly as before.
 

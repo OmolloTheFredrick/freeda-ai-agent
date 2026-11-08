@@ -174,6 +174,62 @@ def set_opencode_model(
     return result
 
 
+def set_opencode_key(
+    provider: str,
+    key: str,
+    *,
+    opencode_path: Optional[Path] = None,
+) -> dict[str, Any]:
+    """Set the active API key OpenCode uses for ``provider``.
+
+    OpenCode needs exactly one active key per provider. Freeda keeps the rest
+    of the pool (base/think rotation) in ``~/.pyclaw/pyclaw.json``, so this only
+    touches the single ``options.apiKey`` OpenCode reads.
+    """
+    provider = (provider or "").strip()
+    key = (key or "").strip()
+    if not provider:
+        raise ValueError("provider must be a non-empty string")
+    if not key:
+        raise ValueError("key must be a non-empty string")
+
+    cfg_path = Path(opencode_path) if opencode_path is not None else opencode_config_path()
+    cfg = _read_json(cfg_path)
+    providers = cfg.setdefault("provider", {})
+    entry = providers.get(provider)
+    if not isinstance(entry, dict):
+        entry = {}
+        providers[provider] = entry
+    options = entry.setdefault("options", {})
+    if not isinstance(options, dict):
+        options = {}
+        entry["options"] = options
+    options["apiKey"] = key
+    _write_json(cfg_path, cfg)
+    return {"ok": True, "provider": provider, "opencode_config": str(cfg_path)}
+
+
+def clear_api_keys(*, opencode_path: Optional[Path] = None) -> dict[str, Any]:
+    """Strip every provider's ``ApiKeys`` pool from opencode.json.
+
+    Leaves one active ``apiKey`` in place, so OpenCode still works while the
+    pool lives in pyclaw.json (see ``brains.import_opencode``).
+    """
+    cfg_path = Path(opencode_path) if opencode_path is not None else opencode_config_path()
+    cfg = _read_json(cfg_path)
+    stripped: list[str] = []
+    providers = cfg.get("provider", {})
+    if isinstance(providers, dict):
+        for name, entry in providers.items():
+            options = entry.get("options") if isinstance(entry, dict) else None
+            if isinstance(options, dict) and "ApiKeys" in options:
+                options.pop("ApiKeys", None)
+                stripped.append(str(name))
+        if stripped:
+            _write_json(cfg_path, cfg)
+    return {"ok": True, "stripped": stripped, "opencode_config": str(cfg_path)}
+
+
 if __name__ == "__main__":
     import argparse
     import sys

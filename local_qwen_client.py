@@ -519,6 +519,10 @@ class LocalLMClient:
         self._models_checked = 0.0
         self._models_checked_name = ""
         self._reasoning_tip_shown = False
+        # Set by the fallback loop in _run_chat() so provider resolution uses
+        # the candidate currently being tried (instead of re-reading the chain
+        # head from disk on every call).
+        self._forced_provider: Optional[_Provider] = None
         self._direct_history: list[tuple[str, str]] = []
         self._direct_lock = threading.Lock()
         # The user turn currently in flight, so Stop can really cancel it
@@ -548,6 +552,8 @@ class LocalLMClient:
 
     # ----------------------------------------------------------- active provider
     def _active_provider(self) -> _Provider:
+        if self._forced_provider is not None:
+            return self._forced_provider
         if self._explicit_base_url and self._explicit_model:
             return _Provider("explicit", self._explicit_base_url,
                              self._explicit_api_key or "lm-studio", self._explicit_model)
@@ -586,27 +592,34 @@ class LocalLMClient:
         except Exception:  # noqa: BLE001 - never let config break a turn
             return None
 
-    def _brain_provider(self, brain: str) -> Optional[_Provider]:
-        """Resolve a brain to a provider.
+    def _candidate_provider(self, cand: Any, brain: str = "") -> _Provider:
+        """Turn one chain candidate into the ``_Provider`` that runs it.
 
         The ``code`` brain (and any candidate naming the ``opencode``
         provider) still runs *through* OpenCode: its candidate names the model
         OpenCode should use, written as ``provider/model``.
         """
+        brain = brain or getattr(cand, "brain", "")
+        if brain == "code" or cand.provider == "opencode":
+            prefix = f"{cand.provider}/"
+            model = cand.model if cand.model.startswith(prefix) else f"{prefix}{cand.model}"
+            return _Provider("opencode", "", "none", model)
+        return _Provider(cand.provider, cand.base_url, cand.api_key, cand.model)
+
+    def _brain_provider(self, brain: str) -> Optional[_Provider]:
+        """Resolve a brain to its currently-active provider."""
         cand = self._brain_candidate(brain)
         if cand is None:
             return None
-        if brain == "code" or cand.provider == "opencode":
-            prefix = f"{cand.provider}/"
-            model = cand.model if cand.model.startswith(prefix) else f"{cand.provider}/{cand.model}"
-            return _Provider("opencode", "", "none", model)
-        return _Provider(cand.provider, cand.base_url, cand.api_key, cand.model)
+        return self._candidate_provider(cand, brain)
 
     def _tokenharbor_provider(self) -> _Provider:
         base_url, api_key, model = _tokenharbor_config()
         return _Provider("tokenharbor", base_url, api_key, model)
 
     def _opencode_provider(self) -> _Provider:
+        if self._forced_provider is not None:
+            return self._forced_provider
         model = os.environ.get("FREEDA_OPENCODE_MODEL", "").strip()
         if model:
             return _Provider("opencode", "", "none", model)
@@ -616,6 +629,8 @@ class LocalLMClient:
         return _Provider("opencode", "", "none", "opencode/beam-free")
 
     def _provider_for_route(self, plan: Route) -> _Provider:
+        if self._forced_provider is not None:
+            return self._forced_provider
         if plan.provider == "opencode":
             return self._opencode_provider()
         # Base and think brains are resolved from their chains; a plain
@@ -1422,6 +1437,118 @@ class LocalLMClient:
                         modes: set[str], on_event,
                         ephemeral: bool = False,
                         use_tools: Optional[bool] = None) -> dict[str, Any]:
+        """Run a turn, rotating through a brain's chain on provider failures.
+
+        The chain head is tried first. A token-limit / auth / server failure
+        cools that candidate, promotes the next viable one, and writes the
+        winner back into ``pyclaw.json`` / ``opencode.json`` so the switch
+        sticks for later turns. With no ``brains`` block (or a single
+        candidate) this is exactly the old single-shot behaviour.
+        """
+        plan = self._resolve(modes, use_tools)
+        mod = _load_brains()
+        brain = plan.brain
+        candidates: list[Any] = []
+        if mod is not None and brain:
+            try:
+                candidates = mod.chain(brain)
+            except Exception:  # noqa: BLE001 - a broken chain never breaks a turn
+                candidates = []
+        if not candidates:
+            return await self._run_chat_once(messages, max_tokens, modes, on_event,
+                                             ephemeral=ephemeral, use_tools=use_tools)
+
+        emit = _emitter(on_event)
+        # Skip candidates that are still cooling down; if every one is, fall
+        # open to the chain head rather than refusing to answer.
+        try:
+            snap = mod.health(brain)
+            ordered = [c for c in candidates
+                       if (snap.get(c.id) or {}).get("available", True)]
+        except Exception:  # noqa: BLE001
+            ordered = []
+        if not ordered:
+            ordered = candidates[:1]
+
+        tried: list[str] = []
+        last_exc: Optional[BaseException] = None
+        try:
+            for cand in ordered:
+                if cand.id in tried:
+                    continue
+                tried.append(cand.id)
+
+                # Proactive check: the provider's daily budget is already gone.
+                try:
+                    spent = mod.limit_reached(cand)
+                except Exception:  # noqa: BLE001
+                    spent = False
+                if spent:
+                    try:
+                        mod.report_failure(brain, cand, "rate_limit",
+                                           "daily token budget reached")
+                    except Exception:  # noqa: BLE001
+                        pass
+                    self._log(f"[freeda] {cand.label}: daily token budget reached; "
+                              "rotating to the next candidate.")
+                    continue
+
+                self._forced_provider = self._candidate_provider(cand, brain)
+                if len(tried) > 1:
+                    emit("brain_switch", brain=brain, provider=cand.provider,
+                         model=cand.model, label=cand.label)
+                    self._log(f"[freeda] {brain} brain -> {cand.label}")
+
+                try:
+                    result = await self._run_chat_once(
+                        messages, max_tokens, modes, on_event,
+                        ephemeral=ephemeral, use_tools=use_tools)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - decide by category
+                    try:
+                        category = mod.classify_error(exc)
+                    except Exception:  # noqa: BLE001
+                        category = "unknown"
+                    try:
+                        mod.report_failure(brain, cand, category, str(exc))
+                    except Exception:  # noqa: BLE001
+                        pass
+                    last_exc = exc
+                    if not mod.should_rotate(category):
+                        raise
+                    nxt = mod.next_available(brain, exclude=tried)
+                    if nxt is None:
+                        raise
+                    # Write the promoted candidate back to the config so the
+                    # switch persists beyond this turn.
+                    try:
+                        mod.persist_active(brain, nxt)
+                    except Exception as persist_exc:  # noqa: BLE001
+                        self._log(f"[freeda] could not persist {brain} brain "
+                                  f"switch: {persist_exc}")
+                    self._log(f"[freeda] {cand.label} failed ({category}): "
+                              f"{str(exc)[:160]}")
+                    continue
+                else:
+                    try:
+                        mod.report_success(brain, cand)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    return result
+                finally:
+                    self._forced_provider = None
+        finally:
+            self._forced_provider = None
+
+        if last_exc is not None:
+            raise last_exc
+        raise APIError(f"no usable candidate left for the {brain} brain")
+
+    async def _run_chat_once(self, messages: list[dict[str, Any]], max_tokens: Optional[int],
+                             modes: set[str], on_event,
+                             ephemeral: bool = False,
+                             use_tools: Optional[bool] = None) -> dict[str, Any]:
         emit = _emitter(on_event)
         plan = self._resolve(modes, use_tools)
         if not ephemeral:
