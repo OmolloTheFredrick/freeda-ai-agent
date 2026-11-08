@@ -56,9 +56,9 @@ tailwind.config = { theme: { extend: {
     mono: ['SF Mono','JetBrains Mono','ui-monospace','monospace'] } } } }
 </script>
 <style>
-:root { --bg:#050913; --line:rgba(110,140,255,.15); --line2:rgba(110,140,255,.32); --acc:#6a96ff; --acc2:#4a78f5; --vio:#a56bff; --ink:#e7edff; --mute:#8a97b8; --cyan:#6a96ff; }
-html { background:radial-gradient(60% 45% at 50% 0%, rgba(74,120,245,.11), transparent 70%), var(--bg); }
-body { background:transparent; color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter',system-ui,sans-serif; font-size:14px; letter-spacing:-.006em; -webkit-font-smoothing:antialiased; }
+:root { --line:rgba(110,140,255,.15); --line2:rgba(110,140,255,.32); --acc:#6a96ff; --acc2:#4a78f5; --vio:#a56bff; --ink:#e7edff; --mute:#8a97b8; --cyan:#6a96ff; }
+html, body { background:transparent; }
+body { color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter',system-ui,sans-serif; font-size:14px; letter-spacing:-.006em; -webkit-font-smoothing:antialiased; }
 ::-webkit-scrollbar { width:6px; height:6px; } ::-webkit-scrollbar-track { background:transparent; }
 ::-webkit-scrollbar-thumb { background:rgba(106,150,255,.24); border-radius:9999px; } ::-webkit-scrollbar-thumb:hover { background:rgba(106,150,255,.5); }
 :focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
@@ -1893,7 +1893,6 @@ if __name__ == "__main__":
         easy_drag=False,
         on_top=True,
         transparent=True,
-        background_color="#050913",
     )
     api.attach(window)
     window.events.loaded += api.sync_state
