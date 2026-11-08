@@ -24,6 +24,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -2281,9 +2282,83 @@ def _inject_drag(win: Optional[webview.Window]) -> None:
         pass
 
 
+def _mini_only_requested() -> bool:
+    """True when launched as `freeda wake mini` (bare `mini` or `--mini`)."""
+    return any(arg in ("mini", "--mini") for arg in sys.argv[1:])
+
+
+def _relayout_mini() -> None:
+    """Re-fit the lone launcher orb to the current screen (assistant 'L')."""
+    if mini_window is None:
+        return
+    try:
+        x, y, w, h = mini_geometry(mini_orb.panel_open)
+        mini_window.resize(w, h)
+        mini_window.move(x, y)
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+
+
+def _main_mini() -> None:
+    """Run just the launcher orb, with its full panel and quick input.
+
+    This is `freeda wake mini`: the orb shows its state, takes input, speaks,
+    and runs turns, but the clock/system/jira/news/recent/orb and workspace
+    windows are never created. With nothing else to stack, the orb no longer
+    controls the other widgets' layering -- clicking it keeps it in front
+    (see ``mini_orb.standalone``).
+    """
+    global mini_window
+
+    kwargs: Dict[str, Any] = {}
+    if TRANSPARENT:
+        kwargs["transparent"] = True
+    else:
+        kwargs["background_color"] = FALLBACK_BG
+
+    print(f"[layout] screen={get_screen_area()}", flush=True)
+    print("[layout] launcher orb only (freeda wake mini)", flush=True)
+
+    x, y, w, h = mini_geometry(False)
+    mini_window = webview.create_window(
+        "Freeda Launcher", html=mini_orb.PAGE, min_size=(40, 40),
+        frameless=True, easy_drag=False, on_top=True, resizable=False,
+        js_api=mini_orb.Api(), x=x, y=y, width=w, height=h, **kwargs,
+    )
+    # No stackable widgets: `apply()` only ever raises this orb.
+    mini_orb.standalone = True
+    mini_orb.attach(mini_window, lambda: [], geometry=mini_geometry, orb_size=MINI_SIZE)
+    mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
+    assistant.configure(
+        client=_client, orb_window=lambda: mini_window, system_prompt=SYSTEM_PROMPT,
+        close_all=_close_all, relayout=_relayout_mini,
+    )
+    threading.Thread(target=lambda: assistant.Z._kokoro_model(), daemon=True).start()
+
+    def on_mini_loaded() -> None:
+        mini_orb.on_loaded()
+        mini_orb.apply(mini_orb.mode)
+
+    mini_window.events.loaded += on_mini_loaded
+
+    def _post_start() -> None:
+        for _ in range(3):
+            time.sleep(0.8)
+            mini_orb.apply(mini_orb.mode)
+
+    try:
+        webview.start(_post_start, debug=False)
+    finally:
+        stop_event.set()
+
+
 def main() -> None:
     global bar_window, sys_window, jira_window, news_window, recent_window, orb_window, mini_window
     global workspace_window, workspace_open
+
+    if _mini_only_requested():
+        _main_mini()
+        return
 
     kwargs: Dict[str, Any] = {}
     if TRANSPARENT:

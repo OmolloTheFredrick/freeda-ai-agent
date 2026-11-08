@@ -245,9 +245,18 @@ def cmd_wake(args: argparse.Namespace) -> int:
         return 1
 
     log.note(f"→ Launching {entry}…")
+    # `freeda wake mini` (bare word) or `--mini` runs the launcher orb alone.
+    app_args = list(args.app_args)
+    mini_only = getattr(args, "mini", False) or app_args[:1] == ["mini"]
+    if app_args[:1] == ["mini"]:
+        app_args = app_args[1:]
+    if mini_only:
+        app_args = ["--mini", *app_args]
+        log.note("  mode: launcher orb only (the workspace and other widgets are skipped)")
+
     try:
         proc = subprocess.Popen(
-            [sys.executable, "-u", str(entry), *args.app_args],
+            [sys.executable, "-u", str(entry), *app_args],
             env=env,
             cwd=Path(entry).resolve().parent,
             stdout=subprocess.PIPE,

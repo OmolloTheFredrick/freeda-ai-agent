@@ -84,9 +84,12 @@ freeda power up     # start the configured backend
 freeda status       # inspect the configured endpoint, PID, and model health
 freeda power down   # stop the managed backend
 freeda wake         # start the backend if needed, then launch Freeda
+freeda wake mini    # start the backend if needed, then launch only the launcher orb
 ```
 
 When it starts, the MLX server provides an OpenAI-compatible API at `http://127.0.0.1:8000/v1`. `freeda wake` launches `freeda.py` with the same Python environment as the `freeda` command, so install the CLI and app dependencies in `.venv`. The backend stays running after the app exits; stop it with `freeda power down`.
+
+`freeda wake mini` (or `freeda wake --mini`) skips the clock, system, Jira, news, recent-work, big-orb, and workspace windows and opens only the launcher orb, with its full reasoning panel, quick input, speech, and turn handling. With nothing else to stack, clicking the orb no longer cycles the other widgets' layering — it just brings the orb forward. Tool approvals have no card in this mode, so they fall back to the terminal prompt.
 
 ### Troubleshooting MLX/Qwen3.5
 

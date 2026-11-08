@@ -59,6 +59,9 @@ def build_parser() -> argparse.ArgumentParser:
     wake.add_argument("--port", type=int, default=None, help="Override port if starting.")
     wake.add_argument("--model", default=None, help="Override model if starting.")
     wake.add_argument("--app", default=None, help="Path to freeda.py (default: auto-detect).")
+    wake.add_argument("--mini", "-m", action="store_true",
+                      help="Open only the launcher orb, with its full panel and "
+                           "quick input; no other widgets. Same as `freeda wake mini`.")
     wake.add_argument("--debug-mode", "-d", action="store_true",
                       help="Stream the orb's diagnostics to the terminal, per process.")
     wake.add_argument("app_args", nargs=argparse.REMAINDER,

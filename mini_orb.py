@@ -48,6 +48,10 @@ visual: str = os.environ.get("FREEDA_VISUAL", "orb").strip().lower()
 if visual not in VISUALS:
     visual = "orb"
 panel_open = False
+# `freeda wake mini` runs this orb alone, with no other widgets to stack.
+# Clicking it then keeps the orb in front instead of cycling the window
+# layering it would otherwise control for the other widgets.
+standalone = False
 on_ask: Optional[Callable[[str], Dict[str, Any]]] = None
 on_layout: Optional[Callable[[], None]] = None
 _widgets: Callable[[], List[Tuple[str, Any]]] = lambda: []
@@ -386,6 +390,11 @@ def focus_input() -> None:
 
 class Api:
     def toggle(self) -> None:
+        if standalone:
+            # Only the orb exists here, so a click just brings it forward
+            # rather than cycling the layering of the other widgets.
+            focus_input()
+            return
         cycle()
 
     def ask(self, text: str) -> Dict[str, Any]:
