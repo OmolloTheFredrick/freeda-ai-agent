@@ -597,7 +597,8 @@ class LocalLMClient:
         if cand is None:
             return None
         if brain == "code" or cand.provider == "opencode":
-            model = cand.model if "/" in cand.model else f"{cand.provider}/{cand.model}"
+            prefix = f"{cand.provider}/"
+            model = cand.model if cand.model.startswith(prefix) else f"{cand.provider}/{cand.model}"
             return _Provider("opencode", "", "none", model)
         return _Provider(cand.provider, cand.base_url, cand.api_key, cand.model)
 

@@ -199,7 +199,8 @@ def _sync_code(brain: str, provider: str, model: Optional[str]) -> None:
         # Let OpenCode resolve its default model; only the provider is pinned.
         print("  note: no model given; opencode.json left unchanged.")
         return
-    full = model if "/" in model else f"{provider}/{model}"
+    prefix = f"{provider}/"
+    full = model if model.startswith(prefix) else f"{prefix}{model}"
     try:
         result = om.set_opencode_model(full, update_env=True)
     except Exception as exc:  # noqa: BLE001
