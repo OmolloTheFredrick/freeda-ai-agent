@@ -8,11 +8,12 @@ Variants (default: the big orb)::
     freeda wake workspace     the full workspace window
     freeda wake agent         the terminal agent (takes over this terminal)
 
-Unless ``--debug-mode`` is given, a GUI variant is launched detached: the
-command returns to the shell promptly and the app keeps running in the
-background (its output still goes to the per-run log file). ``--debug-mode``
-stays attached and streams those diagnostics live, grouped per process. The
-``agent`` variant always runs in the foreground because it owns the terminal.
+Unless ``--debug-mode`` is given, a variant is launched detached: the command
+returns to the shell promptly and the app keeps running in the background (its
+output still goes to the per-run log file). ``--debug-mode`` stays attached and
+streams those diagnostics live, grouped per process, including the workspace.
+The ``agent`` variant always runs in the foreground because it owns the
+terminal.
 """
 from __future__ import annotations
 
@@ -177,6 +178,23 @@ def _start_mlx_vlm_server(host: str, port: int, model: str | None, log: WakeLog)
     return 1
 
 
+def _normalize_debug(args: argparse.Namespace) -> bool:
+    """Resolve ``--debug-mode`` whether argparse left it in ``app_args`` or not.
+
+    The variant and its args are captured with ``argparse.REMAINDER``, so a flag
+    written after the variant (``freeda wake workspace --debug-mode``) lands in
+    ``app_args``. Honour it in either position and strip it before forwarding.
+    """
+    debug = bool(getattr(args, "debug_mode", False))
+    app_args = list(getattr(args, "app_args", []) or [])
+    for flag in ("--debug-mode", "-d"):
+        while flag in app_args:
+            app_args.remove(flag)
+            debug = True
+    args.app_args = app_args
+    return debug
+
+
 def cmd_wake(args: argparse.Namespace) -> int:
     """Bring Freeda up: start a backend if needed, then launch a variant.
 
@@ -186,8 +204,14 @@ def cmd_wake(args: argparse.Namespace) -> int:
     GUI variants launch detached so the command returns to the shell promptly;
     `--debug-mode` stays attached and streams their diagnostics live. The
     `agent` variant runs in the foreground because it owns the terminal.
+
+    Because the variant and its args use ``argparse.REMAINDER``, ``--debug-mode``
+    may arrive inside ``app_args`` (e.g. ``freeda wake workspace --debug-mode``);
+    it is honoured in either position and stripped before the app sees it.
     """
-    log = WakeLog(debug=getattr(args, "debug_mode", False))
+    debug = _normalize_debug(args)
+
+    log = WakeLog(debug=debug)
     log.note("⚡ Freeda wake")
     log.note("─" * 40)
 
@@ -269,7 +293,7 @@ def cmd_wake(args: argparse.Namespace) -> int:
         action = app_args[0] if app_args else "open"
         log.note("→ Opening the Freeda workspace..."
                  if action in ("", "open") else f"→ Freeda workspace: {action}...")
-        rc = _wake_workspace(action)
+        rc = _wake_workspace(action, log)
         log.close()
         return rc
     if variant == "agent":
@@ -446,14 +470,18 @@ def _launch_attached(entry: str, app_args: list[str], env: dict[str, str],
     return rc if rc >= 0 else 1
 
 
-def _wake_workspace(action: str = "open") -> int:
-    """Open (or manage) the workspace via its own launcher, which detaches.
+def _wake_workspace(action: str, log: WakeLog) -> int:
+    """Open (or manage) the workspace via its own launcher.
 
     ``freeda wake workspace [open|off|restart|status]`` forwards the action.
+    Without debug mode the launcher detaches and records its own PID; with
+    ``--debug-mode`` it runs attached and streams through ``log``.
     """
     from freeda_cli_workspace import cmd_workspace
 
-    return cmd_workspace(argparse.Namespace(action=action))
+    return cmd_workspace(argparse.Namespace(
+        action=action, debug=log.debug, log=log,
+    ))
 
 
 def _wake_agent(app_args: list[str], env: dict[str, str], log: WakeLog,

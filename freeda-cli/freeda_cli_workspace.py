@@ -6,7 +6,8 @@ with the session list, the mode switch, the orb dock, and the diagnostics panel.
 reloads it, and ``freeda wake workspace status`` reports whether it is running.
 
 The workspace is a pywebview window, so it is launched detached and the command
-returns immediately. It imports ``assistant``, ``local_qwen_client`` and the
+returns immediately; ``--debug-mode`` instead runs it attached and streams its
+diagnostics. It imports ``assistant``, ``local_qwen_client`` and the
 rest of the app, which live with the project rather than in the CLI's own
 (pipx) environment, so the launcher runs the script with the project's
 ``.venv`` interpreter and with the project root as its working directory.
@@ -25,6 +26,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -277,7 +279,9 @@ def cmd_workspace(args: argparse.Namespace) -> int:
         print("→ Restarting the workspace...")
         _stop(silent=True)
 
-    return _launch(script, python)
+    debug = bool(getattr(args, "debug", False))
+    log = getattr(args, "log", None)
+    return _launch(script, python, debug=debug, log=log)
 
 
 def _status() -> int:
@@ -318,7 +322,7 @@ def _stop(silent: bool = False) -> int:
     return 0
 
 
-def _launch(script: Path, python: Path) -> int:
+def _launch(script: Path, python: Path, debug: bool = False, log=None) -> int:
     env = os.environ.copy()
     extra = [p for p in _EXTRA_PATH if Path(p).is_dir()]
     if extra:
@@ -326,14 +330,21 @@ def _launch(script: Path, python: Path) -> int:
 
     WORKSPACE_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     cmd = [str(python), str(script)]
+    if debug:
+        return _launch_attached(script, cmd, env, log)
+    return _launch_detached(script, cmd, env)
+
+
+def _launch_detached(script: Path, cmd: list[str], env: dict[str, str]) -> int:
+    """Start the workspace in its own session and return to the shell."""
     try:
-        with WORKSPACE_LOG_PATH.open("wb") as log:
+        with WORKSPACE_LOG_PATH.open("wb") as log_file:
             proc = subprocess.Popen(
                 cmd,
                 env=env,
                 cwd=str(script.parent),
                 stdin=subprocess.DEVNULL,
-                stdout=log,
+                stdout=log_file,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
@@ -351,6 +362,71 @@ def _launch(script: Path, python: Path) -> int:
     print(f"✓ Freeda workspace running (pid {proc.pid})")
     print(f"  log: {_short_path(WORKSPACE_LOG_PATH)}")
     return 0
+
+
+def _launch_attached(script: Path, cmd: list[str], env: dict[str, str], log) -> int:
+    """Run the workspace attached, streaming its diagnostics (--debug-mode).
+
+    Owns the terminal until the window closes (Ctrl+C also closes it). Output
+    streams through `log`'s banner when `freeda wake` supplies one, and straight
+    to the terminal otherwise.
+    """
+    print("→ Opening the Freeda workspace (attached; Ctrl+C closes it)...")
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            env=env,
+            cwd=str(script.parent),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+    except OSError as exc:
+        print(f"✗ Failed to start the Freeda workspace: {exc}", file=sys.stderr)
+        return 1
+
+    _save_state(proc.pid, script)
+    print(f"✓ Freeda workspace running (pid {proc.pid})")
+
+    label = "workspace (workspace.py)"
+    if log is not None:
+        from freeda_cli_logs import pump
+        log.open_process(label, proc.pid)
+        reader = threading.Thread(target=pump, args=(proc.stdout, log, label),
+                                  daemon=True)
+    else:
+        reader = threading.Thread(target=_stream, args=(proc.stdout,), daemon=True)
+    reader.start()
+
+    try:
+        rc = proc.wait()
+    except KeyboardInterrupt:
+        print("\n→ Interrupted; closing workspace...")
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        rc = 130
+    finally:
+        # Only forget the PID if a newer run has not already replaced it.
+        if _load_state().get("pid") == proc.pid:
+            _clear_state()
+
+    reader.join(timeout=2)
+    if log is not None:
+        log.close_process(label, proc.pid)
+    print(f"✓ Freeda workspace exited (code {rc})")
+    return rc
+
+
+def _stream(pipe) -> None:
+    """Forward a child's output to this terminal until EOF (no wake log)."""
+    with pipe:
+        for line in pipe:
+            sys.stdout.write(line)
+            sys.stdout.flush()
 
 
 def _wait_for_start(proc: subprocess.Popen) -> bool:
@@ -392,4 +468,6 @@ def _short_path(path: Path) -> str:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="freeda wake workspace")
     parser.add_argument("action", nargs="?", default="open")
+    parser.add_argument("--debug-mode", "-d", action="store_true",
+                        dest="debug")
     raise SystemExit(cmd_workspace(parser.parse_args()))
