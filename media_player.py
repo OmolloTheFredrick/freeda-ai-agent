@@ -204,6 +204,12 @@ def _entry(info: Dict[str, Any]) -> Dict[str, Any]:
 class Resolver:
     AUDIO_FMT = "bestaudio[ext=m4a]/bestaudio/best"   # AAC plays everywhere in WebKit
     DEFAULT_VIDEO_MAX = 720                           # safe starting height for video-only DASH
+    # WKWebView plays an HLS rendition in a standalone <audio> element, but
+    # cannot play a DASH fMP4 track (itag 140, ``proto=https``/``audio/mp4``):
+    # the element never leaves HAVE_NOTHING and stays silent. Pick the best HLS
+    # audio instead, letting yt-dlp rank the renditions by the bandwidth the
+    # master advertises.
+    WEBKIT_AUDIO_FMT = "bestaudio[protocol^=m3u8]"
 
     def __init__(self) -> None:
         self._cache: Dict[Any, tuple] = {}
@@ -503,13 +509,16 @@ class Resolver:
 
         # The best audio-only track. High resolutions (1080p and up) are usually
         # video-only, so each of those qualities carries this URL to play sound
-        # through a paired <audio> element.
+        # through a paired <audio> element. A DASH fMP4 track never loads there
+        # in WKWebView, so prefer an HLS rendition (yt-dlp ranks them by the
+        # master's bandwidth); fall back to the local ranking when none exists.
         audio_url = ""
         audio_only = [f for f in formats if f.get("url")
                       and self._audio_stream(f) and not self._video_stream(f)]
+        audio_only.sort(key=self._audio_rank, reverse=True)
         if audio_only:
-            audio_only.sort(key=self._audio_rank, reverse=True)
-            audio_url = audio_only[0]["url"]
+            picked_audio = self._picked_audio(formats)
+            audio_url = (picked_audio or audio_only[0])["url"]
 
         # One entry per height, holding the best rendering at that height: a
         # muxed stream when the height has one, otherwise a video-only format.
@@ -655,6 +664,26 @@ class Resolver:
         english = lang.startswith("en") or "english" in name
         return (english, f.get("ext") == "m4a",
                 str(f.get("protocol") or "").startswith("https"), f.get("abr") or 0)
+
+    @classmethod
+    def _picked_audio(cls, formats: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """The best audio-only HLS rendition yt-dlp selects from ``formats``.
+
+        No network is used: yt-dlp ranks the already-extracted formats, so it
+        reads the bandwidth and language the HLS master advertises (its ``-20``
+        original track) rather than the flat ``abr`` the tracks themselves omit.
+        Returns None when there is no audio-only HLS rendition, so the caller
+        can fall back to its own ranking."""
+        try:
+            import yt_dlp
+            with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True}) as ydl:
+                selector = ydl.build_format_selector(cls.WEBKIT_AUDIO_FMT)
+                for f in selector({"formats": formats, "incomplete_formats": False}):
+                    if cls._audio_stream(f) and not cls._video_stream(f):
+                        return f
+        except Exception:  # noqa: BLE001  -- a pick must never break playback
+            pass
+        return None
 
     def _hls_duration(self, url: str) -> Optional[float]:
         """Total EXTINF seconds of a media playlist (cached). Any failure, or a
