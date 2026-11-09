@@ -690,12 +690,16 @@ class LocalLMClient:
             raise APIError(f"invalid ModelConfig {sorted(values)}: {type(exc).__name__}: {exc}") from exc
 
     # ------------------------------------------------------------------- models
-    def list_models(self) -> list[dict[str, Any]]:
-        prov = self._active_provider()
+    def list_models(self, prov: Optional[_Provider] = None) -> list[dict[str, Any]]:
+        prov = prov or self._active_provider()
         if prov.name == "opencode":
             raise APIError("The active provider is opencode; it does not expose /models.")
-        request = urllib.request.Request(f"{prov.base_url}/models",
-                                         headers={"Accept": "application/json"})
+        # Some providers (notably tokenharbor) authenticate /models too, so the
+        # key must be sent or the listing 401s before any chat request is made.
+        headers = {"Accept": "application/json"}
+        if prov.api_key:
+            headers["Authorization"] = f"Bearer {prov.api_key}"
+        request = urllib.request.Request(f"{prov.base_url}/models", headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=min(self.timeout, 10)) as response:
                 data = json.loads(response.read().decode("utf-8"))
@@ -721,7 +725,7 @@ class LocalLMClient:
                     and self._models_checked_name == prov.name):
                 return prov.model
             try:
-                models = self.list_models()
+                models = self.list_models(prov)
             except APIError:
                 return prov.model
             available = [str(item.get("id", "")) for item in models
@@ -739,13 +743,20 @@ class LocalLMClient:
         if (time.monotonic() - self._models_checked < 60
                 and self._models_checked_name == prov.name):
             return prov.model
-        models = self.list_models()
+        try:
+            models = self.list_models(prov)
+        except APIError as exc:
+            # A provider that does not expose /models (or protects it) must not
+            # block the turn; the chat request will validate the model itself.
+            print(f"[{prov.name}] could not list models ({exc}); "
+                  f"using configured {prov.model!r}.", flush=True)
+            return prov.model
         available = [str(item.get("id", "")) for item in models
                      if isinstance(item, dict) and item.get("id")]
-        if not available:
-            raise APIError(f"{prov.name} returned no models.")
         self._models_checked = time.monotonic()
         self._models_checked_name = prov.name
+        if not available:
+            return prov.model
         if prov.model not in available:
             print(f"[{prov.name}] Configured model {prov.model!r} is not in "
                   f"{available!r}; keeping the configured ID.")
@@ -1467,7 +1478,8 @@ class LocalLMClient:
 
         emit = _emitter(on_event)
         # Skip candidates that are still cooling down; if every one is, fall
-        # open to the chain head rather than refusing to answer.
+        # open to all of them rather than refusing to answer.
+        snap: dict[str, Any] = {}
         try:
             snap = mod.health(brain)
             ordered = [c for c in candidates
@@ -1475,7 +1487,12 @@ class LocalLMClient:
         except Exception:  # noqa: BLE001
             ordered = []
         if not ordered:
-            ordered = candidates[:1]
+            # Every candidate is cooling down. Fall open to *all* of them,
+            # soonest to recover first, so a single stale cooldown cannot wedge
+            # the brain onto a permanently-exhausted chain head.
+            ordered = sorted(
+                candidates,
+                key=lambda c: (snap.get(c.id) or {}).get("cooldown_s", 0.0))
 
         tried: list[str] = []
         last_exc: Optional[BaseException] = None
@@ -1524,16 +1541,16 @@ class LocalLMClient:
                     last_exc = exc
                     if not mod.should_rotate(category):
                         raise
+                    # Promote the next healthy candidate when there is one; when
+                    # none is healthy yet, keep walking ``ordered`` so an early
+                    # recovery (or a reset limit) still gets a chance.
                     nxt = mod.next_available(brain, exclude=tried)
-                    if nxt is None:
-                        raise
-                    # Write the promoted candidate back to the config so the
-                    # switch persists beyond this turn.
-                    try:
-                        mod.persist_active(brain, nxt)
-                    except Exception as persist_exc:  # noqa: BLE001
-                        self._log(f"[freeda] could not persist {brain} brain "
-                                  f"switch: {persist_exc}")
+                    if nxt is not None:
+                        try:
+                            mod.persist_active(brain, nxt)
+                        except Exception as persist_exc:  # noqa: BLE001
+                            self._log(f"[freeda] could not persist {brain} brain "
+                                      f"switch: {persist_exc}")
                     self._log(f"[freeda] {cand.label} failed ({category}): "
                               f"{str(exc)[:160]}")
                     continue
