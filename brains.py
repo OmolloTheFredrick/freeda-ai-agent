@@ -1401,6 +1401,146 @@ def _probe_chat(provider: str, pcfg: dict[str, Any], key: str, model: str,
 
 
 # ---------------------------------------------------------------------------
+# Manual rotation
+# ---------------------------------------------------------------------------
+def _key_is_currently_blocked(meta: Optional[dict[str, Any]]) -> bool:
+    """Whether cached metadata says a key is still inside a quota window."""
+    if not isinstance(meta, dict):
+        return False
+    if str(meta.get("status") or "") != "quota_exhausted":
+        return False
+    now = datetime.now(timezone.utc)
+    until = _parse_dt(meta.get("quotaUntil"))
+    if until is not None:
+        return until > now
+    refresh = _parse_dt(meta.get("refresh"))
+    checked = _parse_dt(meta.get("lastChecked"))
+    if refresh is None or checked is None:
+        return False
+    if (now - checked).total_seconds() > _QUOTA_STALE_S:
+        return False
+    return refresh > now
+
+
+def rotate_keys(provider: str, *, brain: Optional[str] = None,
+                key: Optional[str] = None, advance: bool = False,
+                probe: bool = True, dry_run: bool = False,
+                model: Optional[str] = None) -> dict[str, Any]:
+    """Manually rotate a provider's key pool and persist the new lead.
+
+    By default the pool is walked in order and the first currently-usable key
+    is promoted. Cached quota metadata is reused, so a fresh ``active`` key or
+    an exhausted key still inside its window costs no chat request; only an
+    unknown/stale key is probed. ``advance`` promotes the key after the current
+    lead, and ``key`` pins an exact key (full value, last six characters, or
+    the ``keysgeneral`` email). The promoted key becomes ``apiKey`` /
+    ``apiKeys[0]`` and any cooldowns for it are cleared.
+    """
+    providers = _providers()
+    pcfg = providers.get(provider)
+    if not isinstance(pcfg, dict):
+        raise ValueError(f"unknown provider {provider!r}")
+    pool = _provider_keys(provider, pcfg)
+    if not pool:
+        raise ValueError(f"no keys known for provider {provider!r}")
+    meta = _keysgeneral_meta(provider)
+
+    def resolve(selector: str) -> str:
+        sel = str(selector).strip()
+        matches = [k for k in pool if k == sel or k.endswith(sel)]
+        if not matches:
+            needle = sel.lower()
+            matches = [k for k, m in meta.items()
+                       if str((m or {}).get("email") or "").lower() == needle
+                       and k in pool]
+        if len(matches) != 1:
+            raise ValueError(
+                f"key {selector!r} matched {len(matches)} keys in {provider}")
+        return matches[0]
+
+    probe_model = model or pcfg.get("model") or _CHECK_MODEL.get(provider, "")
+    checks: list[tuple[str, dict[str, Any]]] = []
+    chosen: Optional[str] = None
+
+    if key:
+        chosen = resolve(key)
+        reordered = [chosen] + [k for k in pool if k != chosen]
+    elif advance:
+        reordered = pool[1:] + pool[:1]
+        chosen = reordered[0]
+    else:
+        usable = False
+        for candidate in pool:
+            if not probe:
+                if _key_is_currently_blocked(meta.get(candidate)):
+                    checks.append((candidate, {"status": "quota_exhausted",
+                                               "cached": True}))
+                    continue
+                chosen = candidate
+                usable = True
+                checks.append((candidate, {"status": "cached",
+                                           "cached": True}))
+                break
+            if not probe_model:
+                raise ValueError(
+                    f"no probe model for {provider}; pass --model or --no-probe")
+            res = _probe_key(provider, pcfg, candidate, probe_model,
+                             meta=meta.get(candidate))
+            checks.append((candidate, res))
+            if res.get("status") == "active":
+                chosen = candidate
+                usable = True
+                break
+        if chosen is None:
+            chosen = pool[0]
+            checks.append((pool[0], {"status": "none-usable",
+                                     "error": "no key probed active; "
+                                              "keeping current lead"}))
+        if usable:
+            reordered = [chosen] + [k for k in pool if k != chosen]
+        else:
+            reordered = pool
+
+    changed: dict[str, Any] = {}
+    affected: list[str] = []
+    if not dry_run:
+        if provider == "opencode":
+            cand = next((c for c in chain("code")
+                         if c.provider == provider and c.api_key == chosen), None)
+            if cand is not None:
+                changed = persist_active("code", cand)
+        else:
+            changed = {"secrets": str(_merge_secrets(
+                provider, reordered, primary=chosen,
+                base_url=str(pcfg.get("baseUrl") or "")))}
+        targets = [brain] if brain else list(BRAIN_NAMES)
+        for name in targets:
+            try:
+                candidates = chain(name)
+            except Exception:  # noqa: BLE001
+                continue
+            hit = False
+            for cand in candidates:
+                if cand.provider == provider and cand.api_key == chosen:
+                    report_success(name, cand)
+                    hit = True
+            if hit:
+                affected.append(name)
+
+    return {
+        "provider": provider,
+        "chosen": chosen,
+        "chosenEnd": chosen[-6:],
+        "order": reordered,
+        "orderEnds": [k[-6:] for k in reordered],
+        "checks": checks,
+        "brains": affected,
+        "changed": changed,
+        "dryRun": dry_run,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Writing config (used by `freeda brain`)
 # ---------------------------------------------------------------------------
 def save_chain(brain: str, entries: list[dict[str, Any]]) -> Path:

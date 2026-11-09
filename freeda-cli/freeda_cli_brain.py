@@ -15,6 +15,7 @@ Each brain (``base``, ``think``, ``code``) owns an ordered chain of provider
     freeda brain reset [brain]        # clear failure cooldowns
     freeda brain prune                # drop state for candidates no longer in a chain
     freeda brain check [provider]     # validate keys; chat-probe quota only when stale (--chat forces)
+    freeda brain rotate <provider>    # promote the first usable key and persist it (--next, --dry-run)
 
 Key pools live in the git-ignored ``freeda.secrets.json`` in the workspace
 (``FREEDA_SECRETS`` overrides the path); ``opencode.json`` keeps only the
@@ -156,6 +157,7 @@ def _show(brains: Any) -> int:
     print("  clear:    freeda brain reset [brain]")
     print("  prune:    freeda brain prune")
     print("  check:    freeda brain check [provider] [--chat]")
+    print("  rotate:   freeda brain rotate <provider> [--next|--key K] [--dry-run]")
     return 0
 
 
@@ -311,6 +313,54 @@ def cmd_brain(args: argparse.Namespace) -> int:
                       f"  HTTP {res.get('httpStatus')}{extra}")
         return 0 if ok else 1
 
+    if action in ("rotate", "failover"):
+        provider = rest[0].lower() if rest else None
+        if not provider:
+            print("✗ rotate needs a provider, e.g. "
+                  "`freeda brain rotate tokenharbor`.", file=sys.stderr)
+            return 2
+        try:
+            out = brains.rotate_keys(
+                provider,
+                brain=getattr(args, "brain_name", None),
+                key=getattr(args, "key", None),
+                advance=bool(getattr(args, "next", False)),
+                probe=not getattr(args, "no_probe", False),
+                dry_run=bool(getattr(args, "dry_run", False)),
+                model=getattr(args, "model", None),
+            )
+        except AttributeError:
+            print("✗ this brains.py has no rotate_keys(); cannot rotate.",
+                  file=sys.stderr)
+            return 2
+        except ValueError as exc:
+            print(f"✗ {exc}", file=sys.stderr)
+            return 1
+        except Exception as exc:  # noqa: BLE001
+            print(f"✗ rotate failed: {exc}", file=sys.stderr)
+            return 1
+
+        for end, res in out["checks"]:
+            status = res.get("status", "?")
+            extra = ""
+            if res.get("quotaUntil"):
+                extra = f"  back {res['quotaUntil']}"
+            if res.get("error"):
+                extra = f"  {str(res['error'])[:70]}"
+            mark = "  <- lead" if end == out["chosen"] else ""
+            print(f"    {status:15} ...{end[-6:]}{extra}{mark}")
+        print(f"🔄 {out['provider']}  order: "
+              + " -> ".join(f"...{e}" for e in out["orderEnds"]))
+        print(f"   lead: ...{out['chosenEnd']}")
+        if out.get("brains"):
+            print(f"   cooldowns cleared: {', '.join(out['brains'])}")
+        if out.get("dryRun"):
+            print("   (dry run; nothing written)")
+        elif out.get("changed"):
+            where = out["changed"].get("secrets") or out["changed"].get("opencode")
+            print(f"   written: {where}")
+        return 0
+
     if action in ("import-opencode", "import-open"):
         try:
             out = brains.import_opencode()
@@ -359,7 +409,8 @@ def cmd_brain(args: argparse.Namespace) -> int:
 
     if action not in brains.BRAIN_NAMES:
         print(f"✗ unknown target {action!r}; use base, think, code, health, "
-              f"keys, reset, prune, check, import-pyclaw, or import-opencode.",
+              f"keys, reset, prune, check, rotate, import-pyclaw, or "
+              f"import-opencode.",
               file=sys.stderr)
         return 2
 

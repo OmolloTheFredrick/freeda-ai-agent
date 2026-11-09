@@ -112,7 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     brain.add_argument("action", nargs="?", default="show",
                        help="base|think|code (set the chain head), health, keys, "
-                            "reset, prune, check, import-pyclaw, import-opencode, "
+                            "reset, prune, check, rotate, import-pyclaw, import-opencode, "
                             "or show (default).")
     brain.add_argument("rest", nargs="*",
                        help="provider [model], or the provider and keys for `keys`.")
@@ -120,16 +120,31 @@ def build_parser() -> argparse.ArgumentParser:
                        help="Comma-separated providers for the brain's chain, "
                             "e.g. `--chain mlx,tokenharbor,openrouter`.")
     brain.add_argument("--key", default=None,
-                       help="API key for the chain-head candidate.")
+                       help="API key for the chain-head candidate, or the key "
+                            "to promote for `freeda brain rotate` (full value, "
+                            "last six characters, or keysgeneral email).")
     brain.add_argument("--base-url", dest="base_url", default=None,
                        help="Override the chain-head candidate's baseUrl.")
     brain.add_argument("--keys", default=None,
                        help="Comma-separated key pool for `freeda brain keys`.")
     brain.add_argument("--model", default=None,
-                       help="Model used to probe keys for `freeda brain check`.")
+                       help="Model used to probe keys for `freeda brain check` "
+                            "and `freeda brain rotate`.")
     brain.add_argument("--chat", action="store_true",
                        help="Force a chat probe for `freeda brain check`, even "
                             "when the recorded quota verdict is still fresh.")
+    brain.add_argument("--next", action="store_true",
+                       help="For `freeda brain rotate`: promote the key after "
+                            "the current lead instead of probing for one.")
+    brain.add_argument("--no-probe", dest="no_probe", action="store_true",
+                       help="For `freeda brain rotate`: reorder from cached "
+                            "metadata without any network probe.")
+    brain.add_argument("--dry-run", dest="dry_run", action="store_true",
+                       help="For `freeda brain rotate`: show the new order "
+                            "without writing it.")
+    brain.add_argument("--brain-name", dest="brain_name", default=None,
+                       help="For `freeda brain rotate`: only clear cooldowns "
+                            "for this brain (base, think, or code).")
     brain.set_defaults(func=cmd_brain)
 
     exit_parser = sub.add_parser(
