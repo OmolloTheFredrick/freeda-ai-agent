@@ -1164,12 +1164,194 @@ def _probe_openrouter(pcfg: dict[str, Any], key: str,
     return result
 
 
-def _probe_key(provider: str, pcfg: dict[str, Any], key: str,
-               model: str) -> dict[str, Any]:
-    """Classify a key with the provider-appropriate probe."""
+def _probe_models(pcfg: dict[str, Any], key: str,
+                  timeout: float = 30.0) -> dict[str, Any]:
+    """Validate a key with ``GET {base}/models`` (no chat request spent).
+
+    A 200 proves the key exists and authenticates; 401/403 means it is really
+    rejected. This does **not** reveal quota — callers only fall back to a
+    chat probe when they need the quota verdict.
+    """
+    base = str(pcfg.get("baseUrl") or "").rstrip("/")
+    if not base:
+        return {"status": "unknown", "httpStatus": None,
+                "error": "no baseUrl"}
+    request = urllib.request.Request(
+        f"{base}/models", headers={"Authorization": f"Bearer {key}"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            response.read(64)
+            return {"status": "active", "httpStatus": response.status}
+    except urllib.error.HTTPError as exc:
+        text = exc.read(600).decode("utf-8", "replace")
+        status = "expired" if exc.code in (401, 403) else "error"
+        return {"status": status, "httpStatus": exc.code, "error": text[:240]}
+    except Exception as exc:  # noqa: BLE001 - a probe never raises
+        return {"status": "error", "httpStatus": None,
+                "error": f"{type(exc).__name__}: {exc}"[:240]}
+
+
+def _quota_probe_needed(meta: Optional[dict[str, Any]]) -> bool:
+    """Whether a key needs a (paid) chat probe to learn its quota verdict.
+
+    Skip it only when the recorded verdict is fresh and still actionable: a
+    recently-checked ``active`` key, or a ``quota_exhausted`` key whose reset
+    is still in the future. Unknown or stale keys get a real chat probe, as
+    does an exhausted key whose window has passed (it may have recovered).
+    """
+    if not isinstance(meta, dict):
+        return True
+    status = str(meta.get("status") or "")
+    if status not in ("active", "quota_exhausted"):
+        return True
+    checked = _parse_dt(meta.get("lastChecked"))
+    if checked is None:
+        return True
+    now = datetime.now(timezone.utc)
+    if (now - checked).total_seconds() > _QUOTA_STALE_S:
+        return True
+    if status == "active":
+        return False
+    until = _parse_dt(meta.get("quotaUntil"))
+    if until is not None:
+        return until <= now
+    refresh = _parse_dt(meta.get("refresh"))
+    if refresh is not None:
+        return refresh <= now
+    return True
+
+
+def _probe_key(provider: str, pcfg: dict[str, Any], key: str, model: str,
+               meta: Optional[dict[str, Any]] = None,
+               force_chat: bool = False) -> dict[str, Any]:
+    """Classify a key with the cheapest provider-appropriate probe.
+
+    OpenRouter reports everything from ``GET /key``. For other providers the
+    key is first validated with ``GET /models``; a chat request (the only way
+    to learn quota) is spent only when the recorded verdict is unknown, stale,
+    or due to be re-checked — or when ``force_chat`` is set.
+    """
     if provider == "openrouter":
-        return _probe_openrouter(pcfg, key)
-    return _probe_chat(provider, pcfg, key, model)
+        result = _probe_openrouter(pcfg, key)
+        result["checkedVia"] = "key"
+        return result
+
+    seen = _probe_models(pcfg, key)
+    seen["checkedVia"] = "models"
+    if seen["status"] != "active":
+        return seen
+    if force_chat or _quota_probe_needed(meta):
+        chat = _probe_chat(provider, pcfg, key, model)
+        chat["checkedVia"] = "chat"
+        return chat
+
+    # The key authenticates and the recorded quota verdict is still fresh.
+    # Reuse it rather than spending a chat request.
+    seen["chatSkipped"] = True
+    seen["status"] = str(meta.get("status") or "active")
+    seen["httpStatus"] = 200
+    for field in ("quotaUntil", "gate"):
+        if meta.get(field):
+            seen[field] = meta[field]
+    return seen
+
+
+def check_keys(provider: Optional[str] = None,
+               model: Optional[str] = None,
+               force_chat: bool = False) -> dict[str, Any]:
+    """Probe a provider's keys and refresh its ``keysgeneral`` metadata.
+
+    Each key is classified ``active`` / ``quota_exhausted`` / ``expired``.
+    Entries gain ``lastChecked``, ``status``, ``httpStatus`` and (when known)
+    ``quotaUntil``; ``expired`` becomes true only for a genuinely rejected
+    key. ``refresh`` is stored as an ISO-8601 next occurrence (a ``fri-1208``
+    shorthand or an already-ISO value is rolled forward), and the obsolete
+    ``refreshRaw`` copy is removed. OpenRouter keys are checked via
+    ``GET /api/v1/key`` so ``quotaUntil`` is the real reset (next UTC midnight
+    for the free daily counter, or the budget's ``resets_at``).
+
+    Other providers are validated with ``GET /models``; a chat probe (which is
+    the only way to learn quota) is spent only for keys whose recorded verdict
+    is unknown, stale, or due for re-checking, or when ``force_chat`` is set.
+    """
+    providers = _providers()
+    if provider:
+        names = [provider]
+    else:
+        names = [n for n in providers
+                 if isinstance(providers.get(n), dict)
+                 and providers[n].get("keysgeneral")]
+    report: dict[str, Any] = {}
+    for name in names:
+        pcfg = providers.get(name)
+        if not isinstance(pcfg, dict):
+            report[name] = {"error": "unknown provider"}
+            continue
+        probe_model = model or pcfg.get("model") or _CHECK_MODEL.get(name, "")
+        if not probe_model and name != "openrouter":
+            report[name] = {"error": "no probe model; pass --model"}
+            continue
+        now = _now_iso()
+
+        cfg = _read_json(secrets_path())
+        entry = cfg.get("providers", {}).get(name)
+        meta = entry.get("keysgeneral") if isinstance(entry, dict) else None
+        meta = meta if isinstance(meta, list) else []
+        for item in meta:
+            if not isinstance(item, dict):
+                continue
+            raw = item.get("refresh")
+            item.pop("refreshRaw", None)
+            iso = _normalize_refresh(raw)
+            if iso:
+                item["refresh"] = iso
+        by_key = {str(item.get("apiKey") or item.get("key") or ""): item
+                  for item in meta if isinstance(item, dict)}
+
+        results: list[tuple[str, dict[str, Any]]] = []
+        for key in _provider_keys(name, pcfg):
+            res = _probe_key(name, pcfg, key, probe_model,
+                             meta=by_key.get(key), force_chat=force_chat)
+            res["lastSeen"] = now
+            if res.get("checkedVia") in ("chat", "key"):
+                res["lastChecked"] = now
+            res["keyEnd"] = key[-6:]
+            results.append((key, res))
+
+        if isinstance(entry, dict):
+            if isinstance(meta, list):
+                for key, res in results:
+                    item = by_key.get(key)
+                    if item is None:
+                        continue
+                    item["lastSeen"] = res["lastSeen"]
+                    if res.get("chatSkipped"):
+                        # /models validated existence; the quota verdict is a
+                        # fresh cached value, so leave lastChecked/status as-is.
+                        continue
+                    if res.get("lastChecked"):
+                        item["lastChecked"] = res["lastChecked"]
+                    item["status"] = res["status"]
+                    if res.get("httpStatus") is not None:
+                        item["httpStatus"] = res["httpStatus"]
+                    item["expired"] = res["status"] == "expired"
+                    if res.get("quotaUntil"):
+                        item["quotaUntil"] = res["quotaUntil"]
+                    else:
+                        item.pop("quotaUntil", None)
+                    if res.get("gate"):
+                        item["gate"] = res["gate"]
+                    else:
+                        item.pop("gate", None)
+                    for field in ("freeRemaining", "freeLimit", "freeUsed"):
+                        if res.get(field) is not None:
+                            item[field] = res[field]
+                        else:
+                            item.pop(field, None)
+                _write_json(secrets_path(), cfg, private=True)
+        report[name] = {"model": probe_model, "lastChecked": now,
+                        "keys": results}
+    return report
 
 
 def _probe_chat(provider: str, pcfg: dict[str, Any], key: str, model: str,
@@ -1216,87 +1398,6 @@ def _probe_chat(provider: str, pcfg: dict[str, Any], key: str, model: str,
     except Exception as exc:  # noqa: BLE001 - a probe never raises
         return {"status": "error", "httpStatus": None,
                 "error": f"{type(exc).__name__}: {exc}"[:240]}
-
-
-def check_keys(provider: Optional[str] = None,
-               model: Optional[str] = None) -> dict[str, Any]:
-    """Probe a provider's keys and refresh its ``keysgeneral`` metadata.
-
-    Each key is classified ``active`` / ``quota_exhausted`` / ``expired``.
-    Entries gain ``lastChecked``, ``status``, ``httpStatus`` and (when known)
-    ``quotaUntil``; ``expired`` becomes true only for a genuinely rejected
-    key. ``refresh`` is stored as an ISO-8601 next occurrence (a ``fri-1208``
-    shorthand or an already-ISO value is rolled forward), and the obsolete
-    ``refreshRaw`` copy is removed. OpenRouter keys are checked via
-    ``GET /api/v1/key`` so ``quotaUntil`` is the real reset (next UTC midnight
-    for the free daily counter, or the budget's ``resets_at``).
-    """
-    providers = _providers()
-    if provider:
-        names = [provider]
-    else:
-        names = [n for n in providers
-                 if isinstance(providers.get(n), dict)
-                 and providers[n].get("keysgeneral")]
-    report: dict[str, Any] = {}
-    for name in names:
-        pcfg = providers.get(name)
-        if not isinstance(pcfg, dict):
-            report[name] = {"error": "unknown provider"}
-            continue
-        probe_model = model or pcfg.get("model") or _CHECK_MODEL.get(name, "")
-        if not probe_model:
-            report[name] = {"error": "no probe model; pass --model"}
-            continue
-        now = _now_iso()
-        results: list[tuple[str, dict[str, Any]]] = []
-        for key in _provider_keys(name, pcfg):
-            res = _probe_key(name, pcfg, key, probe_model)
-            res["lastChecked"] = now
-            res["keyEnd"] = key[-6:]
-            results.append((key, res))
-
-        cfg = _read_json(secrets_path())
-        entry = cfg.get("providers", {}).get(name)
-        if isinstance(entry, dict):
-            meta = entry.get("keysgeneral")
-            if isinstance(meta, list):
-                for item in meta:
-                    if not isinstance(item, dict):
-                        continue
-                    raw = item.get("refresh")
-                    item.pop("refreshRaw", None)
-                    iso = _normalize_refresh(raw)
-                    if iso:
-                        item["refresh"] = iso
-                by_key = {str(item.get("apiKey") or item.get("key") or ""): item
-                          for item in meta if isinstance(item, dict)}
-                for key, res in results:
-                    item = by_key.get(key)
-                    if item is None:
-                        continue
-                    item["lastChecked"] = res["lastChecked"]
-                    item["status"] = res["status"]
-                    if res.get("httpStatus") is not None:
-                        item["httpStatus"] = res["httpStatus"]
-                    item["expired"] = res["status"] == "expired"
-                    if res.get("quotaUntil"):
-                        item["quotaUntil"] = res["quotaUntil"]
-                    else:
-                        item.pop("quotaUntil", None)
-                    if res.get("gate"):
-                        item["gate"] = res["gate"]
-                    else:
-                        item.pop("gate", None)
-                    for field in ("freeRemaining", "freeLimit", "freeUsed"):
-                        if res.get(field) is not None:
-                            item[field] = res[field]
-                        else:
-                            item.pop(field, None)
-                _write_json(secrets_path(), cfg, private=True)
-        report[name] = {"model": probe_model, "lastChecked": now,
-                        "keys": results}
-    return report
 
 
 # ---------------------------------------------------------------------------

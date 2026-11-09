@@ -127,6 +127,9 @@ def build_parser() -> argparse.ArgumentParser:
                        help="Comma-separated key pool for `freeda brain keys`.")
     brain.add_argument("--model", default=None,
                        help="Model used to probe keys for `freeda brain check`.")
+    brain.add_argument("--chat", action="store_true",
+                       help="Force a chat probe for `freeda brain check`, even "
+                            "when the recorded quota verdict is still fresh.")
     brain.set_defaults(func=cmd_brain)
 
     exit_parser = sub.add_parser(

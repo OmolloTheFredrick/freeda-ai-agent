@@ -14,7 +14,7 @@ Each brain (``base``, ``think``, ``code``) owns an ordered chain of provider
     freeda brain health [brain]       # candidate availability and cooldowns
     freeda brain reset [brain]        # clear failure cooldowns
     freeda brain prune                # drop state for candidates no longer in a chain
-    freeda brain check [provider]     # probe keys: active / quota-exhausted / expired
+    freeda brain check [provider]     # validate keys; chat-probe quota only when stale (--chat forces)
 
 Key pools live in the git-ignored ``freeda.secrets.json`` in the workspace
 (``FREEDA_SECRETS`` overrides the path); ``opencode.json`` keeps only the
@@ -155,7 +155,7 @@ def _show(brains: Any) -> int:
     print("  health:   freeda brain health [brain]")
     print("  clear:    freeda brain reset [brain]")
     print("  prune:    freeda brain prune")
-    print("  check:    freeda brain check [provider]")
+    print("  check:    freeda brain check [provider] [--chat]")
     return 0
 
 
@@ -273,8 +273,10 @@ def cmd_brain(args: argparse.Namespace) -> int:
     if action in ("check", "verify"):
         provider = rest[0].lower() if rest else None
         model = getattr(args, "model", None)
+        force_chat = bool(getattr(args, "chat", False))
         try:
-            report = brains.check_keys(provider, model=model)
+            report = brains.check_keys(provider, model=model,
+                                       force_chat=force_chat)
         except AttributeError:
             print("✗ this brains.py has no check_keys(); cannot verify keys.",
                   file=sys.stderr)
@@ -303,6 +305,8 @@ def cmd_brain(args: argparse.Namespace) -> int:
                 if res.get("freeLimit") is not None:
                     extra += (f"  free {res.get('freeRemaining')}/"
                               f"{res.get('freeLimit')} left")
+                if res.get("chatSkipped"):
+                    extra += "  (models only; quota fresh)"
                 print(f"    {res['status']:15} ...{res['keyEnd']}"
                       f"  HTTP {res.get('httpStatus')}{extra}")
         return 0 if ok else 1
