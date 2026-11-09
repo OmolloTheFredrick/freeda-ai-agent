@@ -113,10 +113,23 @@ details.reason[open] .chev { transform:rotate(90deg); }
 details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18rem; overflow:auto; }
 .status-chip { display:inline-flex; align-items:center; gap:.4rem; padding:2px 8px; border-radius:8px; }
 @keyframes spin { to { transform:rotate(360deg); } } .spin { animation:spin 1s linear infinite; }
-.caret::after { content:'▍'; color:var(--acc); animation:blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity:0; } }
+.caret > :last-child::after, .caret:empty::after { content:'▍'; color:var(--acc); animation:blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity:0; } }
 .prose-f { line-height:1.65; } .prose-f strong { font-weight:600; color:#fff; }
 .prose-f code { font-family:'SF Mono','JetBrains Mono',monospace; font-size:12px; padding:1px 6px; border-radius:6px; background:rgba(106,150,255,.12); border:1px solid rgba(106,150,255,.24); color:#bcd0ff; }
 .prose-f pre.code { font-family:'SF Mono','JetBrains Mono',monospace; font-size:12px; margin:8px 0; padding:12px 14px; border-radius:12px; background:#050916; border:1px solid var(--line); color:#d3dcf7; overflow:auto; max-height:24rem; white-space:pre; }
+/* Markdown blocks in assistant replies: headings, lists, quotes, rules, tables. */
+.prose-f > * { margin:0; } .prose-f > * + * { margin-top:.55rem; }
+.prose-f h1, .prose-f h2, .prose-f h3, .prose-f h4 { font-weight:600; color:#fff; line-height:1.35; margin-top:.9rem; }
+.prose-f h1 { font-size:1.3rem; } .prose-f h2 { font-size:1.16rem; } .prose-f h3 { font-size:1.05rem; } .prose-f h4 { font-size:.98rem; }
+.prose-f ul, .prose-f ol { padding-left:1.15rem; } .prose-f ul { list-style:disc; } .prose-f ol { list-style:decimal; }
+.prose-f li { margin-top:.2rem; padding-left:.15rem; } .prose-f li::marker { color:#64748b; }
+.prose-f blockquote { border-left:3px solid rgba(106,150,255,.4); padding:.15rem .8rem; margin-left:0; color:#c7d2fe; background:rgba(106,150,255,.06); border-radius:0 8px 8px 0; }
+.prose-f hr { border:0; border-top:1px solid var(--line); margin:.85rem 0; }
+.prose-f a { color:#7dd3fc; text-decoration:underline; text-underline-offset:2px; }
+.prose-f del { color:#94a3b8; }
+.prose-f table { width:100%; border-collapse:collapse; font-size:12.5px; word-break:break-word; }
+.prose-f th, .prose-f td { border:1px solid var(--line); padding:.35rem .55rem; text-align:left; vertical-align:top; }
+.prose-f th { background:rgba(106,150,255,.09); color:#e2e8f0; font-weight:600; }
 
 /* Orb dock (lower left of the left column) */
 #orbDock { position:relative; height:19rem; flex-shrink:0; overflow:hidden; border-top:1px solid var(--line); background:radial-gradient(75% 62% at 50% 38%, rgba(74,120,245,.18), transparent 75%); }
@@ -127,7 +140,7 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 #orbDock[data-state="speaking"] #orbFace { filter:brightness(1.15) saturate(1.2) drop-shadow(0 0 24px rgba(106,150,255,.8)); }
 #orbDock[data-state="listening"] #orbFace { filter:drop-shadow(0 0 22px rgba(106,150,255,.7)); }
 .dots::after { content:''; animation:dots 1.4s steps(4) infinite; } @keyframes dots { 0% { content:''; } 25% { content:'.'; } 50% { content:'..'; } 75% { content:'...'; } }
-@media (prefers-reduced-motion: reduce) { #composer.code-mode, .spin, .caret::after, .dots::after, body[data-busy="1"] .wave i { animation:none; } }
+@media (prefers-reduced-motion: reduce) { #composer.code-mode, .spin, .caret > :last-child::after, .caret:empty::after, .dots::after, body[data-busy="1"] .wave i { animation:none; } }
 
 /* Reusable approval card: skill drafts today, any tool tomorrow. */
 #approvalLayer { position:fixed; inset:0; z-index:120; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(3,7,18,.66); backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px); }
@@ -334,10 +347,81 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 <script>
 lucide.createIcons();
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const esc = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const fmt = (s) => esc(s).replace(/```(\w*)\n?([\s\S]*?)(```|$)/g, (_, l, c) => '<pre class="code">' + c.replace(/\n$/, '') + '</pre>')
-  .replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+const fmt = (s) => mdRender(String(s == null ? '' : s));
+
+/* A small Markdown renderer for assistant replies: fenced code, headings,
+   lists, blockquotes, rules, tables, plus inline code / bold / italic /
+   links. Input is opaque text; everything is escaped before it becomes HTML. */
+const mdInline = (t) => t
+  .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+  .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+  .replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+  .replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
+  .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+function mdRender(src) {
+  const codes = [];
+  // Fenced blocks are pulled out first so their contents stay verbatim.
+  const body = src.replace(/```[\w+-]*\n?([\s\S]*?)(?:```|$)/g, (_, code) => {
+    codes.push(code.replace(/\n$/, ''));
+    return '\u0000' + (codes.length - 1) + '\u0000';
+  });
+  const lines = body.split('\n');
+  const isRule = (l) => /^\s*([-*_])(\s*\1){2,}\s*$/.test(l);
+  const isLi = (l) => /^\s*[-*+]\s+/.test(l);
+  const isOl = (l) => /^\s*\d+[.)]\s+/.test(l);
+  const isQuote = (l) => /^\s*>\s?/.test(l);
+  const isHead = (l) => /^#{1,6}\s+/.test(l);
+  const isCode = (l) => /^\u0000\d+\u0000$/.test(l);
+  const isTable = (l, n) => /^\s*\|.*\|\s*$/.test(l) && n !== undefined && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[n]);
+  // Escaping happens per line, just before inline formatting, so block
+  // detection can still see the original `#`, `>`, `-`, `|` markers.
+  // A fence that shares its line with prose still needs to render: swap any
+  // leftover placeholder for its verbatim block after inline escaping.
+  const expandCodes = (row) => row.replace(/\u0000(\d+)\u0000/g, (_, n) => '<pre class="code">' + esc(codes[+n]) + '</pre>');
+  const inlineRows = (rows) => expandCodes(mdInline(rows.map(esc).join('<br>')));
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) continue;
+    const cm = line.match(/^\u0000(\d+)\u0000$/);
+    if (cm) { out.push('<pre class="code">' + esc(codes[+cm[1]]) + '</pre>'); continue; }
+    const hm = line.match(/^(#{1,6})\s+(.*)$/);
+    if (hm) { const lv = Math.min(hm[1].length, 4); out.push('<h' + lv + '>' + mdInline(esc(hm[2].trim())) + '</h' + lv + '>'); continue; }
+    if (isRule(line)) { out.push('<hr>'); continue; }
+    if (isQuote(line)) {
+      const buf = [];
+      while (i < lines.length && isQuote(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, ''));
+      i--; out.push('<blockquote>' + inlineRows(buf) + '</blockquote>'); continue;
+    }
+    if (isTable(line, i + 1)) {
+      const cells = (r) => r.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim());
+      const head = cells(line); i += 2;
+      const rows = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(cells(lines[i++]));
+      i--;
+      out.push('<table><thead><tr>' + head.map((c) => '<th>' + mdInline(esc(c)) + '</th>').join('') +
+        '</tr></thead><tbody>' + rows.map((r) => '<tr>' + r.map((c) => '<td>' + mdInline(esc(c)) + '</td>').join('') + '</tr>').join('') +
+        '</tbody></table>');
+      continue;
+    }
+    if (isLi(line) || isOl(line)) {
+      const ordered = isOl(line); const buf = [];
+      while (i < lines.length && (isLi(lines[i]) || isOl(lines[i])))
+        buf.push(lines[i++].replace(/^\s*(?:[-*+]|\d+[.)])\s+/, ''));
+      i--;
+      out.push('<' + (ordered ? 'ol' : 'ul') + '>' + buf.map((x) => '<li>' + mdInline(esc(x)) + '</li>').join('') + '</' + (ordered ? 'ol' : 'ul') + '>');
+      continue;
+    }
+    const buf = [line];
+    while (i + 1 < lines.length && lines[i + 1].trim() && !isRule(lines[i + 1]) && !isQuote(lines[i + 1]) &&
+           !isHead(lines[i + 1]) && !isLi(lines[i + 1]) && !isOl(lines[i + 1]) && !isCode(lines[i + 1]) && !isTable(lines[i + 1], i + 2))
+      buf.push(lines[++i]);
+    out.push('<p>' + inlineRows(buf) + '</p>');
+  }
+  return out.join('');
+}
 
 /* ---------- Python <-> JS bridge ---------- */
 const HAS_PY = () => !!(window.pywebview && window.pywebview.api);
@@ -523,11 +607,20 @@ function startTurn() {
   curText = null; curRaw = ''; tools = {};
   lucide.createIcons(); scrollDown();
 }
+function toolBrief(args) {
+  // A one-line preview of a tool call: prefer a human-meaningful field over
+  // dumping the whole argument object into the summary.
+  if (!args || typeof args !== 'object') return '';
+  for (const k of ['command', 'query', 'pattern', 'path', 'filePath', 'task', 'url', 'prompt']) {
+    if (typeof args[k] === 'string' && args[k].trim()) return args[k];
+  }
+  return Object.keys(args).length ? JSON.stringify(args) : '';
+}
 function toolStart({ id, name, args }) {
   if (!curTurn) startTurn();
   const d = document.createElement('details');
   d.className = 'tool card rounded-xl';
-  const short = args && (args.query || args.path || args.task || args.url || JSON.stringify(args));
+  const short = toolBrief(args);
   d.innerHTML =
     '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono"><i data-lucide="chevron-right" class="chev w-3.5 h-3.5 text-slate-400"></i>' +
     '<i data-lucide="cog" class="w-3.5 h-3.5 text-cyan-300"></i><span class="text-cyan-200">' + esc(name) + '</span>' +
@@ -557,7 +650,7 @@ function toolEnd({ id, result, ms, error }) {
 function appendText(t) {
   if (!curText) {
     curText = document.createElement('div');
-    curText.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] whitespace-pre-wrap caret';
+    curText.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] caret';
     curTurn.appendChild(curText); curRaw = '';
   }
   curRaw += t; curText.innerHTML = fmt(curRaw); scrollDown();
@@ -573,7 +666,7 @@ function liveTextStart(p) {
   const key = p && p.key; if (!key || liveParts[key]) return;
   liveEnsureTurn();
   const el = document.createElement('div');
-  el.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] whitespace-pre-wrap caret';
+  el.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] caret';
   liveTurn.appendChild(el);
   liveParts[key] = { kind: 'text', raw: '', el, final: false };
   scrollDown();
@@ -638,10 +731,7 @@ function liveToolArgs(p) {
     const pre = node.querySelector('pre.args');
     if (pre) pre.textContent = JSON.stringify(args, null, 2);
     const short = node.querySelector('summary [data-short]');
-    if (short) {
-      const s = args.query || args.path || args.task || args.url || JSON.stringify(args);
-      short.textContent = '"' + String(s || '').slice(0, 60) + '"';
-    }
+    if (short) short.textContent = '"' + String(toolBrief(args) || '').slice(0, 60) + '"';
     return;
   }
   // The start event was missed (attached mid-run): create the card now.
@@ -830,7 +920,7 @@ function renderTranscript(d) {
     if (!turn) turn = newBotTurn();
     if (it.kind === 'assistant') {
       const box = document.createElement('div');
-      box.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] whitespace-pre-wrap';
+      box.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px]';
       box.innerHTML = fmt(it.text);
       turn.appendChild(box);
       // Seed live correlation so deltas for an in-flight part append here
