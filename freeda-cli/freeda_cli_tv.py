@@ -29,6 +29,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from freeda_cli_utils import find_bin
@@ -163,8 +164,8 @@ def _address_candidates() -> list[str]:
     if override:
         return [override]
     # ``Android.local`` is the mDNS name most Android TV boxes advertise; it
-    # tracks a DHCP address change, so try it after the documented default.
-    return [DEFAULT_ADDRESS, "Android.local:5555"]
+    # tracks a DHCP address change, so prefer it over the documented default.
+    return ["Android.local:5555", DEFAULT_ADDRESS]
 
 
 def ensure_connected(quiet: bool = False) -> str | None:
@@ -265,7 +266,7 @@ def stop_link(kind: str = "radio") -> str:
     return f"{scheme}://stop"
 
 
-def send_link(link: str, address: str | None = None) -> int:
+def send_link(link: str, address: str | None = None, *, restart: bool = True) -> int:
     """Deliver a deep link to the transparent overlay activity."""
     target = address or ensure_connected()
     if target is None:
@@ -280,17 +281,35 @@ def send_link(link: str, address: str | None = None) -> int:
             _print_build_help(apk)
         return 1
 
+    if restart:
+        # Wake the panel: the TV's ambient dream holds the screen and would
+        # leave the transparent overlay running behind the screensaver.
+        _adb_raw(["-s", target, "shell", "input keyevent KEYCODE_WAKEUP"], timeout=10)
+        time.sleep(1.0)
+
     # One string so the device shell sees the URL quoted (it contains '&').
+    # -S restarts the app first: a warm process only reports the deep link that
+    # started it, so a fresh start is what makes this link take effect.
+    # No -W: the overlay is a transparent singleTask activity and never reports
+    # a "fully drawn" result, so `am start -W` exits 255 on this TV even though
+    # the intent is delivered.
+    flags = "-S " if restart else ""
     command = (
-        "am start -W -a android.intent.action.VIEW "
+        f"am start {flags}-a android.intent.action.VIEW "
         f"-d {shlex.quote(link)} -p {TARGET_PACKAGE}"
     )
-    out = adb(["shell", command], address=target, timeout=30)
-    if out is None:
+    result = _adb_raw(["-s", target, "shell", command], timeout=30)
+    if result is None:
+        print("  ! adb timed out or could not be started.", file=sys.stderr)
         return 1
+    out = ((result.stdout or "") + (result.stderr or "")).strip()
     low = out.lower()
     if "error:" in low or "exception" in low:
         print(f"✗ The TV could not open the player:\n{out}", file=sys.stderr)
+        return 1
+    if result.returncode != 0 and "starting:" not in low:
+        if out:
+            print(f"  ! adb: {out}", file=sys.stderr)
         return 1
     print("✓ Sent to the TV.")
     return 0
@@ -320,7 +339,7 @@ def play(kind: str, url: str, label: str, *, subtitle: str = "",
 def stop(kind: str | None = None) -> int:
     link = stop_link(kind or "radio")
     print("Stopping the TV player ...")
-    return send_link(link)
+    return send_link(link, restart=False)
 
 
 # Optional leading mode words are meaningless on a TV, so drop them.

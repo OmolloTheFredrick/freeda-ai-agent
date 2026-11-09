@@ -30,9 +30,14 @@ freeda video "big buck bunny" tv
 ```
 
 Music/video resolution runs in the project `.venv` (it has `yt-dlp`); radio needs
-no resolver. The connection tries `192.168.1.5:5555` then `Android.local:5555`
-(the mDNS name most Android TV boxes advertise); set `FREEDA_TV_ADDRESS=<ip:5555>`
-to override.
+no resolver. The connection tries `Android.local:5555` (the mDNS name most
+Android TV boxes advertise) then `192.168.1.5:5555`; set
+`FREEDA_TV_ADDRESS=<ip:5555>` to override.
+
+Each play wakes the panel first — the TV's ambient dream otherwise holds the
+screen and leaves the transparent overlay running behind the screensaver — and
+force-starts the app, because a warm process only reports the deep link that
+first launched it. `freeda tv stop` closes the overlay without restarting.
 
 ## Deep-link parameters
 
@@ -59,8 +64,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17
 export ANDROID_HOME=$HOME/Library/Android/sdk
 (cd android && ./gradlew assembleRelease)
 
-adb connect 192.168.1.5:5555
-adb -s 192.168.1.5:5555 install -r \
+adb connect Android.local:5555
+adb -s Android.local:5555 install -r \
   android/app/build/outputs/apk/release/app-release.apk
 # or: freeda tv install
 ```
