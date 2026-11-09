@@ -12,7 +12,8 @@
       "list_all_skills",
       "contacts_search",
       "contacts_get",
-      "simple_web_search",
+      "exa_search",
+      "exa_fetch",
       "memory_search",
       "memory_add",
       "exec"
@@ -32,7 +33,6 @@
       "ls",
       "grep",
       "find",
-      "simple_web_search",
       "exa_search",
       "exa_fetch",
       "exa_agent",
