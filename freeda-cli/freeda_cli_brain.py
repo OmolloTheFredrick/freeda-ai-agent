@@ -14,6 +14,7 @@ Each brain (``base``, ``think``, ``code``) owns an ordered chain of provider
     freeda brain health [brain]       # candidate availability and cooldowns
     freeda brain reset [brain]        # clear failure cooldowns
     freeda brain prune                # drop state for candidates no longer in a chain
+    freeda brain check [provider]     # probe keys: active / quota-exhausted / expired
 
 Key pools live in the git-ignored ``freeda.secrets.json`` in the workspace
 (``FREEDA_SECRETS`` overrides the path); ``opencode.json`` keeps only the
@@ -154,6 +155,7 @@ def _show(brains: Any) -> int:
     print("  health:   freeda brain health [brain]")
     print("  clear:    freeda brain reset [brain]")
     print("  prune:    freeda brain prune")
+    print("  check:    freeda brain check [provider]")
     return 0
 
 
@@ -268,6 +270,38 @@ def cmd_brain(args: argparse.Namespace) -> int:
             pass
         return 0
 
+    if action in ("check", "verify"):
+        provider = rest[0].lower() if rest else None
+        model = getattr(args, "model", None)
+        try:
+            report = brains.check_keys(provider, model=model)
+        except AttributeError:
+            print("✗ this brains.py has no check_keys(); cannot verify keys.",
+                  file=sys.stderr)
+            return 2
+        except Exception as exc:  # noqa: BLE001
+            print(f"✗ check failed: {exc}", file=sys.stderr)
+            return 1
+        if not report:
+            print("• no providers with a keysgeneral block to check.")
+            return 0
+        ok = True
+        for name, data in report.items():
+            if "error" in data:
+                print(f"✗ {name}: {data['error']}")
+                ok = False
+                continue
+            print(f"🔑 {name}  (probe {data['model']} · checked {data['lastChecked']})")
+            for _key, res in data["keys"]:
+                extra = ""
+                if res.get("quotaUntil"):
+                    extra = f"  back {res['quotaUntil']}"
+                elif res.get("error") and res["status"] in ("expired", "error"):
+                    extra = f"  {str(res['error'])[:80]}"
+                print(f"    {res['status']:15} ...{res['keyEnd']}"
+                      f"  HTTP {res.get('httpStatus')}{extra}")
+        return 0 if ok else 1
+
     if action in ("import-opencode", "import-open"):
         try:
             out = brains.import_opencode()
@@ -316,7 +350,7 @@ def cmd_brain(args: argparse.Namespace) -> int:
 
     if action not in brains.BRAIN_NAMES:
         print(f"✗ unknown target {action!r}; use base, think, code, health, "
-              f"keys, reset, prune, import-pyclaw, or import-opencode.",
+              f"keys, reset, prune, check, import-pyclaw, or import-opencode.",
               file=sys.stderr)
         return 2
 

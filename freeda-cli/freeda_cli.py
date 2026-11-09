@@ -112,7 +112,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     brain.add_argument("action", nargs="?", default="show",
                        help="base|think|code (set the chain head), health, keys, "
-                            "reset, import-pyclaw, import-opencode, or show (default).")
+                            "reset, prune, check, import-pyclaw, import-opencode, "
+                            "or show (default).")
     brain.add_argument("rest", nargs="*",
                        help="provider [model], or the provider and keys for `keys`.")
     brain.add_argument("--chain", default=None,
@@ -124,6 +125,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="Override the chain-head candidate's baseUrl.")
     brain.add_argument("--keys", default=None,
                        help="Comma-separated key pool for `freeda brain keys`.")
+    brain.add_argument("--model", default=None,
+                       help="Model used to probe keys for `freeda brain check`.")
     brain.set_defaults(func=cmd_brain)
 
     exit_parser = sub.add_parser(

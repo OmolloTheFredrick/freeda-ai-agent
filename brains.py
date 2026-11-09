@@ -61,8 +61,11 @@ import json
 import os
 import re
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -931,6 +934,153 @@ def provider_keys(provider: str) -> list[str]:
     """The key pool Freeda knows for a provider (secrets + pyclaw + opencode + env)."""
     pcfg = _providers().get(provider)
     return _provider_keys(provider, pcfg if isinstance(pcfg, dict) else {})
+
+
+# ---------------------------------------------------------------------------
+# Live key checking (expiry / quota), recorded in the keysgeneral metadata
+# ---------------------------------------------------------------------------
+#: Model used to probe a provider's keys for real chat availability.
+_CHECK_MODEL = {
+    "tokenharbor": "deepseek-v4.1-flash:free",
+    "openrouter": "openrouter/free",
+}
+_WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3,
+             "fri": 4, "sat": 5, "sun": 6}
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def _normalize_refresh(value: Any, tz_hours: int = 3) -> Optional[str]:
+    """Turn a ``fri-1208`` style refresh into an ISO-8601 next occurrence."""
+    m = re.match(r"^([a-z]{3})-(\d{2})(\d{2})$", str(value or "").strip().lower())
+    if not m:
+        return None
+    weekday = _WEEKDAYS.get(m.group(1))
+    hour, minute = int(m.group(2)), int(m.group(3))
+    if weekday is None or not (0 <= hour < 24 and 0 <= minute < 60):
+        return None
+    tz = timezone(timedelta(hours=tz_hours))
+    now = datetime.now(tz)
+    days = (weekday - now.weekday()) % 7
+    target = (now + timedelta(days=days)).replace(
+        hour=hour, minute=minute, second=0, microsecond=0)
+    if target <= now:
+        target += timedelta(days=7)
+    return target.isoformat(timespec="seconds")
+
+
+def _probe_chat(provider: str, pcfg: dict[str, Any], key: str, model: str,
+                timeout: float = 45.0) -> dict[str, Any]:
+    """One minimal chat call to classify a key.
+
+    ``active`` (200), ``quota_exhausted`` (402/429 — valid key, no free
+    allowance) or ``expired`` (401/403 — key rejected).
+    """
+    base = str(pcfg.get("baseUrl") or "").rstrip("/")
+    if not base or not model:
+        return {"status": "unknown", "httpStatus": None,
+                "error": "no baseUrl or probe model"}
+    payload = json.dumps({
+        "model": model,
+        "messages": [{"role": "user", "content": "ping"}],
+        "max_tokens": 1,
+    }).encode()
+    request = urllib.request.Request(
+        f"{base}/chat/completions", data=payload, method="POST",
+        headers={"Authorization": f"Bearer {key}",
+                 "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            response.read(64)
+            return {"status": "active", "httpStatus": response.status}
+    except urllib.error.HTTPError as exc:
+        text = exc.read(600).decode("utf-8", "replace")
+        if exc.code in (401, 403):
+            status = "expired"
+        elif exc.code in (402, 429):
+            status = "quota_exhausted"
+        else:
+            status = "error"
+        result: dict[str, Any] = {"status": status, "httpStatus": exc.code,
+                                  "error": text[:240]}
+        reset = re.search(r"comes back on ([^.]+)\.", text)
+        if reset:
+            result["quotaUntil"] = reset.group(1).strip()
+        return result
+    except Exception as exc:  # noqa: BLE001 - a probe never raises
+        return {"status": "error", "httpStatus": None,
+                "error": f"{type(exc).__name__}: {exc}"[:240]}
+
+
+def check_keys(provider: Optional[str] = None,
+               model: Optional[str] = None) -> dict[str, Any]:
+    """Probe a provider's keys and refresh its ``keysgeneral`` metadata.
+
+    Each key is classified ``active`` / ``quota_exhausted`` / ``expired``.
+    Entries gain ``lastChecked``, ``status``, ``httpStatus`` and (when known)
+    ``quotaUntil``; ``expired`` becomes true only for a genuinely rejected
+    key, and a ``fri-1208`` refresh is normalised to ISO-8601 (the original is
+    kept as ``refreshRaw``).
+    """
+    providers = _providers()
+    if provider:
+        names = [provider]
+    else:
+        names = [n for n in providers
+                 if isinstance(providers.get(n), dict)
+                 and providers[n].get("keysgeneral")]
+    report: dict[str, Any] = {}
+    for name in names:
+        pcfg = providers.get(name)
+        if not isinstance(pcfg, dict):
+            report[name] = {"error": "unknown provider"}
+            continue
+        probe_model = model or pcfg.get("model") or _CHECK_MODEL.get(name, "")
+        if not probe_model:
+            report[name] = {"error": "no probe model; pass --model"}
+            continue
+        now = _now_iso()
+        results: list[tuple[str, dict[str, Any]]] = []
+        for key in _provider_keys(name, pcfg):
+            res = _probe_chat(name, pcfg, key, probe_model)
+            res["lastChecked"] = now
+            res["keyEnd"] = key[-6:]
+            results.append((key, res))
+
+        cfg = _read_json(secrets_path())
+        entry = cfg.get("providers", {}).get(name)
+        if isinstance(entry, dict):
+            meta = entry.get("keysgeneral")
+            if isinstance(meta, list):
+                for item in meta:
+                    if not isinstance(item, dict):
+                        continue
+                    raw = item.get("refreshRaw") or item.get("refresh")
+                    iso = _normalize_refresh(raw)
+                    if iso:
+                        item.setdefault("refreshRaw", str(raw))
+                        item["refresh"] = iso
+                by_key = {str(item.get("apiKey") or item.get("key") or ""): item
+                          for item in meta if isinstance(item, dict)}
+                for key, res in results:
+                    item = by_key.get(key)
+                    if item is None:
+                        continue
+                    item["lastChecked"] = res["lastChecked"]
+                    item["status"] = res["status"]
+                    if res.get("httpStatus") is not None:
+                        item["httpStatus"] = res["httpStatus"]
+                    item["expired"] = res["status"] == "expired"
+                    if res.get("quotaUntil"):
+                        item["quotaUntil"] = res["quotaUntil"]
+                    else:
+                        item.pop("quotaUntil", None)
+                _write_json(secrets_path(), cfg, private=True)
+        report[name] = {"model": probe_model, "lastChecked": now,
+                        "keys": results}
+    return report
 
 
 # ---------------------------------------------------------------------------
