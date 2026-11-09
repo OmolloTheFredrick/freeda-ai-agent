@@ -111,6 +111,16 @@ details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem
 details.reason > summary { list-style:none; cursor:pointer; } details.reason > summary::-webkit-details-marker { display:none; }
 details.reason[open] .chev { transform:rotate(90deg); }
 details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18rem; overflow:auto; }
+/* Reasoning is model prose too: run it through the Markdown renderer, but
+   keep it quieter and tighter than the answer it precedes. */
+.reason-body { white-space:normal; word-break:break-word; max-height:22rem; overflow:auto; }
+.prose-r { font-size:12px; color:#94a3b8; line-height:1.6; }
+.prose-r > * + * { margin-top:.45rem; }
+.prose-r h1, .prose-r h2, .prose-r h3, .prose-r h4 { font-size:12.5px; color:#c4b5fd; margin-top:.7rem; }
+.prose-r strong { color:#e2e8f0; }
+.prose-r code { font-size:11px; }
+.prose-r pre.code { font-size:11px; max-height:16rem; }
+.prose-r blockquote { color:#c7d2fe; }
 .status-chip { display:inline-flex; align-items:center; gap:.4rem; padding:2px 8px; border-radius:8px; }
 @keyframes spin { to { transform:rotate(360deg); } } .spin { animation:spin 1s linear infinite; }
 .caret > :last-child::after, .caret:empty::after { content:'▍'; color:var(--acc); animation:blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity:0; } }
@@ -696,17 +706,17 @@ function liveReasonStart(p) {
     '<i data-lucide="brain" class="w-3.5 h-3.5 text-violet-300"></i>' +
     '<span class="text-violet-200">reasoning</span>' +
     '<span class="text-slate-500 truncate"></span></summary>' +
-    '<pre class="px-3.5 pb-3.5 text-[11px] font-mono text-slate-400"></pre>';
+    '<div class="reason-body prose-f prose-r px-3.5 pb-3.5"></div>';
   liveTurn.appendChild(det);
   liveParts[key] = { kind: 'reason', raw: '', el: det,
-    pre: det.querySelector('pre'), preview: det.querySelector('.truncate'), final: false };
+    body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate'), final: false };
   if (window.lucide) lucide.createIcons();
   scrollDown();
 }
 function liveReasonDelta(p) {
   const s = p && liveParts[p.key]; if (!s || s.final) return;
   s.raw += ((p && p.delta) || '');
-  s.pre.textContent = s.raw;
+  s.body.innerHTML = fmt(s.raw);
   if (s.preview) s.preview.textContent = s.raw.replace(/\s+/g, ' ').slice(0, 70);
   scrollDown();
 }
@@ -714,7 +724,7 @@ function liveReasonEnd(p) {
   const s = p && liveParts[p.key]; if (!s || s.final) return;
   if (typeof p.text === 'string' && p.text) s.raw = p.text;
   s.final = true;
-  s.pre.textContent = s.raw;
+  s.body.innerHTML = fmt(s.raw);
   if (s.preview) s.preview.textContent = s.raw.replace(/\s+/g, ' ').slice(0, 70);
   scrollDown();
 }
@@ -938,11 +948,11 @@ function renderTranscript(d) {
         '<i data-lucide="brain" class="w-3.5 h-3.5 text-violet-300"></i>' +
         '<span class="text-violet-200">reasoning</span>' +
         '<span class="text-slate-500 truncate">' + esc(preview) + '</span></summary>' +
-        '<pre class="px-3.5 pb-3.5 text-[11px] font-mono text-slate-400">' + esc(it.text) + '</pre>';
+        '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(it.text) + '</div>';
       turn.appendChild(det);
       if (it.key) {
         liveParts[it.key] = { kind: 'reason', raw: it.text || '', el: det,
-          pre: det.querySelector('pre'), preview: det.querySelector('.truncate'), final: false };
+          body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate'), final: false };
       }
     } else if (it.kind === 'status') {
       const s = document.createElement('div');
@@ -1490,6 +1500,20 @@ PAGE = _inject_tools(_embed_avatar(_embed_face(PAGE)))
 # ---------------------------------------------------------------------------
 # Python Bridge (JS -> Python)
 # ---------------------------------------------------------------------------
+class _OpenCodeTransportError(RuntimeError):
+    """An HTTP or connection failure talking to the OpenCode API.
+
+    ``status`` is the HTTP status code, or 0 when the request never got a
+    response (timeout, refused connection, reset). ``transient`` marks the
+    failures worth retrying: 5xx responses and dropped connections.
+    """
+
+    def __init__(self, message: str, *, status: int = 0, transient: bool = True) -> None:
+        super().__init__(message)
+        self.status = status
+        self.transient = transient
+
+
 class _OpenCodeProjectService:
     """Read OpenCode's project registry through its local HTTP API.
 
@@ -1626,17 +1650,49 @@ class _OpenCodeProjectService:
                 payload = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             if exc.code in (401, 403):
-                raise RuntimeError(
+                raise _OpenCodeTransportError(
                     "OpenCode rejected the request (HTTP 401/403). The shared "
-                    "password in ~/.config/opencode/service.json may be stale."
+                    "password in ~/.config/opencode/service.json may be stale.",
+                    status=exc.code, transient=False,
                 ) from exc
-            raise RuntimeError(f"OpenCode returned HTTP {exc.code} for {path}.") from exc
+            raise _OpenCodeTransportError(
+                f"OpenCode returned HTTP {exc.code} for {path}.",
+                status=exc.code, transient=exc.code >= 500,
+            ) from exc
         except Exception as exc:
-            raise RuntimeError(f"Could not reach OpenCode at {base_url}: {exc}") from exc
+            # Timeouts, refused connections, and resets: the server may have
+            # restarted, so the caller is allowed to re-resolve its port.
+            raise _OpenCodeTransportError(
+                f"Could not reach OpenCode at {base_url}: {exc}", status=0,
+            ) from exc
         try:
             return json.loads(payload)
         except ValueError as exc:
             raise RuntimeError(f"OpenCode returned a non-JSON response for {path}.") from exc
+
+    def _fetch_json(self, path: str, timeout: float = 4.0, attempts: int = 3) -> Any:
+        """GET ``path``, retrying transient failures with a short backoff.
+
+        OpenCode occasionally answers 500 while a session is being written, and
+        a restarted service can briefly refuse connections. Those are retried
+        in place. A 4xx (bad id, stale password) is permanent and raised at
+        once. The resolved port is only discarded for connection-level
+        failures, since a 5xx still means the server is up.
+        """
+        last: Optional[Exception] = None
+        for attempt in range(max(1, attempts)):
+            base_url = self._ensure_server()
+            try:
+                return self._get_json(base_url, path, timeout=timeout)
+            except _OpenCodeTransportError as exc:
+                last = exc
+                if exc.status == 0:
+                    self._invalidate()  # the port may have changed
+                if not exc.transient:
+                    raise
+            if attempt + 1 < attempts:
+                time.sleep(min(0.4 * (2 ** attempt), 2.0))
+        raise RuntimeError(f"OpenCode did not answer {path} ({last}).") from last
 
     def _cli_json(self, path: str) -> Any:
         """Fallback: let the CLI talk to its own service (it handles auth)."""
@@ -1883,15 +1939,17 @@ class _OpenCodeProjectService:
     # -- public ------------------------------------------------------------
     def list_projects(self) -> dict[str, Any]:
         last_error: Optional[Exception] = None
-        for _ in range(2):  # a restarted service may be on a new port
-            base_url = self._ensure_server()
-            try:
-                raw = self._get_json(base_url, self._PROJECTS_PATH)
-            except Exception as exc:
-                last_error = exc
-                self._invalidate()
-                continue
-            return {"ok": True, "projects": self._normalise_projects(raw), "server": base_url}
+        raw: Any = None
+        try:
+            raw = self._fetch_json(self._PROJECTS_PATH)
+        except Exception as exc:
+            last_error = exc
+        if raw is not None:
+            return {
+                "ok": True,
+                "projects": self._normalise_projects(raw),
+                "server": self._ensure_server(),
+            }
 
         # HTTP failed; when a URL was explicitly configured we respect it and
         # report the failure rather than silently using a different server.
@@ -1910,18 +1968,16 @@ class _OpenCodeProjectService:
 
     def list_sessions(self, project_id: str = "") -> dict[str, Any]:
         last_error: Optional[Exception] = None
-        for _ in range(2):  # a restarted service may be on a new port
-            base_url = self._ensure_server()
-            try:
-                raw = self._get_json(base_url, self._SESSIONS_PATH)
-            except Exception as exc:
-                last_error = exc
-                self._invalidate()
-                continue
+        raw: Any = None
+        try:
+            raw = self._fetch_json(self._SESSIONS_PATH)
+        except Exception as exc:
+            last_error = exc
+        if raw is not None:
             return {
                 "ok": True,
                 "sessions": self._normalise_sessions(raw, project_id),
-                "server": base_url,
+                "server": self._ensure_server(),
             }
 
         if not self._configured_url:
@@ -1944,15 +2000,12 @@ class _OpenCodeProjectService:
         path = f"{self._SESSIONS_PATH}/{urllib.parse.quote(session_id, safe='')}/message"
         raw: Any = None
         last_error: Optional[Exception] = None
-        for _ in range(2):
-            base_url = self._ensure_server()
-            try:
-                raw = self._get_json(base_url, path, timeout=15.0)
-                break
-            except Exception as exc:
-                last_error = exc
-                self._invalidate()
-                continue
+        try:
+            # Larger transcripts are slow to serialise, and the server can
+            # briefly 500 while it is still writing the newest message.
+            raw = self._fetch_json(path, timeout=20.0, attempts=3)
+        except Exception as exc:
+            last_error = exc
         if raw is None and not self._configured_url:
             raw = self._cli_json(path)
         if raw is None:
