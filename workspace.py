@@ -116,7 +116,41 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 .caret::after { content:'▍'; color:var(--acc); animation:blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity:0; } }
 .prose-f { line-height:1.65; } .prose-f strong { font-weight:600; color:#fff; }
 .prose-f code { font-family:'SF Mono','JetBrains Mono',monospace; font-size:12px; padding:1px 6px; border-radius:6px; background:rgba(106,150,255,.12); border:1px solid rgba(106,150,255,.24); color:#bcd0ff; }
-.prose-f pre.code { font-family:'SF Mono','JetBrains Mono',monospace; font-size:12px; margin:8px 0; padding:12px 14px; border-radius:12px; background:#050916; border:1px solid var(--line); color:#d3dcf7; overflow:auto; max-height:24rem; white-space:pre; }
+.prose-f pre.code { font-family:'SF Mono','JetBrains Mono',monospace; font-size:12px; margin:0; padding:12px 14px; border-radius:0 0 12px 12px; border:0; border-top:1px solid var(--line); background:#050916; color:#d3dcf7; overflow:auto; max-height:24rem; white-space:pre; }
+
+/* Markdown body (see mdRender): block spacing, lists, tables, code frames. */
+.prose-f { white-space:normal !important; overflow-wrap:anywhere; }
+.prose-f > :first-child { margin-top:0; } .prose-f > :last-child { margin-bottom:0; }
+.prose-f p { margin:.55em 0; } .prose-f em { font-style:italic; color:#d9e3ff; } .prose-f del { opacity:.6; }
+.prose-f h1, .prose-f h2, .prose-f h3, .prose-f h4, .prose-f h5, .prose-f h6 { font-weight:600; color:#fff; line-height:1.3; margin:1em 0 .4em; letter-spacing:-.012em; }
+.prose-f h1 { font-size:1.35em; } .prose-f h2 { font-size:1.2em; } .prose-f h3 { font-size:1.08em; } .prose-f h4, .prose-f h5, .prose-f h6 { font-size:1em; color:#cfe0ff; }
+.prose-f ul, .prose-f ol { margin:.5em 0; padding-left:1.4em; } .prose-f ul { list-style:disc; } .prose-f ol { list-style:decimal; }
+.prose-f li { margin:.15em 0; } .prose-f li::marker { color:var(--acc); } .prose-f li > ul, .prose-f li > ol { margin:.15em 0; }
+.prose-f blockquote { margin:.6em 0; padding:.1em .9em; border-left:3px solid rgba(165,107,255,.55); color:#aab6d6; background:rgba(165,107,255,.06); border-radius:0 8px 8px 0; }
+.prose-f hr { border:0; border-top:1px solid var(--line2); margin:1em 0; }
+.prose-f a { color:#8fb0ff; text-decoration:underline; text-underline-offset:2px; } .prose-f a:hover { color:#fff; }
+.prose-f .tbl { margin:.7em 0; overflow-x:auto; border:1px solid var(--line); border-radius:10px; }
+.prose-f table { border-collapse:collapse; width:100%; font-size:12.5px; }
+.prose-f th, .prose-f td { padding:6px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+.prose-f th { background:rgba(106,150,255,.1); color:#dbe5ff; font-weight:600; } .prose-f tr:last-child td { border-bottom:0; }
+.prose-f .codeblock { margin:.7em 0; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:#050916; }
+.prose-f .codehead { display:flex; align-items:center; justify-content:space-between; padding:5px 12px; font-size:11px; color:var(--mute); background:rgba(106,150,255,.07); font-family:'SF Mono','JetBrains Mono',monospace; }
+.prose-f .copybtn { cursor:pointer; padding:1px 8px; border-radius:6px; border:1px solid var(--line); color:var(--mute); } .prose-f .copybtn:hover { color:#fff; border-color:var(--line2); }
+.prose-f pre.code code { background:none; border:0; padding:0; color:inherit; font-size:inherit; }
+
+/* Rolling loader: shown at the end of the stream while a turn is running. */
+#loader { display:none; align-items:center; gap:.75rem; max-width:56rem; margin:0 auto; width:100%; padding:2px 0 2px 3.1rem; }
+#loader.on { display:flex; }
+#loader .roll { position:relative; width:46px; height:4px; border-radius:9999px; overflow:hidden; background:rgba(106,150,255,.16); flex-shrink:0; }
+#loader .roll::after { content:''; position:absolute; inset:0 auto 0 0; width:40%; border-radius:9999px; background:linear-gradient(90deg,transparent,var(--acc),var(--vio),transparent); animation:rollbar 1.15s cubic-bezier(.4,0,.2,1) infinite; }
+@keyframes rollbar { from { transform:translateX(-110%); } to { transform:translateX(260%); } }
+#loader .lbl { font-size:12px; background:linear-gradient(90deg,#6a7a9f 0%,#e7edff 45%,#6a7a9f 90%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:shimmer 2s linear infinite; }
+@keyframes shimmer { from { background-position:120% 0; } to { background-position:-100% 0; } }
+#loader .el { font-size:11px; color:var(--mute); font-variant-numeric:tabular-nums; }
+.tool-timer { color:var(--mute); font-variant-numeric:tabular-nums; }
+#jumpLatest { position:absolute; left:50%; bottom:.9rem; transform:translateX(-50%); z-index:20; display:none; align-items:center; gap:.4rem; padding:5px 12px; font-size:12px; border-radius:9999px; color:#e7edff; background:rgba(12,22,48,.94); border:1px solid var(--line2); box-shadow:0 10px 30px -10px rgba(0,0,0,.8); cursor:pointer; }
+#jumpLatest.on { display:flex; } #jumpLatest:hover { border-color:rgba(106,150,255,.7); }
+#chatStream { overscroll-behavior:contain; overflow-anchor:none; }
 
 /* Orb dock (lower left of the left column) */
 #orbDock { position:relative; height:19rem; flex-shrink:0; overflow:hidden; border-top:1px solid var(--line); background:radial-gradient(75% 62% at 50% 38%, rgba(74,120,245,.18), transparent 75%); }
@@ -127,7 +161,7 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 #orbDock[data-state="speaking"] #orbFace { filter:brightness(1.15) saturate(1.2) drop-shadow(0 0 24px rgba(106,150,255,.8)); }
 #orbDock[data-state="listening"] #orbFace { filter:drop-shadow(0 0 22px rgba(106,150,255,.7)); }
 .dots::after { content:''; animation:dots 1.4s steps(4) infinite; } @keyframes dots { 0% { content:''; } 25% { content:'.'; } 50% { content:'..'; } 75% { content:'...'; } }
-@media (prefers-reduced-motion: reduce) { #composer.code-mode, .spin, .caret::after, .dots::after, body[data-busy="1"] .wave i { animation:none; } }
+@media (prefers-reduced-motion: reduce) { #loader .roll::after, #loader .lbl, #composer.code-mode, .spin, .caret::after, .dots::after, body[data-busy="1"] .wave i { animation:none; } }
 
 /* Reusable approval card: skill drafts today, any tool tomorrow. */
 #approvalLayer { position:fixed; inset:0; z-index:120; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(3,7,18,.66); backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px); }
@@ -239,7 +273,9 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
       <div id="modeSwitch" class="flex p-1 bg-[#060b1c]/70 rounded-xl border border-blue-300/15 text-[13px]" role="radiogroup" aria-label="Freeda mode"></div>
     </div>
 
-    <div id="chatStream" class="flex-1 overflow-y-auto px-6 py-7 space-y-6 scroll-smooth select-text">
+    <div class="relative flex-1 min-h-0 flex flex-col">
+    <button id="jumpLatest" type="button" onclick="scrollDown(true)"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>Jump to latest</button>
+    <div id="chatStream" class="flex-1 overflow-y-auto px-6 py-7 space-y-6 select-text">
       <div id="welcome" class="max-w-2xl mx-auto pt-[9vh]">
           <h3 class="display text-[30px] font-semibold grad-text leading-tight">Welcome sir.</h3>
           <p class="text-slate-400 mt-2 text-[14px]">What are we working on today?</p>
@@ -252,6 +288,7 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
             <button class="chip rounded-full px-4 py-2 text-[13px] text-slate-200" onclick="quick('Draft a response')">Draft a response</button>
           </div>
         </div>
+    </div>
     </div>
 
     <div class="px-5 pb-5 pt-2 shrink-0 relative z-30">
@@ -336,8 +373,99 @@ lucide.createIcons();
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const fmt = (s) => esc(s).replace(/```(\w*)\n?([\s\S]*?)(```|$)/g, (_, l, c) => '<pre class="code">' + c.replace(/\n$/, '') + '</pre>')
-  .replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+const safeUrl = (u) => /^(https?:\/\/|mailto:)/i.test(u);
+function mdInline(src) {
+  const codes = [];
+  let t = esc(src).replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return '\u0001' + (codes.length - 1) + '\u0001'; });
+  t = t.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m, l, u) => safeUrl(u)
+    ? '<a href="' + u.replace(/"/g, '&quot;') + '" target="_blank" rel="noopener noreferrer">' + l + '</a>' : m);
+  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, (m, pre, u) => {
+    const tail = (u.match(/[.,;:!?)]+$/) || [''])[0];
+    const url = tail ? u.slice(0, -tail.length) : u;
+    return pre + '<a href="' + url.replace(/"/g, '&quot;') + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' + tail;
+  });
+  t = t.replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, '<strong>$1</strong>')
+       .replace(/(^|[^\w])__(?=\S)([^_\n]+?)__(?!\w)/g, '$1<strong>$2</strong>')
+       .replace(/~~(?=\S)([^~\n]+?)~~/g, '<del>$1</del>')
+       .replace(/(^|[^*\w])\*(?![\s*])([^*\n]+?)\*(?!\*)/g, '$1<em>$2</em>')
+       .replace(/(^|[^\w])_(?![\s_])([^_\n]+?)_(?!\w)/g, '$1<em>$2</em>');
+  return t.replace(/\u0001(\d+)\u0001/g, (_, n) => '<code>' + codes[+n] + '</code>');
+}
+function mdCode(code, lang) {
+  return '<div class="codeblock"><div class="codehead"><span>' + esc(lang || 'code') +
+    '</span><button class="copybtn" type="button">copy</button></div><pre class="code"><code>' + esc(code) + '</code></pre></div>';
+}
+const MD_FENCE = /^\s*(```|~~~)\s*([\w+#.-]*)/, MD_HEAD = /^(#{1,6})\s+(.*?)\s*#*\s*$/, MD_HR = /^\s*([-*_])(\s*\1){2,}\s*$/;
+const MD_LIST = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/, MD_QUOTE = /^\s*>\s?/, MD_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+function mdCells(row) { row = row.trim().replace(/^\|/, '').replace(/\|$/, ''); return row.split('|').map((c) => c.trim()); }
+function mdList(items) {
+  let out = '', stack = [];
+  for (const it of items) {
+    while (stack.length && it.indent < stack[stack.length - 1].indent) out += '</li></' + stack.pop().tag + '>';
+    const top = stack[stack.length - 1], tag = /\d/.test(it.marker) ? 'ol' : 'ul';
+    if (!top || it.indent > top.indent) {
+      stack.push({ indent: it.indent, tag });
+      const n = parseInt(it.marker, 10);
+      out += '<' + tag + (tag === 'ol' && n > 1 ? ' start="' + n + '"' : '') + '>';
+    } else out += '</li>';
+    out += '<li>' + mdInline(it.text.replace(/^\[( |x|X)\]\s+/, (_, c) => (c === ' ' ? '\u2610 ' : '\u2611 ')));
+  }
+  while (stack.length) out += '</li></' + stack.pop().tag + '>';
+  return out;
+}
+function mdRender(src) {
+  const L = String(src || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
+  const startsBlock = (k) => MD_FENCE.test(L[k]) || MD_HEAD.test(L[k]) || MD_HR.test(L[k]) || MD_QUOTE.test(L[k]) || MD_LIST.test(L[k]);
+  let out = '', i = 0, m;
+  while (i < L.length) {
+    const ln = L[i];
+    if ((m = ln.match(MD_FENCE))) {
+      const fence = m[1], body = []; i++;
+      while (i < L.length && !L[i].trim().startsWith(fence)) body.push(L[i++]);
+      i++; out += mdCode(body.join('\n').replace(/\n+$/, ''), m[2]); continue;
+    }
+    if (!ln.trim()) { i++; continue; }
+    if ((m = ln.match(MD_HEAD))) { const n = m[1].length; out += '<h' + n + '>' + mdInline(m[2]) + '</h' + n + '>'; i++; continue; }
+    if (MD_HR.test(ln)) { out += '<hr>'; i++; continue; }
+    if (ln.includes('|') && i + 1 < L.length && MD_SEP.test(L[i + 1]) && L[i + 1].includes('-')) {
+      const head = mdCells(ln); i += 2; const rows = [];
+      while (i < L.length && L[i].includes('|') && L[i].trim()) rows.push(mdCells(L[i++]));
+      out += '<div class="tbl"><table><thead><tr>' + head.map((c) => '<th>' + mdInline(c) + '</th>').join('') + '</tr></thead><tbody>' +
+        rows.map((r) => '<tr>' + head.map((_, c) => '<td>' + mdInline(r[c] || '') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+      continue;
+    }
+    if (MD_QUOTE.test(ln)) {
+      const q = [];
+      while (i < L.length && MD_QUOTE.test(L[i])) q.push(L[i++].replace(MD_QUOTE, ''));
+      out += '<blockquote>' + mdRender(q.join('\n')) + '</blockquote>'; continue;
+    }
+    if (MD_LIST.test(ln)) {
+      const items = [];
+      while (i < L.length) {
+        const lm = L[i].match(MD_LIST);
+        if (lm && items.length && lm[1].length <= items[0].indent && /\d/.test(lm[2]) !== /\d/.test(items[0].marker)) break;
+        if (lm) { items.push({ indent: lm[1].length, marker: lm[2], text: lm[3] }); i++; }
+        else if (L[i].trim() && /^\s{2,}/.test(L[i]) && items.length && !startsBlock(i)) { items[items.length - 1].text += ' ' + L[i++].trim(); }
+        else if (!L[i].trim() && i + 1 < L.length && MD_LIST.test(L[i + 1])) i++;
+        else break;
+      }
+      out += mdList(items); continue;
+    }
+    const para = [];
+    while (i < L.length && L[i].trim() && (para.length === 0 || !startsBlock(i))) para.push(mdInline(L[i++]));
+    out += '<p>' + para.join('<br>') + '</p>';
+  }
+  return out;
+}
+const fmt = mdRender;
+// Streaming renders are coalesced to one per frame so long answers stay smooth.
+const mdPending = new Set();
+function mdSet(el, raw, now) {
+  el._raw = raw;
+  if (now) { el.innerHTML = mdRender(raw); mdPending.delete(el); return; }
+  if (!mdPending.size) requestAnimationFrame(() => { mdPending.forEach((e) => { e.innerHTML = mdRender(e._raw); }); mdPending.clear(); scrollDown(); });
+  mdPending.add(el);
+}
 
 /* ---------- Python <-> JS bridge ---------- */
 const HAS_PY = () => !!(window.pywebview && window.pywebview.api);
@@ -480,14 +608,74 @@ let curTurn = null, curText = null, curRaw = '', tools = {};
 let liveTurn = null;
 const liveParts = {};
 const histTools = {};
-function scrollDown() { stream.scrollTop = stream.scrollHeight; }
+// Follow the stream only while the user is parked at the bottom; scrolling up
+// pauses it and shows a "Jump to latest" pill. `force` re-pins (new user turn).
+let follow = true, scrollQueued = false;
+const nearBottom = () => stream.scrollHeight - stream.scrollTop - stream.clientHeight < 80;
+function updateJump() { $('jumpLatest').classList.toggle('on', !follow && stream.scrollHeight > stream.clientHeight + 120); }
+stream.addEventListener('scroll', () => { follow = nearBottom(); updateJump(); }, { passive: true });
+function scrollDown(force) {
+  placeLoader();
+  if (force) follow = true;
+  if (!follow) { updateJump(); return; }
+  if (scrollQueued) return;
+  scrollQueued = true;
+  requestAnimationFrame(() => { scrollQueued = false; stream.scrollTop = stream.scrollHeight; updateJump(); });
+}
+
+/* Rolling loader: pinned to the end of the stream while a turn runs. */
+let liveActive = false, lastLiveAt = 0, loaderT0 = 0, loaderTimer = null;
+function placeLoader() {
+  let el = $('loader');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'loader'; el.setAttribute('role', 'status');
+    el.innerHTML = '<span class="roll"></span><span class="lbl"></span><span class="el"></span>';
+  }
+  if (stream.lastElementChild !== el) stream.appendChild(el);
+  return el;
+}
+function liveTouch() { liveActive = true; lastLiveAt = Date.now(); syncLoader(); }
+function loaderLabel() {
+  const run = stream.querySelectorAll('details.tool[data-running="1"]');
+  if (run.length) return 'Running ' + (run[run.length - 1].dataset.name || 'tool');
+  if (Object.values(liveParts).some((p) => p.kind === 'reason' && !p.final)) return 'Reasoning';
+  if (stream.querySelector('.card-bot.caret')) return 'Responding';
+  return 'Thinking';
+}
+function tickLoader() {
+  const now = Date.now();
+  // A dropped stream must not leave the loader spinning forever.
+  if (liveActive && !busy && now - lastLiveAt > 120000 && !stream.querySelector('details.tool[data-running="1"]')) { liveActive = false; syncLoader(); return; }
+  const el = $('loader'); if (!el) return;
+  el.querySelector('.lbl').textContent = loaderLabel() + '\u2026';
+  el.querySelector('.el').textContent = Math.round((now - loaderT0) / 1000) + 's';
+  stream.querySelectorAll('.tool-timer[data-t0]').forEach((t) => { t.textContent = ((now - +t.dataset.t0) / 1000).toFixed(1) + 's'; });
+}
+function syncLoader() {
+  const on = busy || liveActive, el = placeLoader();
+  el.classList.toggle('on', on);
+  if (on) {
+    if (!loaderT0) loaderT0 = Date.now();
+    if (!loaderTimer) loaderTimer = setInterval(tickLoader, 400);
+    tickLoader(); scrollDown();
+  } else {
+    loaderT0 = 0; clearInterval(loaderTimer); loaderTimer = null;
+    stream.querySelectorAll('.tool-timer[data-t0]').forEach((t) => t.removeAttribute('data-t0'));
+  }
+}
+stream.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.copybtn'); if (!b) return;
+  const code = b.closest('.codeblock').querySelector('pre');
+  const done = () => { b.textContent = 'copied'; setTimeout(() => { b.textContent = 'copy'; }, 1400); };
+  if (navigator.clipboard) navigator.clipboard.writeText(code.textContent).then(done, () => {});
+});
 function addUser(text) {
   const w = $('welcome'); if (w) w.remove();
   stream.insertAdjacentHTML('beforeend',
     '<div class="flex gap-3.5 max-w-4xl mx-auto justify-end"><div class="max-w-2xl space-y-1.5"><div class="flex justify-end tag">You</div>' +
     '<div class="card-user rounded-2xl rounded-tr-md px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap">' + esc(text) + '</div></div>' +
     '<div class="w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-600/50 flex items-center justify-center shrink-0"><i data-lucide="user" class="w-4 h-4 text-slate-300"></i></div></div>');
-  lucide.createIcons(); scrollDown();
+  lucide.createIcons(); scrollDown(true);
 }
 function freedaAvatar() {
   // Freeda's portrait replaces the generic bot glyph in the chat row. If the
@@ -527,12 +715,13 @@ function toolStart({ id, name, args }) {
   if (!curTurn) startTurn();
   const d = document.createElement('details');
   d.className = 'tool card rounded-xl';
+  d.dataset.running = '1'; d.dataset.name = name;
   const short = args && (args.query || args.path || args.task || args.url || JSON.stringify(args));
   d.innerHTML =
     '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono"><i data-lucide="chevron-right" class="chev w-3.5 h-3.5 text-slate-400"></i>' +
     '<i data-lucide="cog" class="w-3.5 h-3.5 text-cyan-300"></i><span class="text-cyan-200">' + esc(name) + '</span>' +
     '<span class="text-slate-400 truncate" data-short>"' + esc(String(short || '').slice(0, 60)) + '"</span>' +
-    '<span class="st ml-auto flex items-center gap-1 text-amber-300"><i data-lucide="loader" class="w-3 h-3 spin"></i>running</span></summary>' +
+    '<span class="st ml-auto flex items-center gap-1 text-amber-300"><i data-lucide="loader" class="w-3 h-3 spin"></i>running <span class="tool-timer" data-t0="' + Date.now() + '">0.0s</span></span></summary>' +
     '<div class="px-3.5 pb-3.5 space-y-2 text-[11px] font-mono"><div class="text-slate-500">arguments sent</div>' +
     '<pre class="args bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(JSON.stringify(args || {}, null, 2)) + '</pre>' +
     '<div class="text-slate-500">output</div><pre class="res bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-slate-500">waiting for the tool to finish</pre></div>';
@@ -542,10 +731,13 @@ function toolStart({ id, name, args }) {
 function toolEnd({ id, result, ms, error }) {
   const d = tools[id]; if (!d) return;
   const st = d.querySelector('.st');
+  const t0 = d.querySelector('.tool-timer'), started = t0 && +t0.dataset.t0;
+  if (ms == null && started) ms = Date.now() - started;
+  delete d.dataset.running;
   st.className = 'st ml-auto flex items-center gap-1 ' + (error ? 'text-rose-400' : 'text-emerald-400');
   st.title = error ? 'finished with an error' : 'finished successfully';
   st.innerHTML = '<i data-lucide="' + (error ? 'x' : 'check') + '" class="w-3 h-3"></i>' +
-    (ms != null ? ms + 'ms' : '');
+    (ms != null ? (ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : Math.round(ms) + 'ms') : '');
   const r = d.querySelector('.res');
   r.className = 'res bg-[#030612] border rounded-lg p-2.5 ' +
     (error ? 'border-rose-500/40 text-rose-300' : 'border-slate-800 text-sky-200');
@@ -560,7 +752,7 @@ function appendText(t) {
     curText.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] whitespace-pre-wrap caret';
     curTurn.appendChild(curText); curRaw = '';
   }
-  curRaw += t; curText.innerHTML = fmt(curRaw); scrollDown();
+  curRaw += t; mdSet(curText, curRaw); scrollDown();
 }
 
 /* ---------- Live OpenCode transcript (streamed from /api/event) ---------- */
@@ -568,10 +760,10 @@ function liveEnsureTurn() {
   if (!liveTurn) liveTurn = newBotTurn();
   return liveTurn;
 }
-function liveStep() { liveEnsureTurn(); }
+function liveStep() { liveEnsureTurn(); liveTouch(); }
 function liveTextStart(p) {
   const key = p && p.key; if (!key || liveParts[key]) return;
-  liveEnsureTurn();
+  liveEnsureTurn(); liveTouch();
   const el = document.createElement('div');
   el.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] whitespace-pre-wrap caret';
   liveTurn.appendChild(el);
@@ -581,19 +773,19 @@ function liveTextStart(p) {
 function liveTextDelta(p) {
   const s = p && liveParts[p.key]; if (!s || s.final) return;
   s.raw += ((p && p.delta) || '');
-  s.el.innerHTML = fmt(s.raw); scrollDown();
+  liveTouch(); mdSet(s.el, s.raw); scrollDown();
 }
 function liveTextEnd(p) {
   const s = p && liveParts[p.key]; if (!s || s.final) return;
   if (typeof p.text === 'string' && p.text) s.raw = p.text;
   s.final = true;
-  s.el.innerHTML = fmt(s.raw);
+  mdSet(s.el, s.raw, true);
   s.el.classList.remove('caret');
   scrollDown();
 }
 function liveReasonStart(p) {
   const key = p && p.key; if (!key || liveParts[key]) return;
-  liveEnsureTurn();
+  liveEnsureTurn(); liveTouch();
   const det = document.createElement('details');
   det.className = 'reason card rounded-xl';
   det.open = true;
@@ -613,9 +805,9 @@ function liveReasonStart(p) {
 function liveReasonDelta(p) {
   const s = p && liveParts[p.key]; if (!s || s.final) return;
   s.raw += ((p && p.delta) || '');
-  s.pre.textContent = s.raw;
+  s.pre.textContent = s.raw; liveTouch();
   if (s.preview) s.preview.textContent = s.raw.replace(/\s+/g, ' ').slice(0, 70);
-  scrollDown();
+  s.pre.scrollTop = s.pre.scrollHeight; scrollDown();
 }
 function liveReasonEnd(p) {
   const s = p && liveParts[p.key]; if (!s || s.final) return;
@@ -626,7 +818,7 @@ function liveReasonEnd(p) {
   scrollDown();
 }
 function liveToolStart(p) {
-  liveEnsureTurn();
+  liveEnsureTurn(); liveTouch();
   curTurn = liveTurn;  // toolStart appends to curTurn and registers tools[id]
   toolStart(p);
 }
@@ -648,6 +840,7 @@ function liveToolArgs(p) {
   liveToolStart({ id, name: (p && p.name) || 'tool', args });
 }
 function liveToolEnd(p) {
+  lastLiveAt = Date.now();
   const id = p && p.id;
   if (id && !tools[id] && histTools[id]) tools[id] = histTools[id];
   toolEnd(p);
@@ -664,7 +857,7 @@ function liveIdle() {
   if (liveTurn) {
     liveTurn.querySelectorAll('.card-bot.caret').forEach((el) => el.classList.remove('caret'));
   }
-  liveTurn = null;
+  liveTurn = null; liveActive = false; syncLoader();
   if (window.lucide) lucide.createIcons();
 }
 
@@ -815,7 +1008,7 @@ function historyTool(turnEl, tool) {
 
 function renderTranscript(d) {
   curTurn = null; curText = null; curRaw = ''; tools = {};
-  liveTurn = null;
+  liveTurn = null; liveActive = false;
   for (const k in liveParts) delete liveParts[k];
   for (const k in histTools) delete histTools[k];
   stream.innerHTML = '';
@@ -831,7 +1024,7 @@ function renderTranscript(d) {
     if (it.kind === 'assistant') {
       const box = document.createElement('div');
       box.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] whitespace-pre-wrap';
-      box.innerHTML = fmt(it.text);
+      mdSet(box, it.text || '', true);
       turn.appendChild(box);
       // Seed live correlation so deltas for an in-flight part append here
       // instead of creating a duplicate bubble.
@@ -864,7 +1057,7 @@ function renderTranscript(d) {
   });
   curTurn = null; curText = null;
   if (window.lucide) lucide.createIcons();
-  scrollDown();
+  scrollDown(true);
 }
 
 async function openSession(name) {
@@ -1029,6 +1222,7 @@ function finish() {
 }
 function setBusy(on) {
   busy = on;
+  syncLoader();
   $('stopBtn').classList.toggle('hidden', !on); $('stopBtn').classList.toggle('flex', on);
   $('sendBtn').disabled = on; document.body.dataset.busy = on ? '1' : '0';
   document.querySelectorAll('.mode-btn').forEach(b => b.disabled = on);
@@ -1051,7 +1245,7 @@ async function handleSend(e) {
 function handleStop() {
   runId++;
   bridgeCall('stop');
-  if (curText) { curRaw += '\n[stopped]'; curText.innerHTML = fmt(curRaw); }
+  if (curText) { curRaw += '\n[stopped]'; mdSet(curText, curRaw, true); }
   log('generation stopped', 'amber');
   finish();
 }
