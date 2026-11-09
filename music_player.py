@@ -72,6 +72,10 @@ width:20px;height:20px;padding:0;font-size:14px;line-height:1}
 @keyframes eq{0%,100%{height:3px}50%{height:14px}}
 .empty{text-align:center;color:var(--dim);padding:34px 20px;line-height:1.6}
 #seek{height:4px}
+/* In mini mode nothing from the full player may paint behind the bar: showTrack()
+   sets an inline visibility on #art, which would otherwise override the shared
+   body.mini #wrap{visibility:hidden} and leak the artwork under the pill. */
+body.mini #wrap,body.mini #wrap *{visibility:hidden !important}
 """
 
 MUSIC_BODY = r"""
@@ -203,12 +207,35 @@ function showTrack(t) {
   setTimes(0, t && t.duration || 0); syncSeek(0, 0);
   $('mtt').textContent = t ? (t.title || 'Untitled') : 'Nothing playing';
   $('mar').textContent = t ? (t.artist || '') : 'Open the full player to add music';
-  const ma = $('mart'); if (t && t.thumb) { ma.src = t.thumb; ma.style.visibility = 'visible'; } else { ma.removeAttribute('src'); ma.style.visibility = t ? 'visible' : 'hidden'; }
+  setMiniArt(t);
   seedTrack(t);
   setHeart();
 }
 $('art').addEventListener('error', () => { $('art').style.visibility = 'hidden'; });
-$('mart').addEventListener('error', () => { $('mart').style.visibility = 'hidden'; });
+
+// The mini thumbnail matches the artwork's aspect ratio, so `object-fit:cover`
+// never crops it: square album art stays 72x72, YouTube's 16:9 thumbnails widen
+// to 128x72.
+function applyMiniArtWidth() {
+  const ma = $('mart'), nw = ma.naturalWidth || 0, nh = ma.naturalHeight || 0;
+  if (nw && nh) ma.style.width = Math.round(Math.min(128, Math.max(72, 72 * nw / nh))) + 'px';
+}
+function setMiniArt(t) {
+  const ma = $('mart');
+  if (t && t.thumb) {
+    // Re-setting an unchanged src would not fire `load`, so only reset the
+    // square default when the artwork actually changes, and apply the cached
+    // image's aspect ratio immediately.
+    if (ma.getAttribute('src') !== t.thumb) { ma.style.width = ''; ma.src = t.thumb; }
+    ma.style.visibility = 'visible';
+    applyMiniArtWidth();
+  } else {
+    ma.removeAttribute('src'); ma.style.width = '';
+    ma.style.visibility = t ? 'visible' : 'hidden';
+  }
+}
+$('mart').addEventListener('load', applyMiniArtWidth);
+$('mart').addEventListener('error', () => { $('mart').style.visibility = 'hidden'; $('mart').style.width = ''; });
 
 function setHeart() { const t = cur(); $('heart').classList.toggle('on', !!t && S.liked.includes(t.url)); }
 
