@@ -59,6 +59,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 import urllib.parse
 from dataclasses import dataclass
@@ -377,8 +378,48 @@ def _providers() -> dict[str, Any]:
     return merged
 
 
+#: Key-shaped tokens in a free-form ``keysgeneral`` note (emails, dates and
+#: other prose are ignored).
+_KEYSGENERAL_KEY_RE = re.compile(
+    r"(?:sk-or-v1-[0-9a-fA-F]{16,}|thk_live_[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{20,})")
+
+
+def _keysgeneral_keys(value: Any) -> list[str]:
+    """API keys from a provider's ``keysgeneral`` note.
+
+    Accepts the structured form (a list of ``{email, apiKey, created}`` dicts)
+    or the pasted ``email: key date`` text blob, so a key pool can be kept in
+    one human-friendly block and still reach rotation.
+    """
+    out: list[str] = []
+
+    def add(k: Any) -> None:
+        k = str(k or "").strip()
+        if k and k not in out:
+            out.append(k)
+
+    items = value if isinstance(value, list) else [value]
+    for item in items:
+        if isinstance(item, dict):
+            picked = False
+            for field in ("apiKey", "api_key", "key", "token"):
+                if item.get(field):
+                    add(item[field])
+                    picked = True
+                    break
+            if not picked:
+                for v in item.values():
+                    if isinstance(v, str):
+                        for m in _KEYSGENERAL_KEY_RE.findall(v):
+                            add(m)
+        elif isinstance(item, str):
+            for m in _KEYSGENERAL_KEY_RE.findall(item):
+                add(m)
+    return out
+
+
 def _provider_keys(provider: str, pcfg: dict[str, Any]) -> list[str]:
-    """Ordered keys for a provider: env, then apiKey, then the pool."""
+    """Ordered keys for a provider: env, then apiKey, then the pool/notes."""
     keys: list[str] = []
     env = os.environ.get(_provider_key_env(provider))
     if env:
@@ -389,6 +430,9 @@ def _provider_keys(provider: str, pcfg: dict[str, Any]) -> list[str]:
     for k in (pcfg.get("apiKeys") or []):
         k = str(k).strip()
         if k and k not in keys:
+            keys.append(k)
+    for k in _keysgeneral_keys(pcfg.get("keysgeneral")):
+        if k not in keys:
             keys.append(k)
     return keys or [""]
 
