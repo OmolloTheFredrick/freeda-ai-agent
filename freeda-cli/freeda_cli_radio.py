@@ -6,6 +6,10 @@ the player walk the saved stations, and its expanded view lists them all.
 `freeda radio list` prints the stations without opening the player, and
 `freeda radio off` closes whatever is open.
 
+Add a trailing `tv` to play on the Android TV instead of this Mac:
+``freeda radio kiss tv`` sends a ``freedaradio://`` deep link to the Freeda TV
+app and starts the stream there (see ``freeda_cli_tv``).
+
 The player is a pywebview window (`radio_player.py`) rather than a terminal
 program, so it is launched detached and the command returns immediately. It
 streams the station URL through a plain ``<audio>`` element, so it needs neither
@@ -42,6 +46,9 @@ RADIO_LOG_PATH = Path.home() / ".freeda" / "logs" / "radio.log"
 # fails almost immediately.
 _START_TIMEOUT = 2.5
 
+
+# `freeda radio <station> tv` routes to the Android TV app instead of this Mac.
+_TV_WORDS = {"tv", "television"}
 
 # ---------------------------------------------------------------------------
 # The player script and its station table
@@ -295,8 +302,16 @@ def cmd_radio(args: argparse.Namespace) -> int:
         return 1
 
     labels: dict[str, str] = table.get("labels", {})
-    wanted = (getattr(args, "station", None) or "").strip().lower()
+    raw = getattr(args, "station", None)
+    tokens = [raw] if isinstance(raw, str) else list(raw or [])
+    to_tv = any(str(token).strip().lower() in _TV_WORDS for token in tokens)
+    words = [str(token).strip() for token in tokens
+             if str(token).strip().lower() not in _TV_WORDS]
+    wanted = " ".join(word for word in words if word).strip().lower()
     full = bool(getattr(args, "full", False))
+
+    if to_tv:
+        return _on_tv(wanted, streams, labels)
 
     if wanted in ("off", "stop", "close", "quit"):
         return _stop()
@@ -323,6 +338,23 @@ def _print_stations(streams: dict[str, str], labels: dict[str, str]) -> None:
     for key in streams:
         print(f"    {key:<9} {labels.get(key, key)}")
     print("  Usage: freeda radio <station> | freeda radio list | freeda radio off")
+    print("         freeda radio <station> tv   (play on the Android TV)")
+
+
+def _on_tv(wanted: str, streams: dict[str, str], labels: dict[str, str]) -> int:
+    """Handle ``freeda radio ... tv`` by pushing a deep link to the TV."""
+    from freeda_cli_tv import play_radio, stop as tv_stop
+
+    if wanted in ("off", "stop", "close", "quit"):
+        return tv_stop("radio")
+    if wanted in ("list", "stations", "ls"):
+        _print_stations(streams, labels)
+        return 0
+    if wanted and wanted not in streams:
+        print(f"✗ Unknown station '{wanted}'.", file=sys.stderr)
+        print(f"  Choose one of: {', '.join(streams)}", file=sys.stderr)
+        return 2
+    return play_radio(wanted or None)
 
 
 def _stop(silent: bool = False) -> int:
@@ -458,6 +490,6 @@ def _short_path(path: Path) -> str:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="freeda radio")
-    parser.add_argument("station", nargs="?", default=None)
+    parser.add_argument("station", nargs="*", default=[])
     parser.add_argument("--full", action="store_true")
     raise SystemExit(cmd_radio(parser.parse_args()))

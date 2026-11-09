@@ -7,6 +7,10 @@ so it is launched detached with ``video_player.py`` and the command returns
 immediately. `freeda video off` closes the video player only; the movie player
 (`freeda movie`) is a separate window with its own run-state and is left alone.
 
+Add a trailing `tv` to play on the Android TV instead:
+``freeda video "big buck bunny" tv`` searches with yt-dlp and starts the video
+in the Freeda TV app (see ``freeda_cli_tv``).
+
 The player needs ``pywebview`` and ``yt-dlp``, which live in the project's
 ``.venv`` and not in the CLI's own (pipx) environment, so the launcher runs the
 script with that interpreter. Like `freeda music` and `freeda radio`, it needs
@@ -52,6 +56,8 @@ _START_TIMEOUT = 2.5
 
 _STOP_WORDS = {"off", "stop", "close", "quit"}
 _MODE_WORDS = {"mini", "--mini", "-m"}
+# `freeda video <query> tv` routes to the Android TV app instead of this Mac.
+_TV_WORDS = {"tv", "television"}
 
 
 # ---------------------------------------------------------------------------
@@ -277,6 +283,17 @@ def cmd_video(args: argparse.Namespace) -> int:
     print("─" * 40, flush=True)
 
     words = list(getattr(args, "target", None) or [])
+    to_tv = any(str(word).strip().lower() in _TV_WORDS for word in words)
+    if to_tv:
+        from freeda_cli_tv import parse_tv_words, play_target, stop as tv_stop
+
+        local = [str(word) for word in words
+                 if str(word).strip().lower() not in _TV_WORDS]
+        first, target = parse_tv_words(local)
+        if first in _STOP_WORDS:
+            return tv_stop("video")
+        return play_target("video", target)
+
     if len(words) == 1 and words[0].strip().lower() in _STOP_WORDS:
         return _stop(KIND_VIDEO)
 

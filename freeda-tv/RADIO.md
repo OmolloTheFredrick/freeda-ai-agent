@@ -29,7 +29,7 @@ disconnect, so direct mode is the default.
 | `App.tsx` | Receives the deep link (React Native `Linking`) and mounts the widget. |
 | `src/RadioWidget.tsx` | The mini-player UI + playback (via `expo-audio`). |
 | `index.js` | Entry point (`registerRootComponent`). |
-| `withTransparentActivity.js` | Expo config plugin: transparent, single-task activity + `freedaradio://` filter. |
+| `withTransparentActivity.js` | Expo config plugin: transparent, single-task activity + `freedaradio://`, `freedamusic://` and `freedavideo://` filters. |
 | `app.json` | Package name, permissions, plugins. |
 
 Playback uses [`expo-audio`](https://docs.expo.dev/versions/v57.0.0/sdk/audio/) —

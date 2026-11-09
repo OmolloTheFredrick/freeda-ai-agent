@@ -41,7 +41,8 @@
           "enableBackgroundPlayback": true,
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      "expo-video"
     ],
     "android": {
       "package": "com.fredomollo.radiowidget",

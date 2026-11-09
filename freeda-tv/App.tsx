@@ -8,29 +8,25 @@ import {
   View,
 } from 'react-native';
 
+import MediaOverlay from './src/MediaOverlay';
 import RadioWidget from './src/RadioWidget';
 
-type Station = { url: string; label: string };
+type MediaRequest =
+  | { kind: 'radio'; url: string; label: string }
+  | {
+      kind: 'audio' | 'video';
+      url: string;
+      label: string;
+      subtitle?: string;
+      thumb?: string;
+      audioUrl?: string;
+      hls?: boolean;
+    };
 
-/**
- * Parse a `freedaradio://` deep link into the stream it should play, e.g.
- *   freedaradio://play?url=https%3A%2F%2F...&label=Kiss%20100
- *
- * We parse the query by hand rather than with the global URL/URLSearchParams,
- * which React Native only polyfills incompletely.
- */
-function parseStation(raw: string | null): Station | null {
-  if (!raw) {
-    return null;
-  }
-
-  const query = raw.indexOf('?');
-  if (query < 0) {
-    return null;
-  }
-
+/** Decode one `a=b&c=d` string. React Native's URLSearchParams is incomplete. */
+function parseQuery(raw: string): Record<string, string> {
   const params: Record<string, string> = {};
-  for (const pair of raw.slice(query + 1).split('&')) {
+  for (const pair of raw.split('&')) {
     if (!pair) continue;
     const eq = pair.indexOf('=');
     const key = eq < 0 ? pair : pair.slice(0, eq);
@@ -41,58 +37,127 @@ function parseStation(raw: string | null): Station | null {
       params[key] = value;
     }
   }
+  return params;
+}
+
+/**
+ * Parse a media deep link. Each player has its own scheme so the app knows which
+ * surface to raise:
+ *
+ *   freedaradio://play?url=...&label=Kiss%20100
+ *   freedamusic://play?url=...&label=...&artist=...&thumb=...
+ *   freedavideo://play?url=...&audio=...&title=...&hls=1
+ *   freedaradio|music|video://stop
+ */
+function parseMedia(raw: string | null): MediaRequest | 'stop' | null {
+  if (!raw) {
+    return null;
+  }
+  const match = /^(freedaradio|freedamusic|freedavideo):\/\/([^?]*)(?:\?(.*))?$/i.exec(
+    raw.trim(),
+  );
+  if (!match) {
+    return null;
+  }
+  const [, scheme, action, query = ''] = match;
+  const params = parseQuery(query);
+
+  if (action.toLowerCase() === 'stop' || (params.action || '').toLowerCase() === 'stop') {
+    return 'stop';
+  }
 
   const url = params.url;
   if (!url) {
     return null;
   }
-  return { url, label: params.label || params.station || 'Live Radio' };
+
+  if (scheme.toLowerCase() === 'freedaradio') {
+    return { kind: 'radio', url, label: params.label || params.station || 'Live Radio' };
+  }
+
+  if (scheme.toLowerCase() === 'freedamusic') {
+    return {
+      kind: 'audio',
+      url,
+      label: params.label || params.title || 'Freeda Music',
+      subtitle: params.artist || params.subtitle || '',
+      thumb: params.thumb || '',
+    };
+  }
+
+  return {
+    kind: 'video',
+    url,
+    label: params.label || params.title || 'Freeda Video',
+    subtitle: params.channel || params.subtitle || '',
+    thumb: params.thumb || '',
+    audioUrl: params.audio || undefined,
+    hls: params.hls === '1' || params.hls === 'true',
+  };
 }
 
 export default function App() {
-  const [station, setStation] = useState<Station | null>(null);
+  const [media, setMedia] = useState<MediaRequest | null>(null);
+
+  const handleClose = useCallback(() => {
+    setMedia(null);
+    BackHandler.exitApp();
+  }, []);
 
   useEffect(() => {
     let alive = true;
     const apply = (raw: string | null) => {
-      const next = parseStation(raw);
-      if (alive && next) {
-        setStation(next);
+      const next = parseMedia(raw);
+      if (!alive || !next) {
+        return;
       }
+      if (next === 'stop') {
+        handleClose();
+        return;
+      }
+      setMedia(next);
     };
 
     // Cold start: the app was launched by the deep link.
     Linking.getInitialURL()
       .then(apply)
       .catch(() => {});
-    // Warm start: a new station arrived while the widget was already open.
+    // Warm start: new media arrived while an overlay was already open.
     const subscription = Linking.addEventListener('url', (event) => apply(event.url));
 
     return () => {
       alive = false;
       subscription.remove();
     };
-  }, []);
-
-  const handleClose = useCallback(() => {
-    setStation(null);
-    BackHandler.exitApp();
-  }, []);
+  }, [handleClose]);
 
   return (
     <View style={styles.root}>
-      {station ? (
+      {media == null ? (
+        <View style={styles.stage}>
+          <TouchableOpacity style={styles.idle} onPress={handleClose} hasTVPreferredFocus>
+            <Text style={styles.idleText}>Freeda TV · waiting for media</Text>
+          </TouchableOpacity>
+        </View>
+      ) : media.kind === 'radio' ? (
         <RadioWidget
-          streamUrl={station.url}
-          stationName={station.label}
+          key={`radio:${media.url}`}
+          streamUrl={media.url}
+          stationName={media.label}
           onClose={handleClose}
         />
       ) : (
-        <View style={styles.stage}>
-          <TouchableOpacity style={styles.idle} onPress={handleClose} hasTVPreferredFocus>
-            <Text style={styles.idleText}>Freeda Radio · waiting for a station</Text>
-          </TouchableOpacity>
-        </View>
+        <MediaOverlay
+          key={`${media.kind}:${media.url}`}
+          kind={media.kind}
+          url={media.url}
+          audioUrl={media.audioUrl}
+          title={media.label}
+          subtitle={media.subtitle}
+          thumb={media.thumb}
+          hls={media.hls}
+          onClose={handleClose}
+        />
       )}
     </View>
   );

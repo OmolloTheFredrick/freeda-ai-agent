@@ -1,0 +1,70 @@
+# Freeda TV → radio, music and video
+
+One APK serves all three players. `LauncherActivity` is the 10-foot home screen;
+`MainActivity` is a transparent, `singleTask` overlay that the CLI wakes with a
+deep link. Closing it exits back to whatever was on screen.
+
+```
+freeda-cli/freeda_cli_tv.py
+  │  adb shell am start -a VIEW -d <scheme>://play?... -p com.fredomollo.radiowidget
+  ▼
+MainActivity (MainActivity.tsx → App.tsx)
+  ├─ freedaradio:// → src/RadioWidget.tsx   (expo-audio, live stream)
+  ├─ freedamusic:// → src/MediaOverlay.tsx  (expo-audio, track with artwork)
+  └─ freedavideo:// → src/MediaOverlay.tsx  (expo-video, full screen)
+```
+
+## From the CLI
+
+```bash
+freeda tv status                  # reachable? app installed?
+freeda tv install                 # adb install -r the release APK
+freeda tv radio kiss              # station from freeda-tv/radio_local.py
+freeda tv music "lofi beats"      # yt-dlp search → playable audio
+freeda tv video "big buck bunny"  # yt-dlp search → muxed 720p when available
+freeda tv stop                    # close the overlay
+
+freeda radio kiss tv              # same three with a trailing `tv`
+freeda music "lofi beats" tv
+freeda video "big buck bunny" tv
+```
+
+Music/video resolution runs in the project `.venv` (it has `yt-dlp`); radio needs
+no resolver. The connection tries `192.168.1.5:5555` then `Android.local:5555`
+(the mDNS name most Android TV boxes advertise); set `FREEDA_TV_ADDRESS=<ip:5555>`
+to override.
+
+## Deep-link parameters
+
+| Scheme | Parameters |
+| --- | --- |
+| `freedaradio://play` | `url`, `label`, `station` |
+| `freedamusic://play` | `url`, `label`, `artist`, `thumb` |
+| `freedavideo://play` | `url`, `audio` (video-only fallback), `label`, `channel`, `thumb`, `hls=1` |
+| any scheme `://stop` | closes the overlay without exiting the launcher |
+
+`audio` is only sent when no muxed video rendition exists; the app then plays the
+video and the paired audio track together.
+
+## Build & install
+
+`android/` is generated (Continuous Native Generation) and git-ignored. Build
+from the config plugins — never by editing `android/` by hand.
+
+```bash
+cd freeda-tv
+npm run prebuild                       # orb page + expo prebuild --clean
+
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17
+export ANDROID_HOME=$HOME/Library/Android/sdk
+(cd android && ./gradlew assembleRelease)
+
+adb connect 192.168.1.5:5555
+adb -s 192.168.1.5:5555 install -r \
+  android/app/build/outputs/apk/release/app-release.apk
+# or: freeda tv install
+```
+
+The prebuild applies `withTransparentActivity.js`, which registers all three
+schemes and makes `MainActivity` transparent. Use the **release** APK: the debug
+variant needs a Metro server.

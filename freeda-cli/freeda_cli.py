@@ -17,6 +17,7 @@ from freeda_cli_radio import cmd_radio
 from freeda_cli_music import cmd_music
 from freeda_cli_video import cmd_video
 from freeda_cli_movie import cmd_movie
+from freeda_cli_tv import cmd_tv
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -173,9 +174,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Open the radio mini player on a local FM station (no backend needed).",
     )
     radio.add_argument(
-        "station", nargs="?",
+        "station", nargs="*", default=[],
         help="Station key (e.g. kiss, classic), 'list' to print the stations, "
-             "or 'off' to stop. Omit to open the default station's mini player.",
+             "or 'off' to stop. Omit to open the default station's mini player. "
+             "Add 'tv' to play on the Android TV.",
     )
     radio.add_argument(
         "--full", action="store_true",
@@ -188,9 +190,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Open the standalone music player (no backend needed).",
     )
     music.add_argument(
-        "mode", nargs="?", default="full",
+        "target", nargs="*", default=[],
         help="'full' (default) opens the window, 'mini' opens the compact bar, "
-             "'off' closes it.",
+             "'off' closes it. Give a song/URL and add 'tv' to play on the TV.",
     )
     music.add_argument(
         "--mini", "-m", action="store_true",
@@ -205,13 +207,24 @@ def build_parser() -> argparse.ArgumentParser:
     video.add_argument(
         "target", nargs="*", default=[],
         help="Optional video URL or search to open. Use 'mini' for the compact "
-             "bar or 'off' to close it.",
+             "bar or 'off' to close it. Add 'tv' to play on the Android TV.",
     )
     video.add_argument(
         "--mini", "-m", action="store_true",
         help="Open the compact bar (same as 'freeda video mini').",
     )
     video.set_defaults(func=cmd_video)
+
+    tv = sub.add_parser(
+        "tv",
+        help="Control the Freeda TV app: install it, check it, or play media on it.",
+    )
+    tv.add_argument(
+        "rest", nargs="*", default=[],
+        help="status | connect | install | stop | radio <station> | "
+             "music <query> | video <query> | play <kind> <target>.",
+    )
+    tv.set_defaults(func=cmd_tv)
 
     movie = sub.add_parser(
         "movie",

@@ -6,14 +6,14 @@ const {
   withProjectBuildGradle,
 } = require('expo/config-plugins');
 
-// Must match SCHEME in radio.py.
-const SCHEME = 'freedaradio';
+// Must match SCHEME_BY_KIND in freeda-cli/freeda_cli_tv.py.
+const SCHEMES = ['freedaradio', 'freedamusic', 'freedavideo'];
 const ACTIVITY = '.MainActivity';
 const APP_THEME = '@style/AppTheme';
 
 // Turns the app into a transparent, single-task overlay that can be woken with a
-// `freedaradio://play?...` deep link (this is how radio.py pushes a station to
-// the TV over adb).
+// `freedaradio://`, `freedamusic://` or `freedavideo://` deep link (this is how
+// freeda-cli/freeda_cli_tv.py pushes media to the TV over adb).
 //
 // Why we modify `AppTheme` instead of pointing the activity at a stock
 // transparent theme:
@@ -67,21 +67,24 @@ function withDeepLinkActivity(config) {
     // 2. singleTask so repeated `am start` calls deliver onNewIntent instead of
     //    stacking a new activity on top of the previous one.
     activity.$['android:launchMode'] = 'singleTask';
+    activity.$['android:exported'] = 'true';
 
-    // 3. Receive VIEW intents for freedaradio://
+    // 3. Receive VIEW intents for every media scheme (radio/music/video).
     activity['intent-filter'] = activity['intent-filter'] || [];
-    const alreadyRegistered = activity['intent-filter'].some((filter) =>
-      (filter.data || []).some((data) => data.$ && data.$['android:scheme'] === SCHEME),
-    );
-    if (!alreadyRegistered) {
-      activity['intent-filter'].push({
-        action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
-        category: [
-          { $: { 'android:name': 'android.intent.category.DEFAULT' } },
-          { $: { 'android:name': 'android.intent.category.BROWSABLE' } },
-        ],
-        data: [{ $: { 'android:scheme': SCHEME } }],
-      });
+    for (const scheme of SCHEMES) {
+      const alreadyRegistered = activity['intent-filter'].some((filter) =>
+        (filter.data || []).some((data) => data.$ && data.$['android:scheme'] === scheme),
+      );
+      if (!alreadyRegistered) {
+        activity['intent-filter'].push({
+          action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+          category: [
+            { $: { 'android:name': 'android.intent.category.DEFAULT' } },
+            { $: { 'android:name': 'android.intent.category.BROWSABLE' } },
+          ],
+          data: [{ $: { 'android:scheme': scheme } }],
+        });
+      }
     }
 
     return config;

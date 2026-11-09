@@ -474,6 +474,83 @@ class Resolver:
         meta["url"] = stream           # the playable URL; the page keeps its own page-url
         return self._put(key, meta)
 
+    @staticmethod
+    def _looks_hls(url: str) -> bool:
+        """True for an HLS manifest URL, including googlevideo's extension-less
+        ``/api/manifest/hls_playlist/`` form."""
+        low = (url or "").lower()
+        return ".m3u8" in low or "hls_playlist" in low or "manifest/hls" in low
+
+    # Android TV (ExoPlayer) can play both progressive and HLS audio, but the TV
+    # app's audio element (expo-audio) cannot pass a content type. Prefer a
+    # progressive m4a track so a normal song never depends on HLS sniffing; a
+    # live stream with only HLS renditions still falls back to them.
+    TV_AUDIO_FMT = (
+        "bestaudio[protocol^=http][ext=m4a]/"
+        "bestaudio[protocol^=http]/bestaudio/best"
+    )
+
+    def resolve_tv_audio(self, url: str, fresh: bool = False) -> Dict[str, Any]:
+        """Resolve an audio stream for the TV's music player."""
+        key = ("tva", url)
+        if not fresh:
+            hit = self._get(key)
+            if hit:
+                return hit
+        try:
+            info = self._single(url, self.TV_AUDIO_FMT)
+        except Exception:
+            return self.resolve_audio(url, fresh)
+        stream = info.get("url") or ""
+        if not stream:
+            return self.resolve_audio(url, fresh)
+        meta = _entry(info)
+        meta["album"] = meta["album"] or info.get("channel") or info.get("uploader") or ""
+        meta["url"] = stream
+        meta["hls"] = self._looks_hls(stream)
+        return self._put(key, meta)
+
+    # A single muxed rendition is much better on a TV: video and sound come from
+    # one player, so pausing and seeking cannot drift. The Android client exposes
+    # a muxed HLS rendering (e.g. 720p) where the default clients return separate
+    # video-only and audio-only tracks.
+    TV_VIDEO_FMT = "best[height<=720]/best"
+
+    def resolve_tv_video(self, url: str, fresh: bool = False) -> Dict[str, Any]:
+        """Resolve a muxed, TV-friendly video stream.
+
+        Falls back to :meth:`resolve_video` (which may return a video-only stream
+        plus a paired ``audio`` URL) for provider pages and sets with no muxed
+        rendition.
+        """
+        key = ("tvv", url)
+        if not fresh:
+            hit = self._get(key)
+            if hit:
+                return hit
+        try:
+            info = self._single(url, self.TV_VIDEO_FMT, order=(0, 1))
+        except Exception:
+            return self.resolve_video(url, fresh)
+        stream = info.get("url") or ""
+        if not (stream and self._audio_stream(info) and self._video_stream(info)):
+            return self.resolve_video(url, fresh)
+        meta = _entry(info)
+        height = int(info.get("height") or 0)
+        out = {
+            "pageUrl": meta["url"] if _is_url(meta["url"]) else url,
+            "url": stream,
+            "audio": "",
+            "title": meta["title"],
+            "channel": info.get("channel") or info.get("uploader") or "",
+            "thumb": meta["thumb"],
+            "duration": meta.get("duration") or 0,
+            "resolution": f"{height}p" if height else "",
+            "qualities": [],
+            "hls": self._looks_hls(stream),
+        }
+        return self._put(key, out)
+
     def resolve_video(self, url: str, fresh: bool = False) -> Dict[str, Any]:
         key = ("v", url)
         if not fresh:

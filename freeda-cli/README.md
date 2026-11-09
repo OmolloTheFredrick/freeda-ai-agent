@@ -48,15 +48,21 @@ freeda wake         # start the backend if needed, then launch freeda.py
 freeda wake -d      # same, but stream the app's diagnostics to the terminal
 freeda agent        # start the backend if needed, then launch agent.py
 freeda radio kiss   # open the radio mini player on Kiss 100 (no backend needed)
+freeda radio kiss tv # play Kiss 100 on the Android TV instead
 freeda radio --full # open the expanded window with the saved stations
 freeda radio off    # close the radio player
 freeda music        # open the standalone music player (no backend needed)
 freeda music mini   # open the compact music bar
 freeda music off    # close the music player
+freeda music "lofi beats" tv  # search and play music on the Android TV
 freeda video        # open the standalone video player (no backend needed)
 freeda video "lofi" # open it with a search (or pass a video URL)
 freeda video mini   # open the compact video bar
 freeda video off    # close the video player
+freeda video "big buck bunny" tv  # search and play video on the Android TV
+freeda tv status    # is the TV reachable and is Freeda installed?
+freeda tv install   # install/update the Freeda TV app over adb
+freeda tv stop      # close the TV overlay
 freeda movie        # open the movie player with built-in search (no backend needed)
 freeda movie "the dark knight"  # search a movie or show and play it
 freeda movie "silicon valley"   # finds the series when the movie namesake has no source
@@ -94,6 +100,18 @@ video-only and play with a paired audio track. Press F (or the full screen
 button in the controls) for full screen; the compact bar keeps the video playing
 inside its thumbnail. It also needs neither the backend nor a model, and is
 launched with the project `.venv` interpreter.
+
+`freeda tv` drives the Freeda TV app on Android TV. Add a trailing `tv` to any
+player command to send it to the TV instead of this Mac:
+`freeda radio kiss tv`, `freeda music "lofi beats" tv`, and
+`freeda video "big buck bunny" tv`. Radio reuses the station table;
+music/video search with yt-dlp in the project `.venv` and resolve a stream
+(Android TV gets a muxed video rendition when one exists). The command wakes the
+TV over adb and sends a `freedaradio://`, `freedamusic://`, or `freedavideo://`
+deep link to the app's transparent overlay. `freeda tv status` checks the
+connection and install, `freeda tv install` installs the release APK, and
+`freeda tv stop` closes the overlay. The connection tries `192.168.1.5:5555`
+then the mDNS name `Android.local:5555`; set `FREEDA_TV_ADDRESS` to override.
 
 `freeda movie` opens the movie player: the same video player, in a movie mode
 with a catalogue search built in. With no title it opens straight to search, so
@@ -145,6 +163,7 @@ way) even without `--debug-mode`, so a failure is visible without the noise.
 - `freeda_cli_radio.py` opens the radio mini player from `radio_player.py` (`freeda radio`).
 - `freeda_cli_music.py` opens the standalone music player from `music_player.py` (`freeda music`).
 - `freeda_cli_video.py` opens the standalone video player from `video_player.py` (`freeda video`).
+- `freeda_cli_tv.py` sends radio/music/video deep links to the Freeda TV app over adb (`freeda tv`, and the trailing `tv` on the player commands).
 - `freeda_cli_movie.py` searches Reelix for movies and series, resolves a VidBolt/Vidy stream (via the shared `movie_providers.py`), and plays it via `freeda video`'s player (`freeda movie`).
 - `freeda_cli_opencode.py` manages the `opencode serve` instance Freeda starts for the Projects tab and code mode.
 - `freeda_cli_logs.py` captures each process's output per run and renders the `--debug-mode` banners.

@@ -5,6 +5,10 @@ bar. The player is a pywebview window rather than a terminal program, so it is
 launched detached with ``music_player.py`` and the command returns immediately.
 `freeda music off` closes whatever is open.
 
+Add a trailing `tv` to play on the Android TV instead:
+``freeda music "lofi beats" tv`` searches with yt-dlp and starts the track in
+the Freeda TV app (see ``freeda_cli_tv``).
+
 The player needs ``pywebview`` and ``yt-dlp``, which live in the project's
 ``.venv`` and not in the CLI's own (pipx) environment, so the launcher runs the
 script with that interpreter. Like `freeda radio`, it needs neither the
@@ -36,6 +40,9 @@ _START_TIMEOUT = 2.0
 
 # Directories Homebrew and manual installs use, added to the child's PATH.
 _EXTRA_PATH = ("/opt/homebrew/bin", "/usr/local/bin")
+
+# `freeda music <query> tv` routes to the Android TV app instead of this Mac.
+_TV_WORDS = {"tv", "television"}
 
 
 # ---------------------------------------------------------------------------
@@ -237,8 +244,28 @@ def cmd_music(args: argparse.Namespace) -> int:
     print("⚡ Freeda music")
     print("─" * 40, flush=True)
 
-    wanted = (getattr(args, "mode", None) or "full").strip().lower()
+    raw = getattr(args, "target", None)
+    if raw is None:
+        raw = getattr(args, "mode", None)
+    tokens = [raw] if isinstance(raw, str) else list(raw or [])
+    to_tv = any(str(token).strip().lower() in _TV_WORDS for token in tokens)
+    words = [str(token).strip() for token in tokens
+             if str(token).strip().lower() not in _TV_WORDS]
 
+    if to_tv:
+        from freeda_cli_tv import parse_tv_words, play_target, stop as tv_stop
+
+        wanted, target = parse_tv_words(words)
+        if wanted in ("off", "stop", "close", "quit"):
+            return tv_stop("music")
+        return play_target("music", target)
+
+    wanted = (words[0] if words else "full").strip().lower()
+    if len(words) > 1:
+        print(f"✗ Unexpected music arguments: {' '.join(words[1:])}", file=sys.stderr)
+        print("  Usage: freeda music [full|mini|off] [--mini]", file=sys.stderr)
+        print("         freeda music \"<song or URL>\" tv   (play on the TV)", file=sys.stderr)
+        return 2
     if wanted in ("off", "stop", "close", "quit"):
         return _stop()
     if wanted not in ("full", "mini"):
@@ -372,6 +399,6 @@ def _short_path(path: Path) -> str:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="freeda music")
-    parser.add_argument("mode", nargs="?", default="full")
+    parser.add_argument("target", nargs="*", default=[])
     parser.add_argument("--mini", "-m", action="store_true")
     raise SystemExit(cmd_music(parser.parse_args()))

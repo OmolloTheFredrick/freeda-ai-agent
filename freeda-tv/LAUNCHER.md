@@ -41,7 +41,7 @@ they are separate:
 | Activity | Theme | Intent | Purpose |
 | --- | --- | --- | --- |
 | `.LauncherActivity` | `AppTheme.Launcher` (opaque) | `MAIN` + `HOME` + `DEFAULT` + `LEANBACK_LAUNCHER` | The home screen. |
-| `.MainActivity` | `AppTheme` (translucent) | `freedaradio://play?...` (`VIEW`) | The radio overlay pushed by `radio.py`. |
+| `.MainActivity` | `AppTheme` (translucent) | `freedaradio://` / `freedamusic://` / `freedavideo://` (`VIEW`) | The media overlay pushed by `freeda-cli` (`freeda tv`, or a trailing `tv`). |
 
 The leanback launcher filter is moved from `MainActivity` to
 `LauncherActivity`, so the app icon in the Google TV apps row opens the home
