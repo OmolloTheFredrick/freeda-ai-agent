@@ -474,6 +474,12 @@ function quick(t) { ta.value = t; $('composer').requestSubmit(); }
 /* ---------- Chat rendering ---------- */
 const stream = $('chatStream');
 let curTurn = null, curText = null, curRaw = '', tools = {};
+// Live OpenCode transcript state: `liveParts` maps a delta key to the bubble
+// it streams into, `histTools` remembers replayed tool cards so a later
+// success/failure event can update them in place.
+let liveTurn = null;
+const liveParts = {};
+const histTools = {};
 function scrollDown() { stream.scrollTop = stream.scrollHeight; }
 function addUser(text) {
   const w = $('welcome'); if (w) w.remove();
@@ -525,10 +531,10 @@ function toolStart({ id, name, args }) {
   d.innerHTML =
     '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono"><i data-lucide="chevron-right" class="chev w-3.5 h-3.5 text-slate-400"></i>' +
     '<i data-lucide="cog" class="w-3.5 h-3.5 text-cyan-300"></i><span class="text-cyan-200">' + esc(name) + '</span>' +
-    '<span class="text-slate-400 truncate">"' + esc(String(short || '').slice(0, 60)) + '"</span>' +
+    '<span class="text-slate-400 truncate" data-short>"' + esc(String(short || '').slice(0, 60)) + '"</span>' +
     '<span class="st ml-auto flex items-center gap-1 text-amber-300"><i data-lucide="loader" class="w-3 h-3 spin"></i>running</span></summary>' +
     '<div class="px-3.5 pb-3.5 space-y-2 text-[11px] font-mono"><div class="text-slate-500">arguments sent</div>' +
-    '<pre class="bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(JSON.stringify(args || {}, null, 2)) + '</pre>' +
+    '<pre class="args bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(JSON.stringify(args || {}, null, 2)) + '</pre>' +
     '<div class="text-slate-500">output</div><pre class="res bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-slate-500">waiting for the tool to finish</pre></div>';
   curTurn.appendChild(d); tools[id] = d; curText = null; curRaw = '';
   lucide.createIcons(); scrollDown();
@@ -555,6 +561,111 @@ function appendText(t) {
     curTurn.appendChild(curText); curRaw = '';
   }
   curRaw += t; curText.innerHTML = fmt(curRaw); scrollDown();
+}
+
+/* ---------- Live OpenCode transcript (streamed from /api/event) ---------- */
+function liveEnsureTurn() {
+  if (!liveTurn) liveTurn = newBotTurn();
+  return liveTurn;
+}
+function liveStep() { liveEnsureTurn(); }
+function liveTextStart(p) {
+  const key = p && p.key; if (!key || liveParts[key]) return;
+  liveEnsureTurn();
+  const el = document.createElement('div');
+  el.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] whitespace-pre-wrap caret';
+  liveTurn.appendChild(el);
+  liveParts[key] = { kind: 'text', raw: '', el, final: false };
+  scrollDown();
+}
+function liveTextDelta(p) {
+  const s = p && liveParts[p.key]; if (!s || s.final) return;
+  s.raw += ((p && p.delta) || '');
+  s.el.innerHTML = fmt(s.raw); scrollDown();
+}
+function liveTextEnd(p) {
+  const s = p && liveParts[p.key]; if (!s || s.final) return;
+  if (typeof p.text === 'string' && p.text) s.raw = p.text;
+  s.final = true;
+  s.el.innerHTML = fmt(s.raw);
+  s.el.classList.remove('caret');
+  scrollDown();
+}
+function liveReasonStart(p) {
+  const key = p && p.key; if (!key || liveParts[key]) return;
+  liveEnsureTurn();
+  const det = document.createElement('details');
+  det.className = 'reason card rounded-xl';
+  det.open = true;
+  det.innerHTML =
+    '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
+    '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
+    '<i data-lucide="brain" class="w-3.5 h-3.5 text-violet-300"></i>' +
+    '<span class="text-violet-200">reasoning</span>' +
+    '<span class="text-slate-500 truncate"></span></summary>' +
+    '<pre class="px-3.5 pb-3.5 text-[11px] font-mono text-slate-400"></pre>';
+  liveTurn.appendChild(det);
+  liveParts[key] = { kind: 'reason', raw: '', el: det,
+    pre: det.querySelector('pre'), preview: det.querySelector('.truncate'), final: false };
+  if (window.lucide) lucide.createIcons();
+  scrollDown();
+}
+function liveReasonDelta(p) {
+  const s = p && liveParts[p.key]; if (!s || s.final) return;
+  s.raw += ((p && p.delta) || '');
+  s.pre.textContent = s.raw;
+  if (s.preview) s.preview.textContent = s.raw.replace(/\s+/g, ' ').slice(0, 70);
+  scrollDown();
+}
+function liveReasonEnd(p) {
+  const s = p && liveParts[p.key]; if (!s || s.final) return;
+  if (typeof p.text === 'string' && p.text) s.raw = p.text;
+  s.final = true;
+  s.pre.textContent = s.raw;
+  if (s.preview) s.preview.textContent = s.raw.replace(/\s+/g, ' ').slice(0, 70);
+  scrollDown();
+}
+function liveToolStart(p) {
+  liveEnsureTurn();
+  curTurn = liveTurn;  // toolStart appends to curTurn and registers tools[id]
+  toolStart(p);
+}
+function liveToolArgs(p) {
+  const id = p && p.id;
+  const node = (id && tools[id]) || (id && histTools[id]);
+  const args = (p && p.args) || {};
+  if (node) {
+    const pre = node.querySelector('pre.args');
+    if (pre) pre.textContent = JSON.stringify(args, null, 2);
+    const short = node.querySelector('summary [data-short]');
+    if (short) {
+      const s = args.query || args.path || args.task || args.url || JSON.stringify(args);
+      short.textContent = '"' + String(s || '').slice(0, 60) + '"';
+    }
+    return;
+  }
+  // The start event was missed (attached mid-run): create the card now.
+  liveToolStart({ id, name: (p && p.name) || 'tool', args });
+}
+function liveToolEnd(p) {
+  const id = p && p.id;
+  if (id && !tools[id] && histTools[id]) tools[id] = histTools[id];
+  toolEnd(p);
+}
+function liveStatus(p) {
+  liveEnsureTurn();
+  const s = document.createElement('div');
+  s.className = 'status-chip tag text-slate-400';
+  s.textContent = (p && p.label) || '';
+  liveTurn.appendChild(s);
+  scrollDown();
+}
+function liveIdle() {
+  if (liveTurn) {
+    liveTurn.querySelectorAll('.card-bot.caret').forEach((el) => el.classList.remove('caret'));
+  }
+  liveTurn = null;
+  if (window.lucide) lucide.createIcons();
 }
 
 /* ---------- Sessions (sidebar list + transcript replay) ---------- */
@@ -684,6 +795,8 @@ async function openProjectSession(id, title) {
   if (!d || !d.ok) { log('open failed: ' + ((d && d.error) || 'unknown'), 'rose'); return; }
   setSessionData({ title: title || (d.session && d.session.title) || 'OpenCode session' });
   renderTranscript(d);
+  // Tail the event stream so a running session keeps filling in live.
+  bridgeCall('watch_project_session', id);
   // OpenCode tokens are not the Freeda context gauge; clear it for replays.
   try { FreedaBridge.setContext(0); FreedaBridge.setTps(null); } catch (e) {}
   log('opencode session: ' + (title || (d.session && d.session.title) || id));
@@ -693,6 +806,8 @@ function historyTool(turnEl, tool) {
   const savedTurn = curTurn, savedText = curText, savedRaw = curRaw, savedTools = tools;
   curTurn = turnEl; curText = null; curRaw = ''; tools = {};
   toolStart({ id: tool.id, name: tool.name, args: tool.args || {} });
+  const node = tools[tool.id];
+  if (node && tool.id) histTools[tool.id] = node;
   toolEnd({ id: tool.id, name: tool.name, result: tool.result || '',
             error: !!tool.error, ms: null });
   curTurn = savedTurn; curText = savedText; curRaw = savedRaw; tools = savedTools;
@@ -700,6 +815,9 @@ function historyTool(turnEl, tool) {
 
 function renderTranscript(d) {
   curTurn = null; curText = null; curRaw = ''; tools = {};
+  liveTurn = null;
+  for (const k in liveParts) delete liveParts[k];
+  for (const k in histTools) delete histTools[k];
   stream.innerHTML = '';
   if (d.truncated) {
     stream.insertAdjacentHTML('afterbegin',
@@ -715,8 +833,11 @@ function renderTranscript(d) {
       box.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] whitespace-pre-wrap';
       box.innerHTML = fmt(it.text);
       turn.appendChild(box);
+      // Seed live correlation so deltas for an in-flight part append here
+      // instead of creating a duplicate bubble.
+      if (it.key) liveParts[it.key] = { kind: 'text', raw: it.text || '', el: box, final: false };
     } else if (it.kind === 'tool') {
-      historyTool(turn, Object.assign({}, it, { id: 'h' + i }));
+      historyTool(turn, Object.assign({}, it, { id: it.id || ('h' + i) }));
     } else if (it.kind === 'reasoning') {
       const det = document.createElement('details');
       det.className = 'reason card rounded-xl';
@@ -729,6 +850,10 @@ function renderTranscript(d) {
         '<span class="text-slate-500 truncate">' + esc(preview) + '</span></summary>' +
         '<pre class="px-3.5 pb-3.5 text-[11px] font-mono text-slate-400">' + esc(it.text) + '</pre>';
       turn.appendChild(det);
+      if (it.key) {
+        liveParts[it.key] = { kind: 'reason', raw: it.text || '', el: det,
+          pre: det.querySelector('pre'), preview: det.querySelector('.truncate'), final: false };
+      }
     } else if (it.kind === 'status') {
       const s = document.createElement('div');
       s.className = 'status-chip tag text-slate-400';
@@ -744,6 +869,7 @@ function renderTranscript(d) {
 
 async function openSession(name) {
   if (busy) { log('Freeda is still working', 'amber'); return; }
+  bridgeCall('unwatch_project_session');
   const d = await bridgeCall('open_session', name);
   if (!d || !d.ok) { log('open failed: ' + ((d && d.error) || 'unknown'), 'rose'); return; }
   setSessionData(d);
@@ -767,6 +893,8 @@ async function openSession(name) {
 
 function newSession() {
   curTurn = null; curText = null; curRaw = ''; tools = {};
+  bridgeCall('unwatch_project_session');
+  liveTurn = null;
   setSessionData(null);
   stream.innerHTML = WELCOME_HTML;
   try { ctx.used = 0; ctx.info = null; renderCtx(); FreedaBridge.setTps(null); } catch (e) {}
@@ -880,6 +1008,19 @@ const FreedaBridge = {
   setTps(n) { $('tps').textContent = (n == null || n === 0) ? '--' : Number(n).toFixed(1); },
   setVoice(on) { voiceOn = !!on; renderVoice(); },
   pushOrbData(d) { Orb.feed(d); },
+  // Live OpenCode transcript (see live* functions above).
+  liveStep(p) { liveStep(p); },
+  liveTextStart(p) { liveTextStart(p); },
+  liveTextDelta(p) { liveTextDelta(p); },
+  liveTextEnd(p) { liveTextEnd(p); },
+  liveReasonStart(p) { liveReasonStart(p); },
+  liveReasonDelta(p) { liveReasonDelta(p); },
+  liveReasonEnd(p) { liveReasonEnd(p); },
+  liveToolStart(p) { liveToolStart(p); },
+  liveToolArgs(p) { liveToolArgs(p); },
+  liveToolEnd(p) { liveToolEnd(p); },
+  liveStatus(p) { liveStatus(p); },
+  liveIdle(p) { liveIdle(p); },
 };
 window.FreedaBridge = FreedaBridge;
 function finish() {
@@ -1274,6 +1415,7 @@ class _OpenCodeProjectService:
 
     _PROJECTS_PATH = "/api/project"
     _SESSIONS_PATH = "/api/session"
+    _EVENTS_PATH = "/api/event"
     # Long runs can hold thousands of message records; the transcript view is a
     # read-only replay, so cap it and tell the UI what it left behind.
     _TRANSCRIPT_TAIL = 80
@@ -1596,6 +1738,9 @@ class _OpenCodeProjectService:
                 if isinstance(text, str) and text.strip():
                     items.append({"kind": "user", "text": text})
             elif mtype == "assistant":
+                message_id = str(msg.get("id") or "")
+                text_ord = 0
+                reason_ord = 0
                 for part in msg.get("content") or []:
                     if not isinstance(part, dict):
                         continue
@@ -1603,11 +1748,15 @@ class _OpenCodeProjectService:
                     if ptype == "reasoning":
                         text = part.get("text")
                         if isinstance(text, str) and text.strip():
-                            items.append({"kind": "reasoning", "text": text})
+                            items.append({"kind": "reasoning", "text": text,
+                                          "key": f"reason:{message_id}:{reason_ord}"})
+                        reason_ord += 1
                     elif ptype == "text":
                         text = part.get("text")
                         if isinstance(text, str) and text.strip():
-                            items.append({"kind": "assistant", "text": text})
+                            items.append({"kind": "assistant", "text": text,
+                                          "key": f"text:{message_id}:{text_ord}"})
+                        text_ord += 1
                     elif ptype == "tool":
                         items.append(cls._tool_item(part))
                 label = cls._assistant_status(msg)
@@ -1737,6 +1886,44 @@ class _OpenCodeProjectService:
             "truncated": truncated,
         }
 
+    def stream_events(self, stop: threading.Event, on_event: Any) -> None:
+        """Read ``/api/event`` (SSE) and pass each decoded event to ``on_event``.
+
+        Runs until ``stop`` is set. A dropped connection re-resolves the
+        server and reconnects, so a restarted service is picked up without the
+        caller doing anything.
+        """
+        while not stop.is_set():
+            try:
+                base_url = self._ensure_server()
+                request = urllib.request.Request(
+                    f"{base_url}{self._EVENTS_PATH}",
+                    headers=self._headers(), method="GET",
+                )
+                # Heartbeats keep this connection warm; the timeout only fires
+                # when the server has gone quiet for over a minute.
+                with urllib.request.urlopen(request, timeout=70) as response:
+                    for raw in response:
+                        if stop.is_set():
+                            return
+                        line = raw.decode("utf-8", "replace").strip()
+                        if not line or line.startswith(":") or not line.startswith("data:"):
+                            continue
+                        payload = line[5:].strip()
+                        if not payload:
+                            continue
+                        try:
+                            event = json.loads(payload)
+                        except ValueError:
+                            continue
+                        if isinstance(event, dict):
+                            on_event(event)
+            except Exception:
+                if stop.is_set():
+                    return
+                self._invalidate()
+                stop.wait(1.0)
+
     def close(self) -> None:
         self._invalidate()
 
@@ -1773,12 +1960,24 @@ class WorkspaceApi:
         # if this window is actually on screen, so a presenter callback raises it.
         self._approval_sink = self._on_approval_request
         self._presenter: Optional[Any] = None
+        # Live OpenCode transcript: one SSE reader + one delta flusher per
+        # watched session. Buffers are coalesced so a fast model does not
+        # hammer the JS bridge once per token.
+        self._live_lock = threading.RLock()
+        self._live_session = ""
+        self._live_stop: Optional[threading.Event] = None
+        self._live_text: dict[str, str] = {}
+        self._live_reason: dict[str, str] = {}
+        self._live_closed: set[str] = set()
+        self._live_models: dict[str, str] = {}
+        self._live_flush = threading.Event()
 
     # -- wiring ------------------------------------------------------------
     def attach(self, win: webview.Window) -> None:
         self._window = win
         try:
-            win.events.closed += lambda *args: self._opencode_projects.close()
+            win.events.closed += lambda *args: (self.unwatch_project_session(),
+                                           self._opencode_projects.close())
         except Exception:
             pass
         try:
@@ -1891,6 +2090,211 @@ class WorkspaceApi:
             message = f"Could not load OpenCode session: {type(exc).__name__}: {exc}"
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message, "items": []}
+
+    # -- live transcript (SSE) --------------------------------------------
+    def watch_project_session(self, session_id: str) -> bool:
+        """Tail ``/api/event`` and stream updates for one open session."""
+        session_id = str(session_id or "").strip()
+        if not session_id:
+            return False
+        with self._live_lock:
+            if self._live_stop is not None:
+                self._live_stop.set()
+            stop = threading.Event()
+            self._live_stop = stop
+            self._live_session = session_id
+            self._live_text = {}
+            self._live_reason = {}
+            self._live_closed = set()
+            self._live_models = {}
+            self._live_flush.clear()
+        threading.Thread(target=self._live_reader, args=(session_id, stop),
+                         daemon=True).start()
+        threading.Thread(target=self._live_flusher, args=(stop,),
+                         daemon=True).start()
+        self._log(f"live: watching {session_id}")
+        return True
+
+    def unwatch_project_session(self) -> bool:
+        """Stop tailing the OpenCode event stream."""
+        with self._live_lock:
+            stop = self._live_stop
+            if stop is None:
+                return False
+            stop.set()
+            self._live_stop = None
+            self._live_session = ""
+            self._live_text = {}
+            self._live_reason = {}
+        return True
+
+    def _live_reader(self, session_id: str, stop: threading.Event) -> None:
+        def handle(event: dict[str, Any]) -> None:
+            if stop.is_set():
+                return
+            try:
+                self._live_event(session_id, event)
+            except Exception as exc:  # pragma: no cover - defensive
+                print(f"[workspace] live event failed: {exc}", flush=True)
+
+        try:
+            self._opencode_projects.stream_events(stop, handle)
+        except Exception as exc:  # pragma: no cover - defensive
+            if not stop.is_set():
+                print(f"[workspace] live stream stopped: {exc}", flush=True)
+
+    @staticmethod
+    def _part_key(prefix: str, data: dict[str, Any]) -> str:
+        # OpenCode keys a part by (message id, ordinal). One text and one
+        # reasoning part per message is the norm, but carrying the ordinal
+        # keeps the correlation correct if that ever changes.
+        ordinal = data.get("ordinal")
+        try:
+            ordinal = int(ordinal)
+        except (TypeError, ValueError):
+            ordinal = 0
+        return f"{prefix}:{data.get('assistantMessageID') or ''}:{ordinal}"
+
+    @staticmethod
+    def _error_text(value: Any) -> str:
+        if isinstance(value, dict):
+            value = value.get("message") or value.get("name") or json.dumps(value, default=str)
+        return str(value or "")
+
+    @classmethod
+    def _tool_output(cls, data: dict[str, Any]) -> str:
+        content = data.get("content")
+        if isinstance(content, list):
+            chunks = [
+                str(c.get("text"))
+                for c in content
+                if isinstance(c, dict) and isinstance(c.get("text"), str)
+            ]
+            return "\n".join(chunks)
+        return ""
+
+    def _status_label(self, model_id: str, data: dict[str, Any]) -> str:
+        finish = str(data.get("finish") or "").strip()
+        bits = [b for b in (model_id, finish) if b]
+        tokens = data.get("tokens") if isinstance(data.get("tokens"), dict) else {}
+        try:
+            out = int(tokens.get("output") or 0)
+            if out:
+                bits.append(f"{out} tok")
+        except (TypeError, ValueError):
+            pass
+        return " · ".join(bits)
+
+    def _live_event(self, session_id: str, event: dict[str, Any]) -> None:
+        data = event.get("data") if isinstance(event.get("data"), dict) else {}
+        if str(data.get("sessionID") or "") != session_id:
+            return
+        kind = str(event.get("type") or "")
+        if kind == "session.step.started":
+            message_id = str(data.get("assistantMessageID") or "")
+            model = data.get("model")
+            model_id = model.get("id") if isinstance(model, dict) else ""
+            if message_id and model_id:
+                with self._live_lock:
+                    self._live_models[message_id] = model_id
+            self._live_call("liveStep", {"messageID": message_id})
+        elif kind == "session.text.started":
+            self._live_call("liveTextStart", {"key": self._part_key("text", data)})
+        elif kind == "session.text.delta":
+            self._queue_delta(self._part_key("text", data),
+                              str(data.get("delta") or ""), False)
+        elif kind == "session.text.ended":
+            self._close_part(self._part_key("text", data),
+                             str(data.get("text") or ""), False)
+        elif kind == "session.reasoning.started":
+            self._live_call("liveReasonStart", {"key": self._part_key("reason", data)})
+        elif kind == "session.reasoning.delta":
+            self._queue_delta(self._part_key("reason", data),
+                              str(data.get("delta") or ""), True)
+        elif kind == "session.reasoning.ended":
+            self._close_part(self._part_key("reason", data),
+                             str(data.get("text") or ""), True)
+        elif kind == "session.tool.input.started":
+            # The tool's name arrives here; the parsed arguments arrive on
+            # ``session.tool.called`` a moment later.
+            self._live_call("liveToolStart", {
+                "id": str(data.get("id") or ""),
+                "name": str(data.get("name") or "tool"),
+                "args": {},
+            })
+        elif kind == "session.tool.called":
+            self._live_call("liveToolArgs", {
+                "id": str(data.get("id") or ""),
+                "args": data.get("input") if isinstance(data.get("input"), dict) else {},
+            })
+        elif kind == "session.tool.success":
+            self._live_call("liveToolEnd", {
+                "id": str(data.get("id") or ""),
+                "result": self._tool_output(data),
+                "error": False,
+            })
+        elif kind == "session.tool.failed":
+            self._live_call("liveToolEnd", {
+                "id": str(data.get("id") or ""),
+                "result": self._error_text(data.get("error")) or self._tool_output(data),
+                "error": True,
+            })
+        elif kind == "session.step.ended":
+            message_id = str(data.get("assistantMessageID") or "")
+            with self._live_lock:
+                model_id = self._live_models.get(message_id, "")
+            label = self._status_label(model_id, data)
+            if label:
+                self._live_call("liveStatus", {"label": label})
+        elif kind in ("session.execution.interrupted", "session.execution.failed"):
+            detail = data.get("reason") or data.get("error") or kind.rsplit(".", 1)[-1]
+            self._live_call("liveStatus", {"label": self._error_text(detail)})
+        elif kind in ("session.idle", "session.execution.succeeded"):
+            self._live_call("liveIdle", {})
+
+    def _queue_delta(self, key: str, delta: str, is_reason: bool) -> None:
+        if not delta:
+            return
+        with self._live_lock:
+            if key in self._live_closed:
+                return
+            buffer = self._live_reason if is_reason else self._live_text
+            buffer[key] = buffer.get(key, "") + delta
+        self._live_flush.set()
+
+    def _close_part(self, key: str, text: str, is_reason: bool) -> None:
+        with self._live_lock:
+            self._live_closed.add(key)
+            (self._live_reason if is_reason else self._live_text).pop(key, None)
+        method = "liveReasonEnd" if is_reason else "liveTextEnd"
+        self._live_call(method, {"key": key, "text": text})
+
+    def _live_flusher(self, stop: threading.Event) -> None:
+        while not stop.is_set():
+            self._live_flush.wait(0.08)
+            self._live_flush.clear()
+            with self._live_lock:
+                text, self._live_text = self._live_text, {}
+                reason, self._live_reason = self._live_reason, {}
+                closed = set(self._live_closed)
+            for key, delta in text.items():
+                if key not in closed:
+                    self._live_call("liveTextDelta", {"key": key, "delta": delta})
+            for key, delta in reason.items():
+                if key not in closed:
+                    self._live_call("liveReasonDelta", {"key": key, "delta": delta})
+
+    def _live_call(self, method: str, payload: dict[str, Any]) -> None:
+        win = self._window
+        if win is None:
+            return
+        try:
+            win.evaluate_js(
+                f"window.FreedaBridge && FreedaBridge.{method} && "
+                f"FreedaBridge.{method}({json.dumps(payload or {}, default=str)})"
+            )
+        except Exception:
+            pass
 
     def _client(self) -> Any:
         try:
