@@ -936,6 +936,49 @@ def provider_keys(provider: str) -> list[str]:
     return _provider_keys(provider, pcfg if isinstance(pcfg, dict) else {})
 
 
+def _keysgeneral_meta(provider: str) -> dict[str, dict[str, Any]]:
+    """Map each key in a provider's ``keysgeneral`` note to its metadata."""
+    pcfg = _providers().get(provider)
+    if not isinstance(pcfg, dict):
+        return {}
+    meta = pcfg.get("keysgeneral")
+    if not isinstance(meta, list):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for item in meta:
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("apiKey") or item.get("key") or "").strip()
+        if key:
+            out[key] = item
+    return out
+
+
+def quota_blocked(cand: Candidate) -> bool:
+    """Whether a candidate's key is recorded as quota-exhausted and not reset.
+
+    A 429 is not proof a key is still dead — a free allowance returns on its
+    own — so block only while the recorded window is genuinely in the future.
+    The provider's own ``quotaUntil`` is trusted first. Failing that, use
+    ``refresh`` but only while ``lastChecked`` is recent, so stale metadata
+    never wedges a recovered key out of rotation.
+    """
+    meta = _keysgeneral_meta(cand.provider).get(cand.api_key)
+    if not meta or str(meta.get("status") or "") != "quota_exhausted":
+        return False
+    now = datetime.now(timezone.utc)
+    until = _parse_dt(meta.get("quotaUntil"))
+    if until is not None:
+        return until > now
+    refresh = _parse_dt(meta.get("refresh"))
+    if refresh is None:
+        return False
+    checked = _parse_dt(meta.get("lastChecked"))
+    if checked is None or (now - checked).total_seconds() > _QUOTA_STALE_S:
+        return False
+    return refresh > now
+
+
 # ---------------------------------------------------------------------------
 # Live key checking (expiry / quota), recorded in the keysgeneral metadata
 # ---------------------------------------------------------------------------
@@ -946,29 +989,88 @@ _CHECK_MODEL = {
 }
 _WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3,
              "fri": 4, "sat": 5, "sun": 6}
+_MONTHS = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+           "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
+
+#: How long recorded quota metadata stays trusted without a fresh check.
+_QUOTA_STALE_S = 24 * 3600.0
 
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
-def _normalize_refresh(value: Any, tz_hours: int = 3) -> Optional[str]:
-    """Turn a ``fri-1208`` style refresh into an ISO-8601 next occurrence."""
-    m = re.match(r"^([a-z]{3})-(\d{2})(\d{2})$", str(value or "").strip().lower())
+def _parse_dt(value: Any) -> Optional[datetime]:
+    """Parse an ISO-8601 or ``13 Nov 2026 at 09:55 UTC`` time to aware UTC.
+
+    Returns ``None`` for anything unrecognised. Naive ISO values are read as
+    UTC; provider reset strings without an explicit zone are also UTC.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return None
+    iso = text.replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(iso)
+    except ValueError:
+        dt = None
+    if dt is not None:
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    m = re.match(
+        r"^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})"
+        r"(?:\s+at\s+|\s+)(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([A-Za-z]{2,5})?$",
+        text)
     if not m:
         return None
-    weekday = _WEEKDAYS.get(m.group(1))
-    hour, minute = int(m.group(2)), int(m.group(3))
-    if weekday is None or not (0 <= hour < 24 and 0 <= minute < 60):
+    month = _MONTHS.get(m.group(2).lower())
+    if month is None:
         return None
-    tz = timezone(timedelta(hours=tz_hours))
-    now = datetime.now(tz)
-    days = (weekday - now.weekday()) % 7
-    target = (now + timedelta(days=days)).replace(
-        hour=hour, minute=minute, second=0, microsecond=0)
-    if target <= now:
-        target += timedelta(days=7)
-    return target.isoformat(timespec="seconds")
+    try:
+        return datetime(int(m.group(3)), month, int(m.group(1)),
+                        int(m.group(4)), int(m.group(5)),
+                        int(m.group(6) or 0), tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _normalize_refresh(value: Any, tz_hours: int = 3) -> Optional[str]:
+    """Normalise a refresh time to the ISO-8601 next occurrence.
+
+    Accepts the ``fri-1208`` shorthand (next Friday 12:08 in ``tz_hours``) and
+    an existing ISO-8601 value, rolling the latter forward a week at a time
+    until it is in the future so a recurring refresh never goes stale.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return None
+
+    m = re.match(r"^([a-z]{3})-(\d{2})(\d{2})$", text.lower())
+    if m:
+        weekday = _WEEKDAYS.get(m.group(1))
+        hour, minute = int(m.group(2)), int(m.group(3))
+        if weekday is None or not (0 <= hour < 24 and 0 <= minute < 60):
+            return None
+        tz = timezone(timedelta(hours=tz_hours))
+        now = datetime.now(tz)
+        days = (weekday - now.weekday()) % 7
+        target = (now + timedelta(days=days)).replace(
+            hour=hour, minute=minute, second=0, microsecond=0)
+        if target <= now:
+            target += timedelta(days=7)
+        return target.isoformat(timespec="seconds")
+
+    # An ISO-8601 time: keep its wall clock, roll forward by whole weeks.
+    if re.match(r"^\d{4}-\d{2}-\d{2}T", text):
+        parsed = _parse_dt(text)
+        if parsed is None:
+            return None
+        tz = timezone(timedelta(hours=tz_hours))
+        now = datetime.now(tz)
+        target = parsed.astimezone(tz)
+        while target <= now:
+            target += timedelta(days=7)
+        return target.isoformat(timespec="seconds")
+    return None
 
 
 def _probe_chat(provider: str, pcfg: dict[str, Any], key: str, model: str,
@@ -1007,7 +1109,10 @@ def _probe_chat(provider: str, pcfg: dict[str, Any], key: str, model: str,
                                   "error": text[:240]}
         reset = re.search(r"comes back on ([^.]+)\.", text)
         if reset:
-            result["quotaUntil"] = reset.group(1).strip()
+            until = _parse_dt(reset.group(1))
+            if until is not None:
+                result["quotaUntil"] = until.astimezone().isoformat(
+                    timespec="seconds")
         return result
     except Exception as exc:  # noqa: BLE001 - a probe never raises
         return {"status": "error", "httpStatus": None,
@@ -1021,8 +1126,9 @@ def check_keys(provider: Optional[str] = None,
     Each key is classified ``active`` / ``quota_exhausted`` / ``expired``.
     Entries gain ``lastChecked``, ``status``, ``httpStatus`` and (when known)
     ``quotaUntil``; ``expired`` becomes true only for a genuinely rejected
-    key, and a ``fri-1208`` refresh is normalised to ISO-8601 (the original is
-    kept as ``refreshRaw``).
+    key. ``refresh`` is stored as an ISO-8601 next occurrence (a ``fri-1208``
+    shorthand or an already-ISO value is rolled forward), and the obsolete
+    ``refreshRaw`` copy is removed.
     """
     providers = _providers()
     if provider:
@@ -1057,10 +1163,10 @@ def check_keys(provider: Optional[str] = None,
                 for item in meta:
                     if not isinstance(item, dict):
                         continue
-                    raw = item.get("refreshRaw") or item.get("refresh")
+                    raw = item.get("refresh")
+                    item.pop("refreshRaw", None)
                     iso = _normalize_refresh(raw)
                     if iso:
-                        item.setdefault("refreshRaw", str(raw))
                         item["refresh"] = iso
                 by_key = {str(item.get("apiKey") or item.get("key") or ""): item
                           for item in meta if isinstance(item, dict)}

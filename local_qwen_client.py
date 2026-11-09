@@ -1494,6 +1494,21 @@ class LocalLMClient:
                 candidates,
                 key=lambda c: (snap.get(c.id) or {}).get("cooldown_s", 0.0))
 
+        # Proactively skip keys recorded as quota-exhausted whose reset window
+        # is still in the future. ``quota_blocked`` re-checks the clock, so a
+        # recovered key (or stale metadata) is tried again rather than skipped
+        # forever — a 429 is sometimes the only way to learn quota is back.
+        proactive = []
+        for cand in ordered:
+            try:
+                blocked = mod.quota_blocked(cand)
+            except Exception:  # noqa: BLE001 - metadata never breaks a turn
+                blocked = False
+            if not blocked:
+                proactive.append(cand)
+        if proactive:
+            ordered = proactive
+
         tried: list[str] = []
         last_exc: Optional[BaseException] = None
         try:
