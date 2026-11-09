@@ -13,6 +13,7 @@ Each brain (``base``, ``think``, ``code``) owns an ordered chain of provider
     freeda brain import-opencode      # import opencode.json ApiKeys pools
     freeda brain health [brain]       # candidate availability and cooldowns
     freeda brain reset [brain]        # clear failure cooldowns
+    freeda brain prune                # drop state for candidates no longer in a chain
 
 Key pools live in the git-ignored ``freeda.secrets.json`` in the workspace
 (``FREEDA_SECRETS`` overrides the path); ``opencode.json`` keeps only the
@@ -152,6 +153,7 @@ def _show(brains: Any) -> int:
     print("  pools:    freeda brain import-pyclaw | import-opencode")
     print("  health:   freeda brain health [brain]")
     print("  clear:    freeda brain reset [brain]")
+    print("  prune:    freeda brain prune")
     return 0
 
 
@@ -243,6 +245,29 @@ def cmd_brain(args: argparse.Namespace) -> int:
         print(f"✓ cleared cooldowns for {scope} ({path})")
         return 0
 
+    if action in ("prune", "gc"):
+        try:
+            removed = brains.prune_state()
+        except AttributeError:
+            print("✗ this brains.py has no prune_state(); nothing pruned.",
+                  file=sys.stderr)
+            return 2
+        except Exception as exc:  # noqa: BLE001
+            print(f"✗ prune failed: {exc}", file=sys.stderr)
+            return 1
+        total = sum(len(ids) for ids in removed.values())
+        if not total:
+            print("✓ no orphaned state; brain_state.json is already clean.")
+            return 0
+        for brain, ids in sorted(removed.items()):
+            print(f"✓ {brain}: dropped {len(ids)} orphaned entr"
+                  f"{'y' if len(ids) == 1 else 'ies'}")
+        try:
+            print(f"  state: {brains._state_path()}")
+        except Exception:  # noqa: BLE001
+            pass
+        return 0
+
     if action in ("import-opencode", "import-open"):
         try:
             out = brains.import_opencode()
@@ -291,7 +316,7 @@ def cmd_brain(args: argparse.Namespace) -> int:
 
     if action not in brains.BRAIN_NAMES:
         print(f"✗ unknown target {action!r}; use base, think, code, health, "
-              f"keys, reset, import-pyclaw, or import-opencode.",
+              f"keys, reset, prune, import-pyclaw, or import-opencode.",
               file=sys.stderr)
         return 2
 

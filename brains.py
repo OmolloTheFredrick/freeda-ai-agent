@@ -623,8 +623,63 @@ def reset_cooldowns(brain: Optional[str] = None) -> Path:
     return _state_path()
 
 
+def prune_state(brain: Optional[str] = None) -> dict[str, list[str]]:
+    """Drop failure state for candidates that are no longer in a chain.
+
+    A stale entry (a leftover test, or a key removed from the pool) can never
+    match a real candidate again. Pruning is deliberately conservative: a brain
+    is only touched when its chain is *resolved* — non-empty with a key on every
+    candidate. A brain whose chain is empty or missing keys (a transient secrets
+    read, a keyless local server) is left untouched, so pruning can never wipe
+    live cooldowns by mistake.
+
+    Returns ``{brain: [removed candidate ids]}`` for what was dropped.
+    """
+    brains = _load_state()
+    targets = [brain] if brain is not None else list(brains)
+    removed: dict[str, list[str]] = {}
+    changed = False
+    for name in targets:
+        block = brains.get(name)
+        if not isinstance(block, dict):
+            if name in brains:
+                del brains[name]
+                removed[name] = []
+                changed = True
+            continue
+        if name not in BRAIN_NAMES:
+            removed[name] = sorted(block)
+            del brains[name]
+            changed = True
+            continue
+        candidates = chain(name)
+        if not candidates or not all(c.api_key for c in candidates):
+            continue
+        live = {c.id for c in candidates}
+        stale = [cid for cid in block if cid not in live]
+        if not stale:
+            continue
+        for cid in stale:
+            block.pop(cid, None)
+        removed[name] = stale
+        changed = True
+        if not block:
+            del brains[name]
+    if changed:
+        _save_state(brains)
+    return removed
+
+
 def health(brain: str) -> dict[str, Any]:
-    """A candidate-by-candidate health snapshot for display."""
+    """A candidate-by-candidate health snapshot for display.
+
+    Orphaned state (a candidate no longer in the chain) is pruned first, so a
+    leftover entry can never linger forever.
+    """
+    try:
+        prune_state(brain)
+    except Exception:  # noqa: BLE001 - a snapshot must never fail
+        pass
     brain_state = _load_state().get(brain, {})
     now = time.time()
     snap: dict[str, Any] = {}
