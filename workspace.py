@@ -21,6 +21,7 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Optional
@@ -105,6 +106,12 @@ body[data-busy="1"] .wave i { animation:eq 1s ease-in-out infinite; } body[data-
 details.tool > summary { list-style:none; cursor:pointer; } details.tool > summary::-webkit-details-marker { display:none; }
 details.tool[open] .chev { transform:rotate(90deg); } .chev { transition:transform .15s; }
 details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem; overflow:auto; }
+
+/* Replayed OpenCode transcripts: reasoning blocks + per-message status chips. */
+details.reason > summary { list-style:none; cursor:pointer; } details.reason > summary::-webkit-details-marker { display:none; }
+details.reason[open] .chev { transform:rotate(90deg); }
+details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18rem; overflow:auto; }
+.status-chip { display:inline-flex; align-items:center; gap:.4rem; padding:2px 8px; border-radius:8px; }
 @keyframes spin { to { transform:rotate(360deg); } } .spin { animation:spin 1s linear infinite; }
 .caret::after { content:'▍'; color:var(--acc); animation:blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity:0; } }
 .prose-f { line-height:1.65; } .prose-f strong { font-weight:600; color:#fff; }
@@ -603,29 +610,83 @@ function renderProjects(data) {
   if (!data || !data.ok) {
     box.innerHTML = '<p class="tag px-2 py-1 text-amber-300">' +
       esc((data && data.error) || 'OpenCode project service is unavailable.') + '</p>';
+    if (window.lucide) lucide.createIcons();
     return;
   }
   const list = data.projects || [];
   if (!list.length) {
     box.innerHTML = '<p class="tag px-2 py-1">No OpenCode projects found.</p>';
+    if (window.lucide) lucide.createIcons();
     return;
   }
   box.innerHTML = list.map((p) =>
-    '<div class="p-3 rounded-xl card">' +
+    '<button data-id="' + escAttr(p.id) + '" onclick="openProject(this.dataset.id)" ' +
+      'class="w-full text-left p-3 rounded-xl card hover:border-cyan-400/40 transition-colors">' +
       '<div class="flex items-center justify-between gap-2">' +
         '<div class="display text-[13px] font-medium text-cyan-200 truncate">' + esc(p.name) + '</div>' +
         (p.current ? '<span class="tag text-cyan-300 shrink-0">Current</span>' : '') +
       '</div>' +
       '<p class="text-[11px] text-slate-400 mt-1 break-all">' + esc(p.path || 'Path unavailable') + '</p>' +
       (p.vcs ? '<p class="tag mt-1">' + esc(p.vcs) + '</p>' : '') +
-    '</div>'
+    '</button>'
   ).join('');
+  if (window.lucide) lucide.createIcons();
 }
 
 function refreshProjects() {
   return bridgeCall('list_projects').then(renderProjects).catch((error) => {
     renderProjects({ ok: false, error: String(error || 'Could not load OpenCode projects.') });
   });
+}
+
+function openProject(id) {
+  if (!id) return;
+  curProject = id;
+  const box = $('recentProjects');
+  if (box) box.innerHTML = '<p class="tag px-2 py-1">Loading sessions&hellip;</p>';
+  bridgeCall('list_project_sessions', id).then(renderProjectSessions).catch((error) => {
+    renderProjectSessions({ ok: false, error: String(error || 'Could not load OpenCode sessions.') });
+  });
+}
+
+function renderProjectSessions(data) {
+  const box = $('recentProjects'); if (!box) return;
+  const back = '<button onclick="refreshProjects()" class="w-full text-left px-2 py-1.5 tag hover:text-cyan-200 flex items-center gap-1.5">' +
+    '<i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>All projects</button>';
+  if (!data || !data.ok) {
+    box.innerHTML = back + '<p class="tag px-2 py-1 text-amber-300">' +
+      esc((data && data.error) || 'OpenCode sessions are unavailable.') + '</p>';
+    if (window.lucide) lucide.createIcons();
+    return;
+  }
+  const list = data.sessions || [];
+  if (!list.length) {
+    box.innerHTML = back + '<p class="tag px-2 py-1">No sessions in this project yet.</p>';
+    if (window.lucide) lucide.createIcons();
+    return;
+  }
+  box.innerHTML = back + list.map((s) =>
+    '<button data-id="' + escAttr(s.id) + '" data-title="' + escAttr(s.title || '') + '" onclick="openProjectSession(this.dataset.id, this.dataset.title)" ' +
+      'class="w-full text-left p-3 rounded-xl flex items-start gap-3 group hover:bg-white/5 border border-transparent" ' +
+      'title="' + escAttr(s.title || '') + '">' +
+      '<i data-lucide="message-square" class="w-4 h-4 mt-0.5 shrink-0 text-slate-500 group-hover:text-cyan-300"></i>' +
+      '<div class="flex-1 min-w-0"><div class="text-[13px] truncate text-slate-200">' + esc(s.title) + '</div>' +
+      '<div class="tag truncate mt-0.5">' + esc(s.subtitle || '') + '</div></div>' +
+      '<span class="tag shrink-0">' + esc(s.age || '') + '</span></button>'
+  ).join('');
+  if (window.lucide) lucide.createIcons();
+}
+
+async function openProjectSession(id, title) {
+  if (!id) return;
+  if (busy) { log('Freeda is still working', 'amber'); return; }
+  const d = await bridgeCall('open_project_session', id);
+  if (!d || !d.ok) { log('open failed: ' + ((d && d.error) || 'unknown'), 'rose'); return; }
+  setSessionData({ title: title || (d.session && d.session.title) || 'OpenCode session' });
+  renderTranscript(d);
+  // OpenCode tokens are not the Freeda context gauge; clear it for replays.
+  try { FreedaBridge.setContext(0); FreedaBridge.setTps(null); } catch (e) {}
+  log('opencode session: ' + (title || (d.session && d.session.title) || id));
 }
 
 function historyTool(turnEl, tool) {
@@ -656,6 +717,24 @@ function renderTranscript(d) {
       turn.appendChild(box);
     } else if (it.kind === 'tool') {
       historyTool(turn, Object.assign({}, it, { id: 'h' + i }));
+    } else if (it.kind === 'reasoning') {
+      const det = document.createElement('details');
+      det.className = 'reason card rounded-xl';
+      const preview = String(it.text || '').replace(/\s+/g, ' ').slice(0, 70);
+      det.innerHTML =
+        '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
+        '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
+        '<i data-lucide="brain" class="w-3.5 h-3.5 text-violet-300"></i>' +
+        '<span class="text-violet-200">reasoning</span>' +
+        '<span class="text-slate-500 truncate">' + esc(preview) + '</span></summary>' +
+        '<pre class="px-3.5 pb-3.5 text-[11px] font-mono text-slate-400">' + esc(it.text) + '</pre>';
+      turn.appendChild(det);
+    } else if (it.kind === 'status') {
+      const s = document.createElement('div');
+      s.className = 'status-chip tag text-slate-400';
+      s.textContent = it.label;
+      if (it.detail) s.title = it.detail;
+      turn.appendChild(s);
     }
   });
   curTurn = null; curText = null;
@@ -1194,6 +1273,10 @@ class _OpenCodeProjectService:
     """
 
     _PROJECTS_PATH = "/api/project"
+    _SESSIONS_PATH = "/api/session"
+    # Long runs can hold thousands of message records; the transcript view is a
+    # read-only replay, so cap it and tell the UI what it left behind.
+    _TRANSCRIPT_TAIL = 80
 
     def __init__(self) -> None:
         self._configured_url = os.environ.get("FREEDA_OPENCODE_SERVER_URL", "").strip().rstrip("/")
@@ -1302,12 +1385,12 @@ class _OpenCodeProjectService:
             headers["Authorization"] = f"Basic {token}"
         return headers
 
-    def _get_json(self, base_url: str, path: str) -> Any:
+    def _get_json(self, base_url: str, path: str, timeout: float = 4.0) -> Any:
         request = urllib.request.Request(
             f"{base_url}{path}", headers=self._headers(), method="GET",
         )
         try:
-            with urllib.request.urlopen(request, timeout=4.0) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 payload = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             if exc.code in (401, 403):
@@ -1405,6 +1488,159 @@ class _OpenCodeProjectService:
             row.pop("active", None)
         return rows
 
+    # -- shaping: sessions + transcripts ----------------------------------
+    @staticmethod
+    def _age(ms: float) -> str:
+        """Compact relative age ("now", "5m", "3h", "2d", else a date)."""
+        if not ms:
+            return ""
+        seconds = max(0.0, time.time() - (ms / 1000.0))
+        if seconds < 60:
+            return "now"
+        if seconds < 3600:
+            return f"{int(seconds // 60)}m"
+        if seconds < 86400:
+            return f"{int(seconds // 3600)}h"
+        if seconds < 604800:
+            return f"{int(seconds // 86400)}d"
+        return time.strftime("%b %d", time.localtime(ms / 1000.0))
+
+    @classmethod
+    def _normalise_sessions(cls, raw: Any, project_id: str) -> list[dict[str, Any]]:
+        if isinstance(raw, dict):
+            items = raw.get("data") or raw.get("sessions") or []
+        elif isinstance(raw, list):
+            items = raw
+        else:
+            items = []
+
+        wanted = str(project_id or "")
+        rows: list[dict[str, Any]] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            pid = str(item.get("projectID") or item.get("project_id") or "")
+            if wanted and pid != wanted:
+                continue
+            title = str(item.get("title") or "").strip() or "Untitled session"
+            model = item.get("model")
+            model_id = model.get("id") if isinstance(model, dict) else ""
+            agent = str(item.get("agent") or "")
+            outcome = str(item.get("outcome") or "").strip()
+            bits = [b for b in (agent, model_id) if b]
+            subtitle = " · ".join(bits)
+            if outcome:
+                subtitle = f"{subtitle} · {outcome}" if subtitle else outcome
+            stamp = item.get("time")
+            updated = 0.0
+            if isinstance(stamp, dict):
+                try:
+                    updated = float(stamp.get("updated") or stamp.get("created") or 0.0)
+                except (TypeError, ValueError):
+                    updated = 0.0
+            rows.append({
+                "id": str(item.get("id") or ""),
+                "title": title,
+                "subtitle": subtitle,
+                "outcome": outcome,
+                "updated": updated,
+                "age": cls._age(updated),
+            })
+
+        rows.sort(key=lambda row: row["updated"], reverse=True)
+        for row in rows:
+            row.pop("updated", None)
+        return rows
+
+    @classmethod
+    def _tool_item(cls, part: dict[str, Any]) -> dict[str, Any]:
+        state = part.get("state") if isinstance(part.get("state"), dict) else {}
+        status = str(state.get("status") or "").lower()
+        result = ""
+        content = state.get("content")
+        if isinstance(content, list):
+            chunks = [
+                str(c.get("text"))
+                for c in content
+                if isinstance(c, dict) and isinstance(c.get("text"), str)
+            ]
+            result = "\n".join(chunks)
+        elif isinstance(state.get("output"), str):
+            result = state["output"]
+        error = status in {"error", "failed", "aborted"} or bool(state.get("error"))
+        if state.get("error"):
+            result = str(state.get("error"))
+        return {
+            "kind": "tool",
+            "id": str(part.get("id") or ""),
+            "name": str(part.get("name") or "tool"),
+            "args": state.get("input") if isinstance(state.get("input"), dict) else {},
+            "result": result,
+            "error": error,
+            "status": status or "unknown",
+        }
+
+    @classmethod
+    def _transcript_items(cls, messages: list[Any]) -> list[dict[str, Any]]:
+        """Fold OpenCode message records into the workspace's transcript items."""
+        items: list[dict[str, Any]] = []
+        for msg in messages:
+            if not isinstance(msg, dict):
+                continue
+            mtype = str(msg.get("type") or "").lower()
+            if mtype == "user":
+                text = msg.get("text")
+                if not isinstance(text, str) or not text.strip():
+                    meta = msg.get("metadata")
+                    text = meta.get("displayText") if isinstance(meta, dict) else ""
+                if isinstance(text, str) and text.strip():
+                    items.append({"kind": "user", "text": text})
+            elif mtype == "assistant":
+                for part in msg.get("content") or []:
+                    if not isinstance(part, dict):
+                        continue
+                    ptype = str(part.get("type") or "").lower()
+                    if ptype == "reasoning":
+                        text = part.get("text")
+                        if isinstance(text, str) and text.strip():
+                            items.append({"kind": "reasoning", "text": text})
+                    elif ptype == "text":
+                        text = part.get("text")
+                        if isinstance(text, str) and text.strip():
+                            items.append({"kind": "assistant", "text": text})
+                    elif ptype == "tool":
+                        items.append(cls._tool_item(part))
+                label = cls._assistant_status(msg)
+                if label:
+                    items.append({"kind": "status", "label": label})
+            elif mtype == "compaction":
+                summary = msg.get("summary")
+                items.append({
+                    "kind": "status",
+                    "label": "context compacted",
+                    "detail": summary if isinstance(summary, str) else "",
+                })
+            elif mtype == "idle":
+                outcome = str(msg.get("outcome") or "").strip()
+                if outcome:
+                    items.append({"kind": "status", "label": outcome})
+        return items
+
+    @staticmethod
+    def _assistant_status(msg: dict[str, Any]) -> str:
+        model = msg.get("model")
+        model_id = model.get("id") if isinstance(model, dict) else ""
+        finish = str(msg.get("finish") or "").strip()
+        tokens = msg.get("tokens") if isinstance(msg.get("tokens"), dict) else {}
+        bits = [b for b in (model_id, finish) if b]
+        try:
+            out = int(tokens.get("output") or 0)
+            if out:
+                bits.append(f"{out} tok")
+        except (TypeError, ValueError):
+            pass
+        return " · ".join(bits)
+
     # -- public ------------------------------------------------------------
     def list_projects(self) -> dict[str, Any]:
         last_error: Optional[Exception] = None
@@ -1432,6 +1668,74 @@ class _OpenCodeProjectService:
             f"OpenCode did not return a project list ({last_error}). "
             "Check that `opencode service status` reports a running server."
         )
+
+    def list_sessions(self, project_id: str = "") -> dict[str, Any]:
+        last_error: Optional[Exception] = None
+        for _ in range(2):  # a restarted service may be on a new port
+            base_url = self._ensure_server()
+            try:
+                raw = self._get_json(base_url, self._SESSIONS_PATH)
+            except Exception as exc:
+                last_error = exc
+                self._invalidate()
+                continue
+            return {
+                "ok": True,
+                "sessions": self._normalise_sessions(raw, project_id),
+                "server": base_url,
+            }
+
+        if not self._configured_url:
+            raw = self._cli_json(self._SESSIONS_PATH)
+            if raw is not None:
+                return {
+                    "ok": True,
+                    "sessions": self._normalise_sessions(raw, project_id),
+                    "server": self._configured_url or "",
+                }
+        raise RuntimeError(
+            f"OpenCode did not return a session list ({last_error}). "
+            "Check that `opencode service status` reports a running server."
+        )
+
+    def session_transcript(self, session_id: str) -> dict[str, Any]:
+        session_id = str(session_id or "").strip()
+        if not session_id:
+            raise RuntimeError("A session id is required.")
+        path = f"{self._SESSIONS_PATH}/{urllib.parse.quote(session_id, safe='')}/message"
+        raw: Any = None
+        last_error: Optional[Exception] = None
+        for _ in range(2):
+            base_url = self._ensure_server()
+            try:
+                raw = self._get_json(base_url, path, timeout=15.0)
+                break
+            except Exception as exc:
+                last_error = exc
+                self._invalidate()
+                continue
+        if raw is None and not self._configured_url:
+            raw = self._cli_json(path)
+        if raw is None:
+            raise RuntimeError(
+                f"OpenCode did not return the session transcript ({last_error})."
+            )
+
+        messages = raw.get("data") if isinstance(raw, dict) else raw
+        if not isinstance(messages, list):
+            messages = []
+        total = len(messages)
+        truncated = total > self._TRANSCRIPT_TAIL
+        tail = messages[-self._TRANSCRIPT_TAIL:] if truncated else messages
+        # The API returns newest-first; a transcript reads oldest-first.
+        items = self._transcript_items(list(reversed(tail)))
+        return {
+            "ok": True,
+            "session": {"id": session_id},
+            "items": items,
+            "total_items": total,
+            "truncated": truncated,
+        }
 
     def close(self) -> None:
         self._invalidate()
@@ -1569,6 +1873,24 @@ class WorkspaceApi:
             message = f"Could not load OpenCode projects: {type(exc).__name__}: {exc}"
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message, "projects": []}
+
+    def list_project_sessions(self, project_id: str) -> dict[str, Any]:
+        """Return the OpenCode sessions that belong to one project."""
+        try:
+            return self._opencode_projects.list_sessions(str(project_id or ""))
+        except Exception as exc:
+            message = f"Could not load OpenCode sessions: {type(exc).__name__}: {exc}"
+            print(f"[workspace] {message}", flush=True)
+            return {"ok": False, "error": message, "sessions": []}
+
+    def open_project_session(self, session_id: str) -> dict[str, Any]:
+        """Replay one OpenCode session as transcript bubbles (read-only)."""
+        try:
+            return self._opencode_projects.session_transcript(str(session_id or ""))
+        except Exception as exc:
+            message = f"Could not load OpenCode session: {type(exc).__name__}: {exc}"
+            print(f"[workspace] {message}", flush=True)
+            return {"ok": False, "error": message, "items": []}
 
     def _client(self) -> Any:
         try:
