@@ -1073,6 +1073,105 @@ def _normalize_refresh(value: Any, tz_hours: int = 3) -> Optional[str]:
     return None
 
 
+def _next_reset(interval: Any, now: Optional[datetime] = None) -> Optional[str]:
+    """ISO-8601 UTC instant of the next ``daily``/``weekly``/``monthly`` reset."""
+    now = now or datetime.now(timezone.utc)
+    name = str(interval or "").strip().lower()
+    if name == "daily":
+        target = (now + timedelta(days=1)).replace(
+            hour=0, minute=0, second=0, microsecond=0)
+    elif name == "weekly":
+        days = (7 - now.weekday()) % 7 or 7  # next Monday
+        target = (now + timedelta(days=days)).replace(
+            hour=0, minute=0, second=0, microsecond=0)
+    elif name == "monthly":
+        if now.month == 12:
+            target = now.replace(year=now.year + 1, month=1, day=1,
+                                 hour=0, minute=0, second=0, microsecond=0)
+        else:
+            target = now.replace(month=now.month + 1, day=1,
+                                 hour=0, minute=0, second=0, microsecond=0)
+    else:
+        return None
+    return target.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def _probe_openrouter(pcfg: dict[str, Any], key: str,
+                      timeout: float = 30.0) -> dict[str, Any]:
+    """Classify an OpenRouter key from ``GET /api/v1/key``.
+
+    Unlike a chat 429, this endpoint reports the exact gate: the free-model
+    daily counter (resets at midnight UTC) and any per-key credit budget
+    (with ``resets_at``). Using it lets rotation skip a key until its true
+    reset instead of guessing from a hand-written refresh.
+    """
+    base = str(pcfg.get("baseUrl") or "https://openrouter.ai/api/v1").rstrip("/")
+    request = urllib.request.Request(
+        f"{base}/key", headers={"Authorization": f"Bearer {key}"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read(65536).decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        text = exc.read(600).decode("utf-8", "replace")
+        status = "expired" if exc.code in (401, 403) else "error"
+        return {"status": status, "httpStatus": exc.code, "error": text[:240]}
+    except Exception as exc:  # noqa: BLE001 - a probe never raises
+        return {"status": "error", "httpStatus": None,
+                "error": f"{type(exc).__name__}: {exc}"[:240]}
+
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, dict):
+        return {"status": "error", "httpStatus": 200,
+                "error": "unexpected /key response"}
+
+    now = datetime.now(timezone.utc)
+    result: dict[str, Any] = {"status": "active", "httpStatus": 200}
+
+    # A budget that blocks first (per-key cap, workspace budget, etc.).
+    budget = data.get("effective_budget")
+    if isinstance(budget, dict):
+        remaining = budget.get("remaining_usd")
+        try:
+            blocked = remaining is not None and float(remaining) <= 0
+        except (TypeError, ValueError):
+            blocked = False
+        if blocked:
+            until = _parse_dt(budget.get("resets_at")) or _parse_dt(
+                _next_reset(budget.get("reset_interval"), now))
+            result.update({"status": "quota_exhausted", "gate": "budget"})
+            if until is not None:
+                result["quotaUntil"] = until.astimezone().isoformat(
+                    timespec="seconds")
+            return result
+
+    # Free-model daily counter: resets at 00:00 UTC.
+    free = data.get("free_model_daily_requests")
+    if isinstance(free, dict):
+        try:
+            remaining = int(free.get("remaining"))
+            limit = int(free.get("limit") or 0)
+            used = int(free.get("used") or 0)
+        except (TypeError, ValueError):
+            remaining = limit = used = -1
+        if limit > 0:
+            result["freeRemaining"] = remaining
+            result["freeLimit"] = limit
+            result["freeUsed"] = used
+        if limit > 0 and remaining <= 0:
+            result.update({"status": "quota_exhausted", "gate": "free_daily",
+                           "quotaUntil": _next_reset("daily", now)})
+            return result
+    return result
+
+
+def _probe_key(provider: str, pcfg: dict[str, Any], key: str,
+               model: str) -> dict[str, Any]:
+    """Classify a key with the provider-appropriate probe."""
+    if provider == "openrouter":
+        return _probe_openrouter(pcfg, key)
+    return _probe_chat(provider, pcfg, key, model)
+
+
 def _probe_chat(provider: str, pcfg: dict[str, Any], key: str, model: str,
                 timeout: float = 45.0) -> dict[str, Any]:
     """One minimal chat call to classify a key.
@@ -1128,7 +1227,9 @@ def check_keys(provider: Optional[str] = None,
     ``quotaUntil``; ``expired`` becomes true only for a genuinely rejected
     key. ``refresh`` is stored as an ISO-8601 next occurrence (a ``fri-1208``
     shorthand or an already-ISO value is rolled forward), and the obsolete
-    ``refreshRaw`` copy is removed.
+    ``refreshRaw`` copy is removed. OpenRouter keys are checked via
+    ``GET /api/v1/key`` so ``quotaUntil`` is the real reset (next UTC midnight
+    for the free daily counter, or the budget's ``resets_at``).
     """
     providers = _providers()
     if provider:
@@ -1150,7 +1251,7 @@ def check_keys(provider: Optional[str] = None,
         now = _now_iso()
         results: list[tuple[str, dict[str, Any]]] = []
         for key in _provider_keys(name, pcfg):
-            res = _probe_chat(name, pcfg, key, probe_model)
+            res = _probe_key(name, pcfg, key, probe_model)
             res["lastChecked"] = now
             res["keyEnd"] = key[-6:]
             results.append((key, res))
@@ -1183,6 +1284,15 @@ def check_keys(provider: Optional[str] = None,
                         item["quotaUntil"] = res["quotaUntil"]
                     else:
                         item.pop("quotaUntil", None)
+                    if res.get("gate"):
+                        item["gate"] = res["gate"]
+                    else:
+                        item.pop("gate", None)
+                    for field in ("freeRemaining", "freeLimit", "freeUsed"):
+                        if res.get(field) is not None:
+                            item[field] = res[field]
+                        else:
+                            item.pop(field, None)
                 _write_json(secrets_path(), cfg, private=True)
         report[name] = {"model": probe_model, "lastChecked": now,
                         "keys": results}

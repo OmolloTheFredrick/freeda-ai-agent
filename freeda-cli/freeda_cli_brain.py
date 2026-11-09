@@ -291,13 +291,18 @@ def cmd_brain(args: argparse.Namespace) -> int:
                 print(f"✗ {name}: {data['error']}")
                 ok = False
                 continue
-            print(f"🔑 {name}  (probe {data['model']} · checked {data['lastChecked']})")
+            probe = "/api/v1/key" if name == "openrouter" else f"probe {data['model']}"
+            print(f"🔑 {name}  ({probe} · checked {data['lastChecked']})")
             for _key, res in data["keys"]:
                 extra = ""
                 if res.get("quotaUntil"):
-                    extra = f"  back {res['quotaUntil']}"
+                    gate = f" ({res['gate']})" if res.get("gate") else ""
+                    extra = f"  back {res['quotaUntil']}{gate}"
                 elif res.get("error") and res["status"] in ("expired", "error"):
                     extra = f"  {str(res['error'])[:80]}"
+                if res.get("freeLimit") is not None:
+                    extra += (f"  free {res.get('freeRemaining')}/"
+                              f"{res.get('freeLimit')} left")
                 print(f"    {res['status']:15} ...{res['keyEnd']}"
                       f"  HTTP {res.get('httpStatus')}{extra}")
         return 0 if ok else 1
