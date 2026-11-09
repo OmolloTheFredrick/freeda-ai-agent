@@ -266,6 +266,36 @@ def stop_link(kind: str = "radio") -> str:
     return f"{scheme}://stop"
 
 
+def _tv_state(target: str) -> tuple[bool, bool, bool, bool] | None:
+    """Probe the panel before touching it.
+
+    Returns ``(needs_wake, dreaming, overlay_open, app_running)`` or ``None``
+    when the probe itself fails.
+    """
+    probe = (
+        "dumpsys power | grep -E 'mWakefulness=|Display Power'; "
+        "echo __TV__; "
+        "dumpsys activity activities | grep -E 'mResumedActivity|radiowidget'"
+    )
+    result = _adb_raw(["-s", target, "shell", probe], timeout=20)
+    if result is None or result.returncode != 0:
+        return None
+    power, _, activities = (result.stdout or "").partition("__TV__")
+    awake = "mWakefulness=Awake" in power and "state=ON" in power
+    resumed = ""
+    for line in activities.splitlines():
+        if "ResumedActivity" in line:
+            resumed = line
+            break
+    dreaming = "DreamActivity" in resumed or "dreamx" in resumed
+    return (
+        not awake or dreaming,
+        dreaming,
+        "radiowidget/.MainActivity" in activities,
+        "radiowidget" in activities,
+    )
+
+
 def send_link(link: str, address: str | None = None, *, restart: bool = True) -> int:
     """Deliver a deep link to the transparent overlay activity."""
     target = address or ensure_connected()
@@ -281,19 +311,33 @@ def send_link(link: str, address: str | None = None, *, restart: bool = True) ->
             _print_build_help(apk)
         return 1
 
+    force_start = restart
     if restart:
-        # Wake the panel: the TV's ambient dream holds the screen and would
-        # leave the transparent overlay running behind the screensaver.
-        _adb_raw(["-s", target, "shell", "input keyevent KEYCODE_WAKEUP"], timeout=10)
-        time.sleep(1.0)
+        # Check first: waking and restarting a TV that is already awake and
+        # playing is disruptive.
+        needs_wake, dreaming, overlay_open, app_running = _tv_state(target) or (
+            True, False, False, True,
+        )
+        if needs_wake:
+            _adb_raw(["-s", target, "shell", "input keyevent KEYCODE_WAKEUP"],
+                     timeout=10)
+            if dreaming:
+                # Ambient mode keeps the screen while the panel reports Awake;
+                # HOME is what actually ends the dream.
+                _adb_raw(["-s", target, "shell", "input keyevent KEYCODE_HOME"],
+                         timeout=10)
+            time.sleep(1.0)
+        # A warm process receives a new deep link through `onNewIntent` only
+        # while the overlay activity still exists. If the process is up but the
+        # overlay was destroyed (e.g. only the launcher is running), the URL is
+        # lost, so restart the app for this link.
+        force_start = app_running and not overlay_open
 
     # One string so the device shell sees the URL quoted (it contains '&').
-    # -S restarts the app first: a warm process only reports the deep link that
-    # started it, so a fresh start is what makes this link take effect.
     # No -W: the overlay is a transparent singleTask activity and never reports
     # a "fully drawn" result, so `am start -W` exits 255 on this TV even though
     # the intent is delivered.
-    flags = "-S " if restart else ""
+    flags = "-S " if force_start else ""
     command = (
         f"am start {flags}-a android.intent.action.VIEW "
         f"-d {shlex.quote(link)} -p {TARGET_PACKAGE}"

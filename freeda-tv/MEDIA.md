@@ -34,10 +34,15 @@ no resolver. The connection tries `Android.local:5555` (the mDNS name most
 Android TV boxes advertise) then `192.168.1.5:5555`; set
 `FREEDA_TV_ADDRESS=<ip:5555>` to override.
 
-Each play wakes the panel first — the TV's ambient dream otherwise holds the
-screen and leaves the transparent overlay running behind the screensaver — and
-force-starts the app, because a warm process only reports the deep link that
-first launched it. `freeda tv stop` closes the overlay without restarting.
+Before each play the CLI checks the TV first: it only sends `KEYCODE_WAKEUP`
+when the panel is off or showing the ambient dream (`HOME` ends the dream), and
+only force-starts the app when its process is running but the overlay activity
+is gone — a warm overlay receives the new link through `onNewIntent`. Switching
+stations while the overlay is open is therefore instant. `freeda tv stop` closes
+the overlay without restarting.
+
+A TV in deep standby (not the ambient screensaver) turns its Wi-Fi off, so adb
+cannot reach it; wake it with the remote first.
 
 ## Deep-link parameters
 
