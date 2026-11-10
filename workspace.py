@@ -153,7 +153,20 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 #orbDock[data-state="speaking"] #orbFace { filter:brightness(1.15) saturate(1.2) drop-shadow(0 0 24px rgba(106,150,255,.8)); }
 #orbDock[data-state="listening"] #orbFace { filter:drop-shadow(0 0 22px rgba(106,150,255,.7)); }
 .dots::after { content:''; animation:dots 1.4s steps(4) infinite; } @keyframes dots { 0% { content:''; } 25% { content:'.'; } 50% { content:'..'; } 75% { content:'...'; } }
-@media (prefers-reduced-motion: reduce) { #composer.code-mode, .spin, .caret > :last-child::after, .caret:empty::after, .dots::after, body[data-busy="1"] .wave i { animation:none; } }
+/* Rolling loader: shown at the end of the stream while a turn is running. */
+#loader { display:none; align-items:center; gap:.75rem; max-width:56rem; margin:0 auto; width:100%; padding:2px 0 2px 3.1rem; }
+#loader.on { display:flex; }
+#loader .roll { position:relative; width:46px; height:4px; border-radius:9999px; overflow:hidden; background:rgba(106,150,255,.16); flex-shrink:0; }
+#loader .roll::after { content:''; position:absolute; inset:0 auto 0 0; width:40%; border-radius:9999px; background:linear-gradient(90deg,transparent,var(--acc),var(--vio),transparent); animation:rollbar 1.15s cubic-bezier(.4,0,.2,1) infinite; }
+@keyframes rollbar { from { transform:translateX(-110%); } to { transform:translateX(260%); } }
+#loader .lbl { font-size:12px; background:linear-gradient(90deg,#6a7a9f 0%,#e7edff 45%,#6a7a9f 90%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:shimmer 2s linear infinite; }
+@keyframes shimmer { from { background-position:120% 0; } to { background-position:-100% 0; } }
+#loader .el { font-size:11px; color:var(--mute); font-variant-numeric:tabular-nums; }
+.tool-timer { color:var(--mute); font-variant-numeric:tabular-nums; }
+#jumpLatest { position:absolute; left:50%; bottom:.9rem; transform:translateX(-50%); z-index:20; display:none; align-items:center; gap:.4rem; padding:5px 12px; font-size:12px; border-radius:9999px; color:#e7edff; background:rgba(12,22,48,.94); border:1px solid var(--line2); box-shadow:0 10px 30px -10px rgba(0,0,0,.8); cursor:pointer; }
+#jumpLatest.on { display:flex; } #jumpLatest:hover { border-color:rgba(106,150,255,.7); }
+#chatStream { overscroll-behavior:contain; overflow-anchor:none; }
+@media (prefers-reduced-motion: reduce) { #loader .roll::after, #loader .lbl, #composer.code-mode, .spin, .caret > :last-child::after, .caret:empty::after, .dots::after, body[data-busy="1"] .wave i { animation:none; } }
 
 /* Reusable approval card: skill drafts today, any tool tomorrow. */
 #approvalLayer { position:fixed; inset:0; z-index:120; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(3,7,18,.66); backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px); }
@@ -265,7 +278,9 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
       <div id="modeSwitch" class="flex p-1 bg-[#060b1c]/70 rounded-xl border border-blue-300/15 text-[13px]" role="radiogroup" aria-label="Freeda mode"></div>
     </div>
 
-    <div id="chatStream" class="flex-1 overflow-y-auto px-6 py-7 space-y-6 scroll-smooth select-text">
+    <div class="relative flex-1 min-h-0 flex flex-col">
+    <button id="jumpLatest" type="button" onclick="scrollDown(true)"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>Jump to latest</button>
+    <div id="chatStream" class="flex-1 overflow-y-auto px-6 py-7 space-y-6 select-text">
       <div id="welcome" class="max-w-2xl mx-auto pt-[9vh]">
           <h3 class="display text-[30px] font-semibold grad-text leading-tight">Welcome sir.</h3>
           <p class="text-slate-400 mt-2 text-[14px]">What are we working on today?</p>
@@ -278,6 +293,7 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
             <button class="chip rounded-full px-4 py-2 text-[13px] text-slate-200" onclick="quick('Draft a response')">Draft a response</button>
           </div>
         </div>
+    </div>
     </div>
 
     <div class="px-5 pb-5 pt-2 shrink-0 relative z-30">
@@ -588,9 +604,56 @@ function jumpScroll(v) {
 // Follow new output only while the reader is at the bottom; scrolling up to
 // read history (or load earlier turns) must not be yanked back by live events.
 let followTail = true;
+function updateJump() {
+  const j = $('jumpLatest');
+  if (j) j.classList.toggle('on', !followTail && stream.scrollHeight > stream.clientHeight + 120);
+}
 function scrollDown(force) {
+  placeLoader();
   if (force === true) followTail = true;
   if (followTail) jumpScroll(stream.scrollHeight);
+  updateJump();
+}
+
+/* Rolling loader: pinned to the end of the stream while a turn runs. */
+let liveActive = false, lastLiveAt = 0, loaderT0 = 0, loaderTimer = null;
+function placeLoader() {
+  let el = $('loader');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'loader'; el.setAttribute('role', 'status');
+    el.innerHTML = '<span class="roll"></span><span class="lbl"></span><span class="el"></span>';
+  }
+  if (stream.lastElementChild !== el) stream.appendChild(el);
+  return el;
+}
+function liveTouch() { lastLiveAt = Date.now(); if (!liveActive) { liveActive = true; syncLoader(); } }
+function loaderLabel() {
+  const run = stream.querySelectorAll('details.tool[data-running="1"]');
+  if (run.length) return 'Running ' + (run[run.length - 1].dataset.name || 'tool');
+  if (Object.values(liveParts).some((p) => p.kind === 'reason' && !p.final)) return 'Reasoning';
+  if (stream.querySelector('.card-bot.caret')) return 'Responding';
+  return 'Thinking';
+}
+function tickLoader() {
+  const now = Date.now();
+  // A dropped stream must not leave the loader spinning forever.
+  if (liveActive && !busy && now - lastLiveAt > 120000 && !stream.querySelector('details.tool[data-running="1"]')) { liveActive = false; syncLoader(); return; }
+  const el = $('loader'); if (!el) return;
+  el.querySelector('.lbl').textContent = loaderLabel() + '\u2026';
+  el.querySelector('.el').textContent = Math.round((now - loaderT0) / 1000) + 's';
+  stream.querySelectorAll('.tool-timer[data-t0]').forEach((t) => { t.textContent = ((now - +t.dataset.t0) / 1000).toFixed(1) + 's'; });
+}
+function syncLoader() {
+  const on = busy || liveActive, el = placeLoader();
+  el.classList.toggle('on', on);
+  if (on) {
+    if (!loaderT0) loaderT0 = Date.now();
+    if (!loaderTimer) loaderTimer = setInterval(tickLoader, 400);
+    tickLoader(); scrollDown();
+  } else {
+    loaderT0 = 0; clearInterval(loaderTimer); loaderTimer = null;
+    stream.querySelectorAll('.tool-timer[data-t0]').forEach((t) => t.removeAttribute('data-t0'));
+  }
 }
 function userRow(text) {
   const w = $('welcome'); if (w) w.remove();
@@ -659,12 +722,13 @@ function toolStart({ id, name, args }) {
   if (!curTurn) startTurn();
   const d = document.createElement('details');
   d.className = 'tool card rounded-xl';
+  d.dataset.running = '1'; d.dataset.name = name;
   const short = toolBrief(args);
   d.innerHTML =
     '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono"><i data-lucide="chevron-right" class="chev w-3.5 h-3.5 text-slate-400"></i>' +
     '<i data-lucide="cog" class="w-3.5 h-3.5 text-cyan-300"></i><span class="text-cyan-200">' + esc(name) + '</span>' +
     '<span class="text-slate-400 truncate" data-short>"' + esc(String(short || '').slice(0, 60)) + '"</span>' +
-    '<span class="st ml-auto flex items-center gap-1 text-amber-300"><i data-lucide="loader" class="w-3 h-3 spin"></i>running</span></summary>' +
+    '<span class="st ml-auto flex items-center gap-1 text-amber-300"><i data-lucide="loader" class="w-3 h-3 spin"></i>running <span class="tool-timer" data-t0="' + Date.now() + '">0.0s</span></span></summary>' +
     '<div class="px-3.5 pb-3.5 space-y-2 text-[11px] font-mono"><div class="text-slate-500">arguments sent</div>' +
     '<pre class="args bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(JSON.stringify(args || {}, null, 2)) + '</pre>' +
     '<div class="text-slate-500">output</div><pre class="res bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-slate-500">waiting for the tool to finish</pre></div>';
@@ -674,10 +738,13 @@ function toolStart({ id, name, args }) {
 function toolEnd({ id, result, ms, error }) {
   const d = tools[id]; if (!d) return;
   const st = d.querySelector('.st');
+  const t0 = d.querySelector('.tool-timer'), started = t0 && +t0.dataset.t0;
+  if (ms == null && started) ms = Date.now() - started;
+  delete d.dataset.running;
   st.className = 'st ml-auto flex items-center gap-1 ' + (error ? 'text-rose-400' : 'text-emerald-400');
   st.title = error ? 'finished with an error' : 'finished successfully';
   st.innerHTML = '<i data-lucide="' + (error ? 'x' : 'check') + '" class="w-3 h-3"></i>' +
-    (ms != null ? ms + 'ms' : '');
+    (ms != null ? (ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : Math.round(ms) + 'ms') : '');
   const r = d.querySelector('.res');
   r.className = 'res bg-[#030612] border rounded-lg p-2.5 ' +
     (error ? 'border-rose-500/40 text-rose-300' : 'border-slate-800 text-sky-200');
@@ -700,10 +767,10 @@ function liveEnsureTurn() {
   if (!liveTurn) liveTurn = newBotTurn();
   return liveTurn;
 }
-function liveStep() { liveEnsureTurn(); }
+function liveStep() { liveEnsureTurn(); liveTouch(); }
 function liveTextStart(p) {
   const key = p && p.key; if (!key || liveParts[key]) return;
-  liveEnsureTurn();
+  liveEnsureTurn(); liveTouch();
   const el = document.createElement('div');
   el.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] caret';
   liveTurn.appendChild(el);
@@ -713,7 +780,7 @@ function liveTextStart(p) {
 function liveTextDelta(p) {
   const s = p && liveParts[p.key]; if (!s || s.final) return;
   s.raw += ((p && p.delta) || '');
-  s.el.innerHTML = fmt(s.raw); scrollDown();
+  liveTouch(); s.el.innerHTML = fmt(s.raw); scrollDown();
 }
 function liveTextEnd(p) {
   const s = p && liveParts[p.key]; if (!s || s.final) return;
@@ -725,7 +792,7 @@ function liveTextEnd(p) {
 }
 function liveReasonStart(p) {
   const key = p && p.key; if (!key || liveParts[key]) return;
-  liveEnsureTurn();
+  liveEnsureTurn(); liveTouch();
   const det = document.createElement('details');
   det.className = 'reason card rounded-xl';
   det.open = true;
@@ -745,7 +812,7 @@ function liveReasonStart(p) {
 function liveReasonDelta(p) {
   const s = p && liveParts[p.key]; if (!s || s.final) return;
   s.raw += ((p && p.delta) || '');
-  s.body.innerHTML = fmt(s.raw);
+  s.body.innerHTML = fmt(s.raw); liveTouch();
   if (s.preview) s.preview.textContent = s.raw.replace(/\s+/g, ' ').slice(0, 70);
   scrollDown();
 }
@@ -758,7 +825,7 @@ function liveReasonEnd(p) {
   scrollDown();
 }
 function liveToolStart(p) {
-  liveEnsureTurn();
+  liveEnsureTurn(); liveTouch();
   curTurn = liveTurn;  // toolStart appends to curTurn and registers tools[id]
   toolStart(p);
 }
@@ -777,6 +844,7 @@ function liveToolArgs(p) {
   liveToolStart({ id, name: (p && p.name) || 'tool', args });
 }
 function liveToolEnd(p) {
+  lastLiveAt = Date.now();
   const id = p && p.id;
   if (id && !tools[id] && histTools[id]) tools[id] = histTools[id];
   toolEnd(p);
@@ -793,7 +861,7 @@ function liveIdle() {
   if (liveTurn) {
     liveTurn.querySelectorAll('.card-bot.caret').forEach((el) => el.classList.remove('caret'));
   }
-  liveTurn = null;
+  liveTurn = null; liveActive = false; syncLoader();
   if (window.lucide) lucide.createIcons();
 }
 
@@ -1063,12 +1131,13 @@ async function loadOlderTranscript() {
 
 stream.addEventListener('scroll', () => {
   followTail = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 80;
+  updateJump();
   if (transcriptHasMore && !transcriptLoading && !transcriptStalled && stream.scrollTop <= 400) loadOlderTranscript();
 });
 
 function renderTranscript(d) {
   curTurn = null; curText = null; curRaw = ''; tools = {};
-  liveTurn = null;
+  liveTurn = null; liveActive = false; syncLoader();
   for (const k in liveParts) delete liveParts[k];
   for (const k in histTools) delete histTools[k];
   stream.innerHTML = '';
@@ -1249,6 +1318,7 @@ function finish() {
 }
 function setBusy(on) {
   busy = on;
+  syncLoader();
   $('stopBtn').classList.toggle('hidden', !on); $('stopBtn').classList.toggle('flex', on);
   $('sendBtn').disabled = on; document.body.dataset.busy = on ? '1' : '0';
   document.querySelectorAll('.mode-btn').forEach(b => b.disabled = on);
