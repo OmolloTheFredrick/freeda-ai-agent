@@ -2046,32 +2046,37 @@ class _OpenCodeProjectService:
         if not session_id:
             raise RuntimeError("A session id is required.")
         path = f"{self._SESSIONS_PATH}/{urllib.parse.quote(session_id, safe='')}/message"
-        raw: Any = None
+        # Only the newest messages are shown, so page newest-first and stop once
+        # enough are collected. A page that OpenCode fails to serialise (HTTP
+        # 500) ends paging instead of failing the whole transcript.
+        messages: list[Any] = []
+        has_more = False
+        failed_mid = False
         last_error: Optional[Exception] = None
         for _ in range(2):
-            base_url = self._ensure_server()
             try:
-                raw = self._get_json(base_url, path, timeout=15.0)
+                base_url = self._ensure_server()
+                messages, has_more, failed_mid = self._fetch_message_pages(base_url, path)
+                last_error = None
                 break
             except Exception as exc:
                 last_error = exc
                 self._invalidate()
-                continue
-        if raw is None and not self._configured_url:
-            raw = self._cli_json(path)
-        if raw is None:
-            raise RuntimeError(
-                f"OpenCode did not return the session transcript ({last_error})."
-            )
-
-        messages = raw.get("data") if isinstance(raw, dict) else raw
-        if not isinstance(messages, list):
-            messages = []
+        if last_error is not None:
+            raw = None if self._configured_url else self._cli_json(path + "?limit=1000&order=desc")
+            if raw is None:
+                raise RuntimeError(
+                    f"OpenCode did not return the session transcript ({last_error})."
+                )
+            data = raw.get("data") if isinstance(raw, dict) else raw
+            messages = list(data) if isinstance(data, list) else []
         total = len(messages)
-        truncated = total > self._TRANSCRIPT_TAIL
-        tail = messages[-self._TRANSCRIPT_TAIL:] if truncated else messages
-        # The API returns newest-first; a transcript reads oldest-first.
+        truncated = has_more or failed_mid or total > self._TRANSCRIPT_TAIL
+        # Messages are newest-first; a transcript reads oldest-first.
+        tail = messages[: self._TRANSCRIPT_TAIL]
         items = self._transcript_items(list(reversed(tail)))
+        if failed_mid:
+            items.insert(0, {"kind": "status", "label": "Older messages could not be loaded (OpenCode server error)."})
         return {
             "ok": True,
             "session": {"id": session_id},
@@ -2079,6 +2084,48 @@ class _OpenCodeProjectService:
             "total_items": total,
             "truncated": truncated,
         }
+
+    @staticmethod
+    def _next_cursor(raw: Any) -> str:
+        if not isinstance(raw, dict):
+            return ""
+        for holder in (raw, raw.get("cursor"), raw.get("pagination"), raw.get("page")):
+            if isinstance(holder, str) and holder:
+                return holder
+            if isinstance(holder, dict):
+                for key in ("next", "nextCursor", "next_cursor", "cursor"):
+                    if isinstance(holder.get(key), str) and holder[key]:
+                        return holder[key]
+        return ""
+
+    def _fetch_message_pages(self, base_url: str, path: str):
+        """Newest-first pages until the tail is filled -> (messages, has_more, failed_mid)."""
+        want = self._TRANSCRIPT_TAIL
+        messages: list[Any] = []
+        cursor = ""
+        limit = 50
+        while len(messages) < want:
+            # OpenCode rejects a cursor combined with ``order``.
+            query = f"?limit={limit}&cursor={urllib.parse.quote(cursor, safe='')}" if cursor else f"?limit={limit}&order=desc"
+            try:
+                raw = self._get_json(base_url, path + query, timeout=15.0)
+            except RuntimeError as exc:
+                if "HTTP 500" not in str(exc) and "HTTP 400" not in str(exc):
+                    raise
+                if limit > 5:
+                    limit = 5  # isolate the bad message with smaller pages
+                    continue
+                if not messages and not cursor:
+                    raise
+                return messages, True, True
+            page = raw.get("data") if isinstance(raw, dict) else raw
+            if not isinstance(page, list):
+                page = []
+            messages.extend(page)
+            cursor = self._next_cursor(raw)
+            if not cursor or not page:
+                return messages, False, False
+        return messages, bool(cursor), False
 
     def stream_events(self, stop: threading.Event, on_event: Any) -> None:
         """Read ``/api/event`` (SSE) and pass each decoded event to ``on_event``.
