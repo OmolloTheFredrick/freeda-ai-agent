@@ -21,7 +21,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shlex
 import signal
 import subprocess
 import sys
@@ -29,7 +28,7 @@ import time
 from pathlib import Path
 
 from freeda_cli_config import MOVIE_STATE_PATH, VIDEO_STATE_PATH
-from freeda_cli_utils import find_bin, pid_alive
+from freeda_cli_utils import find_bin, pid_alive, player_processes
 
 # The two players are the same script with a flag, but they are independent
 # windows with their own run-state, so opening a film never closes the video
@@ -163,57 +162,6 @@ def _clear_state(kind: str = KIND_VIDEO) -> None:
 # ---------------------------------------------------------------------------
 # Process discovery
 # ---------------------------------------------------------------------------
-def _process_table() -> list[tuple[int, list[str]]]:
-    result = subprocess.run(
-        ["ps", "-axo", "pid=,command="],
-        text=True, capture_output=True, check=False,
-    )
-    rows: list[tuple[int, list[str]]] = []
-    mine = os.getpid()
-    for line in result.stdout.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        pid_str, _, command = line.partition(" ")
-        try:
-            pid = int(pid_str)
-        except ValueError:
-            continue
-        if pid == mine:
-            continue
-        try:
-            tokens = shlex.split(command)
-        except ValueError:
-            tokens = command.split()
-        rows.append((pid, tokens))
-    return rows
-
-
-def _is_video_row(tokens: list[str]) -> bool:
-    """True only for a Python process actually running ``video_player.py``.
-
-    Requiring the executable to be a Python interpreter (and rejecting ``-c``,
-    whose script text can name anything) stops a shell or editor whose command
-    line merely mentions the file from being mistaken for the player.
-    """
-    if not tokens:
-        return False
-    exe = Path(tokens[0]).name.lower()
-    args = tokens[1:]
-    if exe == "video_player.py":
-        return True
-    if not exe.startswith("python"):
-        return False
-    if "-c" in args:
-        return False
-    return any(Path(token).name == "video_player.py" for token in args)
-
-
-def _row_kind(tokens: list[str]) -> str:
-    """``"movie"`` for a player opened with ``--movies``, else ``"video"``."""
-    return KIND_MOVIE if any(t in ("--movies", "--movie") for t in tokens[1:]) else KIND_VIDEO
-
-
 def _player_processes(kind: str | None = None) -> list[tuple[int, str, str]]:
     """Live players as ``(pid, mode, kind)``, inferred from the script's args.
 
@@ -221,10 +169,12 @@ def _player_processes(kind: str | None = None) -> list[tuple[int, str, str]]:
     command only sees its own windows.
     """
     rows: list[tuple[int, str, str]] = []
-    for pid, tokens in _process_table():
-        if _is_video_row(tokens) and pid_alive(pid):
-            mode = "mini" if any(t in _MODE_WORDS for t in tokens[1:]) else "full"
-            rows.append((pid, mode, _row_kind(tokens)))
+    for pid, _comm, tail in player_processes("video_player.py"):
+        if not pid_alive(pid):
+            continue
+        mode = "mini" if any(t in _MODE_WORDS for t in tail) else "full"
+        row_kind = KIND_MOVIE if any(t in ("--movies", "--movie") for t in tail) else KIND_VIDEO
+        rows.append((pid, mode, row_kind))
     if kind is not None:
         rows = [row for row in rows if row[2] == kind]
     return rows

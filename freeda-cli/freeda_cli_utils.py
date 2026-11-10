@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -92,6 +94,60 @@ def process_command(pid: int) -> str:
         text=True, capture_output=True, check=False,
     )
     return result.stdout.strip()
+
+def _ps_field(field: str) -> dict[int, str]:
+    """One ``ps`` field per process, keyed by PID, each value left intact."""
+    result = subprocess.run(
+        ["ps", "-axo", f"pid=,{field}="],
+        text=True, capture_output=True, check=False,
+    )
+    rows: dict[int, str] = {}
+    for line in result.stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        pid_str, _, value = line.partition(" ")
+        try:
+            rows[int(pid_str)] = value
+        except ValueError:
+            continue
+    return rows
+
+def player_processes(script_name: str) -> list[tuple[int, str, list[str]]]:
+    """Find Python processes running ``script_name``, robust to spaces in paths.
+
+    Returns ``(pid, exe, tail_args)``: ``exe`` is the process executable (from
+    ``ps`` ``comm``, so an app-bundle interpreter in a path with spaces stays
+    whole) and ``tail_args`` are the arguments *after* the script name (station,
+    mode flags, video target, ...). ``ps`` prints argv without quoting, so
+    shlex-splitting the raw command line would tear apart a path like
+    ``.../Agentic Work/freeda-ai/radio_player.py`` or
+    ``.../Application Support/Freeda/Freeda Radio.app/.../Python``.
+    """
+    comms = _ps_field("comm")
+    argv_by_pid = _ps_field("args")
+    mine = os.getpid()
+    rows: list[tuple[int, str, list[str]]] = []
+    for pid, comm in comms.items():
+        if pid == mine:
+            continue
+        argv = argv_by_pid.get(pid, "")
+        idx = argv.rfind(script_name)
+        if idx < 0:
+            continue
+        exe = Path(comm).name.lower()
+        if exe != script_name and not exe.startswith("python"):
+            continue
+        # Reject ``python -c "<text that merely mentions the script>"``.
+        if re.search(r"(?:^|\s)-c(?:\s|$)", argv[:idx]):
+            continue
+        tail = argv[idx + len(script_name):]
+        try:
+            tail_args = shlex.split(tail)
+        except ValueError:
+            tail_args = tail.split()
+        rows.append((pid, comm, tail_args))
+    return rows
 
 def looks_like_backend_process(pid: int, backend: str) -> bool:
     """Avoid stopping an unrelated service that happens to use the configured port."""

@@ -27,7 +27,6 @@ import argparse
 import importlib.util
 import json
 import os
-import shlex
 import signal
 import subprocess
 import sys
@@ -35,7 +34,7 @@ import time
 from pathlib import Path
 
 from freeda_cli_config import RADIO_STATE_PATH
-from freeda_cli_utils import find_bin, pid_alive
+from freeda_cli_utils import find_bin, pid_alive, player_processes
 
 # Where the player writes its diagnostics. Truncated on every start, so it
 # always describes the most recent run.
@@ -187,61 +186,14 @@ def _clear_state() -> None:
 # ---------------------------------------------------------------------------
 # Process discovery
 # ---------------------------------------------------------------------------
-def _process_table() -> list[tuple[int, list[str]]]:
-    result = subprocess.run(
-        ["ps", "-axo", "pid=,command="],
-        text=True, capture_output=True, check=False,
-    )
-    rows: list[tuple[int, list[str]]] = []
-    mine = os.getpid()
-    for line in result.stdout.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        pid_str, _, command = line.partition(" ")
-        try:
-            pid = int(pid_str)
-        except ValueError:
-            continue
-        if pid == mine:
-            continue
-        try:
-            tokens = shlex.split(command)
-        except ValueError:
-            tokens = command.split()
-        rows.append((pid, tokens))
-    return rows
-
-
-def _is_radio_row(tokens: list[str]) -> bool:
-    """True only for a Python process actually running ``radio_player.py``.
-
-    Requiring the executable to be a Python interpreter (and rejecting ``-c``,
-    whose script text can name anything) stops a shell or editor whose command
-    line merely mentions the file from being mistaken for the player.
-    """
-    if not tokens:
-        return False
-    exe = Path(tokens[0]).name.lower()
-    args = tokens[1:]
-    if exe == "radio_player.py":
-        return True
-    if not exe.startswith("python"):
-        return False
-    if "-c" in args:
-        return False
-    return any(Path(token).name == "radio_player.py" for token in args)
-
-
 def _radio_processes() -> list[tuple[int, str | None, str]]:
     """Live radio players as ``(pid, station, mode)``, inferred from argv."""
     rows: list[tuple[int, str | None, str]] = []
-    for pid, tokens in _process_table():
-        if not (_is_radio_row(tokens) and pid_alive(pid)):
+    for pid, _comm, tail in player_processes("radio_player.py"):
+        if not pid_alive(pid):
             continue
-        args = tokens[1:]
-        mode = "full" if "--full" in args else "mini"
-        station = next((a.strip().lower() for a in args if not a.startswith("-")), None)
+        mode = "full" if "--full" in tail else "mini"
+        station = next((a.strip().lower() for a in tail if not a.startswith("-")), None)
         rows.append((pid, station, mode))
     return rows
 
