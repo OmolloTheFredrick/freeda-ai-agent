@@ -24,6 +24,17 @@ import argparse
 import sys
 from typing import List, Optional
 
+import macos_app
+
+# Dock identity (macOS): re-exec into a real "Freeda Video.app" so the tile is
+# named and iconed instead of showing the generic Python rocket.
+IDENTITY = macos_app.Identity(
+    name="Freeda Video",
+    bundle_id="ai.freeda.video",
+    icons=("video-icon.png", "freeda-avatar.png"),
+    script=__file__,
+)
+
 _MODE_WORDS = {"mini", "--mini", "-m"}
 
 
@@ -38,7 +49,13 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument("--movies", action="store_true",
                         help="Open as the movie player (catalogue search built in).")
     parser.add_argument("--debug", "-d", action="store_true", help="Stream WebKit diagnostics.")
-    args = parser.parse_args(sys.argv[1:] if argv is None else argv[1:])
+    raw = list(sys.argv if argv is None else argv)
+    args = parser.parse_args(raw[1:])
+
+    # Dock identity before the hub reads the screens (which starts AppKit):
+    # adopt() may re-exec into a real "Freeda Video.app".
+    IDENTITY.adopt(raw[1:])
+    IDENTITY.prepare()
 
     words = [w for w in args.target if w.strip()]
     mini = bool(args.mini)

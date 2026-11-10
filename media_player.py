@@ -107,10 +107,20 @@ from typing import Any, Callable, Dict, List, Optional
 
 import webview
 
+import macos_app
 from media_core import _page
 from music_player import MUSIC_PAGE
 
 import movie_providers
+
+# Dock identity (macOS): re-exec into a real "Freeda Media.app" so the hub's
+# tile is named and iconed instead of showing the generic Python rocket.
+IDENTITY = macos_app.Identity(
+    name="Freeda Media",
+    bundle_id="ai.freeda.media",
+    icons=("media-icon.png", "freeda-avatar.png"),
+    script=__file__,
+)
 
 STATE_PATH = Path(os.environ.get("FREEDA_MEDIA_STATE") or (Path.home() / ".pyclaw" / "freeda_media.json"))
 URL_TTL = 50 * 60            # resolved stream URLs expire after a few hours; refresh well before
@@ -2234,15 +2244,21 @@ class VideoApi(_CommonApi):
 # ---------------------------------------------------------------------------
 def main(argv: List[str]) -> None:
     which = argv[1].lower() if len(argv) > 1 else "both"
+    if which not in ("music", "video", "both"):
+        print(__doc__)
+        return
+
+    # Dock identity before the hub reads the screens (which starts AppKit):
+    # adopt() may re-exec into a real "Freeda Media.app".
+    IDENTITY.adopt(argv[1:])
+    IDENTITY.prepare()
+
     if which in ("music", "both"):
         HUB.open_music()
     if which in ("video", "both"):
         if len(argv) > 2:
             HUB._pending_video = " ".join(argv[2:])
         HUB.open_video()
-    if which not in ("music", "video", "both"):
-        print(__doc__)
-        return
     webview.start(debug=False)
 
 

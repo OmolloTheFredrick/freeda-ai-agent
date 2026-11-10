@@ -20,7 +20,17 @@ from __future__ import annotations
 import sys
 from typing import List, Optional
 
+import macos_app
 from media_core import _page
+
+# Dock identity (macOS): re-exec into a real "Freeda Music.app" so the tile is
+# named and iconed instead of showing the generic Python rocket.
+IDENTITY = macos_app.Identity(
+    name="Freeda Music",
+    bundle_id="ai.freeda.music",
+    icons=("music-icon.png", "freeda-avatar.png"),
+    script=__file__,
+)
 
 
 MUSIC_CSS = r"""
@@ -559,14 +569,21 @@ MUSIC_PAGE = _page("Freeda Music", MUSIC_CSS, MUSIC_BODY, MUSIC_JS)
 
 def main(argv: Optional[List[str]] = None) -> None:
     """Open the music player. ``mini``/``--mini`` opens the compact bar."""
-    import media_player          # local import keeps this module a thin shell
-    import webview
-
-    args = [a.strip().lower() for a in (sys.argv if argv is None else argv)][1:]
+    raw = list(sys.argv if argv is None else argv)
+    args = [a.strip().lower() for a in raw[1:]]
     flags = set(args)
     if flags & {"-h", "--help", "help"}:
         print(__doc__)
         return
+
+    # Dock identity before touching the hub (which reads the screens and so
+    # starts AppKit): adopt() may re-exec into a real "Freeda Music.app".
+    IDENTITY.adopt(raw[1:])
+    IDENTITY.prepare()
+
+    import media_player          # local import keeps this module a thin shell
+    import webview
+
     mini = bool(flags & {"mini", "--mini", "-m"})
     debug = bool(flags & {"--debug", "-d"})
 
