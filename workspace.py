@@ -142,8 +142,99 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 .att-img img { width:100%; height:100%; object-fit:cover; } .att-img:hover { border-color:rgba(34,211,238,.5); }
 .att-img.missing { display:flex; align-items:center; justify-content:center; color:#64748b; font-size:11px; }
 #composer.drag { outline:2px dashed rgba(34,211,238,.6); outline-offset:3px; }
-#lightbox { position:fixed; inset:0; z-index:100; background:rgba(2,6,23,.86); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.6rem; cursor:zoom-out; }
+#lightbox { position:fixed; inset:0; z-index:115; background:rgba(2,6,23,.86); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.6rem; cursor:zoom-out; }
 #lightbox img { max-width:92vw; max-height:84vh; border-radius:10px; box-shadow:0 20px 60px -10px rgba(0,0,0,.8); }
+/* In-app file dialog (sits above the workspace, below approvals and the lightbox). */
+#fileDialog { position:fixed; inset:0; z-index:110; display:flex; align-items:center; justify-content:center; padding:3vh 3vw; background:rgba(1,4,12,.7); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(6px); }
+#fileDialog.hidden { display:none; }
+.fx-win { width:min(1120px,100%); height:min(84vh,780px); display:grid; grid-template-rows:auto minmax(0,1fr) auto; background:rgba(4,12,28,.93); backdrop-filter:blur(28px) saturate(140%); -webkit-backdrop-filter:blur(28px) saturate(140%); border:1px solid rgba(0,170,255,.25); border-radius:18px; box-shadow:0 30px 80px -20px rgba(0,0,0,.85), 0 0 60px -28px #00d2ff; overflow:hidden; color:#cfe8ff; animation:fxIn .16s ease-out; }
+@keyframes fxIn { from { opacity:0; transform:translateY(8px) scale(.985); } }
+.fx-head { display:flex; align-items:center; gap:.4rem; padding:.65rem .8rem; border-bottom:1px solid rgba(0,170,255,.15); background:rgba(2,8,20,.55); }
+.fx-btn { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:30px; height:30px; border-radius:9px; color:#8fb7d9; border:1px solid transparent; transition:background .12s, color .12s, border-color .12s; }
+.fx-btn svg { width:16px; height:16px; }
+.fx-btn:hover:not(:disabled) { background:rgba(0,163,255,.12); color:#e0f4ff; border-color:rgba(0,170,255,.25); }
+.fx-btn:disabled { opacity:.3; cursor:default; }
+.fx-btn.on { background:rgba(0,163,255,.18); color:#7fdcff; border-color:rgba(0,170,255,.35); }
+.fx-crumbs { flex:1; min-width:0; display:flex; align-items:center; gap:1px; height:32px; padding:0 .4rem; border-radius:10px; background:rgba(0,0,0,.25); border:1px solid rgba(0,170,255,.12); overflow:hidden; cursor:text; }
+.fx-crumbs:focus-within { border-color:#00a3ff; box-shadow:0 0 0 3px rgba(0,163,255,.15); }
+.fx-crumbs button { flex-shrink:1; min-width:24px; max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:2px 6px; border-radius:6px; font-size:12.5px; color:#9cc3e4; cursor:pointer; }
+.fx-crumbs button:hover { background:rgba(0,163,255,.14); color:#fff; }
+.fx-crumbs button:last-of-type { flex-shrink:0; color:#e6f6ff; font-weight:600; }
+.fx-crumbs .sep { flex-shrink:0; color:#3b5878; }
+.fx-crumbs .sep svg { width:12px; height:12px; }
+.fx-crumbs input { flex:1; min-width:0; background:transparent; outline:none; font:12.5px ui-monospace, Menlo, monospace; color:#e6f6ff; }
+.fx-search { display:flex; align-items:center; gap:.4rem; width:200px; flex-shrink:0; height:32px; padding:0 .6rem; border-radius:10px; background:rgba(0,0,0,.25); border:1px solid rgba(0,170,255,.12); color:#6f93b5; }
+.fx-search svg { width:14px; height:14px; flex-shrink:0; }
+.fx-search:focus-within { border-color:#00a3ff; box-shadow:0 0 0 3px rgba(0,163,255,.15); }
+.fx-search input { flex:1; min-width:0; background:transparent; outline:none; font-size:12.5px; color:#e6f6ff; }
+.fx-search input::placeholder { color:#4f7396; }
+.fx-div { width:1px; height:20px; background:rgba(0,170,255,.15); margin:0 .15rem; flex-shrink:0; }
+.fx-mid { display:grid; grid-template-columns:200px minmax(0,1fr); min-height:0; }
+.fx-mid.insp { grid-template-columns:200px minmax(0,1fr) 264px; }
+.fx-mid:not(.insp) .fx-insp { display:none; }
+.fx-side { overflow:auto; padding:.4rem .5rem .8rem; border-right:1px solid rgba(0,170,255,.12); background:rgba(2,8,20,.35); }
+.fx-side h4 { font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:#4f7396; padding:.75rem .6rem .3rem; }
+.fx-loc { display:flex; align-items:center; gap:.55rem; width:100%; padding:.38rem .6rem; border-radius:9px; font-size:12.5px; color:#a9c8e4; text-align:left; }
+.fx-loc svg { width:15px; height:15px; flex-shrink:0; color:#4fa9de; }
+.fx-loc span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fx-loc:hover { background:rgba(0,163,255,.1); color:#fff; }
+.fx-loc.on { background:rgba(8,38,90,.7); color:#7fdcff; box-shadow:inset 2px 0 0 #00a3ff; }
+.fx-body { position:relative; overflow:auto; padding:.9rem; outline:none; }
+.fx-body:focus-visible { box-shadow:inset 0 0 0 1px rgba(0,163,255,.35); }
+.fx-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(116px, 1fr)); gap:.6rem; }
+.fx-card { display:flex; flex-direction:column; align-items:center; gap:.3rem; padding:.7rem .45rem .55rem; border-radius:14px; background:rgba(10,24,48,.45); border:1px solid rgba(0,170,255,.1); user-select:none; transition:background .12s, border-color .12s, transform .12s; }
+.fx-card:hover { background:rgba(14,36,70,.6); border-color:rgba(0,170,255,.3); transform:translateY(-1px); }
+.fx-card.sel, .fx-row.sel { background:rgba(8,38,90,.82); border-color:#00a3ff; box-shadow:0 0 18px -4px rgba(0,163,255,.55); }
+.fx-card.dim, .fx-row.dim { opacity:.38; }
+.fx-card.hid .fx-name, .fx-row.hid .nm span { font-style:italic; opacity:.75; }
+.fx-thumb { width:72px; height:58px; display:flex; align-items:center; justify-content:center; border-radius:10px; overflow:hidden; }
+.fx-thumb img { width:100%; height:100%; object-fit:cover; border-radius:8px; }
+.fx-thumb svg { width:38px; height:38px; stroke-width:1.5; }
+.fx-name { width:100%; font-size:12px; line-height:1.25; color:#dcefff; text-align:center; word-break:break-word; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.fx-sub { font-size:10.5px; color:#5f84a8; white-space:nowrap; }
+.c-dir { color:#38bdf8; } .c-img { color:#c084fc; } .c-code { color:#34d399; } .c-doc { color:#fbbf24; }
+.c-arc { color:#fb923c; } .c-media { color:#f472b6; } .c-file { color:#94a3b8; }
+.fx-lhead, .fx-row { display:grid; grid-template-columns:minmax(0,1fr) 150px 130px 76px; gap:.75rem; align-items:center; padding:.36rem .6rem; }
+.fx-lhead { position:sticky; top:-.9rem; z-index:1; margin:-.9rem -.9rem .3rem; padding:.55rem 1.5rem; background:rgba(4,12,28,.96); border-bottom:1px solid rgba(0,170,255,.12); }
+.fx-lhead button { display:flex; align-items:center; gap:.25rem; font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:#4f7396; text-align:left; }
+.fx-lhead button:hover, .fx-lhead button.on { color:#7fdcff; }
+.fx-lhead svg { width:11px; height:11px; }
+.fx-row { border-radius:9px; border:1px solid transparent; color:#cfe3f7; font-size:12.5px; user-select:none; }
+.fx-row:hover { background:rgba(14,36,70,.5); }
+.fx-row .nm { display:flex; align-items:center; gap:.55rem; min-width:0; }
+.fx-row .nm span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fx-row svg { width:16px; height:16px; flex-shrink:0; }
+.fx-row .mut { color:#6f93b5; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.fx-state { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.6rem; color:#6f93b5; font-size:13px; text-align:center; padding:2rem; }
+.fx-state svg { width:34px; height:34px; color:#2f5577; }
+.fx-state .err { max-width:420px; color:#fda4af; font-size:12.5px; }
+.fx-state button { font-size:12px; color:#7fdcff; padding:.3rem .8rem; border-radius:8px; border:1px solid rgba(0,170,255,.3); }
+.fx-state button:hover { background:rgba(0,163,255,.12); }
+.fx-insp { overflow:auto; border-left:1px solid rgba(0,170,255,.12); background:rgba(2,8,20,.35); padding:1rem; display:flex; flex-direction:column; gap:.85rem; }
+.fx-prev { height:170px; flex-shrink:0; display:flex; align-items:center; justify-content:center; border-radius:14px; background:rgba(0,0,0,.3); border:1px solid rgba(0,170,255,.12); overflow:hidden; }
+.fx-prev img { max-width:100%; max-height:100%; object-fit:contain; }
+.fx-prev pre { align-self:stretch; width:100%; margin:0; padding:.6rem .7rem; font:10.5px/1.45 ui-monospace, Menlo, monospace; color:#9fc4e4; white-space:pre-wrap; word-break:break-all; overflow:hidden; }
+.fx-prev svg { width:56px; height:56px; stroke-width:1.3; }
+.fx-ttl { font-size:14px; font-weight:600; color:#eaf7ff; word-break:break-word; line-height:1.3; }
+.fx-meta { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.4rem .8rem; font-size:11.5px; margin:0; }
+.fx-meta dt { color:#4f7396; } .fx-meta dd { color:#bcd8f0; word-break:break-all; margin:0; }
+.fx-acts { display:flex; flex-direction:column; gap:.35rem; margin-top:auto; }
+.fx-act { display:flex; align-items:center; gap:.5rem; padding:.45rem .65rem; border-radius:9px; font-size:12px; color:#a9c8e4; background:rgba(0,163,255,.06); border:1px solid rgba(0,170,255,.14); }
+.fx-act:hover { background:rgba(0,163,255,.14); color:#fff; }
+.fx-act svg { width:14px; height:14px; }
+.fx-act kbd { margin-left:auto; font:10px ui-monospace, Menlo, monospace; color:#4f7396; }
+.fx-foot { display:flex; align-items:center; gap:.6rem; padding:.65rem .9rem; border-top:1px solid rgba(0,170,255,.15); background:rgba(2,8,20,.55); }
+.fx-sum { flex:1; min-width:0; font-size:12px; color:#7d9fc0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fx-sel { height:32px; border-radius:9px; background:rgba(0,0,0,.3); border:1px solid rgba(0,170,255,.18); color:#bcd8f0; font-size:12px; padding:0 .5rem; outline:none; }
+.fx-sel option { background:#06142b; }
+.fx-link { font-size:11.5px; color:#4f7396; text-decoration:underline dotted; text-underline-offset:3px; white-space:nowrap; }
+.fx-link:hover { color:#7fdcff; }
+.fx-cancel { height:34px; padding:0 1rem; border-radius:10px; font-size:13px; color:#a9c8e4; border:1px solid rgba(0,170,255,.18); }
+.fx-cancel:hover { background:rgba(255,255,255,.05); color:#fff; }
+.fx-ok { height:34px; min-width:96px; padding:0 1.1rem; border-radius:10px; font-size:13px; font-weight:600; color:#001526; background:linear-gradient(180deg,#38d4ff,#00a3ff); box-shadow:0 0 22px -6px #00a3ff; }
+.fx-ok:disabled { opacity:.35; box-shadow:none; cursor:default; }
+.fx-ok:not(:disabled):hover { filter:brightness(1.1); }
+@media (max-width: 860px) { .fx-mid, .fx-mid.insp { grid-template-columns:minmax(0,1fr); } .fx-side, .fx-insp { display:none; } .fx-search { width:140px; } }
 .status-chip { display:inline-flex; align-items:center; gap:.4rem; padding:2px 8px; border-radius:8px; }
 @keyframes spin { to { transform:rotate(360deg); } } .spin { animation:spin 1s linear infinite; }
 .caret > :last-child::after, .caret:empty::after { content:'▍'; color:var(--acc); animation:blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity:0; } }
@@ -731,16 +822,6 @@ function addPending(list) {
   }
   renderTray();
 }
-async function pickFiles() {
-  if (HAS_PY() && typeof window.pywebview.api.pick_attachments === 'function') {
-    let r = null;
-    try { r = await window.pywebview.api.pick_attachments(); } catch (e) { r = { ok: false, error: String(e) }; }
-    if (!r || !r.ok) { if (r && r.error) log('attach failed: ' + r.error, 'rose'); return; }
-    (r.errors || []).forEach((e) => log('attach: ' + e, 'amber'));
-    addPending(r.files || []);
-    ta.focus();
-  } else $('filePicker').click();
-}
 function readDataUrl(file) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
 }
@@ -765,6 +846,514 @@ async function stageFiles(fileList) {
     renderTray();
   }
 }
+// --- In-app file dialog. Python lists folders; this draws them. ---
+var projectRoots = [];
+const fx = {
+  open: false, data: null, list: [], idx: new Map(), sel: new Set(), cursor: null, anchor: null,
+  back: [], fwd: [], seq: 0, locs: null, sort: { key: 'name', dir: 1 }, ta: '', taTimer: 0,
+  view: localStorage.getItem('fx.view') || 'grid',
+  insp: localStorage.getItem('fx.insp') !== '0',
+  hidden: localStorage.getItem('fx.hidden') === '1',
+};
+const fxIconCache = {};
+// Lucide SVG markup is cached as strings so big folders don't re-scan the DOM.
+function fxIco(name, cls) {
+  const k = name + '|' + (cls || '');
+  if (fxIconCache[k]) return fxIconCache[k];
+  let html = '<i data-lucide="' + name + '" class="' + (cls || '') + '"></i>';
+  try {
+    const L = window.lucide, key = name.replace(/(^|-)(\w)/g, (_, a, b) => b.toUpperCase());
+    const node = L && L.icons && L.icons[key];
+    if (node && L.createElement) {
+      const svg = L.createElement(node);
+      svg.setAttribute('class', ('lucide lucide-' + name + ' ' + (cls || '')).trim());
+      html = svg.outerHTML;
+    }
+  } catch (e) { /* fall back to <i data-lucide> + createIcons */ }
+  return (fxIconCache[k] = html);
+}
+function fxIcons(root) { if (window.lucide && root.querySelector('i[data-lucide]')) lucide.createIcons(); }
+const fxKey = (d) => (d ? (d.virtual ? ':recent' : d.path) : '');
+function fxCat(e) {
+  if (e.dir) return 'dir';
+  if (isImage(e)) return 'img';
+  const n = (e.name || '').toLowerCase(), m = e.mime || '';
+  if (/^(audio|video)\//.test(m)) return 'media';
+  if (/zip|tar|gzip|compressed|x-7z|rar/.test(m) || /\.(zip|tgz|gz|tar|rar|7z|dmg|bz2|xz)$/.test(n)) return 'arc';
+  if (/\.(pdf|docx?|xlsx?|pptx?|key|pages|numbers|rtf|odt|ods|epub)$/.test(n)) return 'doc';
+  if (/^text\//.test(m) || /json|xml|javascript|yaml|toml|x-sh|python/.test(m) || !/\.[^.]+$/.test(n) ||
+      /\.(py|js|mjs|cjs|ts|tsx|jsx|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|rb|php|sh|zsh|bash|fish|sql|html?|css|scss|less|vue|svelte|json|jsonl|ya?ml|toml|ini|cfg|conf|env|md|mdx|txt|csv|tsv|log|xml|lock|gradle|lua|r|pl|ipynb)$/.test(n)) return 'code';
+  return 'file';
+}
+function fxEntryIcon(e, cls) {
+  const c = fxCat(e);
+  const name = c === 'dir' ? (/\.app$/.test(e.name) ? 'app-window' : 'folder') : c === 'img' ? 'image'
+    : c === 'arc' ? 'file-archive' : c === 'doc' ? 'file-text' : c === 'code' ? fileIcon(e) : c === 'media' ? fileIcon(e) : 'file';
+  return fxIco(name, (cls || '') + ' c-' + c);
+}
+function fxTypeOk(e) {
+  const t = $('fxType').value, c = fxCat(e);
+  return t === 'all' || c === 'dir' || c === t;
+}
+function fxDate(t) {
+  if (!t) return '—';
+  const d = new Date(t * 1000), now = new Date(), tm = { hour: 'numeric', minute: '2-digit' };
+  if (d.toDateString() === now.toDateString()) return 'Today, ' + d.toLocaleTimeString([], tm);
+  if (d.toDateString() === new Date(now - 864e5).toDateString()) return 'Yesterday, ' + d.toLocaleTimeString([], tm);
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
+const fxShort = (p) => (fx.locs && fx.locs.home && p && p.indexOf(fx.locs.home) === 0 ? '~' + p.slice(fx.locs.home.length) : p || '');
+
+async function pickFiles() {
+  if (HAS_PY() && typeof window.pywebview.api.browse_dir === 'function') return openFileDialog();
+  return systemPickFiles();
+}
+async function systemPickFiles() {
+  if (HAS_PY() && typeof window.pywebview.api.pick_attachments === 'function') {
+    let r = null;
+    try { r = await window.pywebview.api.pick_attachments(); } catch (e) { r = { ok: false, error: String(e) }; }
+    if (!r || !r.ok) { if (r && r.error) log('attach failed: ' + r.error, 'rose'); return; }
+    (r.errors || []).forEach((e) => log('attach: ' + e, 'amber'));
+    addPending(r.files || []);
+    ta.focus();
+  } else $('filePicker').click();
+}
+async function openFileDialog(start) {
+  const layer = $('fileDialog');
+  if (fx.open) return;
+  fx.open = true; fx.back = []; fx.fwd = []; fx.data = null; fx.sel.clear();
+  $('fxFilter').value = '';
+  layer.classList.remove('hidden');
+  fxPrefs();
+  fxIcons(layer);
+  $('fxBody').focus();
+  fxLoadLocations();
+  const last = start || localStorage.getItem('fx.last') || '';
+  await fxGo(last, { hist: false, fallback: !start });
+}
+function fxClose() {
+  if (!fx.open) return;
+  fx.open = false; fx.seq++;
+  $('fileDialog').classList.add('hidden');
+  if (fxThumbObs) fxThumbObs.disconnect();
+  ta.focus();
+}
+function fxSystemPicker() { fxClose(); systemPickFiles(); }
+function fxPrefs() {
+  $('fxMid').classList.toggle('insp', fx.insp);
+  $('fxInspBtn').classList.toggle('on', fx.insp);
+  $('fxGridBtn').classList.toggle('on', fx.view === 'grid');
+  $('fxListBtn').classList.toggle('on', fx.view === 'list');
+  const h = $('fxHiddenBtn');
+  h.classList.toggle('on', fx.hidden);
+  h.innerHTML = fxIco(fx.hidden ? 'eye' : 'eye-off');
+  h.title = (fx.hidden ? 'Hide' : 'Show') + ' hidden files (⌘⇧.)';
+}
+function fxSetView(v) {
+  fx.view = v; localStorage.setItem('fx.view', v); fxPrefs(); fxRender();
+  fxScrollTo(fx.cursor);
+}
+function fxToggle(what) {
+  if (what === 'insp') { fx.insp = !fx.insp; localStorage.setItem('fx.insp', fx.insp ? '1' : '0'); fxPrefs(); fxInspect(); return; }
+  if (what === 'hidden') {
+    fx.hidden = !fx.hidden; localStorage.setItem('fx.hidden', fx.hidden ? '1' : '0'); fxPrefs();
+    if (fx.data) fxGo(fxKey(fx.data), { hist: false, keep: true });
+  }
+}
+function fxTypeChanged() {
+  for (const p of [...fx.sel]) { const e = fx.list[fx.idx.get(p)]; if (e && !fxTypeOk(e)) fx.sel.delete(p); }
+  fxRender();
+}
+async function fxLoadLocations() {
+  const r = await bridgeCall('browse_locations', projectRoots).catch(() => null);
+  if (!fx.open || !r || !r.ok) return;
+  fx.locs = r; fxSide();
+}
+function fxSide() {
+  const box = $('fxSide'), L = fx.locs;
+  if (!L) { box.innerHTML = ''; return; }
+  const cur = fxKey(fx.data);
+  const group = (title, rows) => !rows || !rows.length ? '' : '<h4>' + esc(title) + '</h4>' + rows.map((r) => {
+    const key = r.id === 'recent' ? ':recent' : r.path;
+    return '<button type="button" class="fx-loc' + (key === cur ? ' on' : '') + '" data-go="' + escAttr(key) + '" title="' + escAttr(fxShort(r.path) || r.name) + '">' +
+      fxIco(r.icon || 'folder') + '<span>' + esc(r.name) + '</span></button>';
+  }).join('');
+  box.innerHTML = group('Quick access', L.quick) + group('Projects', L.projects) + group('Locations', L.places);
+  fxIcons(box);
+}
+function fxState(kind, msg) {
+  const body = $('fxBody');
+  if (kind === 'loading') body.innerHTML = '<div class="fx-state">' + fxIco('loader-circle', 'spin') + '<span>Reading folder…</span></div>';
+  else if (kind === 'error') body.innerHTML = '<div class="fx-state">' + fxIco('folder-x') + '<div class="err"></div>' +
+    '<div class="flex gap-2"><button type="button" onclick="fxRetry()">Try again</button><button type="button" onclick="fxGo(\'\')">Go home</button></div></div>';
+  if (kind === 'error') body.querySelector('.err').textContent = msg || 'This folder could not be read.';
+  fxIcons(body);
+}
+function fxRetry() { fxGo(fx.failed || '', { hist: false }); }
+async function fxGo(target, opts) {
+  opts = opts || {};
+  const seq = ++fx.seq;
+  const spin = setTimeout(() => { if (seq === fx.seq) fxState('loading'); }, 160);
+  let r = await bridgeCall('browse_dir', target || '', fx.hidden).catch((e) => ({ ok: false, error: String(e) }));
+  if ((!r || !r.ok) && opts.fallback && target) r = await bridgeCall('browse_dir', '', fx.hidden).catch(() => r);
+  clearTimeout(spin);
+  if (seq !== fx.seq || !fx.open) return;
+  if (!r || !r.ok) {
+    fx.failed = target;
+    fxState('error', (r && r.error) || 'This folder could not be read.');
+    log('file dialog: ' + ((r && r.error) || 'could not read ' + target), 'amber');
+    return;
+  }
+  const prev = fx.data;
+  if (opts.hist !== false && prev && fxKey(prev) !== fxKey(r)) { fx.back.push(fxKey(prev)); fx.fwd = []; }
+  const keep = opts.keep && prev && fxKey(prev) === fxKey(r) ? [...fx.sel] : [];
+  fx.data = r;
+  fx.sel = new Set(keep); fx.cursor = keep[keep.length - 1] || null; fx.anchor = fx.cursor;
+  if (!opts.keep) { $('fxFilter').value = ''; fx.sort = r.virtual ? { key: '', dir: 1 } : { key: 'name', dir: 1 }; }
+  localStorage.setItem('fx.last', fxKey(r));
+  fxRender();
+  if (opts.select && fx.idx.has(opts.select)) { fxSelectOnly(opts.select); }
+  if (opts.select || opts.keep) fxScrollTo(fx.cursor);
+  else $('fxBody').scrollTop = 0;
+  fxSide();
+}
+function fxUp() { if (fx.data && fx.data.parent) fxGo(fx.data.parent, { select: fx.data.path }); }
+function fxHist(dir) {
+  const from = dir < 0 ? fx.back : fx.fwd, to = dir < 0 ? fx.fwd : fx.back;
+  if (!from.length) return;
+  const target = from.pop();
+  if (fx.data) to.push(fxKey(fx.data));
+  fxGo(target, { hist: false });
+}
+function fxVisible() {
+  const d = fx.data;
+  if (!d) return [];
+  const q = $('fxFilter').value.trim().toLowerCase();
+  let rows = (d.entries || []).filter((e) => !q || e.name.toLowerCase().includes(q));
+  const { key, dir } = fx.sort;
+  if (key) {
+    const cmp = key === 'name' ? (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+      : key === 'kind' ? (a, b) => (a.kind || '').localeCompare(b.kind || '') || a.name.localeCompare(b.name)
+      : (a, b) => (a[key] || 0) - (b[key] || 0) || a.name.localeCompare(b.name);
+    rows = rows.slice().sort((a, b) => (b.dir - a.dir) || cmp(a, b) * dir);
+  }
+  return rows;
+}
+function fxCrumbs() {
+  const box = $('fxCrumbs'), d = fx.data;
+  if (!d) { box.innerHTML = ''; return; }
+  const crumbs = d.virtual ? [{ name: d.name || 'Recent', path: ':recent' }] : (d.crumbs || []);
+  const sep = '<span class="sep">' + fxIco('chevron-right') + '</span>';
+  box.innerHTML = crumbs.map((c) => '<button type="button" data-go="' + escAttr(c.path) + '" title="' + escAttr(c.path) + '">' +
+    (c.name === '~' ? fxIco('house', 'inline w-3.5 h-3.5 -mt-0.5') : esc(c.name)) + '</button>').join(sep);
+  fxIcons(box);
+}
+function fxEditPath(seed) {
+  const box = $('fxCrumbs'), d = fx.data;
+  if (box.querySelector('input')) return;
+  const inp = document.createElement('input');
+  inp.id = 'fxPath'; inp.spellcheck = false; inp.autocomplete = 'off';
+  inp.value = seed != null ? seed : (d && !d.virtual ? fxShort(d.path) + (d.path === '/' ? '' : '/') : '~/');
+  box.replaceChildren(inp); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+  let done = false;
+  const finish = (go) => {
+    if (done) return; done = true;
+    const v = inp.value.trim();
+    fxCrumbs(); if (go && v) fxGo(v); else $('fxBody').focus();
+  };
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+  });
+  inp.addEventListener('blur', () => finish(false));
+}
+function fxRender() {
+  const body = $('fxBody'), d = fx.data;
+  if (!d) return;
+  fx.list = fxVisible();
+  fx.idx = new Map(fx.list.map((e, i) => [e.path, i]));
+  for (const p of [...fx.sel]) if (!fx.idx.has(p)) fx.sel.delete(p);
+  if (fx.cursor && !fx.idx.has(fx.cursor)) fx.cursor = null;
+  fxCrumbs();
+  $('fxBack').disabled = !fx.back.length;
+  $('fxFwd').disabled = !fx.fwd.length;
+  $('fxUpBtn').disabled = !d.parent;
+  const q = $('fxFilter').value.trim();
+  if (!fx.list.length) {
+    body.innerHTML = '<div class="fx-state">' + fxIco(q ? 'search-x' : d.virtual ? 'clock' : 'folder-open') + '<span></span></div>';
+    body.querySelector('span').textContent = q ? 'Nothing here matches “' + q + '”.'
+      : d.virtual ? 'Files you attach will show up here.' : d.hidden && !fx.hidden ? 'Only hidden files here — press ⌘⇧. to show them.' : 'This folder is empty.';
+  } else if (fx.view === 'list') {
+    const col = (key, label) => '<button type="button" data-sort="' + key + '" class="' + (fx.sort.key === key ? 'on' : '') + '">' + label +
+      (fx.sort.key === key ? fxIco(fx.sort.dir > 0 ? 'chevron-up' : 'chevron-down') : '') + '</button>';
+    body.innerHTML = '<div class="fx-list"><div class="fx-lhead">' + col('name', 'Name') + col('mtime', 'Modified') + col('kind', 'Kind') + col('size', 'Size') + '</div>' +
+      fx.list.map((e, i) => '<div class="fx-row' + fxCls(e) + '" data-i="' + i + '" title="' + escAttr(e.path) + '">' +
+        '<div class="nm">' + fxEntryIcon(e) + '<span>' + esc(e.name) + '</span></div>' +
+        '<div class="mut">' + esc(fxDate(e.mtime)) + '</div><div class="mut">' + esc(e.kind || '') + '</div>' +
+        '<div class="mut">' + (e.dir ? '—' : esc(fmtSize(e.size) || '0 B')) + '</div></div>').join('') + '</div>';
+  } else {
+    body.innerHTML = '<div class="fx-grid">' + fx.list.map((e, i) => '<div class="fx-card' + fxCls(e) + '" data-i="' + i + '" title="' + escAttr(e.path) + '">' +
+      '<div class="fx-thumb"' + (fxCat(e) === 'img' ? ' data-t="' + i + '"' : '') + '>' + fxEntryIcon(e) + '</div>' +
+      '<div class="fx-name">' + esc(e.name) + '</div>' +
+      '<div class="fx-sub">' + esc(e.dir ? (d.virtual ? fxShort(e.path) : 'Folder') : (fmtSize(e.size) || '0 B')) + '</div></div>').join('') + '</div>';
+    fxThumbs(body);
+  }
+  fxIcons(body);
+  fxFoot(); fxInspect();
+}
+function fxCls(e) {
+  return (fx.sel.has(e.path) ? ' sel' : '') + (fxTypeOk(e) ? '' : ' dim') + (e.hidden ? ' hid' : '');
+}
+// Only image cards ask Python for a thumbnail, and only once they scroll near view.
+const fxThumbCache = new Map();
+let fxThumbObs = null;
+function fxThumbUrl(e) {
+  const k = e.path + '@' + e.mtime;
+  if (!fxThumbCache.has(k)) fxThumbCache.set(k, bridgeCall('file_thumbnail', e.path).then((r) => (r && r.ok && r.url) || null).catch(() => null));
+  return fxThumbCache.get(k);
+}
+function fxThumbs(body) {
+  const cells = body.querySelectorAll('.fx-thumb[data-t]');
+  if (!cells.length) return;
+  const load = (el) => {
+    const e = fx.list[+el.dataset.t];
+    if (!e) return;
+    fxThumbUrl(e).then((url) => { if (url && el.isConnected) { const img = new Image(); img.alt = ''; img.decoding = 'async'; img.src = url; el.replaceChildren(img); } });
+  };
+  if (!('IntersectionObserver' in window)) { cells.forEach(load); return; }
+  if (fxThumbObs) fxThumbObs.disconnect();
+  fxThumbObs = new IntersectionObserver((list) => {
+    for (const it of list) if (it.isIntersecting) { fxThumbObs.unobserve(it.target); load(it.target); }
+  }, { root: body, rootMargin: '300px' });
+  cells.forEach((c) => fxThumbObs.observe(c));
+}
+function fxSelected() { return fx.list.filter((e) => fx.sel.has(e.path)); }
+function fxFiles() { return fxSelected().filter((e) => !e.dir && fxTypeOk(e)); }
+function fxFoot() {
+  const d = fx.data, sel = fxSelected(), files = sel.filter((e) => !e.dir && fxTypeOk(e)), ok = $('fxOk');
+  let sum;
+  if (sel.length) {
+    const size = files.reduce((n, e) => n + (e.size || 0), 0), dirs = sel.length - files.length;
+    sum = [files.length ? files.length + ' file' + (files.length === 1 ? '' : 's') + (size ? ' · ' + fmtSize(size) : '') : '',
+      dirs ? dirs + ' folder' + (dirs === 1 ? '' : 's') : ''].filter(Boolean).join(', ') + ' selected';
+  } else {
+    sum = fx.list.length + ' item' + (fx.list.length === 1 ? '' : 's');
+    if (d && d.hidden && !fx.hidden) sum += ' · ' + d.hidden + ' hidden';
+    if (d && d.truncated) sum += ' · showing the first ' + (d.entries || []).length;
+  }
+  $('fxSum').textContent = sum;
+  const openDir = !files.length && sel.length === 1 && sel[0].dir;
+  ok.disabled = !files.length && !openDir;
+  ok.textContent = openDir ? 'Open' : files.length > 1 ? 'Attach ' + files.length : 'Attach';
+}
+const fxTextCache = new Map();
+function fxInspect() {
+  const box = $('fxInsp');
+  if (!fx.insp || !fx.data) { box.innerHTML = ''; return; }
+  const sel = fxSelected(), d = fx.data;
+  const row = (k, v) => v ? '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>' : '';
+  const act = (fn, icon, label, kbd) => '<button type="button" class="fx-act" data-act="' + fn + '">' + fxIco(icon) + label + (kbd ? '<kbd>' + kbd + '</kbd>' : '') + '</button>';
+  let prev, title, meta, acts;
+  if (sel.length === 1) {
+    const e = sel[0];
+    prev = fxEntryIcon(e); title = e.name;
+    meta = row('Kind', e.kind) + (e.dir ? '' : row('Size', fmtSize(e.size) || '0 B')) + row('Modified', e.mtime ? new Date(e.mtime * 1000).toLocaleString() : '') +
+      row('Where', fxShort(e.path.slice(0, e.path.lastIndexOf('/')) || '/'));
+    acts = (e.dir ? act('open', 'folder-open', 'Open folder', '⌘↓') : act('look', 'eye', 'Quick Look', 'Space')) +
+      act('copy', 'copy', 'Copy path') + act('reveal', 'folder-search', 'Show in Finder');
+  } else if (sel.length > 1) {
+    const size = sel.reduce((n, e) => n + (e.size || 0), 0);
+    prev = fxIco('files', 'c-dir'); title = sel.length + ' items';
+    meta = row('Total size', fmtSize(size) || '—') + row('Kinds', [...new Set(sel.map((e) => e.kind))].slice(0, 4).join(', '));
+    acts = act('copy', 'copy', 'Copy paths');
+  } else {
+    prev = fxIco(d.virtual ? 'clock' : 'folder-open', 'c-dir'); title = d.name || '/';
+    meta = row('Items', String((d.entries || []).length)) + (d.virtual ? '' : row('Path', fxShort(d.path)));
+    acts = d.virtual ? '' : act('copy', 'copy', 'Copy path') + act('reveal', 'folder-search', 'Show in Finder');
+  }
+  box.innerHTML = '<div class="fx-prev">' + prev + '</div><div class="fx-ttl"></div><dl class="fx-meta">' + meta + '</dl><div class="fx-acts">' + acts + '</div>';
+  box.querySelector('.fx-ttl').textContent = title;
+  fxIcons(box);
+  if (sel.length !== 1) return;
+  const e = sel[0], pv = box.querySelector('.fx-prev'), cat = fxCat(e);
+  if (cat === 'img') fxThumbUrl(e).then((url) => { if (url && pv.isConnected) { const img = new Image(); img.alt = ''; img.src = url; pv.replaceChildren(img); } });
+  else if (cat === 'code' && e.size && e.size < 5e6) {
+    if (!fxTextCache.has(e.path)) fxTextCache.set(e.path, bridgeCall('file_text_preview', e.path).then((r) => (r && r.ok ? r.text : null)).catch(() => null));
+    fxTextCache.get(e.path).then((text) => { if (text && pv.isConnected) { const pre = document.createElement('pre'); pre.textContent = text; pv.replaceChildren(pre); } });
+  }
+}
+function fxCopy(text) {
+  const done = () => log('copied ' + (text.includes('\n') ? 'paths' : 'path'));
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallback());
+  else fallback();
+  function fallback() {
+    const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); done(); } catch (e) { log('copy failed', 'rose'); }
+    t.remove();
+  }
+}
+function fxQuickLook(e) {
+  if (!e || e.dir) return;
+  if (fxCat(e) === 'img') {
+    bridgeCall('attachment_preview', e.path).then((r) => {
+      if (r && r.ok && r.url) showLightbox(r.url, e.name);
+      else bridgeCall('open_attachment', e.path);
+    });
+  } else bridgeCall('open_attachment', e.path);
+}
+function fxAction(kind) {
+  const sel = fxSelected(), e = sel[0], d = fx.data;
+  if (kind === 'open' && e && e.dir) fxGo(e.path);
+  else if (kind === 'look') fxQuickLook(e);
+  else if (kind === 'copy') fxCopy(sel.length ? sel.map((x) => x.path).join('\n') : d.path);
+  else if (kind === 'reveal') bridgeCall('reveal_path', e ? e.path : d.path);
+}
+function fxPaint() {
+  $('fxBody').querySelectorAll('[data-i]').forEach((el) => {
+    const e = fx.list[+el.dataset.i];
+    el.classList.toggle('sel', !!e && fx.sel.has(e.path));
+  });
+  fxFoot(); fxInspect();
+}
+function fxScrollTo(path) {
+  if (!path || !fx.idx.has(path)) return;
+  const el = $('fxBody').querySelector('[data-i="' + fx.idx.get(path) + '"]');
+  if (el) el.scrollIntoView({ block: 'nearest' });
+}
+function fxSelectOnly(path) { fx.sel = new Set(path ? [path] : []); fx.cursor = fx.anchor = path || null; fxPaint(); }
+function fxClick(i, ev) {
+  const e = fx.list[i];
+  if (!e) return;
+  if (ev.metaKey || ev.ctrlKey) {
+    fx.sel.has(e.path) ? fx.sel.delete(e.path) : fx.sel.add(e.path);
+    fx.cursor = fx.anchor = e.path;
+  } else if (ev.shiftKey && fx.anchor && fx.idx.has(fx.anchor)) {
+    const a = fx.idx.get(fx.anchor), lo = Math.min(a, i), hi = Math.max(a, i);
+    fx.sel = new Set(fx.list.slice(lo, hi + 1).map((x) => x.path));
+    fx.cursor = e.path;
+  } else { fx.sel = new Set([e.path]); fx.cursor = fx.anchor = e.path; }
+  fxPaint();
+}
+function fxOpen(e) {
+  if (!e) return;
+  if (e.dir) return fxGo(e.path);
+  if (!fxTypeOk(e)) return;
+  fx.sel = new Set([e.path]);
+  fxAttach();
+}
+async function fxAttach() {
+  const files = fxFiles(), sel = fxSelected();
+  if (!files.length) { if (sel.length === 1 && sel[0].dir) fxGo(sel[0].path); return; }
+  const ok = $('fxOk'); ok.disabled = true; ok.textContent = 'Attaching…';
+  const r = await bridgeCall('choose_files', files.map((e) => e.path)).catch((e) => ({ ok: false, error: String(e) }));
+  if (!r || !r.ok) { log('attach failed: ' + ((r && r.error) || 'no response'), 'rose'); fxFoot(); return; }
+  (r.errors || []).forEach((e) => log('attach: ' + e, 'amber'));
+  addPending(r.files || []);
+  fxClose();
+}
+function fxCols() {
+  if (fx.view !== 'grid') return 1;
+  const cards = $('fxBody').querySelectorAll('.fx-card');
+  if (cards.length < 2) return 1;
+  const top = cards[0].offsetTop;
+  let n = 0;
+  while (n < cards.length && cards[n].offsetTop === top) n++;
+  return n || 1;
+}
+function fxMove(delta, extend) {
+  if (!fx.list.length) return;
+  const cur = fx.cursor && fx.idx.has(fx.cursor) ? fx.idx.get(fx.cursor) : -1;
+  const i = cur < 0 ? (delta > 0 ? 0 : fx.list.length - 1) : Math.max(0, Math.min(fx.list.length - 1, cur + delta));
+  const path = fx.list[i].path;
+  if (extend && fx.anchor && fx.idx.has(fx.anchor)) {
+    const a = fx.idx.get(fx.anchor), lo = Math.min(a, i), hi = Math.max(a, i);
+    fx.sel = new Set(fx.list.slice(lo, hi + 1).map((x) => x.path)); fx.cursor = path; fxPaint();
+  } else fxSelectOnly(path);
+  fxScrollTo(path);
+}
+function fxTypeAhead(ch) {
+  clearTimeout(fx.taTimer);
+  fx.ta += ch.toLowerCase();
+  fx.taTimer = setTimeout(() => { fx.ta = ''; }, 800);
+  const hit = fx.list.find((e) => e.name.toLowerCase().startsWith(fx.ta));
+  if (hit) { fxSelectOnly(hit.path); fxScrollTo(hit.path); }
+}
+function wireFileDialog() {
+  const layer = $('fileDialog'), body = $('fxBody'), filter = $('fxFilter');
+  layer.addEventListener('mousedown', (e) => { if (e.target === layer) fxClose(); });
+  body.addEventListener('click', (e) => {
+    const s = e.target.closest('[data-sort]');
+    if (s) {
+      const k = s.dataset.sort;
+      fx.sort = fx.sort.key === k ? { key: k, dir: -fx.sort.dir } : { key: k, dir: k === 'name' || k === 'kind' ? 1 : -1 };
+      fxRender(); return;
+    }
+    const card = e.target.closest('[data-i]');
+    if (card) fxClick(+card.dataset.i, e);
+    else if (!e.target.closest('button')) fxSelectOnly(null);
+    if (!e.target.closest('button')) body.focus();
+  });
+  body.addEventListener('dblclick', (e) => { const c = e.target.closest('[data-i]'); if (c) fxOpen(fx.list[+c.dataset.i]); });
+  $('fxSide').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) fxGo(b.dataset.go); });
+  $('fxCrumbs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-go]');
+    if (b) fxGo(b.dataset.go); else if (!e.target.closest('input')) fxEditPath();
+  });
+  $('fxInsp').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) fxAction(b.dataset.act); });
+  filter.addEventListener('input', () => { fxRender(); body.scrollTop = 0; });
+  filter.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (filter.value) { filter.value = ''; fxRender(); } else body.focus(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); body.focus(); fxMove(1); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!fx.sel.size && fx.list.length) fxSelectOnly(fx.list[0].path);
+      body.focus();
+      if (fx.list.length === 1) fxOpen(fx.list[0]);
+    }
+  });
+  // Capture phase so workspace shortcuts (view toggles, composer keys) stay quiet while the dialog is up.
+  window.addEventListener('keydown', (e) => {
+    if (!fx.open) return;
+    if ($('lightbox')) return;
+    const appr = $('approvalLayer');
+    if (appr && !appr.classList.contains('hidden')) return;
+    const t = e.target, inField = t && /INPUT|TEXTAREA|SELECT/.test(t.tagName) && layer.contains(t);
+    const mod = e.metaKey || e.ctrlKey;
+    // Fields and focused buttons keep their own keys (their handlers run after this).
+    if (inField && !(mod && /^[li]$/i.test(e.key))) return;
+    if (t && t.tagName === 'BUTTON' && layer.contains(t) && (e.key === 'Enter' || e.key === ' ')) return;
+    let handled = true;
+    if (e.key === 'Escape') fxClose();
+    else if (mod && e.shiftKey && (e.key === '.' || e.key === '>')) fxToggle('hidden');
+    else if (mod && e.key === 'ArrowUp') fxUp();
+    else if (mod && e.key === 'ArrowDown') fxOpen(fxSelected()[0]);
+    else if (mod && e.key === '[') fxHist(-1);
+    else if (mod && e.key === ']') fxHist(1);
+    else if (mod && (e.key === 'l' || e.key === 'L')) fxEditPath();
+    else if (mod && (e.key === 'f' || e.key === 'F')) { filter.focus(); filter.select(); }
+    else if (mod && (e.key === 'i' || e.key === 'I')) fxToggle('insp');
+    else if (mod && e.key === '1') fxSetView('grid');
+    else if (mod && e.key === '2') fxSetView('list');
+    else if (mod && (e.key === 'a' || e.key === 'A')) { fx.sel = new Set(fx.list.filter((x) => !x.dir && fxTypeOk(x)).map((x) => x.path)); fxPaint(); }
+    else if (e.key === 'Enter') fxAttach();
+    else if (e.key === 'Backspace' && !mod) fxUp();
+    else if (e.key === ' ' && !mod) fxQuickLook(fxSelected()[0]);
+    else if (e.key === 'ArrowRight') fxMove(1, e.shiftKey);
+    else if (e.key === 'ArrowLeft') fxMove(-1, e.shiftKey);
+    else if (e.key === 'ArrowDown') fxMove(fxCols(), e.shiftKey);
+    else if (e.key === 'ArrowUp') fxMove(-fxCols(), e.shiftKey);
+    else if (e.key === 'Home') fxMove(-fx.list.length);
+    else if (e.key === 'End') fxMove(fx.list.length);
+    else if ((e.key === '/' || e.key === '~') && !mod) fxEditPath(e.key === '~' ? '~/' : '/');
+    else if (e.key.length === 1 && !mod && !e.altKey) fxTypeAhead(e.key);
+    else handled = false;
+    if (handled) { e.preventDefault(); }
+    e.stopPropagation();
+  }, true);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireFileDialog);
+else wireFileDialog();
+
 $('filePicker').addEventListener('change', (e) => { stageFiles(e.target.files); e.target.value = ''; });
 ta.addEventListener('paste', (e) => {
   const files = e.clipboardData && e.clipboardData.files;
@@ -1293,6 +1882,7 @@ function renderProjects(data) {
     return;
   }
   const list = data.projects || [];
+  projectRoots = list.filter((p) => p.path).map((p) => ({ name: p.name, path: p.path }));
   if (!list.length) {
     box.innerHTML = '<p class="tag px-2 py-1">No OpenCode projects found.</p>';
     if (window.lucide) lucide.createIcons();
@@ -1687,6 +2277,7 @@ const FreedaBridge = {
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); }
     else if (kind === 'approval_request') { showApproval(p); }
+    else if (kind === 'approval_closed') { if (p.id && p.id === approvalCurrent) { hideApproval(); log('approval withdrawn: ' + (p.reason || ''), 'amber'); } }
     else if (kind === 'done') { finish(); refreshSessions(); setTimeout(refreshSessions, 3000); }
   },
   setMcp(o) { Object.assign(MCP, o); renderMcp(); },
@@ -1976,6 +2567,43 @@ setInterval(() => {
   renderMcp();
 }, 4000);
 </script>
+
+<!-- In-app file dialog for composer attachments. -->
+<div id="fileDialog" class="hidden" role="dialog" aria-modal="true" aria-label="Attach files">
+  <div class="fx-win">
+    <div class="fx-head">
+      <button type="button" class="fx-btn" id="fxBack" title="Back (⌘[)" onclick="fxHist(-1)"><i data-lucide="chevron-left"></i></button>
+      <button type="button" class="fx-btn" id="fxFwd" title="Forward (⌘])" onclick="fxHist(1)"><i data-lucide="chevron-right"></i></button>
+      <button type="button" class="fx-btn" id="fxUpBtn" title="Enclosing folder (⌘↑)" onclick="fxUp()"><i data-lucide="arrow-up"></i></button>
+      <div class="fx-crumbs" id="fxCrumbs" title="Click to type a path (⌘L)"></div>
+      <label class="fx-search"><i data-lucide="search"></i><input id="fxFilter" type="text" placeholder="Filter this folder" spellcheck="false" autocomplete="off"></label>
+      <span class="fx-div"></span>
+      <button type="button" class="fx-btn" id="fxHiddenBtn" title="Show hidden files (⌘⇧.)" onclick="fxToggle('hidden')"></button>
+      <button type="button" class="fx-btn" id="fxGridBtn" title="Icons (⌘1)" onclick="fxSetView('grid')"><i data-lucide="layout-grid"></i></button>
+      <button type="button" class="fx-btn" id="fxListBtn" title="List (⌘2)" onclick="fxSetView('list')"><i data-lucide="list"></i></button>
+      <button type="button" class="fx-btn" id="fxInspBtn" title="Inspector (⌘I)" onclick="fxToggle('insp')"><i data-lucide="panel-right"></i></button>
+      <span class="fx-div"></span>
+      <button type="button" class="fx-btn" title="Close (Esc)" aria-label="Close" onclick="fxClose()"><i data-lucide="x"></i></button>
+    </div>
+    <div class="fx-mid" id="fxMid">
+      <nav class="fx-side" id="fxSide" aria-label="Locations"></nav>
+      <div class="fx-body" id="fxBody" tabindex="0" aria-label="Files"></div>
+      <aside class="fx-insp" id="fxInsp" aria-label="Inspector"></aside>
+    </div>
+    <div class="fx-foot">
+      <div class="fx-sum" id="fxSum"></div>
+      <button type="button" class="fx-link" onclick="fxSystemPicker()" title="Open the operating system's file picker instead">Use system picker</button>
+      <select class="fx-sel" id="fxType" onchange="fxTypeChanged()" title="Show files of type">
+        <option value="all">All files</option>
+        <option value="code">Code &amp; text</option>
+        <option value="img">Images</option>
+        <option value="doc">Documents</option>
+      </select>
+      <button type="button" class="fx-cancel" onclick="fxClose()">Cancel</button>
+      <button type="button" class="fx-ok" id="fxOk" onclick="fxAttach()">Attach</button>
+    </div>
+  </div>
+</div>
 
 <!-- Reusable approval card: any tool that must ask first renders through here. -->
 <div id="approvalLayer" class="hidden" role="dialog" aria-modal="true" aria-labelledby="approvalTitle">
@@ -3171,6 +3799,7 @@ class WorkspaceApi:
         # Approval requests arrive on the agent thread; the card is only usable
         # if this window is actually on screen, so a presenter callback raises it.
         self._approval_sink = self._on_approval_request
+        self._approval_closer = self._on_approval_closed
         self._presenter: Optional[Any] = None
         # Live OpenCode transcript: one SSE reader + one delta flusher per
         # watched session. Buffers are coalesced so a fast model does not
@@ -3198,6 +3827,7 @@ class WorkspaceApi:
             import approvals
 
             approvals.set_sink(self._approval_sink)
+            approvals.on_close(self._approval_closer)
         except Exception as exc:  # pragma: no cover - defensive
             print(f"[workspace] approvals not attached: {exc}", flush=True)
         try:
@@ -3213,6 +3843,7 @@ class WorkspaceApi:
             import approvals
 
             approvals.clear_sink(self._approval_sink)
+            approvals.off_close(self._approval_closer)
             # A card nobody can answer must not leave a tool waiting: deny it.
             approvals.deny_all("the Freeda workspace was closed")
         except Exception:
@@ -3336,6 +3967,81 @@ class WorkspaceApi:
             except Exception as exc:
                 errors.append(str(exc))
         return {"ok": True, "files": files, "errors": errors}
+
+    # -- in-app file dialog ------------------------------------------------
+    def browse_locations(self, projects: Any = None) -> dict[str, Any]:
+        """Sidebar for the workspace's own file dialog."""
+        try:
+            import attachments
+
+            rows = [{"name": "Freeda", "path": str(Path(__file__).resolve().parent)}]
+            for item in projects if isinstance(projects, list) else []:
+                if isinstance(item, dict) and item.get("path"):
+                    rows.append({"name": str(item.get("name") or ""), "path": str(item["path"])})
+            return {"ok": True, **attachments.locations(rows)}
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def browse_dir(self, path: str = "", show_hidden: bool = False) -> dict[str, Any]:
+        try:
+            import attachments
+
+            if str(path or "") == ":recent":
+                return {"ok": True, **attachments.recent()}
+            return {"ok": True, **attachments.list_dir(str(path or ""), bool(show_hidden))}
+        except (FileNotFoundError, NotADirectoryError) as exc:
+            return {"ok": False, "error": str(exc)}
+        except PermissionError:
+            return {"ok": False, "error": "Freeda isn't allowed to read this folder. "
+                                          "Grant access in System Settings › Privacy & Security."}
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def file_thumbnail(self, path: str) -> dict[str, Any]:
+        try:
+            import attachments
+
+            return {"ok": True, **attachments.thumbnail(str(path or ""))}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def file_text_preview(self, path: str) -> dict[str, Any]:
+        try:
+            import attachments
+
+            return {"ok": True, **attachments.text_preview(str(path or ""))}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def choose_files(self, paths: Any) -> dict[str, Any]:
+        """The dialog's picks, described like native-picker results."""
+        import attachments
+
+        files, errors = [], []
+        for path in paths if isinstance(paths, list) else []:
+            try:
+                files.append(attachments.describe(str(path)))
+            except Exception as exc:
+                errors.append(str(exc))
+        attachments.remember(f["path"] for f in files)
+        return {"ok": True, "files": files, "errors": errors}
+
+    def reveal_path(self, path: str) -> bool:
+        """Show a file in Finder (or open its folder elsewhere)."""
+        target = Path(str(path or "")).expanduser()
+        if not target.exists():
+            return False
+        try:
+            if os.uname().sysname == "Darwin":
+                subprocess.Popen(["open", "-R", str(target)], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+            else:
+                folder = target if target.is_dir() else target.parent
+                subprocess.Popen(["xdg-open", str(folder)], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+            return True
+        except Exception:
+            return False
 
     def stage_attachment(self, name: str, data: str, mime: str = "") -> dict[str, Any]:
         """Save a pasted or dropped file so it has a path the model can open."""
@@ -3776,6 +4482,10 @@ class WorkspaceApi:
             except Exception:
                 pass
         return self._emit("approval_request", payload)
+
+    def _on_approval_closed(self, request_id: str, reason: str) -> None:
+        """A request was withdrawn (e.g. its OpenCode turn stopped): drop the card."""
+        self._emit("approval_closed", {"id": request_id, "reason": reason})
 
     def resolve_approval(self, request_id: str, approved: bool,
                          option: str = "") -> bool:

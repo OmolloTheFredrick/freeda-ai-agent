@@ -108,6 +108,7 @@ class ApprovalBroker:
         self._sinks: list[Callable[[dict[str, Any]], bool]] = []
         self._pending: dict[str, tuple[threading.Event, dict[str, Any]]] = {}
         self._seq = itertools.count(1)
+        self._closers: list[Callable[[str, str], None]] = []
 
     # -- wiring ------------------------------------------------------------
     def set_sink(self, fn: Callable[[dict[str, Any]], bool]) -> None:
@@ -127,6 +128,16 @@ class ApprovalBroker:
     def has_sink(self) -> bool:
         with self._lock:
             return bool(self._sinks)
+
+    def on_close(self, fn: Callable[[str, str], None]) -> None:
+        """Register ``fn(request_id, reason)``, told when a request is withdrawn."""
+        with self._lock:
+            if fn not in self._closers:
+                self._closers.append(fn)
+
+    def off_close(self, fn: Callable[[str, str], None]) -> None:
+        with self._lock:
+            self._closers = [item for item in self._closers if item is not fn]
 
     # -- request / resolve -------------------------------------------------
     def request(self, req: ApprovalRequest,
@@ -183,6 +194,25 @@ class ApprovalBroker:
             str(option or ""),
         )
         event.set()
+        return True
+
+    def cancel(self, request_id: str, reason: str = "cancelled") -> bool:
+        """Withdraw a pending request: deny it and tell the UI to close its card."""
+        if not self.resolve(request_id, False, reason):
+            return False
+        slot = None
+        with self._lock:
+            entry = self._pending.get(request_id)
+            closers = list(self._closers)
+        if entry:
+            slot = entry[1].get("decision")
+            if isinstance(slot, ApprovalDecision):
+                slot.source = "cancelled"
+        for fn in closers:
+            try:
+                fn(request_id, reason)
+            except Exception:  # noqa: BLE001 - a broken UI must not block cleanup
+                continue
         return True
 
     def deny_all(self, reason: str = "cancelled") -> int:
@@ -247,6 +277,9 @@ clear_sink = BROKER.clear_sink
 resolve = BROKER.resolve
 deny_all = BROKER.deny_all
 has_sink = BROKER.has_sink
+cancel = BROKER.cancel
+on_close = BROKER.on_close
+off_close = BROKER.off_close
 
 
 def request_approval(

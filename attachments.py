@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import datetime as _dt
 import html
+import json
 import mimetypes
 import os
 import re
@@ -165,3 +166,237 @@ def split(text: str) -> tuple[str, list[dict[str, Any]]]:
 
 def strip(text: str) -> str:
     return split(text)[0]
+
+
+# -- file dialog -------------------------------------------------------------
+# The workspace draws its own file picker; these helpers feed it.
+
+RECENT_FILE = STAGING_DIR / "recent.json"
+THUMB_DIR = Path(os.environ.get("FREEDA_THUMB_DIR")
+                 or (Path.home() / ".freeda" / "cache" / "thumbs"))
+MAX_LIST = 3000
+MAX_RECENT = 60
+MAX_TEXT_PREVIEW = 4096
+
+_KINDS = {
+    ".py": "Python source", ".js": "JavaScript", ".ts": "TypeScript", ".tsx": "TypeScript JSX",
+    ".jsx": "JavaScript JSX", ".json": "JSON", ".md": "Markdown", ".txt": "Plain text",
+    ".html": "HTML document", ".css": "Stylesheet", ".yaml": "YAML", ".yml": "YAML",
+    ".toml": "TOML", ".sh": "Shell script", ".go": "Go source", ".rs": "Rust source",
+    ".swift": "Swift source", ".java": "Java source", ".c": "C source", ".h": "C header",
+    ".cpp": "C++ source", ".rb": "Ruby source", ".sql": "SQL", ".csv": "CSV table",
+    ".log": "Log file", ".pdf": "PDF document", ".doc": "Word document",
+    ".docx": "Word document", ".xls": "Excel sheet", ".xlsx": "Excel sheet",
+    ".ppt": "Presentation", ".pptx": "Presentation", ".key": "Keynote", ".pages": "Pages",
+    ".zip": "ZIP archive", ".gz": "Gzip archive", ".tar": "Tar archive", ".dmg": "Disk image",
+    ".app": "Application", ".svg": "SVG image", ".png": "PNG image", ".jpg": "JPEG image",
+    ".jpeg": "JPEG image", ".gif": "GIF image", ".webp": "WebP image", ".heic": "HEIC image",
+    ".mp3": "MP3 audio", ".wav": "WAV audio", ".m4a": "M4A audio", ".mp4": "MPEG-4 video",
+    ".mov": "QuickTime movie",
+}
+
+
+def kind_of(name: str, is_dir: bool = False) -> str:
+    if is_dir:
+        return "Application" if name.endswith(".app") else "Folder"
+    ext = Path(name).suffix.lower()
+    if ext in _KINDS:
+        return _KINDS[ext]
+    return f"{ext[1:].upper()} file" if ext else "Document"
+
+
+def _entry(path: Path, st: os.stat_result | None, is_dir: bool) -> dict[str, Any]:
+    name = path.name or str(path)
+    return {
+        "name": name,
+        "path": str(path),
+        "dir": is_dir,
+        "size": 0 if is_dir or st is None else st.st_size,
+        "mtime": 0 if st is None else st.st_mtime,
+        "mime": "" if is_dir else guess_mime(name),
+        "kind": kind_of(name, is_dir),
+        "hidden": name.startswith("."),
+    }
+
+
+def _crumbs(path: Path) -> list[dict[str, str]]:
+    home = Path.home()
+    crumbs = []
+    for part in [path, *path.parents]:
+        label = part.name or "/"
+        if part == home:
+            label = "~"
+        crumbs.append({"name": label, "path": str(part)})
+        if part == home:
+            break
+    return list(reversed(crumbs))
+
+
+def list_dir(path: str = "", show_hidden: bool = False) -> dict[str, Any]:
+    """A folder's entries for the file dialog, folders first."""
+    raw = (path or "").strip() or str(Path.home())
+    p = Path(os.path.expandvars(raw)).expanduser()
+    if not p.is_absolute():
+        p = Path.home() / p
+    p = p.resolve()
+    if p.is_file():
+        p = p.parent
+    if not p.is_dir():
+        raise FileNotFoundError(f"{p} is not a folder")
+    entries: list[dict[str, Any]] = []
+    hidden = 0
+    truncated = False
+    with os.scandir(p) as it:
+        for item in it:
+            if item.name.startswith("."):
+                hidden += 1
+                if not show_hidden:
+                    continue
+            try:
+                is_dir = item.is_dir()
+                st = item.stat()
+            except OSError:
+                is_dir, st = False, None
+            # .app bundles are folders the user thinks of as files.
+            entries.append(_entry(Path(item.path), st, is_dir and not item.name.endswith(".app")))
+            if len(entries) >= MAX_LIST:
+                truncated = True
+                break
+    entries.sort(key=lambda e: (not e["dir"], e["name"].lower()))
+    parent = str(p.parent) if p.parent != p else ""
+    return {"path": str(p), "name": p.name or str(p), "parent": parent,
+            "crumbs": _crumbs(p), "entries": entries, "hidden": hidden,
+            "truncated": truncated}
+
+
+def _remembered() -> list[str]:
+    try:
+        data = json.loads(RECENT_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    return [str(x) for x in data if isinstance(x, str)] if isinstance(data, list) else []
+
+
+def remember(paths: Iterable[str]) -> None:
+    """Put picked files at the top of the dialog's Recent list."""
+    fresh = [str(Path(p).expanduser()) for p in paths if p]
+    merged = list(dict.fromkeys([*fresh, *_remembered()]))[:MAX_RECENT]
+    try:
+        RECENT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        RECENT_FILE.write_text(json.dumps(merged, indent=0), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def recent() -> dict[str, Any]:
+    """Recently attached files: picked ones plus pasted/dropped copies."""
+    seen: dict[str, dict[str, Any]] = {}
+    for raw in _remembered():
+        p = Path(raw)
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        if p.is_file():
+            seen[str(p)] = _entry(p, st, False)
+    if STAGING_DIR.is_dir():
+        staged = []
+        for day in STAGING_DIR.iterdir():
+            if day.is_dir() and not day.name.startswith("."):
+                for f in day.iterdir():
+                    if f.is_file():
+                        staged.append(f)
+        staged.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+        for f in staged[:MAX_RECENT]:
+            seen.setdefault(str(f), _entry(f, f.stat(), False))
+    entries = sorted(seen.values(), key=lambda e: e["mtime"], reverse=True)[:MAX_RECENT]
+    return {"path": "", "name": "Recent", "parent": "", "crumbs": [], "entries": entries,
+            "hidden": 0, "truncated": False, "virtual": "recent"}
+
+
+def locations(projects: Iterable[dict[str, str]] = ()) -> dict[str, Any]:
+    """Sidebar groups for the file dialog."""
+    home = Path.home()
+    quick = [{"id": "recent", "name": "Recent", "icon": "clock", "path": ""},
+             {"id": "home", "name": home.name or "Home", "icon": "house", "path": str(home)}]
+    for name, icon in (("Desktop", "monitor"), ("Documents", "file-text"),
+                       ("Downloads", "download"), ("Pictures", "image")):
+        p = home / name
+        if p.is_dir():
+            quick.append({"id": name.lower(), "name": name, "icon": icon, "path": str(p)})
+    if STAGING_DIR.is_dir():
+        quick.append({"id": "freeda", "name": "Freeda uploads", "icon": "paperclip",
+                      "path": str(STAGING_DIR)})
+
+    seen: set[str] = set()
+    project_rows = []
+    for item in projects:
+        path = str(item.get("path") or "")
+        if path and path not in seen and Path(path).is_dir():
+            seen.add(path)
+            project_rows.append({"id": "p:" + path, "name": item.get("name") or Path(path).name,
+                                 "icon": "folder-git-2", "path": path})
+
+    places = [{"id": "root", "name": "Computer", "icon": "hard-drive", "path": "/"}]
+    volumes = Path("/Volumes")
+    if volumes.is_dir():
+        try:
+            for vol in sorted(volumes.iterdir()):
+                if vol.is_dir() and not vol.is_symlink() and not vol.name.startswith("."):
+                    places.append({"id": "v:" + vol.name, "name": vol.name, "icon": "hard-drive",
+                                   "path": str(vol)})
+        except OSError:
+            pass
+    return {"quick": quick, "projects": project_rows, "places": places, "home": str(home)}
+
+
+def text_preview(path: str, limit: int = MAX_TEXT_PREVIEW) -> dict[str, Any]:
+    """The start of a text file, for the dialog's inspector."""
+    p = Path(path).expanduser()
+    if not p.is_file():
+        raise FileNotFoundError(f"{p} is no longer on disk")
+    if not is_text(p, guess_mime(p.name)):
+        raise ValueError("Not a text file.")
+    with p.open("rb") as fh:
+        raw = fh.read(limit + 1)
+    text = raw[:limit].decode("utf-8", "replace")
+    return {"text": text, "truncated": len(raw) > limit}
+
+
+def thumbnail(path: str, size: int = 320) -> dict[str, Any]:
+    """A small cached JPEG/PNG of an image, so grids stay light over the bridge."""
+    p = Path(path).expanduser()
+    mime = guess_mime(p.name)
+    if not mime.startswith("image/"):
+        raise ValueError("Only images have thumbnails.")
+    st = p.stat()
+    if mime == "image/svg+xml" or st.st_size <= 96 * 1024:
+        return preview(str(p))
+    import hashlib
+    key = hashlib.sha1(f"{p}|{st.st_mtime_ns}|{st.st_size}|{size}".encode()).hexdigest()
+    THUMB_DIR.mkdir(parents=True, exist_ok=True)
+    cached = THUMB_DIR / f"{key}.jpg"
+    if not cached.is_file():
+        try:
+            from PIL import Image, ImageOps
+
+            with Image.open(p) as im:
+                im = ImageOps.exif_transpose(im)
+                im.thumbnail((size, size))
+                if im.mode not in ("RGB", "L"):
+                    bg = Image.new("RGB", im.size, (15, 23, 42))
+                    rgba = im.convert("RGBA")
+                    bg.paste(rgba, mask=rgba.split()[-1])
+                    im = bg
+                im.save(cached, "JPEG", quality=82)
+        except Exception:
+            import shutil
+            import subprocess
+
+            if shutil.which("sips"):
+                subprocess.run(["sips", "-s", "format", "jpeg", "-Z", str(size), str(p),
+                                "--out", str(cached)], capture_output=True, timeout=20, check=False)
+            if not cached.is_file():
+                return preview(str(p))
+    data = base64.b64encode(cached.read_bytes()).decode("ascii")
+    return {"mime": "image/jpeg", "url": f"data:image/jpeg;base64,{data}"}

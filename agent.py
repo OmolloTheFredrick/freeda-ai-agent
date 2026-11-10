@@ -288,10 +288,28 @@ def expects_tool(prompt: str, names: set) -> str:
 
 OPENCODE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_TIMEOUT", "600"))
 OPENCODE_CONTINUE = os.environ.get("FREEDA_OPENCODE_CONTINUE", "1") != "0"
-# `opencode run` is non-interactive, so permission prompts it would normally ask
-# cannot be answered. Auto-approve unless the user opts out; an explicit "deny"
-# rule in opencode.json is still enforced by OpenCode.
+# `opencode run` is non-interactive and answers permission prompts itself. When
+# the workspace approval card is available, Freeda routes those prompts to the
+# user instead (FREEDA_OPENCODE_PERMISSIONS=ask, the default; see
+# opencode_permissions.py). Without a UI -- or with FREEDA_OPENCODE_PERMISSIONS=auto
+# -- they are auto-approved unless FREEDA_OPENCODE_AUTO=0; an explicit "deny"
+# rule in opencode.json is always enforced by OpenCode.
 OPENCODE_AUTO = os.environ.get("FREEDA_OPENCODE_AUTO", "1") != "0"
+OPENCODE_PERMISSIONS = os.environ.get("FREEDA_OPENCODE_PERMISSIONS", "ask").strip().lower()
+
+def _permission_proxy():
+    """A proxy that asks the user about OpenCode permissions, or None."""
+    if OPENCODE_PERMISSIONS != "ask":
+        return None
+    try:
+        import approvals
+        if not approvals.has_sink():
+            return None
+        import opencode_permissions
+        return opencode_permissions.start_proxy()
+    except Exception as exc:
+        print(f"[opencode] permission prompts unavailable, using defaults: {exc}", file=sys.stderr, flush=True)
+        return None
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 
 def strip_ansi(text: str) -> str: return ANSI_RE.sub("", text)
@@ -328,20 +346,33 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool):
         cmd += ["--file", path]
     if cont:
         cmd.append("--continue")
-    if OPENCODE_AUTO:
+    proxy = await asyncio.to_thread(_permission_proxy)
+    env = None
+    if proxy is not None:
+        # `run` replies "once" to every request; the proxy swaps in the user's answer.
+        cmd += ["--server", proxy.url, "--auto"]
+        env = dict(os.environ, OPENCODE_SERVER_PASSWORD=proxy.password)
+    elif OPENCODE_AUTO:
         cmd.append("--auto")
     cmd.append(prompt)
     try:
         proc = await asyncio.create_subprocess_exec(
-            *cmd, stdin=asyncio.subprocess.DEVNULL,
+            *cmd, stdin=asyncio.subprocess.DEVNULL, env=env,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
     except FileNotFoundError:
+        if proxy is not None:
+            proxy.close()
         yield ("error", "'opencode' CLI not found on PATH")
         return
 
     loop = asyncio.get_running_loop()
-    deadline = loop.time() + OPENCODE_TIMEOUT
+    started = loop.time()
+
+    def time_left() -> float:
+        # Time spent waiting on a permission card does not count against the turn.
+        paused = proxy.paused_seconds() if proxy is not None else 0.0
+        return started + OPENCODE_TIMEOUT + paused - loop.time()
     stderr_task = asyncio.ensure_future(proc.stderr.read())
     started_tools: set[str] = set()
     finished_tools: set[str] = set()
@@ -411,10 +442,17 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool):
 
     try:
         while True:
-            remaining = deadline - loop.time()
-            if remaining <= 0:
-                raise asyncio.TimeoutError
-            line = await asyncio.wait_for(proc.stdout.readline(), remaining)
+            reader = asyncio.ensure_future(proc.stdout.readline())
+            try:
+                while not reader.done():
+                    remaining = time_left()
+                    if remaining <= 0:
+                        raise asyncio.TimeoutError
+                    await asyncio.wait({reader}, timeout=min(remaining, 5.0))
+            finally:
+                if not reader.done():
+                    reader.cancel()
+            line = reader.result()
             if not line:
                 break
             async for event in handle_line(line):
@@ -432,6 +470,8 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool):
         # in the background after the UI says it stopped.
         if not stderr_task.done():
             stderr_task.cancel()
+        if proxy is not None:
+            proxy.close()
         if proc.returncode is None:
             try:
                 proc.kill()
