@@ -6,6 +6,7 @@ Variants (default: the big orb)::
     freeda wake               big orb, alone
     freeda wake mini|full|dashboard
     freeda wake workspace     the full workspace window
+    freeda wake terminal [dir]  Freeda Terminal: a real shell with Freeda built in
     freeda wake agent         the terminal agent (takes over this terminal)
 
 Unless ``--debug-mode`` is given, a variant is launched detached: the command
@@ -13,7 +14,8 @@ returns to the shell promptly and the app keeps running in the background (its
 output still goes to the per-run log file). ``--debug-mode`` stays attached and
 streams those diagnostics live, grouped per process, including the workspace.
 The ``agent`` variant always runs in the foreground because it owns the
-terminal.
+terminal. ``terminal`` opens in the folder you ran the command from (or the
+folder given after it).
 """
 from __future__ import annotations
 
@@ -41,7 +43,7 @@ _ORB = "freeda.py (orb)"
 _BACKEND = "backend (mlx-vlm)"
 
 # A bare leading word selects a launch variant for `freeda wake <variant>`.
-_VARIANT_WORDS = ("orb", "dashboard", "full", "mini", "workspace", "agent")
+_VARIANT_WORDS = ("orb", "dashboard", "full", "mini", "workspace", "agent", "terminal")
 
 # How long a detached GUI must stay up before we trust the launch.
 _START_GRACE = 0.5
@@ -296,6 +298,10 @@ def cmd_wake(args: argparse.Namespace) -> int:
         rc = _wake_workspace(action, log)
         log.close()
         return rc
+    if variant == "terminal":
+        rc = _wake_terminal(app_args, env, log, args.app)
+        log.close()
+        return rc
     if variant == "agent":
         rc = _wake_agent(app_args, env, log, base_url)
         log.close()
@@ -482,6 +488,64 @@ def _wake_workspace(action: str, log: WakeLog) -> int:
     return cmd_workspace(argparse.Namespace(
         action=action, debug=log.debug, log=log,
     ))
+
+
+def _find_terminal_entry(app: str | None) -> Path | None:
+    """Locate terminal.py, which lives next to freeda.py."""
+    candidates = []
+    if os.environ.get("FREEDA_TERMINAL_PATH"):
+        candidates.append(Path(os.environ["FREEDA_TERMINAL_PATH"]))
+    orb = Path(app) if app else _find_freeda_entry()
+    if orb:
+        candidates.append(orb.resolve().parent / "terminal.py")
+    candidates.append(Path(__file__).resolve().parent.parent / "terminal.py")
+    return next((c for c in candidates if c.is_file()), None)
+
+
+def _wake_terminal(app_args: list[str], env: dict[str, str], log: WakeLog,
+                   app: str | None) -> int:
+    """Open Freeda Terminal in the caller's folder (or the one given)."""
+    entry = _find_terminal_entry(app)
+    if not entry:
+        log.err("✗ Could not find terminal.py. Set FREEDA_TERMINAL_PATH.")
+        return 1
+    folder = next((a for a in app_args if not a.startswith("-")), "") or os.getcwd()
+    folder = str(Path(folder).expanduser().resolve())
+    if not Path(folder).is_dir():
+        log.err(f"✗ Not a folder: {folder}")
+        return 1
+    cmd = [sys.executable, "-u", str(entry), folder]
+    log.note(f"→ Opening Freeda Terminal in {short_path(Path(folder))}...")
+    if log.debug:
+        env = {**env, "FREEDA_TERMINAL_DEBUG": "1"}
+        try:
+            return subprocess.call(cmd, env=env, cwd=entry.parent)
+        except KeyboardInterrupt:
+            return 130
+    try:
+        sink = log.path.open("ab")
+    except OSError as exc:
+        log.err(f"✗ Could not open the run log: {exc}")
+        return 1
+    try:
+        proc = subprocess.Popen(cmd, env=env, cwd=entry.parent, stdin=subprocess.DEVNULL,
+                                stdout=sink, stderr=subprocess.STDOUT,
+                                start_new_session=True, close_fds=True)
+    except OSError as exc:
+        log.err(f"✗ Failed to launch terminal.py: {exc}")
+        return 1
+    finally:
+        sink.close()
+    deadline = time.monotonic() + _START_GRACE
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            log.err(f"✗ Freeda Terminal exited immediately (code {proc.returncode}).")
+            log.err(f"  log: {short_path(log.path)}")
+            return 1
+        time.sleep(0.05)
+    log.note(f"✓ Freeda Terminal is open (pid {proc.pid})")
+    log.note(f"  log: {short_path(log.path)}")
+    return 0
 
 
 def _wake_agent(app_args: list[str], env: dict[str, str], log: WakeLog,

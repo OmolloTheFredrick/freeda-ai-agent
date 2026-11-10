@@ -65,6 +65,7 @@ class Api:
         self._cancel: Optional[Callable[[], None]] = None
         self._history: dict[str, list[dict[str, str]]] = {}
         self._oc_session = ""
+        self.system_prompt = SYSTEM_PROMPT
 
     # -- events (Python -> page) ---------------------------------------------
     def _emit(self, kind: str, payload: dict) -> None:
@@ -227,6 +228,10 @@ class Api:
         if rel:
             line = f" (from line {ctx['line']})" if ctx.get("line") else ""
             bits.append(f"Current file: {rel}{line}")
+        term = str(ctx.get("terminal") or "")
+        if term.strip():
+            where = f" in {ctx['cwd']}" if ctx.get("cwd") else ""
+            bits.append(f"Recent terminal output{where}:\n```console\n{term[-MAX_CONTEXT_CHARS // 2:]}\n```")
         if sel:
             bits.append(f"Selected code:\n```{lang}\n{sel[:MAX_CONTEXT_CHARS]}\n```")
         elif rel and inline_file:
@@ -304,7 +309,7 @@ class Api:
         block = self._context_block(ctx, inline_file=True)
         user = f"{text}\n\n{block}" if block else text
         history = self._history.setdefault(brain, [])
-        system = SYSTEM_PROMPT.format(name=os.path.basename(self.root), root=self.root)
+        system = self.system_prompt.format(name=os.path.basename(self.root), root=self.root)
         messages = [{"role": "system", "content": system}, *history[-HISTORY_MESSAGES:],
                     {"role": "user", "content": user}]
         tried: list[str] = []

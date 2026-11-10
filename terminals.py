@@ -45,20 +45,21 @@ class TerminalManager:
         self._seq = itertools.count(1)
 
     def create(self, cwd: Optional[str] = None, cols: int = 80, rows: int = 24,
-               shell: Optional[str] = None) -> dict[str, Any]:
+               shell: Optional[str] = None, command: Optional[str] = None,
+               env: Optional[dict[str, str]] = None) -> dict[str, Any]:
         cwd = str(Path(cwd).expanduser()) if cwd else str(Path.home())
         if not os.path.isdir(cwd):
             cwd = str(Path.home())
         shell = shell or os.environ.get("SHELL") or "/bin/zsh"
         master, slave = pty.openpty()
         self._set_size(master, cols, rows)
-        env = dict(os.environ)
+        env = dict(env if env is not None else os.environ)
         env.update(TERM="xterm-256color", COLORTERM="truecolor",
                    TERM_PROGRAM="FreedaIDE", PWD=cwd)
         env.pop("PYTHONSTARTUP", None)
         try:
             proc = subprocess.Popen(
-                [shell, "-l"], stdin=slave, stdout=slave, stderr=slave,
+                [shell, "-l", "-c", command] if command else [shell, "-l"], stdin=slave, stdout=slave, stderr=slave,
                 cwd=cwd, env=env, start_new_session=True, close_fds=True,
                 preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),
             )
@@ -68,7 +69,8 @@ class TerminalManager:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         os.close(slave)
         tid = f"term{next(self._seq)}"
-        term = _Term(tid, proc, master, cwd, os.path.basename(shell))
+        term = _Term(tid, proc, master, cwd,
+                     command.split()[0] if command else os.path.basename(shell))
         with self._lock:
             self._terms[tid] = term
         threading.Thread(target=self._reader, args=(term,), daemon=True,

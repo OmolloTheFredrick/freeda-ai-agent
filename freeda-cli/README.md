@@ -46,6 +46,7 @@ freeda status       # inspect endpoint, listener PID, and /v1/models health
 freeda power down   # stop the backend
 freeda wake         # start the backend if needed, then launch freeda.py
 freeda wake -d      # same, but stream the app's diagnostics to the terminal
+freeda wake terminal [dir]  # Freeda Terminal: your shell with Freeda built in (opens here)
 freeda agent        # start the backend if needed, then launch agent.py
 freeda radio kiss   # open the radio mini player on Kiss 100 (no backend needed)
 freeda radio kiss tv # play Kiss 100 on the Android TV instead

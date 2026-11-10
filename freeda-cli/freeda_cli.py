@@ -56,8 +56,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Start the backend if needed and launch Freeda in the background "
              "(returns promptly). Backend stays up until power down. Opens the "
              "big orb alone; `wake mini|full|dashboard` pick other windows, "
-             "`wake workspace` opens the workspace, and `wake agent` runs the "
-             "terminal agent. `--debug-mode` stays attached and streams logs.",
+             "`wake workspace` opens the workspace, `wake terminal [dir]` opens "
+             "Freeda Terminal, and `wake agent` runs the terminal agent. `--debug-mode` stays attached and streams logs.",
     )
     wake.add_argument("--backend", choices=["auto", "mlx", "llamacpp", "ollama", "lmstudio"],
                       default=None, help="Backend to start if none is running.")
@@ -78,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
                            "terminal, per process, instead of detaching.")
     wake.add_argument("app_args", nargs=argparse.REMAINDER,
                       help="Extra args forwarded to the app. A leading `mini`, "
-                           "`full`, `dashboard`, `workspace`, or `agent` selects "
+                           "`full`, `dashboard`, `workspace`, `terminal`, or `agent` selects "
                            "the variant (use `--` before other args).")
     wake.set_defaults(func=cmd_wake)
 
