@@ -563,6 +563,12 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument("--debug", "-d", action="store_true", help="Stream WebKit diagnostics.")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv[1:])
 
+    # Do this first: the rename has to happen before anything touches AppKit.
+    # Reading ``webview.screens`` (the window geometry below) initialises the
+    # cocoa platform, which creates the ``NSApplication`` and freezes the app
+    # name at that moment - and macOS will not change the Dock label afterwards.
+    _prepare_macos_app()
+
     table = _load_table()
     stations = _station_payload(table)
     if not stations:
@@ -581,7 +587,6 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     api = RadioApi()
     x, y, w, h = api._mini_geometry() if mini else api._full_geometry()
-    _prepare_macos_app()
     win = webview.create_window(
         APP_NAME, html=page, js_api=api,
         x=x, y=y, width=w, height=h, min_size=(300, 90),
