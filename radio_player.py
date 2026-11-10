@@ -474,11 +474,164 @@ class RadioApi:
 # ---------------------------------------------------------------------------
 # macOS Dock identity
 # ---------------------------------------------------------------------------
-# The player runs as a plain ``python`` script, so without this the Dock shows
-# the generic Python rocket named "Python". Rename the app and give it a Dock
-# icon so it is identifiable at a glance.
+# The player runs as a plain ``python`` script, so it inherits the shared
+# Homebrew ``Python.app``: the Dock shows the Python rocket labelled "Python".
+# Renaming the bundle in memory is not enough - the Dock labels a process from
+# its *on-disk* bundle - so on macOS we copy the hosting Python.app into a real
+# "Freeda Radio.app" and ``exec`` into it. That also gives the tile our name and
+# icon before the window even opens.
 APP_NAME = "Freeda Radio"
+_BUNDLE_ID = "ai.freeda.radio"
 _ICON_NAMES = ("radio-icon.png", "freeda-avatar.png")
+
+
+def _app_support_dir() -> Path:
+    return Path.home() / "Library" / "Application Support" / "Freeda"
+
+
+def _freeda_app_path() -> Path:
+    return _app_support_dir() / f"{APP_NAME}.app"
+
+
+def _host_python_app() -> Optional[Path]:
+    """The ``Python.app`` bundle hosting this interpreter, if there is one."""
+    try:
+        from Foundation import NSBundle
+        path = Path(NSBundle.mainBundle().bundlePath())
+    except Exception:  # noqa: BLE001 - PyObjC ships with pywebview on macOS
+        return None
+    if path.suffix == ".app" and (path / "Contents" / "MacOS").is_dir():
+        return path
+    return None
+
+
+def _bundle_executable(app: Path) -> Optional[Path]:
+    """The executable declared by an app bundle's ``Info.plist``."""
+    import plistlib
+
+    try:
+        info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+    except (OSError, ValueError):
+        return None
+    exe = app / "Contents" / "MacOS" / (info.get("CFBundleExecutable") or "Python")
+    return exe if exe.is_file() else None
+
+
+def _make_icns(icon: Path, dest: Path) -> bool:
+    """Bake a PNG into ``dest`` (.icns) with ``iconutil``; best effort."""
+    import subprocess
+    import tempfile
+
+    try:
+        from PIL import Image
+    except Exception:  # noqa: BLE001 - only needed to bake the bundle icon
+        return False
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            iconset = Path(tmp) / "icon.iconset"
+            iconset.mkdir()
+            with Image.open(icon) as source:
+                source = source.convert("RGBA")
+                for size in (16, 32, 128, 256, 512):
+                    source.resize((size, size)).save(iconset / f"icon_{size}x{size}.png")
+                    source.resize((size * 2, size * 2)).save(
+                        iconset / f"icon_{size}x{size}@2x.png"
+                    )
+            done = subprocess.run(
+                ["iconutil", "-c", "icns", str(iconset), "-o", str(dest)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+            )
+            return done.returncode == 0 and dest.is_file()
+    except Exception:  # noqa: BLE001 - a missing icon must never break playback
+        return False
+
+
+def _build_app_bundle(src: Path, target: Path) -> None:
+    """Copy ``src`` (the hosting Python.app) to ``target`` and rebrand it."""
+    import plistlib
+    import shutil
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(src, tmp, symlinks=True)
+
+    info_path = tmp / "Contents" / "Info.plist"
+    info = plistlib.loads(info_path.read_bytes())
+    info["CFBundleName"] = APP_NAME
+    info["CFBundleDisplayName"] = APP_NAME
+    info["CFBundleIdentifier"] = _BUNDLE_ID
+    info.setdefault("CFBundleExecutable", "Python")
+
+    icon = _icon_path()
+    if icon is not None:
+        resources = tmp / "Contents" / "Resources"
+        resources.mkdir(parents=True, exist_ok=True)
+        if _make_icns(icon, resources / "radio.icns"):
+            info["CFBundleIconFile"] = "radio.icns"
+
+    info_path.write_bytes(plistlib.dumps(info))
+    shutil.rmtree(target, ignore_errors=True)
+    tmp.rename(target)
+
+
+def _ensure_macos_app() -> None:
+    """Re-exec inside a real "Freeda Radio.app" so the Dock shows our name.
+
+    macOS labels a process by its on-disk bundle, and a plain script inherits
+    the shared Homebrew ``Python.app`` ("Python"). Copy that bundle under a
+    Freeda name and ``exec`` into it; ``exec`` keeps the PID and process group,
+    so the CLI's running-process tracking is unaffected.
+    """
+    if sys.platform != "darwin":
+        return
+    try:
+        from Foundation import NSBundle
+        current = Path(NSBundle.mainBundle().bundlePath())
+    except Exception:  # noqa: BLE001
+        return
+    target = _freeda_app_path()
+    try:
+        if current.resolve() == target.resolve():
+            return  # already running as the Freeda app
+    except Exception:  # noqa: BLE001
+        pass
+
+    src = _host_python_app()
+    if src is None:
+        return
+
+    marker = _app_support_dir() / ".radio-app-source"
+    try:
+        stamp = f"{src}|{(src / 'Contents' / 'Info.plist').stat().st_mtime}"
+    except OSError:
+        stamp = str(src)
+    try:
+        fresh = marker.read_text().strip() == stamp
+    except OSError:
+        fresh = False
+
+    exe = _bundle_executable(target) if target.exists() else None
+    if exe is None or not fresh:
+        try:
+            _build_app_bundle(src, target)
+            marker.write_text(stamp)
+        except Exception:  # noqa: BLE001 - fall back to running in place
+            return
+        exe = _bundle_executable(target)
+        if exe is None:
+            return
+
+    env = dict(os.environ)
+    site = next((p for p in sys.path if p.endswith("site-packages")), None)
+    if site:
+        parts = [site] + [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
+        env["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(parts))
+    script = str(Path(__file__).resolve())
+    try:
+        os.execve(str(exe), [str(exe), script, *sys.argv[1:]], env)
+    except OSError:
+        return  # running in place still gets the runtime icon
 
 
 def _icon_path() -> Optional[Path]:
@@ -520,11 +673,13 @@ def _macos_retitle_app_menu() -> None:
 
 
 def _prepare_macos_app() -> None:
-    """Name the app *before* pywebview builds its ``NSApplication``.
+    """Finish the Dock identity before pywebview builds its ``NSApplication``.
 
-    macOS caches the application name when the ``NSApplication`` is created, so
-    the bundle rename has to happen before the GUI starts; setting the icon here
-    too keeps it right while the event loop spins up.
+    ``_ensure_macos_app`` normally re-execs into the Freeda app bundle, so this
+    is mostly a fallback for when that could not be built (or for the brief
+    window before the GUI starts): rename the in-memory bundle and set the icon.
+    The rename must land before anything touches AppKit, because macOS freezes
+    the name when the ``NSApplication`` is created.
     """
     if sys.platform != "darwin":
         return
@@ -563,10 +718,10 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument("--debug", "-d", action="store_true", help="Stream WebKit diagnostics.")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv[1:])
 
-    # Do this first: the rename has to happen before anything touches AppKit.
-    # Reading ``webview.screens`` (the window geometry below) initialises the
-    # cocoa platform, which creates the ``NSApplication`` and freezes the app
-    # name at that moment - and macOS will not change the Dock label afterwards.
+    # Dock identity first: _ensure_macos_app may exec into the Freeda app
+    # bundle, and the rename must land before anything touches AppKit (reading
+    # ``webview.screens`` below initialises cocoa, freezing the app name).
+    _ensure_macos_app()
     _prepare_macos_app()
 
     table = _load_table()
