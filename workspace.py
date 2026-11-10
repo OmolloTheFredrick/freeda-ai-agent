@@ -585,7 +585,13 @@ function jumpScroll(v) {
   stream.scrollTop = v;
   stream.style.scrollBehavior = prev;
 }
-function scrollDown() { jumpScroll(stream.scrollHeight); }
+// Follow new output only while the reader is at the bottom; scrolling up to
+// read history (or load earlier turns) must not be yanked back by live events.
+let followTail = true;
+function scrollDown(force) {
+  if (force === true) followTail = true;
+  if (followTail) jumpScroll(stream.scrollHeight);
+}
 function userRow(text) {
   const w = $('welcome'); if (w) w.remove();
   const row = document.createElement('div');
@@ -598,7 +604,7 @@ function userRow(text) {
 }
 function addUser(text) {
   stream.appendChild(userRow(text));
-  lucide.createIcons(); scrollDown();
+  lucide.createIcons(); scrollDown(true);
 }
 function freedaAvatar() {
   // Freeda's portrait replaces the generic bot glyph in the chat row. If the
@@ -942,6 +948,7 @@ let transcriptSession = '';
 let transcriptCursor = 0;
 let transcriptHasMore = false;
 let transcriptLoading = false;
+let transcriptStalled = false;  // server error: wait for a manual retry
 
 function transcriptItemsFrag(items, opts) {
   // Build one detached fragment for a flat list of items. Turn grouping and
@@ -1008,6 +1015,7 @@ function renderMoreBanner() {
 
 async function loadOlderTranscript() {
   if (transcriptLoading || !transcriptHasMore || !transcriptSession) return;
+  transcriptStalled = false;
   transcriptLoading = true;
   renderMoreBanner();
   const d = await bridgeCall('load_transcript_page', transcriptSession, transcriptCursor);
@@ -1042,17 +1050,20 @@ async function loadOlderTranscript() {
   stream.insertBefore(frag, anchor ? anchor.nextSibling : stream.firstChild);
   const prevCursor = transcriptCursor;
   transcriptCursor = typeof d.cursor === 'number' ? d.cursor : 0;
-  // Never spin: only keep paging if the cursor actually moved back.
-  transcriptHasMore = !!d.has_more && transcriptCursor < prevCursor && (d.loaded_messages || 0) > 0;
+  // The cursor counts newest messages shown; never spin if it did not grow.
+  transcriptHasMore = !!d.has_more && (d.unreachable || (transcriptCursor > prevCursor && (d.loaded_messages || 0) > 0));
+  transcriptStalled = !!d.unreachable;
+  if (d.unreachable) log('older history could not be read from OpenCode: ' + (d.error_detail || 'server error') + ' - click "earlier turns" to retry', 'amber');
   renderMoreBanner();
   if (window.lucide) lucide.createIcons();
   if (anchorEl) jumpScroll(stream.scrollTop + (anchorEl.getBoundingClientRect().top - anchorTop));
   log('loaded ' + (d.loaded_messages || 0) + ' earlier messages');
-  if (transcriptHasMore && stream.scrollHeight <= stream.clientHeight + 8) loadOlderTranscript();
+  if (transcriptHasMore && !d.unreachable && stream.scrollHeight <= stream.clientHeight + 8) loadOlderTranscript();
 }
 
 stream.addEventListener('scroll', () => {
-  if (transcriptHasMore && !transcriptLoading && stream.scrollTop <= 32) loadOlderTranscript();
+  followTail = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 80;
+  if (transcriptHasMore && !transcriptLoading && !transcriptStalled && stream.scrollTop <= 400) loadOlderTranscript();
 });
 
 function renderTranscript(d) {
@@ -1065,11 +1076,12 @@ function renderTranscript(d) {
   transcriptCursor = typeof d.cursor === 'number' ? d.cursor : 0;
   transcriptHasMore = !!d.has_more;
   transcriptLoading = false;
+  transcriptStalled = !!d.unreachable;
   stream.appendChild(transcriptItemsFrag(d.items, { live: true }));
   renderMoreBanner();
   curTurn = null; curText = null;
   if (window.lucide) lucide.createIcons();
-  scrollDown();
+  scrollDown(true);
   // A first page shorter than the viewport cannot scroll; fill it now.
   if (transcriptHasMore && stream.scrollHeight <= stream.clientHeight + 8) loadOlderTranscript();
 }
@@ -1643,14 +1655,15 @@ class _OpenCodeProjectService:
     # pages on scroll-up. Pages prefer to start at a user message (so a reply
     # is not split) but still chunk a single very long assistant run.
     _TRANSCRIPT_PAGE = 40  # messages per page
-    _TRANSCRIPT_CACHE_TTL = 45.0  # seconds to reuse a fetched message list
 
     def __init__(self) -> None:
         self._configured_url = os.environ.get("FREEDA_OPENCODE_SERVER_URL", "").strip().rstrip("/")
+        self._background: Optional[tuple[str, dict[str, str]]] = None
         self._base_url: Optional[str] = None
         self._lock = threading.RLock()
-        self._transcript_cache: dict[str, tuple[float, list[Any]]] = {}
-        self._transcript_lock = threading.Lock()
+        self._transcript_cache: dict[str, dict[str, Any]] = {}
+        self._transcript_lock = threading.Lock()  # guards the lock table only
+        self._transcript_locks: dict[str, threading.RLock] = {}
 
     # -- server discovery --------------------------------------------------
     @staticmethod
@@ -1754,14 +1767,36 @@ class _OpenCodeProjectService:
             headers["Authorization"] = f"Basic {token}"
         return headers
 
-    def _get_json(self, base_url: str, path: str, timeout: float = 4.0) -> Any:
+    def _get_json(self, base_url: str, path: str, timeout: float = 4.0,
+                  headers: Optional[dict[str, str]] = None) -> Any:
         request = urllib.request.Request(
-            f"{base_url}{path}", headers=self._headers(), method="GET",
+            f"{base_url}{path}", headers=headers or self._headers(), method="GET",
         )
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 payload = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
+            # OpenCode's 500 response usually includes a useful structured
+            # error (for example a corrupt message row or a project mismatch).
+            # Preserve a short, single-line version so the workspace log can
+            # explain the failure instead of only reporting the status code.
+            try:
+                detail = exc.read(1200).decode("utf-8", errors="replace").strip()
+            except Exception:
+                detail = ""
+            if detail:
+                try:
+                    parsed_detail = json.loads(detail)
+                    if isinstance(parsed_detail, dict):
+                        detail = str(
+                            parsed_detail.get("message")
+                            or parsed_detail.get("error")
+                            or parsed_detail.get("_tag")
+                            or detail
+                        )
+                except ValueError:
+                    pass
+                detail = " ".join(detail.split())[:500]
             if exc.code in (401, 403):
                 raise _OpenCodeTransportError(
                     "OpenCode rejected the request (HTTP 401/403). The shared "
@@ -1769,7 +1804,8 @@ class _OpenCodeProjectService:
                     status=exc.code, transient=False,
                 ) from exc
             raise _OpenCodeTransportError(
-                f"OpenCode returned HTTP {exc.code} for {path}.",
+                f"OpenCode returned HTTP {exc.code} for {path}"
+                f"{': ' + detail if detail else '.'}",
                 status=exc.code, transient=exc.code >= 500,
             ) from exc
         except Exception as exc:
@@ -2134,85 +2170,199 @@ class _OpenCodeProjectService:
             "Check that `opencode service status` reports a running server."
         )
 
-    def _cached_messages(self, session_id: str) -> list[Any]:
-        """Oldest-first message records for a session, cached briefly.
+    def _session_lock(self, session_id: str) -> "threading.RLock":
+        """One lock per session, so a slow history fetch never blocks other sessions."""
+        with self._transcript_lock:
+            return self._transcript_locks.setdefault(session_id, threading.RLock())
 
-        Paging back through a long transcript would otherwise re-download the
-        whole (often multi-megabyte) message list on every scroll step. The
-        cache is reused for a short window; the newest messages are served live
-        by the event stream, so a slightly stale tail is harmless here.
+    _FETCH_PAGE = 50  # messages per OpenCode request
+
+    def _fetch_older(self, session_id: str, entry: dict[str, Any]) -> None:
+        """Pull one more (older) page from OpenCode into ``entry['messages']``.
+
+        Pages run newest-first and are prepended, so the list stays oldest-first
+        and indices measured from its end never shift. A page the server cannot
+        serialize (HTTP 500) is retried with a smaller limit to isolate the bad
+        record; if it still fails, older history is marked unreachable.
         """
-        with self._transcript_lock:
-            entry = self._transcript_cache.get(session_id)
-            if entry and (time.time() - entry[0]) < self._TRANSCRIPT_CACHE_TTL:
-                return entry[1]
-
         path = f"{self._SESSIONS_PATH}/{urllib.parse.quote(session_id, safe='')}/message"
-        raw: Any = None
-        last_error: Optional[Exception] = None
+        while True:
+            query: dict[str, str] = {"limit": str(entry["limit"])}
+            if entry["cursor"]:
+                # OpenCode rejects ``order`` once a cursor is supplied.
+                query["cursor"] = entry["cursor"]
+            else:
+                query["order"] = "desc"
+            try:
+                page = self._fetch_json(
+                    f"{path}?{urllib.parse.urlencode(query)}", timeout=15.0, attempts=3,
+                )
+            except Exception as exc:
+                if entry["limit"] > 5:
+                    entry["limit"] = 5
+                    continue
+                if entry["limit"] > 1:
+                    entry["limit"] = 1
+                    continue
+                # Transient or poisoned page: stay retryable (scroll up / click
+                # the banner) instead of ending history for good.
+                entry["error"] = exc
+                return
+            entry["error"] = None
+            entry["limit"] = min(self._FETCH_PAGE, entry["limit"] * 5)
+            if isinstance(page, dict):
+                rows = page.get("data") or []
+                cur = page.get("cursor")
+                nxt = cur.get("next") if isinstance(cur, dict) else None
+            else:
+                rows = page if isinstance(page, list) else []
+                nxt = None
+            if isinstance(rows, list):
+                entry["messages"][:0] = list(reversed(rows))
+            nxt = str(nxt or "")
+            if not nxt or nxt == entry["cursor"] or not rows:
+                entry["done"] = True
+            entry["cursor"] = nxt
+            return
+
+    def _background_service(self) -> Optional[tuple[str, dict[str, str]]]:
+        """The OpenCode background service, when Freeda is pinned to another server.
+
+        ``FREEDA_OPENCODE_SERVER_URL`` can point at an older ``opencode serve``
+        that shares the database with a newer OpenCode (the desktop app). The
+        older server then fails to decode records the newer one wrote, so
+        transcript reads fall back to the background service, which uses its
+        own password from ``service.json`` rather than Freeda's.
+        """
+        if not self._configured_url:
+            return None
+        if self._background is None:
+            url = ""
+            executable = self._opencode_bin()
+            if executable:
+                url = self._status_url(executable) or ""
+            if url.rstrip("/") == self._configured_url:
+                url = ""
+            headers = {"Accept": "application/json"}
+            try:
+                data = json.loads((Path.home() / ".config" / "opencode" / "service.json")
+                                  .read_text(encoding="utf-8"))
+                password = str(data.get("password") or "") if isinstance(data, dict) else ""
+            except Exception:
+                password = ""
+            if password:
+                token = base64.b64encode(f"opencode:{password}".encode("utf-8")).decode("ascii")
+                headers["Authorization"] = f"Basic {token}"
+            self._background = (url, headers)
+        url, headers = self._background
+        return (url, headers) if url else None
+
+    def _load_export(self, session_id: str, entry: dict[str, Any]) -> bool:
+        path = (f"/api/experimental/session/"
+                f"{urllib.parse.quote(session_id, safe='')}/export")
         try:
-            # Larger transcripts are slow to serialise, and the server can
-            # briefly 500 while it is still writing the newest message.
-            raw = self._fetch_json(path, timeout=20.0, attempts=3)
-        except Exception as exc:
-            last_error = exc
-        if raw is None and not self._configured_url:
-            raw = self._cli_json(path)
-        if raw is None:
-            raise RuntimeError(
-                f"OpenCode did not return the session transcript ({last_error})."
-            )
+            raw = self._fetch_json(path, timeout=30.0, attempts=1)
+        except Exception:
+            raw = None
+            fallback = self._background_service()
+            if fallback is not None:
+                try:
+                    raw = self._get_json(fallback[0], path, timeout=30.0, headers=fallback[1])
+                except Exception:
+                    raw = None
+        data = raw.get("data") if isinstance(raw, dict) else None
+        rows = data.get("messages") if isinstance(data, dict) else None
+        if not isinstance(rows, list) or not rows:
+            return False
+        entry.update(messages=[m for m in rows if isinstance(m, dict)],
+                     done=True, error=None)
+        return True
 
-        messages = raw.get("data") if isinstance(raw, dict) else raw
-        if not isinstance(messages, list):
-            messages = []
-        # The API returns newest-first; a transcript reads oldest-first.
-        ordered = [m for m in reversed(messages)]
-        with self._transcript_lock:
-            self._transcript_cache[session_id] = (time.time(), ordered)
-        return ordered
+    def _transcript_entry(self, session_id: str, refresh: bool) -> dict[str, Any]:
+        """Per-session paging state. ``refresh`` restarts it from the newest page."""
+        with self._session_lock(session_id):
+            entry = self._transcript_cache.get(session_id)
+            if entry and not refresh:
+                return entry
+            entry = {"messages": [], "cursor": "", "done": False,
+                     "limit": self._FETCH_PAGE, "error": None}
+            self._transcript_cache[session_id] = entry
+            # The export route returns the whole session in one request and
+            # skips the per-message decoding that makes /message answer 500
+            # on a single bad record, so prefer it over paging.
+            if self._load_export(session_id, entry):
+                return entry
+            self._fetch_older(session_id, entry)
+            if not entry["messages"] and entry["error"] is not None:
+                entry["done"] = True
+                self._transcript_cache.pop(session_id, None)
+                raw = None
+                if not self._configured_url:
+                    path = f"{self._SESSIONS_PATH}/{urllib.parse.quote(session_id, safe='')}/message"
+                    raw = self._cli_json(f"{path}?limit=1000&order=desc")
+                rows = raw.get("data") if isinstance(raw, dict) else raw
+                if not isinstance(rows, list) or not rows:
+                    raise RuntimeError(
+                        f"OpenCode did not return the session transcript ({entry['error']})."
+                    ) from entry["error"]
+                entry.update(messages=list(reversed(rows)), done=True, error=None)
+                self._transcript_cache[session_id] = entry
+            return entry
 
-    @classmethod
+    def _ensure_depth(self, session_id: str, entry: dict[str, Any], need: int) -> None:
+        """Fetch older pages until ``need`` messages are loaded or history ends."""
+        with self._session_lock(session_id):
+            while len(entry["messages"]) < need and not entry["done"]:
+                self._fetch_older(session_id, entry)
+                if entry["error"] is not None:
+                    break
+
     def _transcript_page(
-        cls, session_id: str, messages: list[Any], start: int, end: int,
+        self, session_id: str, entry: dict[str, Any], shown: int,
     ) -> dict[str, Any]:
-        """Shape ``messages[start:end]`` into one replay page."""
-        window = messages[start:end]
-        return {
-            "ok": True,
-            "session": {"id": session_id},
-            "items": cls._transcript_items(window),
-            "cursor": start,
-            "has_more": start > 0,
-            "total_messages": len(messages),
-            "loaded_messages": end - start,
-        }
+        """The page ending ``shown`` messages before the newest one.
+
+        ``cursor`` is the count of newest messages displayed so far (distance
+        from the end), which stays valid as older history is fetched lazily.
+        """
+        with self._session_lock(session_id):
+            self._ensure_depth(session_id, entry, shown + 2 * self._TRANSCRIPT_PAGE)
+            messages = entry["messages"]
+            end = max(0, len(messages) - shown)
+            starts = self._page_starts(messages[:end], self._TRANSCRIPT_PAGE)
+            start = starts[-2] if len(starts) >= 2 else 0
+            window = messages[start:end]
+            has_more = start > 0 or not entry["done"]
+            return {
+                "ok": True,
+                "session": {"id": session_id},
+                "items": self._transcript_items(window),
+                "cursor": len(messages) - start,
+                "has_more": has_more and (bool(window) or entry["error"] is not None),
+                "loaded_messages": len(window),
+                "unreachable": entry["error"] is not None and start == 0,
+                "error_detail": str(entry["error"])[:300] if entry["error"] is not None else "",
+            }
 
     def session_transcript(self, session_id: str) -> dict[str, Any]:
         """Newest page of a session's transcript, plus a cursor for older pages."""
         session_id = str(session_id or "").strip()
         if not session_id:
             raise RuntimeError("A session id is required.")
-        messages = self._cached_messages(session_id)
-        starts = self._page_starts(messages, self._TRANSCRIPT_PAGE)
-        start = starts[-2] if len(starts) >= 2 else 0
-        return self._transcript_page(session_id, messages, start, len(messages))
+        entry = self._transcript_entry(session_id, refresh=True)
+        return self._transcript_page(session_id, entry, 0)
 
     def transcript_page(self, session_id: str, cursor: int) -> dict[str, Any]:
-        """The page of messages immediately before ``cursor`` (for scroll-up)."""
+        """The page of messages older than the ``cursor`` newest (for scroll-up)."""
         session_id = str(session_id or "").strip()
         if not session_id:
             raise RuntimeError("A session id is required.")
-        messages = self._cached_messages(session_id)
-        starts = self._page_starts(messages, self._TRANSCRIPT_PAGE)
         try:
-            end = int(cursor)
+            shown = max(0, int(cursor))
         except (TypeError, ValueError):
-            end = len(messages)
-        end = max(0, min(end, len(messages)))
-        earlier = [s for s in starts if s < end]
-        start = earlier[-1] if earlier else 0
-        return self._transcript_page(session_id, messages, start, end)
+            shown = 0
+        entry = self._transcript_entry(session_id, refresh=False)
+        return self._transcript_page(session_id, entry, shown)
 
     def stream_events(self, stop: threading.Event, on_event: Any) -> None:
         """Read ``/api/event`` (SSE) and pass each decoded event to ``on_event``.
