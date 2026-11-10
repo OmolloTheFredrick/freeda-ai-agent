@@ -72,6 +72,9 @@ body { color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Te
 .glass, .window, .widget { background:linear-gradient(180deg,#0c1530f7,#08101ff2); border:1px solid var(--line); border-radius:18px; box-shadow:0 18px 44px -24px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.04); }
 .widget { overflow:hidden; }
 #leftSidebar { overflow-x:hidden; overflow-y:auto; }
+/* Transcript paging keeps its own scroll anchor when prepending older turns;
+   the browser's scroll anchoring would otherwise fight that compensation. */
+#chatStream { overflow-anchor:none; }
 #rightSidebar > .widget { flex-shrink:0; } #rightSidebar { scrollbar-gutter:stable; }
 .card { background:#0c1630; border:1px solid var(--line); }
 .card-user { background:linear-gradient(135deg,rgba(74,120,245,.34),rgba(74,120,245,.14)); border:1px solid rgba(106,150,255,.42); }
@@ -574,13 +577,27 @@ let curTurn = null, curText = null, curRaw = '', tools = {};
 let liveTurn = null;
 const liveParts = {};
 const histTools = {};
-function scrollDown() { stream.scrollTop = stream.scrollHeight; }
-function addUser(text) {
+function jumpScroll(v) {
+  // #chatStream uses `scroll-smooth`; programmatic jumps must be instant, or
+  // anchoring lands mid-animation and the scroll listener re-fires on the way.
+  const prev = stream.style.scrollBehavior;
+  stream.style.scrollBehavior = 'auto';
+  stream.scrollTop = v;
+  stream.style.scrollBehavior = prev;
+}
+function scrollDown() { jumpScroll(stream.scrollHeight); }
+function userRow(text) {
   const w = $('welcome'); if (w) w.remove();
-  stream.insertAdjacentHTML('beforeend',
-    '<div class="flex gap-3.5 max-w-4xl mx-auto justify-end"><div class="max-w-2xl space-y-1.5"><div class="flex justify-end tag">You</div>' +
+  const row = document.createElement('div');
+  row.className = 'flex gap-3.5 max-w-4xl mx-auto justify-end';
+  row.innerHTML =
+    '<div class="max-w-2xl space-y-1.5"><div class="flex justify-end tag">You</div>' +
     '<div class="card-user rounded-2xl rounded-tr-md px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap">' + esc(text) + '</div></div>' +
-    '<div class="w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-600/50 flex items-center justify-center shrink-0"><i data-lucide="user" class="w-4 h-4 text-slate-300"></i></div></div>');
+    '<div class="w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-600/50 flex items-center justify-center shrink-0"><i data-lucide="user" class="w-4 h-4 text-slate-300"></i></div>';
+  return row;
+}
+function addUser(text) {
+  stream.appendChild(userRow(text));
   lucide.createIcons(); scrollDown();
 }
 function freedaAvatar() {
@@ -600,17 +617,23 @@ function freedaAvatar() {
   });
   return img;
 }
-function newBotTurn() {
+function botTurn() {
+  // Build (but do not attach) one Freeda row, so callers can place it in the
+  // live stream or in a fragment prepended above for older pages.
   const w = $('welcome'); if (w) w.remove();
   const row = document.createElement('div');
   row.className = 'flex gap-3.5 max-w-4xl mx-auto';
   row.appendChild(freedaAvatar());
   row.insertAdjacentHTML('beforeend',
     '<div class="flex-1 min-w-0 space-y-2"><div class="display text-[13px] font-semibold text-cyan-200 flex items-center gap-2">Freeda<span class="tag font-normal">' + MODES[mode].label.toLowerCase() + ' mode</span></div><div class="turn space-y-2"></div></div>');
-  stream.appendChild(row);
+  return { row, turn: row.querySelector('.turn') };
+}
+function newBotTurn() {
   // Anchor to *this* row: querySelector('.turn:last-of-type') used to return
   // the first turn in the stream, so every reply piled into the first bubble.
-  return row.querySelector('.turn');
+  const t = botTurn();
+  stream.appendChild(t.row);
+  return t.turn;
 }
 function startTurn() {
   curTurn = newBotTurn();
@@ -913,21 +936,24 @@ function historyTool(turnEl, tool) {
   curTurn = savedTurn; curText = savedText; curRaw = savedRaw; tools = savedTools;
 }
 
-function renderTranscript(d) {
-  curTurn = null; curText = null; curRaw = ''; tools = {};
-  liveTurn = null;
-  for (const k in liveParts) delete liveParts[k];
-  for (const k in histTools) delete histTools[k];
-  stream.innerHTML = '';
-  if (d.truncated) {
-    stream.insertAdjacentHTML('afterbegin',
-      '<p class="tag max-w-4xl mx-auto">earlier messages hidden &middot; showing the last ' +
-      d.items.length + ' of ' + d.total_items + '</p>');
-  }
+// Transcript paging: the newest page opens immediately; older pages are
+// fetched on scroll-up and prepended without moving the reading position.
+let transcriptSession = '';
+let transcriptCursor = 0;
+let transcriptHasMore = false;
+let transcriptLoading = false;
+
+function transcriptItemsFrag(items, opts) {
+  // Build one detached fragment for a flat list of items. Turn grouping and
+  // the per-item markup are identical for the newest page and for older pages,
+  // so both the initial render and scroll-up reuse this.
+  opts = opts || {};
+  const live = opts.live !== false;
+  const frag = document.createDocumentFragment();
   let turn = null;
-  (d.items || []).forEach((it, i) => {
-    if (it.kind === 'user') { addUser(it.text); turn = null; return; }
-    if (!turn) turn = newBotTurn();
+  (items || []).forEach((it, i) => {
+    if (it.kind === 'user') { frag.appendChild(userRow(it.text)); turn = null; return; }
+    if (!turn) { const t = botTurn(); frag.appendChild(t.row); turn = t.turn; }
     if (it.kind === 'assistant') {
       const box = document.createElement('div');
       box.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px]';
@@ -935,7 +961,7 @@ function renderTranscript(d) {
       turn.appendChild(box);
       // Seed live correlation so deltas for an in-flight part append here
       // instead of creating a duplicate bubble.
-      if (it.key) liveParts[it.key] = { kind: 'text', raw: it.text || '', el: box, final: false };
+      if (live && it.key) liveParts[it.key] = { kind: 'text', raw: it.text || '', el: box, final: false };
     } else if (it.kind === 'tool') {
       historyTool(turn, Object.assign({}, it, { id: it.id || ('h' + i) }));
     } else if (it.kind === 'reasoning') {
@@ -950,7 +976,7 @@ function renderTranscript(d) {
         '<span class="text-slate-500 truncate">' + esc(preview) + '</span></summary>' +
         '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(it.text) + '</div>';
       turn.appendChild(det);
-      if (it.key) {
+      if (live && it.key) {
         liveParts[it.key] = { kind: 'reason', raw: it.text || '', el: det,
           body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate'), final: false };
       }
@@ -962,9 +988,90 @@ function renderTranscript(d) {
       turn.appendChild(s);
     }
   });
+  return frag;
+}
+
+function renderMoreBanner() {
+  const old = $('transcriptMore'); if (old) old.remove();
+  if (!transcriptHasMore || !transcriptSession) return;
+  const b = document.createElement('button');
+  b.id = 'transcriptMore';
+  b.type = 'button';
+  b.className = 'tag max-w-4xl w-full mx-auto text-center text-slate-400 hover:text-slate-200 cursor-pointer';
+  b.innerHTML = transcriptLoading
+    ? '<span class="dots">loading earlier turns</span>'
+    : '<i data-lucide="chevrons-up" class="inline w-3 h-3"></i> earlier turns';
+  b.addEventListener('click', loadOlderTranscript);
+  stream.insertBefore(b, stream.firstChild);
+  if (window.lucide) lucide.createIcons();
+}
+
+async function loadOlderTranscript() {
+  if (transcriptLoading || !transcriptHasMore || !transcriptSession) return;
+  transcriptLoading = true;
+  renderMoreBanner();
+  const d = await bridgeCall('load_transcript_page', transcriptSession, transcriptCursor);
+  transcriptLoading = false;
+  if (!d || !d.ok) {
+    log('earlier turns failed: ' + ((d && d.error) || 'unknown'), 'rose');
+    renderMoreBanner();
+    return;
+  }
+  const anchor = $('transcriptMore');
+  // Anchor the reader on a bubble that survives the merge below, so the
+  // reading position holds no matter how the rows are regrouped.
+  const firstRow = anchor ? anchor.nextElementSibling : stream.firstElementChild;
+  const anchorEl = firstRow && firstRow.querySelector
+    ? (firstRow.querySelector('.turn > *') || firstRow) : null;
+  const anchorTop = anchorEl ? anchorEl.getBoundingClientRect().top : 0;
+
+  const frag = transcriptItemsFrag(d.items, { live: false });
+  // A page can begin or end mid-reply (a long assistant run has no user
+  // boundary to split on). When the older page ends with a Freeda row and the
+  // transcript currently starts with its continuation, fold them into one row
+  // so the reply keeps a single header.
+  const existing = anchor ? anchor.nextSibling : stream.firstChild;
+  const tailRow = frag.lastChild;
+  if (existing && tailRow && tailRow.querySelector && tailRow.querySelector('.turn') &&
+      existing.querySelector && existing.querySelector('.turn')) {
+    const dst = tailRow.querySelector('.turn');
+    const src = existing.querySelector('.turn');
+    while (src.firstChild) dst.appendChild(src.firstChild);
+    existing.remove();
+  }
+  stream.insertBefore(frag, anchor ? anchor.nextSibling : stream.firstChild);
+  const prevCursor = transcriptCursor;
+  transcriptCursor = typeof d.cursor === 'number' ? d.cursor : 0;
+  // Never spin: only keep paging if the cursor actually moved back.
+  transcriptHasMore = !!d.has_more && transcriptCursor < prevCursor && (d.loaded_messages || 0) > 0;
+  renderMoreBanner();
+  if (window.lucide) lucide.createIcons();
+  if (anchorEl) jumpScroll(stream.scrollTop + (anchorEl.getBoundingClientRect().top - anchorTop));
+  log('loaded ' + (d.loaded_messages || 0) + ' earlier messages');
+  if (transcriptHasMore && stream.scrollHeight <= stream.clientHeight + 8) loadOlderTranscript();
+}
+
+stream.addEventListener('scroll', () => {
+  if (transcriptHasMore && !transcriptLoading && stream.scrollTop <= 32) loadOlderTranscript();
+});
+
+function renderTranscript(d) {
+  curTurn = null; curText = null; curRaw = ''; tools = {};
+  liveTurn = null;
+  for (const k in liveParts) delete liveParts[k];
+  for (const k in histTools) delete histTools[k];
+  stream.innerHTML = '';
+  transcriptSession = (d.session && d.session.id) || '';
+  transcriptCursor = typeof d.cursor === 'number' ? d.cursor : 0;
+  transcriptHasMore = !!d.has_more;
+  transcriptLoading = false;
+  stream.appendChild(transcriptItemsFrag(d.items, { live: true }));
+  renderMoreBanner();
   curTurn = null; curText = null;
   if (window.lucide) lucide.createIcons();
   scrollDown();
+  // A first page shorter than the viewport cannot scroll; fill it now.
+  if (transcriptHasMore && stream.scrollHeight <= stream.clientHeight + 8) loadOlderTranscript();
 }
 
 async function openSession(name) {
@@ -995,6 +1102,7 @@ function newSession() {
   curTurn = null; curText = null; curRaw = ''; tools = {};
   bridgeCall('unwatch_project_session');
   liveTurn = null;
+  transcriptSession = ''; transcriptCursor = 0; transcriptHasMore = false; transcriptLoading = false;
   setSessionData(null);
   stream.innerHTML = WELCOME_HTML;
   try { ctx.used = 0; ctx.info = null; renderCtx(); FreedaBridge.setTps(null); } catch (e) {}
@@ -1530,14 +1638,19 @@ class _OpenCodeProjectService:
     _PROJECTS_PATH = "/api/project"
     _SESSIONS_PATH = "/api/session"
     _EVENTS_PATH = "/api/event"
-    # Long runs can hold thousands of message records; the transcript view is a
-    # read-only replay, so cap it and tell the UI what it left behind.
-    _TRANSCRIPT_TAIL = 80
+    # A long session can hold thousands of message records. The transcript is a
+    # read-only replay, so it pages by messages: the newest page on open, older
+    # pages on scroll-up. Pages prefer to start at a user message (so a reply
+    # is not split) but still chunk a single very long assistant run.
+    _TRANSCRIPT_PAGE = 40  # messages per page
+    _TRANSCRIPT_CACHE_TTL = 45.0  # seconds to reuse a fetched message list
 
     def __init__(self) -> None:
         self._configured_url = os.environ.get("FREEDA_OPENCODE_SERVER_URL", "").strip().rstrip("/")
         self._base_url: Optional[str] = None
         self._lock = threading.RLock()
+        self._transcript_cache: dict[str, tuple[float, list[Any]]] = {}
+        self._transcript_lock = threading.Lock()
 
     # -- server discovery --------------------------------------------------
     @staticmethod
@@ -1868,6 +1981,34 @@ class _OpenCodeProjectService:
             "status": status or "unknown",
         }
 
+    @staticmethod
+    def _page_starts(messages: list[Any], size: int) -> list[int]:
+        """Ascending start indices for message pages (``[0, ..., total]``).
+
+        Walking back from the newest message in ``size`` chunks, each page is
+        nudged forward to begin at a user message when one falls within a short
+        window. A single very long assistant run, which has no user boundary to
+        align to, is still chunked so it can load progressively.
+        """
+        total = len(messages)
+        if total <= 0:
+            return [0]
+        starts = [total]
+        end = total
+        while end > 0:
+            start = max(0, end - size)
+            if start > 0:
+                limit = min(end, start + max(4, size // 4))
+                j = start
+                while j < limit and str(messages[j].get("type") or "").lower() != "user":
+                    j += 1
+                if j < limit:
+                    start = j
+            starts.append(start)
+            end = start
+        starts.reverse()
+        return starts
+
     @classmethod
     def _transcript_items(cls, messages: list[Any]) -> list[dict[str, Any]]:
         """Fold OpenCode message records into the workspace's transcript items."""
@@ -1993,10 +2134,19 @@ class _OpenCodeProjectService:
             "Check that `opencode service status` reports a running server."
         )
 
-    def session_transcript(self, session_id: str) -> dict[str, Any]:
-        session_id = str(session_id or "").strip()
-        if not session_id:
-            raise RuntimeError("A session id is required.")
+    def _cached_messages(self, session_id: str) -> list[Any]:
+        """Oldest-first message records for a session, cached briefly.
+
+        Paging back through a long transcript would otherwise re-download the
+        whole (often multi-megabyte) message list on every scroll step. The
+        cache is reused for a short window; the newest messages are served live
+        by the event stream, so a slightly stale tail is harmless here.
+        """
+        with self._transcript_lock:
+            entry = self._transcript_cache.get(session_id)
+            if entry and (time.time() - entry[0]) < self._TRANSCRIPT_CACHE_TTL:
+                return entry[1]
+
         path = f"{self._SESSIONS_PATH}/{urllib.parse.quote(session_id, safe='')}/message"
         raw: Any = None
         last_error: Optional[Exception] = None
@@ -2016,18 +2166,53 @@ class _OpenCodeProjectService:
         messages = raw.get("data") if isinstance(raw, dict) else raw
         if not isinstance(messages, list):
             messages = []
-        total = len(messages)
-        truncated = total > self._TRANSCRIPT_TAIL
-        tail = messages[-self._TRANSCRIPT_TAIL:] if truncated else messages
         # The API returns newest-first; a transcript reads oldest-first.
-        items = self._transcript_items(list(reversed(tail)))
+        ordered = [m for m in reversed(messages)]
+        with self._transcript_lock:
+            self._transcript_cache[session_id] = (time.time(), ordered)
+        return ordered
+
+    @classmethod
+    def _transcript_page(
+        cls, session_id: str, messages: list[Any], start: int, end: int,
+    ) -> dict[str, Any]:
+        """Shape ``messages[start:end]`` into one replay page."""
+        window = messages[start:end]
         return {
             "ok": True,
             "session": {"id": session_id},
-            "items": items,
-            "total_items": total,
-            "truncated": truncated,
+            "items": cls._transcript_items(window),
+            "cursor": start,
+            "has_more": start > 0,
+            "total_messages": len(messages),
+            "loaded_messages": end - start,
         }
+
+    def session_transcript(self, session_id: str) -> dict[str, Any]:
+        """Newest page of a session's transcript, plus a cursor for older pages."""
+        session_id = str(session_id or "").strip()
+        if not session_id:
+            raise RuntimeError("A session id is required.")
+        messages = self._cached_messages(session_id)
+        starts = self._page_starts(messages, self._TRANSCRIPT_PAGE)
+        start = starts[-2] if len(starts) >= 2 else 0
+        return self._transcript_page(session_id, messages, start, len(messages))
+
+    def transcript_page(self, session_id: str, cursor: int) -> dict[str, Any]:
+        """The page of messages immediately before ``cursor`` (for scroll-up)."""
+        session_id = str(session_id or "").strip()
+        if not session_id:
+            raise RuntimeError("A session id is required.")
+        messages = self._cached_messages(session_id)
+        starts = self._page_starts(messages, self._TRANSCRIPT_PAGE)
+        try:
+            end = int(cursor)
+        except (TypeError, ValueError):
+            end = len(messages)
+        end = max(0, min(end, len(messages)))
+        earlier = [s for s in starts if s < end]
+        start = earlier[-1] if earlier else 0
+        return self._transcript_page(session_id, messages, start, end)
 
     def stream_events(self, stop: threading.Event, on_event: Any) -> None:
         """Read ``/api/event`` (SSE) and pass each decoded event to ``on_event``.
@@ -2233,6 +2418,15 @@ class WorkspaceApi:
             message = f"Could not load OpenCode session: {type(exc).__name__}: {exc}"
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message, "items": []}
+
+    def load_transcript_page(self, session_id: str, cursor: int = 0) -> dict[str, Any]:
+        """Older messages for the open transcript, loaded as the user scrolls up."""
+        try:
+            return self._opencode_projects.transcript_page(str(session_id or ""), cursor)
+        except Exception as exc:
+            message = f"Could not load earlier turns: {type(exc).__name__}: {exc}"
+            print(f"[workspace] {message}", flush=True)
+            return {"ok": False, "error": message, "items": [], "has_more": False}
 
     # -- live transcript (SSE) --------------------------------------------
     def watch_project_session(self, session_id: str) -> bool:
