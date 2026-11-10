@@ -124,6 +124,11 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 .prose-r code { font-size:11px; }
 .prose-r pre.code { font-size:11px; max-height:16rem; }
 .prose-r blockquote { color:#c7d2fe; }
+.err-card { border:1px solid rgba(251,113,133,.35); background:rgba(76,5,25,.32); border-radius:12px; padding:10px 14px; }
+.notice { display:flex; align-items:center; gap:.45rem; width:fit-content; max-width:100%; padding:3px 9px; border-radius:8px; font-size:11.5px; border:1px solid; }
+.notice.info { color:#b4bffd; border-color:rgba(129,140,248,.25); background:rgba(67,56,202,.10); }
+.notice.warn { color:#fcd34d; border-color:rgba(251,191,36,.28); background:rgba(120,53,15,.18); }
+.notice button { margin-left:.25rem; padding:0 .45rem; border-radius:6px; border:1px solid currentColor; opacity:.85; } .notice button:hover { opacity:1; }
 .status-chip { display:inline-flex; align-items:center; gap:.4rem; padding:2px 8px; border-radius:8px; }
 @keyframes spin { to { transform:rotate(360deg); } } .spin { animation:spin 1s linear infinite; }
 .caret > :last-child::after, .caret:empty::after { content:'▍'; color:var(--acc); animation:blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity:0; } }
@@ -334,7 +339,8 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
               <div style="line-height: 1.4rem;">
                 <div>
                 
-                <p class="tag text-cyan-300/80">Local · MLX · Qwen 3.5 9B · 4-bit</p>
+                <p id="modelLabel" class="tag text-cyan-300/80">Local · MLX · Qwen 3.5 9B · 4-bit</p>
+                <p id="modelNote" class="tag hidden"></p>
               </div>
               <div class="model-specifics">
                 <div class="tag">
@@ -626,8 +632,16 @@ function placeLoader() {
   if (stream.lastElementChild !== el) stream.appendChild(el);
   return el;
 }
-function liveTouch() { lastLiveAt = Date.now(); if (!liveActive) { liveActive = true; syncLoader(); } }
+let loaderNote = '';  // overrides the loader label (compaction, retry, reconnect)
+function liveTouch(note) {
+  lastLiveAt = Date.now();
+  const changed = loaderNote !== (note || '');
+  loaderNote = note || '';
+  if (!liveActive) { liveActive = true; syncLoader(); }
+  else if (changed && loaderTimer) tickLoader();
+}
 function loaderLabel() {
+  if (loaderNote) return loaderNote;
   const run = stream.querySelectorAll('details.tool[data-running="1"]');
   if (run.length) return 'Running ' + (run[run.length - 1].dataset.name || 'tool');
   if (Object.values(liveParts).some((p) => p.kind === 'reason' && !p.final)) return 'Reasoning';
@@ -767,7 +781,7 @@ function liveEnsureTurn() {
   if (!liveTurn) liveTurn = newBotTurn();
   return liveTurn;
 }
-function liveStep() { liveEnsureTurn(); liveTouch(); }
+function liveStep() { liveEnsureTurn(); liveTouch(); lastRetry = ''; }
 function liveTextStart(p) {
   const key = p && p.key; if (!key || liveParts[key]) return;
   liveEnsureTurn(); liveTouch();
@@ -857,11 +871,161 @@ function liveStatus(p) {
   liveTurn.appendChild(s);
   scrollDown();
 }
+/* Errors, notices and compaction: shared by history replay and the live stream. */
+function errorCard(it) {
+  const d = document.createElement('div');
+  d.className = 'err-card';
+  d.innerHTML =
+    '<div class="flex items-center gap-2 text-[13px] text-rose-200 font-medium">' +
+    '<i data-lucide="triangle-alert" class="w-4 h-4 text-rose-400 shrink-0"></i>' + esc(it.title || 'Error') + '</div>' +
+    '<div class="text-[13px] text-rose-100/90 mt-1 whitespace-pre-wrap break-words select-text">' + esc(it.message || '') + '</div>' +
+    (it.meta ? '<div class="tag text-rose-300/70 mt-1.5">' + esc(it.meta) + '</div>' : '');
+  return d;
+}
+function noticeChip(it) {
+  const d = document.createElement('div');
+  d.className = 'notice ' + (it.tone === 'warn' ? 'warn' : 'info');
+  d.innerHTML = '<i data-lucide="' + escAttr(it.icon || 'info') + '" class="w-3 h-3 shrink-0"></i>' +
+    '<span class="shrink-0">' + esc(it.label || '') + '</span>' +
+    (it.detail ? '<span class="opacity-70 truncate">' + esc(it.detail) + '</span>' : '');
+  if (it.detail) d.title = it.detail;
+  return d;
+}
+function compactionCard(it) {
+  const det = document.createElement('details');
+  det.className = 'reason card rounded-xl';
+  det.innerHTML =
+    '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
+    '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
+    '<i data-lucide="archive" class="w-3.5 h-3.5 text-amber-300"></i>' +
+    '<span class="text-amber-200 c-lbl shrink-0">context compacted</span>' +
+    '<span class="text-slate-500 truncate c-meta">' + esc(it.meta || '') + '</span></summary>' +
+    '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(it.summary || '') + '</div>';
+  return det;
+}
+function itemNode(it) {
+  if (it.kind === 'error') return errorCard(it);
+  if (it.kind === 'compaction') return compactionCard(it);
+  return noticeChip(it);
+}
+function liveItem(p) {
+  if (!p) return;
+  liveEnsureTurn();
+  liveTurn.appendChild(itemNode(p));
+  lastLiveAt = Date.now();
+  if (window.lucide) lucide.createIcons();
+  scrollDown();
+}
+let liveCompact = null, liveCompactRaw = '';
+function liveCompaction(p) {
+  p = p || {};
+  if (p.phase === 'start') {
+    liveEnsureTurn(); liveTouch('Compacting context');
+    liveCompact = compactionCard({ meta: p.reason || '' }); liveCompactRaw = '';
+    liveCompact.querySelector('.c-lbl').textContent = 'compacting context\u2026';
+    liveTurn.appendChild(liveCompact);
+    if (window.lucide) lucide.createIcons();
+    scrollDown();
+  } else if (p.phase === 'delta') {
+    if (!liveCompact) return;
+    liveTouch('Compacting context');
+    liveCompactRaw += p.delta || '';
+    liveCompact.querySelector('.reason-body').innerHTML = fmt(liveCompactRaw);
+    scrollDown();
+  } else {
+    const it = p.item || {};
+    if (p.phase === 'end' && liveCompact) {
+      liveCompact.querySelector('.c-lbl').textContent = 'context compacted';
+      liveCompact.querySelector('.c-meta').textContent = it.meta || '';
+      liveCompact.querySelector('.reason-body').innerHTML = fmt(it.summary || liveCompactRaw);
+    } else {
+      if (liveCompact) liveCompact.remove();
+      liveItem(it);
+    }
+    liveCompact = null; liveCompactRaw = '';
+    liveTouch();
+  }
+}
+let lastRetry = '';
+function liveRetry(p) {
+  p = p || {};
+  const label = 'Retrying' + (p.attempt ? ' (attempt ' + p.attempt + ')' : '');
+  liveTouch(label + (p.wait ? ' in ' + p.wait + 's' : ''));
+  const key = label + '|' + (p.message || '');
+  if (key === lastRetry) return;
+  lastRetry = key;
+  liveItem({ kind: 'notice', tone: 'warn', icon: 'refresh-cw', label, detail: p.message || '' });
+}
+let connDown = false;
+function liveConn(p) {
+  p = p || {};
+  if (!p.up) {
+    if (connDown) return;
+    connDown = true;
+    if (liveActive) liveTouch('Reconnecting to OpenCode');
+    liveItem({ kind: 'notice', tone: 'warn', icon: 'wifi-off',
+               label: 'Lost connection to OpenCode \u00b7 reconnecting', detail: p.detail || '' });
+    return;
+  }
+  if (!connDown) return;
+  connDown = false;
+  if (loaderNote) loaderNote = '';
+  liveEnsureTurn();
+  const n = noticeChip({ kind: 'notice', tone: 'info', icon: 'wifi', label: 'Reconnected',
+                         detail: 'output from the outage may be missing' });
+  const sid = transcriptSession, title = curSession && curSession.title;
+  if (sid) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = 'Refresh';
+    b.addEventListener('click', () => openProjectSession(sid, title));
+    n.appendChild(b);
+  }
+  liveTurn.appendChild(n);
+  if (window.lucide) lucide.createIcons();
+  scrollDown();
+}
+
+/* Model widget: shows the OpenCode session's model while one is open. */
+const MODEL_DEFAULT = { label: $('modelLabel').textContent, srv: $('srvTxt').textContent };
+let ocModel = null, ocServer = '';
+const modelName = (m) => (m && m.id ? [m.provider, m.id, m.variant].filter(Boolean).join(' \u00b7 ') : '');
+function renderModel() {
+  const lbl = $('modelLabel'), note = $('modelNote');
+  if (!ocModel) {
+    lbl.textContent = MODEL_DEFAULT.label; lbl.title = '';
+    note.classList.add('hidden'); note.textContent = '';
+    $('srvTxt').textContent = MODEL_DEFAULT.srv;
+    return;
+  }
+  const next = ocModel.selected || ocModel.last, name = modelName(next) || 'default model';
+  lbl.textContent = 'OpenCode \u00b7 ' + name;
+  lbl.title = 'Model for the next turn: ' + name;
+  const bits = [];
+  if (ocModel.agent) bits.push(ocModel.agent + ' agent');
+  if (ocModel.last && next && modelName(ocModel.last) !== modelName(next)) bits.push('last turn ran on ' + modelName(ocModel.last));
+  note.textContent = bits.join(' \u00b7 ');
+  note.classList.toggle('hidden', !bits.length);
+  if (ocServer) $('srvTxt').textContent = ocServer.replace(/^https?:\/\//, '');
+}
+function setOcModel(m, server) { ocModel = m ? Object.assign({}, m) : null; ocServer = server || ''; renderModel(); }
+function liveModel(p) {
+  p = p || {};
+  if (!ocModel) ocModel = {};
+  if (p.selected) ocModel.selected = p.selected;
+  if (p.last) {
+    // A step running on a new model means that model is now the selection.
+    if (!ocModel.selected || modelName(ocModel.last) === modelName(ocModel.selected)) ocModel.selected = p.last;
+    ocModel.last = p.last;
+  }
+  if (p.agent) ocModel.agent = p.agent;
+  renderModel();
+}
+
 function liveIdle() {
   if (liveTurn) {
     liveTurn.querySelectorAll('.card-bot.caret').forEach((el) => el.classList.remove('caret'));
   }
-  liveTurn = null; liveActive = false; syncLoader();
+  liveTurn = null; liveActive = false; loaderNote = ''; syncLoader();
   if (window.lucide) lucide.createIcons();
 }
 
@@ -988,15 +1152,44 @@ function renderProjectSessions(data) {
 async function openProjectSession(id, title) {
   if (!id) return;
   if (busy) { log('Freeda is still working', 'amber'); return; }
-  const d = await bridgeCall('open_project_session', id);
-  if (!d || !d.ok) { log('open failed: ' + ((d && d.error) || 'unknown'), 'rose'); return; }
+  bridgeCall('unwatch_project_session');
+  liveActive = true; loaderNote = 'Opening session'; syncLoader();
+  let d;
+  try { d = await bridgeCall('open_project_session', id); }
+  catch (e) { d = { ok: false, error: String((e && e.message) || e) }; }
+  if (!d) { liveActive = false; loaderNote = ''; syncLoader(); return; }  // mock mode
+  if (!d.ok) {
+    log('open failed: ' + (d.error || 'unknown'), 'rose');
+    showOpenError(id, title, d.error || 'unknown error');
+    return;
+  }
   setSessionData({ title: title || (d.session && d.session.title) || 'OpenCode session' });
   renderTranscript(d);
+  setOcModel(d.model, d.server);
   // Tail the event stream so a running session keeps filling in live.
   bridgeCall('watch_project_session', id);
   // OpenCode tokens are not the Freeda context gauge; clear it for replays.
   try { FreedaBridge.setContext(0); FreedaBridge.setTps(null); } catch (e) {}
   log('opencode session: ' + (title || (d.session && d.session.title) || id));
+}
+
+function showOpenError(id, title, msg) {
+  renderTranscript({ items: [] });
+  setSessionData({ title: title || 'OpenCode session' });
+  setOcModel(null);
+  const card = errorCard({ title: 'Could not open this OpenCode session', message: msg,
+                           meta: 'Check that OpenCode is running (opencode service status), then retry.' });
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'mt-2.5 tag px-2.5 py-1 rounded-lg border border-rose-400/40 text-rose-200 hover:bg-rose-500/15';
+  b.textContent = 'Retry';
+  b.addEventListener('click', () => openProjectSession(id, title));
+  card.appendChild(b);
+  const wrap = document.createElement('div');
+  wrap.className = 'max-w-3xl mx-auto w-full';
+  wrap.appendChild(card);
+  stream.insertBefore(wrap, stream.firstChild);
+  if (window.lucide) lucide.createIcons();
 }
 
 function historyTool(turnEl, tool) {
@@ -1055,6 +1248,8 @@ function transcriptItemsFrag(items, opts) {
         liveParts[it.key] = { kind: 'reason', raw: it.text || '', el: det,
           body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate'), final: false };
       }
+    } else if (it.kind === 'error' || it.kind === 'notice' || it.kind === 'compaction') {
+      turn.appendChild(itemNode(it));
     } else if (it.kind === 'status') {
       const s = document.createElement('div');
       s.className = 'status-chip tag text-slate-400';
@@ -1086,8 +1281,11 @@ async function loadOlderTranscript() {
   transcriptStalled = false;
   transcriptLoading = true;
   renderMoreBanner();
-  const d = await bridgeCall('load_transcript_page', transcriptSession, transcriptCursor);
+  let d;
+  try { d = await bridgeCall('load_transcript_page', transcriptSession, transcriptCursor); }
+  catch (e) { d = { ok: false, error: String((e && e.message) || e) }; }
   transcriptLoading = false;
+  if (d && !d.ok) transcriptStalled = true;
   if (!d || !d.ok) {
     log('earlier turns failed: ' + ((d && d.error) || 'unknown'), 'rose');
     renderMoreBanner();
@@ -1137,7 +1335,8 @@ stream.addEventListener('scroll', () => {
 
 function renderTranscript(d) {
   curTurn = null; curText = null; curRaw = ''; tools = {};
-  liveTurn = null; liveActive = false; syncLoader();
+  liveTurn = null; liveActive = false; loaderNote = ''; syncLoader();
+  liveCompact = null; liveCompactRaw = ''; lastRetry = ''; connDown = false;
   for (const k in liveParts) delete liveParts[k];
   for (const k in histTools) delete histTools[k];
   stream.innerHTML = '';
@@ -1162,6 +1361,7 @@ async function openSession(name) {
   if (!d || !d.ok) { log('open failed: ' + ((d && d.error) || 'unknown'), 'rose'); return; }
   setSessionData(d);
   renderTranscript(d);
+  setOcModel(null);
   // Restore the Context window gauge and the throughput chip from the last
   // turn the session stored (falling back to a transcript estimate for
   // transcripts written before usage was recorded).
@@ -1185,6 +1385,7 @@ function newSession() {
   liveTurn = null;
   transcriptSession = ''; transcriptCursor = 0; transcriptHasMore = false; transcriptLoading = false;
   setSessionData(null);
+  setOcModel(null);
   stream.innerHTML = WELCOME_HTML;
   try { ctx.used = 0; ctx.info = null; renderCtx(); FreedaBridge.setTps(null); } catch (e) {}
   finish();
@@ -1309,6 +1510,11 @@ const FreedaBridge = {
   liveToolArgs(p) { liveToolArgs(p); },
   liveToolEnd(p) { liveToolEnd(p); },
   liveStatus(p) { liveStatus(p); },
+  liveItem(p) { liveItem(p); },
+  liveCompaction(p) { liveCompaction(p); },
+  liveRetry(p) { liveRetry(p); },
+  liveConn(p) { liveConn(p); },
+  liveModel(p) { liveModel(p); },
   liveIdle(p) { liveIdle(p); },
 };
 window.FreedaBridge = FreedaBridge;
@@ -1704,6 +1910,104 @@ class _OpenCodeTransportError(RuntimeError):
         self.transient = transient
 
 
+_OC_ERROR_TITLES = (
+    ("provider.quota", "Usage limit reached"),
+    ("provider.free-limit", "Usage limit reached"),
+    ("provider.rate", "Rate limited by provider"),
+    ("provider.auth", "Provider rejected the credentials"),
+    ("provider.transport", "Network error talking to the provider"),
+    ("provider.content-filter", "Response blocked by the provider"),
+    ("provider.context", "Context window exceeded"),
+    ("provider", "Provider error"),
+    ("tool", "Tool error"),
+)
+
+
+def _oc_error_text(value: Any) -> str:
+    """A readable message from an OpenCode error value (str, dict or None)."""
+    if isinstance(value, dict):
+        message = value.get("message")
+        if not message:
+            body = value.get("response", {}).get("body") if isinstance(value.get("response"), dict) else None
+            try:
+                inner = json.loads(body) if isinstance(body, str) else None
+                inner = inner.get("error") if isinstance(inner, dict) else None
+                message = inner.get("message") if isinstance(inner, dict) else None
+            except ValueError:
+                message = None
+        value = message or value.get("type") or value.get("name") or json.dumps(value, default=str)
+    return str(value or "").strip()
+
+
+def _oc_model_label(model: Any) -> str:
+    if not isinstance(model, dict):
+        return ""
+    model_id = str(model.get("id") or model.get("modelID") or "")
+    provider = str(model.get("providerID") or "")
+    return f"{provider}/{model_id}" if provider and model_id else model_id
+
+
+def _oc_model(model: Any) -> dict[str, str]:
+    """Normalise the two OpenCode model shapes ({id, providerID} / {modelID, providerID})."""
+    if not isinstance(model, dict):
+        return {}
+    model_id = str(model.get("id") or model.get("modelID") or "")
+    if not model_id:
+        return {}
+    variant = str(model.get("variant") or "")
+    return {"id": model_id, "provider": str(model.get("providerID") or ""),
+            "variant": "" if variant == "default" else variant}
+
+
+def _oc_error_item(error: Any, retry: Any = None) -> dict[str, Any]:
+    """Transcript item for an OpenCode error: an ``error`` card, or a softer
+    ``notice`` when the run was interrupted on purpose."""
+    etype = str(error.get("type") or "") if isinstance(error, dict) else ""
+    message = _oc_error_text(error) or "Unknown error"
+    if etype == "aborted":
+        return {"kind": "notice", "tone": "warn", "icon": "circle-stop",
+                "label": "Interrupted",
+                "detail": "" if message in ("Step interrupted", "aborted") else message}
+    title = next((t for prefix, t in _OC_ERROR_TITLES if etype.startswith(prefix)), "Error")
+    bits = [etype] if etype else []
+    status = error.get("status") if isinstance(error, dict) else None
+    if isinstance(status, int) and status >= 400:
+        bits.append(f"HTTP {status}")
+    if isinstance(retry, dict):
+        try:
+            bits.append(f"gave up after {int(retry.get('attempt') or 0)} attempts")
+        except (TypeError, ValueError):
+            pass
+    return {"kind": "error", "title": title, "message": message, "meta": " · ".join(bits)}
+
+
+def _oc_synthetic_notice(text: Any) -> Optional[dict[str, Any]]:
+    """Synthetic messages worth surfacing (recoveries), skipping injected context."""
+    text = str(text or "").strip()
+    if not text or text.startswith("<") or text.startswith("Instructions from"):
+        return None
+    restarted = "server restarted" in text.lower()
+    return {"kind": "notice", "tone": "warn" if restarted or "interrupted" in text.lower() else "info",
+            "icon": "rotate-ccw", "label": "Server restarted · resumed" if restarted else "Resumed",
+            "detail": text[:400]}
+
+
+def _oc_compaction_item(data: dict[str, Any], text: Any = None) -> dict[str, Any]:
+    tokens = data.get("tokens") if isinstance(data.get("tokens"), dict) else {}
+    bits = [str(data.get("reason") or "")]
+    label = _oc_model_label(data.get("model"))
+    if label:
+        bits.append(label)
+    try:
+        if int(tokens.get("output") or 0):
+            bits.append(f"{int(tokens['output'])} tok summary")
+    except (TypeError, ValueError):
+        pass
+    summary = text if isinstance(text, str) else data.get("summary")
+    return {"kind": "compaction", "summary": summary if isinstance(summary, str) else "",
+            "meta": " · ".join(b for b in bits if b)}
+
+
 class _OpenCodeProjectService:
     """Read OpenCode's project registry through its local HTTP API.
 
@@ -2076,7 +2380,7 @@ class _OpenCodeProjectService:
             result = state["output"]
         error = status in {"error", "failed", "aborted"} or bool(state.get("error"))
         if state.get("error"):
-            result = str(state.get("error"))
+            result = _oc_error_text(state.get("error"))
         return {
             "kind": "tool",
             "id": str(part.get("id") or ""),
@@ -2155,18 +2459,77 @@ class _OpenCodeProjectService:
                 label = cls._assistant_status(msg)
                 if label:
                     items.append({"kind": "status", "label": label})
+                if msg.get("error"):
+                    cls._push_unique(items, _oc_error_item(msg["error"], msg.get("retry")))
             elif mtype == "compaction":
-                summary = msg.get("summary")
-                items.append({
-                    "kind": "status",
-                    "label": "context compacted",
-                    "detail": summary if isinstance(summary, str) else "",
-                })
+                if str(msg.get("status") or "completed") == "failed":
+                    cls._push_unique(items, _oc_error_item(msg.get("error") or "Context compaction failed"))
+                else:
+                    items.append(_oc_compaction_item(msg))
             elif mtype == "idle":
                 outcome = str(msg.get("outcome") or "").strip()
-                if outcome:
+                if outcome == "failed":
+                    cls._push_unique(items, _oc_error_item(msg.get("error") or "The run failed"))
+                elif outcome == "interrupted":
+                    cls._push_unique(items, _oc_error_item({"type": "aborted"}))
+                elif outcome:
                     items.append({"kind": "status", "label": outcome})
+            elif mtype == "model-switched":
+                label = _oc_model_label(msg.get("model"))
+                prev = _oc_model_label(msg.get("previous"))
+                if label and label != prev:
+                    items.append({"kind": "notice", "tone": "info", "icon": "cpu",
+                                  "label": f"Model → {label}",
+                                  "detail": f"was {prev}" if prev else ""})
+            elif mtype == "agent-switched":
+                agent = str(msg.get("agent") or "")
+                if agent and agent != str(msg.get("previous") or ""):
+                    items.append({"kind": "notice", "tone": "info", "icon": "bot",
+                                  "label": f"Agent → {agent}", "detail": ""})
+            elif mtype == "synthetic":
+                notice = _oc_synthetic_notice(msg.get("text"))
+                if notice:
+                    items.append(notice)
         return items
+
+    @staticmethod
+    def _push_unique(items: list[dict[str, Any]], item: dict[str, Any]) -> None:
+        """Append ``item`` unless it repeats the error/notice just before it.
+
+        OpenCode records a failure on the assistant step *and* on the idle
+        marker that ends the run; showing both would double every error.
+        """
+        for prev in reversed(items[-3:]):
+            if prev.get("kind") not in ("error", "notice", "status"):
+                break
+            if prev.get("kind") == item.get("kind") and (
+                (item["kind"] == "error" and prev.get("message") == item.get("message"))
+                or (item["kind"] == "notice" and prev.get("label") == item.get("label"))
+            ):
+                return
+        items.append(item)
+
+    @staticmethod
+    def _model_summary(info: Any, messages: list[Any]) -> dict[str, Any]:
+        """The session's selected model (used for the next turn) and the model
+        the most recent step actually ran on."""
+        info = info if isinstance(info, dict) else {}
+        last: dict[str, str] = {}
+        selected = _oc_model(info.get("model"))
+        for msg in reversed(messages):
+            if not isinstance(msg, dict):
+                continue
+            mtype = str(msg.get("type") or "")
+            if not last and mtype == "assistant":
+                last = _oc_model(msg.get("model"))
+            if not selected and mtype == "model-switched":
+                selected = _oc_model(msg.get("model"))
+            if not selected and mtype == "user" and isinstance(msg.get("metadata"), dict):
+                selected = _oc_model(msg["metadata"].get("model"))
+            if last and selected:
+                break
+        return {"selected": selected or last, "last": last,
+                "agent": str(info.get("agent") or "")}
 
     @staticmethod
     def _assistant_status(msg: dict[str, Any]) -> str:
@@ -2345,8 +2708,21 @@ class _OpenCodeProjectService:
         if not isinstance(rows, list) or not rows:
             return False
         entry.update(messages=[m for m in rows if isinstance(m, dict)],
-                     done=True, error=None)
+                     done=True, error=None, info=data.get("info"))
         return True
+
+    def _session_info(self, session_id: str, entry: dict[str, Any]) -> Any:
+        """Session metadata (selected model, agent); comes free with the export."""
+        if isinstance(entry.get("info"), dict):
+            return entry["info"]
+        path = f"{self._SESSIONS_PATH}/{urllib.parse.quote(session_id, safe='')}"
+        try:
+            raw = self._fetch_json(path, timeout=5.0, attempts=1)
+        except Exception:
+            return None
+        info = raw.get("data") if isinstance(raw, dict) and isinstance(raw.get("data"), dict) else raw
+        entry["info"] = info if isinstance(info, dict) else None
+        return entry["info"]
 
     def _transcript_entry(self, session_id: str, refresh: bool) -> dict[str, Any]:
         """Per-session paging state. ``refresh`` restarts it from the newest page."""
@@ -2420,7 +2796,14 @@ class _OpenCodeProjectService:
         if not session_id:
             raise RuntimeError("A session id is required.")
         entry = self._transcript_entry(session_id, refresh=True)
-        return self._transcript_page(session_id, entry, 0)
+        page = self._transcript_page(session_id, entry, 0)
+        page["model"] = self._model_summary(self._session_info(session_id, entry),
+                                            entry["messages"])
+        try:
+            page["server"] = self._ensure_server()
+        except Exception:
+            page["server"] = ""
+        return page
 
     def transcript_page(self, session_id: str, cursor: int) -> dict[str, Any]:
         """The page of messages older than the ``cursor`` newest (for scroll-up)."""
@@ -2434,13 +2817,17 @@ class _OpenCodeProjectService:
         entry = self._transcript_entry(session_id, refresh=False)
         return self._transcript_page(session_id, entry, shown)
 
-    def stream_events(self, stop: threading.Event, on_event: Any) -> None:
+    def stream_events(self, stop: threading.Event, on_event: Any,
+                      on_state: Any = None) -> None:
         """Read ``/api/event`` (SSE) and pass each decoded event to ``on_event``.
 
         Runs until ``stop`` is set. A dropped connection re-resolves the
-        server and reconnects, so a restarted service is picked up without the
-        caller doing anything.
+        server and reconnects with backoff, so a restarted service is picked
+        up without the caller doing anything. ``on_state(up, detail)`` is
+        told when the connection is lost and when it comes back.
         """
+        down = False
+        delay = 1.0
         while not stop.is_set():
             try:
                 base_url = self._ensure_server()
@@ -2451,6 +2838,10 @@ class _OpenCodeProjectService:
                 # Heartbeats keep this connection warm; the timeout only fires
                 # when the server has gone quiet for over a minute.
                 with urllib.request.urlopen(request, timeout=70) as response:
+                    if down and on_state is not None:
+                        on_state(True, "")
+                    down = False
+                    delay = 1.0
                     for raw in response:
                         if stop.is_set():
                             return
@@ -2466,11 +2857,16 @@ class _OpenCodeProjectService:
                             continue
                         if isinstance(event, dict):
                             on_event(event)
-            except Exception:
+                raise ConnectionError("OpenCode closed the event stream")
+            except Exception as exc:
                 if stop.is_set():
                     return
+                if not down and on_state is not None:
+                    on_state(False, f"{type(exc).__name__}: {exc}"[:200])
+                down = True
                 self._invalidate()
-                stop.wait(1.0)
+                stop.wait(delay)
+                delay = min(delay * 2, 15.0)
 
     def close(self) -> None:
         self._invalidate()
@@ -2518,6 +2914,8 @@ class WorkspaceApi:
         self._live_reason: dict[str, str] = {}
         self._live_closed: set[str] = set()
         self._live_models: dict[str, str] = {}
+        self._live_compact = ""
+        self._live_last_error = ""
         self._live_flush = threading.Event()
 
     # -- wiring ------------------------------------------------------------
@@ -2664,6 +3062,8 @@ class WorkspaceApi:
             self._live_reason = {}
             self._live_closed = set()
             self._live_models = {}
+            self._live_compact = ""
+            self._live_last_error = ""
             self._live_flush.clear()
         threading.Thread(target=self._live_reader, args=(session_id, stop),
                          daemon=True).start()
@@ -2694,8 +3094,16 @@ class WorkspaceApi:
             except Exception as exc:  # pragma: no cover - defensive
                 print(f"[workspace] live event failed: {exc}", flush=True)
 
+        def state(up: bool, detail: str) -> None:
+            if not stop.is_set():
+                self._live_call("liveConn", {"up": up, "detail": detail})
+                if not up:
+                    self._log(f"live: lost OpenCode event stream ({detail}); reconnecting")
+                else:
+                    self._log("live: reconnected to OpenCode")
+
         try:
-            self._opencode_projects.stream_events(stop, handle)
+            self._opencode_projects.stream_events(stop, handle, state)
         except Exception as exc:  # pragma: no cover - defensive
             if not stop.is_set():
                 print(f"[workspace] live stream stopped: {exc}", flush=True)
@@ -2714,9 +3122,7 @@ class WorkspaceApi:
 
     @staticmethod
     def _error_text(value: Any) -> str:
-        if isinstance(value, dict):
-            value = value.get("message") or value.get("name") or json.dumps(value, default=str)
-        return str(value or "")
+        return _oc_error_text(value)
 
     @classmethod
     def _tool_output(cls, data: dict[str, Any]) -> str:
@@ -2751,10 +3157,82 @@ class WorkspaceApi:
             message_id = str(data.get("assistantMessageID") or "")
             model = data.get("model")
             model_id = model.get("id") if isinstance(model, dict) else ""
-            if message_id and model_id:
-                with self._live_lock:
+            with self._live_lock:
+                if message_id and model_id:
                     self._live_models[message_id] = model_id
+                self._live_last_error = ""
             self._live_call("liveStep", {"messageID": message_id})
+            if _oc_model(model):
+                self._live_call("liveModel", {"last": _oc_model(model),
+                                              "agent": str(data.get("agent") or "")})
+        elif kind == "session.execution.started":
+            with self._live_lock:
+                self._live_last_error = ""
+            self._live_call("liveStep", {})
+        elif kind == "session.model.selected":
+            model = _oc_model(data.get("model"))
+            if model:
+                self._live_call("liveModel", {"selected": model})
+                prev = _oc_model_label(data.get("previous"))
+                label = _oc_model_label(data.get("model"))
+                if label != prev:
+                    self._live_call("liveItem", {"kind": "notice", "tone": "info", "icon": "cpu",
+                                                 "label": f"Model → {label}",
+                                                 "detail": f"was {prev}" if prev else ""})
+        elif kind == "session.agent.selected":
+            agent = str(data.get("agent") or "")
+            if agent and agent != str(data.get("previous") or ""):
+                self._live_call("liveModel", {"agent": agent})
+                self._live_call("liveItem", {"kind": "notice", "tone": "info", "icon": "bot",
+                                             "label": f"Agent → {agent}", "detail": ""})
+        elif kind == "session.compaction.started":
+            self._live_call("liveCompaction", {"phase": "start",
+                                               "reason": str(data.get("reason") or "")})
+        elif kind == "session.compaction.delta":
+            delta = str(data.get("text") or "")
+            if delta:
+                with self._live_lock:
+                    self._live_compact += delta
+                self._live_flush.set()
+        elif kind == "session.compaction.ended":
+            with self._live_lock:
+                self._live_compact = ""
+            self._live_call("liveCompaction", {"phase": "end",
+                                               "item": _oc_compaction_item(data, data.get("text"))})
+        elif kind == "session.compaction.failed":
+            with self._live_lock:
+                self._live_compact = ""
+            item = _oc_error_item(data.get("error") or "Context compaction failed")
+            if item["kind"] == "error":
+                item["title"] = "Context compaction failed"
+            self._live_call("liveCompaction", {"phase": "failed", "item": item})
+        elif kind == "session.retry.scheduled":
+            try:
+                attempt = int(data.get("attempt") or 0)
+            except (TypeError, ValueError):
+                attempt = 0
+            wait = 0.0
+            try:
+                wait = max(0.0, (float(data.get("at") or 0) / 1000.0) - time.time())
+            except (TypeError, ValueError):
+                pass
+            self._live_call("liveRetry", {
+                "attempt": attempt,
+                "wait": round(wait),
+                "message": _oc_error_text(data.get("error")),
+            })
+        elif kind == "session.status":
+            status = data.get("status") if isinstance(data.get("status"), dict) else {}
+            if str(status.get("type") or "") == "retry":
+                self._live_call("liveRetry", {
+                    "attempt": status.get("attempt") or 0,
+                    "wait": 0,
+                    "message": _oc_error_text(status.get("message")),
+                })
+        elif kind == "session.synthetic":
+            notice = _oc_synthetic_notice(data.get("text"))
+            if notice:
+                self._live_call("liveItem", notice)
         elif kind == "session.text.started":
             self._live_call("liveTextStart", {"key": self._part_key("text", data)})
         elif kind == "session.text.delta":
@@ -2803,11 +3281,26 @@ class WorkspaceApi:
             label = self._status_label(model_id, data)
             if label:
                 self._live_call("liveStatus", {"label": label})
-        elif kind in ("session.execution.interrupted", "session.execution.failed"):
-            detail = data.get("reason") or data.get("error") or kind.rsplit(".", 1)[-1]
-            self._live_call("liveStatus", {"label": self._error_text(detail)})
+        elif kind in ("session.step.failed", "session.execution.failed"):
+            self._live_error(_oc_error_item(data.get("error") or "The run failed"))
+            if kind == "session.execution.failed":
+                self._live_call("liveIdle", {})
+        elif kind == "session.execution.interrupted":
+            reason = str(data.get("reason") or "")
+            self._live_error({"kind": "notice", "tone": "warn", "icon": "circle-stop",
+                              "label": "Interrupted", "detail": reason})
+            self._live_call("liveIdle", {})
         elif kind in ("session.idle", "session.execution.succeeded"):
             self._live_call("liveIdle", {})
+
+    def _live_error(self, item: dict[str, Any]) -> None:
+        """Show an error/notice once, even when a step and its run both fail."""
+        key = f"{item.get('kind')}:{item.get('message') or item.get('label')}"
+        with self._live_lock:
+            if key == self._live_last_error:
+                return
+            self._live_last_error = key
+        self._live_call("liveItem", item)
 
     def _queue_delta(self, key: str, delta: str, is_reason: bool) -> None:
         if not delta:
@@ -2833,7 +3326,10 @@ class WorkspaceApi:
             with self._live_lock:
                 text, self._live_text = self._live_text, {}
                 reason, self._live_reason = self._live_reason, {}
+                compact, self._live_compact = self._live_compact, ""
                 closed = set(self._live_closed)
+            if compact:
+                self._live_call("liveCompaction", {"phase": "delta", "delta": compact})
             for key, delta in text.items():
                 if key not in closed:
                     self._live_call("liveTextDelta", {"key": key, "delta": delta})
