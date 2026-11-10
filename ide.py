@@ -695,7 +695,9 @@ window.ideEvent=(kind,p)=>{p=p||{};
  else if(kind==='chat')chatEvent(p)};
 
 /* ---------- Freeda panel: chat with OpenCode or Freeda's own models ---------- */
-let fstate='idle',backends=[],backend=localStorage.getItem('ide.backend')||'opencode',ocSession='',turnId=0,turn=null,cbusy=false;
+const __ls={};function lsGet(k){try{const v=localStorage.getItem(k);return v==null?(k in __ls?__ls[k]:null):v}catch(e){return k in __ls?__ls[k]:null}}
+function lsSet(k,v){__ls[k]=String(v);try{localStorage.setItem(k,v)}catch(e){}}
+let fstate='idle',backends=[],backend=lsGet('ide.backend')||'opencode',ocSession='',turnId=0,turn=null,cbusy=false;
 const BE=()=>backends.find(b=>b.id===backend)||{id:backend,label:backend,model:''};
 function ctx(){const sel=ta.value.slice(ta.selectionStart,ta.selectionEnd),b=BE();
  $('ctx').innerHTML='<span class="a">'+esc(cur?cur.split('/').pop():'no file')+'</span>'+(sel?'<span class="a">selection · '+sel.split('\n').length+' lines</span>':'<span>'+(backend==='opencode'?'file path':'whole file')+'</span>')+
@@ -760,7 +762,7 @@ $('go').onclick=()=>ask($('q').value);$('q').addEventListener('keydown',e=>{if(e
 document.querySelectorAll('.q').forEach(b=>b.onclick=()=>ask(b.textContent));
 $('cstop').onclick=()=>{const a=api();if(a)a.chat_stop()};
 $('cnew').onclick=()=>{const a=api();if(a)a.chat_new();ocSession='';turn=null;setBusy(false);$('msgs').innerHTML='';greet();ctx()};
-$('be').onchange=()=>{backend=$('be').value;localStorage.setItem('ide.backend',backend);footModel();ctx();setF('idle',BE().label+' · ready')};
+$('be').onchange=()=>{backend=$('be').value;lsSet('ide.backend',backend);footModel();ctx();setF('idle',BE().label+' · ready')};
 function footModel(){const b=BE();$('fm').innerHTML='<i></i>'+esc(b.label+(b.model?' · '+String(b.model).split('/').pop():''))}
 function loadBackends(sess){const a=api();if(!a){backends=[{id:'opencode',label:'Demo',model:'offline'}];backend='opencode';fillBackends();return}
  a.chat_backends().then(r=>{backends=(r&&r.backends)||[];const oc=backends.find(b=>b.id==='opencode');if(oc&&oc.session)ocSession=oc.session;

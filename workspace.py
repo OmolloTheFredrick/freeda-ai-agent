@@ -908,12 +908,16 @@ function closeIDE() {
   layer.classList.add('hidden');
   layer.setAttribute('aria-hidden', 'true');
 }
+// WebKit throws SecurityError on localStorage for about:blank pages (pywebview html=).
+const __ls = {};
+function lsGet(k) { try { const v = localStorage.getItem(k); return v == null ? (k in __ls ? __ls[k] : null) : v; } catch (e) { return k in __ls ? __ls[k] : null; } }
+function lsSet(k, v) { __ls[k] = String(v); try { localStorage.setItem(k, v); } catch (e) {} }
 const fx = {
   open: false, data: null, list: [], idx: new Map(), sel: new Set(), cursor: null, anchor: null,
   back: [], fwd: [], seq: 0, locs: null, sort: { key: 'name', dir: 1 }, ta: '', taTimer: 0,
-  view: localStorage.getItem('fx.view') || 'grid',
-  insp: localStorage.getItem('fx.insp') !== '0',
-  hidden: localStorage.getItem('fx.hidden') === '1',
+  view: lsGet('fx.view') || 'grid',
+  insp: lsGet('fx.insp') !== '0',
+  hidden: lsGet('fx.hidden') === '1',
 };
 const fxIconCache = {};
 // Lucide SVG markup is cached as strings so big folders don't re-scan the DOM.
@@ -988,7 +992,7 @@ async function openFileDialog(start) {
   fxIcons(layer);
   $('fxBody').focus();
   fxLoadLocations();
-  const last = start || localStorage.getItem('fx.last') || '';
+  const last = start || lsGet('fx.last') || '';
   await fxGo(last, { hist: false, fallback: !start });
 }
 function fxClose() {
@@ -1010,13 +1014,13 @@ function fxPrefs() {
   h.title = (fx.hidden ? 'Hide' : 'Show') + ' hidden files (⌘⇧.)';
 }
 function fxSetView(v) {
-  fx.view = v; localStorage.setItem('fx.view', v); fxPrefs(); fxRender();
+  fx.view = v; lsSet('fx.view', v); fxPrefs(); fxRender();
   fxScrollTo(fx.cursor);
 }
 function fxToggle(what) {
-  if (what === 'insp') { fx.insp = !fx.insp; localStorage.setItem('fx.insp', fx.insp ? '1' : '0'); fxPrefs(); fxInspect(); return; }
+  if (what === 'insp') { fx.insp = !fx.insp; lsSet('fx.insp', fx.insp ? '1' : '0'); fxPrefs(); fxInspect(); return; }
   if (what === 'hidden') {
-    fx.hidden = !fx.hidden; localStorage.setItem('fx.hidden', fx.hidden ? '1' : '0'); fxPrefs();
+    fx.hidden = !fx.hidden; lsSet('fx.hidden', fx.hidden ? '1' : '0'); fxPrefs();
     if (fx.data) fxGo(fxKey(fx.data), { hist: false, keep: true });
   }
 }
@@ -1070,7 +1074,7 @@ async function fxGo(target, opts) {
   fx.data = r;
   fx.sel = new Set(keep); fx.cursor = keep[keep.length - 1] || null; fx.anchor = fx.cursor;
   if (!opts.keep) { $('fxFilter').value = ''; fx.sort = r.virtual ? { key: '', dir: 1 } : { key: 'name', dir: 1 }; }
-  localStorage.setItem('fx.last', fxKey(r));
+  lsSet('fx.last', fxKey(r));
   fxRender();
   if (opts.select && fx.idx.has(opts.select)) { fxSelectOnly(opts.select); }
   if (opts.select || opts.keep) fxScrollTo(fx.cursor);
@@ -2502,7 +2506,7 @@ const Orb = (() => {
   const VIEWS = { face: ['face', 'orbit'], particles: ['dots'], orb: ['orb'], all: ['dots', 'orb', 'face', 'orbit'] };
   const KEYS = ['dots', 'orb', 'face', 'orbit'], ORDER = Object.keys(VIEWS);
   const L = { dots: 0, orb: 0, face: 0, orbit: 0 };
-  let view = 'all'; try { view = localStorage.getItem('freeda.view') || 'all'; } catch (e) {}
+  let view = 'all'; try { view = lsGet('freeda.view') || 'all'; } catch (e) {}
   if (!VIEWS[view]) view = 'all';
   let st = 'idle', hue = 222, spin = .5, glow = .15, level = 0, kick = 0, W = 0, H = 0, D = 1, hueOverride = null, rot = 0, last = 0, tt = 0;
   let faceOk = false, faceBad = false, S_ = .25, OX = 0, OY = 0, GX = 0, GY = 0, GR = 60;
@@ -2595,7 +2599,7 @@ const Orb = (() => {
   document.addEventListener('keydown', (e) => { if (e.key === 'v' && !e.metaKey && !e.ctrlKey && !/TEXTAREA|INPUT/.test(e.target.tagName)) api.setView(ORDER[(ORDER.indexOf(view) + 1) % ORDER.length]); });
   const api = {
     hueBias: 0, nodes: null,
-    setView(v) { if (!VIEWS[v]) return; view = v; try { localStorage.setItem('freeda.view', v); } catch (e) {} paint(); log('orb view -> ' + v); },
+    setView(v) { if (!VIEWS[v]) return; view = v; try { lsSet('freeda.view', v); } catch (e) {} paint(); log('orb view -> ' + v); },
     setState(s) {
       if (!S[s]) return; st = s;
       $('orbDock').dataset.state = s;
