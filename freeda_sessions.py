@@ -137,7 +137,7 @@ def describe(path: Path) -> dict[str, Any]:
             message = entry.get("message") or {}
             role = message.get("role")
             if role == "user":
-                users.append(_content_text(message.get("content")))
+                users.append(_without_attachments(_content_text(message.get("content"))))
             elif role == "assistant":
                 assistant += 1
             elif role == "tool":
@@ -397,6 +397,20 @@ def _context_for(info: dict[str, Any], items: list[dict[str, Any]],
         return None
     context["estimated"] = True
     return context
+
+
+def _without_attachments(text: str) -> str:
+    """Prompt text minus the workspace's trailing <attachments> block."""
+    try:
+        import attachments
+
+        visible, files = attachments.split(text)
+    except Exception:
+        return text
+    if files and not visible.strip():
+        names = ", ".join(f.get("name") or "file" for f in files[:3])
+        return f"[attached {names}]"
+    return visible
 
 
 def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:

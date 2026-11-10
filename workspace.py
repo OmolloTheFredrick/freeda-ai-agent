@@ -129,6 +129,21 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 .notice.info { color:#b4bffd; border-color:rgba(129,140,248,.25); background:rgba(67,56,202,.10); }
 .notice.warn { color:#fcd34d; border-color:rgba(251,191,36,.28); background:rgba(120,53,15,.18); }
 .notice button { margin-left:.25rem; padding:0 .45rem; border-radius:6px; border:1px solid currentColor; opacity:.85; } .notice button:hover { opacity:1; }
+.att-list { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.4rem; }
+.att { display:inline-flex; align-items:center; gap:.45rem; max-width:16rem; padding:4px 8px 4px 5px; border-radius:10px; font-size:12px; color:#cbd5e1; background:rgba(148,163,184,.08); border:1px solid rgba(148,163,184,.2); text-align:left; }
+.att:hover { border-color:rgba(34,211,238,.45); }
+.att .ico { width:28px; height:28px; flex:none; border-radius:7px; display:flex; align-items:center; justify-content:center; background:rgba(15,23,42,.6); color:#7dd3fc; overflow:hidden; }
+.att .ico img { width:100%; height:100%; object-fit:cover; }
+.att .n { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+.att .s { color:#64748b; font-size:10.5px; display:block; }
+.att .x { margin-left:.15rem; padding:2px; border-radius:6px; color:#94a3b8; } .att .x:hover { background:rgba(244,63,94,.18); color:#fda4af; }
+.att.missing { opacity:.6; } .att.bad { border-color:rgba(251,113,133,.45); }
+.att-img { display:block; padding:0; border-radius:12px; overflow:hidden; border:1px solid rgba(148,163,184,.22); background:rgba(15,23,42,.6); width:11rem; height:8rem; }
+.att-img img { width:100%; height:100%; object-fit:cover; } .att-img:hover { border-color:rgba(34,211,238,.5); }
+.att-img.missing { display:flex; align-items:center; justify-content:center; color:#64748b; font-size:11px; }
+#composer.drag { outline:2px dashed rgba(34,211,238,.6); outline-offset:3px; }
+#lightbox { position:fixed; inset:0; z-index:100; background:rgba(2,6,23,.86); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.6rem; cursor:zoom-out; }
+#lightbox img { max-width:92vw; max-height:84vh; border-radius:10px; box-shadow:0 20px 60px -10px rgba(0,0,0,.8); }
 .status-chip { display:inline-flex; align-items:center; gap:.4rem; padding:2px 8px; border-radius:8px; }
 @keyframes spin { to { transform:rotate(360deg); } } .spin { animation:spin 1s linear infinite; }
 .caret > :last-child::after, .caret:empty::after { content:'▍'; color:var(--acc); animation:blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity:0; } }
@@ -306,10 +321,12 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
         <div id="palette" class="hidden absolute bottom-full left-0 right-0 mb-2 glass rounded-2xl overflow-hidden max-h-64 overflow-y-auto z-40 shadow-[0_20px_60px_-20px_rgba(37,99,235,.7)]" role="listbox" aria-label="Freeda tools"></div>
 
           <form id="composer" onsubmit="handleSend(event)" class="glass p-3 space-y-2">
+            <div id="attachTray" class="att-list px-2 pt-1 hidden" aria-label="Attachments"></div>
+            <input id="filePicker" type="file" multiple class="hidden">
             <textarea id="userPrompt" rows="2" class="w-full bg-transparent text-[14px] placeholder-slate-500 resize-none focus:outline-none px-3 pt-1 select-text max-h-40" aria-label="Message Freeda"></textarea>
             <div class="flex items-center justify-between pt-2 border-t hair px-1">
               <div class="flex items-center gap-2 text-slate-400">
-                <button type="button" class="p-1.5 rounded-lg hover:bg-white/5 hover:text-cyan-300" title="Attach file"><i data-lucide="paperclip" class="w-4 h-4"></i></button>
+                <button id="attachBtn" type="button" onclick="pickFiles()" class="p-1.5 rounded-lg hover:bg-white/5 hover:text-cyan-300" title="Attach files (or paste / drop them)" aria-label="Attach files"><i data-lucide="paperclip" class="w-4 h-4"></i></button>
                 <button type="button" onclick="openPalette()" class="p-1.5 w-7 rounded-lg hover:bg-white/5 hover:text-cyan-300 font-mono text-sm leading-none" title="Browse tools (/)">/</button>
                 <span id="toolBadge" class="tag bg-cyan-400/10 text-cyan-300 border border-cyan-400/25 px-2.5 py-1 rounded-lg flex items-center gap-1.5"></span>
               </div>
@@ -585,6 +602,188 @@ ta.addEventListener('keydown', (e) => {
 ta.addEventListener('blur', () => setTimeout(closePalette, 120));
 function quick(t) { ta.value = t; $('composer').requestSubmit(); }
 
+/* ---------- Attachments ---------- */
+// Pending composer files: {key, name, mime, size, path, thumb?, staging?, error?}
+let pendingFiles = [];
+let attSeq = 0;
+const MAX_ATTACH = 25 * 1024 * 1024;
+const ATT_RE = /\s*<attachments>\n([\s\S]*?)\n?<\/attachments>\s*$/;
+function unescHtml(s) { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; }
+function splitAttachments(text) {
+  text = typeof text === 'string' ? text : '';
+  const m = text.match(ATT_RE);
+  if (!m) return { text, files: [] };
+  const files = [], re = /<file\b([^>]*?)(?:\/>|>\n?([\s\S]*?)\n?<\/file>)/g;
+  let f;
+  while ((f = re.exec(m[1]))) {
+    const meta = {};
+    f[1].replace(/(\w+)="([^"]*)"/g, (_, k, v) => { meta[k] = unescHtml(v); return ''; });
+    meta.size = +meta.size || 0;
+    if (meta.path || meta.name) files.push(meta);
+  }
+  return { text: text.slice(0, m.index).replace(/\s+$/, ''), files };
+}
+function fmtSize(n) {
+  if (!n) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+  return (n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0) + ' MB';
+}
+const isImage = (f) => /^image\//.test(f.mime || '') || /\.(png|jpe?g|gif|webp|bmp|heic|svg)$/i.test(f.name || f.path || '');
+function fileIcon(f) {
+  const m = f.mime || '', n = (f.name || '').toLowerCase();
+  if (isImage(f)) return 'image';
+  if (/^audio\//.test(m)) return 'file-audio';
+  if (/^video\//.test(m)) return 'file-video';
+  if (/zip|tar|gzip|compressed/.test(m) || /\.(zip|tgz|gz|tar|rar|7z)$/.test(n)) return 'file-archive';
+  if (/\.(py|js|ts|tsx|jsx|go|rs|java|kt|swift|c|h|cpp|rb|php|sh|sql|html|css|json|ya?ml|toml)$/.test(n)) return 'file-code';
+  if (/^text\//.test(m) || /pdf|document|msword/.test(m) || /\.(md|txt|pdf|docx?|csv|log)$/.test(n)) return 'file-text';
+  return 'file';
+}
+// Thumbnails come over the bridge (local path, or bytes kept by OpenCode) and
+// only once the chip scrolls into view, so long histories stay cheap.
+const thumbCache = new Map();
+function thumbFor(f) {
+  if (f.thumb) return Promise.resolve(f.thumb);
+  const key = f.ref ? f.ref.session + '/' + f.ref.message + '/' + f.ref.index : f.path;
+  if (!key) return Promise.resolve(null);
+  if (!thumbCache.has(key)) {
+    const call = f.ref ? bridgeCall('project_attachment', f.ref.session, f.ref.message, f.ref.index)
+                       : bridgeCall('attachment_preview', f.path);
+    thumbCache.set(key, call.then((r) => (r && r.ok && r.url) || null).catch(() => null));
+  }
+  return thumbCache.get(key);
+}
+let thumbObserver = null;
+function lazyThumb(el, f, fallback, eager) {
+  const load = () => thumbFor(f).then((url) => {
+    if (url) { const img = new Image(); img.alt = f.name || ''; img.src = url; el.replaceChildren(img); el.dataset.url = url; }
+    else fallback && fallback();
+  });
+  if (eager || f.thumb || !('IntersectionObserver' in window)) { load(); return; }
+  if (!thumbObserver) thumbObserver = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { thumbObserver.unobserve(e.target); e.target._load && e.target._load(); }
+  }, { root: $('chatStream'), rootMargin: '400px' });
+  el._load = load; thumbObserver.observe(el);
+}
+function openAttachment(f, el) {
+  const url = el && el.dataset.url;
+  if (isImage(f) && url) return showLightbox(url, f.name);
+  if (f.path) bridgeCall('open_attachment', f.path).then((ok) => { if (ok === false) log((f.name || 'file') + ' is no longer on disk', 'amber'); });
+  else log((f.name || 'This file') + ' has no local copy to open', 'amber');
+}
+function showLightbox(url, name) {
+  closeLightbox();
+  const box = document.createElement('div'); box.id = 'lightbox';
+  box.innerHTML = '<img alt=""><div class="tag text-slate-300"></div>';
+  box.firstChild.src = url; box.lastChild.textContent = name || '';
+  box.addEventListener('click', closeLightbox);
+  document.body.appendChild(box);
+}
+function closeLightbox() { const b = $('lightbox'); if (b) b.remove(); }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+function attChip(f, opts) {
+  opts = opts || {};
+  const tile = opts.big && isImage(f);
+  const el = document.createElement('button'); el.type = 'button';
+  el.title = (f.path || f.name || '') + (f.error ? '\n' + f.error : '');
+  if (tile) {
+    el.className = 'att-img';
+    el.innerHTML = '<i data-lucide="image" class="w-5 h-5 m-auto mt-12 text-slate-500"></i>';
+    lazyThumb(el, f, () => { el.classList.add('missing'); el.textContent = (f.name || 'image') + ' · unavailable'; });
+  } else {
+    el.className = 'att' + (f.error ? ' bad' : '');
+    el.innerHTML = '<span class="ico"><i data-lucide="' + (f.staging ? 'loader-circle' : fileIcon(f)) + '" class="w-4 h-4' + (f.staging ? ' spin' : '') + '"></i></span>' +
+      '<span class="min-w-0"><span class="n"></span><span class="s"></span></span>';
+    el.querySelector('.n').textContent = f.name || (f.path || '').split('/').pop() || 'file';
+    el.querySelector('.s').textContent = f.error ? 'failed' : f.staging ? 'adding…' : [fmtSize(f.size), (f.mime || '').split('/').pop()].filter(Boolean).join(' · ');
+    if (isImage(f) && !f.staging && !f.error) lazyThumb(el.querySelector('.ico'), f, null, !!opts.remove);
+    if (opts.remove) {
+      const x = document.createElement('span'); x.className = 'x'; x.setAttribute('role', 'button'); x.title = 'Remove';
+      x.innerHTML = '<i data-lucide="x" class="w-3.5 h-3.5"></i>';
+      x.addEventListener('click', (e) => { e.stopPropagation(); opts.remove(f); });
+      el.appendChild(x);
+    }
+  }
+  el.addEventListener('click', () => openAttachment(f, tile ? el : el.querySelector('.ico')));
+  return el;
+}
+function attList(files, opts) {
+  const box = document.createElement('div'); box.className = 'att-list';
+  files.forEach((f) => box.appendChild(attChip(f, opts)));
+  return box;
+}
+// OpenCode transcript user items carry file parts (the bytes stay with OpenCode).
+function ocFiles(it) {
+  return (it.files || []).map((f) => Object.assign({}, f, it.id && f.inline ? { ref: { session: transcriptSession, message: it.id, index: f.index } } : {}));
+}
+function renderTray() {
+  const tray = $('attachTray');
+  tray.replaceChildren(...pendingFiles.map((f) => attChip(f, { remove: (g) => { pendingFiles = pendingFiles.filter((x) => x !== g); renderTray(); } })));
+  tray.classList.toggle('hidden', !pendingFiles.length);
+  if (window.lucide) lucide.createIcons();
+}
+function addPending(list) {
+  for (const f of list) {
+    const k = f.path || f.key;
+    if (f.path && pendingFiles.some((x) => x.path === f.path)) continue;
+    pendingFiles.push(Object.assign({ key: k || 'a' + (++attSeq) }, f));
+  }
+  renderTray();
+}
+async function pickFiles() {
+  if (HAS_PY() && typeof window.pywebview.api.pick_attachments === 'function') {
+    let r = null;
+    try { r = await window.pywebview.api.pick_attachments(); } catch (e) { r = { ok: false, error: String(e) }; }
+    if (!r || !r.ok) { if (r && r.error) log('attach failed: ' + r.error, 'rose'); return; }
+    (r.errors || []).forEach((e) => log('attach: ' + e, 'amber'));
+    addPending(r.files || []);
+    ta.focus();
+  } else $('filePicker').click();
+}
+function readDataUrl(file) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
+}
+// Pasted / dropped files have no path the model can open, so Python copies
+// them under ~/.freeda/attachments first.
+async function stageFiles(fileList) {
+  for (const file of Array.from(fileList || [])) {
+    const name = file.name || ('pasted' + (file.type ? '.' + file.type.split('/').pop() : ''));
+    if (file.size > MAX_ATTACH) { log(name + ' is larger than 25 MB', 'rose'); continue; }
+    const f = { key: 'a' + (++attSeq), name, mime: file.type || '', size: file.size, staging: true };
+    if (isImage(f)) f.thumb = URL.createObjectURL(file);
+    pendingFiles.push(f); renderTray();
+    try {
+      const data = await readDataUrl(file);
+      const r = HAS_PY() ? await bridgeCall('stage_attachment', name, data, file.type || '') : { ok: true, file: { name, mime: f.mime, size: f.size, path: '/mock/' + name } };
+      if (!r || !r.ok) throw new Error((r && r.error) || 'could not save');
+      Object.assign(f, r.file, { staging: false });
+    } catch (e) {
+      Object.assign(f, { staging: false, error: String(e.message || e) });
+      log('attach ' + name + ' failed: ' + f.error, 'rose');
+    }
+    renderTray();
+  }
+}
+$('filePicker').addEventListener('change', (e) => { stageFiles(e.target.files); e.target.value = ''; });
+ta.addEventListener('paste', (e) => {
+  const files = e.clipboardData && e.clipboardData.files;
+  if (files && files.length) { e.preventDefault(); stageFiles(files); }
+});
+(() => {
+  const zone = $('composer'), main = zone.closest('main') || zone;
+  let depth = 0;
+  const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+  main.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; zone.classList.add('drag'); });
+  main.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  main.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; zone.classList.remove('drag'); } });
+  main.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; zone.classList.remove('drag');
+    stageFiles(e.dataTransfer.files); ta.focus();
+  });
+})();
+
 /* ---------- Chat rendering ---------- */
 const stream = $('chatStream');
 let curTurn = null, curText = null, curRaw = '', tools = {};
@@ -664,18 +863,31 @@ function syncLoader() {
     stream.querySelectorAll('.tool-timer[data-t0]').forEach((t) => t.removeAttribute('data-t0'));
   }
 }
-function userRow(text) {
+function userRow(text, files) {
   const w = $('welcome'); if (w) w.remove();
+  // Prompts sent with attachments end in an <attachments> block; show it as
+  // chips (merged with any native file parts the caller passed in).
+  const sp = splitAttachments(text), seen = new Set(), all = [];
+  for (const f of (files || []).concat(sp.files)) {
+    const k = (f.path || f.name || '').split('/').pop();
+    if (seen.has(k)) continue; seen.add(k); all.push(f);
+  }
   const row = document.createElement('div');
   row.className = 'flex gap-3.5 max-w-4xl mx-auto justify-end';
   row.innerHTML =
-    '<div class="max-w-2xl space-y-1.5"><div class="flex justify-end tag">You</div>' +
-    '<div class="card-user rounded-2xl rounded-tr-md px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap">' + esc(text) + '</div></div>' +
+    '<div class="max-w-2xl space-y-1.5 flex flex-col items-end"><div class="flex justify-end tag">You</div>' +
+    (sp.text.trim() ? '<div class="card-user rounded-2xl rounded-tr-md px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap">' + esc(sp.text) + '</div>' : '') +
+    '</div>' +
     '<div class="w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-600/50 flex items-center justify-center shrink-0"><i data-lucide="user" class="w-4 h-4 text-slate-300"></i></div>';
+  if (all.length) {
+    const list = attList(all, { big: true });
+    list.classList.add('justify-end');
+    row.firstElementChild.appendChild(list);
+  }
   return row;
 }
-function addUser(text) {
-  stream.appendChild(userRow(text));
+function addUser(text, files) {
+  stream.appendChild(userRow(text, files));
   lucide.createIcons(); scrollDown(true);
 }
 function freedaAvatar() {
@@ -1215,7 +1427,7 @@ function transcriptItemsFrag(items, opts) {
   const frag = document.createDocumentFragment();
   let turn = null;
   (items || []).forEach((it, i) => {
-    if (it.kind === 'user') { frag.appendChild(userRow(it.text)); turn = null; return; }
+    if (it.kind === 'user') { frag.appendChild(userRow(it.text, ocFiles(it))); turn = null; return; }
     if (!turn) { const t = botTurn(); frag.appendChild(t.row); turn = t.turn; }
     if (it.kind === 'assistant') {
       const box = document.createElement('div');
@@ -1530,14 +1742,19 @@ let runId = 0;
 async function handleSend(e) {
   e.preventDefault();
   const text = ta.value.trim();
-  if (!text || busy) return;
+  if (pendingFiles.some((f) => f.staging)) { log('still adding attachments…', 'amber'); return; }
+  const files = pendingFiles.filter((f) => f.path && !f.error)
+    .map((f) => ({ name: f.name, path: f.path, mime: f.mime, size: f.size, thumb: f.thumb }));
+  if ((!text && !files.length) || busy) return;
   ta.value = ''; ta.style.height = 'auto'; closePalette();
-  addUser(text);
-  log('ask [' + mode + ']: ' + text.slice(0, 48));
+  pendingFiles = []; renderTray();
+  addUser(text, files);
+  log('ask [' + mode + ']: ' + (text.slice(0, 48) || '(attachments)') + (files.length ? ' · ' + files.length + ' file' + (files.length > 1 ? 's' : '') : ''));
   if (HAS_PY() && typeof window.pywebview.api.ask === 'function') {
     FreedaBridge.onEvent('turn_start');
-    window.pywebview.api.ask(text, mode).catch((err) => FreedaBridge.onEvent('error', { error: String(err) }));
-  } else mockRun(text);
+    const send = files.map(({ name, path, mime, size }) => ({ name, path, mime, size }));
+    window.pywebview.api.ask(text, mode, send).catch((err) => FreedaBridge.onEvent('error', { error: String(err) }));
+  } else mockRun(text || 'attached files');
 }
 function handleStop() {
   runId++;
@@ -2414,6 +2631,58 @@ class _OpenCodeProjectService:
         starts.reverse()
         return starts
 
+    @staticmethod
+    def _user_files(msg: dict[str, Any]) -> list[dict[str, Any]]:
+        """Chip metadata for a user message's file parts (bytes stay server-side)."""
+        out: list[dict[str, Any]] = []
+        for index, f in enumerate(msg.get("files") or []):
+            if not isinstance(f, dict):
+                continue
+            name = str(f.get("name") or f.get("filename") or "")
+            source = f.get("source") if isinstance(f.get("source"), dict) else {}
+            uri = str(source.get("uri") or f.get("url") or "")
+            path = ""
+            if uri.startswith("file://"):
+                path = urllib.parse.unquote(urllib.parse.urlparse(uri).path)
+            elif name.startswith("/"):
+                path = name
+            data = f.get("data")
+            size = (len(data) * 3) // 4 if isinstance(data, str) else 0
+            out.append({"name": Path(name or path or uri).name or f"file {index + 1}",
+                        "mime": str(f.get("mime") or ""), "size": size,
+                        "path": path, "index": index,
+                        "inline": isinstance(data, str) and bool(data)})
+        return out
+
+    def attachment(self, session_id: str, message_id: str, index: int) -> dict[str, Any]:
+        """One file part of a user message, as a data URL for previews."""
+        session_id, message_id = str(session_id or ""), str(message_id or "")
+        msg = None
+        entry = self._transcript_cache.get(session_id)
+        for row in reversed((entry or {}).get("messages") or []):
+            if isinstance(row, dict) and row.get("id") == message_id:
+                msg = row
+                break
+        if msg is None:
+            path = (f"{self._SESSIONS_PATH}/{urllib.parse.quote(session_id, safe='')}"
+                    f"/message/{urllib.parse.quote(message_id, safe='')}")
+            raw = self._fetch_json(path, timeout=15.0, attempts=1)
+            msg = raw.get("data") if isinstance(raw, dict) and isinstance(raw.get("data"), dict) else raw
+        files = msg.get("files") if isinstance(msg, dict) else None
+        if not isinstance(files, list) or not 0 <= int(index) < len(files):
+            raise RuntimeError("That attachment is not in the session any more.")
+        f = files[int(index)]
+        mime = str(f.get("mime") or "application/octet-stream")
+        data = f.get("data")
+        if isinstance(data, str) and data:
+            return {"mime": mime, "url": f"data:{mime};base64,{data}"}
+        uri = str((f.get("source") or {}).get("uri") or "")
+        if uri.startswith("file://"):
+            import attachments
+
+            return attachments.preview(urllib.parse.unquote(urllib.parse.urlparse(uri).path))
+        raise RuntimeError("OpenCode kept no copy of this attachment.")
+
     @classmethod
     def _transcript_items(cls, messages: list[Any]) -> list[dict[str, Any]]:
         """Fold OpenCode message records into the workspace's transcript items."""
@@ -2427,8 +2696,12 @@ class _OpenCodeProjectService:
                 if not isinstance(text, str) or not text.strip():
                     meta = msg.get("metadata")
                     text = meta.get("displayText") if isinstance(meta, dict) else ""
-                if isinstance(text, str) and text.strip():
-                    items.append({"kind": "user", "text": text})
+                files = cls._user_files(msg)
+                if (isinstance(text, str) and text.strip()) or files:
+                    item = {"kind": "user", "text": text if isinstance(text, str) else ""}
+                    if files:
+                        item.update(id=str(msg.get("id") or ""), files=files)
+                    items.append(item)
             elif mtype == "assistant":
                 message_id = str(msg.get("id") or "")
                 text_ord = 0
@@ -3041,6 +3314,70 @@ class WorkspaceApi:
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message, "items": [], "has_more": False}
 
+    # -- attachments -------------------------------------------------------
+    def pick_attachments(self) -> dict[str, Any]:
+        """Native file picker for the composer's paperclip."""
+        win = self._window
+        if win is None:
+            return {"ok": False, "error": "No window.", "files": []}
+        kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None)
+        if kind is None:
+            kind = getattr(webview, "OPEN_DIALOG", 10)
+        try:
+            paths = win.create_file_dialog(kind, allow_multiple=True) or []
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "files": []}
+        import attachments
+
+        files, errors = [], []
+        for path in paths:
+            try:
+                files.append(attachments.describe(path))
+            except Exception as exc:
+                errors.append(str(exc))
+        return {"ok": True, "files": files, "errors": errors}
+
+    def stage_attachment(self, name: str, data: str, mime: str = "") -> dict[str, Any]:
+        """Save a pasted or dropped file so it has a path the model can open."""
+        try:
+            import attachments
+
+            return {"ok": True, "file": attachments.stage(str(name or ""), str(data or ""),
+                                                          str(mime or ""))}
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def attachment_preview(self, path: str) -> dict[str, Any]:
+        try:
+            import attachments
+
+            return {"ok": True, **attachments.preview(str(path or ""))}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def project_attachment(self, session_id: str, message_id: str, index: int) -> dict[str, Any]:
+        """Thumbnail data for a file part stored in an OpenCode session."""
+        try:
+            return {"ok": True, **self._opencode_projects.attachment(session_id, message_id,
+                                                                     int(index))}
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def open_attachment(self, path: str) -> bool:
+        """Open an attached file with its default app."""
+        p = Path(str(path or "")).expanduser()
+        if not p.is_file():
+            self._log(f"attachment missing: {p}")
+            return False
+        opener = ["open"] if os.uname().sysname == "Darwin" else ["xdg-open"]
+        try:
+            subprocess.Popen([*opener, str(p)], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+            return True
+        except Exception as exc:
+            self._log(f"could not open {p.name}: {exc}")
+            return False
+
     # -- live transcript (SSE) --------------------------------------------
     def watch_project_session(self, session_id: str) -> bool:
         """Tail ``/api/event`` and stream updates for one open session."""
@@ -3527,9 +3864,18 @@ class WorkspaceApi:
             print(f"[workspace] set_modes failed: {exc}", flush=True)
 
     # -- JS -> Python ------------------------------------------------------
-    def ask(self, text: str, mode: str) -> None:
+    def ask(self, text: str, mode: str, files: Optional[list] = None) -> None:
         """Run one Freeda turn in the background; events stream over the bridge."""
         text = (text or "").strip()
+        files = [f for f in (files or []) if isinstance(f, dict) and f.get("path")]
+        if files:
+            import attachments
+
+            # OpenCode reads the files itself (--file); other brains only see
+            # text, so small text files are inlined for them.
+            text = (text or "See the attached files.") + attachments.format_block(
+                files, inline_text=(mode != "code"))
+            self._log(f"attached {len(files)} file{'s' if len(files) != 1 else ''}")
         if not text:
             return
         self._set_mode(mode)

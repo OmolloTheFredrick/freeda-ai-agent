@@ -301,10 +301,31 @@ def _is_opencode(model: ModelConfig) -> bool:
     base = (getattr(model, "base_url", "") or "").lower().strip()
     return mid.startswith("opencode/") or base == "opencode"
 
+_ATTACH_BLOCK_RE = re.compile(r"\s*<attachments>\n(.*?)\n?</attachments>\s*$", re.S)
+_ATTACH_PATH_RE = re.compile(r'<file\b[^>]*?\bpath="([^"]*)"')
+
+def split_attachments(prompt: str) -> tuple[str, list[str]]:
+    """Pull the workspace's trailing <attachments> block out of a prompt.
+
+    Returns the prompt without the block and the attached paths that still
+    exist, so OpenCode receives them as real file parts (``--file``).
+    """
+    import html as _html
+    match = _ATTACH_BLOCK_RE.search(prompt or "")
+    if not match:
+        return prompt, []
+    paths = [_html.unescape(p) for p in _ATTACH_PATH_RE.findall(match.group(1))]
+    paths = [p for p in dict.fromkeys(paths) if p and os.path.isfile(p)][:100]
+    text = prompt[:match.start()].rstrip()
+    return (text or "See the attached files."), paths
+
 async def stream_opencode(prompt: str, model: ModelConfig, cont: bool):
     """Stream OpenCode JSONL events using Freeda's normalized event names."""
+    prompt, files = split_attachments(prompt)
     cmd = ["opencode", "run", "--model", model.model_id,
            "--format", "json", "--thinking"]
+    for path in files:
+        cmd += ["--file", path]
     if cont:
         cmd.append("--continue")
     if OPENCODE_AUTO:
