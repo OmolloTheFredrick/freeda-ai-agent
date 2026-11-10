@@ -337,14 +337,23 @@ def split_attachments(prompt: str) -> tuple[str, list[str]]:
     text = prompt[:match.start()].rstrip()
     return (text or "See the attached files."), paths
 
-async def stream_opencode(prompt: str, model: ModelConfig, cont: bool):
-    """Stream OpenCode JSONL events using Freeda's normalized event names."""
+async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
+                          cwd: str | None = None, session: str | None = None):
+    """Stream OpenCode JSONL events using Freeda's normalized event names.
+
+    ``cwd`` runs OpenCode inside another project; ``session`` continues that
+    exact session instead of the most recent one (``cont``).
+    """
     prompt, files = split_attachments(prompt)
-    cmd = ["opencode", "run", "--model", model.model_id,
-           "--format", "json", "--thinking"]
+    cmd = ["opencode", "run"]
+    if getattr(model, "model_id", ""):
+        cmd += ["--model", model.model_id]
+    cmd += ["--format", "json", "--thinking"]
     for path in files:
         cmd += ["--file", path]
-    if cont:
+    if session:
+        cmd += ["--session", session]
+    elif cont:
         cmd.append("--continue")
     proxy = await asyncio.to_thread(_permission_proxy)
     env = None
@@ -357,7 +366,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool):
     cmd.append(prompt)
     try:
         proc = await asyncio.create_subprocess_exec(
-            *cmd, stdin=asyncio.subprocess.DEVNULL, env=env,
+            *cmd, stdin=asyncio.subprocess.DEVNULL, env=env, cwd=cwd or None,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
     except FileNotFoundError:

@@ -318,6 +318,21 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 .fap-alt { border:1px solid rgba(52,211,153,.45); background:rgba(16,185,129,.12); color:#a7f3d0; }
 .fap-alt:hover { border-color:rgba(52,211,153,.7); background:rgba(16,185,129,.22); color:#d1fae5; }
 @media (max-width:640px) { .fap-meta { grid-template-columns:1fr; } .fap-foot { flex-direction:column; align-items:flex-start; } .fap-actions { width:100%; justify-content:flex-end; } }
+/* IDE overlay (ide.PAGE in an iframe): above the workspace, below dialogs/approvals. */
+#ideLayer { position:fixed; inset:0; z-index:105; display:flex; padding:18px; background:rgba(2,6,18,.58); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); animation:ideIn .18s ease-out; }
+#ideLayer.hidden { display:none; }
+#ideShell { position:relative; flex:1; border-radius:18px; box-shadow:0 30px 90px rgba(0,0,0,.65), 0 0 0 1px rgba(80,130,220,.18); }
+#ideFrame { position:absolute; inset:0; width:100%; height:100%; border:0; border-radius:18px; background:transparent; color-scheme:dark; }
+@keyframes ideIn { from { opacity:0; transform:scale(.985); } to { opacity:1; transform:none; } }
+.cardact { display:inline-flex; align-items:center; gap:.3rem; padding:.2rem .55rem; border-radius:999px; font-size:10.5px; color:#94a3b8; border:1px solid rgba(148,163,184,.18); background:rgba(255,255,255,.02); }
+.cardact:hover { color:#a5f3fc; border-color:rgba(34,211,238,.45); background:rgba(34,211,238,.08); }
+.cardact svg { width:12px; height:12px; }
+.rowact { display:none; gap:.25rem; }
+.group:hover .rowact, .group:focus-within .rowact { display:flex; }
+.group:hover .rowage, .group:focus-within .rowage { display:none; }
+.rowact button { width:24px; height:24px; display:grid; place-items:center; border-radius:7px; color:#94a3b8; }
+.rowact button:hover { color:#a5f3fc; background:rgba(34,211,238,.1); }
+.rowact svg { width:14px; height:14px; }
 </style>
 </head>
 
@@ -848,6 +863,51 @@ async function stageFiles(fileList) {
 }
 // --- In-app file dialog. Python lists folders; this draws them. ---
 var projectRoots = [];
+var projectPaths = {};
+
+/* ---------- IDE overlay ---------- */
+// ide.PAGE runs in a same-origin srcdoc iframe; it reaches Python through
+// window.FreedaIDEHost (a proxy onto WorkspaceApi.ide_call) and receives
+// terminal output / chat deltas through ideForward().
+let ideRoot = '';
+function ideHost() {
+  if (!HAS_PY()) return null;
+  return new Proxy({}, {
+    get: (_, name) => (name === 'then' || typeof name !== 'string') ? undefined
+      : (...args) => Promise.resolve(window.pywebview.api.ide_call(name, args)),
+  });
+}
+function ideForward(kind, payload) {
+  const w = $('ideFrame') && $('ideFrame').contentWindow;
+  if (w && typeof w.ideEvent === 'function') { try { w.ideEvent(kind, payload || {}); } catch (e) {} }
+}
+async function openIDE(path, opts) {
+  opts = opts || {};
+  if (!path) { log('IDE: this project has no folder on disk', 'amber'); return; }
+  let info = { ok: true, path: path, root: String(path).split('/').filter(Boolean).pop() || path, session: opts.session || '' };
+  if (HAS_PY()) {
+    const r = await bridgeCall('ide_open', path, opts.session || '');
+    if (!r || !r.ok) { log('IDE: ' + ((r && r.error) || 'could not open ' + path), 'rose'); return; }
+    info = r;
+  }
+  window.FreedaIDEHost = ideHost();
+  const layer = $('ideLayer'), frame = $('ideFrame');
+  layer.classList.remove('hidden');
+  layer.setAttribute('aria-hidden', 'false');
+  if (!frame.getAttribute('srcdoc')) {
+    window.FreedaIDEBoot = { info: info, opts: opts };
+    frame.setAttribute('srcdoc', $('ideSrc').value);
+  } else if (frame.contentWindow && frame.contentWindow.ideReload) {
+    frame.contentWindow.ideReload(info, opts);
+  }
+  ideRoot = info.path || path;
+  setTimeout(() => { try { frame.focus(); } catch (e) {} }, 60);
+}
+function closeIDE() {
+  const layer = $('ideLayer'); if (!layer) return;
+  layer.classList.add('hidden');
+  layer.setAttribute('aria-hidden', 'true');
+}
 const fx = {
   open: false, data: null, list: [], idx: new Map(), sel: new Set(), cursor: null, anchor: null,
   back: [], fwd: [], seq: 0, locs: null, sort: { key: 'name', dir: 1 }, ta: '', taTimer: 0,
@@ -1888,16 +1948,24 @@ function renderProjects(data) {
     if (window.lucide) lucide.createIcons();
     return;
   }
+  list.forEach((p) => { projectPaths[p.id] = p.path || ''; });
   box.innerHTML = list.map((p) =>
-    '<button data-id="' + escAttr(p.id) + '" onclick="openProject(this.dataset.id)" ' +
-      'class="w-full text-left p-3 rounded-xl card hover:border-cyan-400/40 transition-colors">' +
+    '<div role="button" tabindex="0" data-id="' + escAttr(p.id) + '" onclick="openProject(this.dataset.id)" ' +
+      'onkeydown="if(event.key===\'Enter\'&&event.target===this)openProject(this.dataset.id)" ' +
+      'class="w-full text-left p-3 rounded-xl card hover:border-cyan-400/40 transition-colors cursor-pointer">' +
       '<div class="flex items-center justify-between gap-2">' +
         '<div class="display text-[13px] font-medium text-cyan-200 truncate">' + esc(p.name) + '</div>' +
         (p.current ? '<span class="tag text-cyan-300 shrink-0">Current</span>' : '') +
       '</div>' +
       '<p class="text-[11px] text-slate-400 mt-1 break-all">' + esc(p.path || 'Path unavailable') + '</p>' +
       (p.vcs ? '<p class="tag mt-1">' + esc(p.vcs) + '</p>' : '') +
-    '</button>'
+      (p.path ? '<div class="flex gap-1.5 mt-2">' +
+        '<button type="button" class="cardact" data-path="' + escAttr(p.path) + '" title="Open this project in Freeda Code" ' +
+          'onclick="event.stopPropagation();openIDE(this.dataset.path)"><i data-lucide="code-2"></i>Open in IDE</button>' +
+        '<button type="button" class="cardact" data-path="' + escAttr(p.path) + '" title="Browse this project\'s files" ' +
+          'onclick="event.stopPropagation();openFileDialog(this.dataset.path)"><i data-lucide="folder-open"></i>Files</button>' +
+      '</div>' : '') +
+    '</div>'
   ).join('');
   if (window.lucide) lucide.createIcons();
 }
@@ -1934,15 +2002,25 @@ function renderProjectSessions(data) {
     if (window.lucide) lucide.createIcons();
     return;
   }
-  box.innerHTML = back + list.map((s) =>
-    '<button data-id="' + escAttr(s.id) + '" data-title="' + escAttr(s.title || '') + '" onclick="openProjectSession(this.dataset.id, this.dataset.title)" ' +
-      'class="w-full text-left p-3 rounded-xl flex items-start gap-3 group hover:bg-white/5 border border-transparent" ' +
+  const projPath = projectPaths[curProject] || '';
+  box.innerHTML = back + list.map((s) => {
+    const dir = s.directory || projPath;
+    return '<div role="button" tabindex="0" data-id="' + escAttr(s.id) + '" data-title="' + escAttr(s.title || '') + '" onclick="openProjectSession(this.dataset.id, this.dataset.title)" ' +
+      'onkeydown="if(event.key===\'Enter\'&&event.target===this)openProjectSession(this.dataset.id, this.dataset.title)" ' +
+      'class="w-full text-left p-3 rounded-xl flex items-start gap-3 group hover:bg-white/5 border border-transparent cursor-pointer" ' +
       'title="' + escAttr(s.title || '') + '">' +
       '<i data-lucide="message-square" class="w-4 h-4 mt-0.5 shrink-0 text-slate-500 group-hover:text-cyan-300"></i>' +
       '<div class="flex-1 min-w-0"><div class="text-[13px] truncate text-slate-200">' + esc(s.title) + '</div>' +
       '<div class="tag truncate mt-0.5">' + esc(s.subtitle || '') + '</div></div>' +
-      '<span class="tag shrink-0">' + esc(s.age || '') + '</span></button>'
-  ).join('');
+      '<span class="tag shrink-0 rowage">' + esc(s.age || '') + '</span>' +
+      (dir ? '<span class="rowact shrink-0 -my-1">' +
+        '<button type="button" data-path="' + escAttr(dir) + '" data-sid="' + escAttr(s.id) + '" title="Open in IDE and continue this session in its chat" ' +
+          'onclick="event.stopPropagation();openIDE(this.dataset.path,{session:this.dataset.sid})"><i data-lucide="code-2"></i></button>' +
+        '<button type="button" data-path="' + escAttr(dir) + '" title="Browse files" ' +
+          'onclick="event.stopPropagation();openFileDialog(this.dataset.path)"><i data-lucide="folder-open"></i></button>' +
+      '</span>' : '') +
+    '</div>';
+  }).join('');
   if (window.lucide) lucide.createIcons();
 }
 
@@ -2277,6 +2355,7 @@ const FreedaBridge = {
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); }
     else if (kind === 'approval_request') { showApproval(p); }
+    else if (kind === 'ide') { ideForward(p.kind, p.payload); }
     else if (kind === 'approval_closed') { if (p.id && p.id === approvalCurrent) { hideApproval(); log('approval withdrawn: ' + (p.reason || ''), 'amber'); } }
     else if (kind === 'done') { finish(); refreshSessions(); setTimeout(refreshSessions, 3000); }
   },
@@ -2569,6 +2648,10 @@ setInterval(() => {
 </script>
 
 <!-- In-app file dialog for composer attachments. -->
+<div id="ideLayer" class="hidden" role="dialog" aria-modal="true" aria-label="Freeda Code">
+  <div id="ideShell"><iframe id="ideFrame" title="Freeda Code"></iframe></div>
+</div>
+<textarea id="ideSrc" hidden>__FREEDA_IDE_PAGE__</textarea>
 <div id="fileDialog" class="hidden" role="dialog" aria-modal="true" aria-label="Attach files">
   <div class="fx-win">
     <div class="fx-head">
@@ -2730,7 +2813,21 @@ def _inject_tools(html: str) -> str:
     return html.replace("/*FREEDA_TOOLS*/[]", payload, 1)
 
 
-PAGE = _inject_tools(_embed_avatar(_embed_face(PAGE)))
+def _embed_ide(html: str) -> str:
+    """Inline the IDE page into a hidden textarea; the overlay iframe loads it on demand."""
+    import html as _html
+
+    try:
+        import ide
+
+        source = _html.escape(ide.PAGE, quote=False)
+    except Exception as exc:  # pragma: no cover - the workspace must still load
+        print(f"[workspace] IDE page unavailable: {exc}", flush=True)
+        source = ""
+    return html.replace("__FREEDA_IDE_PAGE__", source, 1)
+
+
+PAGE = _embed_ide(_inject_tools(_embed_avatar(_embed_face(PAGE))))
 
 
 # ---------------------------------------------------------------------------
@@ -3191,6 +3288,7 @@ class _OpenCodeProjectService:
                     updated = 0.0
             rows.append({
                 "id": str(item.get("id") or ""),
+                "directory": str(item.get("directory") or ""),
                 "title": title,
                 "subtitle": subtitle,
                 "outcome": outcome,
@@ -3814,13 +3912,15 @@ class WorkspaceApi:
         self._live_compact = ""
         self._live_last_error = ""
         self._live_flush = threading.Event()
+        self._ide: Optional[Any] = None
 
     # -- wiring ------------------------------------------------------------
     def attach(self, win: webview.Window) -> None:
         self._window = win
         try:
             win.events.closed += lambda *args: (self.unwatch_project_session(),
-                                           self._opencode_projects.close())
+                                           self._opencode_projects.close(),
+                                           self._close_ide())
         except Exception:
             pass
         try:
@@ -3839,6 +3939,7 @@ class WorkspaceApi:
             print(f"[workspace] assistant not attached: {exc}", flush=True)
 
     def detach(self) -> None:
+        self._close_ide()
         try:
             import approvals
 
@@ -4451,6 +4552,51 @@ class WorkspaceApi:
         except Exception as exc:
             print(f"[workspace] rename session failed: {exc}", flush=True)
             return False
+
+    # -- IDE overlay -------------------------------------------------------
+    # The IDE page (ide.PAGE) runs in an iframe above the workspace and calls
+    # ide_call(); its terminal output and chat stream come back as "ide" events.
+    _IDE_METHODS = frozenset({
+        "info", "list_files", "read", "write", "run",
+        "chat", "chat_stop", "chat_new", "chat_backends",
+        "term_create", "term_write", "term_resize", "term_kill",
+    })
+
+    def _ide_api(self) -> Any:
+        if self._ide is None:
+            import ide
+
+            self._ide = ide.Api(push=lambda kind, payload: self._emit(
+                "ide", {"kind": kind, "payload": payload}))
+        return self._ide
+
+    def _close_ide(self) -> None:
+        ide_api, self._ide = self._ide, None
+        if ide_api is not None:
+            try:
+                ide_api.chat_stop()
+                ide_api.close_terminals()
+            except Exception:
+                pass
+
+    def ide_open(self, path: str, session: str = "") -> dict[str, Any]:
+        """Point the IDE at a project folder (and optionally an OpenCode session)."""
+        try:
+            result = self._ide_api().set_root(str(path or ""), str(session or ""))
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        if result.get("ok"):
+            self._log(f"IDE: {result.get('path')}")
+        return result
+
+    def ide_call(self, name: str, args: Optional[list] = None) -> Any:
+        name = str(name or "")
+        if name not in self._IDE_METHODS:
+            return {"ok": False, "error": f"unknown IDE call: {name}"}
+        try:
+            return getattr(self._ide_api(), name)(*(args or []))
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
     # -- Python -> JS ------------------------------------------------------
     def _js(self, code: str) -> bool:
