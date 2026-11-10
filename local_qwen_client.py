@@ -75,6 +75,9 @@ OPENCODE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_TIMEOUT", "600"))
 RESUME_TOKEN_BUDGET = int(os.environ.get("FREEDA_RESUME_TOKENS", "24000"))
 PLAIN_SYSTEM = "You are Freeda, a precise executive assistant. Lead with the answer. Be brief."
 
+OPENCODE_SYSTEM = """You are Freeda, the user's coding assistant in this repository.
+Understand the request, inspect relevant project files, and use your tools to make requested changes. Follow the repository's instructions and existing conventions. Before editing, identify the smallest complete change; preserve unrelated work. Verify changes with appropriate checks, and report what changed and what you verified. Never claim a change or command succeeded unless you observed that it did. If something is blocked or ambiguous, explain the specific issue and ask only for the information needed to continue. Keep routine updates concise; give enough detail for the user to review the result."""
+
 
 def _thinking_enabled() -> bool:
     """FREEDA_ENABLE_THINKING=0 keeps local Qwen from generating reasoning."""
@@ -1048,7 +1051,8 @@ class LocalLMClient:
         caller_system, flat_prompt = self._split_messages(messages)
         user_text = self._last_user(messages) or flat_prompt
         model_config = self._model_config(provider, agent_mode=use_tools)
-        prompt = f"{caller_system}\n\n{user_text}" if caller_system else user_text
+        prompt_parts = [part for part in (caller_system, OPENCODE_SYSTEM, user_text) if part]
+        prompt = "\n\n".join(prompt_parts)
         emit = _emitter(on_event)
         answer_parts: list[str] = []
         tools_used: list[str] = []
