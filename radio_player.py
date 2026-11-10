@@ -16,7 +16,9 @@ Run it directly::
     python radio_player.py kiss       # mini bar on Kiss 100
     python radio_player.py --full     # open the expanded station list
 
-It needs neither the inference backend nor any model.
+It needs neither the inference backend nor any model. On macOS it renames the
+process and sets a Dock icon (``radio-icon.png``) so it is identifiable at a
+glance instead of showing the generic Python entry.
 """
 from __future__ import annotations
 
@@ -469,6 +471,91 @@ class RadioApi:
             webbrowser.open(url)
 
 
+# ---------------------------------------------------------------------------
+# macOS Dock identity
+# ---------------------------------------------------------------------------
+# The player runs as a plain ``python`` script, so without this the Dock shows
+# the generic Python rocket named "Python". Rename the app and give it a Dock
+# icon so it is identifiable at a glance.
+APP_NAME = "Freeda Radio"
+_ICON_NAMES = ("radio-icon.png", "freeda-avatar.png")
+
+
+def _icon_path() -> Optional[Path]:
+    """The Dock icon next to this script (falls back to the Freeda avatar)."""
+    here = Path(__file__).resolve().parent
+    for name in _ICON_NAMES:
+        candidate = here / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _macos_set_icon() -> None:
+    icon = _icon_path()
+    if icon is None:
+        return
+    try:
+        from AppKit import NSApplication, NSImage
+    except Exception:  # noqa: BLE001 - PyObjC ships with pywebview on macOS
+        return
+    image = NSImage.alloc().initWithContentsOfFile_(str(icon))
+    if image is None:
+        return
+    image.setSize_((128.0, 128.0))
+    NSApplication.sharedApplication().setApplicationIconImage_(image)
+
+
+def _macos_retitle_app_menu() -> None:
+    """Point the application menu at the name from the docstring."""
+    try:
+        from AppKit import NSApplication
+    except Exception:  # noqa: BLE001
+        return
+    menu = NSApplication.sharedApplication().mainMenu()
+    if menu is not None and menu.numberOfItems() > 0:
+        item = menu.itemAtIndex_(0)
+        if item is not None:
+            item.setTitle_(APP_NAME)
+
+
+def _prepare_macos_app() -> None:
+    """Name the app *before* pywebview builds its ``NSApplication``.
+
+    macOS caches the application name when the ``NSApplication`` is created, so
+    the bundle rename has to happen before the GUI starts; setting the icon here
+    too keeps it right while the event loop spins up.
+    """
+    if sys.platform != "darwin":
+        return
+    try:
+        from Foundation import NSBundle
+        bundle = NSBundle.mainBundle()
+        for info in (bundle.localizedInfoDictionary(), bundle.infoDictionary()):
+            if info is not None:
+                info["CFBundleName"] = APP_NAME
+                info["CFBundleDisplayName"] = APP_NAME
+    except Exception:  # noqa: BLE001 - a cosmetic rename, never fatal
+        pass
+    _macos_set_icon()
+
+
+def _on_gui_ready() -> None:
+    """pywebview start callback; runs off-thread, so hop back to the main one."""
+    if sys.platform != "darwin":
+        return
+
+    def _apply() -> None:
+        _macos_set_icon()
+        _macos_retitle_app_menu()
+
+    try:
+        from PyObjCTools import AppHelper
+        AppHelper.callAfter(_apply)
+    except Exception:  # noqa: BLE001
+        _apply()
+
+
 def main(argv: Optional[List[str]] = None) -> None:
     parser = argparse.ArgumentParser(prog="radio_player.py", description="Freeda radio mini player.")
     parser.add_argument("station", nargs="?", help="Station key (e.g. kiss). Omit for the default.")
@@ -494,8 +581,9 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     api = RadioApi()
     x, y, w, h = api._mini_geometry() if mini else api._full_geometry()
+    _prepare_macos_app()
     win = webview.create_window(
-        "Freeda Radio", html=page, js_api=api,
+        APP_NAME, html=page, js_api=api,
         x=x, y=y, width=w, height=h, min_size=(300, 90),
         frameless=True, easy_drag=False, resizable=True, on_top=True, transparent=True,
     )
@@ -503,7 +591,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     api.mini = mini
     if not mini:
         api._full = (x, y, w, h)
-    webview.start(debug=args.debug)
+    webview.start(_on_gui_ready, debug=args.debug)
 
 
 if __name__ == "__main__":
