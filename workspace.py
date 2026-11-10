@@ -306,10 +306,6 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
         <div id="palette" class="hidden absolute bottom-full left-0 right-0 mb-2 glass rounded-2xl overflow-hidden max-h-64 overflow-y-auto z-40 shadow-[0_20px_60px_-20px_rgba(37,99,235,.7)]" role="listbox" aria-label="Freeda tools"></div>
 
           <form id="composer" onsubmit="handleSend(event)" class="glass p-3 space-y-2">
-            <div id="codeBanner" class="hidden items-center gap-2 px-2 tag text-violet-300">
-              <i data-lucide="terminal" class="w-3 h-3"></i>
-              <span>OpenCode has control · jcode, context7 and ai-memory attached · output streams from the CLI</span>
-            </div>
             <textarea id="userPrompt" rows="2" class="w-full bg-transparent text-[14px] placeholder-slate-500 resize-none focus:outline-none px-3 pt-1 select-text max-h-40" aria-label="Message Freeda"></textarea>
             <div class="flex items-center justify-between pt-2 border-t hair px-1">
               <div class="flex items-center gap-2 text-slate-400">
@@ -534,8 +530,7 @@ function setMode(next, fromUser) {
   renderModes();
   $('modeDesc').textContent = MODES[mode].desc + (code ? ' · OpenCode subprocess' : ' · PyClaw agent loop');
   $('composer').classList.toggle('code-mode', code);
-  const b = $('codeBanner'); b.classList.toggle('hidden', !code); b.classList.toggle('flex', code);
-  $('userPrompt').placeholder = code ? 'Describe a coding task. It runs through `opencode run`…' : 'Message Freeda, or type / to see tools…';
+  $('userPrompt').placeholder = 'Message Freeda, or type / to see tools…';
   renderTools();
   refreshTools();
   Orb.hueBias = code ? 42 : 0;
