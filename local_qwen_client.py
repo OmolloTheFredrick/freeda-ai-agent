@@ -46,6 +46,7 @@ from typing import Any, Callable, Optional
 import context as ctx
 from context_utils import context_info, estimate_tokens as _estimate_tokens
 from context_utils import tokens_per_second
+import usage_metrics
 
 
 def _load_brains() -> Any:
@@ -527,6 +528,10 @@ class LocalLMClient:
         # head from disk on every call).
         self._forced_provider: Optional[_Provider] = None
         self._direct_history: list[tuple[str, str]] = []
+        self._direct_usage: Optional[dict[str, Any]] = None
+        #: Tag for the usage ledger; the IDE/terminal set their own.
+        self.usage_source = "freeda"
+        self.last_usage_session = ""
         self._direct_lock = threading.Lock()
         # The user turn currently in flight, so Stop can really cancel it
         # (and kill any child process the turn started) instead of only
@@ -960,6 +965,9 @@ class LocalLMClient:
         tool_calls: list[str] = []
         tool_errors: list[tuple[str, str]] = []
         usage: Optional[dict[str, int]] = None
+        # Every model call in the tool loop bills tokens; ``usage`` keeps the
+        # last call (the context fill) and ``turn_usage`` the turn's sum.
+        turn_usage: dict[str, int] = {}
         # Throughput: accumulate the time each model response spends streaming
         # and the tokens it produced. Summing across the tool loop gives one
         # honest tokens/second for the whole turn, excluding tool latency.
@@ -1026,6 +1034,7 @@ class LocalLMClient:
                     event_usage = getattr(event, "usage", None)
                     if isinstance(event_usage, dict) and event_usage:
                         usage = dict(event_usage)
+                        usage_metrics.add_usage(turn_usage, event_usage)
                         gen_tokens += int(event_usage.get("output_tokens") or 0)
                         if gen_started is not None:
                             gen_seconds += max(0.0, time.monotonic() - gen_started)
@@ -1040,7 +1049,7 @@ class LocalLMClient:
         close_segment()
         answer = _strip_fake_tool_calls((segments[-1] if segments else (final_text or "")).strip())
         return {"answer": answer, "tools": tool_calls, "error": last_error,
-                "tool_errors": tool_errors, "usage": usage,
+                "tool_errors": tool_errors, "usage": usage, "turn_usage": turn_usage,
                 "gen_tokens": gen_tokens, "gen_seconds": gen_seconds,
                 "reasoning_seen": filt.reasoning_segments > 0}
 
@@ -1239,6 +1248,9 @@ class LocalLMClient:
             # the index already has a title.
             self._maybe_title(session)
             self._remember_context(getattr(session, "session_id", ""), context)
+        self._record_usage(prov, plan,
+                           getattr(session, "session_id", "") if persistent else "",
+                           result.get("turn_usage") or usage, context, answer, prompt)
         return self._payload(answer, plan, prov, result["tools"],
                              getattr(session, "session_id", ""),
                              usage=usage, context=context)
@@ -1277,6 +1289,7 @@ class LocalLMClient:
         filt = fa.ReasoningFilter(hold=(fa.THINK_MODE != "stream"))
         answer = ""
         field_reasoning = False
+        self._direct_usage = None
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 for raw in response:
@@ -1292,6 +1305,8 @@ class LocalLMClient:
                         continue
                     if "error" in chunk:
                         raise APIError(str(chunk["error"]))
+                    if isinstance(chunk.get("usage"), dict):
+                        self._direct_usage = chunk["usage"]
                     choices = chunk.get("choices") or []
                     if not choices:
                         continue
@@ -1384,7 +1399,28 @@ class LocalLMClient:
         context = context_info(prov.name, prov.model, used,
                                tps=tokens_per_second(out_tokens, elapsed),
                                elapsed=elapsed)
+        self._record_usage(prov, _LEAN_ROUTE, "direct", self._direct_usage, context,
+                           answer, f"{system_text}\n\n{user_text}")
         return self._payload(answer, _LEAN_ROUTE, prov, [], "", context=context)
+
+    def _record_usage(self, prov: _Provider, plan: Route, session_id: str,
+                      usage: Any, context: Optional[dict[str, Any]], answer: str,
+                      prompt_text: str) -> None:
+        """Add the turn to the usage ledger (OpenCode keeps its own)."""
+        if self._is_opencode(prov):
+            return
+        session_id = session_id or "background"
+        if session_id != "background":
+            self.last_usage_session = session_id
+        title = {"background": "Background tasks (titles, widgets)",
+                 "direct": "Direct chat"}.get(session_id, "")
+        try:
+            usage_metrics.record_turn(source=self.usage_source, session=session_id,
+                                      provider=prov.name, model=prov.model, usage=usage,
+                                      context=context, prompt_text=prompt_text,
+                                      answer=answer, route=plan.name, title=title)
+        except Exception as exc:  # noqa: BLE001 - never break a turn over metrics
+            print(f"[freeda] could not record usage: {type(exc).__name__}: {exc}", flush=True)
 
     def clear_direct_history(self) -> None:
         with self._direct_lock:

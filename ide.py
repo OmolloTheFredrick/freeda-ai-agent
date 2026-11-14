@@ -17,6 +17,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import types
 from typing import Any, Callable, Optional
 
@@ -66,6 +67,10 @@ class Api:
         self._history: dict[str, list[dict[str, str]]] = {}
         self._oc_session = ""
         self.system_prompt = SYSTEM_PROMPT
+        # Usage ledger identity: one conversation per window (the terminal
+        # re-tags its own instances).
+        self.usage_source = "ide"
+        self.usage_session = f"ide-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
 
     # -- events (Python -> page) ---------------------------------------------
     def _emit(self, kind: str, payload: dict) -> None:
@@ -316,6 +321,8 @@ class Api:
         cand = brains.current(brain)
         reply = ""
         attempted = False
+        usage: Any = None
+        used_cand = None
         while cand is not None and len(tried) < 4 and self._live(turn):
             tried.append(cand.id)
             if cand.provider == "opencode" or not cand.base_url:
@@ -328,8 +335,14 @@ class Api:
             try:
                 client = openai.OpenAI(base_url=cand.base_url, api_key=cand.api_key or "none",
                                        timeout=120, max_retries=0)
-                stream = client.chat.completions.create(model=cand.model, messages=messages,
-                                                        stream=True)
+                try:
+                    stream = client.chat.completions.create(
+                        model=cand.model, messages=messages, stream=True,
+                        stream_options={"include_usage": True})
+                except openai.BadRequestError:
+                    # Some OpenAI-compatible servers reject stream_options.
+                    stream = client.chat.completions.create(model=cand.model,
+                                                            messages=messages, stream=True)
                 with self._lock:
                     if turn == self._turn:
                         self._cancel = stream.close
@@ -337,6 +350,8 @@ class Api:
                 for chunk in stream:
                     if not self._live(turn):
                         break
+                    if getattr(chunk, "usage", None):
+                        usage = chunk.usage
                     if not chunk.choices:
                         continue
                     delta = chunk.choices[0].delta
@@ -356,6 +371,7 @@ class Api:
                         if found:
                             thinking = not thinking
                 brains.report_success(brain, cand)
+                used_cand = cand
                 break
             except Exception as exc:  # noqa: BLE001
                 if not self._live(turn):
@@ -376,6 +392,8 @@ class Api:
                         self._cancel = None
         if not self._live(turn) and not reply:
             self._chat_event(turn, "error", error="stopped", stopped=True)
+        if reply and used_cand is not None:
+            self._record_usage(used_cand, usage, messages, reply)
         if reply:
             history += [{"role": "user", "content": user},
                         {"role": "assistant", "content": reply}]
@@ -384,6 +402,25 @@ class Api:
             self._chat_event(turn, "error",
                              error=f"No API model is configured for Freeda's {brain} brain.")
         self._chat_event(turn, "done")
+
+    def _record_usage(self, cand: Any, usage: Any, messages: list, reply: str) -> None:
+        try:
+            import context_utils
+            import usage_metrics
+
+            tokens = usage_metrics.normalize_usage(usage)
+            used = sum(tokens.values()) - tokens.get("rsn", 0) if tokens else 0
+            if not used:
+                used = context_utils.estimate_tokens(
+                    "\n".join(str(m.get("content") or "") for m in messages) + reply)
+            context = context_utils.context_info(cand.provider, cand.model, used)
+            usage_metrics.record_turn(
+                source=self.usage_source, session=self.usage_session,
+                provider=cand.provider, model=cand.model, usage=usage, context=context,
+                prompt_text="\n".join(str(m.get("content") or "") for m in messages),
+                answer=reply, title=f"{self.usage_source.title()} · {os.path.basename(self.root)}")
+        except Exception as exc:  # noqa: BLE001 - metrics never break chat
+            print(f"[ide] could not record usage: {type(exc).__name__}: {exc}", flush=True)
 
     # -- window ------------------------------------------------------------------
     def minimize(self) -> None:

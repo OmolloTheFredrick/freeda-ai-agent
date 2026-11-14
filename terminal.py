@@ -489,6 +489,8 @@ class Api:
             s.freeda = ide.Api(root=root, push=lambda k, p, _sid=sid: self.push(
                 "chat", {**p, "id": _sid}) if k == "chat" else None)
             s.freeda.system_prompt = TERMINAL_PROMPT
+            s.freeda.usage_source = "terminal"
+            s.freeda.usage_session = s.freeda.usage_session.replace("ide-", "terminal-", 1)
         elif os.path.realpath(root) != s.freeda.root:
             s.freeda.set_root(root)
         backend = BACKEND_ALIASES.get(str(backend), "opencode")

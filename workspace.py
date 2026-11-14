@@ -147,6 +147,51 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 /* In-app file dialog (sits above the workspace, below approvals and the lightbox). */
 #fileDialog { position:fixed; inset:0; z-index:110; display:flex; align-items:center; justify-content:center; padding:3vh 3vw; background:rgba(1,4,12,.7); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(6px); }
 #fileDialog.hidden { display:none; }
+/* Usage panel (above the workspace and IDE, below approvals and the lightbox). */
+#usageLayer { position:fixed; inset:0; z-index:112; display:flex; align-items:center; justify-content:center; padding:3vh 3vw; background:rgba(1,4,12,.7); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(6px); }
+#usageLayer.hidden { display:none; }
+#usageLayer .fx-win { grid-template-rows:auto minmax(0,1fr); }
+.us-seg { display:inline-flex; padding:2px; border-radius:10px; background:rgba(0,0,0,.3); border:1px solid rgba(0,170,255,.15); flex-shrink:0; }
+.us-seg button { padding:4px 10px; border-radius:8px; font-size:12px; color:#8fb7d9; }
+.us-seg button:hover { color:#e0f4ff; }
+.us-seg button.on { background:rgba(0,163,255,.2); color:#7fdcff; }
+.us-title { display:flex; align-items:center; gap:.45rem; font-weight:600; font-size:13.5px; color:#e6f6ff; margin-right:.4rem; flex-shrink:0; }
+.us-title svg { width:16px; height:16px; color:#4fa9de; }
+.us-body { overflow:auto; padding:1rem 1.1rem 1.2rem; display:flex; flex-direction:column; gap:.9rem; }
+.us-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); gap:.55rem; }
+.us-card { padding:.6rem .75rem; border-radius:12px; background:rgba(10,24,48,.5); border:1px solid rgba(0,170,255,.12); }
+.us-card b { display:block; font-size:17px; font-weight:600; color:#e6f6ff; font-variant-numeric:tabular-nums; }
+.us-card span { font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:#5f86ab; }
+.us-card em { display:block; font-style:normal; font-size:11px; color:#7f9fc0; margin-top:1px; }
+.us-cur { padding:.7rem .85rem; border-radius:12px; background:rgba(8,38,90,.35); border:1px solid rgba(0,163,255,.3); font-size:12.5px; color:#bcd8f0; }
+.us-cur .bar, .us-bar { height:6px; border-radius:9999px; background:#060b1c; overflow:hidden; border:1px solid rgba(110,140,255,.15); }
+.us-cur .bar > i, .us-bar > i { display:block; height:100%; border-radius:9999px; background:linear-gradient(90deg,#22d3ee,#3b82f6); }
+.us-bar > i.warn { background:#fbbf24; } .us-bar > i.hot { background:#f43f5e; }
+.us-chart { display:flex; align-items:flex-end; gap:3px; height:74px; padding:.4rem .2rem 0; border-bottom:1px solid rgba(0,170,255,.15); }
+.us-chart div { flex:1; min-width:3px; display:flex; flex-direction:column-reverse; border-radius:3px 3px 0 0; overflow:hidden; cursor:default; }
+.us-chart div:hover { filter:brightness(1.35); }
+.us-chart .i { background:#3b82f6; } .us-chart .c { background:#1e3a8a; } .us-chart .o { background:#22d3ee; }
+.us-legend { display:flex; gap:.9rem; font-size:11px; color:#7f9fc0; }
+.us-legend i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; }
+.us-tabs { display:flex; align-items:center; gap:.3rem; border-bottom:1px solid rgba(0,170,255,.15); }
+.us-tabs button { padding:.45rem .75rem; font-size:12.5px; color:#8fb7d9; border-bottom:2px solid transparent; margin-bottom:-1px; }
+.us-tabs button.on { color:#7fdcff; border-color:#00a3ff; }
+.us-tabs .chip2 { margin-left:auto; display:inline-flex; align-items:center; gap:.35rem; font-size:11.5px; color:#bcd8f0; padding:2px 4px 2px 9px; border-radius:9999px; background:rgba(0,163,255,.14); border:1px solid rgba(0,163,255,.3); max-width:50%; }
+.us-tabs .chip2 span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.us-tabs .chip2 button { padding:0 4px; border:0; margin:0; color:#8fb7d9; }
+.us-table { width:100%; border-collapse:collapse; font-size:12px; color:#bcd8f0; font-variant-numeric:tabular-nums; }
+.us-table th { position:sticky; top:0; text-align:right; font-weight:500; font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; color:#5f86ab; padding:.4rem .5rem; background:rgba(4,12,28,.97); }
+.us-table td { text-align:right; padding:.42rem .5rem; border-top:1px solid rgba(0,170,255,.07); white-space:nowrap; }
+.us-table th:first-child, .us-table td:first-child { text-align:left; }
+.us-table td:first-child { max-width:340px; overflow:hidden; text-overflow:ellipsis; }
+.us-table tr.click { cursor:pointer; } .us-table tr.click:hover td { background:rgba(0,163,255,.07); }
+.us-table tr.cur td:first-child { box-shadow:inset 2px 0 0 #00a3ff; }
+.us-table .sub { display:block; font-size:10.5px; color:#5f86ab; overflow:hidden; text-overflow:ellipsis; }
+.us-table .us-bar { width:84px; display:inline-block; vertical-align:middle; margin-right:.4rem; }
+.us-pill { display:inline-block; font-size:10px; padding:0 6px; border-radius:9999px; border:1px solid rgba(0,170,255,.25); color:#8fb7d9; margin-left:4px; }
+.us-pill.est { border-color:rgba(251,191,36,.4); color:#fcd34d; }
+.us-empty { padding:2rem; text-align:center; color:#5f86ab; font-size:12.5px; }
+.us-warn { font-size:12px; color:#fcd34d; }
 .fx-win { width:min(1120px,100%); height:min(84vh,780px); display:grid; grid-template-rows:auto minmax(0,1fr) auto; background:rgba(4,12,28,.93); backdrop-filter:blur(28px) saturate(140%); -webkit-backdrop-filter:blur(28px) saturate(140%); border:1px solid rgba(0,170,255,.25); border-radius:18px; box-shadow:0 30px 80px -20px rgba(0,0,0,.85), 0 0 60px -28px #00d2ff; overflow:hidden; color:#cfe8ff; animation:fxIn .16s ease-out; }
 @keyframes fxIn { from { opacity:0; transform:translateY(8px) scale(.985); } }
 .fx-head { display:flex; align-items:center; gap:.4rem; padding:.65rem .8rem; border-bottom:1px solid rgba(0,170,255,.15); background:rgba(2,8,20,.55); }
@@ -474,10 +519,11 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
       </div>
     </section>
     <section class="widget">
-      <div class="wh"><span class="flex items-center gap-2"><i data-lucide="gauge" class="w-4 h-4 text-cyan-300"></i>Context window</span><span id="ctxTxt" class="tag text-cyan-300"></span></div>
+      <div class="wh"><span class="flex items-center gap-2"><i data-lucide="gauge" class="w-4 h-4 text-cyan-300"></i>Context window</span><span class="flex items-center gap-2"><span id="ctxTxt" class="tag text-cyan-300"></span><button type="button" class="wx" title="Token usage by session and model" aria-label="Open usage" onclick="openUsage()"><i data-lucide="chart-column" class="w-3.5 h-3.5"></i></button></span></div>
       <div class="p-4 pt-2 space-y-2">
         <div class="w-full h-1.5 bg-[#060b1c] rounded-full overflow-hidden border border-blue-300/15" role="progressbar" aria-label="Context window usage"><div id="ctxBar" class="h-full rounded-full transition-all duration-500"></div></div>
         <div id="ctxHint" class="tag"></div>
+        <div id="ctxSess" class="tag hidden cursor-pointer hover:text-blue-200" title="Open usage for this session" onclick="openUsage('current')"></div>
         <div class="tag">
           <span class="flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="activity" class="lucide lucide-activity w-3 h-3 text-blue-300"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path></svg><span id="tps" class="text-blue-200">--</span> tokens/second</span>
         </div>
@@ -2047,8 +2093,10 @@ async function openProjectSession(id, title) {
   setOcModel(d.model, d.server);
   // Tail the event stream so a running session keeps filling in live.
   bridgeCall('watch_project_session', id);
-  // OpenCode tokens are not the Freeda context gauge; clear it for replays.
-  try { FreedaBridge.setContext(0); FreedaBridge.setTps(null); } catch (e) {}
+  // The gauge shows this session's last measured fill and its running totals.
+  usageCur = { source: 'opencode', id };
+  try { FreedaBridge.setContext(d.context || 0); FreedaBridge.setTps(d.context ? d.context.tps : null); } catch (e) {}
+  if (US.open) loadUsage();
   log('opencode session: ' + (title || (d.session && d.session.title) || id));
 }
 
@@ -2241,6 +2289,8 @@ async function openSession(name) {
   setSessionData(d);
   renderTranscript(d);
   setOcModel(null);
+  usageCur = d.id ? { source: 'freeda', id: d.id } : null;
+  if (US.open) loadUsage();
   // Restore the Context window gauge and the throughput chip from the last
   // turn the session stored (falling back to a transcript estimate for
   // transcripts written before usage was recorded).
@@ -2267,6 +2317,7 @@ function newSession() {
   setOcModel(null);
   stream.innerHTML = WELCOME_HTML;
   try { ctx.used = 0; ctx.info = null; renderCtx(); FreedaBridge.setTps(null); } catch (e) {}
+  usageCur = null;
   finish();
   refreshSessions();
 }
@@ -2375,6 +2426,11 @@ const FreedaBridge = {
       ctx.info = null;
     }
     renderCtx();
+  },
+  setUsageSession(o) { usageCur = (o && o.id) ? { source: o.source || 'freeda', id: o.id } : null; },
+  usageChanged() {
+    if (!US.open) return;
+    clearTimeout(US.timer); US.timer = setTimeout(loadUsage, 800);
   },
   setTps(n) { $('tps').textContent = (n == null || n === 0) ? '--' : Number(n).toFixed(1); },
   setVoice(on) { voiceOn = !!on; renderVoice(); },
@@ -2493,6 +2549,159 @@ function renderCtx() {
   if (ctx.info && ctx.info.known_model === false) bits.push('assumed limit');
   const note = bits.length ? ' (' + bits.join(', ') + ')' : '';
   $('ctxHint').textContent = p > 90 ? 'Nearly full. Start a new session soon.' : p.toFixed(0) + '% used' + note;
+  const s = ctx.info && ctx.info.session, line = $('ctxSess');
+  if (line) {
+    line.classList.toggle('hidden', !s);
+    if (s) line.textContent = 'This session: ' + fmtTok(s.input + s.cache_read + s.cache_write) + ' in · ' +
+      fmtTok(s.output) + ' out · ' + s.turns.toLocaleString() + ' turn' + (s.turns === 1 ? '' : 's') +
+      (s.peak ? ' · peak ' + fmtTok(s.peak) : '') + (s.cost ? ' · $' + s.cost.toFixed(2) : '');
+  }
+}
+function fmtTok(n) {
+  n = Number(n) || 0;
+  if (n >= 1e9) return (n / 1e9).toFixed(n >= 1e10 ? 0 : 1) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'k';
+  return String(Math.round(n));
+}
+
+/* ---------- Usage panel: tokens and context by session, model and turn ---------- */
+let usageCur = null;  // {source, id} of the session shown in the transcript
+const US = { open: false, scope: 'all', tab: 'sessions', session: null, data: null, seq: 0, timer: 0 };
+function openUsage(scope) {
+  wireUsage();
+  US.open = true;
+  if (scope) US.scope = scope;
+  else if (!usageCur && US.scope === 'current') US.scope = 'all';
+  $('usageLayer').classList.remove('hidden');
+  if (window.lucide) lucide.createIcons();
+  loadUsage();
+}
+function closeUsage() {
+  if (!US.open) return;
+  US.open = false; US.seq++;
+  $('usageLayer').classList.add('hidden');
+}
+function usageOpts() {
+  return { scope: US.scope, current: usageCur, source: $('usSource').value, model: $('usModel').value,
+           days: Number($('usDays').value) || 0,
+           session: US.session ? US.session.id : '', session_source: US.session ? US.session.source : '' };
+}
+async function loadUsage() {
+  if (!US.open) return;
+  document.querySelectorAll('#usScope button').forEach(b => b.classList.toggle('on', b.dataset.v === US.scope));
+  const seq = ++US.seq;
+  if (!US.data) $('usBody').innerHTML = '<div class="us-empty">Reading usage…</div>';
+  let d;
+  try { d = await bridgeCall('usage_summary', usageOpts()); } catch (e) { d = { ok: false, error: String(e) }; }
+  if (seq !== US.seq) return;
+  if (!d) { $('usBody').innerHTML = '<div class="us-empty">Usage needs the Freeda bridge.</div>'; return; }
+  if (!d.ok) { $('usBody').innerHTML = '<div class="us-empty">Could not read usage: ' + esc(d.error || 'unknown') + '</div>'; return; }
+  US.data = d;
+  const sel = $('usModel'), keep = sel.value;
+  sel.innerHTML = '<option value="">All models</option>' + (d.filters.models || []).map(m => '<option value="' + escAttr(m) + '">' + esc(m) + '</option>').join('');
+  if (keep && !(d.filters.models || []).includes(keep)) sel.insertAdjacentHTML('beforeend', '<option value="' + escAttr(keep) + '">' + esc(keep) + '</option>');
+  sel.value = keep;
+  renderUsage();
+}
+function usAgo(ts) {
+  const s = Date.now() / 1000 - ts;
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+  if (s < 86400 * 30) return Math.floor(s / 86400) + 'd ago';
+  return new Date(ts * 1000).toLocaleDateString();
+}
+function usFill(used, limit) {
+  const p = limit ? Math.min(100, used / limit * 100) : 0;
+  return '<span class="us-bar"><i class="' + (p > 90 ? 'hot' : p > 70 ? 'warn' : '') + '" style="width:' + p.toFixed(1) + '%"></i></span>' + fmtTok(used);
+}
+const US_SRC = { freeda: 'Freeda', opencode: 'OpenCode', ide: 'IDE', terminal: 'Terminal', pyclaw: 'PyClaw' };
+function renderUsage() {
+  const d = US.data; if (!d) return;
+  const t = d.totals, out = [];
+  if (d.warning) out.push('<div class="us-warn">OpenCode history unavailable: ' + esc(d.warning) + '</div>');
+  const c = d.current;
+  if (c && c.id && c.context) {
+    const x = c.context, p = x.limit ? Math.min(100, x.used / x.limit * 100) : 0, s = x.session || {};
+    out.push('<div class="us-cur"><div class="flex items-center justify-between gap-3 mb-1.5"><span class="truncate"><b class="text-white">' +
+      esc(c.title || c.id) + '</b> <span class="us-pill">' + esc(US_SRC[c.source] || c.source) + '</span> <span class="us-pill">' + esc(x.model || '') + '</span></span>' +
+      '<span class="shrink-0">' + x.used.toLocaleString() + ' / ' + x.limit.toLocaleString() + ' (' + p.toFixed(0) + '%)</span></div>' +
+      '<div class="bar"><i style="width:' + p.toFixed(1) + '%"></i></div>' +
+      '<div class="mt-1.5 text-[11.5px] text-[#7f9fc0]">' + (s.turns || 0).toLocaleString() + ' turns · peak ' + fmtTok(s.peak) + ' · ' +
+      fmtTok(s.input) + ' in · ' + fmtTok(s.cache_read) + ' cached · ' + fmtTok(s.output) + ' out' + (s.cost ? ' · $' + s.cost.toFixed(2) : '') + '</div></div>');
+  }
+  const card = (label, val, sub) => '<div class="us-card"><span>' + label + '</span><b>' + val + '</b>' + (sub ? '<em>' + sub + '</em>' : '') + '</div>';
+  const cacheIn = t.input + t.cache_read + t.cache_write;
+  out.push('<div class="us-cards">' +
+    card('Sessions', t.sessions.toLocaleString()) +
+    card('Turns', t.turns.toLocaleString(), t.estimated ? t.estimated.toLocaleString() + ' estimated' : '') +
+    card('Input', fmtTok(t.input), 'uncached prompt') +
+    card('Cache', fmtTok(t.cache_read), (cacheIn ? Math.round(t.cache_read / cacheIn * 100) : 0) + '% hit' + (t.cache_write ? ' · ' + fmtTok(t.cache_write) + ' written' : '')) +
+    card('Output', fmtTok(t.output), t.reasoning ? fmtTok(t.reasoning) + ' reasoning' : '') +
+    (t.cost ? card('Cost', '$' + t.cost.toFixed(2)) : '') + '</div>');
+  const days = d.daily || [], peak = Math.max(1, ...days.map(x => x.input + x.output + x.cache));
+  if (days.some(x => x.turns)) {
+    out.push('<div><div class="us-chart">' + days.map(x => {
+      const h = v => (v / peak * 100).toFixed(2) + '%';
+      return '<div title="' + escAttr(x.day + ': ' + fmtTok(x.input) + ' in, ' + fmtTok(x.cache) + ' cached, ' + fmtTok(x.output) + ' out, ' + x.turns + ' turns') + '">' +
+        '<span class="c" style="height:' + h(x.cache) + '"></span><span class="i" style="height:' + h(x.input) + '"></span><span class="o" style="height:' + h(x.output) + '"></span></div>';
+    }).join('') + '</div><div class="us-legend mt-1.5"><span><i style="background:#3b82f6"></i>input</span><span><i style="background:#1e3a8a"></i>cache read</span><span><i style="background:#22d3ee"></i>output</span><span class="ml-auto">' +
+      esc(days[0].day) + ' – ' + esc(days[days.length - 1].day) + '</span></div></div>');
+  }
+  const tab = (k, label, n) => '<button type="button" data-tab="' + k + '" class="' + (US.tab === k ? 'on' : '') + '">' + label + (n != null ? ' <span class="text-[#5f86ab]">' + n + '</span>' : '') + '</button>';
+  out.push('<div class="us-tabs">' + tab('sessions', 'Sessions', d.sessions.length) + tab('models', 'Models', d.models.length) + tab('turns', 'Turns') +
+    (US.session ? '<span class="chip2"><span>' + esc(US.session.title || US.session.id) + '</span><button type="button" title="Show all sessions" data-clear="1">✕</button></span>' : '') + '</div>');
+  out.push('<div>' + (US.tab === 'models' ? usModels(d) : US.tab === 'turns' ? usTurns(d) : usSessions(d)) + '</div>');
+  $('usBody').innerHTML = out.join('');
+}
+function usSessions(d) {
+  if (!d.sessions.length) return '<div class="us-empty">No sessions match these filters.</div>';
+  return '<table class="us-table"><tr><th>Session</th><th>Model</th><th>Turns</th><th>Input</th><th>Cached</th><th>Output</th><th>Last context</th><th>Peak</th><th>Last</th></tr>' +
+    d.sessions.map((s, i) => '<tr class="click' + (s.current ? ' cur' : '') + '" data-si="' + i + '"><td title="' + escAttr(s.title) + '">' + esc(s.title) +
+      '<span class="sub">' + esc(US_SRC[s.source] || s.source) + (s.subagent ? ' · subagent' : '') + (s.compactions ? ' · ' + s.compactions + ' compaction' + (s.compactions > 1 ? 's' : '') : '') +
+      (s.estimated ? ' · ' + s.estimated + ' estimated' : '') + '</span></td>' +
+      '<td title="' + escAttr((s.models || []).join(', ')) + '">' + esc(s.model || '—') + (s.models && s.models.length > 1 ? '<span class="us-pill">+' + (s.models.length - 1) + '</span>' : '') + '</td>' +
+      '<td>' + s.turns.toLocaleString() + '</td><td>' + fmtTok(s.input) + '</td><td>' + fmtTok(s.cache_read) + '</td><td>' + fmtTok(s.output) + '</td>' +
+      '<td>' + usFill(s.last_ctx, s.limit) + '</td><td>' + fmtTok(s.peak) + '</td><td>' + usAgo(s.last) + '</td></tr>').join('') + '</table>';
+}
+function usModels(d) {
+  if (!d.models.length) return '<div class="us-empty">No models match these filters.</div>';
+  return '<table class="us-table"><tr><th>Model</th><th>Window</th><th>Sessions</th><th>Turns</th><th>Input</th><th>Cached</th><th>Output</th><th>Avg context</th><th>Peak</th><th>Last used</th></tr>' +
+    d.models.map(m => '<tr class="click" data-model="' + escAttr(m.model) + '"><td>' + esc(m.model) + '<span class="sub">' + esc(m.provider || '') + '</span></td>' +
+      '<td>' + fmtTok(m.limit) + (m.known ? '' : '<span class="us-pill est" title="Context limit is assumed">?</span>') + '</td>' +
+      '<td>' + m.sessions.toLocaleString() + '</td><td>' + m.turns.toLocaleString() + '</td><td>' + fmtTok(m.input) + '</td><td>' + fmtTok(m.cache_read) + '</td><td>' + fmtTok(m.output) + '</td>' +
+      '<td>' + usFill(m.avg_ctx, m.limit) + '</td><td>' + fmtTok(m.peak) + '</td><td>' + usAgo(m.last) + '</td></tr>').join('') + '</table>';
+}
+function usTurns(d) {
+  if (!d.turns.length) return '<div class="us-empty">No turns match these filters.</div>';
+  return '<table class="us-table"><tr><th>' + (US.session ? 'When' : 'Session') + '</th><th>Model</th><th>Input</th><th>Cached</th><th>Output</th><th>Reasoning</th><th>Context</th></tr>' +
+    d.turns.map(r => '<tr><td title="' + escAttr(new Date(r.ts * 1000).toLocaleString()) + '">' + (US.session ? usAgo(r.ts) : esc(r.title) + '<span class="sub">' + usAgo(r.ts) + ' · ' + esc(US_SRC[r.source] || r.source) + '</span>') +
+      (r.estimated ? '<span class="us-pill est" title="Provider sent no usage; estimated from text">est</span>' : '') + '</td>' +
+      '<td>' + esc(r.model || '—') + '</td><td>' + fmtTok(r.input) + '</td><td>' + fmtTok(r.cache_read) + '</td><td>' + fmtTok(r.output) + '</td><td>' + (r.reasoning ? fmtTok(r.reasoning) : '—') + '</td>' +
+      '<td>' + usFill(r.ctx, r.limit) + '</td></tr>').join('') + '</table>';
+}
+function wireUsage() {
+  if (US.wired) return; US.wired = true;
+  $('usScope').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    US.scope = b.dataset.v; US.session = null; loadUsage();
+  });
+  ['usSource', 'usModel', 'usDays'].forEach(id => $(id).addEventListener('change', () => { US.session = null; loadUsage(); }));
+  $('usBody').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]');
+    if (t) { US.tab = t.dataset.tab; renderUsage(); return; }
+    if (e.target.closest('[data-clear]')) { US.session = null; US.tab = 'sessions'; loadUsage(); return; }
+    const row = e.target.closest('tr[data-si]');
+    if (row && US.data) {
+      const s = US.data.sessions[Number(row.dataset.si)];
+      if (s) { US.session = s; US.tab = 'turns'; loadUsage(); }
+      return;
+    }
+    const m = e.target.closest('tr[data-model]');
+    if (m) { $('usModel').value = m.dataset.model; US.tab = 'sessions'; loadUsage(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && US.open) { e.stopPropagation(); closeUsage(); } }, true);
 }
 
 /* ---------- Orb: face / particles / orb views (layers ported from orb_widget.py) ----------
@@ -2656,6 +2865,27 @@ setInterval(() => {
   <div id="ideShell"><iframe id="ideFrame" title="Freeda Code"></iframe></div>
 </div>
 <textarea id="ideSrc" hidden>__FREEDA_IDE_PAGE__</textarea>
+<div id="usageLayer" class="hidden" role="dialog" aria-modal="true" aria-label="Token usage" onclick="if(event.target===this)closeUsage()">
+  <div class="fx-win">
+    <div class="fx-head flex-wrap">
+      <span class="us-title"><i data-lucide="chart-column"></i>Usage</span>
+      <div class="us-seg" id="usScope">
+        <button type="button" data-v="current">Current session</button><button type="button" data-v="past">Past</button><button type="button" data-v="all">All</button>
+      </div>
+      <select class="fx-sel" id="usSource" title="Source">
+        <option value="all">All sources</option><option value="freeda">Freeda</option><option value="opencode">OpenCode</option><option value="ide">IDE</option><option value="terminal">Terminal</option><option value="pyclaw">PyClaw (legacy)</option>
+      </select>
+      <select class="fx-sel" id="usModel" title="Model"><option value="">All models</option></select>
+      <select class="fx-sel" id="usDays" title="Time range">
+        <option value="1">24 hours</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="0">All time</option>
+      </select>
+      <span class="flex-1"></span>
+      <button type="button" class="fx-btn" title="Refresh" onclick="loadUsage()"><i data-lucide="refresh-cw"></i></button>
+      <button type="button" class="fx-btn" title="Close (Esc)" aria-label="Close" onclick="closeUsage()"><i data-lucide="x"></i></button>
+    </div>
+    <div class="us-body" id="usBody"></div>
+  </div>
+</div>
 <div id="fileDialog" class="hidden" role="dialog" aria-modal="true" aria-label="Attach files">
   <div class="fx-win">
     <div class="fx-head">
@@ -3921,6 +4151,7 @@ class WorkspaceApi:
     # -- wiring ------------------------------------------------------------
     def attach(self, win: webview.Window) -> None:
         self._window = win
+        threading.Thread(target=_warm_usage, daemon=True).start()
         try:
             win.events.closed += lambda *args: (self.unwatch_project_session(),
                                            self._opencode_projects.close(),
@@ -4032,10 +4263,35 @@ class WorkspaceApi:
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message, "sessions": []}
 
+    # -- Usage metrics -------------------------------------------------------
+    def usage_summary(self, opts: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        """Filtered token/context usage for the Usage panel."""
+        opts = opts if isinstance(opts, dict) else {}
+        try:
+            import usage_metrics
+
+            current = opts.get("current") if isinstance(opts.get("current"), dict) else None
+            data = usage_metrics.summary(
+                scope=str(opts.get("scope") or "all"),
+                current=current,
+                source=str(opts.get("source") or "all"),
+                model=str(opts.get("model") or ""),
+                days=float(opts.get("days") or 0),
+                session=str(opts.get("session") or ""),
+                session_source=str(opts.get("session_source") or ""),
+            )
+            return {"ok": True, **data}
+        except Exception as exc:
+            print(f"[workspace] usage summary: {exc}", flush=True)
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
     def open_project_session(self, session_id: str) -> dict[str, Any]:
         """Replay one OpenCode session as transcript bubbles (read-only)."""
         try:
-            return self._opencode_projects.session_transcript(str(session_id or ""))
+            data = self._opencode_projects.session_transcript(str(session_id or ""))
+            if isinstance(data, dict) and data.get("ok"):
+                data["context"] = _usage_context("opencode", str(session_id or ""))
+            return data
         except Exception as exc:
             message = f"Could not load OpenCode session: {type(exc).__name__}: {exc}"
             print(f"[workspace] {message}", flush=True)
@@ -4424,6 +4680,10 @@ class WorkspaceApi:
             label = self._status_label(model_id, data)
             if label:
                 self._live_call("liveStatus", {"label": label})
+            if isinstance(data.get("tokens"), dict):
+                threading.Thread(target=self._live_gauge,
+                                 args=(session_id, model_id, data["tokens"]),
+                                 daemon=True).start()
         elif kind in ("session.step.failed", "session.execution.failed"):
             self._live_error(_oc_error_item(data.get("error") or "The run failed"))
             if kind == "session.execution.failed":
@@ -4435,6 +4695,24 @@ class WorkspaceApi:
             self._live_call("liveIdle", {})
         elif kind in ("session.idle", "session.execution.succeeded"):
             self._live_call("liveIdle", {})
+
+    def _live_gauge(self, session_id: str, model_id: str, tokens: dict[str, Any]) -> None:
+        """Refresh the Context window from a finished OpenCode step."""
+        try:
+            import usage_metrics
+
+            info = usage_metrics.opencode_context({"id": model_id}, tokens)
+            past = usage_metrics.session_context("opencode", session_id) or {}
+            if past.get("session"):
+                info["session"] = past["session"]
+        except Exception as exc:
+            print(f"[workspace] usage gauge: {exc}", flush=True)
+            return
+        with self._live_lock:
+            if self._live_session != session_id:
+                return
+        self._live_call("setContext", info)
+        self._live_call("usageChanged", {})
 
     def _live_error(self, item: dict[str, Any]) -> None:
         """Show an error/notice once, even when a step and its run both fail."""
@@ -4545,6 +4823,11 @@ class WorkspaceApi:
                     )
             except Exception as exc:
                 data["warning"] = str(exc)
+        measured = _usage_context("freeda", str(data.get("id") or ""))
+        if measured:
+            if isinstance(data.get("context"), dict) and data["context"].get("tps"):
+                measured.setdefault("tps", data["context"]["tps"])
+            data["context"] = measured
         self._log(f"session: {data.get('title') or name}")
         return {"ok": True, **data}
 
@@ -4787,6 +5070,16 @@ class WorkspaceApi:
                     break
                 time.sleep(0.1)
 
+        client = self._client()
+        sid = str(getattr(client, "last_usage_session", "") or "") if client else ""
+        measured = _usage_context("freeda", sid)
+        if measured:
+            if isinstance(context, dict):
+                measured = {**context, "session": measured.get("session")}
+            context = measured
+        if sid:
+            self._js("window.FreedaBridge && FreedaBridge.setUsageSession && "
+                     f"FreedaBridge.setUsageSession({json.dumps({'source': 'freeda', 'id': sid})})")
         if context:
             self._js("window.FreedaBridge && FreedaBridge.setContext("
                      f"{json.dumps(context)})")
@@ -4808,6 +5101,7 @@ class WorkspaceApi:
             self._js(f"window.FreedaBridge && FreedaBridge.setTps({float(tps):.1f})")
         else:
             self._js("window.FreedaBridge && FreedaBridge.setTps(null)")
+        self._js("window.FreedaBridge && FreedaBridge.usageChanged && FreedaBridge.usageChanged()")
         self._emit("done", {})
 
     def set_mode(self, mode: str) -> None:
@@ -4843,6 +5137,28 @@ class WorkspaceApi:
     def toggle_voice(self, on: bool) -> None:
         os.environ["FREEDA_TTS"] = "1" if on else "0"
         self._log(f"voice {'on' if on else 'off'}")
+
+
+def _usage_context(source: str, session: str) -> Optional[dict[str, Any]]:
+    """Measured gauge + totals for a session, or None when nothing is recorded."""
+    if not session:
+        return None
+    try:
+        import usage_metrics
+
+        return usage_metrics.session_context(source, session)
+    except Exception as exc:
+        print(f"[workspace] usage context: {exc}", flush=True)
+        return None
+
+
+def _warm_usage() -> None:
+    try:
+        import usage_metrics
+
+        usage_metrics.turns()
+    except Exception:
+        pass
 
 
 def attach(win: webview.Window, api: Optional[WorkspaceApi] = None) -> WorkspaceApi:

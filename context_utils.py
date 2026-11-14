@@ -96,9 +96,35 @@ def _norm_provider(provider: str) -> str:
 
 def _lookup(provider: str, model_id: str) -> Optional[int]:
     """Return a specific window, or ``None`` when the pair is unknown."""
-    table = CONTEXT_WINDOWS.get(_norm_provider(provider), {})
     model = (model_id or "").strip()
-    if not table or not model:
+    if not model:
+        return None
+    found = _lookup_in(CONTEXT_WINDOWS.get(_norm_provider(provider), {}), model)
+    if found is not None:
+        return found
+    # The provider label is often a transport ("openai", a custom OpenCode
+    # provider) rather than one of ours; a model we know elsewhere still has
+    # the same window.
+    for table in CONTEXT_WINDOWS.values():
+        found = _lookup_in(table, model, fuzzy=False)
+        if found is None:
+            found = _tail_match(table, model)
+        if found is not None:
+            return found
+    return None
+
+
+def _tail_match(table: dict[str, int], model: str) -> Optional[int]:
+    """Exact match on the last path segment (``org/Model`` or a local path)."""
+    tail = model.lower().rsplit("/", 1)[-1]
+    for key, value in table.items():
+        if key.lower().rsplit("/", 1)[-1] == tail:
+            return value
+    return None
+
+
+def _lookup_in(table: dict[str, int], model: str, fuzzy: bool = True) -> Optional[int]:
+    if not table:
         return None
 
     if model in table:  # exact
@@ -109,6 +135,8 @@ def _lookup(provider: str, model_id: str) -> Optional[int]:
         if key.lower() == lower:
             return value
 
+    if not fuzzy:
+        return None
     # Suffix match: an MLX model can appear as a full filesystem path, e.g.
     # "/Users/.../Qwen3.5-9B-MLX-4bit" should match "qwen3.5-9b-mlx-4bit".
     tail = lower.rsplit("/", 1)[-1]
