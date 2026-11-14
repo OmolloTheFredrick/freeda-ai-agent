@@ -81,8 +81,12 @@ def settings() -> dict[str, Any]:
                 data["backend"] = _default_backend()
             data.setdefault("folder", "")
             data.setdefault("copilot_model", "")
+            if not isinstance(data.get("conversations"), dict):
+                data["conversations"] = {}
             if not data.get("conversation"):
+                # Persist it now, or every restart would start a new conversation.
                 data["conversation"] = _new_token()
+                _save(data)
             _cache = data
         return dict(_cache)
 
@@ -113,6 +117,24 @@ def _new_token() -> str:
     return f"c-{int(time.time())}-{secrets.token_hex(3)}"
 
 
+MAX_FOLDER_CONVERSATIONS = 100
+
+
+def _fresh_conversation() -> str:
+    """A new conversation id, registered so OpenCode won't ``--continue`` into it."""
+    token = _new_token()
+    with _sessions_lock:
+        _entry(token)["created"] = time.time()
+        _save_sessions(_load_sessions())
+    return token
+
+
+def _remember_folder(convs: dict[str, Any], folder_path: str, token: str) -> dict[str, Any]:
+    convs = {k: v for k, v in convs.items() if k != _real(folder_path)}
+    convs[_real(folder_path)] = token
+    return dict(list(convs.items())[-MAX_FOLDER_CONVERSATIONS:])
+
+
 def backend() -> str:
     return settings()["backend"]
 
@@ -135,11 +157,17 @@ def set_folder(path: str) -> str:
     if path and not os.path.isdir(path):
         raise ValueError(f"not a folder: {path}")
     current = settings()
-    if _real(path) != _real(str(current.get("folder") or "")):
-        # A different project is a different conversation: neither backend's
-        # native session nor the canonical log should leak across folders.
-        return update(folder=path, conversation=_new_token())["folder"]
-    return update(folder=path)["folder"]
+    old = str(current.get("folder") or "")
+    if _real(path) == _real(old):
+        return update(folder=path)["folder"]
+    # A different project is a different conversation, so neither backend's
+    # native session nor the log leaks across folders. Each folder keeps its
+    # own conversation, so switching back picks up where it left off.
+    convs = _remember_folder(dict(current.get("conversations") or {}), old,
+                             str(current["conversation"]))
+    token = str(convs.get(_real(path)) or "") or _fresh_conversation()
+    convs = _remember_folder(convs, path, token)
+    return update(folder=path, conversation=token, conversations=convs)["folder"]
 
 
 def workdir() -> str:
@@ -154,7 +182,11 @@ def conversation() -> str:
 
 def new_conversation() -> str:
     """Start a new Freeda conversation (the "New session" button)."""
-    return str(update(conversation=_new_token())["conversation"])
+    current = settings()
+    token = _fresh_conversation()
+    convs = _remember_folder(dict(current.get("conversations") or {}),
+                             str(current.get("folder") or ""), token)
+    return str(update(conversation=token, conversations=convs)["conversation"])
 
 
 # ---------------------------------------------------------------------------
@@ -277,6 +309,15 @@ def mark_backend(conv: Any, backend: str, cwd: str = "") -> None:
         _save_sessions(_load_sessions())
 
 
+def may_continue_latest(conv: Any) -> bool:
+    """Whether OpenCode may ``--continue`` its latest session for ``conv``.
+
+    Only for conversations that predate the registry; a conversation Freeda
+    started itself must never be joined to an unrelated OpenCode session.
+    """
+    return _conversation_id(conv) not in _load_sessions()
+
+
 def needs_handoff(conv: Any, backend: str) -> bool:
     """True when another backend wrote turns this one has not seen."""
     entry = _load_sessions().get(_conversation_id(conv)) or {}
@@ -339,16 +380,28 @@ def read_turns(conv: Any) -> list[dict[str, Any]]:
     return rows
 
 
-def handoff_text(conv: Any, backend: str, *, max_chars: int = 6000) -> str:
-    """Turns ``backend`` has not seen, formatted to prepend to its next prompt."""
-    if not needs_handoff(conv, backend):
-        return ""
-    entry = _load_sessions().get(_conversation_id(conv)) or {}
-    slot = (entry.get("backends") or {}).get(backend) or {}
-    seen = int(slot.get("seen_turn") or 0)
-    rows = read_turns(conv)[seen:]
+def handoff(conv: Any, backend: str, *, full: bool = False,
+            max_chars: int = 6000) -> tuple[str, int, list[str]]:
+    """Turns ``backend`` has not seen: ``(text, count, other backends)``.
+
+    ``full`` replays the whole log, for when ``backend`` starts a fresh native
+    session (first use, or its old session could not be resumed).
+    """
+    if full:
+        rows = read_turns(conv)
+        header = ("Here is this Freeda conversation so far (it may have run on "
+                  "another agent or an earlier session); continue from it:")
+    else:
+        if not needs_handoff(conv, backend):
+            return "", 0, []
+        entry = _load_sessions().get(_conversation_id(conv)) or {}
+        slot = (entry.get("backends") or {}).get(backend) or {}
+        rows = read_turns(conv)[int(slot.get("seen_turn") or 0):]
+        header = ("The user switched code agents. Here is the part of this same "
+                  "Freeda conversation that happened on another agent:")
     if not rows:
-        return ""
+        return "", 0, []
+    origins = sorted({str(r.get("backend") or "freeda") for r in rows} - {backend})
     lines = []
     for row in rows:
         who = "User" if row.get("role") == "user" else "Assistant"
@@ -357,8 +410,21 @@ def handoff_text(conv: Any, backend: str, *, max_chars: int = 6000) -> str:
     text = "\n\n".join(lines)
     if len(text) > max_chars:
         text = "… earlier turns omitted …\n\n" + text[-max_chars:]
-    return ("The user switched code agents. Here is the part of this same "
-            f"Freeda conversation that happened on another agent:\n\n{text}")
+    return f"{header}\n\n{text}", len(rows), origins
+
+
+def handoff_text(conv: Any, backend: str, *, full: bool = False,
+                 max_chars: int = 6000) -> str:
+    return handoff(conv, backend, full=full, max_chars=max_chars)[0]
+
+
+def handoff_notice(count: int, origins: list[str], full: bool) -> dict[str, str]:
+    """The transcript chip shown when a backend is caught up on missed turns."""
+    names = {"opencode": "OpenCode", "copilot": "Copilot"}
+    where = " and ".join(names.get(o, o.title()) for o in origins) or "earlier turns"
+    label = f"Caught up from {where}" if origins or not full else "Restored conversation context"
+    return {"tone": "info", "icon": "history", "label": label,
+            "detail": f"{count} message{'s' if count != 1 else ''} replayed"}
 
 
 # ---------------------------------------------------------------------------

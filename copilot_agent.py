@@ -246,10 +246,20 @@ class CopilotCodeAgent:
                 emit("notice", {"tone": "warn", "icon": "history", "label": "Could not resume Copilot session",
                                 "detail": f"{exc} — starting a new one"})
                 session = None
-        if session is None:
-            session = await client.create_session(trust_working_directory="session", **opts)
-        self._sessions[key] = session
         import code_backend
+        if session is None:
+            # A fresh session has seen nothing: seed it with the whole
+            # conversation via the system prompt, keeping the first user
+            # message (and so the session title) clean.
+            seed, count, origins = code_backend.handoff(conversation, "copilot", full=True)
+            if seed:
+                content = "\n\n".join(p for p in (preamble, seed) if p)
+                opts["system_message"] = {"mode": "append", "content": content}
+            session = await client.create_session(trust_working_directory="session", **opts)
+            if seed:
+                session._freeda_seeded = True
+                emit("notice", code_backend.handoff_notice(count, origins, full=True))
+        self._sessions[key] = session
         code_backend.link_session(conversation, "copilot", session.session_id, cwd)
         return session
 
@@ -282,12 +292,15 @@ class CopilotCodeAgent:
         self._turns[sid] = turn
         emit("session", {"id": sid, "cwd": cwd})
         emit("model", {"backend": "copilot", "id": turn.model, "name": self.model_name(turn.model)})
-        # Turns the other backend wrote while Copilot was idle. The user's own
-        # message stays last so the session's title still comes from it.
+        # Turns another backend wrote while this resumed session was idle.
+        # A freshly seeded session already has them in its system prompt.
         user_prompt = prompt
-        handoff = code_backend.handoff_text(conversation, "copilot")
-        if handoff:
-            prompt = f"{handoff}\n\n---\n\n{prompt}"
+        if not getattr(session, "_freeda_seeded", False):
+            handoff, count, origins = code_backend.handoff(conversation, "copilot")
+            if handoff:
+                prompt = f"{handoff}\n\n---\n\n{prompt}"
+                emit("notice", code_backend.handoff_notice(count, origins, full=False))
+        session._freeda_seeded = False
         unsubscribe = session.on(lambda event: self._on_event(turn, event))
         attachments = []
         for path in files:

@@ -1127,21 +1127,29 @@ class LocalLMClient:
         conv = self._code_conversation()
         folder = code_backend.folder() or None
         workdir = folder or os.getcwd()
-        # One conversation, two agents: replay whatever Copilot wrote since
-        # OpenCode last ran, then continue OpenCode's own native session.
-        replay = code_backend.handoff_text(conv, "opencode")
-        prompt_parts = [part for part in (caller_system, OPENCODE_SYSTEM, replay, user_text) if part]
-        prompt = "\n\n".join(prompt_parts)
         stored = code_backend.session_for(conv, "opencode", workdir)
+        # --continue only for conversations that predate the registry; a new
+        # Freeda conversation must not join whatever OpenCode ran last here.
+        cont_latest = bool(fa.OPENCODE_CONTINUE) and code_backend.may_continue_latest(conv)
         emit = _emitter(on_event)
+
+        def build_prompt(full: bool) -> str:
+            # One conversation, two agents: a resumed session gets only what
+            # the other agent wrote since; a fresh one gets the whole log.
+            replay, count, origins = code_backend.handoff(conv, "opencode", full=full)
+            if replay:
+                emit("notice", **code_backend.handoff_notice(count, origins, full))
+            parts = (caller_system, OPENCODE_SYSTEM, replay, user_text)
+            return "\n\n".join(part for part in parts if part)
+
+        prompt = build_prompt(full=not stored and not cont_latest)
         answer_parts: list[str] = []
         tools_used: list[str] = []
         session_id = ""
         last_error = None
         call_started = time.monotonic()
         # If the stored session vanished (deleted, another machine), retry once
-        # without the id: the handoff block in ``prompt`` still carries the
-        # conversation, so continuity survives.
+        # in a fresh session seeded with the whole conversation log.
         attempts = [stored or None]
         if stored:
             attempts.append(None)
@@ -1151,7 +1159,8 @@ class LocalLMClient:
                      label="Could not resume OpenCode session",
                      detail="starting a new one")
                 answer_parts, tools_used, session_id, last_error = [], [], "", None
-            cont = fa.OPENCODE_CONTINUE if (attempt == 0 and not use_session) else False
+                prompt = build_prompt(full=True)
+            cont = cont_latest if (attempt == 0 and not use_session) else False
             try:
                 async with code_backend.hold(workdir, "OpenCode", _waiting_notice(emit)):
                     async for kind, payload in fa.stream_opencode(
