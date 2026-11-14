@@ -368,7 +368,8 @@ def _totals(rows: Iterable[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _family(source: str) -> str:
-    return "opencode" if source == "opencode" else "freeda"
+    """OpenCode and Copilot sessions have their own ids; the rest share Freeda's."""
+    return source if source in ("opencode", "copilot") else "freeda"
 
 
 def session_context(source: str, session: str) -> Optional[dict[str, Any]]:
@@ -382,6 +383,10 @@ def session_context(source: str, session: str) -> Optional[dict[str, Any]]:
     if not rows:
         return None
     last = rows[-1]
+    if last.get("limit") and not context_utils.is_known_model(last["prov"], last["model"]):
+        # A window the backend reported (Copilot) outlives the process's table.
+        context_utils.CONTEXT_WINDOWS.setdefault(context_utils._norm_provider(last["prov"]), {})[
+            last["model"]] = _int(last["limit"])
     info = context_utils.context_info(last["prov"], last["model"], last["ctx"],
                                       tps=last.get("tps") or 0.0)
     if last.get("est"):
@@ -449,7 +454,7 @@ def summary(*, scope: str = "all", current: Optional[dict[str, Any]] = None,
     sessions = []
     for (fam, sid), items in groups.items():
         last = items[-1]
-        limit = context_utils.get_context_window(last["prov"], last["model"])
+        limit = _int(last.get("limit")) or context_utils.get_context_window(last["prov"], last["model"])
         named = next((r.get("title") for r in reversed(items) if r.get("title")), "")
         meta = oc_sessions.get(sid) or {} if fam == "opencode" else {}
         sessions.append({
@@ -472,7 +477,7 @@ def summary(*, scope: str = "all", current: Optional[dict[str, Any]] = None,
     models = []
     for name, items in by_model.items():
         last = items[-1]
-        limit = context_utils.get_context_window(last["prov"], last["model"])
+        limit = _int(last.get("limit")) or context_utils.get_context_window(last["prov"], last["model"])
         models.append({
             "model": name, "provider": last["prov"], "limit": limit,
             "known": context_utils.is_known_model(last["prov"], last["model"]),

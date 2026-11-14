@@ -260,6 +260,16 @@ class Api:
             return
 
         async def pump() -> None:
+            import code_backend
+
+            def waiting(other: str) -> None:
+                self._chat_event(turn, "reasoning",
+                                 text=f"Waiting for {other} to finish its turn in this folder…\n")
+
+            async with code_backend.hold(str(self.root), "IDE OpenCode", waiting):
+                await stream()
+
+        async def stream() -> None:
             seen_session = False
             async for kind, value in agent.stream_opencode(
                     prompt, types.SimpleNamespace(model_id=model), False,

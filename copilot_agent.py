@@ -1,0 +1,591 @@
+"""GitHub Copilot as Freeda's alternative code-mode backend.
+
+One :class:`CopilotCodeAgent` per Freeda process owns one Copilot SDK client
+(managed runtime over stdio), running on its own asyncio loop thread. Each
+Freeda conversation gets its own Copilot session, created in the selected
+project folder and resumed for follow-up turns. SDK events are translated
+into the events Freeda's code-mode stream already renders
+(``text``/``reasoning``/``tool_start``/``tool_end``/``notice``/``model``),
+and tool permissions go through Freeda's approval card instead of being
+auto-approved.
+
+Set ``FREEDA_COPILOT_PERMISSIONS=auto`` to approve everything (headless use).
+"""
+from __future__ import annotations
+
+import asyncio
+import concurrent.futures
+import json
+import os
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+SESSIONS_FILE = Path.home() / ".freeda" / "copilot_sessions.json"
+CLIENT_NAME = "freeda"
+TURN_TIMEOUT = float(os.environ.get("FREEDA_COPILOT_TIMEOUT", "3600"))
+
+Emit = Callable[[str, dict], None]
+
+
+def available() -> bool:
+    try:
+        import copilot  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def _clip(value: Any, limit: int = 4000) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, default=str) if value is not None else ""
+    return text if len(text) <= limit else text[:limit] + f"\n… ({len(text) - limit} more chars)"
+
+
+def _val(obj: Any, name: str, default: Any = None) -> Any:
+    value = getattr(obj, name, default)
+    return default if value is None else value
+
+
+def _enum(value: Any) -> str:
+    return str(getattr(value, "value", value) or "")
+
+
+class _Turn:
+    """Per-turn state shared by the event and permission handlers."""
+
+    def __init__(self, emit: Emit, model: str) -> None:
+        self.emit = emit
+        self.model = model
+        self.text: list[str] = []
+        self.final = ""
+        self.usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}
+        self.cost = 0.0
+        self.context: dict[str, int] = {}
+        self.tools: list[str] = []
+        self.calls: dict[str, tuple[str, float]] = {}
+        self.error = ""
+        self.done: Optional[asyncio.Future] = None
+        self.sent = False
+        self.aborted = False
+        self.title = ""
+
+
+class CopilotCodeAgent:
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._thread: Optional[threading.Thread] = None
+        self._client: Any = None
+        self._starting: Optional[concurrent.futures.Future] = None
+        self._sessions: dict[str, Any] = {}          # key -> CopilotSession
+        self._turns: dict[str, _Turn] = {}           # session id -> active turn
+        self._always: dict[str, set[str]] = {}       # session id -> approved targets
+        self._ask_lock = threading.Lock()
+        self._models: list[dict[str, Any]] = []
+        self._login = ""
+        self.last_error = ""
+
+    # -- loop / client lifecycle ----------------------------------------------
+    def _ensure_loop(self) -> asyncio.AbstractEventLoop:
+        with self._lock:
+            if self._loop is None or not self._loop.is_running():
+                loop = asyncio.new_event_loop()
+                ready = threading.Event()
+
+                def run() -> None:
+                    asyncio.set_event_loop(loop)
+                    loop.call_soon(ready.set)
+                    loop.run_forever()
+
+                self._thread = threading.Thread(target=run, name="copilot-loop", daemon=True)
+                self._thread.start()
+                ready.wait(5)
+                self._loop = loop
+            return self._loop
+
+    def _call(self, coro: Any) -> concurrent.futures.Future:
+        return asyncio.run_coroutine_threadsafe(coro, self._ensure_loop())
+
+    def start(self) -> concurrent.futures.Future:
+        """Start the client in the background (idempotent)."""
+        with self._lock:
+            if self._starting is None or (self._starting.done() and self._starting.exception()):
+                self._starting = self._call(self._start())
+            return self._starting
+
+    async def _start(self) -> Any:
+        if self._client is not None:
+            return self._client
+        from copilot import CopilotClient
+
+        client = CopilotClient(log_level="error")
+        await client.start()
+        self._client = client
+        try:
+            auth = await client.get_auth_status()
+            self._login = str(_val(auth, "login", "") or "")
+        except Exception:
+            pass
+        await self._refresh_models()
+        return client
+
+    async def _client_ready(self) -> Any:
+        if self._client is None:
+            await asyncio.wrap_future(self.start())
+        return self._client
+
+    def stop(self) -> None:
+        """Disconnect sessions and stop the runtime (app shutdown)."""
+        with self._lock:
+            loop, client = self._loop, self._client
+        if loop is None or not loop.is_running():
+            return
+
+        async def shutdown() -> None:
+            for session in list(self._sessions.values()):
+                try:
+                    await asyncio.wait_for(session.disconnect(), 3)
+                except Exception:
+                    pass
+            self._sessions.clear()
+            if client is not None:
+                try:
+                    await asyncio.wait_for(client.stop(), 5)
+                except Exception:
+                    try:
+                        await client.force_stop()
+                    except Exception:
+                        pass
+            self._client = None
+
+        try:
+            asyncio.run_coroutine_threadsafe(shutdown(), loop).result(10)
+        except Exception:
+            pass
+        loop.call_soon_threadsafe(loop.stop)
+        with self._lock:
+            self._loop = None
+            self._starting = None
+
+    # -- models / status -------------------------------------------------------
+    async def _refresh_models(self) -> None:
+        try:
+            infos = await self._client.list_models()
+        except Exception as exc:
+            self.last_error = f"list_models failed: {exc}"
+            return
+        models = []
+        for info in infos or []:
+            limits = _val(_val(info, "capabilities"), "limits")
+            window = _val(limits, "max_context_window_tokens", 0) or 0
+            models.append({"id": str(info.id), "name": str(_val(info, "name", info.id)), "context": int(window)})
+            if window:
+                try:
+                    import context_utils
+                    context_utils.CONTEXT_WINDOWS.setdefault("copilot", {})[str(info.id)] = int(window)
+                except Exception:
+                    pass
+        self._models = models
+
+    def models(self, wait: float = 20.0) -> list[dict[str, Any]]:
+        if not self._models:
+            try:
+                self.start().result(wait)
+            except Exception as exc:
+                self.last_error = str(exc)
+        return list(self._models)
+
+    def model_name(self, model_id: str) -> str:
+        for m in self._models:
+            if m["id"] == model_id:
+                return m["name"]
+        return model_id or "auto"
+
+    def status(self) -> dict[str, Any]:
+        starting = self._starting
+        state = "ready" if self._client is not None else "starting" if starting and not starting.done() else \
+            "error" if starting and starting.done() and starting.exception() else "idle"
+        error = self.last_error
+        if state == "error":
+            error = f"{type(starting.exception()).__name__}: {starting.exception()}"
+        return {"available": available(), "state": state, "login": self._login,
+                "error": error, "models": len(self._models)}
+
+    # -- session map -----------------------------------------------------------
+    @staticmethod
+    def _key(conversation: str, cwd: str) -> str:
+        return f"{conversation}|{os.path.realpath(cwd)}"
+
+    @staticmethod
+    def _load_map() -> dict[str, Any]:
+        try:
+            data = json.loads(SESSIONS_FILE.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _remember(self, key: str, session_id: str, cwd: str, model: str) -> None:
+        data = self._load_map()
+        data[key] = {"session_id": session_id, "cwd": cwd, "model": model, "updated": time.time()}
+        if len(data) > 200:
+            data = dict(sorted(data.items(), key=lambda kv: kv[1].get("updated", 0))[-200:])
+        try:
+            SESSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            tmp = SESSIONS_FILE.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            tmp.replace(SESSIONS_FILE)
+        except OSError:
+            pass
+
+    def session_for(self, conversation: str, cwd: str) -> str:
+        """The Copilot session id stored for a conversation (or "")."""
+        return str((self._load_map().get(self._key(conversation, cwd)) or {}).get("session_id") or "")
+
+    async def _session(self, conversation: str, cwd: str, model: str, emit: Emit,
+                       preamble: str = "") -> Any:
+        key = self._key(conversation, cwd)
+        session = self._sessions.get(key)
+        if session is not None and not getattr(session, "_destroyed", False):
+            return session
+        client = await self._client_ready()
+        opts = dict(on_permission_request=self._on_permission, working_directory=cwd,
+                    streaming=True, client_name=CLIENT_NAME)
+        if preamble:
+            # Appended to Copilot's own system prompt, so its guardrails stay
+            # and the user's first message (and session title) stay clean.
+            opts["system_message"] = {"mode": "append", "content": preamble}
+        if model and model != "auto":
+            opts["model"] = model
+        stored = (self._load_map().get(key) or {}).get("session_id")
+        session = None
+        if stored:
+            try:
+                session = await client.resume_session(stored, **opts)
+                emit("notice", {"tone": "info", "icon": "history", "label": "Copilot session resumed",
+                                "detail": stored})
+            except Exception as exc:
+                emit("notice", {"tone": "warn", "icon": "history", "label": "Could not resume Copilot session",
+                                "detail": f"{exc} — starting a new one"})
+                session = None
+        if session is None:
+            session = await client.create_session(trust_working_directory="session", **opts)
+        self._sessions[key] = session
+        self._remember(key, session.session_id, cwd, model)
+        return session
+
+    # -- turns -----------------------------------------------------------------
+    def submit(self, prompt: str, *, cwd: str, conversation: str, model: str = "",
+               emit: Optional[Emit] = None, files: Optional[list[str]] = None,
+               preamble: str = "") -> concurrent.futures.Future:
+        """Run one turn; returns a future resolving to the result dict.
+
+        ``preamble`` (Freeda's instructions) is appended to Copilot's system
+        prompt when the session is created or resumed. Cancelling the future
+        aborts the turn.
+        """
+        return self._call(self._run(prompt, cwd, conversation, model, emit or (lambda *_: None),
+                                    files or [], preamble))
+
+    async def _run(self, prompt: str, cwd: str, conversation: str, model: str,
+                   emit: Emit, files: list[str], preamble: str = "") -> dict[str, Any]:
+        session = await self._session(conversation, cwd, model, emit, preamble)
+        sid = session.session_id
+        if model and model != "auto" and model != getattr(session, "_freeda_model", None):
+            try:
+                await session.set_model(model)
+            except Exception as exc:
+                emit("notice", {"tone": "warn", "icon": "cpu", "label": "Model switch failed", "detail": str(exc)})
+        session._freeda_model = model
+        turn = _Turn(emit, model or "auto")
+        turn.done = asyncio.get_running_loop().create_future()
+        self._turns[sid] = turn
+        emit("session", {"id": sid, "cwd": cwd})
+        emit("model", {"backend": "copilot", "id": turn.model, "name": self.model_name(turn.model)})
+        unsubscribe = session.on(lambda event: self._on_event(turn, event))
+        attachments = []
+        for path in files:
+            if os.path.isdir(path):
+                attachments.append({"type": "directory", "path": path})
+            elif os.path.isfile(path):
+                attachments.append({"type": "file", "path": path})
+        try:
+            await session.send(prompt, attachments=attachments or None)
+            turn.sent = True
+            await asyncio.wait_for(asyncio.shield(turn.done), TURN_TIMEOUT)
+        except asyncio.CancelledError:
+            turn.aborted = True
+            self._cancel_pending(sid)
+            try:
+                await asyncio.wait_for(session.abort(), 5)
+            except Exception:
+                pass
+            raise
+        except asyncio.TimeoutError:
+            try:
+                await asyncio.wait_for(session.abort(), 5)
+            except Exception:
+                pass
+            raise RuntimeError(f"Copilot did not finish within {int(TURN_TIMEOUT)}s")
+        finally:
+            unsubscribe()
+            self._turns.pop(sid, None)
+        if turn.error and not (turn.final or turn.text):
+            raise RuntimeError(turn.error)
+        self._remember(self._key(conversation, cwd), sid, cwd, turn.model)
+        return {"session": sid, "text": turn.final or "".join(turn.text), "model": turn.model,
+                "usage": dict(turn.usage), "cost": turn.cost, "context": dict(turn.context),
+                "tools": list(turn.tools), "title": turn.title, "error": turn.error}
+
+    def _finish(self, turn: _Turn, error: str = "") -> None:
+        if error and not turn.error:
+            turn.error = error
+        if turn.done is not None and not turn.done.done():
+            turn.done.set_result(True)
+
+    # -- event translation -----------------------------------------------------
+    def _on_event(self, turn: _Turn, event: Any) -> None:
+        if getattr(event, "agent_id", None):
+            return
+        kind = _enum(getattr(event, "type", ""))
+        d = getattr(event, "data", None)
+        emit = turn.emit
+        try:
+            if kind == "assistant.message_delta":
+                if _val(d, "parent_tool_call_id"):
+                    return
+                chunk = str(_val(d, "delta_content", ""))
+                if chunk:
+                    turn.text.append(chunk)
+                    emit("text", {"text": chunk})
+            elif kind == "assistant.message":
+                if _val(d, "parent_tool_call_id"):
+                    return
+                content = str(_val(d, "content", "") or "")
+                streamed = "".join(turn.text)
+                if content and not streamed.endswith(content):
+                    if streamed and content.startswith(streamed):
+                        tail = content[len(streamed):]
+                    else:
+                        tail = ("\n\n" if streamed else "") + content
+                    turn.text.append(tail)
+                    emit("text", {"text": tail})
+                if content:
+                    turn.final = "".join(turn.text)
+                if turn.text and not "".join(turn.text).endswith("\n"):
+                    turn.text.append("\n\n")
+                    emit("text", {"text": "\n\n"})
+            elif kind == "assistant.reasoning_delta":
+                chunk = str(_val(d, "delta_content", ""))
+                if chunk:
+                    emit("reasoning", {"text": chunk})
+            elif kind == "tool.execution_start":
+                if _val(d, "parent_tool_call_id"):
+                    return
+                call = str(_val(d, "tool_call_id", ""))
+                name = str(_val(d, "tool_name", "tool"))
+                turn.calls[call] = (name, time.monotonic())
+                if name not in turn.tools:
+                    turn.tools.append(name)
+                emit("tool_start", {"name": name, "call_id": call, "args": _val(d, "arguments", {}) or {},
+                                    "title": str(_val(d, "tool_title", "") or "")})
+            elif kind == "tool.execution_complete":
+                call = str(_val(d, "tool_call_id", ""))
+                if call not in turn.calls:
+                    return
+                name, started = turn.calls.pop(call)
+                ok = bool(_val(d, "success", True))
+                result = _val(d, "result")
+                text = _val(result, "detailed_content") or _val(result, "content") or ""
+                if not ok:
+                    text = str(_val(_val(d, "error"), "message", "") or text or "tool failed")
+                emit("tool_end", {"name": name, "call_id": call, "result": _clip(text), "error": not ok,
+                                  "ms": int((time.monotonic() - started) * 1000)})
+            elif kind == "assistant.usage":
+                for key in turn.usage:
+                    turn.usage[key] += int(_val(d, key, 0) or 0)
+                turn.cost += float(_val(d, "cost", 0) or 0)
+                model = str(_val(d, "model", "") or "")
+                if model and model != turn.model:
+                    turn.model = model
+                    emit("model", {"backend": "copilot", "id": model,
+                                   "name": str(_val(d, "model_display_name", "") or self.model_name(model))})
+            elif kind == "session.usage_info":
+                turn.context = {"used": int(_val(d, "current_tokens", 0) or 0),
+                                "limit": int(_val(d, "token_limit", 0) or 0),
+                                "messages": int(_val(d, "messages_length", 0) or 0)}
+            elif kind == "session.model_change":
+                new = str(_val(d, "new_model", "") or "")
+                if new:
+                    turn.model = new
+                    emit("model", {"backend": "copilot", "id": new, "name": self.model_name(new)})
+            elif kind == "session.title_changed":
+                turn.title = str(_val(d, "title", "") or "")
+            elif kind == "session.compaction_start":
+                emit("notice", {"tone": "info", "icon": "compress", "label": "Compacting context",
+                                "detail": f"{_val(d, 'current_tokens', 0)} / {_val(d, 'token_limit', 0)} tokens"})
+            elif kind == "session.compaction_complete":
+                if _val(d, "success", False):
+                    detail = (f"{_val(d, 'pre_compaction_tokens', 0)} → {_val(d, 'post_compaction_tokens', 0)} tokens"
+                              f" · {_val(d, 'messages_removed', 0)} messages summarised")
+                    emit("notice", {"tone": "ok", "icon": "compress", "label": "Context compacted", "detail": detail})
+                else:
+                    emit("notice", {"tone": "warn", "icon": "compress", "label": "Compaction failed",
+                                    "detail": str(_val(d, "error", "") or "")})
+            elif kind == "model.call_failure":
+                status = _val(d, "status_code")
+                detail = str(_val(d, "error_message", "") or "model call failed")
+                emit("notice", {"tone": "warn", "icon": "alert",
+                                "label": f"Model call failed{f' (HTTP {status})' if status else ''}"
+                                         f"{f' · retry {_val(d, 'retry_attempt')}' if _val(d, 'retry_attempt') else ''}",
+                                "detail": detail})
+            elif kind == "assistant.turn_retry":
+                emit("notice", {"tone": "warn", "icon": "retry", "label": "Retrying turn",
+                                "detail": str(_val(d, "reason", "") or "")})
+            elif kind == "session.warning":
+                emit("notice", {"tone": "warn", "icon": "alert", "label": "Copilot warning",
+                                "detail": str(_val(d, "message", "") or "")})
+            elif kind == "session.error":
+                status = _val(d, "status_code")
+                message = str(_val(d, "message", "") or "Copilot session error")
+                label = _enum(_val(d, "error_type", "")) or "error"
+                text = f"Copilot {label}{f' (HTTP {status})' if status else ''}: {message}"
+                if turn.sent:
+                    emit("notice", {"tone": "error", "icon": "alert", "label": f"Copilot {label}", "detail": message})
+                    self._finish(turn, text)
+            elif kind == "abort":
+                turn.aborted = True
+            elif kind == "session.idle":
+                if _enum(_val(d, "mode", "")) == "autopilot" or not turn.sent:
+                    return
+                if _val(d, "aborted", False):
+                    turn.aborted = True
+                self._finish(turn)
+        except Exception as exc:  # a malformed event must not kill the turn
+            print(f"[copilot] event {kind} failed: {exc}", flush=True)
+
+    # -- permissions -----------------------------------------------------------
+    @staticmethod
+    def _describe(req: Any) -> tuple[dict[str, Any], str]:
+        """Approval-card fields plus an "always allow" key for the request."""
+        kind = _enum(_val(req, "kind", ""))
+        intention = str(_val(req, "intention", "") or "")
+        meta = [{"label": "Agent", "value": "GitHub Copilot", "icon": "bot"}]
+        if kind == "shell":
+            command = str(_val(req, "full_command_text", "") or "")
+            ids = [str(_val(c, "identifier", "")) for c in (_val(req, "commands", []) or [])]
+            fields = dict(title="Copilot wants to run a command", message=intention, code=command,
+                          question="Run this command in the project folder?", approve_label="Run")
+            target = "shell:" + (",".join(sorted(i for i in ids if i)) or command)
+        elif kind == "write":
+            name = str(_val(req, "file_name", "") or "")
+            fields = dict(title="Copilot wants to edit a file", message=intention or name,
+                          code=_clip(_val(req, "diff", "") or _val(req, "new_file_contents", "") or "", 6000),
+                          question=f"Allow changes to {os.path.basename(name) or 'this file'}?",
+                          approve_label="Allow edit")
+            meta.append({"label": "File", "value": name, "icon": "file"})
+            target = "write:*"
+        elif kind == "read":
+            path = str(_val(req, "path", "") or "")
+            fields = dict(title="Copilot wants to read a file", message=intention, code=path,
+                          question="Allow reading this path?", approve_label="Allow")
+            target = "read:" + os.path.dirname(path)
+        elif kind == "url":
+            url = str(_val(req, "url", "") or "")
+            fields = dict(title="Copilot wants to fetch a URL", message=intention, code=url,
+                          question="Allow this web request?", approve_label="Allow")
+            from urllib.parse import urlsplit
+            target = "url:" + (urlsplit(url).hostname or url)
+        elif kind == "mcp":
+            server = str(_val(req, "server_name", "") or "")
+            tool = str(_val(req, "tool_title", "") or _val(req, "tool_name", "") or "")
+            fields = dict(title=f"Copilot wants to use {tool or 'an MCP tool'}", message=intention,
+                          code=_clip(_val(req, "args", "") or "", 3000),
+                          question="Allow this tool call?", approve_label="Allow")
+            meta.append({"label": "Server", "value": server, "icon": "plug"})
+            target = f"mcp:{server}:{_val(req, 'tool_name', '')}"
+        else:
+            fields = dict(title=f"Copilot permission: {kind or 'action'}", message=intention,
+                          code=_clip({k: v for k, v in getattr(req, "__dict__", {}).items()
+                                      if not k.startswith("_")}, 3000),
+                          question="Allow this action?", approve_label="Allow")
+            target = f"{kind}:*"
+        meta.append({"label": "Permission", "value": kind or "action", "icon": "shield"})
+        fields.update(meta=meta, deny_label="Deny", options=[{"id": "always", "label": "Always allow"}])
+        return fields, target
+
+    def _ask(self, fields: dict[str, Any]) -> tuple[bool, bool, str]:
+        import approvals
+        req = approvals.ApprovalRequest(kind="copilot_permission", **fields)
+        req.id = f"cp-{int(time.time() * 1000)}-{os.urandom(2).hex()}"
+        with self._ask_lock:
+            with self._lock:
+                self._pending_ids = getattr(self, "_pending_ids", set()) | {req.id}
+            try:
+                decision = approvals.BROKER.request(req)
+            finally:
+                with self._lock:
+                    self._pending_ids.discard(req.id)
+        return bool(decision.approved), decision.option == "always", (decision.reason or "").strip()
+
+    def _cancel_pending(self, _sid: str) -> None:
+        try:
+            import approvals
+        except Exception:
+            return
+        for rid in list(getattr(self, "_pending_ids", set())):
+            approvals.BROKER.cancel(rid, "the turn was stopped")
+
+    async def _on_permission(self, req: Any, invocation: Any) -> Any:
+        from copilot.generated.rpc import PermissionDecisionApproveOnce, PermissionDecisionReject
+
+        kind = _enum(_val(req, "kind", ""))
+        sid = str(_val(invocation, "session_id", "") or (invocation.get("session_id") if isinstance(invocation, dict) else "") or "")
+        if os.environ.get("FREEDA_COPILOT_PERMISSIONS", "").strip().lower() == "auto":
+            return PermissionDecisionApproveOnce()
+        fields, target = self._describe(req)
+        allowed = self._always.setdefault(sid, set())
+        if target in allowed or f"{kind}:*" in allowed:
+            return PermissionDecisionApproveOnce()
+        turn = self._turns.get(sid)
+        try:
+            import approvals
+            has_ui = approvals.BROKER.has_sink()
+        except Exception:
+            has_ui = False
+        if not has_ui:
+            if kind in ("read",):
+                return PermissionDecisionApproveOnce()
+            return PermissionDecisionReject(feedback="No one is available to approve this action. Continue without it.")
+        if turn is not None:
+            turn.emit("notice", {"tone": "info", "icon": "shield", "label": "Waiting for your approval",
+                                 "detail": fields.get("title", "")})
+        approved, always, reason = await asyncio.get_running_loop().run_in_executor(None, self._ask, fields)
+        if approved:
+            if always:
+                allowed.add(target)
+            return PermissionDecisionApproveOnce()
+        feedback = "The user rejected this action. Do not retry it; continue without it or ask how to proceed."
+        if reason and reason not in ("declined", "approved"):
+            feedback = f"The user rejected this action: {reason}"
+        if turn is not None:
+            turn.emit("notice", {"tone": "warn", "icon": "shield", "label": "Permission denied",
+                                 "detail": fields.get("title", "")})
+        return PermissionDecisionReject(feedback=feedback)
+
+
+_AGENT: Optional[CopilotCodeAgent] = None
+_AGENT_LOCK = threading.Lock()
+
+
+def agent() -> CopilotCodeAgent:
+    global _AGENT
+    with _AGENT_LOCK:
+        if _AGENT is None:
+            _AGENT = CopilotCodeAgent()
+        return _AGENT
+
+
+def shutdown() -> None:
+    if _AGENT is not None:
+        _AGENT.stop()

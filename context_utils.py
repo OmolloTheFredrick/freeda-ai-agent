@@ -37,6 +37,11 @@ beats a silent overflow."""
 # Per-provider model -> context window (in tokens)
 # ---------------------------------------------------------------------------
 CONTEXT_WINDOWS: dict[str, dict[str, int]] = {
+    # GitHub Copilot (code-mode backend). copilot_agent adds every model's
+    # real window from list_models() at runtime; these are only fallbacks.
+    "copilot": {
+        "auto": 128_000,
+    },
     # Local MLX (Qwen3.5-9B-MLX-4bit). The model supports far more, but the
     # MLX server fits the KV cache on an 18GB Mac, so 32,768 is the safe cap.
     "mlx": {
@@ -83,6 +88,7 @@ PROVIDER_DEFAULT_MODEL = {
     "tokenharbor": "deepseek-v4.1-flash:free",
     "openrouter": "nvidia/nemotron-3.5-super-vl-120b-a12b:free",
     "opencode": "beam-free",
+    "copilot": "auto",
 }
 
 

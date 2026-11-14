@@ -139,6 +139,12 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 .notice { display:flex; align-items:center; gap:.45rem; width:fit-content; max-width:100%; padding:3px 9px; border-radius:8px; font-size:11.5px; border:1px solid; }
 .notice.info { color:#b4bffd; border-color:rgba(129,140,248,.25); background:rgba(67,56,202,.10); }
 .notice.warn { color:#fcd34d; border-color:rgba(251,191,36,.28); background:rgba(120,53,15,.18); }
+.notice.ok { color:#86efac; border-color:rgba(74,222,128,.25); background:rgba(20,83,45,.16); }
+.notice.error { color:#fda4af; border-color:rgba(251,113,133,.3); background:rgba(136,19,55,.18); }
+#backendPop .cb-opt { display:flex; align-items:center; gap:.5rem; width:100%; text-align:left; padding:.4rem .6rem; border-radius:.6rem; font-size:12.5px; color:#cbd5e1; }
+#backendPop .cb-opt:hover { background:rgba(255,255,255,.05); color:#f1f5f9; }
+#backendPop .cb-opt.on { background:rgba(34,211,238,.10); color:#a5f3fc; box-shadow:inset 0 0 0 1px rgba(34,211,238,.28); }
+#fileDialog.pick .fx-link { display:none; }
 .notice button { margin-left:.25rem; padding:0 .45rem; border-radius:6px; border:1px solid currentColor; opacity:.85; } .notice button:hover { opacity:1; }
 .att-list { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.4rem; }
 .att { display:inline-flex; align-items:center; gap:.45rem; max-width:16rem; padding:4px 8px 4px 5px; border-radius:10px; font-size:12px; color:#cbd5e1; background:rgba(148,163,184,.08); border:1px solid rgba(148,163,184,.2); text-align:left; }
@@ -481,6 +487,7 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
     <div class="px-5 pb-5 pt-2 shrink-0 relative z-30">
       <div class="max-w-3xl mx-auto relative">
         <div id="palette" class="hidden absolute bottom-full left-0 right-0 mb-2 glass rounded-2xl overflow-hidden max-h-64 overflow-y-auto z-40 shadow-[0_20px_60px_-20px_rgba(37,99,235,.7)]" role="listbox" aria-label="Freeda tools"></div>
+        <div id="backendPop" class="hidden absolute bottom-full left-0 mb-2 w-[22rem] max-w-full glass rounded-2xl p-3 z-40 space-y-3 shadow-[0_20px_60px_-20px_rgba(37,99,235,.7)]" role="dialog" aria-label="Code backend"></div>
 
           <form id="composer" onsubmit="handleSend(event)" class="glass p-3 space-y-2">
             <div id="attachTray" class="att-list px-2 pt-1 hidden" aria-label="Attachments"></div>
@@ -491,6 +498,7 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
                 <button id="attachBtn" type="button" onclick="pickFiles()" class="p-1.5 rounded-lg hover:bg-white/5 hover:text-cyan-300" title="Attach files (or paste / drop them)" aria-label="Attach files"><i data-lucide="paperclip" class="w-4 h-4"></i></button>
                 <button type="button" onclick="openPalette()" class="p-1.5 w-7 rounded-lg hover:bg-white/5 hover:text-cyan-300 font-mono text-sm leading-none" title="Browse tools (/)">/</button>
                 <span id="toolBadge" class="tag bg-cyan-400/10 text-cyan-300 border border-cyan-400/25 px-2.5 py-1 rounded-lg flex items-center gap-1.5"></span>
+                <button id="backendChip" type="button" onclick="toggleBackendPop()" class="hidden tag bg-white/[.03] text-slate-300 border hair px-2.5 py-1 rounded-lg items-center gap-1.5 hover:text-cyan-200 hover:border-cyan-400/25 min-w-0" title="Code backend and project folder" aria-haspopup="dialog"><i id="backendIco" data-lucide="terminal-square" class="w-3 h-3 shrink-0"></i><span id="backendTxt" class="truncate max-w-[16rem]">OpenCode</span><i data-lucide="chevron-up" class="w-3 h-3 shrink-0 opacity-60"></i></button>
               </div>
                 <div class="flex items-center gap-2">
                 <button id="stopBtn" type="button" onclick="handleStop()" class="hidden p-2.5 rounded-xl border border-rose-400/50 bg-rose-500/10 text-rose-300 hover:bg-rose-500/25 items-center justify-center" title="Stop generation" aria-label="Stop generation"><i data-lucide="square" class="w-4 h-4 fill-current"></i></button>
@@ -655,7 +663,7 @@ const MODES = {
   chat: { label: 'Chat', icon: 'message-circle', desc: 'Memory tools only' },
   plan: { label: 'Plan', icon: 'map',            desc: 'Read-only tools: ls, grep, read' },
   work: { label: 'Work', icon: 'briefcase',      desc: 'Full toolset: Jira, email, media, memory, web' },
-  code: { label: 'Code', icon: 'terminal',       desc: 'OpenCode CLI takes over this chat' },
+  code: { label: 'Code', icon: 'terminal',       desc: 'Coding agent takes over this chat' },
 };
 // Fallback tool list, injected from freeda_tools.json by workspace.py at load.
 // The live list (discovered ∩ allowed) arrives from the bridge and supersedes it.
@@ -708,7 +716,8 @@ function setMode(next, fromUser) {
   mode = next;
   const code = mode === 'code';
   renderModes();
-  $('modeDesc').textContent = MODES[mode].desc + (code ? ' · OpenCode subprocess' : ' · PyClaw agent loop');
+  $('modeDesc').textContent = MODES[mode].desc + (code ? ' · ' + backendDesc() : ' · PyClaw agent loop');
+  renderBackendChip(); renderModel();
   $('composer').classList.toggle('code-mode', code);
   $('userPrompt').placeholder = 'Message Freeda, or type / to see tools…';
   renderTools();
@@ -1054,8 +1063,10 @@ async function openFileDialog(start) {
 }
 function fxClose() {
   if (!fx.open) return;
-  fx.open = false; fx.seq++;
+  fx.open = false; fx.seq++; fx.pick = null;
   $('fileDialog').classList.add('hidden');
+  $('fileDialog').classList.remove('pick');
+  $('fileDialog').setAttribute('aria-label', 'Attach files');
   if (fxThumbObs) fxThumbObs.disconnect();
   ta.focus();
 }
@@ -1263,6 +1274,12 @@ function fxFoot() {
     if (d && d.truncated) sum += ' · showing the first ' + (d.entries || []).length;
   }
   $('fxSum').textContent = sum;
+  if (fx.pick) {
+    const dir = sel.length === 1 && sel[0].dir ? sel[0] : null;
+    ok.disabled = !(dir || (d && !d.virtual));
+    ok.textContent = dir ? 'Use \u201c' + (dir.name || dir.path.split('/').pop()) + '\u201d' : 'Use this folder';
+    return;
+  }
   const openDir = !files.length && sel.length === 1 && sel[0].dir;
   ok.disabled = !files.length && !openDir;
   ok.textContent = openDir ? 'Open' : files.length > 1 ? 'Attach ' + files.length : 'Attach';
@@ -1364,6 +1381,11 @@ function fxOpen(e) {
 }
 async function fxAttach() {
   const files = fxFiles(), sel = fxSelected();
+  if (fx.pick) {
+    const dir = sel.length === 1 && sel[0].dir ? sel[0].path : (fx.data && !fx.data.virtual ? fx.data.path : '');
+    if (!dir) return;
+    const cb = fx.pick; fxClose(); cb(dir); return;
+  }
   if (!files.length) { if (sel.length === 1 && sel[0].dir) fxGo(sel[0].path); return; }
   const ok = $('fxOk'); ok.disabled = true; ok.textContent = 'Attaching…';
   const r = await bridgeCall('choose_files', files.map((e) => e.path)).catch((e) => ({ ok: false, error: String(e) }));
@@ -1801,7 +1823,7 @@ function errorCard(it) {
 }
 function noticeChip(it) {
   const d = document.createElement('div');
-  d.className = 'notice ' + (it.tone === 'warn' ? 'warn' : 'info');
+  d.className = 'notice ' + ({ warn: 'warn', ok: 'ok', error: 'error' }[it.tone] || 'info');
   d.innerHTML = '<i data-lucide="' + escAttr(it.icon || 'info') + '" class="w-3 h-3 shrink-0"></i>' +
     '<span class="shrink-0">' + esc(it.label || '') + '</span>' +
     (it.detail ? '<span class="opacity-70 truncate">' + esc(it.detail) + '</span>' : '');
@@ -1904,10 +1926,124 @@ function liveConn(p) {
 
 /* Model widget: shows the OpenCode session's model while one is open. */
 const MODEL_DEFAULT = { label: $('modelLabel').textContent, srv: $('srvTxt').textContent };
+/* ---------- code backend (OpenCode / Copilot) ---------- */
+var CB = { backend: 'opencode', folder: '', workdir: '', copilot_model: 'auto', copilot: {}, busy: false };
+var cpLast = null, cpModels = null;
+function cpName(id) {
+  if (!id || id === 'auto') return 'Auto';
+  const m = (cpModels || []).find((x) => x.id === id);
+  return m ? (m.name || m.id) : id;
+}
+function backendDesc() { return CB.backend === 'copilot' ? 'GitHub Copilot' : 'OpenCode subprocess'; }
+function shortPath(p) { return String(p || '').replace(/^\/Users\/[^/]+/, '~'); }
+function renderBackendChip() {
+  const chip = $('backendChip'); if (!chip) return;
+  const code = mode === 'code';
+  chip.classList.toggle('hidden', !code); chip.classList.toggle('flex', code);
+  const cp = CB.backend === 'copilot', base = (CB.folder || CB.workdir || '').split('/').filter(Boolean).pop();
+  $('backendTxt').textContent = (cp ? 'Copilot' : 'OpenCode') + (base ? ' \u00b7 ' + base : '');
+  chip.title = backendDesc() + (CB.folder || CB.workdir ? ' in ' + shortPath(CB.folder || CB.workdir) : '') + ' \u2014 click to change';
+  if (!$('backendPop').classList.contains('hidden')) renderBackendPop();
+}
+function renderBackendPop() {
+  const pop = $('backendPop'), cp = CB.backend === 'copilot', st = CB.copilot || {};
+  const opt = (id, ico, name, sub) => '<button type="button" role="radio" aria-checked="' + (CB.backend === id) + '" class="cb-opt ' + (CB.backend === id ? 'on' : '') + '" onclick="pickBackend(\'' + id + '\')"><i data-lucide="' + ico + '" class="w-3.5 h-3.5 shrink-0"></i><span class="flex-1 min-w-0"><span class="block">' + name + '</span><span class="block text-[11px] text-slate-500 truncate">' + esc(sub) + '</span></span>' + (CB.backend === id ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : '') + '</button>';
+  let cpSub = 'GitHub Copilot SDK';
+  if (st.available === false) cpSub = 'SDK not installed (pip install github-copilot-sdk)';
+  else if (st.error) cpSub = st.error;
+  else if (st.login) cpSub = 'signed in as ' + st.login;
+  else if (st.state) cpSub = st.state;
+  let html = '<div class="text-[10px] uppercase tracking-[.18em] text-slate-500 px-1">Code backend</div><div class="space-y-1" role="radiogroup">' +
+    opt('opencode', 'terminal-square', 'OpenCode', 'opencode subprocess') + opt('copilot', 'bot', 'Copilot', cpSub) + '</div>';
+  const where = CB.folder || CB.workdir || '';
+  html += '<div><div class="text-[10px] uppercase tracking-[.18em] text-slate-500 px-1 mb-1">Project folder</div><div class="flex items-center gap-2 px-1"><i data-lucide="folder" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="flex-1 min-w-0 truncate text-[12.5px] text-slate-300" title="' + esc(where) + '">' + esc(shortPath(where) || 'not set') + (CB.folder ? '' : ' <span class="text-slate-500">(launch dir)</span>') + '</span><button type="button" class="text-[11.5px] text-cyan-300 hover:text-cyan-200" onclick="pickCodeFolder()">Change\u2026</button></div></div>';
+  if (cp) {
+    const list = [{ id: 'auto', name: 'Auto' }].concat((cpModels || []).filter((m) => m.id !== 'auto'));
+    html += '<div><div class="text-[10px] uppercase tracking-[.18em] text-slate-500 px-1 mb-1">Copilot model \u00b7 next turn</div>';
+    if (cpModels === null) html += '<div class="text-[12px] text-slate-500 px-1">loading models\u2026</div>';
+    html += '<div class="max-h-40 overflow-y-auto space-y-0.5">' + list.map((m) => '<button type="button" class="cb-opt ' + ((CB.copilot_model || 'auto') === m.id ? 'on' : '') + '" onclick="pickCopilotModel(\'' + esc(m.id).replace(/'/g, '&#39;') + '\')"><span class="flex-1 min-w-0 truncate">' + esc(m.name || m.id) + '</span>' + (m.context ? '<span class="text-[10.5px] text-slate-500">' + Math.round(m.context / 1000) + 'k</span>' : '') + '</button>').join('') + '</div></div>';
+  }
+  if (CB.busy) html += '<div class="text-[11.5px] text-amber-300/90 px-1">A turn is running \u2014 changes apply to the next turn.</div>';
+  pop.innerHTML = html;
+  if (window.lucide) lucide.createIcons();
+}
+function applyBackend(d) {
+  if (!d) return;
+  Object.assign(CB, d);
+  renderBackendChip(); renderModel();
+  if (mode === 'code') $('modeDesc').textContent = MODES[mode].desc + ' \u00b7 ' + backendDesc();
+}
+async function loadBackend() { applyBackend(await bridgeCall('get_code_backend')); }
+async function loadCopilotModels() {
+  const r = await bridgeCall('copilot_models');
+  if (!r) { cpModels = cpModels || []; return; }
+  cpModels = r.models || [];
+  if (r.login) CB.copilot = Object.assign({}, CB.copilot, { login: r.login });
+  if (r.error) CB.copilot = Object.assign({}, CB.copilot, { error: r.error });
+  if (!$('backendPop').classList.contains('hidden')) renderBackendPop();
+  renderModel();
+}
+function toggleBackendPop(force) {
+  const pop = $('backendPop'), show = force != null ? force : pop.classList.contains('hidden');
+  if (show) { closePalette && closePalette(); renderBackendPop(); if (CB.backend === 'copilot' && cpModels === null) loadCopilotModels(); }
+  pop.classList.toggle('hidden', !show);
+  $('backendChip').setAttribute('aria-expanded', String(show));
+}
+async function pickBackend(b) {
+  if (b === CB.backend) return;
+  const r = await bridgeCall('set_code_backend', b);
+  if (r && r.ok === false) { log('backend: ' + (r.error || 'could not switch'), 'rose'); return; }
+  applyBackend(r || { backend: b });
+  if (b === 'copilot' && cpModels === null) loadCopilotModels();
+  renderBackendPop();
+}
+async function pickCopilotModel(id) {
+  const r = await bridgeCall('set_copilot_model', id);
+  if (r && r.ok === false) { log('copilot model: ' + (r.error || 'failed'), 'rose'); return; }
+  CB.copilot_model = id; renderBackendPop(); renderModel();
+}
+async function setCodeFolder(path, quiet) {
+  if (!path) return;
+  const r = await bridgeCall('set_code_folder', path);
+  if (r && r.error) { applyBackend(r); return; }
+  applyBackend(r || { folder: path });
+}
+function useProjectFolder(path) { if (path && path !== CB.folder) setCodeFolder(path, true); }
+function pickCodeFolder() {
+  toggleBackendPop(false);
+  if (fx.open) return;
+  fx.pick = (dir) => setCodeFolder(dir);
+  const layer = $('fileDialog');
+  layer.classList.add('pick'); layer.setAttribute('aria-label', 'Choose project folder');
+  openFileDialog(CB.folder || CB.workdir || '');
+}
+document.addEventListener('mousedown', (e) => {
+  const pop = $('backendPop');
+  if (!pop || pop.classList.contains('hidden')) return;
+  if (pop.contains(e.target) || $('backendChip').contains(e.target)) return;
+  toggleBackendPop(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('backendPop').classList.contains('hidden')) { e.stopPropagation(); toggleBackendPop(false); $('backendChip').focus(); }
+}, true);
+
 let ocModel = null, ocServer = '';
 const modelName = (m) => (m && m.id ? [m.provider, m.id, m.variant].filter(Boolean).join(' \u00b7 ') : '');
 function renderModel() {
   const lbl = $('modelLabel'), note = $('modelNote');
+  if (!ocModel && mode === 'code' && CB.backend === 'copilot') {
+    const next = cpName(CB.copilot_model || 'auto'), last = cpLast && cpLast.name;
+    lbl.textContent = 'Copilot \u00b7 ' + next;
+    lbl.title = 'Model for the next turn: ' + next;
+    const bits = [];
+    if (last && last !== next) bits.push('last turn ran on ' + last);
+    if (CB.folder) bits.push(CB.folder.split('/').pop() + ' folder');
+    note.textContent = bits.join(' \u00b7 ');
+    note.classList.toggle('hidden', !bits.length);
+    const st = CB.copilot || {};
+    $('srvTxt').textContent = 'GitHub Copilot' + (st.login ? ' \u00b7 ' + st.login : st.state && st.state !== 'ready' ? ' \u00b7 ' + st.state : '');
+    return;
+  }
   if (!ocModel) {
     lbl.textContent = MODEL_DEFAULT.label; lbl.title = '';
     note.classList.add('hidden'); note.textContent = '';
@@ -2040,6 +2176,7 @@ function refreshProjects() {
 function openProject(id) {
   if (!id) return;
   curProject = id;
+  useProjectFolder(projectPaths[id]);
   const box = $('recentProjects');
   if (box) box.innerHTML = '<p class="tag px-2 py-1">Loading sessions&hellip;</p>';
   bridgeCall('list_project_sessions', id).then(renderProjectSessions).catch((error) => {
@@ -2089,6 +2226,7 @@ async function openProjectSession(id, title) {
   if (!id) return;
   if (busy) { log('Freeda is still working', 'amber'); return; }
   bridgeCall('unwatch_project_session');
+  useProjectFolder(projectPaths[curProject]);
   liveActive = true; loaderNote = 'Opening session'; syncLoader();
   let d;
   try { d = await bridgeCall('open_project_session', id); }
@@ -2420,6 +2558,8 @@ const FreedaBridge = {
     else if (kind === 'tool_end') toolEnd(p);
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); }
+    else if (kind === 'notice') { if (!curTurn) startTurn(); curTurn.appendChild(noticeChip(p)); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
+    else if (kind === 'model') { if (p.backend === 'copilot') { cpLast = { id: p.id, name: p.name || p.id }; renderModel(); } }
     else if (kind === 'approval_request') { showApproval(p); }
     else if (kind === 'ide') { ideForward(p.kind, p.payload); }
     else if (kind === 'approval_closed') { if (p.id && p.id === approvalCurrent) { hideApproval(); log('approval withdrawn: ' + (p.reason || ''), 'amber'); } }
@@ -2862,7 +3002,7 @@ $('closeRightSidebar').addEventListener('click', () => $('rightSidebar').classLi
 setMode('work', false); renderMcp(); renderCtx(); renderVoice();
 const tick = () => { const el = $('clock'); if (el) el.textContent = new Date().toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 log('workspace ready · ' + (HAS_PY() ? 'pywebview bridge' : 'mock mode'));
-window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); });
+window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); loadBackend(); });
 setInterval(() => {
   if (HAS_PY()) return;
   MCP.jcode.latency = 8 + Math.floor(Math.random() * 10);
@@ -2884,7 +3024,7 @@ setInterval(() => {
         <button type="button" data-v="current">Current session</button><button type="button" data-v="past">Past</button><button type="button" data-v="all">All</button>
       </div>
       <select class="fx-sel" id="usSource" title="Source">
-        <option value="all">All sources</option><option value="freeda">Freeda</option><option value="opencode">OpenCode</option><option value="ide">IDE</option><option value="terminal">Terminal</option><option value="pyclaw">PyClaw (legacy)</option>
+        <option value="all">All sources</option><option value="freeda">Freeda</option><option value="opencode">OpenCode</option><option value="copilot">Copilot</option><option value="ide">IDE</option><option value="terminal">Terminal</option><option value="pyclaw">PyClaw (legacy)</option>
       </select>
       <select class="fx-sel" id="usModel" title="Model"><option value="">All models</option></select>
       <select class="fx-sel" id="usDays" title="Time range">
@@ -4136,6 +4276,7 @@ class WorkspaceApi:
         self._stop = False
         self._streamed = ""
         self._tool_ids: dict[str, list[tuple[str, float]]] = {}
+        self._tool_calls: dict[str, tuple[str, float]] = {}
         self._tool_seq = 0
         self._last_reason = 0.0
         self._opencode_projects = _OpenCodeProjectService()
@@ -4166,9 +4307,11 @@ class WorkspaceApi:
         try:
             win.events.closed += lambda *args: (self.unwatch_project_session(),
                                            self._opencode_projects.close(),
-                                           self._close_ide())
+                                           self._close_ide(),
+                                           _stop_copilot())
         except Exception:
             pass
+        threading.Thread(target=_start_copilot, daemon=True).start()
         try:
             import approvals
 
@@ -4980,19 +5123,28 @@ class WorkspaceApi:
                 self._log("thinking: " + str(p.get("text", ""))[:80])
         elif kind == "tool_start":
             name = str(p.get("name", "tool"))
+            call = str(p.get("call_id") or "")
             with self._lock:
                 self._tool_seq += 1
                 tid = f"t{self._tool_seq}"
-                self._tool_ids.setdefault(name, []).append((tid, time.monotonic()))
+                entry = (tid, time.monotonic())
+                if call:
+                    self._tool_calls[call] = entry
+                else:
+                    self._tool_ids.setdefault(name, []).append(entry)
             self._emit("tool_start", {"id": tid, "name": name,
                                       "args": p.get("args") or {}})
         elif kind == "tool_end":
             name = str(p.get("name", "tool"))
+            call = str(p.get("call_id") or "")
             with self._lock:
                 stack = self._tool_ids.get(name) or []
-                tid, started = (
-                    stack.pop(0) if stack else (f"t{self._tool_seq}", time.monotonic())
-                )
+                if call and call in self._tool_calls:
+                    tid, started = self._tool_calls.pop(call)
+                else:
+                    tid, started = (
+                        stack.pop(0) if stack else (f"t{self._tool_seq}", time.monotonic())
+                    )
             ms = int((time.monotonic() - started) * 1000)
             self._emit("tool_end", {"id": tid, "name": name,
                                     "result": p.get("result") or "",
@@ -5006,6 +5158,65 @@ class WorkspaceApi:
                 self._emit("text", {"text": text})
         elif kind == "error":
             self._emit("error", {"error": str(p.get("error", "unknown"))})
+        elif kind == "notice":
+            # Non-fatal status (retries, compaction, approvals, folder lock).
+            note = {k: str(p.get(k) or "") for k in ("tone", "icon", "label", "detail")}
+            self._emit("notice", note)
+            self._log(note["label"] + (f": {note['detail'][:100]}" if note["detail"] else ""))
+        elif kind == "model":
+            self._emit("model", {k: str(p.get(k) or "") for k in ("backend", "id", "name")})
+
+    # -- code backend ------------------------------------------------------
+    def get_code_backend(self) -> dict[str, Any]:
+        """Backend, folder and Copilot status for the composer's backend chip."""
+        import code_backend
+        import copilot_agent
+
+        s = code_backend.settings()
+        return {"backend": s["backend"], "folder": code_backend.folder(),
+                "workdir": code_backend.workdir(), "copilot_model": s.get("copilot_model") or "",
+                "copilot": copilot_agent.agent().status(),
+                "busy": code_backend.holder(code_backend.workdir())}
+
+    def set_code_backend(self, backend: str) -> dict[str, Any]:
+        import code_backend
+        import copilot_agent
+
+        name = code_backend.set_backend(backend)
+        if name == "copilot" and copilot_agent.available():
+            copilot_agent.agent().start()
+        self._log(f"code backend -> {'Copilot' if name == 'copilot' else 'OpenCode'}")
+        return self.get_code_backend()
+
+    def set_code_folder(self, path: str) -> dict[str, Any]:
+        import code_backend
+
+        try:
+            folder = code_backend.set_folder(path)
+        except ValueError as exc:
+            self._log(f"code folder: {exc}")
+            return {**self.get_code_backend(), "error": str(exc)}
+        if folder:
+            self._log(f"code folder -> {folder}")
+        return self.get_code_backend()
+
+    def set_copilot_model(self, model: str) -> dict[str, Any]:
+        import code_backend
+
+        code_backend.update(copilot_model=str(model or ""))
+        self._log(f"copilot model -> {model or 'auto'}")
+        return self.get_code_backend()
+
+    def copilot_models(self) -> dict[str, Any]:
+        import copilot_agent
+
+        if not copilot_agent.available():
+            return {"models": [], "error": "github-copilot-sdk is not installed"}
+        cp = copilot_agent.agent()
+        models = cp.models(wait=25.0)
+        status = cp.status()
+        return {"models": models, "login": status.get("login", ""),
+                "error": "" if models else (status.get("error") or "Copilot did not list models")}
 
     # -- modes -------------------------------------------------------------
     def _set_mode(self, mode: str) -> None:
@@ -5038,6 +5249,7 @@ class WorkspaceApi:
             self._stop = False
             self._streamed = ""
             self._tool_ids = {}
+            self._tool_calls = {}
         threading.Thread(target=self._run, args=(text,), daemon=True).start()
 
     def _run(self, text: str) -> None:
@@ -5083,14 +5295,15 @@ class WorkspaceApi:
 
         client = self._client()
         sid = str(getattr(client, "last_usage_session", "") or "") if client else ""
-        measured = _usage_context("freeda", sid)
+        source = str(getattr(client, "last_usage_source", "") or "freeda") if client else "freeda"
+        measured = _usage_context(source, sid)
         if measured:
             if isinstance(context, dict):
                 measured = {**context, "session": measured.get("session")}
             context = measured
         if sid:
             self._js("window.FreedaBridge && FreedaBridge.setUsageSession && "
-                     f"FreedaBridge.setUsageSession({json.dumps({'source': 'freeda', 'id': sid})})")
+                     f"FreedaBridge.setUsageSession({json.dumps({'source': source, 'id': sid})})")
         if context:
             self._js("window.FreedaBridge && FreedaBridge.setContext("
                      f"{json.dumps(context)})")
@@ -5161,6 +5374,30 @@ def _usage_context(source: str, session: str) -> Optional[dict[str, Any]]:
     except Exception as exc:
         print(f"[workspace] usage context: {exc}", flush=True)
         return None
+
+
+def _start_copilot() -> None:
+    """Start Copilot's runtime early when it is the selected code backend."""
+    try:
+        import atexit
+
+        import code_backend
+        import copilot_agent
+
+        atexit.register(copilot_agent.shutdown)
+        if code_backend.backend() == "copilot" and copilot_agent.available():
+            copilot_agent.agent().start()
+    except Exception as exc:
+        print(f"[workspace] copilot start: {exc}", flush=True)
+
+
+def _stop_copilot() -> None:
+    try:
+        import copilot_agent
+
+        threading.Thread(target=copilot_agent.shutdown, daemon=True).start()
+    except Exception:
+        pass
 
 
 def _warm_usage() -> None:

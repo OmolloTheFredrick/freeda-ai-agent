@@ -467,6 +467,21 @@ def _is_reasoning_leak(text: str) -> bool:
     return text.lstrip().lower().startswith(("thinking process", "<think>", "</think>"))
 
 
+def _code_label(label: str) -> str:
+    import code_backend
+    if code_backend.backend() == "copilot":
+        return label.replace("OpenCode", "Copilot") if "OpenCode" in label else "Copilot · code mode"
+    return label
+
+
+def _waiting_notice(emit: Callable[..., None]) -> Callable[[str], None]:
+    """Tell the UI a code turn is queued behind another agent's folder lock."""
+    def tell(other: str) -> None:
+        emit("notice", tone="info", icon="lock", label=f"Waiting for {other}",
+             detail="Another agent is editing this project folder; this turn starts when it finishes.")
+    return tell
+
+
 def _emitter(on_event: Optional[Callable[[str, dict], None]]) -> Callable[..., None]:
     def emit(kind: str, **payload: Any) -> None:
         if on_event is not None:
@@ -532,6 +547,7 @@ class LocalLMClient:
         #: Tag for the usage ledger; the IDE/terminal set their own.
         self.usage_source = "freeda"
         self.last_usage_session = ""
+        self.last_usage_source = "freeda"
         self._direct_lock = threading.Lock()
         # The user turn currently in flight, so Stop can really cancel it
         # (and kill any child process the turn started) instead of only
@@ -888,6 +904,12 @@ class LocalLMClient:
         transcript selected with :meth:`resume_session`.
         """
         fa = _agent()
+        if provider is None:
+            try:
+                import code_backend
+                code_backend.new_conversation()
+            except Exception:
+                pass
         with self._session_lock:
             self._resumed = None
             self._sessions.pop("__resumed__", None)
@@ -1068,27 +1090,30 @@ class LocalLMClient:
         session_id = ""
         last_error = None
         call_started = time.monotonic()
+        import code_backend
+        folder = code_backend.folder() or None
         try:
-            async for kind, payload in fa.stream_opencode(
-                prompt, model_config, cont=fa.OPENCODE_CONTINUE,
-            ):
-                if kind == "text":
-                    answer_parts.append(payload)
-                    emit("text", text=payload)
-                elif kind == "reasoning":
-                    emit("reasoning", **payload)
-                elif kind == "tool_start":
-                    name = str(payload.get("name") or "tool")
-                    if name not in tools_used:
-                        tools_used.append(name)
-                    emit("tool_start", **payload)
-                elif kind == "tool_end":
-                    emit("tool_end", **payload)
-                elif kind == "session":
-                    session_id = str(payload or "")
-                elif kind == "error":
-                    last_error = str(payload)
-                    emit("error", error=last_error)
+            async with code_backend.hold(folder or os.getcwd(), "OpenCode", _waiting_notice(emit)):
+                async for kind, payload in fa.stream_opencode(
+                    prompt, model_config, cont=fa.OPENCODE_CONTINUE, cwd=folder,
+                ):
+                    if kind == "text":
+                        answer_parts.append(payload)
+                        emit("text", text=payload)
+                    elif kind == "reasoning":
+                        emit("reasoning", **payload)
+                    elif kind == "tool_start":
+                        name = str(payload.get("name") or "tool")
+                        if name not in tools_used:
+                            tools_used.append(name)
+                        emit("tool_start", **payload)
+                    elif kind == "tool_end":
+                        emit("tool_end", **payload)
+                    elif kind == "session":
+                        session_id = str(payload or "")
+                    elif kind == "error":
+                        last_error = str(payload)
+                        emit("error", error=last_error)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -1115,6 +1140,89 @@ class LocalLMClient:
             "provider": "opencode",
         }
 
+    def _code_conversation(self) -> str:
+        """Which Freeda conversation a Copilot turn belongs to."""
+        import code_backend
+        with self._session_lock:
+            resumed = self._resumed
+        return f"resume:{resumed}" if resumed is not None else code_backend.conversation()
+
+    async def _run_copilot(self, messages: list[dict[str, Any]], on_event) -> dict[str, Any]:
+        """One code-mode turn on GitHub Copilot, in the selected project folder."""
+        import code_backend
+        import copilot_agent
+        if not copilot_agent.available():
+            raise APIError("GitHub Copilot is not installed: pip install github-copilot-sdk")
+        fa = _agent()
+        caller_system, flat_prompt = self._split_messages(messages)
+        user_text, files = fa.split_attachments(self._last_user(messages) or flat_prompt)
+        settings = code_backend.settings()
+        folder = code_backend.workdir()
+        model = str(settings.get("copilot_model") or "")
+        emit = _emitter(on_event)
+        preamble = "\n\n".join(p for p in (caller_system, OPENCODE_SYSTEM) if p)
+        cp = copilot_agent.agent()
+        started = time.monotonic()
+        async with code_backend.hold(folder, "Copilot", _waiting_notice(emit)):
+            future = cp.submit(user_text, cwd=folder, conversation=self._code_conversation(),
+                               model=model, emit=lambda kind, payload: emit(kind, **payload),
+                               files=files, preamble=preamble)
+            try:
+                result = await asyncio.wrap_future(future)
+            except asyncio.CancelledError:
+                future.cancel()
+                raise
+            except Exception as exc:
+                raise APIError(f"Copilot request failed: {exc}") from exc
+        answer = _strip_fake_tool_calls(str(result.get("text") or "").strip())
+        if result.get("error") and not answer:
+            raise APIError(str(result["error"]))
+        used_model = str(result.get("model") or model or "auto")
+        usage = result.get("usage") or {}
+        win = result.get("context") or {}
+        elapsed = max(0.0, time.monotonic() - started)
+        out_tokens = int(usage.get("output_tokens") or 0) or _estimate_tokens(answer)
+        used = int(win.get("used") or 0) or (_estimate_tokens(user_text) + out_tokens)
+        if win.get("limit"):
+            # Copilot reports the session's real window; remember it per model.
+            import context_utils
+            context_utils.CONTEXT_WINDOWS.setdefault("copilot", {})[used_model] = int(win["limit"])
+        context = context_info("copilot", used_model, used,
+                               tps=tokens_per_second(out_tokens, elapsed), elapsed=elapsed)
+        session_id = str(result.get("session") or "")
+        if session_id:
+            self.last_usage_session = session_id
+            self.last_usage_source = "copilot"
+        try:
+            # Copilot counts cached tokens inside input_tokens (OpenAI style).
+            usage_metrics.record_turn(
+                source="copilot", session=session_id or "copilot", provider="copilot",
+                model=used_model, context=context, prompt_text=user_text, answer=answer,
+                route="code", title=str(result.get("title") or ""),
+                cost=float(result.get("cost") or 0.0),
+                usage={"prompt_tokens": int(usage.get("input_tokens") or 0),
+                       "cached_tokens": int(usage.get("cache_read_tokens") or 0),
+                       "cache_write_tokens": int(usage.get("cache_write_tokens") or 0),
+                       "completion_tokens": int(usage.get("output_tokens") or 0)})
+        except Exception as exc:  # noqa: BLE001 - never break a turn over metrics
+            print(f"[freeda] could not record Copilot usage: {type(exc).__name__}: {exc}", flush=True)
+        return {
+            "id": session_id, "object": "chat.completion", "model": used_model,
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": answer},
+                         "finish_reason": "stop"}],
+            "usage": {"total_tokens": used}, "_context": context,
+            "tools_used": list(result.get("tools") or []), "route": "copilot",
+            "provider": "copilot", "cwd": folder,
+        }
+
+    async def _run_code(self, messages: list[dict[str, Any]], use_tools: bool,
+                        on_event, provider: _Provider) -> dict[str, Any]:
+        """Code mode: OpenCode or Copilot, whichever backend is selected."""
+        import code_backend
+        if code_backend.backend() == "copilot":
+            return await self._run_copilot(messages, on_event)
+        return await self._run_opencode(messages, use_tools, on_event, provider)
+
     # --------------------------------------------------------------- PyClaw turn
     async def _run_pyclaw(self, messages: list[dict[str, Any]], max_tokens: Optional[int],
                           plan: Route, on_event,
@@ -1124,7 +1232,7 @@ class LocalLMClient:
         prov = self._provider_for_route(plan)
 
         if self._is_opencode(prov):
-            return await self._run_opencode(messages, plan.tools, on_event, prov)
+            return await self._run_code(messages, plan.tools, on_event, prov)
 
         if not prov.base_url:
             raise APIError(
@@ -1412,6 +1520,7 @@ class LocalLMClient:
         session_id = session_id or "background"
         if session_id != "background":
             self.last_usage_session = session_id
+            self.last_usage_source = "freeda"
         title = {"background": "Background tasks (titles, widgets)",
                  "direct": "Direct chat"}.get(session_id, "")
         try:
@@ -1636,13 +1745,13 @@ class LocalLMClient:
             self._active_modes = set(modes)
 
         if plan.provider == "opencode":
-            emit("route", label=plan.label, route=plan.name)
-            return await self._run_opencode(messages, plan.tools, on_event, self._opencode_provider())
+            emit("route", label=_code_label(plan.label), route=plan.name)
+            return await self._run_code(messages, plan.tools, on_event, self._opencode_provider())
 
         prov = self._active_provider()
         if self._is_opencode(prov):
-            emit("route", label=plan.label, route=plan.name)
-            return await self._run_opencode(messages, plan.tools, on_event, prov)
+            emit("route", label=_code_label(plan.label), route=plan.name)
+            return await self._run_code(messages, plan.tools, on_event, prov)
 
         emit("route", label=plan.label, route=plan.name)
         return await self._run_pyclaw(messages, max_tokens, plan, on_event,
