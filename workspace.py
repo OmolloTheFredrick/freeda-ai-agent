@@ -411,7 +411,6 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
       </div>
       <div class="flex p-1 bg-[#060b1c]/70 rounded-xl border border-blue-300/10 text-[13px] font-medium text-slate-400" role="tablist">
         <button onclick="switchTab('chats')" id="tab-chats" class="flex-1 py-1 rounded-lg bg-blue-500/25 text-cyan-200">Chats</button>
-        <button onclick="switchTab('files')" id="tab-files" class="flex-1 py-1 rounded-lg hover:text-slate-200">Files</button>
         <button onclick="switchTab('projects')" id="tab-projects" class="flex-1 py-1 rounded-lg hover:text-slate-200">Projects</button>
         <button style="margin-left: 0.6rem;" class="wx" title="New session" onclick="bridgeCall('new_session')" aria-label="New session"><i data-lucide="square-plus" class="w-4 h-4"></i></button>
       </div>
@@ -421,11 +420,6 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
           <div id="recentChats" class="space-y-1.5">
             <p class="tag px-2 py-1">Loading sessions&hellip;</p>
           </div>
-        </div>
-        <div id="section-files" class="space-y-1 hidden font-mono text-[12px] text-slate-300">
-          <div class="p-2.5 rounded-lg hover:bg-white/5 flex items-center gap-2.5"><i data-lucide="file-code" class="w-4 h-4 text-cyan-300"></i>agent.py</div>
-          <div class="p-2.5 rounded-lg hover:bg-white/5 flex items-center gap-2.5"><i data-lucide="file-code" class="w-4 h-4 text-blue-300"></i>local_qwen_client.py</div>
-          <div class="p-2.5 rounded-lg hover:bg-white/5 flex items-center gap-2.5"><i data-lucide="file-code" class="w-4 h-4 text-cyan-300"></i>mini_orb.py</div>
         </div>
         <div id="section-projects" class="space-y-2 hidden">
           <div id="recentProjects" class="space-y-2">
@@ -2258,7 +2252,7 @@ async function openProjectSession(id, title) {
 }
 
 async function deleteOpenCodeSession(id, title) {
-  if (!id || !window.confirm('Permanently delete "' + (title || id) + '" from OpenCode? Its child sessions will also be deleted.')) return;
+  if (!id || !await confirmDialog('Permanently delete "' + (title || id) + '" from OpenCode? Its child sessions will also be deleted.')) return;
   const result = await bridgeCall('delete_project_session', id).catch((error) => ({
     ok: false, error: String((error && error.message) || error),
   }));
@@ -2484,7 +2478,7 @@ async function openSession(name) {
 }
 
 async function deleteChatSession(name, title) {
-  if (!name || !window.confirm('Permanently delete the chat session "' + (title || name) + '"?')) return;
+  if (!name || !await confirmDialog('Permanently delete the chat session "' + (title || name) + '"?')) return;
   const result = await bridgeCall('delete_session', name).catch((error) => ({
     ok: false, error: String((error && error.message) || error),
   }));
@@ -3015,8 +3009,38 @@ const Orb = (() => {
 })();
 
 /* ---------- Misc UI ---------- */
+// window.confirm() blocks the WKWebView main thread under pywebview and
+// freezes the app, so confirmations render in-page instead.
+function confirmDialog(message) {
+  return new Promise((resolve) => {
+    const layer = document.createElement('div');
+    layer.id = 'confirmLayer'; layer.setAttribute('role', 'dialog'); layer.setAttribute('aria-modal', 'true');
+    layer.style.cssText = 'position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(3,7,18,.66)';
+    const card = document.createElement('div');
+    card.className = 'fap-card'; card.style.maxWidth = '420px';
+    const p = document.createElement('p');
+    p.className = 'fap-message'; p.textContent = message;
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;margin-top:16px';
+    const done = (v) => { document.removeEventListener('keydown', onKey, true); layer.remove(); resolve(v); };
+    const mk = (label, v, cls) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.className = 'px-3 py-1.5 rounded-lg text-[13px] ' + cls;
+      b.addEventListener('click', () => done(v));
+      return b;
+    };
+    const cancel = mk('Cancel', false, 'text-slate-300 hover:bg-white/10');
+    const ok = mk('Delete', true, 'bg-rose-500/80 text-white hover:bg-rose-500');
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(false); } };
+    document.addEventListener('keydown', onKey, true);
+    layer.addEventListener('click', (e) => { if (e.target === layer) done(false); });
+    row.append(cancel, ok); card.append(p, row); layer.append(card);
+    document.body.append(layer);
+    cancel.focus();
+  });
+}
 function switchTab(n) {
-  ['chats', 'files', 'projects'].forEach(t => {
+  ['chats', 'projects'].forEach(t => {
     $('tab-' + t).className = 'flex-1 py-1 rounded-lg ' + (t === n ? 'bg-blue-500/20 text-cyan-200' : 'hover:text-slate-200');
     $('section-' + t).classList.toggle('hidden', t !== n);
   });
