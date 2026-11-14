@@ -1123,46 +1123,82 @@ class LocalLMClient:
         caller_system, flat_prompt = self._split_messages(messages)
         user_text = self._last_user(messages) or flat_prompt
         model_config = self._model_config(provider, agent_mode=use_tools)
-        prompt_parts = [part for part in (caller_system, OPENCODE_SYSTEM, user_text) if part]
+        import code_backend
+        conv = self._code_conversation()
+        folder = code_backend.folder() or None
+        workdir = folder or os.getcwd()
+        # One conversation, two agents: replay whatever Copilot wrote since
+        # OpenCode last ran, then continue OpenCode's own native session.
+        replay = code_backend.handoff_text(conv, "opencode")
+        prompt_parts = [part for part in (caller_system, OPENCODE_SYSTEM, replay, user_text) if part]
         prompt = "\n\n".join(prompt_parts)
+        stored = code_backend.session_for(conv, "opencode", workdir)
         emit = _emitter(on_event)
         answer_parts: list[str] = []
         tools_used: list[str] = []
         session_id = ""
         last_error = None
         call_started = time.monotonic()
-        import code_backend
-        folder = code_backend.folder() or None
-        try:
-            async with code_backend.hold(folder or os.getcwd(), "OpenCode", _waiting_notice(emit)):
-                async for kind, payload in fa.stream_opencode(
-                    prompt, model_config, cont=fa.OPENCODE_CONTINUE, cwd=folder,
-                ):
-                    if kind == "text":
-                        answer_parts.append(payload)
-                        emit("text", text=payload)
-                    elif kind == "reasoning":
-                        emit("reasoning", **payload)
-                    elif kind == "tool_start":
-                        name = str(payload.get("name") or "tool")
-                        if name not in tools_used:
-                            tools_used.append(name)
-                        emit("tool_start", **payload)
-                    elif kind == "tool_end":
-                        emit("tool_end", **payload)
-                    elif kind == "session":
-                        session_id = str(payload or "")
-                    elif kind == "error":
-                        last_error = str(payload)
-                        emit("error", error=last_error)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            raise APIError(f"OpenCode request failed ({type(exc).__name__}): {exc}") from exc
+        # If the stored session vanished (deleted, another machine), retry once
+        # without the id: the handoff block in ``prompt`` still carries the
+        # conversation, so continuity survives.
+        attempts = [stored or None]
+        if stored:
+            attempts.append(None)
+        for attempt, use_session in enumerate(attempts):
+            if attempt:
+                emit("notice", tone="warn", icon="history",
+                     label="Could not resume OpenCode session",
+                     detail="starting a new one")
+                answer_parts, tools_used, session_id, last_error = [], [], "", None
+            cont = fa.OPENCODE_CONTINUE if (attempt == 0 and not use_session) else False
+            try:
+                async with code_backend.hold(workdir, "OpenCode", _waiting_notice(emit)):
+                    async for kind, payload in fa.stream_opencode(
+                        prompt, model_config, cont=cont,
+                        cwd=folder, session=use_session,
+                    ):
+                        if kind == "text":
+                            answer_parts.append(payload)
+                            emit("text", text=payload)
+                        elif kind == "reasoning":
+                            emit("reasoning", **payload)
+                        elif kind == "tool_start":
+                            name = str(payload.get("name") or "tool")
+                            if name not in tools_used:
+                                tools_used.append(name)
+                            emit("tool_start", **payload)
+                        elif kind == "tool_end":
+                            emit("tool_end", **payload)
+                        elif kind == "session":
+                            session_id = str(payload or "")
+                        elif kind == "error":
+                            last_error = str(payload)
+                            # Hold a resume failure back until we know whether
+                            # the fallback turn succeeds.
+                            if not use_session:
+                                emit("error", error=last_error)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                raise APIError(f"OpenCode request failed ({type(exc).__name__}): {exc}") from exc
+            if answer_parts or not use_session:
+                break
+            if "session" not in str(last_error or "").lower():
+                if last_error:
+                    emit("error", error=last_error)
+                break
 
         answer = _strip_fake_tool_calls("".join(answer_parts).strip())
         if last_error and not answer:
             raise APIError(last_error)
+        # Keep one conversation for both agents: record the id OpenCode used and
+        # append this turn so Copilot can pick it up after a switch.
+        if session_id:
+            code_backend.link_session(conv, "opencode", session_id, workdir)
+        code_backend.append_turn(conv, "opencode", "user", user_text)
+        code_backend.append_turn(conv, "opencode", "assistant", answer, tools=tools_used)
+        code_backend.mark_backend(conv, "opencode", workdir)
         # OpenCode reports no usage block, so estimate from what we sent and
         # what came back. The window comes from context_utils (code model).
         elapsed = max(0.0, time.monotonic() - call_started)

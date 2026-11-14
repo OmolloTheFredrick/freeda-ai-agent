@@ -11,6 +11,15 @@ Settings live in ``~/.freeda/code_backend.json``::
     {"backend": "opencode" | "copilot", "folder": "/abs/path",
      "copilot_model": "", "conversation": "c-..."}
 
+Both backends share one Freeda conversation. Each still owns a native session
+(OpenCode: an ``opencode run --session`` id; Copilot: an SDK session id), but
+``~/.freeda/code_sessions.json`` maps the conversation to each backend's
+session and records how much of the conversation each has seen, while every
+turn is appended to one canonical log under ``~/.freeda/conversations/``. When
+the user switches agents, :func:`handoff_text` replays the missed turns into
+the new agent's next prompt, so the conversation continues instead of starting
+over.
+
 ``FREEDA_CODE_BACKEND`` sets the default backend when nothing is saved.
 """
 from __future__ import annotations
@@ -26,7 +35,26 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Optional
 
 BACKENDS = ("opencode", "copilot")
-SETTINGS = Path.home() / ".freeda" / "code_backend.json"
+SETTINGS = Path(
+    os.environ.get("FREEDA_CODE_BACKEND_SETTINGS")
+    or (Path.home() / ".freeda" / "code_backend.json")
+)
+
+# One canonical log per Freeda conversation, written by *both* code backends,
+# and the registry that maps the conversation to each backend's native session.
+CONVERSATION_DIR = Path(
+    os.environ.get("FREEDA_CONVERSATIONS_DIR")
+    or (Path.home() / ".freeda" / "conversations")
+)
+SESSIONS = Path(
+    os.environ.get("FREEDA_CODE_SESSIONS")
+    or (Path.home() / ".freeda" / "code_sessions.json")
+)
+# The pre-registry Copilot-only map, imported once so saved sessions survive.
+LEGACY_COPILOT_SESSIONS = Path(
+    os.environ.get("FREEDA_COPILOT_SESSIONS")
+    or (Path.home() / ".freeda" / "copilot_sessions.json")
+)
 
 _lock = threading.RLock()
 _cache: Optional[dict[str, Any]] = None
@@ -106,6 +134,11 @@ def set_folder(path: str) -> str:
     path = os.path.realpath(os.path.expanduser(str(path or "").strip())) if path else ""
     if path and not os.path.isdir(path):
         raise ValueError(f"not a folder: {path}")
+    current = settings()
+    if _real(path) != _real(str(current.get("folder") or "")):
+        # A different project is a different conversation: neither backend's
+        # native session nor the canonical log should leak across folders.
+        return update(folder=path, conversation=_new_token())["folder"]
     return update(folder=path)["folder"]
 
 
@@ -122,6 +155,210 @@ def conversation() -> str:
 def new_conversation() -> str:
     """Start a new Freeda conversation (the "New session" button)."""
     return str(update(conversation=_new_token())["conversation"])
+
+
+# ---------------------------------------------------------------------------
+# One conversation shared by both code backends
+# ---------------------------------------------------------------------------
+# OpenCode and Copilot keep separate native sessions, but they write to the
+# same Freeda conversation: a registry maps the conversation id to each
+# backend's session, and a canonical log records every turn. On a backend
+# switch the new backend is handed the turns it has not seen yet.
+_sessions_lock = threading.RLock()
+_sessions_cache: Optional[dict[str, Any]] = None
+
+
+def _conversation_id(conv: Any = None) -> str:
+    return str(conv or conversation())
+
+
+def _real(path: str) -> str:
+    return os.path.realpath(path) if path else ""
+
+
+def _migrate_legacy(data: dict[str, Any]) -> None:
+    """Fold the old Copilot-only map into the shared registry (idempotent)."""
+    try:
+        legacy = json.loads(LEGACY_COPILOT_SESSIONS.read_text(encoding="utf-8"))
+    except Exception:
+        return
+    if not isinstance(legacy, dict):
+        return
+    for key, slot in legacy.items():
+        if not isinstance(slot, dict):
+            continue
+        conv, _, cwd = str(key).partition("|")
+        sid = str(slot.get("session_id") or "")
+        if not conv or not sid:
+            continue
+        entry = data.setdefault(conv, {})
+        backends = entry.setdefault("backends", {})
+        current = backends.get("copilot") or {}
+        if not current.get("session"):
+            current["session"] = sid
+            current["cwd"] = _real(cwd)
+            current["updated"] = slot.get("updated") or time.time()
+            backends["copilot"] = current
+        if not entry.get("folder"):
+            entry["folder"] = current.get("cwd") or ""
+
+
+def _load_sessions() -> dict[str, Any]:
+    global _sessions_cache
+    with _sessions_lock:
+        if _sessions_cache is None:
+            data: dict[str, Any] = {}
+            try:
+                loaded = json.loads(SESSIONS.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    data = loaded
+            except Exception:
+                pass
+            _migrate_legacy(data)
+            _sessions_cache = data
+        return _sessions_cache
+
+
+def _save_sessions(data: dict[str, Any]) -> None:
+    try:
+        SESSIONS.parent.mkdir(parents=True, exist_ok=True)
+        tmp = SESSIONS.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(SESSIONS)
+    except OSError as exc:
+        print(f"[code] could not save session registry: {exc}", flush=True)
+
+
+def _entry(conv: Any = None) -> dict[str, Any]:
+    data = _load_sessions()
+    entry = data.setdefault(_conversation_id(conv), {})
+    entry.setdefault("folder", "")
+    entry.setdefault("last_backend", "")
+    entry.setdefault("turns", 0)
+    entry.setdefault("backends", {})
+    return entry
+
+
+def session_for(conv: Any, backend: str, cwd: str = "") -> str:
+    """The native session id ``backend`` last used for ``conv`` (or "")."""
+    entry = _load_sessions().get(_conversation_id(conv)) or {}
+    slot = (entry.get("backends") or {}).get(backend) or {}
+    if cwd and slot.get("cwd") and _real(cwd) != slot["cwd"]:
+        return ""            # the project folder changed: this id no longer applies
+    return str(slot.get("session") or "")
+
+
+def link_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> None:
+    """Remember ``backend``'s native session id for ``conv``."""
+    if not session_id:
+        return
+    with _sessions_lock:
+        entry = _entry(conv)
+        slot = entry["backends"].setdefault(backend, {})
+        slot["session"] = str(session_id)
+        slot["updated"] = time.time()
+        if cwd:
+            slot["cwd"] = _real(cwd)
+            entry["folder"] = entry.get("folder") or slot["cwd"]
+        _save_sessions(_load_sessions())
+
+
+def mark_backend(conv: Any, backend: str, cwd: str = "") -> None:
+    """Record that ``backend`` just finished a turn and has seen the log."""
+    with _sessions_lock:
+        entry = _entry(conv)
+        entry["last_backend"] = backend
+        slot = entry["backends"].setdefault(backend, {})
+        slot["seen_turn"] = int(entry.get("turns") or 0)
+        slot["updated"] = time.time()
+        if cwd:
+            slot["cwd"] = _real(cwd)
+            entry["folder"] = entry.get("folder") or slot["cwd"]
+        _save_sessions(_load_sessions())
+
+
+def needs_handoff(conv: Any, backend: str) -> bool:
+    """True when another backend wrote turns this one has not seen."""
+    entry = _load_sessions().get(_conversation_id(conv)) or {}
+    last = str(entry.get("last_backend") or "")
+    if not last or last == backend:
+        return False
+    slot = (entry.get("backends") or {}).get(backend) or {}
+    return int(entry.get("turns") or 0) > int(slot.get("seen_turn") or 0)
+
+
+def _log_path(conv: Any) -> Path:
+    safe = "".join(c if (c.isalnum() or c in "._-") else "_"
+                   for c in _conversation_id(conv))
+    return CONVERSATION_DIR / f"{safe}.jsonl"
+
+
+def append_turn(conv: Any, backend: str, role: str, content: str,
+                *, tools: Optional[list[str]] = None) -> int:
+    """Append one message to the conversation's canonical log; return its index."""
+    text = str(content or "").strip()
+    if not text:
+        return 0
+    with _sessions_lock:
+        entry = _entry(conv)
+        path = _log_path(conv)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            record: dict[str, Any] = {
+                "ts": time.time(), "backend": backend, "role": role, "content": text,
+            }
+            if tools:
+                record["tools"] = list(tools)
+            with path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        except OSError as exc:
+            print(f"[code] could not append conversation log: {exc}", flush=True)
+            return 0
+        entry["turns"] = int(entry.get("turns") or 0) + 1
+        _save_sessions(_load_sessions())
+        return int(entry["turns"])
+
+
+def read_turns(conv: Any) -> list[dict[str, Any]]:
+    """Every message in the conversation's canonical log, oldest first."""
+    rows: list[dict[str, Any]] = []
+    try:
+        text = _log_path(conv).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return rows
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("content"):
+            rows.append(row)
+    return rows
+
+
+def handoff_text(conv: Any, backend: str, *, max_chars: int = 6000) -> str:
+    """Turns ``backend`` has not seen, formatted to prepend to its next prompt."""
+    if not needs_handoff(conv, backend):
+        return ""
+    entry = _load_sessions().get(_conversation_id(conv)) or {}
+    slot = (entry.get("backends") or {}).get(backend) or {}
+    seen = int(slot.get("seen_turn") or 0)
+    rows = read_turns(conv)[seen:]
+    if not rows:
+        return ""
+    lines = []
+    for row in rows:
+        who = "User" if row.get("role") == "user" else "Assistant"
+        origin = row.get("backend") or "freeda"
+        lines.append(f"[{who} · {origin}]\n{row['content']}")
+    text = "\n\n".join(lines)
+    if len(text) > max_chars:
+        text = "… earlier turns omitted …\n\n" + text[-max_chars:]
+    return ("The user switched code agents. Here is the part of this same "
+            f"Freeda conversation that happened on another agent:\n\n{text}")
 
 
 # ---------------------------------------------------------------------------

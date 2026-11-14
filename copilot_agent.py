@@ -19,10 +19,8 @@ import json
 import os
 import threading
 import time
-from pathlib import Path
 from typing import Any, Callable, Optional
 
-SESSIONS_FILE = Path.home() / ".freeda" / "copilot_sessions.json"
 CLIENT_NAME = "freeda"
 TURN_TIMEOUT = float(os.environ.get("FREEDA_COPILOT_TIMEOUT", "3600"))
 
@@ -217,30 +215,10 @@ class CopilotCodeAgent:
     def _key(conversation: str, cwd: str) -> str:
         return f"{conversation}|{os.path.realpath(cwd)}"
 
-    @staticmethod
-    def _load_map() -> dict[str, Any]:
-        try:
-            data = json.loads(SESSIONS_FILE.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else {}
-        except Exception:
-            return {}
-
-    def _remember(self, key: str, session_id: str, cwd: str, model: str) -> None:
-        data = self._load_map()
-        data[key] = {"session_id": session_id, "cwd": cwd, "model": model, "updated": time.time()}
-        if len(data) > 200:
-            data = dict(sorted(data.items(), key=lambda kv: kv[1].get("updated", 0))[-200:])
-        try:
-            SESSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
-            tmp = SESSIONS_FILE.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-            tmp.replace(SESSIONS_FILE)
-        except OSError:
-            pass
-
     def session_for(self, conversation: str, cwd: str) -> str:
         """The Copilot session id stored for a conversation (or "")."""
-        return str((self._load_map().get(self._key(conversation, cwd)) or {}).get("session_id") or "")
+        import code_backend
+        return code_backend.session_for(conversation, "copilot", cwd)
 
     async def _session(self, conversation: str, cwd: str, model: str, emit: Emit,
                        preamble: str = "") -> Any:
@@ -257,7 +235,7 @@ class CopilotCodeAgent:
             opts["system_message"] = {"mode": "append", "content": preamble}
         if model and model != "auto":
             opts["model"] = model
-        stored = (self._load_map().get(key) or {}).get("session_id")
+        stored = self.session_for(conversation, cwd)
         session = None
         if stored:
             try:
@@ -271,7 +249,8 @@ class CopilotCodeAgent:
         if session is None:
             session = await client.create_session(trust_working_directory="session", **opts)
         self._sessions[key] = session
-        self._remember(key, session.session_id, cwd, model)
+        import code_backend
+        code_backend.link_session(conversation, "copilot", session.session_id, cwd)
         return session
 
     # -- turns -----------------------------------------------------------------
@@ -289,6 +268,7 @@ class CopilotCodeAgent:
 
     async def _run(self, prompt: str, cwd: str, conversation: str, model: str,
                    emit: Emit, files: list[str], preamble: str = "") -> dict[str, Any]:
+        import code_backend
         session = await self._session(conversation, cwd, model, emit, preamble)
         sid = session.session_id
         if model and model != "auto" and model != getattr(session, "_freeda_model", None):
@@ -302,6 +282,12 @@ class CopilotCodeAgent:
         self._turns[sid] = turn
         emit("session", {"id": sid, "cwd": cwd})
         emit("model", {"backend": "copilot", "id": turn.model, "name": self.model_name(turn.model)})
+        # Turns the other backend wrote while Copilot was idle. The user's own
+        # message stays last so the session's title still comes from it.
+        user_prompt = prompt
+        handoff = code_backend.handoff_text(conversation, "copilot")
+        if handoff:
+            prompt = f"{handoff}\n\n---\n\n{prompt}"
         unsubscribe = session.on(lambda event: self._on_event(turn, event))
         attachments = []
         for path in files:
@@ -332,8 +318,12 @@ class CopilotCodeAgent:
             self._turns.pop(sid, None)
         if turn.error and not (turn.final or turn.text):
             raise RuntimeError(turn.error)
-        self._remember(self._key(conversation, cwd), sid, cwd, turn.model)
-        return {"session": sid, "text": turn.final or "".join(turn.text), "model": turn.model,
+        answer = turn.final or "".join(turn.text)
+        code_backend.append_turn(conversation, "copilot", "user", user_prompt)
+        code_backend.append_turn(conversation, "copilot", "assistant", answer,
+                                 tools=list(turn.tools))
+        code_backend.mark_backend(conversation, "copilot", cwd)
+        return {"session": sid, "text": answer, "model": turn.model,
                 "usage": dict(turn.usage), "cost": turn.cost, "context": dict(turn.context),
                 "tools": list(turn.tools), "title": turn.title, "error": turn.error}
 
