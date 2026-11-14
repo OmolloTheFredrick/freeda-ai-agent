@@ -18,6 +18,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -26,7 +27,17 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Optional
 
+import macos_app
 import webview
+
+# Dock identity (macOS): re-exec into a real "Freeda Workspace.app" so the tile
+# is named and iconed instead of showing the generic Python rocket.
+IDENTITY = macos_app.Identity(
+    name="Freeda Workspace",
+    bundle_id="ai.freeda.workspace",
+    icons=("workspace-icon.png", "freeda-avatar.png"),
+    script=__file__,
+)
 
 # ---------------------------------------------------------------------------
 # The UI (Your HTML)
@@ -5172,6 +5183,11 @@ def attach(win: webview.Window, api: Optional[WorkspaceApi] = None) -> Workspace
 # Standalone Launcher
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
+    # Dock identity first: adopt() may re-exec into "Freeda Workspace.app", and
+    # the rename must land before anything touches AppKit.
+    IDENTITY.adopt(sys.argv[1:])
+    IDENTITY.prepare()
+
     print("Starting Freeda Workspace...", flush=True)
 
     import assistant
@@ -5201,4 +5217,4 @@ if __name__ == "__main__":
     )
     api.attach(window)
     window.events.loaded += api.sync_state
-    webview.start(debug=False)
+    webview.start(IDENTITY.on_gui_ready, debug=False)
