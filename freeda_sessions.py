@@ -505,3 +505,25 @@ def rename(name: str, title: str) -> bool:
     set_title(info["id"], clean_title(title) or heuristic_title(info["first_prompt"]),
               provider=info["provider"])
     return True
+
+
+def delete_session(name: str) -> bool:
+    """Permanently delete one saved transcript and its title-index entry."""
+    raw_name = str(name or "")
+    filename = Path(raw_name).name
+    if filename != raw_name or not SESSION_RE.fullmatch(filename):
+        raise ValueError("Invalid session name.")
+    path = session_path(filename)
+    directory = session_dir().resolve()
+    if path.is_symlink() or path.resolve().parent != directory:
+        raise ValueError("Session path is outside the session directory.")
+    if not path.is_file():
+        return False
+
+    session_id = describe(path).get("id")
+    path.unlink()
+    if session_id:
+        index = _load_index()
+        if index.pop(str(session_id), None) is not None:
+            _save_index(index)
+    return True

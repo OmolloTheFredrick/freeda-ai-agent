@@ -895,6 +895,47 @@ class LocalLMClient:
             self._sessions["__resumed__"] = session
         return {"path": str(target), "dropped": dropped, "kept": len(session.messages)}
 
+    def forget_session_file(self, path: Any) -> bool:
+        """Clear a resumed-session pin when its transcript is being deleted.
+
+        Returns True when the file is currently pinned as the resumed session;
+        callers can then safely clear that pin before unlinking the transcript.
+        """
+        target = Path(path)
+        try:
+            target = target.resolve()
+        except OSError:
+            target = target.absolute()
+        with self._session_lock:
+            resumed = False
+            if self._resumed is not None:
+                try:
+                    resumed = self._resumed.resolve() == target
+                except OSError:
+                    resumed = self._resumed.absolute() == target
+                if resumed:
+                    self._resumed = None
+                    self._sessions.pop("__resumed__", None)
+            return resumed
+
+    def discard_session_cache(self, path: Any) -> None:
+        """Drop a cached provider session for a non-active transcript file."""
+        target = Path(path)
+        try:
+            target = target.resolve()
+        except OSError:
+            target = target.absolute()
+        fa = _agent()
+        with self._session_lock:
+            if target.parent != Path(fa.SESSION_DIR).resolve():
+                return
+            name = target.name
+            if name == "freeda.jsonl":
+                self._sessions.pop("lmstudio", None)
+            elif name.startswith("freeda-") and name.endswith(".jsonl"):
+                provider = name[len("freeda-"):-len(".jsonl")]
+                self._sessions.pop(provider, None)
+
     def reset_session(self, provider: Optional[str] = None) -> list[str]:
         """Start a fresh conversation for one provider (or all of them).
 

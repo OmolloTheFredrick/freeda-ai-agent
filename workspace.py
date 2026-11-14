@@ -2102,16 +2102,20 @@ function renderSessions(list) {
   }
   box.innerHTML = list.map((s) => {
     const on = !!(s.active || (curSession && curSession.name === s.name));
-    return '<button data-name="' + escAttr(s.name) + '" onclick="openSession(this.dataset.name)" ' +
-      'class="w-full text-left p-3 rounded-xl flex items-start gap-3 group ' +
+    return '<div class="w-full p-3 rounded-xl flex items-start gap-3 group ' +
       (on ? 'bg-blue-500/15 border border-cyan-400/30' : 'hover:bg-white/5 border border-transparent') + '" ' +
-      'title="' + escAttr(s.preview || s.title) + '">' +
+      '>' +
+      '<button type="button" data-name="' + escAttr(s.name) + '" onclick="openSession(this.dataset.name)" ' +
+      'class="flex-1 min-w-0 text-left flex items-start gap-3" title="' + escAttr(s.preview || s.title) + '">' +
       '<i data-lucide="' + (s.rotated ? 'archive' : 'message-square') + '" class="w-4 h-4 mt-0.5 shrink-0 ' +
       (on ? 'text-cyan-300' : 'text-slate-500 group-hover:text-cyan-300') + '"></i>' +
-      '<div class="flex-1 min-w-0"><div class="text-[13px] truncate ' +
-      (on ? 'font-medium text-white' : 'text-slate-200') + '">' + esc(s.title) + '</div>' +
-      '<div class="tag truncate mt-0.5">' + esc(s.subtitle) + '</div></div>' +
-      '<span class="tag ' + (on ? 'text-cyan-300' : '') + '">' + esc(s.age) + '</span></button>';
+      '<span class="flex-1 min-w-0"><span class="block text-[13px] truncate ' +
+      (on ? 'font-medium text-white' : 'text-slate-200') + '">' + esc(s.title) + '</span>' +
+      '<span class="tag block truncate mt-0.5">' + esc(s.subtitle) + '</span></span>' +
+      '<span class="tag rowage ' + (on ? 'text-cyan-300' : '') + '">' + esc(s.age) + '</span></button>' +
+      '<span class="rowact shrink-0 -my-1"><button type="button" data-name="' + escAttr(s.name) +
+      '" data-title="' + escAttr(s.title) + '" title="Delete chat session" aria-label="Delete chat session" ' +
+      'onclick="deleteChatSession(this.dataset.name, this.dataset.title)"><i data-lucide="trash-2"></i></button></span></div>';
   }).join('');
   if (window.lucide) lucide.createIcons();
 }
@@ -2211,12 +2215,16 @@ function renderProjectSessions(data) {
       '<div class="flex-1 min-w-0"><div class="text-[13px] truncate text-slate-200">' + esc(s.title) + '</div>' +
       '<div class="tag truncate mt-0.5">' + esc(s.subtitle || '') + '</div></div>' +
       '<span class="tag shrink-0 rowage">' + esc(s.age || '') + '</span>' +
-      (dir ? '<span class="rowact shrink-0 -my-1">' +
+      '<span class="rowact shrink-0 -my-1">' +
+        (dir ?
         '<button type="button" data-path="' + escAttr(dir) + '" data-sid="' + escAttr(s.id) + '" title="Open in IDE and continue this session in its chat" ' +
           'onclick="event.stopPropagation();openIDE(this.dataset.path,{session:this.dataset.sid})"><i data-lucide="code-2"></i></button>' +
         '<button type="button" data-path="' + escAttr(dir) + '" title="Browse files" ' +
-          'onclick="event.stopPropagation();openFileDialog(this.dataset.path)"><i data-lucide="folder-open"></i></button>' +
-      '</span>' : '') +
+          'onclick="event.stopPropagation();openFileDialog(this.dataset.path)"><i data-lucide="folder-open"></i></button>' : '') +
+        '<button type="button" data-id="' + escAttr(s.id) + '" data-title="' + escAttr(s.title || '') + '" ' +
+          'title="Delete OpenCode session" aria-label="Delete OpenCode session" ' +
+          'onclick="event.stopPropagation();deleteOpenCodeSession(this.dataset.id, this.dataset.title)"><i data-lucide="trash-2"></i></button>' +
+      '</span>' +
     '</div>';
   }).join('');
   if (window.lucide) lucide.createIcons();
@@ -2247,6 +2255,24 @@ async function openProjectSession(id, title) {
   try { FreedaBridge.setContext(d.context || 0); FreedaBridge.setTps(d.context ? d.context.tps : null); } catch (e) {}
   if (US.open) loadUsage();
   log('opencode session: ' + (title || (d.session && d.session.title) || id));
+}
+
+async function deleteOpenCodeSession(id, title) {
+  if (!id || !window.confirm('Permanently delete "' + (title || id) + '" from OpenCode? Its child sessions will also be deleted.')) return;
+  const result = await bridgeCall('delete_project_session', id).catch((error) => ({
+    ok: false, error: String((error && error.message) || error),
+  }));
+  if (!result || !result.ok) {
+    log('delete failed: ' + ((result && result.error) || 'unknown error'), 'rose');
+    return;
+  }
+  if (transcriptSession === id) {
+    bridgeCall('unwatch_project_session');
+    newSession();
+  }
+  if (curProject) openProject(curProject);
+  else refreshProjects();
+  log('deleted OpenCode session: ' + (title || id));
 }
 
 function showOpenError(id, title, msg) {
@@ -2455,6 +2481,20 @@ async function openSession(name) {
   refreshSessions();
   log('session: ' + (d.title || d.name));
   if (d.warning) log('resume warning: ' + d.warning, 'amber');
+}
+
+async function deleteChatSession(name, title) {
+  if (!name || !window.confirm('Permanently delete the chat session "' + (title || name) + '"?')) return;
+  const result = await bridgeCall('delete_session', name).catch((error) => ({
+    ok: false, error: String((error && error.message) || error),
+  }));
+  if (!result || !result.ok) {
+    log('delete failed: ' + ((result && result.error) || 'unknown error'), 'rose');
+    return;
+  }
+  if (curSession && curSession.name === name) newSession();
+  await refreshSessions();
+  log('deleted chat session: ' + (title || name));
 }
 
 function newSession() {
@@ -3982,6 +4022,49 @@ class _OpenCodeProjectService:
             "Check that `opencode service status` reports a running server."
         )
 
+    def delete_session(self, session_id: str) -> bool:
+        """Permanently delete an OpenCode session and its child sessions."""
+        session_id = str(session_id or "").strip()
+        if not session_id:
+            raise ValueError("A session id is required.")
+        path = f"{self._SESSIONS_PATH}/{urllib.parse.quote(session_id, safe='')}"
+        request = urllib.request.Request(
+            f"{self._ensure_server()}{path}",
+            headers=self._headers(),
+            method="DELETE",
+        )
+        try:
+            # Do not retry a destructive request after a lost connection: the
+            # server may already have completed the deletion.
+            with urllib.request.urlopen(request, timeout=15.0) as response:
+                if response.status not in (200, 202, 204):
+                    raise RuntimeError(
+                        f"OpenCode returned HTTP {response.status} deleting session."
+                    )
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = exc.read(800).decode("utf-8", errors="replace").strip()
+            except Exception:
+                detail = ""
+            if detail:
+                try:
+                    data = json.loads(detail)
+                    if isinstance(data, dict):
+                        detail = str(data.get("message") or data.get("error") or detail)
+                except ValueError:
+                    pass
+                detail = " ".join(detail.split())[:300]
+            raise RuntimeError(
+                f"OpenCode returned HTTP {exc.code} deleting session"
+                f"{': ' + detail if detail else '.'}"
+            ) from exc
+        except Exception as exc:
+            raise RuntimeError(f"Could not delete OpenCode session: {exc}") from exc
+
+        with self._session_lock(session_id):
+            self._transcript_cache.pop(session_id, None)
+        return True
+
     def _session_lock(self, session_id: str) -> "threading.RLock":
         """One lock per session, so a slow history fetch never blocks other sessions."""
         with self._transcript_lock:
@@ -4416,6 +4499,19 @@ class WorkspaceApi:
             message = f"Could not load OpenCode sessions: {type(exc).__name__}: {exc}"
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message, "sessions": []}
+
+    def delete_project_session(self, session_id: str) -> dict[str, Any]:
+        """Delete one OpenCode session from the workspace project browser."""
+        with self._lock:
+            if self._active:
+                return {"ok": False, "error": "Freeda is still working; try again when the turn finishes."}
+        try:
+            self._opencode_projects.delete_session(str(session_id or ""))
+            return {"ok": True}
+        except Exception as exc:
+            message = f"Could not delete OpenCode session: {type(exc).__name__}: {exc}"
+            print(f"[workspace] {message}", flush=True)
+            return {"ok": False, "error": message}
 
     # -- Usage metrics -------------------------------------------------------
     def usage_summary(self, opts: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -4951,6 +5047,44 @@ class WorkspaceApi:
         for row in rows:
             row["active"] = bool(active) and row["name"] == active
         return rows
+
+    def delete_session(self, name: str) -> dict[str, Any]:
+        """Delete a saved Freeda transcript without disrupting a live turn."""
+        with self._lock:
+            if self._active:
+                return {"ok": False, "error": "Freeda is still working; try again when the turn finishes."}
+        try:
+            import freeda_sessions as sessions
+
+            raw_name = str(name or "")
+            if Path(raw_name).name != raw_name:
+                return {"ok": False, "error": "Invalid session name."}
+            path = sessions.session_path(raw_name)
+            if not path.is_file():
+                return {"ok": False, "error": "That chat session no longer exists."}
+
+            client = self._client()
+            if client is not None:
+                active_path = str(client.active_session_path() or "")
+                if active_path:
+                    try:
+                        is_active = Path(active_path).resolve() == path.resolve()
+                    except OSError:
+                        is_active = Path(active_path).absolute() == path.absolute()
+                    if is_active and not client.forget_session_file(path):
+                        return {
+                            "ok": False,
+                            "error": "This is Freeda's active chat. Start a new session before deleting it.",
+                        }
+                client.discard_session_cache(path)
+
+            if not sessions.delete_session(raw_name):
+                return {"ok": False, "error": "That chat session no longer exists."}
+            return {"ok": True}
+        except Exception as exc:
+            message = f"Could not delete chat session: {type(exc).__name__}: {exc}"
+            print(f"[workspace] {message}", flush=True)
+            return {"ok": False, "error": message}
 
     def open_session(self, name: str) -> dict[str, Any]:
         """Load a transcript for display and continue it on the next turn."""
