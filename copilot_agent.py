@@ -334,7 +334,7 @@ class CopilotCodeAgent:
         answer = turn.final or "".join(turn.text)
         code_backend.append_turn(conversation, "copilot", "user", user_prompt)
         code_backend.append_turn(conversation, "copilot", "assistant", answer,
-                                 tools=list(turn.tools))
+                                 tools=list(turn.tools), model=turn.model or model)
         code_backend.mark_backend(conversation, "copilot", cwd)
         return {"session": sid, "text": answer, "model": turn.model,
                 "usage": dict(turn.usage), "cost": turn.cost, "context": dict(turn.context),

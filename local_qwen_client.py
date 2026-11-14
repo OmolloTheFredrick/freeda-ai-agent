@@ -895,6 +895,16 @@ class LocalLMClient:
             self._sessions["__resumed__"] = session
         return {"path": str(target), "dropped": dropped, "kept": len(session.messages)}
 
+    def unpin_resumed(self) -> None:
+        """Stop continuing a resumed Freeda transcript (history stays on disk).
+
+        Used when the user opens a code session from the project browser: the
+        next turn belongs to that session's conversation, not the old pin.
+        """
+        with self._session_lock:
+            self._resumed = None
+            self._sessions.pop("__resumed__", None)
+
     def forget_session_file(self, path: Any) -> bool:
         """Clear a resumed-session pin when its transcript is being deleted.
 
@@ -1206,7 +1216,8 @@ class LocalLMClient:
         if session_id:
             code_backend.link_session(conv, "opencode", session_id, workdir)
         code_backend.append_turn(conv, "opencode", "user", user_text)
-        code_backend.append_turn(conv, "opencode", "assistant", answer, tools=tools_used)
+        code_backend.append_turn(conv, "opencode", "assistant", answer, tools=tools_used,
+                                 model=provider.model)
         code_backend.mark_backend(conv, "opencode", workdir)
         # OpenCode reports no usage block, so estimate from what we sent and
         # what came back. The window comes from context_utils (code model).

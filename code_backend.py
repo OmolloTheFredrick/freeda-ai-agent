@@ -302,7 +302,8 @@ def mark_backend(conv: Any, backend: str, cwd: str = "") -> None:
         entry["last_backend"] = backend
         slot = entry["backends"].setdefault(backend, {})
         slot["seen_turn"] = int(entry.get("turns") or 0)
-        slot["updated"] = time.time()
+        # Native history up to now is already in the log (this turn wrote it).
+        slot["synced"] = slot["updated"] = time.time()
         if cwd:
             slot["cwd"] = _real(cwd)
             entry["folder"] = entry.get("folder") or slot["cwd"]
@@ -318,14 +319,23 @@ def may_continue_latest(conv: Any) -> bool:
     return _conversation_id(conv) not in _load_sessions()
 
 
+def _unseen(conv: Any, backend: str) -> list[dict[str, Any]]:
+    """Log rows written by *other* backends since ``backend`` last ran.
+
+    Rows from ``backend`` itself (including history synced from its native
+    session) are skipped: it already has them in its own session.
+    """
+    entry = _load_sessions().get(_conversation_id(conv)) or {}
+    slot = (entry.get("backends") or {}).get(backend) or {}
+    seen = int(slot.get("seen_turn") or 0)
+    if int(entry.get("turns") or 0) <= seen:
+        return []
+    return [r for r in read_turns(conv)[seen:] if r.get("backend") != backend]
+
+
 def needs_handoff(conv: Any, backend: str) -> bool:
     """True when another backend wrote turns this one has not seen."""
-    entry = _load_sessions().get(_conversation_id(conv)) or {}
-    last = str(entry.get("last_backend") or "")
-    if not last or last == backend:
-        return False
-    slot = (entry.get("backends") or {}).get(backend) or {}
-    return int(entry.get("turns") or 0) > int(slot.get("seen_turn") or 0)
+    return bool(_unseen(conv, backend))
 
 
 def _log_path(conv: Any) -> Path:
@@ -335,7 +345,8 @@ def _log_path(conv: Any) -> Path:
 
 
 def append_turn(conv: Any, backend: str, role: str, content: str,
-                *, tools: Optional[list[str]] = None) -> int:
+                *, tools: Optional[list[str]] = None, model: str = "",
+                ts: Optional[float] = None) -> int:
     """Append one message to the conversation's canonical log; return its index."""
     text = str(content or "").strip()
     if not text:
@@ -346,10 +357,13 @@ def append_turn(conv: Any, backend: str, role: str, content: str,
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             record: dict[str, Any] = {
-                "ts": time.time(), "backend": backend, "role": role, "content": text,
+                "ts": float(ts) if ts else time.time(), "backend": backend,
+                "role": role, "content": text,
             }
             if tools:
                 record["tools"] = list(tools)
+            if model:
+                record["model"] = str(model)
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
         except OSError as exc:
@@ -392,11 +406,7 @@ def handoff(conv: Any, backend: str, *, full: bool = False,
         header = ("Here is this Freeda conversation so far (it may have run on "
                   "another agent or an earlier session); continue from it:")
     else:
-        if not needs_handoff(conv, backend):
-            return "", 0, []
-        entry = _load_sessions().get(_conversation_id(conv)) or {}
-        slot = (entry.get("backends") or {}).get(backend) or {}
-        rows = read_turns(conv)[int(slot.get("seen_turn") or 0):]
+        rows = _unseen(conv, backend)
         header = ("The user switched code agents. Here is the part of this same "
                   "Freeda conversation that happened on another agent:")
     if not rows:
@@ -425,6 +435,152 @@ def handoff_notice(count: int, origins: list[str], full: bool) -> dict[str, str]
     label = f"Caught up from {where}" if origins or not full else "Restored conversation context"
     return {"tone": "info", "icon": "history", "label": label,
             "detail": f"{count} message{'s' if count != 1 else ''} replayed"}
+
+
+# ---------------------------------------------------------------------------
+# Opening a native session from the project browser
+# ---------------------------------------------------------------------------
+def conversation_for(backend: str, session_id: str) -> str:
+    """The Freeda conversation that owns ``backend``'s native session (or "")."""
+    if not session_id:
+        return ""
+    best, newest = "", -1.0
+    with _sessions_lock:
+        for conv, entry in _load_sessions().items():
+            slot = ((entry or {}).get("backends") or {}).get(backend) or {}
+            if str(slot.get("session") or "") == session_id:
+                stamp = float(slot.get("updated") or 0)
+                if stamp > newest:
+                    best, newest = conv, stamp
+    return best
+
+
+def adopt(backend: str, session_id: str, folder_path: str = "") -> tuple[str, bool]:
+    """Make the conversation owning ``session_id`` current: ``(conv, created)``.
+
+    The next code turn, on either backend, then continues that session instead
+    of whatever the folder last used. A session Freeda has never seen (started
+    in OpenCode itself, or before the registry) gets a new conversation.
+    """
+    folder_path = _real(os.path.expanduser(folder_path)) if folder_path else ""
+    if folder_path and not os.path.isdir(folder_path):
+        folder_path = ""
+    conv = conversation_for(backend, session_id)
+    created = not conv
+    if created:
+        conv = _fresh_conversation()
+        link_session(conv, backend, session_id, folder_path)
+    adopt_conversation(conv, folder_path)
+    return conv, created
+
+
+def adopt_conversation(conv: str, folder_path: str = "") -> str:
+    """Make ``conv`` the current conversation (for ``folder_path`` if given)."""
+    folder_path = _real(os.path.expanduser(folder_path)) if folder_path else ""
+    if folder_path and not os.path.isdir(folder_path):
+        folder_path = ""
+    current = settings()
+    old_folder = str(current.get("folder") or "")
+    convs = dict(current.get("conversations") or {})
+    if old_folder and _real(old_folder) != (folder_path or _real(old_folder)):
+        convs = _remember_folder(convs, old_folder, str(current["conversation"]))
+    target = folder_path or old_folder
+    if target:
+        convs = _remember_folder(convs, target, conv)
+    changes: dict[str, Any] = {"conversation": conv, "conversations": convs}
+    if folder_path:
+        changes["folder"] = folder_path
+    update(**changes)
+    return conv
+
+
+def sync_native(conv: Any, backend: str, rows: list[dict[str, Any]]) -> int:
+    """Append native-session turns the log does not have yet; return how many.
+
+    ``rows`` are ``{"role", "content", "ts"}`` oldest first (``ts`` in
+    seconds), e.g. OpenCode turns typed in its own TUI. A per-backend
+    ``synced`` mark makes this idempotent; Freeda's own turns advance it.
+    """
+    with _sessions_lock:
+        entry = _entry(conv)
+        slot = entry["backends"].setdefault(backend, {})
+        if "synced" in slot:
+            mark = float(slot.get("synced") or 0)
+        else:
+            # Older registries: everything up to this backend's last logged
+            # turn is already in the log.
+            mark = max((float(r.get("ts") or 0) for r in read_turns(conv)
+                        if r.get("backend") == backend), default=0.0)
+        fresh = [r for r in rows if float(r.get("ts") or 0) > mark
+                 and str(r.get("content") or "").strip()]
+        for row in fresh:
+            append_turn(conv, backend, str(row.get("role") or "assistant"),
+                        str(row["content"]), ts=float(row["ts"]),
+                        model=str(row.get("model") or ""))
+        if rows:
+            slot["synced"] = max([mark] + [float(r.get("ts") or 0) for r in rows])
+        if fresh and not entry.get("last_backend"):
+            entry["last_backend"] = backend
+        _save_sessions(_load_sessions())
+        return len(fresh)
+
+
+def conversations_in(folder_path: str) -> list[dict[str, Any]]:
+    """Conversations in ``folder_path`` that have no OpenCode session yet.
+
+    These ran only on Copilot, so OpenCode's session list does not know them;
+    the project browser lists them next to OpenCode's own sessions.
+    """
+    target = _real(os.path.expanduser(folder_path)) if folder_path else ""
+    if not target:
+        return []
+    out = []
+    with _sessions_lock:
+        items = list(_load_sessions().items())
+    for conv, entry in items:
+        entry = entry or {}
+        backends = entry.get("backends") or {}
+        if (backends.get("opencode") or {}).get("session"):
+            continue
+        if not int(entry.get("turns") or 0):
+            continue
+        cwds = {_real(entry.get("folder") or "")} | {
+            str(slot.get("cwd") or "") for slot in backends.values() if isinstance(slot, dict)}
+        if target not in cwds:
+            continue
+        updated = max([float((slot or {}).get("updated") or 0) for slot in backends.values()]
+                      + [float(entry.get("created") or 0)])
+        out.append({"conversation": conv, "updated": updated,
+                    "backends": sorted(b for b, slot in backends.items()
+                                       if isinstance(slot, dict) and slot.get("session")),
+                    "turns": int(entry.get("turns") or 0)})
+    out.sort(key=lambda row: row["updated"], reverse=True)
+    return out
+
+
+def delete_conversation(conv: str) -> bool:
+    """Forget a conversation and its log (native sessions are left alone)."""
+    conv = str(conv or "")
+    with _sessions_lock:
+        data = _load_sessions()
+        if conv not in data:
+            return False
+        data.pop(conv, None)
+        _save_sessions(data)
+    try:
+        _log_path(conv).unlink()
+    except OSError:
+        pass
+    current = settings()
+    convs = {k: v for k, v in dict(current.get("conversations") or {}).items() if v != conv}
+    changes: dict[str, Any] = {"conversations": convs}
+    if str(current.get("conversation")) == conv:
+        changes["conversation"] = _fresh_conversation()
+        if current.get("folder"):
+            changes["conversations"] = _remember_folder(convs, str(current["folder"]),
+                                                        changes["conversation"])
+    update(**changes)
+    return True
 
 
 # ---------------------------------------------------------------------------

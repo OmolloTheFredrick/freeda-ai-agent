@@ -2177,7 +2177,7 @@ function openProject(id) {
   useProjectFolder(projectPaths[id]);
   const box = $('recentProjects');
   if (box) box.innerHTML = '<p class="tag px-2 py-1">Loading sessions&hellip;</p>';
-  bridgeCall('list_project_sessions', id).then(renderProjectSessions).catch((error) => {
+  bridgeCall('list_project_sessions', id, projectPaths[id] || '').then(renderProjectSessions).catch((error) => {
     renderProjectSessions({ ok: false, error: String(error || 'Could not load OpenCode sessions.') });
   });
 }
@@ -2201,22 +2201,24 @@ function renderProjectSessions(data) {
   const projPath = projectPaths[curProject] || '';
   box.innerHTML = back + list.map((s) => {
     const dir = s.directory || projPath;
+    const conv = s.kind === 'conversation';
+    const icon = conv ? 'github' : ((s.backends || []).length > 1 ? 'messages-square' : 'message-square');
     return '<div role="button" tabindex="0" data-id="' + escAttr(s.id) + '" data-title="' + escAttr(s.title || '') + '" onclick="openProjectSession(this.dataset.id, this.dataset.title)" ' +
       'onkeydown="if(event.key===\'Enter\'&&event.target===this)openProjectSession(this.dataset.id, this.dataset.title)" ' +
       'class="w-full text-left p-3 rounded-xl flex items-start gap-3 group hover:bg-white/5 border border-transparent cursor-pointer" ' +
       'title="' + escAttr(s.title || '') + '">' +
-      '<i data-lucide="message-square" class="w-4 h-4 mt-0.5 shrink-0 text-slate-500 group-hover:text-cyan-300"></i>' +
+      '<i data-lucide="' + icon + '" class="w-4 h-4 mt-0.5 shrink-0 text-slate-500 group-hover:text-cyan-300"></i>' +
       '<div class="flex-1 min-w-0"><div class="text-[13px] truncate text-slate-200">' + esc(s.title) + '</div>' +
       '<div class="tag truncate mt-0.5">' + esc(s.subtitle || '') + '</div></div>' +
       '<span class="tag shrink-0 rowage">' + esc(s.age || '') + '</span>' +
       '<span class="rowact shrink-0 -my-1">' +
         (dir ?
-        '<button type="button" data-path="' + escAttr(dir) + '" data-sid="' + escAttr(s.id) + '" title="Open in IDE and continue this session in its chat" ' +
+        '<button type="button" data-path="' + escAttr(dir) + '" data-sid="' + escAttr(conv ? '' : s.id) + '" title="' + (conv ? 'Open in IDE' : 'Open in IDE and continue this session in its chat') + '" ' +
           'onclick="event.stopPropagation();openIDE(this.dataset.path,{session:this.dataset.sid})"><i data-lucide="code-2"></i></button>' +
         '<button type="button" data-path="' + escAttr(dir) + '" title="Browse files" ' +
           'onclick="event.stopPropagation();openFileDialog(this.dataset.path)"><i data-lucide="folder-open"></i></button>' : '') +
         '<button type="button" data-id="' + escAttr(s.id) + '" data-title="' + escAttr(s.title || '') + '" ' +
-          'title="Delete OpenCode session" aria-label="Delete OpenCode session" ' +
+          'title="' + (conv ? 'Forget conversation' : 'Delete OpenCode session') + '" aria-label="' + (conv ? 'Forget conversation' : 'Delete OpenCode session') + '" ' +
           'onclick="event.stopPropagation();deleteOpenCodeSession(this.dataset.id, this.dataset.title)"><i data-lucide="trash-2"></i></button>' +
       '</span>' +
     '</div>';
@@ -2231,7 +2233,7 @@ async function openProjectSession(id, title) {
   useProjectFolder(projectPaths[curProject]);
   liveActive = true; loaderNote = 'Opening session'; syncLoader();
   let d;
-  try { d = await bridgeCall('open_project_session', id); }
+  try { d = await bridgeCall('open_project_session', id, projectPaths[curProject] || ''); }
   catch (e) { d = { ok: false, error: String((e && e.message) || e) }; }
   if (!d) { liveActive = false; loaderNote = ''; syncLoader(); return; }  // mock mode
   if (!d.ok) {
@@ -2239,20 +2241,27 @@ async function openProjectSession(id, title) {
     showOpenError(id, title, d.error || 'unknown error');
     return;
   }
-  setSessionData({ title: title || (d.session && d.session.title) || 'OpenCode session' });
+  const isConv = id.startsWith('conv:');
+  setSessionData({ title: title || (d.session && d.session.title) || (isConv ? 'Copilot conversation' : 'OpenCode session') });
   renderTranscript(d);
   setOcModel(d.model, d.server);
+  // The next prompt continues this session (on either backend); the folder
+  // may have changed with it, so refresh the backend chip.
+  bridgeCall('get_code_backend').then((r) => { if (r) { applyBackend(r); renderBackendPop(); } });
   // Tail the event stream so a running session keeps filling in live.
-  bridgeCall('watch_project_session', id);
+  if (!isConv) bridgeCall('watch_project_session', id);
   // The gauge shows this session's last measured fill and its running totals.
-  usageCur = { source: 'opencode', id };
+  usageCur = isConv ? null : { source: 'opencode', id };
   try { FreedaBridge.setContext(d.context || 0); FreedaBridge.setTps(d.context ? d.context.tps : null); } catch (e) {}
   if (US.open) loadUsage();
   log('opencode session: ' + (title || (d.session && d.session.title) || id));
 }
 
 async function deleteOpenCodeSession(id, title) {
-  if (!id || !await confirmDialog('Permanently delete "' + (title || id) + '" from OpenCode? Its child sessions will also be deleted.')) return;
+  const ask = String(id || '').startsWith('conv:')
+    ? 'Forget "' + (title || id) + '"? Its shared history is removed from Freeda; the Copilot session itself is kept.'
+    : 'Permanently delete "' + (title || id) + '" from OpenCode? Its child sessions will also be deleted.';
+  if (!id || !await confirmDialog(ask)) return;
   const result = await bridgeCall('delete_project_session', id).catch((error) => ({
     ok: false, error: String((error && error.message) || error),
   }));
@@ -3746,8 +3755,6 @@ class _OpenCodeProjectService:
             })
 
         rows.sort(key=lambda row: row["updated"], reverse=True)
-        for row in rows:
-            row.pop("updated", None)
         return rows
 
     @classmethod
@@ -3933,7 +3940,26 @@ class _OpenCodeProjectService:
                 notice = _oc_synthetic_notice(msg.get("text"))
                 if notice:
                     items.append(notice)
+            elif mtype == "woven":
+                items.extend(cls._woven_items(msg))
         return items
+
+    @classmethod
+    def _woven_items(cls, msg: dict[str, Any]) -> list[dict[str, Any]]:
+        """A turn another agent (Copilot) ran in this conversation."""
+        text = str(msg.get("text") or "")
+        if not text.strip():
+            return []
+        if msg.get("role") == "user":
+            return [{"kind": "user", "text": text}]
+        name = cls._BACKEND_NAMES.get(str(msg.get("backend") or ""),
+                                      str(msg.get("backend") or "another agent").title())
+        tools = msg.get("tools") or []
+        bits = [f"via {name}", str(msg.get("model") or "")]
+        if tools:
+            bits.append(f"{len(tools)} tool{'s' if len(tools) != 1 else ''}")
+        return [{"kind": "assistant", "text": text, "key": f"text:{msg.get('id')}:0"},
+                {"kind": "status", "label": " · ".join(b for b in bits if b)}]
 
     @staticmethod
     def _push_unique(items: list[dict[str, Any]], item: dict[str, Any]) -> None:
@@ -4223,6 +4249,7 @@ class _OpenCodeProjectService:
             # skips the per-message decoding that makes /message answer 500
             # on a single bad record, so prefer it over paging.
             if self._load_export(session_id, entry):
+                self._weave(session_id, entry)
                 return entry
             self._fetch_older(session_id, entry)
             if not entry["messages"] and entry["error"] is not None:
@@ -4238,8 +4265,103 @@ class _OpenCodeProjectService:
                         f"OpenCode did not return the session transcript ({entry['error']})."
                     ) from entry["error"]
                 entry.update(messages=list(reversed(rows)), done=True, error=None)
+                self._weave(session_id, entry)
                 self._transcript_cache[session_id] = entry
             return entry
+
+    _BACKEND_NAMES = {"opencode": "OpenCode", "copilot": "Copilot"}
+
+    @staticmethod
+    def _created(msg: Any) -> float:
+        stamp = msg.get("time") if isinstance(msg, dict) else None
+        try:
+            return float((stamp or {}).get("created") or 0) / 1000.0
+        except (TypeError, ValueError, AttributeError):
+            return 0.0
+
+    @classmethod
+    def woven_messages(cls, conv: str) -> list[dict[str, Any]]:
+        """The conversation's turns from other agents, as transcript records."""
+        import code_backend
+
+        out = []
+        for i, row in enumerate(code_backend.read_turns(conv)):
+            if row.get("backend") == "opencode":
+                continue
+            out.append({"type": "woven", "id": f"woven:{conv}:{i}",
+                        "time": {"created": int(float(row.get("ts") or 0) * 1000)},
+                        "role": str(row.get("role") or ""),
+                        "backend": str(row.get("backend") or "freeda"),
+                        "text": str(row.get("content") or ""),
+                        "tools": list(row.get("tools") or []),
+                        "model": str(row.get("model") or "")})
+        return out
+
+    def _weave(self, session_id: str, entry: dict[str, Any]) -> None:
+        """Interleave turns other agents (Copilot) ran in this session's
+        Freeda conversation, so one transcript shows the whole conversation."""
+        try:
+            import code_backend
+
+            conv = code_backend.conversation_for("opencode", session_id)
+            woven = self.woven_messages(conv) if conv else []
+        except Exception as exc:
+            print(f"[workspace] weave {session_id}: {exc}", flush=True)
+            return
+        if not woven:
+            return
+        merged: list[Any] = []
+        native = [m for m in entry["messages"] if not (isinstance(m, dict) and m.get("type") == "woven")]
+        j = 0
+        last = 0.0
+        for msg in native:
+            stamp = self._created(msg) or last
+            while j < len(woven) and self._created(woven[j]) <= stamp:
+                merged.append(woven[j]); j += 1
+            merged.append(msg)
+            last = stamp
+        merged.extend(woven[j:])
+        entry["messages"] = merged
+
+    @staticmethod
+    def native_rows(messages: list[Any]) -> list[dict[str, Any]]:
+        """User/assistant text of an OpenCode session, for the shared log.
+
+        Consecutive assistant steps of one run are joined into one reply.
+        """
+        rows: list[dict[str, Any]] = []
+        for msg in messages:
+            if not isinstance(msg, dict):
+                continue
+            mtype = str(msg.get("type") or "")
+            ts = _OpenCodeProjectService._created(msg)
+            if mtype == "user":
+                text = msg.get("text")
+                if not isinstance(text, str) or not text.strip():
+                    meta = msg.get("metadata")
+                    text = meta.get("displayText") if isinstance(meta, dict) else ""
+                if isinstance(text, str) and text.strip():
+                    rows.append({"role": "user", "content": text.strip(), "ts": ts})
+            elif mtype == "assistant":
+                parts = [str(p.get("text") or "") for p in msg.get("content") or []
+                         if isinstance(p, dict) and p.get("type") == "text"]
+                text = "\n\n".join(t.strip() for t in parts if t.strip())
+                if not text:
+                    continue
+                model = msg.get("model")
+                model_id = str(model.get("id") or "") if isinstance(model, dict) else ""
+                if rows and rows[-1]["role"] == "assistant":
+                    rows[-1]["content"] += "\n\n" + text
+                    rows[-1]["ts"] = ts or rows[-1]["ts"]
+                else:
+                    rows.append({"role": "assistant", "content": text, "ts": ts,
+                                 "model": model_id})
+        return rows
+
+    def cached_messages(self, session_id: str) -> list[Any]:
+        entry = self._transcript_cache.get(session_id) or {}
+        return [m for m in entry.get("messages") or []
+                if not (isinstance(m, dict) and m.get("type") == "woven")]
 
     def _ensure_depth(self, session_id: str, entry: dict[str, Any], need: int) -> None:
         """Fetch older pages until ``need`` messages are loaded or history ends."""
@@ -4515,20 +4637,67 @@ class WorkspaceApi:
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message, "projects": []}
 
-    def list_project_sessions(self, project_id: str) -> dict[str, Any]:
-        """Return the OpenCode sessions that belong to one project."""
+    def list_project_sessions(self, project_id: str, folder: str = "") -> dict[str, Any]:
+        """Return one project's sessions: OpenCode's own, plus Freeda
+        conversations that so far ran only on Copilot in that folder."""
         try:
-            return self._opencode_projects.list_sessions(str(project_id or ""))
+            data = self._opencode_projects.list_sessions(str(project_id or ""))
         except Exception as exc:
             message = f"Could not load OpenCode sessions: {type(exc).__name__}: {exc}"
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message, "sessions": []}
+        try:
+            self._weave_session_list(data, str(folder or ""))
+        except Exception as exc:
+            print(f"[workspace] code conversations: {exc}", flush=True)
+        return data
+
+    _CONV_PREFIX = "conv:"
+
+    def _weave_session_list(self, data: dict[str, Any], folder: str) -> None:
+        import code_backend
+
+        rows = data.get("sessions") or []
+        mixed: dict[str, int] = {}
+        for conv, entry in list(code_backend._load_sessions().items()):
+            backends = (entry or {}).get("backends") or {}
+            sid = str((backends.get("opencode") or {}).get("session") or "")
+            if sid and (backends.get("copilot") or {}).get("session"):
+                mixed[sid] = 1
+        for row in rows:
+            if row.get("id") in mixed:
+                row["subtitle"] = (row.get("subtitle") or "") + " · + Copilot"
+                row["backends"] = ["opencode", "copilot"]
+        extra = []
+        for conv in code_backend.conversations_in(folder):
+            turns = code_backend.read_turns(conv["conversation"])
+            first = next((t["content"] for t in turns if t.get("role") == "user"), "")
+            title = " ".join(str(first).split())[:80] or "Copilot conversation"
+            names = [_OpenCodeProjectService._BACKEND_NAMES.get(b, b) for b in conv["backends"]]
+            extra.append({
+                "id": self._CONV_PREFIX + conv["conversation"],
+                "directory": folder, "title": title,
+                "subtitle": " · ".join(names or ["Freeda"]) + f" · {conv['turns']} messages",
+                "outcome": "", "kind": "conversation", "backends": conv["backends"],
+                "updated": conv["updated"] * 1000.0,
+                "age": _OpenCodeProjectService._age(conv["updated"] * 1000.0),
+            })
+        if extra:
+            rows = sorted(rows + extra, key=lambda r: float(r.get("updated") or 0), reverse=True)
+        data["sessions"] = rows
 
     def delete_project_session(self, session_id: str) -> dict[str, Any]:
         """Delete one OpenCode session from the workspace project browser."""
         with self._lock:
             if self._active:
                 return {"ok": False, "error": "Freeda is still working; try again when the turn finishes."}
+        session_id = str(session_id or "")
+        if session_id.startswith(self._CONV_PREFIX):
+            import code_backend
+
+            if code_backend.delete_conversation(session_id[len(self._CONV_PREFIX):]):
+                return {"ok": True}
+            return {"ok": False, "error": "That conversation no longer exists."}
         try:
             self._opencode_projects.delete_session(str(session_id or ""))
             return {"ok": True}
@@ -4559,17 +4728,68 @@ class WorkspaceApi:
             print(f"[workspace] usage summary: {exc}", flush=True)
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
-    def open_project_session(self, session_id: str) -> dict[str, Any]:
-        """Replay one OpenCode session as transcript bubbles (read-only)."""
+    def open_project_session(self, session_id: str, folder: str = "") -> dict[str, Any]:
+        """Show a project session and continue it on the next code turn.
+
+        The session's Freeda conversation becomes current, so whichever code
+        backend is selected picks up this exact session (Copilot is handed the
+        OpenCode history and vice versa). Copilot turns are woven in.
+        """
+        session_id = str(session_id or "")
+        with self._lock:
+            if self._active:
+                return {"ok": False, "error": "Freeda is still working."}
+        if session_id.startswith(self._CONV_PREFIX):
+            return self._open_conversation(session_id[len(self._CONV_PREFIX):], folder)
         try:
-            data = self._opencode_projects.session_transcript(str(session_id or ""))
+            data = self._opencode_projects.session_transcript(session_id)
             if isinstance(data, dict) and data.get("ok"):
-                data["context"] = _usage_context("opencode", str(session_id or ""))
-            return data
+                data["context"] = _usage_context("opencode", session_id)
         except Exception as exc:
             message = f"Could not load OpenCode session: {type(exc).__name__}: {exc}"
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message, "items": []}
+        try:
+            import code_backend
+
+            conv, _created = code_backend.adopt("opencode", session_id, folder)
+            # Turns typed in OpenCode itself join the shared log, so Copilot
+            # sees them after a switch.
+            synced = code_backend.sync_native(
+                conv, "opencode",
+                self._opencode_projects.native_rows(self._opencode_projects.cached_messages(session_id)))
+            self._continue_code(conv)
+            data["conversation"] = conv
+            if synced:
+                self._log(f"shared log: +{synced} OpenCode messages")
+        except Exception as exc:
+            print(f"[workspace] could not bind session {session_id}: {exc}", flush=True)
+        return data
+
+    def _continue_code(self, conv: str) -> None:
+        """Make the next code turn go to ``conv`` rather than a resumed chat."""
+        client = self._client()
+        if client is not None and hasattr(client, "unpin_resumed"):
+            client.unpin_resumed()
+
+    def _open_conversation(self, conv: str, folder: str) -> dict[str, Any]:
+        """A conversation that has only run on Copilot, from the shared log."""
+        import code_backend
+
+        rows = code_backend.read_turns(conv)
+        if not rows:
+            return {"ok": False, "error": "That conversation has no messages.", "items": []}
+        svc = _OpenCodeProjectService
+        items = svc._transcript_items(svc.woven_messages(conv))
+        code_backend.adopt_conversation(conv, folder)
+        self._continue_code(conv)
+        cp_session = code_backend.session_for(conv, "copilot")
+        title = " ".join(next((r["content"] for r in rows if r.get("role") == "user"), "").split())[:80]
+        return {"ok": True, "session": {"id": self._CONV_PREFIX + conv, "title": title},
+                "items": items, "cursor": len(rows), "has_more": False,
+                "loaded_messages": len(rows), "conversation": conv,
+                "model": None,
+                "context": _usage_context("copilot", cp_session) if cp_session else None}
 
     def load_transcript_page(self, session_id: str, cursor: int = 0) -> dict[str, Any]:
         """Older messages for the open transcript, loaded as the user scrolls up."""
@@ -4723,7 +4943,7 @@ class WorkspaceApi:
     def watch_project_session(self, session_id: str) -> bool:
         """Tail ``/api/event`` and stream updates for one open session."""
         session_id = str(session_id or "").strip()
-        if not session_id:
+        if not session_id or session_id.startswith(self._CONV_PREFIX):
             return False
         with self._live_lock:
             if self._live_stop is not None:
