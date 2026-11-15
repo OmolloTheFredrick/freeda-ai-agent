@@ -2100,7 +2100,9 @@ async function refreshModelInfo() {
 
 function renderModel() {
   const lbl = $('modelLabel'), note = $('modelNote');
-  if (!ocModel && mode === 'code' && CB.backend === 'copilot') {
+  // The selected backend wins: an opened session's OpenCode model only
+  // applies when OpenCode will run the next turn.
+  if (mode === 'code' && CB.backend === 'copilot') {
     const next = cpName(CB.copilot_model || 'auto'), last = cpLast && cpLast.name;
     lbl.textContent = 'Copilot \u00b7 ' + next;
     lbl.title = 'Model for the next turn: ' + next;
@@ -2113,7 +2115,7 @@ function renderModel() {
     $('srvTxt').textContent = 'GitHub Copilot' + (st.login ? ' \u00b7 ' + st.login : st.state && st.state !== 'ready' ? ' \u00b7 ' + st.state : '');
     return;
   }
-  if (!ocModel && mode === 'code' && CB.backend === 'codex') {
+  if (mode === 'code' && CB.backend === 'codex') {
     const next = cxName(CB.codex_model || ''), last = cxLast && cxLast.name;
     lbl.textContent = 'Codex \u00b7 ' + next;
     lbl.title = 'Model for the next turn: ' + next;
