@@ -237,6 +237,7 @@ Env overrides: `FREEDA_BASE_PROVIDER` / `FREEDA_BASE_MODEL` / `FREEDA_BASE_API_K
 
 The phone picks its own mode (Chat, Plan, Work or Code) without changing the desktop's. The choice (and the phone's own chat, if any) is saved in `~/.freeda/mobile_mode.json`, and until you pick one the phone follows the desktop. Both devices use the same configs: brains, keys, code backend, project folder and code conversation.
 
+- **Launch screen:** the app opens on Freeda's face with recent chats and projects. From there you can start a new session, continue the desktop's chat, open a recent chat or project, or browse everything. Tap the Freeda title in a chat to come back.
 - **One conversation:** by default, chat, plan and work turns from either device go into the transcript the desktop has open (published in `~/.freeda/shared_chat.json`). The phone loads recent history when it connects or switches mode. The desktop chat panel shows phone turns once you reopen the session.
 - **Chats and projects:** the phone's menu lists the desktop's saved chats and code projects. Opening a chat, or starting a new one, gives the phone its own chat until you pick "Desktop's chat" again; the desktop's chat is not changed. Opening a project session switches to Code mode and makes that session the current code conversation on both devices, because the code folder and conversation are shared settings.
 - **One turn at a time:** a turn waits while the other device is answering, and code turns wait while the other device is working in the same folder (locks live in `~/.freeda/locks`).

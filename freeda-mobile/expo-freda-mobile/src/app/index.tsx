@@ -17,10 +17,11 @@ import { File } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { OrbView } from '../components/OrbView';
 import { SessionDrawer } from '../components/SessionDrawer';
+import { GlassSurface } from '../components/GlassSurface';
+import { LaunchScreen } from '../components/LaunchScreen';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage,
   type ModeId, type ModesInfo, type OutgoingFile,
@@ -89,24 +90,6 @@ type ChatMessage = { role: 'user' | 'assistant'; text: string; isHtml?: boolean;
 // The bridge stages up to 10 files of 25 MB each per message.
 const MAX_FILES = 10;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
-
-const LIQUID_GLASS = isLiquidGlassAvailable();
-
-/** Blue-tinted glass with the orb's glow; translucent navy where liquid glass is missing. */
-function GlassSurface({ style, children }: { style: object; children: React.ReactNode }) {
-  return (
-    <View style={styles.glow}>
-      {LIQUID_GLASS ? (
-        <GlassView glassEffectStyle="regular" colorScheme="dark" tintColor="rgba(37, 99, 235, 0.22)"
-          style={[style, styles.glassEdge]}>
-          {children}
-        </GlassView>
-      ) : (
-        <View style={[style, styles.glassEdge, styles.glassFallback]}>{children}</View>
-      )}
-    </View>
-  );
-}
 
 const isImageFile = (f: FileChip) => /^image\//.test(f.mime) || /\.(png|jpe?g|gif|webp|heic|heif)$/i.test(f.name);
 
@@ -234,6 +217,7 @@ export default function Index() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [chatState, setChatState] = useState<ChatState | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [launched, setLaunched] = useState(false);
   const [showModes, setShowModes] = useState(true);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
@@ -298,6 +282,23 @@ export default function Index() {
     setChatState({ following: view.following, active: view.active });
     setMessages(fromHistory(view.messages));
     setActivity('');
+  };
+
+  const setOrbLaunch = (on: boolean) => {
+    webRef.current?.injectJavaScript(`document.documentElement.classList.toggle('launch', ${on}); true;`);
+  };
+
+  const enterChat = (view: ChatView | null) => {
+    if (view) applyView(view);
+    setOrbLaunch(false);
+    setLaunched(true);
+  };
+
+  const goHome = () => {
+    setDrawerOpen(false);
+    setAttachMenuOpen(false);
+    setOrbLaunch(true);
+    setLaunched(false);
   };
 
   const startNewChat = async () => {
@@ -576,8 +577,19 @@ export default function Index() {
         {/* 1. The Background Orb (Layer 0) */}
         <OrbView webRef={webRef} onChangeState={updateOrbState} />
   
+        {!launched && (
+          <LaunchScreen
+            gateway={gateway}
+            status={status}
+            errMsg={errMsg}
+            modes={modes}
+            onEnter={enterChat}
+            onBrowse={() => { enterChat(null); setDrawerOpen(true); }}
+          />
+        )}
+
         {/* 2. The Native UI Overlay (Layer 1) */}
-        <SafeAreaView style={styles.overlayContainer}>
+        {launched && <SafeAreaView style={styles.overlayContainer}>
           <KeyboardAvoidingView 
             style={styles.keyboardView} 
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -598,12 +610,12 @@ export default function Index() {
                     </View>
                   </Pressable>
                 </GlassSurface>
-                <View style={styles.titleBlock}>
+                <Pressable style={styles.titleBlock} onPress={goHome} accessibilityRole="button" accessibilityLabel="Home">
                   <Text style={styles.title}>Freeda</Text>
                   <Text style={styles.status} numberOfLines={1}>
                     {status === 'ready' ? '● Connected' : status === 'error' ? '● ' + errMsg : '○ Connecting…'}
                   </Text>
-                </View>
+                </Pressable>
                 <GlassSurface style={styles.actionPill}>
                   <Pressable
                     style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }]}
@@ -776,7 +788,7 @@ export default function Index() {
               )}
             </View>
           </KeyboardAvoidingView>
-        </SafeAreaView>
+        </SafeAreaView>}
         <SessionDrawer
           gateway={gateway}
           visible={drawerOpen}
@@ -814,11 +826,6 @@ const styles = StyleSheet.create({
   actionPill: {
     flexDirection: 'row', alignItems: 'center', height: 48, borderRadius: 24, paddingHorizontal: 2, overflow: 'hidden',
   },
-  glow: {
-    shadowColor: '#3b82f6', shadowOpacity: 0.55, shadowRadius: 14, shadowOffset: { width: 0, height: 0 },
-  },
-  glassEdge: { borderWidth: 1, borderColor: 'rgba(96, 165, 250, 0.35)' },
-  glassFallback: { backgroundColor: 'rgba(15, 23, 42, 0.72)' },
   iconGlow: { textShadowColor: 'rgba(96, 165, 250, 0.8)', textShadowRadius: 6 },
   pillButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 32, fontWeight: '800', color: '#f8fafc', letterSpacing: 1, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 10 },
