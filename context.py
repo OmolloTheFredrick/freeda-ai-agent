@@ -5,7 +5,7 @@ Four modes (`pyclaw-use mode <m>` or the orb buttons):
     chat  - Qwen, memory read tools only. Identity injected.
     plan  - Qwen, read-only tools + working memory + recall. Identity injected.
     work  - Qwen, full toolset.
-    code  - OpenCode. Freeda gets no tools.
+    code  - OpenCode, Copilot or Codex (the selected code backend). Freeda gets no tools.
 
 This module owns:
   * MODE_TOOL_NAMES        - which tool names each mode may use (None = all)
@@ -50,7 +50,7 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
         "memory_search", "memory_add",
     ],
     "work": None,   # all tools that survived FREEDA_ALLOW / EXCLUDE / ONLY
-    "code": [],     # OpenCode handles its own tools
+    "code": [],     # the code backend (OpenCode/Copilot/Codex) handles its own tools
 }
 
 # Mutated in place by reload_tool_config(): agent.py imports this dict object,

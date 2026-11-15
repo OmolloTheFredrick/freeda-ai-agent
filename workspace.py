@@ -2009,8 +2009,10 @@ function renderBackendPop() {
 }
 function applyBackend(d) {
   if (!d) return;
+  const was = CB.backend;
   Object.assign(CB, d);
   renderBackendChip(); renderModel();
+  if (mode === 'code' && CB.backend !== was) refreshTools();
   if (mode === 'code') $('modeDesc').textContent = MODES[mode].desc + ' \u00b7 ' + backendDesc();
 }
 async function loadBackend() { applyBackend(await bridgeCall('get_code_backend')); }
@@ -4740,6 +4742,8 @@ class WorkspaceApi:
         b, w, c = self._TOGGLES[mode]
         modes = ctx.active_modes_from_toggles(b, w, c)
         note = ctx.ui_note(mode)
+        if mode == "code":
+            note = self._code_tools_note() or note
         try:
             import assistant
 
@@ -4754,6 +4758,23 @@ class WorkspaceApi:
 
         snapshot = ctx.tools_snapshot(modes, discovered)
         return {"mode": mode, "note": note, **snapshot}
+
+    _CODE_TOOL_NOTES = {
+        "opencode": "OpenCode runs this turn with its own tools via `opencode run`.",
+        "copilot": "GitHub Copilot runs this turn with its own tools via the Copilot SDK.",
+        "codex": "OpenAI Codex runs this turn with its own tools via `codex app-server`.",
+    }
+
+    def _code_tools_note(self) -> str:
+        """Tools-panel text for code mode, naming the selected backend."""
+        try:
+            import code_backend
+
+            text = self._CODE_TOOL_NOTES.get(code_backend.backend(), "")
+        except Exception:
+            return ""
+        return (text + " Freeda's own tools aren't used; edits and commands ask "
+                "for approval here.") if text else ""
 
     def model_info(self, mode: str = "") -> dict[str, Any]:
         """The model the next turn will use in a mode, for the Model widget.

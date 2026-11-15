@@ -299,7 +299,7 @@
   },
   "ui": {
     "code": {
-      "note": "OpenCode runs with its own tools. Freeda delegates this turn to `opencode run`.",
+      "note": "The selected code backend (OpenCode, Copilot or Codex) runs this turn with its own tools.",
       "tools": []
     }
   }
