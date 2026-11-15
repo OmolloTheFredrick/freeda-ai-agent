@@ -586,6 +586,42 @@ def classify_error(error: Any) -> str:
     return "unknown"
 
 
+_MAX_RESET_WAIT_S = 8 * 24 * 3600.0
+
+
+def reset_at_from_error(error: Any, now: Optional[float] = None) -> Optional[float]:
+    """When a rate-limited key comes back, read from the provider's error text.
+
+    Knows TokenHarbor's "comes back on 16 Nov 2026 at 00:00 UTC", OpenRouter's
+    ``X-RateLimit-Reset`` (epoch ms or s, echoed in the error body), and
+    generic "try again in 30s / 5 minutes" hints. None when absent or stale.
+    """
+    text = str(error or "")
+    now = time.time() if now is None else now
+    found: Optional[float] = None
+    when = re.search(r"comes back on (\d{1,2} \w{3} \d{4}) at (\d{1,2}:\d{2}) UTC", text)
+    if when:
+        try:
+            found = datetime.strptime(" ".join(when.groups()), "%d %b %Y %H:%M") \
+                .replace(tzinfo=timezone.utc).timestamp()
+        except ValueError:
+            found = None
+    if found is None:
+        stamp = re.search(r"x-ratelimit-reset['\"]?\s*[:=]\s*['\"]?(\d{10,13})", text, re.I)
+        if stamp:
+            value = float(stamp.group(1))
+            found = value / 1000.0 if value > 1e11 else value
+    if found is None:
+        wait = re.search(r"(?:try again|retry)\s+(?:in|after)\s+(\d+(?:\.\d+)?)\s*"
+                         r"(s|sec|second|m|min|minute|h|hour)s?\b", text, re.I)
+        if wait:
+            unit = wait.group(2).lower()[0]
+            found = now + float(wait.group(1)) * {"s": 1, "m": 60, "h": 3600}[unit]
+    if found is None or found <= now:
+        return None
+    return min(found, now + _MAX_RESET_WAIT_S)
+
+
 def should_rotate(category: str) -> bool:
     """Whether this category warrants trying the next candidate."""
     return category != "context_overflow"
@@ -703,12 +739,20 @@ def report_failure(brain: str, cand: Candidate, category: str,
     cooldown = min(base * (2 ** (failures - 1)), _MAX_COOLDOWN_S)
     if category == "auth_permanent":
         cooldown = _COOLDOWN_S["auth_permanent"]
-    brain_state[cand.id] = {
-        "until": time.time() + cooldown,
+    now = time.time()
+    record: dict[str, Any] = {
+        "until": now + cooldown,
         "failures": failures,
         "category": category,
         "error": str(error)[:200],
     }
+    # A quota hit names its reset: sit the key out until then rather than
+    # retrying it on a blind backoff (the same way Codex accounts cool down).
+    resets = reset_at_from_error(error, now) if category == "rate_limit" else None
+    if resets is not None:
+        record["until"] = resets
+        record["resets"] = resets
+    brain_state[cand.id] = record
     _save_state(brains)
 
 

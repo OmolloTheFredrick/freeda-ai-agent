@@ -74,6 +74,13 @@ OPENCODE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_TIMEOUT", "600"))
 #: Token budget for a resumed transcript's live context.  Older messages stay
 #: on disk; they are just not sent to the model (and would blow a local window).
 RESUME_TOKEN_BUDGET = int(os.environ.get("FREEDA_RESUME_TOKENS", "24000"))
+# Sent to the next brain candidate when the previous one failed mid-turn after
+# doing work (tool calls, an OpenCode session), so it resumes instead of redoing.
+FAILOVER_CONTINUE = (
+    "The previous model hit its limit before finishing my last request. Continue "
+    "from where it stopped, using the results above; don't repeat finished steps."
+)
+
 PLAIN_SYSTEM = "You are Freeda, a precise executive assistant. Lead with the answer. Be brief."
 
 OPENCODE_SYSTEM = """You are Freeda, the user's coding assistant in this repository.
@@ -275,6 +282,31 @@ def _trim_transcript(session: Any, budget: int) -> int:
         return 0
     session.messages = kept
     return dropped
+
+
+def _transcript_mark(session: Any) -> tuple[int, int, Any]:
+    """Where a transcript ends now, so a failed attempt can be undone."""
+    path = Path(str(getattr(session, "path", "") or "/dev/null"))
+    try:
+        size = path.stat().st_size if str(path) != "/dev/null" else -1
+    except OSError:
+        size = -1
+    return (len(getattr(session, "messages", []) or []), size,
+            getattr(session, "_leaf_id", None))
+
+
+def _transcript_rewind(session: Any, mark: tuple[int, int, Any]) -> None:
+    """Drop what a failed attempt appended (memory and file) back to ``mark``."""
+    count, size, leaf = mark
+    try:
+        del session.messages[count:]
+        session._leaf_id = leaf
+        path = Path(str(session.path))
+        if size >= 0 and path.exists() and path.stat().st_size > size:
+            with open(path, "r+b") as handle:
+                handle.truncate(size)
+    except Exception:  # noqa: BLE001 - a rewind never breaks the failover
+        pass
 
 
 def _drop_stale_no_tool_claims(session: Any) -> int:
@@ -535,6 +567,12 @@ class LocalLMClient:
         # Set by resume_session(): the transcript to continue instead of the
         # provider's live file.  Cleared by reset_session().
         self._resumed: Optional[Path] = None
+        # The live transcript key, fixed by the conversation's first turn so a
+        # brain failover to another provider keeps appending to the same file.
+        self._live_key: Optional[str] = None
+        # Per-turn failover state shared by _run_chat and the runners: whether
+        # the next candidate should continue the failed attempt's work.
+        self._failover: dict[str, Any] = {}
         self._run_lock: Optional[asyncio.Lock] = None
         self._models_checked = 0.0
         self._models_checked_name = ""
@@ -853,6 +891,8 @@ class LocalLMClient:
                 if "__resumed__" not in self._sessions:
                     self._sessions["__resumed__"] = fa.SessionManager.open(self._resumed)
                 return self._sessions["__resumed__"]
+            provider = self._live_key or provider
+            self._live_key = provider
             if provider not in self._sessions:
                 if provider == "lmstudio":
                     self._sessions[provider] = fa.get_session(persist=True)
@@ -869,12 +909,16 @@ class LocalLMClient:
         with self._session_lock:
             if self._resumed is not None:
                 return str(self._resumed)
+            live = self._live_key
         try:
             fa = _agent()
             prov = self._active_provider()
             if self._is_opencode(prov):
                 return ""
-            return str(Path(fa.SESSION_DIR) / f"freeda-{prov.name}.jsonl")
+            name = live or prov.name
+            if name == "lmstudio":
+                return str(Path(fa.SESSION_DIR) / "freeda.jsonl")
+            return str(Path(fa.SESSION_DIR) / f"freeda-{name}.jsonl")
         except Exception:
             return ""
 
@@ -943,11 +987,15 @@ class LocalLMClient:
             if target.parent != Path(fa.SESSION_DIR).resolve():
                 return
             name = target.name
+            provider = None
             if name == "freeda.jsonl":
-                self._sessions.pop("lmstudio", None)
+                provider = "lmstudio"
             elif name.startswith("freeda-") and name.endswith(".jsonl"):
                 provider = name[len("freeda-"):-len(".jsonl")]
+            if provider:
                 self._sessions.pop(provider, None)
+                if self._live_key == provider:
+                    self._live_key = None
 
     def reset_session(self, provider: Optional[str] = None) -> list[str]:
         """Start a fresh conversation for one provider (or all of them).
@@ -967,6 +1015,8 @@ class LocalLMClient:
         with self._session_lock:
             self._resumed = None
             self._sessions.pop("__resumed__", None)
+            if provider is None or self._live_key == provider:
+                self._live_key = None
             for name in list(self._sessions):
                 if provider is None or name == provider:
                     self._sessions.pop(name, None)
@@ -1030,7 +1080,8 @@ class LocalLMClient:
 
     # ---------------------------------------------------------- PyClaw one turn
     async def _drain(self, *, prompt, session, model_config, system_prompt,
-                     tools, max_turns, on_event) -> dict[str, Any]:
+                     tools, max_turns, on_event,
+                     progress: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         fa = _agent()
         emit = _emitter(on_event)
         filt = fa.ReasoningFilter(hold=(fa.THINK_MODE != "stream"))
@@ -1041,6 +1092,11 @@ class LocalLMClient:
         tool_calls: list[str] = []
         tool_errors: list[tuple[str, str]] = []
         usage: Optional[dict[str, int]] = None
+        # What this attempt already did, read by _run_pyclaw if it fails: a
+        # failover may only resend the prompt when nothing has happened yet.
+        progress = progress if progress is not None else {}
+        progress.setdefault("text", False)
+        progress.setdefault("tools", 0)
         # Reasoning per model call, with how many tools had run before it, so a
         # reopened session can put each block back in order.
         reasoning: list[dict[str, Any]] = []
@@ -1103,11 +1159,13 @@ class LocalLMClient:
                             note_reasoning(head)
                     if visible:
                         reasoning_open = False
+                        progress["text"] = True
                         emit("text", text=visible)
                 elif etype in fa.TOOL_START and name:
                     close_segment()
                     reasoning_open = False
                     tool_calls.append(name)
+                    progress["tools"] += 1
                     args = fa.tool_call_args(session, fa._first(event, "tool_call_id"))
                     self._log(f"[tool] {name}" + (f" {fa._short(args, 100)}" if args else "") + " ...")
                     emit("tool_start", name=name, args=args)
@@ -1177,6 +1235,11 @@ class LocalLMClient:
             return "\n\n".join(part for part in parts if part)
 
         prompt = build_prompt(full=not stored and not cont_latest)
+        resumed = str(self._failover.get("opencode_session") or "")
+        if resumed:
+            # The previous code-brain key already started this turn in that
+            # OpenCode session (the prompt is in it), so the next key continues.
+            stored, cont_latest, prompt = resumed, False, FAILOVER_CONTINUE
         answer_parts: list[str] = []
         tools_used: list[str] = []
         session_id = ""
@@ -1236,6 +1299,8 @@ class LocalLMClient:
 
         answer = _strip_fake_tool_calls("".join(answer_parts).strip())
         if last_error and not answer:
+            if session_id:
+                self._failover["opencode_session"] = session_id
             raise APIError(last_error)
         # Keep one conversation for both agents: record the id OpenCode used and
         # append this turn so Copilot can pick it up after a switch.
@@ -1467,33 +1532,49 @@ class LocalLMClient:
                 # to anchor the model. Clear it before running.
                 _drop_stale_no_tool_claims(session)
             prompt = user_text
+            if self._failover.get("continue"):
+                # The previous key ran tools for this turn before failing; they
+                # are in the transcript, so pick the work up instead of redoing it.
+                prompt = FAILOVER_CONTINUE
         else:
             session = fa.SessionManager.in_memory()
             prompt = flat_prompt
         max_turns = 1 if plan.lean else None
+        mark = _transcript_mark(session) if persistent and self.persist else None
 
         budget = max_tokens
         attempts = 2 if plan.lean else 1
         result: dict[str, Any] = {}
         call_started = time.monotonic()
-        for attempt in range(attempts):
-            if attempt:
-                base = budget if budget is not None else self.max_tokens
-                budget = min(max(base * 4, 2048), 8192)
-                self._log(f"[freeda] retrying with max_tokens={budget}")
-                session = fa.SessionManager.in_memory()
-            model_config = self._model_config(prov, max_tokens=budget,
-                                              agent_mode=not plan.lean)
-            result = await self._drain(
-                prompt=prompt, session=session, model_config=model_config,
-                system_prompt=system, tools=tools, max_turns=max_turns,
-                on_event=on_event,
-            )
-            if result["answer"] and not _is_reasoning_leak(result["answer"]):
-                break
+        progress: dict[str, Any] = {"text": False, "tools": 0}
+        try:
+            for attempt in range(attempts):
+                if attempt:
+                    base = budget if budget is not None else self.max_tokens
+                    budget = min(max(base * 4, 2048), 8192)
+                    self._log(f"[freeda] retrying with max_tokens={budget}")
+                    session = fa.SessionManager.in_memory()
+                model_config = self._model_config(prov, max_tokens=budget,
+                                                  agent_mode=not plan.lean)
+                result = await self._drain(
+                    prompt=prompt, session=session, model_config=model_config,
+                    system_prompt=system, tools=tools, max_turns=max_turns,
+                    on_event=on_event, progress=progress,
+                )
+                if result["answer"] and not _is_reasoning_leak(result["answer"]):
+                    break
 
-        answer = result["answer"]
-        self._check_answer(answer, result["error"])
+            answer = result["answer"]
+            self._check_answer(answer, result["error"])
+        except APIError:
+            if mark is not None:
+                if progress.get("tools"):
+                    self._failover["continue"] = True
+                else:
+                    # Nothing ran: take the prompt back out of the transcript so
+                    # the next key gets the turn once, not twice.
+                    _transcript_rewind(session, mark)
+            raise
         # A failed tool must not be reported as success. The prompt asks for
         # this, but a small local model often ignores it, so back it up.
         notice = _tool_failure_notice(result.get("tool_errors"))
@@ -1837,6 +1918,8 @@ class LocalLMClient:
                                              ephemeral=ephemeral, use_tools=use_tools)
 
         emit = _emitter(on_event)
+        if not ephemeral:
+            self._failover = {}
         # Walk the chain in the order ``brains.order`` reports, so the model a
         # caller displays as "next" is the one this turn actually tries first.
         try:
@@ -1880,6 +1963,13 @@ class LocalLMClient:
                     emit("brain_switch", brain=brain, provider=cand.provider,
                          model=cand.model, label=cand.label)
                     self._log(f"[freeda] {brain} brain -> {cand.label}")
+                    if not ephemeral:
+                        resuming = (self._failover.get("continue")
+                                    or self._failover.get("opencode_session"))
+                        emit("notice", tone="info", icon="refresh-cw",
+                             label=f"Switched to {cand.label}",
+                             detail=("continuing this turn" if resuming
+                                     else "retrying this turn"))
 
                 try:
                     result = await self._run_chat_once(
@@ -1922,6 +2012,8 @@ class LocalLMClient:
                     self._forced_provider = None
         finally:
             self._forced_provider = None
+            if not ephemeral:
+                self._failover = {}
 
         if last_exc is not None:
             raise last_exc
