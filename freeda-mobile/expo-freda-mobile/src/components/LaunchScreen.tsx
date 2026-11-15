@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View,
-} from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { GlassSurface } from './GlassSurface';
 import type { ChatRow, ChatView, GatewayClient, ModesInfo, Project } from '../lib/gateway';
 
 type Tab = 'chats' | 'projects';
@@ -14,12 +10,11 @@ type Props = {
   status: 'connecting' | 'ready' | 'error';
   errMsg: string;
   modes: ModesInfo | null;
-  /** Called with the opened session; ``null`` means carry on with what's loaded. */
-  onEnter: (view: ChatView | null) => void;
+  onEnter: (view: ChatView) => void;
   onBrowse: () => void;
 };
 
-const RECENT = 6;
+const RECENT = 3;
 
 export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse }: Props) {
   const [fade] = useState(() => new Animated.Value(0));
@@ -30,7 +25,7 @@ export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse
   const [error, setError] = useState('');
 
   useEffect(() => {
-    Animated.timing(fade, { toValue: 1, duration: 450, delay: 150, useNativeDriver: true }).start();
+    Animated.timing(fade, { toValue: 1, duration: 500, delay: 200, useNativeDriver: true }).start();
   }, [fade]);
 
   useEffect(() => {
@@ -46,7 +41,7 @@ export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse
   }, [gateway]);
 
   const open = async (key: string, action: () => Promise<ChatView>) => {
-    if (opening) return;
+    if (opening || !gateway) return;
     setOpening(key); setError('');
     try {
       onEnter(await action());
@@ -57,135 +52,82 @@ export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse
   };
 
   const ready = status === 'ready' && !!gateway;
-  const rows = tab === 'chats' ? chats : projects;
   const lastPlace = modes?.mode === 'code' && modes.folder
-    ? `Code · ${modes.folder.split('/').filter(Boolean).pop()}`
-    : modes?.label || 'Desktop chat';
+    ? modes.folder.split('/').filter(Boolean).pop()
+    : modes?.label;
+  const items = tab === 'chats'
+    ? (chats ?? []).map((c) => ({
+      key: `chat:${c.name}`, title: c.title || c.preview || 'Untitled chat', meta: c.age,
+      run: () => gateway!.openChat(c.name),
+    }))
+    : (projects ?? []).map((p) => ({
+      key: `project:${p.path}`, title: p.name, meta: p.current ? 'current' : '',
+      run: () => gateway!.openProjectSession(p, ''),
+    }));
+  const loaded = tab === 'chats' ? chats !== null : projects !== null;
 
   return (
     <SafeAreaView style={styles.root} pointerEvents="box-none">
-      <Animated.View style={[styles.hero, { opacity: fade }]}>
+      <View style={styles.hero}>
         <Text style={styles.title}>Freeda</Text>
         <Text style={[styles.status, status === 'error' && styles.statusError]} numberOfLines={2}>
           {status === 'ready' ? '● Connected' : status === 'error' ? `● ${errMsg}` : '○ Connecting…'}
         </Text>
-      </Animated.View>
+      </View>
 
-      <View style={styles.faceSpace} pointerEvents="none" />
+      <Animated.View style={[styles.bottom, { opacity: fade }]} pointerEvents={ready ? 'auto' : 'none'}>
+        <View style={styles.actions}>
+          <Pressable onPress={() => void open('new', () => gateway!.newChat())} hitSlop={10}>
+            <Text style={styles.action}>{opening === 'new' ? 'Starting…' : 'New session'}</Text>
+          </Pressable>
+          <Text style={styles.dot}>·</Text>
+          <Pressable onPress={() => void open('continue', () => gateway!.followDesktop())} hitSlop={10}>
+            <Text style={styles.action}>{opening === 'continue' ? 'Opening…' : 'Continue'}</Text>
+          </Pressable>
+        </View>
+        {!!lastPlace && <Text style={styles.hint} numberOfLines={1}>Continue picks up {lastPlace}</Text>}
 
-      <Animated.View style={[styles.sheetWrap, {
-        opacity: fade,
-        transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }],
-      }]}>
-        <GlassSurface style={styles.sheet}>
-          <View style={styles.actions}>
-            <Pressable
-              style={({ pressed }) => [styles.primary, !ready && styles.disabled, pressed && styles.pressed]}
-              disabled={!ready || !!opening}
-              onPress={() => gateway && void open('new', () => gateway.newChat())}
-              accessibilityRole="button"
-            >
-              {opening === 'new'
-                ? <ActivityIndicator color="#0f172a" />
-                : <MaterialCommunityIcons name="chat-plus-outline" size={20} color="#0f172a" />}
-              <Text style={styles.primaryText}>New session</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [styles.secondary, !ready && styles.disabled, pressed && styles.pressed]}
-              disabled={!ready || !!opening}
-              onPress={() => gateway && void open('continue', () => gateway.followDesktop())}
-              accessibilityRole="button"
-            >
-              {opening === 'continue'
-                ? <ActivityIndicator color="#dbeafe" />
-                : <Ionicons name="play-forward-outline" size={19} color="#dbeafe" style={styles.iconGlow} />}
-              <View style={{ flexShrink: 1 }}>
-                <Text style={styles.secondaryText}>Continue</Text>
-                <Text style={styles.secondarySub} numberOfLines={1}>{lastPlace}</Text>
-              </View>
-            </Pressable>
-          </View>
-
-          <View style={styles.tabs}>
-            {(['chats', 'projects'] as Tab[]).map((t) => (
-              <Pressable key={t} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabActive]}>
-                <Text style={[styles.tabText, tab === t && styles.tabTextActive]}>
-                  {t === 'chats' ? 'Recent chats' : 'Projects'}
-                </Text>
+        <View style={styles.tabs}>
+          {(['chats', 'projects'] as Tab[]).map((t, i) => (
+            <View key={t} style={styles.tabWrap}>
+              {i > 0 && <Text style={styles.dotSmall}>·</Text>}
+              <Pressable onPress={() => setTab(t)} hitSlop={8}>
+                <Text style={[styles.tab, tab === t && styles.tabActive]}>{t === 'chats' ? 'Recent' : 'Projects'}</Text>
               </Pressable>
-            ))}
-          </View>
+            </View>
+          ))}
+        </View>
 
-          {!!error && <Text style={styles.error} numberOfLines={2}>{error}</Text>}
-
-          <ScrollView style={styles.list} contentContainerStyle={{ paddingBottom: 4 }}>
-            {ready && rows === null && <ActivityIndicator color="#8f9be8" style={{ marginVertical: 16 }} />}
-            {tab === 'chats' && chats?.map((c) => (
-              <Row
-                key={c.name}
-                icon="chatbubble-ellipses-outline"
-                title={c.title || c.preview || 'Untitled chat'}
-                subtitle={[c.age, c.subtitle].filter(Boolean).join(' · ')}
-                loading={opening === `chat:${c.name}`}
-                onPress={() => gateway && void open(`chat:${c.name}`, () => gateway.openChat(c.name))}
-              />
-            ))}
-            {tab === 'projects' && projects?.map((p) => (
-              <Row
-                key={p.path}
-                icon={p.current ? 'folder-open-outline' : 'folder-outline'}
-                title={p.name}
-                subtitle={p.current ? `Current · ${p.path}` : p.path}
-                loading={opening === `project:${p.path}`}
-                onPress={() => gateway && void open(`project:${p.path}`, () => gateway.openProjectSession(p, ''))}
-              />
-            ))}
-            {rows && !rows.length && (
-              <Text style={styles.empty}>{tab === 'chats' ? 'No saved chats yet.' : 'No projects found.'}</Text>
-            )}
-          </ScrollView>
-
-          <View style={styles.footer}>
-            <Pressable onPress={onBrowse} disabled={!ready} hitSlop={8} style={({ pressed }) => pressed && styles.pressed}>
-              <Text style={[styles.link, !ready && styles.disabled]}>Browse all sessions</Text>
+        <View style={styles.list}>
+          {ready && !loaded && <ActivityIndicator color="#8f9be8" />}
+          {items.map((it) => (
+            <Pressable key={it.key} onPress={() => void open(it.key, it.run)} hitSlop={4}
+              style={({ pressed }) => pressed && styles.pressed}>
+              <Text style={styles.item} numberOfLines={1}>
+                {opening === it.key ? 'Opening…' : it.title}
+                {!!it.meta && opening !== it.key && <Text style={styles.meta}>{`  ${it.meta}`}</Text>}
+              </Text>
             </Pressable>
-            <Pressable onPress={() => onEnter(null)} hitSlop={8} style={({ pressed }) => pressed && styles.pressed}>
-              <Text style={styles.link}>Skip ›</Text>
-            </Pressable>
-          </View>
-        </GlassSurface>
+          ))}
+          {loaded && !items.length && (
+            <Text style={styles.meta}>{tab === 'chats' ? 'No saved chats yet' : 'No projects yet'}</Text>
+          )}
+        </View>
+
+        {!!error && <Text style={styles.error} numberOfLines={2}>{error}</Text>}
+
+        <Pressable onPress={onBrowse} hitSlop={8}>
+          <Text style={styles.browse}>Browse all</Text>
+        </Pressable>
       </Animated.View>
     </SafeAreaView>
   );
 }
 
-function Row({ icon, title, subtitle, loading, onPress }: {
-  icon: keyof typeof Ionicons.glyphMap;
-  title: string;
-  subtitle?: string;
-  loading?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-      accessibilityRole="button"
-    >
-      <Ionicons name={icon} size={18} color="#8f9be8" style={{ marginTop: 2 }} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>
-        {!!subtitle && <Text style={styles.rowSubtitle} numberOfLines={1}>{subtitle}</Text>}
-      </View>
-      {loading
-        ? <ActivityIndicator size="small" color="#8f9be8" />
-        : <Ionicons name="chevron-forward" size={16} color="#64748b" style={{ marginTop: 2 }} />}
-    </Pressable>
-  );
-}
+const glow = { textShadowColor: 'rgba(96, 165, 250, 0.75)', textShadowRadius: 10 };
 
 const styles = StyleSheet.create({
-  root: { ...StyleSheet.absoluteFill, paddingHorizontal: 16, paddingBottom: 10, zIndex: 20 },
+  root: { ...StyleSheet.absoluteFill, paddingHorizontal: 24, justifyContent: 'space-between', zIndex: 20 },
   hero: { paddingTop: 16 },
   title: {
     fontSize: 32, fontWeight: '800', color: '#f8fafc', letterSpacing: 1,
@@ -193,42 +135,22 @@ const styles = StyleSheet.create({
   },
   status: { fontSize: 13, color: '#8f9be8', marginTop: 4, fontWeight: '600' },
   statusError: { color: '#f87171' },
-  // Leaves room for the lifted orb face.
-  faceSpace: { flex: 1, minHeight: 180 },
-  sheetWrap: { maxHeight: '58%' },
-  sheet: { borderRadius: 28, padding: 14, overflow: 'hidden' },
-  actions: { flexDirection: 'row', gap: 10, marginBottom: 12 },
-  primary: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: '#8f9be8', borderRadius: 18, paddingVertical: 14,
-    shadowColor: '#8f9be8', shadowOpacity: 0.7, shadowRadius: 12, shadowOffset: { width: 0, height: 0 },
+  bottom: { alignItems: 'center', paddingBottom: 18 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  action: { color: '#f8fafc', fontSize: 17, fontWeight: '700', letterSpacing: 0.3, ...glow },
+  dot: { color: '#8f9be8', fontSize: 17 },
+  hint: { color: '#64748b', fontSize: 12, marginTop: 4 },
+  tabs: { flexDirection: 'row', marginTop: 22, marginBottom: 8 },
+  tabWrap: { flexDirection: 'row', alignItems: 'center' },
+  tab: {
+    color: '#64748b', fontSize: 11, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase',
   },
-  primaryText: { color: '#0f172a', fontWeight: '800', fontSize: 15 },
-  secondary: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    borderRadius: 18, paddingVertical: 8, paddingHorizontal: 10,
-    backgroundColor: 'rgba(37, 99, 235, 0.16)', borderWidth: 1, borderColor: 'rgba(96, 165, 250, 0.4)',
-  },
-  secondaryText: { color: '#f8fafc', fontWeight: '700', fontSize: 15 },
-  secondarySub: { color: '#94a3b8', fontSize: 11, marginTop: 1 },
-  iconGlow: { textShadowColor: 'rgba(96, 165, 250, 0.8)', textShadowRadius: 6 },
-  tabs: {
-    flexDirection: 'row', backgroundColor: 'rgba(30, 41, 59, 0.6)', borderRadius: 12, padding: 3,
-    borderWidth: 1, borderColor: 'rgba(148, 163, 184, 0.22)', marginBottom: 6,
-  },
-  tab: { flex: 1, paddingVertical: 7, borderRadius: 9, alignItems: 'center' },
-  tabActive: { backgroundColor: 'rgba(143, 155, 232, 0.22)' },
-  tabText: { color: '#94a3b8', fontWeight: '600', fontSize: 13 },
-  tabTextActive: { color: '#f8fafc' },
-  list: { flexGrow: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 8, borderRadius: 12 },
-  rowPressed: { backgroundColor: 'rgba(143, 155, 232, 0.16)' },
-  rowTitle: { color: '#e2e8f0', fontSize: 14, fontWeight: '600' },
-  rowSubtitle: { color: '#64748b', fontSize: 12, marginTop: 2 },
-  error: { color: '#f87171', fontSize: 12, marginVertical: 4 },
-  empty: { color: '#64748b', fontSize: 13, textAlign: 'center', marginVertical: 14 },
-  footer: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 10, paddingHorizontal: 4 },
-  link: { color: '#8f9be8', fontSize: 13, fontWeight: '600' },
-  disabled: { opacity: 0.45 },
-  pressed: { opacity: 0.7 },
+  tabActive: { color: '#8f9be8', ...glow },
+  dotSmall: { color: '#475569', fontSize: 11, marginHorizontal: 8 },
+  list: { alignItems: 'center', gap: 8, maxWidth: '100%' },
+  item: { color: '#cbd5e1', fontSize: 14, fontWeight: '500', textAlign: 'center' },
+  meta: { color: '#64748b', fontSize: 12 },
+  pressed: { opacity: 0.6 },
+  error: { color: '#f87171', fontSize: 12, marginTop: 8, textAlign: 'center' },
+  browse: { color: '#8f9be8', fontSize: 12, fontWeight: '600', marginTop: 14 },
 });
