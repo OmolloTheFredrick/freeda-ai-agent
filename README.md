@@ -198,6 +198,23 @@ When a turn fails with a token-limit, auth, or server error, Freeda cools that c
 
 `freeda brain import-opencode` moves every provider's `ApiKeys` pool out of `opencode.json` into the secrets file, leaving one active key behind — the way to "free" `opencode.json` while keeping the pool available to all brains.
 
+#### Codex account rotation
+
+When code mode runs on Codex, Freeda can rotate through ChatGPT accounts saved with [`codex-accounts`](codex-accounts-reference.md):
+
+```sh
+freeda codex chain frostykenya freddbyte fredomollo-acc   # rotation order (aliases)
+freeda codex                 # chain, cooldowns, desktop account
+freeda codex check [alias]   # read quota (also refreshes tokens) and set cooldowns
+freeda codex rotate [alias]  # move the head to the end, or promote alias
+freeda codex reset [alias]   # clear cooldowns
+freeda codex chain --off     # back to plain ~/.codex
+```
+
+The global `~/.codex` login is never swapped. Each alias runs in its own `CODEX_HOME` (`~/.freeda/codex-homes/<alias>`) holding only its `auth.json`; everything else links back to `~/.codex`, so config, skills and threads are shared and a thread resumes on whichever account is next. The alias the desktop app is signed into uses `~/.codex` directly. Refreshed tokens are copied back into `~/.codex-accounts/<alias>/auth.json`.
+
+Each turn uses the first chain alias that isn't cooling down. Quota is read when the app-server starts on an account and from Codex's rate-limit updates; an exhausted account cools down until its window resets. A turn that fails with a usage-limit, rate-limit, or auth error cools the account and, if it hadn't run any tools, is retried on the next one. The chain lives under `codex_accounts` in `~/.freeda/config.json` and cooldowns in `~/.freeda/codex-accounts-state.json`.
+
 Env overrides: `FREEDA_BASE_PROVIDER` / `FREEDA_BASE_MODEL` / `FREEDA_BASE_API_KEY` (and the same `_THINK_` / `_CODE_` forms), `FREEDA_SECRETS` for the key-store path, or `FREEDA_BRAINS` with the whole `brains` block as JSON. When no `brains` block is set, Freeda falls back to the active provider in `pyclaw.json` exactly as before.
 
 ## Other programs in this folder

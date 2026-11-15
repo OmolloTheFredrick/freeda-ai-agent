@@ -1985,6 +1985,7 @@ function renderBackendPop() {
   if (xt.available === false) cxSub = 'CLI not found (npm i -g @openai/codex)';
   else if (xt.error) cxSub = xt.error;
   else if (xt.state && xt.state !== 'idle') cxSub = xt.state;
+  if (!xt.error && xt.available !== false && xt.account) cxSub = 'account ' + xt.account + (xt.state && xt.state !== 'idle' ? ' \u00b7 ' + xt.state : '');
   let html = '<div class="text-[10px] uppercase tracking-[.18em] text-slate-500 px-1">Code backend</div><div class="space-y-1" role="radiogroup">' +
     opt('opencode', 'terminal-square', 'OpenCode', 'opencode subprocess') + opt('copilot', 'bot', 'Copilot', cpSub) + opt('codex', 'sparkles', 'Codex', cxSub) + '</div>';
   const where = CB.folder || CB.workdir || '';
@@ -2107,7 +2108,7 @@ function renderModel() {
     note.textContent = bits.join(' \u00b7 ');
     note.classList.toggle('hidden', !bits.length);
     const st = CB.codex || {};
-    $('srvTxt').textContent = 'OpenAI Codex' + (st.state && st.state !== 'ready' ? ' \u00b7 ' + st.state : '');
+    $('srvTxt').textContent = 'OpenAI Codex' + (st.account ? ' \u00b7 ' + st.account : '') + (st.state && st.state !== 'ready' ? ' \u00b7 ' + st.state : '');
     return;
   }
   if (!ocModel) {

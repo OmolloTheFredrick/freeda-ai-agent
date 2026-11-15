@@ -11,6 +11,7 @@ from freeda_cli_wake import cmd_wake
 from freeda_cli_agent import cmd_agent
 from freeda_cli_code_brain import cmd_code_brain
 from freeda_cli_brain import cmd_brain
+from freeda_cli_codex import cmd_codex
 from freeda_cli_exit import cmd_exit
 from freeda_cli_refresh import cmd_refresh
 from freeda_cli_radio import cmd_radio
@@ -147,6 +148,17 @@ def build_parser() -> argparse.ArgumentParser:
                        help="For `freeda brain rotate`: only clear cooldowns "
                             "for this brain (base, think, or code).")
     brain.set_defaults(func=cmd_brain)
+
+    codex = sub.add_parser(
+        "codex",
+        help="Show or set the codex-accounts aliases Freeda's Codex code mode "
+             "rotates through when an account runs out of quota.",
+    )
+    codex.add_argument("action", nargs="?", default="show",
+                       help="show (default), chain, rotate, reset, or check.")
+    codex.add_argument("rest", nargs="*", help="Aliases for chain/rotate/reset/check.")
+    codex.add_argument("--off", action="store_true", help="For `chain`: disable rotation.")
+    codex.set_defaults(func=cmd_codex)
 
     exit_parser = sub.add_parser(
         "exit",

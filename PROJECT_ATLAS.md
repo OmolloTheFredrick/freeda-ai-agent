@@ -20,7 +20,7 @@ The source tree also includes standalone/older widgets, UI-only prototypes, expe
 | Primary languages | Python; TypeScript/TSX for the Expo phone app; HTML/CSS/JavaScript embedded in Python desktop modules. |
 | Desktop entry | `python freeda.py`; CLI alternative: `freeda wake`. |
 | Terminal agent | `python agent.py`; CLI alternative: `freeda agent`. |
-| CLI | Install from `freeda-cli/`; commands include `detect`, `config`, `status`, `power up/down`, `wake`, `agent`, `code-brain`, `exit`, and `refresh`. |
+| CLI | Install from `freeda-cli/`; commands include `detect`, `config`, `status`, `power up/down`, `wake`, `agent`, `code-brain`, `brain`, `codex` (Codex account rotation), `exit`, and `refresh`. |
 | Mobile app | `cd freeda-mobile/expo-freda-mobile && npm install && npx expo start`; currently a separate Expo app. |
 | Mobile bridge | `python mobile_bridge.py` starts the WebSocket service on port 18789 by default. |
 | Python dependencies | `requirements.txt` is a 420-line, fully pinned snapshot of one environment, including editable Git dependencies; `constraints.txt` limits MCP to `<2`. It is environment-specific rather than a small cross-platform app manifest. |

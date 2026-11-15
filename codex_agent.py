@@ -13,6 +13,13 @@ Environment:
   FREEDA_CODEX_PERMISSIONS  ``auto`` approves everything (headless use)
   FREEDA_CODEX_APPROVAL     Codex approval policy: on-request (default) | untrusted | never
   FREEDA_CODEX_SANDBOX      read-only | workspace-write (default) | danger-full-access
+
+Multiple ChatGPT accounts: with a ``codex_accounts.chain`` in
+``~/.freeda/config.json`` (see :mod:`codex_accounts`), each turn runs on the
+first alias in the chain that isn't cooling down. An account that is out of
+quota (checked when the app-server starts, and from rate-limit updates) or
+whose turn fails with a usage-limit/auth error is cooled down, the app-server
+restarts on the next alias, and a turn that hadn't run any tools is retried.
 """
 from __future__ import annotations
 
@@ -69,6 +76,10 @@ def _sandbox() -> str:
     return value if value in ("read-only", "workspace-write", "danger-full-access") else "workspace-write"
 
 
+class _Rotate(Exception):
+    """The turn failed on an exhausted account before doing anything."""
+
+
 class _Turn:
     def __init__(self, emit: Emit, model: str, thread_id: str) -> None:
         self.emit = emit
@@ -86,6 +97,7 @@ class _Turn:
         self.streamed: set[str] = set()
         self.reasoned: set[str] = set()
         self.error = ""
+        self.error_kind = ""
         self.aborted = False
         self.done: Optional[asyncio.Future] = None
 
@@ -106,6 +118,9 @@ class CodexCodeAgent:
         self._ask_lock = threading.Lock()
         self._models: list[dict[str, Any]] = []
         self._account = ""
+        self._alias = ""                            # codex-accounts alias in use ("" = ~/.codex)
+        self._home: Optional[str] = None            # CODEX_HOME for that alias
+        self._resets_at = 0.0
         self._stderr_tail: list[str] = []
         self.last_error = ""
 
@@ -148,9 +163,13 @@ class CodexCodeAgent:
                                "or set FREEDA_CODEX_PATH")
         self._loaded.clear()
         self._seeded.clear()
+        self._resets_at = 0.0
+        env = None
+        if self._home:
+            env = dict(os.environ, CODEX_HOME=self._home)
         proc = await asyncio.create_subprocess_exec(
             path, "app-server", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE, limit=64 * 1024 * 1024)
+            stderr=asyncio.subprocess.PIPE, limit=64 * 1024 * 1024, env=env)
         self._proc = proc
         asyncio.get_running_loop().create_task(self._read(proc))
         asyncio.get_running_loop().create_task(self._drain_stderr(proc))
@@ -178,6 +197,76 @@ class CodexCodeAgent:
                     proc.kill()
                 except Exception:
                     pass
+        self._save_token()
+
+    def _save_token(self) -> None:
+        if self._alias and self._home:
+            import codex_accounts
+            codex_accounts.save_back(self._alias)
+
+    # -- account rotation ------------------------------------------------------
+    async def _switch(self, alias: str, home: Optional[str]) -> None:
+        if self._start_lock is None:
+            self._start_lock = asyncio.Lock()
+        async with self._start_lock:
+            await self._kill()
+            self._alias, self._home = alias, home
+            await self._spawn()
+
+    async def _ensure_account(self, emit: Emit) -> None:
+        """Run the app-server on the first usable alias of the rotation chain."""
+        import codex_accounts as ca
+        if not ca.enabled():
+            if self._alias and not self._turns:
+                await self._switch("", None)
+            return
+        tried: list[str] = []
+        while True:
+            alias = ca.pick(tuple(tried))
+            if alias is None:
+                who, until = ca.next_ready()
+                when = f"; {who} is ready again {time.strftime('%a %d %b %H:%M', time.localtime(until))}" if who else ""
+                raise RuntimeError("Every Codex account in the rotation is out of quota or cooling down" + when)
+            home = ca.home_for(alias)
+            running = self._proc is not None and self._proc.returncode is None
+            if running and (alias, home) == (self._alias, self._home):
+                return
+            if running and self._turns:
+                return  # another conversation is mid-turn; switch on a later turn
+            previous = self._alias
+            await self._switch(alias, home)
+            try:
+                limits = await self._request("account/rateLimits/read", {}, timeout=30, ready=True)
+            except Exception as exc:
+                kind = ca.classify("", str(exc))
+                if kind:
+                    ca.cooldown(alias, ca.penalty(kind), kind, str(exc))
+                    emit("notice", {"tone": "warn", "icon": "user", "label": f"Codex account {alias} unavailable",
+                                    "detail": str(exc)})
+                    tried.append(alias)
+                    continue
+                limits = None
+            self._save_token()
+            resets = ca.exhausted(limits)
+            if resets:
+                ca.cooldown(alias, resets, ca.QUOTA, "out of quota")
+                emit("notice", {"tone": "warn", "icon": "gauge", "label": f"Codex account {alias} is out of quota",
+                                "detail": "resets " + time.strftime("%a %d %b %H:%M", time.localtime(resets))})
+                tried.append(alias)
+                continue
+            if alias != previous:
+                emit("notice", {"tone": "info", "icon": "user", "label": f"Codex account: {alias}",
+                                "detail": "desktop login (~/.codex)" if home is None else home})
+            return
+
+    def _note_limits(self, params: dict) -> None:
+        if not self._alias:
+            return
+        import codex_accounts as ca
+        resets = ca.exhausted(params)
+        if resets:
+            self._resets_at = resets
+            ca.cooldown(self._alias, resets, ca.QUOTA, "rate-limit update")
 
     def stop(self) -> None:
         with self._lock:
@@ -290,9 +379,11 @@ class CodexCodeAgent:
         return model_id or "default"
 
     def status(self) -> dict[str, Any]:
+        import codex_accounts
         running = self._proc is not None and self._proc.returncode is None
         return {"available": available(), "state": "ready" if running else "idle",
-                "error": self.last_error, "models": len(self._models), "binary": binary()}
+                "error": self.last_error, "models": len(self._models), "binary": binary(),
+                "account": self._alias, "accounts": codex_accounts.summary()}
 
     # -- threads ---------------------------------------------------------------
     def _thread_params(self, cwd: str, model: str) -> dict[str, Any]:
@@ -346,6 +437,19 @@ class CodexCodeAgent:
 
     async def _run(self, prompt: str, cwd: str, conversation: str, model: str,
                    emit: Emit, files: list[str], preamble: str) -> dict[str, Any]:
+        import codex_accounts
+        attempts = max(1, len(codex_accounts.chain()))
+        for attempt in range(attempts):
+            await self._ensure_account(emit)
+            try:
+                return await self._run_once(prompt, cwd, conversation, model, emit, files, preamble)
+            except _Rotate as exc:
+                if attempt + 1 >= attempts:
+                    raise RuntimeError(str(exc)) from None
+        raise RuntimeError("Codex account rotation exhausted")
+
+    async def _run_once(self, prompt: str, cwd: str, conversation: str, model: str,
+                        emit: Emit, files: list[str], preamble: str) -> dict[str, Any]:
         import code_backend
         await self._ready()
         thread_id, used_model = await self._thread(conversation, cwd, model, emit, preamble)
@@ -390,7 +494,18 @@ class CodexCodeAgent:
             raise RuntimeError(f"Codex did not finish within {int(TURN_TIMEOUT)}s")
         finally:
             self._turns.pop(thread_id, None)
+            self._save_token()
         answer = "".join(turn.text).strip()
+        if turn.error and turn.error_kind and self._alias:
+            import codex_accounts as ca
+            alias = self._alias
+            ca.cooldown(alias, ca.penalty(turn.error_kind, self._resets_at or None), turn.error_kind, turn.error)
+            retry = not answer and not turn.tools
+            emit("notice", {"tone": "warn", "icon": "user", "label": f"Codex account {alias} cooled down",
+                            "detail": turn.error + (" — retrying on the next account" if retry
+                                                    else " — the next turn uses the next account")})
+            if retry:
+                raise _Rotate(turn.error)
         if turn.error and not answer:
             raise RuntimeError(turn.error)
         code_backend.append_turn(conversation, "codex", "user", user_prompt)
@@ -480,6 +595,9 @@ class CodexCodeAgent:
         return "", False
 
     def _on_notification(self, method: str, p: dict) -> None:
+        if method == "account/rateLimits/updated":
+            self._note_limits(p)
+            return
         turn = self._turns.get(p.get("threadId") or "")
         if turn is None:
             return
@@ -570,14 +688,22 @@ class CodexCodeAgent:
             else:
                 emit("notice", {"tone": "error", "icon": "alert", "label": "Codex error", "detail": message})
                 turn.error = turn.error or message
+                turn.error_kind = turn.error_kind or self._error_kind(err)
         elif method == "turn/completed":
             t = p.get("turn") or {}
             status = t.get("status")
             if status == "interrupted":
                 turn.aborted = True
             elif status == "failed":
-                turn.error = turn.error or str((t.get("error") or {}).get("message") or "Codex turn failed")
+                err = t.get("error") or {}
+                turn.error = turn.error or str(err.get("message") or "Codex turn failed")
+                turn.error_kind = turn.error_kind or self._error_kind(err)
             self._finish(turn)
+
+    @staticmethod
+    def _error_kind(err: dict) -> str:
+        import codex_accounts
+        return codex_accounts.classify(err.get("codexErrorInfo"), str(err.get("message") or ""))
 
     # -- approvals -------------------------------------------------------------
     def _ask(self, fields: dict[str, Any]) -> tuple[bool, bool, str]:
