@@ -281,6 +281,21 @@ def session_for(conv: Any, backend: str, cwd: str = "") -> str:
     return str(slot.get("session") or "")
 
 
+def native_turns(conv: Any, backend: str) -> int:
+    """Turns ``backend`` has run in its current native session for ``conv``.
+
+    Sessions linked before this was tracked are estimated from the log.
+    """
+    entry = _load_sessions().get(_conversation_id(conv)) or {}
+    slot = (entry.get("backends") or {}).get(backend) or {}
+    if not slot.get("session"):
+        return 0
+    if slot.get("native_turns") is not None:
+        return int(slot["native_turns"] or 0)
+    return sum(1 for r in read_turns(conv)
+               if r.get("backend") == backend and r.get("role") == "user")
+
+
 def link_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> None:
     """Remember ``backend``'s native session id for ``conv``."""
     if not session_id:
@@ -288,6 +303,9 @@ def link_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> Non
     with _sessions_lock:
         entry = _entry(conv)
         slot = entry["backends"].setdefault(backend, {})
+        # Turns run in this native session, so long ones can be rotated.
+        same = str(slot.get("session") or "") == str(session_id)
+        slot["native_turns"] = (int(slot.get("native_turns") or 0) + 1) if same else 1
         slot["session"] = str(session_id)
         slot["updated"] = time.time()
         if cwd:
@@ -397,6 +415,10 @@ def read_turns(conv: Any) -> list[dict[str, Any]]:
     return rows
 
 
+_HANDOFF_USER_CHARS = 1500
+_HANDOFF_REPLY_CHARS = 1000
+
+
 def handoff(conv: Any, backend: str, *, full: bool = False,
             max_chars: int = 6000) -> tuple[str, int, list[str]]:
     """Turns ``backend`` has not seen: ``(text, count, other backends)``.
@@ -415,15 +437,24 @@ def handoff(conv: Any, backend: str, *, full: bool = False,
     if not rows:
         return "", 0, []
     origins = sorted({str(r.get("backend") or "freeda") for r in rows} - {backend})
-    lines = []
-    for row in rows:
+    # Newest first, whole messages only: long replies are clipped so a few
+    # walls of text can't crowd out the recent exchange.
+    lines: list[str] = []
+    used = 0
+    for row in reversed(rows):
         who = "User" if row.get("role") == "user" else "Assistant"
         origin = row.get("backend") or "freeda"
-        lines.append(f"[{who} · {origin}]\n{row['content']}")
-    text = "\n\n".join(lines)
-    if len(text) > max_chars:
-        text = "… earlier turns omitted …\n\n" + text[-max_chars:]
-    return f"{header}\n\n{text}", len(rows), origins
+        body = str(row["content"]).strip()
+        cap = _HANDOFF_USER_CHARS if who == "User" else _HANDOFF_REPLY_CHARS
+        if len(body) > cap:
+            body = body[:cap].rstrip() + " … [clipped]"
+        line = f"[{who} · {origin}]\n{body}"
+        if lines and used + len(line) > max_chars:
+            lines.append("… earlier turns omitted …")
+            break
+        lines.append(line)
+        used += len(line) + 2
+    return f"{header}\n\n" + "\n\n".join(reversed(lines)), len(rows), origins
 
 
 def handoff_text(conv: Any, backend: str, *, full: bool = False,

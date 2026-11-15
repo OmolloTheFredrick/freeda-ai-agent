@@ -97,6 +97,7 @@ _COOLDOWN_S = {
     "auth_error": 900.0,
     "auth_permanent": 30 * 24 * 3600.0,
     "server_error": 120.0,
+    "timeout": 120.0,
     "unknown": 120.0,
 }
 _MAX_COOLDOWN_S = 6 * 3600.0
@@ -583,6 +584,8 @@ def classify_error(error: Any) -> str:
     if has("500", "502", "503", "504", "server error", "internal error",
            "overloaded", "unavailable"):
         return "server_error"
+    if has("timed out", "timeout"):
+        return "timeout"
     return "unknown"
 
 

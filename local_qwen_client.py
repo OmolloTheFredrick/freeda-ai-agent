@@ -71,6 +71,8 @@ DIRECT_HISTORY_TURNS = 6
 TOKENHARBOR_URL = "https://tokenharbor.ai/v1"
 TOKENHARBOR_MODEL = "deepseek-v4.1-flash:free"
 OPENCODE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_TIMEOUT", "600"))
+#: Turns before code mode starts a fresh OpenCode session (0 = never).
+OPENCODE_SESSION_TURNS = int(os.environ.get("FREEDA_OPENCODE_SESSION_TURNS", "25"))
 #: Token budget for a resumed transcript's live context.  Older messages stay
 #: on disk; they are just not sent to the model (and would blow a local window).
 RESUME_TOKEN_BUDGET = int(os.environ.get("FREEDA_RESUME_TOKENS", "24000"))
@@ -1236,6 +1238,15 @@ class LocalLMClient:
 
         prompt = build_prompt(full=not stored and not cont_latest)
         resumed = str(self._failover.get("opencode_session") or "")
+        turns_in_session = code_backend.native_turns(conv, "opencode") if stored else 0
+        if stored and not resumed and 0 < OPENCODE_SESSION_TURNS <= turns_in_session:
+            # A long OpenCode session re-reads (and keeps re-compacting) its
+            # whole history every turn; start fresh with the recent log instead.
+            emit("notice", tone="info", icon="history",
+                 label="Started a fresh OpenCode session",
+                 detail=f"the last one ran {turns_in_session} turns; recent context carried over")
+            stored = ""
+            prompt = build_prompt(full=True)
         if resumed:
             # The previous code-brain key already started this turn in that
             # OpenCode session (the prompt is in it), so the next key continues.
@@ -1930,6 +1941,7 @@ class LocalLMClient:
             ordered = list(candidates)
 
         tried: list[str] = []
+        timeouts = 0
         last_exc: Optional[BaseException] = None
         try:
             for cand in ordered:
@@ -1995,6 +2007,13 @@ class LocalLMClient:
                     last_exc = exc
                     if not mod.should_rotate(category):
                         raise
+                    # One retry on another key covers a stalled provider; a
+                    # second stall is the request itself, so stop rather than
+                    # spend a full timeout on every key.
+                    if category == "timeout":
+                        timeouts += 1
+                        if timeouts > 1:
+                            raise
                     # Promote the next healthy candidate when there is one; when
                     # none is healthy yet, keep walking ``ordered`` so an early
                     # recovery (or a reset limit) still gets a chance.
