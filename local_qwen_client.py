@@ -1959,6 +1959,12 @@ class LocalLMClient:
                     emit("brain_model", brain=brain, provider=cand.provider,
                          model=cand.model, label=cand.label, srv=cand.endpoint)
                 self._forced_provider = self._candidate_provider(cand, brain)
+                if self._forced_provider.name == "opencode":
+                    try:
+                        mod.sync_opencode(cand)
+                    except Exception as sync_exc:  # noqa: BLE001
+                        self._log(f"[freeda] could not write {cand.label} to "
+                                  f"opencode.json: {sync_exc}")
                 if len(tried) > 1:
                     emit("brain_switch", brain=brain, provider=cand.provider,
                          model=cand.model, label=cand.label)
@@ -1992,7 +1998,10 @@ class LocalLMClient:
                     # Promote the next healthy candidate when there is one; when
                     # none is healthy yet, keep walking ``ordered`` so an early
                     # recovery (or a reset limit) still gets a chance.
-                    nxt = mod.next_available(brain, exclude=tried)
+                    # OpenCode candidates write their own key before each
+                    # attempt (sync_opencode), so only base/think persist here.
+                    nxt = (None if self._forced_provider.name == "opencode"
+                           else mod.next_available(brain, exclude=tried))
                     if nxt is not None:
                         try:
                             mod.persist_active(brain, nxt)
