@@ -247,6 +247,7 @@ class CodexCodeAgent:
                     continue
                 limits = None
             self._save_token()
+            ca.note_usage(alias, limits)
             resets = ca.exhausted(limits)
             if resets:
                 ca.cooldown(alias, resets, ca.QUOTA, "out of quota")
@@ -263,6 +264,7 @@ class CodexCodeAgent:
         if not self._alias:
             return
         import codex_accounts as ca
+        ca.note_usage(self._alias, params)
         resets = ca.exhausted(params)
         if resets:
             self._resets_at = resets

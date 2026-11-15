@@ -168,6 +168,30 @@ def clear(alias: str = "") -> None:
     _write(_state_path(), state)
 
 
+def note_usage(alias: str, snapshot: Any) -> None:
+    """Remember an alias's latest rate-limit reading (for status displays)."""
+    if not alias or not isinstance(snapshot, dict):
+        return
+    limits = snapshot.get("rateLimits") if isinstance(snapshot.get("rateLimits"), dict) else snapshot
+    windows = [w for w in (limits.get("primary"), limits.get("secondary")) if isinstance(w, dict)]
+    if not windows:
+        return
+    top = max(windows, key=lambda w: float(w.get("usedPercent") or 0))
+    state = _state()
+    block = state.get("usage") if isinstance(state.get("usage"), dict) else {}
+    block[alias] = {"used_pct": float(top.get("usedPercent") or 0),
+                    "window_mins": top.get("windowDurationMins"),
+                    "resets_at": float(top.get("resetsAt") or 0), "at": time.time()}
+    state["usage"] = block
+    _write(_state_path(), state)
+
+
+def usage(alias: str) -> dict[str, Any]:
+    block = _state().get("usage")
+    entry = block.get(alias) if isinstance(block, dict) else None
+    return entry if isinstance(entry, dict) else {}
+
+
 def pick(exclude: tuple[str, ...] = ()) -> Optional[str]:
     """First alias in the chain that isn't cooling down, or None."""
     now = time.time()
@@ -309,7 +333,8 @@ def summary() -> list[dict[str, Any]]:
         entry = cooling(alias)
         out.append({"alias": alias, "desktop": alias == current,
                     "cooling_until": float(entry["until"]) if entry else 0.0,
-                    "reason": str(entry.get("reason") or "") if entry else ""})
+                    "reason": str(entry.get("reason") or "") if entry else "",
+                    "usage": usage(alias)})
     return out
 
 
@@ -357,6 +382,7 @@ def probe(alias: str, binary: str, timeout: float = 45.0) -> dict[str, Any]:
         out["email"], out["plan"] = str(account.get("email") or ""), str(account.get("planType") or "")
         out["limits"] = call(3, "account/rateLimits/read", {})
         out["resets_at"] = exhausted(out["limits"])
+        note_usage(alias, out["limits"])
     except Exception as exc:  # noqa: BLE001 - reported to the caller
         out["error"] = str(exc)
     finally:

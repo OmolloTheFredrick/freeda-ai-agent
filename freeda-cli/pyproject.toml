@@ -28,6 +28,10 @@ py-modules = [
     "freeda_cli_workspace",
     "freeda_cli_logs",
     "freeda_cli_opencode",
+    "freeda_cli_brain",
+    "freeda_cli_codex",
+    "freeda_cli_copilot",
+    "freeda_cli_usage",
     "opencode_model",
 ]
 

@@ -150,7 +150,8 @@ Freeda routes each kind of work to a *brain*:
 Each brain is an ordered chain of `{provider, model}` candidates; the first available one is active. Set the chains from the CLI or in `~/.freeda/config.json`:
 
 ```sh
-freeda brain                                    # show all three brains
+freeda brain                                    # show all three brains, with live usage/limits per key
+freeda brain --fresh | --no-usage               # re-read usage (else cached 5 min) | skip network reads
 freeda brain base mlx qwen/qwen3.5-9b           # set the base brain's provider/model
 freeda brain think tokenharbor deepseek-v4.1-flash:free
 freeda brain code tokenharbor deepseek-v4.1-flash:free   # also sets OpenCode's model

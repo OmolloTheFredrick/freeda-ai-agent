@@ -133,6 +133,10 @@ def build_parser() -> argparse.ArgumentParser:
     brain.add_argument("--model", default=None,
                        help="Model used to probe keys for `freeda brain check` "
                             "and `freeda brain rotate`.")
+    brain.add_argument("--no-usage", dest="no_usage", action="store_true",
+                       help="Show brains without reading per-key usage/limits.")
+    brain.add_argument("--fresh", action="store_true",
+                       help="Re-read usage/limits instead of the 5-minute cache.")
     brain.add_argument("--chat", action="store_true",
                        help="Force a chat probe for `freeda brain check`, even "
                             "when the recorded quota verdict is still fresh.")

@@ -106,9 +106,18 @@ def _human_seconds(seconds: float) -> str:
     return f"{seconds}s"
 
 
-def _show(brains: Any) -> int:
+def _show(brains: Any, usage: bool = True, fresh: bool = False) -> int:
     print("🧠 Freeda brains")
     print("─" * 48)
+    readings: dict[str, dict[str, Any]] = {}
+    fmt = None
+    if usage:
+        try:
+            import freeda_cli_usage as fmt
+            readings = fmt.fetch_all([c for b in brains.BRAIN_NAMES for c in brains.chain(b)],
+                                     refresh=fresh)
+        except Exception:  # noqa: BLE001 - never let display break
+            fmt, readings = None, {}
     text = False
     for brain in brains.BRAIN_NAMES:
         candidates = brains.chain(brain)
@@ -139,13 +148,15 @@ def _show(brains: Any) -> int:
                 else:
                     marker = "○"
                     extra = ""
+                if fmt is not None:
+                    extra += fmt.label(cand, readings)
                 print(f"{pad}{marker} {cand.label}   {cand.base_url or '(no baseUrl)'}{extra}")
                 text = True
         if brain == "code":
             print(f"    codex{agents['codex']}")
-            _show_codex_accounts()
+            _show_codex_accounts(usage)
             print(f"    copilot{agents['copilot']}")
-            print(f"      ● copilot/{agents['copilot_model']}   {_copilot_account()}")
+            print(f"      ● copilot/{agents['copilot_model']}   {_copilot_account(usage)}")
     print()
     print("  key pools:")
     providers = {}
@@ -168,6 +179,7 @@ def _show(brains: Any) -> int:
     print("  set with: freeda brain <base|think|code> <provider> [model]")
     print("  pools:    freeda brain import-pyclaw | import-opencode")
     print("  health:   freeda brain health [brain]")
+    print("  usage:    live per key (cached 5m) · --fresh to re-read · --no-usage to skip")
     print("  clear:    freeda brain reset [brain]")
     print("  prune:    freeda brain prune")
     print("  check:    freeda brain check [provider] [--chat]")
@@ -177,7 +189,7 @@ def _show(brains: Any) -> int:
     return 0
 
 
-def _show_codex_accounts() -> None:
+def _show_codex_accounts(usage: bool = True) -> None:
     """The Codex code backend's account chain, shown like a brain chain."""
     ca = _load_module("codex_accounts")
     if ca is None:
@@ -199,6 +211,12 @@ def _show_codex_accounts() -> None:
         else:
             marker = "●" if row["alias"] == head else "○"
             extra = ""
+        if usage:
+            try:
+                from freeda_cli_usage import codex_label
+                extra += codex_label(row.get("usage") or {}, cooling=bool(row["cooling_until"]))
+            except Exception:  # noqa: BLE001
+                pass
         print(f"      {marker} codex/{row['alias']}   {where}{extra}")
 
 
@@ -221,12 +239,16 @@ def _code_agents() -> dict[str, str]:
     return out
 
 
-def _copilot_account() -> str:
-    """``login · plan`` for the gh-signed-in Copilot account."""
+def _copilot_account(usage: bool = True) -> str:
+    """``login · plan`` (+ premium usage) for the gh-signed-in Copilot account."""
     try:
         from freeda_cli_copilot import account_label, fetch
         info, _ = fetch(timeout=4.0)
-        return account_label(info) or "GitHub Copilot"
+        label = account_label(info) or "GitHub Copilot"
+        if usage:
+            from freeda_cli_usage import copilot_label
+            label += copilot_label(info)
+        return label
     except Exception:  # noqa: BLE001 - never let display break
         return "GitHub Copilot"
 
@@ -306,7 +328,8 @@ def cmd_brain(args: argparse.Namespace) -> int:
     rest: list[str] = list(getattr(args, "rest", []) or [])
 
     if action in ("show", ""):
-        return _show(brains)
+        return _show(brains, usage=not getattr(args, "no_usage", False),
+                     fresh=bool(getattr(args, "fresh", False)))
 
     if action == "health":
         target = rest[0].lower() if rest else None
