@@ -113,30 +113,39 @@ def _show(brains: Any) -> int:
     for brain in brains.BRAIN_NAMES:
         candidates = brains.chain(brain)
         print(f"  {brain}")
+        pad = "    "
+        if brain == "code":
+            agents = _code_agents()
+            print(f"    opencode{agents['opencode']}")
+            pad = "      "
         if not candidates:
-            print("    (unset — no model pinned)")
+            print(f"{pad}(unset — no model pinned)")
             text = True
-            continue
-        try:
-            active = brains.current(brain)
-            snap = brains.health(brain)
-        except Exception:  # noqa: BLE001 - never let display break
-            active, snap = (candidates[0] if candidates else None), {}
-        for cand in candidates:
-            state = snap.get(cand.id) or {}
-            if not state.get("available", True):
-                marker = "✕"
-                extra = (f"  cooling {_human_seconds(state.get('cooldown_s', 0))}"
-                         f" · {state.get('category', 'error')}")
-            elif active is not None and cand.id == active.id:
-                marker = "●"
-                extra = ""
-            else:
-                marker = "○"
-                extra = ""
-            print(f"    {marker} {cand.label}   {cand.base_url or '(no baseUrl)'}{extra}")
-            text = True
-    _show_codex_accounts()
+        else:
+            try:
+                active = brains.current(brain)
+                snap = brains.health(brain)
+            except Exception:  # noqa: BLE001 - never let display break
+                active, snap = (candidates[0] if candidates else None), {}
+            for cand in candidates:
+                state = snap.get(cand.id) or {}
+                if not state.get("available", True):
+                    marker = "✕"
+                    extra = (f"  cooling {_human_seconds(state.get('cooldown_s', 0))}"
+                             f" · {state.get('category', 'error')}")
+                elif active is not None and cand.id == active.id:
+                    marker = "●"
+                    extra = ""
+                else:
+                    marker = "○"
+                    extra = ""
+                print(f"{pad}{marker} {cand.label}   {cand.base_url or '(no baseUrl)'}{extra}")
+                text = True
+        if brain == "code":
+            print(f"    codex{agents['codex']}")
+            _show_codex_accounts()
+            print(f"    copilot{agents['copilot']}")
+            print(f"      ● copilot/{agents['copilot_model']}   GitHub Copilot")
     print()
     print("  key pools:")
     providers = {}
@@ -177,9 +186,8 @@ def _show_codex_accounts() -> None:
         head = ca.pick()
     except Exception:  # noqa: BLE001 - never let display break
         return
-    print("  codex")
     if not rows:
-        print("    (rotation off — uses ~/.codex)")
+        print("      (rotation off — uses ~/.codex)")
         return
     home = str(Path.home())
     for row in rows:
@@ -190,7 +198,26 @@ def _show_codex_accounts() -> None:
         else:
             marker = "●" if row["alias"] == head else "○"
             extra = ""
-        print(f"    {marker} codex/{row['alias']}   {where}{extra}")
+        print(f"      {marker} codex/{row['alias']}   {where}{extra}")
+
+
+def _code_agents() -> dict[str, str]:
+    """Header suffixes for the code agents: the active one and pinned models."""
+    cb = _load_module("code_backend")
+    try:
+        cfg = cb.settings() if cb is not None else {}
+        current = cb.backend() if cb is not None else "opencode"
+    except Exception:  # noqa: BLE001 - never let display break
+        cfg, current = {}, "opencode"
+    out = {}
+    for name in ("opencode", "codex", "copilot"):
+        model = str(cfg.get(f"{name}_model") or "") if name != "opencode" else ""
+        bits = [f"model {model}"] if model and name == "codex" else []
+        if name == current:
+            bits.append("← active")
+        out[name] = ("   " + " · ".join(bits)) if bits else ""
+    out["copilot_model"] = str(cfg.get("copilot_model") or "auto")
+    return out
 
 
 def _codex_account_count() -> int:
