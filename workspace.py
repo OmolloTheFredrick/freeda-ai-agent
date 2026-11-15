@@ -516,12 +516,12 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
               <div style="line-height: 1.4rem;">
                 <div>
                 
-                <p id="modelLabel" class="tag text-cyan-300/80">Local · MLX · Qwen 3.5 9B · 4-bit</p>
+                <p id="modelLabel" class="tag text-cyan-300/80">Reading model…</p>
                 <p id="modelNote" class="tag hidden"></p>
               </div>
               <div class="model-specifics">
                 <div class="tag">
-                  <span class="flex items-center gap-1.5"><span id="srvDot" class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span><span id="srvTxt" class="text-sky-300">127.0.0.1:8000</span></span>
+                  <span class="flex items-center gap-1.5"><span id="srvDot" class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span><span id="srvTxt" class="text-sky-300">—</span></span>
                   
                 </div>
               </div>
@@ -711,7 +711,7 @@ function setMode(next, fromUser) {
   const code = mode === 'code';
   renderModes();
   $('modeDesc').textContent = MODES[mode].desc + (code ? ' · ' + backendDesc() : ' · PyClaw agent loop');
-  renderBackendChip(); renderModel();
+  renderBackendChip(); renderModel(); refreshModelInfo();
   $('composer').classList.toggle('code-mode', code);
   $('userPrompt').placeholder = 'Message Freeda, or type / to see tools…';
   renderTools();
@@ -1946,8 +1946,9 @@ function liveConn(p) {
   scrollDown();
 }
 
-/* Model widget: shows the OpenCode session's model while one is open. */
-const MODEL_DEFAULT = { label: $('modelLabel').textContent, srv: $('srvTxt').textContent };
+/* Model widget: the model the next turn will use. Code mode follows the
+   OpenCode session (or the Copilot/Codex pick), and chat/plan/work follow the
+   active brain's chain, so the panel never shows a model that cannot run. */
 /* ---------- code backend (OpenCode / Copilot / Codex) ---------- */
 var CB = { backend: 'opencode', folder: '', workdir: '', copilot_model: 'auto', copilot: {}, codex_model: '', codex: {}, busy: false };
 var cpLast = null, cpModels = null, cxLast = null, cxModels = null;
@@ -2081,7 +2082,22 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 let ocModel = null, ocServer = '';
+let brainInfo = null;   // { mode, brain, label, srv, ... } from Python
 const modelName = (m) => (m && m.id ? [m.provider, m.id, m.variant].filter(Boolean).join(' \u00b7 ') : '');
+
+/* Ask Python which model the next turn will use in this mode, so the panel
+   tracks the brain's chain instead of a fixed default. Re-run on a mode change,
+   on a brain rotation, and once the bridge is up. */
+async function refreshModelInfo() {
+  if (!HAS_PY()) { renderModel(); return; }
+  const want = mode;
+  let r = null;
+  try { r = await bridgeCall('model_info', want); } catch (e) { r = null; }
+  if (r && r.mode === want) brainInfo = r;
+  else if (!brainInfo || brainInfo.mode !== want) brainInfo = null;
+  renderModel();
+}
+
 function renderModel() {
   const lbl = $('modelLabel'), note = $('modelNote');
   if (!ocModel && mode === 'code' && CB.backend === 'copilot') {
@@ -2111,21 +2127,43 @@ function renderModel() {
     $('srvTxt').textContent = 'OpenAI Codex' + (st.account ? ' \u00b7 ' + st.account : '') + (st.state && st.state !== 'ready' ? ' \u00b7 ' + st.state : '');
     return;
   }
-  if (!ocModel) {
-    lbl.textContent = MODEL_DEFAULT.label; lbl.title = '';
+  if (!ocModel && mode === 'code') {
+    // OpenCode before its first turn: the configured model, not a local one.
+    const id = (brainInfo && brainInfo.mode === 'code' && brainInfo.opencode) || '';
+    lbl.textContent = 'OpenCode \u00b7 ' + (id || 'default model');
+    lbl.title = 'Model for the next turn: ' + (id || 'the OpenCode default');
     note.classList.add('hidden'); note.textContent = '';
-    $('srvTxt').textContent = MODEL_DEFAULT.srv;
+    $('srvTxt').textContent = ocServer ? ocServer.replace(/^https?:\/\//, '') : 'OpenCode';
     return;
   }
-  const next = ocModel.selected || ocModel.last, name = modelName(next) || 'default model';
-  lbl.textContent = 'OpenCode \u00b7 ' + name;
-  lbl.title = 'Model for the next turn: ' + name;
-  const bits = [];
-  if (ocModel.agent) bits.push(ocModel.agent + ' agent');
-  if (ocModel.last && next && modelName(ocModel.last) !== modelName(next)) bits.push('last turn ran on ' + modelName(ocModel.last));
-  note.textContent = bits.join(' \u00b7 ');
-  note.classList.toggle('hidden', !bits.length);
-  if (ocServer) $('srvTxt').textContent = ocServer.replace(/^https?:\/\//, '');
+  if (ocModel && mode === 'code') {
+    const next = ocModel.selected || ocModel.last, name = modelName(next) || 'default model';
+    lbl.textContent = 'OpenCode \u00b7 ' + name;
+    lbl.title = 'Model for the next turn: ' + name;
+    const bits = [];
+    if (ocModel.agent) bits.push(ocModel.agent + ' agent');
+    if (ocModel.last && next && modelName(ocModel.last) !== modelName(next)) bits.push('last turn ran on ' + modelName(ocModel.last));
+    note.textContent = bits.join(' \u00b7 ');
+    note.classList.toggle('hidden', !bits.length);
+    if (ocServer) $('srvTxt').textContent = ocServer.replace(/^https?:\/\//, '');
+    return;
+  }
+  // chat / plan / work: the chain head of the brain that serves this mode, so
+  // a rotation or a chain-head change shows up before the next turn runs.
+  if (brainInfo && brainInfo.mode === mode && brainInfo.label) {
+    lbl.textContent = brainInfo.label;
+    lbl.title = 'Model for the next turn: ' + brainInfo.label;
+    const bits = brainInfo.brain ? [brainInfo.brain + ' brain'] : [];
+    note.textContent = bits.join(' \u00b7 ');
+    note.classList.toggle('hidden', !bits.length);
+    $('srvTxt').textContent = brainInfo.srv || '\u2014';
+    return;
+  }
+  const failed = brainInfo && brainInfo.error;
+  lbl.textContent = failed ? 'model unavailable' : 'Reading model\u2026';
+  lbl.title = failed ? String(brainInfo.error) : '';
+  note.classList.add('hidden'); note.textContent = '';
+  $('srvTxt').textContent = '\u2014';
 }
 function setOcModel(m, server) { ocModel = m ? Object.assign({}, m) : null; ocServer = server || ''; renderModel(); }
 function liveModel(p) {
@@ -2668,6 +2706,7 @@ const FreedaBridge = {
     if (kind === 'turn_start') { startTurn(); Orb.setState('thinking'); setBusy(true); }
     else if (kind === 'route') { $('modeDesc').textContent = p.label || ''; log('route: ' + (p.label || '')); }
     else if (kind === 'brain_switch') { const lbl = p.label || ((p.provider || '') + '/' + (p.model || '')); $('modeDesc').textContent = lbl; log('brain switch: ' + (p.brain || '') + ' -> ' + lbl); }
+    else if (kind === 'brain_model') { if (mode !== 'code' && p.label) { brainInfo = { mode: mode, brain: p.brain, label: p.label, provider: p.provider, model: p.model, srv: p.srv }; renderModel(); } }
     else if (kind === 'mode') { if (p.mode && p.mode !== mode) { setMode(p.mode, false); log('mode -> ' + p.mode); } }
     else if (kind === 'reasoning') { appendReasoning(p.text || ''); }
     else if (kind === 'tool_start') toolStart(p);
@@ -2679,7 +2718,7 @@ const FreedaBridge = {
     else if (kind === 'approval_request') { showApproval(p); }
     else if (kind === 'ide') { ideForward(p.kind, p.payload); }
     else if (kind === 'approval_closed') { if (p.id && p.id === approvalCurrent) { hideApproval(); log('approval withdrawn: ' + (p.reason || ''), 'amber'); } }
-    else if (kind === 'done') { finish(); refreshSessions(); setTimeout(refreshSessions, 3000); }
+    else if (kind === 'done') { finish(); refreshModelInfo(); refreshSessions(); setTimeout(refreshSessions, 3000); }
   },
   setMcp(o) { Object.assign(MCP, o); renderMcp(); },
   setContext(a, b) {
@@ -3149,7 +3188,7 @@ $('closeRightSidebar').addEventListener('click', () => $('rightSidebar').classLi
 setMode('work', false); renderMcp(); renderCtx(); renderVoice();
 const tick = () => { const el = $('clock'); if (el) el.textContent = new Date().toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 log('workspace ready · ' + (HAS_PY() ? 'pywebview bridge' : 'mock mode'));
-window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); loadBackend(); });
+window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); loadBackend(); refreshModelInfo(); });
 setInterval(() => {
   if (HAS_PY()) return;
   MCP.jcode.latency = 8 + Math.floor(Math.random() * 10);
@@ -4707,6 +4746,47 @@ class WorkspaceApi:
         snapshot = ctx.tools_snapshot(modes, discovered)
         return {"mode": mode, "note": note, **snapshot}
 
+    def model_info(self, mode: str = "") -> dict[str, Any]:
+        """The model the next turn will use in a mode, for the Model widget.
+
+        Reads the same chain ordering the turn loop walks, so the panel shows
+        what will actually run rather than a fixed default. Code mode reports
+        the OpenCode model instead; Copilot and Codex models come from the
+        backend chip, which the page already tracks.
+        """
+        import brains
+        import context as ctx
+
+        mode = str(mode or "").strip().lower()
+        if mode not in self._TOGGLES:
+            mode = "work"
+        b, w, c = self._TOGGLES[mode]
+        brain = ctx.brain_for_modes(ctx.active_modes_from_toggles(b, w, c))
+        info: dict[str, Any] = {"mode": mode, "brain": brain}
+        if brain == "code":
+            try:
+                import opencode_model
+
+                info["opencode"] = opencode_model.get_opencode_model() or ""
+            except Exception as exc:
+                print(f"[workspace] opencode model: {exc}", flush=True)
+                info["opencode"] = ""
+            return info
+        try:
+            cand = brains.upcoming(brain)
+        except Exception as exc:
+            print(f"[workspace] model info for {mode}: {exc}", flush=True)
+            return {**info, "error": f"{type(exc).__name__}: {exc}"}
+        if cand is None:
+            return info
+        info.update({
+            "provider": cand.provider,
+            "model": cand.model,
+            "label": cand.label,
+            "srv": cand.endpoint,
+        })
+        return info
+
     # -- sessions ----------------------------------------------------------
     def list_projects(self) -> dict[str, Any]:
         """Return known OpenCode projects for the workspace sidebar."""
@@ -5577,6 +5657,15 @@ class WorkspaceApi:
                 "provider": p.get("provider", ""), "model": p.get("model", ""),
             })
             self._log(f"brain switch: {brain} -> {label}")
+        elif kind == "brain_model":
+            # The model this turn is running on, so the Model widget tracks the
+            # chain instead of a static default. Code mode reports its own.
+            self._emit("brain_model", {
+                "brain": str(p.get("brain", "")),
+                "label": p.get("label") or f"{p.get('provider', '')}/{p.get('model', '')}",
+                "provider": p.get("provider", ""), "model": p.get("model", ""),
+                "srv": str(p.get("srv", "")),
+            })
         elif kind == "reasoning":
             text = str(p.get("text", ""))
             if text:
