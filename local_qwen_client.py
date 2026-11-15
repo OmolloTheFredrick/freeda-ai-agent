@@ -1270,6 +1270,11 @@ class LocalLMClient:
                 prompt = build_prompt(full=True)
             cont = cont_latest if (attempt == 0 and not use_session) else False
             try:
+                code_backend.remember_prompt(conv, "opencode",
+                                             fa.split_attachments(prompt)[0], user_text)
+            except Exception:  # noqa: BLE001 - bookkeeping only
+                pass
+            try:
                 async with code_backend.hold(workdir, "OpenCode", _waiting_notice(emit)):
                     async for kind, payload in fa.stream_opencode(
                         prompt, model_config, cont=cont,

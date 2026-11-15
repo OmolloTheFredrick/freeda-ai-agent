@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import os
 import secrets
@@ -445,6 +446,10 @@ def handoff(conv: Any, backend: str, *, full: bool = False,
         who = "User" if row.get("role") == "user" else "Assistant"
         origin = row.get("backend") or "freeda"
         body = str(row["content"]).strip()
+        if who == "User":
+            body = user_request(body)   # logs written before sync unwrapped prompts
+            if not body:
+                continue
         cap = _HANDOFF_USER_CHARS if who == "User" else _HANDOFF_REPLY_CHARS
         if len(body) > cap:
             body = body[:cap].rstrip() + " … [clipped]"
@@ -528,6 +533,60 @@ def adopt_conversation(conv: str, folder_path: str = "") -> str:
     return conv
 
 
+_HANDOFF_HEADERS = (
+    "Here is this Freeda conversation so far",
+    "The user switched code agents. Here is the part",
+)
+_SENT_PROMPTS_KEPT = 50
+
+
+def _prompt_key(text: str) -> str:
+    text = str(text or "").strip()
+    if len(text) > 1 and text[0] == text[-1] == '"':
+        text = text[1:-1].strip()   # some OpenCode builds store the argv quoted
+    return hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def remember_prompt(conv: Any, backend: str, prompt: str, user_text: str) -> None:
+    """Note that ``prompt`` sent to ``backend`` carried the request ``user_text``.
+
+    The native session stores the whole prompt (system text, handoff, request);
+    ``sync_native`` uses this to log just the request.
+    """
+    if not prompt or not user_text:
+        return
+    with _sessions_lock:
+        slot = _entry(conv)["backends"].setdefault(backend, {})
+        sent = dict(slot.get("prompts") or {})
+        sent[_prompt_key(prompt)] = str(user_text).strip()
+        slot["prompts"] = dict(list(sent.items())[-_SENT_PROMPTS_KEPT:])
+        _save_sessions(_load_sessions())
+
+
+def user_request(text: str, sent: Optional[dict[str, str]] = None) -> str:
+    """The user's own words in a prompt Freeda may have wrapped ("" if lost).
+
+    A known prompt maps to its recorded request. Otherwise leading "You are
+    Freeda…" system paragraphs are dropped; a prompt that also carried a
+    replayed handoff can't be split reliably, so it yields "" rather than
+    nesting old history into the log.
+    """
+    raw = str(text or "").strip()
+    if sent:
+        known = sent.get(_prompt_key(raw))
+        if known:
+            return known
+    body = raw[1:-1].strip() if len(raw) > 1 and raw[0] == raw[-1] == '"' else raw
+    if not body.startswith("You are Freeda"):
+        return raw
+    if any(h in body for h in _HANDOFF_HEADERS):
+        return ""
+    paras = body.split("\n\n")
+    while paras and paras[0].startswith("You are Freeda"):
+        paras.pop(0)
+    return "\n\n".join(paras).strip()
+
+
 def sync_native(conv: Any, backend: str, rows: list[dict[str, Any]]) -> int:
     """Append native-session turns the log does not have yet; return how many.
 
@@ -545,8 +604,16 @@ def sync_native(conv: Any, backend: str, rows: list[dict[str, Any]]) -> int:
             # turn is already in the log.
             mark = max((float(r.get("ts") or 0) for r in read_turns(conv)
                         if r.get("backend") == backend), default=0.0)
-        fresh = [r for r in rows if float(r.get("ts") or 0) > mark
-                 and str(r.get("content") or "").strip()]
+        sent = slot.get("prompts") or {}
+        fresh = []
+        for r in rows:
+            if float(r.get("ts") or 0) <= mark:
+                continue
+            content = str(r.get("content") or "").strip()
+            if r.get("role") == "user":
+                content = user_request(content, sent)
+            if content:
+                fresh.append({**r, "content": content})
         for row in fresh:
             append_turn(conv, backend, str(row.get("role") or "assistant"),
                         str(row["content"]), ts=float(row["ts"]),
