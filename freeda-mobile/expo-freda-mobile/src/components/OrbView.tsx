@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { ORB_PAGE } from '../lib/orbPage';
@@ -6,17 +7,33 @@ import { ORB_OVERRIDE_CSS } from '../lib/orbCss';
 type Props = {
   webRef: React.RefObject<WebView<object> | null>;
   onChangeState: (state: 'idle' | 'thinking' | 'speaking' | 'listening') => void;
+  /** Lift and shrink the face out of the way (launch screen). */
+  raised?: boolean;
 };
 
-export function OrbView({ webRef, onChangeState }: Props) {
+const raiseScript = (on: boolean) => `
+  (function(){
+    var s = document.getElementById('stage');
+    if (!s) return;
+    s.style.transition = 'transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)';
+    s.style.transformOrigin = '50% 50%';
+    s.style.transform = ${on} ? 'translateY(-22vh) scale(0.63)' : 'none';
+  })();
+  true;
+`;
+
+export function OrbView({ webRef, onChangeState, raised = false }: Props) {
+  const raisedRef = useRef(raised);
+  useEffect(() => {
+    raisedRef.current = raised;
+    webRef.current?.injectJavaScript(raiseScript(raised));
+  }, [raised, webRef]);
+
   const injected = `
     (function(){
       // Let the orb page know it is running inside the phone app. It uses this
       // to keep the glass globe layer off while preserving the other layers.
       window.__freedaMobile = true;
-      // The app opens on the launch screen; the native side drops this class
-      // when the user goes into a chat.
-      document.documentElement.classList.add('launch');
 
       // Inject CSS to hide the HTML UI
       var style = document.createElement('style');
@@ -70,6 +87,7 @@ export function OrbView({ webRef, onChangeState }: Props) {
             }
             true;
           `);
+          webRef.current?.injectJavaScript(raiseScript(raisedRef.current));
         }}
         onMessage={(e) => {
           try {

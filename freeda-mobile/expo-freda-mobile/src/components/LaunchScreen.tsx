@@ -109,8 +109,10 @@ export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse
           {items.map((it, i) => (
             <Pressable key={it.key} onPress={() => void open(it.key, it.run)}
               style={({ pressed }) => [styles.item, i > 0 && styles.itemRule, pressed && styles.pressed]}>
-              <Text style={styles.itemTitle} numberOfLines={1}>{opening === it.key ? 'Opening…' : it.title}</Text>
-              {!!it.meta && <Text style={styles.meta}>{it.meta}</Text>}
+              <Text style={styles.itemTitle} numberOfLines={1}>
+                {opening === it.key ? 'Opening…' : it.title}
+                {!!it.meta && opening !== it.key && <Text style={styles.meta}>{`   ${it.meta}`}</Text>}
+              </Text>
             </Pressable>
           ))}
           {loaded && !items.length && (
@@ -140,28 +142,28 @@ const styles = StyleSheet.create({
   },
   status: { fontSize: 13, color: '#8f9be8', marginTop: 4, fontWeight: '600' },
   statusError: { color: '#f87171' },
-  bottom: { alignItems: 'stretch', paddingBottom: 16 },
+  bottom: { alignSelf: 'center', width: '100%', maxWidth: 290, alignItems: 'stretch', paddingBottom: 14 },
   actions: { flexDirection: 'row', alignItems: 'center' },
-  actionCell: { flex: 1, alignItems: 'center', paddingVertical: 6 },
-  action: { color: '#f8fafc', fontSize: 18, fontWeight: '300', letterSpacing: 0.8, ...glow },
-  actionSub: { color: '#64748b', fontSize: 11, fontWeight: '400', letterSpacing: 0.5, marginTop: 3 },
-  vRule: { width: StyleSheet.hairlineWidth, height: 34, backgroundColor: 'rgba(143, 155, 232, 0.45)' },
-  tabs: { flexDirection: 'row', alignItems: 'center', marginTop: 24, marginBottom: 4, gap: 12 },
+  actionCell: { flex: 1, alignItems: 'center', paddingVertical: 4 },
+  action: { color: '#f8fafc', fontSize: 15, fontWeight: '300', letterSpacing: 0.8, ...glow },
+  actionSub: { color: '#64748b', fontSize: 10, fontWeight: '400', letterSpacing: 0.5, marginTop: 2 },
+  vRule: { width: StyleSheet.hairlineWidth, height: 28, backgroundColor: 'rgba(143, 155, 232, 0.45)' },
+  tabs: { flexDirection: 'row', alignItems: 'center', marginTop: 16, marginBottom: 2, gap: 10 },
   rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: HAIRLINE },
   tabWrap: { flexDirection: 'row', alignItems: 'center' },
-  tab: { color: '#64748b', fontSize: 10, fontWeight: '600', letterSpacing: 2, textTransform: 'uppercase' },
+  tab: { color: '#64748b', fontSize: 9, fontWeight: '600', letterSpacing: 2, textTransform: 'uppercase' },
   tabActive: { color: '#8f9be8', ...glow },
   dotSmall: { color: '#475569', fontSize: 10, marginHorizontal: 8 },
   list: { alignSelf: 'stretch' },
-  item: { flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingVertical: 11, paddingHorizontal: 2 },
+  item: { paddingVertical: 8, paddingHorizontal: 2 },
   itemRule: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: HAIRLINE },
-  itemTitle: { flex: 1, color: '#e2e8f0', fontSize: 14, fontWeight: '300', letterSpacing: 0.3 },
-  meta: { color: '#64748b', fontSize: 11, fontWeight: '400', letterSpacing: 0.4 },
+  itemTitle: { color: '#e2e8f0', fontSize: 12.5, fontWeight: '300', letterSpacing: 0.3, textAlign: 'center' },
+  meta: { color: '#64748b', fontSize: 10, fontWeight: '400', letterSpacing: 0.4 },
   empty: { textAlign: 'center', paddingVertical: 12 },
   pressed: { opacity: 0.55 },
   error: { color: '#f87171', fontSize: 12, marginTop: 8, textAlign: 'center' },
   browse: {
-    color: '#8f9be8', fontSize: 11, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase',
-    textAlign: 'center', marginTop: 14,
+    color: '#8f9be8', fontSize: 9.5, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase',
+    textAlign: 'center', marginTop: 10,
   },
 });

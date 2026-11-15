@@ -284,20 +284,14 @@ export default function Index() {
     setActivity('');
   };
 
-  const setOrbLaunch = (on: boolean) => {
-    webRef.current?.injectJavaScript(`document.documentElement.classList.toggle('launch', ${on}); true;`);
-  };
-
   const enterChat = (view: ChatView | null) => {
     if (view) applyView(view);
-    setOrbLaunch(false);
     setLaunched(true);
   };
 
   const goHome = () => {
     setDrawerOpen(false);
     setAttachMenuOpen(false);
-    setOrbLaunch(true);
     setLaunched(false);
   };
 
@@ -575,7 +569,7 @@ export default function Index() {
         <StatusBar style="light" />
         
         {/* 1. The Background Orb (Layer 0) */}
-        <OrbView webRef={webRef} onChangeState={updateOrbState} />
+        <OrbView webRef={webRef} onChangeState={updateOrbState} raised={!launched} />
   
         {!launched && (
           <LaunchScreen
