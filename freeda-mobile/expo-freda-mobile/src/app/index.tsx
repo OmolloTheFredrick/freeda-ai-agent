@@ -573,7 +573,18 @@ export default function Index() {
                 >
                   <Ionicons name="menu" size={20} color="#e2e8f0" />
                 </Pressable>
-                <Text style={styles.title}>Freeda</Text>
+                <View style={styles.titleBlock}>
+                  <Text style={styles.title}>Freeda</Text>
+                  <Text style={styles.status} numberOfLines={1}>
+                    {status === 'ready' ? '● Connected' : status === 'error' ? '● ' + errMsg : '○ Connecting…'}
+                    {modes ? `  ·  ${modes.label}` : ''}
+                    {status === 'ready' && chatState
+                      ? (modes?.mode === 'code'
+                        ? `  ·  ${(modes.folder || '').split('/').pop() || 'project'}`
+                        : chatState.following ? '  ·  Desktop chat' : '  ·  Phone chat')
+                      : ''}
+                  </Text>
+                </View>
                 <Pressable
                   style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.7 }, (isThinking || !gateway) && { opacity: 0.45 }]}
                   onPress={() => void startNewChat()}
@@ -584,15 +595,6 @@ export default function Index() {
                   <Ionicons name="create-outline" size={20} color="#e2e8f0" />
                 </Pressable>
               </View>
-              <Text style={styles.status} numberOfLines={1}>
-                {status === 'ready' ? '● Connected' : status === 'error' ? '● ' + errMsg : '○ Connecting…'}
-                {modes ? `  ·  ${modes.label}` : ''}
-                {status === 'ready' && chatState
-                  ? (modes?.mode === 'code'
-                    ? `  ·  ${(modes.folder || '').split('/').pop() || 'project'}`
-                    : chatState.following ? '  ·  Desktop chat' : '  ·  Phone chat')
-                  : ''}
-              </Text>
               {modes && (
                 <View style={styles.modeBar}>
                   {modes.modes.map((m) => {
@@ -768,13 +770,14 @@ const styles = StyleSheet.create({
   overlayContainer: { flex: 1, backgroundColor: 'transparent' },
   keyboardView: { flex: 1, paddingHorizontal: 16, paddingBottom: 10 },
   header: { paddingVertical: 16, zIndex: 10 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  titleBlock: { flex: 1 },
   iconButton: {
     width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(15, 23, 42, 0.75)', borderWidth: 1, borderColor: '#334155',
   },
   title: { fontSize: 32, fontWeight: '800', color: '#f8fafc', letterSpacing: 1, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 10 },
-  status: { fontSize: 13, color: '#8f9be8', marginTop: 6, fontWeight: '600', textAlign: 'center' },
+  status: { fontSize: 13, color: '#8f9be8', marginTop: 4, fontWeight: '600' },
   
   chatArea: { flex: 1, marginBottom: 12 },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },
