@@ -17,7 +17,7 @@ import { File } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { OrbView } from '../components/OrbView';
 import { SessionDrawer } from '../components/SessionDrawer';
 import {
@@ -215,6 +215,7 @@ export default function Index() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [chatState, setChatState] = useState<ChatState | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [showModes, setShowModes] = useState(true);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [, setOrbState] = useState<'idle' | 'thinking' | 'speaking' | 'listening'>('idle');
@@ -571,31 +572,39 @@ export default function Index() {
                   accessibilityRole="button"
                   accessibilityLabel="Chats and projects"
                 >
-                  <Ionicons name="menu" size={20} color="#e2e8f0" />
+                  <View style={styles.burger}>
+                    <View style={styles.burgerLine} />
+                    <View style={[styles.burgerLine, styles.burgerLineShort]} />
+                  </View>
                 </Pressable>
                 <View style={styles.titleBlock}>
                   <Text style={styles.title}>Freeda</Text>
                   <Text style={styles.status} numberOfLines={1}>
                     {status === 'ready' ? '● Connected' : status === 'error' ? '● ' + errMsg : '○ Connecting…'}
-                    {modes ? `  ·  ${modes.label}` : ''}
-                    {status === 'ready' && chatState
-                      ? (modes?.mode === 'code'
-                        ? `  ·  ${(modes.folder || '').split('/').pop() || 'project'}`
-                        : chatState.following ? '  ·  Desktop chat' : '  ·  Phone chat')
-                      : ''}
                   </Text>
                 </View>
-                <Pressable
-                  style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.7 }, (isThinking || !gateway) && { opacity: 0.45 }]}
-                  onPress={() => void startNewChat()}
-                  disabled={isThinking || !gateway}
-                  accessibilityRole="button"
-                  accessibilityLabel="New chat"
-                >
-                  <Ionicons name="create-outline" size={20} color="#e2e8f0" />
-                </Pressable>
+                <View style={styles.actionPill}>
+                  <Pressable
+                    style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }]}
+                    onPress={() => setShowModes((v) => !v)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showModes ? 'Hide modes' : 'Show modes'}
+                    accessibilityState={{ expanded: showModes }}
+                  >
+                    <MaterialCommunityIcons name="tune-variant" size={22} color={showModes ? '#8f9be8' : '#e2e8f0'} />
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, (isThinking || !gateway) && { opacity: 0.45 }]}
+                    onPress={() => void startNewChat()}
+                    disabled={isThinking || !gateway}
+                    accessibilityRole="button"
+                    accessibilityLabel="New chat"
+                  >
+                    <MaterialCommunityIcons name="chat-plus-outline" size={22} color="#e2e8f0" />
+                  </Pressable>
+                </View>
               </View>
-              {modes && (
+              {modes && showModes && (
                 <View style={styles.modeBar}>
                   {modes.modes.map((m) => {
                     const active = m.id === modes.mode;
@@ -773,9 +782,17 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   titleBlock: { flex: 1 },
   iconButton: {
-    width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.75)', borderWidth: 1, borderColor: '#334155',
+    width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.75)', borderWidth: 1, borderColor: 'rgba(148, 163, 184, 0.22)',
   },
+  burger: { width: 20, gap: 6 },
+  burgerLine: { height: 2, borderRadius: 1, backgroundColor: '#e2e8f0', width: 20 },
+  burgerLineShort: { width: 13 },
+  actionPill: {
+    flexDirection: 'row', alignItems: 'center', height: 48, borderRadius: 24, paddingHorizontal: 4,
+    backgroundColor: 'rgba(15, 23, 42, 0.75)', borderWidth: 1, borderColor: 'rgba(148, 163, 184, 0.22)',
+  },
+  pillButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 32, fontWeight: '800', color: '#f8fafc', letterSpacing: 1, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 10 },
   status: { fontSize: 13, color: '#8f9be8', marginTop: 4, fontWeight: '600' },
   
