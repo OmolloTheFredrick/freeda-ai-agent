@@ -229,8 +229,17 @@ Env overrides: `FREEDA_BASE_PROVIDER` / `FREEDA_BASE_MODEL` / `FREEDA_BASE_API_K
 | `python video_player.py` | Launch the standalone video player (`mini` for the compact bar; a URL or search opens it there). Full screen is F, and mini mode keeps playing in the thumbnail. Also available as `freeda video`, and as a movie player with built-in search via `freeda movie` (run it with no title to browse movies and shows; series play too). |
 | `python workspace.py` | Launch Freeda's full desktop workspace on its own: the chat UI with sessions, modes, the orb dock, and the diagnostics panel. Also available as `freeda wake workspace` (`off` closes it, `restart` reloads it, `status` reports it). The workspace opens without a backend; start one with `freeda power up` for local replies. |
 | `python test_jira.py` | Manually check Jira connectivity; requires valid Jira credentials. |
+| `python mobile_bridge.py` | Serve the Freeda phone app (`freeda-mobile/expo-freda-mobile`) on `ws://0.0.0.0:18789` (token `FREEDA_MOBILE_TOKEN`). See below. |
 
 `github.py`, `ide.py`, `jira.py`, and `notes.py` launch standalone interface prototypes. They are not integrated into `freeda.py`, and their mock controls do not connect to GitHub, an editor backend, Jira, or note storage. The actual Jira integrations are `jira_client.py`, `jira_tools.py`, and the Jira panel embedded in `freeda.py`.
+
+### Freeda on your phone
+
+The phone picks its own mode (Chat, Plan, Work or Code) without changing the desktop's. The choice is saved in `~/.freeda/mobile_mode.json`, and until you pick one the phone follows the desktop. Both devices use the same configs: brains, keys, code backend, project folder and code conversation.
+
+- **One conversation:** chat, plan and work turns from either device go into the transcript the desktop has open (published in `~/.freeda/shared_chat.json`). The phone loads recent history when it connects or switches mode. The desktop chat panel shows phone turns once you reopen the session.
+- **One turn at a time:** a turn waits while the other device is answering, and code turns wait while the other device is working in the same folder (locks live in `~/.freeda/locks`).
+- **Approvals:** when a code-mode agent (OpenCode, Copilot or Codex) asks for permission during a phone turn, the phone shows an approval card. Cards still waiting when the phone reconnects are shown again; unanswered ones are denied when they time out (5 minutes by default).
 
 ## Project map
 

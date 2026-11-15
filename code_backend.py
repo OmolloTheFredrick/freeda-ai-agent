@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -59,6 +60,56 @@ LEGACY_COPILOT_SESSIONS = Path(
 
 _lock = threading.RLock()
 _cache: Optional[dict[str, Any]] = None
+_cache_sig: Optional[tuple[int, int]] = None
+LOCK_DIR = Path(os.environ.get("FREEDA_LOCK_DIR") or (Path.home() / ".freeda" / "locks"))
+
+
+def _file_sig(path: Path) -> Optional[tuple[int, int]]:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+class _SharedLock:
+    """A re-entrant thread lock that also holds a file lock while taken.
+
+    Freeda's desktop and the mobile bridge are separate processes writing the
+    same JSON files; the file lock keeps their read-modify-write cycles apart.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._lock = threading.RLock()
+        self._depth = 0
+        self._fh: Any = None
+
+    def __enter__(self) -> "_SharedLock":
+        self._lock.acquire()
+        self._depth += 1
+        if self._depth == 1:
+            try:
+                self._path.parent.mkdir(parents=True, exist_ok=True)
+                self._fh = open(self._path, "a+")
+                fcntl.flock(self._fh, fcntl.LOCK_EX)
+            except OSError:
+                self._fh = None      # still safe within this process
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self._depth -= 1
+        if self._depth == 0 and self._fh is not None:
+            try:
+                fcntl.flock(self._fh, fcntl.LOCK_UN)
+                self._fh.close()
+            except OSError:
+                pass
+            self._fh = None
+        self._lock.release()
+
+
+_settings_lock = _SharedLock(LOCK_DIR / "code_backend.lock")
 
 
 def _default_backend() -> str:
@@ -68,9 +119,13 @@ def _default_backend() -> str:
 
 def settings() -> dict[str, Any]:
     """A copy of the saved settings, with defaults filled in."""
-    global _cache
+    global _cache, _cache_sig
     with _lock:
+        sig = _file_sig(SETTINGS)
+        if _cache is not None and sig != _cache_sig:
+            _cache = None    # another Freeda process (the mobile bridge) saved it
         if _cache is None:
+            _cache_sig = sig
             data: dict[str, Any] = {}
             try:
                 loaded = json.loads(SETTINGS.read_text(encoding="utf-8"))
@@ -94,18 +149,20 @@ def settings() -> dict[str, Any]:
 
 
 def _save(data: dict[str, Any]) -> None:
+    global _cache_sig
     try:
         SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-        tmp = SETTINGS.with_suffix(".tmp")
+        tmp = SETTINGS.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         tmp.replace(SETTINGS)
+        _cache_sig = _file_sig(SETTINGS)
     except OSError as exc:
         print(f"[code] could not save settings: {exc}", flush=True)
 
 
 def update(**changes: Any) -> dict[str, Any]:
     global _cache
-    with _lock:
+    with _settings_lock, _lock:
         data = settings()
         data.update({k: v for k, v in changes.items() if v is not None})
         if data.get("backend") not in BACKENDS:
@@ -198,8 +255,9 @@ def new_conversation() -> str:
 # same Freeda conversation: a registry maps the conversation id to each
 # backend's session, and a canonical log records every turn. On a backend
 # switch the new backend is handed the turns it has not seen yet.
-_sessions_lock = threading.RLock()
+_sessions_lock = _SharedLock(LOCK_DIR / "code_sessions.lock")
 _sessions_cache: Optional[dict[str, Any]] = None
+_sessions_sig: Optional[tuple[int, int]] = None
 
 
 def _conversation_id(conv: Any = None) -> str:
@@ -238,9 +296,13 @@ def _migrate_legacy(data: dict[str, Any]) -> None:
 
 
 def _load_sessions() -> dict[str, Any]:
-    global _sessions_cache
+    global _sessions_cache, _sessions_sig
     with _sessions_lock:
+        sig = _file_sig(SESSIONS)
+        if _sessions_cache is not None and sig != _sessions_sig:
+            _sessions_cache = None
         if _sessions_cache is None:
+            _sessions_sig = sig
             data: dict[str, Any] = {}
             try:
                 loaded = json.loads(SESSIONS.read_text(encoding="utf-8"))
@@ -254,11 +316,13 @@ def _load_sessions() -> dict[str, Any]:
 
 
 def _save_sessions(data: dict[str, Any]) -> None:
+    global _sessions_sig
     try:
         SESSIONS.parent.mkdir(parents=True, exist_ok=True)
-        tmp = SESSIONS.with_suffix(".tmp")
+        tmp = SESSIONS.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         tmp.replace(SESSIONS)
+        _sessions_sig = _file_sig(SESSIONS)
     except OSError as exc:
         print(f"[code] could not save session registry: {exc}", flush=True)
 
@@ -714,11 +778,17 @@ async def hold(path: str, owner: str,
     with _lock:
         lock = _folder_locks.setdefault(key, threading.Lock())
     told = False
-    while not lock.acquire(blocking=False):
+    shared = None
+    while True:
+        if lock.acquire(blocking=False):
+            shared = _try_folder_file_lock(key, owner)
+            if shared is not False:
+                break
+            lock.release()
         if not told and on_wait is not None:
             told = True
             try:
-                on_wait(holder(key) or "another agent")
+                on_wait(holder(key) or _file_holder(key) or "another agent")
             except Exception:
                 pass
         await asyncio.sleep(0.25)
@@ -729,4 +799,48 @@ async def hold(path: str, owner: str,
     finally:
         with _lock:
             _holders.pop(key, None)
+        if shared is not None:
+            try:
+                fcntl.flock(shared, fcntl.LOCK_UN)
+                shared.close()
+            except OSError:
+                pass
         lock.release()
+
+
+def _folder_lock_path(key: str) -> Path:
+    return LOCK_DIR / f"folder-{hashlib.sha1(key.encode()).hexdigest()[:16]}.lock"
+
+
+def _try_folder_file_lock(key: str, owner: str) -> Any:
+    """The folder's cross-process lock: an open file, False if busy, None if unusable.
+
+    The desktop and the mobile bridge are separate processes, so the thread
+    lock alone would let both edit one folder at once.
+    """
+    try:
+        path = _folder_lock_path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(path, "a+")
+    except OSError:
+        return None
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        fh.close()
+        return False
+    except OSError:
+        fh.close()
+        return None
+    fh.seek(0)
+    fh.truncate()
+    fh.write(owner)
+    fh.flush()
+    return fh
+
+
+def _file_holder(key: str) -> str:
+    try:
+        return _folder_lock_path(key).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""

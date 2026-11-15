@@ -15,7 +15,7 @@ import {
 import { File } from 'expo-file-system';
 import { Ionicons } from '@expo/vector-icons';
 import { OrbView } from '../components/OrbView';
-import { GatewayClient } from '../lib/gateway';
+import { GatewayClient, type Approval, type HistoryMessage, type ModeId, type ModesInfo } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 
 const ASSISTANT_BUBBLE_BG = '#1e293b';
@@ -73,6 +73,52 @@ const HTML_BUBBLE_CSS = `
   img { max-width: 100%; height: auto; }
 `;
 
+type ChatMessage = { role: 'user' | 'assistant'; text: string; isHtml?: boolean };
+
+const MODE_NAMES: Record<ModeId, string> = { chat: 'Chat', plan: 'Plan', work: 'Work', code: 'Code' };
+
+function fromHistory(rows: HistoryMessage[]): ChatMessage[] {
+  return rows.map((r) => (r.role === 'assistant' && r.html
+    ? { role: 'assistant', text: r.html, isHtml: true }
+    : { role: r.role, text: r.text }));
+}
+
+function ApprovalCard({ approval, onAnswer }: {
+  approval: Approval;
+  onAnswer: (approved: boolean, option?: string) => void;
+}) {
+  return (
+    <View style={styles.approvalBackdrop}>
+      <View style={styles.approvalCard}>
+        <Text style={styles.approvalTitle}>{approval.title}</Text>
+        <ScrollView style={{ maxHeight: 320 }}>
+          {!!approval.message && <Text style={styles.approvalText}>{approval.message}</Text>}
+          {approval.meta?.map((m, i) => (
+            <Text key={i} style={styles.approvalMeta}>
+              <Text style={{ fontWeight: '700' }}>{m.label}: </Text>{m.value}
+            </Text>
+          ))}
+          {!!approval.code && <Text style={styles.approvalCode}>{approval.code}</Text>}
+        </ScrollView>
+        {!!approval.question && <Text style={styles.approvalText}>{approval.question}</Text>}
+        <View style={styles.approvalButtons}>
+          <Pressable style={[styles.approvalButton, styles.denyButton]} onPress={() => onAnswer(false)}>
+            <Text style={styles.approvalButtonText}>{approval.deny_label || 'Deny'}</Text>
+          </Pressable>
+          {approval.options?.map((o) => (
+            <Pressable key={o.id} style={styles.approvalButton} onPress={() => onAnswer(true, o.id)}>
+              <Text style={styles.approvalButtonText}>{o.label}</Text>
+            </Pressable>
+          ))}
+          <Pressable style={[styles.approvalButton, styles.approveButton]} onPress={() => onAnswer(true)}>
+            <Text style={[styles.approvalButtonText, { color: '#0f172a' }]}>{approval.approve_label || 'Approve'}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function HtmlBubble({ html }: { html: string }) {
   const [height, setHeight] = useState(1);
   const source = useMemo(() => ({
@@ -126,8 +172,11 @@ export default function Index() {
   const [gateway, setGateway] = useState<GatewayClient | null>(null);
   
   const [inputText, setInputText] = useState('');
-  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; text: string; isHtml?: boolean }[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isThinking, setIsThinking] = useState(false);
+  const [modes, setModes] = useState<ModesInfo | null>(null);
+  const [activity, setActivity] = useState('');
+  const [approvals, setApprovals] = useState<Approval[]>([]);
   const [, setOrbState] = useState<'idle' | 'thinking' | 'speaking' | 'listening'>('idle');
   const { width: screenWidth } = useWindowDimensions();
   const htmlBubbleWidth = Math.min(screenWidth * 0.85, 560);
@@ -146,17 +195,50 @@ export default function Index() {
     console.log('[trace] Connecting to gateway...');
     let alive = true;
     const c = new GatewayClient({ url: GATEWAY_URL, token: GATEWAY_TOKEN });
+    const offPush = c.onPush((ev) => {
+      if (!alive) return;
+      if (ev.type === 'approval') {
+        setApprovals((prev) => (prev.some((a) => a.id === ev.approval.id) ? prev : [...prev, ev.approval]));
+      } else {
+        setApprovals((prev) => prev.filter((a) => a.id !== ev.id));
+      }
+    });
     c.connect()
-      .then(() => { 
+      .then(async () => {
         console.log('[trace] Gateway connected successfully');
-        if (alive) { setGateway(c); setStatus('ready'); } 
+        if (!alive) return;
+        setGateway(c); setStatus('ready'); setModes(c.modes);
+        try {
+          const rows = await c.history(c.modes?.mode);
+          if (alive) setMessages(fromHistory(rows));
+        } catch (e: any) {
+          console.log('[trace] history failed:', e?.message || e);
+        }
       })
       .catch((e) => { 
         console.log('[trace] Gateway connection error:', e.message || e);
         if (alive) { setStatus('error'); setErrMsg(String(e.message || e)); } 
       });
-    return () => { alive = false; c.disconnect(); };
+    return () => { alive = false; offPush(); c.disconnect(); };
   }, []);
+
+  const switchMode = async (mode: ModeId) => {
+    if (!gateway || isThinking || modes?.mode === mode) return;
+    try {
+      const info = await gateway.setMode(mode);
+      setModes(info);
+      setMessages(fromHistory(await gateway.history(mode)));
+    } catch (e: any) {
+      setMicNotice(`Could not switch mode: ${e?.message || e}`);
+    }
+  };
+
+  const answerApproval = (approval: Approval, approved: boolean, option = '') => {
+    setApprovals((prev) => prev.filter((a) => a.id !== approval.id));
+    gateway?.resolveApproval(approval.id, approved, option).catch((e) => {
+      console.log('[trace] approval answer failed:', e?.message || e);
+    });
+  };
 
   const updateOrbState = (newState: 'idle' | 'thinking' | 'speaking' | 'listening') => {
     console.log('[trace] updateOrbState ->', newState);
@@ -177,6 +259,7 @@ export default function Index() {
     setInputText('');
     setMessages(prev => [...prev, { role: 'user', text }]);
     setIsThinking(true);
+    setActivity('');
     updateOrbState('thinking');
 
     let currentAssistantText = '';
@@ -185,7 +268,7 @@ export default function Index() {
     console.log('[trace] chat started');
 
     try {
-      await gateway.chat(text, (ev) => {
+      await gateway.chat(text, modes?.mode, (ev) => {
         eventCount++;
         console.log(`[trace] chat event #${eventCount}:`, ev.type, JSON.stringify(ev).slice(0, 150));
         if (ev.type === 'text') {
@@ -197,9 +280,26 @@ export default function Index() {
           });
         } else if (ev.type === 'state') {
           updateOrbState(ev.name);
+        } else if (ev.type === 'route') {
+          setActivity(ev.label);
+        } else if (ev.type === 'tool_start') {
+          setActivity(`Running ${ev.name}…`);
+        } else if (ev.type === 'tool_end') {
+          setActivity(`${ev.name} finished`);
+        } else if (ev.type === 'notice') {
+          setActivity(ev.label || ev.detail || '');
+        } else if (ev.type === 'brain_switch') {
+          setActivity(`Switched to ${ev.label || `${ev.provider}/${ev.model}`}`);
         } else if (ev.type === 'error') {
-          setMessages(prev => [...prev, { role: 'assistant', text: 'Error: ' + ev.error, isHtml: false }]);
-        }else if (ev.type === 'reply') {
+          setMessages(prev => {
+            const next = [...prev];
+            const last = next[next.length - 1];
+            const row: ChatMessage = { role: 'assistant', text: 'Error: ' + ev.error, isHtml: false };
+            if (last && last.role === 'assistant' && !last.text) next[next.length - 1] = row;
+            else next.push(row);
+            return next;
+          });
+        } else if (ev.type === 'reply') {
 
           currentAssistantText = ev.text;
           setMessages(prev => {
@@ -211,11 +311,12 @@ export default function Index() {
       });
       console.log('[trace] chat finished. reply len:', currentAssistantText.length, 'events:', eventCount);
     } catch (err: any) {
+      // The error event has already put the message in the chat.
       console.log('[trace] chat error:', err);
-      setMessages(prev => [...prev, { role: 'assistant', text: 'Failed to connect.', isHtml: false }]);
     } finally {
       console.log('[trace] chat cleanup: setting idle');
       setIsThinking(false);
+      setActivity('');
       updateOrbState('idle');
     }
   };
@@ -344,7 +445,27 @@ export default function Index() {
               <Text style={styles.title}>Freeda</Text>
               <Text style={styles.status}>
                 {status === 'ready' ? '● Connected' : status === 'error' ? '● ' + errMsg : '○ Connecting…'}
+                {modes ? `  ·  ${modes.label}` : ''}
               </Text>
+              {modes && (
+                <View style={styles.modeBar}>
+                  {modes.modes.map((m) => {
+                    const active = m.id === modes.mode;
+                    return (
+                      <Pressable
+                        key={m.id}
+                        onPress={() => void switchMode(m.id)}
+                        disabled={isThinking}
+                        style={[styles.modePill, active && styles.modePillActive, isThinking && !active && { opacity: 0.5 }]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${MODE_NAMES[m.id]} mode`}
+                      >
+                        <Text style={[styles.modeText, active && styles.modeTextActive]}>{MODE_NAMES[m.id]}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
             </View>
   
             <ScrollView 
@@ -372,7 +493,7 @@ export default function Index() {
               {isThinking && (
                  <View style={styles.thinkingBox}>
                     <ActivityIndicator color="#8f9be8" size="small" />
-                    <Text style={styles.thinkingText}>Freeda is thinking...</Text>
+                    <Text style={styles.thinkingText} numberOfLines={1}>{activity || 'Freeda is thinking...'}</Text>
                  </View>
               )}
             </ScrollView>
@@ -421,16 +542,33 @@ export default function Index() {
                 maxLength={2000}
                 onSubmitEditing={() => handleSend(inputText)}
               />
-              <Pressable 
-                style={({ pressed }) => [styles.sendButton, pressed && { opacity: 0.7 }]} 
-                onPress={() => handleSend(inputText)}
-                disabled={isThinking || !inputText.trim()}
-              >
-                <Text style={styles.sendIcon}>▶</Text>
-              </Pressable>
+              {isThinking ? (
+                <Pressable
+                  style={({ pressed }) => [styles.sendButton, pressed && { opacity: 0.7 }]}
+                  onPress={() => { gateway?.stop().catch(() => {}); }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Stop"
+                >
+                  <Ionicons name="stop" size={16} color="#0f172a" />
+                </Pressable>
+              ) : (
+                <Pressable
+                  style={({ pressed }) => [styles.sendButton, pressed && { opacity: 0.7 }]}
+                  onPress={() => handleSend(inputText)}
+                  disabled={!inputText.trim()}
+                >
+                  <Text style={styles.sendIcon}>▶</Text>
+                </Pressable>
+              )}
             </View>
           </KeyboardAvoidingView>
         </SafeAreaView>
+        {approvals.length > 0 && (
+          <ApprovalCard
+            approval={approvals[0]}
+            onAnswer={(approved, option) => answerApproval(approvals[0], approved, option)}
+          />
+        )}
       </View>
     );
 }
@@ -451,7 +589,40 @@ const styles = StyleSheet.create({
   bubbleText: { color: '#e2e8f0', fontSize: 15, lineHeight: 22 },
   
   thinkingBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  thinkingText: { color: '#8f9be8', fontStyle: 'italic', fontSize: 13 },
+  thinkingText: { color: '#8f9be8', fontStyle: 'italic', fontSize: 13, flexShrink: 1 },
+
+  modeBar: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  modePill: {
+    paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16,
+    borderWidth: 1, borderColor: '#334155', backgroundColor: 'rgba(15, 23, 42, 0.75)',
+  },
+  modePillActive: { backgroundColor: '#8f9be8', borderColor: '#8f9be8' },
+  modeText: { color: '#cbd5e1', fontSize: 13, fontWeight: '600' },
+  modeTextActive: { color: '#0f172a' },
+
+  approvalBackdrop: {
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(2, 6, 23, 0.7)',
+    justifyContent: 'center', padding: 20,
+  },
+  approvalCard: {
+    backgroundColor: '#0f172a', borderRadius: 18, padding: 18,
+    borderWidth: 1, borderColor: '#334155',
+  },
+  approvalTitle: { color: '#f8fafc', fontSize: 18, fontWeight: '700', marginBottom: 10 },
+  approvalText: { color: '#e2e8f0', fontSize: 14, lineHeight: 20, marginBottom: 8 },
+  approvalMeta: { color: '#cbd5e1', fontSize: 13, marginBottom: 4 },
+  approvalCode: {
+    color: '#e2e8f0', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 12,
+    backgroundColor: '#020617', borderRadius: 8, padding: 10, marginVertical: 8,
+  },
+  approvalButtons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
+  approvalButton: {
+    paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12,
+    borderWidth: 1, borderColor: '#334155',
+  },
+  denyButton: { borderColor: '#f87171' },
+  approveButton: { backgroundColor: '#8f9be8', borderColor: '#8f9be8' },
+  approvalButtonText: { color: '#e2e8f0', fontWeight: '700', fontSize: 14 },
 
   micStatus: {
     color: '#8f9be8', fontSize: 12, fontWeight: '600', textAlign: 'center', marginBottom: 8

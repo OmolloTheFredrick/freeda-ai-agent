@@ -509,6 +509,51 @@ def _code_label(label: str) -> str:
     return label
 
 
+# The desktop and the mobile bridge are separate processes that share one chat
+# transcript. The desktop (the "lead") publishes which transcript is active;
+# the bridge (a "follower") continues that same file. A file lock keeps their
+# turns from interleaving writes.
+SHARED_CHAT = Path(os.environ.get("FREEDA_SHARED_CHAT")
+                   or (Path.home() / ".freeda" / "shared_chat.json"))
+SHARED_CHAT_LOCK = Path(os.environ.get("FREEDA_LOCK_DIR")
+                        or (Path.home() / ".freeda" / "locks")) / "chat_turn.lock"
+
+
+async def _shared_turn_lock(emit: Callable[..., None]) -> Any:
+    """Take the cross-process chat-turn lock (an open file), or None if unusable."""
+    import fcntl
+    try:
+        SHARED_CHAT_LOCK.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(SHARED_CHAT_LOCK, "a+")
+    except OSError:
+        return None
+    told = False
+    while True:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fh
+        except BlockingIOError:
+            if not told:
+                told = True
+                emit("notice", tone="info", icon="lock", label="Waiting for your other device",
+                     detail="Freeda is answering on another device; this turn starts when it finishes.")
+            await asyncio.sleep(0.25)
+        except OSError:
+            fh.close()
+            return None
+
+
+def _release_shared_turn_lock(fh: Any) -> None:
+    if fh is None:
+        return
+    import fcntl
+    try:
+        fcntl.flock(fh, fcntl.LOCK_UN)
+        fh.close()
+    except OSError:
+        pass
+
+
 def _waiting_notice(emit: Callable[..., None]) -> Callable[[str], None]:
     """Tell the UI a code turn is queued behind another agent's folder lock."""
     def tell(other: str) -> None:
@@ -576,6 +621,10 @@ class LocalLMClient:
         # the next candidate should continue the failed attempt's work.
         self._failover: dict[str, Any] = {}
         self._run_lock: Optional[asyncio.Lock] = None
+        # "lead" publishes the active transcript (desktop); "follow" continues
+        # whatever the lead published (mobile bridge).
+        self.share_role = "lead"
+        self._shared_seen: Optional[tuple[str, int]] = None
         self._models_checked = 0.0
         self._models_checked_name = ""
         self._reasoning_tip_shown = False
@@ -942,7 +991,76 @@ class LocalLMClient:
         with self._session_lock:
             self._resumed = target
             self._sessions["__resumed__"] = session
+        self._mark_shared_seen()
+        self.publish_shared_chat()
         return {"path": str(target), "dropped": dropped, "kept": len(session.messages)}
+
+    # ------------------------------------------------- shared transcript
+    def _active_size(self) -> tuple[str, int]:
+        path = self.active_session_path()
+        try:
+            return path, (Path(path).stat().st_size if path else -1)
+        except OSError:
+            return path, -1
+
+    def _mark_shared_seen(self) -> None:
+        self._shared_seen = self._active_size()
+
+    def publish_shared_chat(self) -> None:
+        """Record the active transcript so the other device continues it."""
+        if self.share_role != "lead":
+            return
+        path = self.active_session_path()
+        if not path:
+            return
+        with self._session_lock:
+            resumed = self._resumed is not None
+        try:
+            SHARED_CHAT.parent.mkdir(parents=True, exist_ok=True)
+            tmp = SHARED_CHAT.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_text(json.dumps({"path": path, "resumed": resumed,
+                                       "updated": time.time()}), encoding="utf-8")
+            tmp.replace(SHARED_CHAT)
+        except OSError:
+            pass
+
+    def sync_shared_chat(self) -> None:
+        """Before a turn: follow the lead's transcript and reload outside appends."""
+        if self.share_role == "follow":
+            try:
+                data = json.loads(SHARED_CHAT.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                data = {}
+            path = str((data or {}).get("path") or "")
+            if path and Path(path).is_file():
+                target = Path(path)
+                if data.get("resumed"):
+                    if self._resumed != target:
+                        self.resume_session(target)
+                else:
+                    name = target.name
+                    key = ("lmstudio" if name == "freeda.jsonl"
+                           else name[len("freeda-"):-len(".jsonl")]
+                           if name.startswith("freeda-") and name.endswith(".jsonl") else "")
+                    if key:
+                        with self._session_lock:
+                            self._resumed = None
+                            self._sessions.pop("__resumed__", None)
+                            self._live_key = key
+        path, size = self._active_size()
+        seen = self._shared_seen
+        if seen is None or seen == (path, size):
+            return
+        # The other device appended to this transcript: reload it from disk.
+        with self._session_lock:
+            resumed = self._resumed
+            if resumed is None:
+                self._sessions.pop(self._live_key or "", None)
+                if Path(path).name == "freeda.jsonl":
+                    self._sessions.pop("lmstudio", None)
+        if resumed is not None:
+            self.resume_session(resumed)
+        self._shared_seen = (path, size)
 
     def unpin_resumed(self) -> None:
         """Stop continuing a resumed Freeda transcript (history stays on disk).
@@ -953,6 +1071,7 @@ class LocalLMClient:
         with self._session_lock:
             self._resumed = None
             self._sessions.pop("__resumed__", None)
+        self.publish_shared_chat()
 
     def forget_session_file(self, path: Any) -> bool:
         """Clear a resumed-session pin when its transcript is being deleted.
@@ -1033,6 +1152,7 @@ class LocalLMClient:
                 rotated.append(str(dest))
         except OSError:
             pass
+        self.publish_shared_chat()
         return rotated
 
     # ----------------------------------------------------------------- messages
@@ -2085,8 +2205,31 @@ class LocalLMClient:
             if self._run_lock is None:
                 self._run_lock = asyncio.Lock()
             async with self._run_lock:
-                return await self._run_chat(messages, max_tokens, modes, on_event,
-                                            ephemeral=ephemeral, use_tools=use_tools)
+                if plan.name == "code":
+                    # Code turns live in code_backend's conversation log and
+                    # are serialised per folder by code_backend.hold().
+                    if self.share_role == "follow":
+                        self.sync_shared_chat()
+                    return await self._run_chat(messages, max_tokens, modes, on_event,
+                                                ephemeral=ephemeral, use_tools=use_tools)
+                shared = await _shared_turn_lock(_emitter(on_event))
+                try:
+                    try:
+                        self.sync_shared_chat()
+                    except Exception as exc:  # noqa: BLE001 - sharing is best effort
+                        print(f"[freeda] shared chat sync failed: {exc}", flush=True)
+                    return await self._run_chat(messages, max_tokens, modes, on_event,
+                                                ephemeral=ephemeral, use_tools=use_tools)
+                finally:
+                    self._mark_shared_seen()
+                    self.publish_shared_chat()
+                    _release_shared_turn_lock(shared)
+        if not ephemeral and self.share_role == "follow":
+            # Code turns key their conversation off the resumed transcript.
+            try:
+                self.sync_shared_chat()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[freeda] shared chat sync failed: {exc}", flush=True)
         return await self._run_chat(messages, max_tokens, modes, on_event,
                                     ephemeral=ephemeral, use_tools=use_tools)
 

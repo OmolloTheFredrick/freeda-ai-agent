@@ -14,7 +14,9 @@ from pathlib import Path
 import websockets
 
 try:
+    import approvals
     import assistant
+    import context as ctx
     from local_qwen_client import LocalLMClient
 except ImportError as e:
     print(f"Could not import Freeda modules: {e}")
@@ -178,20 +180,172 @@ def claim_port(port: int) -> None:
 # ---------------------------------------------------------------------------
 # Assistant wiring
 # ---------------------------------------------------------------------------
+# The phone keeps its own mode (independent of the desktop's toggles) but uses
+# the same configs: brains, code backend, project folder and conversation. Its
+# chat transcript is the desktop's, so the two devices share one conversation.
 try:
     client = LocalLMClient()
+    client.share_role = "follow"
     assistant.configure(client=client, orb_window=lambda: None)
     log("Assistant configured successfully.")
 except Exception as e:
     log(f"Failed to initialize LocalLMClient: {e}")
     client = None
 
-_assistant_instance = getattr(assistant, "Z", None) or getattr(assistant, "ASSISTANT", None)
-if _assistant_instance:
-    log(f"Hooked into assistant instance: {type(_assistant_instance).__name__}")
-    log(f"  has 'ev' method: {hasattr(_assistant_instance, 'ev')}")
-else:
-    log("WARNING: Could not find assistant instance (Z or ASSISTANT) to hook events.")
+MODE_FILE = Path(os.environ.get("FREEDA_MOBILE_MODE_FILE")
+                 or (Path.home() / ".freeda" / "mobile_mode.json"))
+PHONE_MODES = ("chat", "plan", "work", "code")
+FORWARDED_EVENTS = {"text", "reasoning", "tool_start", "tool_end", "route", "notice",
+                    "brain_switch", "error", "state"}
+
+
+def _desktop_mode() -> str:
+    """The desktop's dominant mode, used until the phone picks its own."""
+    try:
+        toggles = json.loads(assistant.P.read_text())
+    except (OSError, ValueError, AttributeError):
+        return "chat"
+    modes = ctx.active_modes_from_toggles(toggles.get("brain"), toggles.get("work"),
+                                          toggles.get("code"))
+    for mode in ("code", "work", "plan"):
+        if mode in modes:
+            return mode
+    return "chat"
+
+
+def phone_mode() -> str:
+    try:
+        mode = json.loads(MODE_FILE.read_text()).get("mode")
+    except (OSError, ValueError, AttributeError):
+        mode = None
+    return mode if mode in PHONE_MODES else _desktop_mode()
+
+
+def set_phone_mode(mode: str) -> str:
+    if mode not in PHONE_MODES:
+        raise ValueError(f"unknown mode: {mode!r}")
+    MODE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = MODE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"mode": mode}))
+    tmp.replace(MODE_FILE)
+    return mode
+
+
+def modes_for(mode: str) -> set:
+    return {"chat"} if mode == "chat" else {"chat", mode}
+
+
+def modes_info() -> dict:
+    mode = phone_mode()
+    info = {"mode": mode, "label": ctx.label_for_mode(mode),
+            "modes": [{"id": m, "label": ctx.label_for_mode(m)} for m in PHONE_MODES]}
+    try:
+        import code_backend
+        info["codeBackend"] = code_backend.backend()
+        info["folder"] = code_backend.workdir()
+    except Exception:
+        pass
+    return info
+
+
+def _system_prompt() -> str:
+    inst = getattr(assistant, "Z", None)
+    return getattr(inst, "sp", None) or assistant.S
+
+
+def _plain(content) -> str:
+    if isinstance(content, list):
+        return "\n".join(str(p.get("text", "")) for p in content
+                         if isinstance(p, dict) and p.get("type") in {"text", "input_text"})
+    return content if isinstance(content, str) else ""
+
+
+def chat_history(mode: str, limit: int = 30) -> list:
+    """Recent user/assistant messages of the shared conversation, oldest first."""
+    rows: list = []
+    if client is None:
+        return rows
+    if mode == "code":
+        import code_backend
+        conv = client._code_conversation()
+        sent = {}
+        for slot in ((code_backend._load_sessions().get(conv) or {}).get("backends") or {}).values():
+            if isinstance(slot, dict):
+                sent.update(slot.get("prompts") or {})
+        for row in code_backend.read_turns(conv):
+            text = str(row.get("content") or "")
+            if row.get("role") == "user":
+                text = code_backend.user_request(text, sent)
+            if text and row.get("role") in ("user", "assistant"):
+                rows.append({"role": row["role"], "text": text})
+    else:
+        client.sync_shared_chat()
+        path = client.active_session_path()
+        try:
+            lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+        except (OSError, TypeError):
+            lines = []
+        for line in lines:
+            try:
+                msg = (json.loads(line) or {}).get("message") or {}
+            except (ValueError, AttributeError):
+                continue
+            text = _plain(msg.get("content")).strip()
+            if text and msg.get("role") in ("user", "assistant"):
+                rows.append({"role": msg["role"], "text": text})
+    rows = rows[-limit:]
+    for row in rows:
+        if row["role"] == "assistant":
+            row["html"] = assistant._to_html(row["text"])
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# Phones and approval cards
+# ---------------------------------------------------------------------------
+PHONES: set = set()
+PENDING_APPROVALS: dict = {}
+BRIDGE_LOOP = None
+TURN_LOCK = asyncio.Lock()
+
+
+def _dumps(obj) -> str:
+    return json.dumps(obj, default=str)
+
+
+async def _broadcast(frame: dict) -> None:
+    text = _dumps(frame)
+    for ws in list(PHONES):
+        try:
+            await ws.send(text)
+        except Exception:
+            PHONES.discard(ws)
+
+
+def _approval_sink(payload: dict) -> bool:
+    """Show a code-mode permission prompt on every connected phone."""
+    if BRIDGE_LOOP is None or not PHONES:
+        return False
+    PENDING_APPROVALS[payload["id"]] = payload
+    asyncio.run_coroutine_threadsafe(
+        _broadcast({"type": "event", "name": "approval", "data": payload}), BRIDGE_LOOP)
+    log(f"Approval sent to phone: {payload.get('title')!r} ({payload['id']})")
+    return True
+
+
+def _approval_closed(request_id: str, reason: str) -> None:
+    PENDING_APPROVALS.pop(request_id, None)
+    if BRIDGE_LOOP is not None:
+        asyncio.run_coroutine_threadsafe(
+            _broadcast({"type": "event", "name": "approval_closed",
+                        "data": {"id": request_id, "reason": reason}}), BRIDGE_LOOP)
+
+
+try:
+    approvals.BROKER.set_sink(_approval_sink)
+    approvals.BROKER.on_close(_approval_closed)
+except Exception as e:
+    log(f"WARNING: approval cards unavailable: {e}")
 
 
 ASR_WORKER = Path(__file__).with_name("transcribe_mobile.py")
@@ -272,8 +426,122 @@ def transcribe_mobile_audio(audio_base64: str, audio_format: str = "m4a") -> str
             pass
 
 
+async def _reply(websocket, req_id, ok=True, result=None, error=None) -> None:
+    frame = {"type": "res", "id": req_id, "ok": ok}
+    if result is not None:
+        frame["result"] = result
+    if error is not None:
+        frame["error"] = error
+    await websocket.send(_dumps(frame))
+
+
+async def run_chat(websocket, req_id, text: str, mode: str) -> None:
+    """One phone turn on the bridge's own client, streaming events to the phone."""
+    if client is None:
+        await _reply(websocket, req_id, False, error="The model client failed to start.")
+        return
+    if TURN_LOCK.locked():
+        await _reply(websocket, req_id, False, error="Freeda is still working on your last message.")
+        return
+    async with TURN_LOCK:
+        modes = modes_for(mode)
+        log(f"=== CHAT START req={req_id} mode={mode} ===")
+        loop = asyncio.get_running_loop()
+
+        def forward(kind, payload):
+            if kind not in FORWARDED_EVENTS:
+                return
+            if kind in ("tool_start", "tool_end"):
+                payload = {"name": (payload or {}).get("name") or "a tool"}
+            frame = {"type": "event", "id": req_id, "name": kind, "data": payload}
+            loop.call_soon_threadsafe(asyncio.ensure_future, _send_safe(websocket, frame))
+
+        await websocket.send(_dumps({"type": "event", "id": req_id, "name": "state",
+                                     "data": {"name": "thinking"}}))
+        await websocket.send(_dumps({"type": "event", "id": req_id, "name": "route",
+                                     "data": {"label": ctx.label_for_mode(mode)}}))
+        try:
+            res = await asyncio.to_thread(
+                client.chat,
+                [{"role": "system", "content": _system_prompt()},
+                 {"role": "user", "content": text[:4000]}],
+                modes=modes, on_event=forward)
+            reply = (res["choices"][0]["message"].get("content") or "").strip()
+            if not reply:
+                raise RuntimeError("The model returned an empty reply")
+        except Exception as exc:
+            log(f"chat failed: {type(exc).__name__}: {exc}")
+            await _reply(websocket, req_id, False, error=f"{type(exc).__name__}: {exc}")
+            return
+        log(f"=== CHAT END req={req_id} reply_len={len(reply)} ===")
+        await _reply(websocket, req_id, True, result={
+            "reply": assistant._to_html(reply), "isHtml": True, "mode": mode,
+            "route": res.get("route"), "provider": res.get("provider"),
+            "model": res.get("model")})
+
+
+async def _send_safe(websocket, frame) -> None:
+    try:
+        await websocket.send(_dumps(frame))
+    except Exception:
+        pass
+
+
+async def handle_request(websocket, data: dict) -> None:
+    req_id = data.get("id")
+    method = data.get("method")
+    params = data.get("params") or {}
+    try:
+        if method == "audio.transcribe":
+            audio = params.get("audio", "")
+            log(f"audio.transcribe: req={req_id}, base64_chars={len(audio)}")
+            text = await asyncio.to_thread(transcribe_mobile_audio, audio,
+                                           params.get("format", "m4a"))
+            log(f"Transcribed: {text!r}")
+            await _reply(websocket, req_id, result={"text": text})
+        elif method == "chat.send":
+            text = str(params.get("message") or "").strip()
+            if not text:
+                await _reply(websocket, req_id, False, error="empty message")
+                return
+            mode = params.get("mode") or phone_mode()
+            if mode not in PHONE_MODES:
+                await _reply(websocket, req_id, False, error=f"unknown mode: {mode!r}")
+                return
+            await run_chat(websocket, req_id, text, mode)
+        elif method == "chat.stop":
+            stopped = bool(client is not None and client.abort())
+            await _reply(websocket, req_id, result={"stopped": stopped})
+        elif method == "chat.history":
+            mode = params.get("mode") or phone_mode()
+            rows = await asyncio.to_thread(chat_history, mode, int(params.get("limit") or 30))
+            await _reply(websocket, req_id, result={"messages": rows, "mode": mode})
+        elif method == "modes.get":
+            await _reply(websocket, req_id, result=modes_info())
+        elif method == "modes.set":
+            set_phone_mode(str(params.get("mode") or ""))
+            await _reply(websocket, req_id, result=modes_info())
+        elif method == "approval.resolve":
+            ok = approvals.BROKER.resolve(str(params.get("id") or ""),
+                                          bool(params.get("approved")),
+                                          str(params.get("reason") or ""),
+                                          str(params.get("option") or ""))
+            PENDING_APPROVALS.pop(str(params.get("id") or ""), None)
+            if ok:
+                await _broadcast({"type": "event", "name": "approval_closed",
+                                  "data": {"id": params.get("id"), "reason": "answered"}})
+            await _reply(websocket, req_id, ok, error=None if ok else "approval is no longer pending")
+        else:
+            await _reply(websocket, req_id, False, error=f"unknown method: {method}")
+    except Exception as exc:
+        log(f"{method} failed: {type(exc).__name__}: {exc}")
+        await _reply(websocket, req_id, False, error=str(exc))
+
+
 async def handle_client(websocket):
     log(f"Client connected from {websocket.remote_address}")
+    authed = False
+    tasks: set = set()
     try:
         async for message in websocket:
             log(f"RAW RECV ({len(message)} bytes): {message[:300]!r}")
@@ -282,131 +550,34 @@ async def handle_client(websocket):
             except json.JSONDecodeError as e:
                 log(f"JSON decode error: {e}")
                 continue
+            if data.get("type") != "req":
+                continue
 
-            # 1. Handshake
-            if data.get("type") == "req" and data.get("method") == "connect":
-                params = data.get("params", {})
-                token = params.get("token")
-                log(f"Handshake attempt: token={token!r}")
+            if data.get("method") == "connect":
+                token = (data.get("params") or {}).get("token")
                 if token != TOKEN:
-                    log(f"Auth failed. Expected '{TOKEN}', got '{token}'")
-                    await websocket.send(json.dumps({
-                        "type": "res", "id": data.get("id"), "ok": False, "error": "Invalid token"
-                    }))
+                    log("Auth failed: wrong token")
+                    await _reply(websocket, data.get("id"), False, error="Invalid token")
                     await websocket.close()
                     return
+                authed = True
+                PHONES.add(websocket)
                 log("Authenticated successfully")
-                await websocket.send(json.dumps({
-                    "type": "res", "id": data.get("id"), "ok": True, "result": {"status": "connected"}
-                }))
+                await _reply(websocket, data.get("id"), result={"status": "connected",
+                                                                **modes_info()})
+                # Cards raised while the phone was away (e.g. screen locked).
+                for payload in list(PENDING_APPROVALS.values()):
+                    await websocket.send(_dumps({"type": "event", "name": "approval",
+                                                 "data": payload}))
                 continue
 
-            # 2. Speech to text
-            if data.get("type") == "req" and data.get("method") == "audio.transcribe":
-                req_id = data.get("id")
-                params = data.get("params", {})
-                audio = params.get("audio", "")
-                audio_format = params.get("format", "m4a")
-                log(f"audio.transcribe: req={req_id}, base64_chars={len(audio)}")
-                try:
-                    text = await asyncio.to_thread(
-                        transcribe_mobile_audio, audio, audio_format
-                    )
-                    log(f"Transcribed: {text!r}")
-                    await websocket.send(json.dumps({
-                        "type": "res", "id": req_id, "ok": True,
-                        "result": {"text": text},
-                    }))
-                except Exception as exc:
-                    log(f"Transcription failed: {exc}")
-                    await websocket.send(json.dumps({
-                        "type": "res", "id": req_id, "ok": False,
-                        "error": str(exc),
-                    }))
+            if not authed:
+                await _reply(websocket, data.get("id"), False, error="Not authenticated")
                 continue
-
-            # 3. Chat
-            if data.get("type") == "req" and data.get("method") == "chat.send":
-                req_id = data.get("id")
-                text = data.get("params", {}).get("message", "")
-                if not text:
-                    log("chat.send: empty message, skipping")
-                    continue
-
-                log(f"=== CHAT START req={req_id} ===")
-                log(f"Prompt: {text!r}")
-
-                await websocket.send(json.dumps({
-                    "type": "event", "id": req_id, "name": "state", "data": {"name": "thinking"}
-                }))
-
-                loop = asyncio.get_running_loop()
-                queue = asyncio.Queue()
-                event_count = {"n": 0}
-
-                def run_ask():
-                    original_ev = None
-                    try:
-                        if _assistant_instance and hasattr(_assistant_instance, "ev"):
-                            original_ev = _assistant_instance.ev
-                            def patched_ev(kind, payload, turn):
-                                event_count["n"] += 1
-                                log(f"ASSISTANT EVENT #{event_count['n']}: {kind} {str(payload)[:150]}")
-                                try:
-                                    original_ev(kind, payload, turn)
-                                except Exception as e:
-                                    log(f"  (original_ev raised: {e})")
-                                loop.call_soon_threadsafe(queue.put_nowait, (kind, payload))
-                            _assistant_instance.ev = patched_ev
-                            log("Hooked assistant.ev")
-
-                        log("Calling assistant.ask ...")
-                        res = assistant.ask(text, source="mobile")
-                        log(f"assistant.ask returned: reply_len={len(res.get('reply',''))}, error={res.get('error')}, events_seen={event_count['n']}")
-                        loop.call_soon_threadsafe(queue.put_nowait, ("done", res))
-                    except Exception as e:
-                        log(f"assistant.ask raised: {type(e).__name__}: {e}")
-                        loop.call_soon_threadsafe(queue.put_nowait, ("error", str(e)))
-                    finally:
-                        if original_ev is not None:
-                            _assistant_instance.ev = original_ev
-                            log("Restored assistant.ev")
-
-                asyncio.create_task(asyncio.to_thread(run_ask))
-
-                while True:
-                    kind, payload = await queue.get()
-                    log(f"QUEUE DRAIN: kind={kind}, payload={str(payload)[:100]}")
-
-                    if kind == "done":
-                        reply = payload.get("reply", "")
-                        error = payload.get("error")
-                        is_html = False
-                        if reply and error is None:
-                            reply = assistant._to_html(reply)
-                            is_html = True
-                        log(f"SENDING done: reply_len={len(reply)}, error={error}, is_html={is_html}")
-                        await websocket.send(json.dumps({
-                            "type": "res",
-                            "id": req_id,
-                            "ok": error is None,
-                            "result": {"reply": reply, "isHtml": is_html},
-                            "error": error,
-                        }))
-                        break
-                    elif kind == "error":
-                        log(f"SENDING error: {payload}")
-                        await websocket.send(json.dumps({
-                            "type": "res", "id": req_id, "ok": False, "error": payload,
-                        }))
-                        break
-                    else:
-                        log(f"SENDING event {kind} to phone")
-                        await websocket.send(json.dumps({
-                            "type": "event", "id": req_id, "name": kind, "data": payload,
-                        }))
-
-                log(f"=== CHAT END req={req_id}, events_streamed={event_count['n']} ===")
+            # Run requests concurrently so an approval answer can arrive mid-turn.
+            task = asyncio.create_task(handle_request(websocket, data))
+            tasks.add(task)
+            task.add_done_callback(tasks.discard)
 
     except websockets.exceptions.ConnectionClosed:
         log("Client disconnected")
@@ -414,9 +585,13 @@ async def handle_client(websocket):
         log(f"Handler error: {type(e).__name__}: {e}")
         import traceback
         traceback.print_exc()
+    finally:
+        PHONES.discard(websocket)
 
 
 async def main():
+    global BRIDGE_LOOP
+    BRIDGE_LOOP = asyncio.get_running_loop()
     claim_port(PORT)
     async with websockets.serve(handle_client, "0.0.0.0", PORT):
         log(f"⚡ Freeda Mobile Bridge running on ws://0.0.0.0:{PORT}")

@@ -1,3 +1,28 @@
+export type ModeId = 'chat' | 'plan' | 'work' | 'code';
+
+export type ModesInfo = {
+  mode: ModeId;
+  label: string;
+  modes: { id: ModeId; label: string }[];
+  codeBackend?: string;
+  folder?: string;
+};
+
+export type Approval = {
+  id: string;
+  kind: string;
+  title: string;
+  message: string;
+  code: string;
+  meta: { label?: string; value?: string }[];
+  question: string;
+  approve_label: string;
+  deny_label: string;
+  options: { id: string; label: string }[];
+};
+
+export type HistoryMessage = { role: 'user' | 'assistant'; text: string; html?: string };
+
 export type GatewayEvent =
   | { type: 'state'; name: 'idle' | 'listening' | 'thinking' | 'speaking' }
   | { type: 'reasoning'; text: string }
@@ -5,8 +30,15 @@ export type GatewayEvent =
   | { type: 'tool_start'; name: string }
   | { type: 'tool_end'; name: string }
   | { type: 'route'; label: string }
+  | { type: 'notice'; label?: string; detail?: string; tone?: string }
+  | { type: 'brain_switch'; label?: string; provider?: string; model?: string }
   | { type: 'reply'; text: string; isHtml?: boolean }
   | { type: 'error'; error: string };
+
+// Events the bridge pushes outside any request (approval cards).
+export type PushEvent =
+  | { type: 'approval'; approval: Approval }
+  | { type: 'approval_closed'; id: string; reason?: string };
 
 type Pending = {
   resolve: (v: any) => void;
@@ -19,9 +51,20 @@ export class GatewayClient {
   private pending = new Map<string, Pending>();
   private sessionKey: string;
   private msgCounter = 0;
+  private pushListeners = new Set<(ev: PushEvent) => void>();
+  modes: ModesInfo | null = null;
 
   constructor(private config: { url: string; token: string }, sessionKey?: string) {
     this.sessionKey = sessionKey || `mobile-${Date.now()}`;
+  }
+
+  onPush(fn: (ev: PushEvent) => void): () => void {
+    this.pushListeners.add(fn);
+    return () => { this.pushListeners.delete(fn); };
+  }
+
+  private push(ev: PushEvent) {
+    this.pushListeners.forEach((fn) => { try { fn(ev); } catch {} });
   }
 
   connect(): Promise<void> {
@@ -41,15 +84,24 @@ export class GatewayClient {
           const msg = JSON.parse(ev.data);
           if (msg.type === 'res' && msg.id === handshakeId) {
             clearTimeout(timeout);
-            if (msg.ok) resolve(); else reject(new Error(msg.error || 'handshake rejected'));
+            if (msg.ok) {
+              if (msg.result?.modes) this.modes = msg.result as ModesInfo;
+              resolve();
+            } else reject(new Error(msg.error || 'handshake rejected'));
             return;
           }
           if (msg.type === 'event') {
+            if (msg.name === 'approval') {
+              this.push({ type: 'approval', approval: msg.data as Approval });
+              return;
+            }
+            if (msg.name === 'approval_closed') {
+              this.push({ type: 'approval_closed', id: msg.data?.id, reason: msg.data?.reason });
+              return;
+            }
             const p = this.pending.get(msg.id);
             if (p && p.onEvent) {
-              // Construct the event correctly
-              const eventObj = { type: msg.name, ...msg.data } as GatewayEvent;
-              p.onEvent(eventObj);
+              p.onEvent({ type: msg.name, ...msg.data } as GatewayEvent);
             }
             return;
           }
@@ -69,7 +121,16 @@ export class GatewayClient {
     });
   }
 
-  async chat(text: string, onEvent: (ev: GatewayEvent) => void): Promise<string> {
+  private request<T = any>(method: string, params: object, prefix = 'req'): Promise<T> {
+    if (!this.ws) return Promise.reject(new Error('not connected'));
+    const id = `${prefix}-${++this.msgCounter}-${Date.now()}`;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws!.send(JSON.stringify({ type: 'req', id, method, params }));
+    });
+  }
+
+  async chat(text: string, mode: ModeId | undefined, onEvent: (ev: GatewayEvent) => void): Promise<string> {
     if (!this.ws) throw new Error('not connected');
     const id = `chat-${++this.msgCounter}-${Date.now()}`;
     return new Promise((resolve, reject) => {
@@ -84,24 +145,37 @@ export class GatewayClient {
       });
       this.ws!.send(JSON.stringify({
         type: 'req', id, method: 'chat.send',
-        params: { sessionKey: this.sessionKey, message: text, idempotencyKey: id },
+        params: { sessionKey: this.sessionKey, message: text, idempotencyKey: id, mode },
       }));
     });
   }
 
+  stop(): Promise<{ stopped: boolean }> {
+    return this.request('chat.stop', {});
+  }
+
+  async getModes(): Promise<ModesInfo> {
+    this.modes = await this.request<ModesInfo>('modes.get', {});
+    return this.modes;
+  }
+
+  async setMode(mode: ModeId): Promise<ModesInfo> {
+    this.modes = await this.request<ModesInfo>('modes.set', { mode });
+    return this.modes;
+  }
+
+  async history(mode?: ModeId, limit = 30): Promise<HistoryMessage[]> {
+    const r = await this.request<{ messages: HistoryMessage[] }>('chat.history', { mode, limit });
+    return r.messages || [];
+  }
+
+  resolveApproval(id: string, approved: boolean, option = ''): Promise<unknown> {
+    return this.request('approval.resolve', { id, approved, option });
+  }
+
   async transcribe(audioBase64: string, format: string): Promise<string> {
-    if (!this.ws) throw new Error('not connected');
-    const id = `asr-${++this.msgCounter}-${Date.now()}`;
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, {
-        resolve: (v) => resolve(typeof v?.text === 'string' ? v.text : ''),
-        reject,
-      });
-      this.ws!.send(JSON.stringify({
-        type: 'req', id, method: 'audio.transcribe',
-        params: { audio: audioBase64, format },
-      }));
-    });
+    const v = await this.request<{ text?: string }>('audio.transcribe', { audio: audioBase64, format }, 'asr');
+    return typeof v?.text === 'string' ? v.text : '';
   }
 
   disconnect() { this.ws?.close(); this.ws = null; }
