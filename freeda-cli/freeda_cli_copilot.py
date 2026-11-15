@@ -2,6 +2,10 @@
 
 Reads ``gh api /copilot_internal/user`` with the ``gh`` CLI's login (the same
 endpoint editors use for the quota meter), so no extra token is needed.
+
+Every successful read (``freeda copilot`` and ``freeda brain``) appends a premium
+usage reading to ``~/.freeda/copilot-usage.jsonl`` (skipped when unchanged), since
+GitHub exposes only the current cycle; ``freeda copilot`` summarises it per cycle.
 """
 from __future__ import annotations
 
@@ -10,6 +14,8 @@ import json
 import shutil
 import subprocess
 import sys
+import time
+from pathlib import Path
 from typing import Any, Optional
 
 from freeda_cli_brain import _load_module
@@ -32,7 +38,69 @@ def fetch(timeout: float = 6.0) -> tuple[Optional[dict[str, Any]], str]:
         data = json.loads(proc.stdout)
     except ValueError:
         return None, "unexpected response from gh api"
-    return (data if isinstance(data, dict) else None), ""
+    if not isinstance(data, dict):
+        return None, "unexpected response from gh api"
+    record(data)
+    return data, ""
+
+
+USAGE_LOG = Path.home() / ".freeda" / "copilot-usage.jsonl"
+
+
+def _reading(info: dict[str, Any]) -> dict[str, Any]:
+    q = (info.get("quota_snapshots") or {}).get("premium_interactions") or {}
+    return {"reset": info.get("quota_reset_date"), "credits_used": q.get("credits_used"),
+            "entitlement": q.get("entitlement"), "remaining": q.get("remaining"),
+            "unlimited": q.get("unlimited"), "plan": info.get("copilot_plan")}
+
+
+def history() -> list[dict[str, Any]]:
+    try:
+        lines = USAGE_LOG.read_text().splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            out.append(row)
+    return out
+
+
+def record(info: dict[str, Any]) -> None:
+    """Append a premium-usage reading; skip if unchanged since the last one."""
+    reading = _reading(info)
+    if reading["credits_used"] is None and reading["entitlement"] is None:
+        return
+    rows = history()
+    if rows and {k: rows[-1].get(k) for k in reading} == reading:
+        return
+    try:
+        USAGE_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with USAGE_LOG.open("a") as fh:
+            fh.write(json.dumps({"ts": int(time.time()), **reading}) + "\n")
+    except OSError:
+        pass
+
+
+def cycles(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One summary per billing cycle (keyed by reset date), oldest first."""
+    by: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        key = str(row.get("reset") or "?")
+        c = by.setdefault(key, {"reset": key, "first": row.get("ts"), "readings": 0})
+        c["last"] = row.get("ts")
+        c["readings"] += 1
+        c["credits_used"] = max(c.get("credits_used") or 0, row.get("credits_used") or 0)
+        c["entitlement"], c["unlimited"] = row.get("entitlement"), row.get("unlimited")
+    return list(by.values())
+
+
+def _day(ts: Any) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime(ts)) if isinstance(ts, (int, float)) else "?"
 
 
 def account_label(info: Optional[dict[str, Any]]) -> str:
@@ -86,7 +154,15 @@ def cmd_copilot(args: argparse.Namespace) -> int:
             q = snaps.pop(name, None)
             if isinstance(q, dict):
                 print(f"    {name.ljust(width)}   {_quota_line(q)}")
-    print("\n  model:    pick it in the workspace's code-backend popover")
+    past = cycles(history())
+    if past:
+        print("\n  history   (premium credits per cycle, from local readings)")
+        for c in past[-6:]:
+            cap = "unlimited" if c.get("unlimited") else f"cap {c.get('entitlement')}"
+            print(f"    resets {c['reset']}   {c['credits_used']} credits · {cap}"
+                  f"   ({c['readings']} reading(s) {_day(c['first'])} → {_day(c['last'])})")
+    print(f"\n  log:      {USAGE_LOG}")
+    print("  model:    pick it in the workspace's code-backend popover")
     print("  raw:      freeda copilot --json")
     return 0
 
