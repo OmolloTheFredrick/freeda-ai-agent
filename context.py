@@ -388,9 +388,23 @@ def needs_tools(modes: set[str]) -> bool:
     return allowed is None or len(allowed) > 0
 
 
+_CODE_BACKEND_NAMES = {"opencode": "OpenCode", "copilot": "Copilot", "codex": "Codex"}
+
+
+def code_label() -> str:
+    """Code-mode label naming the selected code backend."""
+    try:
+        import code_backend
+
+        name = _CODE_BACKEND_NAMES.get(code_backend.backend(), "OpenCode")
+    except Exception:
+        name = "OpenCode"
+    return f"{name} · code mode"
+
+
 def label_for_modes(modes: set[str]) -> str:
     if "code" in modes:
-        return "OpenCode · code mode"
+        return code_label()
     names = sorted(modes - {"chat"})
     if not names:
         return MODE_LABELS["chat"]
@@ -455,6 +469,8 @@ def set_mode(mode: str) -> str:
 
 
 def label_for_mode(mode: str) -> str:
+    if mode == "code":
+        return code_label()
     return MODE_LABELS.get(mode, MODE_LABELS[DEFAULT_MODE])
 
 

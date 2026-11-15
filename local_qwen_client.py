@@ -1797,7 +1797,7 @@ class LocalLMClient:
         persistent = ctx.needs_memory(modes)
         if is_code:
             return Route("code", "pyclaw", False, "opencode",
-                        "OpenCode · code mode", lean=False, brain="code")
+                        ctx.code_label(), lean=False, brain="code")
         if has_tools:
             return Route("modes", "pyclaw", True, "active",
                         ctx.label_for_modes(modes), lean=False,
