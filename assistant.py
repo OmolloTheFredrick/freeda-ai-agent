@@ -26,6 +26,7 @@ L = 3
 I = .12
 M = re.compile(r"[*`#>]+")
 D = re.compile(r"^\s*(?:\d+[.)]|[-•])\s*")
+MAX_PROMPT = 100_000  # pasted logs and handoffs exceed a few thousand chars
 K = re.compile(r"^(thinking process|let me think|okay|ok|wait|hmm|alright)\W*$", re.I)
 
 
@@ -226,7 +227,7 @@ class B:
 
     # -- the turn -----------------------------------------------------------
     def ask(s, t, source="orb"):
-        t = (t or "").strip()[:2000]
+        t = (t or "").strip()[:MAX_PROMPT]
         if not t:
             return {"reply": "", "error": None}
         if s.c is None:
