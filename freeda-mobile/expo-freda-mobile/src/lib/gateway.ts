@@ -21,7 +21,12 @@ export type Approval = {
   options: { id: string; label: string }[];
 };
 
-export type HistoryMessage = { role: 'user' | 'assistant'; text: string; html?: string };
+export type FileChip = { name: string; mime: string };
+export type HistoryMessage = {
+  role: 'user' | 'assistant'; text: string; html?: string; files?: FileChip[];
+};
+/** A file going out with a prompt; ``data`` is base64. */
+export type OutgoingFile = { name: string; mime: string; data: string };
 
 export type ChatState = { following: boolean; active: string };
 
@@ -148,7 +153,8 @@ export class GatewayClient {
     });
   }
 
-  async chat(text: string, mode: ModeId | undefined, onEvent: (ev: GatewayEvent) => void): Promise<string> {
+  async chat(text: string, mode: ModeId | undefined, onEvent: (ev: GatewayEvent) => void,
+             attachments: OutgoingFile[] = []): Promise<string> {
     if (!this.ws) throw new Error('not connected');
     const id = `chat-${++this.msgCounter}-${Date.now()}`;
     return new Promise((resolve, reject) => {
@@ -163,7 +169,10 @@ export class GatewayClient {
       });
       this.ws!.send(JSON.stringify({
         type: 'req', id, method: 'chat.send',
-        params: { sessionKey: this.sessionKey, message: text, idempotencyKey: id, mode },
+        params: {
+          sessionKey: this.sessionKey, message: text, idempotencyKey: id, mode,
+          ...(attachments.length ? { attachments } : {}),
+        },
       }));
     });
   }

@@ -43,6 +43,14 @@
           "microphonePermission": "Allow Freeda to use your microphone for voice prompts."
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Freeda to attach photos to your prompts.",
+          "cameraPermission": "Allow Freeda to attach photos you take to your prompts."
+        }
+      ],
+      "expo-document-picker",
       "expo-asset"
     ],
     "experiments": {

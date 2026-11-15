@@ -14,11 +14,15 @@ import {
   useAudioRecorder,
 } from 'expo-audio';
 import { File } from 'expo-file-system';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { OrbView } from '../components/OrbView';
 import { SessionDrawer } from '../components/SessionDrawer';
 import {
-  GatewayClient, type Approval, type ChatState, type ChatView, type HistoryMessage, type ModeId, type ModesInfo,
+  GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage,
+  type ModeId, type ModesInfo, type OutgoingFile,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 
@@ -77,14 +81,42 @@ const HTML_BUBBLE_CSS = `
   img { max-width: 100%; height: auto; }
 `;
 
-type ChatMessage = { role: 'user' | 'assistant'; text: string; isHtml?: boolean };
+type Attachment = FileChip & { uri?: string };
+type PendingFile = OutgoingFile & { uri: string; key: string };
+type ChatMessage = { role: 'user' | 'assistant'; text: string; isHtml?: boolean; files?: Attachment[] };
+
+// The bridge stages up to 10 files of 25 MB each per message.
+const MAX_FILES = 10;
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+const isImageFile = (f: FileChip) => /^image\//.test(f.mime) || /\.(png|jpe?g|gif|webp|heic|heif)$/i.test(f.name);
+
+function FileChips({ files, onRemove }: { files: Attachment[]; onRemove?: (i: number) => void }) {
+  return (
+    <View style={styles.chipRow}>
+      {files.map((f, i) => (
+        <View key={`${f.name}-${i}`} style={styles.chip}>
+          {f.uri && isImageFile(f)
+            ? <Image source={{ uri: f.uri }} style={styles.chipThumb} contentFit="cover" />
+            : <Ionicons name={isImageFile(f) ? 'image-outline' : 'document-text-outline'} size={16} color="#cbd5e1" />}
+          <Text style={styles.chipText} numberOfLines={1}>{f.name}</Text>
+          {onRemove && (
+            <Pressable onPress={() => onRemove(i)} hitSlop={8} accessibilityLabel={`Remove ${f.name}`}>
+              <Ionicons name="close-circle" size={16} color="#94a3b8" />
+            </Pressable>
+          )}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 const MODE_NAMES: Record<ModeId, string> = { chat: 'Chat', plan: 'Plan', work: 'Work', code: 'Code' };
 
 function fromHistory(rows: HistoryMessage[]): ChatMessage[] {
   return rows.map((r) => (r.role === 'assistant' && r.html
     ? { role: 'assistant', text: r.html, isHtml: true }
-    : { role: r.role, text: r.text }));
+    : { role: r.role, text: r.text, files: r.files }));
 }
 
 function ApprovalCard({ approval, onAnswer }: {
@@ -183,6 +215,8 @@ export default function Index() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [chatState, setChatState] = useState<ChatState | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [, setOrbState] = useState<'idle' | 'thinking' | 'speaking' | 'listening'>('idle');
   const { width: screenWidth } = useWindowDimensions();
   const htmlBubbleWidth = Math.min(screenWidth * 0.85, 560);
@@ -271,15 +305,80 @@ export default function Index() {
     `);
   };
 
+  const addFiles = (files: PendingFile[]) => {
+    if (!files.length) return;
+    setPendingFiles((prev) => {
+      const next = [...prev, ...files];
+      if (next.length > MAX_FILES) setMicNotice(`Only ${MAX_FILES} files can go with one message.`);
+      return next.slice(0, MAX_FILES);
+    });
+  };
+
+  const fromImages = (result: ImagePicker.ImagePickerResult): PendingFile[] => {
+    if (result.canceled) return [];
+    return result.assets.filter((a) => a.base64).map((a, i) => {
+      // Photos come back as JPEG data whatever the original format.
+      const base = (a.fileName || `photo-${Date.now()}-${i}`).replace(/\.[^.]+$/, '');
+      return { name: `${base}.jpg`, mime: 'image/jpeg', data: a.base64 as string, uri: a.uri, key: `${a.uri}-${i}` };
+    });
+  };
+
+  const pickPhotos = async () => {
+    setAttachMenuOpen(false);
+    try {
+      addFiles(fromImages(await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX_FILES,
+        base64: true, quality: 0.8,
+      })));
+    } catch (e: any) {
+      setMicNotice('Could not open your photos: ' + (e?.message || e));
+    }
+  };
+
+  const takePhoto = async () => {
+    setAttachMenuOpen(false);
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) { setMicNotice('Camera access is off for Freeda.'); return; }
+      addFiles(fromImages(await ImagePicker.launchCameraAsync({ base64: true, quality: 0.8 })));
+    } catch (e: any) {
+      setMicNotice('Could not open the camera: ' + (e?.message || e));
+    }
+  };
+
+  const pickDocuments = async () => {
+    setAttachMenuOpen(false);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+      if (result.canceled) return;
+      const files: PendingFile[] = [];
+      for (const [i, a] of result.assets.entries()) {
+        if ((a.size ?? 0) > MAX_FILE_BYTES) { setMicNotice(`${a.name} is larger than 25 MB.`); continue; }
+        files.push({
+          name: a.name, mime: a.mimeType || 'application/octet-stream',
+          data: await new File(a.uri).base64(), uri: a.uri, key: `${a.uri}-${i}`,
+        });
+      }
+      addFiles(files);
+    } catch (e: any) {
+      setMicNotice('Could not attach that file: ' + (e?.message || e));
+    }
+  };
+
   const handleSend = async (text: string) => {
     console.log('[trace] handleSend called with text:', JSON.stringify(text));
-    if (!text.trim() || !gateway) {
+    const files = pendingFiles;
+    if ((!text.trim() && !files.length) || !gateway) {
       console.log('[trace] handleSend aborted. empty text or no gateway.');
       return;
     }
-    
+
     setInputText('');
-    setMessages(prev => [...prev, { role: 'user', text }]);
+    setPendingFiles([]);
+    setAttachMenuOpen(false);
+    setMicNotice('');
+    const chips = files.map(({ name, mime, uri }) => ({ name, mime, uri }));
+    setMessages(prev => [...prev, { role: 'user', text, files: chips }]);
     setIsThinking(true);
     setActivity('');
     updateOrbState('thinking');
@@ -330,7 +429,7 @@ export default function Index() {
             return next;
           });
         }
-      });
+      }, files.map(({ name, mime, data }) => ({ name, mime, data })));
       console.log('[trace] chat finished. reply len:', currentAssistantText.length, 'events:', eventCount);
     } catch (err: any) {
       // The error event has already put the message in the chat.
@@ -533,7 +632,8 @@ export default function Index() {
                   >
                     {isHtml
                       ? <HtmlBubble html={msg.text} />
-                      : <Text style={styles.bubbleText}>{msg.text}</Text>}
+                      : msg.text ? <Text style={styles.bubbleText}>{msg.text}</Text> : null}
+                    {msg.files && msg.files.length > 0 && <FileChips files={msg.files} />}
                   </View>
                 );
               })}
@@ -555,7 +655,43 @@ export default function Index() {
               </Text>
             )}
 
+            {attachMenuOpen && (
+              <View style={styles.attachMenu}>
+                {([
+                  ['images-outline', 'Photos', pickPhotos],
+                  ['camera-outline', 'Camera', takePhoto],
+                  ['document-attach-outline', 'Files', pickDocuments],
+                ] as const).map(([icon, label, onPress]) => (
+                  <Pressable key={label} style={({ pressed }) => [styles.attachItem, pressed && { opacity: 0.7 }]} onPress={onPress}>
+                    <Ionicons name={icon} size={18} color="#cbd5e1" />
+                    <Text style={styles.attachLabel}>{label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+
+            {pendingFiles.length > 0 && (
+              <FileChips
+                files={pendingFiles}
+                onRemove={(i) => setPendingFiles((prev) => prev.filter((_, j) => j !== i))}
+              />
+            )}
+
             <View style={styles.inputContainer}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.micButton,
+                  attachMenuOpen && styles.micButtonActive,
+                  (isThinking || !gateway) && styles.micButtonDisabled,
+                  pressed && { opacity: 0.7 },
+                ]}
+                onPress={() => setAttachMenuOpen((open) => !open)}
+                disabled={isThinking || !gateway}
+                accessibilityRole="button"
+                accessibilityLabel="Attach photos or files"
+              >
+                <Ionicons name="attach" size={20} color={attachMenuOpen ? '#35d6e8' : '#cbd5e1'} />
+              </Pressable>
               <Pressable
                 style={({ pressed }) => [
                   styles.micButton,
@@ -601,7 +737,7 @@ export default function Index() {
                 <Pressable
                   style={({ pressed }) => [styles.sendButton, pressed && { opacity: 0.7 }]}
                   onPress={() => handleSend(inputText)}
-                  disabled={!inputText.trim()}
+                  disabled={!inputText.trim() && !pendingFiles.length}
                 >
                   <Text style={styles.sendIcon}>▶</Text>
                 </Pressable>
@@ -712,4 +848,22 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', marginBottom: 4, marginLeft: 8 
   },
   sendIcon: { color: '#0f172a', fontSize: 16, marginLeft: 2 },
+
+  attachMenu: {
+    flexDirection: 'row', gap: 8, alignSelf: 'flex-start', marginBottom: 8, padding: 6,
+    backgroundColor: 'rgba(15, 23, 42, 0.85)', borderWidth: 1, borderColor: '#334155', borderRadius: 18,
+  },
+  attachItem: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: 'rgba(30, 41, 59, 0.9)',
+  },
+  attachLabel: { color: '#e2e8f0', fontSize: 13, fontWeight: '600' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
+  chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 220,
+    paddingHorizontal: 8, paddingVertical: 5, borderRadius: 12,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)', borderWidth: 1, borderColor: 'rgba(143, 155, 232, 0.35)',
+  },
+  chipThumb: { width: 24, height: 24, borderRadius: 6 },
+  chipText: { color: '#e2e8f0', fontSize: 12, flexShrink: 1 },
 });

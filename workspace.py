@@ -5860,8 +5860,9 @@ class WorkspaceApi:
         if files:
             import attachments
 
-            # OpenCode reads the files itself (--file); other brains only see
-            # text, so small text files are inlined for them.
+            # Code agents open the files themselves; the other modes also get
+            # small text files and PDF/Office text inlined (images are sent as
+            # image parts by local_qwen_client).
             text = (text or "See the attached files.") + attachments.format_block(
                 files, inline_text=(mode != "code"))
             self._log(f"attached {len(files)} file{'s' if len(files) != 1 else ''}")

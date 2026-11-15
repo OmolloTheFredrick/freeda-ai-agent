@@ -16,6 +16,7 @@ import websockets
 try:
     import approvals
     import assistant
+    import attachments
     import context as ctx
     from local_qwen_client import LocalLMClient
 except ImportError as e:
@@ -25,6 +26,9 @@ except ImportError as e:
 
 PORT = 18789
 TOKEN = os.environ.get("FREEDA_MOBILE_TOKEN", "freeda-dev-token-12345")
+MAX_PHONE_FILES = 10
+# Base64 adds a third; leave room for a few full-size attachments per message.
+MAX_FRAME_BYTES = 4 * attachments.MAX_STAGE_BYTES
 
 
 def _ts():
@@ -308,7 +312,22 @@ def chat_history(mode: str, limit: int = 30) -> list:
     for row in rows:
         if row["role"] == "assistant":
             row["html"] = assistant._to_html(row["text"])
+        else:
+            row["text"], files = attachments.split(row["text"])
+            if files:
+                row["files"] = [{"name": f.get("name") or Path(f.get("path") or "").name,
+                                 "mime": f.get("mime") or ""} for f in files]
     return rows
+
+
+def _stage_phone_files(raw) -> list:
+    """Save files sent from the phone where every brain can read them."""
+    files = []
+    for item in (raw if isinstance(raw, list) else [])[:MAX_PHONE_FILES]:
+        if isinstance(item, dict) and item.get("data"):
+            files.append(attachments.stage(str(item.get("name") or ""), str(item["data"]),
+                                           str(item.get("mime") or "")))
+    return files
 
 
 # ---------------------------------------------------------------------------
@@ -639,7 +658,7 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
             res = await asyncio.to_thread(
                 client.chat,
                 [{"role": "system", "content": _system_prompt()},
-                 {"role": "user", "content": text[:assistant.MAX_PROMPT]}],
+                 {"role": "user", "content": assistant.clip_prompt(text)}],
                 modes=modes, on_event=forward)
             reply = (res["choices"][0]["message"].get("content") or "").strip()
             if not reply:
@@ -676,12 +695,23 @@ async def handle_request(websocket, data: dict) -> None:
             await _reply(websocket, req_id, result={"text": text})
         elif method == "chat.send":
             text = str(params.get("message") or "").strip()
-            if not text:
-                await _reply(websocket, req_id, False, error="empty message")
-                return
             mode = params.get("mode") or phone_mode()
             if mode not in PHONE_MODES:
                 await _reply(websocket, req_id, False, error=f"unknown mode: {mode!r}")
+                return
+            try:
+                files = await asyncio.to_thread(_stage_phone_files, params.get("attachments"))
+            except Exception as exc:
+                await _reply(websocket, req_id, False, error=f"Could not attach: {exc}")
+                return
+            if files:
+                # Same block as the desktop composer: code brains open the files
+                # themselves, the others also get readable text inlined.
+                text = (text or "See the attached files.") + attachments.format_block(
+                    files, inline_text=(mode != "code"))
+                log(f"attached {len(files)} file(s) from the phone")
+            if not text:
+                await _reply(websocket, req_id, False, error="empty message")
                 return
             await run_chat(websocket, req_id, text, mode)
         elif method == "chat.stop":
@@ -789,7 +819,8 @@ async def main():
     BRIDGE_LOOP = asyncio.get_running_loop()
     claim_port(PORT)
     await asyncio.to_thread(restore_phone_chat)
-    async with websockets.serve(handle_client, "0.0.0.0", PORT):
+    # Photos and documents arrive as base64 inside chat.send.
+    async with websockets.serve(handle_client, "0.0.0.0", PORT, max_size=MAX_FRAME_BYTES):
         log(f"⚡ Freeda Mobile Bridge running on ws://0.0.0.0:{PORT}")
         log(f"🔑 Token: {TOKEN}")
         await asyncio.Future()

@@ -241,6 +241,18 @@ The phone picks its own mode (Chat, Plan, Work or Code) without changing the des
 - **Chats and projects:** the phone's menu lists the desktop's saved chats and code projects. Opening a chat, or starting a new one, gives the phone its own chat until you pick "Desktop's chat" again; the desktop's chat is not changed. Opening a project session switches to Code mode and makes that session the current code conversation on both devices, because the code folder and conversation are shared settings.
 - **One turn at a time:** a turn waits while the other device is answering, and code turns wait while the other device is working in the same folder (locks live in `~/.freeda/locks`).
 - **Approvals:** when a code-mode agent (OpenCode, Copilot or Codex) asks for permission during a phone turn, the phone shows an approval card. Cards still waiting when the phone reconnects are shown again; unanswered ones are denied when they time out (5 minutes by default).
+- **Attachments:** the paperclip attaches photos, a new camera shot or files (up to 10 per message, 25 MB each). They are saved under `~/.freeda/attachments` and sent the same way as attachments from the desktop composer (see below).
+
+### Attachments in every mode
+
+Files attached on the desktop or the phone reach every mode:
+
+- **Code mode:** the selected agent gets the files themselves. OpenCode receives them as `--file` parts, Codex receives images as images and other files as paths, and Copilot receives them as file attachments.
+- **Chat, Plan and Work:**
+  - Images (PNG, JPEG, GIF, WebP, HEIC; resized to at most 2048 px) are shown to the model as images.
+  - Text files are inlined, and so is text from PDF, DOCX, PPTX and XLSX files, up to 64 KB per file.
+  - If the model cannot see images, Freeda says so in the chat ("This model can't see images") and resends the turn as text.
+  - Transcripts keep the file paths, not the image data.
 
 ## Project map
 

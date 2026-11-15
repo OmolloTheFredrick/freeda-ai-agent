@@ -11,8 +11,9 @@ keeps them without a schema change:
     </file>
     </attachments>
 
-The UI hides the block and draws chips instead; the OpenCode runner turns
-each ``path`` into a native ``--file`` attachment.
+The UI hides the block and draws chips instead; the code agents turn each
+``path`` into a native attachment, and chat/plan/work turns send images as
+image parts (``image_parts``) and inline text from PDFs and Office files.
 """
 
 from __future__ import annotations
@@ -117,6 +118,138 @@ def _attr(value: Any) -> str:
     return html.escape(str(value), quote=True)
 
 
+# -- what text-only and vision models can read -------------------------------
+
+_VISION_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".heif", ".bmp", ".tif", ".tiff"}
+_SENDABLE_MIMES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+MAX_VISION_SIDE = 2048
+MAX_VISION_BYTES = 4 * 1024 * 1024
+MAX_VISION_IMAGES = 8
+
+
+def is_vision_image(meta: dict[str, Any]) -> bool:
+    """A raster image a vision model can look at (SVG is read as text instead)."""
+    path = str(meta.get("path") or "")
+    return Path(path).suffix.lower() in _VISION_EXTS and Path(path).is_file()
+
+
+def _jpeg_bytes(p: Path) -> bytes:
+    """``p`` re-encoded as a JPEG no larger than MAX_VISION_SIDE."""
+    import io
+    try:
+        from PIL import Image, ImageOps
+
+        with Image.open(p) as im:
+            im = ImageOps.exif_transpose(im)
+            im.thumbnail((MAX_VISION_SIDE, MAX_VISION_SIDE))
+            if im.mode not in ("RGB", "L"):
+                im = im.convert("RGB")
+            out = io.BytesIO()
+            im.save(out, "JPEG", quality=85)
+            return out.getvalue()
+    except Exception:
+        # Pillow cannot open HEIC without a plugin; macOS's sips can.
+        import shutil
+        import subprocess
+        import tempfile
+
+        if not shutil.which("sips"):
+            raise
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "image.jpg"
+            subprocess.run(["sips", "-s", "format", "jpeg", "-Z", str(MAX_VISION_SIDE),
+                            str(p), "--out", str(target)],
+                           capture_output=True, timeout=30, check=False)
+            if not target.is_file():
+                raise
+            return target.read_bytes()
+
+
+def image_data_url(path: str) -> str:
+    """An attached image as a data URL in a format and size every vision API takes."""
+    p = Path(path)
+    mime = guess_mime(p.name)
+    raw = p.read_bytes() if mime in _SENDABLE_MIMES else b""
+    if raw and len(raw) <= MAX_VISION_BYTES:
+        try:
+            from PIL import Image
+
+            with Image.open(p) as im:  # reads only the header
+                if max(im.size) > MAX_VISION_SIDE:
+                    raw = b""
+        except Exception:
+            pass
+    if not raw or len(raw) > MAX_VISION_BYTES:
+        raw, mime = _jpeg_bytes(p), "image/jpeg"
+    return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+
+
+def image_parts(files: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """OpenAI-style ``image_url`` content parts for the attached images."""
+    parts: list[dict[str, Any]] = []
+    for meta in files:
+        if len(parts) >= MAX_VISION_IMAGES:
+            break
+        if not is_vision_image(meta):
+            continue
+        try:
+            parts.append({"type": "image_url",
+                          "image_url": {"url": image_data_url(str(meta["path"]))}})
+        except Exception as exc:  # noqa: BLE001 - an unreadable image stays a path
+            print(f"[attachments] could not prepare {meta.get('path')}: {exc}", flush=True)
+    return parts
+
+
+def _xml_text(data: bytes, para_tags: tuple[str, ...]) -> str:
+    text = data.decode("utf-8", "replace")
+    for tag in para_tags:
+        text = text.replace(f"</{tag}>", "\n")
+    return html.unescape(re.sub(r"<[^>]+>", "", text))
+
+
+def extract_text(path: Path, mime: str, limit: int = MAX_INLINE_FILE) -> str:
+    """Readable text from PDFs and Office files, for models that cannot open them."""
+    ext = path.suffix.lower()
+    try:
+        if ext == ".pdf" or mime == "application/pdf":
+            try:
+                from Quartz import PDFDocument  # macOS: PDFKit via pyobjc
+                from Foundation import NSURL
+
+                doc = PDFDocument.alloc().initWithURL_(NSURL.fileURLWithPath_(str(path)))
+                return str(doc.string() or "")[:limit] if doc is not None else ""
+            except ImportError:
+                from pypdf import PdfReader
+
+                out = ""
+                for page in PdfReader(str(path)).pages:
+                    out += (page.extract_text() or "") + "\n"
+                    if len(out) >= limit:
+                        break
+                return out[:limit]
+        if ext in {".docx", ".pptx", ".xlsx"}:
+            import zipfile
+
+            with zipfile.ZipFile(path) as zf:
+                if ext == ".docx":
+                    names = ["word/document.xml"]
+                elif ext == ".pptx":
+                    names = sorted((n for n in zf.namelist()
+                                    if re.match(r"ppt/slides/slide\d+\.xml$", n)),
+                                   key=lambda n: int(re.findall(r"\d+", n)[-1]))
+                else:
+                    names = ["xl/sharedStrings.xml"] if "xl/sharedStrings.xml" in zf.namelist() else []
+                out = ""
+                for name in names:
+                    out += _xml_text(zf.read(name), ("w:p", "a:p", "si")).strip() + "\n\n"
+                    if len(out) >= limit:
+                        break
+                return out.strip()[:limit]
+    except Exception as exc:  # noqa: BLE001 - unreadable files stay a path
+        print(f"[attachments] could not read {path.name}: {exc}", flush=True)
+    return ""
+
+
 def format_block(files: Iterable[dict[str, Any]], inline_text: bool) -> str:
     """The trailing block for a prompt. ``inline_text`` embeds small text files."""
     lines: list[str] = []
@@ -141,6 +274,13 @@ def format_block(files: Iterable[dict[str, Any]], inline_text: bool) -> str:
             if len(chunk) > limit:
                 attrs += ' truncated="1"'
             body = text
+        elif inline_text and budget > 0 and p.is_file():
+            limit = min(MAX_INLINE_FILE, budget)
+            text = extract_text(p, mime, limit + 1)
+            if text.strip():
+                attrs += ' extracted="1"' + (' truncated="1"' if len(text) > limit else "")
+                body = text[:limit].replace("</file>", "</ file>")
+                budget -= len(body)
         lines.append(f"<file {attrs}>\n{body}\n</file>" if body else f"<file {attrs}/>")
     return "\n\n<attachments>\n" + "\n".join(lines) + "\n</attachments>" if lines else ""
 

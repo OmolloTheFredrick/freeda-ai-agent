@@ -39,6 +39,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -286,11 +287,58 @@ def _trim_transcript(session: Any, budget: int) -> int:
     return dropped
 
 
+_IMAGE_REJECTED_RE = re.compile(
+    r"image|vision|multi-?modal|modalit|valid string|expected .*string|content.*must be a string",
+    re.I)
+IMAGES_UNSEEN_NOTE = ("\n\n(The attached images could not be shown to this model, which cannot "
+                      "see images. Say so if the answer depends on them.)")
+
+
+def _vision_prompt(prompt: Any) -> Any:
+    """``prompt`` with its attached images as image parts, for vision models."""
+    if not isinstance(prompt, str) or "<attachments>" not in prompt:
+        return prompt
+    try:
+        import attachments
+
+        parts = attachments.image_parts(attachments.split(prompt)[1])
+    except Exception as exc:  # noqa: BLE001 - images are a bonus, never a failure
+        print(f"[freeda] could not attach images: {exc}", flush=True)
+        return prompt
+    return [{"type": "text", "text": prompt}, *parts] if parts else prompt
+
+
+@contextmanager
+def _text_only_transcript(session: Any, text: str):
+    """Store ``text`` for this turn's user message instead of its image parts.
+
+    The model still gets the images for every call in the turn; the transcript
+    keeps the attachment block (with paths), not megabytes of base64.
+    """
+    original = session.append_message
+
+    def append(message: Any) -> None:
+        if getattr(message, "role", "") == "user" and isinstance(getattr(message, "content", None), list):
+            message.content = text
+        original(message)
+
+    session.append_message = append
+    try:
+        yield
+    finally:
+        try:
+            del session.append_message
+        except AttributeError:
+            pass
+
+
 def _transcript_mark(session: Any) -> tuple[int, int, Any]:
     """Where a transcript ends now, so a failed attempt can be undone."""
     path = Path(str(getattr(session, "path", "") or "/dev/null"))
     try:
         size = path.stat().st_size if str(path) != "/dev/null" else -1
+    except FileNotFoundError:
+        size = 0  # a new transcript: the attempt creates the file
     except OSError:
         size = -1
     return (len(getattr(session, "messages", []) or []), size,
@@ -1203,6 +1251,51 @@ class LocalLMClient:
         return ""
 
     # ---------------------------------------------------------- PyClaw one turn
+    async def _drain_with_images(self, *, prompt, session, on_event,
+                                 progress: dict[str, Any], **kwargs) -> dict[str, Any]:
+        """``_drain``, showing attached images to the model when it can see them.
+
+        A model that rejects image input before doing anything gets the turn
+        again as text (attachment paths, inlined text and a short note).
+        """
+        send = _vision_prompt(prompt)
+        if send is prompt:
+            return await self._drain(prompt=prompt, session=session, on_event=on_event,
+                                     progress=progress, **kwargs)
+        mark = _transcript_mark(session)
+        held: list[tuple[str, Any]] = []
+
+        def hold_errors(kind: str, payload: Any) -> None:
+            # A refusal of the images is retried, so do not show it as an error yet.
+            if kind == "error":
+                held.append((kind, payload))
+            elif on_event is not None:
+                on_event(kind, payload)
+
+        error = ""
+        try:
+            with _text_only_transcript(session, prompt):
+                result = await self._drain(prompt=send, session=session, on_event=hold_errors,
+                                           progress=progress, **kwargs)
+            error = "" if result.get("answer") else str(result.get("error") or "")
+        except APIError as exc:
+            result, error = {}, str(exc)
+        rejected = (error and _IMAGE_REJECTED_RE.search(error)
+                    and not progress.get("tools") and not progress.get("text"))
+        if not rejected:
+            for kind, payload in held:
+                if on_event is not None:
+                    on_event(kind, payload)
+            if not result:
+                raise APIError(error)
+            return result
+        self._log(f"[freeda] model refused the images, retrying as text: {error[:160]}")
+        _transcript_rewind(session, mark)
+        _emitter(on_event)("notice", tone="warn", icon="image-off", label="This model can't see images",
+                           detail="Sending the attachments as text instead.")
+        return await self._drain(prompt=prompt + IMAGES_UNSEEN_NOTE, session=session,
+                                 on_event=on_event, progress=progress, **kwargs)
+
     async def _drain(self, *, prompt, session, model_config, system_prompt,
                      tools, max_turns, on_event,
                      progress: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -1694,7 +1787,7 @@ class LocalLMClient:
                     session = fa.SessionManager.in_memory()
                 model_config = self._model_config(prov, max_tokens=budget,
                                                   agent_mode=not plan.lean)
-                result = await self._drain(
+                result = await self._drain_with_images(
                     prompt=prompt, session=session, model_config=model_config,
                     system_prompt=system, tools=tools, max_turns=max_turns,
                     on_event=on_event, progress=progress,

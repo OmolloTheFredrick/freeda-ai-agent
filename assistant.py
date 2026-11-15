@@ -27,6 +27,16 @@ I = .12
 M = re.compile(r"[*`#>]+")
 D = re.compile(r"^\s*(?:\d+[.)]|[-•])\s*")
 MAX_PROMPT = 100_000  # pasted logs and handoffs exceed a few thousand chars
+
+
+def clip_prompt(t):
+    """``t`` capped at MAX_PROMPT without cutting its trailing attachment block."""
+    t = (t or "").strip()
+    cut = t.rfind("\n\n<attachments>\n")
+    if cut >= 0 and t.endswith("</attachments>"):
+        return t[:cut][:MAX_PROMPT] + t[cut:]
+    return t[:MAX_PROMPT]
+
 K = re.compile(r"^(thinking process|let me think|okay|ok|wait|hmm|alright)\W*$", re.I)
 
 
@@ -227,7 +237,7 @@ class B:
 
     # -- the turn -----------------------------------------------------------
     def ask(s, t, source="orb"):
-        t = (t or "").strip()[:MAX_PROMPT]
+        t = clip_prompt(t)
         if not t:
             return {"reply": "", "error": None}
         if s.c is None:
