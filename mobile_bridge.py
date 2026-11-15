@@ -213,21 +213,32 @@ def _desktop_mode() -> str:
     return "chat"
 
 
-def phone_mode() -> str:
+def _phone_state() -> dict:
+    """The phone's own choices: mode, and its chat when not following the desktop."""
     try:
-        mode = json.loads(MODE_FILE.read_text()).get("mode")
-    except (OSError, ValueError, AttributeError):
-        mode = None
+        data = json.loads(MODE_FILE.read_text())
+    except (OSError, ValueError):
+        data = {}
+    return data if isinstance(data, dict) else {}
+
+
+def _save_phone_state(**changes) -> None:
+    data = {**_phone_state(), **changes}
+    MODE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = MODE_FILE.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data))
+    tmp.replace(MODE_FILE)
+
+
+def phone_mode() -> str:
+    mode = _phone_state().get("mode")
     return mode if mode in PHONE_MODES else _desktop_mode()
 
 
 def set_phone_mode(mode: str) -> str:
     if mode not in PHONE_MODES:
         raise ValueError(f"unknown mode: {mode!r}")
-    MODE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = MODE_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"mode": mode}))
-    tmp.replace(MODE_FILE)
+    _save_phone_state(mode=mode)
     return mode
 
 
@@ -298,6 +309,170 @@ def chat_history(mode: str, limit: int = 30) -> list:
         if row["role"] == "assistant":
             row["html"] = assistant._to_html(row["text"])
     return rows
+
+
+# ---------------------------------------------------------------------------
+# Chats and projects
+# ---------------------------------------------------------------------------
+# The phone follows the desktop's open chat until it opens or starts one of its
+# own; "Follow desktop" goes back. Projects are the code folders: opening a
+# project session makes it the current code conversation for both devices,
+# because the code folder and conversation are shared settings.
+_PROJECTS = None
+_CHAT_FIELDS = ("name", "title", "age", "subtitle", "preview", "turns", "updated", "provider")
+_SESSION_FIELDS = ("id", "title", "subtitle", "age", "updated", "kind", "directory")
+
+
+def _project_service():
+    global _PROJECTS
+    if _PROJECTS is None:
+        import workspace
+        _PROJECTS = workspace._OpenCodeProjectService()
+    return _PROJECTS
+
+
+def _chat_state() -> dict:
+    active = Path(client.active_session_path() or "").name if client else ""
+    return {"following": bool(getattr(client, "follow_lead", True)), "active": active}
+
+
+def list_chats(limit: int = 60) -> dict:
+    import freeda_sessions
+    if client is not None:
+        client.sync_shared_chat()
+    state = _chat_state()
+    rows = []
+    for row in freeda_sessions.list_sessions()[:limit]:
+        item = {k: row.get(k) for k in _CHAT_FIELDS}
+        item["active"] = row.get("name") == state["active"]
+        rows.append(item)
+    return {"chats": rows, **state}
+
+
+def _chat_result() -> dict:
+    mode = phone_mode()
+    return {"messages": chat_history(mode), "modes": modes_info(), **_chat_state()}
+
+
+def open_chat(name: str) -> dict:
+    import freeda_sessions
+    name = str(name or "")
+    if not name or Path(name).name != name:
+        raise ValueError("invalid chat name")
+    path = freeda_sessions.session_path(name)
+    if not path.is_file():
+        raise ValueError("That chat no longer exists.")
+    client.follow_lead = False
+    client.resume_session(path)
+    _save_phone_state(chat=str(path), follow=False)
+    if phone_mode() == "code":
+        set_phone_mode("chat")
+    return _chat_result()
+
+
+def new_chat() -> dict:
+    """A fresh transcript for the phone alone (the desktop's chat is untouched)."""
+    from local_qwen_client import _agent
+    folder = Path(_agent().SESSION_DIR)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"freeda-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
+    while path.exists():
+        time.sleep(1)
+        path = folder / f"freeda-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
+    path.touch()
+    client.follow_lead = False
+    client.resume_session(path)
+    _save_phone_state(chat=str(path), follow=False)
+    return _chat_result()
+
+
+def follow_desktop() -> dict:
+    client.unpin_resumed()
+    client.follow_lead = True
+    _save_phone_state(chat=None, follow=True)
+    client.sync_shared_chat()
+    return _chat_result()
+
+
+def restore_phone_chat() -> None:
+    """After a bridge restart, return to the chat the phone had open."""
+    if client is None:
+        return
+    state = _phone_state()
+    if state.get("follow", True):
+        return
+    client.follow_lead = False
+    chat = state.get("chat")
+    if chat and Path(chat).is_file():
+        try:
+            client.resume_session(Path(chat))
+        except Exception as exc:
+            log(f"could not reopen the phone's chat: {exc}")
+
+
+def list_projects() -> dict:
+    import code_backend
+    current = os.path.realpath(code_backend.workdir())
+    try:
+        rows = _project_service().list_projects().get("projects") or []
+        error = ""
+    except Exception as exc:
+        rows, error = [], str(exc)
+    seen = {os.path.realpath(r.get("path") or "") for r in rows}
+    # Folders Freeda has run code turns in, even without an OpenCode project.
+    for path in [current, *(code_backend.settings().get("conversations") or {})]:
+        real = os.path.realpath(path)
+        if real not in seen and os.path.isdir(real):
+            seen.add(real)
+            rows.append({"id": "", "name": os.path.basename(real) or real, "path": real})
+    out = [{"id": r.get("id") or "", "name": r.get("name") or "", "path": r.get("path") or "",
+            "current": os.path.realpath(r.get("path") or "") == current} for r in rows]
+    out.sort(key=lambda r: (not r["current"], r["name"].lower()))
+    return {"projects": out, "error": error}
+
+
+def project_sessions(project_id: str, path: str, limit: int = 40) -> dict:
+    import code_backend
+    import workspace
+    data = {"sessions": []}
+    if project_id:
+        try:
+            data = _project_service().list_sessions(project_id)
+        except Exception as exc:
+            log(f"project sessions: {exc}")
+    workspace.weave_code_conversations(data, path)
+    conv = code_backend.conversation()
+    entry = code_backend._load_sessions().get(conv) or {}
+    oc = str(((entry.get("backends") or {}).get("opencode") or {}).get("session") or "")
+    rows = []
+    for row in (data.get("sessions") or [])[:limit]:
+        item = {k: row.get(k) for k in _SESSION_FIELDS}
+        item["active"] = row.get("id") in (oc, workspace.CONV_PREFIX + conv) and bool(row.get("id"))
+        rows.append(item)
+    return {"sessions": rows}
+
+
+def open_project_session(session_id: str, path: str) -> dict:
+    """Continue a project session in code mode (shared with the desktop)."""
+    import code_backend
+    import workspace
+    session_id = str(session_id or "")
+    if session_id.startswith(workspace.CONV_PREFIX):
+        code_backend.adopt_conversation(session_id[len(workspace.CONV_PREFIX):], path)
+    elif session_id:
+        svc = _project_service()
+        svc.session_transcript(session_id)
+        conv, _ = code_backend.adopt("opencode", session_id, path)
+        code_backend.sync_native(conv, "opencode", svc.native_rows(svc.cached_messages(session_id)))
+    elif path:
+        code_backend.set_folder(path)
+    else:
+        raise ValueError("a session or folder is required")
+    # Code turns would otherwise go to the pinned chat's conversation.
+    client.unpin_resumed()
+    client.follow_lead = False
+    _save_phone_state(chat=None, follow=False, mode="code")
+    return _chat_result()
 
 
 # ---------------------------------------------------------------------------
@@ -464,7 +639,7 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
             res = await asyncio.to_thread(
                 client.chat,
                 [{"role": "system", "content": _system_prompt()},
-                 {"role": "user", "content": text[:4000]}],
+                 {"role": "user", "content": text[:assistant.MAX_PROMPT]}],
                 modes=modes, on_event=forward)
             reply = (res["choices"][0]["message"].get("content") or "").strip()
             if not reply:
@@ -521,6 +696,25 @@ async def handle_request(websocket, data: dict) -> None:
         elif method == "modes.set":
             set_phone_mode(str(params.get("mode") or ""))
             await _reply(websocket, req_id, result=modes_info())
+        elif method == "chats.list":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(list_chats))
+        elif method in ("chats.open", "chats.new", "chats.follow",
+                        "projects.list", "projects.sessions", "projects.open"):
+            if client is None:
+                raise RuntimeError("The model client failed to start.")
+            if TURN_LOCK.locked() and method not in ("projects.list", "projects.sessions"):
+                raise RuntimeError("Freeda is still working; try again when the turn finishes.")
+            calls = {
+                "chats.open": lambda: open_chat(params.get("name")),
+                "chats.new": new_chat,
+                "chats.follow": follow_desktop,
+                "projects.list": list_projects,
+                "projects.sessions": lambda: project_sessions(str(params.get("id") or ""),
+                                                              str(params.get("path") or "")),
+                "projects.open": lambda: open_project_session(str(params.get("id") or ""),
+                                                              str(params.get("path") or "")),
+            }
+            await _reply(websocket, req_id, result=await asyncio.to_thread(calls[method]))
         elif method == "approval.resolve":
             ok = approvals.BROKER.resolve(str(params.get("id") or ""),
                                           bool(params.get("approved")),
@@ -564,7 +758,8 @@ async def handle_client(websocket):
                 PHONES.add(websocket)
                 log("Authenticated successfully")
                 await _reply(websocket, data.get("id"), result={"status": "connected",
-                                                                **modes_info()})
+                                                                **modes_info(),
+                                                                "chat": _chat_state()})
                 # Cards raised while the phone was away (e.g. screen locked).
                 for payload in list(PENDING_APPROVALS.values()):
                     await websocket.send(_dumps({"type": "event", "name": "approval",
@@ -593,6 +788,7 @@ async def main():
     global BRIDGE_LOOP
     BRIDGE_LOOP = asyncio.get_running_loop()
     claim_port(PORT)
+    await asyncio.to_thread(restore_phone_chat)
     async with websockets.serve(handle_client, "0.0.0.0", PORT):
         log(f"⚡ Freeda Mobile Bridge running on ws://0.0.0.0:{PORT}")
         log(f"🔑 Token: {TOKEN}")

@@ -235,9 +235,10 @@ Env overrides: `FREEDA_BASE_PROVIDER` / `FREEDA_BASE_MODEL` / `FREEDA_BASE_API_K
 
 ### Freeda on your phone
 
-The phone picks its own mode (Chat, Plan, Work or Code) without changing the desktop's. The choice is saved in `~/.freeda/mobile_mode.json`, and until you pick one the phone follows the desktop. Both devices use the same configs: brains, keys, code backend, project folder and code conversation.
+The phone picks its own mode (Chat, Plan, Work or Code) without changing the desktop's. The choice (and the phone's own chat, if any) is saved in `~/.freeda/mobile_mode.json`, and until you pick one the phone follows the desktop. Both devices use the same configs: brains, keys, code backend, project folder and code conversation.
 
-- **One conversation:** chat, plan and work turns from either device go into the transcript the desktop has open (published in `~/.freeda/shared_chat.json`). The phone loads recent history when it connects or switches mode. The desktop chat panel shows phone turns once you reopen the session.
+- **One conversation:** by default, chat, plan and work turns from either device go into the transcript the desktop has open (published in `~/.freeda/shared_chat.json`). The phone loads recent history when it connects or switches mode. The desktop chat panel shows phone turns once you reopen the session.
+- **Chats and projects:** the phone's menu lists the desktop's saved chats and code projects. Opening a chat, or starting a new one, gives the phone its own chat until you pick "Desktop's chat" again; the desktop's chat is not changed. Opening a project session switches to Code mode and makes that session the current code conversation on both devices, because the code folder and conversation are shared settings.
 - **One turn at a time:** a turn waits while the other device is answering, and code turns wait while the other device is working in the same folder (locks live in `~/.freeda/locks`).
 - **Approvals:** when a code-mode agent (OpenCode, Copilot or Codex) asks for permission during a phone turn, the phone shows an approval card. Cards still waiting when the phone reconnects are shown again; unanswered ones are denied when they time out (5 minutes by default).
 

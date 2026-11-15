@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  SafeAreaView, StyleSheet, Text, View, TextInput, Pressable,
+  StyleSheet, Text, View, TextInput, Pressable,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, useWindowDimensions,
   type ScrollViewInstance,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import {
   AudioModule,
@@ -15,7 +16,10 @@ import {
 import { File } from 'expo-file-system';
 import { Ionicons } from '@expo/vector-icons';
 import { OrbView } from '../components/OrbView';
-import { GatewayClient, type Approval, type HistoryMessage, type ModeId, type ModesInfo } from '../lib/gateway';
+import { SessionDrawer } from '../components/SessionDrawer';
+import {
+  GatewayClient, type Approval, type ChatState, type ChatView, type HistoryMessage, type ModeId, type ModesInfo,
+} from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 
 const ASSISTANT_BUBBLE_BG = '#1e293b';
@@ -177,6 +181,8 @@ export default function Index() {
   const [modes, setModes] = useState<ModesInfo | null>(null);
   const [activity, setActivity] = useState('');
   const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [chatState, setChatState] = useState<ChatState | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [, setOrbState] = useState<'idle' | 'thinking' | 'speaking' | 'listening'>('idle');
   const { width: screenWidth } = useWindowDimensions();
   const htmlBubbleWidth = Math.min(screenWidth * 0.85, 560);
@@ -207,7 +213,7 @@ export default function Index() {
       .then(async () => {
         console.log('[trace] Gateway connected successfully');
         if (!alive) return;
-        setGateway(c); setStatus('ready'); setModes(c.modes);
+        setGateway(c); setStatus('ready'); setModes(c.modes); setChatState(c.chatState);
         try {
           const rows = await c.history(c.modes?.mode);
           if (alive) setMessages(fromHistory(rows));
@@ -230,6 +236,22 @@ export default function Index() {
       setMessages(fromHistory(await gateway.history(mode)));
     } catch (e: any) {
       setMicNotice(`Could not switch mode: ${e?.message || e}`);
+    }
+  };
+
+  const applyView = (view: ChatView) => {
+    setModes(view.modes);
+    setChatState({ following: view.following, active: view.active });
+    setMessages(fromHistory(view.messages));
+    setActivity('');
+  };
+
+  const startNewChat = async () => {
+    if (!gateway || isThinking) return;
+    try {
+      applyView(await gateway.newChat());
+    } catch (e: any) {
+      setMicNotice(`Could not start a new chat: ${e?.message || e}`);
     }
   };
 
@@ -442,10 +464,35 @@ export default function Index() {
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
             <View style={styles.header}>
-              <Text style={styles.title}>Freeda</Text>
-              <Text style={styles.status}>
+              <View style={styles.titleRow}>
+                <Pressable
+                  style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.7 }]}
+                  onPress={() => setDrawerOpen(true)}
+                  disabled={!gateway}
+                  accessibilityRole="button"
+                  accessibilityLabel="Chats and projects"
+                >
+                  <Ionicons name="menu" size={20} color="#e2e8f0" />
+                </Pressable>
+                <Text style={styles.title}>Freeda</Text>
+                <Pressable
+                  style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.7 }, (isThinking || !gateway) && { opacity: 0.45 }]}
+                  onPress={() => void startNewChat()}
+                  disabled={isThinking || !gateway}
+                  accessibilityRole="button"
+                  accessibilityLabel="New chat"
+                >
+                  <Ionicons name="create-outline" size={20} color="#e2e8f0" />
+                </Pressable>
+              </View>
+              <Text style={styles.status} numberOfLines={1}>
                 {status === 'ready' ? '● Connected' : status === 'error' ? '● ' + errMsg : '○ Connecting…'}
                 {modes ? `  ·  ${modes.label}` : ''}
+                {status === 'ready' && chatState
+                  ? (modes?.mode === 'code'
+                    ? `  ·  ${(modes.folder || '').split('/').pop() || 'project'}`
+                    : chatState.following ? '  ·  Desktop chat' : '  ·  Phone chat')
+                  : ''}
               </Text>
               {modes && (
                 <View style={styles.modeBar}>
@@ -539,7 +586,6 @@ export default function Index() {
                 value={inputText}
                 onChangeText={setInputText}
                 multiline
-                maxLength={2000}
                 onSubmitEditing={() => handleSend(inputText)}
               />
               {isThinking ? (
@@ -563,6 +609,14 @@ export default function Index() {
             </View>
           </KeyboardAvoidingView>
         </SafeAreaView>
+        <SessionDrawer
+          gateway={gateway}
+          visible={drawerOpen}
+          busy={isThinking}
+          chatState={chatState}
+          onClose={() => setDrawerOpen(false)}
+          onView={applyView}
+        />
         {approvals.length > 0 && (
           <ApprovalCard
             approval={approvals[0]}
@@ -578,8 +632,13 @@ const styles = StyleSheet.create({
   overlayContainer: { flex: 1, backgroundColor: 'transparent' },
   keyboardView: { flex: 1, paddingHorizontal: 16, paddingBottom: 10 },
   header: { paddingVertical: 16, zIndex: 10 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  iconButton: {
+    width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.75)', borderWidth: 1, borderColor: '#334155',
+  },
   title: { fontSize: 32, fontWeight: '800', color: '#f8fafc', letterSpacing: 1, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 10 },
-  status: { fontSize: 13, color: '#8f9be8', marginTop: 4, fontWeight: '600' },
+  status: { fontSize: 13, color: '#8f9be8', marginTop: 6, fontWeight: '600', textAlign: 'center' },
   
   chatArea: { flex: 1, marginBottom: 12 },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },

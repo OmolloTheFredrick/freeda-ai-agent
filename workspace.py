@@ -4610,6 +4610,47 @@ class _OpenCodeProjectService:
         self._invalidate()
 
 
+CONV_PREFIX = "conv:"
+
+
+def weave_code_conversations(data: dict[str, Any], folder: str) -> None:
+    """Mark OpenCode sessions also continued on Copilot/Codex, and add the
+    folder's conversations that never ran on OpenCode (``conv:`` rows)."""
+    import code_backend
+
+    rows = data.get("sessions") or []
+    mixed: dict[str, list[str]] = {}
+    for conv, entry in list(code_backend._load_sessions().items()):
+        backends = (entry or {}).get("backends") or {}
+        sid = str((backends.get("opencode") or {}).get("session") or "")
+        others = [b for b in ("copilot", "codex") if (backends.get(b) or {}).get("session")]
+        if sid and others:
+            mixed[sid] = others
+    for row in rows:
+        if row.get("id") in mixed:
+            others = mixed[row["id"]]
+            names = _OpenCodeProjectService._BACKEND_NAMES
+            row["subtitle"] = (row.get("subtitle") or "") + "".join(f" · + {names.get(b, b)}" for b in others)
+            row["backends"] = ["opencode", *others]
+    extra = []
+    for conv in code_backend.conversations_in(folder):
+        turns = code_backend.read_turns(conv["conversation"])
+        first = next((t["content"] for t in turns if t.get("role") == "user"), "")
+        title = " ".join(str(first).split())[:80] or "Code conversation"
+        names = [_OpenCodeProjectService._BACKEND_NAMES.get(b, b) for b in conv["backends"]]
+        extra.append({
+            "id": CONV_PREFIX + conv["conversation"],
+            "directory": folder, "title": title,
+            "subtitle": " · ".join(names or ["Freeda"]) + f" · {conv['turns']} messages",
+            "outcome": "", "kind": "conversation", "backends": conv["backends"],
+            "updated": conv["updated"] * 1000.0,
+            "age": _OpenCodeProjectService._age(conv["updated"] * 1000.0),
+        })
+    if extra:
+        rows = sorted(rows + extra, key=lambda r: float(r.get("updated") or 0), reverse=True)
+    data["sessions"] = rows
+
+
 class WorkspaceApi:
     """pywebview bridge: JS -> Python for turns, modes, sessions and voice.
 
@@ -4851,42 +4892,10 @@ class WorkspaceApi:
             print(f"[workspace] code conversations: {exc}", flush=True)
         return data
 
-    _CONV_PREFIX = "conv:"
+    _CONV_PREFIX = CONV_PREFIX
 
     def _weave_session_list(self, data: dict[str, Any], folder: str) -> None:
-        import code_backend
-
-        rows = data.get("sessions") or []
-        mixed: dict[str, list[str]] = {}
-        for conv, entry in list(code_backend._load_sessions().items()):
-            backends = (entry or {}).get("backends") or {}
-            sid = str((backends.get("opencode") or {}).get("session") or "")
-            others = [b for b in ("copilot", "codex") if (backends.get(b) or {}).get("session")]
-            if sid and others:
-                mixed[sid] = others
-        for row in rows:
-            if row.get("id") in mixed:
-                others = mixed[row["id"]]
-                names = _OpenCodeProjectService._BACKEND_NAMES
-                row["subtitle"] = (row.get("subtitle") or "") + "".join(f" · + {names.get(b, b)}" for b in others)
-                row["backends"] = ["opencode", *others]
-        extra = []
-        for conv in code_backend.conversations_in(folder):
-            turns = code_backend.read_turns(conv["conversation"])
-            first = next((t["content"] for t in turns if t.get("role") == "user"), "")
-            title = " ".join(str(first).split())[:80] or "Code conversation"
-            names = [_OpenCodeProjectService._BACKEND_NAMES.get(b, b) for b in conv["backends"]]
-            extra.append({
-                "id": self._CONV_PREFIX + conv["conversation"],
-                "directory": folder, "title": title,
-                "subtitle": " · ".join(names or ["Freeda"]) + f" · {conv['turns']} messages",
-                "outcome": "", "kind": "conversation", "backends": conv["backends"],
-                "updated": conv["updated"] * 1000.0,
-                "age": _OpenCodeProjectService._age(conv["updated"] * 1000.0),
-            })
-        if extra:
-            rows = sorted(rows + extra, key=lambda r: float(r.get("updated") or 0), reverse=True)
-        data["sessions"] = rows
+        weave_code_conversations(data, folder)
 
     def delete_project_session(self, session_id: str) -> dict[str, Any]:
         """Delete one OpenCode session from the workspace project browser."""

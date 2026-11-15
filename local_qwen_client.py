@@ -624,6 +624,8 @@ class LocalLMClient:
         # "lead" publishes the active transcript (desktop); "follow" continues
         # whatever the lead published (mobile bridge).
         self.share_role = "lead"
+        # A follower stops tracking the lead once it opens its own chat.
+        self.follow_lead = True
         self._shared_seen: Optional[tuple[str, int]] = None
         self._models_checked = 0.0
         self._models_checked_name = ""
@@ -1026,7 +1028,7 @@ class LocalLMClient:
 
     def sync_shared_chat(self) -> None:
         """Before a turn: follow the lead's transcript and reload outside appends."""
-        if self.share_role == "follow":
+        if self.share_role == "follow" and self.follow_lead:
             try:
                 data = json.loads(SHARED_CHAT.read_text(encoding="utf-8"))
             except (OSError, ValueError):

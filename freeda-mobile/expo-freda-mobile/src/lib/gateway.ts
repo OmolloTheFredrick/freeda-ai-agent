@@ -23,6 +23,22 @@ export type Approval = {
 
 export type HistoryMessage = { role: 'user' | 'assistant'; text: string; html?: string };
 
+export type ChatState = { following: boolean; active: string };
+
+export type ChatRow = {
+  name: string; title: string; age: string; subtitle: string;
+  preview: string; turns: number; updated: number; active: boolean;
+};
+
+export type Project = { id: string; name: string; path: string; current: boolean };
+
+export type ProjectSession = {
+  id: string; title: string; subtitle: string; age: string; active: boolean;
+};
+
+// Result of opening, starting or following a chat or project session.
+export type ChatView = ChatState & { messages: HistoryMessage[]; modes: ModesInfo };
+
 export type GatewayEvent =
   | { type: 'state'; name: 'idle' | 'listening' | 'thinking' | 'speaking' }
   | { type: 'reasoning'; text: string }
@@ -53,6 +69,7 @@ export class GatewayClient {
   private msgCounter = 0;
   private pushListeners = new Set<(ev: PushEvent) => void>();
   modes: ModesInfo | null = null;
+  chatState: ChatState | null = null;
 
   constructor(private config: { url: string; token: string }, sessionKey?: string) {
     this.sessionKey = sessionKey || `mobile-${Date.now()}`;
@@ -86,6 +103,7 @@ export class GatewayClient {
             clearTimeout(timeout);
             if (msg.ok) {
               if (msg.result?.modes) this.modes = msg.result as ModesInfo;
+              if (msg.result?.chat) this.chatState = msg.result.chat as ChatState;
               resolve();
             } else reject(new Error(msg.error || 'handshake rejected'));
             return;
@@ -167,6 +185,38 @@ export class GatewayClient {
   async history(mode?: ModeId, limit = 30): Promise<HistoryMessage[]> {
     const r = await this.request<{ messages: HistoryMessage[] }>('chat.history', { mode, limit });
     return r.messages || [];
+  }
+
+  listChats(): Promise<ChatState & { chats: ChatRow[] }> {
+    return this.request('chats.list', {});
+  }
+
+  private async view(method: string, params: object = {}): Promise<ChatView> {
+    const v = await this.request<ChatView>(method, params);
+    this.modes = v.modes;
+    this.chatState = { following: v.following, active: v.active };
+    return v;
+  }
+
+  openChat(name: string): Promise<ChatView> { return this.view('chats.open', { name }); }
+
+  newChat(): Promise<ChatView> { return this.view('chats.new'); }
+
+  followDesktop(): Promise<ChatView> { return this.view('chats.follow'); }
+
+  async listProjects(): Promise<Project[]> {
+    const r = await this.request<{ projects: Project[] }>('projects.list', {});
+    return r.projects || [];
+  }
+
+  async projectSessions(project: Project): Promise<ProjectSession[]> {
+    const r = await this.request<{ sessions: ProjectSession[] }>(
+      'projects.sessions', { id: project.id, path: project.path });
+    return r.sessions || [];
+  }
+
+  openProjectSession(project: Project, sessionId: string): Promise<ChatView> {
+    return this.view('projects.open', { id: sessionId, path: project.path });
   }
 
   resolveApproval(id: string, approved: boolean, option = ''): Promise<unknown> {
