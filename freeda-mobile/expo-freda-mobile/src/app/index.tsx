@@ -17,6 +17,7 @@ import { File } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { OrbView } from '../components/OrbView';
 import { SessionDrawer } from '../components/SessionDrawer';
@@ -88,6 +89,24 @@ type ChatMessage = { role: 'user' | 'assistant'; text: string; isHtml?: boolean;
 // The bridge stages up to 10 files of 25 MB each per message.
 const MAX_FILES = 10;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+const LIQUID_GLASS = isLiquidGlassAvailable();
+
+/** Blue-tinted glass with the orb's glow; translucent navy where liquid glass is missing. */
+function GlassSurface({ style, children }: { style: object; children: React.ReactNode }) {
+  return (
+    <View style={styles.glow}>
+      {LIQUID_GLASS ? (
+        <GlassView glassEffectStyle="regular" colorScheme="dark" tintColor="rgba(37, 99, 235, 0.22)"
+          style={[style, styles.glassEdge]}>
+          {children}
+        </GlassView>
+      ) : (
+        <View style={[style, styles.glassEdge, styles.glassFallback]}>{children}</View>
+      )}
+    </View>
+  );
+}
 
 const isImageFile = (f: FileChip) => /^image\//.test(f.mime) || /\.(png|jpe?g|gif|webp|heic|heif)$/i.test(f.name);
 
@@ -565,25 +584,27 @@ export default function Index() {
           >
             <View style={styles.header}>
               <View style={styles.titleRow}>
-                <Pressable
-                  style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.7 }]}
-                  onPress={() => setDrawerOpen(true)}
-                  disabled={!gateway}
-                  accessibilityRole="button"
-                  accessibilityLabel="Chats and projects"
-                >
-                  <View style={styles.burger}>
-                    <View style={styles.burgerLine} />
-                    <View style={[styles.burgerLine, styles.burgerLineShort]} />
-                  </View>
-                </Pressable>
+                <GlassSurface style={styles.iconButton}>
+                  <Pressable
+                    style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }]}
+                    onPress={() => setDrawerOpen(true)}
+                    disabled={!gateway}
+                    accessibilityRole="button"
+                    accessibilityLabel="Chats and projects"
+                  >
+                    <View style={styles.burger}>
+                      <View style={styles.burgerLine} />
+                      <View style={[styles.burgerLine, styles.burgerLineShort]} />
+                    </View>
+                  </Pressable>
+                </GlassSurface>
                 <View style={styles.titleBlock}>
                   <Text style={styles.title}>Freeda</Text>
                   <Text style={styles.status} numberOfLines={1}>
                     {status === 'ready' ? '● Connected' : status === 'error' ? '● ' + errMsg : '○ Connecting…'}
                   </Text>
                 </View>
-                <View style={styles.actionPill}>
+                <GlassSurface style={styles.actionPill}>
                   <Pressable
                     style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }]}
                     onPress={() => setShowModes((v) => !v)}
@@ -591,7 +612,7 @@ export default function Index() {
                     accessibilityLabel={showModes ? 'Hide modes' : 'Show modes'}
                     accessibilityState={{ expanded: showModes }}
                   >
-                    <MaterialCommunityIcons name="tune-variant" size={22} color={showModes ? '#8f9be8' : '#e2e8f0'} />
+                    <MaterialCommunityIcons name="tune-variant" size={22} color={showModes ? '#35d6e8' : '#dbeafe'} style={styles.iconGlow} />
                   </Pressable>
                   <Pressable
                     style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, (isThinking || !gateway) && { opacity: 0.45 }]}
@@ -600,9 +621,9 @@ export default function Index() {
                     accessibilityRole="button"
                     accessibilityLabel="New chat"
                   >
-                    <MaterialCommunityIcons name="chat-plus-outline" size={22} color="#e2e8f0" />
+                    <MaterialCommunityIcons name="chat-plus-outline" size={22} color="#dbeafe" style={styles.iconGlow} />
                   </Pressable>
-                </View>
+                </GlassSurface>
               </View>
               {modes && showModes && (
                 <View style={styles.modeBar}>
@@ -782,16 +803,23 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   titleBlock: { flex: 1 },
   iconButton: {
-    width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.75)', borderWidth: 1, borderColor: 'rgba(148, 163, 184, 0.22)',
+    width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
   burger: { width: 20, gap: 6 },
-  burgerLine: { height: 2, borderRadius: 1, backgroundColor: '#e2e8f0', width: 20 },
+  burgerLine: {
+    height: 2, borderRadius: 1, backgroundColor: '#dbeafe', width: 20,
+    shadowColor: '#60a5fa', shadowOpacity: 0.9, shadowRadius: 4, shadowOffset: { width: 0, height: 0 },
+  },
   burgerLineShort: { width: 13 },
   actionPill: {
-    flexDirection: 'row', alignItems: 'center', height: 48, borderRadius: 24, paddingHorizontal: 4,
-    backgroundColor: 'rgba(15, 23, 42, 0.75)', borderWidth: 1, borderColor: 'rgba(148, 163, 184, 0.22)',
+    flexDirection: 'row', alignItems: 'center', height: 48, borderRadius: 24, paddingHorizontal: 2, overflow: 'hidden',
   },
+  glow: {
+    shadowColor: '#3b82f6', shadowOpacity: 0.55, shadowRadius: 14, shadowOffset: { width: 0, height: 0 },
+  },
+  glassEdge: { borderWidth: 1, borderColor: 'rgba(96, 165, 250, 0.35)' },
+  glassFallback: { backgroundColor: 'rgba(15, 23, 42, 0.72)' },
+  iconGlow: { textShadowColor: 'rgba(96, 165, 250, 0.8)', textShadowRadius: 6 },
   pillButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 32, fontWeight: '800', color: '#f8fafc', letterSpacing: 1, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 10 },
   status: { fontSize: 13, color: '#8f9be8', marginTop: 4, fontWeight: '600' },
