@@ -97,6 +97,7 @@ _COOLDOWN_S = {
     "auth_error": 900.0,
     "auth_permanent": 30 * 24 * 3600.0,
     "server_error": 120.0,
+    "timeout": 120.0,
     "unknown": 120.0,
 }
 _MAX_COOLDOWN_S = 6 * 3600.0
@@ -583,6 +584,8 @@ def classify_error(error: Any) -> str:
     if has("500", "502", "503", "504", "server error", "internal error",
            "overloaded", "unavailable"):
         return "server_error"
+    if has("timed out", "timeout"):
+        return "timeout"
     return "unknown"
 
 
@@ -930,6 +933,46 @@ def _merge_secrets(provider: str, keys: list[str], *, primary: str = "",
     return path
 
 
+def _write_opencode(cand: Candidate) -> tuple[Path, str, bool]:
+    """Point ``opencode.json`` at ``cand``'s key and model; skip a no-op write.
+
+    Returns the path, the ``provider/model`` id, and whether the file changed.
+    """
+    path = _opencode_path()
+    cfg = _read_json(path)
+    provs = cfg.setdefault("provider", {})
+    entry = provs.setdefault(cand.provider, {})
+    if not isinstance(entry, dict):
+        entry = {}
+        provs[cand.provider] = entry
+    opts = entry.setdefault("options", {})
+    if not isinstance(opts, dict):
+        opts = {}
+        entry["options"] = opts
+    model = cand.model if cand.model.startswith(f"{cand.provider}/") \
+        else f"{cand.provider}/{cand.model}"
+    stale = (bool(cand.api_key) and opts.get("apiKey") != cand.api_key) \
+        or cfg.get("model") != model
+    if stale:
+        if cand.api_key:
+            opts["apiKey"] = cand.api_key
+        cfg["model"] = model
+        _write_json(path, cfg)
+    return path, model, stale
+
+
+def sync_opencode(cand: Candidate) -> bool:
+    """Make ``opencode.json`` run ``cand`` before a code-brain attempt.
+
+    ``opencode run`` takes the model from ``--model`` but the key from
+    ``opencode.json``, so the key must be written before each attempt for the
+    label Freeda shows to match the key OpenCode uses. Unlike
+    :func:`persist_active` it leaves ``FREEDA_OPENCODE_MODEL`` alone, so the
+    chain (not a pinned env var) keeps deciding the next model.
+    """
+    return _write_opencode(cand)[2]
+
+
 def persist_active(brain: str, cand: Candidate) -> dict[str, Any]:
     """Write the newly-active candidate back to the secrets / opencode config.
 
@@ -939,23 +982,7 @@ def persist_active(brain: str, cand: Candidate) -> dict[str, Any]:
     """
     changed: dict[str, Any] = {}
     if brain == "code" or cand.provider == "opencode":
-        path = _opencode_path()
-        cfg = _read_json(path)
-        provs = cfg.setdefault("provider", {})
-        entry = provs.setdefault(cand.provider, {})
-        if not isinstance(entry, dict):
-            entry = {}
-            provs[cand.provider] = entry
-        opts = entry.setdefault("options", {})
-        if not isinstance(opts, dict):
-            opts = {}
-            entry["options"] = opts
-        if cand.api_key:
-            opts["apiKey"] = cand.api_key
-        model = cand.model if cand.model.startswith(f"{cand.provider}/") \
-            else f"{cand.provider}/{cand.model}"
-        cfg["model"] = model
-        _write_json(path, cfg)
+        path, model, _ = _write_opencode(cand)
         os.environ["FREEDA_OPENCODE_MODEL"] = model
         changed = {"opencode": str(path), "model": model}
     else:

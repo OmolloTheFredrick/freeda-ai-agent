@@ -287,6 +287,9 @@ def expects_tool(prompt: str, names: set) -> str:
     return ""
 
 OPENCODE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_TIMEOUT", "600"))
+# A turn with no OpenCode output for this long (and no tool still running) has
+# stalled; it is stopped instead of waiting out the full timeout. 0 disables.
+OPENCODE_IDLE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_IDLE_TIMEOUT", "180"))
 OPENCODE_CONTINUE = os.environ.get("FREEDA_OPENCODE_CONTINUE", "1") != "0"
 # `opencode run` is non-interactive and answers permission prompts itself. When
 # the workspace approval card is available, Freeda routes those prompts to the
@@ -336,6 +339,10 @@ def split_attachments(prompt: str) -> tuple[str, list[str]]:
     paths = [p for p in dict.fromkeys(paths) if p and os.path.isfile(p)][:100]
     text = prompt[:match.start()].rstrip()
     return (text or "See the attached files."), paths
+
+class _OpenCodeStalled(Exception):
+    """No OpenCode output within OPENCODE_IDLE_TIMEOUT."""
+
 
 async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                           cwd: str | None = None, session: str | None = None):
@@ -392,6 +399,16 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         # Time spent waiting on a permission card does not count against the turn.
         paused = proxy.paused_seconds() if proxy is not None else 0.0
         return started + OPENCODE_TIMEOUT + paused - loop.time()
+
+    last_output = started
+    paused_at_output = 0.0
+
+    def stalled() -> bool:
+        # Long tool runs (builds, tests) legitimately go quiet, as do permission waits.
+        if OPENCODE_IDLE_TIMEOUT <= 0 or started_tools:
+            return False
+        paused = proxy.paused_seconds() if proxy is not None else 0.0
+        return loop.time() - last_output - (paused - paused_at_output) > OPENCODE_IDLE_TIMEOUT
     stderr_task = asyncio.ensure_future(proc.stderr.read())
     started_tools: set[str] = set()
     finished_tools: set[str] = set()
@@ -471,6 +488,8 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                     remaining = time_left()
                     if remaining <= 0:
                         raise asyncio.TimeoutError
+                    if stalled():
+                        raise _OpenCodeStalled
                     if waker.done():
                         waker = asyncio.ensure_future(wake.wait())
                     await asyncio.wait({reader, waker}, timeout=min(remaining, 5.0),
@@ -484,6 +503,8 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                 yield ("notice", notices.pop(0))
             if not line:
                 break
+            last_output = loop.time()
+            paused_at_output = proxy.paused_seconds() if proxy is not None else 0.0
             async for event in handle_line(line):
                 yield event
         rc = await proc.wait()
@@ -493,6 +514,8 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             yield ("error", f"opencode failed: {detail}")
     except asyncio.TimeoutError:
         yield ("error", f"opencode timed out after {OPENCODE_TIMEOUT:.0f}s")
+    except _OpenCodeStalled:
+        yield ("error", f"opencode timed out: no output for {OPENCODE_IDLE_TIMEOUT:.0f}s")
     finally:
         # Runs on normal end, timeout, and cancellation (Stop). Cancellation
         # must actually terminate the child, or the OpenCode run keeps working
