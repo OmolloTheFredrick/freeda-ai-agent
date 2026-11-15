@@ -21,6 +21,18 @@ The final command should resolve to `.venv/bin/freeda`. `--no-build-isolation` u
 printf '%s\n' "$PWD/freeda-cli" > .venv/lib/python3.12/site-packages/freeda_cli_src.pth
 ```
 
+An editable install reads modules from the source tree, so edits apply immediately. A **`pipx install` copy install does not**: it snapshots the files into its own venv at install time, so later edits and new modules never reach the `freeda` command on `PATH`. The symptom is a command that works when run from the repo but is missing a flag, a row, or an entire subcommand when run as `freeda`. After changing `freeda-cli/`, either reinstall it or copy the changed modules into the pipx venv (from the project root):
+
+```bash
+pipx reinstall freeda-cli
+
+# or, faster, copy the sources over the installed copies
+SP="$(echo "$HOME"/.local/pipx/venvs/freeda-cli/lib/python3.*/site-packages)"
+cp -p freeda-cli/freeda_cli*.py freeda-cli/opencode_model.py "$SP"/
+```
+
+`pipx list` shows which venvs are installed and where. Only re-sync a pipx install if `which freeda` points at `~/.local/bin/freeda` rather than `.venv/bin/freeda`.
+
 ## Configure
 
 Create `freeda.config.json` in the project root. The CLI and local Qwen client read the same backend, host, port, and model settings.
@@ -174,6 +186,7 @@ way) even without `--debug-mode`, so a failure is visible without the noise.
 ## Troubleshooting
 
 - **`No module named freeda_cli` (or `freeda_cli_<name>`, right after a new module was added):** the editable install's module map is stale. Reinstall with `python -m pip install --no-build-isolation -e ./freeda-cli`, then run `hash -r` and check that `which freeda` points inside `.venv/bin/`. The `freeda_cli_src.pth` from the Install section prevents a repeat.
+- **`freeda` runs old code, or a subcommand documented here is missing:** a pipx copy install holds its own snapshot of the modules, so repo edits and new `freeda_cli_*.py` files are invisible to it. Run `which freeda`; if it points at `~/.local/bin/freeda`, `pipx reinstall freeda-cli` (or copy the changed modules into its `site-packages`) after pulling or editing `freeda-cli/`.
 - **`No module named pyttsx3` (or another app dependency):** `freeda wake` starts `freeda.py` with the Python interpreter that runs the `freeda` executable. Install the app dependencies in `.venv` and ensure the `.venv/bin/freeda` command is selected.
 - **Qwen3.5 is unsupported:** upgrade `mlx-openai-server` and `mlx-lm` in the project's Python 3.12 environment.
 - **Port is already in use:** inspect it with `lsof -nP -iTCP:8000 -sTCP:LISTEN`. `freeda status` checks the configured port and model endpoint even if no CLI state file exists. `freeda power down` stops a matching backend process and leaves unrelated listeners alone.
