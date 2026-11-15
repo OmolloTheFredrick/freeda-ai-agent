@@ -14,6 +14,9 @@ export function OrbView({ webRef, onChangeState }: Props) {
       // Let the orb page know it is running inside the phone app. It uses this
       // to keep the glass globe layer off while preserving the other layers.
       window.__freedaMobile = true;
+      // The app opens on the launch screen; the native side drops this class
+      // when the user goes into a chat.
+      document.documentElement.classList.add('launch');
 
       // Inject CSS to hide the HTML UI
       var style = document.createElement('style');

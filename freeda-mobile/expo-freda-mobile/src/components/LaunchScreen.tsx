@@ -14,7 +14,7 @@ type Props = {
   onBrowse: () => void;
 };
 
-const RECENT = 3;
+const RECENT = 5;
 
 export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse }: Props) {
   const [fade] = useState(() => new Animated.Value(0));
@@ -75,19 +75,24 @@ export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse
         </Text>
       </View>
 
-      <Animated.View style={[styles.bottom, { opacity: fade }]} pointerEvents={ready ? 'auto' : 'none'}>
+      <Animated.View style={[styles.bottom, {
+        opacity: fade,
+        transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
+      }]} pointerEvents={ready ? 'auto' : 'none'}>
         <View style={styles.actions}>
-          <Pressable onPress={() => void open('new', () => gateway!.newChat())} hitSlop={10}>
+          <Pressable style={styles.actionCell} onPress={() => void open('new', () => gateway!.newChat())}>
             <Text style={styles.action}>{opening === 'new' ? 'Starting…' : 'New session'}</Text>
+            <Text style={styles.actionSub}>a fresh start</Text>
           </Pressable>
-          <Text style={styles.dot}>·</Text>
-          <Pressable onPress={() => void open('continue', () => gateway!.followDesktop())} hitSlop={10}>
+          <View style={styles.vRule} />
+          <Pressable style={styles.actionCell} onPress={() => void open('continue', () => gateway!.followDesktop())}>
             <Text style={styles.action}>{opening === 'continue' ? 'Opening…' : 'Continue'}</Text>
+            <Text style={styles.actionSub} numberOfLines={1}>{lastPlace || 'where you left off'}</Text>
           </Pressable>
         </View>
-        {!!lastPlace && <Text style={styles.hint} numberOfLines={1}>Continue picks up {lastPlace}</Text>}
 
         <View style={styles.tabs}>
+          <View style={styles.rule} />
           {(['chats', 'projects'] as Tab[]).map((t, i) => (
             <View key={t} style={styles.tabWrap}>
               {i > 0 && <Text style={styles.dotSmall}>·</Text>}
@@ -96,28 +101,27 @@ export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse
               </Pressable>
             </View>
           ))}
+          <View style={styles.rule} />
         </View>
 
         <View style={styles.list}>
-          {ready && !loaded && <ActivityIndicator color="#8f9be8" />}
-          {items.map((it) => (
-            <Pressable key={it.key} onPress={() => void open(it.key, it.run)} hitSlop={4}
-              style={({ pressed }) => pressed && styles.pressed}>
-              <Text style={styles.item} numberOfLines={1}>
-                {opening === it.key ? 'Opening…' : it.title}
-                {!!it.meta && opening !== it.key && <Text style={styles.meta}>{`  ${it.meta}`}</Text>}
-              </Text>
+          {ready && !loaded && <ActivityIndicator color="#8f9be8" style={{ marginVertical: 12 }} />}
+          {items.map((it, i) => (
+            <Pressable key={it.key} onPress={() => void open(it.key, it.run)}
+              style={({ pressed }) => [styles.item, i > 0 && styles.itemRule, pressed && styles.pressed]}>
+              <Text style={styles.itemTitle} numberOfLines={1}>{opening === it.key ? 'Opening…' : it.title}</Text>
+              {!!it.meta && <Text style={styles.meta}>{it.meta}</Text>}
             </Pressable>
           ))}
           {loaded && !items.length && (
-            <Text style={styles.meta}>{tab === 'chats' ? 'No saved chats yet' : 'No projects yet'}</Text>
+            <Text style={[styles.meta, styles.empty]}>{tab === 'chats' ? 'No saved chats yet' : 'No projects yet'}</Text>
           )}
         </View>
 
         {!!error && <Text style={styles.error} numberOfLines={2}>{error}</Text>}
 
         <Pressable onPress={onBrowse} hitSlop={8}>
-          <Text style={styles.browse}>Browse all</Text>
+          <Text style={styles.browse}>Browse all  ›</Text>
         </Pressable>
       </Animated.View>
     </SafeAreaView>
@@ -125,9 +129,10 @@ export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse
 }
 
 const glow = { textShadowColor: 'rgba(96, 165, 250, 0.75)', textShadowRadius: 10 };
+const HAIRLINE = 'rgba(143, 155, 232, 0.22)';
 
 const styles = StyleSheet.create({
-  root: { ...StyleSheet.absoluteFill, paddingHorizontal: 24, justifyContent: 'space-between', zIndex: 20 },
+  root: { ...StyleSheet.absoluteFill, paddingHorizontal: 28, justifyContent: 'space-between', zIndex: 20 },
   hero: { paddingTop: 16 },
   title: {
     fontSize: 32, fontWeight: '800', color: '#f8fafc', letterSpacing: 1,
@@ -135,22 +140,28 @@ const styles = StyleSheet.create({
   },
   status: { fontSize: 13, color: '#8f9be8', marginTop: 4, fontWeight: '600' },
   statusError: { color: '#f87171' },
-  bottom: { alignItems: 'center', paddingBottom: 18 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  action: { color: '#f8fafc', fontSize: 17, fontWeight: '700', letterSpacing: 0.3, ...glow },
-  dot: { color: '#8f9be8', fontSize: 17 },
-  hint: { color: '#64748b', fontSize: 12, marginTop: 4 },
-  tabs: { flexDirection: 'row', marginTop: 22, marginBottom: 8 },
+  bottom: { alignItems: 'stretch', paddingBottom: 16 },
+  actions: { flexDirection: 'row', alignItems: 'center' },
+  actionCell: { flex: 1, alignItems: 'center', paddingVertical: 6 },
+  action: { color: '#f8fafc', fontSize: 18, fontWeight: '300', letterSpacing: 0.8, ...glow },
+  actionSub: { color: '#64748b', fontSize: 11, fontWeight: '400', letterSpacing: 0.5, marginTop: 3 },
+  vRule: { width: StyleSheet.hairlineWidth, height: 34, backgroundColor: 'rgba(143, 155, 232, 0.45)' },
+  tabs: { flexDirection: 'row', alignItems: 'center', marginTop: 24, marginBottom: 4, gap: 12 },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: HAIRLINE },
   tabWrap: { flexDirection: 'row', alignItems: 'center' },
-  tab: {
-    color: '#64748b', fontSize: 11, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase',
-  },
+  tab: { color: '#64748b', fontSize: 10, fontWeight: '600', letterSpacing: 2, textTransform: 'uppercase' },
   tabActive: { color: '#8f9be8', ...glow },
-  dotSmall: { color: '#475569', fontSize: 11, marginHorizontal: 8 },
-  list: { alignItems: 'center', gap: 8, maxWidth: '100%' },
-  item: { color: '#cbd5e1', fontSize: 14, fontWeight: '500', textAlign: 'center' },
-  meta: { color: '#64748b', fontSize: 12 },
-  pressed: { opacity: 0.6 },
+  dotSmall: { color: '#475569', fontSize: 10, marginHorizontal: 8 },
+  list: { alignSelf: 'stretch' },
+  item: { flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingVertical: 11, paddingHorizontal: 2 },
+  itemRule: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: HAIRLINE },
+  itemTitle: { flex: 1, color: '#e2e8f0', fontSize: 14, fontWeight: '300', letterSpacing: 0.3 },
+  meta: { color: '#64748b', fontSize: 11, fontWeight: '400', letterSpacing: 0.4 },
+  empty: { textAlign: 'center', paddingVertical: 12 },
+  pressed: { opacity: 0.55 },
   error: { color: '#f87171', fontSize: 12, marginTop: 8, textAlign: 'center' },
-  browse: { color: '#8f9be8', fontSize: 12, fontWeight: '600', marginTop: 14 },
+  browse: {
+    color: '#8f9be8', fontSize: 11, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase',
+    textAlign: 'center', marginTop: 14,
+  },
 });

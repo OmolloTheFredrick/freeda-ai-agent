@@ -284,14 +284,20 @@ export default function Index() {
     setActivity('');
   };
 
+  const setOrbLaunch = (on: boolean) => {
+    webRef.current?.injectJavaScript(`document.documentElement.classList.toggle('launch', ${on}); true;`);
+  };
+
   const enterChat = (view: ChatView | null) => {
     if (view) applyView(view);
+    setOrbLaunch(false);
     setLaunched(true);
   };
 
   const goHome = () => {
     setDrawerOpen(false);
     setAttachMenuOpen(false);
+    setOrbLaunch(true);
     setLaunched(false);
   };
 
