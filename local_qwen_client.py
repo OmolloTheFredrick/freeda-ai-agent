@@ -1189,6 +1189,8 @@ class LocalLMClient:
                             emit("tool_start", **payload)
                         elif kind == "tool_end":
                             emit("tool_end", **payload)
+                        elif kind == "notice":
+                            emit("notice", **payload)
                         elif kind == "session":
                             session_id = str(payload or "")
                         elif kind == "error":

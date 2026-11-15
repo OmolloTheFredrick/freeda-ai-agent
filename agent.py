@@ -297,7 +297,7 @@ OPENCODE_CONTINUE = os.environ.get("FREEDA_OPENCODE_CONTINUE", "1") != "0"
 OPENCODE_AUTO = os.environ.get("FREEDA_OPENCODE_AUTO", "1") != "0"
 OPENCODE_PERMISSIONS = os.environ.get("FREEDA_OPENCODE_PERMISSIONS", "ask").strip().lower()
 
-def _permission_proxy():
+def _permission_proxy(on_notice=None):
     """A proxy that asks the user about OpenCode permissions, or None."""
     if OPENCODE_PERMISSIONS != "ask":
         return None
@@ -306,7 +306,7 @@ def _permission_proxy():
         if not approvals.has_sink():
             return None
         import opencode_permissions
-        return opencode_permissions.start_proxy()
+        return opencode_permissions.start_proxy(on_notice=on_notice)
     except Exception as exc:
         print(f"[opencode] permission prompts unavailable, using defaults: {exc}", file=sys.stderr, flush=True)
         return None
@@ -355,7 +355,18 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         cmd += ["--session", session]
     elif cont:
         cmd.append("--continue")
-    proxy = await asyncio.to_thread(_permission_proxy)
+    loop = asyncio.get_running_loop()
+    notices: list[dict] = []
+    wake = asyncio.Event()
+
+    def on_notice(notice: dict) -> None:
+        # Called from the proxy's threads while the user is being asked.
+        def push() -> None:
+            notices.append(notice)
+            wake.set()
+        loop.call_soon_threadsafe(push)
+
+    proxy = await asyncio.to_thread(_permission_proxy, on_notice)
     env = None
     if proxy is not None:
         # `run` replies "once" to every request; the proxy swaps in the user's answer.
@@ -375,7 +386,6 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         yield ("error", "'opencode' CLI not found on PATH")
         return
 
-    loop = asyncio.get_running_loop()
     started = loop.time()
 
     def time_left() -> float:
@@ -452,16 +462,26 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
     try:
         while True:
             reader = asyncio.ensure_future(proc.stdout.readline())
+            waker = asyncio.ensure_future(wake.wait())
             try:
                 while not reader.done():
+                    while notices:
+                        yield ("notice", notices.pop(0))
+                    wake.clear()
                     remaining = time_left()
                     if remaining <= 0:
                         raise asyncio.TimeoutError
-                    await asyncio.wait({reader}, timeout=min(remaining, 5.0))
+                    if waker.done():
+                        waker = asyncio.ensure_future(wake.wait())
+                    await asyncio.wait({reader, waker}, timeout=min(remaining, 5.0),
+                                       return_when=asyncio.FIRST_COMPLETED)
             finally:
+                waker.cancel()
                 if not reader.done():
                     reader.cancel()
             line = reader.result()
+            while notices:
+                yield ("notice", notices.pop(0))
             if not line:
                 break
             async for event in handle_line(line):

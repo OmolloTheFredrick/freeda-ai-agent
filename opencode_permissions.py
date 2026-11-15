@@ -159,7 +159,7 @@ class PermissionProxy:
     """Loopback proxy that routes OpenCode permission replies to the user."""
 
     def __init__(self, upstream: str, headers: Optional[dict[str, str]] = None,
-                 on_log: Any = None) -> None:
+                 on_log: Any = None, on_notice: Any = None) -> None:
         parsed = urllib.parse.urlsplit(upstream)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise ValueError(f"bad OpenCode URL: {upstream!r}")
@@ -173,6 +173,7 @@ class PermissionProxy:
         self._expected = "Basic " + base64.b64encode(
             f"opencode:{self.password}".encode("utf-8")).decode("ascii")
         self._on_log = on_log
+        self._on_notice = on_notice
         self._ask_lock = threading.Lock()   # one card at a time
         self._state = threading.Lock()
         self._pending: set[str] = set()     # approval ids currently shown
@@ -221,6 +222,13 @@ class PermissionProxy:
             ids = list(self._pending)
         for request_id in ids:
             approvals.cancel(request_id, reason)
+
+    def _notice(self, tone: str, label: str, detail: str) -> None:
+        if self._on_notice is not None:
+            try:
+                self._on_notice({"tone": tone, "icon": "shield", "label": label, "detail": detail})
+            except Exception:
+                pass
 
     def _log(self, text: str) -> None:
         if self._on_log is not None:
@@ -274,6 +282,7 @@ class PermissionProxy:
         fields = describe(request)
         req = approvals.ApprovalRequest(kind="opencode_permission", **fields)
         req.id = f"oc-{request.get('id') or secrets.token_hex(4)}-{int(time.time() * 1000)}"
+        self._notice("info", "Waiting for your approval", fields.get("message", ""))
         with self._ask_lock:
             with self._state:
                 self._pending.add(req.id)
@@ -295,6 +304,7 @@ class PermissionProxy:
             message = f"The user rejected this permission request: {reason}"
         elif decision.source in ("timeout", "no-ui", "cancelled") or "closed" in reason:
             message = f"The permission request was not approved ({reason}). Continue without this action."
+        self._notice("warn", "Permission denied", fields.get("message", ""))
         return "reject", message
 
     # -- request handling --------------------------------------------------
@@ -383,7 +393,7 @@ class PermissionProxy:
         return json.dumps(payload).encode("utf-8")
 
 
-def start_proxy(on_log: Any = None) -> Optional[PermissionProxy]:
+def start_proxy(on_log: Any = None, on_notice: Any = None) -> Optional[PermissionProxy]:
     """Start a proxy in front of OpenCode's background service, or None.
 
     ``FREEDA_OPENCODE_UPSTREAM`` overrides the upstream (mainly for tests).
@@ -391,4 +401,4 @@ def start_proxy(on_log: Any = None) -> Optional[PermissionProxy]:
     upstream = os.environ.get("FREEDA_OPENCODE_UPSTREAM", "").strip() or background_service_url()
     if not upstream:
         return None
-    return PermissionProxy(upstream, _service_auth(), on_log=on_log)
+    return PermissionProxy(upstream, _service_auth(), on_log=on_log, on_notice=on_notice)
