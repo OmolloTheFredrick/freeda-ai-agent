@@ -1835,37 +1835,14 @@ class LocalLMClient:
                                              ephemeral=ephemeral, use_tools=use_tools)
 
         emit = _emitter(on_event)
-        # Skip candidates that are still cooling down; if every one is, fall
-        # open to all of them rather than refusing to answer.
-        snap: dict[str, Any] = {}
+        # Walk the chain in the order ``brains.order`` reports, so the model a
+        # caller displays as "next" is the one this turn actually tries first.
         try:
-            snap = mod.health(brain)
-            ordered = [c for c in candidates
-                       if (snap.get(c.id) or {}).get("available", True)]
-        except Exception:  # noqa: BLE001
-            ordered = []
+            ordered = mod.order(brain, candidates)
+        except Exception:  # noqa: BLE001 - a broken chain never breaks a turn
+            ordered = list(candidates)
         if not ordered:
-            # Every candidate is cooling down. Fall open to *all* of them,
-            # soonest to recover first, so a single stale cooldown cannot wedge
-            # the brain onto a permanently-exhausted chain head.
-            ordered = sorted(
-                candidates,
-                key=lambda c: (snap.get(c.id) or {}).get("cooldown_s", 0.0))
-
-        # Proactively skip keys recorded as quota-exhausted whose reset window
-        # is still in the future. ``quota_blocked`` re-checks the clock, so a
-        # recovered key (or stale metadata) is tried again rather than skipped
-        # forever — a 429 is sometimes the only way to learn quota is back.
-        proactive = []
-        for cand in ordered:
-            try:
-                blocked = mod.quota_blocked(cand)
-            except Exception:  # noqa: BLE001 - metadata never breaks a turn
-                blocked = False
-            if not blocked:
-                proactive.append(cand)
-        if proactive:
-            ordered = proactive
+            ordered = list(candidates)
 
         tried: list[str] = []
         last_exc: Optional[BaseException] = None
@@ -1890,6 +1867,12 @@ class LocalLMClient:
                               "rotating to the next candidate.")
                     continue
 
+                # Tell the UI which model this turn will use before checking or
+                # sending it, so even a proactive budget skip moves the label
+                # to the next attempted candidate. Code mode has its own UI.
+                if not ephemeral and brain != "code":
+                    emit("brain_model", brain=brain, provider=cand.provider,
+                         model=cand.model, label=cand.label, srv=cand.endpoint)
                 self._forced_provider = self._candidate_provider(cand, brain)
                 if len(tried) > 1:
                     emit("brain_switch", brain=brain, provider=cand.provider,

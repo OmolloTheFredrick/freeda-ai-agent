@@ -128,6 +128,16 @@ class Candidate:
             return f"{base} (key {self.key_index + 1}/{self.key_count})"
         return base
 
+    @property
+    def endpoint(self) -> str:
+        """``base_url`` as the UI shows it: host, tagged when machine-local."""
+        raw = str(self.base_url or "")
+        try:
+            host = urllib.parse.urlsplit(raw).netloc or raw
+        except ValueError:
+            host = raw
+        return ("local · " if is_local_base_url(raw) else "") + host
+
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -627,6 +637,49 @@ def next_available(brain: str, exclude: Iterable[str] = ()) -> Optional[Candidat
         if _is_enabled(brain_state, cand.id, now):
             return cand
     return None
+
+
+def order(brain: str,
+          candidates: Optional[Iterable[Candidate]] = None) -> list[Candidate]:
+    """The chain in the order the next turn will try it.
+
+    Cooling candidates are dropped, soonest to recover first when every one of
+    them is cooling, then keys whose recorded quota window is still open are
+    skipped. Falls open to the full chain rather than returning nothing, so a
+    turn always has somewhere to go. ``local_qwen_client`` walks this same
+    order, so the model reported as "next" is the one that actually runs.
+
+    Pass ``candidates`` when the caller already has the chain, to skip a second
+    read of the brain config.
+    """
+    chain_now = list(candidates) if candidates is not None else chain(brain)
+    if not chain_now:
+        return []
+    try:
+        snap = health(brain)
+    except Exception:  # noqa: BLE001 - health metadata never blocks a turn
+        snap = {}
+    ordered = [c for c in chain_now
+               if (snap.get(c.id) or {}).get("available", True)]
+    if not ordered:
+        ordered = sorted(
+            chain_now,
+            key=lambda c: (snap.get(c.id) or {}).get("cooldown_s", 0.0))
+    live = []
+    for cand in ordered:
+        try:
+            blocked = quota_blocked(cand)
+        except Exception:  # noqa: BLE001 - metadata never blocks a turn
+            blocked = False
+        if not blocked:
+            live.append(cand)
+    return live or ordered
+
+
+def upcoming(brain: str) -> Optional[Candidate]:
+    """The candidate the next turn will try first, or None with no chain."""
+    ordered = order(brain)
+    return ordered[0] if ordered else None
 
 
 def report_success(brain: str, cand: Candidate) -> None:
