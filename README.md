@@ -204,7 +204,7 @@ When code mode runs on Codex, Freeda can rotate through ChatGPT accounts saved w
 
 ```sh
 freeda codex chain frostykenya freddbyte fredomollo-acc   # rotation order (aliases)
-freeda codex                 # chain, cooldowns, desktop account
+freeda codex                 # chain, cooldowns, desktop account (also shown by `freeda brain`)
 freeda codex check [alias]   # read quota (also refreshes tokens) and set cooldowns
 freeda codex rotate [alias]  # move the head to the end, or promote alias
 freeda codex reset [alias]   # clear cooldowns

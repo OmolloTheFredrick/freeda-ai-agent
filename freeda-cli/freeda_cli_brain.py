@@ -36,6 +36,7 @@ import importlib
 import importlib.util
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any, Optional
 
@@ -135,6 +136,7 @@ def _show(brains: Any) -> int:
                 extra = ""
             print(f"    {marker} {cand.label}   {cand.base_url or '(no baseUrl)'}{extra}")
             text = True
+    _show_codex_accounts()
     print()
     print("  key pools:")
     providers = {}
@@ -158,7 +160,35 @@ def _show(brains: Any) -> int:
     print("  prune:    freeda brain prune")
     print("  check:    freeda brain check [provider] [--chat]")
     print("  rotate:   freeda brain rotate <provider> [--next|--key K] [--dry-run]")
+    print("  codex:    freeda codex [chain|check|rotate|reset]")
     return 0
+
+
+def _show_codex_accounts() -> None:
+    """The Codex code backend's account chain, in the same ●/○/✕ style."""
+    ca = _load_module("codex_accounts")
+    if ca is None:
+        return
+    try:
+        rows = ca.summary()
+        head = ca.pick()
+    except Exception:  # noqa: BLE001 - never let display break
+        return
+    print("  codex accounts (Codex code backend)")
+    if not rows:
+        print("    (rotation off — uses ~/.codex)")
+        return
+    for row in rows:
+        if row["cooling_until"]:
+            marker = "✕"
+            extra = (f"  cooling {_human_seconds(row['cooling_until'] - time.time())}"
+                     f" · {row['reason']}")
+        else:
+            marker = "●" if row["alias"] == head else "○"
+            extra = ""
+        if row["desktop"]:
+            extra += "  · desktop login (~/.codex)"
+        print(f"    {marker} {row['alias']}{extra}")
 
 
 def _split_csv(value: Optional[str]) -> list[str]:
