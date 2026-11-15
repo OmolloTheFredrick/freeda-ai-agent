@@ -147,7 +147,10 @@ def _show(brains: Any) -> int:
         keys = brains.provider_keys(provider)
         suffix = f"{len(keys)} key(s)" if keys else "no keys stored"
         print(f"    {provider}: {suffix}")
-    if not providers:
+    accounts = _codex_account_count()
+    if accounts:
+        print(f"    codex: {accounts} account(s)")
+    if not providers and not accounts:
         print("    (none)")
     try:
         print(f"\n  secrets: {brains.secrets_path()}")
@@ -165,7 +168,7 @@ def _show(brains: Any) -> int:
 
 
 def _show_codex_accounts() -> None:
-    """The Codex code backend's account chain, in the same ●/○/✕ style."""
+    """The Codex code backend's account chain, shown like a brain chain."""
     ca = _load_module("codex_accounts")
     if ca is None:
         return
@@ -174,21 +177,28 @@ def _show_codex_accounts() -> None:
         head = ca.pick()
     except Exception:  # noqa: BLE001 - never let display break
         return
-    print("  codex accounts (Codex code backend)")
+    print("  codex")
     if not rows:
         print("    (rotation off — uses ~/.codex)")
         return
+    home = str(Path.home())
     for row in rows:
+        where = "~/.codex" if row["desktop"] else str(ca.homes_root() / row["alias"]).replace(home, "~", 1)
         if row["cooling_until"]:
             marker = "✕"
-            extra = (f"  cooling {_human_seconds(row['cooling_until'] - time.time())}"
-                     f" · {row['reason']}")
+            extra = f"  cooling {_human_seconds(row['cooling_until'] - time.time())} · {row['reason']}"
         else:
             marker = "●" if row["alias"] == head else "○"
             extra = ""
-        if row["desktop"]:
-            extra += "  · desktop login (~/.codex)"
-        print(f"    {marker} {row['alias']}{extra}")
+        print(f"    {marker} codex/{row['alias']}   {where}{extra}")
+
+
+def _codex_account_count() -> int:
+    ca = _load_module("codex_accounts")
+    try:
+        return len(ca.aliases()) if ca is not None else 0
+    except Exception:  # noqa: BLE001
+        return 0
 
 
 def _split_csv(value: Optional[str]) -> list[str]:
