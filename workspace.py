@@ -1513,6 +1513,7 @@ ta.addEventListener('paste', (e) => {
 /* ---------- Chat rendering ---------- */
 const stream = $('chatStream');
 let curTurn = null, curText = null, curRaw = '', tools = {};
+let curReason = null, curReasonRaw = '';
 // Live OpenCode transcript state: `liveParts` maps a delta key to the bubble
 // it streams into, `histTools` remembers replayed tool cards so a later
 // success/failure event can update them in place.
@@ -1564,7 +1565,7 @@ function loaderLabel() {
   if (loaderNote) return loaderNote;
   const run = stream.querySelectorAll('details.tool[data-running="1"]');
   if (run.length) return 'Running ' + (run[run.length - 1].dataset.name || 'tool');
-  if (Object.values(liveParts).some((p) => p.kind === 'reason' && !p.final)) return 'Reasoning';
+  if (curReason || Object.values(liveParts).some((p) => p.kind === 'reason' && !p.final)) return 'Reasoning';
   if (stream.querySelector('.card-bot.caret')) return 'Responding';
   return 'Thinking';
 }
@@ -1653,7 +1654,7 @@ function newBotTurn() {
 }
 function startTurn() {
   curTurn = newBotTurn();
-  curText = null; curRaw = ''; tools = {};
+  curText = null; curRaw = ''; tools = {}; curReason = null; curReasonRaw = '';
   lucide.createIcons(); scrollDown();
 }
 function toolBrief(args) {
@@ -1665,8 +1666,34 @@ function toolBrief(args) {
   }
   return Object.keys(args).length ? JSON.stringify(args) : '';
 }
+function appendReasoning(t) {
+  if (!t) return;
+  if (!curTurn) startTurn();
+  if (!curReason) {
+    const det = document.createElement('details');
+    det.className = 'reason card rounded-xl';
+    det.open = true;
+    det.innerHTML =
+      '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
+      '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
+      '<i data-lucide="brain" class="w-3.5 h-3.5 text-violet-300"></i>' +
+      '<span class="text-violet-200">reasoning</span>' +
+      '<span class="text-slate-500 truncate"></span></summary>' +
+      '<div class="reason-body prose-f prose-r px-3.5 pb-3.5"></div>';
+    curTurn.appendChild(det);
+    curReason = { el: det, body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate') };
+    curReasonRaw = ''; curText = null; curRaw = '';
+    if (window.lucide) lucide.createIcons();
+  }
+  curReasonRaw += t;
+  curReason.body.innerHTML = fmt(curReasonRaw);
+  curReason.preview.textContent = curReasonRaw.replace(/\s+/g, ' ').slice(0, 70);
+  scrollDown();
+}
+function endReasoning() { curReason = null; curReasonRaw = ''; }
 function toolStart({ id, name, args }) {
   if (!curTurn) startTurn();
+  endReasoning();
   const d = document.createElement('details');
   d.className = 'tool card rounded-xl';
   d.dataset.running = '1'; d.dataset.name = name;
@@ -1701,6 +1728,7 @@ function toolEnd({ id, result, ms, error }) {
   lucide.createIcons(); scrollDown();
 }
 function appendText(t) {
+  endReasoning();
   if (!curText) {
     curText = document.createElement('div');
     curText.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] caret';
@@ -2298,14 +2326,14 @@ function showOpenError(id, title, msg) {
 }
 
 function historyTool(turnEl, tool) {
-  const savedTurn = curTurn, savedText = curText, savedRaw = curRaw, savedTools = tools;
+  const savedTurn = curTurn, savedText = curText, savedRaw = curRaw, savedTools = tools, savedReason = curReason, savedReasonRaw = curReasonRaw;
   curTurn = turnEl; curText = null; curRaw = ''; tools = {};
   toolStart({ id: tool.id, name: tool.name, args: tool.args || {} });
   const node = tools[tool.id];
   if (node && tool.id) histTools[tool.id] = node;
   toolEnd({ id: tool.id, name: tool.name, result: tool.result || '',
             error: !!tool.error, ms: null });
-  curTurn = savedTurn; curText = savedText; curRaw = savedRaw; tools = savedTools;
+  curTurn = savedTurn; curText = savedText; curRaw = savedRaw; tools = savedTools; curReason = savedReason; curReasonRaw = savedReasonRaw;
 }
 
 // Transcript paging: the newest page opens immediately; older pages are
@@ -2596,12 +2624,12 @@ const FreedaBridge = {
     else if (kind === 'route') { $('modeDesc').textContent = p.label || ''; log('route: ' + (p.label || '')); }
     else if (kind === 'brain_switch') { const lbl = p.label || ((p.provider || '') + '/' + (p.model || '')); $('modeDesc').textContent = lbl; log('brain switch: ' + (p.brain || '') + ' -> ' + lbl); }
     else if (kind === 'mode') { if (p.mode && p.mode !== mode) { setMode(p.mode, false); log('mode -> ' + p.mode); } }
-    else if (kind === 'reasoning') { log('thinking: ' + String(p.text || '').slice(0, 80)); }
+    else if (kind === 'reasoning') { appendReasoning(p.text || ''); }
     else if (kind === 'tool_start') toolStart(p);
     else if (kind === 'tool_end') toolEnd(p);
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); }
-    else if (kind === 'notice') { if (!curTurn) startTurn(); curTurn.appendChild(noticeChip(p)); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
+    else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); curTurn.appendChild(noticeChip(p)); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
     else if (kind === 'model') { if (p.backend === 'copilot') { cpLast = { id: p.id, name: p.name || p.id }; renderModel(); } }
     else if (kind === 'approval_request') { showApproval(p); }
     else if (kind === 'ide') { ideForward(p.kind, p.payload); }
@@ -2650,6 +2678,7 @@ const FreedaBridge = {
 };
 window.FreedaBridge = FreedaBridge;
 function finish() {
+  endReasoning();
   if (curText) curText.classList.remove('caret');
   curTurn = null; curText = null; Orb.setState('idle'); setBusy(false);
 }
@@ -3958,8 +3987,13 @@ class _OpenCodeProjectService:
         bits = [f"via {name}", str(msg.get("model") or "")]
         if tools:
             bits.append(f"{len(tools)} tool{'s' if len(tools) != 1 else ''}")
-        return [{"kind": "assistant", "text": text, "key": f"text:{msg.get('id')}:0"},
-                {"kind": "status", "label": " · ".join(b for b in bits if b)}]
+        items: list[dict[str, Any]] = []
+        reasoning = str(msg.get("reasoning") or "")
+        if reasoning.strip():
+            items.append({"kind": "reasoning", "text": reasoning, "key": f"reason:{msg.get('id')}:0"})
+        items += [{"kind": "assistant", "text": text, "key": f"text:{msg.get('id')}:0"},
+                  {"kind": "status", "label": " · ".join(b for b in bits if b)}]
+        return items
 
     @staticmethod
     def _push_unique(items: list[dict[str, Any]], item: dict[str, Any]) -> None:
@@ -4294,6 +4328,7 @@ class _OpenCodeProjectService:
                         "backend": str(row.get("backend") or "freeda"),
                         "text": str(row.get("content") or ""),
                         "tools": list(row.get("tools") or []),
+                        "reasoning": str(row.get("reasoning") or ""),
                         "model": str(row.get("model") or "")})
         return out
 
@@ -5494,6 +5529,9 @@ class WorkspaceApi:
             })
             self._log(f"brain switch: {brain} -> {label}")
         elif kind == "reasoning":
+            text = str(p.get("text", ""))
+            if text:
+                self._emit("reasoning", {"text": text})
             # Deltas arrive per token; throttle so the activity log stays readable.
             now = time.monotonic()
             if now - self._last_reason >= 0.6:

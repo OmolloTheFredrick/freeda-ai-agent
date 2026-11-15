@@ -57,6 +57,7 @@ class _Turn:
         self.model = model
         self.text: list[str] = []
         self.final = ""
+        self.reasoning: list[str] = []
         self.usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}
         self.cost = 0.0
         self.context: dict[str, int] = {}
@@ -334,7 +335,8 @@ class CopilotCodeAgent:
         answer = turn.final or "".join(turn.text)
         code_backend.append_turn(conversation, "copilot", "user", user_prompt)
         code_backend.append_turn(conversation, "copilot", "assistant", answer,
-                                 tools=list(turn.tools), model=turn.model or model)
+                                 tools=list(turn.tools), model=turn.model or model,
+                                 reasoning="".join(turn.reasoning))
         code_backend.mark_backend(conversation, "copilot", cwd)
         return {"session": sid, "text": answer, "model": turn.model,
                 "usage": dict(turn.usage), "cost": turn.cost, "context": dict(turn.context),
@@ -381,6 +383,7 @@ class CopilotCodeAgent:
             elif kind == "assistant.reasoning_delta":
                 chunk = str(_val(d, "delta_content", ""))
                 if chunk:
+                    turn.reasoning.append(chunk)
                     emit("reasoning", {"text": chunk})
             elif kind == "tool.execution_start":
                 if _val(d, "parent_tool_call_id"):

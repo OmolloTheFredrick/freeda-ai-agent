@@ -1038,6 +1038,17 @@ class LocalLMClient:
         tool_calls: list[str] = []
         tool_errors: list[tuple[str, str]] = []
         usage: Optional[dict[str, int]] = None
+        # Reasoning per model call, with how many tools had run before it, so a
+        # reopened session can put each block back in order.
+        reasoning: list[dict[str, Any]] = []
+        reasoning_open = False
+
+        def note_reasoning(chunk: str) -> None:
+            nonlocal reasoning_open
+            if not reasoning_open:
+                reasoning.append({"text": "", "tools_before": len(tool_calls)})
+                reasoning_open = True
+            reasoning[-1]["text"] += chunk
         # Every model call in the tool loop bills tokens; ``usage`` keeps the
         # last call (the context fill) and ``turn_usage`` the turn's sum.
         turn_usage: dict[str, int] = {}
@@ -1077,12 +1088,22 @@ class LocalLMClient:
                     current += visible
                     if was_hiding and not visible:
                         emit("reasoning", text=delta)
+                        note_reasoning(delta)
                     elif was_hiding and "</think>" in delta:
-                        emit("reasoning", text=delta.split("</think>", 1)[0])
+                        head = delta.split("</think>", 1)[0].rsplit("<think>", 1)[-1]
+                        emit("reasoning", text=head)
+                        note_reasoning(head)
+                    elif not was_hiding and "<think>" in delta:
+                        head = delta.split("<think>", 1)[1].split("</think>", 1)[0]
+                        if head:
+                            emit("reasoning", text=head)
+                            note_reasoning(head)
                     if visible:
+                        reasoning_open = False
                         emit("text", text=visible)
                 elif etype in fa.TOOL_START and name:
                     close_segment()
+                    reasoning_open = False
                     tool_calls.append(name)
                     args = fa.tool_call_args(session, fa._first(event, "tool_call_id"))
                     self._log(f"[tool] {name}" + (f" {fa._short(args, 100)}" if args else "") + " ...")
@@ -1124,7 +1145,7 @@ class LocalLMClient:
         return {"answer": answer, "tools": tool_calls, "error": last_error,
                 "tool_errors": tool_errors, "usage": usage, "turn_usage": turn_usage,
                 "gen_tokens": gen_tokens, "gen_seconds": gen_seconds,
-                "reasoning_seen": filt.reasoning_segments > 0}
+                "reasoning_seen": filt.reasoning_segments > 0, "reasoning": reasoning}
 
     # ------------------------------------------------------------- OpenCode path
     async def _run_opencode(self, messages: list[dict[str, Any]], use_tools: bool,
@@ -1418,6 +1439,8 @@ class LocalLMClient:
             self._log(f"[hint] '{needed}' looked needed but the model answered "
                       "without a tool call.")
         self._reasoning_tip(result["reasoning_seen"])
+        if persistent and self.persist:
+            self._save_reasoning(session, result.get("reasoning") or [])
 
         # Context-window usage. The provider reports real tokens when it can;
         # otherwise fall back to the session's own estimate so the workspace
@@ -1650,6 +1673,25 @@ class LocalLMClient:
             "The model returned no assistant text. Run agent.py with "
             "FREEDA_DEBUG=1 to inspect the event payloads."
         )
+
+    @staticmethod
+    def _save_reasoning(session: Any, segments: list[dict[str, Any]]) -> None:
+        """Keep this turn's reasoning beside the transcript for past sessions."""
+        path = getattr(session, "path", None)
+        if not path or not any(str(s.get("text") or "").strip() for s in segments):
+            return
+        try:
+            import freeda_sessions
+            import reasoning_store
+
+            anchor = ""
+            for entry in freeda_sessions._entries(Path(path)):
+                message = entry.get("message") or {}
+                if entry.get("type") == "message" and message.get("role") == "user":
+                    anchor = str(entry.get("id") or "")
+            reasoning_store.append(Path(path).stem, anchor, segments)
+        except Exception as exc:  # noqa: BLE001 - never break a turn over history
+            print(f"[freeda] could not save reasoning: {type(exc).__name__}: {exc}", flush=True)
 
     def _reasoning_tip(self, seen: bool) -> None:
         if seen and not self._reasoning_tip_shown:

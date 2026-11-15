@@ -346,7 +346,7 @@ def _log_path(conv: Any) -> Path:
 
 def append_turn(conv: Any, backend: str, role: str, content: str,
                 *, tools: Optional[list[str]] = None, model: str = "",
-                ts: Optional[float] = None) -> int:
+                ts: Optional[float] = None, reasoning: str = "") -> int:
     """Append one message to the conversation's canonical log; return its index."""
     text = str(content or "").strip()
     if not text:
@@ -364,6 +364,8 @@ def append_turn(conv: Any, backend: str, role: str, content: str,
                 record["tools"] = list(tools)
             if model:
                 record["model"] = str(model)
+            if str(reasoning or "").strip():
+                record["reasoning"] = str(reasoning).strip()
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
         except OSError as exc:

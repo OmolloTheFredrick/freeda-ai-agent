@@ -413,6 +413,41 @@ def _without_attachments(text: str) -> str:
     return visible
 
 
+def _with_reasoning(order: list[dict[str, Any]], path: Path) -> list[dict[str, Any]]:
+    """Put each turn's saved reasoning back where the model produced it."""
+    import reasoning_store
+
+    saved = reasoning_store.load(path.stem)
+    out: list[dict[str, Any]] = []
+    turn: list[dict[str, Any]] = []
+    segments: list[dict[str, Any]] = []
+
+    def flush() -> None:
+        tools_seen = 0
+        pending = sorted(segments, key=lambda seg: int(seg.get("tools_before") or 0))
+        last_text = max((i for i, it in enumerate(turn) if it["kind"] == "assistant"), default=len(turn))
+        for index, it in enumerate(turn):
+            while pending and (
+                (it["kind"] == "tool" and int(pending[0].get("tools_before") or 0) <= tools_seen)
+                or (index == last_text and it["kind"] == "assistant")
+            ):
+                out.append({"kind": "reasoning", "text": str(pending.pop(0).get("text") or "")})
+            out.append(it)
+            if it["kind"] == "tool":
+                tools_seen += 1
+        out.extend({"kind": "reasoning", "text": str(seg.get("text") or "")} for seg in pending)
+
+    for item in order:
+        if item["kind"] == "user":
+            flush()
+            turn, segments = [], saved.get(item.pop("_anchor", ""), [])
+            out.append(item)
+        else:
+            turn.append(item)
+    flush()
+    return out
+
+
 def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:
     """Group a transcript into display items for the workspace chat area.
 
@@ -433,7 +468,7 @@ def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:
         if role == "user":
             text = _content_text(message.get("content")).strip()
             if text:
-                order.append({"kind": "user", "text": text})
+                order.append({"kind": "user", "text": text, "_anchor": str(entry.get("id") or "")})
         elif role == "assistant":
             text = _content_text(message.get("content")).strip()
             if text:
@@ -469,6 +504,7 @@ def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:
                 if _timeline_error(message):
                     item["error"] = True
 
+    order = _with_reasoning(order, path)
     truncated = len(order) > max_items
     items = order[-max_items:] if truncated else order
     info = describe(path)
