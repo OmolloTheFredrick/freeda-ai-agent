@@ -2137,7 +2137,10 @@ function renderModel() {
     return;
   }
   if (ocModel && mode === 'code') {
-    const next = ocModel.selected || ocModel.last, name = modelName(next) || 'default model';
+    // Freeda passes `--model` each turn, so its pick beats the session's own.
+    const forced = brainInfo && brainInfo.mode === 'code' && brainInfo.opencode;
+    const fm = forced ? { provider: forced.split('/')[0], id: forced.split('/').slice(1).join('/') } : null;
+    const next = fm || ocModel.selected || ocModel.last, name = modelName(next) || 'default model';
     lbl.textContent = 'OpenCode \u00b7 ' + name;
     lbl.title = 'Model for the next turn: ' + name;
     const bits = [];
@@ -2712,7 +2715,7 @@ const FreedaBridge = {
     else if (kind === 'tool_start') toolStart(p);
     else if (kind === 'tool_end') toolEnd(p);
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
-    else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); }
+    else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); refreshModelInfo(); }
     else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); curTurn.appendChild(noticeChip(p)); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
     else if (kind === 'model') { if (p.backend === 'copilot') { cpLast = { id: p.id, name: p.name || p.id }; renderModel(); } else if (p.backend === 'codex') { cxLast = { id: p.id, name: p.name || p.id }; renderModel(); } }
     else if (kind === 'approval_request') { showApproval(p); }
@@ -3189,6 +3192,10 @@ setMode('work', false); renderMcp(); renderCtx(); renderVoice();
 const tick = () => { const el = $('clock'); if (el) el.textContent = new Date().toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 log('workspace ready · ' + (HAS_PY() ? 'pywebview bridge' : 'mock mode'));
 window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); loadBackend(); refreshModelInfo(); });
+// Cooldowns expire, quota windows reset and the CLI can rotate keys between
+// turns, so re-read the next-turn model while idle and on focus.
+setInterval(() => { if (!busy && !document.hidden) refreshModelInfo(); }, 30000);
+window.addEventListener('focus', () => { if (!busy) refreshModelInfo(); });
 setInterval(() => {
   if (HAS_PY()) return;
   MCP.jcode.latency = 8 + Math.floor(Math.random() * 10);
@@ -4764,13 +4771,22 @@ class WorkspaceApi:
         brain = ctx.brain_for_modes(ctx.active_modes_from_toggles(b, w, c))
         info: dict[str, Any] = {"mode": mode, "brain": brain}
         if brain == "code":
-            try:
-                import opencode_model
+            # The exact `--model` the next OpenCode turn passes (env override,
+            # forced model, or the code brain's next candidate).
+            info["opencode"] = ""
+            client = self._client()
+            if client is not None and hasattr(client, "_opencode_provider"):
+                try:
+                    info["opencode"] = str(client._opencode_provider().model or "")
+                except Exception as exc:
+                    print(f"[workspace] opencode next model: {exc}", flush=True)
+            if not info["opencode"]:
+                try:
+                    import opencode_model
 
-                info["opencode"] = opencode_model.get_opencode_model() or ""
-            except Exception as exc:
-                print(f"[workspace] opencode model: {exc}", flush=True)
-                info["opencode"] = ""
+                    info["opencode"] = opencode_model.get_opencode_model() or ""
+                except Exception as exc:
+                    print(f"[workspace] opencode model: {exc}", flush=True)
             return info
         try:
             cand = brains.upcoming(brain)

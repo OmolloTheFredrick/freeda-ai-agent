@@ -613,7 +613,9 @@ class LocalLMClient:
         if mod is None:
             return None
         try:
-            return mod.current(brain)
+            # Same ordering the chat loop walks and the Model widget reports.
+            pick = getattr(mod, "upcoming", None) or mod.current
+            return pick(brain)
         except Exception:  # noqa: BLE001 - never let config break a turn
             return None
 
