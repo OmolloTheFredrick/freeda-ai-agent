@@ -42,6 +42,10 @@ CONTEXT_WINDOWS: dict[str, dict[str, int]] = {
     "copilot": {
         "auto": 128_000,
     },
+    # OpenAI Codex (code-mode backend); the real window arrives with each turn.
+    "codex": {
+        "default": 258_400,
+    },
     # Local MLX (Qwen3.5-9B-MLX-4bit). The model supports far more, but the
     # MLX server fits the KV cache on an 18GB Mac, so 32,768 is the safe cap.
     "mlx": {
@@ -89,6 +93,7 @@ PROVIDER_DEFAULT_MODEL = {
     "openrouter": "nvidia/nemotron-3.5-super-vl-120b-a12b:free",
     "opencode": "beam-free",
     "copilot": "auto",
+    "codex": "default",
 }
 
 

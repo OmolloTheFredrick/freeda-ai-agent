@@ -368,8 +368,8 @@ def _totals(rows: Iterable[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _family(source: str) -> str:
-    """OpenCode and Copilot sessions have their own ids; the rest share Freeda's."""
-    return source if source in ("opencode", "copilot") else "freeda"
+    """OpenCode, Copilot and Codex sessions have their own ids; the rest share Freeda's."""
+    return source if source in ("opencode", "copilot", "codex") else "freeda"
 
 
 def session_context(source: str, session: str) -> Optional[dict[str, Any]]:

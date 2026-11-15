@@ -1,4 +1,4 @@
-"""Code-mode backend choice (OpenCode or GitHub Copilot) and the folder lock.
+"""Code-mode backend choice (OpenCode, GitHub Copilot or Codex) and the folder lock.
 
 Freeda's code mode can drive either OpenCode (``agent.stream_opencode``) or
 GitHub Copilot (:mod:`copilot_agent`). Both edit the project folder selected in
@@ -8,8 +8,8 @@ waits instead of editing alongside the first.
 
 Settings live in ``~/.freeda/code_backend.json``::
 
-    {"backend": "opencode" | "copilot", "folder": "/abs/path",
-     "copilot_model": "", "conversation": "c-..."}
+    {"backend": "opencode" | "copilot" | "codex", "folder": "/abs/path",
+     "copilot_model": "", "codex_model": "", "conversation": "c-..."}
 
 Both backends share one Freeda conversation. Each still owns a native session
 (OpenCode: an ``opencode run --session`` id; Copilot: an SDK session id), but
@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Optional
 
-BACKENDS = ("opencode", "copilot")
+BACKENDS = ("opencode", "copilot", "codex")
 SETTINGS = Path(
     os.environ.get("FREEDA_CODE_BACKEND_SETTINGS")
     or (Path.home() / ".freeda" / "code_backend.json")
@@ -81,6 +81,7 @@ def settings() -> dict[str, Any]:
                 data["backend"] = _default_backend()
             data.setdefault("folder", "")
             data.setdefault("copilot_model", "")
+            data.setdefault("codex_model", "")
             if not isinstance(data.get("conversations"), dict):
                 data["conversations"] = {}
             if not data.get("conversation"):
@@ -432,7 +433,7 @@ def handoff_text(conv: Any, backend: str, *, full: bool = False,
 
 def handoff_notice(count: int, origins: list[str], full: bool) -> dict[str, str]:
     """The transcript chip shown when a backend is caught up on missed turns."""
-    names = {"opencode": "OpenCode", "copilot": "Copilot"}
+    names = {"opencode": "OpenCode", "copilot": "Copilot", "codex": "Codex"}
     where = " and ".join(names.get(o, o.title()) for o in origins) or "earlier turns"
     label = f"Caught up from {where}" if origins or not full else "Restored conversation context"
     return {"tone": "info", "icon": "history", "label": label,

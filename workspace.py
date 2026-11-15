@@ -1948,35 +1948,45 @@ function liveConn(p) {
 
 /* Model widget: shows the OpenCode session's model while one is open. */
 const MODEL_DEFAULT = { label: $('modelLabel').textContent, srv: $('srvTxt').textContent };
-/* ---------- code backend (OpenCode / Copilot) ---------- */
-var CB = { backend: 'opencode', folder: '', workdir: '', copilot_model: 'auto', copilot: {}, busy: false };
-var cpLast = null, cpModels = null;
+/* ---------- code backend (OpenCode / Copilot / Codex) ---------- */
+var CB = { backend: 'opencode', folder: '', workdir: '', copilot_model: 'auto', copilot: {}, codex_model: '', codex: {}, busy: false };
+var cpLast = null, cpModels = null, cxLast = null, cxModels = null;
+function cxName(id) {
+  if (!id) return 'Default';
+  const m = (cxModels || []).find((x) => x.id === id);
+  return m ? (m.name || m.id) : id;
+}
+const BACKEND_LABEL = { opencode: 'OpenCode', copilot: 'Copilot', codex: 'Codex' };
 function cpName(id) {
   if (!id || id === 'auto') return 'Auto';
   const m = (cpModels || []).find((x) => x.id === id);
   return m ? (m.name || m.id) : id;
 }
-function backendDesc() { return CB.backend === 'copilot' ? 'GitHub Copilot' : 'OpenCode subprocess'; }
+function backendDesc() { return CB.backend === 'copilot' ? 'GitHub Copilot' : CB.backend === 'codex' ? 'OpenAI Codex' : 'OpenCode subprocess'; }
 function shortPath(p) { return String(p || '').replace(/^\/Users\/[^/]+/, '~'); }
 function renderBackendChip() {
   const chip = $('backendChip'); if (!chip) return;
   const code = mode === 'code';
   chip.classList.toggle('hidden', !code); chip.classList.toggle('flex', code);
-  const cp = CB.backend === 'copilot', base = (CB.folder || CB.workdir || '').split('/').filter(Boolean).pop();
-  $('backendTxt').textContent = (cp ? 'Copilot' : 'OpenCode') + (base ? ' \u00b7 ' + base : '');
+  const base = (CB.folder || CB.workdir || '').split('/').filter(Boolean).pop();
+  $('backendTxt').textContent = (BACKEND_LABEL[CB.backend] || 'OpenCode') + (base ? ' \u00b7 ' + base : '');
   chip.title = backendDesc() + (CB.folder || CB.workdir ? ' in ' + shortPath(CB.folder || CB.workdir) : '') + ' \u2014 click to change';
   if (!$('backendPop').classList.contains('hidden')) renderBackendPop();
 }
 function renderBackendPop() {
-  const pop = $('backendPop'), cp = CB.backend === 'copilot', st = CB.copilot || {};
+  const pop = $('backendPop'), cp = CB.backend === 'copilot', cx = CB.backend === 'codex', st = CB.copilot || {}, xt = CB.codex || {};
   const opt = (id, ico, name, sub) => '<button type="button" role="radio" aria-checked="' + (CB.backend === id) + '" class="cb-opt ' + (CB.backend === id ? 'on' : '') + '" onclick="pickBackend(\'' + id + '\')"><i data-lucide="' + ico + '" class="w-3.5 h-3.5 shrink-0"></i><span class="flex-1 min-w-0"><span class="block">' + name + '</span><span class="block text-[11px] text-slate-500 truncate">' + esc(sub) + '</span></span>' + (CB.backend === id ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : '') + '</button>';
   let cpSub = 'GitHub Copilot SDK';
   if (st.available === false) cpSub = 'SDK not installed (pip install github-copilot-sdk)';
   else if (st.error) cpSub = st.error;
   else if (st.login) cpSub = 'signed in as ' + st.login;
   else if (st.state) cpSub = st.state;
+  let cxSub = 'OpenAI Codex app-server';
+  if (xt.available === false) cxSub = 'CLI not found (npm i -g @openai/codex)';
+  else if (xt.error) cxSub = xt.error;
+  else if (xt.state && xt.state !== 'idle') cxSub = xt.state;
   let html = '<div class="text-[10px] uppercase tracking-[.18em] text-slate-500 px-1">Code backend</div><div class="space-y-1" role="radiogroup">' +
-    opt('opencode', 'terminal-square', 'OpenCode', 'opencode subprocess') + opt('copilot', 'bot', 'Copilot', cpSub) + '</div>';
+    opt('opencode', 'terminal-square', 'OpenCode', 'opencode subprocess') + opt('copilot', 'bot', 'Copilot', cpSub) + opt('codex', 'sparkles', 'Codex', cxSub) + '</div>';
   const where = CB.folder || CB.workdir || '';
   html += '<div><div class="text-[10px] uppercase tracking-[.18em] text-slate-500 px-1 mb-1">Project folder</div><div class="flex items-center gap-2 px-1"><i data-lucide="folder" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="flex-1 min-w-0 truncate text-[12.5px] text-slate-300" title="' + esc(where) + '">' + esc(shortPath(where) || 'not set') + (CB.folder ? '' : ' <span class="text-slate-500">(launch dir)</span>') + '</span><button type="button" class="text-[11.5px] text-cyan-300 hover:text-cyan-200" onclick="pickCodeFolder()">Change\u2026</button></div></div>';
   if (cp) {
@@ -1984,6 +1994,12 @@ function renderBackendPop() {
     html += '<div><div class="text-[10px] uppercase tracking-[.18em] text-slate-500 px-1 mb-1">Copilot model \u00b7 next turn</div>';
     if (cpModels === null) html += '<div class="text-[12px] text-slate-500 px-1">loading models\u2026</div>';
     html += '<div class="max-h-40 overflow-y-auto space-y-0.5">' + list.map((m) => '<button type="button" class="cb-opt ' + ((CB.copilot_model || 'auto') === m.id ? 'on' : '') + '" onclick="pickCopilotModel(\'' + esc(m.id).replace(/'/g, '&#39;') + '\')"><span class="flex-1 min-w-0 truncate">' + esc(m.name || m.id) + '</span>' + (m.context ? '<span class="text-[10.5px] text-slate-500">' + Math.round(m.context / 1000) + 'k</span>' : '') + '</button>').join('') + '</div></div>';
+  }
+  if (cx) {
+    const list = [{ id: '', name: 'Default' }].concat(cxModels || []);
+    html += '<div><div class="text-[10px] uppercase tracking-[.18em] text-slate-500 px-1 mb-1">Codex model \u00b7 next turn</div>';
+    if (cxModels === null) html += '<div class="text-[12px] text-slate-500 px-1">loading models\u2026</div>';
+    html += '<div class="max-h-40 overflow-y-auto space-y-0.5">' + list.map((m) => '<button type="button" class="cb-opt ' + ((CB.codex_model || '') === m.id ? 'on' : '') + '" onclick="pickCodexModel(\'' + esc(m.id).replace(/'/g, '&#39;') + '\')"><span class="flex-1 min-w-0 truncate">' + esc(m.name || m.id) + '</span></button>').join('') + '</div></div>';
   }
   if (CB.busy) html += '<div class="text-[11.5px] text-amber-300/90 px-1">A turn is running \u2014 changes apply to the next turn.</div>';
   pop.innerHTML = html;
@@ -1996,6 +2012,14 @@ function applyBackend(d) {
   if (mode === 'code') $('modeDesc').textContent = MODES[mode].desc + ' \u00b7 ' + backendDesc();
 }
 async function loadBackend() { applyBackend(await bridgeCall('get_code_backend')); }
+async function loadCodexModels() {
+  const r = await bridgeCall('codex_models');
+  if (!r) { cxModels = cxModels || []; return; }
+  cxModels = r.models || [];
+  if (r.error) CB.codex = Object.assign({}, CB.codex, { error: r.error });
+  if (!$('backendPop').classList.contains('hidden')) renderBackendPop();
+  renderModel();
+}
 async function loadCopilotModels() {
   const r = await bridgeCall('copilot_models');
   if (!r) { cpModels = cpModels || []; return; }
@@ -2007,7 +2031,7 @@ async function loadCopilotModels() {
 }
 function toggleBackendPop(force) {
   const pop = $('backendPop'), show = force != null ? force : pop.classList.contains('hidden');
-  if (show) { closePalette && closePalette(); renderBackendPop(); if (CB.backend === 'copilot' && cpModels === null) loadCopilotModels(); }
+  if (show) { closePalette && closePalette(); renderBackendPop(); if (CB.backend === 'copilot' && cpModels === null) loadCopilotModels(); if (CB.backend === 'codex' && cxModels === null) loadCodexModels(); }
   pop.classList.toggle('hidden', !show);
   $('backendChip').setAttribute('aria-expanded', String(show));
 }
@@ -2017,12 +2041,18 @@ async function pickBackend(b) {
   if (r && r.ok === false) { log('backend: ' + (r.error || 'could not switch'), 'rose'); return; }
   applyBackend(r || { backend: b });
   if (b === 'copilot' && cpModels === null) loadCopilotModels();
+  if (b === 'codex' && cxModels === null) loadCodexModels();
   renderBackendPop();
 }
 async function pickCopilotModel(id) {
   const r = await bridgeCall('set_copilot_model', id);
   if (r && r.ok === false) { log('copilot model: ' + (r.error || 'failed'), 'rose'); return; }
   CB.copilot_model = id; renderBackendPop(); renderModel();
+}
+async function pickCodexModel(id) {
+  const r = await bridgeCall('set_codex_model', id);
+  if (r && r.ok === false) { log('codex model: ' + (r.error || 'failed'), 'rose'); return; }
+  CB.codex_model = id; renderBackendPop(); renderModel();
 }
 async function setCodeFolder(path, quiet) {
   if (!path) return;
@@ -2064,6 +2094,20 @@ function renderModel() {
     note.classList.toggle('hidden', !bits.length);
     const st = CB.copilot || {};
     $('srvTxt').textContent = 'GitHub Copilot' + (st.login ? ' \u00b7 ' + st.login : st.state && st.state !== 'ready' ? ' \u00b7 ' + st.state : '');
+    return;
+  }
+  if (!ocModel && mode === 'code' && CB.backend === 'codex') {
+    const next = cxName(CB.codex_model || ''), last = cxLast && cxLast.name;
+    lbl.textContent = 'Codex \u00b7 ' + next;
+    lbl.title = 'Model for the next turn: ' + next;
+    const bits = [];
+    if (last && (CB.codex_model ? last !== next : false)) bits.push('last turn ran on ' + last);
+    else if (last && !CB.codex_model) bits.push('running ' + last);
+    if (CB.folder) bits.push(CB.folder.split('/').pop() + ' folder');
+    note.textContent = bits.join(' \u00b7 ');
+    note.classList.toggle('hidden', !bits.length);
+    const st = CB.codex || {};
+    $('srvTxt').textContent = 'OpenAI Codex' + (st.state && st.state !== 'ready' ? ' \u00b7 ' + st.state : '');
     return;
   }
   if (!ocModel) {
@@ -2270,7 +2314,7 @@ async function openProjectSession(id, title) {
     return;
   }
   const isConv = id.startsWith('conv:');
-  setSessionData({ title: title || (d.session && d.session.title) || (isConv ? 'Copilot conversation' : 'OpenCode session') });
+  setSessionData({ title: title || (d.session && d.session.title) || (isConv ? 'Code conversation' : 'OpenCode session') });
   renderTranscript(d);
   setOcModel(d.model, d.server);
   // The next prompt continues this session (on either backend); the folder
@@ -2287,7 +2331,7 @@ async function openProjectSession(id, title) {
 
 async function deleteOpenCodeSession(id, title) {
   const ask = String(id || '').startsWith('conv:')
-    ? 'Forget "' + (title || id) + '"? Its shared history is removed from Freeda; the Copilot session itself is kept.'
+    ? 'Forget "' + (title || id) + '"? Its shared history is removed from Freeda; the native agent session is kept.'
     : 'Permanently delete "' + (title || id) + '" from OpenCode? Its child sessions will also be deleted.';
   if (!id || !await confirmDialog(ask)) return;
   const result = await bridgeCall('delete_project_session', id).catch((error) => ({
@@ -2630,7 +2674,7 @@ const FreedaBridge = {
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); }
     else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); curTurn.appendChild(noticeChip(p)); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
-    else if (kind === 'model') { if (p.backend === 'copilot') { cpLast = { id: p.id, name: p.name || p.id }; renderModel(); } }
+    else if (kind === 'model') { if (p.backend === 'copilot') { cpLast = { id: p.id, name: p.name || p.id }; renderModel(); } else if (p.backend === 'codex') { cxLast = { id: p.id, name: p.name || p.id }; renderModel(); } }
     else if (kind === 'approval_request') { showApproval(p); }
     else if (kind === 'ide') { ideForward(p.kind, p.payload); }
     else if (kind === 'approval_closed') { if (p.id && p.id === approvalCurrent) { hideApproval(); log('approval withdrawn: ' + (p.reason || ''), 'amber'); } }
@@ -3126,7 +3170,7 @@ setInterval(() => {
         <button type="button" data-v="current">Current session</button><button type="button" data-v="past">Past</button><button type="button" data-v="all">All</button>
       </div>
       <select class="fx-sel" id="usSource" title="Source">
-        <option value="all">All sources</option><option value="freeda">Freeda</option><option value="opencode">OpenCode</option><option value="copilot">Copilot</option><option value="ide">IDE</option><option value="terminal">Terminal</option><option value="pyclaw">PyClaw (legacy)</option>
+        <option value="all">All sources</option><option value="freeda">Freeda</option><option value="opencode">OpenCode</option><option value="copilot">Copilot</option><option value="codex">Codex</option><option value="ide">IDE</option><option value="terminal">Terminal</option><option value="pyclaw">PyClaw (legacy)</option>
       </select>
       <select class="fx-sel" id="usModel" title="Model"><option value="">All models</option></select>
       <select class="fx-sel" id="usDays" title="Time range">
@@ -4303,7 +4347,7 @@ class _OpenCodeProjectService:
                 self._transcript_cache[session_id] = entry
             return entry
 
-    _BACKEND_NAMES = {"opencode": "OpenCode", "copilot": "Copilot"}
+    _BACKEND_NAMES = {"opencode": "OpenCode", "copilot": "Copilot", "codex": "Codex"}
 
     @staticmethod
     def _created(msg: Any) -> float:
@@ -4693,21 +4737,24 @@ class WorkspaceApi:
         import code_backend
 
         rows = data.get("sessions") or []
-        mixed: dict[str, int] = {}
+        mixed: dict[str, list[str]] = {}
         for conv, entry in list(code_backend._load_sessions().items()):
             backends = (entry or {}).get("backends") or {}
             sid = str((backends.get("opencode") or {}).get("session") or "")
-            if sid and (backends.get("copilot") or {}).get("session"):
-                mixed[sid] = 1
+            others = [b for b in ("copilot", "codex") if (backends.get(b) or {}).get("session")]
+            if sid and others:
+                mixed[sid] = others
         for row in rows:
             if row.get("id") in mixed:
-                row["subtitle"] = (row.get("subtitle") or "") + " · + Copilot"
-                row["backends"] = ["opencode", "copilot"]
+                others = mixed[row["id"]]
+                names = _OpenCodeProjectService._BACKEND_NAMES
+                row["subtitle"] = (row.get("subtitle") or "") + "".join(f" · + {names.get(b, b)}" for b in others)
+                row["backends"] = ["opencode", *others]
         extra = []
         for conv in code_backend.conversations_in(folder):
             turns = code_backend.read_turns(conv["conversation"])
             first = next((t["content"] for t in turns if t.get("role") == "user"), "")
-            title = " ".join(str(first).split())[:80] or "Copilot conversation"
+            title = " ".join(str(first).split())[:80] or "Code conversation"
             names = [_OpenCodeProjectService._BACKEND_NAMES.get(b, b) for b in conv["backends"]]
             extra.append({
                 "id": self._CONV_PREFIX + conv["conversation"],
@@ -4808,7 +4855,7 @@ class WorkspaceApi:
             client.unpin_resumed()
 
     def _open_conversation(self, conv: str, folder: str) -> dict[str, Any]:
-        """A conversation that has only run on Copilot, from the shared log."""
+        """A conversation that has only run on Copilot/Codex, from the shared log."""
         import code_backend
 
         rows = code_backend.read_turns(conv)
@@ -4818,13 +4865,14 @@ class WorkspaceApi:
         items = svc._transcript_items(svc.woven_messages(conv))
         code_backend.adopt_conversation(conv, folder)
         self._continue_code(conv)
-        cp_session = code_backend.session_for(conv, "copilot")
+        last = next((r.get("backend") for r in reversed(rows) if r.get("role") == "assistant"), "") or "copilot"
+        cp_session = code_backend.session_for(conv, last)
         title = " ".join(next((r["content"] for r in rows if r.get("role") == "user"), "").split())[:80]
         return {"ok": True, "session": {"id": self._CONV_PREFIX + conv, "title": title},
                 "items": items, "cursor": len(rows), "has_more": False,
                 "loaded_messages": len(rows), "conversation": conv,
                 "model": None,
-                "context": _usage_context("copilot", cp_session) if cp_session else None}
+                "context": _usage_context(last, cp_session) if cp_session else None}
 
     def load_transcript_page(self, session_id: str, cursor: int = 0) -> dict[str, Any]:
         """Older messages for the open transcript, loaded as the user scrolls up."""
@@ -5586,22 +5634,28 @@ class WorkspaceApi:
     def get_code_backend(self) -> dict[str, Any]:
         """Backend, folder and Copilot status for the composer's backend chip."""
         import code_backend
+        import codex_agent
         import copilot_agent
 
         s = code_backend.settings()
         return {"backend": s["backend"], "folder": code_backend.folder(),
                 "workdir": code_backend.workdir(), "copilot_model": s.get("copilot_model") or "",
+                "codex_model": s.get("codex_model") or "",
                 "copilot": copilot_agent.agent().status(),
+                "codex": codex_agent.agent().status(),
                 "busy": code_backend.holder(code_backend.workdir())}
 
     def set_code_backend(self, backend: str) -> dict[str, Any]:
         import code_backend
+        import codex_agent
         import copilot_agent
 
         name = code_backend.set_backend(backend)
         if name == "copilot" and copilot_agent.available():
             copilot_agent.agent().start()
-        self._log(f"code backend -> {'Copilot' if name == 'copilot' else 'OpenCode'}")
+        elif name == "codex" and codex_agent.available():
+            codex_agent.agent().start()
+        self._log(f"code backend -> {_OpenCodeProjectService._BACKEND_NAMES.get(name, name)}")
         return self.get_code_backend()
 
     def set_code_folder(self, path: str) -> dict[str, Any]:
@@ -5622,6 +5676,22 @@ class WorkspaceApi:
         code_backend.update(copilot_model=str(model or ""))
         self._log(f"copilot model -> {model or 'auto'}")
         return self.get_code_backend()
+
+    def set_codex_model(self, model: str) -> dict[str, Any]:
+        import code_backend
+
+        code_backend.update(codex_model=str(model or ""))
+        self._log(f"codex model -> {model or 'default'}")
+        return self.get_code_backend()
+
+    def codex_models(self) -> dict[str, Any]:
+        import codex_agent
+
+        if not codex_agent.available():
+            return {"models": [], "error": "Codex CLI not found (npm i -g @openai/codex)"}
+        cx = codex_agent.agent()
+        models = cx.models(wait=25.0)
+        return {"models": models, "error": "" if models else (cx.status().get("error") or "Codex did not list models")}
 
     def copilot_models(self) -> dict[str, Any]:
         import copilot_agent
@@ -5798,20 +5868,26 @@ def _start_copilot() -> None:
         import atexit
 
         import code_backend
+        import codex_agent
         import copilot_agent
 
         atexit.register(copilot_agent.shutdown)
+        atexit.register(codex_agent.shutdown)
         if code_backend.backend() == "copilot" and copilot_agent.available():
             copilot_agent.agent().start()
+        elif code_backend.backend() == "codex" and codex_agent.available():
+            codex_agent.agent().start()
     except Exception as exc:
         print(f"[workspace] copilot start: {exc}", flush=True)
 
 
 def _stop_copilot() -> None:
     try:
+        import codex_agent
         import copilot_agent
 
         threading.Thread(target=copilot_agent.shutdown, daemon=True).start()
+        threading.Thread(target=codex_agent.shutdown, daemon=True).start()
     except Exception:
         pass
 

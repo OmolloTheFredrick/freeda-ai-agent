@@ -469,8 +469,9 @@ def _is_reasoning_leak(text: str) -> bool:
 
 def _code_label(label: str) -> str:
     import code_backend
-    if code_backend.backend() == "copilot":
-        return label.replace("OpenCode", "Copilot") if "OpenCode" in label else "Copilot · code mode"
+    other = {"copilot": "Copilot", "codex": "Codex"}.get(code_backend.backend())
+    if other:
+        return label.replace("OpenCode", other) if "OpenCode" in label else f"{other} · code mode"
     return label
 
 
@@ -1335,12 +1336,79 @@ class LocalLMClient:
             "provider": "copilot", "cwd": folder,
         }
 
+    async def _run_codex(self, messages: list[dict[str, Any]], on_event) -> dict[str, Any]:
+        """One code-mode turn on OpenAI Codex, in the selected project folder."""
+        import code_backend
+        import codex_agent
+        if not codex_agent.available():
+            raise APIError("Codex is not installed: npm i -g @openai/codex (or set FREEDA_CODEX_PATH)")
+        fa = _agent()
+        caller_system, flat_prompt = self._split_messages(messages)
+        user_text, files = fa.split_attachments(self._last_user(messages) or flat_prompt)
+        folder = code_backend.workdir()
+        model = str(code_backend.settings().get("codex_model") or "")
+        emit = _emitter(on_event)
+        preamble = "\n\n".join(p for p in (caller_system, OPENCODE_SYSTEM) if p)
+        cx = codex_agent.agent()
+        started = time.monotonic()
+        async with code_backend.hold(folder, "Codex", _waiting_notice(emit)):
+            future = cx.submit(user_text, cwd=folder, conversation=self._code_conversation(),
+                               model=model, emit=lambda kind, payload: emit(kind, **payload),
+                               files=files, preamble=preamble)
+            try:
+                result = await asyncio.wrap_future(future)
+            except asyncio.CancelledError:
+                future.cancel()
+                raise
+            except Exception as exc:
+                raise APIError(f"Codex request failed: {exc}") from exc
+        answer = _strip_fake_tool_calls(str(result.get("text") or "").strip())
+        if result.get("error") and not answer:
+            raise APIError(str(result["error"]))
+        used_model = str(result.get("model") or model or "default")
+        usage = result.get("usage") or {}
+        win = result.get("context") or {}
+        elapsed = max(0.0, time.monotonic() - started)
+        out_tokens = int(usage.get("output_tokens") or 0) or _estimate_tokens(answer)
+        used = int(win.get("used") or 0) or (_estimate_tokens(user_text) + out_tokens)
+        if win.get("limit"):
+            import context_utils
+            context_utils.CONTEXT_WINDOWS.setdefault("codex", {})[used_model] = int(win["limit"])
+        context = context_info("codex", used_model, used,
+                               tps=tokens_per_second(out_tokens, elapsed), elapsed=elapsed)
+        session_id = str(result.get("session") or "")
+        if session_id:
+            self.last_usage_session = session_id
+            self.last_usage_source = "codex"
+        try:
+            # Codex counts cached tokens inside input_tokens (OpenAI style).
+            usage_metrics.record_turn(
+                source="codex", session=session_id or "codex", provider="codex",
+                model=used_model, context=context, prompt_text=user_text, answer=answer,
+                route="code",
+                usage={"prompt_tokens": int(usage.get("input_tokens") or 0),
+                       "cached_tokens": int(usage.get("cache_read_tokens") or 0),
+                       "cache_write_tokens": int(usage.get("cache_write_tokens") or 0),
+                       "completion_tokens": int(usage.get("output_tokens") or 0)})
+        except Exception as exc:  # noqa: BLE001 - never break a turn over metrics
+            print(f"[freeda] could not record Codex usage: {type(exc).__name__}: {exc}", flush=True)
+        return {
+            "id": session_id, "object": "chat.completion", "model": used_model,
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": answer},
+                         "finish_reason": "stop"}],
+            "usage": {"total_tokens": used}, "_context": context,
+            "tools_used": list(result.get("tools") or []), "route": "codex",
+            "provider": "codex", "cwd": folder,
+        }
+
     async def _run_code(self, messages: list[dict[str, Any]], use_tools: bool,
                         on_event, provider: _Provider) -> dict[str, Any]:
-        """Code mode: OpenCode or Copilot, whichever backend is selected."""
+        """Code mode: OpenCode, Copilot or Codex, whichever backend is selected."""
         import code_backend
         if code_backend.backend() == "copilot":
             return await self._run_copilot(messages, on_event)
+        if code_backend.backend() == "codex":
+            return await self._run_codex(messages, on_event)
         return await self._run_opencode(messages, use_tools, on_event, provider)
 
     # --------------------------------------------------------------- PyClaw turn
