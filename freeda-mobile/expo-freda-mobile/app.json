@@ -42,7 +42,8 @@
         {
           "microphonePermission": "Allow Freeda to use your microphone for voice prompts."
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

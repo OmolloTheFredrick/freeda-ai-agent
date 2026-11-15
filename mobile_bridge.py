@@ -15,7 +15,7 @@ import websockets
 
 try:
     import assistant
-    from local_qwen_client import LocalLMClient, ROUTES
+    from local_qwen_client import LocalLMClient
 except ImportError as e:
     print(f"Could not import Freeda modules: {e}")
     print("Make sure you run this from the freeda-ai directory.")

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   SafeAreaView, StyleSheet, Text, View, TextInput, Pressable,
-  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, useWindowDimensions
+  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, useWindowDimensions,
+  type ScrollViewInstance,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
@@ -100,7 +101,7 @@ ${html}
   }), [html]);
 
   return (
-    <WebView
+    <WebView<object>
       originWhitelist={['*']}
       source={source}
       style={{ height, width: '100%', backgroundColor: ASSISTANT_BUBBLE_BG }}
@@ -108,7 +109,6 @@ ${html}
       scrollEnabled={false}
       showsVerticalScrollIndicator={false}
       showsHorizontalScrollIndicator={false}
-      opaque={false}
       pointerEvents="none"
       onMessage={(event) => {
         const next = Number(event.nativeEvent.data);
@@ -139,8 +139,8 @@ export default function Index() {
   const recordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopInFlightRef = useRef(false);
 
-  const webRef = useRef<WebView>(null);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const webRef = useRef<WebView<object>>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
     console.log('[trace] Connecting to gateway...');

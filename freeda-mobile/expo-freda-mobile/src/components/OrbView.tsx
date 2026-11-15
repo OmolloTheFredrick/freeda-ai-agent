@@ -4,7 +4,7 @@ import { ORB_PAGE } from '../lib/orbPage';
 import { ORB_OVERRIDE_CSS } from '../lib/orbCss';
 
 type Props = {
-  webRef: React.RefObject<WebView | null>;
+  webRef: React.RefObject<WebView<object> | null>;
   onChangeState: (state: 'idle' | 'thinking' | 'speaking' | 'listening') => void;
 };
 
@@ -47,7 +47,7 @@ export function OrbView({ webRef, onChangeState }: Props) {
 
   return (
     <View style={styles.container}>
-      <WebView
+      <WebView<object>
         ref={webRef}
         source={{ html: ORB_PAGE, baseUrl: 'https://localhost/?mobile=1' }}
         style={styles.web}
