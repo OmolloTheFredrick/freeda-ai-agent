@@ -145,7 +145,7 @@ def _show(brains: Any) -> int:
             print(f"    codex{agents['codex']}")
             _show_codex_accounts()
             print(f"    copilot{agents['copilot']}")
-            print(f"      ● copilot/{agents['copilot_model']}   GitHub Copilot")
+            print(f"      ● copilot/{agents['copilot_model']}   {_copilot_account()}")
     print()
     print("  key pools:")
     providers = {}
@@ -173,6 +173,7 @@ def _show(brains: Any) -> int:
     print("  check:    freeda brain check [provider] [--chat]")
     print("  rotate:   freeda brain rotate <provider> [--next|--key K] [--dry-run]")
     print("  codex:    freeda codex [chain|check|rotate|reset]")
+    print("  copilot:  freeda copilot [--json]")
     return 0
 
 
@@ -218,6 +219,16 @@ def _code_agents() -> dict[str, str]:
         out[name] = ("   " + " · ".join(bits)) if bits else ""
     out["copilot_model"] = str(cfg.get("copilot_model") or "auto")
     return out
+
+
+def _copilot_account() -> str:
+    """``login · plan`` for the gh-signed-in Copilot account."""
+    try:
+        from freeda_cli_copilot import account_label, fetch
+        info, _ = fetch(timeout=4.0)
+        return account_label(info) or "GitHub Copilot"
+    except Exception:  # noqa: BLE001 - never let display break
+        return "GitHub Copilot"
 
 
 def _codex_account_count() -> int:
