@@ -13,15 +13,18 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
+from dotenv import load_dotenv
+
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
+# Load .env first: the constants below are read once at import, so a later
+# load_dotenv() would leave them empty for entry points that do not preload it.
+load_dotenv()
+
 SITE = os.environ.get("JIRA_SITE", "").rstrip("/")
 EMAIL = os.environ.get("JIRA_EMAIL", "")
 TOKEN = os.environ.get("JIRA_TOKEN", "")
-
-from dotenv import load_dotenv
-load_dotenv()
 
 # Default JQL — your open work, ordered by priority then recency.
 DEFAULT_JQL = "assignee = currentUser() AND statusCategory != Done ORDER BY priority DESC, updated DESC"
