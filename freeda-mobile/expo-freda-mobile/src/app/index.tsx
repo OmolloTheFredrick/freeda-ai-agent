@@ -333,19 +333,27 @@ export default function Index() {
     });
   };
 
-  const fromImages = (result: ImagePicker.ImagePickerResult): PendingFile[] => {
+  const fromImages = async (result: ImagePicker.ImagePickerResult): Promise<PendingFile[]> => {
     if (result.canceled) return [];
-    return result.assets.filter((a) => a.base64).map((a, i) => {
-      // Photos come back as JPEG data whatever the original format.
+    const files: PendingFile[] = [];
+    for (const [i, a] of result.assets.entries()) {
+      // The picker can omit base64 for large images; read the file itself then.
+      const data = a.base64 || await new File(a.uri).base64();
+      if (!data) { setMicNotice('Could not read that photo.'); continue; }
       const base = (a.fileName || `photo-${Date.now()}-${i}`).replace(/\.[^.]+$/, '');
-      return { name: `${base}.jpg`, mime: 'image/jpeg', data: a.base64 as string, uri: a.uri, key: `${a.uri}-${i}` };
-    });
+      const isPng = !a.base64 && /\.png$/i.test(a.uri);
+      files.push({
+        name: `${base}.${isPng ? 'png' : 'jpg'}`, mime: isPng ? 'image/png' : 'image/jpeg',
+        data, uri: a.uri, key: `${a.uri}-${i}`,
+      });
+    }
+    return files;
   };
 
   const pickPhotos = async () => {
     setAttachMenuOpen(false);
     try {
-      addFiles(fromImages(await ImagePicker.launchImageLibraryAsync({
+      addFiles(await fromImages(await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX_FILES,
         base64: true, quality: 0.8,
       })));
@@ -359,7 +367,7 @@ export default function Index() {
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) { setMicNotice('Camera access is off for Freeda.'); return; }
-      addFiles(fromImages(await ImagePicker.launchCameraAsync({ base64: true, quality: 0.8 })));
+      addFiles(await fromImages(await ImagePicker.launchCameraAsync({ base64: true, quality: 0.8 })));
     } catch (e: any) {
       setMicNotice('Could not open the camera: ' + (e?.message || e));
     }
@@ -387,6 +395,7 @@ export default function Index() {
   const handleSend = async (text: string) => {
     console.log('[trace] handleSend called with text:', JSON.stringify(text));
     const files = pendingFiles;
+    console.log('[trace] attachments:', files.length);
     if ((!text.trim() && !files.length) || !gateway) {
       console.log('[trace] handleSend aborted. empty text or no gateway.');
       return;
