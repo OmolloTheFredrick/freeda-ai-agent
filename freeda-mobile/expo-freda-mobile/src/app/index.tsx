@@ -25,6 +25,7 @@ import { LaunchScreen } from '../components/LaunchScreen';
 import { MediaPanel } from '../components/MediaPanel';
 import { ModeSettings } from '../components/ModeSettings';
 import { MediaPlayer } from '../components/MediaPlayer';
+import { useMediaQueue } from '../hooks/use-media-queue';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage,
   type MediaItem, type ModeId, type ModesInfo, type OutgoingFile,
@@ -224,7 +225,8 @@ export default function Index() {
   const [launched, setLaunched] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [nowPlaying, setNowPlaying] = useState<MediaItem | null>(null);
+  const media = useMediaQueue(gateway);
+  const nowPlaying = media.item;
   const [showModes, setShowModes] = useState(true);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
@@ -863,8 +865,16 @@ export default function Index() {
           onClose={() => setDrawerOpen(false)}
           onView={applyView}
         />
-        <MediaPlayer item={nowPlaying} onClose={() => setNowPlaying(null)} />
-        <MediaPanel gateway={gateway} visible={mediaOpen} onClose={() => setMediaOpen(false)} onPlay={setNowPlaying} />
+        <MediaPlayer item={nowPlaying} onClose={media.stop} queue={{
+          active: media.hasQueue, loading: media.loading, error: media.error,
+          shuffle: media.shuffle, repeat: media.repeat,
+          hasNext: media.hasNext, hasPrevious: media.hasPrevious, upNext: media.upNext,
+          onNext: media.next, onPrevious: media.previous,
+          onJump: (offset) => media.jump(media.position + offset),
+          onShuffle: media.toggleShuffle, onRepeat: media.cycleRepeat,
+        }} />
+        <MediaPanel gateway={gateway} visible={mediaOpen} onClose={() => setMediaOpen(false)}
+          onPlay={media.playSingle} onPlayQueue={media.playQueue} />
         <ModeSettings
           gateway={gateway}
           visible={settingsOpen}

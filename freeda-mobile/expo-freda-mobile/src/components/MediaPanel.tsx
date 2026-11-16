@@ -18,9 +18,11 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   onPlay: (item: MediaItem) => void;
+  /** Music hits start a queue: the rest of the results play after the tapped one. */
+  onPlayQueue: (hits: MediaHit[], start: number) => void;
 };
 
-export function MediaPanel({ gateway, visible, onClose, onPlay }: Props) {
+export function MediaPanel({ gateway, visible, onClose, onPlay, onPlayQueue }: Props) {
   const [tab, setTab] = useState<MediaKind>('radio');
   const [stations, setStations] = useState<MediaStation[]>([]);
   const [query, setQuery] = useState('');
@@ -59,6 +61,11 @@ export function MediaPanel({ gateway, visible, onClose, onPlay }: Props) {
     } finally {
       setBusy('');
     }
+  };
+
+  const playHit = (index: number) => {
+    if (tab === 'music') { onPlayQueue(hits, index); onClose(); return; }
+    void play(hits[index].target, hits[index].target);
   };
 
   const hint = TABS.find((t) => t.id === tab)!.hint;
@@ -102,7 +109,7 @@ export function MediaPanel({ gateway, visible, onClose, onPlay }: Props) {
               {tab !== 'radio' && busy === 'search' && <ActivityIndicator color="#8f9be8" style={styles.spin} />}
               {tab !== 'radio' && hits.map((h, i) => (
                 <Row key={`${h.target}:${i}`} first={i === 0} title={h.title} sub={h.subtitle} thumb={h.thumb}
-                  busy={busy === h.target} onPress={() => void play(h.target, h.target)} />
+                  busy={busy === h.target} onPress={() => playHit(i)} />
               ))}
             </ScrollView>
           </SafeAreaView>
