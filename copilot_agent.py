@@ -267,7 +267,7 @@ class CopilotCodeAgent:
     # -- turns -----------------------------------------------------------------
     def submit(self, prompt: str, *, cwd: str, conversation: str, model: str = "",
                emit: Optional[Emit] = None, files: Optional[list[str]] = None,
-               preamble: str = "") -> concurrent.futures.Future:
+               preamble: str = "", record: str = "") -> concurrent.futures.Future:
         """Run one turn; returns a future resolving to the result dict.
 
         ``preamble`` (Freeda's instructions) is appended to Copilot's system
@@ -275,10 +275,11 @@ class CopilotCodeAgent:
         aborts the turn.
         """
         return self._call(self._run(prompt, cwd, conversation, model, emit or (lambda *_: None),
-                                    files or [], preamble))
+                                    files or [], preamble, record))
 
     async def _run(self, prompt: str, cwd: str, conversation: str, model: str,
-                   emit: Emit, files: list[str], preamble: str = "") -> dict[str, Any]:
+                   emit: Emit, files: list[str], preamble: str = "",
+                   record: str = "") -> dict[str, Any]:
         import code_backend
         session = await self._session(conversation, cwd, model, emit, preamble)
         sid = session.session_id
@@ -295,7 +296,7 @@ class CopilotCodeAgent:
         emit("model", {"backend": "copilot", "id": turn.model, "name": self.model_name(turn.model)})
         # Turns another backend wrote while this resumed session was idle.
         # A freshly seeded session already has them in its system prompt.
-        user_prompt = prompt
+        user_prompt = record or prompt
         if not getattr(session, "_freeda_seeded", False):
             handoff, count, origins = code_backend.handoff(conversation, "copilot")
             if handoff:

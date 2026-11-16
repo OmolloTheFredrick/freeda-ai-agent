@@ -277,6 +277,19 @@ def _plain(content) -> str:
     return content if isinstance(content, str) else ""
 
 
+def _file_chip(meta: dict) -> dict:
+    """A history attachment: name, type and, for images, a small preview."""
+    chip = {"name": meta.get("name") or Path(meta.get("path") or "").name,
+            "mime": meta.get("mime") or ""}
+    path = str(meta.get("path") or "")
+    if path and attachments.guess_mime(chip["name"]).startswith("image/"):
+        try:
+            chip["uri"] = attachments.thumbnail(path, 160)["url"]
+        except Exception:  # noqa: BLE001 - the chip still shows without a preview
+            pass
+    return chip
+
+
 def chat_history(mode: str, limit: int = 30) -> list:
     """Recent user/assistant messages of the shared conversation, oldest first."""
     rows: list = []
@@ -317,8 +330,7 @@ def chat_history(mode: str, limit: int = 30) -> list:
         else:
             row["text"], files = attachments.split(row["text"])
             if files:
-                row["files"] = [{"name": f.get("name") or Path(f.get("path") or "").name,
-                                 "mime": f.get("mime") or ""} for f in files]
+                row["files"] = [_file_chip(f) for f in files]
     return rows
 
 

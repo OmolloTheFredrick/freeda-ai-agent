@@ -21,7 +21,7 @@ export type Approval = {
   options: { id: string; label: string }[];
 };
 
-export type FileChip = { name: string; mime: string };
+export type FileChip = { name: string; mime: string; uri?: string };
 export type HistoryMessage = {
   role: 'user' | 'assistant'; text: string; html?: string; files?: FileChip[];
 };

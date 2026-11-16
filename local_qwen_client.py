@@ -1574,7 +1574,8 @@ class LocalLMClient:
             raise APIError("GitHub Copilot is not installed: pip install github-copilot-sdk")
         fa = _agent()
         caller_system, flat_prompt = self._split_messages(messages)
-        user_text, files = fa.split_attachments(self._last_user(messages) or flat_prompt)
+        raw_text = self._last_user(messages) or flat_prompt
+        user_text, files = fa.split_attachments(raw_text)
         settings = code_backend.settings()
         folder = code_backend.workdir()
         model = str(settings.get("copilot_model") or "")
@@ -1585,7 +1586,7 @@ class LocalLMClient:
         async with code_backend.hold(folder, "Copilot", _waiting_notice(emit)):
             future = cp.submit(user_text, cwd=folder, conversation=self._code_conversation(),
                                model=model, emit=lambda kind, payload: emit(kind, **payload),
-                               files=files, preamble=preamble)
+                               files=files, preamble=preamble, record=raw_text)
             try:
                 result = await asyncio.wrap_future(future)
             except asyncio.CancelledError:
@@ -1642,7 +1643,8 @@ class LocalLMClient:
             raise APIError("Codex is not installed: npm i -g @openai/codex (or set FREEDA_CODEX_PATH)")
         fa = _agent()
         caller_system, flat_prompt = self._split_messages(messages)
-        user_text, files = fa.split_attachments(self._last_user(messages) or flat_prompt)
+        raw_text = self._last_user(messages) or flat_prompt
+        user_text, files = fa.split_attachments(raw_text)
         folder = code_backend.workdir()
         model = str(code_backend.settings().get("codex_model") or "")
         emit = _emitter(on_event)
@@ -1652,7 +1654,7 @@ class LocalLMClient:
         async with code_backend.hold(folder, "Codex", _waiting_notice(emit)):
             future = cx.submit(user_text, cwd=folder, conversation=self._code_conversation(),
                                model=model, emit=lambda kind, payload: emit(kind, **payload),
-                               files=files, preamble=preamble)
+                               files=files, preamble=preamble, record=raw_text)
             try:
                 result = await asyncio.wrap_future(future)
             except asyncio.CancelledError:

@@ -432,26 +432,29 @@ class CodexCodeAgent:
     # -- turns -----------------------------------------------------------------
     def submit(self, prompt: str, *, cwd: str, conversation: str, model: str = "",
                emit: Optional[Emit] = None, files: Optional[list[str]] = None,
-               preamble: str = "") -> concurrent.futures.Future:
+               preamble: str = "", record: str = "") -> concurrent.futures.Future:
         """Run one turn; cancelling the future interrupts it."""
         return self._call(self._run(prompt, cwd, conversation, model, emit or (lambda *_: None),
-                                    files or [], preamble))
+                                    files or [], preamble, record))
 
     async def _run(self, prompt: str, cwd: str, conversation: str, model: str,
-                   emit: Emit, files: list[str], preamble: str) -> dict[str, Any]:
+                   emit: Emit, files: list[str], preamble: str,
+                   record: str = "") -> dict[str, Any]:
         import codex_accounts
         attempts = max(1, len(codex_accounts.chain()))
         for attempt in range(attempts):
             await self._ensure_account(emit)
             try:
-                return await self._run_once(prompt, cwd, conversation, model, emit, files, preamble)
+                return await self._run_once(prompt, cwd, conversation, model, emit, files, preamble,
+                                            record)
             except _Rotate as exc:
                 if attempt + 1 >= attempts:
                     raise RuntimeError(str(exc)) from None
         raise RuntimeError("Codex account rotation exhausted")
 
     async def _run_once(self, prompt: str, cwd: str, conversation: str, model: str,
-                        emit: Emit, files: list[str], preamble: str) -> dict[str, Any]:
+                        emit: Emit, files: list[str], preamble: str,
+                        record: str = "") -> dict[str, Any]:
         import code_backend
         await self._ready()
         thread_id, used_model = await self._thread(conversation, cwd, model, emit, preamble)
@@ -460,7 +463,7 @@ class CodexCodeAgent:
         self._turns[thread_id] = turn
         emit("session", {"id": thread_id, "cwd": cwd})
         emit("model", {"backend": "codex", "id": turn.model, "name": self.model_name(turn.model)})
-        user_prompt = prompt
+        user_prompt = record or prompt
         if thread_id in self._seeded:
             self._seeded.discard(thread_id)
         else:
