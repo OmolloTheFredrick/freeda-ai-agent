@@ -116,9 +116,13 @@ export function LaunchScreen({ gateway, status, errMsg, onEnter, onBrowse }: Pro
 
         {!!error && <Text style={styles.error} numberOfLines={2}>{error}</Text>}
 
-        <Pressable onPress={onBrowse} hitSlop={8}>
-          <Text style={styles.browse}>Browse all  ›</Text>
-        </Pressable>
+        <View style={[styles.tabs, styles.browseRow]}>
+          <View style={styles.rule} />
+          <Pressable onPress={onBrowse} hitSlop={8}>
+            <Text style={styles.browse}>Browse all</Text>
+          </Pressable>
+          <View style={styles.rule} />
+        </View>
       </Animated.View>
     </SafeAreaView>
   );
@@ -153,10 +157,11 @@ const styles = StyleSheet.create({
   itemTitle: { color: '#e2e8f0', fontSize: 12.5, fontWeight: '300', letterSpacing: 0 },
   meta: { color: '#64748b', fontSize: 10, fontWeight: '400', letterSpacing: 0 },
   empty: { paddingVertical: 12 },
+  browseRow: { marginTop: 10, marginBottom: 0 },
   pressed: { opacity: 0.55 },
   error: { color: '#f87171', fontSize: 12, marginTop: 8, textAlign: 'center' },
   browse: {
     color: '#8f9be8', fontSize: 9.5, fontWeight: '600', letterSpacing: 1, textTransform: 'uppercase',
-    textAlign: 'left', marginTop: 10,
+    ...glow,
   },
 });
