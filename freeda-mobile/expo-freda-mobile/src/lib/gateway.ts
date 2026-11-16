@@ -65,6 +65,21 @@ export type GatewayEvent =
   | { type: 'error'; error: string };
 
 // Events the bridge pushes outside any request (approval cards).
+export type CodeBackend = 'opencode' | 'copilot' | 'codex';
+
+export type CodeModel = { id: string; name?: string; context?: number };
+
+export type CodeConfig = {
+  backend: CodeBackend;
+  backends: CodeBackend[];
+  folder: string;
+  workdir: string;
+  copilotModel: string;
+  codexModel: string;
+  available: Record<CodeBackend, boolean>;
+  busy: string;
+};
+
 export type BridgeInfo = {
   pid: number;
   python: string;
@@ -268,6 +283,23 @@ export class GatewayClient {
 
   bridgeInfo(): Promise<BridgeInfo> {
     return this.request('bridge.info', {});
+  }
+
+  codeConfig(): Promise<CodeConfig> {
+    return this.request('code.config', {});
+  }
+
+  setCodeBackend(backend: CodeBackend): Promise<CodeConfig> {
+    return this.request('code.setBackend', { backend });
+  }
+
+  setCodeModel(backend: CodeBackend, model: string): Promise<CodeConfig> {
+    return this.request('code.setModel', { backend, model });
+  }
+
+  async codeModels(backend: CodeBackend): Promise<{ models: CodeModel[]; error?: string }> {
+    const r = await this.request<{ models?: CodeModel[]; error?: string }>('code.models', { backend });
+    return { models: r.models ?? [], error: r.error };
   }
 
   // The bridge re-executes itself in place, so this returns before it goes

@@ -23,6 +23,7 @@ import { SessionDrawer } from '../components/SessionDrawer';
 import { GlassSurface } from '../components/GlassSurface';
 import { LaunchScreen } from '../components/LaunchScreen';
 import { MediaPanel } from '../components/MediaPanel';
+import { ModeSettings } from '../components/ModeSettings';
 import { MediaPlayer } from '../components/MediaPlayer';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage,
@@ -222,6 +223,7 @@ export default function Index() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [launched, setLaunched] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [nowPlaying, setNowPlaying] = useState<MediaItem | null>(null);
   const [showModes, setShowModes] = useState(true);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
@@ -678,6 +680,15 @@ export default function Index() {
                       </Pressable>
                     );
                   })}
+                  <Pressable
+                    onPress={() => setSettingsOpen(true)}
+                    disabled={!gateway}
+                    style={({ pressed }) => [styles.modeGear, pressed && { opacity: 0.6 }, !gateway && { opacity: 0.45 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Mode settings"
+                  >
+                    <MaterialCommunityIcons name="cog-outline" size={16} color="#dbeafe" style={styles.iconGlow} />
+                  </Pressable>
                 </View>
               )}
             </View>
@@ -823,6 +834,12 @@ export default function Index() {
         />
         <MediaPlayer item={nowPlaying} onClose={() => setNowPlaying(null)} />
         <MediaPanel gateway={gateway} visible={mediaOpen} onClose={() => setMediaOpen(false)} onPlay={setNowPlaying} />
+        <ModeSettings
+          gateway={gateway}
+          visible={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          onChange={(cfg) => setModes((m) => (m ? { ...m, codeBackend: cfg.backend, folder: cfg.folder } : m))}
+        />
         {approvals.length > 0 && (
           <ApprovalCard
             approval={approvals[0]}
@@ -867,7 +884,12 @@ const styles = StyleSheet.create({
   thinkingBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   thinkingText: { color: '#8f9be8', fontStyle: 'italic', fontSize: 13, flexShrink: 1 },
 
-  modeBar: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  modeBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  modeGear: {
+    marginLeft: 'auto', width: 30, height: 30, borderRadius: 15, alignItems: 'center',
+    justifyContent: 'center', borderWidth: 1, borderColor: '#334155',
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+  },
   modePill: {
     paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16,
     borderWidth: 1, borderColor: '#334155', backgroundColor: 'rgba(15, 23, 42, 0.75)',

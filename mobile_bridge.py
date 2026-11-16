@@ -304,6 +304,75 @@ def modes_info() -> dict:
     return info
 
 
+def code_config() -> dict:
+    """Backend, folder and model choices for the phone's mode settings sheet."""
+    import code_backend
+    import codex_agent
+    import copilot_agent
+
+    s = code_backend.settings()
+    return {
+        "backend": s["backend"],
+        "backends": list(code_backend.BACKENDS),
+        "folder": code_backend.folder(),
+        "workdir": code_backend.workdir(),
+        "copilotModel": s.get("copilot_model") or "",
+        "codexModel": s.get("codex_model") or "",
+        "available": {"opencode": True,
+                      "copilot": copilot_agent.available(),
+                      "codex": codex_agent.available()},
+        "busy": code_backend.holder(code_backend.workdir()),
+    }
+
+
+def set_code_backend(name: str) -> dict:
+    import code_backend
+    import codex_agent
+    import copilot_agent
+
+    chosen = code_backend.set_backend(name)
+    # Starting the agent here keeps the first turn from paying for the boot.
+    if chosen == "copilot" and copilot_agent.available():
+        copilot_agent.agent().start()
+    elif chosen == "codex" and codex_agent.available():
+        codex_agent.agent().start()
+    log(f"code backend -> {chosen}")
+    return code_config()
+
+
+def set_code_model(backend_name: str, model: str) -> dict:
+    import code_backend
+
+    name = str(backend_name or "").strip().lower()
+    if name not in ("copilot", "codex"):
+        raise ValueError(f"{name or 'opencode'} has no model setting")
+    code_backend.update(**{f"{name}_model": str(model or "")})
+    log(f"{name} model -> {model or 'default'}")
+    return code_config()
+
+
+def code_models(backend_name: str) -> dict:
+    """The models the chosen backend offers, as the desktop composer lists them."""
+    name = str(backend_name or "").strip().lower()
+    if name == "copilot":
+        import copilot_agent
+        if not copilot_agent.available():
+            return {"models": [], "error": "github-copilot-sdk is not installed"}
+        cp = copilot_agent.agent()
+        models = cp.models(wait=25.0)
+        return {"models": models,
+                "error": "" if models else (cp.status().get("error") or "Copilot did not list models")}
+    if name == "codex":
+        import codex_agent
+        if not codex_agent.available():
+            return {"models": [], "error": "Codex CLI not found (npm i -g @openai/codex)"}
+        cx = codex_agent.agent()
+        models = cx.models(wait=25.0)
+        return {"models": models,
+                "error": "" if models else (cx.status().get("error") or "Codex did not list models")}
+    return {"models": [], "error": "OpenCode uses the model from your brain chain"}
+
+
 def _system_prompt() -> str:
     inst = getattr(assistant, "Z", None)
     return getattr(inst, "sp", None) or assistant.S
@@ -896,6 +965,21 @@ async def handle_request(websocket, data: dict) -> None:
             kind, target = str(params.get("kind") or ""), str(params.get("target") or "")
             log(f"media.play: {kind} {target[:80]!r}")
             await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.play, kind, target))
+        elif method == "code.config":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(code_config))
+        elif method == "code.setBackend":
+            await _reply(websocket, req_id,
+                         result=await asyncio.to_thread(set_code_backend,
+                                                        str(params.get("backend") or "")))
+        elif method == "code.setModel":
+            await _reply(websocket, req_id,
+                         result=await asyncio.to_thread(set_code_model,
+                                                        str(params.get("backend") or ""),
+                                                        str(params.get("model") or "")))
+        elif method == "code.models":
+            await _reply(websocket, req_id,
+                         result=await asyncio.to_thread(code_models,
+                                                        str(params.get("backend") or "")))
         elif method == "bridge.info":
             await _reply(websocket, req_id, result=bridge_info())
         elif method == "bridge.restart":
