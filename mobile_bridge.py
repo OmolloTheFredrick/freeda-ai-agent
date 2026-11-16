@@ -944,6 +944,12 @@ async def handle_request(websocket, data: dict) -> None:
             if mode not in PHONE_MODES:
                 await _reply(websocket, req_id, False, error=f"unknown mode: {mode!r}")
                 return
+            if mode != phone_mode():
+                # The selector on the phone is the truth for this device: remember
+                # it so modes.get, chat.history and switch_mode all agree with it.
+                set_phone_mode(mode)
+                log(f"mode -> {mode} (selected on the phone)")
+                push_modes()
             try:
                 files = await asyncio.to_thread(_stage_phone_files, params.get("attachments"))
             except Exception as exc:
