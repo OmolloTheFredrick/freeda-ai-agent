@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  StyleSheet, Text, View, TextInput, Pressable,
+  AppState, StyleSheet, Text, View, TextInput, Pressable,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, useWindowDimensions,
   type ScrollViewInstance,
 } from 'react-native';
@@ -241,6 +241,8 @@ export default function Index() {
 
   const webRef = useRef<WebView<object>>(null);
   const scrollViewRef = useRef<ScrollViewInstance>(null);
+  const isThinkingRef = useRef(false);
+  useEffect(() => { isThinkingRef.current = isThinking; }, [isThinking]);
 
   useEffect(() => {
     console.log('[trace] Connecting to gateway...');
@@ -257,6 +259,9 @@ export default function Index() {
         // The bridge keeps its PID through execv; give it a moment, then
         // rebuild the client so the new process gets a fresh session.
         setTimeout(() => { if (alive) setReconnectTick((n) => n + 1); }, 3000);
+      } else if (ev.type === 'modes') {
+        // Freeda switched her own mode; mirror it in the mode selector.
+        setModes(ev.modes);
       } else {
         setApprovals((prev) => prev.filter((a) => a.id !== ev.id));
       }
@@ -266,6 +271,9 @@ export default function Index() {
         console.log('[trace] Gateway connected successfully');
         if (!alive) return;
         setGateway(c); setStatus('ready'); setErrMsg(''); setModes(c.modes); setChatState(c.chatState);
+        // A fresh socket means any turn we were waiting on is settled one way
+        // or another; history below is the source of truth.
+        setIsThinking(false); setActivity(''); updateOrbState('idle');
         try {
           const rows = await c.history(c.modes?.mode);
           if (alive) setMessages(fromHistory(rows));
@@ -279,6 +287,29 @@ export default function Index() {
       });
     return () => { alive = false; offPush(); c.disconnect(); };
   }, [reconnectTick]);
+
+  // iOS freezes sockets in the background, so a turn can finish while the app
+  // is away and its reply never arrives. On resume, prove the socket is alive
+  // and reload history so a finished turn stops showing "thinking…".
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', async (next) => {
+      if (next !== 'active' || !gateway) return;
+      if (!(await gateway.ping())) {
+        setReconnectTick((n) => n + 1);
+        return;
+      }
+      if (!isThinkingRef.current) return;
+      try {
+        const info = await gateway.bridgeInfo();
+        if (info.busy) return;
+        setMessages(fromHistory(await gateway.history(modes?.mode)));
+        setIsThinking(false); setActivity(''); updateOrbState('idle');
+      } catch {
+        setReconnectTick((n) => n + 1);
+      }
+    });
+    return () => sub.remove();
+  }, [gateway, modes?.mode]);
 
   const switchMode = async (mode: ModeId) => {
     if (!gateway || isThinking || modes?.mode === mode) return;

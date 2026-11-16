@@ -69,6 +69,7 @@ try:
     import assistant
     import attachments
     import context as ctx
+    import mode_tool
     from local_qwen_client import LocalLMClient
 except ImportError as e:
     print(f"Could not import Freeda modules: {e}")
@@ -302,6 +303,23 @@ def modes_info() -> dict:
     except Exception:
         pass
     return info
+
+
+def push_modes() -> None:
+    """Mirror the phone's mode on the mode selector of every connected phone."""
+    if BRIDGE_LOOP is None or not PHONES:
+        return
+    info = modes_info()
+    asyncio.run_coroutine_threadsafe(
+        _broadcast({"type": "event", "name": "modes", "data": info}), BRIDGE_LOOP)
+
+
+def apply_phone_mode(mode: str) -> str:
+    """Freeda's own ``switch_mode``, landing on the phone instead of the desktop."""
+    mode = set_phone_mode(mode)
+    log(f"mode -> {mode} (switched by Freeda)")
+    push_modes()
+    return mode
 
 
 def code_config() -> dict:
@@ -830,13 +848,22 @@ def transcribe_mobile_audio(audio_base64: str, audio_format: str = "m4a") -> str
             pass
 
 
-async def _reply(websocket, req_id, ok=True, result=None, error=None) -> None:
+async def _reply(websocket, req_id, ok=True, result=None, error=None) -> bool:
+    """Answer one phone request. A dead socket is logged, never raised."""
     frame = {"type": "res", "id": req_id, "ok": ok}
     if result is not None:
         frame["result"] = result
     if error is not None:
         frame["error"] = error
-    await websocket.send(_dumps(frame))
+    try:
+        await websocket.send(_dumps(frame))
+        return True
+    except Exception as exc:
+        # The phone slept or changed network mid-turn. The answer is already in
+        # the session file, so the phone picks it up when it reloads history.
+        log(f"reply for req={req_id} did not reach the phone: "
+            f"{type(exc).__name__}: {exc}")
+        return False
 
 
 async def run_chat(websocket, req_id, text: str, mode: str) -> None:
@@ -851,6 +878,12 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
         modes = modes_for(mode)
         log(f"=== CHAT START req={req_id} mode={mode} ===")
         loop = asyncio.get_running_loop()
+        # Freeda's switch_mode lands here, so a switch moves the phone's own
+        # mode and its mode selector, never the desktop's toggles.
+        landed = {"mode": mode}
+
+        def apply_mode(new_mode: str) -> None:
+            landed["mode"] = apply_phone_mode(new_mode)
 
         def forward(kind, payload):
             if kind not in FORWARDED_EVENTS:
@@ -860,16 +893,17 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
             frame = {"type": "event", "id": req_id, "name": kind, "data": payload}
             loop.call_soon_threadsafe(asyncio.ensure_future, _send_safe(websocket, frame))
 
-        await websocket.send(_dumps({"type": "event", "id": req_id, "name": "state",
-                                     "data": {"name": "thinking"}}))
-        await websocket.send(_dumps({"type": "event", "id": req_id, "name": "route",
-                                     "data": {"label": ctx.label_for_mode(mode)}}))
+        await _send_safe(websocket, {"type": "event", "id": req_id, "name": "state",
+                                     "data": {"name": "thinking"}})
+        await _send_safe(websocket, {"type": "event", "id": req_id, "name": "route",
+                                     "data": {"label": ctx.label_for_mode(mode)}})
         try:
-            res = await asyncio.to_thread(
-                client.chat,
-                [{"role": "system", "content": _system_prompt()},
-                 {"role": "user", "content": assistant.clip_prompt(text)}],
-                modes=modes, on_event=forward)
+            with mode_tool.mode_surface("phone", apply_mode, lambda: landed["mode"]):
+                res = await asyncio.to_thread(
+                    client.chat,
+                    [{"role": "system", "content": _system_prompt()},
+                     {"role": "user", "content": assistant.clip_prompt(text)}],
+                    modes=modes, on_event=forward)
             reply = (res["choices"][0]["message"].get("content") or "").strip()
             if not reply:
                 raise RuntimeError("The model returned an empty reply")
@@ -879,7 +913,8 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
             return
         log(f"=== CHAT END req={req_id} reply_len={len(reply)} ===")
         await _reply(websocket, req_id, True, result={
-            "reply": assistant._to_html(reply), "isHtml": True, "mode": mode,
+            # Freeda may have switched modes mid-turn; report where she landed.
+            "reply": assistant._to_html(reply), "isHtml": True, "mode": landed["mode"],
             "route": res.get("route"), "provider": res.get("provider"),
             "model": res.get("model")})
 
@@ -935,6 +970,7 @@ async def handle_request(websocket, data: dict) -> None:
             await _reply(websocket, req_id, result=modes_info())
         elif method == "modes.set":
             set_phone_mode(str(params.get("mode") or ""))
+            push_modes()
             await _reply(websocket, req_id, result=modes_info())
         elif method == "chats.list":
             await _reply(websocket, req_id, result=await asyncio.to_thread(list_chats))

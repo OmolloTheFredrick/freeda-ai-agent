@@ -16,7 +16,8 @@
       "exa_fetch",
       "memory_search",
       "memory_add",
-      "exec"
+      "exec",
+      "send_email"
     ],
     "plan": [
       "switch_mode",
