@@ -13,6 +13,55 @@ import time
 from pathlib import Path
 import websockets
 
+PORT = int(os.environ.get("FREEDA_MOBILE_PORT") or 18789)
+TOKEN = os.environ.get("FREEDA_MOBILE_TOKEN", "freeda-dev-token-12345")
+MAX_PHONE_FILES = 10
+PID_FILE = Path.home() / ".freeda" / f"mobile_bridge.{PORT}.pid"
+STARTED_AT = time.time()
+
+
+def _ts():
+    return time.strftime("%H:%M:%S")
+
+
+def log(*args):
+    print(f"[{_ts()}]", *args, flush=True)
+
+
+def _running_bridge_pid() -> int:
+    """PID from the pidfile, verified to still be a live bridge. 0 otherwise."""
+    try:
+        pid = int(PID_FILE.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return 0
+    if pid <= 0:
+        return 0
+    try:
+        cmd = subprocess.run(["ps", "-o", "command=", "-p", str(pid)],
+                             capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    return pid if "mobile_bridge.py" in cmd else 0
+
+
+def _control(arg: str) -> None:
+    """`--restart` / `--pid`, answered before the slow imports load."""
+    pid = _running_bridge_pid()
+    if arg == "--pid":
+        print(pid or "")
+        sys.exit(0 if pid else 1)
+    if pid:
+        os.kill(pid, signal.SIGHUP)
+        print(f"Asked bridge PID {pid} to restart in place.")
+        sys.exit(0)
+    print("No running bridge found (stale or missing pidfile).")
+    sys.exit(1)
+
+
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in (
+        "--restart", "--reload", "--pid"):
+    _control("--pid" if sys.argv[1] == "--pid" else "--restart")
+
 import mobile_media
 
 try:
@@ -26,19 +75,8 @@ except ImportError as e:
     print("Make sure you run this from the freeda-ai directory.")
     sys.exit(1)
 
-PORT = 18789
-TOKEN = os.environ.get("FREEDA_MOBILE_TOKEN", "freeda-dev-token-12345")
-MAX_PHONE_FILES = 10
 # Base64 adds a third; leave room for a few full-size attachments per message.
 MAX_FRAME_BYTES = 4 * attachments.MAX_STAGE_BYTES
-
-
-def _ts():
-    return time.strftime("%H:%M:%S")
-
-
-def log(*args):
-    print(f"[{_ts()}]", *args, flush=True)
 
 
 # ---------------------------------------------------------------------------
@@ -130,6 +168,7 @@ def claim_port(port: int) -> None:
     - If the holder is something else, refuses to kill it and exits with a clear message.
     """
     pids = _pids_on_port(port)
+    pids = [p for p in pids if p != os.getpid()]
     if not pids:
         return
 
@@ -530,6 +569,94 @@ async def _broadcast(frame: dict) -> None:
             PHONES.discard(ws)
 
 
+# ---------------------------------------------------------------------------
+# PID handover: the bridge restarts itself, in place
+# ---------------------------------------------------------------------------
+# The bridge is the parent of every agent it runs, so an agent can never kill
+# it to pick up new code without killing itself. Instead the bridge publishes
+# its PID and re-executes itself on request: os.execv keeps the PID and the
+# children, so the in-flight turn can finish and answer first.
+SERVER = None
+RESTARTING = False
+
+
+def _write_pidfile() -> None:
+    try:
+        PID_FILE.parent.mkdir(parents=True, exist_ok=True)
+        PID_FILE.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    except OSError as exc:
+        log(f"Could not write {PID_FILE}: {exc}")
+
+
+def _clear_pidfile() -> None:
+    try:
+        if PID_FILE.read_text(encoding="utf-8").strip() == str(os.getpid()):
+            PID_FILE.unlink()
+    except (OSError, ValueError):
+        pass
+
+
+def bridge_info() -> dict:
+    return {
+        "pid": os.getpid(),
+        "python": sys.executable,
+        "script": str(Path(__file__).resolve()),
+        "args": sys.argv[1:],
+        "startedAt": STARTED_AT,
+        "uptime": round(time.time() - STARTED_AT, 1),
+        "pidFile": str(PID_FILE),
+        "port": PORT,
+        "phones": len(PHONES),
+        "busy": TURN_LOCK.locked(),
+        "restarting": RESTARTING,
+    }
+
+
+def _exec_self() -> None:
+    """Replace this process with a fresh bridge, keeping the PID."""
+    _clear_pidfile()
+    log("Re-executing the bridge now")
+    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]])
+
+
+async def _restart_soon(reason: str, delay: float) -> None:
+    global RESTARTING
+    log(f"Restart requested ({reason}); waiting for the current turn")
+    await _broadcast({"type": "event", "name": "bridge_restarting",
+                      "data": {"reason": reason, "pid": os.getpid()}})
+    # Let the reply that asked for this reach the phone, then wait out the turn.
+    await asyncio.sleep(max(0.2, delay))
+    deadline = time.monotonic() + 120
+    while TURN_LOCK.locked() and time.monotonic() < deadline:
+        await asyncio.sleep(0.5)
+    if SERVER is not None:
+        SERVER.close()
+        try:
+            await asyncio.wait_for(SERVER.wait_closed(), timeout=5)
+        except asyncio.TimeoutError:
+            pass
+    _exec_self()
+
+
+def request_restart(reason: str = "requested", delay: float = 1.0) -> bool:
+    """Schedule an in-place restart. False if one is already on its way."""
+    global RESTARTING
+    if RESTARTING or BRIDGE_LOOP is None:
+        return False
+    RESTARTING = True
+    asyncio.run_coroutine_threadsafe(_restart_soon(reason, delay), BRIDGE_LOOP)
+    return True
+
+
+def signal_restart() -> int:
+    """From another process: ask the running bridge to restart. Returns its PID."""
+    pid = _running_bridge_pid()
+    if not pid:
+        return 0
+    os.kill(pid, signal.SIGHUP)
+    return pid
+
+
 def _approval_sink(payload: dict) -> bool:
     """Show a code-mode permission prompt on every connected phone."""
     if BRIDGE_LOOP is None or not PHONES:
@@ -769,6 +896,13 @@ async def handle_request(websocket, data: dict) -> None:
             kind, target = str(params.get("kind") or ""), str(params.get("target") or "")
             log(f"media.play: {kind} {target[:80]!r}")
             await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.play, kind, target))
+        elif method == "bridge.info":
+            await _reply(websocket, req_id, result=bridge_info())
+        elif method == "bridge.restart":
+            info = bridge_info()
+            scheduled = request_restart(str(params.get("reason") or "phone"),
+                                        float(params.get("delay") or 1.0))
+            await _reply(websocket, req_id, result={**info, "scheduled": scheduled})
         elif method == "approval.resolve":
             ok = approvals.BROKER.resolve(str(params.get("id") or ""),
                                           bool(params.get("approved")),
@@ -839,19 +973,39 @@ async def handle_client(websocket):
 
 
 async def main():
-    global BRIDGE_LOOP
+    global BRIDGE_LOOP, SERVER
     BRIDGE_LOOP = asyncio.get_running_loop()
     claim_port(PORT)
+    _write_pidfile()
+    try:
+        BRIDGE_LOOP.add_signal_handler(
+            signal.SIGHUP, lambda: request_restart("SIGHUP", 0.2))
+    except (NotImplementedError, RuntimeError):
+        log("SIGHUP restart is not available on this platform")
     await asyncio.to_thread(restore_phone_chat)
     # Photos and documents arrive as base64 inside chat.send.
-    async with websockets.serve(handle_client, "0.0.0.0", PORT, max_size=MAX_FRAME_BYTES):
+    async with websockets.serve(handle_client, "0.0.0.0", PORT,
+                                max_size=MAX_FRAME_BYTES) as server:
+        SERVER = server
         log(f"⚡ Freeda Mobile Bridge running on ws://0.0.0.0:{PORT}")
         log(f"🔑 Token: {TOKEN}")
+        log(f"🆔 PID {os.getpid()} · restart with: "
+            f"{Path(sys.executable).name} mobile_bridge.py --restart")
         await asyncio.Future()
 
 
+def _cli() -> None:
+    """Control commands that reach here only when the fast path was skipped."""
+    arg = sys.argv[1] if len(sys.argv) > 1 else ""
+    if arg in ("--restart", "--reload", "--pid"):
+        _control("--pid" if arg == "--pid" else "--restart")
+
+
 if __name__ == "__main__":
+    _cli()
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
         pass
+    finally:
+        _clear_pidfile()

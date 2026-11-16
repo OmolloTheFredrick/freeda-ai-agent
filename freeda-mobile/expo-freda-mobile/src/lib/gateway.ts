@@ -65,8 +65,21 @@ export type GatewayEvent =
   | { type: 'error'; error: string };
 
 // Events the bridge pushes outside any request (approval cards).
+export type BridgeInfo = {
+  pid: number;
+  python: string;
+  script: string;
+  startedAt: number;
+  uptime: number;
+  port: number;
+  phones: number;
+  busy: boolean;
+  restarting: boolean;
+};
+
 export type PushEvent =
   | { type: 'approval'; approval: Approval }
+  | { type: 'bridge_restarting'; reason?: string; pid?: number }
   | { type: 'approval_closed'; id: string; reason?: string };
 
 type Pending = {
@@ -128,6 +141,10 @@ export class GatewayClient {
             }
             if (msg.name === 'approval_closed') {
               this.push({ type: 'approval_closed', id: msg.data?.id, reason: msg.data?.reason });
+              return;
+            }
+            if (msg.name === 'bridge_restarting') {
+              this.push({ type: 'bridge_restarting', reason: msg.data?.reason, pid: msg.data?.pid });
               return;
             }
             const p = this.pending.get(msg.id);
@@ -247,6 +264,16 @@ export class GatewayClient {
 
   mediaPlay(kind: MediaKind, target: string): Promise<MediaItem> {
     return this.request('media.play', { kind, target });
+  }
+
+  bridgeInfo(): Promise<BridgeInfo> {
+    return this.request('bridge.info', {});
+  }
+
+  // The bridge re-executes itself in place, so this returns before it goes
+  // down; the phone reconnects when the `bridge_restarting` push arrives.
+  bridgeRestart(reason = 'phone'): Promise<BridgeInfo & { scheduled: boolean }> {
+    return this.request('bridge.restart', { reason });
   }
 
   resolveApproval(id: string, approved: boolean, option = ''): Promise<unknown> {

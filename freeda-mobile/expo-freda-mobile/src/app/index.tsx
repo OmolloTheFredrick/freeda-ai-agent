@@ -208,6 +208,7 @@ ${html}
 
 export default function Index() {
   const [status, setStatus] = useState<'connecting' | 'ready' | 'error'>('connecting');
+  const [reconnectTick, setReconnectTick] = useState(0);
   const [errMsg, setErrMsg] = useState('');
   const [gateway, setGateway] = useState<GatewayClient | null>(null);
   
@@ -247,6 +248,13 @@ export default function Index() {
       if (!alive) return;
       if (ev.type === 'approval') {
         setApprovals((prev) => (prev.some((a) => a.id === ev.approval.id) ? prev : [...prev, ev.approval]));
+      } else if (ev.type === 'bridge_restarting') {
+        console.log('[trace] bridge restarting:', ev.reason, ev.pid);
+        setStatus('connecting');
+        setErrMsg('Freeda is restarting…');
+        // The bridge keeps its PID through execv; give it a moment, then
+        // rebuild the client so the new process gets a fresh session.
+        setTimeout(() => { if (alive) setReconnectTick((n) => n + 1); }, 3000);
       } else {
         setApprovals((prev) => prev.filter((a) => a.id !== ev.id));
       }
@@ -255,7 +263,7 @@ export default function Index() {
       .then(async () => {
         console.log('[trace] Gateway connected successfully');
         if (!alive) return;
-        setGateway(c); setStatus('ready'); setModes(c.modes); setChatState(c.chatState);
+        setGateway(c); setStatus('ready'); setErrMsg(''); setModes(c.modes); setChatState(c.chatState);
         try {
           const rows = await c.history(c.modes?.mode);
           if (alive) setMessages(fromHistory(rows));
@@ -268,7 +276,7 @@ export default function Index() {
         if (alive) { setStatus('error'); setErrMsg(String(e.message || e)); } 
       });
     return () => { alive = false; offPush(); c.disconnect(); };
-  }, []);
+  }, [reconnectTick]);
 
   const switchMode = async (mode: ModeId) => {
     if (!gateway || isThinking || modes?.mode === mode) return;

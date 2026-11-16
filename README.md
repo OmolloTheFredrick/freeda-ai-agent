@@ -244,6 +244,7 @@ The phone picks its own mode (Chat, Plan, Work or Code) without changing the des
 - **One turn at a time:** a turn waits while the other device is answering, and code turns wait while the other device is working in the same folder (locks live in `~/.freeda/locks`).
 - **Approvals:** when a code-mode agent (OpenCode, Copilot or Codex) asks for permission during a phone turn, the phone shows an approval card. Cards still waiting when the phone reconnects are shown again; unanswered ones are denied when they time out (5 minutes by default).
 - **Attachments:** the paperclip attaches photos, a new camera shot or files (up to 10 per message, 25 MB each). They are saved under `~/.freeda/attachments` and sent the same way as attachments from the desktop composer (see below).
+- **Restart in place:** the bridge writes its PID to `~/.freeda/mobile_bridge.<port>.pid` and reloads itself on request — `python mobile_bridge.py --restart` (or SIGHUP, or the `bridge.restart` method from the phone). It waits for the current turn, warns connected phones with a `bridge_restarting` event and then `os.execv`s itself, so the PID and its child agents survive and the phone reconnects on its own. An agent running *inside* a phone turn can therefore reload the bridge it lives in. `--pid` prints the running PID, and `FREEDA_MOBILE_PORT` moves the bridge to another port for testing.
 
 ### Attachments in every mode
 
