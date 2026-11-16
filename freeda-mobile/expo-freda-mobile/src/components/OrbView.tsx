@@ -17,7 +17,7 @@ const raiseScript = (on: boolean) => `
     if (!s) return;
     s.style.transition = 'transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)';
     s.style.transformOrigin = '50% 50%';
-    s.style.transform = ${on} ? 'translateY(-20vh) scale(0.79)' : 'none';
+    s.style.transform = ${on} ? 'translateY(-18vh) scale(0.79)' : 'none';
   })();
   true;
 `;
