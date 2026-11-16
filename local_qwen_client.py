@@ -228,6 +228,19 @@ def _install_pyclaw_no_think() -> None:
 
 _install_pyclaw_no_think()
 
+def _model_note(label: str, model: str, brain: str = "") -> str:
+    """The line that tells Freeda which model is answering this turn.
+
+    Every path appends it, so "which model are you using?" is answered from
+    the live route instead of whatever the weights remember about themselves.
+    """
+    where = f"{label} ({model})" if model and model != label else (model or label)
+    brain_part = f" as Freeda's {brain} brain" if brain else ""
+    return ("\n\nModel note for this turn (authoritative): you are running on "
+            f"{where}{brain_part}. When asked which model, brain or provider "
+            "you are using, answer with exactly this and never guess.")
+
+
 NO_TOOLS_NOTICE = (
     "\n\nYou have NO tools available in this mode. Do not emit tool-call "
     "syntax (no <tool_call>, <function_call>, <invoke>, or JSON tool blocks). "
@@ -654,6 +667,7 @@ class LocalLMClient:
         self._tools: Optional[list] = None
         self._tools_mode: Optional[set[str]] = None
         self._active_modes: set[str] = {"chat"}
+        self._turn_modes: set[str] = {"chat"}
         self._discovered: Optional[tuple] = None
         self._tool_report: tuple = ([], [])
         self._tools_lock = threading.Lock()
@@ -1216,6 +1230,18 @@ class LocalLMClient:
             )
         return content if isinstance(content, str) else str(content)
 
+    def _brain_name(self) -> str:
+        try:
+            import context as ctx
+            modes = getattr(self, "_turn_modes", None) or self._active_modes or {"chat"}
+            return ctx.brain_for_modes(set(modes))
+        except Exception:
+            return ""
+
+    def _noted(self, caller_system: Optional[str], label: str, model: str) -> str:
+        """``caller_system`` plus the note naming the model that answers."""
+        return (caller_system or PLAIN_SYSTEM) + _model_note(label, model, self._brain_name())
+
     @classmethod
     def _split_messages(cls, messages: list[dict[str, Any]]) -> tuple[str | None, str]:
         system_parts: list[str] = []
@@ -1430,6 +1456,7 @@ class LocalLMClient:
                             on_event, provider: _Provider) -> dict[str, Any]:
         fa = _agent()
         caller_system, flat_prompt = self._split_messages(messages)
+        caller_system = self._noted(caller_system, "OpenCode", provider.model)
         user_text = self._last_user(messages) or flat_prompt
         model_config = self._model_config(provider, agent_mode=use_tools)
         import code_backend
@@ -1580,7 +1607,8 @@ class LocalLMClient:
         folder = code_backend.workdir()
         model = str(settings.get("copilot_model") or "")
         emit = _emitter(on_event)
-        preamble = "\n\n".join(p for p in (caller_system, OPENCODE_SYSTEM) if p)
+        preamble = "\n\n".join(p for p in (self._noted(caller_system, "GitHub Copilot",
+                                                      model or "auto"), OPENCODE_SYSTEM) if p)
         cp = copilot_agent.agent()
         started = time.monotonic()
         async with code_backend.hold(folder, "Copilot", _waiting_notice(emit)):
@@ -1648,7 +1676,8 @@ class LocalLMClient:
         folder = code_backend.workdir()
         model = str(code_backend.settings().get("codex_model") or "")
         emit = _emitter(on_event)
-        preamble = "\n\n".join(p for p in (caller_system, OPENCODE_SYSTEM) if p)
+        preamble = "\n\n".join(p for p in (self._noted(caller_system, "Codex",
+                                                      model or "default"), OPENCODE_SYSTEM) if p)
         cx = codex_agent.agent()
         started = time.monotonic()
         async with code_backend.hold(folder, "Codex", _waiting_notice(emit)):
@@ -1731,6 +1760,7 @@ class LocalLMClient:
 
         await loop.run_in_executor(None, self._resolve_model, prov)
         caller_system, flat_prompt = self._split_messages(messages)
+        caller_system = self._noted(caller_system, prov.name, prov.model)
         user_text = self._last_user(messages) or flat_prompt
         persistent = not plan.lean and not ephemeral
 
@@ -1751,7 +1781,7 @@ class LocalLMClient:
                 system += fa.WEB_TOOL_HINT
         else:
             tools, needed = [], ""
-            base_system = caller_system or PLAIN_SYSTEM
+            base_system = caller_system
             if plan.lean:
                 system = base_system
             else:
@@ -1956,6 +1986,7 @@ class LocalLMClient:
         emit = _emitter(on_event)
         prov = self._active_provider()
         caller_system, flat_prompt = self._split_messages(messages)
+        caller_system = self._noted(caller_system, prov.name, prov.model)
         user_text = self._last_user(messages) or flat_prompt
 
         if self._is_opencode(prov):
@@ -1988,7 +2019,7 @@ class LocalLMClient:
 
         self._resolve_model()
 
-        system_text = caller_system or PLAIN_SYSTEM
+        system_text = caller_system
         convo: list[dict[str, str]] = [
             {"role": "system", "content": system_text + NO_TOOLS_NOTICE},
             {"role": "user", "content": user_text},
@@ -2297,6 +2328,7 @@ class LocalLMClient:
                        ephemeral: bool = False,
                        use_tools: Optional[bool] = None) -> dict[str, Any]:
         plan = self._resolve(modes, use_tools)
+        self._turn_modes = set(modes or {"chat"})
         if (plan.engine == "pyclaw" and not plan.lean and self.persist
                 and not ephemeral):
             if self._run_lock is None:
