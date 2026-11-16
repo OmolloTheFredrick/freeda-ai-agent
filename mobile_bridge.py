@@ -1003,6 +1003,20 @@ async def handle_request(websocket, data: dict) -> None:
             result = await asyncio.to_thread(mobile_media.search, str(params.get("kind") or ""),
                                              str(params.get("query") or ""))
             await _reply(websocket, req_id, result=result)
+        elif method == "media.library":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.library))
+        elif method == "media.playlist":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.playlist, str(params.get("name") or "")))
+        elif method == "media.playlist.add":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.playlist_add, str(params.get("name") or ""), params.get("item") or {}))
+        elif method == "media.playlist.remove":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.playlist_remove, str(params.get("name") or ""), str(params.get("target") or "")))
+        elif method == "media.playlist.delete":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.playlist_delete, str(params.get("name") or "")))
         elif method == "media.play":
             kind, target = str(params.get("kind") or ""), str(params.get("target") or "")
             log(f"media.play: {kind} {target[:80]!r}")

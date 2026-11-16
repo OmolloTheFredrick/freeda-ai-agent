@@ -27,6 +27,7 @@ export function MediaPanel({ gateway, visible, onClose, onPlay, onPlayQueue }: P
   const [stations, setStations] = useState<MediaStation[]>([]);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<MediaHit[]>([]);
+  const [lists, setLists] = useState<{ name: string; count: number }[]>([]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -34,6 +35,25 @@ export function MediaPanel({ gateway, visible, onClose, onPlay, onPlayQueue }: P
     if (!visible || !gateway || stations.length) return;
     gateway.mediaRadio().then((r) => setStations(r.stations)).catch((e) => setError(e?.message || String(e)));
   }, [visible, gateway, stations.length]);
+
+  useEffect(() => {
+    if (!visible || !gateway || tab !== 'music' || hits.length) return;
+    gateway.mediaLibrary().then((r) => setLists(r.playlists)).catch(() => {});
+  }, [visible, gateway, tab, hits.length]);
+
+  const openList = async (name: string) => {
+    if (!gateway || busy) return;
+    setBusy(`list:${name}`); setError('');
+    try {
+      const items = await gateway.mediaPlaylist(name);
+      if (!items.length) setError(`${name} is empty. Tap the heart in Now Playing to add songs.`);
+      else { onPlayQueue(items, 0); onClose(); }
+    } catch (e: any) {
+      setError(e?.message || String(e));
+    } finally {
+      setBusy('');
+    }
+  };
 
   const pick = (kind: MediaKind) => { setTab(kind); setHits([]); setError(''); };
 
@@ -105,6 +125,10 @@ export function MediaPanel({ gateway, visible, onClose, onPlay, onPlayQueue }: P
             <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
               {tab === 'radio' && stations.map((s, i) => (
                 <Row key={s.id} first={i === 0} title={s.label} busy={busy === s.id} onPress={() => void play(s.id, s.id)} />
+              ))}
+              {tab === 'music' && !hits.length && lists.map((l, i) => (
+                <Row key={`list:${l.name}`} first={i === 0} title={l.name} sub={`${l.count} ${l.count === 1 ? 'song' : 'songs'}`}
+                  busy={busy === `list:${l.name}`} onPress={() => void openList(l.name)} />
               ))}
               {tab !== 'radio' && busy === 'search' && <ActivityIndicator color="#8f9be8" style={styles.spin} />}
               {tab !== 'radio' && hits.map((h, i) => (

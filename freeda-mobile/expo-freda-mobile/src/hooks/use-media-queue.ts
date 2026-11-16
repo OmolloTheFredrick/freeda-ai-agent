@@ -28,6 +28,7 @@ export function useMediaQueue(gateway: GatewayClient | null) {
   const [item, setItem] = useState<MediaItem | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [liked, setLiked] = useState<Set<string>>(new Set());
 
   const turn = useRef(0);
   const cache = useRef(new Map<string, { item: MediaItem; at: number }>());
@@ -124,12 +125,34 @@ export function useMediaQueue(gateway: GatewayClient | null) {
     setQueue([]); setOrder([]); setPos(-1); setItem(null); setError(''); setLoading(false);
   }, []);
 
-  useEffect(() => { if (!gateway) cache.current.clear(); }, [gateway]);
+  useEffect(() => {
+    if (!gateway) { cache.current.clear(); setLiked(new Set()); return; }
+    gateway.mediaPlaylist('Liked').then((l) => setLiked(new Set(l.map((h) => h.target)))).catch(() => {});
+  }, [gateway]);
+
+  const toggleLike = useCallback(async () => {
+    const { queue: q, order: o, pos: p } = live.current;
+    const hit = q[o[p] ?? -1];
+    if (!gateway || !hit) return;
+    const on = liked.has(hit.target);
+    const flip = (set: Set<string>) => {
+      const n = new Set(set);
+      if (on) n.delete(hit.target); else n.add(hit.target);
+      return n;
+    };
+    setLiked(flip);
+    try {
+      if (on) await gateway.mediaPlaylistRemove('Liked', hit.target);
+      else await gateway.mediaPlaylistAdd('Liked', hit);
+    } catch {
+      setLiked((s) => { const n = new Set(s); if (on) n.add(hit.target); else n.delete(hit.target); return n; });
+    }
+  }, [gateway, liked]);
 
   const current = queue[order[pos] ?? -1] ?? null;
   const upNext = order.slice(pos + 1).map((i) => queue[i]).filter(Boolean);
   return {
-    item, current, upNext, loading, error, shuffle, repeat,
+    item, current, upNext, liked, toggleLike, loading, error, shuffle, repeat,
     hasQueue: order.length > 0, position: pos,
     hasNext: pos + 1 < order.length || (repeat === 'all' && order.length > 0),
     hasPrevious: pos > 0 || (repeat === 'all' && order.length > 1),

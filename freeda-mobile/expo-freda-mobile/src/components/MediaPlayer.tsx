@@ -20,6 +20,8 @@ export type QueueControls = {
   repeat: RepeatMode;
   hasNext: boolean;
   hasPrevious: boolean;
+  liked: boolean;
+  onLike: () => void;
   upNext: MediaHit[];
   onNext: (auto?: boolean) => void;
   onPrevious: () => void;
@@ -209,6 +211,11 @@ export function MediaPlayer({ item, onClose, queue }: {
 
             <View style={styles.controls}>
               {queue.active && (
+                <Pressable style={styles.ctl} onPress={queue.onLike} accessibilityLabel={queue.liked ? 'Unlike' : 'Like'}>
+                  <MaterialCommunityIcons name={queue.liked ? 'heart' : 'heart-outline'} size={24} color={queue.liked ? '#f472b6' : '#dbeafe'} />
+                </Pressable>
+              )}
+              {queue.active && (
                 <Pressable style={styles.ctl} onPress={queue.onShuffle} accessibilityLabel="Shuffle">
                   {icon('shuffle-variant', 24, queue.shuffle)}
                 </Pressable>
@@ -283,7 +290,7 @@ const styles = StyleSheet.create({
   fill: { height: 4, backgroundColor: '#8f9be8' },
   times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
   time: { color: '#94a3b8', fontSize: 11 },
-  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 22, marginTop: 22 },
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 22 },
   ctl: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   play: { width: 68, height: 68, borderRadius: 34, backgroundColor: '#dbeafe', alignItems: 'center', justifyContent: 'center' },
   upNext: { alignSelf: 'stretch', flex: 1, marginTop: 20 },

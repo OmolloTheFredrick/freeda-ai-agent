@@ -6,12 +6,17 @@ Every function returns plain JSON for the bridge's ``media.*`` methods. Resoluti
 from __future__ import annotations
 
 import importlib.util
+import json
 import socket
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 RADIO_TABLE = ROOT / "freeda-tv" / "radio_local.py"
 SEARCH_N = 8
+LIBRARY = Path.home() / ".freeda" / "music_library.json"
+LIKED = "Liked"
+_lib_lock = threading.Lock()
 
 
 def _lan_ip() -> str:
@@ -113,3 +118,71 @@ def play(kind: str, target: str) -> dict:
                 "subtitle": data.get("channel") or data.get("resolution") or "",
                 "thumb": data.get("thumb") or ""}
     raise RuntimeError(f"Unknown media kind {kind!r}.")
+
+
+def _load_library() -> dict:
+    try:
+        data = json.loads(LIBRARY.read_text())
+        lists = data.get("playlists")
+        if isinstance(lists, dict):
+            return {"playlists": {str(k): [t for t in v if isinstance(t, dict) and t.get("target")]
+                                  for k, v in lists.items() if isinstance(v, list)}}
+    except (OSError, ValueError):
+        pass
+    return {"playlists": {}}
+
+
+def _save_library(lib: dict) -> None:
+    LIBRARY.parent.mkdir(parents=True, exist_ok=True)
+    tmp = LIBRARY.with_suffix(".tmp")
+    tmp.write_text(json.dumps(lib, indent=1))
+    tmp.replace(LIBRARY)
+
+
+def library() -> dict:
+    """Playlist names with counts; "Liked" is always listed first."""
+    with _lib_lock:
+        lists = _load_library()["playlists"]
+    names = [LIKED] + sorted(n for n in lists if n != LIKED)
+    return {"playlists": [{"name": n, "count": len(lists.get(n, []))} for n in names]}
+
+
+def playlist(name: str) -> dict:
+    with _lib_lock:
+        lists = _load_library()["playlists"]
+    return {"name": name, "items": lists.get(name, [])}
+
+
+def playlist_add(name: str, item: dict) -> dict:
+    name = (name or "").strip()
+    target = str((item or {}).get("target") or "").strip()
+    if not name or not target:
+        raise RuntimeError("A playlist name and a track are required.")
+    track = {"title": str(item.get("title") or "Untitled"), "subtitle": str(item.get("subtitle") or ""),
+             "thumb": str(item.get("thumb") or ""), "target": target}
+    with _lib_lock:
+        lib = _load_library()
+        tracks = lib["playlists"].setdefault(name, [])
+        if not any(t["target"] == target for t in tracks):
+            tracks.append(track)
+        _save_library(lib)
+    return playlist(name)
+
+
+def playlist_remove(name: str, target: str) -> dict:
+    with _lib_lock:
+        lib = _load_library()
+        if name in lib["playlists"]:
+            lib["playlists"][name] = [t for t in lib["playlists"][name] if t["target"] != target]
+            _save_library(lib)
+    return playlist(name)
+
+
+def playlist_delete(name: str) -> dict:
+    if name == LIKED:
+        raise RuntimeError("The Liked playlist can't be deleted.")
+    with _lib_lock:
+        lib = _load_library()
+        lib["playlists"].pop(name, None)
+        _save_library(lib)
+    return library()

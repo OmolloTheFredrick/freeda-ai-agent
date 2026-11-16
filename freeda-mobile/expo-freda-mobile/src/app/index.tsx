@@ -869,6 +869,7 @@ export default function Index() {
           active: media.hasQueue, loading: media.loading, error: media.error,
           shuffle: media.shuffle, repeat: media.repeat,
           hasNext: media.hasNext, hasPrevious: media.hasPrevious, upNext: media.upNext,
+          liked: !!media.current && media.liked.has(media.current.target), onLike: media.toggleLike,
           onNext: media.next, onPrevious: media.previous,
           onJump: (offset) => media.jump(media.position + offset),
           onShuffle: media.toggleShuffle, onRepeat: media.cycleRepeat,

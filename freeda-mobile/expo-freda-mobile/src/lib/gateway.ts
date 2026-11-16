@@ -373,6 +373,25 @@ export class GatewayClient {
     return this.request('media.play', { kind, target });
   }
 
+  mediaLibrary(): Promise<{ playlists: { name: string; count: number }[] }> {
+    return this.request('media.library', {});
+  }
+
+  async mediaPlaylist(name: string): Promise<MediaHit[]> {
+    const r = await this.request<{ items: MediaHit[] }>('media.playlist', { name });
+    return r.items ?? [];
+  }
+
+  async mediaPlaylistAdd(name: string, item: MediaHit): Promise<MediaHit[]> {
+    const r = await this.request<{ items: MediaHit[] }>('media.playlist.add', { name, item });
+    return r.items ?? [];
+  }
+
+  async mediaPlaylistRemove(name: string, target: string): Promise<MediaHit[]> {
+    const r = await this.request<{ items: MediaHit[] }>('media.playlist.remove', { name, target });
+    return r.items ?? [];
+  }
+
   bridgeInfo(): Promise<BridgeInfo> {
     return this.request('bridge.info', {});
   }
