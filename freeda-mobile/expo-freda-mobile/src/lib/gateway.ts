@@ -42,6 +42,14 @@ export type ProjectSession = {
 };
 
 // Result of opening, starting or following a chat or project session.
+export type MediaKind = 'radio' | 'music' | 'video' | 'movie';
+export type MediaStation = { id: string; label: string };
+export type MediaHit = { title: string; subtitle: string; thumb: string; target: string };
+export type MediaItem = {
+  kind: MediaKind; url: string; audio: string; hls: boolean;
+  title: string; subtitle: string; thumb: string;
+};
+
 export type ChatView = ChatState & { messages: HistoryMessage[]; modes: ModesInfo };
 
 export type GatewayEvent =
@@ -226,6 +234,19 @@ export class GatewayClient {
 
   openProjectSession(project: Project, sessionId: string): Promise<ChatView> {
     return this.view('projects.open', { id: sessionId, path: project.path });
+  }
+
+  mediaRadio(): Promise<{ default: string; stations: MediaStation[] }> {
+    return this.request('media.radio', {});
+  }
+
+  async mediaSearch(kind: MediaKind, query: string): Promise<MediaHit[]> {
+    const r = await this.request<{ items: MediaHit[] }>('media.search', { kind, query });
+    return r.items ?? [];
+  }
+
+  mediaPlay(kind: MediaKind, target: string): Promise<MediaItem> {
+    return this.request('media.play', { kind, target });
   }
 
   resolveApproval(id: string, approved: boolean, option = ''): Promise<unknown> {

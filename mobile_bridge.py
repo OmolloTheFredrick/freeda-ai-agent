@@ -13,6 +13,8 @@ import time
 from pathlib import Path
 import websockets
 
+import mobile_media
+
 try:
     import approvals
     import assistant
@@ -745,6 +747,16 @@ async def handle_request(websocket, data: dict) -> None:
                                                               str(params.get("path") or "")),
             }
             await _reply(websocket, req_id, result=await asyncio.to_thread(calls[method]))
+        elif method == "media.radio":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.radio_stations))
+        elif method == "media.search":
+            result = await asyncio.to_thread(mobile_media.search, str(params.get("kind") or ""),
+                                             str(params.get("query") or ""))
+            await _reply(websocket, req_id, result=result)
+        elif method == "media.play":
+            kind, target = str(params.get("kind") or ""), str(params.get("target") or "")
+            log(f"media.play: {kind} {target[:80]!r}")
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.play, kind, target))
         elif method == "approval.resolve":
             ok = approvals.BROKER.resolve(str(params.get("id") or ""),
                                           bool(params.get("approved")),

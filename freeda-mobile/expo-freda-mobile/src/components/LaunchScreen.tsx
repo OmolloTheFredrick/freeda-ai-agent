@@ -11,11 +11,12 @@ type Props = {
   errMsg: string;
   onEnter: (view: ChatView) => void;
   onBrowse: () => void;
+  onMedia: () => void;
 };
 
 const RECENT = 5;
 
-export function LaunchScreen({ gateway, status, errMsg, onEnter, onBrowse }: Props) {
+export function LaunchScreen({ gateway, status, errMsg, onEnter, onBrowse, onMedia }: Props) {
   const [fade] = useState(() => new Animated.Value(0));
   const [tab, setTab] = useState<Tab>('chats');
   const [chats, setChats] = useState<ChatRow[] | null>(null);
@@ -120,6 +121,10 @@ export function LaunchScreen({ gateway, status, errMsg, onEnter, onBrowse }: Pro
           <View style={styles.rule} />
           <Pressable onPress={onBrowse} hitSlop={8}>
             <Text style={styles.browse}>Browse all</Text>
+          </Pressable>
+          <Text style={styles.dotSmall}>·</Text>
+          <Pressable onPress={onMedia} hitSlop={8}>
+            <Text style={styles.browse}>Media</Text>
           </Pressable>
           <View style={styles.rule} />
         </View>

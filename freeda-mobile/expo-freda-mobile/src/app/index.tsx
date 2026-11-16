@@ -22,9 +22,11 @@ import { OrbView } from '../components/OrbView';
 import { SessionDrawer } from '../components/SessionDrawer';
 import { GlassSurface } from '../components/GlassSurface';
 import { LaunchScreen } from '../components/LaunchScreen';
+import { MediaPanel } from '../components/MediaPanel';
+import { MediaPlayer } from '../components/MediaPlayer';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage,
-  type ModeId, type ModesInfo, type OutgoingFile,
+  type MediaItem, type ModeId, type ModesInfo, type OutgoingFile,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 
@@ -218,6 +220,8 @@ export default function Index() {
   const [chatState, setChatState] = useState<ChatState | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [launched, setLaunched] = useState(false);
+  const [mediaOpen, setMediaOpen] = useState(false);
+  const [nowPlaying, setNowPlaying] = useState<MediaItem | null>(null);
   const [showModes, setShowModes] = useState(true);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
@@ -578,6 +582,7 @@ export default function Index() {
             errMsg={errMsg}
             onEnter={enterChat}
             onBrowse={() => { enterChat(null); setDrawerOpen(true); }}
+            onMedia={() => setMediaOpen(true)}
           />
         )}
 
@@ -618,6 +623,15 @@ export default function Index() {
                     accessibilityState={{ expanded: showModes }}
                   >
                     <MaterialCommunityIcons name="tune-variant" size={22} color={showModes ? '#35d6e8' : '#dbeafe'} style={styles.iconGlow} />
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, !gateway && { opacity: 0.45 }]}
+                    onPress={() => setMediaOpen(true)}
+                    disabled={!gateway}
+                    accessibilityRole="button"
+                    accessibilityLabel="Media"
+                  >
+                    <MaterialCommunityIcons name="music-note" size={22} color={nowPlaying ? '#35d6e8' : '#dbeafe'} style={styles.iconGlow} />
                   </Pressable>
                   <Pressable
                     style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, (isThinking || !gateway) && { opacity: 0.45 }]}
@@ -790,6 +804,8 @@ export default function Index() {
           onClose={() => setDrawerOpen(false)}
           onView={applyView}
         />
+        <MediaPlayer item={nowPlaying} onClose={() => setNowPlaying(null)} />
+        <MediaPanel gateway={gateway} visible={mediaOpen} onClose={() => setMediaOpen(false)} onPlay={setNowPlaying} />
         {approvals.length > 0 && (
           <ApprovalCard
             approval={approvals[0]}

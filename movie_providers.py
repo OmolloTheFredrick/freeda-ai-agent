@@ -16,9 +16,12 @@ an HLS master suitable for yt-dlp/the player.
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import http.server
 import json
 import re
+import secrets
 import threading
 import time
 import urllib.parse
@@ -373,12 +376,38 @@ class PlaylistRelay:
         self._server: http.server.ThreadingHTTPServer | None = None
         self._port = 0
         self._lock = threading.Lock()
+        self._bind = "127.0.0.1"
+        self._public = "127.0.0.1"
+        self._secret = secrets.token_bytes(16)
+
+    def expose(self, public_host: str) -> None:
+        """Serve on every interface and hand out ``public_host`` URLs (a phone).
+
+        Tokens are HMAC-signed, so only playlists this process issued can be
+        fetched; the relay is not an open proxy on the LAN.
+        """
+        with self._lock:
+            if self._server is not None and self._bind != "0.0.0.0":
+                self._server.shutdown()
+                self._server.server_close()
+                self._server = None
+                self._port = 0
+            self._bind = "0.0.0.0"
+        self._public = public_host
+
+    def _sign(self, body: str) -> str:
+        mac = hmac.new(self._secret, body.encode(), hashlib.sha256).digest()
+        return base64.urlsafe_b64encode(mac[:12]).decode().rstrip("=")
 
     def _token(self, url: str, referer: str, carry: str) -> str:
         raw = json.dumps({"u": url, "r": referer, "c": carry}).encode()
-        return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+        body = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+        return f"{body}.{self._sign(body)}"
 
     def _decode(self, token: str) -> tuple[str, str, str]:
+        token, _, sig = token.partition(".")
+        if not hmac.compare_digest(sig, self._sign(token)):
+            raise ValueError("bad token")
         token += "=" * ((4 - len(token) % 4) % 4)
         data = json.loads(base64.urlsafe_b64decode(token))
         return (str(data.get("u") or ""), str(data.get("r") or ""),
@@ -458,7 +487,7 @@ class PlaylistRelay:
                     except Exception:  # noqa: BLE001
                         self.send_error(502, "playlist unavailable")
 
-            relay._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            relay._server = http.server.ThreadingHTTPServer((relay._bind, 0), Handler)
             relay._port = relay._server.server_address[1]
             threading.Thread(target=relay._server.serve_forever, daemon=True).start()
             return relay._port
@@ -467,7 +496,7 @@ class PlaylistRelay:
         """A localhost URL that serves ``playlist_url`` with headers/query."""
         port = self.start()
         token = self._token(playlist_url, referer, carry)
-        return f"http://127.0.0.1:{port}/p/{token}.m3u8"
+        return f"http://{self._public}:{port}/p/{token}.m3u8"
 
     def close(self) -> None:
         with self._lock:
