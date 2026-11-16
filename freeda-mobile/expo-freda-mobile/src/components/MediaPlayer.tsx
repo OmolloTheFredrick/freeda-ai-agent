@@ -90,7 +90,7 @@ export function MediaPlayer({ item, onClose }: { item: MediaItem | null; onClose
         </View>
       )}
       {!isVideo && (
-        <SafeAreaView style={styles.barWrap} pointerEvents="box-none" edges={['bottom']}>
+        <SafeAreaView style={styles.barWrap} pointerEvents="box-none" edges={['top']}>
           <GlassSurface style={styles.bar}>
             {!!item.thumb && <Image source={{ uri: item.thumb }} style={styles.thumb} />}
             <View style={styles.barText}>
@@ -120,10 +120,10 @@ const styles = StyleSheet.create({
   videoMeta: { flex: 1 },
   closeBtn: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden' },
   closeHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, zIndex: 40 },
+  barWrap: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: 16, paddingTop: 64, zIndex: 40 },
   bar: {
     flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 22,
-    paddingVertical: 8, paddingHorizontal: 10, overflow: 'hidden',
+    paddingVertical: 8, paddingHorizontal: 10, overflow: 'hidden', backgroundColor: 'rgba(15, 23, 42, 0.88)',
   },
   thumb: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(15,23,42,0.6)' },
   barText: { flex: 1 },
