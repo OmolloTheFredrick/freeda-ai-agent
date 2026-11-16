@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { ChatRow, ChatView, GatewayClient, ModesInfo, Project } from '../lib/gateway';
+import type { ChatRow, ChatView, GatewayClient, Project } from '../lib/gateway';
 
 type Tab = 'chats' | 'projects';
 
@@ -9,14 +9,13 @@ type Props = {
   gateway: GatewayClient | null;
   status: 'connecting' | 'ready' | 'error';
   errMsg: string;
-  modes: ModesInfo | null;
   onEnter: (view: ChatView) => void;
   onBrowse: () => void;
 };
 
 const RECENT = 5;
 
-export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse }: Props) {
+export function LaunchScreen({ gateway, status, errMsg, onEnter, onBrowse }: Props) {
   const [fade] = useState(() => new Animated.Value(0));
   const [tab, setTab] = useState<Tab>('chats');
   const [chats, setChats] = useState<ChatRow[] | null>(null);
@@ -52,9 +51,6 @@ export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse
   };
 
   const ready = status === 'ready' && !!gateway;
-  const lastPlace = modes?.mode === 'code' && modes.folder
-    ? modes.folder.split('/').filter(Boolean).pop()
-    : modes?.label;
   const items = tab === 'chats'
     ? (chats ?? []).map((c) => ({
       key: `chat:${c.name}`, title: c.title || c.preview || 'Untitled chat', meta: c.age,
@@ -82,12 +78,10 @@ export function LaunchScreen({ gateway, status, errMsg, modes, onEnter, onBrowse
         <View style={styles.actions}>
           <Pressable style={styles.actionCell} onPress={() => void open('new', () => gateway!.newChat())}>
             <Text style={styles.action}>{opening === 'new' ? 'Starting…' : 'New session'}</Text>
-            <Text style={styles.actionSub}>a fresh start</Text>
           </Pressable>
           <View style={styles.vRule} />
           <Pressable style={styles.actionCell} onPress={() => void open('continue', () => gateway!.followDesktop())}>
             <Text style={styles.action}>{opening === 'continue' ? 'Opening…' : 'Continue'}</Text>
-            <Text style={styles.actionSub} numberOfLines={1}>{lastPlace || 'where you left off'}</Text>
           </Pressable>
         </View>
 
@@ -142,28 +136,27 @@ const styles = StyleSheet.create({
   },
   status: { fontSize: 13, color: '#8f9be8', marginTop: 4, fontWeight: '600' },
   statusError: { color: '#f87171' },
-  bottom: { alignSelf: 'center', width: '100%', maxWidth: 290, alignItems: 'stretch', paddingBottom: 14 },
-  actions: { flexDirection: 'row', alignItems: 'center' },
-  actionCell: { flex: 1, alignItems: 'center', paddingVertical: 4 },
-  action: { color: '#f8fafc', fontSize: 15, fontWeight: '300', letterSpacing: 0.8, ...glow },
-  actionSub: { color: '#64748b', fontSize: 10, fontWeight: '400', letterSpacing: 0.5, marginTop: 2 },
-  vRule: { width: StyleSheet.hairlineWidth, height: 28, backgroundColor: 'rgba(143, 155, 232, 0.45)' },
+  bottom: { alignSelf: 'center', width: '100%', maxWidth: 290, alignItems: 'stretch', paddingBottom: 56 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  actionCell: { paddingVertical: 4 },
+  action: { color: '#f8fafc', fontSize: 15, fontWeight: '300', letterSpacing: 0.2, ...glow },
+  vRule: { width: StyleSheet.hairlineWidth, height: 16, backgroundColor: 'rgba(143, 155, 232, 0.45)' },
   tabs: { flexDirection: 'row', alignItems: 'center', marginTop: 16, marginBottom: 2, gap: 10 },
   rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: HAIRLINE },
   tabWrap: { flexDirection: 'row', alignItems: 'center' },
-  tab: { color: '#64748b', fontSize: 9, fontWeight: '600', letterSpacing: 2, textTransform: 'uppercase' },
+  tab: { color: '#64748b', fontSize: 9, fontWeight: '600', letterSpacing: 1, textTransform: 'uppercase' },
   tabActive: { color: '#8f9be8', ...glow },
   dotSmall: { color: '#475569', fontSize: 10, marginHorizontal: 8 },
   list: { alignSelf: 'stretch' },
   item: { paddingVertical: 8, paddingHorizontal: 2 },
   itemRule: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: HAIRLINE },
-  itemTitle: { color: '#e2e8f0', fontSize: 12.5, fontWeight: '300', letterSpacing: 0.3, textAlign: 'center' },
-  meta: { color: '#64748b', fontSize: 10, fontWeight: '400', letterSpacing: 0.4 },
-  empty: { textAlign: 'center', paddingVertical: 12 },
+  itemTitle: { color: '#e2e8f0', fontSize: 12.5, fontWeight: '300', letterSpacing: 0 },
+  meta: { color: '#64748b', fontSize: 10, fontWeight: '400', letterSpacing: 0 },
+  empty: { paddingVertical: 12 },
   pressed: { opacity: 0.55 },
   error: { color: '#f87171', fontSize: 12, marginTop: 8, textAlign: 'center' },
   browse: {
-    color: '#8f9be8', fontSize: 9.5, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase',
-    textAlign: 'center', marginTop: 10,
+    color: '#8f9be8', fontSize: 9.5, fontWeight: '600', letterSpacing: 1, textTransform: 'uppercase',
+    textAlign: 'left', marginTop: 10,
   },
 });

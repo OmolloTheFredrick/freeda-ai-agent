@@ -576,7 +576,6 @@ export default function Index() {
             gateway={gateway}
             status={status}
             errMsg={errMsg}
-            modes={modes}
             onEnter={enterChat}
             onBrowse={() => { enterChat(null); setDrawerOpen(true); }}
           />
