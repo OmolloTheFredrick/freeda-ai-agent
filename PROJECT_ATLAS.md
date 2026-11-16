@@ -62,6 +62,7 @@ flowchart TD
 | `freeda.py` | Desktop composition root. Creates the frameless `pywebview` windows, embeds dashboard page content, computes window geometry, starts weather/system/Jira/news/recent-work polling, configures the assistant and mini orb, and starts the desktop loop. This is still a large module combining UI, data fetching, and layout. |
 | `assistant.py` | Shared assistant turn lifecycle, mode selection, activity/reasoning log, response formatting, speech, large-orb bridge API, and mobile-source handling. It calls the configured client and updates mini-orb state. |
 | `context.py` | Central mode policy: mode names/labels, tool allowlists, toggle mapping, persistence/read logic for `~/.pyclaw/pyclaw.json` and fallback `~/.pyclaw/freeda_modes.json`. `chat`, `plan`, `work`, and `code` behavior is declared here. |
+| `surface.py` | Which face a prompt arrived at (Mac orb/mini orb/workspace, phone, TV, terminal) and what the mode means there. Each device keeps its own mode, so a face claims its turns with `surface.claim(...)`, supplying how to read and write that device's mode; an unclaimed turn is the Mac's (`context.py` + the orb toggles). `turn_note()` is appended to every system prompt so Freeda answers "where am I, what mode am I in, what can I do?" from the live turn instead of the shared transcript. `switch_mode` and `list_all_tools` both read the active surface. |
 | `local_qwen_client.py` | `LocalLMClient`, provider/model resolution, sync/async and streaming paths, PyClaw integration, OpenCode path, response normalization, thinking filtering, and local one-shot summary path. Despite its historical filename, it now handles interactive provider routing as well as local Qwen. It captures per-turn token usage (asking OpenAI-compatible streams for the trailing usage chunk), times generation (first streamed token to `message_end`, summed across the tool loop so tool latency and prefill are excluded) and attaches a `_context` block carrying both the window usage and the throughput (TPS) to every reply. |
 | `context_utils.py` | Context-window math and throughput: a `(provider, model) -> window` map (mlx/lmstudio, Token Harbor, OpenRouter, OpenCode) with a conservative 8,192 fallback for unknown models, plus `get_context_window`, `context_percent`, `format_usage`, `estimate_tokens` (tiktoken), `tokens_per_second`/`format_tps`, and `context_info` (the dict the workspace gauge, the TPS chip, the live-turn bridge and the persisted session index all share). |
 | `agent.py` | PyClaw configuration, dynamic tool discovery and filtering, custom-tool registration, model creation, REPL orchestration, event handling, persistent/temporary sessions, and reasoning filtering. Terminal UI delegates rendering to `freeda_tui.py`. |
@@ -102,7 +103,7 @@ The Python bridge expects `connect`, `chat.send`, and `audio.transcribe` request
 
 ## 4. Mode and Provider Behavior
 
-Mode definitions are in `context.py`; the assistant and client apply them when forming PyClaw turns.
+Mode definitions are in `context.py`; the assistant and client apply them when forming PyClaw turns. Which device the mode belongs to is in `surface.py`: the Mac's windows share one mode, the phone keeps its own in `~/.freeda/mobile_mode.json`, and `switch_mode` moves only the mode of the device that asked.
 
 | Mode | Model path | Tools / behavior |
 |---|---|---|

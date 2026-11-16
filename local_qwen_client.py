@@ -1230,17 +1230,30 @@ class LocalLMClient:
             )
         return content if isinstance(content, str) else str(content)
 
+    def _turn_modes_now(self) -> set:
+        return set(getattr(self, "_turn_modes", None) or self._active_modes or {"chat"})
+
     def _brain_name(self) -> str:
         try:
             import context as ctx
-            modes = getattr(self, "_turn_modes", None) or self._active_modes or {"chat"}
-            return ctx.brain_for_modes(set(modes))
+            return ctx.brain_for_modes(self._turn_modes_now())
+        except Exception:
+            return ""
+
+    def _surface_note(self) -> str:
+        """Where this prompt came from, and what her mode means there."""
+        try:
+            import surface
+            modes = self._turn_modes_now()
+            return surface.turn_note(self._dominant_mode(modes), modes)
         except Exception:
             return ""
 
     def _noted(self, caller_system: Optional[str], label: str, model: str) -> str:
-        """``caller_system`` plus the note naming the model that answers."""
-        return (caller_system or PLAIN_SYSTEM) + _model_note(label, model, self._brain_name())
+        """``caller_system`` plus the notes naming the model and the device."""
+        return ((caller_system or PLAIN_SYSTEM)
+                + _model_note(label, model, self._brain_name())
+                + self._surface_note())
 
     @classmethod
     def _split_messages(cls, messages: list[dict[str, Any]]) -> tuple[str | None, str]:

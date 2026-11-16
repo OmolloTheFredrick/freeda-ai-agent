@@ -1,0 +1,159 @@
+"""Where the prompt came from, and what the mode means there.
+
+Freeda has several faces: the orb and the workspace on the Mac, the app on the
+phone, the terminal, the TV. Each device keeps its own mode, so "what mode are
+you in?" has no answer until you know who is asking. A face claims its turns
+with :func:`claim`; an unclaimed turn belongs to the Mac, whose mode lives in
+``context.py`` and whose UIs are refreshed through ``assistant``.
+
+Everything that used to read ``context.current_mode()`` on Freeda's behalf
+(the switch_mode tool, list_all_tools, the turn note in her system prompt)
+should read :func:`current_mode` instead, so she never answers for the wrong
+device.
+"""
+from __future__ import annotations
+
+import threading
+from contextlib import contextmanager
+from typing import Callable, Optional
+
+import context as ctx
+
+# How each face describes itself to Freeda.
+LABELS = {
+    "desktop": "Freeda's Mac (the desktop app)",
+    "orb": "Freeda's orb on the Mac desktop",
+    "mini": "Freeda's mini orb on the Mac desktop",
+    "workspace": "the Freeda workspace window on the Mac",
+    "phone": "the Freeda app on the phone",
+    "tv": "Freeda on the TV",
+    "terminal": "the Freeda terminal on the Mac",
+}
+
+# Faces that share one mode: the Mac's windows are all the same device.
+DEVICES = {"orb": "desktop", "mini": "desktop", "workspace": "desktop",
+           "terminal": "desktop"}
+
+
+def label_for(face: str) -> str:
+    return LABELS.get(face, LABELS["desktop"])
+
+
+class Surface:
+    """One face of Freeda, and how it reads and writes its own mode."""
+
+    def __init__(self, face: str,
+                 read: Optional[Callable[[], str]] = None,
+                 write: Optional[Callable[[str], None]] = None):
+        self.face = face
+        self.device = DEVICES.get(face, face)
+        self.label = label_for(face)
+        self._read = read
+        self._write = write
+
+    def mode(self) -> str:
+        """The mode of this device (the Mac's own mode when it keeps none)."""
+        if self._read is not None:
+            try:
+                return self._read()
+            except Exception:
+                pass
+        return ctx.current_mode()
+
+    def set_mode(self, mode: str) -> None:
+        """Persist ``mode`` for this device and refresh its mode selector."""
+        if self._write is not None:
+            self._write(mode)
+        else:
+            _write_desktop_mode(mode)
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging aid
+        return f"<Surface {self.face}>"
+
+
+DESKTOP = Surface("desktop")
+
+_LOCAL = threading.local()
+_CLAIMED: Optional[Surface] = None
+
+
+def set_surface(surface: Optional[Surface]) -> None:
+    """Make ``surface`` the owner of this process's turns (None = the Mac)."""
+    global _CLAIMED
+    _CLAIMED = surface
+
+
+@contextmanager
+def claim(face: str, read: Optional[Callable[[], str]] = None,
+          write: Optional[Callable[[str], None]] = None):
+    """Claim the turns running inside this block for one face.
+
+    ``read()`` returns that device's mode and ``write(mode)`` persists it (and
+    refreshes its mode selector). A face that shares the Mac's mode, like the
+    orb, passes neither. The claim is thread-local *and* process-wide, because
+    a turn hands its tool calls to threads it does not own.
+    """
+    surface = Surface(face, read, write)
+    previous_local = getattr(_LOCAL, "surface", None)
+    previous_global = _CLAIMED
+    _LOCAL.surface = surface
+    set_surface(surface)
+    try:
+        yield surface
+    finally:
+        _LOCAL.surface = previous_local
+        set_surface(previous_global)
+
+
+def active() -> Surface:
+    """The face that owns this turn."""
+    return getattr(_LOCAL, "surface", None) or _CLAIMED or DESKTOP
+
+
+def current_mode() -> str:
+    """The mode of the device this turn came from."""
+    return active().mode()
+
+
+def set_current_mode(mode: str) -> str:
+    """Switch the mode of the device this turn came from. Returns the face."""
+    surface = active()
+    surface.set_mode(mode)
+    return surface.face
+
+
+def turn_note(mode: str, modes: Optional[set] = None) -> str:
+    """The line that tells Freeda where she is answering from, and with what.
+
+    It is appended to every system prompt, like the model note, so "where am I,
+    what mode am I in, what can I do?" is answered from the live turn instead
+    of from whatever the shared transcript happens to remember.
+    """
+    surface = active()
+    allowed = ctx.combined_tools(set(modes) if modes else {mode or "chat"})
+    if allowed is None:
+        have = "You have your full toolset here."
+    elif allowed:
+        have = "The tools you can call here: " + ", ".join(sorted(allowed)) + "."
+    else:
+        have = "You have no tools here."
+    return ("\n\nSurface note for this turn (authoritative): this prompt came "
+            f"from {surface.label}, where you are in '{mode}' mode. {have} "
+            "Every device keeps its own mode, so this is where you are right "
+            "now, whatever mode any other device is in and whatever earlier "
+            "messages in this shared conversation say. When asked where you "
+            "are, what mode you are in or what you can do, answer from this "
+            "note and never guess.")
+
+
+def _write_desktop_mode(mode: str) -> None:
+    """The Mac's writer: orb toggles plus the mode in ``pyclaw.json``."""
+    toggles = ctx.toggles_for_mode(mode)
+    try:
+        import assistant
+
+        assistant.set_modes(*toggles)
+        assistant.push_modes()
+    except Exception:
+        # No in-process UI (e.g. the standalone freeda-tui): write it directly.
+        ctx.set_mode(mode)

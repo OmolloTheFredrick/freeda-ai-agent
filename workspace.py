@@ -5883,7 +5883,7 @@ class WorkspaceApi:
         try:
             import assistant
 
-            result = assistant.ask(text) or {}
+            result = assistant.ask(text, source="workspace") or {}
             reply = result.get("reply") or ""
             error = result.get("error")
             usage = result.get("usage") or {}

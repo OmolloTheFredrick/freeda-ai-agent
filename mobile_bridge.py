@@ -69,7 +69,7 @@ try:
     import assistant
     import attachments
     import context as ctx
-    import mode_tool
+    import surface
     from local_qwen_client import LocalLMClient
 except ImportError as e:
     print(f"Could not import Freeda modules: {e}")
@@ -898,7 +898,7 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
         await _send_safe(websocket, {"type": "event", "id": req_id, "name": "route",
                                      "data": {"label": ctx.label_for_mode(mode)}})
         try:
-            with mode_tool.mode_surface("phone", apply_mode, lambda: landed["mode"]):
+            with surface.claim("phone", read=lambda: landed["mode"], write=apply_mode):
                 res = await asyncio.to_thread(
                     client.chat,
                     [{"role": "system", "content": _system_prompt()},

@@ -17,11 +17,15 @@ import markdown as md_lib
 import html as html_lib
 
 import context as ctx
+import surface
 from audio_client import speak as fish_speak
 
 
 P = Path.home() / ".pyclaw/freeda_modes.json"
 S = "You are Freeda, a concise, friendly desktop assistant. Answer in at most two short sentences."
+# Which face of Freeda a prompt arrived at (``ask(source=...)``). They all share
+# the Mac's mode; the label is what tells her where she is answering from.
+_FACES = {"orb": "orb", "mini": "mini", "workspace": "workspace", "mobile": "phone"}
 L = 3
 I = .12
 M = re.compile(r"[*`#>]+")
@@ -262,11 +266,12 @@ class B:
             s.ps(1)
 
         try:
-            R = s.c.chat(
-                [{"role": "system", "content": s.sp}, {"role": "user", "content": t}],
-                modes=modes,
-                on_event=lambda k, p: s.ev(k, p, t2) if source != "mobile" else None,
-            )
+            with surface.claim(_FACES.get(source, "desktop")):
+                R = s.c.chat(
+                    [{"role": "system", "content": s.sp}, {"role": "user", "content": t}],
+                    modes=modes,
+                    on_event=lambda k, p: s.ev(k, p, t2) if source != "mobile" else None,
+                )
             rp = (R["choices"][0]["message"].get("content") or "").strip()
             if not rp:
                 raise RuntimeError("The model returned an empty reply")

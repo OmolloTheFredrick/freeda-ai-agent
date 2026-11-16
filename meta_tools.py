@@ -51,10 +51,14 @@ class ListAllToolsTool(BaseTool):
         # without a circular import.
         import agent
         from context import MODE_TOOL_NAMES, VALID_MODES
+        import surface
 
+        # The mode of the device that asked (the phone's mode is not the Mac's).
+        here = surface.active()
+        mode = here.mode()
         try:
             found, modules, _skipped = agent.discover_tools()
-            active, left_out = agent.select_tools(found, modules, mode=agent.current_mode())
+            active, left_out = agent.select_tools(found, modules, mode=mode)
         except Exception as exc:  # noqa: BLE001 - surface the reason, never fail silently
             return ToolResult.text(f"could not introspect the toolset: {exc}", is_error=True)
 
@@ -63,7 +67,8 @@ class ListAllToolsTool(BaseTool):
         total = len(active) + len(mode_blocked) + len(opt_in_blocked)
 
         lines = [
-            f"Tools available to Freeda: {total} (current mode: {agent.current_mode()})",
+            f"Tools available to Freeda: {total} "
+            f"(on {here.label}, current mode: {mode})",
             "",
             f"## Active in this mode ({len(active)})",
         ]
