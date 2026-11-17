@@ -38,6 +38,8 @@ import webbrowser
 from pathlib import Path
 from typing import Any, Optional
 
+import macos_app
+
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
@@ -51,6 +53,13 @@ BACKEND_ALIASES = {"opencode": "opencode", "oc": "opencode", "chat": "base", "ba
                    "think": "think", "plan": "think", "code": "code"}
 POSIX_SHELLS = {"zsh", "bash", "sh", "dash", "ksh"}
 COALESCE_S = 0.016
+
+DOCK_IDENTITY = macos_app.Identity(
+    name="Freeda Terminal",
+    bundle_id="ai.freeda.terminal",
+    icons=("terminal-icon.png", "freeda-avatar.png"),
+    script=__file__,
+)
 
 # Runs one command, then records its exit code, cwd and environment so the
 # next command in the tab starts where this one left off.
@@ -861,6 +870,8 @@ window.addEventListener('pywebviewready',start);setTimeout(()=>{if(window.pywebv
 
 
 def main() -> None:
+    DOCK_IDENTITY.adopt(sys.argv[1:])
+    DOCK_IDENTITY.prepare()
     import webview
 
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
@@ -874,7 +885,7 @@ def main() -> None:
     api.push.win = window
     window.events.closed += api.shutdown
     try:
-        webview.start(debug=bool(os.environ.get("FREEDA_TERMINAL_DEBUG")))
+        webview.start(DOCK_IDENTITY.on_gui_ready, debug=bool(os.environ.get("FREEDA_TERMINAL_DEBUG")))
     except KeyboardInterrupt:
         pass
     finally:

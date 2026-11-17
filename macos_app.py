@@ -58,19 +58,26 @@ def _make_icns(icon: Path, dest: Path) -> bool:
 
     try:
         from PIL import Image
-    except Exception:  # noqa: BLE001 - only needed to bake the bundle icon
-        return False
+    except Exception:  # noqa: BLE001 - Pillow's native extension may be unavailable
+        Image = None
     try:
         with tempfile.TemporaryDirectory() as tmp:
             iconset = Path(tmp) / "icon.iconset"
             iconset.mkdir()
-            with Image.open(icon) as source:
-                source = source.convert("RGBA")
-                for size in (16, 32, 128, 256, 512):
-                    source.resize((size, size)).save(iconset / f"icon_{size}x{size}.png")
-                    source.resize((size * 2, size * 2)).save(
-                        iconset / f"icon_{size}x{size}@2x.png"
-                    )
+            for size in (16, 32, 128, 256, 512):
+                for scale, suffix in ((1, ""), (2, "@2x")):
+                    target = iconset / f"icon_{size}x{size}{suffix}.png"
+                    if Image is not None:
+                        with Image.open(icon) as source:
+                            source.convert("RGBA").resize((size * scale, size * scale)).save(target)
+                    else:
+                        done = subprocess.run(
+                            ["sips", "-s", "format", "png", "-z", str(size * scale), str(size * scale),
+                             str(icon), "--out", str(target)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+                        )
+                        if done.returncode != 0 or not target.is_file():
+                            return False
             done = subprocess.run(
                 ["iconutil", "-c", "icns", str(iconset), "-o", str(dest)],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,

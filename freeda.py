@@ -59,11 +59,20 @@ import cache  # noqa: E402
 import jira_client  # noqa: E402
 import recent_work  # noqa: E402
 import mini_orb  # noqa: E402
+import macos_app  # noqa: E402
 import media_player  # noqa: E402
 import orb_widget
 import assistant  # noqa: E402
 import workspace  # noqa: E402
 from local_qwen_client import APIError, LocalLMClient  # noqa: E402
+
+# Give the standalone mini launcher its own macOS Dock identity and icon.
+MINI_IDENTITY = macos_app.Identity(
+    name="Freeda Mini",
+    bundle_id="ai.freeda.mini",
+    icons=("mini-icon.png", "freeda-avatar.png"),
+    script=__file__,
+)
 
 # ---------------------------------------------------------------------------
 # Shared config
@@ -2445,6 +2454,8 @@ def main() -> None:
     global WINDOW_MODE
 
     mode = _wake_mode()
+    if mode == "mini":
+        MINI_IDENTITY.adopt(sys.argv[1:])
     WINDOW_MODE = mode
     if mode == "mini":
         _main_mini()
