@@ -1483,11 +1483,11 @@ class LocalLMClient:
         emit = _emitter(on_event)
         emit("model", backend="opencode", id=provider.model, name=provider.model)
 
-        def build_prompt(full: bool) -> str:
+        def build_prompt(full: bool, notify: bool = True) -> str:
             # One conversation, two agents: a resumed session gets only what
             # the other agent wrote since; a fresh one gets the whole log.
             replay, count, origins = code_backend.handoff(conv, "opencode", full=full)
-            if replay:
+            if replay and notify:
                 emit("notice", **code_backend.handoff_notice(count, origins, full))
             parts = (caller_system, OPENCODE_SYSTEM, replay, user_text)
             return "\n\n".join(part for part in parts if part)
@@ -1503,13 +1503,18 @@ class LocalLMClient:
                  detail=f"the last one ran {turns_in_session} turns; recent context carried over")
             stored = ""
             prompt = build_prompt(full=True)
+        # Prepare a clean replay before recording this request. If resume fails,
+        # the fallback session must not receive the current user message twice.
+        fallback_prompt = build_prompt(full=True, notify=False)
         if resumed:
             # The previous code-brain key already started this turn in that
             # OpenCode session (the prompt is in it), so the next key continues.
             stored, cont_latest, prompt = resumed, False, FAILOVER_CONTINUE
         answer_parts: list[str] = []
         tools_used: list[str] = []
+        assistant_blocks: list[dict[str, Any]] = []
         session_id = ""
+        registered_session = ""
         last_error = None
         call_started = time.monotonic()
         # If the stored session vanished (deleted, another machine), retry once
@@ -1517,13 +1522,18 @@ class LocalLMClient:
         attempts = [stored or None]
         if stored:
             attempts.append(None)
+        # Save the prompt before OpenCode can emit a compaction summary, so the
+        # canonical log preserves the actual order of the conversation.
+        code_backend.append_turn(conv, "opencode", "user", user_text)
         for attempt, use_session in enumerate(attempts):
             if attempt:
                 emit("notice", tone="warn", icon="history",
                      label="Could not resume OpenCode session",
                      detail="starting a new one")
                 answer_parts, tools_used, session_id, last_error = [], [], "", None
-                prompt = build_prompt(full=True)
+                assistant_blocks = []
+                registered_session = ""
+                prompt = fallback_prompt
             cont = cont_latest if (attempt == 0 and not use_session) else False
             try:
                 code_backend.remember_prompt(conv, "opencode",
@@ -1538,20 +1548,52 @@ class LocalLMClient:
                     ):
                         if kind == "text":
                             answer_parts.append(payload)
+                            if assistant_blocks and assistant_blocks[-1].get("type") == "text":
+                                assistant_blocks[-1]["text"] += payload
+                            else:
+                                assistant_blocks.append({"type": "text", "text": payload})
                             emit("text", text=payload)
                         elif kind == "reasoning":
+                            reasoning_text = str(payload.get("text") or "")
+                            if reasoning_text:
+                                if assistant_blocks and assistant_blocks[-1].get("type") == "reasoning":
+                                    assistant_blocks[-1]["text"] += reasoning_text
+                                else:
+                                    assistant_blocks.append({"type": "reasoning", "text": reasoning_text})
                             emit("reasoning", **payload)
                         elif kind == "tool_start":
                             name = str(payload.get("name") or "tool")
                             if name not in tools_used:
                                 tools_used.append(name)
+                            assistant_blocks.append({
+                                "type": "tool", "id": str(payload.get("call_id") or ""),
+                                "name": name, "args": payload.get("args") or {},
+                                "result": "", "status": "running", "error": False,
+                            })
                             emit("tool_start", **payload)
                         elif kind == "tool_end":
+                            call_id = str(payload.get("call_id") or "")
+                            block = next((b for b in reversed(assistant_blocks)
+                                          if b.get("type") == "tool" and
+                                          ((call_id and b.get("id") == call_id) or
+                                           (not call_id and b.get("name") == payload.get("name") and
+                                            b.get("status") == "running"))), None)
+                            if block is not None:
+                                result = payload.get("result")
+                                block["result"] = (result if isinstance(result, str) else
+                                                    json.dumps(result, ensure_ascii=False, default=str)
+                                                    if result is not None else "")
+                                block["error"] = bool(payload.get("error"))
+                                block["status"] = "error" if block["error"] else "completed"
                             emit("tool_end", **payload)
                         elif kind == "notice":
                             emit("notice", **payload)
                         elif kind == "session":
                             session_id = str(payload or "")
+                            if session_id and session_id != registered_session:
+                                registered_session = session_id
+                                emit("opencode_session", conversation=conv,
+                                     session_id=session_id, cwd=workdir)
                         elif kind == "error":
                             last_error = str(payload)
                             # Hold a resume failure back until we know whether
@@ -1578,9 +1620,8 @@ class LocalLMClient:
         # append this turn so Copilot can pick it up after a switch.
         if session_id:
             code_backend.link_session(conv, "opencode", session_id, workdir)
-        code_backend.append_turn(conv, "opencode", "user", user_text)
         code_backend.append_turn(conv, "opencode", "assistant", answer, tools=tools_used,
-                                 model=provider.model)
+                                 model=provider.model, blocks=assistant_blocks)
         code_backend.mark_backend(conv, "opencode", workdir)
         # OpenCode reports no usage block, so estimate from what we sent and
         # what came back. The window comes from context_utils (code model).

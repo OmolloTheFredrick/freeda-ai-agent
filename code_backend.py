@@ -395,6 +395,27 @@ def link_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> Non
         _save_sessions(_load_sessions())
 
 
+def register_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> None:
+    """Register a native session while its turn is running, without counting it."""
+    if not session_id:
+        return
+    with _sessions_lock:
+        entry = _entry(conv)
+        slot = entry["backends"].setdefault(backend, {})
+        if str(slot.get("session") or "") != str(session_id):
+            slot["native_turns"] = 0
+        session_ids = _native_session_ids(slot)
+        if str(session_id) not in session_ids:
+            session_ids.append(str(session_id))
+        slot["session_ids"] = session_ids
+        slot["session"] = str(session_id)
+        slot["updated"] = time.time()
+        if cwd:
+            slot["cwd"] = _real(cwd)
+            entry["folder"] = entry.get("folder") or slot["cwd"]
+        _save_sessions(_load_sessions())
+
+
 def mark_backend(conv: Any, backend: str, cwd: str = "") -> None:
     """Record that ``backend`` just finished a turn and has seen the log."""
     with _sessions_lock:
@@ -446,7 +467,8 @@ def _log_path(conv: Any) -> Path:
 
 def append_turn(conv: Any, backend: str, role: str, content: str,
                 *, tools: Optional[list[str]] = None, model: str = "",
-                ts: Optional[float] = None, reasoning: str = "") -> int:
+                ts: Optional[float] = None, reasoning: str = "",
+                blocks: Optional[list[dict[str, Any]]] = None) -> int:
     """Append one message to the conversation's canonical log; return its index."""
     text = str(content or "").strip()
     if not text:
@@ -466,6 +488,8 @@ def append_turn(conv: Any, backend: str, role: str, content: str,
                 record["model"] = str(model)
             if str(reasoning or "").strip():
                 record["reasoning"] = str(reasoning).strip()
+            if blocks:
+                record["blocks"] = blocks
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
         except OSError as exc:
@@ -523,7 +547,11 @@ def handoff(conv: Any, backend: str, *, full: bool = False,
     lines: list[str] = []
     used = 0
     for row in reversed(rows):
-        who = "User" if row.get("role") == "user" else "Assistant"
+        role = str(row.get("role") or "")
+        if role not in {"user", "assistant", "compaction"}:
+            continue
+        who = {"user": "User", "assistant": "Assistant",
+               "compaction": "OpenCode context summary"}[role]
         origin = row.get("backend") or "freeda"
         body = str(row["content"]).strip()
         if who == "User":

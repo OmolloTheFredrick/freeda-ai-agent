@@ -49,6 +49,15 @@ def _enum(value: Any) -> str:
     return str(getattr(value, "value", value) or "")
 
 
+def _append_turn_block(blocks: list[dict[str, Any]], kind: str, text: str) -> None:
+    if not text:
+        return
+    if blocks and blocks[-1].get("type") == kind:
+        blocks[-1]["text"] += text
+    else:
+        blocks.append({"type": kind, "text": text})
+
+
 class _Turn:
     """Per-turn state shared by the event and permission handlers."""
 
@@ -58,6 +67,7 @@ class _Turn:
         self.text: list[str] = []
         self.final = ""
         self.reasoning: list[str] = []
+        self.blocks: list[dict[str, Any]] = []
         self.usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}
         self.cost = 0.0
         self.context: dict[str, int] = {}
@@ -337,7 +347,7 @@ class CopilotCodeAgent:
         code_backend.append_turn(conversation, "copilot", "user", user_prompt)
         code_backend.append_turn(conversation, "copilot", "assistant", answer,
                                  tools=list(turn.tools), model=turn.model or model,
-                                 reasoning="".join(turn.reasoning))
+                                 reasoning="".join(turn.reasoning), blocks=turn.blocks)
         code_backend.mark_backend(conversation, "copilot", cwd)
         return {"session": sid, "text": answer, "model": turn.model,
                 "usage": dict(turn.usage), "cost": turn.cost, "context": dict(turn.context),
@@ -363,6 +373,7 @@ class CopilotCodeAgent:
                 chunk = str(_val(d, "delta_content", ""))
                 if chunk:
                     turn.text.append(chunk)
+                    _append_turn_block(turn.blocks, "text", chunk)
                     emit("text", {"text": chunk})
             elif kind == "assistant.message":
                 if _val(d, "parent_tool_call_id"):
@@ -375,16 +386,19 @@ class CopilotCodeAgent:
                     else:
                         tail = ("\n\n" if streamed else "") + content
                     turn.text.append(tail)
+                    _append_turn_block(turn.blocks, "text", tail)
                     emit("text", {"text": tail})
                 if content:
                     turn.final = "".join(turn.text)
                 if turn.text and not "".join(turn.text).endswith("\n"):
                     turn.text.append("\n\n")
+                    _append_turn_block(turn.blocks, "text", "\n\n")
                     emit("text", {"text": "\n\n"})
             elif kind == "assistant.reasoning_delta":
                 chunk = str(_val(d, "delta_content", ""))
                 if chunk:
                     turn.reasoning.append(chunk)
+                    _append_turn_block(turn.blocks, "reasoning", chunk)
                     emit("reasoning", {"text": chunk})
             elif kind == "tool.execution_start":
                 if _val(d, "parent_tool_call_id"):
@@ -394,6 +408,9 @@ class CopilotCodeAgent:
                 turn.calls[call] = (name, time.monotonic())
                 if name not in turn.tools:
                     turn.tools.append(name)
+                turn.blocks.append({"type": "tool", "id": call, "name": name,
+                                    "args": _val(d, "arguments", {}) or {},
+                                    "result": "", "error": False, "status": "running"})
                 emit("tool_start", {"name": name, "call_id": call, "args": _val(d, "arguments", {}) or {},
                                     "title": str(_val(d, "tool_title", "") or "")})
             elif kind == "tool.execution_complete":
@@ -406,6 +423,11 @@ class CopilotCodeAgent:
                 text = _val(result, "detailed_content") or _val(result, "content") or ""
                 if not ok:
                     text = str(_val(_val(d, "error"), "message", "") or text or "tool failed")
+                block = next((b for b in reversed(turn.blocks)
+                              if b.get("type") == "tool" and b.get("id") == call), None)
+                if block:
+                    block.update(result=_clip(text), error=not ok,
+                                 status="error" if not ok else "completed")
                 emit("tool_end", {"name": name, "call_id": call, "result": _clip(text), "error": not ok,
                                   "ms": int((time.monotonic() - started) * 1000)})
             elif kind == "assistant.usage":
