@@ -224,6 +224,7 @@ export default function Index() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [launched, setLaunched] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
+  const [mediaTab, setMediaTab] = useState<'music' | 'video'>('music');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const media = useMediaQueue(gateway);
   const headerRef = useRef<ComponentRef<typeof View>>(null);
@@ -689,7 +690,8 @@ export default function Index() {
             errMsg={errMsg}
             onEnter={enterChat}
             onBrowse={() => { enterChat(null); setDrawerOpen(true); }}
-            onMedia={() => setMediaOpen(true)}
+            onMedia={() => { setMediaTab('music'); setMediaOpen(true); }}
+            onVideo={() => { setMediaTab('video'); setMediaOpen(true); }}
           />
         )}
 
@@ -740,12 +742,22 @@ export default function Index() {
                   <Pressable
                     hitSlop={{ top: 6, bottom: 6 }}
                     style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, !gateway && { opacity: 0.45 }]}
-                    onPress={() => setMediaOpen(true)}
+                    onPress={() => { setMediaTab('music'); setMediaOpen(true); }}
                     disabled={!gateway}
                     accessibilityRole="button"
                     accessibilityLabel="Media"
                   >
                     <MaterialCommunityIcons name="music-note" size={18} color={nowPlaying ? '#35d6e8' : '#dbeafe'} style={styles.iconGlow} />
+                  </Pressable>
+                  <Pressable
+                    hitSlop={{ top: 6, bottom: 6 }}
+                    style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, !gateway && { opacity: 0.45 }]}
+                    onPress={() => { setMediaTab('video'); setMediaOpen(true); }}
+                    disabled={!gateway}
+                    accessibilityRole="button"
+                    accessibilityLabel="Freeda Video"
+                  >
+                    <MaterialCommunityIcons name="video" size={18} color="#dbeafe" style={styles.iconGlow} />
                   </Pressable>
                   <Pressable
                     hitSlop={{ top: 6, bottom: 6 }}
@@ -939,7 +951,7 @@ export default function Index() {
           onJump: (offset) => media.jump(media.position + offset),
           onShuffle: media.toggleShuffle, onRepeat: media.cycleRepeat,
         }} />
-        <MediaPanel gateway={gateway} visible={mediaOpen} onClose={() => setMediaOpen(false)}
+        <MediaPanel key={mediaTab} gateway={gateway} visible={mediaOpen} initialTab={mediaTab} onClose={() => setMediaOpen(false)}
           onPlay={media.playSingle} onPlayQueue={media.playQueue} onPlayAdding={media.playAdding} shared={media.shared} onOpen={media.refresh}
           playing={media.current?.target ?? null}
           onQueueAdd={media.addToQueue} onQueueRemove={media.removeFromQueue} onQueueClear={media.clearQueue}

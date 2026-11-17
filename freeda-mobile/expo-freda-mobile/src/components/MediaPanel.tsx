@@ -18,6 +18,8 @@ type Props = {
   gateway: GatewayClient | null;
   visible: boolean;
   onClose: () => void;
+  /** Open directly on Music or Video from the app shortcuts. */
+  initialTab?: MediaKind;
   onPlay: (item: MediaItem) => void;
   /** Play a list (the shared queue, a playlist) from a song. */
   onPlayQueue: (hits: MediaHit[], start: number, from?: string | null) => void;
@@ -55,9 +57,9 @@ export const clock = (s?: number) => {
 };
 
 export function MediaPanel({
-  gateway, visible, onClose, onPlay, onPlayQueue, onPlayAdding, shared, onOpen, playing, onQueueAdd, onQueueRemove, onQueueClear, onAsk, station,
+  gateway, visible, onClose, initialTab = 'music', onPlay, onPlayQueue, onPlayAdding, shared, onOpen, playing, onQueueAdd, onQueueRemove, onQueueClear, onAsk, station,
 }: Props) {
-  const [tab, setTab] = useState<MediaKind>('music');
+  const [tab, setTab] = useState<MediaKind>(initialTab);
   const [stations, setStations] = useState<MediaStation[]>([]);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<MediaHit[]>([]);
@@ -413,7 +415,7 @@ export function MediaPanel({
                     onLongPress={tab === 'music' ? () => setMenu({ hit: h, from: 'search' }) : undefined}
                     style={({ pressed }) => [styles.track, pressed && styles.pressed]}>
                     {h.thumb ? <Image source={{ uri: smallThumb(h.thumb) }} style={styles.trackThumb} />
-                      : <View style={[styles.trackThumb, styles.iconTile]}><MaterialCommunityIcons name="music-note" size={18} color={ACCENT} /></View>}
+                      : <View style={[styles.trackThumb, styles.iconTile]}><MaterialCommunityIcons name={tab === 'video' || tab === 'movie' ? 'video' : 'music-note'} size={18} color={ACCENT} /></View>}
                     <View style={styles.flex}>
                       <Text style={styles.rowTitle} numberOfLines={1}>{h.title}</Text>
                       {!!h.subtitle && <Text style={styles.rowSub} numberOfLines={1}>{h.subtitle}</Text>}
