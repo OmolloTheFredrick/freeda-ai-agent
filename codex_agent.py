@@ -66,6 +66,15 @@ def _clip(value: Any, limit: int = 4000) -> str:
     return text if len(text) <= limit else text[:limit] + f"\n… ({len(text) - limit} more chars)"
 
 
+def _append_turn_block(blocks: list[dict[str, Any]], kind: str, text: str) -> None:
+    if not text:
+        return
+    if blocks and blocks[-1].get("type") == kind:
+        blocks[-1]["text"] += text
+    else:
+        blocks.append({"type": kind, "text": text})
+
+
 def _approval_policy() -> str:
     value = os.environ.get("FREEDA_CODEX_APPROVAL", "on-request").strip().lower()
     return value if value in ("untrusted", "on-request", "never") else "on-request"
@@ -88,6 +97,7 @@ class _Turn:
         self.turn_id = ""
         self.text: list[str] = []
         self.reasoning: list[str] = []
+        self.blocks: list[dict[str, Any]] = []
         self.usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}
         self.context: dict[str, int] = {}
         self.tools: list[str] = []
@@ -155,6 +165,60 @@ class CodexCodeAgent:
             if self._proc is not None and self._proc.returncode is None:
                 return
             await self._spawn()
+
+    def history_rows(self, thread_id: str) -> list[dict[str, Any]]:
+        """Read persisted Codex turns and restore their original item details."""
+        return self._call(self._history_rows(thread_id)).result(timeout=90)
+
+    async def _history_rows(self, thread_id: str) -> list[dict[str, Any]]:
+        await self._ready()
+        response = await self._request("thread/read", {"threadId": str(thread_id),
+                                                        "includeTurns": True})
+        thread = (response or {}).get("thread") or {}
+        rows: list[dict[str, Any]] = []
+        for turn in thread.get("turns") or []:
+            blocks: list[dict[str, Any]] = []
+            text_parts: list[str] = []
+            for item in turn.get("items") or []:
+                kind = str(item.get("type") or "") if isinstance(item, dict) else ""
+                if kind == "agentMessage":
+                    text = str(item.get("text") or "")
+                    if text:
+                        text_parts.append(text)
+                        _append_turn_block(blocks, "text", text)
+                elif kind == "reasoning":
+                    values = item.get("content") or item.get("summary") or []
+                    text = "\n\n".join(str(value) for value in values if str(value).strip())
+                    if text:
+                        _append_turn_block(blocks, "reasoning", text)
+                elif kind in {"commandExecution", "fileChange", "mcpToolCall",
+                              "dynamicToolCall", "webSearch", "imageView"}:
+                    name = self._tool_name(item) or kind
+                    args = self._tool_args(item)
+                    result, error = self._tool_result(_Turn(lambda *_: None, "", str(thread_id)), item)
+                    blocks.append({"type": "tool", "id": str(item.get("id") or ""),
+                                   "name": name, "args": args, "result": result,
+                                   "error": bool(error),
+                                   "status": "error" if error else "completed"})
+                elif kind == "contextCompaction":
+                    blocks.append({"type": "event", "label": "Context compacted",
+                                   "detail": "Codex compacted the conversation context",
+                                   "icon": "compress", "tone": "info"})
+                elif kind in {"plan", "subAgentActivity", "collabAgentToolCall"}:
+                    detail = str(item.get("text") or item.get("agentPath") or
+                                 item.get("prompt") or "").strip()
+                    blocks.append({"type": "event", "label": kind,
+                                   "detail": detail, "icon": "activity", "tone": "info"})
+            error = turn.get("error")
+            if error:
+                detail = str(error.get("message") or error) if isinstance(error, dict) else str(error)
+                blocks.append({"type": "event", "label": "Codex turn failed",
+                               "detail": detail, "icon": "alert", "tone": "error"})
+            text = "\n\n".join(part.strip() for part in text_parts if part.strip())
+            if text.strip() or blocks:
+                rows.append({"text": text.strip(), "blocks": blocks,
+                             "model": str(thread.get("model") or "")})
+        return rows
 
     async def _spawn(self) -> None:
         path = binary()
@@ -441,12 +505,29 @@ class CodexCodeAgent:
                    emit: Emit, files: list[str], preamble: str,
                    record: str = "") -> dict[str, Any]:
         import codex_accounts
+        raw_emit = emit
+        event_blocks: list[dict[str, Any]] = []
+
+        def emit(kind: str, payload: dict) -> None:
+            if kind == "notice":
+                event_blocks.append({"type": "event",
+                                     "label": str(payload.get("label") or "Event"),
+                                     "detail": str(payload.get("detail") or ""),
+                                     "icon": str(payload.get("icon") or "activity"),
+                                     "tone": str(payload.get("tone") or "info")})
+            elif kind == "model":
+                label = str(payload.get("name") or payload.get("id") or "Model changed")
+                event_blocks.append({"type": "event", "label": f"Model · {label}",
+                                     "detail": str(payload.get("backend") or "Codex"),
+                                     "icon": "cpu", "tone": "info"})
+            raw_emit(kind, payload)
+
         attempts = max(1, len(codex_accounts.chain()))
         for attempt in range(attempts):
             await self._ensure_account(emit)
             try:
                 return await self._run_once(prompt, cwd, conversation, model, emit, files, preamble,
-                                            record)
+                                            record, event_blocks)
             except _Rotate as exc:
                 if attempt + 1 >= attempts:
                     raise RuntimeError(str(exc)) from None
@@ -454,11 +535,13 @@ class CodexCodeAgent:
 
     async def _run_once(self, prompt: str, cwd: str, conversation: str, model: str,
                         emit: Emit, files: list[str], preamble: str,
-                        record: str = "") -> dict[str, Any]:
+                        record: str = "", event_blocks: Optional[list[dict[str, Any]]] = None
+                        ) -> dict[str, Any]:
         import code_backend
         await self._ready()
         thread_id, used_model = await self._thread(conversation, cwd, model, emit, preamble)
         turn = _Turn(emit, used_model or model or "default", thread_id)
+        turn.blocks = event_blocks if event_blocks is not None else []
         turn.done = asyncio.get_running_loop().create_future()
         self._turns[thread_id] = turn
         emit("session", {"id": thread_id, "cwd": cwd})
@@ -515,7 +598,8 @@ class CodexCodeAgent:
             raise RuntimeError(turn.error)
         code_backend.append_turn(conversation, "codex", "user", user_prompt)
         code_backend.append_turn(conversation, "codex", "assistant", answer, tools=list(turn.tools),
-                                 model=turn.model or model, reasoning="".join(turn.reasoning))
+                                 model=turn.model or model, reasoning="".join(turn.reasoning),
+                                 blocks=turn.blocks)
         code_backend.mark_backend(conversation, "codex", cwd)
         return {"session": thread_id, "text": answer, "model": turn.model, "usage": dict(turn.usage),
                 "context": dict(turn.context), "tools": list(turn.tools), "error": turn.error}
@@ -614,6 +698,7 @@ class CodexCodeAgent:
             if chunk:
                 turn.streamed.add(str(p.get("itemId")))
                 turn.text.append(chunk)
+                _append_turn_block(turn.blocks, "text", chunk)
                 emit("text", {"text": chunk})
         elif method in ("item/reasoning/summaryTextDelta", "item/reasoning/textDelta"):
             chunk = str(p.get("delta") or "")
@@ -624,10 +709,12 @@ class CodexCodeAgent:
                 if method == "item/reasoning/summaryTextDelta":
                     turn.reasoned.add(item_id)
                 turn.reasoning.append(chunk)
+                _append_turn_block(turn.blocks, "reasoning", chunk)
                 emit("reasoning", {"text": chunk})
         elif method == "item/reasoning/summaryPartAdded":
             if turn.reasoning and not turn.reasoning[-1].endswith("\n"):
                 turn.reasoning.append("\n\n")
+                _append_turn_block(turn.blocks, "reasoning", "\n\n")
                 emit("reasoning", {"text": "\n\n"})
         elif method == "item/commandExecution/outputDelta":
             turn.outputs.setdefault(str(p.get("itemId")), []).append(str(p.get("delta") or ""))
@@ -640,6 +727,9 @@ class CodexCodeAgent:
                 turn.calls[call] = (name, time.monotonic())
                 if name not in turn.tools:
                     turn.tools.append(name)
+                turn.blocks.append({"type": "tool", "id": call, "name": name,
+                                    "args": self._tool_args(item), "result": "",
+                                    "error": False, "status": "running"})
                 emit("tool_start", {"name": name, "call_id": call, "args": self._tool_args(item), "title": ""})
         elif method == "item/completed":
             item = p.get("item") or {}
@@ -651,22 +741,33 @@ class CodexCodeAgent:
                 if call not in turn.streamed and text:
                     tail = ("\n\n" if streamed else "") + text
                     turn.text.append(tail)
+                    _append_turn_block(turn.blocks, "text", tail)
                     emit("text", {"text": tail})
                 if turn.text and not "".join(turn.text).endswith("\n"):
                     turn.text.append("\n\n")
+                    _append_turn_block(turn.blocks, "text", "\n\n")
                     emit("text", {"text": "\n\n"})
             elif kind == "reasoning" and call not in turn.reasoned:
                 pieces = [s for s in (item.get("summary") or []) + (item.get("content") or []) if s]
                 if pieces:
                     text = "\n\n".join(pieces)
                     turn.reasoning.append(text + "\n\n")
+                    _append_turn_block(turn.blocks, "reasoning", text + "\n\n")
                     emit("reasoning", {"text": text + "\n\n"})
             elif call in turn.calls:
                 name, started = turn.calls.pop(call)
                 result, failed = self._tool_result(turn, item)
+                block = next((b for b in reversed(turn.blocks)
+                              if b.get("type") == "tool" and b.get("id") == call), None)
+                if block:
+                    block.update(result=result, error=failed,
+                                 status="error" if failed else "completed")
                 emit("tool_end", {"name": name, "call_id": call, "result": result, "error": failed,
                                   "ms": int((time.monotonic() - started) * 1000)})
             elif kind == "contextCompaction":
+                turn.blocks.append({"type": "compaction",
+                                    "summary": str(item.get("summary") or "Context compacted by Codex."),
+                                    "meta": "Codex"})
                 emit("notice", {"tone": "ok", "icon": "compress", "label": "Context compacted", "detail": ""})
         elif method == "thread/tokenUsage/updated":
             usage = p.get("tokenUsage") or {}

@@ -49,6 +49,15 @@ def _enum(value: Any) -> str:
     return str(getattr(value, "value", value) or "")
 
 
+def _append_turn_block(blocks: list[dict[str, Any]], kind: str, text: str) -> None:
+    if not text:
+        return
+    if blocks and blocks[-1].get("type") == kind:
+        blocks[-1]["text"] += text
+    else:
+        blocks.append({"type": kind, "text": text})
+
+
 class _Turn:
     """Per-turn state shared by the event and permission handlers."""
 
@@ -58,6 +67,7 @@ class _Turn:
         self.text: list[str] = []
         self.final = ""
         self.reasoning: list[str] = []
+        self.blocks: list[dict[str, Any]] = []
         self.usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}
         self.cost = 0.0
         self.context: dict[str, int] = {}
@@ -133,6 +143,62 @@ class CopilotCodeAgent:
         if self._client is None:
             await asyncio.wrap_future(self.start())
         return self._client
+
+    def history_rows(self, session_id: str) -> list[dict[str, Any]]:
+        """Read completed turns, with their original reasoning and tool events."""
+        return self._call(self._history_rows(session_id)).result(timeout=90)
+
+    async def _history_rows(self, session_id: str) -> list[dict[str, Any]]:
+        client = await self._client_ready()
+        session = next((s for s in self._sessions.values()
+                        if str(getattr(s, "session_id", "")) == str(session_id)), None)
+        owned = session is None
+        if session is None:
+            session = await client.resume_session(str(session_id), streaming=False)
+
+        def make_turn() -> _Turn:
+            blocks: list[dict[str, Any]] = []
+
+            def emit(kind: str, payload: dict) -> None:
+                if kind == "notice":
+                    blocks.append({"type": "event",
+                                   "label": str(payload.get("label") or "Event"),
+                                   "detail": str(payload.get("detail") or ""),
+                                   "icon": str(payload.get("icon") or "activity"),
+                                   "tone": str(payload.get("tone") or "info")})
+                elif kind == "model":
+                    label = str(payload.get("name") or payload.get("id") or "Model changed")
+                    blocks.append({"type": "event", "label": f"Model · {label}",
+                                   "detail": str(payload.get("backend") or "Copilot"),
+                                   "icon": "cpu", "tone": "info"})
+
+            turn = _Turn(emit, "")
+            turn.blocks = blocks
+            return turn
+
+        rows: list[dict[str, Any]] = []
+        turn = make_turn()
+
+        def save() -> None:
+            text = turn.final or "".join(turn.text)
+            if text.strip() or turn.blocks:
+                rows.append({"text": text.strip(), "blocks": list(turn.blocks),
+                             "model": turn.model})
+
+        try:
+            for event in await session.get_events():
+                if _enum(getattr(event, "type", "")) == "user.message":
+                    save()
+                    turn = make_turn()
+                self._on_event(turn, event)
+            save()
+            return rows
+        finally:
+            if owned:
+                try:
+                    await session.disconnect()
+                except Exception:
+                    pass
 
     def stop(self) -> None:
         """Disconnect sessions and stop the runtime (app shutdown)."""
@@ -281,6 +347,24 @@ class CopilotCodeAgent:
                    emit: Emit, files: list[str], preamble: str = "",
                    record: str = "") -> dict[str, Any]:
         import code_backend
+        raw_emit = emit
+        event_blocks: list[dict[str, Any]] = []
+        active_blocks = event_blocks
+
+        def emit(kind: str, payload: dict) -> None:
+            if kind == "notice":
+                active_blocks.append({"type": "event",
+                                      "label": str(payload.get("label") or "Event"),
+                                      "detail": str(payload.get("detail") or ""),
+                                      "icon": str(payload.get("icon") or "activity"),
+                                      "tone": str(payload.get("tone") or "info")})
+            elif kind == "model":
+                label = str(payload.get("name") or payload.get("id") or "Model changed")
+                active_blocks.append({"type": "event", "label": f"Model · {label}",
+                                      "detail": str(payload.get("backend") or "Copilot"),
+                                      "icon": "cpu", "tone": "info"})
+            raw_emit(kind, payload)
+
         session = await self._session(conversation, cwd, model, emit, preamble)
         sid = session.session_id
         if model and model != "auto" and model != getattr(session, "_freeda_model", None):
@@ -290,6 +374,8 @@ class CopilotCodeAgent:
                 emit("notice", {"tone": "warn", "icon": "cpu", "label": "Model switch failed", "detail": str(exc)})
         session._freeda_model = model
         turn = _Turn(emit, model or "auto")
+        turn.blocks = event_blocks
+        active_blocks = turn.blocks
         turn.done = asyncio.get_running_loop().create_future()
         self._turns[sid] = turn
         emit("session", {"id": sid, "cwd": cwd})
@@ -337,7 +423,7 @@ class CopilotCodeAgent:
         code_backend.append_turn(conversation, "copilot", "user", user_prompt)
         code_backend.append_turn(conversation, "copilot", "assistant", answer,
                                  tools=list(turn.tools), model=turn.model or model,
-                                 reasoning="".join(turn.reasoning))
+                                 reasoning="".join(turn.reasoning), blocks=turn.blocks)
         code_backend.mark_backend(conversation, "copilot", cwd)
         return {"session": sid, "text": answer, "model": turn.model,
                 "usage": dict(turn.usage), "cost": turn.cost, "context": dict(turn.context),
@@ -363,6 +449,7 @@ class CopilotCodeAgent:
                 chunk = str(_val(d, "delta_content", ""))
                 if chunk:
                     turn.text.append(chunk)
+                    _append_turn_block(turn.blocks, "text", chunk)
                     emit("text", {"text": chunk})
             elif kind == "assistant.message":
                 if _val(d, "parent_tool_call_id"):
@@ -375,16 +462,19 @@ class CopilotCodeAgent:
                     else:
                         tail = ("\n\n" if streamed else "") + content
                     turn.text.append(tail)
+                    _append_turn_block(turn.blocks, "text", tail)
                     emit("text", {"text": tail})
                 if content:
                     turn.final = "".join(turn.text)
                 if turn.text and not "".join(turn.text).endswith("\n"):
                     turn.text.append("\n\n")
+                    _append_turn_block(turn.blocks, "text", "\n\n")
                     emit("text", {"text": "\n\n"})
             elif kind == "assistant.reasoning_delta":
                 chunk = str(_val(d, "delta_content", ""))
                 if chunk:
                     turn.reasoning.append(chunk)
+                    _append_turn_block(turn.blocks, "reasoning", chunk)
                     emit("reasoning", {"text": chunk})
             elif kind == "tool.execution_start":
                 if _val(d, "parent_tool_call_id"):
@@ -394,6 +484,9 @@ class CopilotCodeAgent:
                 turn.calls[call] = (name, time.monotonic())
                 if name not in turn.tools:
                     turn.tools.append(name)
+                turn.blocks.append({"type": "tool", "id": call, "name": name,
+                                    "args": _val(d, "arguments", {}) or {},
+                                    "result": "", "error": False, "status": "running"})
                 emit("tool_start", {"name": name, "call_id": call, "args": _val(d, "arguments", {}) or {},
                                     "title": str(_val(d, "tool_title", "") or "")})
             elif kind == "tool.execution_complete":
@@ -406,6 +499,11 @@ class CopilotCodeAgent:
                 text = _val(result, "detailed_content") or _val(result, "content") or ""
                 if not ok:
                     text = str(_val(_val(d, "error"), "message", "") or text or "tool failed")
+                block = next((b for b in reversed(turn.blocks)
+                              if b.get("type") == "tool" and b.get("id") == call), None)
+                if block:
+                    block.update(result=_clip(text), error=not ok,
+                                 status="error" if not ok else "completed")
                 emit("tool_end", {"name": name, "call_id": call, "result": _clip(text), "error": not ok,
                                   "ms": int((time.monotonic() - started) * 1000)})
             elif kind == "assistant.usage":

@@ -14,6 +14,7 @@ Integrate with Freeda:
 from __future__ import annotations
 
 import base64
+import difflib
 import json
 import os
 import shutil
@@ -1659,6 +1660,7 @@ function startTurn() {
   lucide.createIcons(); scrollDown();
 }
 let liveTurnMeta = null;
+let activeCodeCompaction = null, activeCodeCompactionRaw = '';
 function appendTurnAttribution() {
   if (!curTurn || !liveTurnMeta) return;
   const label = [liveTurnMeta.agent, liveTurnMeta.model].filter(Boolean).join(' · ');
@@ -1667,6 +1669,33 @@ function appendTurnAttribution() {
   badge.className = 'status-chip tag text-slate-400 turn-attribution';
   badge.textContent = label;
   curTurn.appendChild(badge);
+}
+function codeCompaction(p = {}) {
+  if (!curTurn) startTurn();
+  if (p.phase === 'start') {
+    activeCodeCompaction = compactionCard({ meta: p.reason || '' });
+    activeCodeCompaction.querySelector('.c-lbl').textContent = 'compacting context…';
+    activeCodeCompactionRaw = '';
+    curTurn.appendChild(activeCodeCompaction);
+  } else if (p.phase === 'delta') {
+    if (!activeCodeCompaction) return;
+    activeCodeCompactionRaw += p.delta || '';
+    activeCodeCompaction.querySelector('.reason-body').innerHTML = fmt(activeCodeCompactionRaw);
+  } else if (p.phase === 'end') {
+    const item = p.item || {};
+    const card = activeCodeCompaction || compactionCard(item);
+    card.querySelector('.c-lbl').textContent = 'context compacted';
+    card.querySelector('.c-meta').textContent = item.meta || '';
+    card.querySelector('.reason-body').innerHTML = fmt(item.summary || activeCodeCompactionRaw);
+    if (!activeCodeCompaction) curTurn.appendChild(card);
+    activeCodeCompaction = null; activeCodeCompactionRaw = '';
+  } else {
+    if (activeCodeCompaction) activeCodeCompaction.remove();
+    activeCodeCompaction = null; activeCodeCompactionRaw = '';
+    if (p.item) curTurn.appendChild(itemNode(p.item));
+  }
+  if (window.lucide) lucide.createIcons();
+  scrollDown();
 }
 function toolBrief(args) {
   // A one-line preview of a tool call: prefer a human-meaningful field over
@@ -1683,7 +1712,6 @@ function appendReasoning(t) {
   if (!curReason) {
     const det = document.createElement('details');
     det.className = 'reason card rounded-xl';
-    det.open = true;
     det.innerHTML =
       '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
       '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
@@ -1735,7 +1763,6 @@ function toolEnd({ id, result, ms, error }) {
     (error ? 'border-rose-500/40 text-rose-300' : 'border-slate-800 text-sky-200');
   const out = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
   r.textContent = (out && out.trim()) ? out : (error ? '(no output)' : '(empty result)');
-  if (error) d.open = true;  // surface failures without a click
   lucide.createIcons(); scrollDown();
 }
 function appendText(t) {
@@ -1781,7 +1808,6 @@ function liveReasonStart(p) {
   liveEnsureTurn(); liveTouch();
   const det = document.createElement('details');
   det.className = 'reason card rounded-xl';
-  det.open = true;
   det.innerHTML =
     '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
     '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
@@ -1863,6 +1889,20 @@ function noticeChip(it) {
   if (it.detail) d.title = it.detail;
   return d;
 }
+function eventCard(it) {
+  const d = document.createElement('details');
+  d.className = 'reason card rounded-xl';
+  d.innerHTML =
+    '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
+    '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
+    '<i data-lucide="' + escAttr(it.icon || 'activity') + '" class="w-3.5 h-3.5 text-cyan-300"></i>' +
+    '<span class="text-cyan-200 shrink-0">' + esc(it.label || 'Event') + '</span>' +
+    (it.detail ? '<span class="text-slate-500 truncate">' + esc(it.detail) + '</span>' : '') +
+    '</summary>' +
+    (it.detail ? '<div class="reason-body prose-f prose-r px-3.5 pb-3.5 whitespace-pre-wrap">' +
+      esc(it.detail) + '</div>' : '');
+  return d;
+}
 function compactionCard(it) {
   const det = document.createElement('details');
   det.className = 'reason card rounded-xl';
@@ -1878,6 +1918,7 @@ function compactionCard(it) {
 function itemNode(it) {
   if (it.kind === 'error') return errorCard(it);
   if (it.kind === 'compaction') return compactionCard(it);
+  if (it.kind === 'event') return eventCard(it);
   return noticeChip(it);
 }
 function liveItem(p) {
@@ -2482,7 +2523,7 @@ function transcriptItemsFrag(items, opts) {
         liveParts[it.key] = { kind: 'reason', raw: it.text || '', el: det,
           body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate'), final: false };
       }
-    } else if (it.kind === 'error' || it.kind === 'notice' || it.kind === 'compaction') {
+    } else if (it.kind === 'error' || it.kind === 'notice' || it.kind === 'compaction' || it.kind === 'event') {
       turn.appendChild(itemNode(it));
     } else if (it.kind === 'status') {
       const s = document.createElement('div');
@@ -2504,7 +2545,8 @@ function renderMoreBanner() {
   b.className = 'tag max-w-4xl w-full mx-auto text-center text-slate-400 hover:text-slate-200 cursor-pointer';
   b.innerHTML = transcriptLoading
     ? '<span class="dots">loading earlier turns</span>'
-    : '<i data-lucide="chevrons-up" class="inline w-3 h-3"></i> earlier turns';
+    : '<i data-lucide="chevrons-up" class="inline w-3 h-3"></i> ' +
+      (transcriptSession.startsWith('conv:') ? 'load previous conversation' : 'earlier turns');
   b.addEventListener('click', loadOlderTranscript);
   stream.insertBefore(b, stream.firstChild);
   if (window.lucide) lucide.createIcons();
@@ -2558,7 +2600,8 @@ async function loadOlderTranscript() {
   if (window.lucide) lucide.createIcons();
   if (anchorEl) jumpScroll(stream.scrollTop + (anchorEl.getBoundingClientRect().top - anchorTop));
   log('loaded ' + (d.loaded_messages || 0) + ' earlier messages');
-  if (transcriptHasMore && !d.unreachable && stream.scrollHeight <= stream.clientHeight + 8) loadOlderTranscript();
+  if (transcriptHasMore && !d.unreachable && !transcriptSession.startsWith('conv:') &&
+      stream.scrollHeight <= stream.clientHeight + 8) loadOlderTranscript();
 }
 
 stream.addEventListener('scroll', () => {
@@ -2585,7 +2628,8 @@ function renderTranscript(d) {
   if (window.lucide) lucide.createIcons();
   scrollDown(true);
   // A first page shorter than the viewport cannot scroll; fill it now.
-  if (transcriptHasMore && stream.scrollHeight <= stream.clientHeight + 8) loadOlderTranscript();
+  if (transcriptHasMore && !transcriptSession.startsWith('conv:') &&
+      stream.scrollHeight <= stream.clientHeight + 8) loadOlderTranscript();
 }
 
 async function openSession(name) {
@@ -2727,6 +2771,7 @@ const FreedaBridge = {
     else if (kind === 'brain_model') { if (mode !== 'code' && p.label) { brainInfo = { mode: mode, brain: p.brain, label: p.label, provider: p.provider, model: p.model, srv: p.srv }; renderModel(); } }
     else if (kind === 'mode') { if (p.mode && p.mode !== mode) { setMode(p.mode, false); log('mode -> ' + p.mode); } }
     else if (kind === 'reasoning') { appendReasoning(p.text || ''); }
+    else if (kind === 'compaction') { codeCompaction(p); }
     else if (kind === 'tool_start') toolStart(p);
     else if (kind === 'tool_end') toolEnd(p);
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
@@ -4094,24 +4139,58 @@ class _OpenCodeProjectService:
 
     @classmethod
     def _woven_items(cls, msg: dict[str, Any]) -> list[dict[str, Any]]:
-        """A turn another agent (Copilot) ran in this conversation."""
+        """Render a canonical code turn, retaining its reasoning and tools."""
         text = str(msg.get("text") or "")
-        if not text.strip():
-            return []
         if msg.get("role") == "user":
-            return [{"kind": "user", "text": text}]
+            return [{"kind": "user", "text": text}] if text.strip() else []
         name = cls._BACKEND_NAMES.get(str(msg.get("backend") or ""),
                                       str(msg.get("backend") or "another agent").title())
-        tools = msg.get("tools") or []
+        blocks = msg.get("blocks") if isinstance(msg.get("blocks"), list) else []
+        tool_blocks = [b for b in blocks if isinstance(b, dict) and b.get("type") == "tool"]
+        tools = tool_blocks or msg.get("tools") or []
         bits = [name, str(msg.get("model") or "")]
         if tools:
             bits.append(f"{len(tools)} tool{'s' if len(tools) != 1 else ''}")
         items: list[dict[str, Any]] = []
-        reasoning = str(msg.get("reasoning") or "")
-        if reasoning.strip():
-            items.append({"kind": "reasoning", "text": reasoning, "key": f"reason:{msg.get('id')}:0"})
-        items += [{"kind": "assistant", "text": text, "key": f"text:{msg.get('id')}:0"},
-                  {"kind": "status", "label": " · ".join(b for b in bits if b)}]
+        if blocks:
+            text_ord = reason_ord = 0
+            for block in blocks:
+                if not isinstance(block, dict):
+                    continue
+                kind = str(block.get("type") or "")
+                if kind == "text" and str(block.get("text") or "").strip():
+                    items.append({"kind": "assistant", "text": str(block["text"]),
+                                  "key": f"text:{msg.get('id')}:{text_ord}"})
+                    text_ord += 1
+                elif kind == "reasoning" and str(block.get("text") or "").strip():
+                    items.append({"kind": "reasoning", "text": str(block["text"]),
+                                  "key": f"reason:{msg.get('id')}:{reason_ord}"})
+                    reason_ord += 1
+                elif kind == "tool":
+                    items.append({"kind": "tool", "id": str(block.get("id") or ""),
+                                  "name": str(block.get("name") or "tool"),
+                                  "args": block.get("args") or {},
+                                  "result": block.get("result") or "",
+                                  "error": bool(block.get("error")),
+                                  "status": str(block.get("status") or "unknown")})
+                elif kind == "compaction":
+                    items.append({"kind": "compaction",
+                                  "summary": str(block.get("summary") or ""),
+                                  "meta": str(block.get("meta") or "")})
+                elif kind == "event":
+                    items.append({"kind": "event", "label": str(block.get("label") or "Event"),
+                                  "detail": str(block.get("detail") or ""),
+                                  "icon": str(block.get("icon") or "activity"),
+                                  "tone": str(block.get("tone") or "info")})
+        else:
+            reasoning = str(msg.get("reasoning") or "")
+            if reasoning.strip():
+                items.append({"kind": "reasoning", "text": reasoning,
+                              "key": f"reason:{msg.get('id')}:0"})
+            if text.strip():
+                items.append({"kind": "assistant", "text": text,
+                              "key": f"text:{msg.get('id')}:0"})
+        items.append({"kind": "status", "label": " · ".join(b for b in bits if b)})
         return items
 
     @staticmethod
@@ -4433,24 +4512,37 @@ class _OpenCodeProjectService:
             return 0.0
 
     @classmethod
-    def woven_messages(cls, conv: str, *, include_opencode: bool = False) -> list[dict[str, Any]]:
+    def woven_messages(cls, conv: str, *, include_opencode: bool = False,
+                       rows_override: Optional[list[dict[str, Any]]] = None) -> list[dict[str, Any]]:
         """Conversation turns from the shared log as transcript records."""
         import code_backend
 
         out = []
-        rows = list(enumerate(code_backend.read_turns(conv)))
+        rows = list(enumerate(rows_override if rows_override is not None
+                              else code_backend.read_turns(conv)))
         rows.sort(key=lambda pair: (float(pair[1].get("ts") or 0), pair[0]))
         for i, row in rows:
             if not include_opencode and row.get("backend") == "opencode":
                 continue
-            out.append({"type": "woven", "id": f"woven:{conv}:{i}",
-                        "time": {"created": int(float(row.get("ts") or 0) * 1000)},
-                        "role": str(row.get("role") or ""),
-                        "backend": str(row.get("backend") or "freeda"),
-                        "text": str(row.get("content") or ""),
-                        "tools": list(row.get("tools") or []),
-                        "reasoning": str(row.get("reasoning") or ""),
-                        "model": str(row.get("model") or "")})
+            role = str(row.get("role") or "")
+            common = {"id": f"woven:{conv}:{i}",
+                      "time": {"created": int(float(row.get("ts") or 0) * 1000)}}
+            if role == "compaction":
+                out.append({**common, "type": "compaction", "status": "completed",
+                            "summary": str(row.get("content") or ""),
+                            "reason": "OpenCode compacted context",
+                            "model": {"id": str(row.get("model") or "")}})
+            elif role == "compaction_error":
+                out.append({**common, "type": "compaction", "status": "failed",
+                            "error": str(row.get("content") or "Context compaction failed")})
+            else:
+                out.append({**common, "type": "woven", "role": role,
+                            "backend": str(row.get("backend") or "freeda"),
+                            "text": str(row.get("content") or ""),
+                            "tools": list(row.get("tools") or []),
+                            "blocks": list(row.get("blocks") or []),
+                            "reasoning": str(row.get("reasoning") or ""),
+                            "model": str(row.get("model") or "")})
         return out
 
     def _weave(self, session_id: str, entry: dict[str, Any]) -> None:
@@ -4701,6 +4793,7 @@ class WorkspaceApi:
         self._tool_seq = 0
         self._last_reason = 0.0
         self._opencode_projects = _OpenCodeProjectService()
+        self._native_history_cache: dict[tuple[str, str], list[dict[str, Any]]] = {}
         # Approval requests arrive on the agent thread; the card is only usable
         # if this window is actually on screen, so a presenter callback raises it.
         self._approval_sink = self._on_approval_request
@@ -4719,6 +4812,9 @@ class WorkspaceApi:
         self._live_compact = ""
         self._live_last_error = ""
         self._live_flush = threading.Event()
+        self._compaction_watch_lock = threading.RLock()
+        self._compaction_watch_session = ""
+        self._compaction_watch_stop: Optional[threading.Event] = None
         self._ide: Optional[Any] = None
 
     # -- wiring ------------------------------------------------------------
@@ -4727,6 +4823,7 @@ class WorkspaceApi:
         threading.Thread(target=_warm_usage, daemon=True).start()
         try:
             win.events.closed += lambda *args: (self.unwatch_project_session(),
+                                           self.stop_compaction_watch(),
                                            self._opencode_projects.close(),
                                            self._close_ide(),
                                            _stop_copilot())
@@ -5004,6 +5101,201 @@ class WorkspaceApi:
         if client is not None and hasattr(client, "unpin_resumed"):
             client.unpin_resumed()
 
+    @staticmethod
+    def _history_text_key(value: Any) -> str:
+        return " ".join(str(value or "").split()).casefold()
+
+    def _opencode_history_rows(self, session_ids: list[str]) -> list[dict[str, Any]]:
+        messages: list[dict[str, Any]] = []
+        for session_id in session_ids:
+            try:
+                entry = self._opencode_projects._transcript_entry(session_id, refresh=True)
+            except Exception as exc:
+                print(f"[workspace] OpenCode history {session_id}: {type(exc).__name__}: {exc}",
+                      flush=True)
+                continue
+            messages.extend(m for m in entry.get("messages") or []
+                            if isinstance(m, dict) and m.get("type") != "woven")
+        messages.sort(key=self._opencode_projects._created)
+        rows: list[dict[str, Any]] = []
+        text_parts: list[str] = []
+        blocks: list[dict[str, Any]] = []
+
+        def append_block(kind: str, text: str) -> None:
+            if text and blocks and blocks[-1].get("type") == kind:
+                blocks[-1]["text"] += text
+            elif text:
+                blocks.append({"type": kind, "text": text})
+
+        def flush() -> None:
+            text = "\n\n".join(part.strip() for part in text_parts if part.strip()).strip()
+            if text or blocks:
+                rows.append({"text": text, "blocks": list(blocks), "model": ""})
+            text_parts.clear()
+            blocks.clear()
+
+        for msg in messages:
+            kind = str(msg.get("type") or "").lower()
+            if kind == "user":
+                flush()
+            elif kind == "assistant":
+                for part in msg.get("content") or []:
+                    if not isinstance(part, dict):
+                        continue
+                    part_type = str(part.get("type") or "").lower()
+                    if part_type == "text":
+                        text = str(part.get("text") or "")
+                        if text.strip():
+                            text_parts.append(text)
+                            append_block("text", text)
+                    elif part_type == "reasoning":
+                        append_block("reasoning", str(part.get("text") or ""))
+                    elif part_type == "tool":
+                        item = self._opencode_projects._tool_item(part)
+                        blocks.append({"type": "tool", "id": item.get("id", ""),
+                                       "name": item.get("name", "tool"),
+                                       "args": item.get("args") or {},
+                                       "result": item.get("result") or "",
+                                       "error": bool(item.get("error")),
+                                       "status": item.get("status") or "unknown"})
+                status = self._opencode_projects._assistant_status(msg)
+                if status and status != "OpenCode":
+                    blocks.append({"type": "event", "label": status, "detail": "",
+                                   "icon": "activity", "tone": "info"})
+                if msg.get("error"):
+                    blocks.append({"type": "event", "label": "OpenCode error",
+                                   "detail": str(msg.get("error")), "icon": "alert", "tone": "error"})
+            elif kind == "compaction":
+                blocks.append({"type": "compaction",
+                               "summary": str(msg.get("summary") or msg.get("text") or ""),
+                               "meta": str(msg.get("reason") or "")})
+            elif kind in {"synthetic", "model-switched", "agent-switched", "idle"}:
+                items = self._opencode_projects._transcript_items([msg])
+                for item in items:
+                    if item.get("kind") in {"notice", "error", "compaction", "status"}:
+                        block = {"type": item["kind"] if item["kind"] == "compaction" else "event",
+                                 "label": item.get("label") or item.get("title") or "Event",
+                                 "detail": item.get("detail") or item.get("message") or "",
+                                 "icon": item.get("icon") or "activity",
+                                 "tone": item.get("tone") or "info"}
+                        blocks.append(block)
+        flush()
+        return rows
+
+    def _native_history_rows(self, conv: str, backend: str) -> list[dict[str, Any]]:
+        import code_backend
+
+        key = (conv, backend)
+        if key in self._native_history_cache:
+            return self._native_history_cache[key]
+        session_ids = code_backend.session_ids_for(conv, backend)
+        history: list[dict[str, Any]] = []
+        try:
+            if backend == "opencode":
+                history = self._opencode_history_rows(session_ids)
+            elif backend == "copilot" and session_ids:
+                import copilot_agent
+                if copilot_agent.available():
+                    agent = copilot_agent.agent()
+                    for session_id in session_ids:
+                        try:
+                            history.extend(agent.history_rows(session_id))
+                        except Exception as exc:
+                            print(f"[workspace] Copilot history {session_id}: "
+                                  f"{type(exc).__name__}: {exc}", flush=True)
+            elif backend == "codex" and session_ids:
+                import codex_agent
+                if codex_agent.available():
+                    agent = codex_agent.agent()
+                    for session_id in session_ids:
+                        try:
+                            history.extend(agent.history_rows(session_id))
+                        except Exception as exc:
+                            print(f"[workspace] Codex history {session_id}: "
+                                  f"{type(exc).__name__}: {exc}", flush=True)
+        except Exception as exc:
+            print(f"[workspace] native history {backend}/{conv}: {type(exc).__name__}: {exc}",
+                  flush=True)
+        self._native_history_cache[key] = history
+        return history
+
+    def _hydrate_conversation_page(self, conv: str, rows: list[dict[str, Any]]) -> None:
+        by_backend: dict[str, list[dict[str, Any]]] = {}
+        for row in rows:
+            if row.get("role") == "assistant":
+                by_backend.setdefault(str(row.get("backend") or ""), []).append(row)
+        for backend, assistant_rows in by_backend.items():
+            native_rows = self._native_history_rows(conv, backend)
+            unused = set(range(len(native_rows)))
+            for index, row in enumerate(assistant_rows):
+                source = self._history_text_key(row.get("content"))
+                if not source or not unused:
+                    continue
+                scores = [(difflib.SequenceMatcher(None, source,
+                           self._history_text_key(native_rows[i].get("text"))).ratio(), i)
+                          for i in unused]
+                score, match = max(scores, default=(0.0, -1))
+                if score < 0.78:
+                    # Native and canonical streams can differ in whitespace or
+                    # combine adjacent assistant messages; preserve ordering as
+                    # a fallback when both streams contain the same turn count.
+                    ordered = sorted(unused)
+                    if len(ordered) == len(assistant_rows) - index:
+                        match = ordered[0]
+                    else:
+                        continue
+                unused.discard(match)
+                detailed = native_rows[match].get("blocks") or []
+                existing = row.get("blocks") or []
+                if detailed:
+                    combined = [dict(block) for block in detailed if isinstance(block, dict)]
+                    seen = set()
+
+                    def block_key(block: dict[str, Any]) -> tuple[Any, ...]:
+                        kind = str(block.get("type") or "")
+                        if kind in {"text", "reasoning"}:
+                            return kind, str(block.get("text") or "")
+                        if kind == "tool":
+                            return kind, str(block.get("id") or ""), str(block.get("name") or ""), \
+                                json.dumps(block.get("args") or {}, sort_keys=True, default=str)
+                        if kind == "compaction":
+                            return kind, str(block.get("summary") or "")
+                        return kind, str(block.get("label") or ""), str(block.get("detail") or "")
+
+                    seen.update(block_key(block) for block in combined)
+                    for block in existing:
+                        if isinstance(block, dict) and block_key(block) not in seen:
+                            combined.append(block)
+                            seen.add(block_key(block))
+                    row["blocks"] = combined
+                    if not row.get("reasoning"):
+                        row["reasoning"] = "\n\n".join(
+                            str(block.get("text") or "") for block in detailed
+                            if block.get("type") == "reasoning")
+
+    def _conversation_page(self, rows: list[dict[str, Any]], cursor: int = 0,
+                           turns_per_page: int = 2, conversation: str = "") -> dict[str, Any]:
+        """Return a suffix or preceding page containing whole user turns."""
+        total = len(rows)
+        try:
+            shown = max(0, min(total, int(cursor)))
+        except (TypeError, ValueError):
+            shown = 0
+        end = total - shown if shown else total
+        starts = [i for i, row in enumerate(rows[:end]) if row.get("role") == "user"]
+        if not starts:
+            start = 0
+        else:
+            start = starts[max(0, len(starts) - max(1, turns_per_page))]
+        page = rows[start:end]
+        if conversation:
+            self._hydrate_conversation_page(conversation, page)
+        return {"ok": True, "items": _OpenCodeProjectService._transcript_items(
+                    _OpenCodeProjectService.woven_messages(
+                        "", include_opencode=True, rows_override=page)),
+                "cursor": total - start, "loaded_messages": len(page),
+                "has_more": start > 0, "unreachable": False}
+
     def _open_conversation(self, conv: str, folder: str) -> dict[str, Any]:
         """Open the canonical cross-backend conversation from its shared log."""
         import code_backend
@@ -5011,8 +5303,7 @@ class WorkspaceApi:
         rows = code_backend.read_turns(conv)
         if not rows:
             return {"ok": False, "error": "That conversation has no messages.", "items": []}
-        svc = _OpenCodeProjectService
-        items = svc._transcript_items(svc.woven_messages(conv, include_opencode=True))
+        page = self._conversation_page(rows, conversation=conv)
         code_backend.adopt_conversation(conv, folder)
         self._continue_code(conv)
         last = next((str(r.get("backend") or "") for r in reversed(rows)
@@ -5020,15 +5311,26 @@ class WorkspaceApi:
         cp_session = code_backend.session_for(conv, last)
         title = " ".join(next((r["content"] for r in rows if r.get("role") == "user"), "").split())[:80]
         return {"ok": True, "session": {"id": self._CONV_PREFIX + conv, "title": title},
-                "items": items, "cursor": len(rows), "has_more": False,
-                "loaded_messages": len(rows), "conversation": conv,
+                "items": page["items"], "cursor": page["cursor"],
+                "has_more": page["has_more"],
+                "loaded_messages": page["loaded_messages"], "conversation": conv,
                 "model": None,
                 "context": _usage_context(last, cp_session) if last and cp_session else None}
 
     def load_transcript_page(self, session_id: str, cursor: int = 0) -> dict[str, Any]:
         """Older messages for the open transcript, loaded as the user scrolls up."""
+        session_id = str(session_id or "")
+        if session_id.startswith(self._CONV_PREFIX):
+            try:
+                import code_backend
+                conv = session_id[len(self._CONV_PREFIX):]
+                return self._conversation_page(code_backend.read_turns(conv), cursor,
+                                               conversation=conv)
+            except Exception as exc:
+                return {"ok": False, "error": f"Could not load previous conversation: {exc}",
+                        "items": [], "has_more": False}
         try:
-            return self._opencode_projects.transcript_page(str(session_id or ""), cursor)
+            return self._opencode_projects.transcript_page(session_id, cursor)
         except Exception as exc:
             message = f"Could not load earlier turns: {type(exc).__name__}: {exc}"
             print(f"[workspace] {message}", flush=True)
@@ -5210,6 +5512,78 @@ class WorkspaceApi:
             self._live_session = ""
             self._live_text = {}
             self._live_reason = {}
+        return True
+
+    def watch_code_compactions(self, session_id: str, conv: str) -> bool:
+        """Persist and display compaction summaries for the active Code turn."""
+        session_id, conv = str(session_id or "").strip(), str(conv or "").strip()
+        if not session_id or not conv:
+            return False
+        with self._compaction_watch_lock:
+            if (session_id == self._compaction_watch_session
+                    and self._compaction_watch_stop is not None
+                    and not self._compaction_watch_stop.is_set()):
+                return True
+            if self._compaction_watch_stop is not None:
+                self._compaction_watch_stop.set()
+            stop = threading.Event()
+            self._compaction_watch_stop = stop
+            self._compaction_watch_session = session_id
+
+        def receive(event: dict[str, Any]) -> None:
+            if stop.is_set():
+                return
+            data = event.get("data") if isinstance(event.get("data"), dict) else {}
+            if str(data.get("sessionID") or "") != session_id:
+                return
+            kind = str(event.get("type") or "")
+            def emit_live(phase: str, **payload: Any) -> None:
+                with self._lock:
+                    active = self._active and not self._stop
+                if active:
+                    self._emit("compaction", {"phase": phase, **payload})
+
+            if kind == "session.compaction.started":
+                emit_live("start", reason=str(data.get("reason") or ""))
+            elif kind == "session.compaction.delta":
+                delta = str(data.get("text") or "")
+                if delta:
+                    emit_live("delta", delta=delta)
+            elif kind == "session.compaction.ended":
+                summary = str(data.get("text") or data.get("summary") or "").strip()
+                if summary:
+                    import code_backend
+                    code_backend.append_turn(conv, "opencode", "compaction", summary,
+                                             model=_oc_model_label(data.get("model")))
+                emit_live("end", item=_oc_compaction_item(data, data.get("text")))
+            elif kind == "session.compaction.failed":
+                error = _oc_error_text(data.get("error") or "Context compaction failed")
+                if error:
+                    import code_backend
+                    code_backend.append_turn(conv, "opencode", "compaction_error", error)
+                item = _oc_error_item(data.get("error") or "Context compaction failed")
+                if item.get("kind") == "error":
+                    item["title"] = "Context compaction failed"
+                emit_live("failed", item=item)
+
+        def run() -> None:
+            try:
+                self._opencode_projects.stream_events(stop, receive)
+            except Exception as exc:  # pragma: no cover - defensive
+                if not stop.is_set():
+                    print(f"[workspace] compaction watch failed: {exc}", flush=True)
+
+        threading.Thread(target=run, daemon=True).start()
+        return True
+
+    def stop_compaction_watch(self) -> bool:
+        with self._compaction_watch_lock:
+            stop = self._compaction_watch_stop
+            self._compaction_watch_stop = None
+            self._compaction_watch_session = ""
+        if stop is None:
+            return False
+        stop.set()
         return True
 
     def _live_reader(self, session_id: str, stop: threading.Event) -> None:
@@ -5789,6 +6163,14 @@ class WorkspaceApi:
             self._log(note["label"] + (f": {note['detail'][:100]}" if note["detail"] else ""))
         elif kind == "model":
             self._emit("model", {k: str(p.get(k) or "") for k in ("backend", "id", "name")})
+        elif kind == "opencode_session":
+            session_id = str(p.get("session_id") or "")
+            conv = str(p.get("conversation") or "")
+            cwd = str(p.get("cwd") or "")
+            if session_id and conv:
+                import code_backend
+                code_backend.register_session(conv, "opencode", session_id, cwd)
+                self.watch_code_compactions(session_id, conv)
 
     # -- code backend ------------------------------------------------------
     def get_code_backend(self) -> dict[str, Any]:
