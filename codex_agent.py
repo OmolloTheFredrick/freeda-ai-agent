@@ -517,11 +517,6 @@ class CodexCodeAgent:
                                      "detail": str(payload.get("detail") or ""),
                                      "icon": str(payload.get("icon") or "activity"),
                                      "tone": str(payload.get("tone") or "info")})
-            elif kind == "model":
-                label = str(payload.get("name") or payload.get("id") or "Model changed")
-                event_blocks.append({"type": "event", "label": f"Model · {label}",
-                                     "detail": str(payload.get("backend") or "Codex"),
-                                     "icon": "cpu", "tone": "info"})
             raw_emit(kind, payload)
 
         attempts = max(1, len(codex_accounts.chain()))

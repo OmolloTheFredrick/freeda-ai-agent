@@ -1662,11 +1662,6 @@ class LocalLMClient:
                     "icon": str(payload.get("icon") or "activity"),
                     "tone": str(payload.get("tone") or "info"),
                 })
-            elif kind == "model":
-                label = str(payload.get("name") or payload.get("id") or "Model changed")
-                assistant_blocks.append({"type": "event", "label": f"Model · {label}",
-                                         "detail": str(payload.get("backend") or "OpenCode"),
-                                         "icon": "cpu", "tone": "info"})
             raw_emit(kind, **payload)
 
         emit("model", backend="opencode", id=provider.model, name=provider.model)

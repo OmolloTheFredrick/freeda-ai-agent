@@ -4178,10 +4178,12 @@ class _OpenCodeProjectService:
                                   "summary": str(block.get("summary") or ""),
                                   "meta": str(block.get("meta") or "")})
                 elif kind == "event":
-                    items.append({"kind": "event", "label": str(block.get("label") or "Event"),
-                                  "detail": str(block.get("detail") or ""),
-                                  "icon": str(block.get("icon") or "activity"),
-                                  "tone": str(block.get("tone") or "info")})
+                    label = str(block.get("label") or "Event")
+                    if not label.startswith(("Model ·", "Model →")):
+                        items.append({"kind": "event", "label": label,
+                                      "detail": str(block.get("detail") or ""),
+                                      "icon": str(block.get("icon") or "activity"),
+                                      "tone": str(block.get("tone") or "info")})
         else:
             reasoning = str(msg.get("reasoning") or "")
             if reasoning.strip():
@@ -5158,10 +5160,6 @@ class WorkspaceApi:
                                        "result": item.get("result") or "",
                                        "error": bool(item.get("error")),
                                        "status": item.get("status") or "unknown"})
-                status = self._opencode_projects._assistant_status(msg)
-                if status and status != "OpenCode":
-                    blocks.append({"type": "event", "label": status, "detail": "",
-                                   "icon": "activity", "tone": "info"})
                 if msg.get("error"):
                     blocks.append({"type": "event", "label": "OpenCode error",
                                    "detail": str(msg.get("error")), "icon": "alert", "tone": "error"})
@@ -5173,8 +5171,11 @@ class WorkspaceApi:
                 items = self._opencode_projects._transcript_items([msg])
                 for item in items:
                     if item.get("kind") in {"notice", "error", "compaction", "status"}:
+                        label = str(item.get("label") or item.get("title") or "Event")
+                        if label.startswith(("Model ·", "Model →")):
+                            continue
                         block = {"type": item["kind"] if item["kind"] == "compaction" else "event",
-                                 "label": item.get("label") or item.get("title") or "Event",
+                                 "label": label,
                                  "detail": item.get("detail") or item.get("message") or "",
                                  "icon": item.get("icon") or "activity",
                                  "tone": item.get("tone") or "info"}
