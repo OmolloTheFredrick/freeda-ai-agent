@@ -1655,7 +1655,18 @@ function newBotTurn() {
 function startTurn() {
   curTurn = newBotTurn();
   curText = null; curRaw = ''; tools = {}; curReason = null; curReasonRaw = '';
+  liveTurnMeta = null;
   lucide.createIcons(); scrollDown();
+}
+let liveTurnMeta = null;
+function appendTurnAttribution() {
+  if (!curTurn || !liveTurnMeta) return;
+  const label = [liveTurnMeta.agent, liveTurnMeta.model].filter(Boolean).join(' · ');
+  if (!label) return;
+  const badge = document.createElement('div');
+  badge.className = 'status-chip tag text-slate-400 turn-attribution';
+  badge.textContent = label;
+  curTurn.appendChild(badge);
 }
 function toolBrief(args) {
   // A one-line preview of a tool call: prefer a human-meaningful field over
@@ -2320,7 +2331,7 @@ function renderProjectSessions(data) {
   box.innerHTML = back + list.map((s) => {
     const dir = s.directory || projPath;
     const conv = s.kind === 'conversation';
-    const icon = conv ? 'github' : ((s.backends || []).length > 1 ? 'messages-square' : 'message-square');
+    const icon = conv ? 'messages-square' : ((s.backends || []).length > 1 ? 'messages-square' : 'message-square');
     return '<div role="button" tabindex="0" data-id="' + escAttr(s.id) + '" data-title="' + escAttr(s.title || '') + '" onclick="openProjectSession(this.dataset.id, this.dataset.title)" ' +
       'onkeydown="if(event.key===\'Enter\'&&event.target===this)openProjectSession(this.dataset.id, this.dataset.title)" ' +
       'class="w-full text-left p-3 rounded-xl flex items-start gap-3 group hover:bg-white/5 border border-transparent cursor-pointer" ' +
@@ -2721,11 +2732,22 @@ const FreedaBridge = {
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); refreshModelInfo(); }
     else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); curTurn.appendChild(noticeChip(p)); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
-    else if (kind === 'model') { if (p.backend === 'copilot') { cpLast = { id: p.id, name: p.name || p.id }; renderModel(); } else if (p.backend === 'codex') { cxLast = { id: p.id, name: p.name || p.id }; renderModel(); } }
+    else if (kind === 'model') {
+      const agents = { opencode: 'OpenCode', copilot: 'Copilot', codex: 'Codex' };
+      if (mode === 'code' && p.backend) liveTurnMeta = { agent: agents[p.backend] || p.backend, model: p.name || p.id || '' };
+      if (p.backend === 'copilot') { cpLast = { id: p.id, name: p.name || p.id }; renderModel(); }
+      else if (p.backend === 'codex') { cxLast = { id: p.id, name: p.name || p.id }; renderModel(); }
+    }
     else if (kind === 'approval_request') { showApproval(p); }
     else if (kind === 'ide') { ideForward(p.kind, p.payload); }
     else if (kind === 'approval_closed') { if (p.id && p.id === approvalCurrent) { hideApproval(); log('approval withdrawn: ' + (p.reason || ''), 'amber'); } }
-    else if (kind === 'done') { finish(); refreshModelInfo(); refreshSessions(); setTimeout(refreshSessions, 3000); }
+    else if (kind === 'done') {
+      finish(true); refreshModelInfo(); refreshSessions(); setTimeout(refreshSessions, 3000);
+      if (mode === 'code' && curProject) {
+        bridgeCall('list_project_sessions', curProject, projectPaths[curProject] || '')
+          .then(renderProjectSessions).catch(() => {});
+      }
+    }
   },
   setMcp(o) { Object.assign(MCP, o); renderMcp(); },
   setContext(a, b) {
@@ -2768,9 +2790,11 @@ const FreedaBridge = {
   liveIdle(p) { liveIdle(p); },
 };
 window.FreedaBridge = FreedaBridge;
-function finish() {
+function finish(completed = false) {
   endReasoning();
   if (curText) curText.classList.remove('caret');
+  if (completed) appendTurnAttribution();
+  liveTurnMeta = null;
   curTurn = null; curText = null; Orb.setState('idle'); setBusy(false);
 }
 function setBusy(on) {
@@ -4079,7 +4103,7 @@ class _OpenCodeProjectService:
         name = cls._BACKEND_NAMES.get(str(msg.get("backend") or ""),
                                       str(msg.get("backend") or "another agent").title())
         tools = msg.get("tools") or []
-        bits = [f"via {name}", str(msg.get("model") or "")]
+        bits = [name, str(msg.get("model") or "")]
         if tools:
             bits.append(f"{len(tools)} tool{'s' if len(tools) != 1 else ''}")
         items: list[dict[str, Any]] = []
@@ -4135,7 +4159,7 @@ class _OpenCodeProjectService:
         model_id = model.get("id") if isinstance(model, dict) else ""
         finish = str(msg.get("finish") or "").strip()
         tokens = msg.get("tokens") if isinstance(msg.get("tokens"), dict) else {}
-        bits = [b for b in (model_id, finish) if b]
+        bits = [b for b in ("OpenCode", model_id, finish) if b]
         try:
             out = int(tokens.get("output") or 0)
             if out:
@@ -4409,13 +4433,15 @@ class _OpenCodeProjectService:
             return 0.0
 
     @classmethod
-    def woven_messages(cls, conv: str) -> list[dict[str, Any]]:
-        """The conversation's turns from other agents, as transcript records."""
+    def woven_messages(cls, conv: str, *, include_opencode: bool = False) -> list[dict[str, Any]]:
+        """Conversation turns from the shared log as transcript records."""
         import code_backend
 
         out = []
-        for i, row in enumerate(code_backend.read_turns(conv)):
-            if row.get("backend") == "opencode":
+        rows = list(enumerate(code_backend.read_turns(conv)))
+        rows.sort(key=lambda pair: (float(pair[1].get("ts") or 0), pair[0]))
+        for i, row in rows:
+            if not include_opencode and row.get("backend") == "opencode":
                 continue
             out.append({"type": "woven", "id": f"woven:{conv}:{i}",
                         "time": {"created": int(float(row.get("ts") or 0) * 1000)},
@@ -4614,34 +4640,29 @@ CONV_PREFIX = "conv:"
 
 
 def weave_code_conversations(data: dict[str, Any], folder: str) -> None:
-    """Mark OpenCode sessions also continued on Copilot/Codex, and add the
-    folder's conversations that never ran on OpenCode (``conv:`` rows)."""
+    """Expose one stable ``conv:`` row per Freeda conversation in this folder.
+
+    OpenCode native session rows linked to a Freeda conversation are hidden;
+    unlinked native sessions remain available as standalone legacy rows.
+    """
     import code_backend
 
-    rows = data.get("sessions") or []
-    mixed: dict[str, list[str]] = {}
-    for conv, entry in list(code_backend._load_sessions().items()):
-        backends = (entry or {}).get("backends") or {}
-        sid = str((backends.get("opencode") or {}).get("session") or "")
-        others = [b for b in ("copilot", "codex") if (backends.get(b) or {}).get("session")]
-        if sid and others:
-            mixed[sid] = others
-    for row in rows:
-        if row.get("id") in mixed:
-            others = mixed[row["id"]]
-            names = _OpenCodeProjectService._BACKEND_NAMES
-            row["subtitle"] = (row.get("subtitle") or "") + "".join(f" · + {names.get(b, b)}" for b in others)
-            row["backends"] = ["opencode", *others]
+    conversations = code_backend.conversations_in(folder)
+    visible_conversations = {row["conversation"] for row in conversations}
+    rows = [row for row in (data.get("sessions") or [])
+            if code_backend.conversation_for("opencode", str(row.get("id") or ""))
+            not in visible_conversations]
     extra = []
-    for conv in code_backend.conversations_in(folder):
+    for conv in conversations:
         turns = code_backend.read_turns(conv["conversation"])
         first = next((t["content"] for t in turns if t.get("role") == "user"), "")
         title = " ".join(str(first).split())[:80] or "Code conversation"
         names = [_OpenCodeProjectService._BACKEND_NAMES.get(b, b) for b in conv["backends"]]
+        labels = " · ".join(names or ["Freeda"])
         extra.append({
             "id": CONV_PREFIX + conv["conversation"],
             "directory": folder, "title": title,
-            "subtitle": " · ".join(names or ["Freeda"]) + f" · {conv['turns']} messages",
+            "subtitle": labels + f" · {sum(1 for t in turns if t.get('role') == 'assistant')} turns",
             "outcome": "", "kind": "conversation", "backends": conv["backends"],
             "updated": conv["updated"] * 1000.0,
             "age": _OpenCodeProjectService._age(conv["updated"] * 1000.0),
@@ -4984,24 +5005,25 @@ class WorkspaceApi:
             client.unpin_resumed()
 
     def _open_conversation(self, conv: str, folder: str) -> dict[str, Any]:
-        """A conversation that has only run on Copilot/Codex, from the shared log."""
+        """Open the canonical cross-backend conversation from its shared log."""
         import code_backend
 
         rows = code_backend.read_turns(conv)
         if not rows:
             return {"ok": False, "error": "That conversation has no messages.", "items": []}
         svc = _OpenCodeProjectService
-        items = svc._transcript_items(svc.woven_messages(conv))
+        items = svc._transcript_items(svc.woven_messages(conv, include_opencode=True))
         code_backend.adopt_conversation(conv, folder)
         self._continue_code(conv)
-        last = next((r.get("backend") for r in reversed(rows) if r.get("role") == "assistant"), "") or "copilot"
+        last = next((str(r.get("backend") or "") for r in reversed(rows)
+                     if r.get("role") == "assistant"), "")
         cp_session = code_backend.session_for(conv, last)
         title = " ".join(next((r["content"] for r in rows if r.get("role") == "user"), "").split())[:80]
         return {"ok": True, "session": {"id": self._CONV_PREFIX + conv, "title": title},
                 "items": items, "cursor": len(rows), "has_more": False,
                 "loaded_messages": len(rows), "conversation": conv,
                 "model": None,
-                "context": _usage_context(last, cp_session) if cp_session else None}
+                "context": _usage_context(last, cp_session) if last and cp_session else None}
 
     def load_transcript_page(self, session_id: str, cursor: int = 0) -> dict[str, Any]:
         """Older messages for the open transcript, loaded as the user scrolls up."""

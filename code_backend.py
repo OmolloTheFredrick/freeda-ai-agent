@@ -337,6 +337,18 @@ def _entry(conv: Any = None) -> dict[str, Any]:
     return entry
 
 
+def _native_session_ids(slot: Any) -> list[str]:
+    """All native sessions ever associated with one backend conversation."""
+    if not isinstance(slot, dict):
+        return []
+    saved = slot.get("session_ids")
+    ids = [str(value) for value in saved if value] if isinstance(saved, (list, tuple)) else []
+    current = str(slot.get("session") or "")
+    if current and current not in ids:
+        ids.append(current)
+    return ids
+
+
 def session_for(conv: Any, backend: str, cwd: str = "") -> str:
     """The native session id ``backend`` last used for ``conv`` (or "")."""
     entry = _load_sessions().get(_conversation_id(conv)) or {}
@@ -371,6 +383,10 @@ def link_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> Non
         # Turns run in this native session, so long ones can be rotated.
         same = str(slot.get("session") or "") == str(session_id)
         slot["native_turns"] = (int(slot.get("native_turns") or 0) + 1) if same else 1
+        session_ids = _native_session_ids(slot)
+        if str(session_id) not in session_ids:
+            session_ids.append(str(session_id))
+        slot["session_ids"] = session_ids
         slot["session"] = str(session_id)
         slot["updated"] = time.time()
         if cwd:
@@ -551,7 +567,7 @@ def conversation_for(backend: str, session_id: str) -> str:
     with _sessions_lock:
         for conv, entry in _load_sessions().items():
             slot = ((entry or {}).get("backends") or {}).get(backend) or {}
-            if str(slot.get("session") or "") == session_id:
+            if session_id in _native_session_ids(slot):
                 stamp = float(slot.get("updated") or 0)
                 if stamp > newest:
                     best, newest = conv, stamp
@@ -691,11 +707,7 @@ def sync_native(conv: Any, backend: str, rows: list[dict[str, Any]]) -> int:
 
 
 def conversations_in(folder_path: str) -> list[dict[str, Any]]:
-    """Conversations in ``folder_path`` that have no OpenCode session yet.
-
-    These ran only on Copilot, so OpenCode's session list does not know them;
-    the project browser lists them next to OpenCode's own sessions.
-    """
+    """All saved Code conversations in ``folder_path``, regardless of backend."""
     target = _real(os.path.expanduser(folder_path)) if folder_path else ""
     if not target:
         return []
@@ -705,19 +717,23 @@ def conversations_in(folder_path: str) -> list[dict[str, Any]]:
     for conv, entry in items:
         entry = entry or {}
         backends = entry.get("backends") or {}
-        if (backends.get("opencode") or {}).get("session"):
-            continue
-        if not int(entry.get("turns") or 0):
+        turns = read_turns(conv)
+        if not turns:
             continue
         cwds = {_real(entry.get("folder") or "")} | {
             str(slot.get("cwd") or "") for slot in backends.values() if isinstance(slot, dict)}
         if target not in cwds:
             continue
         updated = max([float((slot or {}).get("updated") or 0) for slot in backends.values()]
+                      + [float(t.get("ts") or 0) for t in turns]
                       + [float(entry.get("created") or 0)])
+        turn_backends = {str(t.get("backend") or "") for t in turns if t.get("backend")}
+        turn_backends.update(b for b, slot in backends.items() if _native_session_ids(slot))
         out.append({"conversation": conv, "updated": updated,
-                    "backends": sorted(b for b, slot in backends.items()
-                                       if isinstance(slot, dict) and slot.get("session")),
+                    "backends": sorted(turn_backends),
+                    "session_ids": {b: _native_session_ids(slot)
+                                    for b, slot in backends.items()
+                                    if _native_session_ids(slot)},
                     "turns": int(entry.get("turns") or 0)})
     out.sort(key=lambda row: row["updated"], reverse=True)
     return out

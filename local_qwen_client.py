@@ -1481,6 +1481,7 @@ class LocalLMClient:
         # Freeda conversation must not join whatever OpenCode ran last here.
         cont_latest = bool(fa.OPENCODE_CONTINUE) and code_backend.may_continue_latest(conv)
         emit = _emitter(on_event)
+        emit("model", backend="opencode", id=provider.model, name=provider.model)
 
         def build_prompt(full: bool) -> str:
             # One conversation, two agents: a resumed session gets only what
