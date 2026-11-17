@@ -4115,7 +4115,7 @@ class _OpenCodeProjectService:
                     cls._push_unique(items, _oc_error_item(msg.get("error") or "The run failed"))
                 elif outcome == "interrupted":
                     cls._push_unique(items, _oc_error_item({"type": "aborted"}))
-                elif outcome:
+                elif outcome and outcome.lower() not in {"success", "succeeded", "completed"}:
                     items.append({"kind": "status", "label": outcome})
             elif mtype == "model-switched":
                 label = _oc_model_label(msg.get("model"))
@@ -4239,6 +4239,8 @@ class _OpenCodeProjectService:
         model = msg.get("model")
         model_id = model.get("id") if isinstance(model, dict) else ""
         finish = str(msg.get("finish") or "").strip()
+        if finish.lower() in {"success", "succeeded", "completed"}:
+            finish = ""
         tokens = msg.get("tokens") if isinstance(msg.get("tokens"), dict) else {}
         bits = [b for b in ("OpenCode", model_id, finish) if b]
         try:
@@ -5640,6 +5642,8 @@ class WorkspaceApi:
 
     def _status_label(self, model_id: str, data: dict[str, Any]) -> str:
         finish = str(data.get("finish") or "").strip()
+        if finish.lower() in {"success", "succeeded", "completed"}:
+            finish = ""
         bits = [b for b in (model_id, finish) if b]
         tokens = data.get("tokens") if isinstance(data.get("tokens"), dict) else {}
         try:
