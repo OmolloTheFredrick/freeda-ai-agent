@@ -22,6 +22,7 @@ from freeda_memory import MemorySearchTool, MemoryAddTool
 from exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
 from simple_web_search_tool import SimpleWebSearchTool
 from mode_tool import SwitchModeTool
+from media_control_tool import MediaControlTool
 from identity_tools import (
     IdentityGetTool, IdentityAddTool, ContactsSearchTool, ContactsGetTool,
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
@@ -169,7 +170,7 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     ordered = [active[n] for n in sorted(active, key=lambda n: (order.get(n, len(order)), n))]
     # Always offer the mode switcher first (it still passes the per-mode filter).
     ordered.insert(0, SwitchModeTool())
-    ordered.extend([JiraSearchTool(), JiraGetTool(), JiraCreateTool(), SendEmailTool()])
+    ordered.extend([JiraSearchTool(), JiraGetTool(), JiraCreateTool(), SendEmailTool(), MediaControlTool()])
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
     # Freeda contact / working-memory tools

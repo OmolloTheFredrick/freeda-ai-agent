@@ -108,6 +108,7 @@ from typing import Any, Callable, Dict, List, Optional
 import webview
 
 import macos_app
+import media_store
 from media_core import _page
 from music_player import MUSIC_PAGE
 
@@ -122,7 +123,7 @@ IDENTITY = macos_app.Identity(
     script=__file__,
 )
 
-STATE_PATH = Path(os.environ.get("FREEDA_MEDIA_STATE") or (Path.home() / ".pyclaw" / "freeda_media.json"))
+STATE_PATH = media_store.PATH
 URL_TTL = 50 * 60            # resolved stream URLs expire after a few hours; refresh well before
 SEARCH_N = 8
 # Some HLS CDNs (e.g. the rousav "tiles" provider) reject the default
@@ -1525,6 +1526,7 @@ _DEFAULT_STATE: Dict[str, Any] = {
     "queue": [], "index": -1, "volume": 0.8, "shuffle": False, "repeat": "off", "liked": [],
     "mini": {"music": False, "video": False}, "mini_pos": {},
     "video": {"volume": 0.8, "autoplay": True, "loop": False, "rate": 1, "liked": []},
+    "playlists": {}, "tracks": {}, "devices": {},
 }
 
 
@@ -1570,13 +1572,23 @@ class MediaHub:
         return state
 
     def _save(self) -> None:
+        # Other processes (the phone, Freeda's tools) write the queue and the
+        # shared library too, so only this window's own settings are saved here.
+        # The queue itself goes through ``media_store`` (see ``MusicApi.sync``).
         try:
-            STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-            tmp = STATE_PATH.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.state))
-            tmp.replace(STATE_PATH)
+            with media_store.locked() as disk:
+                for k, v in self.state.items():
+                    if k not in media_store.SHARED_KEYS and k not in ("queue", "index"):
+                        disk[k] = v
+            self.reload_shared()
         except OSError:
             pass
+
+    def reload_shared(self) -> None:
+        """Adopt the queue, likes and playlists as the other devices left them."""
+        disk = media_store.read()
+        for k in (*media_store.SHARED_KEYS, "queue"):
+            self.state[k] = disk.get(k, self.state.get(k))
 
     # -- geometry
     def _area(self) -> Dict[str, int]:
@@ -1924,11 +1936,9 @@ class MediaHub:
             if self.music is not None:
                 self._js(self.music, f"enqueue({json.dumps(entries)}, true)")
             else:
-                queue = self.state["queue"]
-                self.state["index"] = len(queue)
-                queue.extend(entries)
+                media_store.enqueue([media_store.to_hit(e) for e in entries], play=True)
+                self.reload_shared()
                 self._autoplay_music = True
-                self._save()
                 self.open_music()
         self._active = "music"
         extra = f" and {len(entries) - 1} more" if len(entries) > 1 else ""
@@ -2109,18 +2119,55 @@ class MusicApi(_CommonApi):
     _kind = "music"
 
     def boot(self) -> Dict[str, Any]:
+        import song_info
+        song_info.start_warmer()  # song notes for the shared queue, made in the background
+        HUB.reload_shared()
+        disk = media_store.read()
         s = HUB.state
         autoplay, HUB._autoplay_music = HUB._autoplay_music, False
-        return {"autoplay": autoplay, "mini": bool(HUB.state["mini"].get("music")), "state": {k: s[k] for k in ("queue", "index", "volume", "shuffle", "repeat", "liked")}}
+        state = {k: s[k] for k in ("volume", "shuffle", "repeat", "liked")}
+        state.update(queue=disk["queue"], index=disk.get("index", -1))
+        return {"autoplay": autoplay, "mini": bool(HUB.state["mini"].get("music")), "state": state}
 
-    def sync(self, data: Dict[str, Any]) -> None:
+    def sync(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Save this window's queue unless another device changed it first.
+
+        ``base`` is the queue the window last saw; if the stored queue has moved
+        on from it, the window must adopt that one instead (see ``poll``).
+        """
         if not isinstance(data, dict):
-            return
+            return {}
         with HUB._lock:
-            for k in ("queue", "index", "volume", "shuffle", "repeat"):
+            for k in ("volume", "shuffle", "repeat"):
                 if k in data:
                     HUB.state[k] = data[k]
+            external = False
+            with media_store.locked() as disk:
+                base = data.get("base")
+                if "queue" in data:
+                    if base is not None and media_store.fingerprint(disk["queue"]) != base:
+                        external = True
+                    else:
+                        disk["queue"] = data["queue"]
+                        disk["index"] = data.get("index", -1)
+                        for k in ("shuffle", "repeat"):
+                            if k in data:
+                                disk[k] = data[k]
+                if not external:
+                    now = disk["queue"][disk["index"]] if 0 <= disk.get("index", -1) < len(disk["queue"]) else None
+                    if now:
+                        disk["devices"]["desktop"] = {"title": now.get("title", ""), "artist": now.get("artist", ""),
+                                                      "url": now.get("url", ""), "playing": True, "at": time.time()}
             HUB._save()
+            return {"external": external}
+
+    def poll(self, base: str) -> Dict[str, Any]:
+        """The shared state if it moved past ``base`` (the queue the window holds)."""
+        disk = media_store.read()
+        if media_store.fingerprint(disk["queue"]) == base:
+            return {"changed": False, "liked": disk["liked"]}
+        return {"changed": True, "queue": disk["queue"], "index": disk.get("index", -1), "liked": disk["liked"],
+                "shuffle": bool(disk.get("shuffle")), "repeat": disk.get("repeat", "off")}
 
     def resolve(self, url: str, fresh: bool = False) -> Dict[str, Any]:
         try:
@@ -2142,16 +2189,80 @@ class MusicApi(_CommonApi):
             return {"error": _clean_err(exc)}
 
     def like(self, url: str) -> bool:
-        with HUB._lock:
-            liked: List[str] = HUB.state["liked"]
-            if url in liked:
-                liked.remove(url)
-                on = False
-            else:
-                liked.append(url)
-                on = True
-            HUB._save()
+        on = media_store.toggle_like(url)
+        HUB.reload_shared()
         return on
+
+    # -- playlists shared with every device --------------------------------
+    @staticmethod
+    def _entries(hits: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        return [media_store.to_entry(h) for h in hits]
+
+    def library(self) -> Dict[str, Any]:
+        return {"playlists": media_store.library()}
+
+    def playlist(self, name: str) -> Dict[str, Any]:
+        return {"name": name, "entries": self._entries(media_store.playlist(str(name or "")))}
+
+    def playlist_add(self, name: str, entry: Dict[str, Any]) -> Dict[str, Any]:
+        name = str(name or "").strip()
+        if not name or not (entry or {}).get("url"):
+            return {"error": "A playlist and a song are required."}
+        media_store.playlist_add(name, entry)
+        HUB.reload_shared()
+        return self.library()
+
+    def playlist_remove(self, name: str, url: str) -> Dict[str, Any]:
+        media_store.playlist_remove(str(name or ""), str(url or ""))
+        HUB.reload_shared()
+        return self.playlist(name)
+
+    def playlist_create(self, name: str) -> Dict[str, Any]:
+        if not media_store.playlist_create(str(name or "")):
+            return {"error": "That name is taken or not allowed."}
+        return self.library()
+
+    def playlist_delete(self, name: str) -> Dict[str, Any]:
+        media_store.playlist_delete(str(name or ""))
+        return self.library()
+
+    # -- AI notes and questions -------------------------------------------
+    def info(self, entry: Dict[str, Any], refresh: bool = False) -> Dict[str, Any]:
+        import song_info
+        song_info.start_warmer()
+        try:
+            rec = song_info.get(entry or {}, bool(refresh))
+            return song_info.for_ui(rec, rec.get("url") or song_info._url(entry or {}))
+        except Exception as exc:  # noqa: BLE001
+            return {"error": _clean_err(exc)}
+
+    def tags(self) -> Dict[str, Any]:
+        """Groups from the saved song notes (genre, mood, artist, label, decade...); see ``song_info.library_tags``."""
+        import song_info
+        try:
+            return song_info.library_tags()
+        except Exception as exc:  # noqa: BLE001
+            return {"error": _clean_err(exc), "tags": [], "songs": {}, "groups": {}, "songsBy": {}, "kinds": []}
+
+    def genre(self, tag: str, exclude: str = "", kind: str = "genre") -> Dict[str, Any]:
+        """Saved songs (queue, Liked, playlists) in a group (a genre by default); entries have ``tags`` and ``in``."""
+        import song_info
+        try:
+            r = song_info.by_facet(str(kind or "genre"), str(tag or ""), str(exclude or ""))
+        except Exception as exc:  # noqa: BLE001
+            return {"error": _clean_err(exc)}
+        return {"kind": r["kind"], "tag": r["tag"], "entries": [{**media_store.to_entry(e), "tags": e["tags"], "in": e["in"]}
+                                             for e in r["entries"]]}
+
+    def ask(self, question: str, entry: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        import song_info
+        try:
+            out = song_info.ask(str(question or ""), "music", entry)
+        except Exception as exc:  # noqa: BLE001
+            return {"error": _clean_err(exc)}
+        if out.get("play"):
+            out["play"] = media_store.to_entry(out["play"])
+        return out
 
 
 class VideoApi(_CommonApi):

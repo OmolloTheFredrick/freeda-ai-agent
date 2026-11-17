@@ -44,7 +44,67 @@ export type ProjectSession = {
 // Result of opening, starting or following a chat or project session.
 export type MediaKind = 'radio' | 'music' | 'video' | 'movie';
 export type MediaStation = { id: string; label: string };
-export type MediaHit = { title: string; subtitle: string; thumb: string; target: string };
+export type MediaHit = { title: string; subtitle: string; thumb: string; target: string; duration?: number };
+/** AI notes on a song, cached on Freeda Desktop and shared by every device. */
+export type SongInfo = {
+  title: string; artist: string; featuring: string[]; album: string; year: number | null; released: string;
+  genres: string[]; labels: string[]; producers: string[]; writers: string[];
+  country?: string; language?: string; moods?: string[];
+  album_info?: { type: string; year: number | null; tracks: number | null; about: string };
+  summary: string; story: string; artist_bio: string; charts: string; facts: string[];
+  lyrics?: string;
+  similar: { title: string; artist: string }[]; confidence: 'high' | 'medium' | 'low';
+};
+/** Freeda's answer about the player, and what she did (``play``/``station`` are for the phone to start). */
+export type MediaAnswer = {
+  answer: string; done: string[]; actions: { type: string }[];
+  play: MediaHit | null; station: string | null; model?: string;
+};
+/** Ways saved songs group: genre, mood, artist, album, label, producer, decade, year, country, language. */
+export type GroupKind = 'genre' | 'mood' | 'artist' | 'album' | 'label' | 'producer' | 'decade' | 'year' | 'country' | 'language';
+export type GroupCount = { tag: string; count: number };
+/** Groups from the saved song notes, across the queue, Liked and playlists; ``songs`` is the genre slice. */
+export type MediaTags = {
+  tags: GroupCount[]; songs: Record<string, string[]>;
+  groups: Partial<Record<GroupKind, GroupCount[]>>; songsBy: Record<string, Partial<Record<GroupKind, string[]>>>;
+  kinds: { kind: GroupKind; label: string }[];
+};
+/** Song info plus the groups the song is in and search links (Spotify, Genius, Wikipedia...). */
+export type SongInfoResult = {
+  info: SongInfo; model: string; cached: boolean;
+  facets?: Partial<Record<GroupKind, string[]>>; links?: { group: 'listen' | 'read'; label: string; url: string }[];
+  /** How many other saved songs share each group value: {artist: {Drake: 4}}. */
+  related?: Partial<Record<GroupKind, Record<string, number>>>;
+};
+
+/** "More by X", "More from the 2010s"... for a group. */
+export function groupPhrase(kind: GroupKind, v: string): string {
+  const w: Record<GroupKind, string> = {
+    genre: `more ${v}`, mood: `more ${v}`, artist: `more by ${v}`, album: `more from ${v}`, label: `more on ${v}`,
+    producer: `more produced by ${v}`, decade: `more from the ${v}`, year: `more from ${v}`, country: `more from ${v}`,
+    language: `more in ${v}`,
+  };
+  return w[kind] ?? `more ${v}`;
+}
+
+const fold = (x: string) => x.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Same rule as song_info.facet_matches: genres and moods nest, the rest are exact (case- and accent-blind) names. */
+export function groupMatches(kind: GroupKind, want: string, have: string[] | undefined): boolean {
+  if (kind === 'genre' || kind === 'mood') return tagMatches(want, have);
+  const w = fold(want);
+  return !!w && !!have?.some((h) => fold(h) === w);
+}
+/** A saved song in a genre, with where it lives ("Queue", "Liked", playlist names). */
+export type GenreHit = MediaHit & { tags: string[]; in: string[] };
+
+/** Whether a song tagged ``have`` belongs under ``want`` ("R&B" covers "Contemporary R&B"); same rule as the desktop. */
+export function tagMatches(want: string, have: string[] | undefined): boolean {
+  const w = want.toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+  if (!w || !have?.length) return false;
+  const re = new RegExp('(^|[^\\w&])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w&])');
+  return have.some((h) => re.test(h.toLowerCase().replace(/-/g, ' ')) || re.test(h.toLowerCase()));
+}
+
 export type MediaItem = {
   kind: MediaKind; url: string; audio: string; hls: boolean;
   title: string; subtitle: string; thumb: string;
@@ -92,10 +152,43 @@ export type BridgeInfo = {
   restarting: boolean;
 };
 
+let logClient: GatewayClient | null = null;
+const logBacklog: string[] = [];
+
+/** Send a diagnostic line to the bridge's ~/.pyclaw/phone.log (buffered until connected). */
+export function phoneLog(msg: string) {
+  if (!logClient) { if (logBacklog.length < 100) logBacklog.push(msg); return; }
+  logClient.log(msg);
+}
+
+/** A list-sized thumbnail: YouTube's maxres art is 1280x720 and costs memory per row. */
+export const smallThumb = (url: string) => url.replace(/\/(maxresdefault|sddefault|hqdefault)\.jpg/, '/mqdefault.jpg');
+
+/** The queue shared with Freeda Desktop's music player and Freeda's tools. */
+export type SharedQueue = {
+  items: MediaHit[];
+  index: number;
+  shuffle: boolean;
+  repeat: 'off' | 'all' | 'one';
+  devices: Record<string, { title: string; artist: string; playing: boolean }>;
+};
+
+/** Freeda driving the phone's player. */
+export type MediaCommand = {
+  action: 'play' | 'pause' | 'resume' | 'next' | 'previous' | 'stop' | 'like' | 'shuffle' | 'repeat' | 'sync';
+  hits?: MediaHit[];
+  /** Where in ``hits`` to start. */
+  start?: number;
+  /** What ``hits`` is: "shared" (the queue every device edits) or "playlist:<name>". */
+  source?: string;
+  item?: MediaItem;
+};
+
 export type PushEvent =
   | { type: 'approval'; approval: Approval }
   | { type: 'bridge_restarting'; reason?: string; pid?: number }
   | { type: 'modes'; modes: ModesInfo }
+  | { type: 'media'; command: MediaCommand }
   | { type: 'approval_closed'; id: string; reason?: string };
 
 type Pending = {
@@ -231,6 +324,10 @@ export class GatewayClient {
                 this.modes = msg.data as ModesInfo;
                 this.push({ type: 'modes', modes: this.modes });
               }
+              return;
+            }
+            if (msg.name === 'media') {
+              if (msg.data?.action) this.push({ type: 'media', command: msg.data as MediaCommand });
               return;
             }
             const p = this.pending.get(msg.id);
@@ -373,6 +470,30 @@ export class GatewayClient {
     return this.request('media.play', { kind, target });
   }
 
+  mediaQueue(): Promise<SharedQueue> {
+    return this.request('media.queue', {});
+  }
+
+  mediaQueueSet(items: MediaHit[], index: number): Promise<SharedQueue> {
+    return this.request('media.queue.set', { items, index });
+  }
+
+  mediaQueueAdd(items: MediaHit[]): Promise<SharedQueue> {
+    return this.request('media.queue.add', { items });
+  }
+
+  mediaQueueRemove(target: string): Promise<SharedQueue> {
+    return this.request('media.queue.remove', { target });
+  }
+
+  mediaQueueClear(): Promise<SharedQueue> {
+    return this.request('media.queue.clear', {});
+  }
+
+  mediaNow(item: MediaHit | null, playing = true): Promise<{ ok: boolean }> {
+    return this.request('media.now', { item, playing });
+  }
+
   mediaLibrary(): Promise<{ playlists: { name: string; count: number }[] }> {
     return this.request('media.library', {});
   }
@@ -390,6 +511,44 @@ export class GatewayClient {
   async mediaPlaylistRemove(name: string, target: string): Promise<MediaHit[]> {
     const r = await this.request<{ items: MediaHit[] }>('media.playlist.remove', { name, target });
     return r.items ?? [];
+  }
+
+  async mediaPlaylistCreate(name: string): Promise<{ name: string; count: number }[]> {
+    const r = await this.request<{ playlists: { name: string; count: number }[] }>('media.playlist.create', { name });
+    return r.playlists ?? [];
+  }
+
+  async mediaPlaylistDelete(name: string): Promise<{ name: string; count: number }[]> {
+    const r = await this.request<{ playlists: { name: string; count: number }[] }>('media.playlist.delete', { name });
+    return r.playlists ?? [];
+  }
+
+  mediaInfo(item: MediaHit, refresh = false): Promise<SongInfoResult> {
+    return this.request('media.info', { item, refresh }, 'req', 180_000);
+  }
+
+  mediaTags(): Promise<MediaTags> {
+    return this.request('media.tags', {});
+  }
+
+  /** Saved songs in a group (a genre unless ``kind`` says otherwise). */
+  mediaGenre(tag: string, exclude = '', kind: GroupKind = 'genre'): Promise<{ kind: GroupKind; tag: string; items: GenreHit[] }> {
+    return this.request('media.genre', { tag, exclude, kind });
+  }
+
+  mediaAsk(question: string, kind: 'music' | 'radio', item?: MediaHit | null, station?: string): Promise<MediaAnswer> {
+    return this.request('media.ask', { question, kind, item: item ?? null, station: station ?? '' }, 'req', 180_000);
+  }
+
+  log(msg: string) {
+    logClient = this;
+    this.request('client.log', { msg }).catch(() => {});
+  }
+
+  /** Make this client the one diagnostics go through, flushing anything buffered. */
+  useForLogs() {
+    logClient = this;
+    for (const m of logBacklog.splice(0)) this.log(m);
   }
 
   bridgeInfo(): Promise<BridgeInfo> {

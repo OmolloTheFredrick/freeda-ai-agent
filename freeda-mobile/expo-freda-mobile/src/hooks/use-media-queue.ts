@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GatewayClient, MediaHit, MediaItem } from '../lib/gateway';
+import type { GatewayClient, MediaHit, MediaItem, SharedQueue } from '../lib/gateway';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
@@ -16,7 +16,7 @@ const shuffled = (n: number, first: number): number[] => {
 };
 
 /**
- * The phone's play queue. The Mac only resolves one stream at a time, so tracks
+ * The phone's play queue. Freeda Desktop only resolves one stream at a time, so tracks
  * are resolved lazily: the current one on demand and the next one in advance.
  */
 export function useMediaQueue(gateway: GatewayClient | null) {
@@ -29,11 +29,14 @@ export function useMediaQueue(gateway: GatewayClient | null) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [liked, setLiked] = useState<Set<string>>(new Set());
+  const [shared, setShared] = useState<SharedQueue | null>(null);
+  /** What the phone is playing through: "shared" (follows edits from every device), a playlist, or nothing. */
+  const [source, setSource] = useState<string | null>(null);
 
   const turn = useRef(0);
   const cache = useRef(new Map<string, { item: MediaItem; at: number }>());
-  const live = useRef({ queue, order, pos, repeat, shuffle });
-  live.current = { queue, order, pos, repeat, shuffle };
+  const live = useRef({ queue, order, pos, repeat, shuffle, source });
+  live.current = { queue, order, pos, repeat, shuffle, source };
 
   const resolve = useCallback(async (target: string): Promise<MediaItem> => {
     const hit = cache.current.get(target);
@@ -69,19 +72,31 @@ export function useMediaQueue(gateway: GatewayClient | null) {
     }
   }, [resolve, prefetch]);
 
-  /** Start a list (search results, a playlist) at ``start``. */
-  const playQueue = useCallback((hits: MediaHit[], start: number) => {
+  /** Play a list (the shared queue, a playlist) from ``start``. */
+  const playQueue = useCallback((hits: MediaHit[], start: number, from: string | null = null) => {
     const o = live.current.shuffle ? shuffled(hits.length, start)
       : hits.map((_, i) => i);
     const p = live.current.shuffle ? 0 : start;
-    setQueue(hits); setOrder(o);
+    setQueue(hits); setOrder(o); setSource(from);
     void load(hits, o, p);
   }, [load]);
+
+  /** Like the desktop player: a picked song joins the shared queue and plays from there. */
+  const playAdding = useCallback(async (hit: MediaHit) => {
+    if (!gateway) { playQueue([hit], 0); return; }
+    try {
+      const q = await gateway.mediaQueueAdd([hit]);
+      setShared(q);
+      playQueue(q.items, Math.max(0, q.items.findIndex((h) => h.target === hit.target)), 'shared');
+    } catch {
+      playQueue([hit], 0);
+    }
+  }, [gateway, playQueue]);
 
   /** Play one thing that is not part of a queue (radio, video, movie). */
   const playSingle = useCallback((single: MediaItem) => {
     turn.current++;
-    setQueue([]); setOrder([]); setPos(-1); setError(''); setLoading(false);
+    setQueue([]); setOrder([]); setPos(-1); setError(''); setLoading(false); setSource(null);
     setItem(single);
   }, []);
 
@@ -122,13 +137,79 @@ export function useMediaQueue(gateway: GatewayClient | null) {
 
   const stop = useCallback(() => {
     turn.current++;
-    setQueue([]); setOrder([]); setPos(-1); setItem(null); setError(''); setLoading(false);
+    setQueue([]); setOrder([]); setPos(-1); setItem(null); setError(''); setLoading(false); setSource(null);
   }, []);
 
-  useEffect(() => {
-    if (!gateway) { cache.current.clear(); setLiked(new Set()); return; }
+  /**
+   * Bring the phone's play list in line with the shared queue after any device edits it,
+   * without interrupting the song playing (if that song was removed, it finishes first).
+   */
+  const follow = useCallback((items: MediaHit[]) => {
+    const { queue: q, order: o, pos: p, source: src, shuffle: on } = live.current;
+    if (src !== 'shared' || !o.length) return;
+    if (q.map((h) => h.target).join('|') === items.map((h) => h.target).join('|')) return;
+    const playing = q[o[p]];
+    const nq = [...items];
+    if (playing && !nq.some((h) => h.target === playing.target)) nq.splice(Math.min(o[p], nq.length), 0, playing);
+    const at = new Map(nq.map((h, i) => [h.target, i]));
+    let no: number[];
+    if (on) {
+      const kept = o.map((i) => at.get(q[i]?.target)).filter((i): i is number => i !== undefined);
+      const seen = new Set(kept);
+      no = [...kept, ...nq.map((_, i) => i).filter((i) => !seen.has(i))];
+    } else {
+      no = nq.map((_, i) => i);
+    }
+    const np = playing ? no.indexOf(at.get(playing.target) ?? -1) : Math.min(p, no.length - 1);
+    setQueue(nq); setOrder(no); setPos(np);
+  }, []);
+
+  /** Re-read what Freeda Desktop's player and Freeda share: the queue and the Liked list. */
+  const refresh = useCallback(() => {
+    if (!gateway) return;
+    gateway.mediaQueue().then((q) => { setShared(q); follow(q.items); }).catch(() => {});
     gateway.mediaPlaylist('Liked').then((l) => setLiked(new Set(l.map((h) => h.target)))).catch(() => {});
-  }, [gateway]);
+  }, [gateway, follow]);
+
+  /** Queue edits from the phone; every device picks them up. */
+  const removeFromQueue = useCallback(async (target: string) => {
+    if (!gateway) return;
+    const q = await gateway.mediaQueueRemove(target);
+    setShared(q); follow(q.items);
+  }, [gateway, follow]);
+
+  const clearQueue = useCallback(async () => {
+    if (!gateway) return;
+    const q = await gateway.mediaQueueClear();
+    setShared(q); follow(q.items);
+  }, [gateway, follow]);
+
+  const addToQueue = useCallback(async (hits: MediaHit[]) => {
+    if (!gateway) return;
+    const q = await gateway.mediaQueueAdd(hits);
+    setShared(q); follow(q.items);
+  }, [gateway, follow]);
+
+  // While playing the shared queue, keep up with edits made elsewhere (desktop, Freeda, TV).
+  useEffect(() => {
+    if (!gateway || source !== 'shared') return;
+    const t = setInterval(refresh, 10_000);
+    return () => clearInterval(t);
+  }, [gateway, source, refresh]);
+
+  useEffect(() => {
+    if (!gateway) { cache.current.clear(); setLiked(new Set()); setShared(null); return; }
+    refresh();
+  }, [gateway, refresh]);
+
+  // Tell Freeda Desktop which song the phone is on, so Freeda and the desktop music player can see it.
+  const currentTarget = queue[order[pos] ?? -1]?.target;
+  useEffect(() => {
+    if (!gateway) return;
+    const hit = live.current.queue[live.current.order[live.current.pos] ?? -1];
+    if (hit) gateway.mediaNow(hit, true).catch(() => {});
+    else if (!live.current.queue.length) gateway.mediaNow(null).catch(() => {});
+  }, [gateway, currentTarget]);
 
   const toggleLike = useCallback(async () => {
     const { queue: q, order: o, pos: p } = live.current;
@@ -152,10 +233,11 @@ export function useMediaQueue(gateway: GatewayClient | null) {
   const current = queue[order[pos] ?? -1] ?? null;
   const upNext = order.slice(pos + 1).map((i) => queue[i]).filter(Boolean);
   return {
-    item, current, upNext, liked, toggleLike, loading, error, shuffle, repeat,
+    item, current, upNext, liked, toggleLike, shared, refresh, loading, error, shuffle, repeat,
     hasQueue: order.length > 0, position: pos,
     hasNext: pos + 1 < order.length || (repeat === 'all' && order.length > 0),
     hasPrevious: pos > 0 || (repeat === 'all' && order.length > 1),
-    playQueue, playSingle, next, previous, jump, toggleShuffle, cycleRepeat, stop,
+    source, removeFromQueue, clearQueue, addToQueue,
+    playQueue, playAdding, playSingle, next, previous, jump, toggleShuffle, cycleRepeat, stop,
   };
 }

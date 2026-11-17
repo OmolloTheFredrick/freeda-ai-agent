@@ -91,6 +91,13 @@ def _station_payload(table: Dict[str, Any]) -> List[Dict[str, str]]:
 # Page
 # ---------------------------------------------------------------------------
 RADIO_CSS = r"""
+#askout{margin:0 14px 10px;padding:10px 26px 10px 12px;border:1px solid rgba(139,107,255,.45);border-radius:12px;
+background:rgba(139,107,255,.1);font-size:12.5px;line-height:1.5;flex:none;max-height:140px;overflow-y:auto;position:relative;
+user-select:text;-webkit-user-select:text;white-space:pre-wrap}
+#askout[hidden]{display:none}
+#askout .done{color:var(--accent);margin-top:6px;font-size:11.5px}
+#askout .x{position:absolute;top:6px;right:9px;cursor:pointer;color:var(--dim)}
+#askbar input{border-color:rgba(139,107,255,.5)}
 #card{margin:0 14px;padding:14px;display:flex;gap:14px;align-items:center;border:1px solid var(--line);
 border-radius:16px;background:var(--card);flex:none}
 #art{width:104px;height:104px;border-radius:14px;flex:none;border:1px solid var(--line-hi);display:grid;place-items:center;
@@ -144,11 +151,17 @@ RADIO_BODY = r"""
     <div class="drag pywebview-drag-region"><div class="hicon" data-i="radio"></div><span class="ttl">Freeda Radio</span></div>
     <div class="grow pywebview-drag-region"></div>
     <div class="btns">
+      <button class="cbtn" id="askbtn" title="Ask Freeda about the radio (Cmd+K)" data-i="spark"></button>
       <button class="cbtn" id="minimode" title="Mini player" data-i="pip"></button>
       <button class="cbtn" id="minbtn" title="Minimise" data-i="min"></button>
       <button class="cbtn" id="closebtn" title="Close" data-i="close"></button>
     </div>
   </div>
+  <form class="bar" id="askbar" hidden>
+    <input type="text" id="askq" placeholder="Ask about the stations, or say “put on something mellow”…" autocomplete="off">
+    <button id="askgo" type="submit">Ask</button>
+  </form>
+  <div id="askout" hidden></div>
   <div id="card">
     <div id="art"><span class="ri" data-i="radio"></span></div>
     <div id="meta">
@@ -384,6 +397,32 @@ function mediaMeta(s) {
   } catch (e) {}
 }
 
+// ---- ask Freeda about the radio (she can switch stations)
+function showAskBar(show) {
+  const bar = $('askbar'); bar.hidden = show === undefined ? !bar.hidden : !show;
+  $('askbtn').classList.toggle('on', !bar.hidden);
+  if (!bar.hidden) $('askq').focus(); else $('askout').hidden = true;
+}
+$('askbtn').addEventListener('click', () => showAskBar());
+$('askbar').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const q = $('askq').value.trim(); if (!q) return;
+  const out = $('askout'), go = $('askgo'), x = '<span class="x" data-askx="1">✕</span>';
+  out.hidden = false; out.innerHTML = '<span class="dim">Thinking…</span>'; go.disabled = true;
+  try {
+    const s = cur(), r = await api().ask(q, s ? s.key : '');
+    if (!r || r.error) throw new Error((r && r.error) || 'No answer');
+    out.innerHTML = x + esc(r.answer || 'Done.') + ((r.done || []).length ? '<div class="done">' + r.done.map(esc).join('<br>') + '</div>' : '');
+    $('askq').value = '';
+    if (r.station) { const i = STATIONS.findIndex(st => st.key === r.station); if (i >= 0) tune(i); }
+  } catch (e) { out.innerHTML = x + '⚠ ' + esc(e.message || e); }
+  go.disabled = false;
+});
+$('askout').addEventListener('click', (ev) => { if (ev.target.closest('[data-askx]')) $('askout').hidden = true; });
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); showAskBar(true); }
+});
+
 async function init() {
   if (inited) return; inited = true;
   bindIcons();
@@ -466,6 +505,14 @@ class RadioApi:
 
     def notify_playing(self, on: bool = True) -> None:
         self.playing = bool(on)
+
+    def ask(self, question: str, station: str = "") -> Dict[str, Any]:
+        """Freeda answers about the stations; ``station`` in the reply means switch to it."""
+        try:
+            import song_info
+            return song_info.ask(str(question or ""), "radio", None, str(station or ""))
+        except Exception as exc:  # noqa: BLE001
+            return {"error": str(exc)[:300]}
 
     def open_external(self, url: str) -> None:
         import webbrowser

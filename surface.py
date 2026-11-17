@@ -21,13 +21,13 @@ import context as ctx
 
 # How each face describes itself to Freeda.
 LABELS = {
-    "desktop": "Freeda's Mac (the desktop app)",
-    "orb": "Freeda's orb on the Mac desktop",
-    "mini": "Freeda's mini orb on the Mac desktop",
-    "workspace": "the Freeda workspace window on the Mac",
+    "desktop": "Freeda Desktop (the Mac app)",
+    "orb": "Freeda's orb on Freeda Desktop",
+    "mini": "Freeda's mini orb on Freeda Desktop",
+    "workspace": "the Freeda workspace window on Freeda Desktop",
     "phone": "the Freeda app on the phone",
     "tv": "Freeda on the TV",
-    "terminal": "the Freeda terminal on the Mac",
+    "terminal": "the Freeda terminal on Freeda Desktop",
 }
 
 # Faces that share one mode: the Mac's windows are all the same device.
@@ -44,8 +44,10 @@ class Surface:
 
     def __init__(self, face: str,
                  read: Optional[Callable[[], str]] = None,
-                 write: Optional[Callable[[str], None]] = None):
+                 write: Optional[Callable[[str], None]] = None,
+                 emit: Optional[Callable[[str, dict], None]] = None):
         self.face = face
+        self._emit = emit
         self.device = DEVICES.get(face, face)
         self.label = label_for(face)
         self._read = read
@@ -67,6 +69,13 @@ class Surface:
         else:
             _write_desktop_mode(mode)
 
+    def emit(self, name: str, data: dict) -> bool:
+        """Push an event to this device's UI. False when it has no channel."""
+        if self._emit is None:
+            return False
+        self._emit(name, data)
+        return True
+
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return f"<Surface {self.face}>"
 
@@ -85,7 +94,8 @@ def set_surface(surface: Optional[Surface]) -> None:
 
 @contextmanager
 def claim(face: str, read: Optional[Callable[[], str]] = None,
-          write: Optional[Callable[[str], None]] = None):
+          write: Optional[Callable[[str], None]] = None,
+          emit: Optional[Callable[[str, dict], None]] = None):
     """Claim the turns running inside this block for one face.
 
     ``read()`` returns that device's mode and ``write(mode)`` persists it (and
@@ -93,7 +103,7 @@ def claim(face: str, read: Optional[Callable[[], str]] = None,
     orb, passes neither. The claim is thread-local *and* process-wide, because
     a turn hands its tool calls to threads it does not own.
     """
-    surface = Surface(face, read, write)
+    surface = Surface(face, read, write, emit)
     previous_local = getattr(_LOCAL, "surface", None)
     previous_global = _CLAIMED
     _LOCAL.surface = surface

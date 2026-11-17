@@ -6,17 +6,15 @@ Every function returns plain JSON for the bridge's ``media.*`` methods. Resoluti
 from __future__ import annotations
 
 import importlib.util
-import json
 import socket
-import threading
 from pathlib import Path
+
+import media_store
+import song_info
 
 ROOT = Path(__file__).resolve().parent
 RADIO_TABLE = ROOT / "freeda-tv" / "radio_local.py"
 SEARCH_N = 8
-LIBRARY = Path.home() / ".freeda" / "music_library.json"
-LIKED = "Liked"
-_lib_lock = threading.Lock()
 
 
 def _lan_ip() -> str:
@@ -120,69 +118,97 @@ def play(kind: str, target: str) -> dict:
     raise RuntimeError(f"Unknown media kind {kind!r}.")
 
 
-def _load_library() -> dict:
-    try:
-        data = json.loads(LIBRARY.read_text())
-        lists = data.get("playlists")
-        if isinstance(lists, dict):
-            return {"playlists": {str(k): [t for t in v if isinstance(t, dict) and t.get("target")]
-                                  for k, v in lists.items() if isinstance(v, list)}}
-    except (OSError, ValueError):
-        pass
-    return {"playlists": {}}
-
-
-def _save_library(lib: dict) -> None:
-    LIBRARY.parent.mkdir(parents=True, exist_ok=True)
-    tmp = LIBRARY.with_suffix(".tmp")
-    tmp.write_text(json.dumps(lib, indent=1))
-    tmp.replace(LIBRARY)
-
-
+# The library and the queue live in ``media_store``, shared with the desktop player.
 def library() -> dict:
     """Playlist names with counts; "Liked" is always listed first."""
-    with _lib_lock:
-        lists = _load_library()["playlists"]
-    names = [LIKED] + sorted(n for n in lists if n != LIKED)
-    return {"playlists": [{"name": n, "count": len(lists.get(n, []))} for n in names]}
+    return {"playlists": media_store.library()}
 
 
 def playlist(name: str) -> dict:
-    with _lib_lock:
-        lists = _load_library()["playlists"]
-    return {"name": name, "items": lists.get(name, [])}
+    return {"name": name, "items": media_store.playlist(name)}
 
 
 def playlist_add(name: str, item: dict) -> dict:
     name = (name or "").strip()
-    target = str((item or {}).get("target") or "").strip()
-    if not name or not target:
+    if not name or not str((item or {}).get("target") or "").strip():
         raise RuntimeError("A playlist name and a track are required.")
-    track = {"title": str(item.get("title") or "Untitled"), "subtitle": str(item.get("subtitle") or ""),
-             "thumb": str(item.get("thumb") or ""), "target": target}
-    with _lib_lock:
-        lib = _load_library()
-        tracks = lib["playlists"].setdefault(name, [])
-        if not any(t["target"] == target for t in tracks):
-            tracks.append(track)
-        _save_library(lib)
+    media_store.playlist_add(name, item)
     return playlist(name)
 
 
 def playlist_remove(name: str, target: str) -> dict:
-    with _lib_lock:
-        lib = _load_library()
-        if name in lib["playlists"]:
-            lib["playlists"][name] = [t for t in lib["playlists"][name] if t["target"] != target]
-            _save_library(lib)
+    media_store.playlist_remove(name, target)
     return playlist(name)
 
 
-def playlist_delete(name: str) -> dict:
-    if name == LIKED:
-        raise RuntimeError("The Liked playlist can't be deleted.")
-    with _lib_lock:
-        lib = _load_library()
-        lib["playlists"].pop(name, None)
-        _save_library(lib)
+def playlist_create(name: str) -> dict:
+    name = (name or "").strip()
+    if not name:
+        raise RuntimeError("Give the playlist a name.")
+    if not media_store.playlist_create(name):
+        raise RuntimeError(f"There's already a playlist called {name!r}.")
     return library()
+
+
+def playlist_delete(name: str) -> dict:
+    if name == media_store.LIKED:
+        raise RuntimeError("The Liked playlist can't be deleted.")
+    media_store.playlist_delete(name)
+    return library()
+
+
+def queue() -> dict:
+    """The queue shared with the desktop player, and what each device is playing."""
+    return media_store.queue()
+
+
+def queue_set(items: list, index: int = 0) -> dict:
+    media_store.set_queue(items or [], int(index or 0))
+    return queue()
+
+
+def queue_add(items: list) -> dict:
+    media_store.enqueue(items or [])
+    song_info.nudge()
+    return queue()
+
+
+def queue_remove(target: str) -> dict:
+    media_store.queue_remove(str(target or ""))
+    return queue()
+
+
+def queue_clear() -> dict:
+    media_store.clear_queue()
+    return queue()
+
+
+def info(item: dict, refresh: bool = False) -> dict:
+    """AI notes on a song (cached; generated on first ask)."""
+    rec = song_info.get(item or {}, bool(refresh))
+    return song_info.for_ui(rec, song_info._url(item or {}))
+
+
+def info_cached(items: list) -> dict:
+    """Which of these tracks already have notes, without calling a model."""
+    return {"ready": [str(i.get("target") or i.get("url") or "") for i in items or [] if song_info.cached(i)]}
+
+
+def tags() -> dict:
+    """Groups across the library (genre, mood, artist, label, decade...): see ``song_info.library_tags``."""
+    return song_info.library_tags()
+
+
+def genre(tag: str, exclude: str = "", kind: str = "genre") -> dict:
+    """Library songs in a group (a genre by default), as phone hits with their ``tags`` and where they live (``in``)."""
+    r = song_info.by_facet(kind or "genre", tag, exclude)
+    return {"kind": r["kind"], "tag": r["tag"], "items": [{**media_store.to_hit(e), "tags": e["tags"], "in": e["in"]} for e in r["entries"]]}
+
+
+def ask(question: str, kind: str = "music", item: dict | None = None, station: str = "") -> dict:
+    return song_info.ask(question, kind if kind == "radio" else "music", item, station)
+
+
+def now_playing(item: dict | None, playing: bool = True) -> dict:
+    media_store.set_now("phone", item, playing)
+    return {"ok": True}

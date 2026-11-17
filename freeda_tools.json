@@ -17,7 +17,8 @@
       "memory_search",
       "memory_add",
       "exec",
-      "send_email"
+      "send_email",
+      "media"
     ],
     "plan": [
       "switch_mode",
@@ -41,7 +42,8 @@
       "working_memory_clear",
       "working_memory_get",
       "memory_search",
-      "memory_add"
+      "memory_add",
+      "media"
     ],
     "work": "*",
     "code": []

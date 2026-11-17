@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AppState, StyleSheet, Text, View, TextInput, Pressable,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, useWindowDimensions,
@@ -18,7 +18,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { OrbView } from '../components/OrbView';
+import { OrbView, type OrbPose } from '../components/OrbView';
 import { SessionDrawer } from '../components/SessionDrawer';
 import { GlassSurface } from '../components/GlassSurface';
 import { LaunchScreen } from '../components/LaunchScreen';
@@ -28,7 +28,7 @@ import { MediaPlayer } from '../components/MediaPlayer';
 import { useMediaQueue } from '../hooks/use-media-queue';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage,
-  type MediaItem, type ModeId, type ModesInfo, type OutgoingFile,
+  type MediaAnswer, type MediaCommand, type MediaItem, type ModeId, type ModesInfo, type OutgoingFile,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 
@@ -226,7 +226,59 @@ export default function Index() {
   const [mediaOpen, setMediaOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const media = useMediaQueue(gateway);
+  const headerRef = useRef<ComponentRef<typeof View>>(null);
+  const [barTop, setBarTop] = useState<number | undefined>(undefined);
   const nowPlaying = media.item;
+  // In a chat the face shrinks into the avatar spot in the header.
+  const avatarRef = useRef<ComponentRef<typeof View>>(null);
+  const [avatarBox, setAvatarBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const orbPose = useMemo<OrbPose | undefined>(
+    () => (!launched ? 'launch' : avatarBox ?? undefined), [launched, avatarBox]);
+  // Window positions shift when the safe area/keyboard insets land, which doesn't re-fire the
+  // inner views' onLayout, so re-measure from every level and once more after things settle.
+  const measureHeader = () => {
+    const run = () => {
+      headerRef.current?.measureInWindow((_x, y, _w, h) => setBarTop(y + h));
+      avatarRef.current?.measureInWindow((left, top, width, height) =>
+        setAvatarBox((b) => (b && b.left === left && b.top === top && b.width === width ? b : { left, top, width, height })));
+    };
+    run();
+    setTimeout(run, 400);
+  };
+  const [remote, setRemote] = useState<{ seq: number; action: 'pause' | 'resume' }>({ seq: 0, action: 'pause' });
+  const runMediaCommand = useRef<(c: MediaCommand) => void>(() => {});
+  runMediaCommand.current = (c) => {
+    switch (c.action) {
+      case 'play':
+        if (c.hits?.length) media.playQueue(c.hits, c.start ?? 0, c.source ?? (c.start !== undefined ? 'shared' : null));
+        else if (c.item) media.playSingle(c.item);
+        break;
+      case 'pause': case 'resume': setRemote((r) => ({ seq: r.seq + 1, action: c.action as 'pause' | 'resume' })); break;
+      case 'next': media.next(); break;
+      case 'previous': media.previous(); break;
+      case 'stop': media.stop(); break;
+      case 'like': void media.toggleLike(); break;
+      case 'sync': media.refresh(); break;
+      case 'shuffle': media.toggleShuffle(); break;
+      case 'repeat': media.cycleRepeat(); break;
+    }
+  };
+  /** Carry out what Freeda did after a music/radio "ask". */
+  const onMediaAsk = async (r: MediaAnswer) => {
+    try {
+      if (r.play && gateway) {
+        const q = await gateway.mediaQueue();
+        const at = q.items.findIndex((h) => h.target === r.play!.target);
+        if (at >= 0) media.playQueue(q.items, at, 'shared');
+        else media.playAdding(r.play);
+      } else if (r.actions?.length) {
+        media.refresh();
+      }
+      if (r.station && gateway) media.playSingle(await gateway.mediaPlay('radio', r.station));
+    } catch (e: any) {
+      gateway?.log(`media ask follow-up failed: ${e?.message || e}`);
+    }
+  };
   const [showModes, setShowModes] = useState(true);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
@@ -261,6 +313,8 @@ export default function Index() {
         // The bridge keeps its PID through execv; give it a moment, then
         // rebuild the client so the new process gets a fresh session.
         setTimeout(() => { if (alive) setReconnectTick((n) => n + 1); }, 3000);
+      } else if (ev.type === 'media') {
+        runMediaCommand.current(ev.command);
       } else if (ev.type === 'modes') {
         // Freeda switched her own mode; mirror it in the mode selector.
         setModes(ev.modes);
@@ -272,6 +326,7 @@ export default function Index() {
       .then(async () => {
         console.log('[trace] Gateway connected successfully');
         if (!alive) return;
+        c.useForLogs();
         setGateway(c); setStatus('ready'); setErrMsg(''); setModes(c.modes); setChatState(c.chatState);
         // A fresh socket means any turn we were waiting on is settled one way
         // or another; history below is the source of truth.
@@ -625,7 +680,7 @@ export default function Index() {
         <StatusBar style="light" />
         
         {/* 1. The Background Orb (Layer 0) */}
-        <OrbView webRef={webRef} onChangeState={updateOrbState} raised={!launched} />
+        <OrbView webRef={webRef} onChangeState={updateOrbState} pose={orbPose} />
   
         {!launched && (
           <LaunchScreen
@@ -639,16 +694,18 @@ export default function Index() {
         )}
 
         {/* 2. The Native UI Overlay (Layer 1) */}
-        {launched && <SafeAreaView style={styles.overlayContainer}>
-          <KeyboardAvoidingView 
+        {launched && <SafeAreaView style={styles.overlayContainer} onLayout={measureHeader}>
+          <KeyboardAvoidingView onLayout={measureHeader}
             style={styles.keyboardView} 
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
-            <View style={styles.header}>
+            <View style={styles.header} ref={headerRef}
+              onLayout={measureHeader}>
               <View style={styles.titleRow}>
                 <GlassSurface style={styles.iconButton}>
                   <Pressable
-                    style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }]}
+                    style={({ pressed }) => [styles.burgerButton, pressed && { opacity: 0.7 }]}
+                    hitSlop={6}
                     onPress={() => setDrawerOpen(true)}
                     disabled={!gateway}
                     accessibilityRole="button"
@@ -661,38 +718,44 @@ export default function Index() {
                   </Pressable>
                 </GlassSurface>
                 <Pressable style={styles.titleBlock} onPress={goHome} accessibilityRole="button" accessibilityLabel="Home">
-                  <Text style={styles.title}>Freeda</Text>
-                  <Text style={styles.status} numberOfLines={1}>
-                    {status === 'ready' ? '● Connected' : status === 'error' ? '● ' + errMsg : '○ Connecting…'}
-                  </Text>
+                  <View style={styles.avatar} ref={avatarRef} pointerEvents="none" onLayout={measureHeader} />
+                  <View style={styles.titleText}>
+                    <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Freeda</Text>
+                    <Text style={styles.status} numberOfLines={1}>
+                      {status === 'ready' ? '● Connected' : status === 'error' ? '● ' + errMsg : '○ Connecting…'}
+                    </Text>
+                  </View>
                 </Pressable>
                 <GlassSurface style={styles.actionPill}>
                   <Pressable
+                    hitSlop={{ top: 6, bottom: 6 }}
                     style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }]}
                     onPress={() => setShowModes((v) => !v)}
                     accessibilityRole="button"
                     accessibilityLabel={showModes ? 'Hide modes' : 'Show modes'}
                     accessibilityState={{ expanded: showModes }}
                   >
-                    <MaterialCommunityIcons name="tune-variant" size={22} color={showModes ? '#35d6e8' : '#dbeafe'} style={styles.iconGlow} />
+                    <MaterialCommunityIcons name="tune-variant" size={18} color={showModes ? '#35d6e8' : '#dbeafe'} style={styles.iconGlow} />
                   </Pressable>
                   <Pressable
+                    hitSlop={{ top: 6, bottom: 6 }}
                     style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, !gateway && { opacity: 0.45 }]}
                     onPress={() => setMediaOpen(true)}
                     disabled={!gateway}
                     accessibilityRole="button"
                     accessibilityLabel="Media"
                   >
-                    <MaterialCommunityIcons name="music-note" size={22} color={nowPlaying ? '#35d6e8' : '#dbeafe'} style={styles.iconGlow} />
+                    <MaterialCommunityIcons name="music-note" size={18} color={nowPlaying ? '#35d6e8' : '#dbeafe'} style={styles.iconGlow} />
                   </Pressable>
                   <Pressable
+                    hitSlop={{ top: 6, bottom: 6 }}
                     style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, (isThinking || !gateway) && { opacity: 0.45 }]}
                     onPress={() => void startNewChat()}
                     disabled={isThinking || !gateway}
                     accessibilityRole="button"
                     accessibilityLabel="New chat"
                   >
-                    <MaterialCommunityIcons name="chat-plus-outline" size={22} color="#dbeafe" style={styles.iconGlow} />
+                    <MaterialCommunityIcons name="chat-plus-outline" size={18} color="#dbeafe" style={styles.iconGlow} />
                   </Pressable>
                 </GlassSurface>
               </View>
@@ -865,7 +928,9 @@ export default function Index() {
           onClose={() => setDrawerOpen(false)}
           onView={applyView}
         />
-        <MediaPlayer item={nowPlaying} onClose={media.stop} queue={{
+        <MediaPlayer item={nowPlaying} remote={remote} barTop={barTop} onClose={media.stop}
+          gateway={gateway} current={media.current} onAsk={(r) => void onMediaAsk(r)}
+          onPlayHit={(h) => void media.playAdding(h)} onPlayHits={(hs, tag, k) => media.playQueue(hs, 0, `${k}:${tag}`)} queue={{
           active: media.hasQueue, loading: media.loading, error: media.error,
           shuffle: media.shuffle, repeat: media.repeat,
           hasNext: media.hasNext, hasPrevious: media.hasPrevious, upNext: media.upNext,
@@ -875,7 +940,10 @@ export default function Index() {
           onShuffle: media.toggleShuffle, onRepeat: media.cycleRepeat,
         }} />
         <MediaPanel gateway={gateway} visible={mediaOpen} onClose={() => setMediaOpen(false)}
-          onPlay={media.playSingle} onPlayQueue={media.playQueue} />
+          onPlay={media.playSingle} onPlayQueue={media.playQueue} onPlayAdding={media.playAdding} shared={media.shared} onOpen={media.refresh}
+          playing={media.current?.target ?? null}
+          onQueueAdd={media.addToQueue} onQueueRemove={media.removeFromQueue} onQueueClear={media.clearQueue}
+          onAsk={(r) => void onMediaAsk(r)} station={nowPlaying?.kind === 'radio' ? nowPlaying.title : ''} />
         <ModeSettings
           gateway={gateway}
           visible={settingsOpen}
@@ -896,27 +964,33 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent' },
   overlayContainer: { flex: 1, backgroundColor: 'transparent' },
   keyboardView: { flex: 1, paddingHorizontal: 16, paddingBottom: 10 },
-  header: { paddingVertical: 16, zIndex: 10 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  titleBlock: { flex: 1 },
-  iconButton: {
-    width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+  header: { paddingTop: 12, paddingBottom: 14, zIndex: 10 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  titleBlock: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  titleText: { flex: 1, minWidth: 0 },
+  avatar: {
+    width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(96, 165, 250, 0.35)',
+    shadowColor: '#60a5fa', shadowOpacity: 0.5, shadowRadius: 8, shadowOffset: { width: 0, height: 0 },
   },
-  burger: { width: 20, gap: 6 },
+  iconButton: {
+    width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+  },
+  burgerButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  burger: { width: 16, gap: 5 },
   burgerLine: {
-    height: 2, borderRadius: 1, backgroundColor: '#dbeafe', width: 20,
+    height: 2, borderRadius: 1, backgroundColor: '#dbeafe', width: 16,
     shadowColor: '#60a5fa', shadowOpacity: 0.9, shadowRadius: 4, shadowOffset: { width: 0, height: 0 },
   },
-  burgerLineShort: { width: 13 },
+  burgerLineShort: { width: 10 },
   actionPill: {
-    flexDirection: 'row', alignItems: 'center', height: 48, borderRadius: 24, paddingHorizontal: 2, overflow: 'hidden',
+    flexDirection: 'row', alignItems: 'center', height: 38, borderRadius: 19, paddingHorizontal: 3, overflow: 'hidden',
   },
   iconGlow: { textShadowColor: 'rgba(96, 165, 250, 0.8)', textShadowRadius: 6 },
-  pillButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 32, fontWeight: '800', color: '#f8fafc', letterSpacing: 1, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 10 },
-  status: { fontSize: 13, color: '#8f9be8', marginTop: 4, fontWeight: '600' },
+  pillButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 18, fontWeight: '800', color: '#f8fafc', letterSpacing: 0.5, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 10 },
+  status: { fontSize: 11, color: '#8f9be8', marginTop: 1, fontWeight: '600' },
   
-  chatArea: { flex: 1, marginBottom: 12 },
+  chatArea: { flex: 1, marginTop: 4, marginBottom: 12 },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },
   userBubble: { backgroundColor: '#4f5fa8', alignSelf: 'flex-end', borderBottomRightRadius: 4 },
   assistantBubble: { backgroundColor: ASSISTANT_BUBBLE_BG, alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
@@ -926,7 +1000,7 @@ const styles = StyleSheet.create({
   thinkingBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   thinkingText: { color: '#8f9be8', fontStyle: 'italic', fontSize: 13, flexShrink: 1 },
 
-  modeBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  modeBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
   modeGear: {
     marginLeft: 'auto', width: 30, height: 30, borderRadius: 15, alignItems: 'center',
     justifyContent: 'center', borderWidth: 1, borderColor: '#334155',

@@ -1,0 +1,221 @@
+"""Freeda's hands on the music player of whichever device asked.
+
+From the phone the tool queues music on the phone's own player (the phone
+resolves and plays the streams); from Freeda Desktop it falls back to the desktop
+music player for ``play``.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict
+
+from pyclaw.agents.tools.file_tools import BaseTool
+from pyclaw.agents.types import ToolResult
+
+import media_store
+import mobile_media
+import surface
+
+SHARED = ("queue", "add", "remove", "clear", "save", "unsave", "create_playlist",
+          "delete_playlist", "playlists")
+PHONE_ONLY = ("pause", "resume", "next", "previous", "stop", "like", "shuffle", "repeat")
+
+
+class MediaControlTool(BaseTool):
+    name = "media"
+    description = (
+        "Control music, radio and video on the device the user is talking from. "
+        "action=play with kind music|radio|video and a query (song, artist, station id, "
+        "or video); or playlist=<name> (e.g. 'Liked') to play a saved playlist, "
+        "or genre=<value> to play the user's saved songs in a group: a genre by default (e.g. 'R&B'), "
+        "or with group=mood|artist|album|label|producer|decade|year|country|language (e.g. group=decade genre='2010s'). "
+        "Shared with the Freeda Desktop music player and the phone: queue (show what is queued and what each device is playing), "
+        "add (append the top match for query to the queue), remove (drop the queued song matching query), "
+        "clear (empty the queue), save (add the top match for query, or the song playing, to playlist), "
+        "unsave (remove the song matching query from playlist), create_playlist, delete_playlist, "
+        "playlists (list them). "
+        "info: detailed notes on the song playing (or the top match for query): artist, album, year, "
+        "label, producers, writers, story, charts and facts (cached, works on any device). "
+        "genres: how the user's saved songs group (by genre, or by another group=...), or with genre=<value> the songs in it. "
+        "Other actions (phone only): pause, resume, next, previous, stop, like (add the "
+        "current song to Liked), shuffle, repeat."
+    )
+    parameters: Dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["play", "info", "genres", *SHARED, *PHONE_ONLY]},
+            "kind": {"type": "string", "enum": ["music", "radio", "video"],
+                     "description": "What to play (default music)."},
+            "query": {"type": "string", "description": "Search terms, URL, or radio station id."},
+            "playlist": {"type": "string", "description": "Saved playlist to play or edit (save, unsave, create_playlist, delete_playlist)."},
+            "genre": {"type": "string", "description": "Group value for play/genres, e.g. 'Soul' (also covers 'Neo Soul'), "
+                                                       "'Chill', '2010s', 'Nigeria', 'RCA'."},
+            "group": {"type": "string", "enum": ["genre", "mood", "artist", "album", "label", "producer", "decade",
+                                                 "year", "country", "language"],
+                      "description": "What genre= names (default genre)."},
+        },
+        "required": ["action"],
+    }
+
+    async def execute(self, call_id: str, args: Dict[str, Any]) -> ToolResult:
+        import asyncio
+        here = surface.active()
+        action = str(args.get("action") or "").strip().lower()
+        try:
+            msg = await asyncio.to_thread(self._run, here, action, args)
+        except Exception as exc:  # noqa: BLE001
+            return ToolResult.text(f"media failed: {type(exc).__name__}: {exc}", is_error=True)
+        return ToolResult.text(msg)
+
+    @staticmethod
+    def _run(here: surface.Surface, action: str, args: Dict[str, Any]) -> str:
+        kind = str(args.get("kind") or "music").lower()
+        query = str(args.get("query") or "").strip()
+        playlist = str(args.get("playlist") or "").strip()
+        genre = str(args.get("genre") or "").strip()
+        group = str(args.get("group") or "genre").strip().lower()
+
+        if action == "genres":
+            if not genre:
+                groups = mobile_media.tags()["groups"]
+                if not groups:
+                    return "No groups yet; song notes are still being generated in the background."
+                if args.get("group"):
+                    rows = groups.get(group) or []
+                    return (f"{group.capitalize()} groups in the library: " + ", ".join(
+                        f"{r['tag']} ({r['count']})" for r in rows[:30]) + ".") if rows else f"No {group} groups yet."
+                import song_info
+                return "The user's saved songs grouped (song counts):\n" + song_info.facet_summary(12)
+            r = mobile_media.genre(genre, "", group)
+            items = r["items"]
+            if not items:
+                return f"No saved songs in {group} {genre!r} yet."
+            return f"{len(items)} saved songs in {group} {r['tag']}: " + "; ".join(
+                f"{h['title']} ({', '.join(h['in'])})" for h in items[:40]) + "."
+
+        if action == "info":
+            hits = mobile_media.search("music", query)["items"][:1] if query else MediaControlTool._playing()
+            if not hits:
+                return f"No songs found for {query!r}." if query else "Nothing is playing; tell me which song."
+            import song_info
+            return song_info.describe(song_info.get(hits[0]))
+
+        if action in SHARED:
+            if action == "queue":
+                return media_store.describe()
+            if action == "playlists":
+                return "Playlists: " + "; ".join(f"{p['name']} ({p['count']})" for p in media_store.library()) + "."
+            if action in ("remove", "save", "unsave", "create_playlist", "delete_playlist"):
+                said = MediaControlTool._edit(action, query, playlist)
+                if said.startswith("!"):
+                    return said[1:]
+            elif action == "clear":
+                media_store.clear_queue()
+                said = "Cleared the shared queue."
+            else:
+                if not query:
+                    return "Tell me what to add."
+                hits = mobile_media.search("music", query)["items"][:1]
+                if not hits:
+                    return f"No songs found for {query!r}."
+                media_store.enqueue(hits)
+                import song_info
+                song_info.nudge()
+                said = f"Added {hits[0]['title']} to the shared queue (every Freeda device sees it)."
+            here.emit("media", {"action": "sync"})
+            return said
+
+        if here.face != "phone":
+            if action != "play" or kind == "radio" or playlist or genre:
+                return f"On {here.label} I can only play music or video by search; {action} isn't available here."
+            import media_player
+            return (media_player.play_music(query) if kind == "music" else media_player.play_video(query))
+
+        if action == "play":
+            if playlist:
+                hits = mobile_media.playlist(playlist)["items"]
+                if not hits:
+                    return f"The playlist {playlist!r} is empty or doesn't exist."
+                command = {"action": "play", "hits": hits, "source": f"playlist:{playlist}"}
+                said = f"Playing your {playlist} playlist ({len(hits)} songs) on the phone."
+            elif genre:
+                r = mobile_media.genre(genre, "", group)
+                hits = [{k: h[k] for k in ("title", "subtitle", "thumb", "target", "duration")} for h in r["items"]]
+                if not hits:
+                    return f"No saved songs in {group} {genre!r} yet."
+                command = {"action": "play", "hits": hits, "source": f"{r['kind']}:{r['tag']}"}
+                said = f"Playing your {r['tag']} songs ({len(hits)}) on the phone."
+            elif not query:
+                return "Tell me what to play."
+            elif kind == "music":
+                hits = mobile_media.search("music", query)["items"][:1]
+                if not hits:
+                    return f"No songs found for {query!r}."
+                # Same as the desktop player: the song joins the shared queue and plays from there.
+                start = media_store.enqueue(hits)
+                command = {"action": "play", "hits": media_store.queue()["items"], "start": max(start, 0),
+                           "source": "shared"}
+                said = f"Playing {hits[0]['title']} on the phone; it's in the shared queue too."
+            else:
+                item = mobile_media.play(kind, query)
+                command = {"action": "play", "item": item}
+                said = f"Playing {item['title']} on the phone."
+        elif action in PHONE_ONLY:
+            command = {"action": action}
+            said = f"Sent {action} to the phone's player."
+        else:
+            return f"Unknown action {action!r}."
+        if not here.emit("media", command):
+            return "The phone isn't reachable right now."
+        return said
+
+    @staticmethod
+    def _edit(action: str, query: str, playlist: str) -> str:
+        """Queue and playlist edits. A reply starting with "!" means nothing changed."""
+        def match(items):
+            q = query.lower()
+            return next((h for h in items if q and q in f"{h['title']} {h['subtitle']}".lower()), None)
+
+        if action == "create_playlist":
+            if not playlist:
+                return "!Tell me the playlist's name."
+            if not media_store.playlist_create(playlist):
+                return f"!There's already a playlist called {playlist!r} (or the name isn't allowed)."
+            return f"Created the playlist {playlist!r}."
+        if action == "delete_playlist":
+            if playlist == media_store.LIKED:
+                return "!Liked can't be deleted."
+            if not any(p["name"] == playlist for p in media_store.library()):
+                return f"!There's no playlist called {playlist!r}."
+            media_store.playlist_delete(playlist)
+            return f"Deleted the playlist {playlist!r}."
+        if action == "remove":
+            hit = match(media_store.queue()["items"])
+            if not hit:
+                return f"!Nothing in the shared queue matches {query!r}."
+            media_store.queue_remove(hit["target"])
+            return f"Removed {hit['title']} from the shared queue."
+        if not playlist:
+            return "!Which playlist?"
+        if action == "unsave":
+            hit = match(media_store.playlist(playlist))
+            if not hit:
+                return f"!Nothing in {playlist!r} matches {query!r}."
+            media_store.playlist_remove(playlist, hit["target"])
+            return f"Removed {hit['title']} from {playlist}."
+        if query:
+            hits = mobile_media.search("music", query)["items"][:1]
+        else:
+            hits = MediaControlTool._playing()
+        if not hits:
+            return f"!Nothing found for {query!r}." if query else "!Nothing is playing; tell me which song."
+        media_store.playlist_add(playlist, hits[0])
+        return f"Saved {hits[0]['title']} to {playlist}."
+
+    @staticmethod
+    def _playing() -> list:
+        """The song most recently started on any device, as a one-hit list (or [])."""
+        devices = media_store.queue()["devices"].values()
+        playing = sorted((d for d in devices if d.get("playing") and d.get("url")),
+                         key=lambda d: d.get("at", 0), reverse=True)
+        return [{"title": playing[0]["title"], "subtitle": playing[0].get("artist", ""),
+                 "target": playing[0]["url"]}] if playing else []

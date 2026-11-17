@@ -314,6 +314,14 @@ def push_modes() -> None:
         _broadcast({"type": "event", "name": "modes", "data": info}), BRIDGE_LOOP)
 
 
+def push_event(name: str, data: dict) -> None:
+    """Send a named event to every connected phone, from any thread."""
+    if BRIDGE_LOOP is None or not PHONES:
+        return
+    asyncio.run_coroutine_threadsafe(
+        _broadcast({"type": "event", "name": name, "data": data}), BRIDGE_LOOP)
+
+
 def apply_phone_mode(mode: str) -> str:
     """Freeda's own ``switch_mode``, landing on the phone instead of the desktop."""
     mode = set_phone_mode(mode)
@@ -898,7 +906,7 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
         await _send_safe(websocket, {"type": "event", "id": req_id, "name": "route",
                                      "data": {"label": ctx.label_for_mode(mode)}})
         try:
-            with surface.claim("phone", read=lambda: landed["mode"], write=apply_mode):
+            with surface.claim("phone", read=lambda: landed["mode"], write=apply_mode, emit=push_event):
                 res = await asyncio.to_thread(
                     client.chat,
                     [{"role": "system", "content": _system_prompt()},
@@ -1003,6 +1011,38 @@ async def handle_request(websocket, data: dict) -> None:
             result = await asyncio.to_thread(mobile_media.search, str(params.get("kind") or ""),
                                              str(params.get("query") or ""))
             await _reply(websocket, req_id, result=result)
+        elif method == "media.queue":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.queue))
+        elif method == "media.queue.set":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.queue_set, params.get("items") or [], params.get("index") or 0))
+        elif method == "media.queue.add":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.queue_add, params.get("items") or []))
+        elif method == "media.queue.remove":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.queue_remove, str(params.get("target") or "")))
+        elif method == "media.queue.clear":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.queue_clear))
+        elif method == "media.info":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.info, params.get("item") or {}, bool(params.get("refresh"))))
+        elif method == "media.info.cached":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.info_cached, params.get("items") or []))
+        elif method == "media.tags":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.tags))
+        elif method == "media.genre":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.genre, str(params.get("tag") or ""), str(params.get("exclude") or ""),
+                str(params.get("kind") or "genre")))
+        elif method == "media.ask":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.ask, str(params.get("question") or ""), str(params.get("kind") or "music"),
+                params.get("item"), str(params.get("station") or "")))
+        elif method == "media.now":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.now_playing, params.get("item"), bool(params.get("playing", True))))
         elif method == "media.library":
             await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.library))
         elif method == "media.playlist":
@@ -1014,6 +1054,9 @@ async def handle_request(websocket, data: dict) -> None:
         elif method == "media.playlist.remove":
             await _reply(websocket, req_id, result=await asyncio.to_thread(
                 mobile_media.playlist_remove, str(params.get("name") or ""), str(params.get("target") or "")))
+        elif method == "media.playlist.create":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.playlist_create, str(params.get("name") or "")))
         elif method == "media.playlist.delete":
             await _reply(websocket, req_id, result=await asyncio.to_thread(
                 mobile_media.playlist_delete, str(params.get("name") or "")))
@@ -1038,6 +1081,12 @@ async def handle_request(websocket, data: dict) -> None:
                                                         str(params.get("backend") or "")))
         elif method == "bridge.info":
             await _reply(websocket, req_id, result=bridge_info())
+        elif method == "client.log":
+            # Diagnostics from the phone (it has no console we can read).
+            line = f"{time.strftime('%H:%M:%S')} {str(params.get('msg') or '')[:2000]}\n"
+            with open(os.path.expanduser("~/.pyclaw/phone.log"), "a", encoding="utf-8") as fh:
+                fh.write(line)
+            await _reply(websocket, req_id, result={"ok": True})
         elif method == "bridge.restart":
             info = bridge_info()
             scheduled = request_restart(str(params.get("reason") or "phone"),
@@ -1123,6 +1172,7 @@ async def main():
     except (NotImplementedError, RuntimeError):
         log("SIGHUP restart is not available on this platform")
     await asyncio.to_thread(restore_phone_chat)
+    mobile_media.song_info.start_warmer()
     # Photos and documents arrive as base64 inside chat.send.
     async with websockets.serve(handle_client, "0.0.0.0", PORT,
                                 max_size=MAX_FRAME_BYTES) as server:
