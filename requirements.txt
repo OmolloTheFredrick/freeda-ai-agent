@@ -118,6 +118,7 @@ llvmlite==0.50.0
 loguru==0.7.3
 loralib==0.1.2
 lupa==2.8
+lyricsgenius==3.17.0
 Markdown==3.11.2
 markdown-it-py==4.2.0
 MarkupSafe==3.0.4
