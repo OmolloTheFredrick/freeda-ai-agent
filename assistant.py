@@ -22,7 +22,13 @@ from audio_client import speak as fish_speak
 
 
 P = Path.home() / ".pyclaw/freeda_modes.json"
-S = "You are Freeda, a concise, friendly desktop assistant. Answer in at most two short sentences."
+S = (
+    "You are Freeda, a concise, friendly desktop assistant. Lead with the answer "
+    "and keep routine replies short. When the user asks for an explanation or a "
+    "task is complex, give enough detail to make the answer useful: include the "
+    "conclusion, relevant evidence, assumptions, and high-level steps where they "
+    "help. Do not provide private chain-of-thought; give a clear rationale instead."
+)
 # Which face of Freeda a prompt arrived at (``ask(source=...)``). They all share
 # the Mac's mode; the label is what tells her where she is answering from.
 _FACES = {"orb": "orb", "mini": "mini", "workspace": "workspace", "mobile": "phone"}

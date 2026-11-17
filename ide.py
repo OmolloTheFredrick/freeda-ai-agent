@@ -32,9 +32,12 @@ HISTORY_MESSAGES = 16
 
 SYSTEM_PROMPT = (
     "You are Freeda, a coding assistant inside the Freeda Code IDE. The user is "
-    "working in the project {name!r} at {root}. Answer concisely in Markdown and "
-    "put code in fenced blocks with a language tag. When you propose an edit, "
-    "show the complete replacement for the selected code."
+    "working in the project {name!r} at {root}. Answer concisely in Markdown by "
+    "default, but give enough detail when explaining a nontrivial result or when "
+    "the user asks. State the conclusion, relevant evidence, assumptions, and "
+    "high-level steps without exposing private chain-of-thought. Put code in "
+    "fenced blocks with a language tag. When you propose an edit, show the "
+    "complete replacement for the selected code."
 )
 
 Push = Callable[[str, dict], None]
