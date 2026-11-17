@@ -1921,10 +1921,16 @@ function itemNode(it) {
   if (it.kind === 'event') return eventCard(it);
   return noticeChip(it);
 }
+function appendTurnItem(turn, node, item) {
+  const label = String((item && item.label) || '');
+  if (/^(Caught up from|Restored conversation context)\b/.test(label)) {
+    turn.insertBefore(node, turn.firstChild);
+  } else turn.appendChild(node);
+}
 function liveItem(p) {
   if (!p) return;
   liveEnsureTurn();
-  liveTurn.appendChild(itemNode(p));
+  appendTurnItem(liveTurn, itemNode(p), p);
   lastLiveAt = Date.now();
   if (window.lucide) lucide.createIcons();
   scrollDown();
@@ -2524,7 +2530,7 @@ function transcriptItemsFrag(items, opts) {
           body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate'), final: false };
       }
     } else if (it.kind === 'error' || it.kind === 'notice' || it.kind === 'compaction' || it.kind === 'event') {
-      turn.appendChild(itemNode(it));
+      appendTurnItem(turn, itemNode(it), it);
     } else if (it.kind === 'status') {
       const s = document.createElement('div');
       s.className = 'status-chip tag text-slate-400';
@@ -2776,7 +2782,7 @@ const FreedaBridge = {
     else if (kind === 'tool_end') toolEnd(p);
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); refreshModelInfo(); }
-    else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); curTurn.appendChild(noticeChip(p)); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
+    else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); appendTurnItem(curTurn, noticeChip(p), p); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
     else if (kind === 'model') {
       const agents = { opencode: 'OpenCode', copilot: 'Copilot', codex: 'Codex' };
       if (mode === 'code' && p.backend) liveTurnMeta = { agent: agents[p.backend] || p.backend, model: p.name || p.id || '' };
