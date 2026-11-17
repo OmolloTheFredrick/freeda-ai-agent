@@ -20,6 +20,7 @@ export function SongInfoSheet({ gateway, hit, onClose, onPlay, onPlayAll }: {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState('');
   const [queued, setQueued] = useState<Set<number>>(new Set());
+  const [working, setWorking] = useState<Set<number>>(new Set());
   const [toast, setToast] = useState('');
   /** The group that is open (a genre, label, decade...), and the user's other songs in it. */
   const [genre, setGenre] = useState<{ kind: GroupKind; tag: string; items: GenreHit[] | null } | null>(null);
@@ -34,7 +35,7 @@ export function SongInfoSheet({ gateway, hit, onClose, onPlay, onPlayAll }: {
   useEffect(() => {
     if (!gateway || !hit) return;
     let alive = true;
-    Promise.resolve().then(() => { if (alive) { setData(null); setError(''); setQueued(new Set()); setGenre(null); } })
+    Promise.resolve().then(() => { if (alive) { setData(null); setError(''); setQueued(new Set()); setWorking(new Set()); setGenre(null); } })
       .then(() => gateway.mediaInfo(hit))
       .then((r) => { if (alive) setData(r); })
       .catch((e) => { if (alive) setError(e?.message || String(e)); });
@@ -48,16 +49,33 @@ export function SongInfoSheet({ gateway, hit, onClose, onPlay, onPlayAll }: {
   }, [toast]);
 
   const queueSimilar = async (k: number, title: string, artist: string) => {
-    if (!gateway || queued.has(k)) return;
-    setQueued((s) => new Set(s).add(k));
+    if (!gateway || queued.has(k) || working.has(k)) return;
+    setWorking((s) => new Set(s).add(k));
     try {
       const found = await gateway.mediaSearch('music', `${title} ${artist}`);
       if (!found.length) throw new Error(`Couldn't find ${title}`);
       await gateway.mediaQueueAdd([found[0]]);
+      setQueued((s) => new Set(s).add(k));
       setToast(`Queued ${found[0].title}`);
     } catch (e: any) {
-      setQueued((s) => { const n = new Set(s); n.delete(k); return n; });
       setToast(e?.message || String(e));
+    } finally {
+      setWorking((s) => { const n = new Set(s); n.delete(k); return n; });
+    }
+  };
+
+  const playSimilar = async (k: number, title: string, artist: string) => {
+    if (!gateway || !onPlay || working.has(k)) return;
+    setWorking((s) => new Set(s).add(k));
+    try {
+      const found = await gateway.mediaSearch('music', `${title} ${artist}`);
+      if (!found.length) throw new Error(`Couldn't find ${title}`);
+      onPlay(found[0]);
+      setToast(`Playing ${found[0].title}`);
+    } catch (e: any) {
+      setToast(e?.message || String(e));
+    } finally {
+      setWorking((s) => { const n = new Set(s); n.delete(k); return n; });
     }
   };
 
@@ -282,15 +300,25 @@ export function SongInfoSheet({ gateway, hit, onClose, onPlay, onPlayAll }: {
                 {i.similar.length > 0 && (
                   <Section title="If you like this">
                     {i.similar.map((s, k) => (
-                      <Pressable key={k} onPress={() => void queueSimilar(k, s.title, s.artist)}
-                        style={({ pressed }) => [styles.sim, pressed && styles.pressed]} accessibilityLabel={`Queue ${s.title}`}>
-                        <View style={styles.flex}>
+                      <View key={k} style={styles.simRow}>
+                        <View style={[styles.flex, styles.simInfo]}>
                           <Text style={styles.simTitle} numberOfLines={1}>{s.title}</Text>
                           <Text style={styles.simArtist} numberOfLines={1}>{s.artist}</Text>
                         </View>
-                        <MaterialCommunityIcons name={queued.has(k) ? 'check-circle' : 'playlist-plus'} size={22}
-                          color={queued.has(k) ? '#34d399' : ACCENT} />
-                      </Pressable>
+                        {!!onPlay && (
+                          <Pressable onPress={() => void playSimilar(k, s.title, s.artist)} disabled={working.has(k)}
+                            style={({ pressed }) => [styles.simAction, pressed && styles.pressed]}
+                            accessibilityRole="button" accessibilityLabel={`Play ${s.title} now`}>
+                            <MaterialCommunityIcons name="play" size={20} color={ACCENT} />
+                          </Pressable>
+                        )}
+                        <Pressable onPress={() => void queueSimilar(k, s.title, s.artist)} disabled={queued.has(k) || working.has(k)}
+                          style={({ pressed }) => [styles.simAction, pressed && styles.pressed]}
+                          accessibilityRole="button" accessibilityLabel={`Add ${s.title} to queue`}>
+                          <MaterialCommunityIcons name={queued.has(k) ? 'check-circle' : 'playlist-plus'} size={20}
+                            color={queued.has(k) ? '#34d399' : ACCENT} />
+                        </Pressable>
+                      </View>
                     ))}
                   </Section>
                 )}
@@ -436,6 +464,15 @@ const styles = StyleSheet.create({
   sim: {
     flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12, marginVertical: 4,
     borderRadius: 12, borderWidth: 1, borderColor: 'rgba(148,163,184,0.2)', backgroundColor: 'rgba(15,23,42,0.5)',
+  },
+  simRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderRadius: 10,
+    borderWidth: 1, borderColor: 'rgba(148,163,184,0.16)', marginBottom: 6,
+  },
+  simInfo: { flex: 1, minWidth: 0 },
+  simAction: {
+    width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(143,155,232,0.1)',
   },
   pressed: { opacity: 0.6 },
   gchip: {

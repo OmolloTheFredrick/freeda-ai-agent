@@ -142,10 +142,13 @@ color:var(--text);font-size:11.5px;outline:none}
 .sec li{margin:3px 0}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
 .kv .k{color:var(--dim)}
-.simr{display:flex;gap:8px;align-items:center;padding:7px 10px;border:1px solid var(--line);border-radius:9px;margin:5px 0;cursor:pointer}
+.simr{display:flex;gap:8px;align-items:center;padding:7px 10px;border:1px solid var(--line);border-radius:9px;margin:5px 0}
 .simr:hover{background:rgba(138,180,255,.08)}
-.simr span:first-child{flex:none}.simr .dim{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.simr b{color:var(--accent);font-weight:400}
+.simr .simmeta{flex:1;min-width:0;display:flex;gap:8px;align-items:center;overflow:hidden}
+.simr .simtitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.simr .dim{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.simr .simact{flex:none;border:1px solid var(--line);border-radius:7px;background:rgba(138,180,255,.06);color:var(--accent);padding:4px 8px;cursor:pointer}
+.simr .simact:hover{background:rgba(138,180,255,.18);color:var(--text)}
 .ifoot{margin-top:18px;display:flex;justify-content:center}
 .rbtn{font:inherit;font-size:12px;color:var(--accent);background:rgba(138,180,255,.06);border:1px solid var(--line-hi);
 border-radius:999px;padding:5px 16px;cursor:pointer}
@@ -657,8 +660,9 @@ function infoHtml(i, r) {
   const credits = kv.length ? '<div class="kv">' + kv.map(x => '<div class="k">' + x[0] + '</div><div class="v">' + x[1] + '</div>').join('') + '</div>' : '';
   const facts = (i.facts || []).length ? '<ul>' + i.facts.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul>' : '';
   simList = i.similar || [];
-  const sim = simList.map((x, k) => '<div class="simr" data-sim="' + k + '" title="Add to queue"><span>' + esc(x.title) +
-    '</span><span class="dim">' + esc(x.artist) + '</span><b>+</b></div>').join('');
+  const sim = simList.map((x, k) => '<div class="simr"><div class="simmeta"><span class="simtitle">' + esc(x.title) +
+    '</span><span class="dim">' + esc(x.artist) + '</span></div><button class="simact" data-sim-play="' + k + '" title="Play now">▶</button>' +
+    '<button class="simact" data-sim-add="' + k + '" title="Add to queue">+</button></div>').join('');
   const lk = (g) => (r.links || []).filter(l => l.group === g && !/lyrics/i.test(l.label)).map(l => '<span class="lnk" data-href="' + esc(l.url) + '" title="' +
     esc(l.url) + '">' + esc(l.label) + '</span>').join('');
   const lyrics = (r.links || []).filter(l => /lyrics/i.test(l.label)).map(l => '<span class="lnk" data-href="' + esc(l.url) + '" title="' +
@@ -715,13 +719,14 @@ $('ibody').addEventListener('click', async (ev) => {
   const ln = ev.target.closest('[data-href]'); if (ln) { api().open_external(ln.dataset.href); return; }
   if (ev.target.closest('[data-iretry]')) { showInfo(infoFor); return; }
   if (ev.target.closest('[data-irefresh]')) { showInfo(infoFor, true); return; }
-  const sm = ev.target.closest('[data-sim]'); if (!sm) return;
-  const x = simList[+sm.dataset.sim]; if (!x) return;
+  const sm = ev.target.closest('[data-sim-play],[data-sim-add]'); if (!sm) return;
+  const x = simList[+(sm.dataset.simPlay ?? sm.dataset.simAdd)]; if (!x) return;
+  const playNow = sm.hasAttribute('data-sim-play');
   toast('Finding ' + x.title + '…');
   try {
     const r = await api().search(x.title + ' ' + x.artist);
     if (r.error || !r.entries.length) throw new Error(r.error || 'Not found');
-    addEntries([r.entries[0]], false); toast('Queued ' + r.entries[0].title);
+    addEntries([r.entries[0]], playNow); toast((playNow ? 'Playing ' : 'Queued ') + r.entries[0].title);
   } catch (e) { toast('⚠ ' + (e.message || e)); }
 });
 $('infob').addEventListener('click', () => showInfo(cur()));
