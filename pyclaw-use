@@ -19,7 +19,20 @@ ALIASES = {
     "openrouter": "openrouter", "or": "openrouter", "router": "openrouter",
     "open-router": "openrouter", "open_router": "openrouter",
     "opencode": "opencode", "oc": "opencode",
+    "mlx": "mlx",
 }
+
+
+def running_mlx_model() -> str | None:
+    """Model the local MLX backend is serving, from the CLI run-state."""
+    path = Path.home() / ".freeda" / "run.json"
+    try:
+        state = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    if state.get("backend") == "mlx" and state.get("model"):
+        return str(state["model"])
+    return None
 
 OPENROUTER_EXTRA = {
     "extra_body": {
@@ -47,7 +60,8 @@ def main() -> None:
     if len(sys.argv) > 2:
         model = sys.argv[2]
     else:
-        model = MODELS.get(name) or defaults.get("model")
+        model = MODELS.get(name) or (running_mlx_model() if name == "mlx" else None) \
+            or defaults.get("model")
 
     defaults["provider"], defaults["model"] = name, model
     CFG.write_text(json.dumps(cfg, indent=2) + "\n")
