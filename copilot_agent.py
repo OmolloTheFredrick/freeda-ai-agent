@@ -144,6 +144,62 @@ class CopilotCodeAgent:
             await asyncio.wrap_future(self.start())
         return self._client
 
+    def history_rows(self, session_id: str) -> list[dict[str, Any]]:
+        """Read completed turns, with their original reasoning and tool events."""
+        return self._call(self._history_rows(session_id)).result(timeout=90)
+
+    async def _history_rows(self, session_id: str) -> list[dict[str, Any]]:
+        client = await self._client_ready()
+        session = next((s for s in self._sessions.values()
+                        if str(getattr(s, "session_id", "")) == str(session_id)), None)
+        owned = session is None
+        if session is None:
+            session = await client.resume_session(str(session_id), streaming=False)
+
+        def make_turn() -> _Turn:
+            blocks: list[dict[str, Any]] = []
+
+            def emit(kind: str, payload: dict) -> None:
+                if kind == "notice":
+                    blocks.append({"type": "event",
+                                   "label": str(payload.get("label") or "Event"),
+                                   "detail": str(payload.get("detail") or ""),
+                                   "icon": str(payload.get("icon") or "activity"),
+                                   "tone": str(payload.get("tone") or "info")})
+                elif kind == "model":
+                    label = str(payload.get("name") or payload.get("id") or "Model changed")
+                    blocks.append({"type": "event", "label": f"Model · {label}",
+                                   "detail": str(payload.get("backend") or "Copilot"),
+                                   "icon": "cpu", "tone": "info"})
+
+            turn = _Turn(emit, "")
+            turn.blocks = blocks
+            return turn
+
+        rows: list[dict[str, Any]] = []
+        turn = make_turn()
+
+        def save() -> None:
+            text = turn.final or "".join(turn.text)
+            if text.strip() or turn.blocks:
+                rows.append({"text": text.strip(), "blocks": list(turn.blocks),
+                             "model": turn.model})
+
+        try:
+            for event in await session.get_events():
+                if _enum(getattr(event, "type", "")) == "user.message":
+                    save()
+                    turn = make_turn()
+                self._on_event(turn, event)
+            save()
+            return rows
+        finally:
+            if owned:
+                try:
+                    await session.disconnect()
+                except Exception:
+                    pass
+
     def stop(self) -> None:
         """Disconnect sessions and stop the runtime (app shutdown)."""
         with self._lock:
@@ -302,6 +358,11 @@ class CopilotCodeAgent:
                                       "detail": str(payload.get("detail") or ""),
                                       "icon": str(payload.get("icon") or "activity"),
                                       "tone": str(payload.get("tone") or "info")})
+            elif kind == "model":
+                label = str(payload.get("name") or payload.get("id") or "Model changed")
+                active_blocks.append({"type": "event", "label": f"Model · {label}",
+                                      "detail": str(payload.get("backend") or "Copilot"),
+                                      "icon": "cpu", "tone": "info"})
             raw_emit(kind, payload)
 
         session = await self._session(conversation, cwd, model, emit, preamble)

@@ -166,6 +166,60 @@ class CodexCodeAgent:
                 return
             await self._spawn()
 
+    def history_rows(self, thread_id: str) -> list[dict[str, Any]]:
+        """Read persisted Codex turns and restore their original item details."""
+        return self._call(self._history_rows(thread_id)).result(timeout=90)
+
+    async def _history_rows(self, thread_id: str) -> list[dict[str, Any]]:
+        await self._ready()
+        response = await self._request("thread/read", {"threadId": str(thread_id),
+                                                        "includeTurns": True})
+        thread = (response or {}).get("thread") or {}
+        rows: list[dict[str, Any]] = []
+        for turn in thread.get("turns") or []:
+            blocks: list[dict[str, Any]] = []
+            text_parts: list[str] = []
+            for item in turn.get("items") or []:
+                kind = str(item.get("type") or "") if isinstance(item, dict) else ""
+                if kind == "agentMessage":
+                    text = str(item.get("text") or "")
+                    if text:
+                        text_parts.append(text)
+                        _append_turn_block(blocks, "text", text)
+                elif kind == "reasoning":
+                    values = item.get("content") or item.get("summary") or []
+                    text = "\n\n".join(str(value) for value in values if str(value).strip())
+                    if text:
+                        _append_turn_block(blocks, "reasoning", text)
+                elif kind in {"commandExecution", "fileChange", "mcpToolCall",
+                              "dynamicToolCall", "webSearch", "imageView"}:
+                    name = self._tool_name(item) or kind
+                    args = self._tool_args(item)
+                    result, error = self._tool_result(_Turn(lambda *_: None, "", str(thread_id)), item)
+                    blocks.append({"type": "tool", "id": str(item.get("id") or ""),
+                                   "name": name, "args": args, "result": result,
+                                   "error": bool(error),
+                                   "status": "error" if error else "completed"})
+                elif kind == "contextCompaction":
+                    blocks.append({"type": "event", "label": "Context compacted",
+                                   "detail": "Codex compacted the conversation context",
+                                   "icon": "compress", "tone": "info"})
+                elif kind in {"plan", "subAgentActivity", "collabAgentToolCall"}:
+                    detail = str(item.get("text") or item.get("agentPath") or
+                                 item.get("prompt") or "").strip()
+                    blocks.append({"type": "event", "label": kind,
+                                   "detail": detail, "icon": "activity", "tone": "info"})
+            error = turn.get("error")
+            if error:
+                detail = str(error.get("message") or error) if isinstance(error, dict) else str(error)
+                blocks.append({"type": "event", "label": "Codex turn failed",
+                               "detail": detail, "icon": "alert", "tone": "error"})
+            text = "\n\n".join(part.strip() for part in text_parts if part.strip())
+            if text.strip() or blocks:
+                rows.append({"text": text.strip(), "blocks": blocks,
+                             "model": str(thread.get("model") or "")})
+        return rows
+
     async def _spawn(self) -> None:
         path = binary()
         if not path:
@@ -461,6 +515,11 @@ class CodexCodeAgent:
                                      "detail": str(payload.get("detail") or ""),
                                      "icon": str(payload.get("icon") or "activity"),
                                      "tone": str(payload.get("tone") or "info")})
+            elif kind == "model":
+                label = str(payload.get("name") or payload.get("id") or "Model changed")
+                event_blocks.append({"type": "event", "label": f"Model · {label}",
+                                     "detail": str(payload.get("backend") or "Codex"),
+                                     "icon": "cpu", "tone": "info"})
             raw_emit(kind, payload)
 
         attempts = max(1, len(codex_accounts.chain()))

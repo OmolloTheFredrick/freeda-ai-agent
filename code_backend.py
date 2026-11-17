@@ -358,6 +358,15 @@ def session_for(conv: Any, backend: str, cwd: str = "") -> str:
     return str(slot.get("session") or "")
 
 
+def session_ids_for(conv: Any, backend: str, cwd: str = "") -> list[str]:
+    """All native sessions ``backend`` has linked to this conversation."""
+    entry = _load_sessions().get(_conversation_id(conv)) or {}
+    slot = (entry.get("backends") or {}).get(backend) or {}
+    if cwd and slot.get("cwd") and _real(cwd) != slot["cwd"]:
+        return []
+    return _native_session_ids(slot)
+
+
 def native_turns(conv: Any, backend: str) -> int:
     """Turns ``backend`` has run in its current native session for ``conv``.
 

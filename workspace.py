@@ -14,6 +14,7 @@ Integrate with Freeda:
 from __future__ import annotations
 
 import base64
+import difflib
 import json
 import os
 import shutil
@@ -4792,6 +4793,7 @@ class WorkspaceApi:
         self._tool_seq = 0
         self._last_reason = 0.0
         self._opencode_projects = _OpenCodeProjectService()
+        self._native_history_cache: dict[tuple[str, str], list[dict[str, Any]]] = {}
         # Approval requests arrive on the agent thread; the card is only usable
         # if this window is actually on screen, so a presenter callback raises it.
         self._approval_sink = self._on_approval_request
@@ -5100,8 +5102,179 @@ class WorkspaceApi:
             client.unpin_resumed()
 
     @staticmethod
-    def _conversation_page(rows: list[dict[str, Any]], cursor: int = 0,
-                           turns_per_page: int = 2) -> dict[str, Any]:
+    def _history_text_key(value: Any) -> str:
+        return " ".join(str(value or "").split()).casefold()
+
+    def _opencode_history_rows(self, session_ids: list[str]) -> list[dict[str, Any]]:
+        messages: list[dict[str, Any]] = []
+        for session_id in session_ids:
+            try:
+                entry = self._opencode_projects._transcript_entry(session_id, refresh=True)
+            except Exception as exc:
+                print(f"[workspace] OpenCode history {session_id}: {type(exc).__name__}: {exc}",
+                      flush=True)
+                continue
+            messages.extend(m for m in entry.get("messages") or []
+                            if isinstance(m, dict) and m.get("type") != "woven")
+        messages.sort(key=self._opencode_projects._created)
+        rows: list[dict[str, Any]] = []
+        text_parts: list[str] = []
+        blocks: list[dict[str, Any]] = []
+
+        def append_block(kind: str, text: str) -> None:
+            if text and blocks and blocks[-1].get("type") == kind:
+                blocks[-1]["text"] += text
+            elif text:
+                blocks.append({"type": kind, "text": text})
+
+        def flush() -> None:
+            text = "\n\n".join(part.strip() for part in text_parts if part.strip()).strip()
+            if text or blocks:
+                rows.append({"text": text, "blocks": list(blocks), "model": ""})
+            text_parts.clear()
+            blocks.clear()
+
+        for msg in messages:
+            kind = str(msg.get("type") or "").lower()
+            if kind == "user":
+                flush()
+            elif kind == "assistant":
+                for part in msg.get("content") or []:
+                    if not isinstance(part, dict):
+                        continue
+                    part_type = str(part.get("type") or "").lower()
+                    if part_type == "text":
+                        text = str(part.get("text") or "")
+                        if text.strip():
+                            text_parts.append(text)
+                            append_block("text", text)
+                    elif part_type == "reasoning":
+                        append_block("reasoning", str(part.get("text") or ""))
+                    elif part_type == "tool":
+                        item = self._opencode_projects._tool_item(part)
+                        blocks.append({"type": "tool", "id": item.get("id", ""),
+                                       "name": item.get("name", "tool"),
+                                       "args": item.get("args") or {},
+                                       "result": item.get("result") or "",
+                                       "error": bool(item.get("error")),
+                                       "status": item.get("status") or "unknown"})
+                status = self._opencode_projects._assistant_status(msg)
+                if status and status != "OpenCode":
+                    blocks.append({"type": "event", "label": status, "detail": "",
+                                   "icon": "activity", "tone": "info"})
+                if msg.get("error"):
+                    blocks.append({"type": "event", "label": "OpenCode error",
+                                   "detail": str(msg.get("error")), "icon": "alert", "tone": "error"})
+            elif kind == "compaction":
+                blocks.append({"type": "compaction",
+                               "summary": str(msg.get("summary") or msg.get("text") or ""),
+                               "meta": str(msg.get("reason") or "")})
+            elif kind in {"synthetic", "model-switched", "agent-switched", "idle"}:
+                items = self._opencode_projects._transcript_items([msg])
+                for item in items:
+                    if item.get("kind") in {"notice", "error", "compaction", "status"}:
+                        block = {"type": item["kind"] if item["kind"] == "compaction" else "event",
+                                 "label": item.get("label") or item.get("title") or "Event",
+                                 "detail": item.get("detail") or item.get("message") or "",
+                                 "icon": item.get("icon") or "activity",
+                                 "tone": item.get("tone") or "info"}
+                        blocks.append(block)
+        flush()
+        return rows
+
+    def _native_history_rows(self, conv: str, backend: str) -> list[dict[str, Any]]:
+        import code_backend
+
+        key = (conv, backend)
+        if key in self._native_history_cache:
+            return self._native_history_cache[key]
+        session_ids = code_backend.session_ids_for(conv, backend)
+        history: list[dict[str, Any]] = []
+        try:
+            if backend == "opencode":
+                history = self._opencode_history_rows(session_ids)
+            elif backend == "copilot" and session_ids:
+                import copilot_agent
+                if copilot_agent.available():
+                    agent = copilot_agent.agent()
+                    for session_id in session_ids:
+                        try:
+                            history.extend(agent.history_rows(session_id))
+                        except Exception as exc:
+                            print(f"[workspace] Copilot history {session_id}: "
+                                  f"{type(exc).__name__}: {exc}", flush=True)
+            elif backend == "codex" and session_ids:
+                import codex_agent
+                if codex_agent.available():
+                    agent = codex_agent.agent()
+                    for session_id in session_ids:
+                        try:
+                            history.extend(agent.history_rows(session_id))
+                        except Exception as exc:
+                            print(f"[workspace] Codex history {session_id}: "
+                                  f"{type(exc).__name__}: {exc}", flush=True)
+        except Exception as exc:
+            print(f"[workspace] native history {backend}/{conv}: {type(exc).__name__}: {exc}",
+                  flush=True)
+        self._native_history_cache[key] = history
+        return history
+
+    def _hydrate_conversation_page(self, conv: str, rows: list[dict[str, Any]]) -> None:
+        by_backend: dict[str, list[dict[str, Any]]] = {}
+        for row in rows:
+            if row.get("role") == "assistant":
+                by_backend.setdefault(str(row.get("backend") or ""), []).append(row)
+        for backend, assistant_rows in by_backend.items():
+            native_rows = self._native_history_rows(conv, backend)
+            unused = set(range(len(native_rows)))
+            for index, row in enumerate(assistant_rows):
+                source = self._history_text_key(row.get("content"))
+                if not source or not unused:
+                    continue
+                scores = [(difflib.SequenceMatcher(None, source,
+                           self._history_text_key(native_rows[i].get("text"))).ratio(), i)
+                          for i in unused]
+                score, match = max(scores, default=(0.0, -1))
+                if score < 0.78:
+                    # Native and canonical streams can differ in whitespace or
+                    # combine adjacent assistant messages; preserve ordering as
+                    # a fallback when both streams contain the same turn count.
+                    ordered = sorted(unused)
+                    if len(ordered) == len(assistant_rows) - index:
+                        match = ordered[0]
+                    else:
+                        continue
+                unused.discard(match)
+                detailed = native_rows[match].get("blocks") or []
+                existing = row.get("blocks") or []
+                if detailed:
+                    combined = [dict(block) for block in detailed if isinstance(block, dict)]
+                    seen = set()
+
+                    def block_key(block: dict[str, Any]) -> tuple[Any, ...]:
+                        kind = str(block.get("type") or "")
+                        if kind in {"text", "reasoning"}:
+                            return kind, str(block.get("text") or "")
+                        if kind == "tool":
+                            return kind, str(block.get("id") or ""), str(block.get("name") or ""), \
+                                json.dumps(block.get("args") or {}, sort_keys=True, default=str)
+                        if kind == "compaction":
+                            return kind, str(block.get("summary") or "")
+                        return kind, str(block.get("label") or ""), str(block.get("detail") or "")
+
+                    seen.update(block_key(block) for block in combined)
+                    for block in existing:
+                        if isinstance(block, dict) and block_key(block) not in seen:
+                            combined.append(block)
+                            seen.add(block_key(block))
+                    row["blocks"] = combined
+                    if not row.get("reasoning"):
+                        row["reasoning"] = "\n\n".join(
+                            str(block.get("text") or "") for block in detailed
+                            if block.get("type") == "reasoning")
+
+    def _conversation_page(self, rows: list[dict[str, Any]], cursor: int = 0,
+                           turns_per_page: int = 2, conversation: str = "") -> dict[str, Any]:
         """Return a suffix or preceding page containing whole user turns."""
         total = len(rows)
         try:
@@ -5115,6 +5288,8 @@ class WorkspaceApi:
         else:
             start = starts[max(0, len(starts) - max(1, turns_per_page))]
         page = rows[start:end]
+        if conversation:
+            self._hydrate_conversation_page(conversation, page)
         return {"ok": True, "items": _OpenCodeProjectService._transcript_items(
                     _OpenCodeProjectService.woven_messages(
                         "", include_opencode=True, rows_override=page)),
@@ -5128,7 +5303,7 @@ class WorkspaceApi:
         rows = code_backend.read_turns(conv)
         if not rows:
             return {"ok": False, "error": "That conversation has no messages.", "items": []}
-        page = self._conversation_page(rows)
+        page = self._conversation_page(rows, conversation=conv)
         code_backend.adopt_conversation(conv, folder)
         self._continue_code(conv)
         last = next((str(r.get("backend") or "") for r in reversed(rows)
@@ -5149,7 +5324,8 @@ class WorkspaceApi:
             try:
                 import code_backend
                 conv = session_id[len(self._CONV_PREFIX):]
-                return self._conversation_page(code_backend.read_turns(conv), cursor)
+                return self._conversation_page(code_backend.read_turns(conv), cursor,
+                                               conversation=conv)
             except Exception as exc:
                 return {"ok": False, "error": f"Could not load previous conversation: {exc}",
                         "items": [], "has_more": False}
