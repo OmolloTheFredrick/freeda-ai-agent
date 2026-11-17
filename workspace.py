@@ -533,7 +533,7 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
       </div>
     </section>
     <section class="widget">
-      <div class="wh"><span class="flex items-center gap-2"><i data-lucide="gauge" class="w-4 h-4 text-cyan-300"></i>Context window</span><span class="flex items-center gap-2"><span id="ctxTxt" class="tag text-cyan-300"></span><button type="button" class="wx" title="Token usage by session and model" aria-label="Open usage" onclick="openUsage()"><i data-lucide="chart-column" class="w-3.5 h-3.5"></i></button></span></div>
+      <div class="wh"><span class="flex items-center gap-2"><i data-lucide="gauge" class="w-4 h-4 text-cyan-300"></i>Context window</span><span class="flex items-center gap-2"><span id="ctxTxt" class="tag text-cyan-300"></span></span></div>
       <div class="p-4 pt-2 space-y-2">
         <div class="w-full h-1.5 bg-[#060b1c] rounded-full overflow-hidden border border-blue-300/15" role="progressbar" aria-label="Context window usage"><div id="ctxBar" class="h-full rounded-full transition-all duration-500"></div></div>
         <div id="ctxHint" class="tag"></div>
