@@ -1480,7 +1480,20 @@ class LocalLMClient:
         # --continue only for conversations that predate the registry; a new
         # Freeda conversation must not join whatever OpenCode ran last here.
         cont_latest = bool(fa.OPENCODE_CONTINUE) and code_backend.may_continue_latest(conv)
-        emit = _emitter(on_event)
+        raw_emit = _emitter(on_event)
+        assistant_blocks: list[dict[str, Any]] = []
+
+        def emit(kind: str, **payload: Any) -> None:
+            if kind == "notice":
+                assistant_blocks.append({
+                    "type": "event",
+                    "label": str(payload.get("label") or "Event"),
+                    "detail": str(payload.get("detail") or ""),
+                    "icon": str(payload.get("icon") or "activity"),
+                    "tone": str(payload.get("tone") or "info"),
+                })
+            raw_emit(kind, **payload)
+
         emit("model", backend="opencode", id=provider.model, name=provider.model)
 
         def build_prompt(full: bool, notify: bool = True) -> str:
@@ -1512,7 +1525,6 @@ class LocalLMClient:
             stored, cont_latest, prompt = resumed, False, FAILOVER_CONTINUE
         answer_parts: list[str] = []
         tools_used: list[str] = []
-        assistant_blocks: list[dict[str, Any]] = []
         session_id = ""
         registered_session = ""
         last_error = None
@@ -1527,13 +1539,13 @@ class LocalLMClient:
         code_backend.append_turn(conv, "opencode", "user", user_text)
         for attempt, use_session in enumerate(attempts):
             if attempt:
-                emit("notice", tone="warn", icon="history",
-                     label="Could not resume OpenCode session",
-                     detail="starting a new one")
                 answer_parts, tools_used, session_id, last_error = [], [], "", None
                 assistant_blocks = []
                 registered_session = ""
                 prompt = fallback_prompt
+                emit("notice", tone="warn", icon="history",
+                     label="Could not resume OpenCode session",
+                     detail="starting a new one")
             cont = cont_latest if (attempt == 0 and not use_session) else False
             try:
                 code_backend.remember_prompt(conv, "opencode",

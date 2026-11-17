@@ -1711,7 +1711,6 @@ function appendReasoning(t) {
   if (!curReason) {
     const det = document.createElement('details');
     det.className = 'reason card rounded-xl';
-    det.open = true;
     det.innerHTML =
       '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
       '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
@@ -1763,7 +1762,6 @@ function toolEnd({ id, result, ms, error }) {
     (error ? 'border-rose-500/40 text-rose-300' : 'border-slate-800 text-sky-200');
   const out = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
   r.textContent = (out && out.trim()) ? out : (error ? '(no output)' : '(empty result)');
-  if (error) d.open = true;  // surface failures without a click
   lucide.createIcons(); scrollDown();
 }
 function appendText(t) {
@@ -1809,7 +1807,6 @@ function liveReasonStart(p) {
   liveEnsureTurn(); liveTouch();
   const det = document.createElement('details');
   det.className = 'reason card rounded-xl';
-  det.open = true;
   det.innerHTML =
     '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
     '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
@@ -1891,6 +1888,20 @@ function noticeChip(it) {
   if (it.detail) d.title = it.detail;
   return d;
 }
+function eventCard(it) {
+  const d = document.createElement('details');
+  d.className = 'reason card rounded-xl';
+  d.innerHTML =
+    '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
+    '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
+    '<i data-lucide="' + escAttr(it.icon || 'activity') + '" class="w-3.5 h-3.5 text-cyan-300"></i>' +
+    '<span class="text-cyan-200 shrink-0">' + esc(it.label || 'Event') + '</span>' +
+    (it.detail ? '<span class="text-slate-500 truncate">' + esc(it.detail) + '</span>' : '') +
+    '</summary>' +
+    (it.detail ? '<div class="reason-body prose-f prose-r px-3.5 pb-3.5 whitespace-pre-wrap">' +
+      esc(it.detail) + '</div>' : '');
+  return d;
+}
 function compactionCard(it) {
   const det = document.createElement('details');
   det.className = 'reason card rounded-xl';
@@ -1906,6 +1917,7 @@ function compactionCard(it) {
 function itemNode(it) {
   if (it.kind === 'error') return errorCard(it);
   if (it.kind === 'compaction') return compactionCard(it);
+  if (it.kind === 'event') return eventCard(it);
   return noticeChip(it);
 }
 function liveItem(p) {
@@ -2510,7 +2522,7 @@ function transcriptItemsFrag(items, opts) {
         liveParts[it.key] = { kind: 'reason', raw: it.text || '', el: det,
           body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate'), final: false };
       }
-    } else if (it.kind === 'error' || it.kind === 'notice' || it.kind === 'compaction') {
+    } else if (it.kind === 'error' || it.kind === 'notice' || it.kind === 'compaction' || it.kind === 'event') {
       turn.appendChild(itemNode(it));
     } else if (it.kind === 'status') {
       const s = document.createElement('div');
@@ -4164,6 +4176,11 @@ class _OpenCodeProjectService:
                     items.append({"kind": "compaction",
                                   "summary": str(block.get("summary") or ""),
                                   "meta": str(block.get("meta") or "")})
+                elif kind == "event":
+                    items.append({"kind": "event", "label": str(block.get("label") or "Event"),
+                                  "detail": str(block.get("detail") or ""),
+                                  "icon": str(block.get("icon") or "activity"),
+                                  "tone": str(block.get("tone") or "info")})
         else:
             reasoning = str(msg.get("reasoning") or "")
             if reasoning.strip():

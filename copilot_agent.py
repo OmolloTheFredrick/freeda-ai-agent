@@ -291,6 +291,19 @@ class CopilotCodeAgent:
                    emit: Emit, files: list[str], preamble: str = "",
                    record: str = "") -> dict[str, Any]:
         import code_backend
+        raw_emit = emit
+        event_blocks: list[dict[str, Any]] = []
+        active_blocks = event_blocks
+
+        def emit(kind: str, payload: dict) -> None:
+            if kind == "notice":
+                active_blocks.append({"type": "event",
+                                      "label": str(payload.get("label") or "Event"),
+                                      "detail": str(payload.get("detail") or ""),
+                                      "icon": str(payload.get("icon") or "activity"),
+                                      "tone": str(payload.get("tone") or "info")})
+            raw_emit(kind, payload)
+
         session = await self._session(conversation, cwd, model, emit, preamble)
         sid = session.session_id
         if model and model != "auto" and model != getattr(session, "_freeda_model", None):
@@ -300,6 +313,8 @@ class CopilotCodeAgent:
                 emit("notice", {"tone": "warn", "icon": "cpu", "label": "Model switch failed", "detail": str(exc)})
         session._freeda_model = model
         turn = _Turn(emit, model or "auto")
+        turn.blocks = event_blocks
+        active_blocks = turn.blocks
         turn.done = asyncio.get_running_loop().create_future()
         self._turns[sid] = turn
         emit("session", {"id": sid, "cwd": cwd})

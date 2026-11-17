@@ -451,12 +451,24 @@ class CodexCodeAgent:
                    emit: Emit, files: list[str], preamble: str,
                    record: str = "") -> dict[str, Any]:
         import codex_accounts
+        raw_emit = emit
+        event_blocks: list[dict[str, Any]] = []
+
+        def emit(kind: str, payload: dict) -> None:
+            if kind == "notice":
+                event_blocks.append({"type": "event",
+                                     "label": str(payload.get("label") or "Event"),
+                                     "detail": str(payload.get("detail") or ""),
+                                     "icon": str(payload.get("icon") or "activity"),
+                                     "tone": str(payload.get("tone") or "info")})
+            raw_emit(kind, payload)
+
         attempts = max(1, len(codex_accounts.chain()))
         for attempt in range(attempts):
             await self._ensure_account(emit)
             try:
                 return await self._run_once(prompt, cwd, conversation, model, emit, files, preamble,
-                                            record)
+                                            record, event_blocks)
             except _Rotate as exc:
                 if attempt + 1 >= attempts:
                     raise RuntimeError(str(exc)) from None
@@ -464,11 +476,13 @@ class CodexCodeAgent:
 
     async def _run_once(self, prompt: str, cwd: str, conversation: str, model: str,
                         emit: Emit, files: list[str], preamble: str,
-                        record: str = "") -> dict[str, Any]:
+                        record: str = "", event_blocks: Optional[list[dict[str, Any]]] = None
+                        ) -> dict[str, Any]:
         import code_backend
         await self._ready()
         thread_id, used_model = await self._thread(conversation, cwd, model, emit, preamble)
         turn = _Turn(emit, used_model or model or "default", thread_id)
+        turn.blocks = event_blocks if event_blocks is not None else []
         turn.done = asyncio.get_running_loop().create_future()
         self._turns[thread_id] = turn
         emit("session", {"id": thread_id, "cwd": cwd})
