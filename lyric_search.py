@@ -5,6 +5,7 @@ Flexible song search with lyricsgenius
 Usage:
     python lyric_search.py '{"title": "To You", "artist": "Andy Shauf"}'
     python lyric_search.py '{"title": "To You", "artist": "Andy Shauf"}' --raw
+    python lyric_search.py '{"title": "To You", "artist": "Andy Shauf"}' --json
 
 Requires:
     pip install lyricsgenius python-dotenv
@@ -182,8 +183,9 @@ def main():
         sys.exit(1)
 
     raw_mode = "--raw" in args
-    if raw_mode:
-        args.remove("--raw")
+    json_mode = "--json" in args
+    raw_mode = raw_mode or json_mode
+    args = [arg for arg in args if arg not in ("--raw", "--json")]
 
     if not args:
         print("ERROR: Missing JSON query")
@@ -207,8 +209,10 @@ def main():
     results = search_song_flexible(criteria)
 
     if raw_mode:
-        # Only print the lyrics of the first match
         if results and getattr(results[0], "lyrics", None):
+            if json_mode:
+                print(json.dumps(song_to_dict(results[0]), ensure_ascii=False))
+                return
             print(results[0].lyrics)
         else:
             # Still exit cleanly, but with empty output
