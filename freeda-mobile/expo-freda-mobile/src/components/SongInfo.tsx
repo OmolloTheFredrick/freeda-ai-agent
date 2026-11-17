@@ -321,6 +321,19 @@ export function SongInfoSheet({ gateway, hit, onClose, onPlay, onPlayAll }: {
                     ))}
                   </Section>
                 )}
+                {!!data?.sources?.length && (
+                  <Section title="Research sources">
+                    <View style={styles.links}>
+                      {data.sources.map((source) => (
+                        <Pressable key={source.url} onPress={() => openLink(source.url)} accessibilityRole="link"
+                          style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
+                          <Text style={styles.linkText}>{source.title}</Text>
+                          <MaterialCommunityIcons name="open-in-new" size={12} color="#94a3b8" />
+                        </Pressable>
+                      ))}
+                    </View>
+                  </Section>
+                )}
                 <View style={styles.foot}>
                   <Pressable onPress={() => load(true)} hitSlop={8} accessibilityLabel="Refresh song info"
                     style={({ pressed }) => [styles.refresh, pressed && styles.pressed]}>

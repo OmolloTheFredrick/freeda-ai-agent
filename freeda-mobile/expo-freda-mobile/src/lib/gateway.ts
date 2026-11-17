@@ -73,6 +73,7 @@ export type MediaTags = {
 export type SongInfoResult = {
   info: SongInfo; model: string; cached: boolean;
   facets?: Partial<Record<GroupKind, string[]>>; links?: { group: 'listen' | 'read'; label: string; url: string }[];
+  sources?: { title: string; url: string }[];
   /** How many other saved songs share each group value: {artist: {Drake: 4}}. */
   related?: Partial<Record<GroupKind, Record<string, number>>>;
 };

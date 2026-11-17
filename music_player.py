@@ -665,13 +665,15 @@ function infoHtml(i, r) {
     esc(l.url) + '">' + esc(l.label) + '</span>').join('');
   const lyricsBody = i.lyrics ? '<pre class="lyrics">' + esc(i.lyrics) + '</pre>' + lyrics : lyrics;
   const links = (lk('listen') ? '<div class="lnks">' + lk('listen') + '</div>' : '') + (lk('read') ? '<div class="lnks">' + lk('read') + '</div>' : '');
+  const sources = (r.sources || []).map(s => '<span class="lnk" data-href="' + esc(s.url) + '" title="' + esc(s.url) + '">' +
+    esc(s.title || s.url) + '</span>').join('');
   return '<div class="ih"><div class="it">' + esc(i.title) + '</div><div class="ia">' + (i.artist ? (main ? fl('artist', main) : esc(i.artist)) : '') + '</div>' +
     (who ? '<div class="chips who">' + who + '</div>' : '') + (chips ? '<div class="chips">' + chips + '</div>' : '') +
     '<div id="igen" hidden></div>' +
     (i.confidence === 'low' ? '<div class="warn">Freeda isn’t sure she identified this track correctly.</div>' : '') + '</div>' +
     sec('Overview', para(i.summary)) + sec('Album', album) + sec('Credits', credits) + sec('About the song', para(i.story)) +
     sec('The artist', para(i.artist_bio)) + sec('Charts &amp; awards', para(i.charts)) + sec('Facts', facts) +
-    sec('If you like this', sim) + sec('Lyrics', lyricsBody) + sec('Listen &amp; read more', links) +
+    sec('If you like this', sim) + sec('Lyrics', lyricsBody) + sec('Listen &amp; read more', links) + sec('Research sources', sources) +
     '<div class="ifoot"><button class="rbtn" data-irefresh="1" title="Write these notes again">↻ Refresh</button></div>';
 }
 $('iclose').addEventListener('click', () => { $('info').hidden = true; infoFor = null; });
