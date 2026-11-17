@@ -105,7 +105,7 @@ class _Turn:
         self.outputs: dict[str, list[str]] = {}
         self.items: dict[str, dict] = {}
         self.streamed: set[str] = set()
-        self.reasoned: set[str] = set()
+        self.reasoning_summaries: set[str] = set()
         self.error = ""
         self.error_kind = ""
         self.aborted = False
@@ -187,7 +187,9 @@ class CodexCodeAgent:
                         text_parts.append(text)
                         _append_turn_block(blocks, "text", text)
                 elif kind == "reasoning":
-                    values = item.get("content") or item.get("summary") or []
+                    # Show the provider's explanation summary, never the
+                    # private reasoning content carried alongside it.
+                    values = item.get("summary") or []
                     text = "\n\n".join(str(value) for value in values if str(value).strip())
                     if text:
                         _append_turn_block(blocks, "reasoning", text)
@@ -564,7 +566,7 @@ class CodexCodeAgent:
         if extra:
             prompt += "\n\nAttached paths:\n" + "\n".join(f"- {p}" for p in extra)
         content.insert(0, {"type": "text", "text": prompt, "text_elements": []})
-        params: dict[str, Any] = {"threadId": thread_id, "input": content, "summary": "auto",
+        params: dict[str, Any] = {"threadId": thread_id, "input": content, "summary": "detailed",
                                   "approvalPolicy": _approval_policy()}
         if model and model != "default":
             params["model"] = model
@@ -701,13 +703,15 @@ class CodexCodeAgent:
                 _append_turn_block(turn.blocks, "text", chunk)
                 emit("text", {"text": chunk})
         elif method in ("item/reasoning/summaryTextDelta", "item/reasoning/textDelta"):
+            # Codex's textDelta can contain private reasoning content. Freeda
+            # only displays the provider-authored reasoning summary.
+            if method == "item/reasoning/textDelta":
+                return
             chunk = str(p.get("delta") or "")
             if chunk:
                 item_id = str(p.get("itemId"))
-                if method == "item/reasoning/textDelta" and item_id in turn.reasoned:
-                    return
                 if method == "item/reasoning/summaryTextDelta":
-                    turn.reasoned.add(item_id)
+                    turn.reasoning_summaries.add(item_id)
                 turn.reasoning.append(chunk)
                 _append_turn_block(turn.blocks, "reasoning", chunk)
                 emit("reasoning", {"text": chunk})
@@ -747,8 +751,8 @@ class CodexCodeAgent:
                     turn.text.append("\n\n")
                     _append_turn_block(turn.blocks, "text", "\n\n")
                     emit("text", {"text": "\n\n"})
-            elif kind == "reasoning" and call not in turn.reasoned:
-                pieces = [s for s in (item.get("summary") or []) + (item.get("content") or []) if s]
+            elif kind == "reasoning" and call not in turn.reasoning_summaries:
+                pieces = [s for s in (item.get("summary") or []) if s]
                 if pieces:
                     text = "\n\n".join(pieces)
                     turn.reasoning.append(text + "\n\n")
