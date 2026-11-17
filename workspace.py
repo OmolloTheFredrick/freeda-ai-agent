@@ -299,6 +299,15 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 .fx-ok:not(:disabled):hover { filter:brightness(1.1); }
 @media (max-width: 860px) { .fx-mid, .fx-mid.insp { grid-template-columns:minmax(0,1fr); } .fx-side, .fx-insp { display:none; } .fx-search { width:140px; } }
 .status-chip { display:inline-flex; align-items:center; gap:.4rem; padding:2px 8px; border-radius:8px; }
+.turn-attribution { align-self:flex-start; }
+.transcript-copy { display:inline-grid; place-items:center; width:22px; height:22px; margin:-3px -4px -3px 2px; border-radius:6px; color:#7186aa; opacity:0; pointer-events:none; transition:opacity .12s, color .12s, background .12s; }
+.transcript-copy:hover, .transcript-copy:focus-visible { color:#dbeafe; background:rgba(106,150,255,.18); outline:none; }
+.turn-attribution:hover .transcript-copy, .turn-attribution:focus-within .transcript-copy,
+.prompt-copy-wrap:hover .transcript-copy, .prompt-copy-wrap:focus-within .transcript-copy { opacity:1; pointer-events:auto; }
+.transcript-copy svg { width:13px; height:13px; }
+.prompt-copy-wrap { position:relative; display:inline-flex; max-width:100%; }
+.prompt-copy-wrap .card-user { padding-right:2.85rem !important; }
+.prompt-copy-wrap .transcript-copy { position:absolute; top:7px; right:7px; margin:0; }
 @keyframes spin { to { transform:rotate(360deg); } } .spin { animation:spin 1s linear infinite; }
 .caret > :last-child::after, .caret:empty::after { content:'▍'; color:var(--acc); animation:blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity:0; } }
 .prose-f { line-height:1.65; } .prose-f strong { font-weight:600; color:#fff; }
@@ -1604,9 +1613,12 @@ function userRow(text, files) {
   row.className = 'flex gap-3.5 max-w-4xl mx-auto justify-end';
   row.innerHTML =
     '<div class="max-w-2xl space-y-1.5 flex flex-col items-end"><div class="flex justify-end tag">You</div>' +
-    (sp.text.trim() ? '<div class="card-user rounded-2xl rounded-tr-md px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap">' + esc(sp.text) + '</div>' : '') +
+    (sp.text.trim() ? '<div class="prompt-copy-wrap group"><div class="card-user rounded-2xl rounded-tr-md px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap">' + esc(sp.text) + '</div>' +
+      '<button type="button" class="transcript-copy" title="Copy prompt" aria-label="Copy prompt"><i data-lucide="copy"></i></button></div>' : '') +
     '</div>' +
     '<div class="w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-600/50 flex items-center justify-center shrink-0"><i data-lucide="user" class="w-4 h-4 text-slate-300"></i></div>';
+  const promptCopy = row.querySelector('.prompt-copy-wrap .transcript-copy');
+  if (promptCopy) promptCopy.addEventListener('click', () => copyTranscriptText(sp.text, promptCopy));
   if (all.length) {
     const list = attList(all, { big: true });
     list.classList.add('justify-end');
@@ -1665,10 +1677,60 @@ function appendTurnAttribution() {
   if (!curTurn || !liveTurnMeta) return;
   const label = [liveTurnMeta.agent, liveTurnMeta.model].filter(Boolean).join(' · ');
   if (!label) return;
+  curTurn.appendChild(turnAttribution(curTurn, label));
+  if (window.lucide) lucide.createIcons();
+}
+function turnAttribution(turn, label, detail) {
   const badge = document.createElement('div');
   badge.className = 'status-chip tag text-slate-400 turn-attribution';
-  badge.textContent = label;
-  curTurn.appendChild(badge);
+  const text = document.createElement('span');
+  text.textContent = label || '';
+  badge.appendChild(text);
+  if (detail) badge.title = detail;
+  if (turn.querySelector('.card-bot')) {
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'transcript-copy';
+    copy.title = 'Copy reply';
+    copy.setAttribute('aria-label', 'Copy reply');
+    copy.innerHTML = '<i data-lucide="copy"></i>';
+    copy.addEventListener('click', () => copyTranscriptText(
+      [...turn.querySelectorAll('.card-bot')].map((node) =>
+        node.dataset.rawMarkdown != null ? node.dataset.rawMarkdown : (node.innerText || node.textContent || '')
+      ).join('\n\n'), copy));
+    badge.appendChild(copy);
+  }
+  return badge;
+}
+function copyTranscriptText(value, button) {
+  const text = String(value || '');
+  if (!text.trim()) return;
+  const copied = () => {
+    button.innerHTML = '<i data-lucide="check"></i>';
+    button.title = 'Copied';
+    button.setAttribute('aria-label', 'Copied');
+    if (window.lucide) lucide.createIcons();
+    setTimeout(() => {
+      if (!button.isConnected) return;
+      button.innerHTML = '<i data-lucide="copy"></i>';
+      button.title = button.closest('.prompt-copy-wrap') ? 'Copy prompt' : 'Copy reply';
+      button.setAttribute('aria-label', button.title);
+      if (window.lucide) lucide.createIcons();
+    }, 1200);
+  };
+  const fallback = () => {
+    const input = document.createElement('textarea');
+    input.value = text;
+    input.style.position = 'fixed'; input.style.opacity = '0';
+    document.body.appendChild(input); input.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) {}
+    input.remove();
+    if (ok) copied(); else log('copy failed', 'rose');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(copied, fallback);
+  } else fallback();
 }
 function codeCompaction(p = {}) {
   if (!curTurn) startTurn();
@@ -1772,7 +1834,7 @@ function appendText(t) {
     curText.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] caret';
     curTurn.appendChild(curText); curRaw = '';
   }
-  curRaw += t; curText.innerHTML = fmt(curRaw); scrollDown();
+  curRaw += t; curText.dataset.rawMarkdown = curRaw; curText.innerHTML = fmt(curRaw); scrollDown();
 }
 
 /* ---------- Live OpenCode transcript (streamed from /api/event) ---------- */
@@ -1786,6 +1848,7 @@ function liveTextStart(p) {
   liveEnsureTurn(); liveTouch();
   const el = document.createElement('div');
   el.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] caret';
+  el.dataset.rawMarkdown = '';
   liveTurn.appendChild(el);
   liveParts[key] = { kind: 'text', raw: '', el, final: false };
   scrollDown();
@@ -1793,12 +1856,13 @@ function liveTextStart(p) {
 function liveTextDelta(p) {
   const s = p && liveParts[p.key]; if (!s || s.final) return;
   s.raw += ((p && p.delta) || '');
-  liveTouch(); s.el.innerHTML = fmt(s.raw); scrollDown();
+  liveTouch(); s.el.dataset.rawMarkdown = s.raw; s.el.innerHTML = fmt(s.raw); scrollDown();
 }
 function liveTextEnd(p) {
   const s = p && liveParts[p.key]; if (!s || s.final) return;
   if (typeof p.text === 'string' && p.text) s.raw = p.text;
   s.final = true;
+  s.el.dataset.rawMarkdown = s.raw;
   s.el.innerHTML = fmt(s.raw);
   s.el.classList.remove('caret');
   scrollDown();
@@ -2500,6 +2564,7 @@ function transcriptItemsFrag(items, opts) {
     if (it.kind === 'assistant') {
       const box = document.createElement('div');
       box.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px]';
+      box.dataset.rawMarkdown = it.text || '';
       box.innerHTML = fmt(it.text);
       turn.appendChild(box);
       // Seed live correlation so deltas for an in-flight part append here
@@ -2526,11 +2591,7 @@ function transcriptItemsFrag(items, opts) {
     } else if (it.kind === 'error' || it.kind === 'notice' || it.kind === 'compaction' || it.kind === 'event') {
       turn.appendChild(itemNode(it));
     } else if (it.kind === 'status') {
-      const s = document.createElement('div');
-      s.className = 'status-chip tag text-slate-400';
-      s.textContent = it.label;
-      if (it.detail) s.title = it.detail;
-      turn.appendChild(s);
+      turn.appendChild(turnAttribution(turn, it.label, it.detail));
     }
   });
   return frag;
@@ -2872,7 +2933,7 @@ async function handleSend(e) {
 function handleStop() {
   runId++;
   bridgeCall('stop');
-  if (curText) { curRaw += '\n[stopped]'; curText.innerHTML = fmt(curRaw); }
+  if (curText) { curRaw += '\n[stopped]'; curText.dataset.rawMarkdown = curRaw; curText.innerHTML = fmt(curRaw); }
   log('generation stopped', 'amber');
   finish();
 }
