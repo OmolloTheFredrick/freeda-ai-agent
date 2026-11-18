@@ -109,7 +109,10 @@ def play(kind: str, target: str) -> dict:
                 "subtitle": data.get("artist") or data.get("album") or "",
                 "thumb": data.get("thumb") or ""}
     if kind in ("video", "movie"):
-        data = res.resolve_tv_video(page)
+        # The phone has its own video player and can switch between separate
+        # yt-dlp renditions. Resolve the full format list so quality controls
+        # are available for playlist items and one-off plays alike.
+        data = res.resolve_video(page)
         return {"kind": kind, "url": data["url"], "hls": bool(data.get("hls")),
                 "audio": data.get("audio") or "",
                 "title": data.get("title") or target,

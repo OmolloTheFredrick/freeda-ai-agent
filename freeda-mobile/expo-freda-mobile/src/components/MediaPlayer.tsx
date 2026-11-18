@@ -76,8 +76,14 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   const { width: screenW, height: screenH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const finished = useRef(false);
+  const loadedVideoSource = useRef<string | null>(null);
 
   const isVideo = item?.kind === 'video' || item?.kind === 'movie';
+  const videoSourceKey = current?.target || item?.shareUrl || item?.url || null;
+  const selectedQuality = item?.qualities?.find((quality) => quality.id === videoQuality);
+  const pairedAudioUrl = videoQuality === 'auto' || !selectedQuality
+    ? item?.audio
+    : selectedQuality.audio;
 
   useEffect(() => {
     if (!isVideo || !videoFullscreen) {
@@ -132,11 +138,16 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
     const sub = video.addListener('sourceLoad', (e) => {
       setVideoDuration(e.duration || 0);
       setVideoSubtitles(e.availableSubtitleTracks || []);
-      setVideoRate(1); setVideoQuality('auto');
-      setVideoDisliked(false); setVideoOptions(false);
+      // A manual quality change also loads a new source. Reset per-video
+      // settings only when the queue moves to a different video.
+      if (loadedVideoSource.current !== videoSourceKey) {
+        loadedVideoSource.current = videoSourceKey;
+        setVideoRate(1); setVideoQuality('auto');
+        setVideoDisliked(false); setVideoOptions(false);
+      }
     });
     return () => sub.remove();
-  }, [isVideo, video]);
+  }, [isVideo, video, videoSourceKey]);
 
   useEffect(() => {
     if (!isVideo || !gateway || !item) return;
@@ -144,11 +155,15 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
     gateway.videoPlaylist('Liked').then((items) => setVideoLiked(items.some((h) => h.target === target))).catch(() => {});
   }, [gateway, isVideo, item, current?.target]);
 
-  // A video-only stream plays its sound from the paired audio track; keep them in step.
+  // Some resolutions are video-only and need a paired audio stream. Muxed
+  // resolutions must not restart the previous paired audio track.
   useEffect(() => {
-    if (!item?.audio) return;
+    if (!isVideo || !pairedAudioUrl) {
+      if (isVideo) audio.pause();
+      return;
+    }
     if (videoPlaying) audio.play(); else audio.pause();
-  }, [videoPlaying, item, audio]);
+  }, [isVideo, videoPlaying, pairedAudioUrl, audio]);
 
   // Freeda's voice commands: pause/resume the current player.
   useEffect(() => {
@@ -248,6 +263,23 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
     else audio.play();
   };
   const seekVideo = (to: number) => { video.currentTime = to; }; // eslint-disable-line react-hooks/immutability
+  const selectQuality = (quality?: NonNullable<MediaItem['qualities']>[number]) => {
+    const at = video.currentTime;
+    const wasPlaying = video.playing;
+    setVideoQuality(quality?.id || 'auto');
+    video.replace({ uri: quality?.url || item.url, headers: HEADERS,
+      contentType: quality ? 'auto' : (item.hls ? 'hls' : 'auto') });
+    const audioUrl = quality ? quality.audio : item.audio;
+    if (audioUrl) {
+      audio.replace({ uri: audioUrl, headers: HEADERS });
+      audio.seekTo(at);
+      if (wasPlaying) audio.play(); else audio.pause();
+    } else {
+      audio.pause();
+    }
+    seekVideo(at);
+    if (wasPlaying) video.play();
+  };
   const selectSubtitle = (track: SubtitleTrack | null) => { video.subtitleTrack = track; }; // eslint-disable-line react-hooks/immutability
   const close = () => { setError(''); setVideoFullscreen(false); onClose(); };
   const subtitle = failed ? `Couldn't play: ${failed}`
@@ -331,23 +363,21 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
                   </Pressable>
                 ))}
               </View>
-              {!!item.qualities?.length && <>
+              <>
                 <Text style={styles.optionTitle}>Quality</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.optionChoices}>
-                  <Pressable onPress={() => { setVideoQuality('auto'); video.replace({ uri: item.url, headers: HEADERS, contentType: item.hls ? 'hls' : 'auto' }); if (item.audio) { audio.replace({ uri: item.audio, headers: HEADERS }); audio.play(); } }} style={[styles.optionChip, videoQuality === 'auto' && styles.optionChipOn]}>
-                    <Text style={[styles.optionText, videoQuality === 'auto' && styles.optionTextOn]}>Auto</Text>
-                  </Pressable>
-                  {item.qualities.map((q) => <Pressable key={q.id} onPress={() => {
-                    const at = video.currentTime, wasPlaying = video.playing;
-                    setVideoQuality(q.id); video.replace({ uri: q.url, headers: HEADERS });
-                    if (q.audio) { audio.replace({ uri: q.audio, headers: HEADERS }); audio.seekTo(at); if (wasPlaying) audio.play(); }
-                    else audio.pause();
-                    seekVideo(at); if (wasPlaying) video.play();
-                  }} style={[styles.optionChip, videoQuality === q.id && styles.optionChipOn]}>
-                    <Text style={[styles.optionText, videoQuality === q.id && styles.optionTextOn]}>{q.label}</Text>
-                  </Pressable>)}
-                </ScrollView>
-              </>}
+                {item.qualities?.length ? (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.optionChoices}>
+                    <Pressable onPress={() => selectQuality()} style={[styles.optionChip, videoQuality === 'auto' && styles.optionChipOn]}>
+                      <Text style={[styles.optionText, videoQuality === 'auto' && styles.optionTextOn]}>Auto</Text>
+                    </Pressable>
+                    {item.qualities.map((q) => <Pressable key={q.id} onPress={() => selectQuality(q)} style={[styles.optionChip, videoQuality === q.id && styles.optionChipOn]}>
+                      <Text style={[styles.optionText, videoQuality === q.id && styles.optionTextOn]}>{q.label}</Text>
+                    </Pressable>)}
+                  </ScrollView>
+                ) : (
+                  <Text style={styles.optionText}>No alternate qualities are available for this video.</Text>
+                )}
+              </>
               {videoSubtitles.length > 0 && <>
                 <Text style={styles.optionTitle}>Captions</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.optionChoices}>
