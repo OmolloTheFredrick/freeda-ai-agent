@@ -97,7 +97,11 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' })
       .catch(() => {});
-  }, []);
+    // Background video needs both the native config-plugin capability and
+    // this per-player opt-in. Keep media controls available on the lock screen.
+    video.staysActiveInBackground = true; // eslint-disable-line react-hooks/immutability
+    video.showNowPlayingNotification = true;
+  }, [video]);
 
   useEffect(() => {
     try {
@@ -112,6 +116,8 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
         video.replace({ uri: item.url, headers: HEADERS, contentType: item.hls ? 'hls' : 'auto' });
         video.play();
         if (item.audio) {
+          // The resolver leaves this empty for muxed video formats, so we only
+          // start a second player when the selected video is video-only.
           audio.replace({ uri: item.audio, headers: HEADERS });
           audio.play();
         }

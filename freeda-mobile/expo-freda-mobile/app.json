@@ -50,7 +50,8 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Allow Freeda to use your microphone for voice prompts."
+          "microphonePermission": "Allow Freeda to use your microphone for voice prompts.",
+          "enableBackgroundPlayback": true
         }
       ],
       [
@@ -62,7 +63,12 @@
       ],
       "expo-document-picker",
       "expo-asset",
-      "expo-video",
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": true
+        }
+      ],
       [
         "expo-screen-orientation",
         {
