@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Modal, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEvent } from 'expo';
@@ -50,7 +50,7 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   /** Window y where the mini bar sits (just under the app header). */
   barTop?: number;
 }) {
-  const audio = useAudioPlayer(null, { updateInterval: 500 });
+  const audio = useAudioPlayer(null, { updateInterval: 100 });
   const audioStatus = useAudioPlayerStatus(audio);
   const video = useVideoPlayer(null);
   const { isPlaying: videoPlaying } = useEvent(video, 'playingChange', { isPlaying: video.playing });
@@ -68,6 +68,10 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   const [expanded, setExpanded] = useState(false);
   const [trackW, setTrackW] = useState(0);
   const [scrub, setScrub] = useState<number | null>(null);
+  const seekRef = useRef<ComponentRef<typeof View>>(null);
+  const seekLeft = useRef(0);
+  const scrubRef = useRef<number | null>(null);
+  const seekSequence = useRef(0);
   const [infoFor, setInfoFor] = useState<MediaHit | null>(null);
   const { width: screenW, height: screenH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -208,7 +212,30 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   const duration = audioStatus.duration || 0;
   const elapsed = audioStatus.currentTime || 0;
   const seekable = !isVideo && !live && duration > 0;
-  const frac = (x: number) => (trackW > 0 ? Math.max(0, Math.min(1, x / trackW)) : 0);
+  const fracAt = (pageX: number) => (trackW > 0 ? Math.max(0, Math.min(1, (pageX - seekLeft.current) / trackW)) : 0);
+  const updateScrub = (pageX: number) => {
+    seekSequence.current++;
+    const next = fracAt(pageX);
+    scrubRef.current = next;
+    setScrub(next);
+  };
+  const finishScrub = () => {
+    const at = scrubRef.current;
+    if (at === null || !seekable) return;
+    const sequence = ++seekSequence.current;
+    void audio.seekTo(at * duration).then(() => {
+      // Keep the finger position visible until native playback catches up.
+      setTimeout(() => {
+        if (seekSequence.current !== sequence) return;
+        scrubRef.current = null;
+        setScrub(null);
+      }, 250);
+    }).catch((e: any) => {
+      if (seekSequence.current !== sequence) return;
+      scrubRef.current = null; setScrub(null);
+      setError(e?.message || 'Could not seek in this track');
+    });
+  };
   const progress = scrub ?? (seekable ? Math.min(1, elapsed / duration) : 0);
   const shownTime = scrub !== null ? scrub * duration : elapsed;
   const art = Math.min(screenW - 64, screenH * 0.38, 340);
@@ -406,13 +433,16 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
 
               {live ? <Text style={styles.liveTag}>● LIVE</Text> : (
                 <View style={styles.seekWrap}>
-                  <View style={styles.seekHit} onLayout={(e) => setTrackW(e.nativeEvent.layout.width)}
+                  <View ref={seekRef} style={styles.seekHit} onLayout={(e) => {
+                    setTrackW(e.nativeEvent.layout.width);
+                    seekRef.current?.measureInWindow((x, _y, width) => { seekLeft.current = x; setTrackW(width); });
+                  }}
                     onStartShouldSetResponder={() => seekable} onMoveShouldSetResponder={() => seekable}
                     onResponderTerminationRequest={() => false}
-                    onResponderGrant={(e) => setScrub(frac(e.nativeEvent.locationX))}
-                    onResponderMove={(e) => setScrub(frac(e.nativeEvent.locationX))}
-                    onResponderRelease={(e) => { audio.seekTo(frac(e.nativeEvent.locationX) * duration); setScrub(null); }}
-                    onResponderTerminate={() => setScrub(null)}>
+                    onResponderGrant={(e) => updateScrub(e.nativeEvent.pageX)}
+                    onResponderMove={(e) => updateScrub(e.nativeEvent.pageX)}
+                    onResponderRelease={finishScrub}
+                    onResponderTerminate={() => { seekSequence.current++; scrubRef.current = null; setScrub(null); }}>
                     <View style={styles.track} pointerEvents="none">
                       <View style={[styles.fill, { width: `${progress * 100}%` }]} />
                     </View>
