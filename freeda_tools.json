@@ -18,7 +18,8 @@
       "memory_add",
       "exec",
       "send_email",
-      "media"
+      "media",
+      "mpesa_transactions"
     ],
     "plan": [
       "switch_mode",
@@ -43,7 +44,8 @@
       "working_memory_get",
       "memory_search",
       "memory_add",
-      "media"
+      "media",
+      "mpesa_transactions"
     ],
     "work": "*",
     "code": []
@@ -148,6 +150,11 @@
       "cmd": "/email",
       "desc": "Draft or send an email via Brevo",
       "source": "email_tool"
+    },
+    "mpesa_transactions": {
+      "cmd": "/mpesa",
+      "desc": "Search or summarize locally received M-PESA transactions",
+      "source": "mpesa_tool"
     },
     "memory_search": {
       "cmd": "/memory",

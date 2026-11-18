@@ -11,10 +11,14 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from aiohttp import web
 import websockets
+from dotenv import load_dotenv
 
+load_dotenv(Path(__file__).with_name(".env"))
 PORT = int(os.environ.get("FREEDA_MOBILE_PORT") or 18789)
 TOKEN = os.environ.get("FREEDA_MOBILE_TOKEN", "freeda-dev-token-12345")
+MPESA_TOKEN = os.environ.get("FREEDA_MPESA_TOKEN", "")
 MAX_PHONE_FILES = 10
 PID_FILE = Path.home() / ".freeda" / f"mobile_bridge.{PORT}.pid"
 STARTED_AT = time.time()
@@ -1203,6 +1207,14 @@ async def main():
         log("SIGHUP restart is not available on this platform")
     await asyncio.to_thread(restore_phone_chat)
     mobile_media.song_info.start_warmer()
+    from mpesa_gateway import create_app
+    api = create_app(MPESA_TOKEN)
+    api_runner = web.AppRunner(api, access_log=None)
+    await api_runner.setup()
+    api_site = web.TCPSite(api_runner, "0.0.0.0", PORT + 1)
+    await api_site.start()
+    log(f"M-PESA local ingestion API on http://0.0.0.0:{PORT + 1}/api/mpesa/sms "
+        f"({'configured' if len(MPESA_TOKEN) >= 24 else 'disabled: set a 24+ character FREEDA_MPESA_TOKEN'})")
     # Photos and documents arrive as base64 inside chat.send.
     async with websockets.serve(handle_client, "0.0.0.0", PORT,
                                 max_size=MAX_FRAME_BYTES) as server:

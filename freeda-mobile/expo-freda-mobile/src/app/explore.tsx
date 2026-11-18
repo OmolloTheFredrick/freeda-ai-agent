@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
@@ -8,10 +9,12 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Collapsible } from '@/components/ui/collapsible';
 import { WebBadge } from '@/components/web-badge';
+import { MpesaGatewaySettings } from '@/components/MpesaGatewaySettings';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function TabTwoScreen() {
+  const [mpesaSettingsOpen, setMpesaSettingsOpen] = useState(false);
   const safeAreaInsets = useSafeAreaInsets();
   const insets = {
     ...safeAreaInsets,
@@ -38,6 +41,15 @@ export default function TabTwoScreen() {
       contentInset={insets}
       contentContainerStyle={[styles.contentContainer, contentPlatformStyle]}>
       <ThemedView style={styles.container}>
+        <ThemedView type="backgroundElement" style={styles.mpesaCard}>
+          <ThemedText type="subtitle">M-PESA with Freeda</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Keep transaction messages on your local network and ask Freeda about your activity.
+          </ThemedText>
+          <Pressable onPress={() => setMpesaSettingsOpen(true)} style={styles.mpesaButton}>
+            <ThemedText type="link">Set up M-PESA import</ThemedText>
+          </Pressable>
+        </ThemedView>
         <ThemedView style={styles.titleContainer}>
           <ThemedText type="subtitle">Explore</ThemedText>
           <ThemedText style={styles.centerText} themeColor="textSecondary">
@@ -121,6 +133,7 @@ export default function TabTwoScreen() {
         </ThemedView>
         {Platform.OS === 'web' && <WebBadge />}
       </ThemedView>
+      <MpesaGatewaySettings visible={mpesaSettingsOpen} onClose={() => setMpesaSettingsOpen(false)} />
     </ScrollView>
   );
 }
@@ -142,6 +155,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.six,
+  },
+  mpesaCard: {
+    marginHorizontal: Spacing.four,
+    marginTop: Spacing.four,
+    padding: Spacing.four,
+    borderRadius: Spacing.four,
+    gap: Spacing.two,
+  },
+  mpesaButton: {
+    alignSelf: 'flex-start',
+    paddingTop: Spacing.one,
   },
   centerText: {
     textAlign: 'center',
