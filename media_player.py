@@ -914,7 +914,9 @@ background:radial-gradient(circle at 35% 35%,#7d6bff,#142a6a)}
 #acts .ibtn{display:flex;align-items:center;gap:5px;font-family:inherit;font-size:12px;color:#cfe0ff}
 #acts .ibtn svg{width:19px;height:19px}
 #upnext{flex:1;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line)}
-#uh{padding:11px 18px 6px;font-size:14px;flex:none}
+#uh{padding:11px 18px 6px;font-size:14px;flex:none;display:flex;align-items:center;justify-content:space-between}
+#qclear{font:inherit;font-size:11px;color:var(--dim);background:transparent;border:1px solid var(--line);border-radius:7px;padding:3px 9px;cursor:pointer}
+#qclear:hover{color:#dbe8ff;border-color:var(--line-hi)}
 #ul{flex:1;overflow-y:auto;padding:0 12px 12px;min-height:0}
 .up{display:grid;grid-template-columns:118px 1fr;gap:12px;padding:7px 6px;border-radius:9px;cursor:pointer;align-items:center}
 .up:hover{background:rgba(138,180,255,.08)}
@@ -1022,7 +1024,7 @@ VIDEO_BODY = r"""
       <button class="ibtn" id="more" title="More" data-i="dots"></button>
     </div>
   </div>
-  <div id="upnext"><div id="uh">Up Next</div><div id="ul"></div></div>
+  <div id="upnext"><div id="uh">Up Next <button id="qclear" type="button" title="Clear shared video queue">Clear</button></div><div id="ul"></div></div>
   <div id="movies" hidden>
     <div id="mhead">
       <span class="mttl">Movies &amp; Shows</span>
@@ -1054,7 +1056,7 @@ VIDEO_BODY = r"""
 
 VIDEO_JS = r"""
 const v = $('v'), va = $('va'), stage = $('stage'), seek = $('seek');
-let cur = null, ups = [], P = {volume: .8, autoplay: true, loop: false, rate: 1, liked: []};
+let cur = null, ups = [], qitems = [], qindex = -1, P = {volume: .8, autoplay: true, loop: false, rate: 1, liked: []};
 let req = 0, qSel = 'auto', capLoaded = false, capOn = false, maxed = false, full = false, retried = null;
 let duck = 1, idleT, seeking = false, pendingSeek = 0, pendingAudio = 0, disliked = false, inited = false, saveT;
 let isMini = false;
@@ -1108,7 +1110,13 @@ async function loadVideo(text, o) {
     const r = await api().load(text);
     if (t !== req) return;
     if (r.error) throw new Error(r.error);
-    if (!keep || r.upnext) ups = r.upnext || [];
+    if (!keep) {
+      const first = queueHit(r.video);
+      const rest = (r.upnext || []).map(queueHit).filter(x => x.target && x.target !== first.target);
+      await setQueue([first, ...rest], 0);
+    } else if (Number.isInteger(o.index) && o.index >= 0) {
+      qindex = o.index; await setQueue(qitems, qindex);
+    }
     renderUp(); startVideo(r.video, {play: !!o.play});
     if (!r.upnext && (!keep || !ups.length)) related(r.video, t);
   } catch (e) {
@@ -1119,6 +1127,28 @@ async function loadVideo(text, o) {
   }
 }
 window.loadVideo = loadVideo;
+
+function queueHit(item) {
+  return {title:item.title || 'Untitled video', subtitle:item.channel || item.artist || '',
+    thumb:item.thumb || '', target:item.pageUrl || item.target || item.url || '', duration:item.duration || 0};
+}
+function adoptQueue(q) {
+  qitems = (q && q.items) || []; qindex = Number.isInteger(q && q.index) ? q.index : -1;
+  ups = qitems.slice(qindex >= 0 ? qindex + 1 : 0); renderUp();
+}
+async function setQueue(items, index) {
+  const q = await api().video_queue_set(items, index);
+  adoptQueue(q); return q;
+}
+async function addQueue(items) {
+  const q = await api().video_queue_add(items);
+  adoptQueue(q); return q;
+}
+async function playQueueAt(index) {
+  const hit = qitems[index]; if (!hit) return;
+  await setQueue(qitems, index);
+  loadVideo(hit.target, {keep:true, play:true, index});
+}
 
 // ---- movies: a catalogue browser for `freeda movie`
 let movieMode = false, movieEntries = [];
@@ -1192,20 +1222,30 @@ function startVideo(d, o) {
 }
 async function related(d, t) {
   try { const r = await api().related(d.pageUrl, d.title, d.channel);
-    if (t === req && r && r.entries) { ups = r.entries; renderUp(); } } catch (e) {}
+    if (t === req && r && r.entries) {
+      const known = new Set(qitems.map(x => x.target));
+      await addQueue(r.entries.map(queueHit).filter(x => x.target && !known.has(x.target)));
+    } } catch (e) {}
 }
 function renderUp() {
   const ul = $('ul');
   ul.innerHTML = ups.length ? ups.map((u, i) =>
     '<div class="up" data-i="' + i + '"><div class="th"><img src="' + esc(u.thumb) + '" alt="" onerror="this.style.display=\'none\'">' +
     (u.duration ? '<b>' + fmt(u.duration) + '</b>' : '') + '</div><div><div class="u1">' + esc(u.title) +
-    '</div><div class="u2">' + esc(u.artist) + '</div></div></div>').join('')
+    '</div><div class="u2">' + esc(u.subtitle || u.artist || '') + '</div></div></div>').join('')
     : '<div class="none">Nothing queued. Related videos appear here.</div>';
 }
 $('ul').addEventListener('click', (ev) => {
   const el = ev.target.closest('.up'); if (!el) return;
-  const e = ups.splice(+el.dataset.i, 1)[0]; renderUp(); loadVideo(e.url, {keep: true, play: true});
+  playQueueAt(qindex + 1 + (+el.dataset.i));
 });
+$('qclear').addEventListener('click', async () => { adoptQueue(await api().video_queue_clear()); toast('Video queue cleared'); });
+setInterval(async () => {
+  try {
+    const q = await api().video_queue();
+    if (JSON.stringify(q.items) !== JSON.stringify(qitems) || q.index !== qindex) adoptQueue(q);
+  } catch (e) {}
+}, 4000);
 
 // ---- like / share / menu
 function setLikes() {
@@ -1216,15 +1256,21 @@ function setLikes() {
   $('like').querySelector('svg').style.fill = liked ? 'currentColor' : 'none';
 }
 $('like').addEventListener('click', () => {
-  if (!cur) return; const i = P.liked.indexOf(cur.pageUrl);
-  if (i >= 0) P.liked.splice(i, 1); else { P.liked.push(cur.pageUrl); disliked = false; }
-  setLikes(); savePrefs();
+  if (!cur) return;
+  api().video_toggle_like(queueHit(cur)).then((on) => {
+    const i = P.liked.indexOf(cur.pageUrl);
+    if (on && i < 0) P.liked.push(cur.pageUrl);
+    else if (!on && i >= 0) P.liked.splice(i, 1);
+    if (on) disliked = false;
+    setLikes();
+  }).catch(() => toast('Could not update Liked videos'));
 });
 $('dis').addEventListener('click', () => { if (!cur) return; disliked = !disliked; if (disliked) { const i = P.liked.indexOf(cur.pageUrl); if (i >= 0) P.liked.splice(i, 1); } setLikes(); });
 $('shr').addEventListener('click', async () => { if (!cur) return; await api().copy(cur.pageUrl); toast('Link copied'); });
 $('more').addEventListener('click', (ev) => {
   ev.stopPropagation(); const m = $('menu');
   m.innerHTML = (cur ? '<div data-m="open">Open in browser</div><div data-m="copy">Copy link</div><div class="sep"></div>' : '') +
+    (cur ? '<div data-m="qadd">Add to shared video queue</div><div data-m="padd">Add to video playlist…</div><div data-m="pplay">Play a video playlist…</div><div class="sep"></div>' : '') +
     '<div data-m="loop">' + (P.loop ? '✓ ' : '') + 'Loop video</div>' +
     '<div data-m="auto">' + (P.autoplay ? '✓ ' : '') + 'Autoplay next</div>' +
     '<div data-m="max">' + (maxed ? 'Leave max mode' : 'Max mode') + '</div>' +
@@ -1237,6 +1283,18 @@ $('menu').addEventListener('click', async (ev) => {
   const k = ev.target.dataset.m; $('menu').hidden = true;
   if (k === 'open' && cur) api().open_external(cur.pageUrl);
   else if (k === 'copy' && cur) { await api().copy(cur.pageUrl); toast('Link copied'); }
+  else if (k === 'qadd' && cur) { await addQueue([queueHit(cur)]); toast('Added to shared video queue'); }
+  else if (k === 'padd' && cur) {
+    const name = window.prompt('Video playlist name');
+    if (name && name.trim()) { const r = name.trim().toLowerCase() === 'liked' ? {} : await api().video_playlist_create(name.trim()); if (r.error && !r.playlists) { toast(r.error); return; }
+      await api().video_playlist_add(name.trim(), queueHit(cur)); toast('Saved to ' + name.trim()); }
+  }
+  else if (k === 'pplay') {
+    const lists = (await api().video_library()).playlists || [];
+    const name = window.prompt('Play which video playlist?\n' + lists.map(x => x.name).join(', '));
+    if (name && name.trim()) { const list = await api().video_playlist(name.trim()); const items = list.items || [];
+      if (!items.length) toast('That playlist is empty'); else { await setQueue(items, 0); loadVideo(items[0].target, {keep:true, play:true, index:0}); } }
+  }
   else if (k === 'loop') { P.loop = !P.loop; v.loop = P.loop; va.loop = P.loop; savePrefs(); toast('Loop ' + (P.loop ? 'on' : 'off')); }
   else if (k === 'auto') { P.autoplay = !P.autoplay; savePrefs(); toast('Autoplay ' + (P.autoplay ? 'on' : 'off')); }
   else if (k === 'max') setMax(!maxed);
@@ -1322,7 +1380,7 @@ v.addEventListener('loadedmetadata', () => { busy(''); if (pendingSeek) { v.curr
 v.addEventListener('ended', () => {
   va.pause();
   renderPlay();
-  if (!P.loop && P.autoplay && ups.length) { const n = ups.shift(); renderUp(); loadVideo(n.url, {keep: true, play: true}); }
+  if (!P.loop && P.autoplay && qindex + 1 < qitems.length) playQueueAt(qindex + 1);
 });
 v.addEventListener('error', async () => {
   if (!cur || !v.getAttribute('src')) return;
@@ -1471,7 +1529,7 @@ async function init() {
   bindIcons(); setIcon('maxb', 'expand'); setIcon('fsb', 'full'); setIcon('bigplay', 'play'); setIcon('mpp', 'play');
   const b = await api().boot();
   Object.assign(P, b.prefs); applyVolume(); v.playbackRate = P.rate; v.loop = P.loop; va.loop = P.loop;
-  renderUp(); updateMini();
+  adoptQueue(b.queue || {items:[], index:-1}); updateMini();
   if (b.mini) { isMini = true; document.body.classList.add('mini'); miniVisuals(true); }
   if (b.movies) {
     movieMode = true;
@@ -2270,18 +2328,66 @@ class VideoApi(_CommonApi):
 
     def boot(self) -> Dict[str, Any]:
         pending, HUB._pending_video = HUB._pending_video, ""
-        return {"prefs": HUB.state["video"], "pending": pending,
+        queue = media_store.video_queue()
+        prefs = dict(HUB.state["video"])
+        prefs["liked"] = [h["target"] for h in media_store.video_playlist("Liked")]
+        return {"prefs": prefs, "pending": pending,
                 "mini": bool(HUB.state["mini"].get("video")),
-                "movies": bool(HUB.movie_mode)}
+                "movies": bool(HUB.movie_mode), "queue": queue}
+
+    def video_queue(self) -> Dict[str, Any]:
+        return media_store.video_queue()
+
+    def video_queue_set(self, items: List[Dict[str, Any]], index: int = 0) -> Dict[str, Any]:
+        media_store.video_queue_set(items or [], int(index or 0))
+        return media_store.video_queue()
+
+    def video_queue_add(self, items: List[Dict[str, Any]]) -> Dict[str, Any]:
+        media_store.video_queue_add(items or [])
+        return media_store.video_queue()
+
+    def video_queue_remove(self, target: str) -> Dict[str, Any]:
+        media_store.video_queue_remove(str(target or ""))
+        return media_store.video_queue()
+
+    def video_queue_clear(self) -> Dict[str, Any]:
+        media_store.video_queue_clear()
+        return media_store.video_queue()
+
+    def video_library(self) -> Dict[str, Any]:
+        return {"playlists": media_store.video_library()}
+
+    def video_playlist(self, name: str) -> Dict[str, Any]:
+        return {"items": media_store.video_playlist(str(name or ""))}
+
+    def video_playlist_add(self, name: str, item: Dict[str, Any]) -> Dict[str, Any]:
+        media_store.video_playlist_add(str(name or ""), item or {})
+        return self.video_playlist(name)
+
+    def video_playlist_remove(self, name: str, target: str) -> Dict[str, Any]:
+        media_store.video_playlist_remove(str(name or ""), str(target or ""))
+        return self.video_playlist(name)
+
+    def video_playlist_create(self, name: str) -> Dict[str, Any]:
+        if not media_store.video_playlist_create(str(name or "")):
+            return {"error": "That playlist name is blank or already in use."}
+        return self.video_library()
+
+    def video_playlist_delete(self, name: str) -> Dict[str, Any]:
+        media_store.video_playlist_delete(str(name or ""))
+        return self.video_library()
 
     def save_prefs(self, prefs: Dict[str, Any]) -> None:
         if not isinstance(prefs, dict):
             return
         with HUB._lock:
-            for k in ("volume", "autoplay", "loop", "rate", "liked"):
+            for k in ("volume", "autoplay", "loop", "rate"):
                 if k in prefs:
                     HUB.state["video"][k] = prefs[k]
             HUB._save()
+
+    def video_toggle_like(self, item: Dict[str, Any]) -> bool:
+        return media_store.video_toggle_like(item or {})
 
     def load(self, text: str) -> Dict[str, Any]:
         text = (text or "").strip()

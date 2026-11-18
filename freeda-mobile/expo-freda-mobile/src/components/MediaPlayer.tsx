@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEvent } from 'expo';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoView, type SubtitleTrack } from 'expo-video';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { smallThumb, type GatewayClient, type GroupKind, type MediaAnswer, type MediaHit, type MediaItem } from '../lib/gateway';
 import type { RepeatMode } from '../hooks/use-media-queue';
@@ -53,7 +54,17 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   const audioStatus = useAudioPlayerStatus(audio);
   const video = useVideoPlayer(null);
   const { isPlaying: videoPlaying } = useEvent(video, 'playingChange', { isPlaying: video.playing });
+  const { currentTime: videoTime } = useEvent(video, 'timeUpdate', { currentTime: video.currentTime, currentLiveTimestamp: null, currentOffsetFromLive: null, bufferedPosition: 0 });
   const [error, setError] = useState('');
+  const [videoOptions, setVideoOptions] = useState(false);
+  const [videoRate, setVideoRate] = useState(1);
+  const [videoQuality, setVideoQuality] = useState('auto');
+  const [videoLoop, setVideoLoop] = useState(false);
+  const [videoLiked, setVideoLiked] = useState(false);
+  const [videoDisliked, setVideoDisliked] = useState(false);
+  const [videoDuration, setVideoDuration] = useState(0);
+  const [videoSubtitles, setVideoSubtitles] = useState<SubtitleTrack[]>([]);
+  const [videoFullscreen, setVideoFullscreen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [trackW, setTrackW] = useState(0);
   const [scrub, setScrub] = useState<number | null>(null);
@@ -63,6 +74,15 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   const finished = useRef(false);
 
   const isVideo = item?.kind === 'video' || item?.kind === 'movie';
+
+  useEffect(() => {
+    if (!isVideo || !videoFullscreen) {
+      void ScreenOrientation.unlockAsync().catch(() => {});
+      return;
+    }
+    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
+    return () => { void ScreenOrientation.unlockAsync().catch(() => {}); };
+  }, [isVideo, videoFullscreen]);
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' })
@@ -78,6 +98,7 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
       }
       if (isVideo) {
         audio.pause();
+        video.timeUpdateEventInterval = 0.5; // eslint-disable-line react-hooks/immutability
         video.replace({ uri: item.url, headers: HEADERS, contentType: item.hls ? 'hls' : 'auto' });
         video.play();
         if (item.audio) {
@@ -93,6 +114,31 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
       console.warn('[media] playback failed', e);
     }
   }, [item, isVideo, audio, video]);
+
+  useEffect(() => {
+    if (isVideo) {
+      // expo-video exposes playbackRate and loop as mutable native player settings.
+      video.playbackRate = videoRate; // eslint-disable-line react-hooks/immutability
+      video.loop = videoLoop;
+    }
+  }, [isVideo, video, videoRate, videoLoop]);
+
+  useEffect(() => {
+    if (!isVideo) return;
+    const sub = video.addListener('sourceLoad', (e) => {
+      setVideoDuration(e.duration || 0);
+      setVideoSubtitles(e.availableSubtitleTracks || []);
+      setVideoRate(1); setVideoQuality('auto');
+      setVideoDisliked(false); setVideoOptions(false);
+    });
+    return () => sub.remove();
+  }, [isVideo, video]);
+
+  useEffect(() => {
+    if (!isVideo || !gateway || !item) return;
+    const target = current?.target || item.shareUrl || item.url;
+    gateway.videoPlaylist('Liked').then((items) => setVideoLiked(items.some((h) => h.target === target))).catch(() => {});
+  }, [gateway, isVideo, item, current?.target]);
 
   // A video-only stream plays its sound from the paired audio track; keep them in step.
   useEffect(() => {
@@ -135,10 +181,30 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
     else queue.onNext(true);
   }, [audioStatus.didJustFinish, isVideo, queue, audio]);
 
+  useEffect(() => {
+    if (!isVideo) return;
+    const sub = video.addListener('playToEnd', () => {
+      if (!queue.active) return;
+      if (queue.repeat === 'one') {
+        // expo-video exposes currentTime as the seek control for its player.
+        video.currentTime = 0; // eslint-disable-line react-hooks/immutability
+        video.play();
+      } else queue.onNext(true);
+    });
+    return () => sub.remove();
+  }, [isVideo, video, queue.active, queue.repeat, queue.onNext]);
+
   if (!item) return null;
 
   const live = item.kind === 'radio';
-  const songHit: MediaHit = current ?? { title: item.title, subtitle: item.subtitle, thumb: item.thumb, target: item.url, duration: 0 };
+  const songHit: MediaHit = current ?? { title: item.title, subtitle: item.subtitle, thumb: item.thumb, target: item.shareUrl || item.url, duration: 0 };
+  const toggleVideoLike = async () => {
+    if (!gateway) { setVideoLiked((v) => !v); return; }
+    try {
+      if (videoLiked) { await gateway.videoPlaylistRemove('Liked', songHit.target); setVideoLiked(false); }
+      else { await gateway.videoPlaylistAdd('Liked', songHit); setVideoLiked(true); }
+    } catch (e: any) { setError(e?.message || 'Could not update Liked videos'); }
+  };
   const duration = audioStatus.duration || 0;
   const elapsed = audioStatus.currentTime || 0;
   const seekable = !isVideo && !live && duration > 0;
@@ -154,7 +220,9 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
     else if (audioStatus.playing) audio.pause();
     else audio.play();
   };
-  const close = () => { setError(''); onClose(); };
+  const seekVideo = (to: number) => { video.currentTime = to; }; // eslint-disable-line react-hooks/immutability
+  const selectSubtitle = (track: SubtitleTrack | null) => { video.subtitleTrack = track; }; // eslint-disable-line react-hooks/immutability
+  const close = () => { setError(''); setVideoFullscreen(false); onClose(); };
   const subtitle = failed ? `Couldn't play: ${failed}`
     : (queue.loading || (audioStatus.isBuffering && !playing) ? 'Buffering…' : item.subtitle);
   const icon = (name: any, size: number, on = true) => (
@@ -164,21 +232,110 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   return (
     <>
       {isVideo && (
-        <View style={styles.videoRoot}>
+        <>
+        {!videoFullscreen && <Pressable style={styles.videoScrim} onPress={close} accessibilityLabel="Close video player" />}
+        <View style={[styles.videoRoot, videoFullscreen ? styles.videoFull : styles.videoMedium]}>
           <VideoView player={video} style={styles.video} contentFit="contain" nativeControls
-            allowsPictureInPicture onFullscreenEnter={() => setError('')} />
+            fullscreenOptions={{ enable: true, orientation: 'landscape' }} allowsPictureInPicture
+            onFullscreenEnter={() => { setVideoFullscreen(true); setError(''); }}
+            onFullscreenExit={() => setVideoFullscreen(false)} />
           <SafeAreaView style={styles.videoTop} pointerEvents="box-none">
             <View style={styles.videoMeta} pointerEvents="none">
               <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
               {!!subtitle && <Text style={styles.sub} numberOfLines={1}>{subtitle}</Text>}
             </View>
             <GlassSurface style={styles.closeBtn}>
+              <Pressable style={styles.closeHit} onPress={() => setVideoFullscreen((v) => !v)} accessibilityRole="button" accessibilityLabel={videoFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>
+                <MaterialCommunityIcons name={videoFullscreen ? 'fullscreen-exit' : 'fullscreen'} size={20} color="#dbeafe" />
+              </Pressable>
+            </GlassSurface>
+            <GlassSurface style={styles.closeBtn}>
               <Pressable style={styles.closeHit} onPress={close} accessibilityRole="button" accessibilityLabel="Close video">
                 <MaterialCommunityIcons name="close" size={20} color="#dbeafe" />
               </Pressable>
             </GlassSurface>
           </SafeAreaView>
+          <View style={styles.videoControls}>
+            <View style={styles.videoSeekRow}>
+              <Text style={styles.videoTime}>{clock(videoTime || 0)}</Text>
+              <View style={styles.videoProgress}>
+                <View style={[styles.videoProgressFill, { width: `${videoDuration ? Math.min(100, (videoTime || 0) / videoDuration * 100) : 0}%` }]} />
+              </View>
+              <Text style={styles.videoTime}>{clock(videoDuration)}</Text>
+            </View>
+            <View style={styles.videoActionRow}>
+              <Pressable onPress={() => seekVideo(Math.max(0, video.currentTime - 10))} style={styles.videoAction} accessibilityLabel="Back 10 seconds">
+                <MaterialCommunityIcons name="rewind-10" size={25} color="#f8fafc" />
+              </Pressable>
+              <Pressable onPress={toggle} style={styles.videoPlay} accessibilityLabel={playing ? 'Pause video' : 'Play video'}>
+                <MaterialCommunityIcons name={playing ? 'pause' : 'play'} size={29} color="#0f172a" />
+              </Pressable>
+              <Pressable onPress={() => seekVideo(Math.min(video.duration || Infinity, video.currentTime + 10))} style={styles.videoAction} accessibilityLabel="Forward 10 seconds">
+                <MaterialCommunityIcons name="fast-forward-10" size={25} color="#f8fafc" />
+              </Pressable>
+              <View style={styles.videoActionSpacer} />
+              <Pressable onPress={() => { void toggleVideoLike(); setVideoDisliked(false); }} style={styles.videoAction} accessibilityLabel={videoLiked ? 'Unlike video' : 'Like video'}>
+                <MaterialCommunityIcons name={videoLiked ? 'thumb-up' : 'thumb-up-outline'} size={21} color={videoLiked ? '#a5b4fc' : '#f8fafc'} />
+              </Pressable>
+              <Pressable onPress={() => { setVideoDisliked((v) => !v); setVideoLiked(false); }} style={styles.videoAction} accessibilityLabel="Dislike video">
+                <MaterialCommunityIcons name={videoDisliked ? 'thumb-down' : 'thumb-down-outline'} size={21} color={videoDisliked ? '#a5b4fc' : '#f8fafc'} />
+              </Pressable>
+              <Pressable onPress={() => void Share.share({ message: `${item.title}\n${item.shareUrl || item.url}`, url: item.shareUrl || item.url })} style={styles.videoAction} accessibilityLabel="Share video">
+                <MaterialCommunityIcons name="share-variant" size={21} color="#f8fafc" />
+              </Pressable>
+              <Pressable onPress={() => setVideoOptions((v) => !v)} style={styles.videoAction} accessibilityLabel="Video settings">
+                <MaterialCommunityIcons name="cog-outline" size={22} color="#f8fafc" />
+              </Pressable>
+            </View>
+          </View>
+          {videoOptions && (
+            <View style={styles.videoOptions}>
+              <View style={styles.optionHead}>
+                <Text style={styles.optionTitle}>Playback speed</Text>
+                <Pressable onPress={() => setVideoLoop((v) => !v)} style={styles.optionToggle}>
+                  <MaterialCommunityIcons name={videoLoop ? 'repeat-once' : 'repeat'} size={17} color={videoLoop ? '#a5b4fc' : '#94a3b8'} />
+                  <Text style={styles.optionText}>{videoLoop ? 'Loop on' : 'Loop off'}</Text>
+                </Pressable>
+              </View>
+              <View style={styles.optionChoices}>
+                {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                  <Pressable key={rate} onPress={() => setVideoRate(rate)} style={[styles.optionChip, videoRate === rate && styles.optionChipOn]}>
+                    <Text style={[styles.optionText, videoRate === rate && styles.optionTextOn]}>{rate}×</Text>
+                  </Pressable>
+                ))}
+              </View>
+              {!!item.qualities?.length && <>
+                <Text style={styles.optionTitle}>Quality</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.optionChoices}>
+                  <Pressable onPress={() => { setVideoQuality('auto'); video.replace({ uri: item.url, headers: HEADERS, contentType: item.hls ? 'hls' : 'auto' }); if (item.audio) { audio.replace({ uri: item.audio, headers: HEADERS }); audio.play(); } }} style={[styles.optionChip, videoQuality === 'auto' && styles.optionChipOn]}>
+                    <Text style={[styles.optionText, videoQuality === 'auto' && styles.optionTextOn]}>Auto</Text>
+                  </Pressable>
+                  {item.qualities.map((q) => <Pressable key={q.id} onPress={() => {
+                    const at = video.currentTime, wasPlaying = video.playing;
+                    setVideoQuality(q.id); video.replace({ uri: q.url, headers: HEADERS });
+                    if (q.audio) { audio.replace({ uri: q.audio, headers: HEADERS }); audio.seekTo(at); if (wasPlaying) audio.play(); }
+                    else audio.pause();
+                    seekVideo(at); if (wasPlaying) video.play();
+                  }} style={[styles.optionChip, videoQuality === q.id && styles.optionChipOn]}>
+                    <Text style={[styles.optionText, videoQuality === q.id && styles.optionTextOn]}>{q.label}</Text>
+                  </Pressable>)}
+                </ScrollView>
+              </>}
+              {videoSubtitles.length > 0 && <>
+                <Text style={styles.optionTitle}>Captions</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.optionChoices}>
+                  <Pressable onPress={() => selectSubtitle(null)} style={[styles.optionChip, !video.subtitleTrack && styles.optionChipOn]}>
+                    <Text style={[styles.optionText, !video.subtitleTrack && styles.optionTextOn]}>Off</Text>
+                  </Pressable>
+                  {videoSubtitles.map((track, i) => <Pressable key={`${track.id}:${i}`} onPress={() => selectSubtitle(track)} style={[styles.optionChip, video.subtitleTrack?.id === track.id && styles.optionChipOn]}>
+                    <Text style={[styles.optionText, video.subtitleTrack?.id === track.id && styles.optionTextOn]}>{track.label || track.language || `Caption ${i + 1}`}</Text>
+                  </Pressable>)}
+                </ScrollView>
+              </>}
+            </View>
+          )}
         </View>
+        </>
       )}
       {!isVideo && (
         <View style={[styles.barWrap, { top: barTop ?? insets.top + 64 }]} pointerEvents="box-none">
@@ -338,13 +495,34 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
 
 const styles = StyleSheet.create({
   infoBtn: { marginRight: 18 },
-  videoRoot: { ...StyleSheet.absoluteFill, backgroundColor: '#000', zIndex: 60 },
+  videoScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(2,6,23,0.72)', zIndex: 59 },
+  videoRoot: { position: 'absolute', backgroundColor: '#000', zIndex: 60, overflow: 'hidden' },
+  videoMedium: { left: '4%', right: '4%', top: '14%', height: '68%', borderRadius: 22, borderWidth: 1, borderColor: 'rgba(199,210,254,0.28)' },
+  videoFull: { ...StyleSheet.absoluteFill, borderRadius: 0 },
   video: { flex: 1 },
   videoTop: {
     position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row',
     alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, gap: 12,
   },
   videoMeta: { flex: 1 },
+  videoControls: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 30, paddingBottom: 28, backgroundColor: 'rgba(3,7,18,0.56)' },
+  videoSeekRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  videoProgress: { flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(226,232,240,0.35)', overflow: 'hidden' },
+  videoProgressFill: { height: '100%', backgroundColor: '#c7d2fe' },
+  videoTime: { color: '#e2e8f0', fontSize: 11, fontVariant: ['tabular-nums'] },
+  videoActionRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  videoAction: { minWidth: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
+  videoActionSpacer: { flex: 1 },
+  videoPlay: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#e2e8f0', alignItems: 'center', justifyContent: 'center' },
+  videoOptions: { position: 'absolute', right: 16, bottom: 110, width: '86%', maxWidth: 360, backgroundColor: 'rgba(12,18,36,0.97)', borderRadius: 16, padding: 14, gap: 12, borderWidth: 1, borderColor: 'rgba(143,155,232,0.35)' },
+  optionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  optionTitle: { color: '#cbd5e1', fontSize: 12, fontWeight: '600' },
+  optionChoices: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  optionChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 14, backgroundColor: 'rgba(148,163,184,0.13)' },
+  optionChipOn: { backgroundColor: '#a5b4fc' },
+  optionToggle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  optionText: { color: '#cbd5e1', fontSize: 12 },
+  optionTextOn: { color: '#0f172a', fontWeight: '700' },
   closeBtn: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden' },
   closeHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   barWrap: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 16, zIndex: 40 },

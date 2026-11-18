@@ -109,6 +109,8 @@ export function tagMatches(want: string, have: string[] | undefined): boolean {
 export type MediaItem = {
   kind: MediaKind; url: string; audio: string; hls: boolean;
   title: string; subtitle: string; thumb: string;
+  qualities?: { id: string; label: string; url: string; audio: string; muxed: boolean }[];
+  shareUrl?: string;
 };
 
 export type ChatView = ChatState & { messages: HistoryMessage[]; modes: ModesInfo };
@@ -489,6 +491,34 @@ export class GatewayClient {
 
   mediaQueueClear(): Promise<SharedQueue> {
     return this.request('media.queue.clear', {});
+  }
+
+  videoQueue(): Promise<{ items: MediaHit[]; index: number }> { return this.request('media.video.queue', {}); }
+  videoQueueSet(items: MediaHit[], index: number): Promise<{ items: MediaHit[]; index: number }> {
+    return this.request('media.video.queue.set', { items, index });
+  }
+  videoQueueAdd(items: MediaHit[]): Promise<{ items: MediaHit[]; index: number }> {
+    return this.request('media.video.queue.add', { items });
+  }
+  videoQueueRemove(target: string): Promise<{ items: MediaHit[]; index: number }> {
+    return this.request('media.video.queue.remove', { target });
+  }
+  videoQueueClear(): Promise<{ items: MediaHit[]; index: number }> { return this.request('media.video.queue.clear', {}); }
+  videoLibrary(): Promise<{ playlists: { name: string; count: number }[] }> { return this.request('media.video.library', {}); }
+  async videoPlaylist(name: string): Promise<MediaHit[]> {
+    const r = await this.request<{ items: MediaHit[] }>('media.video.playlist', { name }); return r.items ?? [];
+  }
+  async videoPlaylistAdd(name: string, item: MediaHit): Promise<MediaHit[]> {
+    const r = await this.request<{ items: MediaHit[] }>('media.video.playlist.add', { name, item }); return r.items ?? [];
+  }
+  async videoPlaylistRemove(name: string, target: string): Promise<MediaHit[]> {
+    const r = await this.request<{ items: MediaHit[] }>('media.video.playlist.remove', { name, target }); return r.items ?? [];
+  }
+  async videoPlaylistCreate(name: string): Promise<{ name: string; count: number }[]> {
+    const r = await this.request<{ playlists: { name: string; count: number }[] }>('media.video.playlist.create', { name }); return r.playlists ?? [];
+  }
+  async videoPlaylistDelete(name: string): Promise<{ name: string; count: number }[]> {
+    const r = await this.request<{ playlists: { name: string; count: number }[] }>('media.video.playlist.delete', { name }); return r.playlists ?? [];
   }
 
   mediaNow(item: MediaHit | null, playing = true): Promise<{ ok: boolean }> {

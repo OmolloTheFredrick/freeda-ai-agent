@@ -1024,6 +1024,36 @@ async def handle_request(websocket, data: dict) -> None:
                 mobile_media.queue_remove, str(params.get("target") or "")))
         elif method == "media.queue.clear":
             await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.queue_clear))
+        elif method == "media.video.queue":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.video_queue))
+        elif method == "media.video.queue.set":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_queue_set, params.get("items") or [], params.get("index") or 0))
+        elif method == "media.video.queue.add":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_queue_add, params.get("items") or []))
+        elif method == "media.video.queue.remove":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_queue_remove, str(params.get("target") or "")))
+        elif method == "media.video.queue.clear":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.video_queue_clear))
+        elif method == "media.video.library":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.video_library))
+        elif method == "media.video.playlist":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_playlist, str(params.get("name") or "")))
+        elif method == "media.video.playlist.add":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_playlist_add, str(params.get("name") or ""), params.get("item") or {}))
+        elif method == "media.video.playlist.remove":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_playlist_remove, str(params.get("name") or ""), str(params.get("target") or "")))
+        elif method == "media.video.playlist.create":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_playlist_create, str(params.get("name") or "")))
+        elif method == "media.video.playlist.delete":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_playlist_delete, str(params.get("name") or "")))
         elif method == "media.info":
             await _reply(websocket, req_id, result=await asyncio.to_thread(
                 mobile_media.info, params.get("item") or {}, bool(params.get("refresh"))))
