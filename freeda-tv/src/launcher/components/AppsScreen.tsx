@@ -14,7 +14,7 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import { APPS, CATEGORIES, countFor, type AppEntry, type CategoryKey, type InstallState } from '../apps';
 import { Backdrop } from './Backdrop';
 import { Footer } from './Footer';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { MiniOrb } from './MiniOrb';
 import { COLORS, type Metrics } from '../theme';
 
@@ -179,29 +179,11 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
           </Pressable>
 
           <View style={[styles.nav, { gap: vw(0.8) }]}>
-            <NavPill label="Home" vh={vh} vw={vw} onPress={onHome} />
-            <View
-              style={[
-                styles.navPill,
-                styles.navActive,
-                { paddingHorizontal: vw(1.6), paddingVertical: vh(0.7) },
-              ]}
-            >
-              <Text style={[styles.navText, styles.navTextActive, { fontSize: vh(1.5) }]}>
-                Apps
-              </Text>
-            </View>
-            {['Files', 'Tasks', 'Calendar'].map((label) => (
-              <View
-                key={label}
-                style={[
-                  styles.navPill,
-                  { paddingHorizontal: vw(1.4), paddingVertical: vh(0.7) },
-                ]}
-              >
-                <Text style={[styles.navText, { fontSize: vh(1.5) }]}>{label}</Text>
-              </View>
-            ))}
+            <NavPill label="Home" icon="home" vh={vh} vw={vw} onPress={onHome} />
+            <NavPill label="Apps" icon="apps" active vh={vh} vw={vw} onPress={() => setNotice('Apps is already open.')} />
+            <NavPill label="Files" icon="files" vh={vh} vw={vw} onPress={() => setNotice('Files is not available on this TV yet.')} />
+            <NavPill label="Tasks" icon="tasks" vh={vh} vw={vw} onPress={() => setNotice('Tasks is not available on this TV yet.')} />
+            <NavPill label="Calendar" icon="calendar" vh={vh} vw={vw} onPress={() => setNotice('Calendar is not available on this TV yet.')} />
           </View>
         </View>
 
@@ -346,11 +328,15 @@ type Vh = (value: number) => number;
 
 function NavPill({
   label,
+  icon,
+  active = false,
   vh,
   vw,
   onPress,
 }: {
   label: string;
+  icon: IconName;
+  active?: boolean;
   vh: Vh;
   vw: Vh;
   onPress: () => void;
@@ -367,11 +353,12 @@ function NavPill({
       style={[
         styles.navPill,
         { paddingHorizontal: vw(1.6), paddingVertical: vh(0.7) },
+        active && styles.navActive,
         focused && styles.navFocused,
       ]}
     >
-      <Icon name="home" size={vh(1.3)} color={focused ? COLORS.accentSoft : COLORS.brandSub} />
-      <Text style={[styles.navText, { fontSize: vh(1.5) }, focused && styles.navTextActive]}>
+      <Icon name={icon} size={vh(1.3)} color={focused || active ? COLORS.accentSoft : COLORS.brandSub} />
+      <Text style={[styles.navText, { fontSize: vh(1.5) }, (focused || active) && styles.navTextActive]}>
         {label}
       </Text>
     </Pressable>
