@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Image, Modal, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  Image, Modal, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View,
+  type GestureResponderEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEvent } from 'expo';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
@@ -39,6 +42,95 @@ const clock = (s: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 };
 
+const clamp01 = (n: number) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
+
+/**
+ * A timeline that seeks on tap as well as drag.
+ *
+ * The touch is located inside the bar first; the window measurement is only a
+ * fallback for a drag that leaves it. That avoids stale `measureInWindow`
+ * values (the mini player lives in a modal that slides in) and works the same
+ * for the music and video players.
+ */
+function SeekBar({ value, disabled = false, active = false, onScrub, onSeek, onCancel,
+  style, trackStyle, fillStyle }: {
+  value: number;
+  disabled?: boolean;
+  active?: boolean;
+  onScrub?: (fraction: number) => void;
+  onSeek: (fraction: number) => void;
+  onCancel?: () => void;
+  style?: StyleProp<ViewStyle>;
+  trackStyle?: StyleProp<ViewStyle>;
+  fillStyle?: StyleProp<ViewStyle>;
+}) {
+  const barRef = useRef<ComponentRef<typeof View>>(null);
+  const widthRef = useRef(0);
+  const leftRef = useRef(0);
+  const lastRef = useRef<number | null>(null);
+  const [width, setWidth] = useState(0);
+  const shown = clamp01(value);
+
+  const fractionFor = (event: GestureResponderEvent) => {
+    const w = widthRef.current;
+    if (w <= 0) return 0;
+    const { locationX, pageX } = event.nativeEvent;
+    if (Number.isFinite(locationX) && locationX >= 0 && locationX <= w) {
+      return clamp01(locationX / w);
+    }
+    if (Number.isFinite(pageX)) return clamp01((pageX - leftRef.current) / w);
+    return 0;
+  };
+
+  return (
+    <View
+      ref={barRef}
+      style={[styles.seekHit, style]}
+      onLayout={(event: LayoutChangeEvent) => {
+        const next = event.nativeEvent.layout.width;
+        widthRef.current = next;
+        setWidth(next);
+        barRef.current?.measureInWindow((x) => { leftRef.current = x; });
+      }}
+      onStartShouldSetResponder={() => !disabled}
+      onMoveShouldSetResponder={() => !disabled}
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={(event) => {
+        const next = fractionFor(event);
+        lastRef.current = next;
+        onScrub?.(next);
+      }}
+      onResponderMove={(event) => {
+        const next = fractionFor(event);
+        lastRef.current = next;
+        onScrub?.(next);
+      }}
+      onResponderRelease={(event) => {
+        const next = lastRef.current ?? fractionFor(event);
+        lastRef.current = null;
+        onSeek(next);
+      }}
+      onResponderTerminate={() => {
+        lastRef.current = null;
+        onCancel?.();
+      }}
+    >
+      <View style={[styles.track, trackStyle]} pointerEvents="none">
+        <View style={[styles.fill, fillStyle, { width: `${shown * 100}%` }]} />
+      </View>
+      {!disabled && width > 0 && (
+        <View
+          pointerEvents="none"
+          style={[styles.knob, active && styles.knobOn, {
+            left: Math.max(0, shown * width - (active ? 8 : 6)),
+            top: active ? 7 : 9,
+          }]}
+        />
+      )}
+    </View>
+  );
+}
+
 /** Plays whatever Freeda Desktop resolved. Lives at the top level so sound survives screen changes. */
 export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, current, onAsk, onPlayHit, onPlayHits }: {
   item: MediaItem | null; onClose: () => void; queue: QueueControls;
@@ -66,12 +158,10 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   const [videoSubtitles, setVideoSubtitles] = useState<SubtitleTrack[]>([]);
   const [videoFullscreen, setVideoFullscreen] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [trackW, setTrackW] = useState(0);
   const [scrub, setScrub] = useState<number | null>(null);
-  const seekRef = useRef<ComponentRef<typeof View>>(null);
-  const seekLeft = useRef(0);
-  const scrubRef = useRef<number | null>(null);
-  const seekSequence = useRef(0);
+  const scrubSequence = useRef(0);
+  const [videoScrub, setVideoScrub] = useState<{ at: number; key: string } | null>(null);
+  const videoScrubTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [infoFor, setInfoFor] = useState<MediaHit | null>(null);
   const { width: screenW, height: screenH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -109,6 +199,10 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
         audio.pause();
         video.pause();
         return;
+      }
+      if (videoScrubTimer.current) {
+        clearTimeout(videoScrubTimer.current);
+        videoScrubTimer.current = null;
       }
       if (isVideo) {
         audio.pause();
@@ -219,6 +313,10 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
     return () => sub.remove();
   }, [isVideo, video, queue.active, queue.repeat, queue.onNext]);
 
+  useEffect(() => () => {
+    if (videoScrubTimer.current) clearTimeout(videoScrubTimer.current);
+  }, []);
+
   if (!item) return null;
 
   const live = item.kind === 'radio';
@@ -233,32 +331,79 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   const duration = audioStatus.duration || 0;
   const elapsed = audioStatus.currentTime || 0;
   const seekable = !isVideo && !live && duration > 0;
-  const fracAt = (pageX: number) => (trackW > 0 ? Math.max(0, Math.min(1, (pageX - seekLeft.current) / trackW)) : 0);
-  const updateScrub = (pageX: number) => {
-    seekSequence.current++;
-    const next = fracAt(pageX);
-    scrubRef.current = next;
-    setScrub(next);
+  const videoLength = videoDuration || video.duration || 0;
+  const videoElapsed = videoTime || 0;
+  const progress = scrub ?? (seekable ? Math.min(1, elapsed / duration) : 0);
+  const shownTime = scrub !== null ? scrub * duration : elapsed;
+  // A scrub only belongs to the source it started on; a queued video must not
+  // inherit the previous one's position while the old timer drains.
+  const videoScrubAt = videoScrub && videoScrub.key === (videoSourceKey || '') ? videoScrub.at : null;
+  const videoProgress = videoScrubAt ?? (videoLength > 0 ? Math.min(1, videoElapsed / videoLength) : 0);
+  const shownVideoTime = videoScrubAt !== null ? videoScrubAt * videoLength : videoElapsed;
+
+  const previewMusic = (fraction: number) => {
+    if (!seekable) return;
+    scrubSequence.current++;
+    setScrub(fraction);
   };
-  const finishScrub = () => {
-    const at = scrubRef.current;
-    if (at === null || !seekable) return;
-    const sequence = ++seekSequence.current;
+  const cancelMusicScrub = () => {
+    scrubSequence.current++;
+    setScrub(null);
+  };
+  const commitMusicSeek = (fraction: number) => {
+    if (!seekable) return;
+    const at = clamp01(fraction);
+    const sequence = ++scrubSequence.current;
+    setScrub(at);
     void audio.seekTo(at * duration).then(() => {
       // Keep the finger position visible until native playback catches up.
       setTimeout(() => {
-        if (seekSequence.current !== sequence) return;
-        scrubRef.current = null;
+        if (scrubSequence.current !== sequence) return;
         setScrub(null);
       }, 250);
     }).catch((e: any) => {
-      if (seekSequence.current !== sequence) return;
-      scrubRef.current = null; setScrub(null);
+      if (scrubSequence.current !== sequence) return;
+      setScrub(null);
       setError(e?.message || 'Could not seek in this track');
     });
   };
-  const progress = scrub ?? (seekable ? Math.min(1, elapsed / duration) : 0);
-  const shownTime = scrub !== null ? scrub * duration : elapsed;
+
+  const seekVideo = (to: number) => { video.currentTime = to; }; // eslint-disable-line react-hooks/immutability
+  const seekVideoTo = (seconds: number) => {
+    if (!videoLength) return;
+    const at = Math.max(0, Math.min(videoLength, seconds));
+    seekVideo(at);
+    // Video-only qualities play a second player; keep its audio aligned.
+    if (pairedAudioUrl) void audio.seekTo(at).catch(() => {});
+  };
+  const holdVideoScrub = (fraction: number) => {
+    setVideoScrub({ at: clamp01(fraction), key: videoSourceKey || '' });
+    if (videoScrubTimer.current) clearTimeout(videoScrubTimer.current);
+    videoScrubTimer.current = setTimeout(() => {
+      videoScrubTimer.current = null;
+      setVideoScrub(null);
+    }, 600);
+  };
+  const previewVideo = (fraction: number) => {
+    if (!videoLength) return;
+    if (videoScrubTimer.current) {
+      clearTimeout(videoScrubTimer.current);
+      videoScrubTimer.current = null;
+    }
+    setVideoScrub({ at: clamp01(fraction), key: videoSourceKey || '' });
+  };
+  const cancelVideoScrub = () => setVideoScrub(null);
+  const commitVideoSeek = (fraction: number) => {
+    if (!videoLength) return;
+    holdVideoScrub(fraction);
+    seekVideoTo(clamp01(fraction) * videoLength);
+  };
+  const seekVideoBy = (delta: number) => {
+    if (!videoLength) return;
+    const at = Math.max(0, Math.min(videoLength, (video.currentTime || 0) + delta));
+    holdVideoScrub(at / videoLength);
+    seekVideoTo(at);
+  };
   const art = Math.min(screenW - 64, screenH * 0.38, 340);
 
   const failed = audioStatus.error ? String(audioStatus.error) : (queue.error || error);
@@ -268,7 +413,6 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
     else if (audioStatus.playing) audio.pause();
     else audio.play();
   };
-  const seekVideo = (to: number) => { video.currentTime = to; }; // eslint-disable-line react-hooks/immutability
   const selectQuality = (quality?: NonNullable<MediaItem['qualities']>[number]) => {
     const at = video.currentTime;
     const wasPlaying = video.playing;
@@ -322,20 +466,29 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
           </SafeAreaView>
           <View style={styles.videoControls}>
             <View style={styles.videoSeekRow}>
-              <Text style={styles.videoTime}>{clock(videoTime || 0)}</Text>
-              <View style={styles.videoProgress}>
-                <View style={[styles.videoProgressFill, { width: `${videoDuration ? Math.min(100, (videoTime || 0) / videoDuration * 100) : 0}%` }]} />
-              </View>
-              <Text style={styles.videoTime}>{clock(videoDuration)}</Text>
+              <Text style={styles.videoTime}>{clock(shownVideoTime)}</Text>
+              <SeekBar
+                value={videoProgress}
+                active={videoScrubAt !== null}
+                disabled={!videoLength}
+                onScrub={previewVideo}
+                onSeek={commitVideoSeek} // eslint-disable-line react-hooks/immutability
+                onCancel={cancelVideoScrub}
+                style={styles.videoSeekHit}
+                trackStyle={styles.videoProgress}
+                fillStyle={styles.videoProgressFill}
+              />
+              <Text style={styles.videoTime}>{clock(videoLength)}</Text>
             </View>
             <View style={styles.videoActionRow}>
-              <Pressable onPress={() => seekVideo(Math.max(0, video.currentTime - 10))} style={styles.videoAction} accessibilityLabel="Back 10 seconds">
+              <Pressable onPress={() => seekVideoBy(-10)} // eslint-disable-line react-hooks/immutability
+                style={styles.videoAction} accessibilityLabel="Back 10 seconds">
                 <MaterialCommunityIcons name="rewind-10" size={25} color="#f8fafc" />
               </Pressable>
               <Pressable onPress={toggle} style={styles.videoPlay} accessibilityLabel={playing ? 'Pause video' : 'Play video'}>
                 <MaterialCommunityIcons name={playing ? 'pause' : 'play'} size={29} color="#0f172a" />
               </Pressable>
-              <Pressable onPress={() => seekVideo(Math.min(video.duration || Infinity, video.currentTime + 10))} style={styles.videoAction} accessibilityLabel="Forward 10 seconds">
+              <Pressable onPress={() => seekVideoBy(10)} style={styles.videoAction} accessibilityLabel="Forward 10 seconds">
                 <MaterialCommunityIcons name="fast-forward-10" size={25} color="#f8fafc" />
               </Pressable>
               <View style={styles.videoActionSpacer} />
@@ -469,24 +622,14 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
 
               {live ? <Text style={styles.liveTag}>● LIVE</Text> : (
                 <View style={styles.seekWrap}>
-                  <View ref={seekRef} style={styles.seekHit} onLayout={(e) => {
-                    setTrackW(e.nativeEvent.layout.width);
-                    seekRef.current?.measureInWindow((x, _y, width) => { seekLeft.current = x; setTrackW(width); });
-                  }}
-                    onStartShouldSetResponder={() => seekable} onMoveShouldSetResponder={() => seekable}
-                    onResponderTerminationRequest={() => false}
-                    onResponderGrant={(e) => updateScrub(e.nativeEvent.pageX)}
-                    onResponderMove={(e) => updateScrub(e.nativeEvent.pageX)}
-                    onResponderRelease={finishScrub}
-                    onResponderTerminate={() => { seekSequence.current++; scrubRef.current = null; setScrub(null); }}>
-                    <View style={styles.track} pointerEvents="none">
-                      <View style={[styles.fill, { width: `${progress * 100}%` }]} />
-                    </View>
-                    {seekable && (
-                      <View pointerEvents="none"
-                        style={[styles.knob, scrub !== null && styles.knobOn, { left: Math.max(0, progress * trackW - (scrub !== null ? 8 : 6)) }]} />
-                    )}
-                  </View>
+                  <SeekBar
+                    value={progress}
+                    active={scrub !== null}
+                    disabled={!seekable}
+                    onScrub={previewMusic}
+                    onSeek={commitMusicSeek}
+                    onCancel={cancelMusicScrub}
+                  />
                   <View style={styles.times}>
                     <Text style={styles.time}>{clock(shownTime)}</Text>
                     <Text style={styles.time}>{seekable ? `-${clock(Math.max(0, duration - shownTime))}` : '--:--'}</Text>
@@ -573,8 +716,9 @@ const styles = StyleSheet.create({
   videoMeta: { flex: 1 },
   videoControls: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 30, paddingBottom: 28, backgroundColor: 'rgba(3,7,18,0.56)' },
   videoSeekRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
-  videoProgress: { flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(226,232,240,0.35)', overflow: 'hidden' },
-  videoProgressFill: { height: '100%', backgroundColor: '#c7d2fe' },
+  videoSeekHit: { flex: 1 },
+  videoProgress: { height: 4, borderRadius: 2, backgroundColor: 'rgba(226,232,240,0.35)', overflow: 'hidden' },
+  videoProgressFill: { height: 4, backgroundColor: '#c7d2fe' },
   videoTime: { color: '#e2e8f0', fontSize: 11, fontVariant: ['tabular-nums'] },
   videoActionRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   videoAction: { minWidth: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
@@ -619,7 +763,7 @@ const styles = StyleSheet.create({
   npSub: { color: '#a5b4fc', fontSize: 15, marginTop: 4 },
   liveTag: { color: '#f87171', fontSize: 12, fontWeight: '700', letterSpacing: 2, marginTop: 28, alignSelf: 'flex-start' },
   seekWrap: { alignSelf: 'stretch', marginTop: 22 },
-  seekHit: { height: 24, justifyContent: 'center' },
+  seekHit: { height: 30, justifyContent: 'center' },
   track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(148,163,184,0.28)', overflow: 'hidden' },
   fill: { height: 4, backgroundColor: '#e2e8f0' },
   knob: { position: 'absolute', width: 12, height: 12, borderRadius: 6, backgroundColor: '#f8fafc' },
