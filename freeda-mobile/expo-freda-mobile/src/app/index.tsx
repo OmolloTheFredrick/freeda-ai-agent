@@ -353,6 +353,7 @@ export default function Index() {
   useEffect(() => {
     console.log('[trace] Connecting to gateway...');
     let alive = true;
+    let retryScheduled = false;
     const c = new GatewayClient({ url: GATEWAY_URL, token: GATEWAY_TOKEN });
     const offPush = c.onPush((ev) => {
       if (!alive) return;
@@ -365,6 +366,17 @@ export default function Index() {
         // The bridge keeps its PID through execv; give it a moment, then
         // rebuild the client so the new process gets a fresh session.
         setTimeout(() => { if (alive) setReconnectTick((n) => n + 1); }, 3000);
+      } else if (ev.type === 'offline') {
+        // The socket died without a restart event (bridge killed, Wi-Fi
+        // changed). Without this the app kept showing "Connected" while every
+        // media/chat call failed with "not connected".
+        console.log('[trace] gateway offline:', ev.reason || 'socket closed');
+        setStatus('connecting');
+        setErrMsg('Reconnecting...');
+        if (!retryScheduled) {
+          retryScheduled = true;
+          setTimeout(() => { if (alive) setReconnectTick((n) => n + 1); }, 2000);
+        }
       } else if (ev.type === 'media') {
         runMediaCommand.current(ev.command);
       } else if (ev.type === 'modes') {
@@ -1076,7 +1088,7 @@ export default function Index() {
           onJump: (offset) => media.jump(media.position + offset),
           onShuffle: media.toggleShuffle, onRepeat: media.cycleRepeat,
         }} />
-        <MediaPanel key={mediaTab} gateway={gateway} visible={mediaOpen} initialTab={mediaTab} onClose={() => setMediaOpen(false)}
+        <MediaPanel key={`${mediaTab}:${reconnectTick}`} gateway={gateway} visible={mediaOpen} initialTab={mediaTab} onClose={() => setMediaOpen(false)}
           onPlay={media.playSingle} onPlayQueue={media.playQueue} onPlayVideoQueue={(hs, start, from) => void playVideoQueue(hs, start, from)} onPlayAdding={media.playAdding} shared={media.shared} onOpen={media.refresh}
           playing={media.current?.target ?? null}
           onQueueAdd={media.addToQueue} onQueueRemove={media.removeFromQueue} onQueueClear={media.clearQueue}
