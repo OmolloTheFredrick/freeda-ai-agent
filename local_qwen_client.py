@@ -2833,6 +2833,14 @@ class LocalLMClient:
                         self._log(f"[freeda] local OpenCode failure; skipping "
                                   f"provider rotation: {str(exc)[:200]}")
                         raise
+                    if category == "timeout" and plan.name == "code":
+                        # A slow code turn is the request (or the backend), not
+                        # the key. Leave this candidate's health alone and raise:
+                        # the timeout guard in chat()/achat() resumes the same
+                        # session, so the turn continues without switching keys.
+                        self._log("[freeda] code turn timed out; keeping "
+                                  f"{cand.label} and resuming: {str(exc)[:160]}")
+                        raise
                     try:
                         mod.report_failure(brain, cand, category, str(exc))
                     except Exception:  # noqa: BLE001

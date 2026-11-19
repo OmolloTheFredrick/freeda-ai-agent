@@ -182,8 +182,19 @@ def turn_note(mode: str, modes: Optional[set] = None) -> str:
     of from whatever the shared transcript happens to remember.
     """
     surface = active()
-    allowed = ctx.combined_tools(set(modes) if modes else {mode or "chat"})
-    if allowed is None:
+    active_modes = set(modes) if modes else {mode or "chat"}
+    allowed = ctx.combined_tools(active_modes)
+    if "code" in active_modes:
+        # ``combined_tools`` returns [] for code because Freeda's PyClaw tools
+        # are withheld, not because the turn has none: the selected backend
+        # (OpenCode, Copilot or Codex) brings its own file and shell tools.
+        # The old "no tools" wording contradicted that system prompt and made
+        # the code model refuse to run git or read files.
+        have = ("You have the code backend's own file and shell tools here — "
+                "use them for git, reading and editing files, and running "
+                "commands. Freeda's PyClaw tools are simply not attached in "
+                "code mode.")
+    elif allowed is None:
         have = "You have your full toolset here."
     elif allowed:
         have = "The tools you can call here: " + ", ".join(sorted(allowed)) + "."

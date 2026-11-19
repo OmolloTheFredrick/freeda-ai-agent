@@ -4017,6 +4017,12 @@ class _OpenCodeProjectService:
     _PROJECTS_PATH = "/api/project"
     _SESSIONS_PATH = "/api/session"
     _EVENTS_PATH = "/api/event"
+    # ``/api/session`` answers one page (50 rows by default) plus a
+    # ``cursor.next``. Asking for a bigger page covers most histories, and the
+    # cursor is followed for the rest, so no project is ever listed as empty
+    # just because its sessions fell off the first page.
+    _SESSIONS_PAGE = 200
+    _SESSIONS_MAX_PAGES = 40
     # A long session can hold thousands of message records. The transcript is a
     # read-only replay, so it pages by messages: the newest page on open, older
     # pages on scroll-up. Pages prefer to start at a user message (so a reply
@@ -4688,20 +4694,20 @@ class _OpenCodeProjectService:
 
     def list_sessions(self, project_id: str = "") -> dict[str, Any]:
         last_error: Optional[Exception] = None
-        raw: Any = None
+        rows: Optional[list[dict[str, Any]]] = None
         try:
-            raw = self._fetch_json(self._SESSIONS_PATH)
+            rows = self._all_sessions()
         except Exception as exc:
             last_error = exc
-        if raw is not None:
+        if rows is not None:
             return {
                 "ok": True,
-                "sessions": self._normalise_sessions(raw, project_id),
+                "sessions": self._normalise_sessions({"data": rows}, project_id),
                 "server": self._ensure_server(),
             }
 
         if not self._configured_url:
-            raw = self._cli_json(self._SESSIONS_PATH)
+            raw = self._cli_json(f"{self._SESSIONS_PATH}?limit={self._SESSIONS_PAGE}")
             if raw is not None:
                 return {
                     "ok": True,
@@ -4712,6 +4718,59 @@ class _OpenCodeProjectService:
             f"OpenCode did not return a session list ({last_error}). "
             "Check that `opencode service status` reports a running server."
         )
+
+    def _all_sessions(self) -> list[dict[str, Any]]:
+        """Every session the server knows, newest first.
+
+        OpenCode pages ``/api/session``: a fixed-size list plus
+        ``cursor.next``. Reading only the first page hides older projects
+        entirely, which the workspace then shows as "No sessions in this
+        project yet." Follow the cursor until it runs out, de-duplicating by
+        id because a row can move between pages while sessions are written.
+        """
+        rows: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        path = f"{self._SESSIONS_PATH}?limit={self._SESSIONS_PAGE}"
+        for page in range(self._SESSIONS_MAX_PAGES):
+            try:
+                raw = self._fetch_json(path, timeout=8.0)
+            except Exception:
+                if page == 0:
+                    raise  # first page failed: let the caller fall back
+                break  # keep the pages already read rather than lose them all
+            items, cursor = self._session_page(raw)
+            added = 0
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                key = str(item.get("id") or "")
+                if key and key in seen:
+                    continue
+                seen.add(key)
+                rows.append(item)
+                added += 1
+            if not cursor or not added:
+                break
+            path = (f"{self._SESSIONS_PATH}?limit={self._SESSIONS_PAGE}"
+                    f"&cursor={urllib.parse.quote(cursor, safe='')}")
+        return rows
+
+    @staticmethod
+    def _session_page(raw: Any) -> tuple[list[Any], str]:
+        """Split one ``/api/session`` response into rows and its next cursor."""
+        cursor: Any = None
+        if isinstance(raw, dict):
+            items = raw.get("data") or raw.get("sessions") or []
+            cursor = raw.get("cursor")
+        elif isinstance(raw, list):
+            items = raw
+        else:
+            items = []
+        if not isinstance(items, list):
+            items = []
+        if isinstance(cursor, dict):
+            cursor = cursor.get("next")
+        return items, str(cursor or "")
 
     def delete_session(self, session_id: str) -> bool:
         """Permanently delete an OpenCode session and its child sessions."""
