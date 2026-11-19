@@ -147,7 +147,7 @@ Tool discovery and filters are implemented in `agent.py`. The module includes na
 | `FREEDA_BACKEND`, `FREEDA_HOST`, `FREEDA_PORT`, `FREEDA_MODEL` | CLI backend/config overrides. |
 | `FREEDA_LOCAL_BASE_URL`, `FREEDA_LOCAL_MODEL`, `FREEDA_LOCAL_API_KEY` | One-shot local OpenAI-compatible model endpoint/model/key. |
 | `FREEDA_AGENT_PATH` | Override location of `agent.py` loaded by the client. |
-| `FREEDA_MAX_TOKENS`, `FREEDA_MAX_TURNS`, `FREEDA_MODEL_EXTRA`, `FREEDA_THINK_MODE`, `FREEDA_ENABLE_THINKING`, `FREEDA_FRESH_SESSION`, `FREEDA_DEBUG`, `FREEDA_OPENCODE_TIMEOUT`, `FREEDA_OPENCODE_MODEL`, `FREEDA_OPENCODE_AUTO` | Agent/client generation, session, debugging, and OpenCode behavior. |
+| `FREEDA_MAX_TOKENS`, `FREEDA_MAX_TURNS`, `FREEDA_MODEL_EXTRA`, `FREEDA_THINK_MODE`, `FREEDA_ENABLE_THINKING`, `FREEDA_FRESH_SESSION`, `FREEDA_DEBUG`, `FREEDA_OPENCODE_TIMEOUT`, `FREEDA_OPENCODE_RETRIES`, `FREEDA_OPENCODE_MODEL`, `FREEDA_OPENCODE_AUTO` | Agent/client generation, session, debugging, and OpenCode behavior. |
 | `FREEDA_TTS`, `FREEDA_VOICE_INDEX` | Desktop speech behavior and voice selection. |
 | `FREEDA_MOBILE_TOKEN`, `FREEDA_ASR_PYTHON` | Mobile bridge authentication and transcription interpreter selection. |
 | `AIMEMORY_DB` | Long-term memory database path. |

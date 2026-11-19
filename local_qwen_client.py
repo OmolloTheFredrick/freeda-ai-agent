@@ -81,6 +81,16 @@ DIRECT_HISTORY_TURNS = 6
 TOKENHARBOR_URL = "https://tokenharbor.ai/v1"
 TOKENHARBOR_MODEL = "deepseek-v4.1-flash:free"
 OPENCODE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_TIMEOUT", "600"))
+#: A code turn that times out is finished off automatically: the same OpenCode
+#: session is asked to carry on instead of the turn dying with a timeout error.
+OPENCODE_RETRIES = max(0, int(os.environ.get("FREEDA_OPENCODE_RETRIES", "1")))
+# Sent into the still-open OpenCode session after a timeout.  The request is
+# already in that session, so only the "carry on" part is missing.
+CODE_CONTINUE = (
+    "Your previous attempt at my last request was cut off by a timeout. Carry "
+    "on from exactly where you stopped, using the work already done in this "
+    "session; don't repeat finished steps."
+)
 #: Turns before code mode starts a fresh OpenCode session (0 = never).
 OPENCODE_SESSION_TURNS = int(os.environ.get("FREEDA_OPENCODE_SESSION_TURNS", "25"))
 #: Token budget for a resumed transcript's live context.  Older messages stay
@@ -853,6 +863,16 @@ class LocalLMClient:
         # hiding its output.
         self._inflight: Optional[concurrent.futures.Future] = None
         self._abort = threading.Event()
+        #: Set by a timed-out code turn so the next attempt continues it in the
+        #: same OpenCode session instead of starting over.
+        self._code_resume: Optional[dict[str, Any]] = None
+        #: What the in-flight code turn already streamed, so a continuation can
+        #: keep the text the user saw.
+        self._code_session = ""
+        self._code_streamed: list[str] = []
+        #: Whether this turn's request is already in the conversation log, so
+        #: an automatic continuation does not record it twice.
+        self._code_user_recorded = False
 
     def abort(self) -> bool:
         """Cancel the in-flight user turn. Returns True if one was running."""
@@ -1651,6 +1671,13 @@ class LocalLMClient:
         conv = self._code_conversation()
         folder = code_backend.folder() or None
         workdir = folder or os.getcwd()
+        # An attempt that timed out left a continuation behind: pick it up
+        # instead of starting the request over.
+        resume = self._code_resume
+        self._code_resume = None
+        if not resume:
+            self._code_session = ""
+            self._code_streamed = []
         stored = code_backend.session_for(conv, "opencode", workdir)
         # --continue only for conversations that predate the registry; a new
         # Freeda conversation must not join whatever OpenCode ran last here.
@@ -1669,7 +1696,8 @@ class LocalLMClient:
                 })
             raw_emit(kind, **payload)
 
-        emit("model", backend="opencode", id=provider.model, name=provider.model)
+        if not resume:
+            emit("model", backend="opencode", id=provider.model, name=provider.model)
 
         def build_prompt(full: bool, notify: bool = True) -> str:
             # One conversation, two agents: a resumed session gets only what
@@ -1683,7 +1711,8 @@ class LocalLMClient:
         prompt = build_prompt(full=not stored and not cont_latest)
         resumed = str(self._failover.get("opencode_session") or "")
         turns_in_session = code_backend.native_turns(conv, "opencode") if stored else 0
-        if stored and not resumed and 0 < OPENCODE_SESSION_TURNS <= turns_in_session:
+        if (stored and not resume and not resumed
+                and 0 < OPENCODE_SESSION_TURNS <= turns_in_session):
             # A long OpenCode session re-reads (and keeps re-compacting) its
             # whole history every turn; start fresh with the recent log instead.
             emit("notice", tone="info", icon="history",
@@ -1698,7 +1727,17 @@ class LocalLMClient:
             # The previous code-brain key already started this turn in that
             # OpenCode session (the prompt is in it), so the next key continues.
             stored, cont_latest, prompt = resumed, False, FAILOVER_CONTINUE
-        answer_parts: list[str] = []
+        carry = str((resume or {}).get("partial") or "")
+        if resume:
+            # The timed-out attempt already delivered the request, so the same
+            # session only needs to be told to carry on (and the text it had
+            # streamed is kept, so the recorded answer stays whole).
+            stored = str(resume.get("session") or "")
+            cont_latest = False
+            prompt = CODE_CONTINUE if stored else fallback_prompt
+        answer_parts: list[str] = [carry] if carry else []
+        if carry:
+            assistant_blocks.append({"type": "text", "text": carry})
         tools_used: list[str] = []
         session_id = ""
         registered_session = ""
@@ -1710,12 +1749,20 @@ class LocalLMClient:
         if stored:
             attempts.append(None)
         # Save the prompt before OpenCode can emit a compaction summary, so the
-        # canonical log preserves the actual order of the conversation.
-        code_backend.append_turn(conv, "opencode", "user", user_text)
+        # canonical log preserves the actual order of the conversation. A
+        # continuation must not record it a second time.
+        if not self._code_user_recorded:
+            code_backend.append_turn(conv, "opencode", "user", user_text)
+            self._code_user_recorded = True
         for attempt, use_session in enumerate(attempts):
+            # Text this attempt produced (the carry-over is not an answer).
+            attempt_text: list[str] = []
             if attempt:
+                # The fresh session gets the whole request, so the text the
+                # vanished one streamed is dropped rather than duplicated.
                 answer_parts, tools_used, session_id, last_error = [], [], "", None
                 assistant_blocks = []
+                self._code_streamed = []
                 registered_session = ""
                 prompt = fallback_prompt
                 emit("notice", tone="warn", icon="history",
@@ -1735,6 +1782,8 @@ class LocalLMClient:
                     ):
                         if kind == "text":
                             answer_parts.append(payload)
+                            attempt_text.append(payload)
+                            self._code_streamed.append(payload)
                             if assistant_blocks and assistant_blocks[-1].get("type") == "text":
                                 assistant_blocks[-1]["text"] += payload
                             else:
@@ -1777,6 +1826,10 @@ class LocalLMClient:
                             emit("notice", **payload)
                         elif kind == "session":
                             session_id = str(payload or "")
+                            if session_id:
+                                # Kept outside the conversation log so a
+                                # timeout can hand the session to the retry.
+                                self._code_session = session_id
                             if session_id and session_id != registered_session:
                                 registered_session = session_id
                                 emit("opencode_session", conversation=conv,
@@ -1798,7 +1851,7 @@ class LocalLMClient:
                         retry_after=_retry_after_seconds(exc),
                     ) from exc
                 raise APIError(f"OpenCode request failed ({type(exc).__name__}): {exc}") from exc
-            if answer_parts or not use_session:
+            if attempt_text or not use_session:
                 break
             if "session" not in str(last_error or "").lower():
                 if last_error:
@@ -2438,6 +2491,56 @@ class LocalLMClient:
             return max(self.agent_timeout, OPENCODE_TIMEOUT)
         return self.agent_timeout if (plan.engine == "pyclaw" and not plan.lean) else self.timeout
 
+    def _code_retries(self, plan: Route) -> int:
+        """How many times a timed-out code turn is continued automatically.
+
+        Only OpenCode keeps a session Freeda can pick back up, so other code
+        backends keep surfacing the timeout instead of silently re-running.
+        """
+        if plan.name != "code" or OPENCODE_RETRIES < 1:
+            return 0
+        try:
+            import code_backend
+            return OPENCODE_RETRIES if code_backend.backend() == "opencode" else 0
+        except Exception:  # noqa: BLE001 - never fail a turn over the retry policy
+            return 0
+
+    def _is_timeout_failure(self, exc: BaseException) -> bool:
+        """True for both the outer guard's timeout and OpenCode's own stall."""
+        if isinstance(exc, (TimeoutError, asyncio.TimeoutError,
+                            concurrent.futures.TimeoutError)):
+            return True
+        try:
+            import brains
+            return brains.classify_error(exc) == "timeout"
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _begin_code_turn(self, plan: Route) -> None:
+        """Forget the last turn's session before a new code request."""
+        if plan.name != "code":
+            return
+        self._code_resume = None
+        self._code_session = ""
+        self._code_streamed = []
+        self._code_user_recorded = False
+
+    def _queue_code_resume(self, timeout: float, on_event=None) -> None:
+        """Line up the automatic continuation of a timed-out code turn.
+
+        The session id and the text streamed so far are handed to the next
+        attempt, so it neither restarts the work nor loses what was written.
+        """
+        self._code_resume = {
+            "session": self._code_session,
+            "partial": "".join(self._code_streamed),
+        }
+        _emitter(on_event)(
+            "notice", tone="warn", icon="refresh-cw",
+            label="Request timed out — continuing",
+            detail=f"carried on in the same session after {timeout:.0f}s",
+        )
+
     async def _run_chat(self, messages: list[dict[str, Any]], max_tokens: Optional[int],
                         modes: set[str], on_event,
                         ephemeral: bool = False,
@@ -2651,21 +2754,42 @@ class LocalLMClient:
             modes = {"chat"}
         if not ephemeral:
             self._active_modes = set(modes)
+            # A turn starts clean: a Stop from an earlier turn must not block
+            # the automatic continuation of this one.
+            self._abort.clear()
         plan = self._resolve(modes, use_tools)
-        future = asyncio.run_coroutine_threadsafe(
-            self._guarded(messages, max_tokens, modes, on_event,
-                          ephemeral=ephemeral, use_tools=use_tools),
-            _LoopThread.get().loop
-        )
+        self._begin_code_turn(plan)
         timeout = self._timeout_for(plan)
+        retries = self._code_retries(plan)
         try:
-            return await asyncio.wait_for(asyncio.wrap_future(future), timeout=timeout)
-        except asyncio.TimeoutError as exc:
-            future.cancel()
-            raise APIError(f"request timed out after {timeout:.0f}s") from exc
-        except asyncio.CancelledError:
-            future.cancel()
-            raise
+            for attempt in range(retries + 1):
+                future = asyncio.run_coroutine_threadsafe(
+                    self._guarded(messages, max_tokens, modes, on_event,
+                                  ephemeral=ephemeral, use_tools=use_tools),
+                    _LoopThread.get().loop
+                )
+                try:
+                    return await asyncio.wait_for(asyncio.wrap_future(future),
+                                                  timeout=timeout)
+                except asyncio.CancelledError:
+                    future.cancel()
+                    raise
+                except asyncio.TimeoutError as exc:
+                    future.cancel()
+                    failure: BaseException = exc
+                except APIError as exc:
+                    if not self._is_timeout_failure(exc):
+                        raise
+                    failure = exc
+                if attempt >= retries or self._abort.is_set():
+                    if isinstance(failure, APIError):
+                        raise failure
+                    raise APIError(f"request timed out after {timeout:.0f}s") from failure
+                self._queue_code_resume(timeout, on_event)
+            raise APIError(f"request timed out after {timeout:.0f}s")
+        finally:
+            # A continuation must never outlive the turn that queued it.
+            self._code_resume = None
 
     def chat(self, messages, max_tokens=None, use_tools=None, on_event=None,
              modes=None, *, _plan_override=None, ephemeral: bool = False) -> dict[str, Any]:
@@ -2681,27 +2805,44 @@ class LocalLMClient:
         abortable = not ephemeral
         if abortable:
             self._abort.clear()
-        future = asyncio.run_coroutine_threadsafe(
-            self._guarded(messages, max_tokens, modes, on_event,
-                          ephemeral=ephemeral, use_tools=use_tools),
-            loop_thread.loop
-        )
-        if abortable:
-            self._inflight = future
-            # A Stop that arrived between scheduling and tracking must not be
-            # lost: honour it now that there is a future to cancel.
-            if self._abort.is_set():
-                future.cancel()
+        self._begin_code_turn(plan)
         timeout = self._timeout_for(plan)
+        retries = self._code_retries(plan)
+        future: Optional[concurrent.futures.Future] = None
         try:
-            return future.result(timeout)
-        except concurrent.futures.CancelledError as exc:
-            raise APIError("the request was stopped") from exc
-        except concurrent.futures.TimeoutError as exc:
-            future.cancel()
-            raise APIError(f"request timed out after {timeout:.0f}s") from exc
+            for attempt in range(retries + 1):
+                future = asyncio.run_coroutine_threadsafe(
+                    self._guarded(messages, max_tokens, modes, on_event,
+                                  ephemeral=ephemeral, use_tools=use_tools),
+                    loop_thread.loop
+                )
+                if abortable:
+                    self._inflight = future
+                    # A Stop that arrived between scheduling and tracking must
+                    # not be lost: honour it now that there is a future.
+                    if self._abort.is_set():
+                        future.cancel()
+                try:
+                    return future.result(timeout)
+                except concurrent.futures.CancelledError as exc:
+                    raise APIError("the request was stopped") from exc
+                except concurrent.futures.TimeoutError as exc:
+                    future.cancel()
+                    failure: BaseException = exc
+                except APIError as exc:
+                    if not self._is_timeout_failure(exc):
+                        raise
+                    failure = exc
+                if attempt >= retries or self._abort.is_set():
+                    if isinstance(failure, APIError):
+                        raise failure
+                    raise APIError(f"request timed out after {timeout:.0f}s") from failure
+                self._queue_code_resume(timeout, on_event)
+            raise APIError(f"request timed out after {timeout:.0f}s")
         finally:
-            if abortable and self._inflight is future:
+            # A continuation must never outlive the turn that queued it.
+            self._code_resume = None
+            if abortable and future is not None and self._inflight is future:
                 self._inflight = None
 
     def chat_no_think(self, messages, max_tokens: int = 200) -> dict[str, Any]:
