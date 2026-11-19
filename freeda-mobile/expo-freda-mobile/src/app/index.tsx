@@ -225,7 +225,8 @@ function RecoveredTurnPanel({ turn }: { turn: LiveTurnSnapshot }) {
       >
         <View style={{ flex: 1 }}>
           <Text style={{ color: '#b8c5ff', fontSize: 12, fontWeight: '600' }}>
-            Recovered turn · {turn.source || 'device'} · {turn.status}
+            Recovered turn · {turn.source || 'device'}
+            {turn.owner && turn.owner !== turn.source ? ` · owned by ${turn.owner}` : ''} · {turn.status}
           </Text>
           {!!turn.prompt && <Text numberOfLines={expanded ? undefined : 1} style={{ color: '#dbeafe', fontSize: 13, marginTop: 4 }}>{turn.prompt}</Text>}
         </View>
@@ -346,6 +347,7 @@ export default function Index() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [liveRecovery, setLiveRecovery] = useState<LiveTurnSnapshot | null>(null);
   const [refreshingLive, setRefreshingLive] = useState(false);
+  const [takingOver, setTakingOver] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [modes, setModes] = useState<ModesInfo | null>(null);
   const [activity, setActivity] = useState('');
@@ -463,6 +465,23 @@ export default function Index() {
       setMicNotice(`Could not refresh live turn: ${e?.message || e}`);
     } finally {
       setRefreshingLive(false);
+    }
+  };
+
+  /** Answer this turn's approval cards here instead of on the device that started it. */
+  const takeOverTurn = async () => {
+    if (!gateway || !liveRecovery?.id || takingOver) return;
+    setTakingOver(true);
+    try {
+      const result = await gateway.liveTurnClaim(liveRecovery.id);
+      if (result.turn?.id) setLiveRecovery(result.turn);
+      setMicNotice(result.claimed
+        ? 'Taken over: approvals for this turn now come to this phone.'
+        : 'That turn already finished.');
+    } catch (e: any) {
+      setMicNotice(`Could not take over: ${e?.message || e}`);
+    } finally {
+      setTakingOver(false);
     }
   };
 
@@ -590,12 +609,26 @@ export default function Index() {
           }
         } else {
           setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
+          // This phone owns the turn (the turn started here, or it was taken
+          // over): show any approval cards another process handed to us.
+          if ((snapshot.owner || snapshot.source) === 'phone') {
+            try {
+              const cards = await gateway.approvalsPending();
+              if (cards.length) {
+                setApprovals((prev) => {
+                  const known = new Set(prev.map((a) => a.id));
+                  const fresh = cards.filter((c) => !known.has(c.id));
+                  return fresh.length ? [...prev, ...fresh] : prev;
+                });
+              }
+            } catch {}
+          }
         }
       } catch {}
       finally { fetching = false; }
     }, 1500);
     return () => clearInterval(timer);
-  }, [gateway, liveRecovery?.id, liveRecovery?.status, modes?.mode]);
+  }, [gateway, liveRecovery?.id, liveRecovery?.status, liveRecovery?.owner, modes?.mode]);
 
   const switchMode = async (mode: ModeId) => {
     if (!gateway || isThinking || modes?.mode === mode) return;
@@ -1052,16 +1085,28 @@ export default function Index() {
                     <Text style={styles.thinkingText} numberOfLines={1}>{activity || 'Freeda is thinking...'}</Text>
                  </View>
               )}
-              <Pressable
-                onPress={() => void refreshLiveTurn()}
-                disabled={!gateway || refreshingLive}
-                style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 12, opacity: !gateway || refreshingLive ? 0.55 : 0.9 }}
-                accessibilityRole="button"
-                accessibilityLabel="Refresh live turn from any device"
-              >
-                {refreshingLive ? <ActivityIndicator size="small" color="#8f9be8" /> : <Ionicons name="refresh" size={14} color="#aab5d6" />}
-                <Text style={{ color: '#aab5d6', fontSize: 12 }}>Refresh live turn</Text>
-              </Pressable>
+              <View style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Pressable
+                  onPress={() => void refreshLiveTurn()}
+                  disabled={!gateway || refreshingLive}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 12, opacity: !gateway || refreshingLive ? 0.55 : 0.9 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh live turn from any device"
+                >
+                  {refreshingLive ? <ActivityIndicator size="small" color="#8f9be8" /> : <Ionicons name="refresh" size={14} color="#aab5d6" />}
+                  <Text style={{ color: '#aab5d6', fontSize: 12 }}>Refresh live turn</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void takeOverTurn()}
+                  disabled={!gateway || takingOver || liveRecovery?.status !== 'active' || (liveRecovery?.owner || liveRecovery?.source) === 'phone'}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 12, opacity: !gateway || takingOver || liveRecovery?.status !== 'active' || (liveRecovery?.owner || liveRecovery?.source) === 'phone' ? 0.55 : 0.9 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Take over this turn's approvals on this phone"
+                >
+                  {takingOver ? <ActivityIndicator size="small" color="#8f9be8" /> : <Ionicons name="hand-left-outline" size={14} color="#aab5d6" />}
+                  <Text style={{ color: '#aab5d6', fontSize: 12 }}>Take over</Text>
+                </Pressable>
+              </View>
             </ScrollView>
   
             {(isRecording || isTranscribing || micNotice) && (

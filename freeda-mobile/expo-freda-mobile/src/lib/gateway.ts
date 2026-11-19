@@ -32,6 +32,9 @@ export type ChatState = { following: boolean; active: string };
 export type LiveTurnSnapshot = {
   id?: string;
   source?: string;
+  /** The device that started the turn, and the one that now owns its approvals. */
+  origin?: string;
+  owner?: string;
   mode?: string;
   prompt?: string;
   status: 'idle' | 'active' | 'complete' | 'error' | 'stopped';
@@ -447,6 +450,17 @@ export class GatewayClient {
 
   liveTurn(): Promise<LiveTurnSnapshot> {
     return this.request('chat.live', {});
+  }
+
+  /** Take over a turn started on another device, so approvals arrive here. */
+  liveTurnClaim(id: string): Promise<{ claimed: boolean; turn: LiveTurnSnapshot }> {
+    return this.request('live_turn_claim', { id });
+  }
+
+  /** Approval cards another device handed over to this phone. */
+  async approvalsPending(): Promise<Approval[]> {
+    const r = await this.request<{ items: Approval[] }>('approvals.pending', {});
+    return r.items ?? [];
   }
 
   async getModes(): Promise<ModesInfo> {

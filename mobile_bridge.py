@@ -757,7 +757,18 @@ def signal_restart() -> int:
 
 
 def _approval_sink(payload: dict) -> bool:
-    """Show a code-mode permission prompt on every connected phone."""
+    """Show a code-mode permission prompt on the device that owns the turn."""
+    # A desktop turn that the phone has taken over must show its cards here.
+    try:
+        import approval_relay
+        owner = approval_relay.owner()
+        if owner and owner != approval_relay.SURFACE_PHONE:
+            if approval_relay.delegate(payload, owner, approvals.DEFAULT_TIMEOUT):
+                log(f"Approval handed to {owner}: {payload.get('title')!r} "
+                    f"({payload['id']})")
+                return True
+    except Exception as exc:  # noqa: BLE001 - fall back to the local card
+        log(f"Approval relay unavailable: {type(exc).__name__}: {exc}")
     if BRIDGE_LOOP is None or not PHONES:
         return False
     PENDING_APPROVALS[payload["id"]] = payload
@@ -769,6 +780,11 @@ def _approval_sink(payload: dict) -> bool:
 
 def _approval_closed(request_id: str, reason: str) -> None:
     PENDING_APPROVALS.pop(request_id, None)
+    try:
+        import approval_relay
+        approval_relay.withdraw(request_id)
+    except Exception:  # noqa: BLE001 - a missing relay file is fine
+        pass
     if BRIDGE_LOOP is not None:
         asyncio.run_coroutine_threadsafe(
             _broadcast({"type": "event", "name": "approval_closed",
@@ -992,6 +1008,18 @@ async def handle_request(websocket, data: dict) -> None:
         elif method == "chat.live":
             import live_turn
             await _reply(websocket, req_id, result=await asyncio.to_thread(live_turn.snapshot))
+        elif method == "live_turn_claim":
+            import live_turn
+            turn_id = str(params.get("id") or "")
+            claimed = await asyncio.to_thread(live_turn.claim, turn_id, "phone")
+            await _reply(websocket, req_id, result={
+                "claimed": bool(claimed),
+                "turn": claimed or await asyncio.to_thread(live_turn.snapshot),
+            })
+        elif method == "approvals.pending":
+            import approval_relay
+            cards = await asyncio.to_thread(approval_relay.pending_for, "phone")
+            await _reply(websocket, req_id, result={"items": cards})
         elif method == "chat.history":
             mode = params.get("mode") or phone_mode()
             rows = await asyncio.to_thread(chat_history, mode, int(params.get("limit") or 30))
@@ -1139,14 +1167,20 @@ async def handle_request(websocket, data: dict) -> None:
                                         float(params.get("delay") or 1.0))
             await _reply(websocket, req_id, result={**info, "scheduled": scheduled})
         elif method == "approval.resolve":
-            ok = approvals.BROKER.resolve(str(params.get("id") or ""),
-                                          bool(params.get("approved")),
-                                          str(params.get("reason") or ""),
-                                          str(params.get("option") or ""))
-            PENDING_APPROVALS.pop(str(params.get("id") or ""), None)
+            request_id = str(params.get("id") or "")
+            approved = bool(params.get("approved"))
+            reason = str(params.get("reason") or "")
+            option = str(params.get("option") or "")
+            ok = approvals.BROKER.resolve(request_id, approved, reason, option)
+            if not ok:
+                # A card handed over by the desktop: answer it in the relay.
+                import approval_relay
+                ok = await asyncio.to_thread(
+                    approval_relay.answer, request_id, approved, option, reason, "phone")
+            PENDING_APPROVALS.pop(request_id, None)
             if ok:
                 await _broadcast({"type": "event", "name": "approval_closed",
-                                  "data": {"id": params.get("id"), "reason": "answered"}})
+                                  "data": {"id": request_id, "reason": "answered"}})
             await _reply(websocket, req_id, ok, error=None if ok else "approval is no longer pending")
         else:
             await _reply(websocket, req_id, False, error=f"unknown method: {method}")

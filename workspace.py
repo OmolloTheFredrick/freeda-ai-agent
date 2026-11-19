@@ -486,9 +486,12 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
           </div>
         </div>
     </div>
-    <div class="shrink-0 px-6 pb-1 max-w-4xl w-full mx-auto flex justify-end">
+    <div class="shrink-0 px-6 pb-1 max-w-4xl w-full mx-auto flex justify-end items-center gap-1">
       <button id="refreshLiveTurn" type="button" onclick="refreshLiveTurn()" class="text-[11px] text-slate-400 hover:text-cyan-200 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-white/5" title="Recover the latest live turn from any device">
         <i data-lucide="refresh-cw" class="w-3 h-3"></i><span>Refresh live turn</span>
+      </button>
+      <button id="takeoverLiveTurn" type="button" onclick="takeOverLiveTurn()" disabled class="text-[11px] text-slate-400 hover:text-cyan-200 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-white/5 opacity-40 disabled:cursor-default" title="Receive this turn's approval cards on this window instead of the device that started it">
+        <i data-lucide="hand" class="w-3 h-3"></i><span>Take over</span>
       </button>
       <span id="liveTurnRefreshStatus" class="text-[10px] text-slate-500 self-center ml-2"></span>
     </div>
@@ -1534,6 +1537,7 @@ let curReason = null, curReasonRaw = '';
 // it streams into, `histTools` remembers replayed tool cards so a later
 // success/failure event can update them in place.
 let liveTurn = null;
+let liveTurnSnapshot = null; // last snapshot from refreshLiveTurn, for Take over
 const liveParts = {};
 const histTools = {};
 function jumpScroll(v) {
@@ -1564,6 +1568,13 @@ async function refreshLiveTurn(automatic = false) {
   if (status) status.textContent = 'Checking…';
   try {
     const snapshot = await bridgeCall('live_turn_snapshot');
+    liveTurnSnapshot = snapshot && snapshot.id ? snapshot : null;
+    const take = $('takeoverLiveTurn');
+    if (take) {
+      const owned = (snapshot && (snapshot.owner || snapshot.source)) || '';
+      take.disabled = !liveTurnSnapshot || snapshot.status !== 'active' || owned === 'workspace';
+      take.classList.toggle('opacity-40', take.disabled);
+    }
     $('live-turn-recovery')?.remove();
     if (!snapshot || !snapshot.id || snapshot.status === 'idle') {
       if (status) status.textContent = 'No live turn';
@@ -1578,7 +1589,9 @@ async function refreshLiveTurn(automatic = false) {
     card.className = 'max-w-3xl mx-auto w-full glass rounded-2xl border border-cyan-300/20 p-4 space-y-2';
     const heading = document.createElement('div');
     heading.className = 'text-xs font-semibold text-cyan-200';
-    heading.textContent = 'Recovered turn · ' + (snapshot.source || 'device') + ' · ' + snapshot.status;
+    heading.textContent = 'Recovered turn · ' + (snapshot.source || 'device')
+      + (snapshot.owner && snapshot.owner !== snapshot.source ? ' · owned by ' + snapshot.owner : '')
+      + ' · ' + snapshot.status;
     const prompt = document.createElement('div');
     prompt.className = 'text-[13px] text-slate-200 whitespace-pre-wrap';
     prompt.textContent = snapshot.prompt || '';
@@ -1619,6 +1632,29 @@ async function refreshLiveTurn(automatic = false) {
     log('live turn refresh failed: ' + String(err), 'amber');
   } finally {
     if (button) button.disabled = false;
+  }
+}
+
+/* Become the device that answers this turn's approval cards. */
+async function takeOverLiveTurn() {
+  const status = $('liveTurnRefreshStatus');
+  if (!liveTurnSnapshot || liveTurnSnapshot.status !== 'active') {
+    await refreshLiveTurn(false);
+  }
+  if (!liveTurnSnapshot || liveTurnSnapshot.status !== 'active') {
+    if (status) status.textContent = 'No active turn to take over';
+    return;
+  }
+  if (status) status.textContent = 'Taking over...';
+  try {
+    const result = await bridgeCall('live_turn_claim', liveTurnSnapshot.id);
+    if (status) status.textContent = result && result.claimed
+      ? 'This window now receives the approvals'
+      : 'The turn already finished';
+    await refreshLiveTurn(false);
+  } catch (err) {
+    if (status) status.textContent = 'Take over failed';
+    log('take over failed: ' + String(err), 'amber');
   }
 }
 
@@ -4971,6 +5007,7 @@ class WorkspaceApi:
         except Exception:
             pass
         threading.Thread(target=_start_copilot, daemon=True).start()
+        threading.Thread(target=self._watch_relayed_approvals, daemon=True).start()
         try:
             import approvals
 
@@ -6177,6 +6214,18 @@ class WorkspaceApi:
             return {"status": "idle", "events": [],
                     "error": f"{type(exc).__name__}: {exc}"}
 
+    def live_turn_claim(self, turn_id: str) -> dict[str, Any]:
+        """JS -> Python: this window takes over the turn's approval cards."""
+        try:
+            import live_turn
+
+            claimed = live_turn.claim(str(turn_id or ""), "workspace")
+            return {"claimed": bool(claimed),
+                    "turn": claimed or live_turn.snapshot()}
+        except Exception as exc:
+            return {"claimed": False, "turn": {"status": "idle", "events": []},
+                    "error": f"{type(exc).__name__}: {exc}"}
+
     # -- Python -> JS ------------------------------------------------------
     def _js(self, code: str) -> bool:
         win = self._window
@@ -6201,6 +6250,8 @@ class WorkspaceApi:
         Return True only if the card reached the page, so the broker falls back
         to the terminal (or a denial) instead of waiting on an unseen request.
         """
+        if self._relay_approval(payload):
+            return True
         if self._presenter is not None:
             try:
                 self._presenter()
@@ -6208,8 +6259,51 @@ class WorkspaceApi:
                 pass
         return self._emit("approval_request", payload)
 
+    def _relay_approval(self, payload: dict[str, Any]) -> bool:
+        """Hand a card to the phone when the turn was taken over there."""
+        try:
+            import approvals
+            import approval_relay
+
+            if approval_relay.owner() != approval_relay.SURFACE_PHONE:
+                return False
+            if approval_relay.delegate(payload, approval_relay.SURFACE_PHONE,
+                                       approvals.DEFAULT_TIMEOUT):
+                self._log("approval sent to the phone")
+                return True
+        except Exception as exc:  # noqa: BLE001 - fall back to the local card
+            print(f"[workspace] approval relay failed: {exc}", flush=True)
+        return False
+
+    def _watch_relayed_approvals(self) -> None:
+        """Show cards another process handed to this window (a phone turn)."""
+        seen: set[str] = set()
+        while True:
+            try:
+                import approval_relay
+                cards = approval_relay.pending_for(approval_relay.SURFACE_DESKTOP)
+            except Exception:
+                cards = []
+            waiting: set[str] = set()
+            for card in cards:
+                request_id = str(card.get("id") or "")
+                if not request_id:
+                    continue
+                waiting.add(request_id)
+                if request_id in seen:
+                    continue
+                if self._emit("approval_request", card):
+                    seen.add(request_id)
+            seen &= waiting
+            time.sleep(1.0)
+
     def _on_approval_closed(self, request_id: str, reason: str) -> None:
         """A request was withdrawn (e.g. its OpenCode turn stopped): drop the card."""
+        try:
+            import approval_relay
+            approval_relay.withdraw(request_id)
+        except Exception:
+            pass
         self._emit("approval_closed", {"id": request_id, "reason": reason})
 
     def resolve_approval(self, request_id: str, approved: bool,
@@ -6220,6 +6314,11 @@ class WorkspaceApi:
 
             ok = approvals.resolve(str(request_id or ""), bool(approved),
                                    option=str(option or ""))
+            if not ok:
+                # A card handed over by the phone: answer it in the relay.
+                import approval_relay
+                ok = approval_relay.answer(str(request_id or ""), bool(approved),
+                                           str(option or ""), "", "workspace")
         except Exception as exc:  # pragma: no cover - defensive
             print(f"[workspace] resolve approval failed: {exc}", flush=True)
             return False
