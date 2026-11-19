@@ -69,7 +69,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-BRAIN_NAMES = ("base", "think", "code")
+BRAIN_NAMES = ("base", "think", "terminal", "code")
+
+# The terminal brain starts on the think chain until it is given its own block
+# (``freeda brain terminal <provider> <model>``). Keeping the fallback at read
+# time means a later change to think also moves the terminal, until you split it.
+_INHERITS = {"terminal": "think"}
 
 # Legacy brain names folded into their current spelling on read, so an
 # existing config keeps working after a rename.
@@ -535,7 +540,10 @@ def _expand(brain: str, entry: dict[str, Any],
 
 def chain(brain: str) -> list[Candidate]:
     """The ordered, de-duplicated candidates for ``brain``."""
-    entry = load_brains().get(brain)
+    block = load_brains()
+    entry = block.get(brain)
+    if not isinstance(entry, dict) and brain in _INHERITS:
+        entry = block.get(_INHERITS[brain])
     if not isinstance(entry, dict):
         return []
     raw = entry.get("chain")

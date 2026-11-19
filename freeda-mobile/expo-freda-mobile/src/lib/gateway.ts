@@ -40,6 +40,7 @@ export type LiveTurnSnapshot = {
   status: 'idle' | 'active' | 'complete' | 'error' | 'stopped';
   text?: string;
   reply?: string;
+  reasoning?: string;
   error?: string;
   events: { type: string; data?: Record<string, any>; at?: number }[];
 };

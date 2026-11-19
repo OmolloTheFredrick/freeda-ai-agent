@@ -211,22 +211,34 @@ function markdownToHtml(markdown: string): string {
   return html.join('\n');
 }
 
+function liveDeviceName(face?: string): string {
+  const name = String(face || '').toLowerCase();
+  if (name === 'phone' || name === 'mobile') return 'Freeda Mobile';
+  if (name === 'terminal') return 'Freeda Terminal';
+  if (name === 'tv') return 'Freeda TV';
+  return 'Freeda Desktop';
+}
+
 function RecoveredTurnPanel({ turn }: { turn: LiveTurnSnapshot }) {
   const [expanded, setExpanded] = useState(false);
+  const [progressOpen, setProgressOpen] = useState(false);
   const response = turn.error ? `**Error:** ${turn.error}` : turn.reply || turn.text || '';
+  const origin = turn.origin || turn.source;
+  const owner = turn.owner || origin;
+  const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
   return (
     <View style={{ alignSelf: 'stretch', backgroundColor: '#111a32', borderColor: 'rgba(143,155,232,.35)', borderWidth: 1, borderRadius: 14, marginTop: 8, overflow: 'hidden' }}>
       <Pressable
         onPress={() => setExpanded((value) => !value)}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={`${expanded ? 'Collapse' : 'Expand'} recovered turn, ${turn.status}`}
+        accessibilityLabel={`${expanded ? 'Collapse' : 'Expand'} live turn, ${turn.status}`}
         style={{ flexDirection: 'row', alignItems: 'center', padding: 12 }}
       >
         <View style={{ flex: 1 }}>
           <Text style={{ color: '#b8c5ff', fontSize: 12, fontWeight: '600' }}>
-            Recovered turn · {turn.source || 'device'}
-            {turn.owner && turn.owner !== turn.source ? ` · owned by ${turn.owner}` : ''} · {turn.status}
+            Running on {liveDeviceName(origin)}
+            {owner !== origin ? ` · approvals on ${liveDeviceName(owner)}` : ''} · {turn.status}
           </Text>
           {!!turn.prompt && <Text numberOfLines={expanded ? undefined : 1} style={{ color: '#dbeafe', fontSize: 13, marginTop: 4 }}>{turn.prompt}</Text>}
         </View>
@@ -234,14 +246,35 @@ function RecoveredTurnPanel({ turn }: { turn: LiveTurnSnapshot }) {
       </Pressable>
       {expanded && (
         <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>
-          {!!turn.events.length && (
-            <ScrollView nestedScrollEnabled style={{ maxHeight: 180, marginBottom: response ? 9 : 0 }}>
-              {turn.events.map((item, i) => (
-                <Text key={`${item.at || 0}-${i}`} style={{ color: '#9ba9c7', fontSize: 11, lineHeight: 16 }}>
-                  {liveProgressLabel(item)}
+          {(events.length > 0 || !!turn.reasoning) && (
+            <View style={{ marginBottom: response ? 9 : 0 }}>
+              <Pressable
+                onPress={() => setProgressOpen((value) => !value)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: progressOpen }}
+                accessibilityLabel={`${progressOpen ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
+                style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}
+              >
+                <Text style={{ color: '#9ba9c7', fontSize: 11, fontWeight: '600' }}>
+                  Progress · {events.length} event{events.length === 1 ? '' : 's'}
                 </Text>
-              ))}
-            </ScrollView>
+                <Ionicons name={progressOpen ? 'chevron-up' : 'chevron-down'} size={14} color="#8794b5" style={{ marginLeft: 6 }} />
+              </Pressable>
+              {progressOpen && (
+                <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
+                  {!!turn.reasoning && (
+                    <Text style={{ color: '#7e8bab', fontSize: 11, lineHeight: 16, marginBottom: 4 }}>
+                      {turn.reasoning}
+                    </Text>
+                  )}
+                  {events.map((item, i) => (
+                    <Text key={`${item.at || 0}-${i}`} style={{ color: '#9ba9c7', fontSize: 11, lineHeight: 16 }}>
+                      {liveProgressLabel(item)}
+                    </Text>
+                  ))}
+                </ScrollView>
+              )}
+            </View>
           )}
           {!!response && (
             <View style={{ padding: 10, borderRadius: 10, backgroundColor: ASSISTANT_BUBBLE_BG }}>

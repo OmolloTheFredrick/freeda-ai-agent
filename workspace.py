@@ -569,6 +569,16 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
       <div class="wh"><span class="flex items-center gap-2"><i data-lucide="wrench" class="w-4 h-4 text-cyan-300"></i><span>Tools in <span id="toolsMode" class="text-cyan-300"></span> mode</span></span></div>
       <div id="toolChips" class="p-4 pt-2 flex flex-wrap content-start gap-1.5 max-h-44 overflow-y-auto"></div>
     </section>
+    <section class="widget">
+      <div class="wh"><span class="flex items-center gap-2"><i data-lucide="square-terminal" class="w-4 h-4 text-cyan-300"></i>Terminal</span><button id="terminalReset" class="wx" title="Clear terminal brain cooldowns"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i></button></div>
+      <div class="p-4 pt-2 space-y-2">
+        <p id="terminalModel" class="tag text-cyan-300/80">Reading terminal model...</p>
+        <p id="terminalSrv" class="tag"></p>
+        <p id="terminalTools" class="tag"></p>
+        <div id="terminalChain" class="space-y-1"></div>
+        <p id="terminalStatus" class="tag hidden"></p>
+      </div>
+    </section>
     <section class="widget grow min-h-[9rem] flex flex-col">
       <div class="wh"><span class="flex items-center gap-2"><i data-lucide="scroll-text" class="w-4 h-4 text-cyan-300"></i>Bridge log</span></div>
       <div id="log" class="m-4 mt-2 flex-1 max-h-64 bg-[#050916]/80 p-3 rounded-xl border border-blue-300/10 font-mono text-[10.5px] text-slate-400 leading-relaxed space-y-1 overflow-y-auto select-text"></div>
@@ -1562,6 +1572,14 @@ function scrollDown(force) {
   updateJump();
 }
 
+function liveDeviceName(face) {
+  const name = String(face || '').toLowerCase();
+  if (name === 'phone' || name === 'mobile') return 'Freeda Mobile';
+  if (name === 'terminal') return 'Freeda Terminal';
+  if (name === 'tv') return 'Freeda TV';
+  return 'Freeda Desktop';
+}
+
 async function refreshLiveTurn(automatic = false) {
   const button = $('refreshLiveTurn'), status = $('liveTurnRefreshStatus');
   if (button) button.disabled = true;
@@ -1589,28 +1607,46 @@ async function refreshLiveTurn(automatic = false) {
     card.className = 'max-w-3xl mx-auto w-full glass rounded-2xl border border-cyan-300/20 p-4 space-y-2';
     const heading = document.createElement('div');
     heading.className = 'text-xs font-semibold text-cyan-200';
-    heading.textContent = 'Recovered turn · ' + (snapshot.source || 'device')
-      + (snapshot.owner && snapshot.owner !== snapshot.source ? ' · owned by ' + snapshot.owner : '')
+    const origin = snapshot.origin || snapshot.source || 'desktop';
+    const owner = snapshot.owner || origin;
+    heading.textContent = 'Running on ' + liveDeviceName(origin)
+      + (owner !== origin ? ' · approvals on ' + liveDeviceName(owner) : '')
       + ' · ' + snapshot.status;
     const prompt = document.createElement('div');
     prompt.className = 'text-[13px] text-slate-200 whitespace-pre-wrap';
     prompt.textContent = snapshot.prompt || '';
     card.append(heading, prompt);
-    const events = Array.isArray(snapshot.events) ? snapshot.events : [];
-    const activity = document.createElement('div');
-    activity.className = 'text-[11px] leading-relaxed text-slate-400 space-y-1 max-h-40 overflow-y-auto';
-    events.forEach((item) => {
-      const line = document.createElement('div');
-      const data = item && item.data || {};
-      let detail = data.name || data.label || data.error || data.detail || '';
-      if (item.type === 'tool_start' && data.args && Object.keys(data.args).length)
-        detail += ' ' + JSON.stringify(data.args);
-      if (item.type === 'tool_end' && data.result != null)
-        detail += ' → ' + (typeof data.result === 'string' ? data.result : JSON.stringify(data.result));
-      line.textContent = item.type + (detail ? ': ' + String(detail).slice(0, 500) : '');
-      activity.appendChild(line);
-    });
-    if (events.length) card.appendChild(activity);
+    const events = (Array.isArray(snapshot.events) ? snapshot.events : [])
+      .slice().sort((a, b) => (Number(a && a.at) || 0) - (Number(b && b.at) || 0));
+    const reasoning = String(snapshot.reasoning || '').trim();
+    if (events.length || reasoning) {
+      const progress = document.createElement('details');
+      progress.className = 'rounded-xl border border-white/10 bg-white/[.02]';
+      const summary = document.createElement('summary');
+      summary.className = 'cursor-pointer select-none px-3 py-2 text-[11px] font-mono text-slate-400 hover:text-slate-200';
+      summary.textContent = 'Progress · ' + events.length + ' event' + (events.length === 1 ? '' : 's');
+      const activity = document.createElement('div');
+      activity.className = 'px-3 pb-2 text-[11px] leading-relaxed text-slate-400 space-y-1 max-h-40 overflow-y-auto';
+      if (reasoning) {
+        const line = document.createElement('div');
+        line.className = 'whitespace-pre-wrap text-slate-500';
+        line.textContent = reasoning;
+        activity.appendChild(line);
+      }
+      events.forEach((item) => {
+        const line = document.createElement('div');
+        const data = item && item.data || {};
+        let detail = data.name || data.label || data.error || data.detail || '';
+        if (item.type === 'tool_start' && data.args && Object.keys(data.args).length)
+          detail += ' ' + JSON.stringify(data.args);
+        if (item.type === 'tool_end' && data.result != null)
+          detail += ' → ' + (typeof data.result === 'string' ? data.result : JSON.stringify(data.result));
+        line.textContent = item.type + (detail ? ': ' + String(detail).slice(0, 500) : '');
+        activity.appendChild(line);
+      });
+      progress.append(summary, activity);
+      card.appendChild(progress);
+    }
     if (snapshot.error) {
       const error = document.createElement('div');
       error.className = 'text-[12px] text-amber-200 border-t border-white/10 pt-2';
@@ -1874,11 +1910,12 @@ function toolBrief(args) {
   }
   return Object.keys(args).length ? JSON.stringify(args) : '';
 }
-function appendReasoning(t) {
+function appendReasoning(t, seq) {
   if (!t) return;
   if (!curTurn) startTurn();
   if (!curReason) {
     const det = document.createElement('details');
+    det.dataset.seq = String(seq || '');
     det.className = 'reason card rounded-xl';
     det.innerHTML =
       '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
@@ -1898,7 +1935,8 @@ function appendReasoning(t) {
   scrollDown();
 }
 function endReasoning() { curReason = null; curReasonRaw = ''; }
-function toolStart({ id, name, args }) {
+function toolStart(p) {
+  const { id, name, args } = p || {};
   if (!curTurn) startTurn();
   endReasoning();
   const d = document.createElement('details');
@@ -1913,6 +1951,7 @@ function toolStart({ id, name, args }) {
     '<div class="px-3.5 pb-3.5 space-y-2 text-[11px] font-mono"><div class="text-slate-500">arguments sent</div>' +
     '<pre class="args bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(JSON.stringify(args || {}, null, 2)) + '</pre>' +
     '<div class="text-slate-500">output</div><pre class="res bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-slate-500">waiting for the tool to finish</pre></div>';
+  if (p && p.seq) d.dataset.seq = String(p.seq);
   curTurn.appendChild(d); tools[id] = d; curText = null; curRaw = '';
   lucide.createIcons(); scrollDown();
 }
@@ -1933,10 +1972,11 @@ function toolEnd({ id, result, ms, error }) {
   r.textContent = (out && out.trim()) ? out : (error ? '(no output)' : '(empty result)');
   lucide.createIcons(); scrollDown();
 }
-function appendText(t) {
+function appendText(t, seq) {
   endReasoning();
   if (!curText) {
     curText = document.createElement('div');
+    if (seq) curText.dataset.seq = String(seq);
     curText.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] caret';
     curTurn.appendChild(curText); curRaw = '';
   }
@@ -2095,7 +2135,23 @@ function appendTurnItem(turn, node, item) {
   const label = String((item && item.label) || '');
   if (/^(Caught up from|Restored conversation context)\b/.test(label)) {
     turn.insertBefore(node, turn.firstChild);
-  } else turn.appendChild(node);
+    return;
+  }
+  const seq = Number(item && item.seq) || 0;
+  if (seq) {
+    node.dataset.seq = String(seq);
+    for (const child of turn.children) {
+      if (Number(child.dataset.seq || 0) > seq) { turn.insertBefore(node, child); return; }
+    }
+  }
+  // Two waits can raise the same notice; keep one, at its first position.
+  if (item && node.classList.contains('notice')) {
+    const text = String((item.label || '') + (item.detail || ''));
+    node.dataset.notice = text;
+    const last = turn.lastElementChild;
+    if (last && last.classList.contains('notice') && (last.dataset.notice || '') === text) return;
+  }
+  turn.appendChild(node);
 }
 function liveItem(p) {
   if (!p) return;
@@ -2401,6 +2457,64 @@ function renderModel() {
   $('srvTxt').textContent = '\u2014';
 }
 function setOcModel(m, server) { ocModel = m ? Object.assign({}, m) : null; ocServer = server || ''; renderModel(); }
+
+/* Terminal mode is its own device mode, so it gets its own widget: the model
+   chain it will run and the tools it will get, without moving this window. */
+function renderTerminal(info) {
+  if (!info || !info.mode) return;
+  const model = $('terminalModel'), srv = $('terminalSrv'), tools = $('terminalTools');
+  if (model) {
+    model.textContent = info.model_label || info.label || 'Terminal Mode';
+    model.title = 'Model for the next terminal turn';
+  }
+  if (tools) tools.textContent = (info.tools || 0) + ' tools · ' + (info.brain || 'terminal') + ' brain';
+  if (srv) srv.textContent = info.srv ? String(info.srv).replace(/^https?:\/\//, '') : '';
+  const rows = (info.chain || []).map((c) => {
+    const on = c.available !== false;
+    return '<button type="button" class="w-full text-left px-2 py-1 rounded-md border ' +
+      (on ? 'border-cyan-400/20 bg-cyan-400/10 text-cyan-200'
+          : 'border-amber-400/20 bg-amber-400/10 text-amber-200') +
+      ' font-mono text-[10.5px] truncate" data-provider="' + escAttr(c.provider) +
+      '" data-model="' + escAttr(c.model) + '" title="' +
+      escAttr(on ? 'Use this model' : 'Cooling down for ' + c.cooldown_s + 's') + '">' +
+      esc(c.label || (c.provider + '/' + c.model)) + (on ? '' : ' · ' + c.cooldown_s + 's') +
+      '</button>';
+  }).join('');
+  const chain = $('terminalChain');
+  if (chain) {
+    chain.innerHTML = rows || '<p class="tag">No terminal chain configured.</p>';
+    chain.querySelectorAll('button[data-provider]').forEach((b) => {
+      b.onclick = () => setTerminalBrain(b.dataset.provider, b.dataset.model);
+    });
+  }
+  const status = $('terminalStatus');
+  if (status) {
+    status.textContent = info.error || '';
+    status.classList.toggle('hidden', !info.error);
+  }
+}
+async function refreshTerminal() {
+  if (!HAS_PY() || typeof window.pywebview.api.terminal_info !== 'function') return;
+  let info = null;
+  try { info = await window.pywebview.api.terminal_info(); } catch (e) { info = null; }
+  renderTerminal(info);
+}
+async function setTerminalBrain(provider, model) {
+  const status = $('terminalStatus');
+  if (status) { status.textContent = 'Saving...'; status.classList.remove('hidden'); }
+  const r = await bridgeCall('set_terminal_brain', provider, model);
+  if (r && r.ok) { renderTerminal(r); log('terminal brain -> ' + provider + '/' + model); }
+  else if (status) status.textContent = (r && r.error) || 'Could not set the terminal model';
+}
+async function resetTerminalBrain() {
+  const r = await bridgeCall('reset_terminal_brain');
+  renderTerminal(r);
+  log('terminal brain cooldowns cleared');
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const button = $('terminalReset');
+  if (button) button.onclick = resetTerminalBrain;
+});
 function liveModel(p) {
   p = p || {};
   if (!ocModel) ocModel = {};
@@ -2943,12 +3057,12 @@ const FreedaBridge = {
     else if (kind === 'brain_switch') { const lbl = p.label || ((p.provider || '') + '/' + (p.model || '')); $('modeDesc').textContent = lbl; log('brain switch: ' + (p.brain || '') + ' -> ' + lbl); }
     else if (kind === 'brain_model') { if (mode !== 'code' && p.label) { brainInfo = { mode: mode, brain: p.brain, label: p.label, provider: p.provider, model: p.model, srv: p.srv }; renderModel(); } }
     else if (kind === 'mode') { if (p.mode && p.mode !== mode) { setMode(p.mode, false); log('mode -> ' + p.mode); } }
-    else if (kind === 'reasoning') { appendReasoning(p.text || ''); }
+    else if (kind === 'reasoning') { appendReasoning(p.text || '', p.seq); }
     else if (kind === 'compaction') { codeCompaction(p); }
     else if (kind === 'tool_start') toolStart(p);
     else if (kind === 'tool_end') toolEnd(p);
-    else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
-    else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); refreshModelInfo(); }
+    else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || '', p.seq); }
+    else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown'), p.seq); finish(); refreshModelInfo(); }
     else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); appendTurnItem(curTurn, noticeChip(p), p); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
     else if (kind === 'model') {
       const agents = { opencode: 'OpenCode', copilot: 'Copilot', codex: 'Codex' };
@@ -3434,10 +3548,10 @@ function toggleVoice() {
 $('closeRightSidebar').addEventListener('click', () => $('rightSidebar').classList.add('hidden'));
 
 /* Boot */
-setMode('work', false); renderMcp(); renderCtx(); renderVoice();
+setMode('work', false); renderMcp(); renderCtx(); renderVoice(); refreshTerminal();
 const tick = () => { const el = $('clock'); if (el) el.textContent = new Date().toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 log('workspace ready · ' + (HAS_PY() ? 'pywebview bridge' : 'mock mode'));
-window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); loadBackend(); refreshModelInfo(); refreshLiveTurn(true); });
+window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); loadBackend(); refreshModelInfo(); refreshTerminal(); refreshLiveTurn(true); });
 // Cooldowns expire, quota windows reset and the CLI can rotate keys between
 // turns, so re-read the next-turn model while idle and on focus.
 setInterval(() => { if (!busy && !document.hidden) refreshModelInfo(); }, 30000);
@@ -4968,6 +5082,10 @@ class WorkspaceApi:
         self._tool_ids: dict[str, list[tuple[str, float]]] = {}
         self._tool_calls: dict[str, tuple[str, float]] = {}
         self._tool_seq = 0
+        # Monotonic UI sequence so a late notice can be inserted where it
+        # happened instead of being appended under the answer.
+        self._emit_seq = 0
+        self._emit_lock = threading.Lock()
         self._last_reason = 0.0
         self._opencode_projects = _OpenCodeProjectService()
         self._native_history_cache: dict[tuple[str, str], list[dict[str, Any]]] = {}
@@ -5074,10 +5192,14 @@ class WorkspaceApi:
         import context as ctx
 
         mode = str(mode or "").strip().lower()
-        if mode not in self._TOGGLES:
+        if mode != "terminal" and mode not in self._TOGGLES:
             mode = "work"
-        b, w, c = self._TOGGLES[mode]
-        modes = ctx.active_modes_from_toggles(b, w, c)
+        if mode == "terminal":
+            # The terminal is its own device mode, outside the orb toggles.
+            modes = {"terminal"}
+        else:
+            b, w, c = self._TOGGLES[mode]
+            modes = ctx.active_modes_from_toggles(b, w, c)
         note = ctx.ui_note(mode)
         if mode == "code":
             note = self._code_tools_note() or note
@@ -5125,11 +5247,15 @@ class WorkspaceApi:
         import context as ctx
 
         mode = str(mode or "").strip().lower()
-        if mode not in self._TOGGLES:
-            mode = "work"
-        b, w, c = self._TOGGLES[mode]
-        brain = ctx.brain_for_modes(ctx.active_modes_from_toggles(b, w, c))
-        info: dict[str, Any] = {"mode": mode, "brain": brain}
+        if mode == "terminal":
+            brain = "terminal"
+            info: dict[str, Any] = {"mode": "terminal", "brain": brain}
+        else:
+            if mode not in self._TOGGLES:
+                mode = "work"
+            b, w, c = self._TOGGLES[mode]
+            brain = ctx.brain_for_modes(ctx.active_modes_from_toggles(b, w, c))
+            info = {"mode": mode, "brain": brain}
         if brain == "code":
             # The exact `--model` the next OpenCode turn passes (env override,
             # forced model, or the code brain's next candidate).
@@ -5162,6 +5288,85 @@ class WorkspaceApi:
             "srv": cand.endpoint,
         })
         return info
+
+    def terminal_info(self) -> dict[str, Any]:
+        """Terminal mode's model chain and toolset, for its diagnostics widget.
+
+        The terminal keeps its own mode on the Mac, so this reads the
+        ``terminal`` brain and the terminal mode's tool list without moving the
+        workspace's mode.
+        """
+        import brains
+        import context as ctx
+
+        data: dict[str, Any] = {
+            "mode": "terminal",
+            "brain": "terminal",
+            "label": ctx.label_for_mode("terminal"),
+            "tools": 0,
+            "chain": [],
+            "note": ctx.ui_note("terminal"),
+        }
+        try:
+            snapshot = self.get_tools("terminal")
+            data["tools"] = len(snapshot.get("tools") or [])
+            data["missing"] = len(snapshot.get("missing") or [])
+            data["note"] = snapshot.get("note") or data["note"]
+        except Exception as exc:  # noqa: BLE001 - a widget never fails
+            print(f"[workspace] terminal tools: {exc}", flush=True)
+        try:
+            health = brains.health("terminal")
+            # One row per model: a provider key pool expands into several
+            # candidates, and the widget should not repeat the same model.
+            rows: dict[tuple[str, str], dict[str, Any]] = {}
+            for cand in brains.chain("terminal"):
+                state = health.get(cand.id) or {}
+                row = rows.setdefault((cand.provider, cand.model), {
+                    "provider": cand.provider,
+                    "model": cand.model,
+                    "label": f"{cand.provider}/{cand.model}",
+                    "available": False,
+                    "cooldown_s": 0,
+                })
+                if state.get("available", True):
+                    row["available"] = True
+                    row["cooldown_s"] = 0
+                elif not row["available"]:
+                    row["cooldown_s"] = max(
+                        row["cooldown_s"], round(float(state.get("cooldown_s") or 0)))
+            data["chain"] = list(rows.values())
+        except Exception as exc:  # noqa: BLE001
+            data["error"] = f"{type(exc).__name__}: {exc}"
+        try:
+            cand = brains.upcoming("terminal")
+            if cand is not None:
+                data.update({"provider": cand.provider, "model": cand.model,
+                             "model_label": f"{cand.provider}/{cand.model}",
+                             "srv": cand.endpoint})
+        except Exception as exc:  # noqa: BLE001
+            print(f"[workspace] terminal model: {exc}", flush=True)
+        return data
+
+    def set_terminal_brain(self, provider: str, model: str = "") -> dict[str, Any]:
+        """Make a chain candidate the terminal brain's head."""
+        try:
+            import brains
+
+            brains.set_head("terminal", str(provider or "").strip(),
+                            model=(str(model or "").strip() or None))
+            return {"ok": True, **self.terminal_info()}
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def reset_terminal_brain(self) -> dict[str, Any]:
+        """Clear the terminal brain's failure cooldowns."""
+        try:
+            import brains
+
+            brains.reset_cooldowns("terminal")
+            return {"ok": True, **self.terminal_info()}
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
     # -- sessions ----------------------------------------------------------
     def list_projects(self) -> dict[str, Any]:
@@ -6238,9 +6443,14 @@ class WorkspaceApi:
             return False
 
     def _emit(self, kind: str, payload: Optional[dict[str, Any]] = None) -> bool:
+        data = dict(payload or {})
+        with self._emit_lock:
+            self._emit_seq += 1
+            data.setdefault("seq", self._emit_seq)
+        data.setdefault("at", time.time())
         return self._js(
             "window.FreedaBridge && FreedaBridge.onEvent("
-            f"{json.dumps(kind)}, {json.dumps(payload or {}, default=str)})"
+            f"{json.dumps(kind)}, {json.dumps(data, default=str)})"
         )
 
     # -- approvals ---------------------------------------------------------

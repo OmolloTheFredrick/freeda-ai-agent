@@ -48,6 +48,7 @@
       "mpesa_transactions"
     ],
     "work": "*",
+    "terminal": "*",
     "code": []
   },
   "tools": {
@@ -308,6 +309,9 @@
     }
   },
   "ui": {
+    "terminal": {
+      "note": "Terminal mode runs on the Mac: full shell and file tools, no approval prompt (same trust as Work mode)."
+    },
     "code": {
       "note": "The selected code backend (OpenCode, Copilot or Codex) runs this turn with its own tools.",
       "tools": []

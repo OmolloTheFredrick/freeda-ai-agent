@@ -30,13 +30,55 @@ LABELS = {
     "terminal": "the Freeda terminal on Freeda Desktop",
 }
 
-# Faces that share one mode: the Mac's windows are all the same device.
-DEVICES = {"orb": "desktop", "mini": "desktop", "workspace": "desktop",
-           "terminal": "desktop"}
+# Faces that share one mode: the Mac's windows are all the same device. The
+# terminal is deliberately its own device now: it has a Terminal mode that must
+# not move the workspace's mode.
+DEVICES = {"orb": "desktop", "mini": "desktop", "workspace": "desktop"}
+
+# Short device names for copy like "Running on Freeda Desktop".
+DEVICE_NAMES = {
+    "desktop": "Freeda Desktop",
+    "orb": "Freeda Desktop",
+    "mini": "Freeda Desktop",
+    "workspace": "Freeda Desktop",
+    "phone": "Freeda Mobile",
+    "terminal": "Freeda Terminal",
+    "tv": "Freeda TV",
+}
+
+# How a busy face is named in "Waiting for ..." notices.
+_BUSY_NAMES = {
+    "desktop": "Freeda on the Mac",
+    "orb": "Freeda's orb",
+    "mini": "Freeda Mini",
+    "workspace": "Freeda in the workspace",
+    "phone": "Freeda on the phone",
+    "terminal": "Freeda on the terminal",
+    "tv": "Freeda on the TV",
+}
 
 
 def label_for(face: str) -> str:
     return LABELS.get(face, LABELS["desktop"])
+
+
+def device_name(face: str) -> str:
+    """Short name for a face, e.g. "Freeda Desktop" or "Freeda Mobile"."""
+    return DEVICE_NAMES.get(str(face or ""), DEVICE_NAMES["desktop"])
+
+
+def busy_name(face: str) -> str:
+    """How to name the face that holds a folder lock."""
+    face = str(face or "")
+    return _BUSY_NAMES.get(face, f"Freeda on {device_name(face)}")
+
+
+def turn_owner(backend: str = "") -> str:
+    """Display owner written to the folder lock, e.g.
+    "Freeda on the terminal (OpenCode)"."""
+    name = busy_name(active().face)
+    backend = str(backend or "").strip()
+    return f"{name} ({backend})" if backend else name
 
 
 class Surface:

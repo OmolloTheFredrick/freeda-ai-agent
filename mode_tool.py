@@ -28,6 +28,8 @@ class SwitchModeTool(BaseTool):
         "- 'chat': memory and identity only (fastest, default).\n"
         "- 'plan': read-only file access, web search, memory.\n"
         "- 'work': full toolset (write files, Jira, email, Exa).\n"
+        "- 'terminal': the Freeda terminal's own mode on the Mac: full shell and "
+        "file tools, with no approval prompt.\n"
         "- 'code': hand the whole task to the OpenCode CLI.\n"
         "The switch takes effect on your next turn, so after calling this tell "
         "the user to resend (or continue) the request. "

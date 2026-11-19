@@ -705,7 +705,8 @@ async def _shared_turn_lock(emit: Callable[..., None]) -> Any:
         except BlockingIOError:
             if not told:
                 told = True
-                emit("notice", tone="info", icon="lock", label="Waiting for your other device",
+                emit("notice", tone="info", icon="lock",
+                     label="Waiting for Freeda on another device",
                      detail="Freeda is answering on another device; this turn starts when it finishes.")
             await asyncio.sleep(0.25)
         except OSError:
@@ -722,6 +723,16 @@ def _release_shared_turn_lock(fh: Any) -> None:
         fh.close()
     except OSError:
         pass
+
+
+def _lock_owner(backend: str) -> str:
+    """Name the device + backend that holds a folder lock."""
+    try:
+        import surface
+
+        return surface.turn_owner(backend)
+    except Exception:  # noqa: BLE001 - a label must never break a turn
+        return backend
 
 
 def _waiting_notice(emit: Callable[..., None]) -> Callable[[str], None]:
@@ -1138,6 +1149,7 @@ class LocalLMClient:
     @staticmethod
     def _dominant_mode(modes: set[str]) -> str:
         return ("code" if "code" in modes else
+                "terminal" if "terminal" in modes else
                 "work" if "work" in modes else
                 "plan" if "plan" in modes else "chat")
 
@@ -1782,7 +1794,8 @@ class LocalLMClient:
             except Exception:  # noqa: BLE001 - bookkeeping only
                 pass
             try:
-                async with code_backend.hold(workdir, "OpenCode", _waiting_notice(emit)):
+                async with code_backend.hold(workdir, _lock_owner("OpenCode"),
+                                             _waiting_notice(emit)):
                     async for kind, payload in fa.stream_opencode(
                         prompt, model_config, cont=cont,
                         cwd=folder, session=use_session,
@@ -1942,7 +1955,7 @@ class LocalLMClient:
                                                       model or "auto"), OPENCODE_SYSTEM) if p)
         cp = copilot_agent.agent()
         started = time.monotonic()
-        async with code_backend.hold(folder, "Copilot", _waiting_notice(emit)):
+        async with code_backend.hold(folder, _lock_owner("Copilot"), _waiting_notice(emit)):
             future = cp.submit(user_text, cwd=folder, conversation=self._code_conversation(),
                                model=model, emit=lambda kind, payload: emit(kind, **payload),
                                files=files, preamble=preamble, record=raw_text)
@@ -2011,7 +2024,7 @@ class LocalLMClient:
                                                       model or "default"), OPENCODE_SYSTEM) if p)
         cx = codex_agent.agent()
         started = time.monotonic()
-        async with code_backend.hold(folder, "Codex", _waiting_notice(emit)):
+        async with code_backend.hold(folder, _lock_owner("Codex"), _waiting_notice(emit)):
             future = cx.submit(user_text, cwd=folder, conversation=self._code_conversation(),
                                model=model, emit=lambda kind, payload: emit(kind, **payload),
                                files=files, preamble=preamble, record=raw_text)
