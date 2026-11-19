@@ -48,6 +48,7 @@ visual: str = os.environ.get("FREEDA_VISUAL", "orb").strip().lower()
 if visual not in VISUALS:
     visual = "orb"
 panel_open = False
+radial_open = False
 # `freeda wake mini` runs this orb alone, with no other widgets to stack.
 # Clicking it then keeps the orb in front instead of cycling the window
 # layering it would otherwise control for the other widgets.
@@ -55,7 +56,7 @@ standalone = False
 on_ask: Optional[Callable[[str], Dict[str, Any]]] = None
 on_layout: Optional[Callable[[], None]] = None
 _widgets: Callable[[], List[Tuple[str, Any]]] = lambda: []
-_geometry: Optional[Callable[[bool], Tuple[int, int, int, int]]] = None
+_geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
 _orb_size = 131
 _state = "idle"
 _busy = False
@@ -75,7 +76,7 @@ _warned: set = set()
 
 
 def attach(win: Any, widgets: Callable[[], List[Tuple[str, Any]]],
-           geometry: Optional[Callable[[bool], Tuple[int, int, int, int]]] = None,
+           geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None,
            orb_size: int = 131) -> None:
     global window, _widgets, _geometry, _orb_size
     window, _widgets, _geometry, _orb_size = win, widgets, geometry, orb_size
@@ -83,7 +84,12 @@ def attach(win: Any, widgets: Callable[[], List[Tuple[str, Any]]],
 
 def current_geometry() -> Optional[Tuple[int, int, int, int]]:
     with _panel_lock:
-        return _geometry(panel_open) if _geometry else None
+        if not _geometry:
+            return None
+        try:
+            return _geometry(panel_open, radial_open)
+        except TypeError:
+            return _geometry(panel_open)
 
 
 def _js(code: str) -> None:
@@ -102,15 +108,19 @@ def _want_panel() -> bool:
     return bool(
         _geometry is not None
         and window is not None
+        and not radial_open
         and (_state in ("listening", "thinking", "speaking") or _mini_focused
              or time.monotonic() < _linger_until)
     )
 
 
-def _place(expanded: bool) -> None:
+def _place() -> None:
     if window is None or _geometry is None:
         return
-    x, y, w, h = _geometry(expanded)
+    try:
+        x, y, w, h = _geometry(panel_open, radial_open)
+    except TypeError:
+        x, y, w, h = _geometry(panel_open)
 
     def work() -> None:
         try:
@@ -136,7 +146,6 @@ def _place(expanded: bool) -> None:
 
 
 def _expand() -> None:
-    _place(True)
     _js(f"setLog({json.dumps(_log_lines)})")
     _js(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
     _js(f"setBusy({json.dumps(_busy)})")
@@ -148,10 +157,13 @@ def _expand() -> None:
 def _finish_collapse(generation: int) -> None:
     with _panel_lock:
         if not panel_open and generation == _panel_generation:
-            _place(False)
+            _place()
 
 
 def _collapse(generation: int) -> None:
+    if radial_open:
+        _place()
+        return
     _js("setPanel(false)")
     timer = threading.Timer(0.24, _finish_collapse, args=(generation,))
     timer.daemon = True
@@ -170,9 +182,33 @@ def refresh_panel() -> None:
             threading.Thread(target=on_layout, daemon=True).start()
         generation = _panel_generation
         if want:
-            _expand()
+            if radial_open:
+                _place()
+            else:
+                _place()
+                _expand()
         else:
             _collapse(generation)
+        if radial_open:
+            _place()
+
+
+def set_radial(opened: bool) -> bool:
+    """Show or hide the decorative app fan around the mini orb."""
+    global radial_open
+    opened = bool(opened)
+    with _panel_lock:
+        if opened == radial_open:
+            return radial_open
+        radial_open = opened
+    _js(f"setRadial({json.dumps(opened)})")
+    refresh_panel()
+    _place()
+    return radial_open
+
+
+def toggle_radial() -> bool:
+    return set_radial(not radial_open)
 
 
 # ---------------------------------------------------------------------------
@@ -397,6 +433,9 @@ class Api:
             return
         cycle()
 
+    def toggle_radial(self) -> bool:
+        return toggle_radial()
+
     def ask(self, text: str) -> Dict[str, Any]:
         if on_ask is None:
             return {"reply": "", "error": "Freeda isn't ready yet."}
@@ -483,6 +522,47 @@ body.card-hidden #card { display: none; }
 body.has-reply #log { display: none; }
 body.has-reply #reply { display: block; }
 
+/* Decorative radial app fan. The native window grows around it so it never
+   gets clipped; the orb remains the visual and interaction focal point. */
+#radial-track, #radial-apps { position: absolute; inset: 0; pointer-events: none; }
+#radial-track { z-index: 1; width: 100%; height: 100%; overflow: visible; opacity: 0; transition: opacity .25s ease; }
+#radial-track path { fill: none; stroke: hsla(var(--h), 100%, 78%, .26); stroke-width: 1;
+                     stroke-dasharray: 2 6; }
+#radial-apps { z-index: 2; }
+.radial-app {
+  position: absolute; left: 0; top: 0; width: 38px; height: 38px; padding: 0;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  color: var(--app-color); background: linear-gradient(160deg, rgba(17,30,68,.96), rgba(6,11,34,.97));
+  border: 1px solid hsla(var(--h), 100%, 76%, .5);
+  box-shadow: 0 0 13px var(--app-glow), inset 0 0 9px hsla(var(--h), 100%, 66%, .14);
+  opacity: 0; pointer-events: none; cursor: default;
+  transform: translate(-50%, -50%) scale(.18);
+  transition: transform .48s cubic-bezier(.2,.85,.25,1.2), opacity .22s ease;
+  transition-delay: calc(var(--stagger) * 32ms);
+}
+.radial-app svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7;
+                  stroke-linecap: round; stroke-linejoin: round; }
+.radial-app-label {
+  position: absolute; left: 50%; top: calc(100% + 7px); transform: translate(-50%, -3px);
+  padding: 3px 7px; border-radius: 8px; border: 1px solid rgba(150,190,245,.2);
+  background: rgba(5,10,28,.94); color: #eaf2ff; font-size: 9px; line-height: 1.2;
+  letter-spacing: .02em; white-space: nowrap; opacity: 0; transition: opacity .16s, transform .16s;
+}
+.radial-app:hover .radial-app-label { opacity: 1; transform: translate(-50%, 0); }
+body.radial-open #radial-track { opacity: 1; }
+body.radial-open .radial-app {
+  opacity: 1; pointer-events: auto;
+  transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1);
+}
+body.radial-open .radial-app:hover {
+  border-color: hsl(var(--h), 100%, 86%);
+  box-shadow: 0 0 19px var(--app-glow), inset 0 0 12px hsla(var(--h), 100%, 72%, .24);
+}
+body.radial-open #panel { opacity: 0; transform: translateX(12px); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .radial-app, #radial-track { transition-duration: .01ms; }
+}
+
 #dock { display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 6px 0 13px; border-radius: 15px; }
 #dock.busy { opacity: .62; }
 #dock .cmd { width: 15px; height: 15px; flex: none; fill: none; stroke: hsl(var(--h), 100%, 82%);
@@ -502,7 +582,7 @@ body.has-reply #reply { display: block; }
             stroke-linecap: round; stroke-linejoin: round; }
 
 /* Globe / face */
-#orbbox { position: relative; flex: none; width: var(--orb); height: var(--orb); }
+#orbbox { position: relative; z-index: 3; flex: none; width: var(--orb); height: var(--orb); }
 #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #name {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -546,6 +626,8 @@ body.card-hidden #link { opacity: 0; }
       <button id="send" title="Send"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     </div>
   </div>
+  <svg id="radial-track" aria-hidden="true"><path id="radial-path" d=""/></svg>
+  <div id="radial-apps" aria-label="Apps, actions coming soon"></div>
   <div id="orbbox"><canvas id="c"></canvas><div id="name">Freeda</div></div>
 </div>
 <script>
@@ -553,6 +635,54 @@ const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hsla = (h, s, l, a) => 'hsla(' + h.toFixed(1) + ',' + s + '%,' + l + '%,' + clamp(a, 0, 1).toFixed(3) + ')';
+
+const RADIAL_APPS = [
+  { name: 'Sparks', hue: 28, glow: 'rgba(249,115,22,.34)', icon: '<path d="M12 3 9.5 10H4l7 4-2 7 8-10h-5l2-8z"/>' },
+  { name: 'Search', hue: 48, glow: 'rgba(234,179,8,.32)', icon: '<circle cx="10.8" cy="10.8" r="6.7"/><path d="m16 16 4.5 4.5"/>' },
+  { name: 'Messages', hue: 145, glow: 'rgba(34,197,94,.3)', icon: '<path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8 8 0 0 1-3.5-.8L4 20l1.5-4A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>' },
+  { name: 'Gallery', hue: 194, glow: 'rgba(56,189,248,.32)', icon: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.7"/><path d="m21 15-4-4-9 9"/>' },
+  { name: 'Calendar', hue: 238, glow: 'rgba(99,102,241,.34)', icon: '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01"/>' },
+  { name: 'Music', hue: 218, glow: 'rgba(59,130,246,.34)', icon: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>' },
+  { name: 'Settings', hue: 170, glow: 'rgba(45,212,191,.3)', icon: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2v.2a2 2 0 1 1-4 0V19a1.7 1.7 0 0 0-2.9-1.2l-.1.1A2 2 0 1 1 4 15l.1-.1A1.7 1.7 0 0 0 3 12H3a2 2 0 1 1 0-4h.2A1.7 1.7 0 0 0 4.4 5l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 1h.2a2 2 0 1 1 4 0v.2A1.7 1.7 0 0 0 17 2.4l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 8h.2a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 3z" transform="translate(1.4 1.5) scale(.88)"/>' }
+];
+
+function renderRadialApps() {
+  const root = $('radial-apps'), track = $('radial-track'), box = $('orbbox');
+  if (!root || !box) return;
+  root.textContent = '';
+  const bounds = box.getBoundingClientRect();
+  const cx = bounds.left + bounds.width / 2, cy = bounds.top + bounds.height / 2;
+  const leftSpace = cx - 24, topSpace = cy - 24;
+  const radius = Math.max(58, Math.min(150, leftSpace, topSpace));
+  const points = RADIAL_APPS.map((app, i) => {
+    const angle = (-170 + i * 20) * Math.PI / 180;
+    const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
+    const button = document.createElement('div');
+    button.className = 'radial-app';
+    button.setAttribute('role', 'img');
+    button.setAttribute('aria-label', app.name);
+    button.style.setProperty('--dx', x.toFixed(1) + 'px');
+    button.style.setProperty('--dy', y.toFixed(1) + 'px');
+    button.style.setProperty('--app-color', 'hsl(' + app.hue + ', 100%, 77%)');
+    button.style.setProperty('--app-glow', app.glow);
+    button.style.setProperty('--stagger', i);
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + app.icon + '</svg>' +
+      '<span class="radial-app-label">' + app.name + '</span>';
+    root.appendChild(button);
+    return [cx + x, cy + y];
+  });
+  if (track) {
+    const path = $('radial-path');
+    path.setAttribute('d', points.map((p, i) => (i ? 'L ' : 'M ') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' '));
+  }
+}
+let radialOn = false;
+function setRadial(on) {
+  radialOn = !!on;
+  document.body.classList.toggle('radial-open', radialOn);
+  if (radialOn) requestAnimationFrame(renderRadialApps);
+  else requestAnimationFrame(() => { if (!panelOn) renderRadialApps(); });
+}
 
 const cv = $('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, R = 28;
@@ -574,6 +704,7 @@ window.addEventListener('resize', () => {
   resizeTimer = setTimeout(() => {
     resize();
     drawLink();
+    if (radialOn) renderRadialApps();
   }, 150);
 });
 
@@ -1394,7 +1525,12 @@ function drawMiniWave(t, level, hue) {
 function api() { return window.pywebview && window.pywebview.api ? window.pywebview.api : null; }
 function notifyFocus(focused) { const a = api(); if (a && a.focus_changed) a.focus_changed(!!focused); }
 let userActivated = false;
-window.addEventListener('pointerdown', () => { userActivated = true; notifyFocus(true); }, true);
+window.addEventListener('pointerdown', (ev) => {
+  userActivated = true;
+  // The orb itself opens/closes the radial menu and should not also trigger
+  // the reasoning panel's focus expansion.
+  if (!inside(ev)) notifyFocus(true);
+}, true);
 window.addEventListener('focus', () => { if (userActivated) notifyFocus(true); });
 window.addEventListener('blur', () => notifyFocus(false));
 $('hide-card').addEventListener('click', (ev) => {
@@ -1422,7 +1558,8 @@ $('q').addEventListener('keydown', (e) => {
 });
 $('q').addEventListener('focus', () => { const a = api(); if (a && a.focus_input) a.focus_input(); });
 
-// globe / face interaction: only Freeda herself toggles the window stack
+// The orb opens the app fan; app entries are decorative until their actions
+// are wired in a later pass.
 function inside(ev) {
   const r = cv.getBoundingClientRect();
   const rad = visual === 'face' ? Face.hitRadius() : R * 1.25;
@@ -1441,12 +1578,19 @@ document.addEventListener('click', (ev) => {
   kick = 1;
   const a = api();
   if (a && a.focus_changed) a.focus_changed(true);
-  if (a && a.toggle) a.toggle();
+  if (a && a.toggle_radial) a.toggle_radial();
+  else setRadial(!radialOn);
 });
 document.addEventListener('contextmenu', (ev) => {
   if (!inside(ev)) return;
   ev.preventDefault();
   cycleVisual();
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape' || !radialOn) return;
+  const a = api();
+  if (a && a.toggle_radial) a.toggle_radial();
+  else setRadial(false);
 });
 
 const WAVE_LEVEL = { idle: 0.1, listening: 0.55, thinking: 0.3, speaking: 0.9 };

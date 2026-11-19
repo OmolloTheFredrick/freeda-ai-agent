@@ -2143,6 +2143,7 @@ MINI_SIZE = 131     # 30% increase from 101
 MINI_GLOW = 22      # 30% increase from 17
 MINI_PANEL_W = 380  # reasoning card + quick input, to the left of the globe
 MINI_PANEL_H = 194
+MINI_RADIAL_SIZE = 360
 
 
 def _clamp(v: int, lo: int, hi: int) -> int:
@@ -2237,15 +2238,19 @@ def compute_layout() -> Dict[str, Tuple[int, int, int, int]]:
     }
 
 
-def mini_geometry(expanded: bool) -> Tuple[int, int, int, int]:
-    """Launcher window rect, anchored bottom-right: just the globe, or (expanded) the globe
-    plus the reasoning panel that grows to its left."""
+def mini_geometry(expanded: bool, radial: bool = False) -> Tuple[int, int, int, int]:
+    """Launcher rect anchored at bottom-right, sized for orb, panel, or app fan."""
     a = get_screen_area()
     right, bottom = a["ux"] + a["uw"], a["uy"] + a["uh"]
-    if not expanded:
+    if not radial and not expanded:
         return (right - MINI_SIZE, bottom - MINI_SIZE, MINI_SIZE, MINI_SIZE)
-    w = min(MINI_PANEL_W + MINI_SIZE, a["uw"] - 2 * SCREEN_MARGIN)
-    h = max(MINI_SIZE, MINI_PANEL_H)
+    max_w = max(MINI_SIZE, a["uw"] - 2 * SCREEN_MARGIN)
+    max_h = max(MINI_SIZE, a["uh"] - 2 * SCREEN_MARGIN)
+    panel_w = min(MINI_PANEL_W + MINI_SIZE, max_w) if expanded else MINI_SIZE
+    panel_h = max(MINI_SIZE, MINI_PANEL_H) if expanded else MINI_SIZE
+    radial_size = min(MINI_RADIAL_SIZE, max_w, max_h) if radial else MINI_SIZE
+    w = max(panel_w, radial_size)
+    h = max(panel_h, radial_size)
     return (right - w, bottom - h, w, h)
 
 
@@ -2270,7 +2275,7 @@ def apply_layout() -> None:
             continue
         x, y, w, h = lay[name]
         if name == "mini":
-            x, y, w, h = mini_geometry(mini_orb.panel_open)
+            x, y, w, h = mini_geometry(mini_orb.panel_open, mini_orb.radial_open)
         try:
             win.resize(w, h)
             win.move(x, y)
@@ -2392,7 +2397,7 @@ def _relayout_mini() -> None:
     if mini_window is None:
         return
     try:
-        x, y, w, h = mini_geometry(mini_orb.panel_open)
+        x, y, w, h = mini_geometry(mini_orb.panel_open, mini_orb.radial_open)
         mini_window.resize(w, h)
         mini_window.move(x, y)
     except Exception:  # noqa: BLE001
