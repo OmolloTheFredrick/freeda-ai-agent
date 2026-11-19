@@ -23,6 +23,7 @@ from exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
 from simple_web_search_tool import SimpleWebSearchTool
 from mode_tool import SwitchModeTool
 from media_control_tool import MediaControlTool
+from mpesa_tool import MpesaTransactionsTool
 from identity_tools import (
     IdentityGetTool, IdentityAddTool, ContactsSearchTool, ContactsGetTool,
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
@@ -170,7 +171,8 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     ordered = [active[n] for n in sorted(active, key=lambda n: (order.get(n, len(order)), n))]
     # Always offer the mode switcher first (it still passes the per-mode filter).
     ordered.insert(0, SwitchModeTool())
-    ordered.extend([JiraSearchTool(), JiraGetTool(), JiraCreateTool(), SendEmailTool(), MediaControlTool()])
+    ordered.extend([JiraSearchTool(), JiraGetTool(), JiraCreateTool(), SendEmailTool(), MediaControlTool(),
+                    MpesaTransactionsTool()])
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
     # Freeda contact / working-memory tools
@@ -345,6 +347,10 @@ class _OpenCodeStalled(Exception):
     """No OpenCode output within OPENCODE_IDLE_TIMEOUT."""
 
 
+class OpenCodeProcessError(RuntimeError):
+    """The local OpenCode process exited without reporting a provider error."""
+
+
 async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                           cwd: str | None = None, session: str | None = None):
     """Stream OpenCode JSONL events using Freeda's normalized event names.
@@ -511,7 +517,13 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         rc = await proc.wait()
         err = (await stderr_task).decode("utf-8", "replace")
         if rc != 0:
-            detail = strip_ansi(err or f"exit code {rc}").strip()[:300]
+            detail = strip_ansi(err).strip()[:300]
+            if not detail:
+                raise OpenCodeProcessError(
+                    f"OpenCode exited with code {rc} without stderr output. "
+                    "This points to a local OpenCode or saved-session failure, "
+                    "not an API-key failure."
+                )
             yield ("error", f"opencode failed: {detail}")
     except asyncio.TimeoutError:
         yield ("error", f"opencode timed out after {OPENCODE_TIMEOUT:.0f}s")

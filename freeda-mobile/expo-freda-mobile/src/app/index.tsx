@@ -28,7 +28,7 @@ import { MediaPlayer } from '../components/MediaPlayer';
 import { useMediaQueue } from '../hooks/use-media-queue';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage,
-  type MediaAnswer, type MediaCommand, type MediaItem, type ModeId, type ModesInfo, type OutgoingFile,
+  type MediaAnswer, type MediaCommand, type MediaHit, type MediaItem, type ModeId, type ModesInfo, type OutgoingFile,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 
@@ -224,8 +224,15 @@ export default function Index() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [launched, setLaunched] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
+  const [mediaTab, setMediaTab] = useState<'music' | 'video'>('music');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const media = useMediaQueue(gateway);
+  const playVideoQueue = async (hits: MediaHit[], start: number, from?: string | null) => {
+    if (gateway) {
+      try { await gateway.videoQueueSet(hits, start); } catch (e: any) { gateway.log(`video queue sync failed: ${e?.message || e}`); }
+    }
+    media.playQueue(hits, start, 'shared', 'video');
+  };
   const headerRef = useRef<ComponentRef<typeof View>>(null);
   const [barTop, setBarTop] = useState<number | undefined>(undefined);
   const nowPlaying = media.item;
@@ -689,7 +696,8 @@ export default function Index() {
             errMsg={errMsg}
             onEnter={enterChat}
             onBrowse={() => { enterChat(null); setDrawerOpen(true); }}
-            onMedia={() => setMediaOpen(true)}
+            onMedia={() => { setMediaTab('music'); setMediaOpen(true); }}
+            onVideo={() => { setMediaTab('video'); setMediaOpen(true); }}
           />
         )}
 
@@ -740,12 +748,22 @@ export default function Index() {
                   <Pressable
                     hitSlop={{ top: 6, bottom: 6 }}
                     style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, !gateway && { opacity: 0.45 }]}
-                    onPress={() => setMediaOpen(true)}
+                    onPress={() => { setMediaTab('music'); setMediaOpen(true); }}
                     disabled={!gateway}
                     accessibilityRole="button"
                     accessibilityLabel="Media"
                   >
                     <MaterialCommunityIcons name="music-note" size={18} color={nowPlaying ? '#35d6e8' : '#dbeafe'} style={styles.iconGlow} />
+                  </Pressable>
+                  <Pressable
+                    hitSlop={{ top: 6, bottom: 6 }}
+                    style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, !gateway && { opacity: 0.45 }]}
+                    onPress={() => { setMediaTab('video'); setMediaOpen(true); }}
+                    disabled={!gateway}
+                    accessibilityRole="button"
+                    accessibilityLabel="Freeda Video"
+                  >
+                    <MaterialCommunityIcons name="video" size={18} color="#dbeafe" style={styles.iconGlow} />
                   </Pressable>
                   <Pressable
                     hitSlop={{ top: 6, bottom: 6 }}
@@ -939,8 +957,8 @@ export default function Index() {
           onJump: (offset) => media.jump(media.position + offset),
           onShuffle: media.toggleShuffle, onRepeat: media.cycleRepeat,
         }} />
-        <MediaPanel gateway={gateway} visible={mediaOpen} onClose={() => setMediaOpen(false)}
-          onPlay={media.playSingle} onPlayQueue={media.playQueue} onPlayAdding={media.playAdding} shared={media.shared} onOpen={media.refresh}
+        <MediaPanel key={mediaTab} gateway={gateway} visible={mediaOpen} initialTab={mediaTab} onClose={() => setMediaOpen(false)}
+          onPlay={media.playSingle} onPlayQueue={media.playQueue} onPlayVideoQueue={(hs, start, from) => void playVideoQueue(hs, start, from)} onPlayAdding={media.playAdding} shared={media.shared} onOpen={media.refresh}
           playing={media.current?.target ?? null}
           onQueueAdd={media.addToQueue} onQueueRemove={media.removeFromQueue} onQueueClear={media.clearQueue}
           onAsk={(r) => void onMediaAsk(r)} station={nowPlaying?.kind === 'radio' ? nowPlaying.title : ''} />

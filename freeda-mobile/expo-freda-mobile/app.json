@@ -3,21 +3,31 @@
     "name": "FredaMobile",
     "slug": "expo-freda-mobile",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "expofredamobile",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.omollofd.fredamobile"
     },
     "android": {
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.RECEIVE_SMS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.omollofd.expofredamobile"
     },
     "web": {
       "output": "server",
@@ -40,7 +50,8 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Allow Freeda to use your microphone for voice prompts."
+          "microphonePermission": "Allow Freeda to use your microphone for voice prompts.",
+          "enableBackgroundPlayback": true
         }
       ],
       [
@@ -52,11 +63,34 @@
       ],
       "expo-document-picker",
       "expo-asset",
-      "expo-video"
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": true
+        }
+      ],
+      [
+        "expo-screen-orientation",
+        {
+          "initialOrientation": "DEFAULT"
+        }
+      ],
+      "./plugins/withMpesaGateway"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "04fc3a86-762f-482b-bc73-65493eae2530"
+      }
+    },
+    "owner": "omollofd"
   }
 }

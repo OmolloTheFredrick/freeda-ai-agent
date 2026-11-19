@@ -109,12 +109,20 @@ def play(kind: str, target: str) -> dict:
                 "subtitle": data.get("artist") or data.get("album") or "",
                 "thumb": data.get("thumb") or ""}
     if kind in ("video", "movie"):
-        data = res.resolve_tv_video(page)
+        # The phone has its own video player and can switch between separate
+        # yt-dlp renditions. Resolve the full format list so quality controls
+        # are available for playlist items and one-off plays alike.
+        data = res.resolve_video(page)
         return {"kind": kind, "url": data["url"], "hls": bool(data.get("hls")),
                 "audio": data.get("audio") or "",
                 "title": data.get("title") or target,
                 "subtitle": data.get("channel") or data.get("resolution") or "",
-                "thumb": data.get("thumb") or ""}
+                "thumb": data.get("thumb") or "",
+                "shareUrl": data.get("pageUrl") or page,
+                "qualities": [{"id": str(q.get("id") or ""), "label": q.get("label") or "",
+                               "url": q.get("url") or "", "audio": q.get("audio") or "",
+                               "muxed": bool(q.get("muxed"))}
+                              for q in data.get("qualities") or [] if q.get("url")]}
     raise RuntimeError(f"Unknown media kind {kind!r}.")
 
 
@@ -181,6 +189,59 @@ def queue_remove(target: str) -> dict:
 def queue_clear() -> dict:
     media_store.clear_queue()
     return queue()
+
+
+def video_queue() -> dict:
+    return media_store.video_queue()
+
+
+def video_queue_set(items: list, index: int = 0) -> dict:
+    media_store.video_queue_set(items or [], int(index or 0))
+    return video_queue()
+
+
+def video_queue_add(items: list) -> dict:
+    media_store.video_queue_add(items or [])
+    return video_queue()
+
+
+def video_queue_remove(target: str) -> dict:
+    media_store.video_queue_remove(str(target or ""))
+    return video_queue()
+
+
+def video_queue_clear() -> dict:
+    media_store.video_queue_clear()
+    return video_queue()
+
+
+def video_library() -> dict:
+    return {"playlists": media_store.video_library()}
+
+
+def video_playlist(name: str) -> dict:
+    return {"name": name, "items": media_store.video_playlist(name)}
+
+
+def video_playlist_add(name: str, item: dict) -> dict:
+    media_store.video_playlist_add(name, item or {})
+    return video_playlist(name)
+
+
+def video_playlist_remove(name: str, target: str) -> dict:
+    media_store.video_playlist_remove(name, target)
+    return video_playlist(name)
+
+
+def video_playlist_create(name: str) -> dict:
+    if not media_store.video_playlist_create(name or ""):
+        raise RuntimeError("Give the video playlist a unique name.")
+    return video_library()
+
+
+def video_playlist_delete(name: str) -> dict:
+    media_store.video_playlist_delete(name or "")
+    return video_library()
 
 
 def info(item: dict, refresh: bool = False) -> dict:

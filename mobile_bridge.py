@@ -11,10 +11,14 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from aiohttp import web
 import websockets
+from dotenv import load_dotenv
 
+load_dotenv(Path(__file__).with_name(".env"))
 PORT = int(os.environ.get("FREEDA_MOBILE_PORT") or 18789)
 TOKEN = os.environ.get("FREEDA_MOBILE_TOKEN", "freeda-dev-token-12345")
+MPESA_TOKEN = os.environ.get("FREEDA_MPESA_TOKEN", "")
 MAX_PHONE_FILES = 10
 PID_FILE = Path.home() / ".freeda" / f"mobile_bridge.{PORT}.pid"
 STARTED_AT = time.time()
@@ -1024,6 +1028,36 @@ async def handle_request(websocket, data: dict) -> None:
                 mobile_media.queue_remove, str(params.get("target") or "")))
         elif method == "media.queue.clear":
             await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.queue_clear))
+        elif method == "media.video.queue":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.video_queue))
+        elif method == "media.video.queue.set":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_queue_set, params.get("items") or [], params.get("index") or 0))
+        elif method == "media.video.queue.add":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_queue_add, params.get("items") or []))
+        elif method == "media.video.queue.remove":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_queue_remove, str(params.get("target") or "")))
+        elif method == "media.video.queue.clear":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.video_queue_clear))
+        elif method == "media.video.library":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.video_library))
+        elif method == "media.video.playlist":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_playlist, str(params.get("name") or "")))
+        elif method == "media.video.playlist.add":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_playlist_add, str(params.get("name") or ""), params.get("item") or {}))
+        elif method == "media.video.playlist.remove":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_playlist_remove, str(params.get("name") or ""), str(params.get("target") or "")))
+        elif method == "media.video.playlist.create":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_playlist_create, str(params.get("name") or "")))
+        elif method == "media.video.playlist.delete":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_playlist_delete, str(params.get("name") or "")))
         elif method == "media.info":
             await _reply(websocket, req_id, result=await asyncio.to_thread(
                 mobile_media.info, params.get("item") or {}, bool(params.get("refresh"))))
@@ -1173,6 +1207,14 @@ async def main():
         log("SIGHUP restart is not available on this platform")
     await asyncio.to_thread(restore_phone_chat)
     mobile_media.song_info.start_warmer()
+    from mpesa_gateway import create_app
+    api = create_app(MPESA_TOKEN)
+    api_runner = web.AppRunner(api, access_log=None)
+    await api_runner.setup()
+    api_site = web.TCPSite(api_runner, "0.0.0.0", PORT + 1)
+    await api_site.start()
+    log(f"M-PESA local ingestion API on http://0.0.0.0:{PORT + 1}/api/mpesa/sms "
+        f"({'configured' if len(MPESA_TOKEN) >= 24 else 'disabled: set a 24+ character FREEDA_MPESA_TOKEN'})")
     # Photos and documents arrive as base64 inside chat.send.
     async with websockets.serve(handle_client, "0.0.0.0", PORT,
                                 max_size=MAX_FRAME_BYTES) as server:

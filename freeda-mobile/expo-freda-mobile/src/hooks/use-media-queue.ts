@@ -32,53 +32,59 @@ export function useMediaQueue(gateway: GatewayClient | null) {
   const [shared, setShared] = useState<SharedQueue | null>(null);
   /** What the phone is playing through: "shared" (follows edits from every device), a playlist, or nothing. */
   const [source, setSource] = useState<string | null>(null);
+  const [queueKind, setQueueKind] = useState<'music' | 'video'>('music');
 
   const turn = useRef(0);
   const cache = useRef(new Map<string, { item: MediaItem; at: number }>());
-  const live = useRef({ queue, order, pos, repeat, shuffle, source });
-  live.current = { queue, order, pos, repeat, shuffle, source };
+  const live = useRef({ queue, order, pos, repeat, shuffle, source, queueKind });
+  live.current = { queue, order, pos, repeat, shuffle, source, queueKind };
 
-  const resolve = useCallback(async (target: string): Promise<MediaItem> => {
-    const hit = cache.current.get(target);
+  const resolve = useCallback(async (target: string, kind: 'music' | 'video' = 'music'): Promise<MediaItem> => {
+    const key = `${kind}:${target}`;
+    const hit = cache.current.get(key);
     if (hit && Date.now() - hit.at < PREFETCH_TTL_MS) return hit.item;
     if (!gateway) throw new Error('not connected');
-    const fresh = await gateway.mediaPlay('music', target);
-    cache.current.set(target, { item: fresh, at: Date.now() });
+    const fresh = await gateway.mediaPlay(kind, target);
+    cache.current.set(key, { item: fresh, at: Date.now() });
     return fresh;
   }, [gateway]);
 
-  const prefetch = useCallback((q: MediaHit[], o: number[], p: number) => {
+  const prefetch = useCallback((q: MediaHit[], o: number[], p: number, kind: 'music' | 'video') => {
     const next = q[o[p + 1] ?? -1];
-    if (next) resolve(next.target).catch(() => {});
+    if (next) resolve(next.target, kind).catch(() => {});
   }, [resolve]);
 
-  const load = useCallback(async (q: MediaHit[], o: number[], p: number, auto = false) => {
+  const saveVideoPosition = useCallback((q: MediaHit[], p: number, kind: 'music' | 'video') => {
+    if (kind === 'video' && gateway) gateway.videoQueueSet(q, p).catch(() => {});
+  }, [gateway]);
+
+  const load = useCallback(async (q: MediaHit[], o: number[], p: number, auto = false, kind: 'music' | 'video' = 'music') => {
     const hit = q[o[p]];
     if (!hit) return;
     const mine = ++turn.current;
     setPos(p); setLoading(true); setError('');
     try {
-      const resolved = await resolve(hit.target);
+      const resolved = await resolve(hit.target, kind);
       if (mine !== turn.current) return;
       setItem({ ...resolved, thumb: resolved.thumb || hit.thumb });
-      prefetch(q, o, p);
+      prefetch(q, o, p, kind);
     } catch (e: any) {
       if (mine !== turn.current) return;
       setError(e?.message || String(e));
       // A dead track should not end a listening session: move on to the next one.
-      if (auto && p + 1 < o.length) void load(q, o, p + 1, true);
+      if (auto && p + 1 < o.length) void load(q, o, p + 1, true, kind);
     } finally {
       if (mine === turn.current) setLoading(false);
     }
   }, [resolve, prefetch]);
 
   /** Play a list (the shared queue, a playlist) from ``start``. */
-  const playQueue = useCallback((hits: MediaHit[], start: number, from: string | null = null) => {
+  const playQueue = useCallback((hits: MediaHit[], start: number, from: string | null = null, kind: 'music' | 'video' = 'music') => {
     const o = live.current.shuffle ? shuffled(hits.length, start)
       : hits.map((_, i) => i);
     const p = live.current.shuffle ? 0 : start;
-    setQueue(hits); setOrder(o); setSource(from);
-    void load(hits, o, p);
+    setQueue(hits); setOrder(o); setSource(from); setQueueKind(kind);
+    void load(hits, o, p, false, kind);
   }, [load]);
 
   /** Like the desktop player: a picked song joins the shared queue and plays from there. */
@@ -97,31 +103,34 @@ export function useMediaQueue(gateway: GatewayClient | null) {
   const playSingle = useCallback((single: MediaItem) => {
     turn.current++;
     setQueue([]); setOrder([]); setPos(-1); setError(''); setLoading(false); setSource(null);
+    setQueueKind(single.kind === 'video' || single.kind === 'movie' ? 'video' : 'music');
     setItem(single);
   }, []);
 
   const next = useCallback((auto = false) => {
-    const { queue: q, order: o, pos: p, repeat: r } = live.current;
+    const { queue: q, order: o, pos: p, repeat: r, queueKind: k } = live.current;
     if (!o.length) return;
     let np = p + 1;
     if (np >= o.length) {
       if (r !== 'all') return;
       np = 0;
     }
-    void load(q, o, np, auto);
-  }, [load]);
+    saveVideoPosition(q, o[np], k);
+    void load(q, o, np, auto, k);
+  }, [load, saveVideoPosition]);
 
   const previous = useCallback(() => {
-    const { queue: q, order: o, pos: p, repeat: r } = live.current;
+    const { queue: q, order: o, pos: p, repeat: r, queueKind: k } = live.current;
     if (!o.length) return;
     const np = p - 1 >= 0 ? p - 1 : (r === 'all' ? o.length - 1 : 0);
-    void load(q, o, np);
-  }, [load]);
+    saveVideoPosition(q, o[np], k);
+    void load(q, o, np, false, k);
+  }, [load, saveVideoPosition]);
 
   const jump = useCallback((p: number) => {
-    const { queue: q, order: o } = live.current;
-    if (p >= 0 && p < o.length) void load(q, o, p);
-  }, [load]);
+    const { queue: q, order: o, queueKind: k } = live.current;
+    if (p >= 0 && p < o.length) { saveVideoPosition(q, o[p], k); void load(q, o, p, false, k); }
+  }, [load, saveVideoPosition]);
 
   const toggleShuffle = useCallback(() => {
     const { queue: q, order: o, pos: p, shuffle: on } = live.current;
@@ -137,7 +146,7 @@ export function useMediaQueue(gateway: GatewayClient | null) {
 
   const stop = useCallback(() => {
     turn.current++;
-    setQueue([]); setOrder([]); setPos(-1); setItem(null); setError(''); setLoading(false); setSource(null);
+    setQueue([]); setOrder([]); setPos(-1); setItem(null); setError(''); setLoading(false); setSource(null); setQueueKind('music');
   }, []);
 
   /**
@@ -171,6 +180,13 @@ export function useMediaQueue(gateway: GatewayClient | null) {
     gateway.mediaPlaylist('Liked').then((l) => setLiked(new Set(l.map((h) => h.target)))).catch(() => {});
   }, [gateway, follow]);
 
+  const refreshVideo = useCallback(() => {
+    if (!gateway) return;
+    gateway.videoQueue().then((q) => {
+      if (live.current.source === 'shared' && live.current.queueKind === 'video') follow(q.items);
+    }).catch(() => {});
+  }, [gateway, follow]);
+
   /** Queue edits from the phone; every device picks them up. */
   const removeFromQueue = useCallback(async (target: string) => {
     if (!gateway) return;
@@ -196,6 +212,12 @@ export function useMediaQueue(gateway: GatewayClient | null) {
     const t = setInterval(refresh, 10_000);
     return () => clearInterval(t);
   }, [gateway, source, refresh]);
+
+  useEffect(() => {
+    if (!gateway || source !== 'shared' || queueKind !== 'video') return;
+    const t = setInterval(refreshVideo, 10_000);
+    return () => clearInterval(t);
+  }, [gateway, source, queueKind, refreshVideo]);
 
   useEffect(() => {
     if (!gateway) { cache.current.clear(); setLiked(new Set()); setShared(null); return; }
@@ -237,7 +259,7 @@ export function useMediaQueue(gateway: GatewayClient | null) {
     hasQueue: order.length > 0, position: pos,
     hasNext: pos + 1 < order.length || (repeat === 'all' && order.length > 0),
     hasPrevious: pos > 0 || (repeat === 'all' && order.length > 1),
-    source, removeFromQueue, clearQueue, addToQueue,
+    source, queueKind, queueItems: queue, removeFromQueue, clearQueue, addToQueue,
     playQueue, playAdding, playSingle, next, previous, jump, toggleShuffle, cycleRepeat, stop,
   };
 }

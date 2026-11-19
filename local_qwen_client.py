@@ -469,6 +469,12 @@ class APIError(RuntimeError):
     """Raised when the model server, TokenHarbor, OpenCode or PyClaw cannot complete a request."""
 
 
+class LocalBackendError(APIError):
+    """A local runner failed; trying a different provider key cannot fix it."""
+
+    provider_retryable = False
+
+
 class RateLimitAPIError(APIError):
     """A provider throttle, with fields callers can use for backoff or display."""
 
@@ -1744,9 +1750,10 @@ class LocalLMClient:
         last_error = None
         call_started = time.monotonic()
         # If the stored session vanished (deleted, another machine), retry once
-        # in a fresh session seeded with the whole conversation log.
+        # in a fresh session seeded with the whole conversation log. A legacy
+        # --continue session gets the same single recovery attempt.
         attempts = [stored or None]
-        if stored:
+        if stored or cont_latest:
             attempts.append(None)
         # Save the prompt before OpenCode can emit a compaction summary, so the
         # canonical log preserves the actual order of the conversation. A
@@ -1842,6 +1849,20 @@ class LocalLMClient:
                                 emit("error", error=last_error)
             except asyncio.CancelledError:
                 raise
+            except fa.OpenCodeProcessError as exc:
+                # A nonzero exit with no stderr is a local OpenCode/session
+                # failure, not evidence that this provider key is bad. Recover
+                # once in a fresh session only if the failed run produced no
+                # answer, reasoning, or tool calls that could be duplicated.
+                generated_output = (bool(answer_parts) or bool(tools_used) or any(
+                    block.get("type") in {"text", "reasoning", "tool"}
+                    for block in assistant_blocks
+                ))
+                if (attempt + 1 < len(attempts) and (use_session or cont)
+                        and not generated_output):
+                    last_error = str(exc)
+                    continue
+                raise LocalBackendError(str(exc)) from exc
             except Exception as exc:
                 if _handle_rate_limit(exc, provider.name, provider.model, emit=emit):
                     raise RateLimitAPIError(
@@ -2638,11 +2659,18 @@ class LocalLMClient:
                         category = mod.classify_error(exc)
                     except Exception:  # noqa: BLE001
                         category = "unknown"
+                    last_exc = exc
+                    if category == "local_backend":
+                        # OpenCode failed before the request reached a model.
+                        # Do not cool down this candidate or churn through the
+                        # provider chain for an error keys cannot repair.
+                        self._log(f"[freeda] local OpenCode failure; skipping "
+                                  f"provider rotation: {str(exc)[:200]}")
+                        raise
                     try:
                         mod.report_failure(brain, cand, category, str(exc))
                     except Exception:  # noqa: BLE001
                         pass
-                    last_exc = exc
                     if not mod.should_rotate(category):
                         raise
                     # One retry on another key covers a stalled provider; a

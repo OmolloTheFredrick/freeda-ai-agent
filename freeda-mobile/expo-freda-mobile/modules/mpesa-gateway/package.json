@@ -1,0 +1,9 @@
+{
+  "name": "freeda-mpesa-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ts",
+  "peerDependencies": {
+    "expo": "*"
+  }
+}

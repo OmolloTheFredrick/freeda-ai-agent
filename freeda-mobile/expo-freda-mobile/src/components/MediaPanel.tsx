@@ -18,9 +18,12 @@ type Props = {
   gateway: GatewayClient | null;
   visible: boolean;
   onClose: () => void;
+  /** Open directly on Music or Video from the app shortcuts. */
+  initialTab?: MediaKind;
   onPlay: (item: MediaItem) => void;
   /** Play a list (the shared queue, a playlist) from a song. */
   onPlayQueue: (hits: MediaHit[], start: number, from?: string | null) => void;
+  onPlayVideoQueue: (hits: MediaHit[], start: number, from?: string | null) => void;
   /** A picked search result joins the shared queue and plays, as on the desktop player. */
   onPlayAdding: (hit: MediaHit) => void;
   /** The queue every Freeda device shares; null until it has loaded. */
@@ -40,7 +43,7 @@ type Props = {
 };
 
 /** A song's menu: where it was opened from decides what it offers. */
-type Menu = { hit: MediaHit; from: 'shared' | 'search' | { playlist: string } };
+type Menu = { hit: MediaHit; from: 'shared' | 'video-queue' | 'search' | { playlist: string } };
 
 const PAGE = 40;
 const ROW = 64;
@@ -55,13 +58,14 @@ export const clock = (s?: number) => {
 };
 
 export function MediaPanel({
-  gateway, visible, onClose, onPlay, onPlayQueue, onPlayAdding, shared, onOpen, playing, onQueueAdd, onQueueRemove, onQueueClear, onAsk, station,
+  gateway, visible, onClose, initialTab = 'music', onPlay, onPlayQueue, onPlayVideoQueue, onPlayAdding, shared, onOpen, playing, onQueueAdd, onQueueRemove, onQueueClear, onAsk, station,
 }: Props) {
-  const [tab, setTab] = useState<MediaKind>('music');
+  const [tab, setTab] = useState<MediaKind>(initialTab);
   const [stations, setStations] = useState<MediaStation[]>([]);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<MediaHit[]>([]);
   const [lists, setLists] = useState<{ name: string; count: number }[]>([]);
+  const [videoQueue, setVideoQueue] = useState<{ items: MediaHit[]; index: number }>({ items: [], index: -1 });
   const [saved, setSaved] = useState<{ title: string; items: MediaHit[] } | null>(null);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState('');
@@ -97,6 +101,13 @@ export function MediaPanel({
     return () => clearInterval(t);
   }, [visible, tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!visible || !gateway || tab !== 'video') return;
+    const refresh = () => gateway.videoQueue().then(setVideoQueue).catch(() => {});
+    const t = setInterval(refresh, REFRESH_MS);
+    return () => clearInterval(t);
+  }, [visible, gateway, tab]);
+
   // Genre tags come from song notes the backend keeps writing, so re-read them with the queue.
   const loadTags = () => { gateway?.mediaTags().then(setTagData).catch(() => {}); };
   useEffect(() => {
@@ -106,10 +117,19 @@ export function MediaPanel({
     return () => clearInterval(t);
   }, [visible, gateway, tab]);
 
-  const loadLists = () => { gateway?.mediaLibrary().then((r) => setLists(r.playlists)).catch(() => {}); };
+  const loadLists = () => {
+    if (!gateway) return;
+    (tab === 'video' ? gateway.videoLibrary() : gateway.mediaLibrary()).then((r) => setLists(r.playlists)).catch(() => {});
+  };
   useEffect(() => {
     if (!visible || !gateway || tab !== 'music') return;
     gateway.mediaLibrary().then((r) => setLists(r.playlists)).catch(() => {});
+  }, [visible, gateway, tab]);
+
+  useEffect(() => {
+    if (!visible || !gateway || tab !== 'video') return;
+    gateway.videoQueue().then(setVideoQueue).catch((e) => setError(e?.message || String(e)));
+    gateway.videoLibrary().then((r) => setLists(r.playlists)).catch(() => {});
   }, [visible, gateway, tab]);
 
   useEffect(() => {
@@ -132,10 +152,12 @@ export function MediaPanel({
     }
   };
 
-  const saveTo = (name: string, hit: MediaHit) => act(`Added to ${name}`, () => gateway!.mediaPlaylistAdd(name, hit));
+  const saveTo = (name: string, hit: MediaHit) => act(`Added to ${name}`, () => tab === 'video'
+    ? gateway!.videoPlaylistAdd(name, hit) : gateway!.mediaPlaylistAdd(name, hit));
 
   const removeFrom = (name: string, hit: MediaHit) => act(`Removed from ${name}`, async () => {
-    const items = await gateway!.mediaPlaylistRemove(name, hit.target);
+    const items = tab === 'video' ? await gateway!.videoPlaylistRemove(name, hit.target)
+      : await gateway!.mediaPlaylistRemove(name, hit.target);
     setSaved((s) => (s && s.title === name ? { ...s, items } : s));
   });
 
@@ -143,20 +165,25 @@ export function MediaPanel({
     const name = raw.trim();
     if (!name || !gateway) return;
     void act(hit ? `Added to ${name}` : `Created ${name}`, async () => {
-      setLists(await gateway.mediaPlaylistCreate(name));
-      if (hit) await gateway.mediaPlaylistAdd(name, hit);
+      setLists(tab === 'video' ? await gateway.videoPlaylistCreate(name) : await gateway.mediaPlaylistCreate(name));
+      if (hit) {
+        if (tab === 'video') await gateway.videoPlaylistAdd(name, hit);
+        else await gateway.mediaPlaylistAdd(name, hit);
+      }
     });
   };
 
-  const confirmClear = () => Alert.alert('Clear the queue?', 'It empties on every Freeda device.', [
+  const confirmClear = () => Alert.alert('Clear the queue?', tab === 'video' ? 'This clears your saved video queue.' : 'It empties on every Freeda device.', [
     { text: 'Cancel', style: 'cancel' },
-    { text: 'Clear', style: 'destructive', onPress: () => void act('Queue cleared', onQueueClear) },
+    { text: 'Clear', style: 'destructive', onPress: () => void act('Queue cleared', async () => {
+      if (tab === 'video') setVideoQueue(await gateway!.videoQueueClear()); else await onQueueClear();
+    }) },
   ]);
 
-  const confirmDelete = (name: string) => Alert.alert(`Delete ${name}?`, 'The songs stay in your queue and other playlists.', [
+  const confirmDelete = (name: string) => Alert.alert(`Delete ${name}?`, `The ${tab === 'video' ? 'videos' : 'songs'} stay in your queue and other playlists.`, [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: () => void act(`Deleted ${name}`, async () => {
-      setLists(await gateway!.mediaPlaylistDelete(name));
+      setLists(tab === 'video' ? await gateway!.videoPlaylistDelete(name) : await gateway!.mediaPlaylistDelete(name));
       setSaved(null);
     }) },
   ]);
@@ -165,7 +192,7 @@ export function MediaPanel({
     if (!gateway || busy) return;
     setBusy(`list:${name}`); setError('');
     try {
-      const items = await gateway.mediaPlaylist(name);
+      const items = tab === 'video' ? await gateway.videoPlaylist(name) : await gateway.mediaPlaylist(name);
       setSaved({ title: name, items }); setQuery(''); setHits([]);
     } catch (e: any) {
       setError(e?.message || String(e));
@@ -174,7 +201,7 @@ export function MediaPanel({
     }
   };
 
-  const pick = (kind: MediaKind) => { setTab(kind); setHits([]); setSaved(null); setQuery(''); setError(''); };
+  const pick = (kind: MediaKind) => { setTab(kind); setHits([]); setSaved(null); setQuery(''); setError(''); setTagOn(''); };
 
   const search = async () => {
     if (!gateway || !query.trim() || busy) return;
@@ -210,22 +237,32 @@ export function MediaPanel({
 
   const playHit = (index: number) => {
     if (tab === 'music') { onPlayAdding(hits[index]); setHits([]); setQuery(''); onClose(); return; }
+    if (tab === 'video') {
+      const hit = hits[index];
+      const items = [...videoQueue.items];
+      let at = items.findIndex((h) => h.target === hit.target);
+      if (at < 0) { items.push(hit); at = items.length - 1; }
+      void gateway?.videoQueueSet(items, at).then((q) => {
+        setVideoQueue(q); onPlayVideoQueue(q.items, q.index, 'video'); onClose();
+      }).catch((e) => setError(e?.message || String(e)));
+      return;
+    }
     void play(hits[index].target, hits[index].target);
   };
 
   const addHit = (hit: MediaHit) => {
     if (!gateway || added.has(hit.target)) return;
     setAdded((s) => new Set(s).add(hit.target));
-    gateway.mediaQueueAdd([hit]).then(onOpen).catch((e) => {
+    (tab === 'video' ? gateway.videoQueueAdd([hit]).then((q) => setVideoQueue(q)) : gateway.mediaQueueAdd([hit]).then(onOpen)).catch((e) => {
       setAdded((s) => { const n = new Set(s); n.delete(hit.target); return n; });
       setError(e?.message || String(e));
     });
   };
 
   const needle = saved ? query.trim().toLowerCase() : '';
-  const showList = tab === 'music' && !hits.length && busy !== 'search' && (!!saved || !!shared?.items.length);
+  const showList = (tab === 'music' || tab === 'video') && !hits.length && busy !== 'search' && (!!saved || !!(tab === 'video' ? videoQueue.items.length : shared?.items.length));
   const sharedItems = shared?.items;
-  const listItems = useMemo(() => (saved ? saved.items : sharedItems ?? []), [saved, sharedItems]);
+  const listItems = useMemo(() => (saved ? saved.items : tab === 'video' ? videoQueue.items : sharedItems ?? []), [saved, sharedItems, tab, videoQueue.items]);
   const songsBy = tagData?.songsBy;
   const groupsOf = (h: MediaHit, k: GroupKind) => songsBy?.[h.target]?.[k] ?? [];
   const tagsOf = (h: MediaHit) => groupsOf(h, 'genre');
@@ -248,7 +285,10 @@ export function MediaPanel({
   const activeAt = phoneAt >= 0 ? phoneAt : (!saved && shared ? shared.index : -1);
   /** With a filter on, play just the matching songs, like the desktop "Play <genre>". */
   const playFrom = (start: number) => {
-    if (filtering) {
+    if (tab === 'video') {
+      onPlayVideoQueue(saved ? listItems : rows.map((r) => r.h), filtering ? Math.max(0, rows.findIndex((r) => r.i === start)) : start,
+        saved ? `video-playlist:${saved.title}` : 'video');
+    } else if (filtering) {
       onPlayQueue(rows.map((r) => r.h), Math.max(0, rows.findIndex((r) => r.i === start)), tagShown ? `${onKind}:${tagShown}` : null);
     } else {
       onPlayQueue(listItems, start);
@@ -302,7 +342,7 @@ export function MediaPanel({
 
             {!!error && <Text style={styles.error} numberOfLines={3}>{error}</Text>}
 
-            {tab === 'music' && !saved && !hits.length && lists.length > 0 && (
+            {(tab === 'music' || tab === 'video') && !saved && !hits.length && lists.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}
                 contentContainerStyle={styles.chipsRow}>
                 {lists.map((l) => (
@@ -316,7 +356,7 @@ export function MediaPanel({
                   </Pressable>
                 ))}
                 <Pressable onPress={() => setNaming('')} style={({ pressed }) => [styles.chip, styles.chipNew, pressed && styles.pressed]}
-                  accessibilityLabel="New playlist">
+                  accessibilityLabel={tab === 'video' ? 'New video playlist' : 'New playlist'}>
                   <MaterialCommunityIcons name="plus" size={14} color={ACCENT} />
                   <Text style={styles.chipText}>New</Text>
                 </Pressable>
@@ -332,8 +372,8 @@ export function MediaPanel({
                     <View>
                       <Text style={styles.sectionTitle}>{saved ? saved.title : 'Now Playing'}</Text>
                       <Text style={styles.sectionMeta}>
-                        {filtering ? `${rows.length} of ${listItems.length} songs${tagShown ? ` · ${tagShown}` : ''}`
-                          : `${listItems.length} ${listItems.length === 1 ? 'song' : 'songs'}${total ? ` · ${clock(total)}` : ''}`}
+                        {filtering ? `${rows.length} of ${listItems.length} ${tab === 'video' ? 'videos' : 'songs'}${tagShown ? ` · ${tagShown}` : ''}`
+                          : `${listItems.length} ${listItems.length === 1 ? (tab === 'video' ? 'video' : 'song') : (tab === 'video' ? 'videos' : 'songs')}${total ? ` · ${clock(total)}` : ''}`}
                       </Text>
                     </View>
                   </Pressable>
@@ -350,7 +390,7 @@ export function MediaPanel({
                     <Text style={styles.playAllText} numberOfLines={1}>{tagShown ? `Play ${tagShown}` : filtering ? 'Play these' : 'Play all'}</Text>
                   </Pressable>
                 </View>
-                {kinds.length > 1 && (
+                {tab === 'music' && kinds.length > 1 && (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.kinds}
                     contentContainerStyle={styles.kindsRow} keyboardShouldPersistTaps="handled">
                     <MaterialCommunityIcons name="shape-outline" size={14} color="#64748b" />
@@ -362,7 +402,7 @@ export function MediaPanel({
                     ))}
                   </ScrollView>
                 )}
-                {chipList.length > 0 && (
+                {tab === 'music' && chipList.length > 0 && (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.genres}
                     contentContainerStyle={styles.chipsRow} keyboardShouldPersistTaps="handled">
                     {chipList.map((g) => {
@@ -379,11 +419,11 @@ export function MediaPanel({
                     })}
                   </ScrollView>
                 )}
-                <TrackList key={saved ? `saved:${saved.title}` : 'shared'} rows={rows} active={filtering ? -1 : activeAt}
-                  playing={playing} onPlay={playFrom} tagsOf={tagsOf}
+                <TrackList key={`${tab}:${saved ? `saved:${saved.title}` : 'queue'}`} rows={rows} active={tab === 'video' ? (!saved ? videoQueue.index : -1) : filtering ? -1 : activeAt}
+                  playing={playing} onPlay={playFrom} tagsOf={tab === 'music' ? tagsOf : () => []}
                   onTag={(t) => pickTag('genre', t)}
-                  empty={filtering ? 'No songs match.' : 'No songs yet. Use ⋯ on any song to add it here.'}
-                  onMore={(hit) => setMenu({ hit, from: saved ? { playlist: saved.title } : 'shared' })} />
+                  empty={filtering ? 'No items match.' : `No ${tab === 'video' ? 'videos' : 'songs'} yet. Use ⋯ on any item to save it.`}
+                  onMore={(hit) => setMenu({ hit, from: saved ? { playlist: saved.title } : tab === 'video' ? 'video-queue' : 'shared' })} />
               </>
             ) : (
               <ScrollView style={styles.list} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.listPad}>
@@ -405,15 +445,15 @@ export function MediaPanel({
                   </Pressable>
                 ))}
                 {tab === 'radio' && !stations.length && !error && <ActivityIndicator color={ACCENT} style={styles.spin} />}
-                {tab === 'music' && !hits.length && !shared?.items.length && busy !== 'search' && (
-                  <Text style={styles.empty}>Search for a song to start the queue. It plays on every Freeda device.</Text>
+                {(tab === 'music' || tab === 'video') && !hits.length && !(tab === 'video' ? videoQueue.items.length : shared?.items.length) && busy !== 'search' && (
+                  <Text style={styles.empty}>{tab === 'video' ? 'Search for videos to start your video queue.' : 'Search for a song to start the queue. It plays on every Freeda device.'}</Text>
                 )}
                 {tab !== 'radio' && hits.map((h, i) => (
                   <Pressable key={`${h.target}:${i}`} onPress={() => playHit(i)}
-                    onLongPress={tab === 'music' ? () => setMenu({ hit: h, from: 'search' }) : undefined}
+                    onLongPress={tab === 'music' || tab === 'video' ? () => setMenu({ hit: h, from: 'search' }) : undefined}
                     style={({ pressed }) => [styles.track, pressed && styles.pressed]}>
                     {h.thumb ? <Image source={{ uri: smallThumb(h.thumb) }} style={styles.trackThumb} />
-                      : <View style={[styles.trackThumb, styles.iconTile]}><MaterialCommunityIcons name="music-note" size={18} color={ACCENT} /></View>}
+                      : <View style={[styles.trackThumb, styles.iconTile]}><MaterialCommunityIcons name={tab === 'video' || tab === 'movie' ? 'video' : 'music-note'} size={18} color={ACCENT} /></View>}
                     <View style={styles.flex}>
                       <Text style={styles.rowTitle} numberOfLines={1}>{h.title}</Text>
                       {!!h.subtitle && <Text style={styles.rowSub} numberOfLines={1}>{h.subtitle}</Text>}
@@ -426,6 +466,15 @@ export function MediaPanel({
                               size={24} color={added.has(h.target) ? '#34d399' : '#94a3b8'} />
                           </Pressable>
                           <Pressable onPress={() => setMenu({ hit: h, from: 'search' })} hitSlop={10} accessibilityLabel="More">
+                            <MaterialCommunityIcons name="dots-horizontal" size={22} color="#64748b" />
+                          </Pressable>
+                        </View>
+                      ) : tab === 'video' ? (
+                        <View style={styles.rowActions}>
+                          <Pressable onPress={() => addHit(h)} hitSlop={10} accessibilityLabel="Add to video queue">
+                            <MaterialCommunityIcons name={added.has(h.target) ? 'check-circle' : 'plus-circle-outline'} size={24} color={added.has(h.target) ? '#34d399' : '#94a3b8'} />
+                          </Pressable>
+                          <Pressable onPress={() => setMenu({ hit: h, from: 'search' })} hitSlop={10} accessibilityLabel="Video actions">
                             <MaterialCommunityIcons name="dots-horizontal" size={22} color="#64748b" />
                           </Pressable>
                         </View>
@@ -446,7 +495,7 @@ export function MediaPanel({
                 {menu && (
                   <View style={styles.menuHead}>
                     {menu.hit.thumb ? <Image source={{ uri: smallThumb(menu.hit.thumb) }} style={styles.trackThumb} />
-                      : <View style={[styles.trackThumb, styles.iconTile]}><MaterialCommunityIcons name="music-note" size={18} color={ACCENT} /></View>}
+                      : <View style={[styles.trackThumb, styles.iconTile]}><MaterialCommunityIcons name={tab === 'video' ? 'video' : 'music-note'} size={18} color={ACCENT} /></View>}
                     <View style={styles.flex}>
                       <Text style={styles.rowTitle} numberOfLines={1}>{menu.hit.title}</Text>
                       {!!menu.hit.subtitle && <Text style={styles.rowSub} numberOfLines={1}>{menu.hit.subtitle}</Text>}
@@ -473,15 +522,19 @@ export function MediaPanel({
                   </ScrollView>
                 ) : menu && (
                   <>
-                    <MenuItem icon="information-outline" label="Song info" tint="#b8a6ff"
-                      onPress={() => { setInfoFor(menu.hit); closeMenu(); }} />
-                    {menu.from !== 'shared' && (
-                      <MenuItem icon="playlist-plus" label="Add to queue" onPress={() => void act('Added to queue', () => onQueueAdd([menu.hit]))} />
+                    {tab === 'music' && <MenuItem icon="information-outline" label="Song info" tint="#b8a6ff"
+                      onPress={() => { setInfoFor(menu.hit); closeMenu(); }} />}
+                    {menu.from !== 'shared' && menu.from !== 'video-queue' && (
+                      <MenuItem icon="playlist-plus" label={tab === 'video' ? 'Add to video queue' : 'Add to queue'} onPress={() => void act(tab === 'video' ? 'Added to video queue' : 'Added to queue', async () => {
+                        if (tab === 'video') setVideoQueue(await gateway!.videoQueueAdd([menu.hit])); else await onQueueAdd([menu.hit]);
+                      })} />
                     )}
-                    <MenuItem icon="playlist-music-outline" label="Add to playlist…" onPress={() => setPicking(true)} />
-                    {menu.from === 'shared' && (
-                      <MenuItem icon="playlist-remove" label="Remove from queue" danger
-                        onPress={() => void act('Removed from queue', () => onQueueRemove(menu.hit.target))} />
+                    <MenuItem icon="playlist-music-outline" label={tab === 'video' ? 'Add to video playlist…' : 'Add to playlist…'} onPress={() => setPicking(true)} />
+                    {(menu.from === 'shared' || menu.from === 'video-queue') && (
+                      <MenuItem icon="playlist-remove" label={tab === 'video' ? 'Remove from video queue' : 'Remove from queue'} danger
+                        onPress={() => void act('Removed from queue', async () => {
+                          if (menu.from === 'video-queue') setVideoQueue(await gateway!.videoQueueRemove(menu.hit.target)); else await onQueueRemove(menu.hit.target);
+                        })} />
                     )}
                     {typeof menu.from === 'object' && (
                       <MenuItem icon="minus-circle-outline" label={`Remove from ${menu.from.playlist}`} danger
