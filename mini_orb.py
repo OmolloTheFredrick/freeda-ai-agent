@@ -1,7 +1,7 @@
 """Freeda launcher orb: window stacking, reasoning panel, quick input and visual modes.
 
-Visual modes (switch with right-click on Freeda, the ◐ button in the reasoning
-card, or `set_visual("face")` / `cycle_visual()` from Python):
+Visual modes (switch with the ◐ button in the reasoning card, or
+`set_visual("face")` / `cycle_visual()` from Python):
   orb   the glass globe
   face  Freeda's face: a living node network (afro, hoop earrings, orbit arcs,
         ripple base). Eyes follow the pointer and blink, the mouth moves with
@@ -64,6 +64,10 @@ _busy = False
 _mini_focused = False
 _external_prompt = False
 _linger_until = 0.0
+# Set when the user hides the prompt box themselves (Ask marker, right click).
+# It outranks the automatic rules, so the box stays down until the next toggle
+# or the next prompt.
+_panel_hidden = False
 LINGER_SECONDS = 8.0
 _focus_timer: Optional[threading.Timer] = None
 _focus_generation = 0
@@ -106,8 +110,11 @@ def _js(code: str) -> None:
 # Panel: visibility rules and window geometry
 # ---------------------------------------------------------------------------
 def _want_panel() -> bool:
-    # The app fan no longer suppresses the panel: the two share the window and
-    # are meant to be readable together.
+    # A hide the user asked for wins over the automatic rules. Otherwise the app
+    # fan no longer suppresses the panel: the two share the window and are meant
+    # to be readable together.
+    if _panel_hidden:
+        return False
     return bool(
         _geometry is not None
         and window is not None
@@ -223,6 +230,24 @@ def toggle_radial() -> bool:
     return set_radial(not radial_open)
 
 
+def toggle_panel() -> bool:
+    """Flip the prompt box at the user's request (Ask marker, right click).
+
+    Opening counts as an explicit request, so the box shows even when the
+    automatic rules alone would not have brought it up; hiding it sticks until
+    the next toggle or the next prompt.
+    """
+    global _panel_hidden
+    with _panel_lock:
+        opening = not panel_open
+        _panel_hidden = not opening
+    if opening:
+        set_mini_focus(True)
+    else:
+        refresh_panel()
+    return opening
+
+
 # ---------------------------------------------------------------------------
 # Orb state, activity log, input
 # ---------------------------------------------------------------------------
@@ -260,10 +285,12 @@ def cycle_visual() -> str:
 
 
 def begin_prompt(source: str) -> None:
-    global _external_prompt, _linger_until
+    global _external_prompt, _linger_until, _panel_hidden
     with _panel_lock:
         _external_prompt = source != "mini"
         _linger_until = 0.0
+        # A new prompt brings the box back if the user had hidden it.
+        _panel_hidden = False
 
 
 def set_log(lines: List[str]) -> None:
@@ -447,6 +474,9 @@ class Api:
 
     def toggle_radial(self) -> bool:
         return toggle_radial()
+
+    def toggle_panel(self) -> bool:
+        return toggle_panel()
 
     def ask(self, text: str) -> Dict[str, Any]:
         if on_ask is None:
@@ -709,9 +739,9 @@ function renderRadialApps() {
       button.classList.add('radial-app-ask');
       button.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        // Land in the prompt input and leave the fan up: the panel and the fan
-        // share the window, so "Ask" reads with the apps still in reach.
-        openPrompt();
+        // Ask flips the prompt box and leaves the fan up: the panel and the fan
+        // share the window, so the apps stay in reach.
+        togglePrompt();
       });
     } else {
       button.disabled = true;
@@ -1580,8 +1610,8 @@ let userActivated = false;
 window.addEventListener('pointerdown', (ev) => {
   userActivated = true;
   // A press on the orb or a marker must not also open the prompt box: the orb's
-  // click owns the fan, the markers are inert, and right click (or Ask) is the
-  // explicit way into the panel.
+  // click owns the fan, each marker runs its own action, and right click (or
+  // Ask) is the explicit way to flip the panel.
   const onMarker = ev.target && ev.target.closest ? ev.target.closest('.radial-app') : null;
   if (!radialOn && !inside(ev) && !onMarker) notifyFocus(true);
 }, true);
@@ -1612,12 +1642,21 @@ $('q').addEventListener('keydown', (e) => {
 });
 $('q').addEventListener('focus', () => { const a = api(); if (a && a.focus_input) a.focus_input(); });
 
-// Open (or re-focus) the prompt box without touching the app fan, so the two
-// can be up together.
-function openPrompt() {
+// The Ask marker and the orb's right click are the same toggle: the prompt box
+// flips visible or hidden, and the app fan is left exactly as it is so the two
+// can still be up together.
+function togglePrompt() {
   const a = api();
-  if (a && a.focus_changed) a.focus_changed(true);
-  else setPanel(true);
+  const opening = !panelOn;
+  if (a && a.toggle_panel) a.toggle_panel();
+  else setPanel(opening);
+  if (!opening) {
+    // Drop focus off anything the box held, so keys and Enter cannot land on a
+    // control the user can no longer see.
+    const el = document.activeElement;
+    if (el && el.blur && el !== document.body) el.blur();
+    return;
+  }
   const q = $('q');
   if (q) requestAnimationFrame(() => { try { q.focus(); } catch (e) {} });
 }
@@ -1650,9 +1689,9 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('contextmenu', (ev) => {
   if (!inside(ev)) return;
   ev.preventDefault();
-  // Right click opens the prompt box; the orb/face switch moved to the card's
-  // eye button (and the Api), so it no longer shadows the launcher.
-  openPrompt();
+  // Right click flips the prompt box too; the orb/face switch moved to the
+  // card's eye button (and the Api), so it no longer shadows the launcher.
+  togglePrompt();
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Escape' || !radialOn) return;
