@@ -58,6 +58,7 @@ on_layout: Optional[Callable[[], None]] = None
 _widgets: Callable[[], List[Tuple[str, Any]]] = lambda: []
 _geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
 _orb_size = 131
+_last_place: Optional[Tuple[int, int, int, int]] = None
 _state = "idle"
 _busy = False
 _mini_focused = False
@@ -115,14 +116,25 @@ def _want_panel() -> bool:
 
 
 def _place() -> None:
+    """Fit the launcher window to the current panel/fan state.
+
+    Identical rects are skipped: the panel/fan toggles ask to settle more than
+    once, and each real resize makes the webview reflow and repaint the orb, so
+    re-asserting the same frame only adds flicker.
+    """
+    global _last_place
     if window is None or _geometry is None:
         return
     try:
         x, y, w, h = _geometry(panel_open, radial_open)
     except TypeError:
         x, y, w, h = _geometry(panel_open)
+    rect = (int(x), int(y), int(w), int(h))
 
     def work() -> None:
+        global _last_place
+        if rect == _last_place:
+            return
         try:
             # Simply resize. The JS handles the settling via a debounce timer.
             try:
@@ -138,6 +150,7 @@ def _place() -> None:
             except Exception:
                 window.resize(w, h)
                 window.move(x, y)
+            _last_place = rect
 
         except Exception as exc:
             print(f"[panel] could not resize the launcher window: {type(exc).__name__}: {exc}", flush=True)
@@ -201,17 +214,7 @@ def set_radial(opened: bool) -> bool:
         if opened == radial_open:
             return radial_open
         radial_open = opened
-    # Hand the fan its final window size so it lays out at full scale straight
-    # away; otherwise it would draw against the still-collapsed window and jump
-    # once the resize settles.
-    args = json.dumps(opened)
-    if opened and _geometry is not None:
-        try:
-            size = _geometry(False, True)[2:]
-            args += f", {int(size[0])}, {int(size[1])}"
-        except Exception:  # noqa: BLE001 - geometry may only take `expanded`
-            pass
-    _js(f"setRadial({args})")
+    _js(f"setRadial({json.dumps(opened)})")
     refresh_panel()
     _place()
     return radial_open
@@ -483,7 +486,7 @@ html, body {
 /* Reasoning card + quick input (left of the globe) */
 #panel {
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px;
-  margin: 0 0 12px 4px;
+  margin: 0 20px 12px 4px;   /* right gap keeps the card clear of the orb */
   opacity: 0; transform: translateX(12px);
   pointer-events: none;
   transition: opacity .28s ease, transform .28s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -535,12 +538,20 @@ body.has-reply #reply { display: block; }
 /* Decorative radial app fan. The native window grows around it so it never
    gets clipped; the orb remains the visual and interaction focal point. */
 #radial-track, #radial-apps { position: absolute; inset: 0; pointer-events: none; }
-#radial-track { z-index: 1; width: 100%; height: 100%; overflow: visible; opacity: 0; transition: opacity .25s ease; }
+/* Sized from JS and pinned to the same corner as the orb, so its coordinates
+   do not depend on the window size. */
+#radial-track { z-index: 1; left: auto; top: auto; right: 0; bottom: 0;
+                overflow: visible; opacity: 0; transition: opacity .25s ease; }
 #radial-track path { fill: none; stroke: hsla(var(--h), 100%, 78%, .26); stroke-width: 1;
                      stroke-dasharray: 2 6; }
 #radial-apps { z-index: 2; }
+/* Anchored to the window's bottom-right corner (where the orb sits) instead of
+   its top-left, so the markers hold their place when the native window grows or
+   shrinks around them. `--orb/2 - 38px` is the orb centre less one button box,
+   which lands the -50% translate exactly on the orb centre. */
 .radial-app {
-  position: absolute; left: 0; top: 0; width: 38px; height: 38px; padding: 0;
+  position: absolute; right: calc(var(--orb) / 2 - 38px); bottom: calc(var(--orb) / 2 - 38px);
+  width: 38px; height: 38px; padding: 0;
   display: flex; align-items: center; justify-content: center; border-radius: 50%;
   color: var(--app-color); background: linear-gradient(160deg, rgba(17,30,68,.96), rgba(6,11,34,.97));
   border: 1px solid hsla(var(--h), 100%, 76%, .5);
@@ -568,7 +579,7 @@ body.radial-open .radial-app:hover {
   border-color: hsl(var(--h), 100%, 86%);
   box-shadow: 0 0 19px var(--app-glow), inset 0 0 12px hsla(var(--h), 100%, 72%, .24);
 }
-body.radial-open #panel { opacity: 0; transform: translateX(12px); pointer-events: none; }
+body.radial-open #panel { opacity: 0; transform: translateX(12px); pointer-events: none; transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .radial-app, #radial-track { transition-duration: .01ms; }
 }
@@ -656,22 +667,21 @@ const RADIAL_APPS = [
   { name: 'Settings', hue: 170, glow: 'rgba(45,212,191,.3)', icon: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2v.2a2 2 0 1 1-4 0V19a1.7 1.7 0 0 0-2.9-1.2l-.1.1A2 2 0 1 1 4 15l.1-.1A1.7 1.7 0 0 0 3 12H3a2 2 0 1 1 0-4h.2A1.7 1.7 0 0 0 4.4 5l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 1h.2a2 2 0 1 1 4 0v.2A1.7 1.7 0 0 0 17 2.4l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 8h.2a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 3z" transform="translate(1.4 1.5) scale(.88)"/>' }
 ];
 
-// The orb always sits in the window's bottom-right corner, so the fan is laid
-// out from that fixed anchor instead of the transient window bounds. Markers
-// then stay put while the native window grows around them, and the radius
-// scales with the orb rather than with whatever size the window happens to be
-// mid-animation.
-function renderRadialApps(winW, winH) {
+// The orb sits in the window's bottom-right corner and the markers are anchored
+// there in CSS, so the fan needs no window measurements at all: it holds its
+// place while the native window grows or shrinks around it, and the radius
+// scales with the orb.
+function renderRadialApps() {
   const root = $('radial-apps'), track = $('radial-track'), box = $('orbbox');
   if (!root || !box) return;
   root.textContent = '';
   const orb = box.offsetWidth || 131, half = orb / 2;
-  const vw = winW || window.innerWidth || orb, vh = winH || window.innerHeight || orb;
-  const cx = vw - half, cy = vh - half;
-  const reach = Math.max(24, Math.min(cx, cy) - 22);
-  const radius = clamp(orb * 1.14, 88, reach);
+  const radius = orb * 1.14;
+  const fan = Math.ceil(radius * 2 + 80);   // square pinned bottom-right for the arc
+  if (track) { track.style.width = fan + 'px'; track.style.height = fan + 'px'; }
+  const corner = fan - half;                // orb centre in the track's coordinates
   const step = 95 / (RADIAL_APPS.length - 1);   // arc spans 95°, left of the orb
-  const points = [[cx, cy]];
+  const points = [[corner, corner]];
   RADIAL_APPS.forEach((app, i) => {
     const angle = (-170 + i * step) * Math.PI / 180;
     const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
@@ -679,8 +689,6 @@ function renderRadialApps(winW, winH) {
     button.className = 'radial-app';
     button.setAttribute('role', 'img');
     button.setAttribute('aria-label', app.name);
-    button.style.left = cx.toFixed(1) + 'px';
-    button.style.top = cy.toFixed(1) + 'px';
     button.style.setProperty('--dx', x.toFixed(1) + 'px');
     button.style.setProperty('--dy', y.toFixed(1) + 'px');
     button.style.setProperty('--app-color', 'hsl(' + app.hue + ', 100%, 77%)');
@@ -689,7 +697,7 @@ function renderRadialApps(winW, winH) {
     button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + app.icon + '</svg>' +
       '<span class="radial-app-label">' + app.name + '</span>';
     root.appendChild(button);
-    points.push([cx + x, cy + y]);
+    points.push([corner + x, corner + y]);
   });
   if (track) {
     const path = $('radial-path');
@@ -697,10 +705,10 @@ function renderRadialApps(winW, winH) {
   }
 }
 let radialOn = false;
-function setRadial(on, winW, winH) {
+function setRadial(on) {
   radialOn = !!on;
   document.body.classList.toggle('radial-open', radialOn);
-  if (radialOn) requestAnimationFrame(() => renderRadialApps(winW, winH));
+  if (radialOn) requestAnimationFrame(renderRadialApps);
   else requestAnimationFrame(() => { if (!panelOn) renderRadialApps(); });
 }
 
@@ -710,8 +718,10 @@ let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, R = 28;
 function resize() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   W = cv.clientWidth || 131; H = cv.clientHeight || 131;
-  cv.width = Math.max(1, Math.floor(W * DPR));
-  cv.height = Math.max(1, Math.floor(H * DPR));
+  // Assigning width/height clears the canvas, so only touch them when the
+  // backing store really changed; otherwise every window resize blinks the orb.
+  const bw = Math.max(1, Math.floor(W * DPR)), bh = Math.max(1, Math.floor(H * DPR));
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
   CX = W / 2; CY = H / 2;
   R = Math.min(W, H) / 3;
   document.documentElement.style.setProperty('--R', R.toFixed(1) + 'px');
@@ -1548,11 +1558,13 @@ function notifyFocus(focused) { const a = api(); if (a && a.focus_changed) a.foc
 let userActivated = false;
 window.addEventListener('pointerdown', (ev) => {
   userActivated = true;
-  // The orb itself opens/closes the radial menu and should not also trigger
-  // the reasoning panel's focus expansion.
-  if (!inside(ev)) notifyFocus(true);
+  // The orb opens/closes the fan and the markers are inert, so a press on
+  // either must not also expand the reasoning panel: the two states share one
+  // window, and arming the panel behind the fan makes it pop open on close.
+  const onMarker = ev.target && ev.target.closest ? ev.target.closest('.radial-app') : null;
+  if (!radialOn && !inside(ev) && !onMarker) notifyFocus(true);
 }, true);
-window.addEventListener('focus', () => { if (userActivated) notifyFocus(true); });
+window.addEventListener('focus', () => { if (userActivated && !radialOn) notifyFocus(true); });
 window.addEventListener('blur', () => notifyFocus(false));
 $('hide-card').addEventListener('click', (ev) => {
   ev.stopPropagation();
@@ -1598,9 +1610,14 @@ document.addEventListener('click', (ev) => {
   if (!inside(ev)) return;
   kick = 1;
   const a = api();
-  if (a && a.focus_changed) a.focus_changed(true);
+  const opening = !radialOn;
+  // The orb is the launcher. Opening the fan must not also open the reasoning
+  // panel, or the panel's wide window flashes before the fan's takes over.
+  // Closing the fan hands the window back to the prompt box, so arm the panel
+  // before the fan tears down and the window only changes size once.
+  if (!opening && a && a.focus_changed) a.focus_changed(true);
   if (a && a.toggle_radial) a.toggle_radial();
-  else setRadial(!radialOn);
+  else setRadial(opening);
 });
 document.addEventListener('contextmenu', (ev) => {
   if (!inside(ev)) return;
