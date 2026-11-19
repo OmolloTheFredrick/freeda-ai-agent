@@ -17,7 +17,11 @@ export type ResolvedMedia = {
   title?: string;
   subtitle?: string;
   thumb?: string;
+  target?: string;
+  shareUrl?: string;
+  qualities?: { id: string; label: string; url: string; audio?: string; muxed?: boolean }[];
 };
+export type SharedVideoItem = { title: string; subtitle?: string; thumb?: string; target: string; url?: string };
 
 type BridgeFrame = {
   type?: string;
@@ -81,4 +85,26 @@ export async function searchMedia(kind: PlayerKind, query: string): Promise<Medi
 
 export function resolveMedia(kind: PlayerKind, target: string): Promise<ResolvedMedia> {
   return call<ResolvedMedia>('media.play', { kind, target }, 180_000);
+}
+
+export function videoQueue(): Promise<{ items: SharedVideoItem[]; index: number }> {
+  return call('media.video.queue', {}, 15_000);
+}
+export function addVideoQueue(items: SharedVideoItem[]): Promise<{ items: SharedVideoItem[]; index: number }> {
+  return call('media.video.queue.add', { items }, 15_000);
+}
+export function setVideoQueue(items: SharedVideoItem[], index: number): Promise<{ items: SharedVideoItem[]; index: number }> {
+  return call('media.video.queue.set', { items, index }, 15_000);
+}
+export function videoLibrary(): Promise<{ playlists: { name: string; count: number }[] }> {
+  return call('media.video.library', {}, 15_000);
+}
+export function videoPlaylist(name: string): Promise<{ items: SharedVideoItem[] }> {
+  return call('media.video.playlist', { name }, 15_000);
+}
+export function addVideoPlaylist(name: string, item: SharedVideoItem): Promise<unknown> {
+  return call('media.video.playlist.add', { name, item }, 15_000);
+}
+export function toggleVideoLike(item: SharedVideoItem): Promise<{ liked: boolean }> {
+  return call('media.video.like', { item }, 15_000);
 }

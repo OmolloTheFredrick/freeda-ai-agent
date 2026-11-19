@@ -10,11 +10,11 @@ import {
 
 import MediaOverlay from './src/MediaOverlay';
 import { MediaBrowser } from './src/MediaBrowser';
-import type { ResolvedMedia } from './src/mediaGateway';
+import { addVideoQueue, resolveMedia, type MediaResult, type PlayerKind, type ResolvedMedia } from './src/mediaGateway';
 import RadioWidget from './src/RadioWidget';
 
 type MediaRequest =
-  | { kind: 'radio'; url?: string; label: string }
+  | { kind: 'radio'; url?: string; label: string; positionMs?: number }
   | {
       kind: 'audio' | 'video' | 'movie';
       url?: string;
@@ -23,6 +23,12 @@ type MediaRequest =
       thumb?: string;
       audioUrl?: string;
       hls?: boolean;
+      positionMs?: number;
+      target?: string;
+      loading?: boolean;
+      error?: string;
+      qualities?: ResolvedMedia['qualities'];
+      shareUrl?: string;
     };
 
 /** Decode one `a=b&c=d` string. React Native's URLSearchParams is incomplete. */
@@ -70,6 +76,8 @@ function parseMedia(raw: string | null): MediaRequest | 'stop' | null {
   }
 
   const url = params.url || undefined;
+  const parsedPosition = Number(params.positionMs || params.position || 0);
+  const positionMs = Number.isFinite(parsedPosition) && parsedPosition > 0 ? parsedPosition : undefined;
   const openPlayer = action.toLowerCase() === 'open';
   if (!url && !openPlayer) {
     return null;
@@ -97,6 +105,8 @@ function parseMedia(raw: string | null): MediaRequest | 'stop' | null {
     thumb: params.thumb || '',
     audioUrl: params.audio || undefined,
     hls: params.hls === '1' || params.hls === 'true',
+    positionMs,
+    target: params.target || params.page || url,
   };
 }
 
@@ -108,16 +118,38 @@ export default function App() {
     BackHandler.exitApp();
   }, []);
 
-  const playResolvedMedia = useCallback((item: ResolvedMedia) => {
+  const playTarget = useCallback(async (kind: PlayerKind, item: MediaResult) => {
     setMedia({
-      kind: item.kind,
-      url: item.url,
-      label: item.title || (item.kind === 'movie' ? 'Freeda Movie' : 'Freeda Video'),
+      kind,
+      label: item.title,
       subtitle: item.subtitle || '',
       thumb: item.thumb || '',
-      audioUrl: item.audio || undefined,
-      hls: item.hls,
+      target: item.target,
+      loading: true,
     });
+    try {
+      const resolved = await resolveMedia(kind, item.target);
+      await addVideoQueue([{ ...item, url: resolved.url }]);
+      setMedia((current) => !current || !('target' in current) || current.target !== item.target ? current : {
+        ...current,
+        kind,
+        url: resolved.url,
+        label: resolved.title || item.title,
+        subtitle: resolved.subtitle || item.subtitle || '',
+        thumb: resolved.thumb || item.thumb || '',
+        audioUrl: resolved.audio,
+        hls: resolved.hls,
+        target: item.target,
+        shareUrl: resolved.shareUrl,
+        qualities: resolved.qualities,
+      });
+    } catch (error) {
+      setMedia((current) => !current || !('target' in current) || current.target !== item.target ? current : {
+        ...current,
+        loading: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -162,10 +194,11 @@ export default function App() {
           stationName={media.label}
           onClose={handleClose}
         />
-      ) : (media.kind === 'movie' || media.kind === 'video') && !media.url ? (
+      ) : (media.kind === 'movie' || media.kind === 'video') && !media.url && !media.loading && !media.error ? (
         <MediaBrowser
           kind={media.kind}
-          onPlay={playResolvedMedia}
+          onPlay={(item) => void playTarget(media.kind as PlayerKind, item)}
+          onQueueAdd={(item) => { void addVideoQueue([item]); }}
           onClose={handleClose}
         />
       ) : (
@@ -178,6 +211,13 @@ export default function App() {
           subtitle={media.subtitle}
           thumb={media.thumb}
           hls={media.hls}
+          positionMs={media.positionMs}
+          loading={media.loading}
+          loadingError={media.error}
+          target={media.target}
+          qualities={media.qualities}
+          onPlayTarget={(target, title, subtitle, thumb) => void playTarget(
+            media.kind === 'movie' ? 'movie' : 'video', { target, title, subtitle, thumb: thumb || '' })}
           onClose={handleClose}
         />
       )}

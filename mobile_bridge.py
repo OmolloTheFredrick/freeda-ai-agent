@@ -1085,6 +1085,9 @@ async def handle_request(websocket, data: dict) -> None:
                 mobile_media.video_queue_remove, str(params.get("target") or "")))
         elif method == "media.video.queue.clear":
             await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.video_queue_clear))
+        elif method == "media.video.like":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.video_toggle_like, params.get("item") or {}))
         elif method == "media.video.library":
             await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.video_library))
         elif method == "media.video.playlist":

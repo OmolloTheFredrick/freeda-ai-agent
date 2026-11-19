@@ -215,6 +215,10 @@ def video_queue_clear() -> dict:
     return video_queue()
 
 
+def video_toggle_like(item: dict) -> dict:
+    return {"liked": media_store.video_toggle_like(item or {})}
+
+
 def video_library() -> dict:
     return {"playlists": media_store.video_library()}
 

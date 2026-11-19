@@ -11,18 +11,19 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { resolveMedia, searchMedia, type MediaResult, type PlayerKind, type ResolvedMedia } from './mediaGateway';
+import { searchMedia, type MediaResult, type PlayerKind } from './mediaGateway';
 import { PlayGlyph } from './PlayGlyph';
 
 type Props = {
   kind: PlayerKind;
-  onPlay: (item: ResolvedMedia) => void;
+  onPlay: (item: MediaResult) => void;
+  onQueueAdd: (item: MediaResult) => void;
   onClose: () => void;
 };
 
 const BRAND = '#55bdff';
 
-export function MediaBrowser({ kind, onPlay, onClose }: Props) {
+export function MediaBrowser({ kind, onPlay, onQueueAdd, onClose }: Props) {
   const movieMode = kind === 'movie';
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<MediaResult[]>([]);
@@ -48,36 +49,37 @@ export function MediaBrowser({ kind, onPlay, onClose }: Props) {
     } finally { setBusy(''); }
   }, [kind, movieMode, query]);
 
-  const play = async (item: MediaResult) => {
+  const play = (item: MediaResult) => {
     Keyboard.dismiss();
-    setBusy('play'); setError(''); setStatus(`Preparing ${item.title}…`);
-    try {
-      onPlay(await resolveMedia(kind, item.target));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setStatus(''); setBusy('');
-    }
+    setBusy('play'); setError(''); setStatus(`Opening player for ${item.title}…`);
+    onPlay(item);
   };
 
   const renderItem = ({ item, index }: { item: MediaResult; index: number }) => (
-    <Pressable
-      focusable
-      hasTVPreferredFocus={index === 0 && results.length > 0}
-      accessibilityRole="button"
-      accessibilityLabel={`Play ${item.title}${item.subtitle ? `, ${item.subtitle}` : ''}`}
-      disabled={busy !== ''}
-      onPress={() => void play(item)}
-      style={({ focused }) => [styles.card, focused && styles.cardFocused]}
-    >
+    <View style={styles.card}>
+      <Pressable
+        focusable
+        hasTVPreferredFocus={index === 0 && results.length > 0}
+        accessibilityRole="button"
+        accessibilityLabel={`Play ${item.title}${item.subtitle ? `, ${item.subtitle}` : ''}`}
+        disabled={busy !== ''}
+        onPress={() => play(item)}
+        style={({ focused }) => [styles.cardMain, focused && styles.cardFocused]}
+      >
       <View style={styles.poster}>
         {item.thumb ? <Image source={{ uri: item.thumb }} style={styles.posterImage} resizeMode="cover" /> : (
           <View style={styles.posterFallback}><Ionicons name={movieMode ? 'film-outline' : 'play-circle-outline'} size={44} color="#8fb6df" /></View>
         )}
-          <View style={styles.posterPlay}><PlayGlyph size={18} color="#fff" /></View>
+        <View style={styles.posterPlay}><PlayGlyph size={18} color="#fff" /></View>
       </View>
       <Text numberOfLines={1} style={styles.cardTitle}>{item.title}</Text>
       {!!item.subtitle && <Text numberOfLines={1} style={styles.cardSubtitle}>{item.subtitle}</Text>}
-    </Pressable>
+      </Pressable>
+      <Pressable focusable accessibilityRole="button" accessibilityLabel={`Add ${item.title} to video queue`}
+        onPress={() => onQueueAdd(item)} style={({ focused }) => [styles.queueAdd, focused && styles.queueAddFocused]}>
+        <Ionicons name="add" size={16} color="#eaf4ff" /><Text style={styles.queueLabel}>QUEUE</Text>
+      </Pressable>
+    </View>
   );
 
   return (
@@ -182,8 +184,12 @@ const styles = StyleSheet.create({
   status: { color: '#8ea6c9', fontSize: 12, flex: 1, textAlign: 'right', marginLeft: 16 },
   grid: { paddingBottom: 14 },
   row: { gap: 14, marginBottom: 14 },
-  card: { flex: 1, maxWidth: '20%', minWidth: 100, padding: 7, borderRadius: 11, borderWidth: 1, borderColor: 'transparent', backgroundColor: 'rgba(14,27,49,.68)' },
+  card: { flex: 1, maxWidth: '20%', minWidth: 100, borderRadius: 11, backgroundColor: 'rgba(14,27,49,.68)', overflow: 'hidden' },
+  cardMain: { padding: 7, borderWidth: 1, borderColor: 'transparent', borderRadius: 11 },
   cardFocused: { borderColor: '#8acfff', backgroundColor: 'rgba(37,74,113,.8)', transform: [{ scale: 1.035 }] },
+  queueAdd: { marginHorizontal: 7, marginBottom: 7, minHeight: 28, borderRadius: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: 'rgba(56,189,248,.16)' },
+  queueAddFocused: { backgroundColor: 'rgba(56,189,248,.45)', borderColor: '#8acfff', borderWidth: 1 },
+  queueLabel: { color: '#d4e9ff', fontSize: 9, fontWeight: '700', letterSpacing: 0.8 },
   poster: { width: '100%', aspectRatio: 1.58, borderRadius: 7, overflow: 'hidden', backgroundColor: '#101e32', alignItems: 'center', justifyContent: 'center' },
   posterImage: { width: '100%', height: '100%' },
   posterFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
