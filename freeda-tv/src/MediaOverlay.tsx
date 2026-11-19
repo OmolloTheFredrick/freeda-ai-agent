@@ -4,7 +4,7 @@ import { useEvent } from 'expo';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useVideoPlayer, VideoView, type VideoPlayer, type VideoSource } from 'expo-video';
 import { PlayGlyph } from './PlayGlyph';
-import { addVideoPlaylist, addVideoQueue, setVideoQueue, toggleVideoLike, videoLibrary, videoPlaylist, videoQueue, type ResolvedMedia, type SharedVideoItem } from './mediaGateway';
+import { addMusicPlaylist, addMusicQueue, addVideoPlaylist, addVideoQueue, musicLibrary, musicPlaylist, musicQueue, setMusicQueue, setVideoQueue, songInfo, toggleMusicLike, toggleVideoLike, videoLibrary, videoPlaylist, videoQueue, type ResolvedMedia, type SharedVideoItem } from './mediaGateway';
 
 export type MediaOverlayProps = {
   kind: 'audio' | 'video';
@@ -65,14 +65,36 @@ function AudioOverlay({
   title,
   subtitle,
   thumb,
+  target,
+  onPlayTarget,
   onClose,
 }: Omit<MediaOverlayProps, 'kind' | 'audioUrl' | 'hls'>) {
   const [focused, setFocused] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [queue, setQueue] = useState<SharedVideoItem[]>([]);
+  const [queueIndex, setQueueIndex] = useState(-1);
+  const [liked, setLiked] = useState(false);
+  const [infoText, setInfoText] = useState('');
+  const [infoLoading, setInfoLoading] = useState(false);
 
   const player = useAudioPlayer(null, { updateInterval: 500 });
   const playback = useAudioPlayerStatus(player);
   const isPlaying = playback.playing === true;
+
+  useEffect(() => {
+    let live = true;
+    musicQueue().then((q) => {
+      if (!live) return;
+      setQueue(q.items || []);
+      const index = (q.items || []).findIndex((entry) => entry.target === target);
+      setQueueIndex(index >= 0 ? index : q.index ?? -1);
+      if (index >= 0) void setMusicQueue(q.items, index).catch(() => {});
+    }).catch(() => {});
+    musicPlaylist('Liked').then((saved) => {
+      if (live) setLiked((saved.items || []).some((entry) => entry.target === target));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [target]);
 
   useEffect(() => {
     configureAudio();
@@ -117,6 +139,43 @@ function AudioOverlay({
     onClose();
   }, [onClose, player]);
 
+  const playQueueItem = (index: number) => {
+    const item = queue[index];
+    if (!item?.target || !onPlayTarget) return;
+    setQueueIndex(index);
+    void setMusicQueue(queue, index).catch(() => {});
+    onPlayTarget(item.target, item.title || 'Freeda Music', item.subtitle, item.thumb);
+  };
+  const like = async () => {
+    if (!target) return;
+    try { setLiked((await toggleMusicLike({ target, title, subtitle, thumb, url })).liked); }
+    catch (error) { setActionError(describeError(error)); }
+  };
+  const addToQueue = async () => {
+    if (!target) return;
+    try { setQueue((await addMusicQueue([{ target, title, subtitle, thumb, url }])).items); }
+    catch (error) { setActionError(describeError(error)); }
+  };
+  const addToPlaylist = async () => {
+    if (!target) return;
+    try {
+      const library = await musicLibrary();
+      const playlist = library.playlists.find((list) => list.name !== 'Liked');
+      if (playlist) await addMusicPlaylist(playlist.name, { target, title, subtitle, thumb, url });
+      else setActionError('Create a music playlist on another device first.');
+    } catch (error) { setActionError(describeError(error)); }
+  };
+  const loadInfo = async () => {
+    if (!target) return;
+    setInfoLoading(true);
+    try {
+      const result = await songInfo({ target, title, subtitle, thumb, url });
+      const info = result.info || {};
+      setInfoText(String(info.summary || info.story || info.artist_bio || info.album_info || 'Song notes saved in the shared library.'));
+    } catch (error) { setActionError(describeError(error)); }
+    finally { setInfoLoading(false); }
+  };
+
   const nativeError = playback.error ? String(playback.error) : null;
   const status = actionError
     ? `Error: ${actionError}`
@@ -143,10 +202,11 @@ function AudioOverlay({
             {title}
           </Text>
           <Text style={styles.subtitle} numberOfLines={1}>
-            {subtitle ? `${subtitle} · ${status}` : status}
+            {actionError || (infoText || (subtitle ? `${subtitle} · ${status}` : status))}
           </Text>
         </View>
         <View style={styles.controls}>
+          <AudioAction label="Previous track" disabled={queueIndex <= 0} onPress={() => playQueueItem(queueIndex - 1)}>|◀</AudioAction>
           <TouchableOpacity
             style={[styles.play, focused && styles.playFocused, isPlaying && styles.playActive, !url && { opacity: 0.55 }]}
             onPress={toggle}
@@ -158,6 +218,11 @@ function AudioOverlay({
           >
             <PlayGlyph playing={isPlaying} />
           </TouchableOpacity>
+          <AudioAction label="Next track" disabled={queueIndex < 0 || queueIndex >= queue.length - 1} onPress={() => playQueueItem(queueIndex + 1)}>▶|</AudioAction>
+          <AudioAction label={liked ? 'Unlike song' : 'Like song'} onPress={() => void like()}>{liked ? '♥' : '♡'}</AudioAction>
+          <AudioAction label="Add song to shared queue" onPress={() => void addToQueue()}>+Q</AudioAction>
+          <AudioAction label="Add song to playlist" onPress={() => void addToPlaylist()}>LIST</AudioAction>
+          <AudioAction label="Show song information" onPress={() => void loadInfo()}>{infoLoading ? '…' : 'INFO'}</AudioAction>
           <TouchableOpacity style={styles.close} onPress={close} accessibilityLabel="Close player">
             <Text style={styles.closeIcon}>✕</Text>
           </TouchableOpacity>
@@ -465,6 +530,8 @@ export default function MediaOverlay(props: MediaOverlayProps) {
         title={props.title}
         subtitle={props.subtitle}
         thumb={props.thumb}
+        target={props.target}
+        onPlayTarget={props.onPlayTarget}
         onClose={props.onClose}
       />
     );
@@ -518,6 +585,9 @@ const styles = StyleSheet.create({
   title: { color: '#eaf1ff', fontSize: 16, fontWeight: '600' },
   subtitle: { color: '#8ea0c4', fontSize: 12.5, marginTop: 2 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  audioAction: { minWidth: 38, height: 36, paddingHorizontal: 7, borderRadius: 9, borderWidth: 1, borderColor: 'rgba(130,175,235,.45)', backgroundColor: 'rgba(15,30,50,.9)', alignItems: 'center', justifyContent: 'center' },
+  audioActionFocused: { borderColor: '#fff', backgroundColor: 'rgba(40,110,170,.9)' },
+  audioActionText: { color: '#eaf1ff', fontSize: 10, fontWeight: '700' },
   play: {
     width: 50,
     height: 50,
@@ -609,5 +679,14 @@ function Control({ label, onPress, children, disabled = false }: { label: string
     onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     style={[styles.controlButton, focused && styles.controlButtonFocused, disabled && { opacity: 0.38 }]}>
     <Text style={styles.controlLabel}>{children}</Text>
+  </Pressable>;
+}
+
+function AudioAction({ label, onPress, children, disabled = false }: { label: string; onPress: () => void; children: React.ReactNode; disabled?: boolean }) {
+  const [focused, setFocused] = useState(false);
+  return <Pressable focusable accessibilityRole="button" accessibilityLabel={label} disabled={disabled}
+    onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+    style={[styles.audioAction, focused && styles.audioActionFocused, disabled && { opacity: 0.38 }]}>
+    <Text style={styles.audioActionText}>{children}</Text>
   </Pressable>;
 }

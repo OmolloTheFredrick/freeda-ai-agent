@@ -3,6 +3,7 @@ const BRIDGE_URL = 'ws://192.168.1.3:18789';
 const BRIDGE_TOKEN = 'freeda-dev-token-12345';
 
 export type PlayerKind = 'video' | 'movie';
+export type ResolveKind = PlayerKind | 'music';
 export type MediaResult = {
   title: string;
   subtitle?: string;
@@ -10,7 +11,7 @@ export type MediaResult = {
   target: string;
 };
 export type ResolvedMedia = {
-  kind: PlayerKind;
+  kind: ResolveKind;
   url: string;
   audio?: string;
   hls?: boolean;
@@ -83,7 +84,7 @@ export async function searchMedia(kind: PlayerKind, query: string): Promise<Medi
   return result.items || [];
 }
 
-export function resolveMedia(kind: PlayerKind, target: string): Promise<ResolvedMedia> {
+export function resolveMedia(kind: ResolveKind, target: string): Promise<ResolvedMedia> {
   return call<ResolvedMedia>('media.play', { kind, target }, 180_000);
 }
 
@@ -107,4 +108,28 @@ export function addVideoPlaylist(name: string, item: SharedVideoItem): Promise<u
 }
 export function toggleVideoLike(item: SharedVideoItem): Promise<{ liked: boolean }> {
   return call('media.video.like', { item }, 15_000);
+}
+export function musicQueue(): Promise<{ items: SharedVideoItem[]; index: number }> {
+  return call('media.queue', {}, 15_000);
+}
+export function addMusicQueue(items: SharedVideoItem[]): Promise<{ items: SharedVideoItem[]; index: number }> {
+  return call('media.queue.add', { items }, 15_000);
+}
+export function setMusicQueue(items: SharedVideoItem[], index: number): Promise<{ items: SharedVideoItem[]; index: number }> {
+  return call('media.queue.set', { items, index }, 15_000);
+}
+export function musicLibrary(): Promise<{ playlists: { name: string; count: number }[] }> {
+  return call('media.library', {}, 15_000);
+}
+export function musicPlaylist(name: string): Promise<{ items: SharedVideoItem[] }> {
+  return call('media.playlist', { name }, 15_000);
+}
+export function addMusicPlaylist(name: string, item: SharedVideoItem): Promise<unknown> {
+  return call('media.playlist.add', { name, item }, 15_000);
+}
+export function toggleMusicLike(item: SharedVideoItem): Promise<{ liked: boolean }> {
+  return call('media.like', { item }, 15_000);
+}
+export function songInfo(item: SharedVideoItem): Promise<{ info?: Record<string, any> }> {
+  return call('media.info', { item }, 180_000);
 }

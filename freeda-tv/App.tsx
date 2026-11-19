@@ -10,7 +10,7 @@ import {
 
 import MediaOverlay from './src/MediaOverlay';
 import { MediaBrowser } from './src/MediaBrowser';
-import { addVideoQueue, resolveMedia, type MediaResult, type PlayerKind, type ResolvedMedia } from './src/mediaGateway';
+import { addMusicQueue, addVideoQueue, resolveMedia, type MediaResult, type PlayerKind, type ResolveKind, type ResolvedMedia } from './src/mediaGateway';
 import RadioWidget from './src/RadioWidget';
 
 type MediaRequest =
@@ -94,6 +94,7 @@ function parseMedia(raw: string | null): MediaRequest | 'stop' | null {
       label: params.label || params.title || 'Freeda Music',
       subtitle: params.artist || params.subtitle || '',
       thumb: params.thumb || '',
+      target: params.target || params.page || url,
     };
   }
 
@@ -118,9 +119,10 @@ export default function App() {
     BackHandler.exitApp();
   }, []);
 
-  const playTarget = useCallback(async (kind: PlayerKind, item: MediaResult) => {
+  const playTarget = useCallback(async (kind: ResolveKind, item: MediaResult) => {
+    const playerKind = kind === 'music' ? 'audio' : kind;
     setMedia({
-      kind,
+      kind: playerKind,
       label: item.title,
       subtitle: item.subtitle || '',
       thumb: item.thumb || '',
@@ -129,10 +131,11 @@ export default function App() {
     });
     try {
       const resolved = await resolveMedia(kind, item.target);
-      await addVideoQueue([{ ...item, url: resolved.url }]);
+      if (kind === 'music') await addMusicQueue([{ ...item, url: resolved.url }]);
+      else await addVideoQueue([{ ...item, url: resolved.url }]);
       setMedia((current) => !current || !('target' in current) || current.target !== item.target ? current : {
         ...current,
-        kind,
+        kind: playerKind,
         url: resolved.url,
         label: resolved.title || item.title,
         subtitle: resolved.subtitle || item.subtitle || '',
@@ -217,7 +220,8 @@ export default function App() {
           target={media.target}
           qualities={media.qualities}
           onPlayTarget={(target, title, subtitle, thumb) => void playTarget(
-            media.kind === 'movie' ? 'movie' : 'video', { target, title, subtitle, thumb: thumb || '' })}
+            media.kind === 'audio' ? 'music' : media.kind === 'movie' ? 'movie' : 'video',
+            { target, title, subtitle, thumb: thumb || '' })}
           onClose={handleClose}
         />
       )}

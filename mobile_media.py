@@ -219,6 +219,14 @@ def video_toggle_like(item: dict) -> dict:
     return {"liked": media_store.video_toggle_like(item or {})}
 
 
+def toggle_like(item: dict) -> dict:
+    hit = item or {}
+    target = str(hit.get("target") or hit.get("url") or "")
+    if not target:
+        raise RuntimeError("No track given.")
+    return {"liked": media_store.toggle_like(target)}
+
+
 def video_library() -> dict:
     return {"playlists": media_store.video_library()}
 

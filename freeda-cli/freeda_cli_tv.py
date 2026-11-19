@@ -361,7 +361,7 @@ def send_link(link: str, address: str | None = None, *, restart: bool = True) ->
 
 def play(kind: str, url: str, label: str, *, subtitle: str = "",
          thumb: str = "", audio_url: str = "", hls: bool = False,
-         station: str = "") -> int:
+         station: str = "", target: str = "") -> int:
     """Play one item on the TV."""
     extra: dict[str, str] = {}
     if kind == "radio":
@@ -369,6 +369,8 @@ def play(kind: str, url: str, label: str, *, subtitle: str = "",
     else:
         if subtitle:
             extra["artist" if kind == "music" else "channel"] = subtitle
+        if target:
+            extra["target"] = target
         if thumb:
             extra["thumb"] = thumb
         if audio_url:
@@ -479,6 +481,7 @@ def play_target(kind: str, target: str) -> int:
             data.get("title") or target,
             subtitle=data.get("artist") or data.get("album") or "",
             thumb=data.get("thumb") or "",
+            target=data.get("pageUrl") or target,
         )
     return play(
         "video",
@@ -488,6 +491,7 @@ def play_target(kind: str, target: str) -> int:
         thumb=data.get("thumb") or "",
         audio_url=data.get("audio") or "",
         hls=bool(data.get("hls")) or _is_hls(data.get("url") or ""),
+        target=data.get("pageUrl") or target,
     )
 
 
