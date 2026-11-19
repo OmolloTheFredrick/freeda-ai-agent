@@ -71,6 +71,7 @@ def begin(prompt: str, source: str, mode: str = "chat") -> Optional[str]:
     now = time.time()
     data = {
         "id": turn_id, "source": str(source or "desktop"),
+        "origin": str(source or "desktop"), "owner": str(source or "desktop"),
         "mode": str(mode or "chat"), "prompt": str(prompt or "")[:100_000],
         "status": "active", "started_at": now, "updated_at": now,
         "text": "", "reasoning": "", "events": [],
@@ -162,3 +163,36 @@ def snapshot() -> dict[str, Any]:
         return data
     except OSError:
         return {"status": "idle", "events": []}
+
+
+def owner() -> str:
+    """The face that currently drives the latest turn, or "" when idle."""
+    data = snapshot()
+    if not data.get("id"):
+        return ""
+    return str(data.get("owner") or data.get("source") or "")
+
+
+def claim(turn_id: str, surface: str) -> Optional[dict[str, Any]]:
+    """Give ``surface`` ownership of an active turn (the "Work from here" button).
+
+    The origin device keeps streaming; ownership only decides where approval
+    cards are shown. Returns the updated snapshot, or None when the turn is
+    gone, finished, or ``surface`` is empty.
+    """
+    surface = str(surface or "").strip()
+    if not turn_id or not surface:
+        return None
+    path = _path()
+    try:
+        with _locked(path):
+            data = _read(path)
+            if data.get("id") != turn_id or data.get("status") != "active":
+                return None
+            data["owner"] = surface
+            data["taken_over_at"] = time.time()
+            data["updated_at"] = data["taken_over_at"]
+            _write(path, data)
+            return data
+    except OSError:
+        return None

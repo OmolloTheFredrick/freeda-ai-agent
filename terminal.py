@@ -9,8 +9,8 @@ REPLs, `git commit` without -m …) open in an embedded xterm; prefix a command
 with `!` to force that.
 
 Ask Freeda:   ? <question>   ·   ask <question>       (recent output is context)
-Backend:      use opencode|chat|think|code
-Freeda mode:  mode chat|plan|work|code
+Backend:      use terminal|opencode
+Freeda mode:  mode terminal|chat|plan|work|code   (this terminal only)
 Keys: Ctrl+C interrupt · Ctrl+D EOF · Ctrl+L clear · Tab complete · Up/Down history
       Cmd+T new tab · Cmd+W close tab · Cmd+1…9 switch tab · Cmd+K clear
 """
@@ -48,9 +48,42 @@ STATE_DIR = Path.home() / ".freeda"
 HISTORY_FILE = STATE_DIR / "terminal_history"
 PREFS_FILE = STATE_DIR / "terminal.json"
 HISTORY_KEEP = 1000
-BACKENDS = ("opencode", "base", "think", "code")
-BACKEND_ALIASES = {"opencode": "opencode", "oc": "opencode", "chat": "base", "base": "base",
-                   "think": "think", "plan": "think", "code": "code"}
+BACKENDS = ("terminal", "opencode")
+# Terminal mode is the default brain: full shell tools, its own model chain.
+# The old brain names still work and land on terminal mode.
+BACKEND_ALIASES = {"terminal": "terminal", "freeda": "terminal",
+                   "opencode": "opencode", "oc": "opencode",
+                   "chat": "terminal", "base": "terminal",
+                   "think": "terminal", "plan": "terminal", "code": "terminal"}
+MODE_FILE = STATE_DIR / "terminal_mode.json"
+
+
+def terminal_mode() -> str:
+    """The terminal's own Freeda mode (never the Mac's shared mode)."""
+    try:
+        data = json.loads(MODE_FILE.read_text())
+        mode = str(data.get("mode") or "").strip().lower()
+    except (OSError, ValueError):
+        mode = ""
+    try:
+        import context  # type: ignore
+
+        valid = set(context.VALID_MODES)
+    except Exception:  # noqa: BLE001
+        valid = {"terminal", "chat", "plan", "work", "code"}
+    return mode if mode in valid else "terminal"
+
+
+def set_terminal_mode(mode: str) -> str:
+    """Persist the terminal's own mode; leaves the Mac's mode untouched."""
+    import context  # type: ignore
+
+    mode = str(mode or "").strip().lower()
+    if mode not in context.VALID_MODES:
+        raise ValueError(f"unknown mode {mode!r}; choose from {context.VALID_MODES}")
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    MODE_FILE.write_text(json.dumps({"mode": mode}) + "\n")
+    return mode
 POSIX_SHELLS = {"zsh", "bash", "sh", "dash", "ksh"}
 COALESCE_S = 0.016
 
@@ -209,16 +242,12 @@ class Api:
     def boot(self) -> dict:
         prefs = self._prefs()
         return {"home": self.home, "shell": os.path.basename(self.shell),
-                "backend": prefs.get("backend") if prefs.get("backend") in BACKENDS else "opencode",
+                "backend": prefs.get("backend") if prefs.get("backend") in BACKENDS else "terminal",
                 "mode": self._mode(), "history": self.history()}
 
     @staticmethod
     def _mode() -> str:
-        try:
-            import context  # type: ignore
-            return context.current_mode()
-        except Exception:  # noqa: BLE001
-            return ""
+        return terminal_mode()
 
     # ------------------------------------------------------------- tabs
     def new_session(self, cwd: str = "") -> dict:
@@ -488,7 +517,7 @@ class Api:
         except Exception as exc:  # noqa: BLE001
             return {"backends": [], "error": f"{type(exc).__name__}: {exc}"}
 
-    def ask(self, sid: str, text: str, context: str = "", backend: str = "opencode") -> dict:
+    def ask(self, sid: str, text: str, context: str = "", backend: str = "terminal") -> dict:
         s = self.sessions.get(sid)
         if not s:
             return {"ok": False, "error": "no such tab"}
@@ -497,6 +526,7 @@ class Api:
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": f"Freeda is unavailable: {type(exc).__name__}: {exc}"}
         root = _project_root(s.cwd)
+        mode = terminal_mode()
         if s.freeda is None:
             s.freeda = ide.Api(root=root, push=lambda k, p, _sid=sid: self.push(
                 "chat", {**p, "id": _sid}) if k == "chat" else None)
@@ -505,9 +535,16 @@ class Api:
             s.freeda.usage_session = s.freeda.usage_session.replace("ide-", "terminal-", 1)
         elif os.path.realpath(root) != s.freeda.root:
             s.freeda.set_root(root)
-        backend = BACKEND_ALIASES.get(str(backend), "opencode")
+        # The turn claims the terminal's own surface and mode, so tools, the
+        # system note and switch_mode all agree with the footer.
+        s.freeda.chat_modes = {mode}
+        s.freeda.surface_face = "terminal"
+        s.freeda.surface_read = terminal_mode
+        s.freeda.surface_write = set_terminal_mode
+        s.freeda.folder_owner = "Freeda on the terminal (OpenCode)"
+        backend = BACKEND_ALIASES.get(str(backend), "terminal")
         r = s.freeda.chat(text, {"terminal": context[-6000:], "cwd": s.cwd}, backend)
-        return {**r, "backend": backend}
+        return {**r, "backend": backend, "mode": mode}
 
     def stop_ask(self, sid: str) -> None:
         s = self.sessions.get(sid)
@@ -515,9 +552,9 @@ class Api:
             s.freeda.chat_stop()
 
     def set_mode(self, mode: str) -> dict:
+        """Switch the terminal's own mode (the Mac's mode is untouched)."""
         try:
-            import context  # type: ignore
-            return {"ok": True, "mode": context.set_mode(mode)}
+            return {"ok": True, "mode": set_terminal_mode(mode)}
         except Exception as exc:  # noqa: BLE001
             return {"error": f"{type(exc).__name__}: {exc}"}
 
@@ -598,7 +635,7 @@ footer button{font-size:10.5px;color:var(--dim)}footer button:hover{color:var(--
 <div id="win">
   <header><div id="tabs"></div><button id="add" title="New tab (Cmd+T)">＋</button><div id="drag" class="pywebview-drag-region"></div><canvas id="oc" width="60" height="60"></canvas><button id="mn" class="wb" title="Minimize">–</button><button id="cl" class="wb" title="Close">✕</button></header>
   <div id="views"></div>
-  <footer><span id="fcwd">~</span><span id="fbr"></span><span id="frc"></span><span class="sp"></span><button id="fbk" title="Who answers ? questions (use opencode|chat|think|code)">OpenCode</button><button id="fmode" title="Freeda's mode">mode</button><span id="fsh">zsh</span><span><i></i><span id="fst">ready</span></span></footer>
+  <footer><span id="fcwd">~</span><span id="fbr"></span><span id="frc"></span><span class="sp"></span><button id="fbk" title="Who answers ? questions (use terminal|opencode)">Freeda · Terminal</button><button id="fmode" title="Freeda's mode">mode</button><span id="fsh">zsh</span><span><i></i><span id="fst">ready</span></span></footer>
 </div>
 <span id="meas">MMMMMMMMMM</span>
 <script>
@@ -607,8 +644,8 @@ const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'
 const escA=s=>esc(s).replace(/"/g,'&quot;');
 const api=()=>window.pywebview&&window.pywebview.api?window.pywebview.api:null;
 let tabs=[],cur=null,mode='',started=false,ostate='idle',shell='zsh',backend='opencode',gHist=[];
-const BK={opencode:'OpenCode',base:'Freeda · Chat',think:'Freeda · Think',code:'Freeda · Code'};
-const BKA={opencode:'opencode',oc:'opencode',chat:'base',base:'base',think:'think',plan:'think',code:'code'};
+const BK={terminal:'Freeda · Terminal',opencode:'OpenCode'};
+const BKA={terminal:'terminal',freeda:'terminal',opencode:'opencode',oc:'opencode',chat:'terminal',base:'terminal',think:'terminal',plan:'terminal',code:'terminal'};
 const short=c=>{c=c||'~';const h=window.HOME;return h&&(c===h||c.startsWith(h+'/'))?'~'+c.slice(h.length):c};
 
 /* ---------- screen: a small VT renderer for one command's output ---------- */
@@ -711,8 +748,8 @@ function echo(t,cmd){line(t,promptHTML(t)+' <span class="cmd">'+esc(cmd)+'</span
 function banner(t){line(t,'<span class="pr"><b>Freeda</b></span> <span class="hint">terminal · '+esc(shell)+'</span>');
  line(t,'<span class="hint">Your real shell. Ask Freeda with <span class="k">? your question</span>; type <span class="k">help</span> for more. Failed commands get an “Explain” button.</span>');line(t,'&nbsp;')}
 function helpText(t){line(t,['<span class="k">? &lt;q&gt;</span> · <span class="k">ask &lt;q&gt;</span>   ask Freeda (recent output is context; Ctrl+C stops)',
- '<span class="k">use opencode|chat|think|code</span>   who answers (now: '+esc(BK[backend])+')',
- '<span class="k">mode chat|plan|work|code</span>   switch Freeda’s mode',
+ '<span class="k">use terminal|opencode</span>   who answers (now: '+esc(BK[backend])+')',
+ '<span class="k">mode terminal|chat|plan|work|code</span>   this terminal’s mode (the Mac keeps its own)',
  '<span class="k">!&lt;cmd&gt;</span>   run in a full-screen terminal (vim, top, ssh, REPLs open there automatically)',
  '<span class="k">clear</span> · <span class="k">history</span> · <span class="k">help</span>   everything else runs in your shell; cd/export persist per tab',
  '<span class="hint">Ctrl+C interrupt · Ctrl+D end input · Ctrl+L clear · Tab complete · ↑↓ history · Cmd+T/W tabs · Cmd+1…9 switch</span>'].join('<br>'))}
@@ -733,9 +770,9 @@ function runCmd(t,raw){const cmd=raw.trim();if(!cmd)return;
  echo(t,cmd);
  if(cmd==='help')return helpText(t);
  if(cmd==='history'){const h=gHist.slice(-40);return line(t,'<span class="hint">'+h.map((x,i)=>String(gHist.length-h.length+i+1).padStart(5)+'  '+esc(x)).join('<br>')+'</span>')}
- if(/^use(\s|$)/.test(cmd)){const v=BKA[(cmd.split(/\s+/)[1]||'').toLowerCase()];if(!v)return line(t,'<span class="hint">usage: use opencode|chat|think|code   (now: '+esc(BK[backend])+')</span>');
+ if(/^use(\s|$)/.test(cmd)){const v=BKA[(cmd.split(/\s+/)[1]||'').toLowerCase()];if(!v)return line(t,'<span class="hint">usage: use terminal|opencode   (now: '+esc(BK[backend])+')</span>');
   backend=v;const a=api();if(a)a.set_pref('backend',v);status();return line(t,'<span class="hint">? questions now go to '+esc(BK[v])+'</span>')}
- if(/^mode(\s|$)/.test(cmd)){const v=cmd.split(/\s+/)[1];if(!['chat','plan','work','code'].includes(v))return line(t,'<span class="hint">usage: mode chat|plan|work|code   (now: '+esc(mode||'unknown')+')</span>');
+ if(/^mode(\s|$)/.test(cmd)){const v=cmd.split(/\s+/)[1];if(!['terminal','chat','plan','work','code'].includes(v))return line(t,'<span class="hint">usage: mode terminal|chat|plan|work|code   (now: '+esc(mode||'unknown')+')</span>');
   const a=api();if(!a){mode=v;status();return}a.set_mode(v).then(r=>{if(r.error)return line(t,'<span class="rc">'+esc(r.error)+'</span>');mode=r.mode||v;status();line(t,'<span class="hint">Freeda is now in '+esc(mode)+' mode</span>')});return}
  if(m){if(!m[1])return line(t,'<span class="hint">usage: ? your question</span>');return askFreeda(t,m[1])}
  const a=api();if(!a){line(t,'<div class="o">demo: no shell attached ('+esc(cmd)+')</div>');return}
@@ -796,11 +833,12 @@ function segNode(ans){if(!ans.seg){ans.seg={el:document.createElement('div'),tex
 function paintSeg(ans){ans.raf=0;if(ans.seg)ans.seg.el.innerHTML=mdRender(ans.seg.text);const t=tabs.find(x=>x.ans===ans);if(t)scroll(t)}
 function chatEv(t,p){const ans=t.ans;if(!ans)return;if(p.turn!=null&&ans.turn!=null&&p.turn!==ans.turn)return;
  if(p.type==='start'){const w=ans.el.querySelector('.w span');if(w&&p.model)w.textContent=(BK[p.backend]||p.backend||'')+' · '+p.model}
+ else if(p.type==='brain_model'||p.type==='brain_switch'){const w=ans.el.querySelector('.w span');if(w&&p.label)w.textContent=(BK[backend]||backend)+' · '+p.label}
  else if(p.type==='text'){segNode(ans).text+=p.text||'';ans.text+=p.text||'';ans.dots.textContent='';if(!ans.raf)ans.raf=requestAnimationFrame(()=>paintSeg(ans))}
  else if(p.type==='reasoning'){if(!p.text)return;if(!ans.rs){ans.rs=document.createElement('details');ans.rs.innerHTML='<summary>Thinking…</summary><div></div>';ans.bd.appendChild(ans.rs);ans.seg=null}ans.rs.lastChild.textContent+=p.text}
  else if(p.type==='tool_start'){const c=document.createElement('span');c.className='tl run';c.textContent='⚙ '+p.name;if(p.args)c.title=typeof p.args==='string'?p.args:JSON.stringify(p.args).slice(0,600);ans.bd.appendChild(c);ans.tools[p.id||p.name]=c;ans.seg=null;ans.rs=null}
  else if(p.type==='tool_end'){const c=ans.tools[p.id||p.name];if(c){c.classList.remove('run');if(p.error)c.classList.add('bad');c.textContent=(p.error?'✕ ':'✓ ')+p.name;if(p.result)c.title=String(p.result).slice(0,600)}}
- else if(p.type==='notice'){const n=document.createElement('div');n.className='nt';n.textContent='↻ '+p.error;ans.bd.appendChild(n);ans.seg=null}
+ else if(p.type==='notice'){const n=document.createElement('div');n.className='nt';n.textContent='↻ '+(p.label||p.detail||p.error||'');ans.bd.appendChild(n);ans.seg=null}
  else if(p.type==='error'){const n=document.createElement('div');n.className='er';n.textContent=p.stopped?'stopped':p.error;ans.bd.appendChild(n);if(!p.stopped&&!ans.text)ans.el.classList.add('err');ans.seg=null}
  else if(p.type==='done'){if(ans.raf){cancelAnimationFrame(ans.raf);paintSeg(ans)}ans.dots.remove();t.ans=null;t.asking=false;t.view.classList.remove('ask');
   if(ans.text)remember(t,'Freeda: '+ans.text.slice(-2000));renderTabs();status();if(t===cur)t.in.focus()}
@@ -852,7 +890,7 @@ document.addEventListener('keydown',e=>{const a=api();
   else if(k==='['||k===']'){e.preventDefault();if(cur&&e.shiftKey){const i=tabs.indexOf(cur);const t=tabs[(i+(k===']'?1:-1)+tabs.length)%tabs.length];select(t.id)}}}
  else if(cur&&!cur.full&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.length===1&&document.activeElement!==cur.in&&!getSelection().toString())cur.in.focus()},true);
 $('add').onclick=newTab;$('cl').onclick=()=>{const a=api();if(a)a.close()};$('mn').onclick=()=>{const a=api();if(a)a.minimize()};
-$('fbk').onclick=()=>{const order=['opencode','base','think','code'];backend=order[(order.indexOf(backend)+1)%order.length];const a=api();if(a)a.set_pref('backend',backend);status()};
+$('fbk').onclick=()=>{const order=['terminal','opencode'];backend=order[(order.indexOf(backend)+1)%order.length];const a=api();if(a)a.set_pref('backend',backend);status()};
 $('fmode').onclick=()=>{if(cur){cur.in.value='mode ';cur.in.focus()}};
 
 /* ---------- orb: idle blue, running purple, Freeda thinking teal ---------- */

@@ -137,6 +137,130 @@ function liveProgressLabel(item: LiveTurnSnapshot['events'][number] | undefined)
   return item.type + (detail ? `: ${detail}` : '') + args + result;
 }
 
+function markdownToHtml(markdown: string): string {
+  const escapeHtml = (value: string) => value
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const inline = (value: string) => escapeHtml(value)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/__([^_]+)__/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/_([^_]+)_/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>');
+
+  const lines = markdown.replace(/\r/g, '').split('\n');
+  const html: string[] = [];
+  let paragraph: string[] = [];
+  let list: 'ul' | 'ol' | null = null;
+  let code: string[] | null = null;
+  const flushParagraph = () => {
+    if (paragraph.length) html.push(`<p>${inline(paragraph.join(' '))}</p>`);
+    paragraph = [];
+  };
+  const closeList = () => {
+    if (list) html.push(`</${list}>`);
+    list = null;
+  };
+
+  for (const line of lines) {
+    if (line.trim().startsWith('```')) {
+      flushParagraph();
+      closeList();
+      if (code) {
+        html.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+        code = null;
+      } else code = [];
+      continue;
+    }
+    if (code) {
+      code.push(line);
+      continue;
+    }
+    if (!line.trim()) {
+      flushParagraph();
+      closeList();
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) {
+      flushParagraph(); closeList();
+      const level = heading[1].length;
+      html.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+      continue;
+    }
+    const quote = line.match(/^>\s?(.*)$/);
+    if (quote) {
+      flushParagraph(); closeList();
+      html.push(`<blockquote>${inline(quote[1])}</blockquote>`);
+      continue;
+    }
+    const item = line.match(/^\s*(?:[-+*]\s+|\d+[.)]\s+)(.*)$/);
+    if (item) {
+      flushParagraph();
+      const nextList = /^\s*\d+[.)]\s+/.test(line) ? 'ol' : 'ul';
+      if (list !== nextList) { closeList(); list = nextList; html.push(`<${list}>`); }
+      html.push(`<li>${inline(item[1])}</li>`);
+      continue;
+    }
+    closeList();
+    paragraph.push(line.trim());
+  }
+  flushParagraph(); closeList();
+  if (code) html.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+  return html.join('\n');
+}
+
+function liveDeviceName(face?: string): string {
+  const name = String(face || '').toLowerCase();
+  if (name === 'phone' || name === 'mobile') return 'Freeda Mobile';
+  if (name === 'terminal') return 'Freeda Terminal';
+  if (name === 'tv') return 'Freeda TV';
+  return 'Freeda Desktop';
+}
+
+function AdoptedProgress({ turn }: { turn: LiveTurnSnapshot }) {
+  const [open, setOpen] = useState(false);
+  const origin = turn.origin || turn.source;
+  const owner = turn.owner || origin;
+  const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
+  const reasoning = String(turn.reasoning || '').trim();
+  return (
+    <View style={{ alignSelf: 'stretch', marginTop: 6 }}>
+      <Pressable
+        onPress={() => setOpen((value) => !value)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
+        style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingVertical: 6, paddingHorizontal: 2 }}
+      >
+        <Text style={{ color: '#9ba9c7', fontSize: 11, fontWeight: '600' }}>
+          Progress · {events.length} event{events.length === 1 ? '' : 's'}
+        </Text>
+        <Text style={{ color: '#7e8bab', fontSize: 11 }}> · {liveDeviceName(origin)}</Text>
+        {owner !== origin && (
+          <Text style={{ color: '#7e8bab', fontSize: 11 }}> · approvals on {liveDeviceName(owner)}</Text>
+        )}
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#8794b5" style={{ marginLeft: 6 }} />
+      </Pressable>
+      {open && (
+        <ScrollView nestedScrollEnabled style={{ maxHeight: 180, paddingHorizontal: 2 }}>
+          {!!reasoning && (
+            <Text style={{ color: '#7e8bab', fontSize: 11, lineHeight: 16, marginBottom: 4 }}>
+              {reasoning}
+            </Text>
+          )}
+          {events.map((item, i) => (
+            <Text key={`${item.at || 0}-${i}`} style={{ color: '#9ba9c7', fontSize: 11, lineHeight: 16 }}>
+              {liveProgressLabel(item)}
+            </Text>
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
 function ApprovalCard({ approval, onAnswer }: {
   approval: Approval;
   onAnswer: (approved: boolean, option?: string) => void;
@@ -230,6 +354,7 @@ export default function Index() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [liveRecovery, setLiveRecovery] = useState<LiveTurnSnapshot | null>(null);
   const [refreshingLive, setRefreshingLive] = useState(false);
+  const [takingOver, setTakingOver] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [modes, setModes] = useState<ModesInfo | null>(null);
   const [activity, setActivity] = useState('');
@@ -333,7 +458,9 @@ export default function Index() {
     setRefreshingLive(true);
     try {
       const snapshot = await target.liveTurn();
-      setLiveRecovery(snapshot.id ? snapshot : null);
+      const live = snapshot.id && (snapshot.status === 'active'
+        || snapshot.status === 'error' || snapshot.status === 'stopped');
+      setLiveRecovery(live ? snapshot : null);
       if (snapshot.status === 'active') {
         setIsThinking(true);
         setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
@@ -350,9 +477,27 @@ export default function Index() {
     }
   };
 
+  /** Continue this turn here, so this phone shows it and receives approvals. */
+  const workFromHere = async () => {
+    if (!gateway || !liveRecovery?.id || takingOver) return;
+    setTakingOver(true);
+    try {
+      const result = await gateway.liveTurnClaim(liveRecovery.id);
+      if (result.turn?.id) setLiveRecovery(result.turn);
+      setMicNotice(result.claimed
+        ? 'Working from here: approvals for this turn now come to this phone.'
+        : 'That turn already finished.');
+    } catch (e: any) {
+      setMicNotice(`Could not work from here: ${e?.message || e}`);
+    } finally {
+      setTakingOver(false);
+    }
+  };
+
   useEffect(() => {
     console.log('[trace] Connecting to gateway...');
     let alive = true;
+    let retryScheduled = false;
     const c = new GatewayClient({ url: GATEWAY_URL, token: GATEWAY_TOKEN });
     const offPush = c.onPush((ev) => {
       if (!alive) return;
@@ -365,6 +510,17 @@ export default function Index() {
         // The bridge keeps its PID through execv; give it a moment, then
         // rebuild the client so the new process gets a fresh session.
         setTimeout(() => { if (alive) setReconnectTick((n) => n + 1); }, 3000);
+      } else if (ev.type === 'offline') {
+        // The socket died without a restart event (bridge killed, Wi-Fi
+        // changed). Without this the app kept showing "Connected" while every
+        // media/chat call failed with "not connected".
+        console.log('[trace] gateway offline:', ev.reason || 'socket closed');
+        setStatus('connecting');
+        setErrMsg('Reconnecting...');
+        if (!retryScheduled) {
+          retryScheduled = true;
+          setTimeout(() => { if (alive) setReconnectTick((n) => n + 1); }, 2000);
+        }
       } else if (ev.type === 'media') {
         runMediaCommand.current(ev.command);
       } else if (ev.type === 'modes') {
@@ -392,7 +548,9 @@ export default function Index() {
         try {
           const snapshot = await c.liveTurn();
           if (alive && snapshot.id) {
-            setLiveRecovery(snapshot);
+            const live = snapshot.status === 'active'
+              || snapshot.status === 'error' || snapshot.status === 'stopped';
+            setLiveRecovery(live ? snapshot : null);
             if (snapshot.status === 'active') {
               setIsThinking(true);
               setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
@@ -422,15 +580,14 @@ export default function Index() {
       }
       try {
         const live = await gateway.liveTurn();
-        if (live.id) {
+        if (live.id && live.status === 'active') {
           setLiveRecovery(live);
-          if (live.status === 'active') {
-            setIsThinking(true);
-            setActivity(liveProgressLabel(live.events[live.events.length - 1]));
-            updateOrbState('thinking');
-            return;
-          }
+          setIsThinking(true);
+          setActivity(liveProgressLabel(live.events[live.events.length - 1]));
+          updateOrbState('thinking');
+          return;
         }
+        setLiveRecovery(live.id && (live.status === 'error' || live.status === 'stopped') ? live : null);
         if (!isThinkingRef.current) return;
         const info = await gateway.bridgeInfo();
         if (info.busy) return;
@@ -451,23 +608,52 @@ export default function Index() {
       fetching = true;
       try {
         const snapshot = await gateway.liveTurn();
-        if (snapshot.id !== liveRecovery.id) return;
-        setLiveRecovery(snapshot);
-        if (snapshot.status !== 'active') {
+        if (snapshot.id !== liveRecovery.id) {
+          // The slot moved on to a newer turn while we watched the old one:
+          // fold the finished turn into history before adopting the new one.
+          if (snapshot.id && snapshot.status === 'active') {
+            try { setMessages(fromHistory(await gateway.history(modes?.mode))); } catch {}
+            setLiveRecovery(snapshot);
+            setIsThinking(true);
+            setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
+          } else {
+            setLiveRecovery(null);
+          }
+          return;
+        }
+        if (snapshot.status === 'active') {
+          setLiveRecovery(snapshot);
+          setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
+          // This phone owns the turn (the turn started here, or we chose to
+          // work from here): show any approval cards another process handed us.
+          if ((snapshot.owner || snapshot.source) === 'phone') {
+            try {
+              const cards = await gateway.approvalsPending();
+              if (cards.length) {
+                setApprovals((prev) => {
+                  const known = new Set(prev.map((a) => a.id));
+                  const fresh = cards.filter((c) => !known.has(c.id));
+                  return fresh.length ? [...prev, ...fresh] : prev;
+                });
+              }
+            } catch {}
+          }
+        } else {
           setIsThinking(false);
           setActivity(snapshot.status === 'error' ? snapshot.error || 'Turn failed' : '');
           updateOrbState('idle');
           if (snapshot.status === 'complete') {
             try { setMessages(fromHistory(await gateway.history(modes?.mode))); } catch {}
+            setLiveRecovery(null);
+          } else {
+            setLiveRecovery(snapshot);
           }
-        } else {
-          setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
         }
       } catch {}
       finally { fetching = false; }
     }, 1500);
     return () => clearInterval(timer);
-  }, [gateway, liveRecovery?.id, liveRecovery?.status, modes?.mode]);
+  }, [gateway, liveRecovery?.id, liveRecovery?.status, liveRecovery?.owner, modes?.mode]);
 
   const switchMode = async (mode: ModeId) => {
     if (!gateway || isThinking || modes?.mode === mode) return;
@@ -769,6 +955,17 @@ export default function Index() {
     scrollViewRef.current?.scrollToEnd({ animated: true });
   }, [messages]);
 
+  // A recovered turn renders as ordinary bubbles: prompt, collapsed progress,
+  // then the same assistant bubble a local stream would be growing.
+  const adopted = liveRecovery && liveRecovery.status !== 'complete' ? liveRecovery : null;
+  const adoptedPrompt = String(adopted?.prompt || '').trim();
+  const adoptedText = String(adopted?.reply || adopted?.text || '');
+  const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user');
+  const promptShown = !!adoptedPrompt && !!lastUserMessage && lastUserMessage.text.trim() === adoptedPrompt;
+  const lastMessage = messages[messages.length - 1];
+  const responseShown = !!adoptedText && !!lastMessage && lastMessage.role === 'assistant'
+    && lastMessage.text.trim() === adoptedText.trim();
+
   return (
       <View style={styles.container}>
         <StatusBar style="light" />
@@ -917,27 +1114,25 @@ export default function Index() {
                   </View>
                 );
               })}
-              {liveRecovery?.id && (
-                <View style={{ alignSelf: 'stretch', backgroundColor: '#111a32', borderColor: 'rgba(143,155,232,.35)', borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 8 }}>
-                  <Text style={{ color: '#b8c5ff', fontSize: 12, fontWeight: '600', marginBottom: 5 }}>
-                    Recovered turn · {liveRecovery.source || 'device'} · {liveRecovery.status}
-                  </Text>
-                  {!!liveRecovery.prompt && <Text style={{ color: '#dbeafe', fontSize: 13, marginBottom: 6 }}>{liveRecovery.prompt}</Text>}
-                  {!!liveRecovery.events.length && (
-                    <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
-                      {liveRecovery.events.map((item, i) => (
-                        <Text key={`${item.at || 0}-${i}`} style={{ color: '#9ba9c7', fontSize: 11, lineHeight: 16 }}>
-                          {liveProgressLabel(item)}
-                        </Text>
-                      ))}
-                    </ScrollView>
+              {adopted && (
+                <>
+                  {!!adoptedPrompt && !promptShown && (
+                    <View style={[styles.bubble, styles.userBubble]}>
+                      <Text style={styles.bubbleText}>{adoptedPrompt}</Text>
+                    </View>
                   )}
-                  {!!(liveRecovery.reply || liveRecovery.text || liveRecovery.error) && (
-                    <Text style={{ color: '#eef2ff', fontSize: 13, marginTop: 7 }}>
-                      {liveRecovery.error ? `Error: ${liveRecovery.error}` : liveRecovery.reply || liveRecovery.text}
-                    </Text>
+                  <AdoptedProgress turn={adopted} />
+                  {!!adoptedText && !responseShown && (
+                    <View style={[styles.bubble, styles.assistantBubble]}>
+                      <Text style={styles.bubbleText}>{adoptedText}</Text>
+                    </View>
                   )}
-                </View>
+                  {!!adopted.error && (
+                    <View style={[styles.bubble, styles.assistantBubble]}>
+                      <Text style={styles.bubbleText}>Error: {adopted.error}</Text>
+                    </View>
+                  )}
+                </>
               )}
               {isThinking && (
                  <View style={styles.thinkingBox}>
@@ -945,16 +1140,28 @@ export default function Index() {
                     <Text style={styles.thinkingText} numberOfLines={1}>{activity || 'Freeda is thinking...'}</Text>
                  </View>
               )}
-              <Pressable
-                onPress={() => void refreshLiveTurn()}
-                disabled={!gateway || refreshingLive}
-                style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 12, opacity: !gateway || refreshingLive ? 0.55 : 0.9 }}
-                accessibilityRole="button"
-                accessibilityLabel="Refresh live turn from any device"
-              >
-                {refreshingLive ? <ActivityIndicator size="small" color="#8f9be8" /> : <Ionicons name="refresh" size={14} color="#aab5d6" />}
-                <Text style={{ color: '#aab5d6', fontSize: 12 }}>Refresh live turn</Text>
-              </Pressable>
+              <View style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Pressable
+                  onPress={() => void refreshLiveTurn()}
+                  disabled={!gateway || refreshingLive}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 12, opacity: !gateway || refreshingLive ? 0.55 : 0.9 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh live turn from any device"
+                >
+                  {refreshingLive ? <ActivityIndicator size="small" color="#8f9be8" /> : <Ionicons name="refresh" size={14} color="#aab5d6" />}
+                  <Text style={{ color: '#aab5d6', fontSize: 12 }}>Refresh live turn</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void workFromHere()}
+                  disabled={!gateway || takingOver || liveRecovery?.status !== 'active' || (liveRecovery?.owner || liveRecovery?.source) === 'phone'}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 12, opacity: !gateway || takingOver || liveRecovery?.status !== 'active' || (liveRecovery?.owner || liveRecovery?.source) === 'phone' ? 0.55 : 0.9 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Work on this turn from this phone"
+                >
+                  {takingOver ? <ActivityIndicator size="small" color="#8f9be8" /> : <MaterialCommunityIcons name="laptop" size={14} color="#aab5d6" />}
+                  <Text style={{ color: '#aab5d6', fontSize: 12 }}>Work from here</Text>
+                </Pressable>
+              </View>
             </ScrollView>
   
             {(isRecording || isTranscribing || micNotice) && (
@@ -1076,7 +1283,7 @@ export default function Index() {
           onJump: (offset) => media.jump(media.position + offset),
           onShuffle: media.toggleShuffle, onRepeat: media.cycleRepeat,
         }} />
-        <MediaPanel key={mediaTab} gateway={gateway} visible={mediaOpen} initialTab={mediaTab} onClose={() => setMediaOpen(false)}
+        <MediaPanel key={`${mediaTab}:${reconnectTick}`} gateway={gateway} visible={mediaOpen} initialTab={mediaTab} onClose={() => setMediaOpen(false)}
           onPlay={media.playSingle} onPlayQueue={media.playQueue} onPlayVideoQueue={(hs, start, from) => void playVideoQueue(hs, start, from)} onPlayAdding={media.playAdding} shared={media.shared} onOpen={media.refresh}
           playing={media.current?.target ?? null}
           onQueueAdd={media.addToQueue} onQueueRemove={media.removeFromQueue} onQueueClear={media.clearQueue}

@@ -12,6 +12,7 @@ Keys: Cmd/Ctrl+K palette · S save · R run · B files · J panel · L Freeda pa
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import subprocess
@@ -74,6 +75,14 @@ class Api:
         # re-tags its own instances).
         self.usage_source = "ide"
         self.usage_session = f"ide-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
+        # Terminal mode: the terminal sets these so its turns run with the
+        # terminal's tools/brain and claim the terminal's surface.
+        self.chat_modes: Optional[set[str]] = None
+        self.surface_face = ""
+        self.surface_read: Optional[Callable[[], str]] = None
+        self.surface_write: Optional[Callable[[str], None]] = None
+        self.folder_owner = ""
+        self._terminal_client: Any = None
 
     # -- events (Python -> page) ---------------------------------------------
     def _emit(self, kind: str, payload: dict) -> None:
@@ -216,7 +225,12 @@ class Api:
             self._turn += 1
             turn = self._turn
             self._stop = False
-        target = self._run_opencode if backend == "opencode" else self._run_freeda
+        if backend == "opencode":
+            target = self._run_opencode
+        elif backend == "terminal":
+            target = self._run_terminal
+        else:
+            target = self._run_freeda
         threading.Thread(target=target, args=(turn, text, ctx or {}, backend),
                          daemon=True, name=f"ide-chat-{turn}").start()
         return {"ok": True, "turn": turn}
@@ -269,7 +283,8 @@ class Api:
                 self._chat_event(turn, "reasoning",
                                  text=f"Waiting for {other} to finish its turn in this folder…\n")
 
-            async with code_backend.hold(str(self.root), "IDE OpenCode", waiting):
+            owner = self.folder_owner or "Freeda in the IDE (OpenCode)"
+            async with code_backend.hold(str(self.root), owner, waiting):
                 await stream()
 
         async def stream() -> None:
@@ -315,6 +330,75 @@ class Api:
                 if turn == self._turn:
                     self._cancel = None
         self._chat_event(turn, "done")
+
+    # -- terminal mode ---------------------------------------------
+    @contextlib.contextmanager
+    def _claimed(self):
+        """Claim this turn for a surface (the terminal keeps its own mode)."""
+        face = str(getattr(self, "surface_face", "") or "")
+        if not face:
+            yield
+            return
+        import surface
+
+        with surface.claim(face, read=self.surface_read, write=self.surface_write):
+            yield
+
+    def _terminal_model(self):
+        """A tool-enabled Freeda client for terminal mode.
+
+        ``persist=False`` keeps terminal asks out of the shared desktop
+        transcript; the per-tab ``_history`` carries the conversation.
+        """
+        if self._terminal_client is None:
+            import local_qwen_client
+
+            self._terminal_client = local_qwen_client.LocalLMClient(persist=False)
+        return self._terminal_client
+
+    def _run_terminal(self, turn: int, text: str, ctx: dict, _backend: str) -> None:
+        try:
+            import local_qwen_client  # noqa: F401 - fail here with a clear message
+        except Exception as exc:  # noqa: BLE001
+            self._chat_event(turn, "error", error=f"Freeda's models are unavailable: {exc}")
+            self._chat_event(turn, "done")
+            return
+        block = self._context_block(ctx, inline_file=False)
+        user = f"{text}\n\n{block}" if block else text
+        history = self._history.setdefault("terminal", [])
+        system = self.system_prompt.format(name=os.path.basename(self.root), root=self.root)
+        messages = [{"role": "system", "content": system}, *history[-HISTORY_MESSAGES:],
+                    {"role": "user", "content": user}]
+        modes = set(getattr(self, "chat_modes", None) or {"terminal"})
+
+        def on_event(kind: str, payload: dict) -> None:
+            if self._live(turn):
+                self._chat_event(turn, kind, **dict(payload or {}))
+
+        try:
+            client = self._terminal_model()
+            with self._lock:
+                if turn == self._turn:
+                    self._cancel = client.abort
+            with self._claimed():
+                result = client.chat(messages, modes=modes, on_event=on_event)
+            try:
+                reply = str(result["choices"][0]["message"].get("content") or "").strip()
+            except (KeyError, IndexError, TypeError):
+                reply = ""
+            if not reply:
+                raise RuntimeError("The model returned an empty reply")
+            history += [{"role": "user", "content": user},
+                        {"role": "assistant", "content": reply}]
+            del history[:-HISTORY_MESSAGES]
+        except Exception as exc:  # noqa: BLE001
+            if self._live(turn):
+                self._chat_event(turn, "error", error=f"{type(exc).__name__}: {exc}")
+        finally:
+            with self._lock:
+                if turn == self._turn:
+                    self._cancel = None
+            self._chat_event(turn, "done")
 
     def _run_freeda(self, turn: int, text: str, ctx: dict, brain: str) -> None:
         try:

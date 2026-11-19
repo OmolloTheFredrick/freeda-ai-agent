@@ -1,11 +1,15 @@
 """Mode logic for Freeda, shared by the TUI, the orb, and the agent loop.
 
-Four modes (`pyclaw-use mode <m>` or the orb buttons):
+Five modes (`pyclaw-use mode <m>`, the orb buttons, or the terminal's `mode`):
 
-    chat  - Qwen, memory read tools only. Identity injected.
-    plan  - Qwen, read-only tools + working memory + recall. Identity injected.
-    work  - Qwen, full toolset.
-    code  - OpenCode, Copilot or Codex (the selected code backend). Freeda gets no tools.
+    chat     - Qwen, memory read tools only. Identity injected.
+    plan     - Qwen, read-only tools + working memory + recall. Identity injected.
+    work     - Qwen, full toolset.
+    terminal - the Freeda terminal's own agent loop: full shell + file tools.
+    code     - OpenCode, Copilot or Codex (the selected code backend). Freeda gets no tools.
+
+``terminal`` is a device mode (the terminal keeps its own mode, like the phone),
+so it is not part of the orb's legacy brain/work/code toggles.
 
 This module owns:
   * MODE_TOOL_NAMES        - which tool names each mode may use (None = all)
@@ -51,6 +55,7 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
         "memory_search", "memory_add",
     ],
     "work": None,   # all tools that survived FREEDA_ALLOW / EXCLUDE / ONLY
+    "terminal": None,  # the terminal's own agent loop: full shell + file tools
     "code": [],     # the code backend (OpenCode/Copilot/Codex) handles its own tools
 }
 
@@ -69,6 +74,7 @@ MODE_LABELS = {
     "chat": "Chat Mode",
     "plan": "Brain Mode",
     "work": "Work Mode",
+    "terminal": "Terminal Mode",
     "code": "Code Mode",
 }
 
@@ -369,13 +375,15 @@ def brain_for_modes(modes: set[str]) -> str:
     """
     if "code" in modes:
         return "code"
+    if "terminal" in modes:
+        return "terminal"
     if modes & {"plan", "work"}:
         return "think"
     return "base"
 
 
 def needs_memory(modes: set[str]) -> bool:
-    return bool(modes & {"plan", "work", "code"})
+    return bool(modes & {"plan", "work", "terminal", "code"})
 
 
 def needs_tools(modes: set[str]) -> bool:

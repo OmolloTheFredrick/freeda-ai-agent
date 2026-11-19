@@ -32,11 +32,15 @@ export type ChatState = { following: boolean; active: string };
 export type LiveTurnSnapshot = {
   id?: string;
   source?: string;
+  /** The device that started the turn, and the one that now owns its approvals. */
+  origin?: string;
+  owner?: string;
   mode?: string;
   prompt?: string;
   status: 'idle' | 'active' | 'complete' | 'error' | 'stopped';
   text?: string;
   reply?: string;
+  reasoning?: string;
   error?: string;
   events: { type: string; data?: Record<string, any>; at?: number }[];
 };
@@ -203,7 +207,9 @@ export type PushEvent =
   | { type: 'bridge_restarting'; reason?: string; pid?: number }
   | { type: 'modes'; modes: ModesInfo }
   | { type: 'media'; command: MediaCommand }
-  | { type: 'approval_closed'; id: string; reason?: string };
+  | { type: 'approval_closed'; id: string; reason?: string }
+  /** The socket died outside an in-place bridge restart; the app should reconnect. */
+  | { type: 'offline'; reason?: string };
 
 type Pending = {
   resolve: (v: any) => void;
@@ -229,6 +235,8 @@ export class GatewayClient {
   private msgCounter = 0;
   private pushListeners = new Set<(ev: PushEvent) => void>();
   private heartbeat: ReturnType<typeof setInterval> | null = null;
+  /** True between a successful handshake and the socket dropping. */
+  private ready = false;
   modes: ModesInfo | null = null;
   chatState: ChatState | null = null;
 
@@ -276,7 +284,12 @@ export class GatewayClient {
     waiting.forEach((id) => this.take(id)?.reject(new Error('connection lost')));
     const ws = this.ws;
     this.ws = null;
+    const wasReady = this.ready;
+    this.ready = false;
     try { ws?.close(); } catch {}
+    // The heartbeat/request watchdog found a dead socket. Announce it so the
+    // app can rebuild the client instead of staying "connected" forever.
+    if (ws && wasReady) this.push({ type: 'offline', reason: 'connection lost' });
   }
 
   private startHeartbeat() {
@@ -296,8 +309,10 @@ export class GatewayClient {
 
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
-      try { this.ws = new WebSocket(this.config.url); }
+      let sock: WebSocket;
+      try { sock = new WebSocket(this.config.url); }
       catch (e: any) { return reject(new Error(e.message || 'ws init failed')); }
+      this.ws = sock;
       const handshakeId = `hs-${Date.now()}`;
       const timeout = setTimeout(() => reject(new Error('handshake timeout')), 8000);
       this.ws.onopen = () => {
@@ -314,6 +329,7 @@ export class GatewayClient {
             if (msg.ok) {
               if (msg.result?.modes) this.modes = msg.result as ModesInfo;
               if (msg.result?.chat) this.chatState = msg.result.chat as ChatState;
+              this.ready = true;
               this.startHeartbeat();
               resolve();
             } else reject(new Error(msg.error || 'handshake rejected'));
@@ -368,6 +384,15 @@ export class GatewayClient {
         this.stopHeartbeat();
         [...this.pending.keys()].forEach(
           (id) => this.take(id)?.reject(new Error('connection closed')));
+        // A close we did not ask for (the bridge died, the network changed)
+        // must reach the app so it can reconnect; disconnect()/dropSocket()
+        // clear this.ws first and stay silent here.
+        if (this.ws === sock) {
+          this.ws = null;
+          const wasReady = this.ready;
+          this.ready = false;
+          if (wasReady) this.push({ type: 'offline', reason: 'socket closed' });
+        }
       };
     });
   }
@@ -426,6 +451,17 @@ export class GatewayClient {
 
   liveTurn(): Promise<LiveTurnSnapshot> {
     return this.request('chat.live', {});
+  }
+
+  /** Continue a turn started on another device, so approvals arrive here. */
+  liveTurnClaim(id: string): Promise<{ claimed: boolean; turn: LiveTurnSnapshot }> {
+    return this.request('live_turn_claim', { id });
+  }
+
+  /** Approval cards another device handed over to this phone. */
+  async approvalsPending(): Promise<Approval[]> {
+    const r = await this.request<{ items: Approval[] }>('approvals.pending', {});
+    return r.items ?? [];
   }
 
   async getModes(): Promise<ModesInfo> {
