@@ -712,8 +712,12 @@ def bridge_info() -> dict:
 
 
 def _exec_self() -> None:
-    """Replace this process with a fresh bridge, keeping the PID."""
-    _clear_pidfile()
+    """Replace this process with a fresh bridge, keeping the PID.
+
+    The PID file is intentionally left in place: os.execv keeps the PID, so the
+    file still identifies the live bridge across the restart. Clearing it here
+    would leave a running-but-unreachable process with no way to find it.
+    """
     log("Re-executing the bridge now")
     os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]])
 
@@ -1244,7 +1248,11 @@ async def handle_client(websocket):
 async def main():
     global BRIDGE_LOOP, SERVER
     BRIDGE_LOOP = asyncio.get_running_loop()
+    # Claim both listeners: a half-dead bridge can release the WebSocket port
+    # while still holding the M-PESA API port, which used to make startup die
+    # with EADDRINUSE after the takeover guard had already passed.
     claim_port(PORT)
+    claim_port(PORT + 1)
     _write_pidfile()
     try:
         BRIDGE_LOOP.add_signal_handler(
@@ -1256,20 +1264,28 @@ async def main():
     from mpesa_gateway import create_app
     api = create_app(MPESA_TOKEN)
     api_runner = web.AppRunner(api, access_log=None)
-    await api_runner.setup()
-    api_site = web.TCPSite(api_runner, "0.0.0.0", PORT + 1)
-    await api_site.start()
-    log(f"M-PESA local ingestion API on http://0.0.0.0:{PORT + 1}/api/mpesa/sms "
-        f"({'configured' if len(MPESA_TOKEN) >= 24 else 'disabled: set a 24+ character FREEDA_MPESA_TOKEN'})")
-    # Photos and documents arrive as base64 inside chat.send.
-    async with websockets.serve(handle_client, "0.0.0.0", PORT,
-                                max_size=MAX_FRAME_BYTES) as server:
-        SERVER = server
-        log(f"⚡ Freeda Mobile Bridge running on ws://0.0.0.0:{PORT}")
-        log(f"🔑 Token: {TOKEN}")
-        log(f"🆔 PID {os.getpid()} · restart with: "
-            f"{Path(sys.executable).name} mobile_bridge.py --restart")
-        await asyncio.Future()
+    api_started = False
+    try:
+        await api_runner.setup()
+        api_site = web.TCPSite(api_runner, "0.0.0.0", PORT + 1)
+        await api_site.start()
+        api_started = True
+        log(f"M-PESA local ingestion API on http://0.0.0.0:{PORT + 1}/api/mpesa/sms "
+            f"({'configured' if len(MPESA_TOKEN) >= 24 else 'disabled: set a 24+ character FREEDA_MPESA_TOKEN'})")
+        # Photos and documents arrive as base64 inside chat.send.
+        async with websockets.serve(handle_client, "0.0.0.0", PORT,
+                                    max_size=MAX_FRAME_BYTES) as server:
+            SERVER = server
+            log(f"⚡ Freeda Mobile Bridge running on ws://0.0.0.0:{PORT}")
+            log(f"🔑 Token: {TOKEN}")
+            log(f"🆔 PID {os.getpid()} · restart with: "
+                f"{Path(sys.executable).name} mobile_bridge.py --restart")
+            await asyncio.Future()
+    finally:
+        # A failed start must not leave the M-PESA listener bound: that would
+        # block the next startup while nothing is reachable on the WS port.
+        if api_started:
+            await api_runner.cleanup()
 
 
 def _cli() -> None:
