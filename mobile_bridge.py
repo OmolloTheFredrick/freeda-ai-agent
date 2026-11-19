@@ -758,7 +758,7 @@ def signal_restart() -> int:
 
 def _approval_sink(payload: dict) -> bool:
     """Show a code-mode permission prompt on the device that owns the turn."""
-    # A desktop turn that the phone has taken over must show its cards here.
+    # A desktop turn the phone chose to work from must show its cards here.
     try:
         import approval_relay
         owner = approval_relay.owner()

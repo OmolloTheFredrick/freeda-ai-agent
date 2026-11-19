@@ -490,8 +490,8 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
       <button id="refreshLiveTurn" type="button" onclick="refreshLiveTurn()" class="text-[11px] text-slate-400 hover:text-cyan-200 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-white/5" title="Recover the latest live turn from any device">
         <i data-lucide="refresh-cw" class="w-3 h-3"></i><span>Refresh live turn</span>
       </button>
-      <button id="takeoverLiveTurn" type="button" onclick="takeOverLiveTurn()" disabled class="text-[11px] text-slate-400 hover:text-cyan-200 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-white/5 opacity-40 disabled:cursor-default" title="Receive this turn's approval cards on this window instead of the device that started it">
-        <i data-lucide="hand" class="w-3 h-3"></i><span>Take over</span>
+      <button id="takeoverLiveTurn" type="button" onclick="workFromHere()" disabled class="text-[11px] text-slate-400 hover:text-cyan-200 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-white/5 opacity-40 disabled:cursor-default" title="Continue this turn in this window and receive its approval cards">
+        <i data-lucide="laptop" class="w-3 h-3"></i><span>Work from here</span>
       </button>
       <span id="liveTurnRefreshStatus" class="text-[10px] text-slate-500 self-center ml-2"></span>
     </div>
@@ -1547,7 +1547,7 @@ let curReason = null, curReasonRaw = '';
 // it streams into, `histTools` remembers replayed tool cards so a later
 // success/failure event can update them in place.
 let liveTurn = null;
-let liveTurnSnapshot = null; // last snapshot from refreshLiveTurn, for Take over
+let liveTurnSnapshot = null; // last snapshot from refreshLiveTurn, for Work from here
 const liveParts = {};
 const histTools = {};
 function jumpScroll(v) {
@@ -1580,89 +1580,202 @@ function liveDeviceName(face) {
   return 'Freeda Desktop';
 }
 
-async function refreshLiveTurn(automatic = false) {
+let adoptedLive = null; // {id, turn, textEl, summary, body, status, errorEl}
+let adoptedTimer = null;
+const ADOPTED_POLL_MS = 1500;
+
+function liveEventDetail(item) {
+  const data = (item && item.data) || {};
+  let detail = data.name || data.label || data.error || data.detail || '';
+  if (item && item.type === 'tool_start' && data.args && Object.keys(data.args).length)
+    detail += ' ' + JSON.stringify(data.args);
+  if (item && item.type === 'tool_end' && data.result != null)
+    detail += ' \u2192 ' + (typeof data.result === 'string' ? data.result : JSON.stringify(data.result));
+  return detail ? ': ' + String(detail).slice(0, 500) : '';
+}
+
+function liveProgressEvents(snapshot) {
+  return ((snapshot && Array.isArray(snapshot.events)) ? snapshot.events : [])
+    .slice().sort((a, b) => (Number(a && a.at) || 0) - (Number(b && b.at) || 0));
+}
+
+function updateTakeoverButton(snapshot) {
+  const take = $('takeoverLiveTurn');
+  if (!take) return;
+  const owned = (snapshot && (snapshot.owner || snapshot.source)) || '';
+  take.disabled = !snapshot || !snapshot.id || snapshot.status !== 'active' || owned === 'workspace';
+  take.classList.toggle('opacity-40', take.disabled);
+}
+
+function paintAdoptedProgress(snapshot) {
+  const a = adoptedLive;
+  if (!a) return;
+  const origin = (snapshot && snapshot.origin) || (snapshot && snapshot.source) || 'desktop';
+  const owner = (snapshot && snapshot.owner) || origin;
+  const events = liveProgressEvents(snapshot);
+  const reasoning = String((snapshot && snapshot.reasoning) || '').trim();
+  a.summary.textContent = 'Progress \u00b7 ' + events.length + ' event' + (events.length === 1 ? '' : 's')
+    + ' \u00b7 ' + liveDeviceName(origin)
+    + (owner !== origin ? ' \u00b7 approvals on ' + liveDeviceName(owner) : '');
+  a.body.innerHTML = '';
+  if (reasoning) {
+    const line = document.createElement('div');
+    line.className = 'whitespace-pre-wrap text-slate-500';
+    line.textContent = reasoning;
+    a.body.appendChild(line);
+  }
+  if (!events.length && !reasoning) {
+    const line = document.createElement('div');
+    line.className = 'text-slate-500';
+    line.textContent = 'Waiting for progress\u2026';
+    a.body.appendChild(line);
+  }
+  events.forEach((item) => {
+    const line = document.createElement('div');
+    line.textContent = item.type + liveEventDetail(item);
+    a.body.appendChild(line);
+  });
+}
+
+function updateAdoptedLive(snapshot) {
+  const a = adoptedLive;
+  if (!a || !snapshot || snapshot.id !== a.id) return;
+  const text = String(snapshot.reply || snapshot.text || '');
+  // A poll can trail the live event stream; never let it shorten the answer.
+  const currentLen = curText === a.textEl ? curRaw.length : (a.rawLen || 0);
+  if (text && text.length >= currentLen) {
+    a.rawLen = text.length;
+    a.textEl.dataset.rawMarkdown = text;
+    a.textEl.innerHTML = fmt(text);
+    if (curText === a.textEl) curRaw = text;
+  }
+  a.status = snapshot.status || 'active';
+  if (a.status !== 'active') {
+    a.textEl.classList.remove('caret');
+    liveTurnSnapshot = snapshot;
+    updateTakeoverButton(snapshot);
+  }
+  // When this window's own live events will render the new work as blocks,
+  // keep the panel for the past only, so nothing is shown twice.
+  if (!a.freezeProgress) paintAdoptedProgress(snapshot);
+  if (snapshot.error) {
+    if (!a.errorEl) {
+      a.errorEl = document.createElement('div');
+      a.errorEl.className = 'text-[12px] text-amber-200 border-t border-white/10 pt-2';
+      a.turn.appendChild(a.errorEl);
+    }
+    a.errorEl.textContent = 'Turn error: ' + snapshot.error;
+  }
+  if (window.lucide) lucide.createIcons();
+  scrollDown();
+}
+
+/* Render a recovered turn as the ordinary transcript it is: the prompt in a
+   user bubble, past progress in a collapsed panel, and the reply in the same
+   card a locally-streamed answer uses, so polling can keep growing it. */
+function adoptLiveTurn(snapshot) {
+  if (!snapshot || !snapshot.id) return null;
+  if (adoptedLive && adoptedLive.id === snapshot.id) {
+    updateAdoptedLive(snapshot);
+    return adoptedLive;
+  }
+  if (adoptedLive) {
+    adoptedLive.textEl.classList.remove('caret');
+    stopAdoptedPolling();
+  }
+  const prompt = String(snapshot.prompt || '');
+  const cards = stream.querySelectorAll('.card-user');
+  const lastPrompt = cards[cards.length - 1];
+  if (prompt && !(lastPrompt && lastPrompt.textContent.trim() === prompt.trim())) {
+    addUser(prompt, []);
+  }
+  const t = botTurn();
+  t.row.dataset.liveTurn = snapshot.id;
+  const tag = t.row.querySelector('.tag');
+  if (tag) tag.textContent = String(snapshot.mode || mode) + ' mode';
+  const progress = document.createElement('details');
+  progress.className = 'rounded-xl border border-white/10 bg-white/[.02]';
+  const summary = document.createElement('summary');
+  summary.className = 'cursor-pointer select-none px-3 py-2 text-[11px] font-mono text-slate-400 hover:text-slate-200';
+  const body = document.createElement('div');
+  body.className = 'px-3 pb-2 text-[11px] leading-relaxed text-slate-400 space-y-1 max-h-40 overflow-y-auto';
+  progress.append(summary, body);
+  t.turn.appendChild(progress);
+  const textEl = document.createElement('div');
+  textEl.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] caret';
+  t.turn.appendChild(textEl);
+  stream.appendChild(t.row);
+  adoptedLive = { id: snapshot.id, row: t.row, turn: t.turn, textEl, summary, body,
+                  status: snapshot.status || 'active', errorEl: null, rawLen: 0,
+                  freezeProgress: false };
+  // A turn from this window still has events in flight: let them land in this
+  // turn as normal blocks and leave the panel showing the past. A turn from
+  // another device has no event stream here, so polling keeps both current.
+  const ownTurn = String(snapshot.origin || snapshot.source || '') === 'workspace';
+  let attached = false;
+  if (ownTurn && !curTurn) {
+    curTurn = t.turn;
+    curText = textEl;
+    curRaw = String(snapshot.text || '');
+    attached = true;
+  }
+  updateAdoptedLive(snapshot);
+  adoptedLive.freezeProgress = attached;
+  pollAdoptedLive();
+  scrollDown(true);
+  return adoptedLive;
+}
+
+async function pollAdoptedLive() {
+  if (!adoptedLive || adoptedTimer) return;
+  adoptedTimer = setInterval(async () => {
+    if (!adoptedLive) { stopAdoptedPolling(); return; }
+    try {
+      const snapshot = await bridgeCall('live_turn_snapshot');
+      if (!snapshot || snapshot.id !== adoptedLive.id) {
+        stopAdoptedPolling();
+        // A newer turn replaced the one we were showing. Follow it only if
+        // this window is not already rendering a turn of its own.
+        if (snapshot && snapshot.id && snapshot.status === 'active' && !curTurn) {
+          liveTurnSnapshot = snapshot;
+          adoptLiveTurn(snapshot);
+          updateTakeoverButton(snapshot);
+        }
+        return;
+      }
+      liveTurnSnapshot = snapshot;
+      updateAdoptedLive(snapshot);
+      updateTakeoverButton(snapshot);
+      if (snapshot.status !== 'active') stopAdoptedPolling();
+    } catch (err) {
+      // Keep the last render; the next tick will retry.
+    }
+  }, ADOPTED_POLL_MS);
+}
+function stopAdoptedPolling() {
+  if (adoptedTimer) clearInterval(adoptedTimer);
+  adoptedTimer = null;
+}
+
+async function refreshLiveTurn() {
   const button = $('refreshLiveTurn'), status = $('liveTurnRefreshStatus');
   if (button) button.disabled = true;
-  if (status) status.textContent = 'Checking…';
+  if (status) status.textContent = 'Checking...';
   try {
     const snapshot = await bridgeCall('live_turn_snapshot');
     liveTurnSnapshot = snapshot && snapshot.id ? snapshot : null;
-    const take = $('takeoverLiveTurn');
-    if (take) {
-      const owned = (snapshot && (snapshot.owner || snapshot.source)) || '';
-      take.disabled = !liveTurnSnapshot || snapshot.status !== 'active' || owned === 'workspace';
-      take.classList.toggle('opacity-40', take.disabled);
-    }
-    $('live-turn-recovery')?.remove();
+    updateTakeoverButton(snapshot);
     if (!snapshot || !snapshot.id || snapshot.status === 'idle') {
       if (status) status.textContent = 'No live turn';
       return;
     }
-    if (automatic && snapshot.status !== 'active') {
+    if (snapshot.status !== 'active') {
       if (status) status.textContent = 'No active turn';
+      if (adoptedLive && adoptedLive.id === snapshot.id) updateAdoptedLive(snapshot);
       return;
     }
-    const card = document.createElement('section');
-    card.id = 'live-turn-recovery';
-    card.className = 'max-w-3xl mx-auto w-full glass rounded-2xl border border-cyan-300/20 p-4 space-y-2';
-    const heading = document.createElement('div');
-    heading.className = 'text-xs font-semibold text-cyan-200';
-    const origin = snapshot.origin || snapshot.source || 'desktop';
-    const owner = snapshot.owner || origin;
-    heading.textContent = 'Running on ' + liveDeviceName(origin)
-      + (owner !== origin ? ' · approvals on ' + liveDeviceName(owner) : '')
-      + ' · ' + snapshot.status;
-    const prompt = document.createElement('div');
-    prompt.className = 'text-[13px] text-slate-200 whitespace-pre-wrap';
-    prompt.textContent = snapshot.prompt || '';
-    card.append(heading, prompt);
-    const events = (Array.isArray(snapshot.events) ? snapshot.events : [])
-      .slice().sort((a, b) => (Number(a && a.at) || 0) - (Number(b && b.at) || 0));
-    const reasoning = String(snapshot.reasoning || '').trim();
-    if (events.length || reasoning) {
-      const progress = document.createElement('details');
-      progress.className = 'rounded-xl border border-white/10 bg-white/[.02]';
-      const summary = document.createElement('summary');
-      summary.className = 'cursor-pointer select-none px-3 py-2 text-[11px] font-mono text-slate-400 hover:text-slate-200';
-      summary.textContent = 'Progress · ' + events.length + ' event' + (events.length === 1 ? '' : 's');
-      const activity = document.createElement('div');
-      activity.className = 'px-3 pb-2 text-[11px] leading-relaxed text-slate-400 space-y-1 max-h-40 overflow-y-auto';
-      if (reasoning) {
-        const line = document.createElement('div');
-        line.className = 'whitespace-pre-wrap text-slate-500';
-        line.textContent = reasoning;
-        activity.appendChild(line);
-      }
-      events.forEach((item) => {
-        const line = document.createElement('div');
-        const data = item && item.data || {};
-        let detail = data.name || data.label || data.error || data.detail || '';
-        if (item.type === 'tool_start' && data.args && Object.keys(data.args).length)
-          detail += ' ' + JSON.stringify(data.args);
-        if (item.type === 'tool_end' && data.result != null)
-          detail += ' → ' + (typeof data.result === 'string' ? data.result : JSON.stringify(data.result));
-        line.textContent = item.type + (detail ? ': ' + String(detail).slice(0, 500) : '');
-        activity.appendChild(line);
-      });
-      progress.append(summary, activity);
-      card.appendChild(progress);
-    }
-    if (snapshot.error) {
-      const error = document.createElement('div');
-      error.className = 'text-[12px] text-amber-200 border-t border-white/10 pt-2';
-      error.textContent = 'Turn error: ' + snapshot.error;
-      card.appendChild(error);
-    }
-    if (snapshot.text || snapshot.reply) {
-      const output = document.createElement('div');
-      output.className = 'text-[13px] text-slate-100 whitespace-pre-wrap border-t border-white/10 pt-2';
-      output.textContent = snapshot.reply || snapshot.text;
-      card.appendChild(output);
-    }
-    stream.appendChild(card);
-    if (window.lucide) lucide.createIcons();
-    if (status) status.textContent = snapshot.status === 'active' ? 'Live progress restored' : 'Latest turn restored';
-    scrollDown();
+    adoptLiveTurn(snapshot);
+    if (status) status.textContent = 'Live turn restored';
   } catch (err) {
     if (status) status.textContent = 'Refresh failed';
     log('live turn refresh failed: ' + String(err), 'amber');
@@ -1671,26 +1784,31 @@ async function refreshLiveTurn(automatic = false) {
   }
 }
 
-/* Become the device that answers this turn's approval cards. */
-async function takeOverLiveTurn() {
+/* Continue this turn here, so this window shows it and receives approvals. */
+async function workFromHere() {
   const status = $('liveTurnRefreshStatus');
   if (!liveTurnSnapshot || liveTurnSnapshot.status !== 'active') {
-    await refreshLiveTurn(false);
+    await refreshLiveTurn();
   }
   if (!liveTurnSnapshot || liveTurnSnapshot.status !== 'active') {
-    if (status) status.textContent = 'No active turn to take over';
+    if (status) status.textContent = 'No active turn to join';
     return;
   }
-  if (status) status.textContent = 'Taking over...';
+  if (status) status.textContent = 'Working from here...';
   try {
     const result = await bridgeCall('live_turn_claim', liveTurnSnapshot.id);
-    if (status) status.textContent = result && result.claimed
-      ? 'This window now receives the approvals'
-      : 'The turn already finished';
-    await refreshLiveTurn(false);
+    const turn = (result && result.turn) || liveTurnSnapshot;
+    if (result && result.claimed) {
+      liveTurnSnapshot = turn;
+      adoptLiveTurn(turn);
+      updateTakeoverButton(turn);
+      if (status) status.textContent = 'Working from here \u2014 approvals come to this window';
+    } else if (status) {
+      status.textContent = 'The turn already finished';
+    }
   } catch (err) {
-    if (status) status.textContent = 'Take over failed';
-    log('take over failed: ' + String(err), 'amber');
+    if (status) status.textContent = 'Could not work from here';
+    log('work from here failed: ' + String(err), 'amber');
   }
 }
 
@@ -3551,7 +3669,7 @@ $('closeRightSidebar').addEventListener('click', () => $('rightSidebar').classLi
 setMode('work', false); renderMcp(); renderCtx(); renderVoice(); refreshTerminal();
 const tick = () => { const el = $('clock'); if (el) el.textContent = new Date().toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 log('workspace ready · ' + (HAS_PY() ? 'pywebview bridge' : 'mock mode'));
-window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); loadBackend(); refreshModelInfo(); refreshTerminal(); refreshLiveTurn(true); });
+window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); loadBackend(); refreshModelInfo(); refreshTerminal(); refreshLiveTurn(); });
 // Cooldowns expire, quota windows reset and the CLI can rotate keys between
 // turns, so re-read the next-turn model while idle and on focus.
 setInterval(() => { if (!busy && !document.hidden) refreshModelInfo(); }, 30000);
@@ -6470,7 +6588,7 @@ class WorkspaceApi:
         return self._emit("approval_request", payload)
 
     def _relay_approval(self, payload: dict[str, Any]) -> bool:
-        """Hand a card to the phone when the turn was taken over there."""
+        """Hand a card to the phone when the turn was handed over to it."""
         try:
             import approvals
             import approval_relay

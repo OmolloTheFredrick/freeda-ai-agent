@@ -219,69 +219,43 @@ function liveDeviceName(face?: string): string {
   return 'Freeda Desktop';
 }
 
-function RecoveredTurnPanel({ turn }: { turn: LiveTurnSnapshot }) {
-  const [expanded, setExpanded] = useState(false);
-  const [progressOpen, setProgressOpen] = useState(false);
-  const response = turn.error ? `**Error:** ${turn.error}` : turn.reply || turn.text || '';
+function AdoptedProgress({ turn }: { turn: LiveTurnSnapshot }) {
+  const [open, setOpen] = useState(false);
   const origin = turn.origin || turn.source;
   const owner = turn.owner || origin;
   const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
+  const reasoning = String(turn.reasoning || '').trim();
   return (
-    <View style={{ alignSelf: 'stretch', backgroundColor: '#111a32', borderColor: 'rgba(143,155,232,.35)', borderWidth: 1, borderRadius: 14, marginTop: 8, overflow: 'hidden' }}>
+    <View style={{ alignSelf: 'stretch', marginTop: 6 }}>
       <Pressable
-        onPress={() => setExpanded((value) => !value)}
+        onPress={() => setOpen((value) => !value)}
         accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        accessibilityLabel={`${expanded ? 'Collapse' : 'Expand'} live turn, ${turn.status}`}
-        style={{ flexDirection: 'row', alignItems: 'center', padding: 12 }}
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
+        style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingVertical: 6, paddingHorizontal: 2 }}
       >
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: '#b8c5ff', fontSize: 12, fontWeight: '600' }}>
-            Running on {liveDeviceName(origin)}
-            {owner !== origin ? ` · approvals on ${liveDeviceName(owner)}` : ''} · {turn.status}
-          </Text>
-          {!!turn.prompt && <Text numberOfLines={expanded ? undefined : 1} style={{ color: '#dbeafe', fontSize: 13, marginTop: 4 }}>{turn.prompt}</Text>}
-        </View>
-        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color="#aab5d6" />
+        <Text style={{ color: '#9ba9c7', fontSize: 11, fontWeight: '600' }}>
+          Progress · {events.length} event{events.length === 1 ? '' : 's'}
+        </Text>
+        <Text style={{ color: '#7e8bab', fontSize: 11 }}> · {liveDeviceName(origin)}</Text>
+        {owner !== origin && (
+          <Text style={{ color: '#7e8bab', fontSize: 11 }}> · approvals on {liveDeviceName(owner)}</Text>
+        )}
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#8794b5" style={{ marginLeft: 6 }} />
       </Pressable>
-      {expanded && (
-        <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>
-          {(events.length > 0 || !!turn.reasoning) && (
-            <View style={{ marginBottom: response ? 9 : 0 }}>
-              <Pressable
-                onPress={() => setProgressOpen((value) => !value)}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: progressOpen }}
-                accessibilityLabel={`${progressOpen ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
-                style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}
-              >
-                <Text style={{ color: '#9ba9c7', fontSize: 11, fontWeight: '600' }}>
-                  Progress · {events.length} event{events.length === 1 ? '' : 's'}
-                </Text>
-                <Ionicons name={progressOpen ? 'chevron-up' : 'chevron-down'} size={14} color="#8794b5" style={{ marginLeft: 6 }} />
-              </Pressable>
-              {progressOpen && (
-                <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
-                  {!!turn.reasoning && (
-                    <Text style={{ color: '#7e8bab', fontSize: 11, lineHeight: 16, marginBottom: 4 }}>
-                      {turn.reasoning}
-                    </Text>
-                  )}
-                  {events.map((item, i) => (
-                    <Text key={`${item.at || 0}-${i}`} style={{ color: '#9ba9c7', fontSize: 11, lineHeight: 16 }}>
-                      {liveProgressLabel(item)}
-                    </Text>
-                  ))}
-                </ScrollView>
-              )}
-            </View>
+      {open && (
+        <ScrollView nestedScrollEnabled style={{ maxHeight: 180, paddingHorizontal: 2 }}>
+          {!!reasoning && (
+            <Text style={{ color: '#7e8bab', fontSize: 11, lineHeight: 16, marginBottom: 4 }}>
+              {reasoning}
+            </Text>
           )}
-          {!!response && (
-            <View style={{ padding: 10, borderRadius: 10, backgroundColor: ASSISTANT_BUBBLE_BG }}>
-              <HtmlBubble html={markdownToHtml(response)} />
-            </View>
-          )}
-        </View>
+          {events.map((item, i) => (
+            <Text key={`${item.at || 0}-${i}`} style={{ color: '#9ba9c7', fontSize: 11, lineHeight: 16 }}>
+              {liveProgressLabel(item)}
+            </Text>
+          ))}
+        </ScrollView>
       )}
     </View>
   );
@@ -484,7 +458,9 @@ export default function Index() {
     setRefreshingLive(true);
     try {
       const snapshot = await target.liveTurn();
-      setLiveRecovery(snapshot.id ? snapshot : null);
+      const live = snapshot.id && (snapshot.status === 'active'
+        || snapshot.status === 'error' || snapshot.status === 'stopped');
+      setLiveRecovery(live ? snapshot : null);
       if (snapshot.status === 'active') {
         setIsThinking(true);
         setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
@@ -501,18 +477,18 @@ export default function Index() {
     }
   };
 
-  /** Answer this turn's approval cards here instead of on the device that started it. */
-  const takeOverTurn = async () => {
+  /** Continue this turn here, so this phone shows it and receives approvals. */
+  const workFromHere = async () => {
     if (!gateway || !liveRecovery?.id || takingOver) return;
     setTakingOver(true);
     try {
       const result = await gateway.liveTurnClaim(liveRecovery.id);
       if (result.turn?.id) setLiveRecovery(result.turn);
       setMicNotice(result.claimed
-        ? 'Taken over: approvals for this turn now come to this phone.'
+        ? 'Working from here: approvals for this turn now come to this phone.'
         : 'That turn already finished.');
     } catch (e: any) {
-      setMicNotice(`Could not take over: ${e?.message || e}`);
+      setMicNotice(`Could not work from here: ${e?.message || e}`);
     } finally {
       setTakingOver(false);
     }
@@ -572,7 +548,9 @@ export default function Index() {
         try {
           const snapshot = await c.liveTurn();
           if (alive && snapshot.id) {
-            setLiveRecovery(snapshot);
+            const live = snapshot.status === 'active'
+              || snapshot.status === 'error' || snapshot.status === 'stopped';
+            setLiveRecovery(live ? snapshot : null);
             if (snapshot.status === 'active') {
               setIsThinking(true);
               setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
@@ -602,15 +580,14 @@ export default function Index() {
       }
       try {
         const live = await gateway.liveTurn();
-        if (live.id) {
+        if (live.id && live.status === 'active') {
           setLiveRecovery(live);
-          if (live.status === 'active') {
-            setIsThinking(true);
-            setActivity(liveProgressLabel(live.events[live.events.length - 1]));
-            updateOrbState('thinking');
-            return;
-          }
+          setIsThinking(true);
+          setActivity(liveProgressLabel(live.events[live.events.length - 1]));
+          updateOrbState('thinking');
+          return;
         }
+        setLiveRecovery(live.id && (live.status === 'error' || live.status === 'stopped') ? live : null);
         if (!isThinkingRef.current) return;
         const info = await gateway.bridgeInfo();
         if (info.busy) return;
@@ -631,19 +608,24 @@ export default function Index() {
       fetching = true;
       try {
         const snapshot = await gateway.liveTurn();
-        if (snapshot.id !== liveRecovery.id) return;
-        setLiveRecovery(snapshot);
-        if (snapshot.status !== 'active') {
-          setIsThinking(false);
-          setActivity(snapshot.status === 'error' ? snapshot.error || 'Turn failed' : '');
-          updateOrbState('idle');
-          if (snapshot.status === 'complete') {
+        if (snapshot.id !== liveRecovery.id) {
+          // The slot moved on to a newer turn while we watched the old one:
+          // fold the finished turn into history before adopting the new one.
+          if (snapshot.id && snapshot.status === 'active') {
             try { setMessages(fromHistory(await gateway.history(modes?.mode))); } catch {}
+            setLiveRecovery(snapshot);
+            setIsThinking(true);
+            setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
+          } else {
+            setLiveRecovery(null);
           }
-        } else {
+          return;
+        }
+        if (snapshot.status === 'active') {
+          setLiveRecovery(snapshot);
           setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
-          // This phone owns the turn (the turn started here, or it was taken
-          // over): show any approval cards another process handed to us.
+          // This phone owns the turn (the turn started here, or we chose to
+          // work from here): show any approval cards another process handed us.
           if ((snapshot.owner || snapshot.source) === 'phone') {
             try {
               const cards = await gateway.approvalsPending();
@@ -655,6 +637,16 @@ export default function Index() {
                 });
               }
             } catch {}
+          }
+        } else {
+          setIsThinking(false);
+          setActivity(snapshot.status === 'error' ? snapshot.error || 'Turn failed' : '');
+          updateOrbState('idle');
+          if (snapshot.status === 'complete') {
+            try { setMessages(fromHistory(await gateway.history(modes?.mode))); } catch {}
+            setLiveRecovery(null);
+          } else {
+            setLiveRecovery(snapshot);
           }
         }
       } catch {}
@@ -963,6 +955,17 @@ export default function Index() {
     scrollViewRef.current?.scrollToEnd({ animated: true });
   }, [messages]);
 
+  // A recovered turn renders as ordinary bubbles: prompt, collapsed progress,
+  // then the same assistant bubble a local stream would be growing.
+  const adopted = liveRecovery && liveRecovery.status !== 'complete' ? liveRecovery : null;
+  const adoptedPrompt = String(adopted?.prompt || '').trim();
+  const adoptedText = String(adopted?.reply || adopted?.text || '');
+  const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user');
+  const promptShown = !!adoptedPrompt && !!lastUserMessage && lastUserMessage.text.trim() === adoptedPrompt;
+  const lastMessage = messages[messages.length - 1];
+  const responseShown = !!adoptedText && !!lastMessage && lastMessage.role === 'assistant'
+    && lastMessage.text.trim() === adoptedText.trim();
+
   return (
       <View style={styles.container}>
         <StatusBar style="light" />
@@ -1111,7 +1114,26 @@ export default function Index() {
                   </View>
                 );
               })}
-              {liveRecovery?.id && <RecoveredTurnPanel turn={liveRecovery} />}
+              {adopted && (
+                <>
+                  {!!adoptedPrompt && !promptShown && (
+                    <View style={[styles.bubble, styles.userBubble]}>
+                      <Text style={styles.bubbleText}>{adoptedPrompt}</Text>
+                    </View>
+                  )}
+                  <AdoptedProgress turn={adopted} />
+                  {!!adoptedText && !responseShown && (
+                    <View style={[styles.bubble, styles.assistantBubble]}>
+                      <Text style={styles.bubbleText}>{adoptedText}</Text>
+                    </View>
+                  )}
+                  {!!adopted.error && (
+                    <View style={[styles.bubble, styles.assistantBubble]}>
+                      <Text style={styles.bubbleText}>Error: {adopted.error}</Text>
+                    </View>
+                  )}
+                </>
+              )}
               {isThinking && (
                  <View style={styles.thinkingBox}>
                     <ActivityIndicator color="#8f9be8" size="small" />
@@ -1130,14 +1152,14 @@ export default function Index() {
                   <Text style={{ color: '#aab5d6', fontSize: 12 }}>Refresh live turn</Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => void takeOverTurn()}
+                  onPress={() => void workFromHere()}
                   disabled={!gateway || takingOver || liveRecovery?.status !== 'active' || (liveRecovery?.owner || liveRecovery?.source) === 'phone'}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 12, opacity: !gateway || takingOver || liveRecovery?.status !== 'active' || (liveRecovery?.owner || liveRecovery?.source) === 'phone' ? 0.55 : 0.9 }}
                   accessibilityRole="button"
-                  accessibilityLabel="Take over this turn's approvals on this phone"
+                  accessibilityLabel="Work on this turn from this phone"
                 >
-                  {takingOver ? <ActivityIndicator size="small" color="#8f9be8" /> : <Ionicons name="hand-left-outline" size={14} color="#aab5d6" />}
-                  <Text style={{ color: '#aab5d6', fontSize: 12 }}>Take over</Text>
+                  {takingOver ? <ActivityIndicator size="small" color="#8f9be8" /> : <MaterialCommunityIcons name="laptop" size={14} color="#aab5d6" />}
+                  <Text style={{ color: '#aab5d6', fontSize: 12 }}>Work from here</Text>
                 </Pressable>
               </View>
             </ScrollView>

@@ -453,7 +453,7 @@ export class GatewayClient {
     return this.request('chat.live', {});
   }
 
-  /** Take over a turn started on another device, so approvals arrive here. */
+  /** Continue a turn started on another device, so approvals arrive here. */
   liveTurnClaim(id: string): Promise<{ claimed: boolean; turn: LiveTurnSnapshot }> {
     return this.request('live_turn_claim', { id });
   }

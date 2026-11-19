@@ -174,7 +174,7 @@ def owner() -> str:
 
 
 def claim(turn_id: str, surface: str) -> Optional[dict[str, Any]]:
-    """Give ``surface`` ownership of an active turn (the "Take over" button).
+    """Give ``surface`` ownership of an active turn (the "Work from here" button).
 
     The origin device keeps streaming; ownership only decides where approval
     cards are shown. Returns the updated snapshot, or None when the turn is
