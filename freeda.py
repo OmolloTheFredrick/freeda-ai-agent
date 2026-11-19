@@ -2424,27 +2424,90 @@ _MINI_APP_ROOT = os.path.dirname(os.path.abspath(__file__))
 _mini_apps_lock = threading.RLock()
 
 
-def _mini_app_pids(script: str) -> List[int]:
-    """PIDs running this project's copy of ``script``.
+def _mini_app_pids_map() -> Dict[str, List[int]]:
+    """PIDs of every fan app, from one pass over the process table.
 
     Apps are found by their command line rather than by remembered handles, so
-    an app started from the CLI (or the Dock) is raised by its icon too, instead
-    of a second copy being opened on top of it.
+    an app started from the CLI (or the Dock) is raised (and shown as open) by
+    its icon too, instead of a second copy being opened on top of it.
     """
-    want = os.path.join(_MINI_APP_ROOT, script)
+    scripts = sorted(set(MINI_APP_SCRIPTS.values()))
+    wants = {script: os.path.join(_MINI_APP_ROOT, script) for script in scripts}
+    found: Dict[str, List[int]] = {script: [] for script in scripts}
     mine = os.getpid()
-    pids: List[int] = []
     for proc in psutil.process_iter(["pid", "cmdline"]):
         try:
             pid = int(proc.info["pid"])
-            cmdline = list(proc.info.get("cmdline") or [])
+            cmdline = [os.path.abspath(part) for part in (proc.info.get("cmdline") or []) if part]
         except (psutil.Error, TypeError, ValueError):
             continue
         if pid == mine:
             continue
-        if any(os.path.abspath(part) == want for part in cmdline if part):
-            pids.append(pid)
-    return pids
+        for script, want in wants.items():
+            if want in cmdline:
+                found[script].append(pid)
+    return found
+
+
+def _mini_app_pids(script: str) -> List[int]:
+    """PIDs running this project's copy of ``script``."""
+    return _mini_app_pids_map().get(script, [])
+
+
+def _frontmost_pid() -> int:
+    """The PID of the app macOS has in front, or 0 when it cannot be read."""
+    try:
+        from AppKit import NSWorkspace  # type: ignore
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        return int(app.processIdentifier()) if app is not None else 0
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def _owned_app_window(name: str) -> Any:
+    """A window this process already has for ``name``, if any.
+
+    On the dashboard the workspace and the media players are windows here, so
+    they count as open even though no separate process is running.
+    """
+    if name == "workspace":
+        return workspace_window
+    if name in ("music", "video"):
+        hub = media_player.HUB
+        return hub.music if name == "music" else hub.video
+    return None
+
+
+def _window_in_front(win: Any) -> bool:
+    """True when this process owns ``win`` and it is the key window."""
+    try:
+        from AppKit import NSApp  # type: ignore
+        ns = mini_orb._ns_window(win)
+        key = NSApp.keyWindow() if NSApp is not None else None
+        return ns is not None and key is not None and bool(ns.isEqual_(key))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def mini_app_states() -> Dict[str, Dict[str, bool]]:
+    """Open/front state for the markers, so the fan can show what is running.
+
+    ``open`` is an app this process owns (the dashboard's workspace and media
+    players) or a process of ours on disk; ``front`` is the one the user is
+    actually looking at, which the marker shows by standing a little taller.
+    """
+    pids = _mini_app_pids_map()
+    front_pid = _frontmost_pid()
+    states: Dict[str, Dict[str, bool]] = {}
+    for name, script in MINI_APP_SCRIPTS.items():
+        win = _owned_app_window(name)
+        running = pids.get(script, [])
+        states[name] = {
+            "open": win is not None or bool(running),
+            "front": _window_in_front(win) if win is not None
+                     else bool(running) and front_pid in running,
+        }
+    return states
 
 
 def _raise_mini_app(pids: List[int]) -> None:
@@ -2563,6 +2626,7 @@ def _main_mini() -> None:
     mini_orb.attach(mini_window, lambda: [], geometry=mini_geometry, orb_size=MINI_SIZE)
     mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
     mini_orb.on_app = open_mini_app
+    mini_orb.on_app_states = mini_app_states
     assistant.configure(
         client=_client, orb_window=lambda: mini_window, system_prompt=SYSTEM_PROMPT,
         close_all=_close_all, relayout=_relayout_mini,
@@ -2689,6 +2753,7 @@ def _main_desktop(mode: str) -> None:
     mini_orb.attach(mini_window, _stackable_windows, geometry=mini_geometry, orb_size=MINI_SIZE)
     mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
     mini_orb.on_app = open_mini_app
+    mini_orb.on_app_states = mini_app_states
     if dashboard:
         media_player.configure(screen_area=get_screen_area, stop_event=stop_event,
                                window_kwargs=kwargs, dock_anchor=media_dock_anchor)

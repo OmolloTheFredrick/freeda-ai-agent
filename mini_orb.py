@@ -57,6 +57,9 @@ on_ask: Optional[Callable[[str], Dict[str, Any]]] = None
 # Set by the host app to start the apps behind the fan's markers (or raise one
 # that is already running); it gets the marker's id and returns the result.
 on_app: Optional[Callable[[str], Dict[str, Any]]] = None
+# Set by the host app to report which fan apps are open and which one is in
+# front, so their markers can highlight and grow; it returns {app id: state}.
+on_app_states: Optional[Callable[[], Dict[str, Dict[str, bool]]]] = None
 on_layout: Optional[Callable[[], None]] = None
 _widgets: Callable[[], List[Tuple[str, Any]]] = lambda: []
 _geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
@@ -496,6 +499,16 @@ class Api:
             print(f"[apps] {name} failed: {type(exc).__name__}: {exc}", flush=True)
             return {"app": name, "open": False, "error": str(exc)}
 
+    def app_states(self) -> Dict[str, Dict[str, bool]]:
+        """Which fan apps are open, and which one is in front (for the markers)."""
+        if on_app_states is None:
+            return {}
+        try:
+            return on_app_states()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[apps] state check failed: {type(exc).__name__}: {exc}", flush=True)
+            return {}
+
     def focus_input(self) -> None:
         focus_input()
 
@@ -629,11 +642,33 @@ body.has-reply #reply { display: block; }
 body.radial-open #radial-track { opacity: 1; }
 body.radial-open .radial-app {
   opacity: 1; pointer-events: auto;
-  transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1);
+  transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(var(--app-scale, 1));
+}
+/* The scale lives inside `transform`, after the translate, so a grown marker
+   still sits exactly on the arc. Once the fan has finished opening the stagger
+   delay is dropped (a class the page sets), so hover and the front-marker step
+   respond immediately. */
+body.fan-settled .radial-app {
+  transition: transform .18s ease, opacity .18s ease, border-color .16s ease, box-shadow .16s ease;
+  transition-delay: 0s;
 }
 body.radial-open .radial-app:hover {
   border-color: hsl(var(--h), 100%, 86%);
   box-shadow: 0 0 19px var(--app-glow), inset 0 0 12px hsla(var(--h), 100%, 72%, .24);
+}
+/* Every marker grows under the pointer, whatever its app is doing. */
+body.radial-open .radial-app:hover { --app-scale: 1.13; }
+/* The app in front gets an extra size step, so the fan shows which one the
+   user is looking at; hovering it grows it a little more still. */
+body.radial-open .radial-app.is-front { --app-scale: 1.19; }
+body.radial-open .radial-app.is-front:hover { --app-scale: 1.3; }
+/* An app that is already open lights its marker in the app's own colour. This
+   comes after the hover rules on purpose: an open marker keeps its highlight
+   while the pointer is over it. */
+body.radial-open .radial-app.is-open {
+  border-color: hsl(var(--h), 100%, 88%);
+  background: linear-gradient(160deg, hsla(var(--h), 62%, 44%, .62), rgba(6, 11, 34, .95));
+  box-shadow: 0 0 18px var(--app-glow), inset 0 0 11px hsla(var(--h), 100%, 74%, .3);
 }
 @media (prefers-reduced-motion: reduce) {
   .radial-app, #radial-track { transition-duration: .01ms; }
@@ -753,6 +788,7 @@ function renderRadialApps() {
     button.type = 'button';
     button.className = 'radial-app';
     button.setAttribute('aria-label', app.name);
+    if (app.id) button.dataset.app = app.id;
     button.style.setProperty('--dx', x.toFixed(1) + 'px');
     button.style.setProperty('--dy', y.toFixed(1) + 'px');
     button.style.setProperty('--app-color', 'hsl(' + app.hue + ', 100%, 77%)');
@@ -790,13 +826,53 @@ function renderRadialApps() {
     const path = $('radial-path');
     path.setAttribute('d', points.map((p, i) => (i ? 'L ' : 'M ') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' '));
   }
+  applyAppStates();
 }
-let radialOn = false;
+// Which apps are open, and which one is in front: the markers repaint from
+// this whenever the fan is re-rendered, and a poll keeps it current.
+let appStates = {};
+function applyAppStates() {
+  document.querySelectorAll('.radial-app').forEach((b) => {
+    const st = (b.dataset.app && appStates[b.dataset.app]) || {};
+    b.classList.toggle('is-open', !!st.open);
+    b.classList.toggle('is-front', !!st.front);
+  });
+}
+function setAppStates(states) { appStates = states || {}; applyAppStates(); }
+let appPollTimer = null;
+function pollAppStates() {
+  if (!radialOn) return;
+  const a = api();
+  if (!a || !a.app_states) return;
+  Promise.resolve(a.app_states())
+    .then((s) => { if (radialOn) setAppStates(s); })
+    .catch(() => {});
+}
+function startAppPolling() {
+  stopAppPolling();
+  pollAppStates();
+  appPollTimer = setInterval(pollAppStates, 1200);
+}
+function stopAppPolling() {
+  if (appPollTimer !== null) { clearInterval(appPollTimer); appPollTimer = null; }
+}
+let radialOn = false, fanSettleTimer = null;
 function setRadial(on) {
   radialOn = !!on;
   document.body.classList.toggle('radial-open', radialOn);
-  if (radialOn) requestAnimationFrame(renderRadialApps);
-  else requestAnimationFrame(() => { if (!panelOn) renderRadialApps(); });
+  clearTimeout(fanSettleTimer);
+  if (radialOn) {
+    requestAnimationFrame(renderRadialApps);
+    startAppPolling();
+    // Drop the entrance stagger once the last marker has landed, so hover and
+    // the front-marker step change straight away.
+    fanSettleTimer = setTimeout(() => document.body.classList.add('fan-settled'),
+                                RADIAL_APPS.length * 32 + 520);
+  } else {
+    document.body.classList.remove('fan-settled');
+    stopAppPolling();
+    requestAnimationFrame(() => { if (!panelOn) renderRadialApps(); });
+  }
 }
 
 const cv = $('c'), ctx = cv.getContext('2d');
@@ -1679,10 +1755,14 @@ $('q').addEventListener('keydown', (e) => {
 $('q').addEventListener('focus', () => { const a = api(); if (a && a.focus_input) a.focus_input(); });
 
 // The app markers open their app: Python starts it on the first click and
-// brings an already-running one to the front on the next.
+// brings an already-running one to the front on the next. Either way the
+// markers refresh soon after, so the highlight and the front scale follow.
 function runApp(id) {
   const a = api();
-  if (a && a.run_app) a.run_app(id);
+  if (!a || !a.run_app) return;
+  Promise.resolve(a.run_app(id))
+    .then(() => { setTimeout(pollAppStates, 250); setTimeout(pollAppStates, 1000); })
+    .catch(() => {});
 }
 
 // The Ask marker and the orb's right click are the same toggle: the prompt box
