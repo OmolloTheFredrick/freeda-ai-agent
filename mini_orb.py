@@ -201,7 +201,17 @@ def set_radial(opened: bool) -> bool:
         if opened == radial_open:
             return radial_open
         radial_open = opened
-    _js(f"setRadial({json.dumps(opened)})")
+    # Hand the fan its final window size so it lays out at full scale straight
+    # away; otherwise it would draw against the still-collapsed window and jump
+    # once the resize settles.
+    args = json.dumps(opened)
+    if opened and _geometry is not None:
+        try:
+            size = _geometry(False, True)[2:]
+            args += f", {int(size[0])}, {int(size[1])}"
+        except Exception:  # noqa: BLE001 - geometry may only take `expanded`
+            pass
+    _js(f"setRadial({args})")
     refresh_panel()
     _place()
     return radial_open
@@ -646,21 +656,31 @@ const RADIAL_APPS = [
   { name: 'Settings', hue: 170, glow: 'rgba(45,212,191,.3)', icon: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2v.2a2 2 0 1 1-4 0V19a1.7 1.7 0 0 0-2.9-1.2l-.1.1A2 2 0 1 1 4 15l.1-.1A1.7 1.7 0 0 0 3 12H3a2 2 0 1 1 0-4h.2A1.7 1.7 0 0 0 4.4 5l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 1h.2a2 2 0 1 1 4 0v.2A1.7 1.7 0 0 0 17 2.4l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 8h.2a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 3z" transform="translate(1.4 1.5) scale(.88)"/>' }
 ];
 
-function renderRadialApps() {
+// The orb always sits in the window's bottom-right corner, so the fan is laid
+// out from that fixed anchor instead of the transient window bounds. Markers
+// then stay put while the native window grows around them, and the radius
+// scales with the orb rather than with whatever size the window happens to be
+// mid-animation.
+function renderRadialApps(winW, winH) {
   const root = $('radial-apps'), track = $('radial-track'), box = $('orbbox');
   if (!root || !box) return;
   root.textContent = '';
-  const bounds = box.getBoundingClientRect();
-  const cx = bounds.left + bounds.width / 2, cy = bounds.top + bounds.height / 2;
-  const leftSpace = cx - 24, topSpace = cy - 24;
-  const radius = Math.max(58, Math.min(150, leftSpace, topSpace));
-  const points = RADIAL_APPS.map((app, i) => {
-    const angle = (-170 + i * 20) * Math.PI / 180;
+  const orb = box.offsetWidth || 131, half = orb / 2;
+  const vw = winW || window.innerWidth || orb, vh = winH || window.innerHeight || orb;
+  const cx = vw - half, cy = vh - half;
+  const reach = Math.max(24, Math.min(cx, cy) - 22);
+  const radius = clamp(orb * 1.14, 88, reach);
+  const step = 95 / (RADIAL_APPS.length - 1);   // arc spans 95°, left of the orb
+  const points = [[cx, cy]];
+  RADIAL_APPS.forEach((app, i) => {
+    const angle = (-170 + i * step) * Math.PI / 180;
     const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
     const button = document.createElement('div');
     button.className = 'radial-app';
     button.setAttribute('role', 'img');
     button.setAttribute('aria-label', app.name);
+    button.style.left = cx.toFixed(1) + 'px';
+    button.style.top = cy.toFixed(1) + 'px';
     button.style.setProperty('--dx', x.toFixed(1) + 'px');
     button.style.setProperty('--dy', y.toFixed(1) + 'px');
     button.style.setProperty('--app-color', 'hsl(' + app.hue + ', 100%, 77%)');
@@ -669,7 +689,7 @@ function renderRadialApps() {
     button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + app.icon + '</svg>' +
       '<span class="radial-app-label">' + app.name + '</span>';
     root.appendChild(button);
-    return [cx + x, cy + y];
+    points.push([cx + x, cy + y]);
   });
   if (track) {
     const path = $('radial-path');
@@ -677,10 +697,10 @@ function renderRadialApps() {
   }
 }
 let radialOn = false;
-function setRadial(on) {
+function setRadial(on, winW, winH) {
   radialOn = !!on;
   document.body.classList.toggle('radial-open', radialOn);
-  if (radialOn) requestAnimationFrame(renderRadialApps);
+  if (radialOn) requestAnimationFrame(() => renderRadialApps(winW, winH));
   else requestAnimationFrame(() => { if (!panelOn) renderRadialApps(); });
 }
 
@@ -1445,6 +1465,7 @@ function setRoute(label) { $('rt').textContent = label || ''; }
 function setOrbSize(px) {
   document.documentElement.style.setProperty('--orb', px + 'px');
   resize(); drawLink();
+  if (radialOn) renderRadialApps();
 }
 function setPanel(on) {
   const wasOpen = panelOn;
