@@ -137,6 +137,122 @@ function liveProgressLabel(item: LiveTurnSnapshot['events'][number] | undefined)
   return item.type + (detail ? `: ${detail}` : '') + args + result;
 }
 
+function markdownToHtml(markdown: string): string {
+  const escapeHtml = (value: string) => value
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const inline = (value: string) => escapeHtml(value)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/__([^_]+)__/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/_([^_]+)_/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>');
+
+  const lines = markdown.replace(/\r/g, '').split('\n');
+  const html: string[] = [];
+  let paragraph: string[] = [];
+  let list: 'ul' | 'ol' | null = null;
+  let code: string[] | null = null;
+  const flushParagraph = () => {
+    if (paragraph.length) html.push(`<p>${inline(paragraph.join(' '))}</p>`);
+    paragraph = [];
+  };
+  const closeList = () => {
+    if (list) html.push(`</${list}>`);
+    list = null;
+  };
+
+  for (const line of lines) {
+    if (line.trim().startsWith('```')) {
+      flushParagraph();
+      closeList();
+      if (code) {
+        html.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+        code = null;
+      } else code = [];
+      continue;
+    }
+    if (code) {
+      code.push(line);
+      continue;
+    }
+    if (!line.trim()) {
+      flushParagraph();
+      closeList();
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) {
+      flushParagraph(); closeList();
+      const level = heading[1].length;
+      html.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+      continue;
+    }
+    const quote = line.match(/^>\s?(.*)$/);
+    if (quote) {
+      flushParagraph(); closeList();
+      html.push(`<blockquote>${inline(quote[1])}</blockquote>`);
+      continue;
+    }
+    const item = line.match(/^\s*(?:[-+*]\s+|\d+[.)]\s+)(.*)$/);
+    if (item) {
+      flushParagraph();
+      const nextList = /^\s*\d+[.)]\s+/.test(line) ? 'ol' : 'ul';
+      if (list !== nextList) { closeList(); list = nextList; html.push(`<${list}>`); }
+      html.push(`<li>${inline(item[1])}</li>`);
+      continue;
+    }
+    closeList();
+    paragraph.push(line.trim());
+  }
+  flushParagraph(); closeList();
+  if (code) html.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+  return html.join('\n');
+}
+
+function RecoveredTurnPanel({ turn }: { turn: LiveTurnSnapshot }) {
+  const [expanded, setExpanded] = useState(false);
+  const response = turn.error ? `**Error:** ${turn.error}` : turn.reply || turn.text || '';
+  return (
+    <View style={{ alignSelf: 'stretch', backgroundColor: '#111a32', borderColor: 'rgba(143,155,232,.35)', borderWidth: 1, borderRadius: 14, marginTop: 8, overflow: 'hidden' }}>
+      <Pressable
+        onPress={() => setExpanded((value) => !value)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`${expanded ? 'Collapse' : 'Expand'} recovered turn, ${turn.status}`}
+        style={{ flexDirection: 'row', alignItems: 'center', padding: 12 }}
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: '#b8c5ff', fontSize: 12, fontWeight: '600' }}>
+            Recovered turn · {turn.source || 'device'} · {turn.status}
+          </Text>
+          {!!turn.prompt && <Text numberOfLines={expanded ? undefined : 1} style={{ color: '#dbeafe', fontSize: 13, marginTop: 4 }}>{turn.prompt}</Text>}
+        </View>
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color="#aab5d6" />
+      </Pressable>
+      {expanded && (
+        <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>
+          {!!turn.events.length && (
+            <ScrollView nestedScrollEnabled style={{ maxHeight: 180, marginBottom: response ? 9 : 0 }}>
+              {turn.events.map((item, i) => (
+                <Text key={`${item.at || 0}-${i}`} style={{ color: '#9ba9c7', fontSize: 11, lineHeight: 16 }}>
+                  {liveProgressLabel(item)}
+                </Text>
+              ))}
+            </ScrollView>
+          )}
+          {!!response && (
+            <View style={{ padding: 10, borderRadius: 10, backgroundColor: ASSISTANT_BUBBLE_BG }}>
+              <HtmlBubble html={markdownToHtml(response)} />
+            </View>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
 function ApprovalCard({ approval, onAnswer }: {
   approval: Approval;
   onAnswer: (approved: boolean, option?: string) => void;
@@ -929,28 +1045,7 @@ export default function Index() {
                   </View>
                 );
               })}
-              {liveRecovery?.id && (
-                <View style={{ alignSelf: 'stretch', backgroundColor: '#111a32', borderColor: 'rgba(143,155,232,.35)', borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 8 }}>
-                  <Text style={{ color: '#b8c5ff', fontSize: 12, fontWeight: '600', marginBottom: 5 }}>
-                    Recovered turn · {liveRecovery.source || 'device'} · {liveRecovery.status}
-                  </Text>
-                  {!!liveRecovery.prompt && <Text style={{ color: '#dbeafe', fontSize: 13, marginBottom: 6 }}>{liveRecovery.prompt}</Text>}
-                  {!!liveRecovery.events.length && (
-                    <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
-                      {liveRecovery.events.map((item, i) => (
-                        <Text key={`${item.at || 0}-${i}`} style={{ color: '#9ba9c7', fontSize: 11, lineHeight: 16 }}>
-                          {liveProgressLabel(item)}
-                        </Text>
-                      ))}
-                    </ScrollView>
-                  )}
-                  {!!(liveRecovery.reply || liveRecovery.text || liveRecovery.error) && (
-                    <Text style={{ color: '#eef2ff', fontSize: 13, marginTop: 7 }}>
-                      {liveRecovery.error ? `Error: ${liveRecovery.error}` : liveRecovery.reply || liveRecovery.text}
-                    </Text>
-                  )}
-                </View>
-              )}
+              {liveRecovery?.id && <RecoveredTurnPanel turn={liveRecovery} />}
               {isThinking && (
                  <View style={styles.thinkingBox}>
                     <ActivityIndicator color="#8f9be8" size="small" />
