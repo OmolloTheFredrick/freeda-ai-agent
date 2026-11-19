@@ -166,11 +166,6 @@ class CopilotCodeAgent:
                                    "detail": str(payload.get("detail") or ""),
                                    "icon": str(payload.get("icon") or "activity"),
                                    "tone": str(payload.get("tone") or "info")})
-                elif kind == "model":
-                    label = str(payload.get("name") or payload.get("id") or "Model changed")
-                    blocks.append({"type": "event", "label": f"Model · {label}",
-                                   "detail": str(payload.get("backend") or "Copilot"),
-                                   "icon": "cpu", "tone": "info"})
 
             turn = _Turn(emit, "")
             turn.blocks = blocks
@@ -358,11 +353,6 @@ class CopilotCodeAgent:
                                       "detail": str(payload.get("detail") or ""),
                                       "icon": str(payload.get("icon") or "activity"),
                                       "tone": str(payload.get("tone") or "info")})
-            elif kind == "model":
-                label = str(payload.get("name") or payload.get("id") or "Model changed")
-                active_blocks.append({"type": "event", "label": f"Model · {label}",
-                                      "detail": str(payload.get("backend") or "Copilot"),
-                                      "icon": "cpu", "tone": "info"})
             raw_emit(kind, payload)
 
         session = await self._session(conversation, cwd, model, emit, preamble)

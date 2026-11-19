@@ -1985,10 +1985,16 @@ function itemNode(it) {
   if (it.kind === 'event') return eventCard(it);
   return noticeChip(it);
 }
+function appendTurnItem(turn, node, item) {
+  const label = String((item && item.label) || '');
+  if (/^(Caught up from|Restored conversation context)\b/.test(label)) {
+    turn.insertBefore(node, turn.firstChild);
+  } else turn.appendChild(node);
+}
 function liveItem(p) {
   if (!p) return;
   liveEnsureTurn();
-  liveTurn.appendChild(itemNode(p));
+  appendTurnItem(liveTurn, itemNode(p), p);
   lastLiveAt = Date.now();
   if (window.lucide) lucide.createIcons();
   scrollDown();
@@ -2589,7 +2595,7 @@ function transcriptItemsFrag(items, opts) {
           body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate'), final: false };
       }
     } else if (it.kind === 'error' || it.kind === 'notice' || it.kind === 'compaction' || it.kind === 'event') {
-      turn.appendChild(itemNode(it));
+      appendTurnItem(turn, itemNode(it), it);
     } else if (it.kind === 'status') {
       turn.appendChild(turnAttribution(turn, it.label, it.detail));
     }
@@ -2837,7 +2843,7 @@ const FreedaBridge = {
     else if (kind === 'tool_end') toolEnd(p);
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || ''); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown')); finish(); refreshModelInfo(); }
-    else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); curTurn.appendChild(noticeChip(p)); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
+    else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); appendTurnItem(curTurn, noticeChip(p), p); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
     else if (kind === 'model') {
       const agents = { opencode: 'OpenCode', copilot: 'Copilot', codex: 'Codex' };
       if (mode === 'code' && p.backend) liveTurnMeta = { agent: agents[p.backend] || p.backend, model: p.name || p.id || '' };
@@ -4176,7 +4182,7 @@ class _OpenCodeProjectService:
                     cls._push_unique(items, _oc_error_item(msg.get("error") or "The run failed"))
                 elif outcome == "interrupted":
                     cls._push_unique(items, _oc_error_item({"type": "aborted"}))
-                elif outcome:
+                elif outcome and outcome.lower() not in {"success", "succeeded", "completed"}:
                     items.append({"kind": "status", "label": outcome})
             elif mtype == "model-switched":
                 label = _oc_model_label(msg.get("model"))
@@ -4239,10 +4245,12 @@ class _OpenCodeProjectService:
                                   "summary": str(block.get("summary") or ""),
                                   "meta": str(block.get("meta") or "")})
                 elif kind == "event":
-                    items.append({"kind": "event", "label": str(block.get("label") or "Event"),
-                                  "detail": str(block.get("detail") or ""),
-                                  "icon": str(block.get("icon") or "activity"),
-                                  "tone": str(block.get("tone") or "info")})
+                    label = str(block.get("label") or "Event")
+                    if not label.startswith(("Model ·", "Model →")):
+                        items.append({"kind": "event", "label": label,
+                                      "detail": str(block.get("detail") or ""),
+                                      "icon": str(block.get("icon") or "activity"),
+                                      "tone": str(block.get("tone") or "info")})
         else:
             reasoning = str(msg.get("reasoning") or "")
             if reasoning.strip():
@@ -4298,6 +4306,8 @@ class _OpenCodeProjectService:
         model = msg.get("model")
         model_id = model.get("id") if isinstance(model, dict) else ""
         finish = str(msg.get("finish") or "").strip()
+        if finish.lower() in {"success", "succeeded", "completed"}:
+            finish = ""
         tokens = msg.get("tokens") if isinstance(msg.get("tokens"), dict) else {}
         bits = [b for b in ("OpenCode", model_id, finish) if b]
         try:
@@ -5219,10 +5229,6 @@ class WorkspaceApi:
                                        "result": item.get("result") or "",
                                        "error": bool(item.get("error")),
                                        "status": item.get("status") or "unknown"})
-                status = self._opencode_projects._assistant_status(msg)
-                if status and status != "OpenCode":
-                    blocks.append({"type": "event", "label": status, "detail": "",
-                                   "icon": "activity", "tone": "info"})
                 if msg.get("error"):
                     blocks.append({"type": "event", "label": "OpenCode error",
                                    "detail": str(msg.get("error")), "icon": "alert", "tone": "error"})
@@ -5234,8 +5240,11 @@ class WorkspaceApi:
                 items = self._opencode_projects._transcript_items([msg])
                 for item in items:
                     if item.get("kind") in {"notice", "error", "compaction", "status"}:
+                        label = str(item.get("label") or item.get("title") or "Event")
+                        if label.startswith(("Model ·", "Model →")):
+                            continue
                         block = {"type": item["kind"] if item["kind"] == "compaction" else "event",
-                                 "label": item.get("label") or item.get("title") or "Event",
+                                 "label": label,
                                  "detail": item.get("detail") or item.get("message") or "",
                                  "icon": item.get("icon") or "activity",
                                  "tone": item.get("tone") or "info"}
@@ -5700,6 +5709,8 @@ class WorkspaceApi:
 
     def _status_label(self, model_id: str, data: dict[str, Any]) -> str:
         finish = str(data.get("finish") or "").strip()
+        if finish.lower() in {"success", "succeeded", "completed"}:
+            finish = ""
         bits = [b for b in (model_id, finish) if b]
         tokens = data.get("tokens") if isinstance(data.get("tokens"), dict) else {}
         try:
