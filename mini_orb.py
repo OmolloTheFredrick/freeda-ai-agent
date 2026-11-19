@@ -486,7 +486,7 @@ html, body {
 /* Reasoning card + quick input (left of the globe) */
 #panel {
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px;
-  margin: 0 20px 12px 4px;   /* right gap keeps the card clear of the orb */
+  margin: 0 36px 12px 4px;   /* keep the prompt card clear of the orb and app fan */
   opacity: 0; transform: translateX(12px);
   pointer-events: none;
   transition: opacity .28s ease, transform .28s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -570,6 +570,8 @@ body.has-reply #reply { display: block; }
   letter-spacing: .02em; white-space: nowrap; opacity: 0; transition: opacity .16s, transform .16s;
 }
 .radial-app:hover .radial-app-label { opacity: 1; transform: translate(-50%, 0); }
+.radial-app-ask { border-color: hsla(204, 100%, 78%, .9); }
+.radial-app-ask .radial-app-label { opacity: 1; transform: translate(-50%, 0); }
 body.radial-open #radial-track { opacity: 1; }
 body.radial-open .radial-app {
   opacity: 1; pointer-events: auto;
@@ -658,6 +660,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hsla = (h, s, l, a) => 'hsla(' + h.toFixed(1) + ',' + s + '%,' + l + '%,' + clamp(a, 0, 1).toFixed(3) + ')';
 
 const RADIAL_APPS = [
+  { id: 'ask', name: 'Ask', hue: 204, glow: 'rgba(56,189,248,.38)', icon: '<path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8 8 0 0 1-3.5-.8L4 20l1.5-4A7.5 7.5 0 1 1 20 11.5Z"/><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-.9.8-1.7 1-1.7 2.2M12 16.5h.01"/>' },
   { name: 'Sparks', hue: 28, glow: 'rgba(249,115,22,.34)', icon: '<path d="M12 3 9.5 10H4l7 4-2 7 8-10h-5l2-8z"/>' },
   { name: 'Search', hue: 48, glow: 'rgba(234,179,8,.32)', icon: '<circle cx="10.8" cy="10.8" r="6.7"/><path d="m16 16 4.5 4.5"/>' },
   { name: 'Messages', hue: 145, glow: 'rgba(34,197,94,.3)', icon: '<path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8 8 0 0 1-3.5-.8L4 20l1.5-4A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>' },
@@ -680,14 +683,14 @@ function renderRadialApps() {
   const fan = Math.ceil(radius * 2 + 80);   // square pinned bottom-right for the arc
   if (track) { track.style.width = fan + 'px'; track.style.height = fan + 'px'; }
   const corner = fan - half;                // orb centre in the track's coordinates
-  const step = 95 / (RADIAL_APPS.length - 1);   // arc spans 95°, left of the orb
+  const step = 105 / (RADIAL_APPS.length - 1);  // upper-left arc with room for Ask
   const points = [[corner, corner]];
   RADIAL_APPS.forEach((app, i) => {
-    const angle = (-170 + i * step) * Math.PI / 180;
+    const angle = (-165 + i * step) * Math.PI / 180;
     const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
-    const button = document.createElement('div');
+    const button = document.createElement('button');
+    button.type = 'button';
     button.className = 'radial-app';
-    button.setAttribute('role', 'img');
     button.setAttribute('aria-label', app.name);
     button.style.setProperty('--dx', x.toFixed(1) + 'px');
     button.style.setProperty('--dy', y.toFixed(1) + 'px');
@@ -696,6 +699,21 @@ function renderRadialApps() {
     button.style.setProperty('--stagger', i);
     button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + app.icon + '</svg>' +
       '<span class="radial-app-label">' + app.name + '</span>';
+    if (app.id === 'ask') {
+      button.classList.add('radial-app-ask');
+      button.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const a = api();
+        // Arm the prompt panel while the fan suppresses it; closing the fan
+        // then opens the prompt in one native window resize.
+        if (a && a.focus_changed) a.focus_changed(true);
+        if (a && a.toggle_radial) a.toggle_radial();
+        else setRadial(false);
+      });
+    } else {
+      button.disabled = true;
+      button.title = app.name + ' — coming soon';
+    }
     root.appendChild(button);
     points.push([corner + x, corner + y]);
   });

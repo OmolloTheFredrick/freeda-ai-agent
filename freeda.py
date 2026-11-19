@@ -2141,9 +2141,11 @@ SYS_MIN = 300
 # Launcher orb sizing. 84 px base × 1.20 = ~101 px window, ~67 px visible sphere.
 MINI_SIZE = 131     # 30% increase from 101
 MINI_GLOW = 22      # 30% increase from 17
-MINI_PANEL_W = 380  # reasoning card + quick input, to the left of the globe
+MINI_PANEL_W = 360    # reasoning card + quick input, left of the clear space
+MINI_PANEL_GAP = 104  # clear space so the card never crowds the orb or its app fan
 MINI_PANEL_H = 194
-MINI_RADIAL_SIZE = 360
+MINI_PANEL_GAP = 16
+MINI_RADIAL_SIZE = 380
 
 
 def _clamp(v: int, lo: int, hi: int) -> int:
@@ -2246,7 +2248,7 @@ def mini_geometry(expanded: bool, radial: bool = False) -> Tuple[int, int, int, 
         return (right - MINI_SIZE, bottom - MINI_SIZE, MINI_SIZE, MINI_SIZE)
     max_w = max(MINI_SIZE, a["uw"] - 2 * SCREEN_MARGIN)
     max_h = max(MINI_SIZE, a["uh"] - 2 * SCREEN_MARGIN)
-    panel_w = min(MINI_PANEL_W + MINI_SIZE, max_w) if expanded else MINI_SIZE
+    panel_w = min(MINI_PANEL_W + MINI_PANEL_GAP + MINI_SIZE, max_w) if expanded else MINI_SIZE
     panel_h = max(MINI_SIZE, MINI_PANEL_H) if expanded else MINI_SIZE
     radial_size = min(MINI_RADIAL_SIZE, max_w, max_h) if radial else MINI_SIZE
     w = max(panel_w, radial_size)
