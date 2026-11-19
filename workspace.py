@@ -6545,7 +6545,7 @@ if __name__ == "__main__":
         min_size=(900, 600),
         frameless=True,
         easy_drag=False,
-        on_top=True,
+        on_top=False,
         transparent=True,
     )
     api.attach(window)
