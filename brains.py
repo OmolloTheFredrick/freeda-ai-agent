@@ -589,6 +589,16 @@ def classify_error(error: Any) -> str:
            "credit", "balance", "token limit", "limit reached", "402",
            "exceeded"):
         return "rate_limit"
+    # Local runner failures. These arrive without a provider status, so before
+    # this check they fell through to "unknown" and ``should_rotate`` promoted
+    # the next key — burning the whole pool on a broken stream or a non-zero
+    # ``opencode`` exit. Checked after auth/rate limit so a real 401/429 inside
+    # the runner's stderr still wins.
+    if has("separator is not found", "chunk exceed the limit",
+           "chunk is longer than limit", "limitovertunerror",
+           "opencode failed", "opencode exited with code",
+           "'opencode' cli not found"):
+        return "local_backend"
     if has("context_length", "context length", "maximum context", "too long"):
         return "context_overflow"
     if has("500", "502", "503", "504", "server error", "internal error",
@@ -658,11 +668,21 @@ def _is_enabled(brain_state: dict[str, Any], cand_id: str, now: float) -> bool:
     return float(health.get("until", 0) or 0) <= now
 
 
-def current(brain: str) -> Optional[Candidate]:
-    """The active candidate: the first one not cooling down.
+def _quota_ok(cand: Candidate) -> bool:
+    """Whether the candidate's key has quota left (metadata never blocks)."""
+    try:
+        return not quota_blocked(cand)
+    except Exception:  # noqa: BLE001 - metadata never blocks a turn
+        return True
 
-    Falls open to the chain head when every candidate is cooling, so a turn
-    still runs (and reports) rather than blocking outright.
+
+def current(brain: str) -> Optional[Candidate]:
+    """The active candidate: the first one neither cooling down nor dry.
+
+    A key whose recorded quota window is still open is skipped so the model
+    reported here is the one a turn should actually use. Falls open to the
+    first enabled candidate when every key is dry, and to the chain head when
+    all are cooling, so a turn still runs (and reports) instead of blocking.
     """
     candidates = chain(brain)
     if not candidates:
@@ -670,20 +690,28 @@ def current(brain: str) -> Optional[Candidate]:
     brain_state = _load_state().get(brain, {})
     now = time.time()
     for cand in candidates:
+        if _is_enabled(brain_state, cand.id, now) and _quota_ok(cand):
+            return cand
+    for cand in candidates:
         if _is_enabled(brain_state, cand.id, now):
             return cand
     return candidates[0]
 
 
 def next_available(brain: str, exclude: Iterable[str] = ()) -> Optional[Candidate]:
-    """The first enabled candidate not in ``exclude``, or None."""
+    """The first enabled candidate not in ``exclude`` with quota left.
+
+    Quota-blocked keys are skipped so a rotation never writes an exhausted key
+    back as active. Returns None when every remaining key is dry; the caller
+    keeps walking its own order and lets the provider decide.
+    """
     skip = set(exclude)
     brain_state = _load_state().get(brain, {})
     now = time.time()
     for cand in chain(brain):
         if cand.id in skip:
             continue
-        if _is_enabled(brain_state, cand.id, now):
+        if _is_enabled(brain_state, cand.id, now) and _quota_ok(cand):
             return cand
     return None
 
@@ -714,14 +742,7 @@ def order(brain: str,
         ordered = sorted(
             chain_now,
             key=lambda c: (snap.get(c.id) or {}).get("cooldown_s", 0.0))
-    live = []
-    for cand in ordered:
-        try:
-            blocked = quota_blocked(cand)
-        except Exception:  # noqa: BLE001 - metadata never blocks a turn
-            blocked = False
-        if not blocked:
-            live.append(cand)
+    live = [cand for cand in ordered if _quota_ok(cand)]
     return live or ordered
 
 

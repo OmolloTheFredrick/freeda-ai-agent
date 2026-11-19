@@ -293,6 +293,13 @@ OPENCODE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_TIMEOUT", "600"))
 # A turn with no OpenCode output for this long (and no tool still running) has
 # stalled; it is stopped instead of waiting out the full timeout. 0 disables.
 OPENCODE_IDLE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_IDLE_TIMEOUT", "180"))
+# ``opencode run --format json`` writes one JSON event per line, and a tool
+# result (a whole file, a test log) can easily pass asyncio's 64 KiB default
+# line limit. readline() then raises "Separator is not found, and chunk exceed
+# the limit" — a local stream failure, not a provider problem. Give the pipe
+# room for a large event.
+OPENCODE_STREAM_LIMIT = int(
+    os.environ.get("FREEDA_OPENCODE_STREAM_LIMIT", str(8 * 1024 * 1024)))
 OPENCODE_CONTINUE = os.environ.get("FREEDA_OPENCODE_CONTINUE", "1") != "0"
 # `opencode run` is non-interactive and answers permission prompts itself. When
 # the workspace approval card is available, Freeda routes those prompts to the
@@ -393,6 +400,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdin=asyncio.subprocess.DEVNULL, env=env, cwd=cwd or None,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            limit=OPENCODE_STREAM_LIMIT,
         )
     except FileNotFoundError:
         if proxy is not None:
