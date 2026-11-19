@@ -12,8 +12,9 @@ venv/
 mcp.json
 .local/
 .freeda/
-# Provider key pools (freeda brain); see freeda.secrets.example.json
-freeda.secrets.json
+# Provider key pools (freeda brain); see freeda.secrets.example.json.
+# The glob also covers timestamped backups (freeda.secrets.json.bak-*).
+freeda.secrets.json*
 
 # App state
 saved.json
