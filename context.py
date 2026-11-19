@@ -38,7 +38,8 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
         "identity_get", "identity_add",
         "skill_read", "skill_add", "skill_used",
         "list_all_tools", "list_all_skills",
-        "contacts_search", "contacts_get", "memory_search", "memory_add",
+        "contacts_search", "contacts_get", "exa_search", "exa_fetch",
+        "memory_search", "memory_add",
     ],
     "plan": [
         "identity_get", "identity_add",
