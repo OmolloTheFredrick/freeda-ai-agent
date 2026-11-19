@@ -8,7 +8,7 @@ fallback), so colours, progress bars and prompts (y/n, passwords, input()) work.
 REPLs, `git commit` without -m …) open in an embedded xterm; prefix a command
 with `!` to force that.
 
-Ask Freeda:   ? <question>   ·   freeda <question>    (recent output is context)
+Ask Freeda:   ? <question>   ·   ask <question>       (recent output is context)
 Backend:      use opencode|chat|think|code
 Freeda mode:  mode chat|plan|work|code
 Keys: Ctrl+C interrupt · Ctrl+D EOF · Ctrl+L clear · Tab complete · Up/Down history
@@ -710,7 +710,7 @@ function scroll(t,force){if(force||t.stick)t.view.scrollTop=t.view.scrollHeight}
 function echo(t,cmd){line(t,promptHTML(t)+' <span class="cmd">'+esc(cmd)+'</span>','ln pr')}
 function banner(t){line(t,'<span class="pr"><b>Freeda</b></span> <span class="hint">terminal · '+esc(shell)+'</span>');
  line(t,'<span class="hint">Your real shell. Ask Freeda with <span class="k">? your question</span>; type <span class="k">help</span> for more. Failed commands get an “Explain” button.</span>');line(t,'&nbsp;')}
-function helpText(t){line(t,['<span class="k">? &lt;q&gt;</span> · <span class="k">freeda &lt;q&gt;</span>   ask Freeda (recent output is context; Ctrl+C stops)',
+function helpText(t){line(t,['<span class="k">? &lt;q&gt;</span> · <span class="k">ask &lt;q&gt;</span>   ask Freeda (recent output is context; Ctrl+C stops)',
  '<span class="k">use opencode|chat|think|code</span>   who answers (now: '+esc(BK[backend])+')',
  '<span class="k">mode chat|plan|work|code</span>   switch Freeda’s mode',
  '<span class="k">!&lt;cmd&gt;</span>   run in a full-screen terminal (vim, top, ssh, REPLs open there automatically)',
@@ -728,7 +728,7 @@ function wantsFull(c){if(FULL_RE.test(c)||REPL_RE.test(c))return true;
  if(/^git\s+commit\b/.test(c))return !/\s(-[a-zA-Z]*[mFC]|--message|--file|--no-edit|--fixup|--reuse-message)/.test(c);
  return false}
 function runCmd(t,raw){const cmd=raw.trim();if(!cmd)return;
- const m=cmd.match(/^(?:freeda|\?|ask)(?:\s+([\s\S]+))?$/i);
+ const m=cmd.match(/^(?:\?|ask)(?:\s+([\s\S]+))?$/i);
  if(cmd==='clear'||cmd==='cls'){t.out.innerHTML='';return}
  echo(t,cmd);
  if(cmd==='help')return helpText(t);
