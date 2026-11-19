@@ -347,6 +347,10 @@ class _OpenCodeStalled(Exception):
     """No OpenCode output within OPENCODE_IDLE_TIMEOUT."""
 
 
+class OpenCodeProcessError(RuntimeError):
+    """The local OpenCode process exited without reporting a provider error."""
+
+
 async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                           cwd: str | None = None, session: str | None = None):
     """Stream OpenCode JSONL events using Freeda's normalized event names.
@@ -513,7 +517,13 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         rc = await proc.wait()
         err = (await stderr_task).decode("utf-8", "replace")
         if rc != 0:
-            detail = strip_ansi(err or f"exit code {rc}").strip()[:300]
+            detail = strip_ansi(err).strip()[:300]
+            if not detail:
+                raise OpenCodeProcessError(
+                    f"OpenCode exited with code {rc} without stderr output. "
+                    "This points to a local OpenCode or saved-session failure, "
+                    "not an API-key failure."
+                )
             yield ("error", f"opencode failed: {detail}")
     except asyncio.TimeoutError:
         yield ("error", f"opencode timed out after {OPENCODE_TIMEOUT:.0f}s")

@@ -563,6 +563,8 @@ def all_brains() -> dict[str, list[Candidate]]:
 # ---------------------------------------------------------------------------
 def classify_error(error: Any) -> str:
     """Bucket an error for a rotation decision (mirrors pyclaw's classifier)."""
+    if getattr(error, "provider_retryable", None) is False:
+        return "local_backend"
     text = str(error or "").lower()
 
     def has(*words: str) -> bool:
@@ -627,7 +629,7 @@ def reset_at_from_error(error: Any, now: Optional[float] = None) -> Optional[flo
 
 def should_rotate(category: str) -> bool:
     """Whether this category warrants trying the next candidate."""
-    return category != "context_overflow"
+    return category not in {"context_overflow", "local_backend"}
 
 
 def _load_state() -> dict[str, Any]:
