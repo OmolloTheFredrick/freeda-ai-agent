@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Image,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,7 +10,7 @@ import {
 } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
 
-import { APPS, CATEGORIES, countFor, type AppEntry, type CategoryKey, type InstallState } from '../apps';
+import { APPS, CATEGORIES, FREEDA_PLAYER_PACKAGE, countFor, type AppEntry, type CategoryKey, type InstallState } from '../apps';
 import { Backdrop } from './Backdrop';
 import { Footer } from './Footer';
 import { Icon, type IconName } from './Icon';
@@ -93,11 +92,14 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
     (app: AppEntry) => {
       const state = status[app.id];
       if (app.launchUrl) {
-        Linking.openURL(app.launchUrl)
+        IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+          data: app.launchUrl,
+          packageName: FREEDA_PLAYER_PACKAGE,
+        })
           .then(() => setNotice(''))
           .catch((error: unknown) => {
             setNotice(`Could not open ${app.name}.`);
-            console.warn('[apps] built-in player launch failed:', String(error ?? ''));
+            console.warn(`[apps] built-in player launch failed (${app.id}):`, String(error ?? ''));
           });
         setRecent((prev) => [app.id, ...prev.filter((id) => id !== app.id)].slice(0, 5));
         return;

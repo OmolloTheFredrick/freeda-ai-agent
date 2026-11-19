@@ -27,6 +27,9 @@ export type AppEntry = {
   accent: string;
 };
 
+export const FREEDA_PLAYER_PACKAGE = 'com.fredomollo.radiowidget';
+export const FREEDA_PLAYER_ACTIVITY = `${FREEDA_PLAYER_PACKAGE}.MainActivity`;
+
 export const APPS: AppEntry[] = [
   {
     id: 'freeda-movie',

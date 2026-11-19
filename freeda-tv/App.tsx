@@ -9,12 +9,21 @@ import {
 } from 'react-native';
 
 import MediaOverlay from './src/MediaOverlay';
-import { MediaBrowser } from './src/MediaBrowser';
-import { addMusicQueue, addVideoQueue, resolveMedia, type MediaResult, type PlayerKind, type ResolveKind, type ResolvedMedia } from './src/mediaGateway';
+import { MediaLibrary } from './src/MediaLibrary';
+import { RadioBrowser } from './src/RadioBrowser';
+import { addMusicQueue, addVideoQueue, resolveMedia, type MediaResult, type ResolveKind, type ResolvedMedia } from './src/mediaGateway';
 import RadioWidget from './src/RadioWidget';
 
+/**
+ * How long to keep re-reading the launch intent while the player activity is
+ * still coming to the front. 20 attempts at 150ms is ~3s, comfortably longer
+ * than the activity transition.
+ */
+const INITIAL_URL_ATTEMPTS = 20;
+const INITIAL_URL_RETRY_MS = 150;
+
 type MediaRequest =
-  | { kind: 'radio'; url?: string; label: string; positionMs?: number }
+  | { kind: 'radio'; url?: string; label: string; positionMs?: number; loading?: boolean; error?: string }
   | {
       kind: 'audio' | 'video' | 'movie';
       url?: string;
@@ -113,6 +122,10 @@ function parseMedia(raw: string | null): MediaRequest | 'stop' | null {
 
 export default function App() {
   const [media, setMedia] = useState<MediaRequest | null>(null);
+  // The launch intent is re-read for a moment (see below); keep the idle screen
+  // off during that window so a launcher launch never flashes "waiting for
+  // media" before the player opens.
+  const [idleReady, setIdleReady] = useState(false);
 
   const handleClose = useCallback(() => {
     setMedia(null);
@@ -145,6 +158,8 @@ export default function App() {
         target: item.target,
         shareUrl: resolved.shareUrl,
         qualities: resolved.qualities,
+        loading: false,
+        error: undefined,
       });
     } catch (error) {
       setMedia((current) => !current || !('target' in current) || current.target !== item.target ? current : {
@@ -155,29 +170,84 @@ export default function App() {
     }
   }, []);
 
+  const playRadio = useCallback(async (station: string, label: string) => {
+    setMedia({ kind: 'radio', label, loading: true });
+    try {
+      const resolved = await resolveMedia('radio', station);
+      setMedia({
+        kind: 'radio',
+        url: resolved.url,
+        label: resolved.title || label,
+        loading: false,
+      });
+    } catch (error) {
+      setMedia({
+        kind: 'radio',
+        label,
+        loading: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }, []);
+
   useEffect(() => {
     let alive = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let attempts = 0;
+
+    /** Returns true once a link was applied, so the reader can stop. */
     const apply = (raw: string | null) => {
       const next = parseMedia(raw);
       if (!alive || !next) {
-        return;
+        return false;
       }
       if (next === 'stop') {
         handleClose();
-        return;
+        return true;
       }
       setMedia(next);
+      return true;
     };
 
-    // Cold start: the app was launched by the deep link.
-    Linking.getInitialURL()
-      .then(apply)
-      .catch(() => {});
+    // The launcher and the player live in one process and share one React host,
+    // so `Linking.getInitialURL()` reports whichever activity is current when it
+    // is read. On a warm process the player's JS mounts before its own activity
+    // is resumed (measured: JS at 216ms, activity displayed at 368ms), so the
+    // first read returns the launcher's intent — no URL — and the player would
+    // sit on "waiting for media" forever. Keep asking briefly: the link shows up
+    // as soon as the player activity becomes current.
+    const readInitial = () => {
+      Linking.getInitialURL()
+        .then((raw) => {
+          if (!alive || apply(raw)) {
+            return;
+          }
+          if (attempts >= INITIAL_URL_ATTEMPTS) {
+            return;
+          }
+          attempts += 1;
+          timer = setTimeout(readInitial, INITIAL_URL_RETRY_MS);
+        })
+        .catch(() => {});
+    };
+    readInitial();
+
     // Warm start: new media arrived while an overlay was already open.
     const subscription = Linking.addEventListener('url', (event) => apply(event.url));
+    // A player launched with no deep link (the TV's own app row, say) still gets
+    // the idle screen, just not before the launch intent has had a chance.
+    const settleTimer = setTimeout(() => {
+      if (alive) {
+        setIdleReady(true);
+      }
+    }, 600);
 
     return () => {
       alive = false;
+      if (timer) {
+        clearTimeout(timer);
+      }
+      clearTimeout(settleTimer);
       subscription.remove();
     };
   }, [handleClose]);
@@ -186,27 +256,38 @@ export default function App() {
     <View style={styles.root}>
       {media == null ? (
         <View style={styles.stage}>
-          <TouchableOpacity style={styles.idle} onPress={handleClose} hasTVPreferredFocus>
-            <Text style={styles.idleText}>Freeda TV · waiting for media</Text>
-          </TouchableOpacity>
+          {idleReady ? (
+            <TouchableOpacity style={styles.idle} onPress={handleClose} hasTVPreferredFocus>
+              <Text style={styles.idleText}>Freeda TV · waiting for media</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : media.kind === 'radio' ? (
-        <RadioWidget
-          key={`radio:${media.url}`}
-          streamUrl={media.url}
-          stationName={media.label}
-          onClose={handleClose}
-        />
-      ) : (media.kind === 'movie' || media.kind === 'video') && !media.url && !media.loading && !media.error ? (
-        <MediaBrowser
-          kind={media.kind}
-          onPlay={(item) => void playTarget(media.kind as PlayerKind, item)}
-          onQueueAdd={(item) => { void addVideoQueue([item]); }}
+        !media.url && !media.loading && !media.error ? (
+          <RadioBrowser
+            onPlay={(id, label) => void playRadio(id, label)}
+            onClose={handleClose}
+          />
+        ) : (
+          <RadioWidget
+            key={`radio:${media.url}`}
+            streamUrl={media.url}
+            stationName={media.label}
+            loading={media.loading}
+            error={media.error}
+            onBrowse={() => setMedia({ kind: 'radio', label: 'Freeda Radio' })}
+            onClose={handleClose}
+          />
+        )
+      ) : !media.url && !media.loading && !media.error ? (
+        <MediaLibrary
+          kind={media.kind === 'audio' ? 'music' : media.kind}
+          onPlay={(item) => void playTarget(media.kind === 'audio' ? 'music' : media.kind, item)}
           onClose={handleClose}
         />
       ) : (
         <MediaOverlay
-          key={`${media.kind}:${media.url}`}
+          key={`${media.kind}:${media.target ?? media.url}`}
           kind={media.kind === 'movie' ? 'video' : media.kind}
           url={media.url}
           audioUrl={media.audioUrl}

@@ -4,7 +4,8 @@ import { useEvent } from 'expo';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useVideoPlayer, VideoView, type VideoPlayer, type VideoSource } from 'expo-video';
 import { PlayGlyph } from './PlayGlyph';
-import { addMusicPlaylist, addMusicQueue, addVideoPlaylist, addVideoQueue, musicLibrary, musicPlaylist, musicQueue, setMusicQueue, setVideoQueue, songInfo, toggleMusicLike, toggleVideoLike, videoLibrary, videoPlaylist, videoQueue, type ResolvedMedia, type SharedVideoItem } from './mediaGateway';
+import { PlaylistPicker, QueuePanel } from './MediaPanels';
+import { addMusicPlaylist, addMusicQueue, addVideoPlaylist, addVideoQueue, clearMusicQueue, clearVideoQueue, createMusicPlaylist, createVideoPlaylist, musicLibrary, musicPlaylist, musicQueue, removeMusicPlaylist, removeMusicQueue, removeVideoPlaylist, removeVideoQueue, setMusicQueue, setVideoQueue, songInfo, toggleMusicLike, toggleVideoLike, videoLibrary, videoPlaylist, videoQueue, type ResolvedMedia, type SharedVideoItem } from './mediaGateway';
 
 export type MediaOverlayProps = {
   kind: 'audio' | 'video';
@@ -65,6 +66,8 @@ function AudioOverlay({
   title,
   subtitle,
   thumb,
+  loading,
+  loadingError,
   target,
   onPlayTarget,
   onClose,
@@ -76,6 +79,12 @@ function AudioOverlay({
   const [liked, setLiked] = useState(false);
   const [infoText, setInfoText] = useState('');
   const [infoLoading, setInfoLoading] = useState(false);
+  const [panel, setPanel] = useState<'' | 'queue' | 'playlist' | 'playlist-items'>('');
+  const [panelBusy, setPanelBusy] = useState('');
+  const [playlists, setPlaylists] = useState<{ name: string; count: number }[]>([]);
+  const [playlistName, setPlaylistName] = useState('');
+  const [playlistItems, setPlaylistItems] = useState<SharedVideoItem[]>([]);
+  const [notice, setNotice] = useState('');
 
   const player = useAudioPlayer(null, { updateInterval: 500 });
   const playback = useAudioPlayerStatus(player);
@@ -99,6 +108,12 @@ function AudioOverlay({
   useEffect(() => {
     configureAudio();
   }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 3200);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     const start = async () => {
@@ -153,16 +168,88 @@ function AudioOverlay({
   };
   const addToQueue = async () => {
     if (!target) return;
-    try { setQueue((await addMusicQueue([{ target, title, subtitle, thumb, url }])).items); }
+    try {
+      const q = await addMusicQueue([{ target, title, subtitle, thumb, url }]);
+      setQueue(q.items || []);
+      setQueueIndex(q.index ?? -1);
+      setNotice(`Added “${title}” to the shared queue`);
+    }
     catch (error) { setActionError(describeError(error)); }
   };
-  const addToPlaylist = async () => {
+  const openQueue = () => {
+    setNotice('');
+    setPanel('queue');
+  };
+  const openPlaylists = async () => {
     if (!target) return;
+    setPanel('playlist');
+    setPanelBusy('load');
+    setNotice('');
     try {
       const library = await musicLibrary();
-      const playlist = library.playlists.find((list) => list.name !== 'Liked');
-      if (playlist) await addMusicPlaylist(playlist.name, { target, title, subtitle, thumb, url });
-      else setActionError('Create a music playlist on another device first.');
+      setPlaylists(library.playlists || []);
+    } catch (error) { setActionError(describeError(error)); }
+    finally { setPanelBusy(''); }
+  };
+  const removeQueued = async (item: SharedVideoItem) => {
+    try {
+      const q = await removeMusicQueue(item.target);
+      setQueue(q.items || []);
+      setQueueIndex(q.index ?? -1);
+      setNotice(`Removed “${item.title}” from the queue`);
+    } catch (error) { setActionError(describeError(error)); }
+  };
+  const clearQueued = async () => {
+    try {
+      const q = await clearMusicQueue();
+      setQueue(q.items || []);
+      setQueueIndex(q.index ?? -1);
+      setNotice('Queue cleared on every device');
+    } catch (error) { setActionError(describeError(error)); }
+  };
+  const saveToPlaylist = async (name: string) => {
+    if (!target) return;
+    setPanelBusy(name);
+    try {
+      await addMusicPlaylist(name, { target, title, subtitle, thumb, url });
+      setPanel('');
+      setNotice(`Saved to “${name}”`);
+    } catch (error) { setActionError(describeError(error)); }
+    finally { setPanelBusy(''); }
+  };
+  const createPlaylist = async (name: string) => {
+    setPanelBusy(name);
+    try {
+      const library = await createMusicPlaylist(name);
+      setPlaylists(library.playlists || []);
+      setNotice(`Created playlist “${name}”`);
+    } catch (error) { setActionError(describeError(error)); }
+    finally { setPanelBusy(''); }
+  };
+  const openSaved = async (name: string) => {
+    setPlaylistName(name);
+    setPlaylistItems([]);
+    setPanel('playlist-items');
+    setPanelBusy('load');
+    try {
+      const saved = await musicPlaylist(name);
+      setPlaylistItems(saved.items || []);
+    } catch (error) { setActionError(describeError(error)); }
+    finally { setPanelBusy(''); }
+  };
+  const playSaved = (at: number) => {
+    const item = playlistItems[at];
+    if (!item?.target || !onPlayTarget) return;
+    void addMusicQueue([item]).catch(() => {});
+    onPlayTarget(item.target, item.title || 'Freeda Music', item.subtitle, item.thumb);
+    setPanel('');
+  };
+  const removeSaved = async (item: SharedVideoItem) => {
+    if (!playlistName) return;
+    try {
+      const saved = await removeMusicPlaylist(playlistName, item.target);
+      setPlaylistItems(saved.items || []);
+      setNotice(`Removed “${item.title}” from “${playlistName}”`);
     } catch (error) { setActionError(describeError(error)); }
   };
   const loadInfo = async () => {
@@ -181,13 +268,17 @@ function AudioOverlay({
     ? `Error: ${actionError}`
     : nativeError
       ? `Error: ${nativeError}`
-      : !url
-        ? 'Ready · ask Freeda to play music'
-        : isPlaying
-        ? 'Playing'
-        : playback.isBuffering
-          ? 'Buffering...'
-          : 'Connecting...';
+      : loadingError
+        ? `Couldn't load song: ${loadingError}`
+        : loading
+          ? 'Finding your stream...'
+          : !url
+            ? 'Ready · ask Freeda to play music'
+            : isPlaying
+              ? 'Playing'
+              : playback.isBuffering
+                ? 'Buffering...'
+                : 'Connecting...';
 
   return (
     <View style={styles.stage}>
@@ -202,7 +293,7 @@ function AudioOverlay({
             {title}
           </Text>
           <Text style={styles.subtitle} numberOfLines={1}>
-            {actionError || (infoText || (subtitle ? `${subtitle} · ${status}` : status))}
+            {actionError || (notice || (infoText || (subtitle ? `${subtitle} · ${status}` : status)))}
           </Text>
         </View>
         <View style={styles.controls}>
@@ -221,13 +312,49 @@ function AudioOverlay({
           <AudioAction label="Next track" disabled={queueIndex < 0 || queueIndex >= queue.length - 1} onPress={() => playQueueItem(queueIndex + 1)}>▶|</AudioAction>
           <AudioAction label={liked ? 'Unlike song' : 'Like song'} onPress={() => void like()}>{liked ? '♥' : '♡'}</AudioAction>
           <AudioAction label="Add song to shared queue" onPress={() => void addToQueue()}>+Q</AudioAction>
-          <AudioAction label="Add song to playlist" onPress={() => void addToPlaylist()}>LIST</AudioAction>
+          <AudioAction label="Show the shared queue" onPress={openQueue}>QUEUE</AudioAction>
+          <AudioAction label="Save song to a playlist" onPress={() => void openPlaylists()}>LIST</AudioAction>
           <AudioAction label="Show song information" onPress={() => void loadInfo()}>{infoLoading ? '…' : 'INFO'}</AudioAction>
           <TouchableOpacity style={styles.close} onPress={close} accessibilityLabel="Close player">
             <Text style={styles.closeIcon}>✕</Text>
           </TouchableOpacity>
         </View>
       </View>
+
+      {panel === 'queue' ? (
+        <QueuePanel
+          items={queue}
+          index={queueIndex}
+          playing={isPlaying}
+          onPlay={(at) => { playQueueItem(at); setPanel(''); }}
+          onRemove={(item) => void removeQueued(item)}
+          onClear={() => void clearQueued()}
+          onClose={() => setPanel('')}
+        />
+      ) : null}
+      {panel === 'playlist' ? (
+        <PlaylistPicker
+          playlists={playlists}
+          busy={panelBusy}
+          onOpen={(name) => void openSaved(name)}
+          onCreate={(name) => void createPlaylist(name)}
+          onPick={(name) => void saveToPlaylist(name)}
+          onClose={() => setPanel('')}
+        />
+      ) : null}
+      {panel === 'playlist-items' ? (
+        <QueuePanel
+          kicker="PLAYLIST"
+          title={playlistName}
+          items={playlistItems}
+          index={-1}
+          emptyTitle="This playlist is empty"
+          emptyHint="Save songs or videos here from any Freeda device."
+          onPlay={(at) => playSaved(at)}
+          onRemove={(item) => void removeSaved(item)}
+          onClose={() => setPanel('playlist')}
+        />
+      ) : null}
     </View>
   );
 }
@@ -261,6 +388,13 @@ function VideoOverlay({
   const [speedIndex, setSpeedIndex] = useState(2);
   const [fullscreen, setFullscreen] = useState(false);
   const [seekWidth, setSeekWidth] = useState(0);
+  const [panel, setPanel] = useState<'' | 'queue' | 'playlist' | 'playlist-items'>('');
+  const [panelBusy, setPanelBusy] = useState('');
+  const [playlists, setPlaylists] = useState<{ name: string; count: number }[]>([]);
+  const [playlistName, setPlaylistName] = useState('');
+  const [playlistItems, setPlaylistItems] = useState<SharedVideoItem[]>([]);
+  const [notice, setNotice] = useState('');
+  const [stalled, setStalled] = useState(false);
   const player = useVideoPlayer(null, (p) => { p.loop = false; });
   const companion = useAudioPlayer(null, { updateInterval: 500 });
   const companionStatus = useAudioPlayerStatus(companion);
@@ -322,14 +456,91 @@ function VideoOverlay({
 
   const addToPlaylist = useCallback(async () => {
     if (!target) return;
+    revealControls();
+    setPanel('playlist');
+    setPanelBusy('load');
+    setNotice('');
     try {
       const library = await videoLibrary();
-      const playlist = library.playlists.find((list) => list.name !== 'Liked');
-      if (playlist) await addVideoPlaylist(playlist.name, { target, title, subtitle, thumb: '', url });
-      else setActionError('Create a video playlist on another device first.');
+      setPlaylists(library.playlists || []);
     } catch (error) { setActionError(describeError(error)); }
+    finally { setPanelBusy(''); }
+  }, [revealControls, target]);
+
+  const openQueue = useCallback(() => {
+    setNotice('');
+    setPanel('queue');
     revealControls();
-  }, [revealControls, subtitle, target, title, url]);
+  }, [revealControls]);
+
+  const removeQueued = useCallback(async (item: SharedVideoItem) => {
+    try {
+      const q = await removeVideoQueue(item.target);
+      setQueue(q.items || []);
+      setQueueIndex(q.index ?? -1);
+      setNotice(`Removed “${item.title}” from the queue`);
+    } catch (error) { setActionError(describeError(error)); }
+  }, []);
+
+  const clearQueued = useCallback(async () => {
+    try {
+      const q = await clearVideoQueue();
+      setQueue(q.items || []);
+      setQueueIndex(q.index ?? -1);
+      setNotice('Queue cleared on every device');
+    } catch (error) { setActionError(describeError(error)); }
+  }, []);
+
+  const saveToPlaylist = useCallback(async (name: string) => {
+    if (!target) return;
+    setPanelBusy(name);
+    try {
+      await addVideoPlaylist(name, { target, title, subtitle, thumb: '', url });
+      setPanel('');
+      setNotice(`Saved to “${name}”`);
+    } catch (error) { setActionError(describeError(error)); }
+    finally { setPanelBusy(''); }
+  }, [subtitle, target, title, url]);
+
+  const createPlaylist = useCallback(async (name: string) => {
+    setPanelBusy(name);
+    try {
+      const library = await createVideoPlaylist(name);
+      setPlaylists(library.playlists || []);
+      setNotice(`Created playlist “${name}”`);
+    } catch (error) { setActionError(describeError(error)); }
+    finally { setPanelBusy(''); }
+  }, []);
+
+  const openSaved = useCallback(async (name: string) => {
+    setPlaylistName(name);
+    setPlaylistItems([]);
+    setPanel('playlist-items');
+    setPanelBusy('load');
+    try {
+      const saved = await videoPlaylist(name);
+      setPlaylistItems(saved.items || []);
+    } catch (error) { setActionError(describeError(error)); }
+    finally { setPanelBusy(''); }
+    revealControls();
+  }, [revealControls]);
+
+  const playSaved = useCallback((at: number) => {
+    const item = playlistItems[at];
+    if (!item?.target || !onPlayTarget) return;
+    void addVideoQueue([item]).catch(() => {});
+    onPlayTarget(item.target, item.title || 'Freeda Video', item.subtitle, item.thumb);
+    setPanel('');
+  }, [onPlayTarget, playlistItems]);
+
+  const removeSaved = useCallback(async (item: SharedVideoItem) => {
+    if (!playlistName) return;
+    try {
+      const saved = await removeVideoPlaylist(playlistName, item.target);
+      setPlaylistItems(saved.items || []);
+      setNotice(`Removed “${item.title}” from “${playlistName}”`);
+    } catch (error) { setActionError(describeError(error)); }
+  }, [playlistName]);
 
   const changeQuality = useCallback(() => {
     if (!qualities?.length) return;
@@ -377,6 +588,12 @@ function VideoOverlay({
   }, []);
 
   useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 3200);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
     const start = async () => {
       if (!url) return;
       try {
@@ -401,6 +618,35 @@ function VideoOverlay({
     };
     void start();
   }, [audioUrl, companion, hls, player, positionMs, url]);
+
+  // A stream that never leaves `loading` used to leave the spinner on screen
+  // forever. After 20s, stop the spinner and offer a retry instead.
+  useEffect(() => {
+    if (!url || loadingError || actionError) return;
+    if (isPlaying || (status !== 'loading' && !loading)) return;
+    const timer = setTimeout(() => setStalled(true), 20_000);
+    return () => clearTimeout(timer);
+  }, [actionError, isPlaying, loading, loadingError, status, url]);
+
+  const retry = useCallback(() => {
+    setActionError(null);
+    setStalled(false);
+    if (!url) return;
+    void replaceVideo(player, {
+      uri: url,
+      contentType: hls ? 'hls' : 'auto',
+      headers: { 'User-Agent': USER_AGENT },
+    })
+      .then(() => {
+        player.play();
+        if (audioUrl) {
+          companion.replace({ uri: audioUrl, headers: { 'User-Agent': USER_AGENT } });
+          companion.play();
+        }
+      })
+      .catch((error) => setActionError(describeError(error)));
+    revealControls();
+  }, [audioUrl, companion, hls, player, revealControls, url]);
 
   const toggle = useCallback(() => {
     try {
@@ -431,19 +677,26 @@ function VideoOverlay({
   }, [companion, onClose, player]);
 
   const companionError = companionStatus.error ? String(companionStatus.error) : null;
+  const stalledNow = stalled && !isPlaying;
   const line = loadingError ? `Couldn't load video: ${loadingError}` : actionError
     ? `Error: ${actionError}`
     : companionError
       ? `Audio error: ${companionError}`
       : status === 'error'
         ? 'Playback error'
-      : subtitle || (loading || !url ? 'Preparing your video…' : status === 'loading' ? 'Loading…' : '');
+      : notice || (stalledNow
+        ? 'Still loading · press RETRY if the stream is stuck'
+        : loading || !url
+          ? 'Preparing your video…'
+          : status === 'loading'
+            ? 'Loading…'
+            : subtitle || '');
 
   return (
     <View style={styles.videoRoot}>
       <View style={[styles.videoFrame, fullscreen ? styles.videoFullscreen : styles.videoMedium]}>
         {url ? <VideoView style={styles.video} player={player} contentFit="contain" nativeControls={false} /> : null}
-        {(loading || (url && status === 'loading')) && (
+        {(loading || (url && status === 'loading' && !isPlaying && !stalledNow)) && (
           <View style={styles.buffering} pointerEvents="none">
             <ActivityIndicator size="large" color="#8bd2ff" />
             <Text style={styles.bufferingText}>{loading ? 'Finding your stream…' : 'Buffering…'}</Text>
@@ -508,16 +761,59 @@ function VideoOverlay({
             <Control label="Next" onPress={() => queueIndex >= 0 && queueIndex < queue.length - 1 && playQueueItem(queueIndex + 1)} disabled={queueIndex < 0 || queueIndex >= queue.length - 1}>▶|</Control>
             <Control label="Like video" onPress={() => void toggleLike()}>{liked ? '♥' : '♡'}</Control>
             <Control label="Add to shared queue" onPress={() => {
-              if (target) void addVideoQueue([{ target, title, subtitle, url }]).then((q) => { setQueue(q.items); }).catch((error) => setActionError(describeError(error)));
+              if (target) void addVideoQueue([{ target, title, subtitle, url }]).then((q) => {
+                setQueue(q.items);
+                setQueueIndex(q.index ?? -1);
+                setNotice(`Added “${title}” to the shared queue`);
+              }).catch((error) => setActionError(describeError(error)));
               revealControls();
             }}>+Q</Control>
+            <Control label="Show the shared queue" onPress={openQueue}>QUEUE</Control>
             <Control label="Save to playlist" onPress={() => void addToPlaylist()}>LIST</Control>
             {qualities?.length ? <Control label="Change quality" onPress={changeQuality}>{qualityIndex < 0 ? 'AUTO' : qualities[qualityIndex]?.label || 'QUALITY'}</Control> : null}
             <Control label="Change playback speed" onPress={changeSpeed}>{[0.5, 0.75, 1, 1.25, 1.5, 2][speedIndex]}×</Control>
             <Control label={fullscreen ? 'Medium player' : 'Full screen'} onPress={() => { setFullscreen((value) => !value); revealControls(); }}>{fullscreen ? 'MEDIUM' : 'FULL'}</Control>
+            {(stalledNow || status === 'error' || !!loadingError || !!actionError) ? (
+              <Control label="Retry playback" onPress={retry}>RETRY</Control>
+            ) : null}
           </View>
         </View>
       </View>
+
+      {panel === 'queue' ? (
+        <QueuePanel
+          items={queue}
+          index={queueIndex}
+          playing={isPlaying}
+          onPlay={(at) => { playQueueItem(at); setPanel(''); }}
+          onRemove={(item) => void removeQueued(item)}
+          onClear={() => void clearQueued()}
+          onClose={() => setPanel('')}
+        />
+      ) : null}
+      {panel === 'playlist' ? (
+        <PlaylistPicker
+          playlists={playlists}
+          busy={panelBusy}
+          onOpen={(name) => void openSaved(name)}
+          onCreate={(name) => void createPlaylist(name)}
+          onPick={(name) => void saveToPlaylist(name)}
+          onClose={() => setPanel('')}
+        />
+      ) : null}
+      {panel === 'playlist-items' ? (
+        <QueuePanel
+          kicker="PLAYLIST"
+          title={playlistName}
+          items={playlistItems}
+          index={-1}
+          emptyTitle="This playlist is empty"
+          emptyHint="Save songs or videos here from any Freeda device."
+          onPlay={(at) => playSaved(at)}
+          onRemove={(item) => void removeSaved(item)}
+          onClose={() => setPanel('playlist')}
+        />
+      ) : null}
     </View>
   );
 }
@@ -530,6 +826,8 @@ export default function MediaOverlay(props: MediaOverlayProps) {
         title={props.title}
         subtitle={props.subtitle}
         thumb={props.thumb}
+        loading={props.loading}
+        loadingError={props.loadingError}
         target={props.target}
         onPlayTarget={props.onPlayTarget}
         onClose={props.onClose}

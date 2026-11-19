@@ -2,8 +2,9 @@
 const BRIDGE_URL = 'ws://192.168.1.3:18789';
 const BRIDGE_TOKEN = 'freeda-dev-token-12345';
 
-export type PlayerKind = 'video' | 'movie';
-export type ResolveKind = PlayerKind | 'music';
+export type PlayerKind = 'video' | 'movie' | 'music';
+export type ResolveKind = PlayerKind | 'radio';
+export type RadioStation = { id: string; label: string };
 export type MediaResult = {
   title: string;
   subtitle?: string;
@@ -88,44 +89,81 @@ export function resolveMedia(kind: ResolveKind, target: string): Promise<Resolve
   return call<ResolvedMedia>('media.play', { kind, target }, 180_000);
 }
 
-export function videoQueue(): Promise<{ items: SharedVideoItem[]; index: number }> {
+export function radioStations(): Promise<{ default?: string; stations: RadioStation[] }> {
+  return call('media.radio', {}, 20_000);
+}
+
+export type QueueResponse = { items: SharedVideoItem[]; index: number };
+export type LibraryResponse = { playlists: { name: string; count: number }[] };
+
+export function videoQueue(): Promise<QueueResponse> {
   return call('media.video.queue', {}, 15_000);
 }
-export function addVideoQueue(items: SharedVideoItem[]): Promise<{ items: SharedVideoItem[]; index: number }> {
+export function addVideoQueue(items: SharedVideoItem[]): Promise<QueueResponse> {
   return call('media.video.queue.add', { items }, 15_000);
 }
-export function setVideoQueue(items: SharedVideoItem[], index: number): Promise<{ items: SharedVideoItem[]; index: number }> {
+export function setVideoQueue(items: SharedVideoItem[], index: number): Promise<QueueResponse> {
   return call('media.video.queue.set', { items, index }, 15_000);
 }
-export function videoLibrary(): Promise<{ playlists: { name: string; count: number }[] }> {
+export function removeVideoQueue(target: string): Promise<QueueResponse> {
+  return call('media.video.queue.remove', { target }, 15_000);
+}
+export function clearVideoQueue(): Promise<QueueResponse> {
+  return call('media.video.queue.clear', {}, 15_000);
+}
+export function videoLibrary(): Promise<LibraryResponse> {
   return call('media.video.library', {}, 15_000);
 }
 export function videoPlaylist(name: string): Promise<{ items: SharedVideoItem[] }> {
   return call('media.video.playlist', { name }, 15_000);
 }
-export function addVideoPlaylist(name: string, item: SharedVideoItem): Promise<unknown> {
+export function addVideoPlaylist(name: string, item: SharedVideoItem): Promise<{ items: SharedVideoItem[] }> {
   return call('media.video.playlist.add', { name, item }, 15_000);
+}
+export function removeVideoPlaylist(name: string, target: string): Promise<{ items: SharedVideoItem[] }> {
+  return call('media.video.playlist.remove', { name, target }, 15_000);
+}
+export function createVideoPlaylist(name: string): Promise<LibraryResponse> {
+  return call('media.video.playlist.create', { name }, 15_000);
+}
+export function deleteVideoPlaylist(name: string): Promise<LibraryResponse> {
+  return call('media.video.playlist.delete', { name }, 15_000);
 }
 export function toggleVideoLike(item: SharedVideoItem): Promise<{ liked: boolean }> {
   return call('media.video.like', { item }, 15_000);
 }
-export function musicQueue(): Promise<{ items: SharedVideoItem[]; index: number }> {
+export function musicQueue(): Promise<QueueResponse> {
   return call('media.queue', {}, 15_000);
 }
-export function addMusicQueue(items: SharedVideoItem[]): Promise<{ items: SharedVideoItem[]; index: number }> {
+export function addMusicQueue(items: SharedVideoItem[]): Promise<QueueResponse> {
   return call('media.queue.add', { items }, 15_000);
 }
-export function setMusicQueue(items: SharedVideoItem[], index: number): Promise<{ items: SharedVideoItem[]; index: number }> {
+export function setMusicQueue(items: SharedVideoItem[], index: number): Promise<QueueResponse> {
   return call('media.queue.set', { items, index }, 15_000);
 }
-export function musicLibrary(): Promise<{ playlists: { name: string; count: number }[] }> {
+export function removeMusicQueue(target: string): Promise<QueueResponse> {
+  return call('media.queue.remove', { target }, 15_000);
+}
+export function clearMusicQueue(): Promise<QueueResponse> {
+  return call('media.queue.clear', {}, 15_000);
+}
+export function musicLibrary(): Promise<LibraryResponse> {
   return call('media.library', {}, 15_000);
 }
 export function musicPlaylist(name: string): Promise<{ items: SharedVideoItem[] }> {
   return call('media.playlist', { name }, 15_000);
 }
-export function addMusicPlaylist(name: string, item: SharedVideoItem): Promise<unknown> {
+export function addMusicPlaylist(name: string, item: SharedVideoItem): Promise<{ items: SharedVideoItem[] }> {
   return call('media.playlist.add', { name, item }, 15_000);
+}
+export function removeMusicPlaylist(name: string, target: string): Promise<{ items: SharedVideoItem[] }> {
+  return call('media.playlist.remove', { name, target }, 15_000);
+}
+export function createMusicPlaylist(name: string): Promise<LibraryResponse> {
+  return call('media.playlist.create', { name }, 15_000);
+}
+export function deleteMusicPlaylist(name: string): Promise<LibraryResponse> {
+  return call('media.playlist.delete', { name }, 15_000);
 }
 export function toggleMusicLike(item: SharedVideoItem): Promise<{ liked: boolean }> {
   return call('media.like', { item }, 15_000);
