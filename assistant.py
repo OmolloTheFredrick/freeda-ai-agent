@@ -29,8 +29,8 @@ S = (
     "conclusion, relevant evidence, assumptions, and high-level steps where they "
     "help. Do not provide private chain-of-thought; give a clear rationale instead."
 )
-# Which face of Freeda a prompt arrived at (``ask(source=...)``). They all share
-# the Mac's mode; the label is what tells her where she is answering from.
+# Which face of Freeda a prompt arrived at (``ask(source=...)``). Mini is
+# intentionally fixed to chat; the other desktop faces share the Mac's mode.
 _FACES = {"orb": "orb", "mini": "mini", "workspace": "workspace", "mobile": "phone"}
 L = 3
 I = .12
@@ -257,8 +257,9 @@ class B:
                 return {"reply": "", "error": "Freeda is still working.", "busy": 1}
             s.b = 1; s.t += 1; t2 = s.t
 
-        modes = ctx.active_modes_from_toggles(
-            s.m.get("brain"), s.m.get("work"), s.m.get("code"))
+        modes = ({"chat"} if source == "mini" else
+                 ctx.active_modes_from_toggles(
+                     s.m.get("brain"), s.m.get("work"), s.m.get("code")))
 
         if source != "mobile":
             mini_orb.begin_prompt(source)

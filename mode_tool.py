@@ -61,6 +61,10 @@ class SwitchModeTool(BaseTool):
 
         here = surface.active()
         current = here.mode()
+        if here.face == "mini":
+            return ToolResult.text("Freeda Mini is always in 'chat' mode. "
+                                   "Switch to the full orb to use another mode.",
+                                   is_error=True)
         if new_mode == current:
             return ToolResult.text(f"Already in '{new_mode}' mode on {here.label}.")
 
