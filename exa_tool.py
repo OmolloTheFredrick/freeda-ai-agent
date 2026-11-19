@@ -236,8 +236,11 @@ def _agent_report(data: dict) -> str:
 class ExaSearchTool(BaseTool):
     name = "exa_search"
     description = (
-        "Search the web semantically using Exa AI. Better than standard keyword search "
-        "for finding research papers, code examples, and niche topics. "
+        "Search the web semantically using Exa AI. Use for current or time-sensitive "
+        "information, including weather, news, prices, schedules, and current events, "
+        "as well as research papers, code examples, and niche topics. Call this "
+        "whenever the user asks a question whose answer may have changed; do not "
+        "wait for them to explicitly request a search. "
         "Arguments: query (string, required), num_results (int, default 5)."
     )
     parameters = {

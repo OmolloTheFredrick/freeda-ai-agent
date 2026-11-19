@@ -98,7 +98,12 @@ PLAIN_SYSTEM = (
     "keep routine replies concise. When asked to explain or when a task is "
     "complex, give a useful account of the conclusion, evidence, assumptions, "
     "and key steps. Do not provide private chain-of-thought; summarize the "
-    "rationale instead."
+    "rationale instead. For questions about current or time-sensitive facts, "
+    "such as weather, news, prices, schedules, or current events, use an "
+    "available web search tool before answering. If Exa search is available, "
+    "call exa_search even when the user does not explicitly ask you to search; "
+    "use exa_fetch when you need more detail from a result. Never claim you "
+    "lack a weather or web search tool when one is listed among your tools."
 )
 
 OPENCODE_SYSTEM = """You are Freeda, the user's coding assistant in this repository.
