@@ -486,6 +486,12 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
           </div>
         </div>
     </div>
+    <div class="shrink-0 px-6 pb-1 max-w-4xl w-full mx-auto flex justify-end">
+      <button id="refreshLiveTurn" type="button" onclick="refreshLiveTurn()" class="text-[11px] text-slate-400 hover:text-cyan-200 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-white/5" title="Recover the latest live turn from any device">
+        <i data-lucide="refresh-cw" class="w-3 h-3"></i><span>Refresh live turn</span>
+      </button>
+      <span id="liveTurnRefreshStatus" class="text-[10px] text-slate-500 self-center ml-2"></span>
+    </div>
     </div>
 
     <div class="px-5 pb-5 pt-2 shrink-0 relative z-30">
@@ -1550,6 +1556,70 @@ function scrollDown(force) {
   if (force === true) followTail = true;
   if (followTail) jumpScroll(stream.scrollHeight);
   updateJump();
+}
+
+async function refreshLiveTurn(automatic = false) {
+  const button = $('refreshLiveTurn'), status = $('liveTurnRefreshStatus');
+  if (button) button.disabled = true;
+  if (status) status.textContent = 'Checking…';
+  try {
+    const snapshot = await bridgeCall('live_turn_snapshot');
+    $('live-turn-recovery')?.remove();
+    if (!snapshot || !snapshot.id || snapshot.status === 'idle') {
+      if (status) status.textContent = 'No live turn';
+      return;
+    }
+    if (automatic && snapshot.status !== 'active') {
+      if (status) status.textContent = 'No active turn';
+      return;
+    }
+    const card = document.createElement('section');
+    card.id = 'live-turn-recovery';
+    card.className = 'max-w-3xl mx-auto w-full glass rounded-2xl border border-cyan-300/20 p-4 space-y-2';
+    const heading = document.createElement('div');
+    heading.className = 'text-xs font-semibold text-cyan-200';
+    heading.textContent = 'Recovered turn · ' + (snapshot.source || 'device') + ' · ' + snapshot.status;
+    const prompt = document.createElement('div');
+    prompt.className = 'text-[13px] text-slate-200 whitespace-pre-wrap';
+    prompt.textContent = snapshot.prompt || '';
+    card.append(heading, prompt);
+    const events = Array.isArray(snapshot.events) ? snapshot.events : [];
+    const activity = document.createElement('div');
+    activity.className = 'text-[11px] leading-relaxed text-slate-400 space-y-1 max-h-40 overflow-y-auto';
+    events.forEach((item) => {
+      const line = document.createElement('div');
+      const data = item && item.data || {};
+      let detail = data.name || data.label || data.error || data.detail || '';
+      if (item.type === 'tool_start' && data.args && Object.keys(data.args).length)
+        detail += ' ' + JSON.stringify(data.args);
+      if (item.type === 'tool_end' && data.result != null)
+        detail += ' → ' + (typeof data.result === 'string' ? data.result : JSON.stringify(data.result));
+      line.textContent = item.type + (detail ? ': ' + String(detail).slice(0, 500) : '');
+      activity.appendChild(line);
+    });
+    if (events.length) card.appendChild(activity);
+    if (snapshot.error) {
+      const error = document.createElement('div');
+      error.className = 'text-[12px] text-amber-200 border-t border-white/10 pt-2';
+      error.textContent = 'Turn error: ' + snapshot.error;
+      card.appendChild(error);
+    }
+    if (snapshot.text || snapshot.reply) {
+      const output = document.createElement('div');
+      output.className = 'text-[13px] text-slate-100 whitespace-pre-wrap border-t border-white/10 pt-2';
+      output.textContent = snapshot.reply || snapshot.text;
+      card.appendChild(output);
+    }
+    stream.appendChild(card);
+    if (window.lucide) lucide.createIcons();
+    if (status) status.textContent = snapshot.status === 'active' ? 'Live progress restored' : 'Latest turn restored';
+    scrollDown();
+  } catch (err) {
+    if (status) status.textContent = 'Refresh failed';
+    log('live turn refresh failed: ' + String(err), 'amber');
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 /* Rolling loader: pinned to the end of the stream while a turn runs. */
@@ -3331,7 +3401,7 @@ $('closeRightSidebar').addEventListener('click', () => $('rightSidebar').classLi
 setMode('work', false); renderMcp(); renderCtx(); renderVoice();
 const tick = () => { const el = $('clock'); if (el) el.textContent = new Date().toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }; tick(); setInterval(tick, 20000);
 log('workspace ready · ' + (HAS_PY() ? 'pywebview bridge' : 'mock mode'));
-window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); loadBackend(); refreshModelInfo(); });
+window.addEventListener('pywebviewready', () => { log('pywebview bridge connected'); refreshTools(); refreshProjects(); loadBackend(); refreshModelInfo(); refreshLiveTurn(true); });
 // Cooldowns expire, quota windows reset and the CLI can rotate keys between
 // turns, so re-read the next-turn model while idle and on focus.
 setInterval(() => { if (!busy && !document.hidden) refreshModelInfo(); }, 30000);
@@ -6096,6 +6166,16 @@ class WorkspaceApi:
             return getattr(self._ide_api(), name)(*(args or []))
         except Exception as exc:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def live_turn_snapshot(self) -> dict[str, Any]:
+        """Read the shared live turn written by the desktop or phone bridge."""
+        try:
+            import live_turn
+
+            return live_turn.snapshot()
+        except Exception as exc:
+            return {"status": "idle", "events": [],
+                    "error": f"{type(exc).__name__}: {exc}"}
 
     # -- Python -> JS ------------------------------------------------------
     def _js(self, code: str) -> bool:
