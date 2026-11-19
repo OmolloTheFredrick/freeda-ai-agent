@@ -572,8 +572,9 @@ body.has-reply #reply { display: block; }
   letter-spacing: .02em; white-space: nowrap; opacity: 0; transition: opacity .16s, transform .16s;
 }
 .radial-app:hover .radial-app-label { opacity: 1; transform: translate(-50%, 0); }
+/* The Ask marker is set apart by its own ring and icon; its label, like every
+   other marker's, stays hidden until the marker is hovered. */
 .radial-app-ask { border-color: hsla(204, 100%, 78%, .9); }
-.radial-app-ask .radial-app-label { opacity: 1; transform: translate(-50%, 0); }
 /* The prompt box is never blanked while the fan is open: the panel and the fan
    share one window and are meant to be readable together. */
 body.radial-open #radial-track { opacity: 1; }
@@ -708,16 +709,9 @@ function renderRadialApps() {
       button.classList.add('radial-app-ask');
       button.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        const a = api();
-        // Arm the prompt panel while the fan suppresses it; closing the fan
-        // then opens the prompt in one native window resize.
-        if (a && a.focus_changed) a.focus_changed(true);
-        if (a && a.toggle_radial) a.toggle_radial();
-        else setRadial(false);
-        // Land in the prompt input, so the marker is a real "ask" and not just
-        // a way to reveal the box.
-        const q = $('q');
-        if (q) requestAnimationFrame(() => { try { q.focus(); } catch (e) {} });
+        // Land in the prompt input and leave the fan up: the panel and the fan
+        // share the window, so "Ask" reads with the apps still in reach.
+        openPrompt();
       });
     } else {
       button.disabled = true;
