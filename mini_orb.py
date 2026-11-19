@@ -106,10 +106,11 @@ def _js(code: str) -> None:
 # Panel: visibility rules and window geometry
 # ---------------------------------------------------------------------------
 def _want_panel() -> bool:
+    # The app fan no longer suppresses the panel: the two share the window and
+    # are meant to be readable together.
     return bool(
         _geometry is not None
         and window is not None
-        and not radial_open
         and (_state in ("listening", "thinking", "speaking") or _mini_focused
              or time.monotonic() < _linger_until)
     )
@@ -174,9 +175,8 @@ def _finish_collapse(generation: int) -> None:
 
 
 def _collapse(generation: int) -> None:
-    if radial_open:
-        _place()
-        return
+    # The panel can close while the fan is still up, so the card has to be taken
+    # down and the window refitted to the fan alone.
     _js("setPanel(false)")
     timer = threading.Timer(0.24, _finish_collapse, args=(generation,))
     timer.daemon = True
@@ -195,11 +195,10 @@ def refresh_panel() -> None:
             threading.Thread(target=on_layout, daemon=True).start()
         generation = _panel_generation
         if want:
-            if radial_open:
-                _place()
-            else:
-                _place()
-                _expand()
+            # The panel and the app fan share the window, so opening the panel
+            # always fills it in and refits the window to hold both.
+            _place()
+            _expand()
         else:
             _collapse(generation)
         if radial_open:
@@ -486,7 +485,10 @@ html, body {
 /* Reasoning card + quick input (left of the globe) */
 #panel {
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px;
-  margin: 0 36px 12px 4px;   /* keep the prompt card clear of the orb and app fan */
+  /* The 150px right gap keeps the card clear of the orb and the whole app fan,
+     which live in the same window and can be on screen together.
+     Keep it in step with MINI_PANEL_GAP in freeda.py. */
+  margin: 0 150px 12px 4px;
   opacity: 0; transform: translateX(12px);
   pointer-events: none;
   transition: opacity .28s ease, transform .28s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -547,11 +549,11 @@ body.has-reply #reply { display: block; }
 #radial-apps { z-index: 2; }
 /* Anchored to the window's bottom-right corner (where the orb sits) instead of
    its top-left, so the markers hold their place when the native window grows or
-   shrinks around them. `--orb/2 - 38px` is the orb centre less one button box,
+   shrinks around them. `--orb/2 - 32px` is the orb centre less one button box,
    which lands the -50% translate exactly on the orb centre. */
 .radial-app {
-  position: absolute; right: calc(var(--orb) / 2 - 38px); bottom: calc(var(--orb) / 2 - 38px);
-  width: 38px; height: 38px; padding: 0;
+  position: absolute; right: calc(var(--orb) / 2 - 32px); bottom: calc(var(--orb) / 2 - 32px);
+  width: 32px; height: 32px; padding: 0;
   display: flex; align-items: center; justify-content: center; border-radius: 50%;
   color: var(--app-color); background: linear-gradient(160deg, rgba(17,30,68,.96), rgba(6,11,34,.97));
   border: 1px solid hsla(var(--h), 100%, 76%, .5);
@@ -561,7 +563,7 @@ body.has-reply #reply { display: block; }
   transition: transform .48s cubic-bezier(.2,.85,.25,1.2), opacity .22s ease;
   transition-delay: calc(var(--stagger) * 32ms);
 }
-.radial-app svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7;
+.radial-app svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7;
                   stroke-linecap: round; stroke-linejoin: round; }
 .radial-app-label {
   position: absolute; left: 50%; top: calc(100% + 7px); transform: translate(-50%, -3px);
@@ -572,6 +574,8 @@ body.has-reply #reply { display: block; }
 .radial-app:hover .radial-app-label { opacity: 1; transform: translate(-50%, 0); }
 .radial-app-ask { border-color: hsla(204, 100%, 78%, .9); }
 .radial-app-ask .radial-app-label { opacity: 1; transform: translate(-50%, 0); }
+/* The prompt box is never blanked while the fan is open: the panel and the fan
+   share one window and are meant to be readable together. */
 body.radial-open #radial-track { opacity: 1; }
 body.radial-open .radial-app {
   opacity: 1; pointer-events: auto;
@@ -581,7 +585,6 @@ body.radial-open .radial-app:hover {
   border-color: hsl(var(--h), 100%, 86%);
   box-shadow: 0 0 19px var(--app-glow), inset 0 0 12px hsla(var(--h), 100%, 72%, .24);
 }
-body.radial-open #panel { opacity: 0; transform: translateX(12px); pointer-events: none; transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .radial-app, #radial-track { transition-duration: .01ms; }
 }
@@ -679,14 +682,16 @@ function renderRadialApps() {
   if (!root || !box) return;
   root.textContent = '';
   const orb = box.offsetWidth || 131, half = orb / 2;
-  const radius = orb * 1.14;
+  const radius = orb * 1.40;                  // roomy gaps between the markers
   const fan = Math.ceil(radius * 2 + 80);   // square pinned bottom-right for the arc
   if (track) { track.style.width = fan + 'px'; track.style.height = fan + 'px'; }
   const corner = fan - half;                // orb centre in the track's coordinates
-  const step = 105 / (RADIAL_APPS.length - 1);  // upper-left arc with room for Ask
+  // Arc runs -170° to -78°: far enough clear of horizontal and vertical for the
+  // markers plus their labels to stay inside the window, with room for Ask.
+  const step = 92 / (RADIAL_APPS.length - 1);
   const points = [[corner, corner]];
   RADIAL_APPS.forEach((app, i) => {
-    const angle = (-165 + i * step) * Math.PI / 180;
+    const angle = (-170 + i * step) * Math.PI / 180;
     const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
     const button = document.createElement('button');
     button.type = 'button';
@@ -709,6 +714,10 @@ function renderRadialApps() {
         if (a && a.focus_changed) a.focus_changed(true);
         if (a && a.toggle_radial) a.toggle_radial();
         else setRadial(false);
+        // Land in the prompt input, so the marker is a real "ask" and not just
+        // a way to reveal the box.
+        const q = $('q');
+        if (q) requestAnimationFrame(() => { try { q.focus(); } catch (e) {} });
       });
     } else {
       button.disabled = true;
@@ -1576,9 +1585,9 @@ function notifyFocus(focused) { const a = api(); if (a && a.focus_changed) a.foc
 let userActivated = false;
 window.addEventListener('pointerdown', (ev) => {
   userActivated = true;
-  // The orb opens/closes the fan and the markers are inert, so a press on
-  // either must not also expand the reasoning panel: the two states share one
-  // window, and arming the panel behind the fan makes it pop open on close.
+  // A press on the orb or a marker must not also open the prompt box: the orb's
+  // click owns the fan, the markers are inert, and right click (or Ask) is the
+  // explicit way into the panel.
   const onMarker = ev.target && ev.target.closest ? ev.target.closest('.radial-app') : null;
   if (!radialOn && !inside(ev) && !onMarker) notifyFocus(true);
 }, true);
@@ -1609,8 +1618,18 @@ $('q').addEventListener('keydown', (e) => {
 });
 $('q').addEventListener('focus', () => { const a = api(); if (a && a.focus_input) a.focus_input(); });
 
-// The orb opens the app fan; app entries are decorative until their actions
-// are wired in a later pass.
+// Open (or re-focus) the prompt box without touching the app fan, so the two
+// can be up together.
+function openPrompt() {
+  const a = api();
+  if (a && a.focus_changed) a.focus_changed(true);
+  else setPanel(true);
+  const q = $('q');
+  if (q) requestAnimationFrame(() => { try { q.focus(); } catch (e) {} });
+}
+
+// The orb's left click swings the app fan open or shut and leaves the prompt
+// box alone; app entries stay decorative until their actions are wired up.
 function inside(ev) {
   const r = cv.getBoundingClientRect();
   const rad = visual === 'face' ? Face.hitRadius() : R * 1.25;
@@ -1629,18 +1648,17 @@ document.addEventListener('click', (ev) => {
   kick = 1;
   const a = api();
   const opening = !radialOn;
-  // The orb is the launcher. Opening the fan must not also open the reasoning
-  // panel, or the panel's wide window flashes before the fan's takes over.
-  // Closing the fan hands the window back to the prompt box, so arm the panel
-  // before the fan tears down and the window only changes size once.
-  if (!opening && a && a.focus_changed) a.focus_changed(true);
+  // The orb is the launcher: a left click swings the app fan open or shut and
+  // leaves the prompt box alone, so the panel and the fan can share the window.
   if (a && a.toggle_radial) a.toggle_radial();
   else setRadial(opening);
 });
 document.addEventListener('contextmenu', (ev) => {
   if (!inside(ev)) return;
   ev.preventDefault();
-  cycleVisual();
+  // Right click opens the prompt box; the orb/face switch moved to the card's
+  // eye button (and the Api), so it no longer shadows the launcher.
+  openPrompt();
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Escape' || !radialOn) return;

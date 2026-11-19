@@ -2141,10 +2141,9 @@ SYS_MIN = 300
 # Launcher orb sizing. 84 px base × 1.20 = ~101 px window, ~67 px visible sphere.
 MINI_SIZE = 131     # 30% increase from 101
 MINI_GLOW = 22      # 30% increase from 17
-MINI_PANEL_W = 360    # reasoning card + quick input, left of the clear space
-MINI_PANEL_GAP = 104  # clear space so the card never crowds the orb or its app fan
+MINI_PANEL_W = 360  # reasoning card + quick input, left of the clear space
+MINI_PANEL_GAP = 150  # clear space keeping the card off the orb and its app fan
 MINI_PANEL_H = 194
-MINI_PANEL_GAP = 16
 MINI_RADIAL_SIZE = 380
 
 
