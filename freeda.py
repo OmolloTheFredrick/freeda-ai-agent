@@ -2503,14 +2503,16 @@ def _start_mini_app(name: str, script: str) -> subprocess.Popen:
 def open_mini_app(name: str) -> Dict[str, Any]:
     """Start the app behind a launcher fan icon, or raise it if it is already up.
 
-    A click never starts a second copy: an app that is already running is just
-    brought to the front, so the icons behave like Dock tiles. Closing stays
-    with the app's own window (its close button, or Cmd+W).
+    A click never starts a second copy: an app that is already running (or
+    already a window here) is just brought to the front, so the icons behave
+    like Dock tiles. Closing stays with the app's own window (its close button,
+    or Cmd+W).
     """
     if name == "workspace" and workspace_window is not None:
-        # On the dashboard the workspace is already a window here, so bring that
-        # forward instead of starting a second copy.
         _present_workspace()
+        return {"app": name, "open": True, "raised": True}
+    if name in ("music", "video") and media_player.present(name):
+        print(f"[apps] raised the dashboard's {name} player", flush=True)
         return {"app": name, "open": True, "raised": True}
     script = MINI_APP_SCRIPTS.get(name)
     if script is None:

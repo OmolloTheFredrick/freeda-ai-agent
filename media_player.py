@@ -1819,6 +1819,24 @@ class MediaHub:
     def open_video(self) -> None:
         self._open("video")
 
+    def present(self, kind: str) -> bool:
+        """Bring a player window that already exists to the front.
+
+        True when there was one to raise, so callers can fall back to opening a
+        player elsewhere. The window is restored and shown first, because
+        ``_raise`` only lifts what is already on screen.
+        """
+        win = self.music if kind == "music" else self.video
+        if win is None:
+            return False
+        try:
+            win.restore()
+            win.show()
+        except Exception:  # noqa: BLE001
+            pass
+        self._raise(win, "player")
+        return True
+
     def close_window(self, kind: str) -> None:
         win = self.music if kind == "music" else self.video
         if win is not None:
@@ -2017,6 +2035,7 @@ HUB = MediaHub()
 configure = HUB.configure
 open_music = HUB.open_music
 open_video = HUB.open_video
+present = HUB.present
 close_all = HUB.close_all
 duck = HUB.duck
 relayout_dock = HUB.relayout_dock
