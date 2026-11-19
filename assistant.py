@@ -260,6 +260,14 @@ class B:
         modes = ({"chat"} if source == "mini" else
                  ctx.active_modes_from_toggles(
                      s.m.get("brain"), s.m.get("work"), s.m.get("code")))
+        import live_turn
+        mode_name = next((m for m in ("code", "work", "plan") if m in modes), "chat")
+        turn_id = live_turn.begin(t, source, mode_name)
+
+        def forward_event(kind, payload):
+            live_turn.event(turn_id, kind, payload)
+            if source != "mobile":
+                s.ev(kind, payload, t2)
 
         if source != "mobile":
             mini_orb.begin_prompt(source)
@@ -277,7 +285,7 @@ class B:
                 R = s.c.chat(
                     [{"role": "system", "content": s.sp}, {"role": "user", "content": t}],
                     modes=modes,
-                    on_event=lambda k, p: s.ev(k, p, t2) if source != "mobile" else None,
+                    on_event=forward_event,
                 )
             rp = (R["choices"][0]["message"].get("content") or "").strip()
             if not rp:
@@ -287,6 +295,7 @@ class B:
             if source != "mobile": s.fe(msg, t2)
             if source == "mobile":
                 with s.g: s.b = False
+            live_turn.finish(turn_id, "error", error=msg)
             return {"reply": "", "error": msg}
 
         if source != "mobile":
@@ -300,6 +309,8 @@ class B:
             T.Thread(target=s.si, args=(rp, t2), daemon=1).start()
         else:
             with s.g: s.b = False
+
+        live_turn.finish(turn_id, "complete", reply=rp)
 
         return {"reply": rp, "error": None, "modes": sorted(modes),
                 "provider": R.get("provider"), "tools": R.get("tools_used", []),

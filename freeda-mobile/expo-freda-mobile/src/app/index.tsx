@@ -28,7 +28,7 @@ import { MediaPlayer } from '../components/MediaPlayer';
 import { useMediaQueue } from '../hooks/use-media-queue';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage,
-  type MediaAnswer, type MediaCommand, type MediaHit, type MediaItem, type ModeId, type ModesInfo, type OutgoingFile,
+  type LiveTurnSnapshot, type MediaAnswer, type MediaCommand, type MediaHit, type MediaItem, type ModeId, type ModesInfo, type OutgoingFile,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 
@@ -125,6 +125,18 @@ function fromHistory(rows: HistoryMessage[]): ChatMessage[] {
     : { role: r.role, text: r.text, files: r.files }));
 }
 
+function liveProgressLabel(item: LiveTurnSnapshot['events'][number] | undefined): string {
+  if (!item) return 'Resuming live turn';
+  const data = item.data || {};
+  const detail = data.name || data.label || data.detail || data.error ||
+    (item.type === 'text' ? String(data.text || '').slice(-100) : '');
+  const args = item.type === 'tool_start' && data.args
+    ? ` ${JSON.stringify(data.args).slice(0, 240)}` : '';
+  const result = item.type === 'tool_end' && data.result != null
+    ? ` → ${typeof data.result === 'string' ? data.result : JSON.stringify(data.result)}` : '';
+  return item.type + (detail ? `: ${detail}` : '') + args + result;
+}
+
 function ApprovalCard({ approval, onAnswer }: {
   approval: Approval;
   onAnswer: (approved: boolean, option?: string) => void;
@@ -216,6 +228,8 @@ export default function Index() {
   
   const [inputText, setInputText] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [liveRecovery, setLiveRecovery] = useState<LiveTurnSnapshot | null>(null);
+  const [refreshingLive, setRefreshingLive] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [modes, setModes] = useState<ModesInfo | null>(null);
   const [activity, setActivity] = useState('');
@@ -305,6 +319,37 @@ export default function Index() {
   const isThinkingRef = useRef(false);
   useEffect(() => { isThinkingRef.current = isThinking; }, [isThinking]);
 
+  const updateOrbState = (newState: 'idle' | 'thinking' | 'speaking' | 'listening') => {
+    console.log('[trace] updateOrbState ->', newState);
+    setOrbState(newState);
+    webRef.current?.injectJavaScript(`
+      if (window.remoteState) window.remoteState('${newState}');
+      true;
+    `);
+  };
+
+  const refreshLiveTurn = async (target: GatewayClient | null = gateway) => {
+    if (!target) return;
+    setRefreshingLive(true);
+    try {
+      const snapshot = await target.liveTurn();
+      setLiveRecovery(snapshot.id ? snapshot : null);
+      if (snapshot.status === 'active') {
+        setIsThinking(true);
+        setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
+        updateOrbState('thinking');
+      } else {
+        setIsThinking(false);
+        setActivity(snapshot.status === 'error' ? snapshot.error || 'Turn failed' : '');
+        updateOrbState('idle');
+      }
+    } catch (e: any) {
+      setMicNotice(`Could not refresh live turn: ${e?.message || e}`);
+    } finally {
+      setRefreshingLive(false);
+    }
+  };
+
   useEffect(() => {
     console.log('[trace] Connecting to gateway...');
     let alive = true;
@@ -344,6 +389,19 @@ export default function Index() {
         } catch (e: any) {
           console.log('[trace] history failed:', e?.message || e);
         }
+        try {
+          const snapshot = await c.liveTurn();
+          if (alive && snapshot.id) {
+            setLiveRecovery(snapshot);
+            if (snapshot.status === 'active') {
+              setIsThinking(true);
+              setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
+              updateOrbState('thinking');
+            }
+          }
+        } catch (e: any) {
+          console.log('[trace] live turn recovery failed:', e?.message || e);
+        }
       })
       .catch((e) => { 
         console.log('[trace] Gateway connection error:', e.message || e);
@@ -362,8 +420,18 @@ export default function Index() {
         setReconnectTick((n) => n + 1);
         return;
       }
-      if (!isThinkingRef.current) return;
       try {
+        const live = await gateway.liveTurn();
+        if (live.id) {
+          setLiveRecovery(live);
+          if (live.status === 'active') {
+            setIsThinking(true);
+            setActivity(liveProgressLabel(live.events[live.events.length - 1]));
+            updateOrbState('thinking');
+            return;
+          }
+        }
+        if (!isThinkingRef.current) return;
         const info = await gateway.bridgeInfo();
         if (info.busy) return;
         setMessages(fromHistory(await gateway.history(modes?.mode)));
@@ -374,6 +442,32 @@ export default function Index() {
     });
     return () => sub.remove();
   }, [gateway, modes?.mode]);
+
+  useEffect(() => {
+    if (!gateway || liveRecovery?.status !== 'active') return;
+    let fetching = false;
+    const timer = setInterval(async () => {
+      if (fetching) return;
+      fetching = true;
+      try {
+        const snapshot = await gateway.liveTurn();
+        if (snapshot.id !== liveRecovery.id) return;
+        setLiveRecovery(snapshot);
+        if (snapshot.status !== 'active') {
+          setIsThinking(false);
+          setActivity(snapshot.status === 'error' ? snapshot.error || 'Turn failed' : '');
+          updateOrbState('idle');
+          if (snapshot.status === 'complete') {
+            try { setMessages(fromHistory(await gateway.history(modes?.mode))); } catch {}
+          }
+        } else {
+          setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
+        }
+      } catch {}
+      finally { fetching = false; }
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [gateway, liveRecovery?.id, liveRecovery?.status, modes?.mode]);
 
   const switchMode = async (mode: ModeId) => {
     if (!gateway || isThinking || modes?.mode === mode) return;
@@ -418,15 +512,6 @@ export default function Index() {
     gateway?.resolveApproval(approval.id, approved, option).catch((e) => {
       console.log('[trace] approval answer failed:', e?.message || e);
     });
-  };
-
-  const updateOrbState = (newState: 'idle' | 'thinking' | 'speaking' | 'listening') => {
-    console.log('[trace] updateOrbState ->', newState);
-    setOrbState(newState);
-    webRef.current?.injectJavaScript(`
-      if (window.remoteState) window.remoteState('${newState}');
-      true;
-    `);
   };
 
   const addFiles = (files: PendingFile[]) => {
@@ -512,6 +597,7 @@ export default function Index() {
     setMicNotice('');
     const chips = files.map(({ name, mime, uri }) => ({ name, mime, uri }));
     setMessages(prev => [...prev, { role: 'user', text, files: chips }]);
+    setLiveRecovery(null);
     setIsThinking(true);
     setActivity('');
     updateOrbState('thinking');
@@ -572,6 +658,7 @@ export default function Index() {
       setIsThinking(false);
       setActivity('');
       updateOrbState('idle');
+      void refreshLiveTurn();
     }
   };
 
@@ -830,12 +917,44 @@ export default function Index() {
                   </View>
                 );
               })}
+              {liveRecovery?.id && (
+                <View style={{ alignSelf: 'stretch', backgroundColor: '#111a32', borderColor: 'rgba(143,155,232,.35)', borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 8 }}>
+                  <Text style={{ color: '#b8c5ff', fontSize: 12, fontWeight: '600', marginBottom: 5 }}>
+                    Recovered turn · {liveRecovery.source || 'device'} · {liveRecovery.status}
+                  </Text>
+                  {!!liveRecovery.prompt && <Text style={{ color: '#dbeafe', fontSize: 13, marginBottom: 6 }}>{liveRecovery.prompt}</Text>}
+                  {!!liveRecovery.events.length && (
+                    <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
+                      {liveRecovery.events.map((item, i) => (
+                        <Text key={`${item.at || 0}-${i}`} style={{ color: '#9ba9c7', fontSize: 11, lineHeight: 16 }}>
+                          {liveProgressLabel(item)}
+                        </Text>
+                      ))}
+                    </ScrollView>
+                  )}
+                  {!!(liveRecovery.reply || liveRecovery.text || liveRecovery.error) && (
+                    <Text style={{ color: '#eef2ff', fontSize: 13, marginTop: 7 }}>
+                      {liveRecovery.error ? `Error: ${liveRecovery.error}` : liveRecovery.reply || liveRecovery.text}
+                    </Text>
+                  )}
+                </View>
+              )}
               {isThinking && (
                  <View style={styles.thinkingBox}>
                     <ActivityIndicator color="#8f9be8" size="small" />
                     <Text style={styles.thinkingText} numberOfLines={1}>{activity || 'Freeda is thinking...'}</Text>
                  </View>
               )}
+              <Pressable
+                onPress={() => void refreshLiveTurn()}
+                disabled={!gateway || refreshingLive}
+                style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 12, opacity: !gateway || refreshingLive ? 0.55 : 0.9 }}
+                accessibilityRole="button"
+                accessibilityLabel="Refresh live turn from any device"
+              >
+                {refreshingLive ? <ActivityIndicator size="small" color="#8f9be8" /> : <Ionicons name="refresh" size={14} color="#aab5d6" />}
+                <Text style={{ color: '#aab5d6', fontSize: 12 }}>Refresh live turn</Text>
+              </Pressable>
             </ScrollView>
   
             {(isRecording || isTranscribing || micNotice) && (

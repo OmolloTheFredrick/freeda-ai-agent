@@ -888,6 +888,8 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
         return
     async with TURN_LOCK:
         modes = modes_for(mode)
+        import live_turn
+        turn_id = live_turn.begin(text, "phone", mode)
         log(f"=== CHAT START req={req_id} mode={mode} ===")
         loop = asyncio.get_running_loop()
         # Freeda's switch_mode lands here, so a switch moves the phone's own
@@ -900,15 +902,20 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
         def forward(kind, payload):
             if kind not in FORWARDED_EVENTS:
                 return
+            live_turn.event(turn_id, kind, payload)
             if kind in ("tool_start", "tool_end"):
                 payload = {"name": (payload or {}).get("name") or "a tool"}
             frame = {"type": "event", "id": req_id, "name": kind, "data": payload}
             loop.call_soon_threadsafe(asyncio.ensure_future, _send_safe(websocket, frame))
 
+        initial_state = {"name": "thinking"}
+        initial_route = {"label": ctx.label_for_mode(mode)}
+        live_turn.event(turn_id, "state", initial_state)
+        live_turn.event(turn_id, "route", initial_route)
         await _send_safe(websocket, {"type": "event", "id": req_id, "name": "state",
-                                     "data": {"name": "thinking"}})
+                                     "data": initial_state})
         await _send_safe(websocket, {"type": "event", "id": req_id, "name": "route",
-                                     "data": {"label": ctx.label_for_mode(mode)}})
+                                     "data": initial_route})
         try:
             with surface.claim("phone", read=lambda: landed["mode"], write=apply_mode, emit=push_event):
                 res = await asyncio.to_thread(
@@ -921,9 +928,11 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
                 raise RuntimeError("The model returned an empty reply")
         except Exception as exc:
             log(f"chat failed: {type(exc).__name__}: {exc}")
+            live_turn.finish(turn_id, "error", error=f"{type(exc).__name__}: {exc}")
             await _reply(websocket, req_id, False, error=f"{type(exc).__name__}: {exc}")
             return
         log(f"=== CHAT END req={req_id} reply_len={len(reply)} ===")
+        live_turn.finish(turn_id, "complete", reply=reply)
         await _reply(websocket, req_id, True, result={
             # Freeda may have switched modes mid-turn; report where she landed.
             "reply": assistant._to_html(reply), "isHtml": True, "mode": landed["mode"],
@@ -980,6 +989,9 @@ async def handle_request(websocket, data: dict) -> None:
         elif method == "chat.stop":
             stopped = bool(client is not None and client.abort())
             await _reply(websocket, req_id, result={"stopped": stopped})
+        elif method == "chat.live":
+            import live_turn
+            await _reply(websocket, req_id, result=await asyncio.to_thread(live_turn.snapshot))
         elif method == "chat.history":
             mode = params.get("mode") or phone_mode()
             rows = await asyncio.to_thread(chat_history, mode, int(params.get("limit") or 30))

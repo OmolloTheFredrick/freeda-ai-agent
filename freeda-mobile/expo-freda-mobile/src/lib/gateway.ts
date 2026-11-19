@@ -29,6 +29,17 @@ export type HistoryMessage = {
 export type OutgoingFile = { name: string; mime: string; data: string };
 
 export type ChatState = { following: boolean; active: string };
+export type LiveTurnSnapshot = {
+  id?: string;
+  source?: string;
+  mode?: string;
+  prompt?: string;
+  status: 'idle' | 'active' | 'complete' | 'error' | 'stopped';
+  text?: string;
+  reply?: string;
+  error?: string;
+  events: { type: string; data?: Record<string, any>; at?: number }[];
+};
 
 export type ChatRow = {
   name: string; title: string; age: string; subtitle: string;
@@ -411,6 +422,10 @@ export class GatewayClient {
 
   stop(): Promise<{ stopped: boolean }> {
     return this.request('chat.stop', {});
+  }
+
+  liveTurn(): Promise<LiveTurnSnapshot> {
+    return this.request('chat.live', {});
   }
 
   async getModes(): Promise<ModesInfo> {
