@@ -2405,6 +2405,130 @@ def _relayout_mini() -> None:
         traceback.print_exc()
 
 
+# ===========================================================================
+# Launcher fan apps
+# ===========================================================================
+# The apps the launcher orb's fan can open: the scripts beside this file, run
+# with the launcher's own interpreter from the project root so they pick up the
+# venv the rest of the app uses. Each gets its own session, so it stays its own
+# app (the same launch shape as the `freeda` CLI).
+MINI_APP_SCRIPTS: Dict[str, str] = {
+    "terminal": "terminal.py",
+    "radio": "radio_player.py",
+    "music": "music_player.py",
+    "video": "video_player.py",
+    "workspace": "workspace.py",
+}
+
+_MINI_APP_ROOT = os.path.dirname(os.path.abspath(__file__))
+_mini_apps_lock = threading.RLock()
+
+
+def _mini_app_pids(script: str) -> List[int]:
+    """PIDs running this project's copy of ``script``.
+
+    Apps are found by their command line rather than by remembered handles, so
+    an app started from the CLI (or the Dock) is raised by its icon too, instead
+    of a second copy being opened on top of it.
+    """
+    want = os.path.join(_MINI_APP_ROOT, script)
+    mine = os.getpid()
+    pids: List[int] = []
+    for proc in psutil.process_iter(["pid", "cmdline"]):
+        try:
+            pid = int(proc.info["pid"])
+            cmdline = list(proc.info.get("cmdline") or [])
+        except (psutil.Error, TypeError, ValueError):
+            continue
+        if pid == mine:
+            continue
+        if any(os.path.abspath(part) == want for part in cmdline if part):
+            pids.append(pid)
+    return pids
+
+
+def _raise_mini_app(pids: List[int]) -> None:
+    """Bring another process's windows to the front, the way ``open -a`` does.
+
+    ``NSRunningApplication`` activation needs no accessibility permission, and
+    the call belongs on the GUI thread, so it goes through the main queue when
+    there is one.
+    """
+    def work() -> None:
+        try:
+            from AppKit import (  # type: ignore
+                NSApplicationActivateIgnoringOtherApps,
+                NSRunningApplication,
+            )
+        except Exception:  # noqa: BLE001
+            return
+        for pid in pids:
+            try:
+                app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+                if app is None:
+                    continue
+                app.unhide()
+                app.activateWithOptions_(NSApplicationActivateIgnoringOtherApps)
+            except Exception:  # noqa: BLE001
+                continue
+
+    try:
+        from PyObjCTools import AppHelper  # type: ignore
+        AppHelper.callAfter(work)
+    except Exception:  # noqa: BLE001
+        work()
+
+
+def _start_mini_app(name: str, script: str) -> subprocess.Popen:
+    """Start one fan app, detached, logging to ~/.freeda/logs/<app>.log."""
+    log_dir = os.path.join(os.path.expanduser("~"), ".freeda", "logs")
+    os.makedirs(log_dir, exist_ok=True)
+    env = os.environ.copy()
+    extra = [p for p in ("/opt/homebrew/bin", "/usr/local/bin") if os.path.isdir(p)]
+    if extra:
+        env["PATH"] = os.pathsep.join([*extra, env.get("PATH", "")])
+    with open(os.path.join(log_dir, f"{name}.log"), "wb") as log:
+        proc = subprocess.Popen(
+            [sys.executable, os.path.join(_MINI_APP_ROOT, script)],
+            env=env, cwd=_MINI_APP_ROOT,
+            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    # Reap it when it quits, so a closed app leaves no zombie behind.
+    threading.Thread(target=proc.wait, daemon=True).start()
+    print(f"[apps] opened {name} (pid {proc.pid})", flush=True)
+    return proc
+
+
+def open_mini_app(name: str) -> Dict[str, Any]:
+    """Start the app behind a launcher fan icon, or raise it if it is already up.
+
+    A click never starts a second copy: an app that is already running is just
+    brought to the front, so the icons behave like Dock tiles. Closing stays
+    with the app's own window (its close button, or Cmd+W).
+    """
+    if name == "workspace" and workspace_window is not None:
+        # On the dashboard the workspace is already a window here, so bring that
+        # forward instead of starting a second copy.
+        _present_workspace()
+        return {"app": name, "open": True, "raised": True}
+    script = MINI_APP_SCRIPTS.get(name)
+    if script is None:
+        return {"app": name, "open": False, "error": "Unknown app."}
+    with _mini_apps_lock:
+        pids = _mini_app_pids(script)
+        if pids:
+            print(f"[apps] raising {name} (pid {pids[0]})", flush=True)
+            _raise_mini_app(pids)
+            return {"app": name, "open": True, "raised": True, "pids": pids}
+        try:
+            _start_mini_app(name, script)
+        except OSError as exc:
+            print(f"[apps] could not open {name}: {exc}", flush=True)
+            return {"app": name, "open": False, "error": str(exc)}
+    return {"app": name, "open": True}
+
+
 def _main_mini() -> None:
     """Run just the launcher orb, with its full panel and quick input.
 
@@ -2436,6 +2560,7 @@ def _main_mini() -> None:
     mini_orb.standalone = True
     mini_orb.attach(mini_window, lambda: [], geometry=mini_geometry, orb_size=MINI_SIZE)
     mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
+    mini_orb.on_app = open_mini_app
     assistant.configure(
         client=_client, orb_window=lambda: mini_window, system_prompt=SYSTEM_PROMPT,
         close_all=_close_all, relayout=_relayout_mini,
@@ -2561,6 +2686,7 @@ def _main_desktop(mode: str) -> None:
     mini_orb.standalone = False
     mini_orb.attach(mini_window, _stackable_windows, geometry=mini_geometry, orb_size=MINI_SIZE)
     mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
+    mini_orb.on_app = open_mini_app
     if dashboard:
         media_player.configure(screen_area=get_screen_area, stop_event=stop_event,
                                window_kwargs=kwargs, dock_anchor=media_dock_anchor)

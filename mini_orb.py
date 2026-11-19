@@ -54,6 +54,9 @@ radial_open = False
 # layering it would otherwise control for the other widgets.
 standalone = False
 on_ask: Optional[Callable[[str], Dict[str, Any]]] = None
+# Set by the host app to start the apps behind the fan's markers (or raise one
+# that is already running); it gets the marker's id and returns the result.
+on_app: Optional[Callable[[str], Dict[str, Any]]] = None
 on_layout: Optional[Callable[[], None]] = None
 _widgets: Callable[[], List[Tuple[str, Any]]] = lambda: []
 _geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
@@ -483,6 +486,16 @@ class Api:
             return {"reply": "", "error": "Freeda isn't ready yet."}
         return on_ask(text)
 
+    def run_app(self, name: str) -> Dict[str, Any]:
+        """Open one of the fan's apps, or raise it if it is already up."""
+        if on_app is None:
+            return {"app": name, "open": False, "error": "Apps aren't wired up here."}
+        try:
+            return on_app(name)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[apps] {name} failed: {type(exc).__name__}: {exc}", flush=True)
+            return {"app": name, "open": False, "error": str(exc)}
+
     def focus_input(self) -> None:
         focus_input()
 
@@ -588,11 +601,13 @@ body.has-reply #reply { display: block; }
   color: var(--app-color); background: linear-gradient(160deg, rgba(17,30,68,.96), rgba(6,11,34,.97));
   border: 1px solid hsla(var(--h), 100%, 76%, .5);
   box-shadow: 0 0 13px var(--app-glow), inset 0 0 9px hsla(var(--h), 100%, 66%, .14);
-  opacity: 0; pointer-events: none; cursor: default;
+  opacity: 0; pointer-events: none; cursor: pointer;
   transform: translate(-50%, -50%) scale(.18);
   transition: transform .48s cubic-bezier(.2,.85,.25,1.2), opacity .22s ease;
   transition-delay: calc(var(--stagger) * 32ms);
 }
+/* Placeholder markers (an entry with no `id`) take no clicks. */
+.radial-app:disabled { cursor: not-allowed; }
 .radial-app svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7;
                   stroke-linecap: round; stroke-linejoin: round; }
 .radial-app-label {
@@ -602,6 +617,10 @@ body.has-reply #reply { display: block; }
   letter-spacing: .02em; white-space: nowrap; opacity: 0; transition: opacity .16s, transform .16s;
 }
 .radial-app:hover .radial-app-label { opacity: 1; transform: translate(-50%, 0); }
+/* The markers nearest the window's right edge (the top of the arc) hang their
+   label off their left side, so it cannot run past the edge. */
+.radial-app-flip .radial-app-label { left: auto; right: 0; transform: translate(0, -3px); }
+.radial-app-flip:hover .radial-app-label { transform: translate(0, 0); }
 /* The Ask marker is set apart by its own ring and icon; its label, like every
    other marker's, stays hidden until the marker is hovered. */
 .radial-app-ask { border-color: hsla(204, 100%, 78%, .9); }
@@ -693,15 +712,21 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hsla = (h, s, l, a) => 'hsla(' + h.toFixed(1) + ',' + s + '%,' + l + '%,' + clamp(a, 0, 1).toFixed(3) + ')';
 
+// Ask, then the apps the launcher opens. Every entry here is live: the markers
+// are evenly spaced around the same arc, whatever their count, and any entry
+// without an `id` is a disabled placeholder (none right now).
 const RADIAL_APPS = [
   { id: 'ask', name: 'Ask', hue: 204, glow: 'rgba(56,189,248,.38)', icon: '<path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8 8 0 0 1-3.5-.8L4 20l1.5-4A7.5 7.5 0 1 1 20 11.5Z"/><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-.9.8-1.7 1-1.7 2.2M12 16.5h.01"/>' },
-  { name: 'Sparks', hue: 28, glow: 'rgba(249,115,22,.34)', icon: '<path d="M12 3 9.5 10H4l7 4-2 7 8-10h-5l2-8z"/>' },
-  { name: 'Search', hue: 48, glow: 'rgba(234,179,8,.32)', icon: '<circle cx="10.8" cy="10.8" r="6.7"/><path d="m16 16 4.5 4.5"/>' },
-  { name: 'Messages', hue: 145, glow: 'rgba(34,197,94,.3)', icon: '<path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8 8 0 0 1-3.5-.8L4 20l1.5-4A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>' },
-  { name: 'Gallery', hue: 194, glow: 'rgba(56,189,248,.32)', icon: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.7"/><path d="m21 15-4-4-9 9"/>' },
-  { name: 'Calendar', hue: 238, glow: 'rgba(99,102,241,.34)', icon: '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01"/>' },
-  { name: 'Music', hue: 218, glow: 'rgba(59,130,246,.34)', icon: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>' },
-  { name: 'Settings', hue: 170, glow: 'rgba(45,212,191,.3)', icon: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2v.2a2 2 0 1 1-4 0V19a1.7 1.7 0 0 0-2.9-1.2l-.1.1A2 2 0 1 1 4 15l.1-.1A1.7 1.7 0 0 0 3 12H3a2 2 0 1 1 0-4h.2A1.7 1.7 0 0 0 4.4 5l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 1h.2a2 2 0 1 1 4 0v.2A1.7 1.7 0 0 0 17 2.4l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 8h.2a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 3z" transform="translate(1.4 1.5) scale(.88)"/>' }
+  { id: 'terminal', name: 'Terminal', hue: 160, glow: 'rgba(45,212,191,.32)',
+    icon: '<path d="m5 6.5 5 5.5-5 5.5"/><path d="M13 18h6"/>' },
+  { id: 'radio', name: 'Radio', hue: 28, glow: 'rgba(249,115,22,.34)',
+    icon: '<circle cx="12" cy="12.6" r="2.3"/><path d="M8.7 9.3a4.7 4.7 0 0 0 0 6.6M15.3 9.3a4.7 4.7 0 0 1 0 6.6"/><path d="M5.8 6.4a8.8 8.8 0 0 0 0 12.4M18.2 6.4a8.8 8.8 0 0 1 0 12.4"/>' },
+  { id: 'music', name: 'Music', hue: 218, glow: 'rgba(59,130,246,.34)',
+    icon: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>' },
+  { id: 'video', name: 'Video', hue: 268, glow: 'rgba(139,92,246,.34)',
+    icon: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="m10.5 9.4 4.8 2.6-4.8 2.6z"/>' },
+  { id: 'workspace', name: 'Workspace', hue: 194, glow: 'rgba(56,189,248,.32)',
+    icon: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9.4h18M9.6 9.4v10.1"/>' }
 ];
 
 // The orb sits in the window's bottom-right corner and the markers are anchored
@@ -733,6 +758,10 @@ function renderRadialApps() {
     button.style.setProperty('--app-color', 'hsl(' + app.hue + ', 100%, 77%)');
     button.style.setProperty('--app-glow', app.glow);
     button.style.setProperty('--stagger', i);
+    // Centred labels overhang the window's right edge for the markers at the
+    // top of the arc, so those few hang theirs off their left side instead
+    // (half the widest label, plus a little air).
+    if (half - x < 36) button.classList.add('radial-app-flip');
     button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + app.icon + '</svg>' +
       '<span class="radial-app-label">' + app.name + '</span>';
     if (app.id === 'ask') {
@@ -742,6 +771,13 @@ function renderRadialApps() {
         // Ask flips the prompt box and leaves the fan up: the panel and the fan
         // share the window, so the apps stay in reach.
         togglePrompt();
+      });
+    } else if (app.id) {
+      button.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        // Each app marker opens its app, or raises it when it is already up;
+        // the fan stays open so the rest are still in reach.
+        runApp(app.id);
       });
     } else {
       button.disabled = true;
@@ -1641,6 +1677,13 @@ $('q').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') $('q').blur();
 });
 $('q').addEventListener('focus', () => { const a = api(); if (a && a.focus_input) a.focus_input(); });
+
+// The app markers open their app: Python starts it on the first click and
+// brings an already-running one to the front on the next.
+function runApp(id) {
+  const a = api();
+  if (a && a.run_app) a.run_app(id);
+}
 
 // The Ask marker and the orb's right click are the same toggle: the prompt box
 // flips visible or hidden, and the app fan is left exactly as it is so the two
