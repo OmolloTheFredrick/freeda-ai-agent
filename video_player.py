@@ -27,11 +27,18 @@ from typing import List, Optional
 import macos_app
 
 # Dock identity (macOS): re-exec into a real "Freeda Video.app" so the tile is
-# named and iconed instead of showing the generic Python rocket.
-IDENTITY = macos_app.Identity(
+# named and iconed instead of showing the generic Python rocket. The movie
+# player gets its own, so the video and movie apps are distinct in the Dock.
+VIDEO_IDENTITY = macos_app.Identity(
     name="Freeda Video",
     bundle_id="ai.freeda.video",
     icons=("video-icon.png", "freeda-avatar.png"),
+    script=__file__,
+)
+MOVIE_IDENTITY = macos_app.Identity(
+    name="Freeda Movie",
+    bundle_id="ai.freeda.movie",
+    icons=("movie-icon.png", "video-icon.png", "freeda-avatar.png"),
     script=__file__,
 )
 
@@ -53,9 +60,11 @@ def main(argv: Optional[List[str]] = None) -> None:
     args = parser.parse_args(raw[1:])
 
     # Dock identity before the hub reads the screens (which starts AppKit):
-    # adopt() may re-exec into a real "Freeda Video.app".
-    IDENTITY.adopt(raw[1:])
-    IDENTITY.prepare()
+    # adopt() may re-exec into a real "Freeda Video.app" or, in catalogue mode,
+    # "Freeda Movie.app".
+    identity = MOVIE_IDENTITY if args.movies else VIDEO_IDENTITY
+    identity.adopt(raw[1:])
+    identity.prepare()
 
     words = [w for w in args.target if w.strip()]
     mini = bool(args.mini)

@@ -2417,8 +2417,13 @@ MINI_APP_SCRIPTS: Dict[str, str] = {
     "radio": "radio_player.py",
     "music": "music_player.py",
     "video": "video_player.py",
+    # The movie player is the video player in its catalogue mode, so the two are
+    # told apart by the flag the icon passes (the same one `freeda movie` uses).
+    "movie": "video_player.py",
     "workspace": "workspace.py",
 }
+# Extra arguments an icon passes to its script (none for most of them).
+MINI_APP_ARGS: Dict[str, List[str]] = {"movie": ["--movies"]}
 
 _MINI_APP_ROOT = os.path.dirname(os.path.abspath(__file__))
 _mini_apps_lock = threading.RLock()
@@ -2429,29 +2434,50 @@ def _mini_app_pids_map() -> Dict[str, List[int]]:
 
     Apps are found by their command line rather than by remembered handles, so
     an app started from the CLI (or the Dock) is raised (and shown as open) by
-    its icon too, instead of a second copy being opened on top of it.
+    its icon too, instead of a second copy being opened on top of it. Apps that
+    share a script are told apart by their own flag.
     """
-    scripts = sorted(set(MINI_APP_SCRIPTS.values()))
-    wants = {script: os.path.join(_MINI_APP_ROOT, script) for script in scripts}
-    found: Dict[str, List[int]] = {script: [] for script in scripts}
+    wants = {script: os.path.join(_MINI_APP_ROOT, script)
+             for script in set(MINI_APP_SCRIPTS.values())}
+    runs: List[Tuple[str, int, List[str]]] = []
     mine = os.getpid()
     for proc in psutil.process_iter(["pid", "cmdline"]):
         try:
             pid = int(proc.info["pid"])
-            cmdline = [os.path.abspath(part) for part in (proc.info.get("cmdline") or []) if part]
+            cmdline = [part for part in (proc.info.get("cmdline") or []) if part]
         except (psutil.Error, TypeError, ValueError):
             continue
         if pid == mine:
             continue
+        # Compare absolute paths for the script, but keep the raw arguments:
+        # abspath() would turn a flag like --movies into a path.
+        paths = {os.path.abspath(part) for part in cmdline}
         for script, want in wants.items():
-            if want in cmdline:
-                found[script].append(pid)
+            if want in paths:
+                runs.append((script, pid, cmdline))
+                break
+    found: Dict[str, List[int]] = {name: [] for name in MINI_APP_SCRIPTS}
+    for name, script in MINI_APP_SCRIPTS.items():
+        flags = MINI_APP_ARGS.get(name, [])
+        # An app with no flag of its own must not claim a sibling's process:
+        # the movie player is the video player started with --movies.
+        siblings = [flag
+                    for other, same in MINI_APP_SCRIPTS.items() if same == script and other != name
+                    for flag in MINI_APP_ARGS.get(other, [])]
+        for run_script, pid, cmdline in runs:
+            if run_script != script:
+                continue
+            if flags:
+                if all(flag in cmdline for flag in flags):
+                    found[name].append(pid)
+            elif not any(flag in cmdline for flag in siblings):
+                found[name].append(pid)
     return found
 
 
-def _mini_app_pids(script: str) -> List[int]:
-    """PIDs running this project's copy of ``script``."""
-    return _mini_app_pids_map().get(script, [])
+def _mini_app_pids(app: str) -> List[int]:
+    """PIDs of one fan app (a key of ``MINI_APP_SCRIPTS``)."""
+    return _mini_app_pids_map().get(app, [])
 
 
 def _frontmost_pid() -> int:
@@ -2501,7 +2527,7 @@ def mini_app_states() -> Dict[str, Dict[str, bool]]:
     states: Dict[str, Dict[str, bool]] = {}
     for name, script in MINI_APP_SCRIPTS.items():
         win = _owned_app_window(name)
-        running = pids.get(script, [])
+        running = pids.get(name, [])
         states[name] = {
             "open": win is not None or bool(running),
             "front": _window_in_front(win) if win is not None
@@ -2552,7 +2578,7 @@ def _start_mini_app(name: str, script: str) -> subprocess.Popen:
         env["PATH"] = os.pathsep.join([*extra, env.get("PATH", "")])
     with open(os.path.join(log_dir, f"{name}.log"), "wb") as log:
         proc = subprocess.Popen(
-            [sys.executable, os.path.join(_MINI_APP_ROOT, script)],
+            [sys.executable, os.path.join(_MINI_APP_ROOT, script), *MINI_APP_ARGS.get(name, [])],
             env=env, cwd=_MINI_APP_ROOT,
             stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
             start_new_session=True,
@@ -2581,7 +2607,7 @@ def open_mini_app(name: str) -> Dict[str, Any]:
     if script is None:
         return {"app": name, "open": False, "error": "Unknown app."}
     with _mini_apps_lock:
-        pids = _mini_app_pids(script)
+        pids = _mini_app_pids(name)
         if pids:
             print(f"[apps] raising {name} (pid {pids[0]})", flush=True)
             _raise_mini_app(pids)

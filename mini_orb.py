@@ -760,6 +760,8 @@ const RADIAL_APPS = [
     icon: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>' },
   { id: 'video', name: 'Video', hue: 268, glow: 'rgba(139,92,246,.34)',
     icon: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="m10.5 9.4 4.8 2.6-4.8 2.6z"/>' },
+  { id: 'movie', name: 'Movie', hue: 342, glow: 'rgba(244,63,94,.34)',
+    icon: '<rect x="3" y="5" width="18" height="14" rx="2.6"/><path d="M8 5v14M16 5v14"/><path d="M3 9h5M3 15h5M16 9h5M16 15h5"/>' },
   { id: 'workspace', name: 'Workspace', hue: 194, glow: 'rgba(56,189,248,.32)',
     icon: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9.4h18M9.6 9.4v10.1"/>' }
 ];
