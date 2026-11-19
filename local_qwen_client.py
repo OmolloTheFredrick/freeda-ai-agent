@@ -81,11 +81,14 @@ DIRECT_HISTORY_TURNS = 6
 TOKENHARBOR_URL = "https://tokenharbor.ai/v1"
 TOKENHARBOR_MODEL = "deepseek-v4.1-flash:free"
 OPENCODE_TIMEOUT = float(os.environ.get("FREEDA_OPENCODE_TIMEOUT", "600"))
-#: A code turn that times out is finished off automatically: the same OpenCode
+#: A code turn that times out is finished off automatically: the same backend
 #: session is asked to carry on instead of the turn dying with a timeout error.
-OPENCODE_RETRIES = max(0, int(os.environ.get("FREEDA_OPENCODE_RETRIES", "1")))
-# Sent into the still-open OpenCode session after a timeout.  The request is
-# already in that session, so only the "carry on" part is missing.
+CODE_TIMEOUT_RETRIES = max(0, int(os.environ.get(
+    "FREEDA_CODE_TIMEOUT_RETRIES", os.environ.get("FREEDA_OPENCODE_RETRIES", "1"))))
+# Backwards-compatible name for existing configuration and integrations.
+OPENCODE_RETRIES = CODE_TIMEOUT_RETRIES
+# Sent into a persistent code session after a timeout. The original request
+# and any work already done remain in that session.
 CODE_CONTINUE = (
     "Your previous attempt at my last request was cut off by a timeout. Carry "
     "on from exactly where you stopped, using the work already done in this "
@@ -869,13 +872,14 @@ class LocalLMClient:
         # hiding its output.
         self._inflight: Optional[concurrent.futures.Future] = None
         self._abort = threading.Event()
-        #: Set by a timed-out code turn so the next attempt continues it in the
-        #: same OpenCode session instead of starting over.
+        #: Set by a timed-out code turn so the next attempt continues in the
+        #: same backend session instead of starting over.
         self._code_resume: Optional[dict[str, Any]] = None
         #: What the in-flight code turn already streamed, so a continuation can
         #: keep the text the user saw.
         self._code_session = ""
         self._code_streamed: list[str] = []
+        self._code_user_record = ""
         #: Whether this turn's request is already in the conversation log, so
         #: an automatic continuation does not record it twice.
         self._code_user_recorded = False
@@ -1934,6 +1938,15 @@ class LocalLMClient:
         caller_system, flat_prompt = self._split_messages(messages)
         raw_text = self._last_user(messages) or flat_prompt
         user_text, files = fa.split_attachments(raw_text)
+        carry = ""
+        if not self._code_resume:
+            self._code_user_record = raw_text
+        else:
+            resume = self._code_resume
+            self._code_resume = None
+            carry = str(resume.get("partial") or "")
+            user_text = self._code_continuation(resume)
+            raw_text = str(resume.get("record") or raw_text)
         settings = code_backend.settings()
         folder = code_backend.workdir()
         model = str(settings.get("copilot_model") or "")
@@ -1944,7 +1957,7 @@ class LocalLMClient:
         started = time.monotonic()
         async with code_backend.hold(folder, "Copilot", _waiting_notice(emit)):
             future = cp.submit(user_text, cwd=folder, conversation=self._code_conversation(),
-                               model=model, emit=lambda kind, payload: emit(kind, **payload),
+                               model=model, emit=lambda kind, payload: self._code_emit(emit, kind, payload),
                                files=files, preamble=preamble, record=raw_text)
             try:
                 result = await asyncio.wrap_future(future)
@@ -1953,7 +1966,9 @@ class LocalLMClient:
                 raise
             except Exception as exc:
                 raise APIError(f"Copilot request failed: {exc}") from exc
-        answer = _strip_fake_tool_calls(str(result.get("text") or "").strip())
+        continued_text = str(result.get("text") or "").strip()
+        answer = _strip_fake_tool_calls((carry + ("\n\n" if carry and continued_text else "") +
+                                         continued_text).strip())
         if result.get("error") and not answer:
             raise APIError(str(result["error"]))
         used_model = str(result.get("model") or model or "auto")
@@ -1976,7 +1991,7 @@ class LocalLMClient:
             # Copilot counts cached tokens inside input_tokens (OpenAI style).
             usage_metrics.record_turn(
                 source="copilot", session=session_id or "copilot", provider="copilot",
-                model=used_model, context=context, prompt_text=user_text, answer=answer,
+                model=used_model, context=context, prompt_text=raw_text, answer=answer,
                 route="code", title=str(result.get("title") or ""),
                 cost=float(result.get("cost") or 0.0),
                 usage={"prompt_tokens": int(usage.get("input_tokens") or 0),
@@ -2004,6 +2019,15 @@ class LocalLMClient:
         caller_system, flat_prompt = self._split_messages(messages)
         raw_text = self._last_user(messages) or flat_prompt
         user_text, files = fa.split_attachments(raw_text)
+        carry = ""
+        if not self._code_resume:
+            self._code_user_record = raw_text
+        else:
+            resume = self._code_resume
+            self._code_resume = None
+            carry = str(resume.get("partial") or "")
+            user_text = self._code_continuation(resume)
+            raw_text = str(resume.get("record") or raw_text)
         folder = code_backend.workdir()
         model = str(code_backend.settings().get("codex_model") or "")
         emit = _emitter(on_event)
@@ -2013,7 +2037,7 @@ class LocalLMClient:
         started = time.monotonic()
         async with code_backend.hold(folder, "Codex", _waiting_notice(emit)):
             future = cx.submit(user_text, cwd=folder, conversation=self._code_conversation(),
-                               model=model, emit=lambda kind, payload: emit(kind, **payload),
+                               model=model, emit=lambda kind, payload: self._code_emit(emit, kind, payload),
                                files=files, preamble=preamble, record=raw_text)
             try:
                 result = await asyncio.wrap_future(future)
@@ -2022,7 +2046,9 @@ class LocalLMClient:
                 raise
             except Exception as exc:
                 raise APIError(f"Codex request failed: {exc}") from exc
-        answer = _strip_fake_tool_calls(str(result.get("text") or "").strip())
+        continued_text = str(result.get("text") or "").strip()
+        answer = _strip_fake_tool_calls((carry + ("\n\n" if carry and continued_text else "") +
+                                         continued_text).strip())
         if result.get("error") and not answer:
             raise APIError(str(result["error"]))
         used_model = str(result.get("model") or model or "default")
@@ -2044,7 +2070,7 @@ class LocalLMClient:
             # Codex counts cached tokens inside input_tokens (OpenAI style).
             usage_metrics.record_turn(
                 source="codex", session=session_id or "codex", provider="codex",
-                model=used_model, context=context, prompt_text=user_text, answer=answer,
+                model=used_model, context=context, prompt_text=raw_text, answer=answer,
                 route="code",
                 usage={"prompt_tokens": int(usage.get("input_tokens") or 0),
                        "cached_tokens": int(usage.get("cache_read_tokens") or 0),
@@ -2508,6 +2534,8 @@ class LocalLMClient:
                     brain=ctx.brain_for_modes(modes))
 
     def _timeout_for(self, plan: Route) -> float:
+        # Code mode resolves through the OpenCode route even when its selected
+        # native backend is Codex or Copilot; all three share this outer limit.
         if plan.provider == "opencode":
             return max(self.agent_timeout, OPENCODE_TIMEOUT)
         return self.agent_timeout if (plan.engine == "pyclaw" and not plan.lean) else self.timeout
@@ -2515,19 +2543,19 @@ class LocalLMClient:
     def _code_retries(self, plan: Route) -> int:
         """How many times a timed-out code turn is continued automatically.
 
-        Only OpenCode keeps a session Freeda can pick back up, so other code
-        backends keep surfacing the timeout instead of silently re-running.
+        Code backends keep a session Freeda can pick back up, so a timeout
+        continues in that session instead of silently re-running from scratch.
         """
         if plan.name != "code" or OPENCODE_RETRIES < 1:
             return 0
         try:
             import code_backend
-            return OPENCODE_RETRIES if code_backend.backend() == "opencode" else 0
+            return OPENCODE_RETRIES if code_backend.backend() in {"opencode", "copilot", "codex"} else 0
         except Exception:  # noqa: BLE001 - never fail a turn over the retry policy
             return 0
 
     def _is_timeout_failure(self, exc: BaseException) -> bool:
-        """True for both the outer guard's timeout and OpenCode's own stall."""
+        """True for the outer guard timeout and a backend-reported timeout."""
         if isinstance(exc, (TimeoutError, asyncio.TimeoutError,
                             concurrent.futures.TimeoutError)):
             return True
@@ -2544,7 +2572,24 @@ class LocalLMClient:
         self._code_resume = None
         self._code_session = ""
         self._code_streamed = []
+        self._code_user_record = ""
         self._code_user_recorded = False
+
+    @staticmethod
+    def _code_continuation(resume: dict[str, Any]) -> str:
+        """Prompt a persistent backend session to continue an interrupted turn."""
+        partial = str(resume.get("partial") or "").strip()
+        if partial:
+            return CODE_CONTINUE + "\n\nPartial answer already produced:\n" + partial[-12_000:]
+        return CODE_CONTINUE
+
+    def _code_emit(self, emit, kind: str, payload: dict[str, Any]) -> None:
+        """Forward code-backend events while retaining text for a timeout retry."""
+        if kind == "text":
+            text = str(payload.get("text") or "")
+            if text:
+                self._code_streamed.append(text)
+        emit(kind, **payload)
 
     def _queue_code_resume(self, timeout: float, on_event=None) -> None:
         """Line up the automatic continuation of a timed-out code turn.
@@ -2555,6 +2600,7 @@ class LocalLMClient:
         self._code_resume = {
             "session": self._code_session,
             "partial": "".join(self._code_streamed),
+            "record": self._code_user_record,
         }
         _emitter(on_event)(
             "notice", tone="warn", icon="refresh-cw",
