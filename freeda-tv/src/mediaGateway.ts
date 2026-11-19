@@ -1,0 +1,84 @@
+/** Small authenticated client for the bridge's shared media search/resolver. */
+const BRIDGE_URL = 'ws://192.168.1.3:18789';
+const BRIDGE_TOKEN = 'freeda-dev-token-12345';
+
+export type PlayerKind = 'video' | 'movie';
+export type MediaResult = {
+  title: string;
+  subtitle?: string;
+  thumb?: string;
+  target: string;
+};
+export type ResolvedMedia = {
+  kind: PlayerKind;
+  url: string;
+  audio?: string;
+  hls?: boolean;
+  title?: string;
+  subtitle?: string;
+  thumb?: string;
+};
+
+type BridgeFrame = {
+  type?: string;
+  id?: string;
+  ok?: boolean;
+  result?: Record<string, any>;
+  error?: string;
+};
+
+function call<T>(method: string, params: Record<string, unknown>, timeoutMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(BRIDGE_URL);
+    const handshakeId = `tv-hs-${Date.now()}`;
+    const requestId = `tv-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let authenticated = false;
+    let settled = false;
+    const timeout = setTimeout(() => finish(new Error(`${method} timed out`)), timeoutMs);
+
+    const finish = (error?: Error, result?: T) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      socket.close();
+      if (error) reject(error);
+      else resolve(result as T);
+    };
+
+    socket.onopen = () => socket.send(JSON.stringify({
+      type: 'req', method: 'connect', id: handshakeId,
+      params: { token: BRIDGE_TOKEN, role: 'operator' },
+    }));
+    socket.onerror = () => finish(new Error('Could not connect to Freeda. Check that the bridge is running on the same network.'));
+    socket.onclose = () => {
+      if (!settled) finish(new Error('Connection to Freeda closed.'));
+    };
+    socket.onmessage = (event) => {
+      let frame: BridgeFrame;
+      try { frame = JSON.parse(String(event.data)) as BridgeFrame; }
+      catch { return; }
+      if (frame.type !== 'res') return;
+      if (!authenticated && frame.id === handshakeId) {
+        if (!frame.ok) return finish(new Error(frame.error || 'Could not authenticate with Freeda.'));
+        authenticated = true;
+        socket.send(JSON.stringify({ type: 'req', id: requestId, method, params }));
+        return;
+      }
+      if (authenticated && frame.id === requestId) {
+        if (!frame.ok) return finish(new Error(frame.error || `${method} failed`));
+        finish(undefined, frame.result as T);
+      }
+    };
+  });
+}
+
+export async function searchMedia(kind: PlayerKind, query: string): Promise<MediaResult[]> {
+  const result = await call<{ items?: MediaResult[] }>(
+    'media.search', { kind, query }, 45_000,
+  );
+  return result.items || [];
+}
+
+export function resolveMedia(kind: PlayerKind, target: string): Promise<ResolvedMedia> {
+  return call<ResolvedMedia>('media.play', { kind, target }, 180_000);
+}

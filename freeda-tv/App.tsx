@@ -9,12 +9,14 @@ import {
 } from 'react-native';
 
 import MediaOverlay from './src/MediaOverlay';
+import { MediaBrowser } from './src/MediaBrowser';
+import type { ResolvedMedia } from './src/mediaGateway';
 import RadioWidget from './src/RadioWidget';
 
 type MediaRequest =
   | { kind: 'radio'; url?: string; label: string }
   | {
-      kind: 'audio' | 'video';
+      kind: 'audio' | 'video' | 'movie';
       url?: string;
       label: string;
       subtitle?: string;
@@ -88,10 +90,10 @@ function parseMedia(raw: string | null): MediaRequest | 'stop' | null {
   }
 
   return {
-    kind: 'video',
+    kind: scheme.toLowerCase() === 'freedamovie' ? 'movie' : 'video',
     url,
     label: params.label || params.title || (scheme.toLowerCase() === 'freedamovie' ? 'Freeda Movie' : 'Freeda Video'),
-    subtitle: params.channel || params.subtitle || (url ? '' : 'Ready · ask Freeda to play a video'),
+    subtitle: params.channel || params.subtitle || '',
     thumb: params.thumb || '',
     audioUrl: params.audio || undefined,
     hls: params.hls === '1' || params.hls === 'true',
@@ -104,6 +106,18 @@ export default function App() {
   const handleClose = useCallback(() => {
     setMedia(null);
     BackHandler.exitApp();
+  }, []);
+
+  const playResolvedMedia = useCallback((item: ResolvedMedia) => {
+    setMedia({
+      kind: item.kind,
+      url: item.url,
+      label: item.title || (item.kind === 'movie' ? 'Freeda Movie' : 'Freeda Video'),
+      subtitle: item.subtitle || '',
+      thumb: item.thumb || '',
+      audioUrl: item.audio || undefined,
+      hls: item.hls,
+    });
   }, []);
 
   useEffect(() => {
@@ -148,10 +162,16 @@ export default function App() {
           stationName={media.label}
           onClose={handleClose}
         />
+      ) : (media.kind === 'movie' || media.kind === 'video') && !media.url ? (
+        <MediaBrowser
+          kind={media.kind}
+          onPlay={playResolvedMedia}
+          onClose={handleClose}
+        />
       ) : (
         <MediaOverlay
           key={`${media.kind}:${media.url}`}
-          kind={media.kind}
+          kind={media.kind === 'movie' ? 'video' : media.kind}
           url={media.url}
           audioUrl={media.audioUrl}
           title={media.label}

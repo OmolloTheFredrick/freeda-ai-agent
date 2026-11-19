@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { PlayGlyph } from './PlayGlyph';
 
 interface RadioWidgetProps {
   streamUrl?: string;
@@ -151,7 +152,7 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
             accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
             disabled={!streamUrl}
           >
-            <Text style={styles.playIcon}>{isPlaying ? '❚❚' : '▶'}</Text>
+            <PlayGlyph playing={isPlaying} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.close}
@@ -209,7 +210,6 @@ const styles = StyleSheet.create({
   },
   playFocused: { borderColor: '#ffffff', transform: [{ scale: 1.1 }] },
   playActive: { backgroundColor: 'rgba(125, 107, 255, 0.55)' },
-  playIcon: { color: '#eaf1ff', fontSize: 18 },
   close: {
     width: 36,
     height: 36,
