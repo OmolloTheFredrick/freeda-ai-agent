@@ -1,7 +1,7 @@
 """Freeda launcher orb: window stacking, reasoning panel, quick input and visual modes.
 
-Visual modes (switch with right-click on Freeda, the ◐ button in the reasoning
-card, or `set_visual("face")` / `cycle_visual()` from Python):
+Visual modes (switch with the ◐ button in the reasoning card, or
+`set_visual("face")` / `cycle_visual()` from Python):
   orb   the glass globe
   face  Freeda's face: a living node network (afro, hoop earrings, orbit arcs,
         ripple base). Eyes follow the pointer and blink, the mouth moves with
@@ -48,20 +48,32 @@ visual: str = os.environ.get("FREEDA_VISUAL", "orb").strip().lower()
 if visual not in VISUALS:
     visual = "orb"
 panel_open = False
+radial_open = False
 # `freeda wake mini` runs this orb alone, with no other widgets to stack.
 # Clicking it then keeps the orb in front instead of cycling the window
 # layering it would otherwise control for the other widgets.
 standalone = False
 on_ask: Optional[Callable[[str], Dict[str, Any]]] = None
+# Set by the host app to start the apps behind the fan's markers (or raise one
+# that is already running); it gets the marker's id and returns the result.
+on_app: Optional[Callable[[str], Dict[str, Any]]] = None
+# Set by the host app to report which fan apps are open and which one is in
+# front, so their markers can highlight and grow; it returns {app id: state}.
+on_app_states: Optional[Callable[[], Dict[str, Dict[str, bool]]]] = None
 on_layout: Optional[Callable[[], None]] = None
 _widgets: Callable[[], List[Tuple[str, Any]]] = lambda: []
-_geometry: Optional[Callable[[bool], Tuple[int, int, int, int]]] = None
+_geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
 _orb_size = 131
+_last_place: Optional[Tuple[int, int, int, int]] = None
 _state = "idle"
 _busy = False
 _mini_focused = False
 _external_prompt = False
 _linger_until = 0.0
+# Set when the user hides the prompt box themselves (Ask marker, right click).
+# It outranks the automatic rules, so the box stays down until the next toggle
+# or the next prompt.
+_panel_hidden = False
 LINGER_SECONDS = 8.0
 _focus_timer: Optional[threading.Timer] = None
 _focus_generation = 0
@@ -75,7 +87,7 @@ _warned: set = set()
 
 
 def attach(win: Any, widgets: Callable[[], List[Tuple[str, Any]]],
-           geometry: Optional[Callable[[bool], Tuple[int, int, int, int]]] = None,
+           geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None,
            orb_size: int = 131) -> None:
     global window, _widgets, _geometry, _orb_size
     window, _widgets, _geometry, _orb_size = win, widgets, geometry, orb_size
@@ -83,7 +95,12 @@ def attach(win: Any, widgets: Callable[[], List[Tuple[str, Any]]],
 
 def current_geometry() -> Optional[Tuple[int, int, int, int]]:
     with _panel_lock:
-        return _geometry(panel_open) if _geometry else None
+        if not _geometry:
+            return None
+        try:
+            return _geometry(panel_open, radial_open)
+        except TypeError:
+            return _geometry(panel_open)
 
 
 def _js(code: str) -> None:
@@ -99,6 +116,11 @@ def _js(code: str) -> None:
 # Panel: visibility rules and window geometry
 # ---------------------------------------------------------------------------
 def _want_panel() -> bool:
+    # A hide the user asked for wins over the automatic rules. Otherwise the app
+    # fan no longer suppresses the panel: the two share the window and are meant
+    # to be readable together.
+    if _panel_hidden:
+        return False
     return bool(
         _geometry is not None
         and window is not None
@@ -107,12 +129,26 @@ def _want_panel() -> bool:
     )
 
 
-def _place(expanded: bool) -> None:
+def _place() -> None:
+    """Fit the launcher window to the current panel/fan state.
+
+    Identical rects are skipped: the panel/fan toggles ask to settle more than
+    once, and each real resize makes the webview reflow and repaint the orb, so
+    re-asserting the same frame only adds flicker.
+    """
+    global _last_place
     if window is None or _geometry is None:
         return
-    x, y, w, h = _geometry(expanded)
+    try:
+        x, y, w, h = _geometry(panel_open, radial_open)
+    except TypeError:
+        x, y, w, h = _geometry(panel_open)
+    rect = (int(x), int(y), int(w), int(h))
 
     def work() -> None:
+        global _last_place
+        if rect == _last_place:
+            return
         try:
             # Simply resize. The JS handles the settling via a debounce timer.
             try:
@@ -128,6 +164,7 @@ def _place(expanded: bool) -> None:
             except Exception:
                 window.resize(w, h)
                 window.move(x, y)
+            _last_place = rect
 
         except Exception as exc:
             print(f"[panel] could not resize the launcher window: {type(exc).__name__}: {exc}", flush=True)
@@ -136,7 +173,6 @@ def _place(expanded: bool) -> None:
 
 
 def _expand() -> None:
-    _place(True)
     _js(f"setLog({json.dumps(_log_lines)})")
     _js(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
     _js(f"setBusy({json.dumps(_busy)})")
@@ -148,10 +184,12 @@ def _expand() -> None:
 def _finish_collapse(generation: int) -> None:
     with _panel_lock:
         if not panel_open and generation == _panel_generation:
-            _place(False)
+            _place()
 
 
 def _collapse(generation: int) -> None:
+    # The panel can close while the fan is still up, so the card has to be taken
+    # down and the window refitted to the fan alone.
     _js("setPanel(false)")
     timer = threading.Timer(0.24, _finish_collapse, args=(generation,))
     timer.daemon = True
@@ -170,9 +208,50 @@ def refresh_panel() -> None:
             threading.Thread(target=on_layout, daemon=True).start()
         generation = _panel_generation
         if want:
+            # The panel and the app fan share the window, so opening the panel
+            # always fills it in and refits the window to hold both.
+            _place()
             _expand()
         else:
             _collapse(generation)
+        if radial_open:
+            _place()
+
+
+def set_radial(opened: bool) -> bool:
+    """Show or hide the decorative app fan around the mini orb."""
+    global radial_open
+    opened = bool(opened)
+    with _panel_lock:
+        if opened == radial_open:
+            return radial_open
+        radial_open = opened
+    _js(f"setRadial({json.dumps(opened)})")
+    refresh_panel()
+    _place()
+    return radial_open
+
+
+def toggle_radial() -> bool:
+    return set_radial(not radial_open)
+
+
+def toggle_panel() -> bool:
+    """Flip the prompt box at the user's request (Ask marker, right click).
+
+    Opening counts as an explicit request, so the box shows even when the
+    automatic rules alone would not have brought it up; hiding it sticks until
+    the next toggle or the next prompt.
+    """
+    global _panel_hidden
+    with _panel_lock:
+        opening = not panel_open
+        _panel_hidden = not opening
+    if opening:
+        set_mini_focus(True)
+    else:
+        refresh_panel()
+    return opening
 
 
 # ---------------------------------------------------------------------------
@@ -212,10 +291,12 @@ def cycle_visual() -> str:
 
 
 def begin_prompt(source: str) -> None:
-    global _external_prompt, _linger_until
+    global _external_prompt, _linger_until, _panel_hidden
     with _panel_lock:
         _external_prompt = source != "mini"
         _linger_until = 0.0
+        # A new prompt brings the box back if the user had hidden it.
+        _panel_hidden = False
 
 
 def set_log(lines: List[str]) -> None:
@@ -397,10 +478,36 @@ class Api:
             return
         cycle()
 
+    def toggle_radial(self) -> bool:
+        return toggle_radial()
+
+    def toggle_panel(self) -> bool:
+        return toggle_panel()
+
     def ask(self, text: str) -> Dict[str, Any]:
         if on_ask is None:
             return {"reply": "", "error": "Freeda isn't ready yet."}
         return on_ask(text)
+
+    def run_app(self, name: str) -> Dict[str, Any]:
+        """Open one of the fan's apps, or raise it if it is already up."""
+        if on_app is None:
+            return {"app": name, "open": False, "error": "Apps aren't wired up here."}
+        try:
+            return on_app(name)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[apps] {name} failed: {type(exc).__name__}: {exc}", flush=True)
+            return {"app": name, "open": False, "error": str(exc)}
+
+    def app_states(self) -> Dict[str, Dict[str, bool]]:
+        """Which fan apps are open, and which one is in front (for the markers)."""
+        if on_app_states is None:
+            return {}
+        try:
+            return on_app_states()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[apps] state check failed: {type(exc).__name__}: {exc}", flush=True)
+            return {}
 
     def focus_input(self) -> None:
         focus_input()
@@ -434,7 +541,10 @@ html, body {
 /* Reasoning card + quick input (left of the globe) */
 #panel {
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px;
-  margin: 0 0 12px 4px;
+  /* The 150px right gap keeps the card clear of the orb and the whole app fan,
+     which live in the same window and can be on screen together.
+     Keep it in step with MINI_PANEL_GAP in freeda.py. */
+  margin: 0 150px 12px 4px;
   opacity: 0; transform: translateX(12px);
   pointer-events: none;
   transition: opacity .28s ease, transform .28s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -483,6 +593,87 @@ body.card-hidden #card { display: none; }
 body.has-reply #log { display: none; }
 body.has-reply #reply { display: block; }
 
+/* Decorative radial app fan. The native window grows around it so it never
+   gets clipped; the orb remains the visual and interaction focal point. */
+#radial-track, #radial-apps { position: absolute; inset: 0; pointer-events: none; }
+/* Sized from JS and pinned to the same corner as the orb, so its coordinates
+   do not depend on the window size. */
+#radial-track { z-index: 1; left: auto; top: auto; right: 0; bottom: 0;
+                overflow: visible; opacity: 0; transition: opacity .25s ease; }
+#radial-track path { fill: none; stroke: hsla(var(--h), 100%, 78%, .26); stroke-width: 1;
+                     stroke-dasharray: 2 6; }
+#radial-apps { z-index: 2; }
+/* Anchored to the window's bottom-right corner (where the orb sits) instead of
+   its top-left, so the markers hold their place when the native window grows or
+   shrinks around them. `--orb/2 - 32px` is the orb centre less one button box,
+   which lands the -50% translate exactly on the orb centre. */
+.radial-app {
+  position: absolute; right: calc(var(--orb) / 2 - 32px); bottom: calc(var(--orb) / 2 - 32px);
+  width: 32px; height: 32px; padding: 0;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  color: var(--app-color); background: linear-gradient(160deg, rgba(17,30,68,.96), rgba(6,11,34,.97));
+  border: 1px solid hsla(var(--h), 100%, 76%, .5);
+  box-shadow: 0 0 13px var(--app-glow), inset 0 0 9px hsla(var(--h), 100%, 66%, .14);
+  opacity: 0; pointer-events: none; cursor: pointer;
+  transform: translate(-50%, -50%) scale(.18);
+  transition: transform .48s cubic-bezier(.2,.85,.25,1.2), opacity .22s ease;
+  transition-delay: calc(var(--stagger) * 32ms);
+}
+/* Placeholder markers (an entry with no `id`) take no clicks. */
+.radial-app:disabled { cursor: not-allowed; }
+.radial-app svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7;
+                  stroke-linecap: round; stroke-linejoin: round; }
+.radial-app-label {
+  position: absolute; left: 50%; top: calc(100% + 7px); transform: translate(-50%, -3px);
+  padding: 3px 7px; border-radius: 8px; border: 1px solid rgba(150,190,245,.2);
+  background: rgba(5,10,28,.94); color: #eaf2ff; font-size: 9px; line-height: 1.2;
+  letter-spacing: .02em; white-space: nowrap; opacity: 0; transition: opacity .16s, transform .16s;
+}
+.radial-app:hover .radial-app-label { opacity: 1; transform: translate(-50%, 0); }
+/* The markers nearest the window's right edge (the top of the arc) hang their
+   label off their left side, so it cannot run past the edge. */
+.radial-app-flip .radial-app-label { left: auto; right: 0; transform: translate(0, -3px); }
+.radial-app-flip:hover .radial-app-label { transform: translate(0, 0); }
+/* The Ask marker is set apart by its own ring and icon; its label, like every
+   other marker's, stays hidden until the marker is hovered. */
+.radial-app-ask { border-color: hsla(204, 100%, 78%, .9); }
+/* The prompt box is never blanked while the fan is open: the panel and the fan
+   share one window and are meant to be readable together. */
+body.radial-open #radial-track { opacity: 1; }
+body.radial-open .radial-app {
+  opacity: 1; pointer-events: auto;
+  transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(var(--app-scale, 1));
+}
+/* The scale lives inside `transform`, after the translate, so a grown marker
+   still sits exactly on the arc. Once the fan has finished opening the stagger
+   delay is dropped (a class the page sets), so hover and the front-marker step
+   respond immediately. */
+body.fan-settled .radial-app {
+  transition: transform .18s ease, opacity .18s ease, border-color .16s ease, box-shadow .16s ease;
+  transition-delay: 0s;
+}
+body.radial-open .radial-app:hover {
+  border-color: hsl(var(--h), 100%, 86%);
+  box-shadow: 0 0 19px var(--app-glow), inset 0 0 12px hsla(var(--h), 100%, 72%, .24);
+}
+/* Every marker grows under the pointer, whatever its app is doing. */
+body.radial-open .radial-app:hover { --app-scale: 1.13; }
+/* The app in front gets an extra size step, so the fan shows which one the
+   user is looking at; hovering it grows it a little more still. */
+body.radial-open .radial-app.is-front { --app-scale: 1.19; }
+body.radial-open .radial-app.is-front:hover { --app-scale: 1.3; }
+/* An app that is already open lights its marker in the app's own colour. This
+   comes after the hover rules on purpose: an open marker keeps its highlight
+   while the pointer is over it. */
+body.radial-open .radial-app.is-open {
+  border-color: hsl(var(--h), 100%, 88%);
+  background: linear-gradient(160deg, hsla(var(--h), 62%, 44%, .62), rgba(6, 11, 34, .95));
+  box-shadow: 0 0 18px var(--app-glow), inset 0 0 11px hsla(var(--h), 100%, 74%, .3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .radial-app, #radial-track { transition-duration: .01ms; }
+}
+
 #dock { display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 6px 0 13px; border-radius: 15px; }
 #dock.busy { opacity: .62; }
 #dock .cmd { width: 15px; height: 15px; flex: none; fill: none; stroke: hsl(var(--h), 100%, 82%);
@@ -502,7 +693,7 @@ body.has-reply #reply { display: block; }
             stroke-linecap: round; stroke-linejoin: round; }
 
 /* Globe / face */
-#orbbox { position: relative; flex: none; width: var(--orb); height: var(--orb); }
+#orbbox { position: relative; z-index: 3; flex: none; width: var(--orb); height: var(--orb); }
 #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #name {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -546,6 +737,8 @@ body.card-hidden #link { opacity: 0; }
       <button id="send" title="Send"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     </div>
   </div>
+  <svg id="radial-track" aria-hidden="true"><path id="radial-path" d=""/></svg>
+  <div id="radial-apps" aria-label="Apps, actions coming soon"></div>
   <div id="orbbox"><canvas id="c"></canvas><div id="name">Freeda</div></div>
 </div>
 <script>
@@ -554,14 +747,146 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hsla = (h, s, l, a) => 'hsla(' + h.toFixed(1) + ',' + s + '%,' + l + '%,' + clamp(a, 0, 1).toFixed(3) + ')';
 
+// Ask, then the apps the launcher opens. Every entry here is live: the markers
+// are evenly spaced around the same arc, whatever their count, and any entry
+// without an `id` is a disabled placeholder (none right now).
+const RADIAL_APPS = [
+  { id: 'ask', name: 'Ask', hue: 204, glow: 'rgba(56,189,248,.38)', icon: '<path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8 8 0 0 1-3.5-.8L4 20l1.5-4A7.5 7.5 0 1 1 20 11.5Z"/><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-.9.8-1.7 1-1.7 2.2M12 16.5h.01"/>' },
+  { id: 'terminal', name: 'Terminal', hue: 160, glow: 'rgba(45,212,191,.32)',
+    icon: '<path d="m5 6.5 5 5.5-5 5.5"/><path d="M13 18h6"/>' },
+  { id: 'radio', name: 'Radio', hue: 28, glow: 'rgba(249,115,22,.34)',
+    icon: '<circle cx="12" cy="12.6" r="2.3"/><path d="M8.7 9.3a4.7 4.7 0 0 0 0 6.6M15.3 9.3a4.7 4.7 0 0 1 0 6.6"/><path d="M5.8 6.4a8.8 8.8 0 0 0 0 12.4M18.2 6.4a8.8 8.8 0 0 1 0 12.4"/>' },
+  { id: 'music', name: 'Music', hue: 218, glow: 'rgba(59,130,246,.34)',
+    icon: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>' },
+  { id: 'video', name: 'Video', hue: 268, glow: 'rgba(139,92,246,.34)',
+    icon: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="m10.5 9.4 4.8 2.6-4.8 2.6z"/>' },
+  { id: 'movie', name: 'Movie', hue: 342, glow: 'rgba(244,63,94,.34)',
+    icon: '<rect x="3" y="5" width="18" height="14" rx="2.6"/><path d="M8 5v14M16 5v14"/><path d="M3 9h5M3 15h5M16 9h5M16 15h5"/>' },
+  { id: 'workspace', name: 'Workspace', hue: 194, glow: 'rgba(56,189,248,.32)',
+    icon: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9.4h18M9.6 9.4v10.1"/>' }
+];
+
+// The orb sits in the window's bottom-right corner and the markers are anchored
+// there in CSS, so the fan needs no window measurements at all: it holds its
+// place while the native window grows or shrinks around it, and the radius
+// scales with the orb.
+function renderRadialApps() {
+  const root = $('radial-apps'), track = $('radial-track'), box = $('orbbox');
+  if (!root || !box) return;
+  root.textContent = '';
+  const orb = box.offsetWidth || 131, half = orb / 2;
+  const radius = orb * 1.40;                  // roomy gaps between the markers
+  const fan = Math.ceil(radius * 2 + 80);   // square pinned bottom-right for the arc
+  if (track) { track.style.width = fan + 'px'; track.style.height = fan + 'px'; }
+  const corner = fan - half;                // orb centre in the track's coordinates
+  // Arc runs -170° to -78°: far enough clear of horizontal and vertical for the
+  // markers plus their labels to stay inside the window, with room for Ask.
+  const step = 92 / (RADIAL_APPS.length - 1);
+  const points = [[corner, corner]];
+  RADIAL_APPS.forEach((app, i) => {
+    const angle = (-170 + i * step) * Math.PI / 180;
+    const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'radial-app';
+    button.setAttribute('aria-label', app.name);
+    if (app.id) button.dataset.app = app.id;
+    button.style.setProperty('--dx', x.toFixed(1) + 'px');
+    button.style.setProperty('--dy', y.toFixed(1) + 'px');
+    button.style.setProperty('--app-color', 'hsl(' + app.hue + ', 100%, 77%)');
+    button.style.setProperty('--app-glow', app.glow);
+    button.style.setProperty('--stagger', i);
+    // Centred labels overhang the window's right edge for the markers at the
+    // top of the arc, so those few hang theirs off their left side instead
+    // (half the widest label, plus a little air).
+    if (half - x < 36) button.classList.add('radial-app-flip');
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + app.icon + '</svg>' +
+      '<span class="radial-app-label">' + app.name + '</span>';
+    if (app.id === 'ask') {
+      button.classList.add('radial-app-ask');
+      button.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        // Ask flips the prompt box and leaves the fan up: the panel and the fan
+        // share the window, so the apps stay in reach.
+        togglePrompt();
+      });
+    } else if (app.id) {
+      button.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        // Each app marker opens its app, or raises it when it is already up;
+        // the fan stays open so the rest are still in reach.
+        runApp(app.id);
+      });
+    } else {
+      button.disabled = true;
+      button.title = app.name + ' — coming soon';
+    }
+    root.appendChild(button);
+    points.push([corner + x, corner + y]);
+  });
+  if (track) {
+    const path = $('radial-path');
+    path.setAttribute('d', points.map((p, i) => (i ? 'L ' : 'M ') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' '));
+  }
+  applyAppStates();
+}
+// Which apps are open, and which one is in front: the markers repaint from
+// this whenever the fan is re-rendered, and a poll keeps it current.
+let appStates = {};
+function applyAppStates() {
+  document.querySelectorAll('.radial-app').forEach((b) => {
+    const st = (b.dataset.app && appStates[b.dataset.app]) || {};
+    b.classList.toggle('is-open', !!st.open);
+    b.classList.toggle('is-front', !!st.front);
+  });
+}
+function setAppStates(states) { appStates = states || {}; applyAppStates(); }
+let appPollTimer = null;
+function pollAppStates() {
+  if (!radialOn) return;
+  const a = api();
+  if (!a || !a.app_states) return;
+  Promise.resolve(a.app_states())
+    .then((s) => { if (radialOn) setAppStates(s); })
+    .catch(() => {});
+}
+function startAppPolling() {
+  stopAppPolling();
+  pollAppStates();
+  appPollTimer = setInterval(pollAppStates, 1200);
+}
+function stopAppPolling() {
+  if (appPollTimer !== null) { clearInterval(appPollTimer); appPollTimer = null; }
+}
+let radialOn = false, fanSettleTimer = null;
+function setRadial(on) {
+  radialOn = !!on;
+  document.body.classList.toggle('radial-open', radialOn);
+  clearTimeout(fanSettleTimer);
+  if (radialOn) {
+    requestAnimationFrame(renderRadialApps);
+    startAppPolling();
+    // Drop the entrance stagger once the last marker has landed, so hover and
+    // the front-marker step change straight away.
+    fanSettleTimer = setTimeout(() => document.body.classList.add('fan-settled'),
+                                RADIAL_APPS.length * 32 + 520);
+  } else {
+    document.body.classList.remove('fan-settled');
+    stopAppPolling();
+    requestAnimationFrame(() => { if (!panelOn) renderRadialApps(); });
+  }
+}
+
 const cv = $('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, R = 28;
 
 function resize() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   W = cv.clientWidth || 131; H = cv.clientHeight || 131;
-  cv.width = Math.max(1, Math.floor(W * DPR));
-  cv.height = Math.max(1, Math.floor(H * DPR));
+  // Assigning width/height clears the canvas, so only touch them when the
+  // backing store really changed; otherwise every window resize blinks the orb.
+  const bw = Math.max(1, Math.floor(W * DPR)), bh = Math.max(1, Math.floor(H * DPR));
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
   CX = W / 2; CY = H / 2;
   R = Math.min(W, H) / 3;
   document.documentElement.style.setProperty('--R', R.toFixed(1) + 'px');
@@ -574,6 +899,7 @@ window.addEventListener('resize', () => {
   resizeTimer = setTimeout(() => {
     resize();
     drawLink();
+    if (radialOn) renderRadialApps();
   }, 150);
 });
 
@@ -1314,6 +1640,7 @@ function setRoute(label) { $('rt').textContent = label || ''; }
 function setOrbSize(px) {
   document.documentElement.style.setProperty('--orb', px + 'px');
   resize(); drawLink();
+  if (radialOn) renderRadialApps();
 }
 function setPanel(on) {
   const wasOpen = panelOn;
@@ -1394,8 +1721,15 @@ function drawMiniWave(t, level, hue) {
 function api() { return window.pywebview && window.pywebview.api ? window.pywebview.api : null; }
 function notifyFocus(focused) { const a = api(); if (a && a.focus_changed) a.focus_changed(!!focused); }
 let userActivated = false;
-window.addEventListener('pointerdown', () => { userActivated = true; notifyFocus(true); }, true);
-window.addEventListener('focus', () => { if (userActivated) notifyFocus(true); });
+window.addEventListener('pointerdown', (ev) => {
+  userActivated = true;
+  // A press on the orb or a marker must not also open the prompt box: the orb's
+  // click owns the fan, each marker runs its own action, and right click (or
+  // Ask) is the explicit way to flip the panel.
+  const onMarker = ev.target && ev.target.closest ? ev.target.closest('.radial-app') : null;
+  if (!radialOn && !inside(ev) && !onMarker) notifyFocus(true);
+}, true);
+window.addEventListener('focus', () => { if (userActivated && !radialOn) notifyFocus(true); });
 window.addEventListener('blur', () => notifyFocus(false));
 $('hide-card').addEventListener('click', (ev) => {
   ev.stopPropagation();
@@ -1422,7 +1756,38 @@ $('q').addEventListener('keydown', (e) => {
 });
 $('q').addEventListener('focus', () => { const a = api(); if (a && a.focus_input) a.focus_input(); });
 
-// globe / face interaction: only Freeda herself toggles the window stack
+// The app markers open their app: Python starts it on the first click and
+// brings an already-running one to the front on the next. Either way the
+// markers refresh soon after, so the highlight and the front scale follow.
+function runApp(id) {
+  const a = api();
+  if (!a || !a.run_app) return;
+  Promise.resolve(a.run_app(id))
+    .then(() => { setTimeout(pollAppStates, 250); setTimeout(pollAppStates, 1000); })
+    .catch(() => {});
+}
+
+// The Ask marker and the orb's right click are the same toggle: the prompt box
+// flips visible or hidden, and the app fan is left exactly as it is so the two
+// can still be up together.
+function togglePrompt() {
+  const a = api();
+  const opening = !panelOn;
+  if (a && a.toggle_panel) a.toggle_panel();
+  else setPanel(opening);
+  if (!opening) {
+    // Drop focus off anything the box held, so keys and Enter cannot land on a
+    // control the user can no longer see.
+    const el = document.activeElement;
+    if (el && el.blur && el !== document.body) el.blur();
+    return;
+  }
+  const q = $('q');
+  if (q) requestAnimationFrame(() => { try { q.focus(); } catch (e) {} });
+}
+
+// The orb's left click swings the app fan open or shut and leaves the prompt
+// box alone; app entries stay decorative until their actions are wired up.
 function inside(ev) {
   const r = cv.getBoundingClientRect();
   const rad = visual === 'face' ? Face.hitRadius() : R * 1.25;
@@ -1440,13 +1805,24 @@ document.addEventListener('click', (ev) => {
   if (!inside(ev)) return;
   kick = 1;
   const a = api();
-  if (a && a.focus_changed) a.focus_changed(true);
-  if (a && a.toggle) a.toggle();
+  const opening = !radialOn;
+  // The orb is the launcher: a left click swings the app fan open or shut and
+  // leaves the prompt box alone, so the panel and the fan can share the window.
+  if (a && a.toggle_radial) a.toggle_radial();
+  else setRadial(opening);
 });
 document.addEventListener('contextmenu', (ev) => {
   if (!inside(ev)) return;
   ev.preventDefault();
-  cycleVisual();
+  // Right click flips the prompt box too; the orb/face switch moved to the
+  // card's eye button (and the Api), so it no longer shadows the launcher.
+  togglePrompt();
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape' || !radialOn) return;
+  const a = api();
+  if (a && a.toggle_radial) a.toggle_radial();
+  else setRadial(false);
 });
 
 const WAVE_LEVEL = { idle: 0.1, listening: 0.55, thinking: 0.3, speaking: 0.9 };

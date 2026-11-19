@@ -83,6 +83,7 @@ def polish(path: Path) -> None:
 
 
 if __name__ == "__main__":
-    for filename in ("music-icon.png", "radio-icon.png", "video-icon.png", "workspace-icon.png"):
+    for filename in ("music-icon.png", "radio-icon.png", "video-icon.png",
+                     "movie-icon.png", "workspace-icon.png"):
         polish(Path(filename))
         print(f"polished {filename}")

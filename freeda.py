@@ -2141,8 +2141,10 @@ SYS_MIN = 300
 # Launcher orb sizing. 84 px base × 1.20 = ~101 px window, ~67 px visible sphere.
 MINI_SIZE = 131     # 30% increase from 101
 MINI_GLOW = 22      # 30% increase from 17
-MINI_PANEL_W = 380  # reasoning card + quick input, to the left of the globe
+MINI_PANEL_W = 360  # reasoning card + quick input, left of the clear space
+MINI_PANEL_GAP = 150  # clear space keeping the card off the orb and its app fan
 MINI_PANEL_H = 194
+MINI_RADIAL_SIZE = 380
 
 
 def _clamp(v: int, lo: int, hi: int) -> int:
@@ -2237,15 +2239,19 @@ def compute_layout() -> Dict[str, Tuple[int, int, int, int]]:
     }
 
 
-def mini_geometry(expanded: bool) -> Tuple[int, int, int, int]:
-    """Launcher window rect, anchored bottom-right: just the globe, or (expanded) the globe
-    plus the reasoning panel that grows to its left."""
+def mini_geometry(expanded: bool, radial: bool = False) -> Tuple[int, int, int, int]:
+    """Launcher rect anchored at bottom-right, sized for orb, panel, or app fan."""
     a = get_screen_area()
     right, bottom = a["ux"] + a["uw"], a["uy"] + a["uh"]
-    if not expanded:
+    if not radial and not expanded:
         return (right - MINI_SIZE, bottom - MINI_SIZE, MINI_SIZE, MINI_SIZE)
-    w = min(MINI_PANEL_W + MINI_SIZE, a["uw"] - 2 * SCREEN_MARGIN)
-    h = max(MINI_SIZE, MINI_PANEL_H)
+    max_w = max(MINI_SIZE, a["uw"] - 2 * SCREEN_MARGIN)
+    max_h = max(MINI_SIZE, a["uh"] - 2 * SCREEN_MARGIN)
+    panel_w = min(MINI_PANEL_W + MINI_PANEL_GAP + MINI_SIZE, max_w) if expanded else MINI_SIZE
+    panel_h = max(MINI_SIZE, MINI_PANEL_H) if expanded else MINI_SIZE
+    radial_size = min(MINI_RADIAL_SIZE, max_w, max_h) if radial else MINI_SIZE
+    w = max(panel_w, radial_size)
+    h = max(panel_h, radial_size)
     return (right - w, bottom - h, w, h)
 
 
@@ -2270,7 +2276,7 @@ def apply_layout() -> None:
             continue
         x, y, w, h = lay[name]
         if name == "mini":
-            x, y, w, h = mini_geometry(mini_orb.panel_open)
+            x, y, w, h = mini_geometry(mini_orb.panel_open, mini_orb.radial_open)
         try:
             win.resize(w, h)
             win.move(x, y)
@@ -2392,11 +2398,226 @@ def _relayout_mini() -> None:
     if mini_window is None:
         return
     try:
-        x, y, w, h = mini_geometry(mini_orb.panel_open)
+        x, y, w, h = mini_geometry(mini_orb.panel_open, mini_orb.radial_open)
         mini_window.resize(w, h)
         mini_window.move(x, y)
     except Exception:  # noqa: BLE001
         traceback.print_exc()
+
+
+# ===========================================================================
+# Launcher fan apps
+# ===========================================================================
+# The apps the launcher orb's fan can open: the scripts beside this file, run
+# with the launcher's own interpreter from the project root so they pick up the
+# venv the rest of the app uses. Each gets its own session, so it stays its own
+# app (the same launch shape as the `freeda` CLI).
+MINI_APP_SCRIPTS: Dict[str, str] = {
+    "terminal": "terminal.py",
+    "radio": "radio_player.py",
+    "music": "music_player.py",
+    "video": "video_player.py",
+    # The movie player is the video player in its catalogue mode, so the two are
+    # told apart by the flag the icon passes (the same one `freeda movie` uses).
+    "movie": "video_player.py",
+    "workspace": "workspace.py",
+}
+# Extra arguments an icon passes to its script (none for most of them).
+MINI_APP_ARGS: Dict[str, List[str]] = {"movie": ["--movies"]}
+
+_MINI_APP_ROOT = os.path.dirname(os.path.abspath(__file__))
+_mini_apps_lock = threading.RLock()
+
+
+def _mini_app_pids_map() -> Dict[str, List[int]]:
+    """PIDs of every fan app, from one pass over the process table.
+
+    Apps are found by their command line rather than by remembered handles, so
+    an app started from the CLI (or the Dock) is raised (and shown as open) by
+    its icon too, instead of a second copy being opened on top of it. Apps that
+    share a script are told apart by their own flag.
+    """
+    wants = {script: os.path.join(_MINI_APP_ROOT, script)
+             for script in set(MINI_APP_SCRIPTS.values())}
+    runs: List[Tuple[str, int, List[str]]] = []
+    mine = os.getpid()
+    for proc in psutil.process_iter(["pid", "cmdline"]):
+        try:
+            pid = int(proc.info["pid"])
+            cmdline = [part for part in (proc.info.get("cmdline") or []) if part]
+        except (psutil.Error, TypeError, ValueError):
+            continue
+        if pid == mine:
+            continue
+        # Compare absolute paths for the script, but keep the raw arguments:
+        # abspath() would turn a flag like --movies into a path.
+        paths = {os.path.abspath(part) for part in cmdline}
+        for script, want in wants.items():
+            if want in paths:
+                runs.append((script, pid, cmdline))
+                break
+    found: Dict[str, List[int]] = {name: [] for name in MINI_APP_SCRIPTS}
+    for name, script in MINI_APP_SCRIPTS.items():
+        flags = MINI_APP_ARGS.get(name, [])
+        # An app with no flag of its own must not claim a sibling's process:
+        # the movie player is the video player started with --movies.
+        siblings = [flag
+                    for other, same in MINI_APP_SCRIPTS.items() if same == script and other != name
+                    for flag in MINI_APP_ARGS.get(other, [])]
+        for run_script, pid, cmdline in runs:
+            if run_script != script:
+                continue
+            if flags:
+                if all(flag in cmdline for flag in flags):
+                    found[name].append(pid)
+            elif not any(flag in cmdline for flag in siblings):
+                found[name].append(pid)
+    return found
+
+
+def _mini_app_pids(app: str) -> List[int]:
+    """PIDs of one fan app (a key of ``MINI_APP_SCRIPTS``)."""
+    return _mini_app_pids_map().get(app, [])
+
+
+def _frontmost_pid() -> int:
+    """The PID of the app macOS has in front, or 0 when it cannot be read."""
+    try:
+        from AppKit import NSWorkspace  # type: ignore
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        return int(app.processIdentifier()) if app is not None else 0
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def _owned_app_window(name: str) -> Any:
+    """A window this process already has for ``name``, if any.
+
+    On the dashboard the workspace and the media players are windows here, so
+    they count as open even though no separate process is running.
+    """
+    if name == "workspace":
+        return workspace_window
+    if name in ("music", "video"):
+        hub = media_player.HUB
+        return hub.music if name == "music" else hub.video
+    return None
+
+
+def _window_in_front(win: Any) -> bool:
+    """True when this process owns ``win`` and it is the key window."""
+    try:
+        from AppKit import NSApp  # type: ignore
+        ns = mini_orb._ns_window(win)
+        key = NSApp.keyWindow() if NSApp is not None else None
+        return ns is not None and key is not None and bool(ns.isEqual_(key))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def mini_app_states() -> Dict[str, Dict[str, bool]]:
+    """Open/front state for the markers, so the fan can show what is running.
+
+    ``open`` is an app this process owns (the dashboard's workspace and media
+    players) or a process of ours on disk; ``front`` is the one the user is
+    actually looking at, which the marker shows by standing a little taller.
+    """
+    pids = _mini_app_pids_map()
+    front_pid = _frontmost_pid()
+    states: Dict[str, Dict[str, bool]] = {}
+    for name, script in MINI_APP_SCRIPTS.items():
+        win = _owned_app_window(name)
+        running = pids.get(name, [])
+        states[name] = {
+            "open": win is not None or bool(running),
+            "front": _window_in_front(win) if win is not None
+                     else bool(running) and front_pid in running,
+        }
+    return states
+
+
+def _raise_mini_app(pids: List[int]) -> None:
+    """Bring another process's windows to the front, the way ``open -a`` does.
+
+    ``NSRunningApplication`` activation needs no accessibility permission, and
+    the call belongs on the GUI thread, so it goes through the main queue when
+    there is one.
+    """
+    def work() -> None:
+        try:
+            from AppKit import (  # type: ignore
+                NSApplicationActivateIgnoringOtherApps,
+                NSRunningApplication,
+            )
+        except Exception:  # noqa: BLE001
+            return
+        for pid in pids:
+            try:
+                app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+                if app is None:
+                    continue
+                app.unhide()
+                app.activateWithOptions_(NSApplicationActivateIgnoringOtherApps)
+            except Exception:  # noqa: BLE001
+                continue
+
+    try:
+        from PyObjCTools import AppHelper  # type: ignore
+        AppHelper.callAfter(work)
+    except Exception:  # noqa: BLE001
+        work()
+
+
+def _start_mini_app(name: str, script: str) -> subprocess.Popen:
+    """Start one fan app, detached, logging to ~/.freeda/logs/<app>.log."""
+    log_dir = os.path.join(os.path.expanduser("~"), ".freeda", "logs")
+    os.makedirs(log_dir, exist_ok=True)
+    env = os.environ.copy()
+    extra = [p for p in ("/opt/homebrew/bin", "/usr/local/bin") if os.path.isdir(p)]
+    if extra:
+        env["PATH"] = os.pathsep.join([*extra, env.get("PATH", "")])
+    with open(os.path.join(log_dir, f"{name}.log"), "wb") as log:
+        proc = subprocess.Popen(
+            [sys.executable, os.path.join(_MINI_APP_ROOT, script), *MINI_APP_ARGS.get(name, [])],
+            env=env, cwd=_MINI_APP_ROOT,
+            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    # Reap it when it quits, so a closed app leaves no zombie behind.
+    threading.Thread(target=proc.wait, daemon=True).start()
+    print(f"[apps] opened {name} (pid {proc.pid})", flush=True)
+    return proc
+
+
+def open_mini_app(name: str) -> Dict[str, Any]:
+    """Start the app behind a launcher fan icon, or raise it if it is already up.
+
+    A click never starts a second copy: an app that is already running (or
+    already a window here) is just brought to the front, so the icons behave
+    like Dock tiles. Closing stays with the app's own window (its close button,
+    or Cmd+W).
+    """
+    if name == "workspace" and workspace_window is not None:
+        _present_workspace()
+        return {"app": name, "open": True, "raised": True}
+    if name in ("music", "video") and media_player.present(name):
+        print(f"[apps] raised the dashboard's {name} player", flush=True)
+        return {"app": name, "open": True, "raised": True}
+    script = MINI_APP_SCRIPTS.get(name)
+    if script is None:
+        return {"app": name, "open": False, "error": "Unknown app."}
+    with _mini_apps_lock:
+        pids = _mini_app_pids(name)
+        if pids:
+            print(f"[apps] raising {name} (pid {pids[0]})", flush=True)
+            _raise_mini_app(pids)
+            return {"app": name, "open": True, "raised": True, "pids": pids}
+        try:
+            _start_mini_app(name, script)
+        except OSError as exc:
+            print(f"[apps] could not open {name}: {exc}", flush=True)
+            return {"app": name, "open": False, "error": str(exc)}
+    return {"app": name, "open": True}
 
 
 def _main_mini() -> None:
@@ -2430,6 +2651,8 @@ def _main_mini() -> None:
     mini_orb.standalone = True
     mini_orb.attach(mini_window, lambda: [], geometry=mini_geometry, orb_size=MINI_SIZE)
     mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
+    mini_orb.on_app = open_mini_app
+    mini_orb.on_app_states = mini_app_states
     assistant.configure(
         client=_client, orb_window=lambda: mini_window, system_prompt=SYSTEM_PROMPT,
         close_all=_close_all, relayout=_relayout_mini,
@@ -2555,6 +2778,8 @@ def _main_desktop(mode: str) -> None:
     mini_orb.standalone = False
     mini_orb.attach(mini_window, _stackable_windows, geometry=mini_geometry, orb_size=MINI_SIZE)
     mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
+    mini_orb.on_app = open_mini_app
+    mini_orb.on_app_states = mini_app_states
     if dashboard:
         media_player.configure(screen_area=get_screen_area, stop_event=stop_event,
                                window_kwargs=kwargs, dock_anchor=media_dock_anchor)
