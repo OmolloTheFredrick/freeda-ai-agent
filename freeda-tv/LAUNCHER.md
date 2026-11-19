@@ -41,7 +41,7 @@ they are separate:
 | Activity | Theme | Intent | Purpose |
 | --- | --- | --- | --- |
 | `.LauncherActivity` | `AppTheme.Launcher` (opaque) | `MAIN` + `HOME` + `DEFAULT` + `LEANBACK_LAUNCHER` | The home screen. |
-| `.MainActivity` | `AppTheme` (translucent) | `freedaradio://` / `freedamusic://` / `freedavideo://` (`VIEW`) | The media overlay pushed by `freeda-cli` (`freeda tv`, or a trailing `tv`). |
+| `.MainActivity` | `AppTheme` (translucent) | `freedaradio://` / `freedamusic://` / `freedavideo://` / `freedamovie://` (`VIEW`) | The media overlay pushed by `freeda-cli` (`freeda tv`, or a trailing `tv`) or opened from Apps. |
 
 The leanback launcher filter is moved from `MainActivity` to
 `LauncherActivity`, so the app icon in the Google TV apps row opens the home
@@ -192,7 +192,9 @@ WebView, no per-frame canvas — so it relies on the platform's D-pad focus
 engine and costs essentially nothing while open.
 
 - `src/launcher/apps.ts` holds the catalog: display name, description,
-  categories, Android package, badge letter and tint.
+  categories, Android package or built-in player deep link, badge letter and tint.
+- Freeda Movie, Video, Radio and Music are built-in entries. They open the matching
+  player activity in a ready state; playback can be sent from Freeda afterward.
 - The grid is four columns; the sidebar filters by category and a search box
   narrows by name/description.
 - Installed state is resolved at runtime, not baked in. Each tile is probed with

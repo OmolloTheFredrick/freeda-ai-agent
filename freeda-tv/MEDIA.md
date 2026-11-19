@@ -11,8 +11,13 @@ freeda-cli/freeda_cli_tv.py
 MainActivity (MainActivity.tsx → App.tsx)
   ├─ freedaradio:// → src/RadioWidget.tsx   (expo-audio, live stream)
   ├─ freedamusic:// → src/MediaOverlay.tsx  (expo-audio, track with artwork)
-  └─ freedavideo:// → src/MediaOverlay.tsx  (expo-video, full screen)
+  ├─ freedavideo:// → src/MediaOverlay.tsx  (expo-video, full screen)
+  └─ freedamovie:// → src/MediaOverlay.tsx  (movie player entry)
 ```
+
+The Freeda TV Apps screen lists Movie, Video, Radio and Music as separate built-in
+players. Opening one shows its ready state; playback can then be sent to that
+player from Freeda. The video and movie entries share the same video engine.
 
 ## From the CLI
 
@@ -51,6 +56,8 @@ cannot reach it; wake it with the remote first.
 | `freedaradio://play` | `url`, `label`, `station` |
 | `freedamusic://play` | `url`, `label`, `artist`, `thumb` |
 | `freedavideo://play` | `url`, `audio` (video-only fallback), `label`, `channel`, `thumb`, `hls=1` |
+| `freedamovie://play` | `url`, `audio` (video-only fallback), `label`, `channel`, `thumb`, `hls=1` |
+| `freedaradio://open`, `freedamusic://open`, `freedavideo://open`, `freedamovie://open` | Opens the corresponding player ready for playback. |
 | any scheme `://stop` | closes the overlay without exiting the launcher |
 
 `audio` is only sent when no muxed video rendition exists; the app then plays the

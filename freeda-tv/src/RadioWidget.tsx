@@ -3,7 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 
 interface RadioWidgetProps {
-  streamUrl: string;
+  streamUrl?: string;
   stationName: string;
   onClose: () => void;
 }
@@ -49,6 +49,7 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
     // The work is launched asynchronously so state is only updated from a
     // callback, never synchronously inside the effect body.
     const start = async () => {
+      if (!streamUrl) return;
       try {
         player.replace({ uri: streamUrl, headers: { 'User-Agent': USER_AGENT } });
         // Android needs an active media session for sustained background
@@ -89,6 +90,7 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
   }, [nativeError]);
 
   const toggle = useCallback(() => {
+    if (!streamUrl) return;
     try {
       if (isPlaying) {
         player.pause();
@@ -100,7 +102,7 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
       console.error('[RadioWidget] toggle failed:', message);
       setActionError(message);
     }
-  }, [isPlaying, player]);
+  }, [isPlaying, player, streamUrl]);
 
   const close = useCallback(() => {
     try {
@@ -117,7 +119,9 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
   // real state without extra renders.
   const subtitle = actionError
     ? `Error: ${actionError}`
-    : nativeError
+    : !streamUrl
+      ? 'Ready · ask Freeda to play a station'
+      : nativeError
       ? `Error: ${nativeError}`
       : isPlaying
         ? 'Live stream'
@@ -139,12 +143,13 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
         </View>
         <View style={styles.controls}>
           <TouchableOpacity
-            style={[styles.play, focused && styles.playFocused, isPlaying && styles.playActive]}
+            style={[styles.play, focused && styles.playFocused, isPlaying && styles.playActive, !streamUrl && { opacity: 0.55 }]}
             onPress={toggle}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             hasTVPreferredFocus
             accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+            disabled={!streamUrl}
           >
             <Text style={styles.playIcon}>{isPlaying ? '❚❚' : '▶'}</Text>
           </TouchableOpacity>

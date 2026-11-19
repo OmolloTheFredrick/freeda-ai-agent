@@ -12,10 +12,10 @@ import MediaOverlay from './src/MediaOverlay';
 import RadioWidget from './src/RadioWidget';
 
 type MediaRequest =
-  | { kind: 'radio'; url: string; label: string }
+  | { kind: 'radio'; url?: string; label: string }
   | {
       kind: 'audio' | 'video';
-      url: string;
+      url?: string;
       label: string;
       subtitle?: string;
       thumb?: string;
@@ -47,13 +47,14 @@ function parseQuery(raw: string): Record<string, string> {
  *   freedaradio://play?url=...&label=Kiss%20100
  *   freedamusic://play?url=...&label=...&artist=...&thumb=...
  *   freedavideo://play?url=...&audio=...&title=...&hls=1
+ *   freeda{radio|music|video|movie}://open
  *   freedaradio|music|video://stop
  */
 function parseMedia(raw: string | null): MediaRequest | 'stop' | null {
   if (!raw) {
     return null;
   }
-  const match = /^(freedaradio|freedamusic|freedavideo):\/\/([^?]*)(?:\?(.*))?$/i.exec(
+  const match = /^(freedaradio|freedamusic|freedavideo|freedamovie):\/\/([^?]*)(?:\?(.*))?$/i.exec(
     raw.trim(),
   );
   if (!match) {
@@ -66,13 +67,14 @@ function parseMedia(raw: string | null): MediaRequest | 'stop' | null {
     return 'stop';
   }
 
-  const url = params.url;
-  if (!url) {
+  const url = params.url || undefined;
+  const openPlayer = action.toLowerCase() === 'open';
+  if (!url && !openPlayer) {
     return null;
   }
 
   if (scheme.toLowerCase() === 'freedaradio') {
-    return { kind: 'radio', url, label: params.label || params.station || 'Live Radio' };
+    return { kind: 'radio', url, label: params.label || params.station || 'Freeda Radio' };
   }
 
   if (scheme.toLowerCase() === 'freedamusic') {
@@ -88,8 +90,8 @@ function parseMedia(raw: string | null): MediaRequest | 'stop' | null {
   return {
     kind: 'video',
     url,
-    label: params.label || params.title || 'Freeda Video',
-    subtitle: params.channel || params.subtitle || '',
+    label: params.label || params.title || (scheme.toLowerCase() === 'freedamovie' ? 'Freeda Movie' : 'Freeda Video'),
+    subtitle: params.channel || params.subtitle || (url ? '' : 'Ready · ask Freeda to play a video'),
     thumb: params.thumb || '',
     audioUrl: params.audio || undefined,
     hls: params.hls === '1' || params.hls === 'true',

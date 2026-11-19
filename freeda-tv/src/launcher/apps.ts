@@ -19,6 +19,8 @@ export type AppEntry = {
   categories: AppCategory[];
   /** Android package name, when the app exists on the TV. */
   package?: string;
+  /** Deep link used by built-in Freeda player apps. */
+  launchUrl?: string;
   /** Short badge used when the real icon is not available. */
   badge: string;
   /** Badge tint. */
@@ -26,6 +28,42 @@ export type AppEntry = {
 };
 
 export const APPS: AppEntry[] = [
+  {
+    id: 'freeda-movie',
+    name: 'Freeda Movie',
+    desc: 'Movie player',
+    categories: ['media'],
+    launchUrl: 'freedamovie://open',
+    badge: 'M',
+    accent: '#C084FC',
+  },
+  {
+    id: 'freeda-video',
+    name: 'Freeda Video',
+    desc: 'Video player',
+    categories: ['media'],
+    launchUrl: 'freedavideo://open',
+    badge: '▶',
+    accent: '#38BDF8',
+  },
+  {
+    id: 'freeda-radio',
+    name: 'Freeda Radio',
+    desc: 'Radio player',
+    categories: ['media'],
+    launchUrl: 'freedaradio://open',
+    badge: 'R',
+    accent: '#34D399',
+  },
+  {
+    id: 'freeda-music',
+    name: 'Freeda Music',
+    desc: 'Music player',
+    categories: ['media'],
+    launchUrl: 'freedamusic://open',
+    badge: '♫',
+    accent: '#F472B6',
+  },
   {
     id: 'chrome',
     name: 'Chrome',

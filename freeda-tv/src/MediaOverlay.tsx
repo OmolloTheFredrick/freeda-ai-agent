@@ -6,7 +6,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 
 export type MediaOverlayProps = {
   kind: 'audio' | 'video';
-  url: string;
+  url?: string;
   /** Separate audio track when the video rendition carries no sound. */
   audioUrl?: string;
   title: string;
@@ -55,6 +55,7 @@ function AudioOverlay({
 
   useEffect(() => {
     const start = async () => {
+      if (!url) return;
       try {
         player.replace({ uri: url, headers: { 'User-Agent': USER_AGENT } });
         player.play();
@@ -68,6 +69,7 @@ function AudioOverlay({
   }, [player, url]);
 
   const toggle = useCallback(() => {
+    if (!url) return;
     try {
       if (isPlaying) {
         player.pause();
@@ -79,7 +81,7 @@ function AudioOverlay({
       console.error('[AudioOverlay] toggle failed:', message);
       setActionError(message);
     }
-  }, [isPlaying, player]);
+  }, [isPlaying, player, url]);
 
   const close = useCallback(() => {
     try {
@@ -95,7 +97,9 @@ function AudioOverlay({
     ? `Error: ${actionError}`
     : nativeError
       ? `Error: ${nativeError}`
-      : isPlaying
+      : !url
+        ? 'Ready · ask Freeda to play music'
+        : isPlaying
         ? 'Playing'
         : playback.isBuffering
           ? 'Buffering...'
@@ -119,12 +123,13 @@ function AudioOverlay({
         </View>
         <View style={styles.controls}>
           <TouchableOpacity
-            style={[styles.play, focused && styles.playFocused, isPlaying && styles.playActive]}
+            style={[styles.play, focused && styles.playFocused, isPlaying && styles.playActive, !url && { opacity: 0.55 }]}
             onPress={toggle}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             hasTVPreferredFocus
             accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+            disabled={!url}
           >
             <Text style={styles.playIcon}>{isPlaying ? '❚❚' : '▶'}</Text>
           </TouchableOpacity>
@@ -164,6 +169,7 @@ function VideoOverlay({
 
   useEffect(() => {
     const start = async () => {
+      if (!url) return;
       try {
         player.replace({
           uri: url,
@@ -219,7 +225,7 @@ function VideoOverlay({
       ? `Audio error: ${companionError}`
       : status === 'error'
         ? 'Playback error'
-        : subtitle || (status === 'loading' ? 'Loading...' : '');
+      : subtitle || (!url ? 'Ready · ask Freeda to play a video' : status === 'loading' ? 'Loading...' : '');
 
   return (
     <View style={styles.videoRoot}>
@@ -248,12 +254,13 @@ function VideoOverlay({
 
       <View style={styles.videoControls}>
         <TouchableOpacity
-          style={[styles.play, focused && styles.playFocused, isPlaying && styles.playActive]}
+          style={[styles.play, focused && styles.playFocused, isPlaying && styles.playActive, !url && { opacity: 0.55 }]}
           onPress={toggle}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           hasTVPreferredFocus
           accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+          disabled={!url}
         >
           <Text style={styles.playIcon}>{isPlaying ? '❚❚' : '▶'}</Text>
         </TouchableOpacity>

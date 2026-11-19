@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -54,6 +55,9 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
     (async () => {
       const entries = await Promise.all(
         APPS.map(async (app) => {
+          if (app.launchUrl) {
+            return [app.id, { installed: true, icon: '' }] as const;
+          }
           if (!app.package) {
             return [app.id, { installed: false, icon: '' }] as const;
           }
@@ -88,6 +92,16 @@ export function AppsScreen({ metrics, clock, onHome, onSettings, onMic }: Props)
   const launch = useCallback(
     (app: AppEntry) => {
       const state = status[app.id];
+      if (app.launchUrl) {
+        Linking.openURL(app.launchUrl)
+          .then(() => setNotice(''))
+          .catch((error: unknown) => {
+            setNotice(`Could not open ${app.name}.`);
+            console.warn('[apps] built-in player launch failed:', String(error ?? ''));
+          });
+        setRecent((prev) => [app.id, ...prev.filter((id) => id !== app.id)].slice(0, 5));
+        return;
+      }
       if (!app.package || !state?.installed) {
         setNotice(`${app.name} is not installed on this TV yet.`);
         return;

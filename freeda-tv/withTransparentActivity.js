@@ -6,13 +6,13 @@ const {
   withProjectBuildGradle,
 } = require('expo/config-plugins');
 
-// Must match SCHEME_BY_KIND in freeda-cli/freeda_cli_tv.py.
-const SCHEMES = ['freedaradio', 'freedamusic', 'freedavideo'];
+// Register CLI playback schemes and the separate Movie player shortcut.
+const SCHEMES = ['freedaradio', 'freedamusic', 'freedavideo', 'freedamovie'];
 const ACTIVITY = '.MainActivity';
 const APP_THEME = '@style/AppTheme';
 
 // Turns the app into a transparent, single-task overlay that can be woken with a
-// `freedaradio://`, `freedamusic://` or `freedavideo://` deep link (this is how
+// `freedaradio://`, `freedamusic://`, `freedavideo://` or `freedamovie://` deep link (this is how
 // freeda-cli/freeda_cli_tv.py pushes media to the TV over adb).
 //
 // Why we modify `AppTheme` instead of pointing the activity at a stock
