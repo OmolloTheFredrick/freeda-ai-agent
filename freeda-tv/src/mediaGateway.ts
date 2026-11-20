@@ -1,4 +1,6 @@
 /** Small authenticated client for the bridge's shared media search/resolver. */
+import { getResolved, getSnapshot, putResolved, putSnapshot } from './mediaCache';
+
 const BRIDGE_URL = 'ws://192.168.1.3:18789';
 const BRIDGE_TOKEN = 'freeda-dev-token-12345';
 
@@ -22,6 +24,8 @@ export type ResolvedMedia = {
   target?: string;
   shareUrl?: string;
   qualities?: { id: string; label: string; url: string; audio?: string; muxed?: boolean }[];
+  /** True when the bridge was unreachable and this came from the on-disk cache. */
+  fromCache?: boolean;
 };
 export type SharedVideoItem = { title: string; subtitle?: string; thumb?: string; target: string; url?: string };
 
@@ -78,6 +82,25 @@ function call<T>(method: string, params: Record<string, unknown>, timeoutMs: num
   });
 }
 
+/**
+ * A read that keeps working when the bridge is down: the bridge answers first
+ * and its answer is remembered, and a failed call falls back to the last one.
+ * Only reads go through here — a write that fails must still fail loudly.
+ */
+async function cachedRead<T>(name: string, request: () => Promise<T>): Promise<T> {
+  try {
+    const result = await request();
+    putSnapshot(name, result);
+    return result;
+  } catch (error) {
+    const cached = getSnapshot<T>(name);
+    if (cached) {
+      return cached;
+    }
+    throw error;
+  }
+}
+
 export async function searchMedia(kind: PlayerKind, query: string): Promise<MediaResult[]> {
   const result = await call<{ items?: MediaResult[] }>(
     'media.search', { kind, query }, 45_000,
@@ -85,19 +108,35 @@ export async function searchMedia(kind: PlayerKind, query: string): Promise<Medi
   return result.items || [];
 }
 
-export function resolveMedia(kind: ResolveKind, target: string): Promise<ResolvedMedia> {
-  return call<ResolvedMedia>('media.play', { kind, target }, 180_000);
+/**
+ * Resolve a page URL to a stream. The bridge is the only thing that can extract
+ * one, so a failure falls back to a link this TV already resolved — that is what
+ * lets playback survive the bridge being off.
+ */
+export async function resolveMedia(kind: ResolveKind, target: string): Promise<ResolvedMedia> {
+  try {
+    const resolved = await call<ResolvedMedia>('media.play', { kind, target }, 180_000);
+    putResolved(kind, target, resolved);
+    return resolved;
+  } catch (error) {
+    const cached = getResolved(kind, target);
+    if (cached) {
+      return { ...cached, fromCache: true };
+    }
+    throw error;
+  }
 }
 
+/** The station table is static, so it is always available once seen. */
 export function radioStations(): Promise<{ default?: string; stations: RadioStation[] }> {
-  return call('media.radio', {}, 20_000);
+  return cachedRead('radio', () => call<{ default?: string; stations: RadioStation[] }>('media.radio', {}, 20_000));
 }
 
 export type QueueResponse = { items: SharedVideoItem[]; index: number };
 export type LibraryResponse = { playlists: { name: string; count: number }[] };
 
 export function videoQueue(): Promise<QueueResponse> {
-  return call('media.video.queue', {}, 15_000);
+  return cachedRead('video.queue', () => call('media.video.queue', {}, 15_000));
 }
 export function addVideoQueue(items: SharedVideoItem[]): Promise<QueueResponse> {
   return call('media.video.queue.add', { items }, 15_000);
@@ -112,10 +151,10 @@ export function clearVideoQueue(): Promise<QueueResponse> {
   return call('media.video.queue.clear', {}, 15_000);
 }
 export function videoLibrary(): Promise<LibraryResponse> {
-  return call('media.video.library', {}, 15_000);
+  return cachedRead('video.library', () => call('media.video.library', {}, 15_000));
 }
 export function videoPlaylist(name: string): Promise<{ items: SharedVideoItem[] }> {
-  return call('media.video.playlist', { name }, 15_000);
+  return cachedRead(`video.playlist:${name}`, () => call('media.video.playlist', { name }, 15_000));
 }
 export function addVideoPlaylist(name: string, item: SharedVideoItem): Promise<{ items: SharedVideoItem[] }> {
   return call('media.video.playlist.add', { name, item }, 15_000);
@@ -133,7 +172,7 @@ export function toggleVideoLike(item: SharedVideoItem): Promise<{ liked: boolean
   return call('media.video.like', { item }, 15_000);
 }
 export function musicQueue(): Promise<QueueResponse> {
-  return call('media.queue', {}, 15_000);
+  return cachedRead('music.queue', () => call('media.queue', {}, 15_000));
 }
 export function addMusicQueue(items: SharedVideoItem[]): Promise<QueueResponse> {
   return call('media.queue.add', { items }, 15_000);
@@ -148,10 +187,10 @@ export function clearMusicQueue(): Promise<QueueResponse> {
   return call('media.queue.clear', {}, 15_000);
 }
 export function musicLibrary(): Promise<LibraryResponse> {
-  return call('media.library', {}, 15_000);
+  return cachedRead('music.library', () => call('media.library', {}, 15_000));
 }
 export function musicPlaylist(name: string): Promise<{ items: SharedVideoItem[] }> {
-  return call('media.playlist', { name }, 15_000);
+  return cachedRead(`music.playlist:${name}`, () => call('media.playlist', { name }, 15_000));
 }
 export function addMusicPlaylist(name: string, item: SharedVideoItem): Promise<{ items: SharedVideoItem[] }> {
   return call('media.playlist.add', { name, item }, 15_000);

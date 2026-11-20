@@ -21,6 +21,8 @@ export type MediaOverlayProps = {
   positionMs?: number;
   loading?: boolean;
   loadingError?: string;
+  /** Shown when the stream came from the on-disk cache (bridge unreachable). */
+  offlineNote?: string;
   target?: string;
   qualities?: ResolvedMedia['qualities'];
   onPlayTarget?: (target: string, title: string, subtitle?: string, thumb?: string) => void;
@@ -68,6 +70,7 @@ function AudioOverlay({
   thumb,
   loading,
   loadingError,
+  offlineNote,
   target,
   onPlayTarget,
   onClose,
@@ -293,7 +296,7 @@ function AudioOverlay({
             {title}
           </Text>
           <Text style={styles.subtitle} numberOfLines={1}>
-            {actionError || (notice || (infoText || (subtitle ? `${subtitle} · ${status}` : status)))}
+            {actionError || (offlineNote || notice || (infoText || (subtitle ? `${subtitle} · ${status}` : status)))}
           </Text>
         </View>
         <View style={styles.controls}>
@@ -370,6 +373,7 @@ function VideoOverlay({
   positionMs,
   loading,
   loadingError,
+  offlineNote,
   target,
   qualities,
   onPlayTarget,
@@ -684,7 +688,7 @@ function VideoOverlay({
       ? `Audio error: ${companionError}`
       : status === 'error'
         ? 'Playback error'
-      : notice || (stalledNow
+      : offlineNote || notice || (stalledNow
         ? 'Still loading · press RETRY if the stream is stuck'
         : loading || !url
           ? 'Preparing your video…'
@@ -828,6 +832,7 @@ export default function MediaOverlay(props: MediaOverlayProps) {
         thumb={props.thumb}
         loading={props.loading}
         loadingError={props.loadingError}
+        offlineNote={props.offlineNote}
         target={props.target}
         onPlayTarget={props.onPlayTarget}
         onClose={props.onClose}
@@ -844,6 +849,7 @@ export default function MediaOverlay(props: MediaOverlayProps) {
       positionMs={props.positionMs}
       loading={props.loading}
       loadingError={props.loadingError}
+      offlineNote={props.offlineNote}
       target={props.target}
       qualities={props.qualities}
       onPlayTarget={props.onPlayTarget}

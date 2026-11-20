@@ -22,6 +22,9 @@ import RadioWidget from './src/RadioWidget';
 const INITIAL_URL_ATTEMPTS = 20;
 const INITIAL_URL_RETRY_MS = 150;
 
+/** Shown when a stream came from the TV's cache because the bridge was unreachable. */
+const OFFLINE_NOTE = 'Playing a saved link · Freeda is offline';
+
 type MediaRequest =
   | { kind: 'radio'; url?: string; label: string; positionMs?: number; loading?: boolean; error?: string }
   | {
@@ -36,6 +39,7 @@ type MediaRequest =
       target?: string;
       loading?: boolean;
       error?: string;
+      offlineNote?: string;
       qualities?: ResolvedMedia['qualities'];
       shareUrl?: string;
     };
@@ -158,6 +162,7 @@ export default function App() {
         target: item.target,
         shareUrl: resolved.shareUrl,
         qualities: resolved.qualities,
+        offlineNote: resolved.fromCache ? OFFLINE_NOTE : undefined,
         loading: false,
         error: undefined,
       });
@@ -300,6 +305,7 @@ export default function App() {
           loadingError={media.error}
           target={media.target}
           qualities={media.qualities}
+          offlineNote={media.offlineNote}
           onPlayTarget={(target, title, subtitle, thumb) => void playTarget(
             media.kind === 'audio' ? 'music' : media.kind === 'movie' ? 'movie' : 'video',
             { target, title, subtitle, thumb: thumb || '' })}
