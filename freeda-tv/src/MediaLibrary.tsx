@@ -76,6 +76,7 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState('');
+  const [confirmPlayAll, setConfirmPlayAll] = useState('');
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const api = useMemo(() => musicMode ? {
@@ -192,6 +193,22 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
     play(items[0], { items, index: 0 });
   }, [play, toast]);
 
+  /**
+   * Starting a playlist replaces the shared queue, which on a long queue is a
+   * lot to lose to a stray press. Ask once before doing it; re-pressing PLAY ALL
+   * (now reading CONFIRM) goes ahead.
+   */
+  const playList = useCallback((label: string) => {
+    if (!listItems.length) return;
+    if (queue.length && confirmPlayAll !== label) {
+      setConfirmPlayAll(label);
+      toast(`${queue.length} tracks are queued · press PLAY ALL again to replace them with “${label}”`);
+      return;
+    }
+    setConfirmPlayAll('');
+    playAll(listItems, label);
+  }, [confirmPlayAll, listItems, playAll, queue.length, toast]);
+
   const addToQueue = useCallback(async (item: MediaResult) => {
     setError('');
     try {
@@ -238,6 +255,7 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
       const result = await api.playlist(name);
       setListItems(result.items || []);
       setOpenList(name);
+      setConfirmPlayAll('');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -301,6 +319,7 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
       setPlaylists(library.playlists || []);
       if (openList === name) setOpenList(null);
       setConfirmDelete('');
+      setConfirmPlayAll('');
       toast(`Deleted playlist “${name}”`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -362,7 +381,7 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
   const tabButton = (key: Tab, label: string, count: number) => (
     <Pressable key={key} focusable hasTVPreferredFocus={tab === key} accessibilityRole="tab"
       accessibilityState={{ selected: tab === key }} accessibilityLabel={`${label}, ${count} items`}
-      onPress={() => { setTab(key); setError(''); setConfirmDelete(''); if (key !== 'playlists') setOpenList(null); }}
+      onPress={() => { setTab(key); setError(''); setConfirmDelete(''); setConfirmPlayAll(''); if (key !== 'playlists') setOpenList(null); }}
       style={({ focused }) => [styles.tab, tab === key && styles.tabActive, focused && styles.tabFocused]}>
       <Text style={[styles.tabLabel, tab === key && styles.tabLabelActive]}>{label}</Text>
       <View style={[styles.tabBadge, tab === key && styles.tabBadgeActive]}><Text style={styles.tabBadgeText}>{count}</Text></View>
@@ -495,14 +514,15 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
       ) : openList ? (
         <View style={styles.fill}>
           <View style={styles.listActions}>
-            <Pressable focusable accessibilityRole="button" accessibilityLabel="Back to playlists" onPress={() => setOpenList(null)}
+            <Pressable focusable accessibilityRole="button" accessibilityLabel="Back to playlists"
+              onPress={() => { setOpenList(null); setConfirmPlayAll(''); }}
               style={({ focused }) => [styles.actionButton, focused && styles.actionFocused]}>
               <Ionicons name="arrow-back" size={15} color="#eaf4ff" /><Text style={styles.actionLabel}>PLAYLISTS</Text>
             </Pressable>
             <Pressable focusable accessibilityRole="button" accessibilityLabel={`Play ${openList}`}
-              disabled={!listItems.length} onPress={() => playAll(listItems, openList)}
-              style={({ focused }) => [styles.actionButton, focused && styles.actionFocused, !listItems.length && styles.dimmed]}>
-              <Ionicons name="play" size={15} color="#eaf4ff" /><Text style={styles.actionLabel}>PLAY ALL</Text>
+              disabled={!listItems.length} onPress={() => playList(openList)}
+              style={({ focused }) => [styles.actionButton, confirmPlayAll === openList && styles.confirmButton, focused && styles.actionFocused, !listItems.length && styles.dimmed]}>
+              <Ionicons name="play" size={15} color="#eaf4ff" /><Text style={styles.actionLabel}>{confirmPlayAll === openList ? 'CONFIRM' : 'PLAY ALL'}</Text>
             </Pressable>
             <Pressable focusable accessibilityRole="button" accessibilityLabel={`Add ${openList} to the shared queue`}
               disabled={!listItems.length} onPress={() => void queueAll()}
@@ -640,6 +660,7 @@ const styles = StyleSheet.create({
   listActions: { flexDirection: 'row', gap: 9, marginBottom: 10 },
   actionButton: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 13, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(100,140,190,.32)', backgroundColor: 'rgba(14,27,49,.7)' },
   actionFocused: { borderColor: '#fff', backgroundColor: 'rgba(40,110,170,.85)' },
+  confirmButton: { borderColor: 'rgba(240,190,90,.55)', backgroundColor: 'rgba(90,70,20,.5)' },
   deleteButton: { borderColor: 'rgba(190,100,120,.35)' },
   deleteFocused: { borderColor: '#fff', backgroundColor: 'rgba(130,45,60,.75)' },
   deleteLabel: { color: '#f3c4cc' },
