@@ -109,6 +109,20 @@ FAILOVER_CONTINUE = (
     "from where it stopped, using the results above; don't repeat finished steps."
 )
 
+# OpenCode's idle watchdog stops a turn that produced nothing for
+# FREEDA_OPENCODE_IDLE_TIMEOUT seconds and reports it this way (agent.py). It
+# only ever fires while no tool is running, so it means the provider went
+# quiet instead of answering — the shape a throttled or dry key takes when it
+# stalls rather than returning 429. Distinct from OPENCODE_TIMEOUT, the overall
+# cap a long turn with a running tool hits, which really is the request.
+OPENCODE_IDLE_STALL = "no output for"
+
+
+def _is_idle_stall(exc: BaseException) -> bool:
+    """True for the OpenCode idle watchdog, not the overall code timeout."""
+    return OPENCODE_IDLE_STALL in str(exc or "").lower()
+
+
 PLAIN_SYSTEM = (
     "You are Freeda, a precise executive assistant. Lead with the answer and "
     "keep routine replies concise. When asked to explain or when a task is "
@@ -2820,7 +2834,8 @@ class LocalLMClient:
                         self._log(f"[freeda] local OpenCode failure; skipping "
                                   f"provider rotation: {str(exc)[:200]}")
                         raise
-                    if category == "timeout" and plan.name == "code":
+                    if category == "timeout" and plan.name == "code" \
+                            and not _is_idle_stall(exc):
                         # A slow code turn is the request (or the backend), not
                         # the key. Leave this candidate's health alone and raise:
                         # the timeout guard in chat()/achat() resumes the same
@@ -2828,16 +2843,25 @@ class LocalLMClient:
                         self._log("[freeda] code turn timed out; keeping "
                                   f"{cand.label} and resuming: {str(exc)[:160]}")
                         raise
+                    if category == "timeout" and plan.name == "code":
+                        # The idle watchdog: OpenCode went quiet before its first
+                        # tool, so this key never answered. Cool it and walk on
+                        # instead of resuming into the same silence.
+                        self._log(f"[freeda] {cand.label} went silent before any "
+                                  f"output; rotating: {str(exc)[:160]}")
                     try:
                         mod.report_failure(brain, cand, category, str(exc))
                     except Exception:  # noqa: BLE001
                         pass
                     if not mod.should_rotate(category):
                         raise
-                    # One retry on another key covers a stalled provider; a
-                    # second stall is the request itself, so stop rather than
-                    # spend a full timeout on every key.
-                    if category == "timeout":
+                    # An idle stall is cheap (OPENCODE_IDLE_TIMEOUT, not the
+                    # full cap) and means the key never answered, so walk the
+                    # whole pool: each stall cools its key, and a genuinely dry
+                    # one is skipped outright next turn. A full timeout is
+                    # expensive, so give it one other key and then treat it as
+                    # the request itself.
+                    if category == "timeout" and not _is_idle_stall(exc):
                         timeouts += 1
                         if timeouts > 1:
                             raise
