@@ -57,11 +57,13 @@ def setup_hint() -> str:
     return ""
 
 
-def send(*, to: str, subject: str, body: str, to_name: str = "", signed: bool = True) -> Dict[str, Any]:
+def send(*, to: str, subject: str, body: str, to_name: str = "", signed: bool = True,
+         register: str = "") -> Dict[str, Any]:
     """Send one message and return Brevo's response (``messageId`` included).
 
-    Raises ``RuntimeError`` when Brevo is unconfigured or rejects the message,
-    so the caller can surface a single, readable error line.
+    ``register`` picks the signature's warmth (see ``email_signature``). Raises
+    ``RuntimeError`` when Brevo is unconfigured or rejects the message, so the
+    caller can surface a single, readable error line.
     """
     if not is_configured():
         raise RuntimeError(setup_hint())
@@ -70,7 +72,7 @@ def send(*, to: str, subject: str, body: str, to_name: str = "", signed: bool = 
         "sender": {"name": sender_name(), "email": sender_email()},
         "to": [{"email": to, "name": to_name or to}],
         "subject": subject,
-        "htmlContent": email_signature.html_body(body) if signed else body,
+        "htmlContent": email_signature.html_body(body, register) if signed else body,
     }
     response = requests.post(
         API_URL,

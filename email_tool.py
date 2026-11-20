@@ -172,9 +172,11 @@ class EmailTool(BaseTool):
         return str(args.get("to") or args.get("to_email") or args.get("email") or "").strip()
 
     @staticmethod
-    def _body(body: str, include: bool) -> str:
+    def _body(body: str, include: bool, register: str = "") -> str:
         """Signed or raw body, using the one shared signature module."""
-        return email_signature.text_body(body) if include else (body or "").strip()
+        if not include:
+            return (body or "").strip()
+        return email_signature.text_body(body, register)
 
     def _act_providers(self) -> str:
         available = email_providers.availability()
@@ -266,7 +268,7 @@ class EmailTool(BaseTool):
                 "icon": "user",
             })
         signature_note = "My signature is included." if include else "No signature."
-        signed_body = self._body(body, include)
+        signed_body = self._body(body, include, str(info.get("register") or ""))
         preview = (
             f"To: {to}\nSubject: {subject}\n\n{signed_body}\n\n[{signature_note}]"
         )
@@ -294,6 +296,7 @@ class EmailTool(BaseTool):
             result = await asyncio.to_thread(
                 brevo_client.send,
                 to=to, subject=subject, body=body, to_name=to_name, signed=include,
+                register=str(info.get("register") or ""),
             )
         except Exception as exc:
             return ToolResult.text(f"Brevo send failed: {exc}", is_error=True)

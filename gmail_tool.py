@@ -212,9 +212,19 @@ class GmailTool(BaseTool):
             raise RuntimeError(gmail_client.setup_hint() or str(exc)) from exc
 
     @staticmethod
-    def _body(raw_body: str, include_signature: bool) -> str:
-        """Freeda signs what she sends, unless the user says otherwise."""
-        return email_signature.text_body(raw_body) if include_signature else raw_body.strip()
+    def _body(raw_body: str, include_signature: bool, register: str = "") -> str:
+        """Freeda signs what she sends, unless the user says otherwise.
+
+        A close contact (register ``personal``) gets the warmer sign-off.
+        """
+        if not include_signature:
+            return raw_body.strip()
+        return email_signature.text_body(raw_body, register)
+
+    def _register(self, address: str) -> str:
+        """The recipient's register, which decides how warm the signature is."""
+        info = self._resolve_recipient(address)
+        return str((info or {}).get("register") or "")
 
     def _message(self, body: str, *, to: str, subject: str, cc: str = "",
                  bcc: str = "", in_reply_to: str = "", references: str = "") -> EmailMessage:
@@ -360,16 +370,19 @@ class GmailTool(BaseTool):
                  cc: str = "", bcc: str = "", in_reply_to: str = "",
                  references: str = "", summary: str, signature: Optional[bool]) -> Dict[str, Any]:
         """Everything the approval step needs, with the body built on decision."""
+        recipient = self._resolve_recipient(to)
+        register = str((recipient or {}).get("register") or "")
         return {
             "summary": summary,
             "to": to,
             "subject": subject,
             "raw_body": raw_body,
             "signature": signature,
-            "recipient": self._resolve_recipient(to),
+            "recipient": recipient,
+            "register": register,
             "thread_id": thread_id,
             "build": lambda include: self._message(
-                self._body(raw_body, include), to=to, subject=subject, cc=cc, bcc=bcc,
+                self._body(raw_body, include, register), to=to, subject=subject, cc=cc, bcc=bcc,
                 in_reply_to=in_reply_to, references=references,
             ),
         }
@@ -382,7 +395,8 @@ class GmailTool(BaseTool):
         signature = args.get("signature")
         include = True if signature is None else bool(signature)
         message = self._message(
-            self._body(raw_body, include), to=to, subject=str(args.get("subject") or "(no subject)"),
+            self._body(raw_body, include, self._register(to)), to=to,
+            subject=str(args.get("subject") or "(no subject)"),
             cc=str(args.get("cc") or ""), bcc=str(args.get("bcc") or ""),
         )
         created = self._send_or_draft(message, str(args.get("thread_id") or "") or None, send=False)
@@ -423,7 +437,7 @@ class GmailTool(BaseTool):
         signature = args.get("signature")
         include = True if signature is None else bool(signature)
         message = self._message(
-            self._body(raw_body, include), to=to, subject=subject or "Re:",
+            self._body(raw_body, include, self._register(to)), to=to, subject=subject or "Re:",
             cc=str(args.get("cc") or ""), bcc=str(args.get("bcc") or ""),
             in_reply_to=msg_id, references=references,
         )
@@ -602,7 +616,7 @@ class GmailTool(BaseTool):
         )
         preview = (
             f"To: {pending['to']}\nSubject: {pending['subject']}\n\n"
-            f"{self._body(pending['raw_body'], include)}\n\n[{signature_note}]"
+            f"{self._body(pending['raw_body'], include, pending.get('register', ''))}\n\n[{signature_note}]"
         )
 
         decision = await asyncio.to_thread(
