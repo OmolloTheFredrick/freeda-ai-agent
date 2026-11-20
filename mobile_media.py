@@ -191,32 +191,45 @@ def queue_clear() -> dict:
     return queue()
 
 
-def video_queue() -> dict:
-    return media_store.video_queue()
+def _kind(kind: str) -> str:
+    """Normalise a media kind; videos and movies keep separate media stores."""
+    k = str(kind or "video").lower()
+    if k not in ("video", "movie"):
+        raise RuntimeError(f"Unknown media kind {kind!r}.")
+    return k
 
 
-def video_queue_set(items: list, index: int = 0) -> dict:
-    media_store.video_queue_set(items or [], int(index or 0))
-    return video_queue()
+def _fn(kind: str, name: str):
+    """The store function for a media kind, e.g. ``_fn('movie', 'queue')``."""
+    return getattr(media_store, f"{_kind(kind)}_{name}")
 
 
-def video_queue_add(items: list) -> dict:
-    media_store.video_queue_add(items or [])
-    return video_queue()
+def video_queue(kind: str = "video") -> dict:
+    return _fn(kind, "queue")()
 
 
-def video_queue_remove(target: str) -> dict:
-    media_store.video_queue_remove(str(target or ""))
-    return video_queue()
+def video_queue_set(items: list, index: int = 0, kind: str = "video") -> dict:
+    _fn(kind, "queue_set")(items or [], int(index or 0))
+    return video_queue(kind)
 
 
-def video_queue_clear() -> dict:
-    media_store.video_queue_clear()
-    return video_queue()
+def video_queue_add(items: list, kind: str = "video") -> dict:
+    _fn(kind, "queue_add")(items or [])
+    return video_queue(kind)
 
 
-def video_toggle_like(item: dict) -> dict:
-    return {"liked": media_store.video_toggle_like(item or {})}
+def video_queue_remove(target: str, kind: str = "video") -> dict:
+    _fn(kind, "queue_remove")(str(target or ""))
+    return video_queue(kind)
+
+
+def video_queue_clear(kind: str = "video") -> dict:
+    _fn(kind, "queue_clear")()
+    return video_queue(kind)
+
+
+def video_toggle_like(item: dict, kind: str = "video") -> dict:
+    return {"liked": _fn(kind, "toggle_like")(item or {})}
 
 
 def toggle_like(item: dict) -> dict:
@@ -227,33 +240,33 @@ def toggle_like(item: dict) -> dict:
     return {"liked": media_store.toggle_like(target)}
 
 
-def video_library() -> dict:
-    return {"playlists": media_store.video_library()}
+def video_library(kind: str = "video") -> dict:
+    return {"playlists": _fn(kind, "library")()}
 
 
-def video_playlist(name: str) -> dict:
-    return {"name": name, "items": media_store.video_playlist(name)}
+def video_playlist(name: str, kind: str = "video") -> dict:
+    return {"name": name, "items": _fn(kind, "playlist")(name)}
 
 
-def video_playlist_add(name: str, item: dict) -> dict:
-    media_store.video_playlist_add(name, item or {})
-    return video_playlist(name)
+def video_playlist_add(name: str, item: dict, kind: str = "video") -> dict:
+    _fn(kind, "playlist_add")(name, item or {})
+    return video_playlist(name, kind)
 
 
-def video_playlist_remove(name: str, target: str) -> dict:
-    media_store.video_playlist_remove(name, target)
-    return video_playlist(name)
+def video_playlist_remove(name: str, target: str, kind: str = "video") -> dict:
+    _fn(kind, "playlist_remove")(name, target)
+    return video_playlist(name, kind)
 
 
-def video_playlist_create(name: str) -> dict:
-    if not media_store.video_playlist_create(name or ""):
-        raise RuntimeError("Give the video playlist a unique name.")
-    return video_library()
+def video_playlist_create(name: str, kind: str = "video") -> dict:
+    if not _fn(kind, "playlist_create")(name or ""):
+        raise RuntimeError("Give the playlist a unique name.")
+    return video_library(kind)
 
 
-def video_playlist_delete(name: str) -> dict:
-    media_store.video_playlist_delete(name or "")
-    return video_library()
+def video_playlist_delete(name: str, kind: str = "video") -> dict:
+    _fn(kind, "playlist_delete")(name or "")
+    return video_library(kind)
 
 
 def info(item: dict, refresh: bool = False) -> dict:

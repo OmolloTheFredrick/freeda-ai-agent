@@ -20,6 +20,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
+import provider_urls
+
 # ``.env`` writes the path with a literal "~", which Path() would treat as a folder under the cwd.
 PATH = Path(os.path.expanduser(os.environ.get("FREEDA_MEDIA_STATE") or "~/.pyclaw/freeda_media.json"))
 LEGACY_LIBRARY = Path.home() / ".freeda" / "music_library.json"
@@ -91,6 +93,11 @@ def _migrate(data: Dict[str, Any], consume: bool = False) -> None:
     data.setdefault("video_playlists", {})
     data.setdefault("video_liked", [])
     data.setdefault("video_tracks", {})
+    _split_movie_media(data)
+    data.setdefault("movie_queue", [])
+    data.setdefault("movie_index", -1)
+    data.setdefault("movie_playlists", {})
+    data.setdefault("movie_liked", [])
     if not LEGACY_LIBRARY.exists():
         return
     try:
@@ -105,6 +112,46 @@ def _migrate(data: Dict[str, Any], consume: bool = False) -> None:
             LEGACY_LIBRARY.rename(LEGACY_LIBRARY.with_suffix(".migrated"))
     except (OSError, ValueError, AttributeError):
         pass
+
+
+def _split_movie_media(data: Dict[str, Any]) -> None:
+    """One-time: move movie entries out of the video queue, playlists and likes.
+
+    Movies (streaming-provider pages) and videos (YouTube and friends) used to
+    share one bucket. Each kind now has its own queue, playlists and Liked list,
+    so any provider-page URL stored among the videos is moved to the movie side.
+    Runs once, when ``movie_queue`` first appears in the store.
+    """
+    if "movie_queue" in data:
+        return
+    old_queue = data.get("video_queue") or []
+    movies = [e for e in old_queue if provider_urls.is_provider_url(str(e.get("url") or ""))]
+    videos = [e for e in old_queue if not provider_urls.is_provider_url(str(e.get("url") or ""))]
+    data["video_queue"], data["movie_queue"] = videos, movies
+    # Keep the "now playing" entry on whichever side it landed.
+    index = data.get("video_index", -1)
+    current = old_queue[index] if isinstance(index, int) and 0 <= index < len(old_queue) else None
+    if current is not None and provider_urls.is_provider_url(str(current.get("url") or "")):
+        data["movie_index"], data["video_index"] = movies.index(current), (0 if videos else -1)
+    elif current is not None:
+        data["video_index"], data["movie_index"] = videos.index(current), (0 if movies else -1)
+    else:
+        data["video_index"], data["movie_index"] = (0 if videos else -1), (0 if movies else -1)
+
+    movie_playlists: Dict[str, List[str]] = {}
+    video_playlists: Dict[str, List[str]] = {}
+    for name, urls in (data.get("video_playlists") or {}).items():
+        kept = [u for u in urls if not provider_urls.is_provider_url(str(u))]
+        moved = [u for u in urls if provider_urls.is_provider_url(str(u))]
+        if kept:
+            video_playlists[name] = kept
+        if moved:
+            movie_playlists[name] = moved
+    data["video_playlists"], data["movie_playlists"] = video_playlists, movie_playlists
+
+    liked = data.get("video_liked") or []
+    data["video_liked"] = [u for u in liked if not provider_urls.is_provider_url(str(u))]
+    data["movie_liked"] = [u for u in liked if provider_urls.is_provider_url(str(u))]
 
 
 # -- shapes -----------------------------------------------------------------
@@ -303,85 +350,144 @@ def playlist_delete(name: str) -> None:
         d["playlists"].pop(name, None)
 
 
-# -- video queue and playlists ---------------------------------------------
-def video_queue() -> Dict[str, Any]:
+# -- video and movie media ---------------------------------------------------
+# Videos (YouTube links) and movies/series (streaming-provider pages) each get
+# their own queue, playlists and Liked list, so a movie no longer mixes into the
+# video queue. The metadata pool (``video_tracks``) is shared: a URL's title,
+# poster and duration are the same wherever it is referenced.
+KINDS = ("video", "movie")
+_KIND_KEYS = {
+    "video": ("video_queue", "video_index", "video_playlists", "video_liked"),
+    "movie": ("movie_queue", "movie_index", "movie_playlists", "movie_liked"),
+}
+
+
+def _keys(kind: str) -> tuple:
+    try:
+        return _KIND_KEYS[kind]
+    except KeyError:
+        raise ValueError(f"Unknown media kind {kind!r}; expected one of {KINDS}") from None
+
+
+def _queue(kind: str) -> Dict[str, Any]:
+    qkey, ikey, _, _ = _keys(kind)
     d = read()
-    items = [to_hit(e) for e in d["video_queue"] if e.get("url")]
-    index = d.get("video_index", -1)
+    items = [to_hit(e) for e in d[qkey] if e.get("url")]
+    index = d.get(ikey, -1)
     return {"items": items, "index": index if isinstance(index, int) else -1}
 
 
-def video_queue_set(hits: List[Dict[str, Any]], index: int = 0) -> None:
+def _queue_set(kind: str, hits: List[Dict[str, Any]], index: int = 0) -> None:
+    qkey, ikey, _, _ = _keys(kind)
     entries = [to_entry(h) for h in hits if h.get("target") or h.get("url")]
     with locked() as d:
-        d["video_queue"] = entries
-        d["video_index"] = index if 0 <= index < len(entries) else (0 if entries else -1)
+        d[qkey] = entries
+        d[ikey] = index if 0 <= index < len(entries) else (0 if entries else -1)
         for entry in entries:
             d.setdefault("video_tracks", {})[entry["url"]] = entry
 
 
-def video_queue_add(hits: List[Dict[str, Any]]) -> None:
+def _queue_add(kind: str, hits: List[Dict[str, Any]]) -> None:
+    qkey, _, _, _ = _keys(kind)
     with locked() as d:
-        urls = {e.get("url") for e in d["video_queue"]}
+        urls = {e.get("url") for e in d[qkey]}
         for hit in hits:
             entry = to_entry(hit)
             if entry["url"]:
                 d.setdefault("video_tracks", {})[entry["url"]] = entry
             if entry["url"] and entry["url"] not in urls:
-                d["video_queue"].append(entry)
+                d[qkey].append(entry)
                 urls.add(entry["url"])
 
 
-def video_queue_remove(url: str) -> None:
+def _queue_remove(kind: str, url: str) -> None:
+    qkey, ikey, _, _ = _keys(kind)
     with locked() as d:
-        items = d["video_queue"]
+        items = d[qkey]
         at = next((i for i, e in enumerate(items) if e.get("url") == url), -1)
         if at < 0:
             return
         del items[at]
-        ix = d.get("video_index", -1)
+        ix = d.get(ikey, -1)
         if at < ix:
             ix -= 1
-        d["video_index"] = min(ix, len(items) - 1) if items else -1
+        d[ikey] = min(ix, len(items) - 1) if items else -1
 
 
-def video_queue_clear() -> None:
+def _queue_clear(kind: str) -> None:
+    qkey, ikey, _, _ = _keys(kind)
     with locked() as d:
-        d["video_queue"], d["video_index"] = [], -1
+        d[qkey], d[ikey] = [], -1
 
 
-def video_library() -> List[Dict[str, Any]]:
+def _library(kind: str) -> List[Dict[str, Any]]:
+    _, _, pkey, lkey = _keys(kind)
     d = read()
-    names = [LIKED] + sorted(n for n in d["video_playlists"] if n != LIKED)
-    return [{"name": n, "count": len(d["video_liked"] if n == LIKED else d["video_playlists"].get(n, []))} for n in names]
+    names = [LIKED] + sorted(n for n in d[pkey] if n != LIKED)
+    return [{"name": n, "count": len(d[lkey] if n == LIKED else d[pkey].get(n, []))} for n in names]
 
 
-def video_playlist(name: str) -> List[Dict[str, Any]]:
+def _playlist(kind: str, name: str) -> List[Dict[str, Any]]:
+    qkey, _, pkey, lkey = _keys(kind)
     d = read()
-    urls = d["video_liked"] if name == LIKED else d["video_playlists"].get(name, [])
-    return [to_hit({"title": "Saved video", **next((e for e in d["video_queue"] if e.get("url") == u),
-                                                        d["video_tracks"].get(u, {"url": u}))}) for u in urls]
+    urls = d[lkey] if name == LIKED else d[pkey].get(name, [])
+    pool = d.get("video_tracks", {})
+    out = []
+    for u in urls:
+        e = next((e for e in d[qkey] if e.get("url") == u), None) or pool.get(u, {"url": u})
+        out.append(to_hit({"title": "Saved", **e}))
+    return out
 
 
-def video_playlist_add(name: str, hit: Dict[str, Any]) -> None:
+def _playlist_add(kind: str, name: str, hit: Dict[str, Any]) -> None:
+    _, _, pkey, lkey = _keys(kind)
     entry = to_entry(hit)
     if not entry["url"]:
         return
     with locked() as d:
         d.setdefault("video_tracks", {})[entry["url"]] = entry
-        bucket = d["video_liked"] if name == LIKED else d["video_playlists"].setdefault(name, [])
+        bucket = d[lkey] if name == LIKED else d[pkey].setdefault(name, [])
         if entry["url"] not in bucket:
             bucket.append(entry["url"])
 
 
-def video_toggle_like(hit: Dict[str, Any]) -> bool:
-    """Toggle a video in the shared Liked playlist and return its new state."""
+def _playlist_remove(kind: str, name: str, url: str) -> None:
+    _, _, pkey, lkey = _keys(kind)
+    with locked() as d:
+        bucket = d[lkey] if name == LIKED else d[pkey].get(name, [])
+        if url in bucket:
+            bucket.remove(url)
+
+
+def _playlist_create(kind: str, name: str) -> bool:
+    _, _, pkey, _ = _keys(kind)
+    name = name.strip()
+    if not name or name.lower() == LIKED.lower():
+        return False
+    with locked() as d:
+        if any(n.lower() == name.lower() for n in d[pkey]):
+            return False
+        d[pkey][name] = []
+        return True
+
+
+def _playlist_delete(kind: str, name: str) -> None:
+    _, _, pkey, _ = _keys(kind)
+    if name == LIKED:
+        return
+    with locked() as d:
+        d[pkey].pop(name, None)
+
+
+def _toggle_like(kind: str, hit: Dict[str, Any]) -> bool:
+    """Toggle a video/movie in its Liked list and return its new state."""
+    _, _, _, lkey = _keys(kind)
     entry = to_entry(hit)
     if not entry["url"]:
         return False
     with locked() as d:
         d.setdefault("video_tracks", {})[entry["url"]] = entry
-        liked = d["video_liked"]
+        liked = d[lkey]
         if entry["url"] in liked:
             liked.remove(entry["url"])
             return False
@@ -389,28 +495,102 @@ def video_toggle_like(hit: Dict[str, Any]) -> bool:
         return True
 
 
+# -- video (YouTube and friends) ---------------------------------------------
+def video_queue() -> Dict[str, Any]:
+    return _queue("video")
+
+
+def video_queue_set(hits: List[Dict[str, Any]], index: int = 0) -> None:
+    _queue_set("video", hits, index)
+
+
+def video_queue_add(hits: List[Dict[str, Any]]) -> None:
+    _queue_add("video", hits)
+
+
+def video_queue_remove(url: str) -> None:
+    _queue_remove("video", url)
+
+
+def video_queue_clear() -> None:
+    _queue_clear("video")
+
+
+def video_library() -> List[Dict[str, Any]]:
+    return _library("video")
+
+
+def video_playlist(name: str) -> List[Dict[str, Any]]:
+    return _playlist("video", name)
+
+
+def video_playlist_add(name: str, hit: Dict[str, Any]) -> None:
+    _playlist_add("video", name, hit)
+
+
+def video_toggle_like(hit: Dict[str, Any]) -> bool:
+    return _toggle_like("video", hit)
+
+
 def video_playlist_remove(name: str, url: str) -> None:
-    with locked() as d:
-        bucket = d["video_liked"] if name == LIKED else d["video_playlists"].get(name, [])
-        if url in bucket:
-            bucket.remove(url)
+    _playlist_remove("video", name, url)
 
 
 def video_playlist_create(name: str) -> bool:
-    name = name.strip()
-    if not name or name.lower() == LIKED.lower():
-        return False
-    with locked() as d:
-        if any(n.lower() == name.lower() for n in d["video_playlists"]):
-            return False
-        d["video_playlists"][name] = []
-        return True
+    return _playlist_create("video", name)
 
 
 def video_playlist_delete(name: str) -> None:
-    if name != LIKED:
-        with locked() as d:
-            d["video_playlists"].pop(name, None)
+    _playlist_delete("video", name)
+
+
+# -- movies and series --------------------------------------------------------
+def movie_queue() -> Dict[str, Any]:
+    return _queue("movie")
+
+
+def movie_queue_set(hits: List[Dict[str, Any]], index: int = 0) -> None:
+    _queue_set("movie", hits, index)
+
+
+def movie_queue_add(hits: List[Dict[str, Any]]) -> None:
+    _queue_add("movie", hits)
+
+
+def movie_queue_remove(url: str) -> None:
+    _queue_remove("movie", url)
+
+
+def movie_queue_clear() -> None:
+    _queue_clear("movie")
+
+
+def movie_library() -> List[Dict[str, Any]]:
+    return _library("movie")
+
+
+def movie_playlist(name: str) -> List[Dict[str, Any]]:
+    return _playlist("movie", name)
+
+
+def movie_playlist_add(name: str, hit: Dict[str, Any]) -> None:
+    _playlist_add("movie", name, hit)
+
+
+def movie_toggle_like(hit: Dict[str, Any]) -> bool:
+    return _toggle_like("movie", hit)
+
+
+def movie_playlist_remove(name: str, url: str) -> None:
+    _playlist_remove("movie", name, url)
+
+
+def movie_playlist_create(name: str) -> bool:
+    return _playlist_create("movie", name)
+
+
+def movie_playlist_delete(name: str) -> None:
+    _playlist_delete("movie", name)
 
 
 def toggle_like(url: str) -> bool:

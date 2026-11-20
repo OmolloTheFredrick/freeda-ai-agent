@@ -113,6 +113,7 @@ from media_core import _page
 from music_player import MUSIC_PAGE
 
 import movie_providers
+import provider_urls
 
 # Dock identity (macOS): re-exec into a real "Freeda Media.app" so the hub's
 # tile is named and iconed instead of showing the generic Python rocket.
@@ -133,26 +134,19 @@ BROWSER_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1
 # Streaming-provider pages the resolver can turn into a playable HLS stream.
 # `freeda movie` opens one of these URLs, so the title and poster come from the
 # provider (or the link's query, when the CLI supplies them) instead of yt-dlp's
-# generic playlist name.
-REELIX_MOVIE_RE = re.compile(
-    r"^https?://(?:www\.)?reelix\.ac/watch/movie/([A-Za-z0-9._-]+)", re.I)
-REELIX_TV_RE = re.compile(
-    r"^https?://(?:www\.)?reelix\.ac/watch/tv/([A-Za-z0-9._-]+)", re.I)
-VIDBOLT_MOVIE_RE = re.compile(
-    r"^https?://(?:www\.)?vidbolt\.xyz/(?:embed/)?movie/(\d+)", re.I)
-VIDBOLT_TV_RE = re.compile(
-    r"^https?://(?:www\.)?vidbolt\.xyz/(?:embed/)?tv/(\d+)(?:/(\d+))?(?:/(\d+))?", re.I)
-VIDY_MOVIE_RE = re.compile(
-    r"^https?://(?:www\.)?vidy\.st/movie/(\d+)", re.I)
-VIDY_TV_RE = re.compile(
-    r"^https?://(?:www\.)?vidy\.st/tv/(\d+)(?:/(\d+))?(?:/(\d+))?", re.I)
+# generic playlist name. The shapes live in ``provider_urls`` so the media store
+# can classify entries the same way.
+REELIX_MOVIE_RE = provider_urls.REELIX_MOVIE_RE
+REELIX_TV_RE = provider_urls.REELIX_TV_RE
+VIDBOLT_MOVIE_RE = provider_urls.VIDBOLT_MOVIE_RE
+VIDBOLT_TV_RE = provider_urls.VIDBOLT_TV_RE
+VIDY_MOVIE_RE = provider_urls.VIDY_MOVIE_RE
+VIDY_TV_RE = provider_urls.VIDY_TV_RE
 
 
 def _is_provider_url(url: str) -> bool:
     """True when ``url`` looks like a streaming-provider page (regex only)."""
-    return bool(REELIX_MOVIE_RE.match(url) or REELIX_TV_RE.match(url)
-                or VIDBOLT_MOVIE_RE.match(url) or VIDBOLT_TV_RE.match(url)
-                or VIDY_MOVIE_RE.match(url) or VIDY_TV_RE.match(url))
+    return provider_urls.is_provider_url(url)
 MUSIC_SIZE = (420, 650)
 VIDEO_SIZE = (700, 690)
 WINDOW_GAP = 14
