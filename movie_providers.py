@@ -24,6 +24,7 @@ import re
 import secrets
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -42,6 +43,12 @@ VIDY_META_TV = ("https://db.wecollege.net/3/tv/{id}"
 VIDY_CITY = "miami"
 # Vidy's API rejects requests that do not look like they came from its own pages.
 VIDY_HEADERS = {"Referer": "https://www.vidy.st/", "Origin": "https://www.vidy.st"}
+# VidBolt's /api/resolve and its stream CDN (img.rousav.tech) both answer 403
+# Forbidden unless a same-site Referer is present, so they must look like a call
+# from one of VidBolt's own embed pages. The players re-send this Referer on
+# every playlist and segment request.
+VIDBOLT_REFERER = "https://vidbolt.xyz/"
+VIDBOLT_HEADERS = {"Accept": "application/json", "Referer": VIDBOLT_REFERER}
 
 _M32 = 0xFFFFFFFF
 # The payload starts with this 4-byte magic once decrypted.
@@ -59,6 +66,14 @@ def http_get(url: str, timeout: float = 20.0, attempts: int = 3,
             req = urllib.request.Request(url, headers=merged)
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read()
+        except urllib.error.HTTPError as exc:
+            last = exc
+            # A 4xx is a verdict, not a blip: retrying a 403/429 only burns the
+            # provider's rate limit and delays the error, so fail straight away.
+            if 400 <= exc.code < 500:
+                break
+            if attempt + 1 < attempts:
+                time.sleep(0.4 * (attempt + 1))
         except Exception as exc:  # noqa: BLE001
             last = exc
             if attempt + 1 < attempts:
@@ -156,8 +171,7 @@ def _decrypt_payload(payload: str, seed: str, key: str) -> str:
 # ---------------------------------------------------------------------------
 def _vidbolt_stream(url: str, attempts: int = 3) -> dict:
     """Resolve one VidBolt ``/api/resolve`` URL to a playable source."""
-    data = json.loads(http_get(url, attempts=attempts,
-                               headers={"Accept": "application/json"}))
+    data = json.loads(http_get(url, attempts=attempts, headers=VIDBOLT_HEADERS))
     stream = data.get("stream") or {}
     sources = [s for s in (stream.get("sources") or [])
                if str(s.get("url") or "").strip()]
@@ -170,7 +184,7 @@ def _vidbolt_stream(url: str, attempts: int = 3) -> dict:
         "server": stream.get("server") or "vidbolt",
         "quality": source.get("quality") or "",
         "kind": source.get("kind") or "",
-        "referer": "",
+        "referer": VIDBOLT_REFERER,
         "sources": sources,
     }
 
@@ -312,43 +326,57 @@ def resolve_title(tmdb_id: str, kind: str = "movie", season: int = 1,
     raise RuntimeError("; ".join(errors) or "No playable stream was found.")
 
 
+def _first_segment_fetchable(playlist: str, timeout: float,
+                             headers: dict | None) -> bool:
+    """True when ``playlist``'s first media segment answers 2xx."""
+    text = http_get(playlist, timeout=timeout, attempts=1,
+                    headers=headers).decode("utf-8", "replace")
+    segment = ""
+    for line in text.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            segment = urllib.parse.urljoin(playlist, line)
+            break
+    if not segment:
+        return False
+    req_headers = {"User-Agent": BROWSER_UA, "Accept": "*/*",
+                   "Range": "bytes=0-1023"}
+    req_headers.update(headers or {})
+    req = urllib.request.Request(segment, headers=req_headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return 200 <= resp.status < 300
+
+
 def probe_hls(url: str, timeout: float = 12.0, referer: str = "") -> bool:
     """True when ``url`` is a master whose first segment is actually fetchable.
 
     A blocked CDN (e.g. VidBolt's ``vercetti.org``) still serves the master and
     the variant playlists, so the segment request is what proves playability.
-    ``referer`` is sent with every request; some CDNs (Vidy) reject requests
-    that do not carry their site's referer.
+    ``referer`` is sent with every request; some CDNs (VidBolt, Vidy) reject
+    requests that do not carry their site's referer.
+
+    Some masters (VidBolt) hide a ``tiles`` sprite preview behind the top band,
+    even mislabelling it with a 1080p ``RESOLUTION``; it is not playable video
+    and can 403 or hang, so every real band is tried before it.
     """
     headers = {"Referer": referer} if referer else None
     try:
         body = http_get(url, timeout=timeout, attempts=1, headers=headers)
-        text = body.decode("utf-8", "replace")
-        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-        variant = ""
-        for i, line in enumerate(lines):
-            if line.startswith("#EXT-X-STREAM-INF") and i + 1 < len(lines):
-                variant = urllib.parse.urljoin(url, lines[i + 1])
-                break
-        if not variant:
-            variant = url
-        vtext = http_get(variant, timeout=timeout, attempts=1,
-                         headers=headers).decode("utf-8", "replace")
-        segment = ""
-        for line in vtext.splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                segment = urllib.parse.urljoin(variant, line)
-                break
-        if not segment:
-            return False
-        req_headers = {"User-Agent": BROWSER_UA, "Accept": "*/*",
-                       "Range": "bytes=0-1023"}
-        if referer:
-            req_headers["Referer"] = referer
-        req = urllib.request.Request(segment, headers=req_headers)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return 200 <= resp.status < 300
+        lines = [ln.strip() for ln in body.decode("utf-8", "replace").splitlines()
+                 if ln.strip()]
+        variants = [urllib.parse.urljoin(url, lines[i + 1])
+                    for i, line in enumerate(lines)
+                    if line.startswith("#EXT-X-STREAM-INF") and i + 1 < len(lines)]
+        if not variants:
+            variants = [url]
+        variants.sort(key=lambda v: "tiles" in v)  # real video bands first
+        for variant in variants:
+            try:
+                if _first_segment_fetchable(variant, timeout, headers):
+                    return True
+            except Exception:  # noqa: BLE001
+                continue
+        return False
     except Exception:  # noqa: BLE001
         return False
 
