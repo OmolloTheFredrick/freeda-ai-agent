@@ -6,15 +6,17 @@ getting *authorized*, so the tool only deals with mail.
 Setup (once)
 ------------
 1. Download an OAuth **Desktop app** client secret from Google Cloud Console
-   (enable the Gmail API), then put it where this module will find it:
-
-       ~/.freeda/gmail_client_secret.json
+   (enable the Gmail API), then put it in the repo's ``.secrets/`` folder
+   (gitignored), or at ``~/.freeda/gmail_client_secret.json``.
 
    Search order (first match wins):
 
        $FREEDA_GMAIL_CLIENT_SECRET
+       <repo>/.secrets/gmail_client_secret.json
+       <repo>/.secrets/client_secret*.json
        ~/.freeda/gmail_client_secret.json
        <repo>/.local/gmail_client_secret.json
+       <repo>/.local/client_secret*.json
        <repo>/credentials.json
 
 2. Authorize once, interactively, so a browser can open:
@@ -63,13 +65,21 @@ def _repo_dir() -> Path:
 
 
 def client_secret_candidates() -> list[Path]:
+    """All places a client-secret file may live, in precedence order.
+
+    Google downloads the file as ``client_secret_<id>.apps.googleusercontent.com.json``,
+    so each folder is also globbed for that name.
+    """
     paths: list[Path] = []
     override = os.environ.get(CLIENT_SECRET_ENV)
     if override:
         paths.append(Path(override).expanduser())
+    repo = _repo_dir()
+    for folder in (repo / ".secrets", repo / ".local"):
+        paths.append(folder / "gmail_client_secret.json")
+        paths.extend(sorted(folder.glob("client_secret*.json")))
     paths.append(Path.home() / ".freeda" / "gmail_client_secret.json")
-    paths.append(_repo_dir() / ".local" / "gmail_client_secret.json")
-    paths.append(_repo_dir() / "credentials.json")
+    paths.append(repo / "credentials.json")
     return paths
 
 
