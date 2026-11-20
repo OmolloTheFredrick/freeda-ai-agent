@@ -217,6 +217,11 @@ def _usage_path() -> Path:
     return Path.home() / ".pyclaw" / "usage" / "usage.jsonl"
 
 
+def _usage_cache_path() -> Path:
+    # Written by ``freeda brain`` usage readings (freeda-cli/freeda_cli_usage).
+    return Path.home() / ".freeda" / "brain-usage-cache.json"
+
+
 def _read_json(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
@@ -1117,7 +1122,17 @@ def quota_blocked(cand: Candidate) -> bool:
     The provider's own ``quotaUntil`` is trusted first. Failing that, use
     ``refresh`` but only while ``lastChecked`` is recent, so stale metadata
     never wedges a recovered key out of rotation.
+
+    A ``keysgeneral`` verdict is only as good as the probe behind it, and
+    TokenHarbor's cheap ``GET /models`` probe succeeds at 100% used, so its
+    keys are recorded ``active`` while dry. Consult the live usage reading as
+    well; see :func:`_live_usage_blocked`.
     """
+    return _recorded_quota_blocked(cand) or _live_usage_blocked(cand)
+
+
+def _recorded_quota_blocked(cand: Candidate) -> bool:
+    """Whether ``keysgeneral`` records the key dry inside an open window."""
     meta = _keysgeneral_meta(cand.provider).get(cand.api_key)
     if not meta or str(meta.get("status") or "") != "quota_exhausted":
         return False
@@ -1132,6 +1147,100 @@ def quota_blocked(cand: Candidate) -> bool:
     if checked is None or (now - checked).total_seconds() > _QUOTA_STALE_S:
         return False
     return refresh > now
+
+
+def _usage_ident(provider: str, key: str) -> str:
+    """``provider:keyhash`` — the id ``freeda brain`` usage readings use."""
+    return f"{provider}:{hashlib.sha1(key.encode('utf-8')).hexdigest()[:10]}"
+
+
+def _usage_reading(provider: str, key: str) -> Optional[dict[str, Any]]:
+    """The fresh cached live usage reading for a key, or None.
+
+    ``freeda brain`` usage readings spend one real request per key and cache
+    the verdict in ``~/.freeda/brain-usage-cache.json``: TokenHarbor's
+    ``x-th-free-used-pct`` / ``x-th-free-resets``, OpenRouter's ``GET /key``
+    free-model counter. That is the only place a TokenHarbor key's quota is
+    ever learned, because :func:`check_keys` validates it with ``GET /models``,
+    which answers 200 at 100% used and would record the key ``active`` forever.
+
+    Only fresh readings are returned, so a recovered key is never wedged out.
+    """
+    reading = _read_json(_usage_cache_path()).get(_usage_ident(provider, key))
+    if not isinstance(reading, dict):
+        return None
+    try:
+        at = float(reading.get("at") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not at or time.time() - at > _QUOTA_STALE_S:
+        return None
+    return reading
+
+
+def _usage_exhausted(reading: dict[str, Any],
+                     now: Optional[float] = None) -> bool:
+    """Whether a usage reading says the key's free allowance is spent.
+
+    A named reset is authoritative; without one the reading itself is all we
+    have, so trust it (it is re-read on the next usage run).
+    """
+    try:
+        used_pct = float(reading.get("used_pct"))
+    except (TypeError, ValueError):
+        return False
+    if used_pct < 100.0:
+        return False
+    try:
+        resets = float(reading.get("resets") or 0)
+    except (TypeError, ValueError):
+        resets = 0.0
+    now = time.time() if now is None else now
+    return resets > now if resets else True
+
+
+def _live_usage_blocked(cand: Candidate) -> bool:
+    """Whether the cached live usage reading says this key is dry."""
+    reading = _usage_reading(cand.provider, cand.api_key)
+    return reading is not None and _usage_exhausted(reading)
+
+
+def _iso_from_epoch(epoch: Any) -> str:
+    """An epoch second as aware ISO-8601, or "" when unusable."""
+    try:
+        value = float(epoch or 0)
+    except (TypeError, ValueError):
+        return ""
+    if value <= 0:
+        return ""
+    return datetime.fromtimestamp(value, timezone.utc).isoformat(timespec="seconds")
+
+
+def _usage_verdict(reading: dict[str, Any],
+                   seen: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """Turn a live usage reading into a ``keysgeneral`` verdict.
+
+    Mirrors what :func:`_probe_chat` reports for the same key, so recording it
+    keeps ``freeda check`` as honest as the usage command, without spending a
+    second request to learn what the reading already says.
+    """
+    result = dict(seen or {})
+    result["checkedVia"] = "usage"
+    result["lastChecked"] = _now_iso()
+    if result.get("httpStatus") is None:
+        result["httpStatus"] = 200
+    if _usage_exhausted(reading):
+        result["status"] = "quota_exhausted"
+        result["gate"] = "free_daily"
+        result["error"] = "free allowance used up (live usage reading)"
+        until = _iso_from_epoch(reading.get("resets"))
+        if until:
+            result["quotaUntil"] = until
+    else:
+        result["status"] = "active"
+        result.pop("quotaUntil", None)
+        result.pop("gate", None)
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -1346,13 +1455,19 @@ def _probe_models(pcfg: dict[str, Any], key: str,
                 "error": f"{type(exc).__name__}: {exc}"[:240]}
 
 
-def _quota_probe_needed(meta: Optional[dict[str, Any]]) -> bool:
+def _quota_probe_needed(meta: Optional[dict[str, Any]],
+                        quota_known: bool = True) -> bool:
     """Whether a key needs a (paid) chat probe to learn its quota verdict.
 
     Skip it only when the recorded verdict is fresh and still actionable: a
     recently-checked ``active`` key, or a ``quota_exhausted`` key whose reset
     is still in the future. Unknown or stale keys get a real chat probe, as
     does an exhausted key whose window has passed (it may have recovered).
+
+    ``quota_known`` says whether some probe has actually established this
+    key's allowance. ``GET /models`` cannot — it answers 200 at 100% used — so
+    a fresh ``active`` from it is not evidence of quota and must not skip the
+    probe; pass False unless a live usage reading already covers the key.
     """
     if not isinstance(meta, dict):
         return True
@@ -1366,7 +1481,7 @@ def _quota_probe_needed(meta: Optional[dict[str, Any]]) -> bool:
     if (now - checked).total_seconds() > _QUOTA_STALE_S:
         return True
     if status == "active":
-        return False
+        return not quota_known
     until = _parse_dt(meta.get("quotaUntil"))
     if until is not None:
         return until <= now
@@ -1384,7 +1499,9 @@ def _probe_key(provider: str, pcfg: dict[str, Any], key: str, model: str,
     OpenRouter reports everything from ``GET /key``. For other providers the
     key is first validated with ``GET /models``; a chat request (the only way
     to learn quota) is spent only when the recorded verdict is unknown, stale,
-    or due to be re-checked — or when ``force_chat`` is set.
+    or due to be re-checked — or when ``force_chat`` is set. A fresh live
+    usage reading answers the quota question for free, so it is preferred over
+    spending a chat request.
     """
     if provider == "openrouter":
         result = _probe_openrouter(pcfg, key)
@@ -1395,7 +1512,13 @@ def _probe_key(provider: str, pcfg: dict[str, Any], key: str, model: str,
     seen["checkedVia"] = "models"
     if seen["status"] != "active":
         return seen
-    if force_chat or _quota_probe_needed(meta):
+    # ``GET /models`` just proved the key authenticates, but it cannot report
+    # allowance. When the usage command already read this key, record its
+    # verdict instead of skipping the probe and leaving a permanent ``active``.
+    live = _usage_reading(provider, key)
+    if live is not None:
+        return _usage_verdict(live, seen)
+    if force_chat or _quota_probe_needed(meta, quota_known=False):
         chat = _probe_chat(provider, pcfg, key, model)
         chat["checkedVia"] = "chat"
         return chat
@@ -1428,6 +1551,9 @@ def check_keys(provider: Optional[str] = None,
     Other providers are validated with ``GET /models``; a chat probe (which is
     the only way to learn quota) is spent only for keys whose recorded verdict
     is unknown, stale, or due for re-checking, or when ``force_chat`` is set.
+    ``GET /models`` cannot report allowance, so a fresh live usage reading is
+    preferred over spending that chat request, and a fresh ``active`` on its
+    own no longer counts as a quota verdict.
     """
     providers = _providers()
     if provider:
