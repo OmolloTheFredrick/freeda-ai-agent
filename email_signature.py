@@ -11,9 +11,12 @@ There are two signature *identities*:
     aware**: a close, personal contact (the register ``email_recipients``
     reports for a partner or family) gets a warmer, more intimate sign-off,
     while everyone else gets the neutral one.
-  * ``"fred"`` — Fred's own professional signature, built from his identity
-    file (``~/.pyclaw/freeda_identity.md``), used when he is writing as
-    himself rather than through Freeda.
+  * ``"fred"`` — Fred's own professional signature, built from his **contacts
+    file** (``~/.pyclaw/freeda_contacts.md``, his own record), with the
+    identity file's ``# Contact`` block (``~/.pyclaw/freeda_identity.md``) as
+    the fallback for anything the directory does not hold. The contacts file is
+    the live directory that new people get added to, so it is the primary
+    source; ``# Contact`` supplies what it lacks (today, ``Title``).
 
 ``"none"`` leaves the body unsigned.
 
@@ -128,27 +131,89 @@ def identity_values() -> dict:
     return values
 
 
+def contact_values(who: str = "") -> dict:
+    """One person's bullets from ``freeda_contacts.md``.
+
+    With no name, Fred's own record (``Relationship: Self``) is returned. This
+    reuses the contacts parser in ``identity_tools`` rather than growing a
+    second one; the import is local so this module stays cheap to load.
+    """
+    try:
+        from identity_tools import CONTACTS, _parse_contacts, _read  # noqa: PLC0415
+        records = _parse_contacts(_read(CONTACTS))
+    except Exception:  # noqa: BLE001 - a missing directory must not break a send
+        return {}
+
+    target = str(who or "").strip().lower()
+    for record in records:
+        fields = record.get("fields") or {}
+        name = str(record.get("name", ""))
+        if not target:
+            if str(fields.get("relationship", "")).strip().lower() == "self":
+                return {"name": name, **fields}
+            continue
+        haystack = " ".join([
+            name, str(fields.get("names", "")), str(fields.get("pet name", "")),
+            str(fields.get("alias", "")), str(fields.get("email", "")),
+            str(fields.get("primary email", "")),
+        ]).lower()
+        if target in haystack:
+            return {"name": name, **fields}
+    return {}
+
+
+def _as_text(value: object) -> str:
+    """A contact field as one line: a list becomes a comma-separated string."""
+    if isinstance(value, list):
+        return ", ".join(str(item).strip() for item in value if str(item).strip())
+    return str(value or "").strip()
+
+
+def _pick(*candidates) -> str:
+    """First ``(source, key)`` pair that holds a non-empty value."""
+    for source, key in candidates:
+        value = _as_text(source.get(key))
+        if value:
+            return value
+    return ""
+
+
 def _from_env(name: str) -> str:
     value = os.environ.get(name)
     return value.replace("\\n", "\n").strip("\n") if value and value.strip() else ""
 
 
 def fred_signature_text() -> str:
-    """Fred's professional signature, built from his identity file.
+    """Fred's professional signature, built from his contacts record.
 
-    Sections with nothing on file are omitted, so a missing website or mobile
-    number never renders an empty label.
+    ``freeda_contacts.md`` (his own ``Relationship: Self`` entry) is the
+    primary source, since that is the directory new people are added to; the
+    identity file's ``# Contact`` block fills anything it lacks. Sections with
+    nothing on file are omitted, so a missing website or mobile number never
+    renders an empty label.
     """
     override = _from_env(FRED_SIGNATURE_ENV)
     if override:
         return override
 
-    info = identity_values()
-    name = info.get("name") or owner_name() or ""
-    title = info.get("title") or info.get("role") or ""
-    mobile = info.get("mobile", "")
-    alternate = info.get("alternate emails") or info.get("alternate email") or ""
-    links = [value for value in (info.get("website", ""), info.get("linkedin", "")) if value]
+    me = contact_values()
+    fallback = identity_values()
+
+    name = _pick((me, "name"), (fallback, "name")) or owner_name() or ""
+    title = _pick(
+        (me, "title"), (fallback, "title"), (me, "role"), (fallback, "role")
+    )
+    mobile = _pick((me, "mobile"), (me, "phone"), (fallback, "mobile"), (fallback, "phone"))
+    alternate = _pick(
+        (me, "alternate emails"), (me, "alternate email"), (me, "other emails"),
+        (fallback, "alternate emails"), (fallback, "alternate email"),
+    )
+    links = [
+        value for value in (
+            _pick((me, "website"), (fallback, "website")),
+            _pick((me, "linkedin"), (fallback, "linkedin")),
+        ) if value
+    ]
 
     lines = ["--", "Regards,"]
     if name:

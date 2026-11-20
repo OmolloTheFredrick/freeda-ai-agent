@@ -62,7 +62,8 @@ _AUTOMATED_LOCALPARTS = (
 _GUIDANCE = {
     "personal": (
         "Warm and personal. First person, relaxed, no corporate phrasing or "
-        "filler. Use their pet name if one is on file."
+        "filler. Address them by their preferred name (the 'Names' field); pet "
+        "names belong to Fred, so use one only if he asks."
     ),
     "formal": (
         "Formal and respectful. Address them properly, be clear and brief, and "
@@ -91,13 +92,37 @@ def _record_text(record: Dict[str, Any]) -> str:
     fields = record.get("fields", {})
     parts = [record.get("name", "")]
     for key in ("relationship", "role", "context", "organization",
-                "organisation", "pet name", "notes"):
+                "organisation", "names", "pet name", "notes"):
         value = fields.get(key)
         if isinstance(value, list):
             parts.extend(str(item) for item in value)
         elif value:
             parts.append(str(value))
     return " ".join(parts).lower()
+
+
+# Fields that name someone other than the `## Heading` (a preferred name, a
+# nickname, or Fred's own name for them).
+_ALIAS_KEYS = ("pet name", "names", "alias", "aliases", "nickname")
+
+
+def _aliases(record: Dict[str, Any]) -> str:
+    fields = record.get("fields", {}) or {}
+    return " ".join(
+        str(fields[key]) for key in _ALIAS_KEYS if fields.get(key)
+    ).lower()
+
+
+def _match_alias(records: List[Dict[str, Any]], text: str) -> List[Dict[str, Any]]:
+    """Records matched by a stored name rather than the heading.
+
+    Lets "Cookie" (Fred's name for Marion) or "Tasha" (hers) find the same
+    person without renaming the heading.
+    """
+    query = str(text or "").strip().lower()
+    if not query:
+        return []
+    return [record for record in records if query in _aliases(record)]
 
 
 def _emails(record: Dict[str, Any]) -> List[str]:
@@ -119,7 +144,11 @@ def _records() -> List[Dict[str, Any]]:
 
 
 def find(query: str, records: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
-    """Contacts matching an email address (preferred) or a name."""
+    """Contacts matching an email address (preferred) or a name.
+
+    A name also matches a stored alias — the `Names` field, or Fred's pet name
+    for them — so "Cookie" and "Tasha" both reach Marion.
+    """
     text = str(query or "").strip()
     if not text:
         return []
@@ -132,9 +161,9 @@ def find(query: str, records: Optional[List[Dict[str, Any]]] = None) -> List[Dic
                 return by_email
         name = parseaddr(text)[0]
         if name:
-            return _match_contacts(records, name)
+            return _match_contacts(records, name) or _match_alias(records, name)
         return []
-    return _match_contacts(records, text)
+    return _match_contacts(records, text) or _match_alias(records, text)
 
 
 def _register_for(text: str, email: str) -> str:
@@ -152,6 +181,24 @@ def _register_for(text: str, email: str) -> str:
     if any(word in lowered for word in _PROFESSIONAL):
         return "professional"
     return "neutral"
+
+
+def _call_name(record: Dict[str, Any]) -> str:
+    """What to actually call them.
+
+    The `Names` field is written as "Tasha (preferred), Natasha, Marion", and
+    Fred's own pet name is kept out of it, so this never hands Freeda "Cookie"
+    when she writes to her. Falls back to the first word of the heading.
+    """
+    fields = record.get("fields", {}) or {}
+    raw = fields.get("names")
+    text = ", ".join(str(item) for item in raw) if isinstance(raw, list) else str(raw or "")
+    for part in text.split(","):
+        candidate = part.strip().split("(")[0].strip()
+        if candidate:
+            return candidate
+    heading = str(record.get("name", "")).strip()
+    return heading.split()[0] if heading else ""
 
 
 def resolve(query: str) -> Dict[str, Any]:
@@ -179,6 +226,8 @@ def resolve(query: str) -> Dict[str, Any]:
         "query": str(query or "").strip(),
         "matched": record is not None,
         "name": record.get("name", "") if record else "",
+        "call_name": _call_name(record) if record else "",
+        "names": field("names"),
         "emails": emails,
         "relationship": field("relationship"),
         "role": field("role"),
@@ -197,8 +246,12 @@ def describe(resolved: Dict[str, Any]) -> str:
     bits = []
     if resolved.get("name"):
         bits.append(str(resolved["name"]))
-    if resolved.get("pet_name"):
-        bits.append(f'"{resolved["pet_name"]}"')
+    call = str(resolved.get("call_name") or "")
+    pet = str(resolved.get("pet_name") or "")
+    if call:
+        bits.append(f'"{call}"')
+    if pet and pet.lower() != call.lower():
+        bits.append(f'(your "{pet}")')
     if resolved.get("relationship"):
         bits.append(str(resolved["relationship"]))
     if resolved.get("role"):
@@ -215,7 +268,7 @@ def as_text(resolved: Dict[str, Any]) -> str:
         lines.append(f"Contact: {resolved['name']}")
         for label, key in (("Relationship", "relationship"), ("Role", "role"),
                            ("Organisation", "organization"), ("Context", "context"),
-                           ("Pet name", "pet_name")):
+                           ("Names", "names"), ("Fred's name for them", "pet_name")):
             if resolved.get(key):
                 lines.append(f"{label}: {resolved[key]}")
         if resolved.get("emails"):
@@ -225,6 +278,8 @@ def as_text(resolved: Dict[str, Any]) -> str:
             "Contact: not in the contacts file — inferring from the address only."
         )
     lines.append(f"Suggested register: {resolved['register']}")
+    if resolved.get("call_name"):
+        lines.append(f"Address them as: {resolved['call_name']}")
     lines.append(f"Tone: {resolved['guidance']}")
     lines.append(
         "Signature: "
