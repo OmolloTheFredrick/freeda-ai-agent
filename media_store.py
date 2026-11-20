@@ -30,6 +30,16 @@ LIKED = "Liked"
 # Keys the desktop player's in-memory copy must never overwrite from stale data.
 SHARED_KEYS = ("liked", "playlists", "tracks", "devices")
 
+# -- play history (resume) ---------------------------------------------------
+# One entry per item, keyed by its stable page URL. ``sec`` is where to pick up
+# again, ``updated`` is when it was last played. Live radio has no meaningful
+# position, so it is never recorded.
+HISTORY_MAX = 500                    # most-recent items kept
+HISTORY_TTL = 90 * 24 * 3600         # forget an item this long after its last play
+RESUME_MIN = 10.0                    # below this many seconds, treat it as "from the start"
+RESUME_TAIL = 5.0                    # within this many seconds of the end, count as finished
+LIVE_KINDS = ("radio",)
+
 
 def _lock_path() -> Path:
     return PATH.with_name(PATH.name + ".lock")
@@ -88,6 +98,7 @@ def _migrate(data: Dict[str, Any], consume: bool = False) -> None:
     data.setdefault("playlists", {})
     data.setdefault("tracks", {})
     data.setdefault("devices", {})
+    data.setdefault("history", {})
     data.setdefault("video_queue", [])
     data.setdefault("video_index", -1)
     data.setdefault("video_playlists", {})
@@ -262,6 +273,79 @@ def set_now(device: str, hit: Optional[Dict[str, Any]], playing: bool = True) ->
                                     "playing": playing, "at": time.time()}
         else:
             d["devices"].pop(device, None)
+
+
+# -- play history and resume -------------------------------------------------
+def _prune_history(d: Dict[str, Any]) -> None:
+    """Drop history older than the TTL and keep only the most-recent entries."""
+    hist = d.get("history") or {}
+    now = time.time()
+    for url in [u for u, it in hist.items()
+                if now - float(it.get("updated") or 0) > HISTORY_TTL]:
+        hist.pop(url, None)
+    if len(hist) > HISTORY_MAX:
+        keep = sorted(hist.items(), key=lambda kv: float(kv[1].get("updated") or 0),
+                      reverse=True)[:HISTORY_MAX]
+        d["history"] = dict(keep)
+
+
+def record_progress(url: str, sec: float = 0.0, duration: float = 0.0, kind: str = "",
+                    device: str = "", playing: bool = True, completed: bool = False,
+                    title: str = "", artist: str = "", thumb: str = "") -> Dict[str, Any]:
+    """Remember where an item was left off, and when.
+
+    Keyed by the stable page ``url`` (the ephemeral stream URL changes on every
+    resolve, so it must never be the key). Near the end of a known duration, or
+    on an explicit ``completed``, the item is marked finished and reset to the
+    start so the next play begins at the top. Live radio is ignored.
+    """
+    url = str(url or "").strip()
+    if not url or str(kind or "").lower() in LIVE_KINDS:
+        return {}
+    sec = max(0.0, float(sec or 0))
+    duration = max(0.0, float(duration or 0))
+    done = bool(completed) or (duration > 0 and sec >= duration - RESUME_TAIL)
+    if done or sec < RESUME_MIN:
+        sec = 0.0
+    with locked() as d:
+        item = dict(d["history"].get(url) or {})
+        if title:
+            item["title"] = str(title)
+        if artist:
+            item["artist"] = str(artist)
+        if thumb:
+            item["thumb"] = str(thumb)
+        item.update({
+            "sec": round(sec, 2), "duration": round(duration, 2),
+            "kind": str(kind or item.get("kind") or ""),
+            "device": str(device or item.get("device") or ""),
+            "playing": bool(playing), "completed": done, "updated": time.time(),
+        })
+        d["history"][url] = item
+        _prune_history(d)
+    return progress(url)
+
+
+def progress(url: str) -> Dict[str, Any]:
+    """The saved position for one item (empty when it has never been played)."""
+    url = str(url or "").strip()
+    if not url:
+        return {}
+    item = (read().get("history") or {}).get(url)
+    return dict(item) if item else {}
+
+
+def history(limit: int = 20) -> List[Dict[str, Any]]:
+    """Recently played items, newest first, with the position each was left at."""
+    rows = sorted((read().get("history") or {}).items(),
+                  key=lambda kv: float(kv[1].get("updated") or 0), reverse=True)
+    out: List[Dict[str, Any]] = []
+    for url, item in rows[: max(1, int(limit or 20))]:
+        duration = float(item.get("duration") or 0)
+        sec = float(item.get("sec") or 0)
+        out.append({**item, "url": url,
+                    "percent": round(sec / duration * 100, 1) if duration > 0 else 0.0})
+    return out
 
 
 def describe() -> str:
