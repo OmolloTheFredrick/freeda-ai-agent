@@ -2592,7 +2592,20 @@ class LocalLMClient:
 
     def _timeout_for(self, plan: Route) -> float:
         # Code mode resolves through the OpenCode route even when its selected
-        # native backend is Codex or Copilot; all three share this outer limit.
+        # native backend is Codex or Copilot. Use that backend's own turn limit
+        # so this outer guard does not cancel a healthy long-running turn early.
+        if plan.name == "code":
+            try:
+                import code_backend
+                backend = code_backend.backend()
+                if backend in {"codex", "copilot"}:
+                    module = __import__(f"{backend}_agent")
+                    backend_timeout = float(getattr(module, "TURN_TIMEOUT", OPENCODE_TIMEOUT))
+                    # Let the backend finish cancellation/cleanup and surface
+                    # its own timeout before the outer retry guard fires.
+                    return max(self.agent_timeout, backend_timeout) + 30.0
+            except Exception:  # noqa: BLE001 - fall back to the common guard
+                pass
         if plan.provider == "opencode":
             return max(self.agent_timeout, OPENCODE_TIMEOUT)
         return self.agent_timeout if (plan.engine == "pyclaw" and not plan.lean) else self.timeout

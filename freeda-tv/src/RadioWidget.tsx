@@ -1,11 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { PlayGlyph } from './PlayGlyph';
 
 interface RadioWidgetProps {
-  streamUrl: string;
+  streamUrl?: string;
   stationName: string;
+  loading?: boolean;
+  error?: string;
   onClose: () => void;
+  /** Return to the station list instead of leaving the app. */
+  onBrowse?: () => void;
 }
 
 // `expo-audio` streams http(s) sources through media3's `OkHttpDataSource`, which
@@ -19,7 +24,7 @@ function describeError(error: unknown): string {
   return String((error as Error)?.message ?? error);
 }
 
-export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWidgetProps) {
+export default function RadioWidget({ streamUrl, stationName, loading, error, onClose, onBrowse }: RadioWidgetProps) {
   const [focused, setFocused] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -49,6 +54,7 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
     // The work is launched asynchronously so state is only updated from a
     // callback, never synchronously inside the effect body.
     const start = async () => {
+      if (!streamUrl) return;
       try {
         player.replace({ uri: streamUrl, headers: { 'User-Agent': USER_AGENT } });
         // Android needs an active media session for sustained background
@@ -89,6 +95,7 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
   }, [nativeError]);
 
   const toggle = useCallback(() => {
+    if (!streamUrl) return;
     try {
       if (isPlaying) {
         player.pause();
@@ -100,7 +107,7 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
       console.error('[RadioWidget] toggle failed:', message);
       setActionError(message);
     }
-  }, [isPlaying, player]);
+  }, [isPlaying, player, streamUrl]);
 
   const close = useCallback(() => {
     try {
@@ -113,11 +120,27 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
     onClose();
   }, [onClose, player]);
 
+  const browse = useCallback(() => {
+    try {
+      player.pause();
+      player.setActiveForLockScreen(false);
+    } catch {
+      // ignore — we are leaving the player
+    }
+    onBrowse?.();
+  }, [onBrowse, player]);
+
   // The subtitle is derived from the native player, so it always reflects the
   // real state without extra renders.
   const subtitle = actionError
     ? `Error: ${actionError}`
-    : nativeError
+    : error
+      ? `Couldn't tune station: ${error}`
+      : !streamUrl
+        ? loading
+          ? 'Tuning station...'
+          : 'Ready · ask Freeda to play a station'
+        : nativeError
       ? `Error: ${nativeError}`
       : isPlaying
         ? 'Live stream'
@@ -139,15 +162,21 @@ export default function RadioWidget({ streamUrl, stationName, onClose }: RadioWi
         </View>
         <View style={styles.controls}>
           <TouchableOpacity
-            style={[styles.play, focused && styles.playFocused, isPlaying && styles.playActive]}
+            style={[styles.play, focused && styles.playFocused, isPlaying && styles.playActive, !streamUrl && { opacity: 0.55 }]}
             onPress={toggle}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             hasTVPreferredFocus
             accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+            disabled={!streamUrl}
           >
-            <Text style={styles.playIcon}>{isPlaying ? '❚❚' : '▶'}</Text>
+            <PlayGlyph playing={isPlaying} />
           </TouchableOpacity>
+          {onBrowse ? (
+            <TouchableOpacity style={styles.stations} onPress={browse} accessibilityLabel="Back to stations">
+              <Text style={styles.stationsLabel}>STATIONS</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             style={styles.close}
             onPress={close}
@@ -204,7 +233,6 @@ const styles = StyleSheet.create({
   },
   playFocused: { borderColor: '#ffffff', transform: [{ scale: 1.1 }] },
   playActive: { backgroundColor: 'rgba(125, 107, 255, 0.55)' },
-  playIcon: { color: '#eaf1ff', fontSize: 18 },
   close: {
     width: 36,
     height: 36,
@@ -216,4 +244,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   closeIcon: { color: '#eaf1ff', fontSize: 15 },
+  stations: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(130, 175, 235, 0.45)',
+    backgroundColor: 'rgba(15, 30, 50, 0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stationsLabel: { color: '#eaf1ff', fontSize: 10, fontWeight: '700', letterSpacing: 0.8 },
 });

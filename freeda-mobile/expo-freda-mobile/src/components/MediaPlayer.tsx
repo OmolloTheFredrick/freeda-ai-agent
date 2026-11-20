@@ -9,7 +9,7 @@ import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-au
 import { useVideoPlayer, VideoView, type SubtitleTrack } from 'expo-video';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { smallThumb, type GatewayClient, type GroupKind, type MediaAnswer, type MediaHit, type MediaItem } from '../lib/gateway';
+import { smallThumb, type GatewayClient, type GroupKind, type MediaAnswer, type MediaHit, type MediaItem, type MediaQueueKind } from '../lib/gateway';
 import type { RepeatMode } from '../hooks/use-media-queue';
 import { GlassSurface } from './GlassSurface';
 import { AskBar, SongInfoSheet } from './SongInfo';
@@ -252,7 +252,7 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   useEffect(() => {
     if (!isVideo || !gateway || !item) return;
     const target = current?.target || item.shareUrl || item.url;
-    gateway.videoPlaylist('Liked').then((items) => setVideoLiked(items.some((h) => h.target === target))).catch(() => {});
+    gateway.videoPlaylist('Liked', item.kind === 'movie' ? 'movie' : 'video').then((items) => setVideoLiked(items.some((h) => h.target === target))).catch(() => {});
   }, [gateway, isVideo, item, current?.target]);
 
   // Some resolutions are video-only and need a paired audio stream. Muxed
@@ -320,12 +320,14 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   if (!item) return null;
 
   const live = item.kind === 'radio';
+  /** Videos and movies have separate shared queues and Liked lists. */
+  const mediaKind: MediaQueueKind = item.kind === 'movie' ? 'movie' : 'video';
   const songHit: MediaHit = current ?? { title: item.title, subtitle: item.subtitle, thumb: item.thumb, target: item.shareUrl || item.url, duration: 0 };
   const toggleVideoLike = async () => {
     if (!gateway) { setVideoLiked((v) => !v); return; }
     try {
-      if (videoLiked) { await gateway.videoPlaylistRemove('Liked', songHit.target); setVideoLiked(false); }
-      else { await gateway.videoPlaylistAdd('Liked', songHit); setVideoLiked(true); }
+      if (videoLiked) { await gateway.videoPlaylistRemove('Liked', songHit.target, mediaKind); setVideoLiked(false); }
+      else { await gateway.videoPlaylistAdd('Liked', songHit, mediaKind); setVideoLiked(true); }
     } catch (e: any) { setError(e?.message || 'Could not update Liked videos'); }
   };
   const duration = audioStatus.duration || 0;

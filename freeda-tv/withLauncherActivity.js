@@ -39,6 +39,7 @@ function launcherKotlin(packageName) {
   return `package ${packageName}
 
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -57,6 +58,27 @@ import expo.modules.ReactActivityDelegateWrapper
  * own theme, launch mode and \`freedaradio://\` intent filter.
  */
 class LauncherActivity : ReactActivity() {
+  /**
+   * TCL's Bluetooth remote reports the opposite D-pad direction to Android's
+   * focus engine. Correct it at this activity boundary so the launcher focus
+   * graph and all screens below it receive the direction the user pressed.
+   * The media player uses MainActivity and keeps its normal transport keys.
+   */
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    val mapped = when (event.keyCode) {
+      KeyEvent.KEYCODE_DPAD_UP -> KeyEvent.KEYCODE_DPAD_DOWN
+      KeyEvent.KEYCODE_DPAD_DOWN -> KeyEvent.KEYCODE_DPAD_UP
+      KeyEvent.KEYCODE_DPAD_LEFT -> KeyEvent.KEYCODE_DPAD_RIGHT
+      KeyEvent.KEYCODE_DPAD_RIGHT -> KeyEvent.KEYCODE_DPAD_LEFT
+      else -> event.keyCode
+    }
+    val corrected = if (mapped == event.keyCode) event else KeyEvent(
+      event.downTime, event.eventTime, event.action, mapped, event.repeatCount,
+      event.metaState, event.deviceId, event.scanCode, event.flags, event.source
+    )
+    return super.dispatchKeyEvent(corrected)
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     // Must be set before super.onCreate, like MainActivity, or the manifest
     // theme is replaced by the app default.

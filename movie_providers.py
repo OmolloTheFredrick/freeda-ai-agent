@@ -24,6 +24,7 @@ import re
 import secrets
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -42,6 +43,12 @@ VIDY_META_TV = ("https://db.wecollege.net/3/tv/{id}"
 VIDY_CITY = "miami"
 # Vidy's API rejects requests that do not look like they came from its own pages.
 VIDY_HEADERS = {"Referer": "https://www.vidy.st/", "Origin": "https://www.vidy.st"}
+# VidBolt's /api/resolve and its stream CDN (img.rousav.tech) both answer 403
+# Forbidden unless a same-site Referer is present, so they must look like a call
+# from one of VidBolt's own embed pages. The players re-send this Referer on
+# every playlist and segment request.
+VIDBOLT_REFERER = "https://vidbolt.xyz/"
+VIDBOLT_HEADERS = {"Accept": "application/json", "Referer": VIDBOLT_REFERER}
 
 _M32 = 0xFFFFFFFF
 # The payload starts with this 4-byte magic once decrypted.
@@ -59,6 +66,14 @@ def http_get(url: str, timeout: float = 20.0, attempts: int = 3,
             req = urllib.request.Request(url, headers=merged)
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read()
+        except urllib.error.HTTPError as exc:
+            last = exc
+            # A 4xx is a verdict, not a blip: retrying a 403/429 only burns the
+            # provider's rate limit and delays the error, so fail straight away.
+            if 400 <= exc.code < 500:
+                break
+            if attempt + 1 < attempts:
+                time.sleep(0.4 * (attempt + 1))
         except Exception as exc:  # noqa: BLE001
             last = exc
             if attempt + 1 < attempts:
@@ -156,8 +171,7 @@ def _decrypt_payload(payload: str, seed: str, key: str) -> str:
 # ---------------------------------------------------------------------------
 def _vidbolt_stream(url: str, attempts: int = 3) -> dict:
     """Resolve one VidBolt ``/api/resolve`` URL to a playable source."""
-    data = json.loads(http_get(url, attempts=attempts,
-                               headers={"Accept": "application/json"}))
+    data = json.loads(http_get(url, attempts=attempts, headers=VIDBOLT_HEADERS))
     stream = data.get("stream") or {}
     sources = [s for s in (stream.get("sources") or [])
                if str(s.get("url") or "").strip()]
@@ -170,7 +184,7 @@ def _vidbolt_stream(url: str, attempts: int = 3) -> dict:
         "server": stream.get("server") or "vidbolt",
         "quality": source.get("quality") or "",
         "kind": source.get("kind") or "",
-        "referer": "",
+        "referer": VIDBOLT_REFERER,
         "sources": sources,
     }
 
@@ -247,10 +261,15 @@ def vidy_resolve(tmdb_id: str, title: str = "", year: int = 0,
                  season: int = 1, episode: int = 1) -> dict:
     """Resolve a TMDB id through Vidy, looking up missing metadata first."""
     if not title or not year or not imdb_id:
-        meta = vidy_metadata(tmdb_id, kind=("tv" if media_type == "tv" else "movie"))
-        title = title or meta["title"]
-        year = year or meta["year"]
-        imdb_id = imdb_id or meta["imdb_id"]
+        try:
+            meta = vidy_metadata(tmdb_id, kind=("tv" if media_type == "tv" else "movie"))
+            title = title or meta["title"]
+            year = year or meta["year"]
+            imdb_id = imdb_id or meta["imdb_id"]
+        except Exception:  # noqa: BLE001
+            # Vidy resolves by tmdbId alone, so a throttled metadata endpoint
+            # (it answers 429 often) must not take the whole provider down.
+            pass
     return vidy_sources(tmdb_id, title, year, imdb_id,
                         media_type=media_type, season=season, episode=episode)
 
@@ -265,15 +284,16 @@ def resolve_movie(tmdb_id: str, title: str = "", year: int = 0,
     """
     errors: list[str] = []
     try:
-        candidate = vidbolt_resolve(tmdb_id)
-        if probe_hls(candidate["url"], referer=candidate.get("referer", "")):
+        candidate = _select_playable(vidbolt_resolve(tmdb_id))
+        if candidate:
             return candidate
         errors.append("VidBolt's stream was not reachable")
     except Exception as exc:  # noqa: BLE001
         errors.append(str(exc))
     try:
-        candidate = vidy_resolve(tmdb_id, title=title, year=year, imdb_id=imdb_id)
-        if probe_hls(candidate["url"], referer=candidate.get("referer", "")):
+        candidate = _select_playable(vidy_resolve(
+            tmdb_id, title=title, year=year, imdb_id=imdb_id))
+        if candidate:
             return candidate
         errors.append("Vidy's stream was not reachable")
     except Exception as exc:  # noqa: BLE001
@@ -295,16 +315,17 @@ def resolve_title(tmdb_id: str, kind: str = "movie", season: int = 1,
         return resolve_movie(tmdb_id, title=title, year=year, imdb_id=imdb_id)
     errors: list[str] = []
     try:
-        candidate = vidy_resolve(tmdb_id, title=title, year=year, imdb_id=imdb_id,
-                                 media_type="tv", season=season, episode=episode)
-        if probe_hls(candidate["url"], referer=candidate.get("referer", "")):
+        candidate = _select_playable(vidy_resolve(
+            tmdb_id, title=title, year=year, imdb_id=imdb_id,
+            media_type="tv", season=season, episode=episode))
+        if candidate:
             return candidate
         errors.append("Vidy's stream was not reachable")
     except Exception as exc:  # noqa: BLE001
         errors.append(str(exc))
     try:
-        candidate = vidbolt_resolve_tv(tmdb_id, season, episode)
-        if probe_hls(candidate["url"], referer=candidate.get("referer", "")):
+        candidate = _select_playable(vidbolt_resolve_tv(tmdb_id, season, episode))
+        if candidate:
             return candidate
         errors.append("VidBolt's stream was not reachable")
     except Exception as exc:  # noqa: BLE001
@@ -312,50 +333,103 @@ def resolve_title(tmdb_id: str, kind: str = "movie", season: int = 1,
     raise RuntimeError("; ".join(errors) or "No playable stream was found.")
 
 
+def _first_segment_fetchable(playlist: str, timeout: float,
+                             headers: dict | None) -> bool:
+    """True when ``playlist``'s first media segment answers 2xx."""
+    text = http_get(playlist, timeout=timeout, attempts=1,
+                    headers=headers).decode("utf-8", "replace")
+    segment = ""
+    for line in text.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            segment = urllib.parse.urljoin(playlist, line)
+            break
+    if not segment:
+        return False
+    req_headers = {"User-Agent": BROWSER_UA, "Accept": "*/*",
+                   "Range": "bytes=0-1023"}
+    req_headers.update(headers or {})
+    req = urllib.request.Request(segment, headers=req_headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return 200 <= resp.status < 300
+
+
 def probe_hls(url: str, timeout: float = 12.0, referer: str = "") -> bool:
     """True when ``url`` is a master whose first segment is actually fetchable.
 
     A blocked CDN (e.g. VidBolt's ``vercetti.org``) still serves the master and
     the variant playlists, so the segment request is what proves playability.
-    ``referer`` is sent with every request; some CDNs (Vidy) reject requests
-    that do not carry their site's referer.
+    ``referer`` is sent with every request; some CDNs (VidBolt, Vidy) reject
+    requests that do not carry their site's referer.
+
+    Some masters (VidBolt) hide a ``tiles`` sprite preview behind the top band,
+    even mislabelling it with a 1080p ``RESOLUTION``; it is not playable video
+    and can 403 or hang, so every real band is tried before it.
     """
     headers = {"Referer": referer} if referer else None
     try:
         body = http_get(url, timeout=timeout, attempts=1, headers=headers)
-        text = body.decode("utf-8", "replace")
-        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-        variant = ""
-        for i, line in enumerate(lines):
-            if line.startswith("#EXT-X-STREAM-INF") and i + 1 < len(lines):
-                variant = urllib.parse.urljoin(url, lines[i + 1])
-                break
-        if not variant:
-            variant = url
-        vtext = http_get(variant, timeout=timeout, attempts=1,
-                         headers=headers).decode("utf-8", "replace")
-        segment = ""
-        for line in vtext.splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                segment = urllib.parse.urljoin(variant, line)
-                break
-        if not segment:
-            return False
-        req_headers = {"User-Agent": BROWSER_UA, "Accept": "*/*",
-                       "Range": "bytes=0-1023"}
-        if referer:
-            req_headers["Referer"] = referer
-        req = urllib.request.Request(segment, headers=req_headers)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return 200 <= resp.status < 300
+        lines = [ln.strip() for ln in body.decode("utf-8", "replace").splitlines()
+                 if ln.strip()]
+        variants = [urllib.parse.urljoin(url, lines[i + 1])
+                    for i, line in enumerate(lines)
+                    if line.startswith("#EXT-X-STREAM-INF") and i + 1 < len(lines)]
+        if not variants:
+            variants = [url]
+        # A ``tiles`` sprite preview is never real video; only fall back to it
+        # when the master lists nothing else.
+        variants = [v for v in variants if "tiles" not in v] or variants
+        # A working variant playlist and its first segment arrive in ~1s, so a
+        # hung one is rejected quickly instead of burning the full timeout.
+        step = min(timeout, 6.0)
+        for variant in variants:
+            try:
+                if _first_segment_fetchable(variant, step, headers):
+                    return True
+            except Exception:  # noqa: BLE001
+                continue
+        return False
     except Exception:  # noqa: BLE001
         return False
+
+
+def _select_playable(candidate: dict, timeout: float = 12.0) -> dict | None:
+    """Return ``candidate`` pointed at its first stream that actually plays.
+
+    A provider can hand back a master that hangs while the per-quality playlists
+    it lists still load (Vidy does this for some titles) — or the reverse. Try
+    the master first, then every listed source, and keep whichever serves
+    segments. ``None`` when none of them do.
+    """
+    referer = candidate.get("referer", "")
+    urls: list[str] = []
+    for url in ([candidate.get("url")]
+                + [s.get("url") for s in (candidate.get("sources") or [])]):
+        if url and url not in urls:
+            urls.append(url)
+    for url in urls:
+        if probe_hls(url, timeout=timeout, referer=referer):
+            return candidate if url == candidate.get("url") else {**candidate, "url": url}
+    return None
 
 
 # ---------------------------------------------------------------------------
 # Local playlist relay (for CDNs that need a referer or a per-segment key)
 # ---------------------------------------------------------------------------
+# Suffixes a relay token URL may carry; the handler strips the matching one
+# before decoding. Playlists keep ``.m3u8`` so players parse them as HLS.
+_RELAY_SUFFIXES = (".m3u8", ".m4s", ".mp4", ".ts", ".aac", ".vtt", ".key", ".bin")
+
+
+def _relay_suffix(url: str) -> str:
+    """The extension to expose for ``url`` through the relay."""
+    path = urllib.parse.urlsplit(url).path.lower()
+    for ext in _RELAY_SUFFIXES:
+        if path.endswith(ext):
+            return ext
+    return ".bin"
+
+
 class PlaylistRelay:
     """Serve HLS playlists from localhost, rewriting their child URLs.
 
@@ -427,6 +501,15 @@ class PlaylistRelay:
 
     def _rewrite(self, playlist_url: str, text: str, referer: str,
                  carry: str) -> str:
+        def relay(target: str) -> str:
+            target = urllib.parse.urljoin(playlist_url, target)
+            if ".m3u8" in target.lower():
+                # A child playlist keeps the carry so its own segments inherit it.
+                return self.url_for(target, referer, carry)
+            # Segments, init maps and keys are proxied too: the CDN checks the
+            # referer on every byte, and the browser cannot add one itself.
+            return self.url_for(self._with_query(target, carry), referer)
+
         out: list[str] = []
         for line in text.splitlines():
             stripped = line.strip()
@@ -435,21 +518,10 @@ class PlaylistRelay:
                 continue
             if stripped.startswith("#"):
                 # URI="..." attributes (renditions, alternative audio, init map).
-                def repl(match: re.Match[str]) -> str:
-                    target = urllib.parse.urljoin(playlist_url, match.group(2))
-                    if ".m3u8" in target.lower():
-                        inner = self.url_for(target, referer, carry)
-                    else:
-                        inner = self._with_query(target, carry)
-                    # ``group(1)`` is ``URI=``; only the quotes remain to add.
-                    return f'{match.group(1)}"{inner}"'
-                out.append(re.sub(r'(URI=)"([^"]+)"', repl, line))
+                out.append(re.sub(r'(URI=)"([^"]+)"',
+                                  lambda m: f'{m.group(1)}"{relay(m.group(2))}"', line))
                 continue
-            target = urllib.parse.urljoin(playlist_url, stripped)
-            if ".m3u8" in target.lower():
-                out.append(self.url_for(target, referer, carry))
-            else:
-                out.append(self._with_query(target, carry))
+            out.append(relay(stripped))
         return "\n".join(out) + "\n"
 
     def start(self) -> int:
@@ -464,39 +536,67 @@ class PlaylistRelay:
 
                 def do_GET(self) -> None:  # noqa: N802
                     path = urllib.parse.urlsplit(self.path).path
-                    token = path.rsplit("/", 1)[-1]
-                    if token.endswith(".m3u8"):
-                        token = token[:-5]
+                    last = path.rsplit("/", 1)[-1]
+                    token = last
+                    for ext in _RELAY_SUFFIXES:
+                        if last.endswith(ext):
+                            token = last[:-len(ext)]
+                            break
                     try:
                         upstream, referer, carry = relay._decode(token)
+                        is_playlist = ".m3u8" in upstream.lower()
                         headers = {"User-Agent": BROWSER_UA, "Accept": "*/*"}
                         if referer:
                             headers["Referer"] = referer
+                        # Media segments are fetched by the browser with a Range;
+                        # forward it so the CDN still answers 206.
+                        wanted = self.headers.get("Range")
+                        if wanted and not is_playlist:
+                            headers["Range"] = wanted
                         req = urllib.request.Request(upstream, headers=headers)
                         with urllib.request.urlopen(req, timeout=20) as resp:
                             body = resp.read()
-                        text = relay._rewrite(upstream, body.decode("utf-8", "replace"),
-                                              referer, carry)
-                        payload = text.encode()
-                        self.send_response(200)
-                        self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+                            status = resp.status
+                            ctype = resp.headers.get("Content-Type")
+                            crange = resp.headers.get("Content-Range")
+                        if is_playlist:
+                            payload = relay._rewrite(
+                                upstream, body.decode("utf-8", "replace"),
+                                referer, carry).encode()
+                            self.send_response(200)
+                            self.send_header("Content-Type",
+                                             "application/vnd.apple.mpegurl")
+                        else:
+                            # Stream the bytes unchanged, but now with the referer
+                            # the CDN insists on.
+                            payload = body
+                            self.send_response(status)
+                            self.send_header("Content-Type",
+                                             ctype or "application/octet-stream")
+                            if crange:
+                                self.send_header("Content-Range", crange)
+                            self.send_header("Accept-Ranges", "bytes")
                         self.send_header("Content-Length", str(len(payload)))
                         self.send_header("Access-Control-Allow-Origin", "*")
                         self.end_headers()
                         self.wfile.write(payload)
+                    except urllib.error.HTTPError as exc:
+                        self.send_error(exc.code, "upstream rejected the stream")
                     except Exception:  # noqa: BLE001
-                        self.send_error(502, "playlist unavailable")
+                        self.send_error(502, "stream unavailable")
 
             relay._server = http.server.ThreadingHTTPServer((relay._bind, 0), Handler)
             relay._port = relay._server.server_address[1]
             threading.Thread(target=relay._server.serve_forever, daemon=True).start()
             return relay._port
 
-    def url_for(self, playlist_url: str, referer: str = "", carry: str = "") -> str:
+    def url_for(self, playlist_url: str, referer: str = "", carry: str = "",
+                suffix: str | None = None) -> str:
         """A localhost URL that serves ``playlist_url`` with headers/query."""
         port = self.start()
         token = self._token(playlist_url, referer, carry)
-        return f"http://{self._public}:{port}/p/{token}.m3u8"
+        return (f"http://{self._public}:{port}/p/{token}"
+                f"{suffix or _relay_suffix(playlist_url)}")
 
     def close(self) -> None:
         with self._lock:

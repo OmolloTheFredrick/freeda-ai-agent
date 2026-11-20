@@ -28,7 +28,7 @@ import { MediaPlayer } from '../components/MediaPlayer';
 import { useMediaQueue } from '../hooks/use-media-queue';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage,
-  type LiveTurnSnapshot, type MediaAnswer, type MediaCommand, type MediaHit, type MediaItem, type ModeId, type ModesInfo, type OutgoingFile,
+  type LiveTurnSnapshot, type MediaAnswer, type MediaCommand, type MediaHit, type MediaItem, type MediaQueueKind, type ModeId, type ModesInfo, type OutgoingFile,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 
@@ -363,14 +363,15 @@ export default function Index() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [launched, setLaunched] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
-  const [mediaTab, setMediaTab] = useState<'music' | 'video'>('music');
+  const [mediaTab, setMediaTab] = useState<'music' | 'video' | 'movie'>('music');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const media = useMediaQueue(gateway);
-  const playVideoQueue = async (hits: MediaHit[], start: number, from?: string | null) => {
+  /** Play the shared video or movie queue (or one of its playlists) from a row. */
+  const playMediaQueue = async (kind: MediaQueueKind, hits: MediaHit[], start: number, from?: string | null) => {
     if (gateway) {
-      try { await gateway.videoQueueSet(hits, start); } catch (e: any) { gateway.log(`video queue sync failed: ${e?.message || e}`); }
+      try { await gateway.videoQueueSet(hits, start, kind); } catch (e: any) { gateway.log(`${kind} queue sync failed: ${e?.message || e}`); }
     }
-    media.playQueue(hits, start, 'shared', 'video');
+    media.playQueue(hits, start, from ?? 'shared', kind);
   };
   const headerRef = useRef<ComponentRef<typeof View>>(null);
   const [barTop, setBarTop] = useState<number | undefined>(undefined);
@@ -1284,7 +1285,7 @@ export default function Index() {
           onShuffle: media.toggleShuffle, onRepeat: media.cycleRepeat,
         }} />
         <MediaPanel key={`${mediaTab}:${reconnectTick}`} gateway={gateway} visible={mediaOpen} initialTab={mediaTab} onClose={() => setMediaOpen(false)}
-          onPlay={media.playSingle} onPlayQueue={media.playQueue} onPlayVideoQueue={(hs, start, from) => void playVideoQueue(hs, start, from)} onPlayAdding={media.playAdding} shared={media.shared} onOpen={media.refresh}
+          onPlay={media.playSingle} onPlayQueue={media.playQueue} onPlayMediaQueue={(kind, hs, start, from) => void playMediaQueue(kind, hs, start, from)} onPlayAdding={media.playAdding} shared={media.shared} onOpen={media.refresh}
           playing={media.current?.target ?? null}
           onQueueAdd={media.addToQueue} onQueueRemove={media.removeFromQueue} onQueueClear={media.clearQueue}
           onAsk={(r) => void onMediaAsk(r)} station={nowPlaying?.kind === 'radio' ? nowPlaying.title : ''} />
