@@ -38,6 +38,7 @@ import {
   videoPlaylist,
   videoQueue,
   type MediaResult,
+  type MediaQueueKind,
   type PlayerKind,
   type SharedVideoItem,
 } from './mediaGateway';
@@ -59,6 +60,7 @@ const BRAND = '#55bdff';
 export function MediaLibrary({ kind, onPlay, onClose }: Props) {
   const musicMode = kind === 'music';
   const movieMode = kind === 'movie';
+  const mediaKind: MediaQueueKind = movieMode ? 'movie' : 'video';
   const columns = musicMode ? 4 : 5;
   const title = musicMode ? 'Freeda Music' : movieMode ? 'Movies & Shows' : 'Freeda Video';
 
@@ -80,30 +82,30 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const api = useMemo(() => musicMode ? {
-    queue: musicQueue,
-    addQueue: addMusicQueue,
-    setQueue: setMusicQueue,
-    removeQueue: removeMusicQueue,
-    clearQueue: clearMusicQueue,
-    library: musicLibrary,
-    playlist: musicPlaylist,
-    addPlaylist: addMusicPlaylist,
-    removePlaylist: removeMusicPlaylist,
-    createPlaylist: createMusicPlaylist,
-    deletePlaylist: deleteMusicPlaylist,
+    queue: () => musicQueue(),
+    addQueue: (items: SharedVideoItem[]) => addMusicQueue(items),
+    setQueue: (items: SharedVideoItem[], index: number) => setMusicQueue(items, index),
+    removeQueue: (target: string) => removeMusicQueue(target),
+    clearQueue: () => clearMusicQueue(),
+    library: () => musicLibrary(),
+    playlist: (name: string) => musicPlaylist(name),
+    addPlaylist: (name: string, item: SharedVideoItem) => addMusicPlaylist(name, item),
+    removePlaylist: (name: string, target: string) => removeMusicPlaylist(name, target),
+    createPlaylist: (name: string) => createMusicPlaylist(name),
+    deletePlaylist: (name: string) => deleteMusicPlaylist(name),
   } : {
-    queue: videoQueue,
-    addQueue: addVideoQueue,
-    setQueue: setVideoQueue,
-    removeQueue: removeVideoQueue,
-    clearQueue: clearVideoQueue,
-    library: videoLibrary,
-    playlist: videoPlaylist,
-    addPlaylist: addVideoPlaylist,
-    removePlaylist: removeVideoPlaylist,
-    createPlaylist: createVideoPlaylist,
-    deletePlaylist: deleteVideoPlaylist,
-  }, [musicMode]);
+    queue: () => videoQueue(mediaKind),
+    addQueue: (items: SharedVideoItem[]) => addVideoQueue(items, mediaKind),
+    setQueue: (items: SharedVideoItem[], index: number) => setVideoQueue(items, index, mediaKind),
+    removeQueue: (target: string) => removeVideoQueue(target, mediaKind),
+    clearQueue: () => clearVideoQueue(mediaKind),
+    library: () => videoLibrary(mediaKind),
+    playlist: (name: string) => videoPlaylist(name, mediaKind),
+    addPlaylist: (name: string, item: SharedVideoItem) => addVideoPlaylist(name, item, mediaKind),
+    removePlaylist: (name: string, target: string) => removeVideoPlaylist(name, target, mediaKind),
+    createPlaylist: (name: string) => createVideoPlaylist(name, mediaKind),
+    deletePlaylist: (name: string) => deleteVideoPlaylist(name, mediaKind),
+  }, [musicMode, mediaKind]);
 
   const toast = useCallback((message: string) => {
     setNotice(message);
@@ -177,26 +179,22 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
     }
   }, [kind, musicMode, query]);
 
-  const play = useCallback((item: MediaResult, from?: { items: SharedVideoItem[]; index: number }) => {
+  const play = useCallback((item: MediaResult) => {
     setError('');
-    if (from) {
-      void api.setQueue(from.items, from.index)
-        .then((q) => applyQueue(q.items || [], q.index))
-        .catch(() => {});
-    }
     onPlay(item);
-  }, [api, applyQueue, onPlay]);
+  }, [onPlay]);
 
   const playAll = useCallback((items: SharedVideoItem[], label: string) => {
     if (!items.length) return;
     toast(`Playing ${label} · ${items.length} ${items.length === 1 ? 'item' : 'items'}`);
-    play(items[0], { items, index: 0 });
-  }, [play, toast]);
+    onPlay(items[0]);
+  }, [onPlay, toast]);
 
   /**
-   * Starting a playlist replaces the shared queue, which on a long queue is a
-   * lot to lose to a stray press. Ask once before doing it; re-pressing PLAY ALL
-   * (now reading CONFIRM) goes ahead.
+   * Replacing the shared queue with a playlist is a lot to lose to a stray
+   * press, so ask once first; re-pressing PLAY ALL (now reading CONFIRM) goes
+   * ahead. Playing a single row never touches the queue — only this and the
+   * explicit QUEUE/QUEUE ALL actions edit it.
    */
   const playList = useCallback((label: string) => {
     if (!listItems.length) return;
@@ -206,8 +204,12 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
       return;
     }
     setConfirmPlayAll('');
-    playAll(listItems, label);
-  }, [confirmPlayAll, listItems, playAll, queue.length, toast]);
+    void api.setQueue(listItems, 0)
+      .then((q) => applyQueue(q.items || [], q.index))
+      .catch(() => {});
+    toast(`Playing ${label} · ${listItems.length} ${listItems.length === 1 ? 'item' : 'items'}`);
+    onPlay(listItems[0]);
+  }, [api, applyQueue, confirmPlayAll, listItems, onPlay, queue.length, toast]);
 
   const addToQueue = useCallback(async (item: MediaResult) => {
     setError('');
@@ -355,10 +357,10 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
     </View>
   );
 
-  const listRow = (item: SharedVideoItem, at: number, active: boolean, items: SharedVideoItem[], onRemove: () => void) => (
+  const listRow = (item: SharedVideoItem, at: number, active: boolean, onRemove: () => void) => (
     <View key={`${item.target}-${at}`} style={[styles.row, active && styles.rowActive]}>
       <Pressable focusable accessibilityRole="button" accessibilityLabel={`Play ${item.title}`}
-        onPress={() => play(item, { items, index: at })}
+        onPress={() => play(item)}
         style={({ focused }) => [styles.rowMain, focused && styles.rowFocused]}>
         <Text style={[styles.rowIndex, active && styles.rowIndexActive]}>{active ? '▶' : at + 1}</Text>
         {item.thumb ? <Image source={{ uri: item.thumb }} style={styles.rowThumb} /> : (
@@ -498,7 +500,7 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
             <FlatList
               key={`${kind}-queue`}
               data={queue}
-              renderItem={({ item, index }) => listRow(item, index, index === queueIndex, queue, () => void removeFromQueue(item))}
+              renderItem={({ item, index }) => listRow(item, index, index === queueIndex, () => void removeFromQueue(item))}
               keyExtractor={(item, index) => `${item.target}-${index}`}
               contentContainerStyle={styles.rows}
               showsVerticalScrollIndicator={false}
@@ -542,7 +544,7 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
             <FlatList
               key={`${kind}-${openList}`}
               data={listItems}
-              renderItem={({ item, index }) => listRow(item, index, false, listItems, () => void removeFromPlaylist(item))}
+              renderItem={({ item, index }) => listRow(item, index, false, () => void removeFromPlaylist(item))}
               keyExtractor={(item, index) => `${item.target}-${index}`}
               contentContainerStyle={styles.rows}
               showsVerticalScrollIndicator={false}

@@ -134,42 +134,44 @@ export function radioStations(): Promise<{ default?: string; stations: RadioStat
 
 export type QueueResponse = { items: SharedVideoItem[]; index: number };
 export type LibraryResponse = { playlists: { name: string; count: number }[] };
+/** Video and movie keep separate queues, playlists and Likes in the shared store. */
+export type MediaQueueKind = 'video' | 'movie';
 
-export function videoQueue(): Promise<QueueResponse> {
-  return cachedRead('video.queue', () => call('media.video.queue', {}, 15_000));
+export function videoQueue(kind: MediaQueueKind = 'video'): Promise<QueueResponse> {
+  return cachedRead(`${kind}.queue`, () => call('media.video.queue', { kind }, 15_000));
 }
-export function addVideoQueue(items: SharedVideoItem[]): Promise<QueueResponse> {
-  return call('media.video.queue.add', { items }, 15_000);
+export function addVideoQueue(items: SharedVideoItem[], kind: MediaQueueKind = 'video'): Promise<QueueResponse> {
+  return call('media.video.queue.add', { items, kind }, 15_000);
 }
-export function setVideoQueue(items: SharedVideoItem[], index: number): Promise<QueueResponse> {
-  return call('media.video.queue.set', { items, index }, 15_000);
+export function setVideoQueue(items: SharedVideoItem[], index: number, kind: MediaQueueKind = 'video'): Promise<QueueResponse> {
+  return call('media.video.queue.set', { items, index, kind }, 15_000);
 }
-export function removeVideoQueue(target: string): Promise<QueueResponse> {
-  return call('media.video.queue.remove', { target }, 15_000);
+export function removeVideoQueue(target: string, kind: MediaQueueKind = 'video'): Promise<QueueResponse> {
+  return call('media.video.queue.remove', { target, kind }, 15_000);
 }
-export function clearVideoQueue(): Promise<QueueResponse> {
-  return call('media.video.queue.clear', {}, 15_000);
+export function clearVideoQueue(kind: MediaQueueKind = 'video'): Promise<QueueResponse> {
+  return call('media.video.queue.clear', { kind }, 15_000);
 }
-export function videoLibrary(): Promise<LibraryResponse> {
-  return cachedRead('video.library', () => call('media.video.library', {}, 15_000));
+export function videoLibrary(kind: MediaQueueKind = 'video'): Promise<LibraryResponse> {
+  return cachedRead(`${kind}.library`, () => call('media.video.library', { kind }, 15_000));
 }
-export function videoPlaylist(name: string): Promise<{ items: SharedVideoItem[] }> {
-  return cachedRead(`video.playlist:${name}`, () => call('media.video.playlist', { name }, 15_000));
+export function videoPlaylist(name: string, kind: MediaQueueKind = 'video'): Promise<{ items: SharedVideoItem[] }> {
+  return cachedRead(`${kind}.playlist:${name}`, () => call('media.video.playlist', { name, kind }, 15_000));
 }
-export function addVideoPlaylist(name: string, item: SharedVideoItem): Promise<{ items: SharedVideoItem[] }> {
-  return call('media.video.playlist.add', { name, item }, 15_000);
+export function addVideoPlaylist(name: string, item: SharedVideoItem, kind: MediaQueueKind = 'video'): Promise<{ items: SharedVideoItem[] }> {
+  return call('media.video.playlist.add', { name, item, kind }, 15_000);
 }
-export function removeVideoPlaylist(name: string, target: string): Promise<{ items: SharedVideoItem[] }> {
-  return call('media.video.playlist.remove', { name, target }, 15_000);
+export function removeVideoPlaylist(name: string, target: string, kind: MediaQueueKind = 'video'): Promise<{ items: SharedVideoItem[] }> {
+  return call('media.video.playlist.remove', { name, target, kind }, 15_000);
 }
-export function createVideoPlaylist(name: string): Promise<LibraryResponse> {
-  return call('media.video.playlist.create', { name }, 15_000);
+export function createVideoPlaylist(name: string, kind: MediaQueueKind = 'video'): Promise<LibraryResponse> {
+  return call('media.video.playlist.create', { name, kind }, 15_000);
 }
-export function deleteVideoPlaylist(name: string): Promise<LibraryResponse> {
-  return call('media.video.playlist.delete', { name }, 15_000);
+export function deleteVideoPlaylist(name: string, kind: MediaQueueKind = 'video'): Promise<LibraryResponse> {
+  return call('media.video.playlist.delete', { name, kind }, 15_000);
 }
-export function toggleVideoLike(item: SharedVideoItem): Promise<{ liked: boolean }> {
-  return call('media.video.like', { item }, 15_000);
+export function toggleVideoLike(item: SharedVideoItem, kind: MediaQueueKind = 'video'): Promise<{ liked: boolean }> {
+  return call('media.video.like', { item, kind }, 15_000);
 }
 export function musicQueue(): Promise<QueueResponse> {
   return cachedRead('music.queue', () => call('media.queue', {}, 15_000));

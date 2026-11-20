@@ -9,6 +9,8 @@ import { addMusicPlaylist, addMusicQueue, addVideoPlaylist, addVideoQueue, clear
 
 export type MediaOverlayProps = {
   kind: 'audio' | 'video';
+  /** Whether the stream is a video or a movie, for the shared queue it edits. */
+  mediaKind?: 'video' | 'movie';
   url?: string;
   /** Separate audio track when the video rendition carries no sound. */
   audioUrl?: string;
@@ -243,7 +245,7 @@ function AudioOverlay({
   const playSaved = (at: number) => {
     const item = playlistItems[at];
     if (!item?.target || !onPlayTarget) return;
-    void addMusicQueue([item]).catch(() => {});
+    // Playing one item leaves the shared queue alone; +Q is the explicit add.
     onPlayTarget(item.target, item.title || 'Freeda Music', item.subtitle, item.thumb);
     setPanel('');
   };
@@ -376,6 +378,7 @@ function VideoOverlay({
   offlineNote,
   target,
   qualities,
+  mediaKind = 'video',
   onPlayTarget,
   onClose,
 }: Omit<MediaOverlayProps, 'kind' | 'thumb'>) {
@@ -416,18 +419,18 @@ function VideoOverlay({
 
   useEffect(() => {
     let live = true;
-    videoQueue().then((q) => {
+    videoQueue(mediaKind).then((q) => {
       if (!live) return;
       setQueue(q.items || []);
       const i = (q.items || []).findIndex((entry) => entry.target === target);
       setQueueIndex(i >= 0 ? i : q.index ?? -1);
-      if (i >= 0) void setVideoQueue(q.items, i).catch(() => {});
+      if (i >= 0) void setVideoQueue(q.items, i, mediaKind).catch(() => {});
     }).catch(() => {});
-    videoPlaylist('Liked').then((saved) => {
+    videoPlaylist('Liked', mediaKind).then((saved) => {
       if (live) setLiked((saved.items || []).some((entry) => entry.target === target));
     }).catch(() => {});
     return () => { live = false; };
-  }, [target]);
+  }, [mediaKind, target]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -447,16 +450,16 @@ function VideoOverlay({
     const item = queue[at];
     if (!item?.target || !onPlayTarget) return;
     setQueueIndex(at);
-    void setVideoQueue(queue, at).catch(() => {});
+    void setVideoQueue(queue, at, mediaKind).catch(() => {});
     onPlayTarget(item.target, item.title || 'Freeda Video', item.subtitle, item.thumb);
-  }, [onPlayTarget, queue]);
+  }, [mediaKind, onPlayTarget, queue]);
 
   const toggleLike = useCallback(async () => {
     if (!target) return;
     const item = { target, title, subtitle, thumb: '', url };
-    try { setLiked((await toggleVideoLike(item)).liked); } catch (error) { setActionError(describeError(error)); }
+    try { setLiked((await toggleVideoLike(item, mediaKind)).liked); } catch (error) { setActionError(describeError(error)); }
     revealControls();
-  }, [revealControls, subtitle, target, title, url]);
+  }, [mediaKind, revealControls, subtitle, target, title, url]);
 
   const addToPlaylist = useCallback(async () => {
     if (!target) return;
@@ -465,11 +468,11 @@ function VideoOverlay({
     setPanelBusy('load');
     setNotice('');
     try {
-      const library = await videoLibrary();
+      const library = await videoLibrary(mediaKind);
       setPlaylists(library.playlists || []);
     } catch (error) { setActionError(describeError(error)); }
     finally { setPanelBusy(''); }
-  }, [revealControls, target]);
+  }, [mediaKind, revealControls, target]);
 
   const openQueue = useCallback(() => {
     setNotice('');
@@ -479,42 +482,42 @@ function VideoOverlay({
 
   const removeQueued = useCallback(async (item: SharedVideoItem) => {
     try {
-      const q = await removeVideoQueue(item.target);
+      const q = await removeVideoQueue(item.target, mediaKind);
       setQueue(q.items || []);
       setQueueIndex(q.index ?? -1);
       setNotice(`Removed “${item.title}” from the queue`);
     } catch (error) { setActionError(describeError(error)); }
-  }, []);
+  }, [mediaKind]);
 
   const clearQueued = useCallback(async () => {
     try {
-      const q = await clearVideoQueue();
+      const q = await clearVideoQueue(mediaKind);
       setQueue(q.items || []);
       setQueueIndex(q.index ?? -1);
       setNotice('Queue cleared on every device');
     } catch (error) { setActionError(describeError(error)); }
-  }, []);
+  }, [mediaKind]);
 
   const saveToPlaylist = useCallback(async (name: string) => {
     if (!target) return;
     setPanelBusy(name);
     try {
-      await addVideoPlaylist(name, { target, title, subtitle, thumb: '', url });
+      await addVideoPlaylist(name, { target, title, subtitle, thumb: '', url }, mediaKind);
       setPanel('');
       setNotice(`Saved to “${name}”`);
     } catch (error) { setActionError(describeError(error)); }
     finally { setPanelBusy(''); }
-  }, [subtitle, target, title, url]);
+  }, [mediaKind, subtitle, target, title, url]);
 
   const createPlaylist = useCallback(async (name: string) => {
     setPanelBusy(name);
     try {
-      const library = await createVideoPlaylist(name);
+      const library = await createVideoPlaylist(name, mediaKind);
       setPlaylists(library.playlists || []);
       setNotice(`Created playlist “${name}”`);
     } catch (error) { setActionError(describeError(error)); }
     finally { setPanelBusy(''); }
-  }, []);
+  }, [mediaKind]);
 
   const openSaved = useCallback(async (name: string) => {
     setPlaylistName(name);
@@ -522,17 +525,17 @@ function VideoOverlay({
     setPanel('playlist-items');
     setPanelBusy('load');
     try {
-      const saved = await videoPlaylist(name);
+      const saved = await videoPlaylist(name, mediaKind);
       setPlaylistItems(saved.items || []);
     } catch (error) { setActionError(describeError(error)); }
     finally { setPanelBusy(''); }
     revealControls();
-  }, [revealControls]);
+  }, [mediaKind, revealControls]);
 
   const playSaved = useCallback((at: number) => {
     const item = playlistItems[at];
     if (!item?.target || !onPlayTarget) return;
-    void addVideoQueue([item]).catch(() => {});
+    // Playing one item leaves the shared queue alone; QUEUE is the explicit add.
     onPlayTarget(item.target, item.title || 'Freeda Video', item.subtitle, item.thumb);
     setPanel('');
   }, [onPlayTarget, playlistItems]);
@@ -540,11 +543,11 @@ function VideoOverlay({
   const removeSaved = useCallback(async (item: SharedVideoItem) => {
     if (!playlistName) return;
     try {
-      const saved = await removeVideoPlaylist(playlistName, item.target);
+      const saved = await removeVideoPlaylist(playlistName, item.target, mediaKind);
       setPlaylistItems(saved.items || []);
       setNotice(`Removed “${item.title}” from “${playlistName}”`);
     } catch (error) { setActionError(describeError(error)); }
-  }, [playlistName]);
+  }, [mediaKind, playlistName]);
 
   const changeQuality = useCallback(() => {
     if (!qualities?.length) return;
@@ -765,7 +768,7 @@ function VideoOverlay({
             <Control label="Next" onPress={() => queueIndex >= 0 && queueIndex < queue.length - 1 && playQueueItem(queueIndex + 1)} disabled={queueIndex < 0 || queueIndex >= queue.length - 1}>▶|</Control>
             <Control label="Like video" onPress={() => void toggleLike()}>{liked ? '♥' : '♡'}</Control>
             <Control label="Add to shared queue" onPress={() => {
-              if (target) void addVideoQueue([{ target, title, subtitle, url }]).then((q) => {
+              if (target) void addVideoQueue([{ target, title, subtitle, url }], mediaKind).then((q) => {
                 setQueue(q.items);
                 setQueueIndex(q.index ?? -1);
                 setNotice(`Added “${title}” to the shared queue`);
@@ -852,6 +855,7 @@ export default function MediaOverlay(props: MediaOverlayProps) {
       offlineNote={props.offlineNote}
       target={props.target}
       qualities={props.qualities}
+      mediaKind={props.mediaKind}
       onPlayTarget={props.onPlayTarget}
       onClose={props.onClose}
     />

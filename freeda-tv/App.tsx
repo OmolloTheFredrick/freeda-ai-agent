@@ -11,7 +11,7 @@ import {
 import MediaOverlay from './src/MediaOverlay';
 import { MediaLibrary } from './src/MediaLibrary';
 import { RadioBrowser } from './src/RadioBrowser';
-import { addMusicQueue, addVideoQueue, resolveMedia, type MediaResult, type ResolveKind, type ResolvedMedia } from './src/mediaGateway';
+import { resolveMedia, type MediaResult, type ResolveKind, type ResolvedMedia } from './src/mediaGateway';
 import RadioWidget from './src/RadioWidget';
 
 /**
@@ -148,8 +148,6 @@ export default function App() {
     });
     try {
       const resolved = await resolveMedia(kind, item.target);
-      if (kind === 'music') await addMusicQueue([{ ...item, url: resolved.url }]);
-      else await addVideoQueue([{ ...item, url: resolved.url }]);
       setMedia((current) => !current || !('target' in current) || current.target !== item.target ? current : {
         ...current,
         kind: playerKind,
@@ -294,6 +292,7 @@ export default function App() {
         <MediaOverlay
           key={`${media.kind}:${media.target ?? media.url}`}
           kind={media.kind === 'movie' ? 'video' : media.kind}
+          mediaKind={media.kind === 'audio' ? undefined : media.kind}
           url={media.url}
           audioUrl={media.audioUrl}
           title={media.label}
