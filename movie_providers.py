@@ -261,10 +261,15 @@ def vidy_resolve(tmdb_id: str, title: str = "", year: int = 0,
                  season: int = 1, episode: int = 1) -> dict:
     """Resolve a TMDB id through Vidy, looking up missing metadata first."""
     if not title or not year or not imdb_id:
-        meta = vidy_metadata(tmdb_id, kind=("tv" if media_type == "tv" else "movie"))
-        title = title or meta["title"]
-        year = year or meta["year"]
-        imdb_id = imdb_id or meta["imdb_id"]
+        try:
+            meta = vidy_metadata(tmdb_id, kind=("tv" if media_type == "tv" else "movie"))
+            title = title or meta["title"]
+            year = year or meta["year"]
+            imdb_id = imdb_id or meta["imdb_id"]
+        except Exception:  # noqa: BLE001
+            # Vidy resolves by tmdbId alone, so a throttled metadata endpoint
+            # (it answers 429 often) must not take the whole provider down.
+            pass
     return vidy_sources(tmdb_id, title, year, imdb_id,
                         media_type=media_type, season=season, episode=episode)
 
@@ -279,15 +284,16 @@ def resolve_movie(tmdb_id: str, title: str = "", year: int = 0,
     """
     errors: list[str] = []
     try:
-        candidate = vidbolt_resolve(tmdb_id)
-        if probe_hls(candidate["url"], referer=candidate.get("referer", "")):
+        candidate = _select_playable(vidbolt_resolve(tmdb_id))
+        if candidate:
             return candidate
         errors.append("VidBolt's stream was not reachable")
     except Exception as exc:  # noqa: BLE001
         errors.append(str(exc))
     try:
-        candidate = vidy_resolve(tmdb_id, title=title, year=year, imdb_id=imdb_id)
-        if probe_hls(candidate["url"], referer=candidate.get("referer", "")):
+        candidate = _select_playable(vidy_resolve(
+            tmdb_id, title=title, year=year, imdb_id=imdb_id))
+        if candidate:
             return candidate
         errors.append("Vidy's stream was not reachable")
     except Exception as exc:  # noqa: BLE001
@@ -309,16 +315,17 @@ def resolve_title(tmdb_id: str, kind: str = "movie", season: int = 1,
         return resolve_movie(tmdb_id, title=title, year=year, imdb_id=imdb_id)
     errors: list[str] = []
     try:
-        candidate = vidy_resolve(tmdb_id, title=title, year=year, imdb_id=imdb_id,
-                                 media_type="tv", season=season, episode=episode)
-        if probe_hls(candidate["url"], referer=candidate.get("referer", "")):
+        candidate = _select_playable(vidy_resolve(
+            tmdb_id, title=title, year=year, imdb_id=imdb_id,
+            media_type="tv", season=season, episode=episode))
+        if candidate:
             return candidate
         errors.append("Vidy's stream was not reachable")
     except Exception as exc:  # noqa: BLE001
         errors.append(str(exc))
     try:
-        candidate = vidbolt_resolve_tv(tmdb_id, season, episode)
-        if probe_hls(candidate["url"], referer=candidate.get("referer", "")):
+        candidate = _select_playable(vidbolt_resolve_tv(tmdb_id, season, episode))
+        if candidate:
             return candidate
         errors.append("VidBolt's stream was not reachable")
     except Exception as exc:  # noqa: BLE001
@@ -369,16 +376,41 @@ def probe_hls(url: str, timeout: float = 12.0, referer: str = "") -> bool:
                     if line.startswith("#EXT-X-STREAM-INF") and i + 1 < len(lines)]
         if not variants:
             variants = [url]
-        variants.sort(key=lambda v: "tiles" in v)  # real video bands first
+        # A ``tiles`` sprite preview is never real video; only fall back to it
+        # when the master lists nothing else.
+        variants = [v for v in variants if "tiles" not in v] or variants
+        # A working variant playlist and its first segment arrive in ~1s, so a
+        # hung one is rejected quickly instead of burning the full timeout.
+        step = min(timeout, 6.0)
         for variant in variants:
             try:
-                if _first_segment_fetchable(variant, timeout, headers):
+                if _first_segment_fetchable(variant, step, headers):
                     return True
             except Exception:  # noqa: BLE001
                 continue
         return False
     except Exception:  # noqa: BLE001
         return False
+
+
+def _select_playable(candidate: dict, timeout: float = 12.0) -> dict | None:
+    """Return ``candidate`` pointed at its first stream that actually plays.
+
+    A provider can hand back a master that hangs while the per-quality playlists
+    it lists still load (Vidy does this for some titles) — or the reverse. Try
+    the master first, then every listed source, and keep whichever serves
+    segments. ``None`` when none of them do.
+    """
+    referer = candidate.get("referer", "")
+    urls: list[str] = []
+    for url in ([candidate.get("url")]
+                + [s.get("url") for s in (candidate.get("sources") or [])]):
+        if url and url not in urls:
+            urls.append(url)
+    for url in urls:
+        if probe_hls(url, timeout=timeout, referer=referer):
+            return candidate if url == candidate.get("url") else {**candidate, "url": url}
+    return None
 
 
 # ---------------------------------------------------------------------------
