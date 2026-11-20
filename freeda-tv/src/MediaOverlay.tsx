@@ -54,11 +54,16 @@ function seekAudio(player: ReturnType<typeof useAudioPlayer>, seconds: number) {
   player.seekTo(seconds);
 }
 
-function configureAudio() {
+function configureAudio(mixing = false) {
   setAudioModeAsync({
     playsInSilentMode: true,
     shouldPlayInBackground: true,
-    interruptionMode: 'doNotMix',
+    // The video overlay pairs a video-only stream with a separate expo-audio
+    // companion track. Exclusive focus (`doNotMix`) makes the video player
+    // request AUDIOFOCUS_GAIN, which delivers AUDIOFOCUS_LOSS to the companion
+    // and silences it — so the two players mix instead. Audio-only overlays
+    // keep exclusive focus.
+    interruptionMode: mixing ? 'mixWithOthers' : 'doNotMix',
   }).catch((error: unknown) => {
     console.error('[MediaOverlay] setAudioModeAsync failed:', describeError(error));
   });
@@ -402,7 +407,12 @@ function VideoOverlay({
   const [playlistItems, setPlaylistItems] = useState<SharedVideoItem[]>([]);
   const [notice, setNotice] = useState('');
   const [stalled, setStalled] = useState(false);
-  const player = useVideoPlayer(null, (p) => { p.loop = false; });
+  const player = useVideoPlayer(null, (p) => {
+    p.loop = false;
+    // Do not take exclusive audio focus: the paired `companion` track must be
+    // able to play at the same time as this video-only stream.
+    p.audioMixingMode = 'mixWithOthers';
+  });
   const companion = useAudioPlayer(null, { updateInterval: 500 });
   const companionStatus = useAudioPlayerStatus(companion);
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
@@ -591,7 +601,7 @@ function VideoOverlay({
   }, []);
 
   useEffect(() => {
-    configureAudio();
+    configureAudio(true);
   }, []);
 
   useEffect(() => {
