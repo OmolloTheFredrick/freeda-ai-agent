@@ -27,11 +27,10 @@ Setup (once)
    it is enough for Freeda to keep working with no further prompts. Re-run
    ``auth`` only if you add scopes or revoke access.
 
-Scopes requested (minimal set for read + draft + send):
+Scopes requested (one scope covers everything the tool does):
 
-    gmail.readonly  list, search, and read messages and threads
-    gmail.compose   create drafts
-    gmail.send      send messages
+    gmail.modify  read, compose and send, and change labels (archive,
+                  mark read, move to Trash). It cannot permanently delete.
 
 Nothing here is imported at module load in a way that breaks the agent when the
 Google libraries are absent; the imports stay inside the functions that need
@@ -47,9 +46,7 @@ from pathlib import Path
 from typing import Optional
 
 SCOPES = [
-    "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/gmail.compose",
-    "https://www.googleapis.com/auth/gmail.send",
+    "https://www.googleapis.com/auth/gmail.modify",
 ]
 
 CLIENT_SECRET_ENV = "FREEDA_GMAIL_CLIENT_SECRET"
@@ -112,10 +109,43 @@ def _libraries_available() -> tuple[bool, str]:
     return True, ""
 
 
+def token_scopes() -> set[str]:
+    """The scopes actually recorded in the saved token.
+
+    ``Credentials.scopes`` cannot be trusted for this check: google-auth fills
+    it from the ``scopes`` argument passed to ``from_authorized_user_file``, so
+    it echoes back what we asked for rather than what the user granted.
+    """
+    try:
+        data = json.loads(token_path().read_text())
+    except (OSError, ValueError):
+        return set()
+    scopes = data.get("scopes")
+    if isinstance(scopes, str):
+        scopes = [scopes]
+    return {str(scope) for scope in (scopes or [])}
+
+
+def _scopes_ok() -> bool:
+    return set(SCOPES).issubset(token_scopes())
+
+
+def _save_token(creds) -> None:
+    """Persist a token without letting our scope list overwrite what was granted."""
+    fresh = json.loads(creds.to_json())
+    recorded = token_scopes()
+    if recorded:
+        fresh["scopes"] = sorted(recorded)
+    _write_private(token_path(), json.dumps(fresh, indent=2))
+
+
 def is_configured() -> bool:
-    """True when a client secret exists and the libraries are importable."""
+    """True when the libraries are importable, a client secret exists, and the
+    saved token actually carries the scopes the tool needs."""
     ok, _ = _libraries_available()
-    return ok and client_secret_path() is not None
+    if not ok or client_secret_path() is None:
+        return False
+    return token_path().is_file() and _scopes_ok()
 
 
 def setup_hint() -> str:
@@ -138,6 +168,13 @@ def setup_hint() -> str:
             f"Gmail has a client secret but no saved token yet. Run "
             f"`python gmail_client.py auth` once to authorize; the token is "
             f"written to {token_path()}."
+        )
+    if not _scopes_ok():
+        granted = ", ".join(sorted(token_scopes())) or "none recorded"
+        return (
+            "Gmail's saved token is missing a scope Freeda now needs "
+            f"({', '.join(SCOPES)}). Granted: {granted}. Run "
+            "`python gmail_client.py auth` once to re-authorize."
         )
     return ""
 
@@ -164,7 +201,9 @@ def authorize(interactive: bool = True, port: int = 0):
 
     token = token_path()
     creds = None
-    if token.is_file():
+    # Only reuse a token whose recorded scopes cover what we need; a token from
+    # before a scope change is still "valid", but cannot do the new work.
+    if token.is_file() and _scopes_ok():
         try:
             creds = Credentials.from_authorized_user_file(str(token), SCOPES)
         except (OSError, ValueError):
@@ -173,12 +212,13 @@ def authorize(interactive: bool = True, port: int = 0):
     if creds and creds.expired and creds.refresh_token:
         creds.refresh(Request())
     if creds and creds.valid:
-        _write_private(token, creds.to_json())
+        _save_token(creds)
         return creds
 
     if not interactive:
         raise FileNotFoundError(
-            f"no usable Gmail token at {token}; run `python gmail_client.py auth`"
+            f"no usable Gmail token at {token} for scopes {SCOPES}; "
+            "run `python gmail_client.py auth`"
         )
 
     secret = client_secret_path()

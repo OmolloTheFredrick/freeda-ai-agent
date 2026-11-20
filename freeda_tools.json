@@ -156,7 +156,7 @@
     },
     "gmail": {
       "cmd": "/gmail",
-      "desc": "Search, read, draft, reply to and send Gmail (send is confirmed first)",
+      "desc": "Read and triage Gmail: search, recipients, drafts, replies, send, archive/label (all changes confirmed)",
       "source": "gmail_tool"
     },
     "mpesa_transactions": {

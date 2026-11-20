@@ -1,9 +1,17 @@
-"""Freeda tool for the user's Gmail inbox: search, read, draft, reply, and send.
+"""Freeda tool for the user's Gmail inbox: read, triage, draft, reply, and send.
 
-Read and draft are immediate. Anything that *leaves the mailbox* (``send``, and
-``reply`` with ``mode="send"``) is shown to the user on the approval card first;
-if no UI is attached the request is denied rather than sent silently. See
-``gmail_client.py`` for the one-time OAuth setup.
+Reading, searching, and the recipient lookup are immediate. Anything that
+*changes* the mailbox is shown to the user on the approval card first:
+
+  * ``send`` and ``reply`` (``mode="send"``) — the card also asks whether to
+    include Freeda's signature, defaulting to off for automated senders;
+  * ``apply`` — archive, mark read/unread, star, label, or trash, in one batch.
+
+If no UI is attached the request is denied rather than acted on silently.
+
+Tone is recipient-aware: ``action=recipient`` reports the relationship on file
+and a suggested register, and the send card repeats it so a mismatch is easy to
+spot. See ``gmail_client.py`` for the one-time OAuth setup.
 """
 from __future__ import annotations
 
@@ -13,20 +21,29 @@ import re
 from email.message import EmailMessage
 from email.utils import parseaddr
 from html import unescape
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import approvals
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
+import email_recipients
 import email_signature
 import gmail_client
 
-# Metadata headers we surface in list/search results.
-_LIST_HEADERS = ["From", "To", "Cc", "Subject", "Date"]
-
 # Keep responses small enough to read in a chat turn.
 _MAX_RESULTS_CAP = 25
+# One approval should not cover an unbounded sweep of the mailbox.
+_MAX_BATCH = 50
+
+# op -> (add labels, remove labels) for action=apply.
+_APPLY_OPS = {
+    "archive": ([], ["INBOX"]),
+    "read": ([], ["UNREAD"]),
+    "unread": (["UNREAD"], []),
+    "star": (["STARRED"], []),
+    "unstar": ([], ["STARRED"]),
+}
 
 
 def _header(payload: dict, name: str) -> str:
@@ -56,11 +73,7 @@ def _strip_html(html: str) -> str:
 
 
 def _extract_body(payload: dict, prefer: str = "text/plain") -> str:
-    """Best-effort plain text for a message payload.
-
-    ``prefer`` picks which part wins when both are present; callers asking for
-    HTML still fall back to plain text so nothing comes back empty.
-    """
+    """Best-effort plain text for a message payload."""
     plain, html = "", ""
 
     def walk(part: dict) -> None:
@@ -99,15 +112,20 @@ class GmailTool(BaseTool):
     name = "gmail"
     description = (
         "Read and act on the user's Gmail inbox. "
-        "action=search finds messages (query uses Gmail search syntax, e.g. "
-        "'is:unread', 'from:alice', 'subject:invoice', 'newer_than:7d'); "
-        "action=read opens one message by id; action=thread opens a whole "
-        "conversation; action=reply answers a message in its thread (mode='draft' "
-        "or 'send'); action=draft creates a new draft; action=send sends a new "
-        "message; action=labels lists mailbox labels; action=profile shows the "
-        "signed-in address. Freeda's own signature is appended to every message "
-        "automatically; do not add one yourself. Sending is always confirmed by "
-        "the user first."
+        "action=search finds messages (Gmail search syntax, e.g. 'is:unread', "
+        "'from:alice', 'subject:invoice', 'newer_than:7d'); action=read opens one "
+        "message by id; action=thread opens a conversation; action=labels lists "
+        "labels; action=profile shows the signed-in address. "
+        "Before writing to someone, call action=recipient with their email or name "
+        "to get their relationship and the right register (a note to a girlfriend "
+        "should not read like one to a colleague, boss, or delivery service). "
+        "action=reply answers a message in its thread (mode='draft' or 'send'); "
+        "action=draft creates a new draft; action=send sends a new message; "
+        "action=apply archives, marks read/unread, stars, labels or trashes known "
+        "message ids (op=archive|read|unread|star|unstar|trash|label). "
+        "Freeda's signature is added automatically and the send card asks whether "
+        "to include it; do not write one yourself. Every send and every apply is "
+        "confirmed by the user first."
     )
     parameters = {
         "type": "object",
@@ -115,8 +133,8 @@ class GmailTool(BaseTool):
             "action": {
                 "type": "string",
                 "enum": [
-                    "search", "read", "thread", "reply",
-                    "draft", "send", "labels", "profile",
+                    "search", "read", "thread", "recipient", "labels", "profile",
+                    "reply", "draft", "send", "apply",
                 ],
                 "description": "What to do.",
             },
@@ -132,6 +150,8 @@ class GmailTool(BaseTool):
                 "type": "string",
                 "description": "Thread id (action=thread, or to force a thread on draft/send).",
             },
+            "name": {"type": "string", "description": "Person's name (action=recipient)."},
+            "email": {"type": "string", "description": "Person's email address (action=recipient), or the recipient for draft/send."},
             "to": {"type": "string", "description": "Recipient(s), comma-separated (draft/send)."},
             "cc": {"type": "string", "description": "Cc recipient(s), comma-separated."},
             "bcc": {"type": "string", "description": "Bcc recipient(s), comma-separated."},
@@ -141,6 +161,33 @@ class GmailTool(BaseTool):
                 "type": "string",
                 "enum": ["draft", "send"],
                 "description": "For action=reply: prepare a draft or send it. Defaults to 'draft'.",
+            },
+            "signature": {
+                "type": "boolean",
+                "description": (
+                    "Whether to include Freeda's signature. Leave unset to let the "
+                    "user choose on the send card."
+                ),
+            },
+            "message_ids": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Message ids to act on (action=apply).",
+            },
+            "op": {
+                "type": "string",
+                "enum": ["archive", "read", "unread", "star", "unstar", "trash", "label"],
+                "description": "What to do to message_ids (action=apply).",
+            },
+            "labels": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Label names to add (action=apply, op=label).",
+            },
+            "remove_labels": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Label names to remove (action=apply, op=label).",
             },
             "max_results": {
                 "type": "integer",
@@ -165,9 +212,24 @@ class GmailTool(BaseTool):
             raise RuntimeError(gmail_client.setup_hint() or str(exc)) from exc
 
     @staticmethod
-    def _signed(body: str) -> str:
-        """Freeda signs everything she sends, so recipients know it is her."""
-        return email_signature.text_body(body)
+    def _body(raw_body: str, include_signature: bool) -> str:
+        """Freeda signs what she sends, unless the user says otherwise."""
+        return email_signature.text_body(raw_body) if include_signature else raw_body.strip()
+
+    def _message(self, body: str, *, to: str, subject: str, cc: str = "",
+                 bcc: str = "", in_reply_to: str = "", references: str = "") -> EmailMessage:
+        message = EmailMessage()
+        message["To"] = to
+        if cc:
+            message["Cc"] = cc
+        if bcc:
+            message["Bcc"] = bcc
+        message["Subject"] = subject
+        if in_reply_to:
+            message["In-Reply-To"] = in_reply_to
+            message["References"] = references
+        message.set_content(body)
+        return message
 
     def _get_message(self, message_id: str, fmt: str = "full") -> dict:
         return (
@@ -188,7 +250,28 @@ class GmailTool(BaseTool):
             return svc.messages().send(userId="me", body=body).execute()
         return svc.drafts().create(userId="me", body={"message": body}).execute()
 
-    # -- actions ----------------------------------------------------------
+    def _label_ids(self, names: List[str]) -> Dict[str, str]:
+        """Map label names (case-insensitive) to ids; raise on an unknown name."""
+        labels = self._service().users().labels().list(userId="me").execute().get("labels", []) or []
+        by_name = {str(lbl.get("name", "")).lower(): lbl.get("id", "") for lbl in labels}
+        found: Dict[str, str] = {}
+        missing: List[str] = []
+        for name in names:
+            key = str(name or "").strip().lower()
+            if not key:
+                continue
+            if key in by_name:
+                found[str(name).strip()] = by_name[key]
+            else:
+                missing.append(str(name).strip())
+        if missing:
+            raise ValueError(
+                f"unknown label(s): {', '.join(missing)}. "
+                f"Available: {', '.join(sorted(by_name))}"
+            )
+        return found
+
+    # -- read-only actions -------------------------------------------------
     def _act_search(self, args: dict) -> str:
         query = str(args.get("query") or "in:inbox")
         limit = max(1, min(int(args.get("max_results") or 10), _MAX_RESULTS_CAP))
@@ -199,8 +282,7 @@ class GmailTool(BaseTool):
             return f"No messages matched '{query}'."
         lines = [f"Gmail search '{query}' — {len(ids)} shown:"]
         for i, mid in enumerate(ids, 1):
-            msg = self._get_message(mid, fmt="metadata")
-            lines.append(_brief(msg, index=i))
+            lines.append(_brief(self._get_message(mid, fmt="metadata"), index=i))
         if listing.get("nextPageToken"):
             lines.append("(more results available; narrow the query to see them)")
         return "\n".join(lines)
@@ -211,21 +293,25 @@ class GmailTool(BaseTool):
             return "Error: message_id is required for action=read."
         msg = self._get_message(mid, fmt="full")
         payload = msg.get("payload") or {}
-        body = _extract_body(payload)
         parts = [
             f"From: {_header(payload, 'From')}",
             f"To: {_header(payload, 'To')}",
         ]
         if _header(payload, "Cc"):
             parts.append(f"Cc: {_header(payload, 'Cc')}")
-        parts.append(f"Subject: {_header(payload, 'Subject')}")
-        parts.append(f"Date: {_header(payload, 'Date')}")
-        parts.append(f"Message-ID: {_header(payload, 'Message-ID')}")
+        parts += [
+            f"Subject: {_header(payload, 'Subject')}",
+            f"Date: {_header(payload, 'Date')}",
+            f"Message-ID: {_header(payload, 'Message-ID')}",
+        ]
         label_ids = ", ".join(msg.get("labelIds", []) or [])
         if label_ids:
             parts.append(f"Labels: {label_ids}")
         parts.append("")
-        parts.append(body or "(no readable text body; it may be an attachment-only message)")
+        parts.append(
+            _extract_body(payload)
+            or "(no readable text body; it may be an attachment-only message)"
+        )
         return "\n".join(parts)
 
     def _act_thread(self, args: dict) -> str:
@@ -239,24 +325,79 @@ class GmailTool(BaseTool):
         lines = [f"Thread {tid} — {len(messages)} message(s):"]
         for i, msg in enumerate(messages, 1):
             payload = msg.get("payload") or {}
-            lines.append("")
-            lines.append(
+            lines += [
+                "",
                 f"--- {i}. {_header(payload, 'From')} · {_header(payload, 'Date')} "
-                f"· id {msg.get('id', '?')} ---"
-            )
-            lines.append(f"Subject: {_header(payload, 'Subject')}")
-            lines.append(_extract_body(payload))
+                f"· id {msg.get('id', '?')} ---",
+                f"Subject: {_header(payload, 'Subject')}",
+                _extract_body(payload),
+            ]
         return "\n".join(lines)
 
+    def _act_recipient(self, args: dict) -> str:
+        query = str(args.get("email") or args.get("name") or args.get("query") or "").strip()
+        if not query:
+            return "Error: give an 'email' or 'name' for action=recipient."
+        return email_recipients.as_text(email_recipients.resolve(query))
+
+    def _act_labels(self) -> str:
+        labels = self._service().users().labels().list(userId="me").execute().get("labels", []) or []
+        names = sorted(str(lbl.get("name", "")) for lbl in labels)
+        return "Gmail labels: " + ", ".join(n for n in names if n)
+
+    def _act_profile(self) -> str:
+        who = gmail_client.profile().get("emailAddress", "(unknown)")
+        return f"Signed in to Gmail as {who}."
+
+    # -- composing ---------------------------------------------------------
+    def _resolve_recipient(self, address: str) -> Optional[Dict[str, Any]]:
+        try:
+            return email_recipients.resolve(address)
+        except Exception:  # a lookup must never block a send
+            return None
+
+    def _pending(self, *, raw_body: str, to: str, subject: str, thread_id: Optional[str],
+                 cc: str = "", bcc: str = "", in_reply_to: str = "",
+                 references: str = "", summary: str, signature: Optional[bool]) -> Dict[str, Any]:
+        """Everything the approval step needs, with the body built on decision."""
+        return {
+            "summary": summary,
+            "to": to,
+            "subject": subject,
+            "raw_body": raw_body,
+            "signature": signature,
+            "recipient": self._resolve_recipient(to),
+            "thread_id": thread_id,
+            "build": lambda include: self._message(
+                self._body(raw_body, include), to=to, subject=subject, cc=cc, bcc=bcc,
+                in_reply_to=in_reply_to, references=references,
+            ),
+        }
+
+    def _act_draft(self, args: dict) -> str:
+        to = str(args.get("to") or "").strip()
+        raw_body = str(args.get("body") or "")
+        if not to or not raw_body:
+            return "Error: 'to' and 'body' are required for action=draft."
+        signature = args.get("signature")
+        include = True if signature is None else bool(signature)
+        message = self._message(
+            self._body(raw_body, include), to=to, subject=str(args.get("subject") or "(no subject)"),
+            cc=str(args.get("cc") or ""), bcc=str(args.get("bcc") or ""),
+        )
+        created = self._send_or_draft(message, str(args.get("thread_id") or "") or None, send=False)
+        draft_id = (created.get("draft") or {}).get("id") or created.get("id")
+        note = "with my signature" if include else "without a signature"
+        return f"Draft created to {to} (subject '{message['Subject']}', {note}, draft id {draft_id})."
+
     def _act_reply(self, args: dict) -> tuple[str, Optional[dict]]:
-        """Returns (text, approval_payload) where payload is set only for sends."""
         mid = str(args.get("message_id") or "").strip()
         if not mid:
             return "Error: message_id is required for action=reply.", None
         raw_body = str(args.get("body") or "")
         if not raw_body:
             return "Error: body is required for action=reply.", None
-        body = self._signed(raw_body)
+
         mode = str(args.get("mode") or "draft")
         original = self._get_message(mid, fmt="metadata")
         payload = original.get("payload") or {}
@@ -267,89 +408,118 @@ class GmailTool(BaseTool):
         if subject and not subject.lower().startswith("re:"):
             subject = f"Re: {subject}"
         references = " ".join(x for x in [_header(payload, "References"), msg_id] if x)
-
-        message = EmailMessage()
-        message["To"] = str(args.get("to") or orig_addr or orig_from)
-        if args.get("cc"):
-            message["Cc"] = str(args["cc"])
-        if args.get("bcc"):
-            message["Bcc"] = str(args["bcc"])
-        message["Subject"] = subject or "Re:"
-        if msg_id:
-            message["In-Reply-To"] = msg_id
-            message["References"] = references
-        message.set_content(body)
-
+        to = str(args.get("to") or orig_addr or orig_from)
         thread_id = str(args.get("thread_id") or original.get("threadId") or "") or None
+
         if mode == "send":
-            summary = (
-                f"Reply to {orig_from} — subject '{message['Subject']}' "
-                f"in thread {thread_id or '(new)'}"
+            return "", self._pending(
+                raw_body=raw_body, to=to, subject=subject or "Re:", thread_id=thread_id,
+                cc=str(args.get("cc") or ""), bcc=str(args.get("bcc") or ""),
+                in_reply_to=msg_id, references=references,
+                summary=f"Reply to {orig_from} — subject '{subject or 'Re:'}'",
+                signature=args.get("signature"),
             )
-            return "", {
-                "preview": f"To: {message['To']}\nSubject: {message['Subject']}\n\n{body}",
-                "summary": summary,
-                "message": message,
-                "thread_id": thread_id,
-            }
+
+        signature = args.get("signature")
+        include = True if signature is None else bool(signature)
+        message = self._message(
+            self._body(raw_body, include), to=to, subject=subject or "Re:",
+            cc=str(args.get("cc") or ""), bcc=str(args.get("bcc") or ""),
+            in_reply_to=msg_id, references=references,
+        )
         sent = self._send_or_draft(message, thread_id, send=False)
         draft_id = (sent.get("draft") or {}).get("id") or sent.get("id")
         return (
-            f"Draft reply created to {message['To']} "
+            f"Draft reply created to {to} "
             f"(subject '{message['Subject']}', draft id {draft_id}).",
             None,
         )
 
-    def _act_draft(self, args: dict) -> str:
-        to = str(args.get("to") or "").strip()
-        raw_body = str(args.get("body") or "")
-        if not to or not raw_body:
-            return "Error: 'to' and 'body' are required for action=draft."
-        body = self._signed(raw_body)
-        message = EmailMessage()
-        message["To"] = to
-        if args.get("cc"):
-            message["Cc"] = str(args["cc"])
-        if args.get("bcc"):
-            message["Bcc"] = str(args["bcc"])
-        message["Subject"] = str(args.get("subject") or "(no subject)")
-        message.set_content(body)
-        thread_id = str(args.get("thread_id") or "") or None
-        created = self._send_or_draft(message, thread_id, send=False)
-        draft_id = (created.get("draft") or {}).get("id") or created.get("id")
-        return f"Draft created to {to} (subject '{message['Subject']}', draft id {draft_id})."
-
     def _compose(self, args: dict) -> tuple[str, Optional[dict]]:
-        to = str(args.get("to") or "").strip()
+        to = str(args.get("to") or args.get("email") or "").strip()
         raw_body = str(args.get("body") or "")
         if not to or not raw_body:
             return "Error: 'to' and 'body' are required for action=send.", None
-        body = self._signed(raw_body)
         subject = str(args.get("subject") or "(no subject)")
-        message = EmailMessage()
-        message["To"] = to
-        if args.get("cc"):
-            message["Cc"] = str(args["cc"])
-        if args.get("bcc"):
-            message["Bcc"] = str(args["bcc"])
-        message["Subject"] = subject
-        message.set_content(body)
-        thread_id = str(args.get("thread_id") or "") or None
-        return "", {
-            "preview": f"To: {to}\nSubject: {subject}\n\n{body}",
-            "summary": f"Send a new email to {to} — subject '{subject}'",
-            "message": message,
-            "thread_id": thread_id,
-        }
+        return "", self._pending(
+            raw_body=raw_body, to=to, subject=subject,
+            thread_id=str(args.get("thread_id") or "") or None,
+            cc=str(args.get("cc") or ""), bcc=str(args.get("bcc") or ""),
+            summary=f"Send a new email to {to} — subject '{subject}'",
+            signature=args.get("signature"),
+        )
 
-    def _act_labels(self) -> str:
-        labels = self._service().users().labels().list(userId="me").execute().get("labels", []) or []
-        names = sorted(str(lbl.get("name", "")) for lbl in labels)
-        return "Gmail labels: " + ", ".join(n for n in names if n)
+    # -- acting on the mailbox --------------------------------------------
+    def _apply_targets(self, ids: List[str]) -> List[dict]:
+        out = []
+        for mid in ids:
+            try:
+                out.append(self._get_message(mid, fmt="metadata"))
+            except Exception as exc:
+                out.append({"id": mid, "payload": {}, "snippet": f"(lookup failed: {exc})"})
+        return out
 
-    def _act_profile(self) -> str:
-        who = gmail_client.profile().get("emailAddress", "(unknown)")
-        return f"Signed in to Gmail as {who}."
+    def _run_apply(self, args: dict, op: str) -> tuple[str, str, Optional[str]]:
+        """Validate an apply request. Returns (summary, card body, error)."""
+        ids = [str(x).strip() for x in (args.get("message_ids") or []) if str(x).strip()]
+        if not ids:
+            return "", "", "Error: message_ids is required for action=apply."
+        if len(ids) > _MAX_BATCH:
+            return "", "", (
+                f"Error: {len(ids)} messages is more than the {_MAX_BATCH} I will "
+                "change in one approval; narrow the list."
+            )
+        if op == "label":
+            add = list(args.get("labels") or [])
+            remove = list(args.get("remove_labels") or [])
+            if not add and not remove:
+                return "", "", "Error: give 'labels' and/or 'remove_labels' for op=label."
+            detail = f"add {add or '[]'}, remove {remove or '[]'}"
+        else:
+            detail = op
+
+        targets = self._apply_targets(ids)
+        lines = [f"{len(ids)} message(s) → {detail}", ""]
+        lines += [_brief(msg) for msg in targets]
+        summary = f"{op.capitalize()} {len(ids)} message(s)" + (
+            f" ({detail})" if op == "label" else ""
+        )
+        return summary, "\n".join(lines), None
+
+    def _execute_apply(self, args: dict, op: str) -> str:
+        ids = [str(x).strip() for x in (args.get("message_ids") or []) if str(x).strip()]
+        svc = self._service().users()
+        if op == "trash":
+            for mid in ids:
+                svc.messages().trash(userId="me", id=mid).execute()
+            return f"Moved {len(ids)} message(s) to Trash (recoverable from Gmail)."
+        if op == "label":
+            add = self._label_ids(list(args.get("labels") or []))
+            remove = self._label_ids(list(args.get("remove_labels") or []))
+            svc.messages().batchModify(userId="me", body={
+                "ids": ids,
+                "addLabelIds": list(add.values()),
+                "removeLabelIds": list(remove.values()),
+            }).execute()
+            return (
+                f"Updated labels on {len(ids)} message(s)"
+                f" (added: {list(add) or 'none'}; removed: {list(remove) or 'none'})."
+            )
+        add_labels, remove_labels = _APPLY_OPS[op]
+        ids_map = self._label_ids(add_labels + remove_labels)
+        add_ids = [ids_map[name] for name in add_labels]
+        remove_ids = [ids_map[name] for name in remove_labels]
+        svc.messages().batchModify(userId="me", body={
+            "ids": ids, "addLabelIds": add_ids, "removeLabelIds": remove_ids,
+        }).execute()
+        done = {
+            "archive": "Archived",
+            "read": "Marked read",
+            "unread": "Marked unread",
+            "star": "Starred",
+            "unstar": "Unstarred",
+        }[op]
+        return f"{done} {len(ids)} message(s)."
 
     # -- entry point ------------------------------------------------------
     async def execute(self, call_id: str, args: dict) -> ToolResult:
@@ -367,11 +537,12 @@ class GmailTool(BaseTool):
                 return ToolResult.text(await asyncio.to_thread(self._act_read, args))
             if action == "thread":
                 return ToolResult.text(await asyncio.to_thread(self._act_thread, args))
+            if action == "recipient":
+                return ToolResult.text(await asyncio.to_thread(self._act_recipient, args))
             if action == "labels":
                 return ToolResult.text(await asyncio.to_thread(self._act_labels))
             if action == "profile":
                 return ToolResult.text(await asyncio.to_thread(self._act_profile))
-
             if action == "draft":
                 return ToolResult.text(await asyncio.to_thread(self._act_draft, args))
 
@@ -380,32 +551,113 @@ class GmailTool(BaseTool):
                 error, pending = await asyncio.to_thread(builder, args)
                 if pending is None:
                     return ToolResult.text(error, is_error=error.startswith("Error"))
-                decision = await asyncio.to_thread(
-                    approvals.request_approval,
-                    title="Freeda wants to send an email",
-                    message=pending["summary"],
-                    code=pending["preview"],
-                    meta=[{"label": "Account", "value": "Gmail", "icon": "mail"}],
-                    question="Do you want me to send this email?",
-                    approve_label="Send",
-                    deny_label="Cancel",
-                    kind="gmail_send",
-                )
-                if not decision.approved:
-                    return ToolResult.text(f"Not sent: {decision.reason}.")
-                result = await asyncio.to_thread(
-                    self._send_or_draft,
-                    pending["message"],
-                    pending["thread_id"],
-                    True,
-                )
-                return ToolResult.text(f"Email sent (id {result.get('id', '?')}).")
+                return await self._confirm_send(action, pending)
+
+            if action == "apply":
+                return await self._confirm_apply(args)
 
             return ToolResult.text(f"Unknown action '{action}'.", is_error=True)
         except Exception as exc:
             return ToolResult.text(
                 f"Gmail {action} failed: {type(exc).__name__}: {exc}", is_error=True
             )
+
+    async def _confirm_send(self, action: str, pending: dict) -> ToolResult:
+        """Ask before sending, and ask separately about the signature."""
+        recipient = pending.get("recipient") or {}
+        explicit = pending["signature"]
+        recommended = recipient.get("signature_recommended", True)
+
+        if explicit is None:
+            include = bool(recommended)
+            if include:
+                options = [{"id": "plain", "label": "Send without signature"}]
+                approve_label = "Send with signature"
+                question = "Send this? Use the second button to leave my signature off."
+            else:
+                options = [{"id": "signed", "label": "Include my signature"}]
+                approve_label = "Send"
+                question = (
+                    "Send this? This looks like an automated sender, so I left my "
+                    "signature off."
+                )
+        else:
+            include = bool(explicit)
+            options = []
+            approve_label = "Send"
+            question = "Send this?"
+
+        meta = [{"label": "Account", "value": "Gmail", "icon": "mail"}]
+        if pending.get("thread_id"):
+            meta.append({"label": "Thread", "value": str(pending["thread_id"])[:24], "icon": "git-branch"})
+        if recipient:
+            meta.append({
+                "label": "Recipient",
+                "value": email_recipients.describe(recipient)[:80] or pending["to"][:80],
+                "icon": "user",
+            })
+
+        signature_note = (
+            "My signature is included." if include else "No signature."
+        )
+        preview = (
+            f"To: {pending['to']}\nSubject: {pending['subject']}\n\n"
+            f"{self._body(pending['raw_body'], include)}\n\n[{signature_note}]"
+        )
+
+        decision = await asyncio.to_thread(
+            approvals.request_approval,
+            title="Freeda wants to send an email",
+            message=pending["summary"],
+            code=preview,
+            meta=meta,
+            question=question,
+            approve_label=approve_label,
+            deny_label="Cancel",
+            kind="gmail_send",
+            options=options,
+        )
+        if not decision.approved:
+            return ToolResult.text(f"Not sent: {decision.reason}.")
+        if decision.option == "plain":
+            include = False
+        elif decision.option == "signed":
+            include = True
+
+        message = await asyncio.to_thread(pending["build"], include)
+        result = await asyncio.to_thread(
+            self._send_or_draft, message, pending["thread_id"], True
+        )
+        ending = "with my signature" if include else "without a signature"
+        return ToolResult.text(f"Email sent (id {result.get('id', '?')}, {ending}).")
+
+    async def _confirm_apply(self, args: dict) -> ToolResult:
+        op = str(args.get("op") or "").strip().lower()
+        if op not in set(_APPLY_OPS) | {"trash", "label"}:
+            return ToolResult.text(
+                "Error: op must be one of " + ", ".join(sorted(set(_APPLY_OPS) | {"trash", "label"})),
+                is_error=True,
+            )
+        summary, card, error = await asyncio.to_thread(self._run_apply, args, op)
+        if error:
+            return ToolResult.text(error, is_error=True)
+
+        decision = await asyncio.to_thread(
+            approvals.request_approval,
+            title="Freeda wants to change your mailbox",
+            message=summary,
+            code=card,
+            meta=[{"label": "Account", "value": "Gmail", "icon": "mail"},
+                  {"label": "Action", "value": op, "icon": "mail-open"}],
+            question="Should I go ahead?",
+            approve_label="Do it",
+            deny_label="Cancel",
+            kind="gmail_apply",
+        )
+        if not decision.approved:
+            return ToolResult.text(f"Nothing changed: {decision.reason}.")
+        result = await asyncio.to_thread(self._execute_apply, args, op)
+        return ToolResult.text(result)
 
 
 if __name__ == "__main__":  # smoke check: python gmail_tool.py
