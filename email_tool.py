@@ -3,12 +3,15 @@ import requests
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
+import email_signature
+
 
 class SendEmailTool(BaseTool):
     name = "send_email"
     description = (
         "Send an email using Brevo. "
-        "Use this when the user asks you to send an email, draft a response to someone, or email a file/update."
+        "Use this when the user asks you to send an email, draft a response to someone, or email a file/update. "
+        "Freeda's own signature is appended automatically; do not add one yourself."
     )
     parameters = {
         "type": "object",
@@ -55,7 +58,7 @@ class SendEmailTool(BaseTool):
             "sender": {"name": self.sender_name, "email": self.sender_email},
             "to": [{"email": to_email, "name": to_name or to_email}],
             "subject": subject,
-            "htmlContent": body,
+            "htmlContent": email_signature.html_body(body),
         }
 
         try:

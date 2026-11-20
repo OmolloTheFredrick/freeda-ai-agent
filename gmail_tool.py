@@ -19,6 +19,7 @@ import approvals
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
+import email_signature
 import gmail_client
 
 # Metadata headers we surface in list/search results.
@@ -104,7 +105,9 @@ class GmailTool(BaseTool):
         "conversation; action=reply answers a message in its thread (mode='draft' "
         "or 'send'); action=draft creates a new draft; action=send sends a new "
         "message; action=labels lists mailbox labels; action=profile shows the "
-        "signed-in address. Sending is always confirmed by the user first."
+        "signed-in address. Freeda's own signature is appended to every message "
+        "automatically; do not add one yourself. Sending is always confirmed by "
+        "the user first."
     )
     parameters = {
         "type": "object",
@@ -160,6 +163,11 @@ class GmailTool(BaseTool):
             return gmail_client.build_service()
         except Exception as exc:
             raise RuntimeError(gmail_client.setup_hint() or str(exc)) from exc
+
+    @staticmethod
+    def _signed(body: str) -> str:
+        """Freeda signs everything she sends, so recipients know it is her."""
+        return email_signature.text_body(body)
 
     def _get_message(self, message_id: str, fmt: str = "full") -> dict:
         return (
@@ -245,9 +253,10 @@ class GmailTool(BaseTool):
         mid = str(args.get("message_id") or "").strip()
         if not mid:
             return "Error: message_id is required for action=reply.", None
-        body = str(args.get("body") or "")
-        if not body:
+        raw_body = str(args.get("body") or "")
+        if not raw_body:
             return "Error: body is required for action=reply.", None
+        body = self._signed(raw_body)
         mode = str(args.get("mode") or "draft")
         original = self._get_message(mid, fmt="metadata")
         payload = original.get("payload") or {}
@@ -292,10 +301,11 @@ class GmailTool(BaseTool):
         )
 
     def _act_draft(self, args: dict) -> str:
-        body = str(args.get("body") or "")
         to = str(args.get("to") or "").strip()
-        if not to or not body:
+        raw_body = str(args.get("body") or "")
+        if not to or not raw_body:
             return "Error: 'to' and 'body' are required for action=draft."
+        body = self._signed(raw_body)
         message = EmailMessage()
         message["To"] = to
         if args.get("cc"):
@@ -310,10 +320,11 @@ class GmailTool(BaseTool):
         return f"Draft created to {to} (subject '{message['Subject']}', draft id {draft_id})."
 
     def _compose(self, args: dict) -> tuple[str, Optional[dict]]:
-        body = str(args.get("body") or "")
         to = str(args.get("to") or "").strip()
-        if not to or not body:
+        raw_body = str(args.get("body") or "")
+        if not to or not raw_body:
             return "Error: 'to' and 'body' are required for action=send.", None
+        body = self._signed(raw_body)
         subject = str(args.get("subject") or "(no subject)")
         message = EmailMessage()
         message["To"] = to
