@@ -3,8 +3,10 @@
 Reading, searching, and the recipient lookup are immediate. Anything that
 *changes* the mailbox is shown to the user on the approval card first:
 
-  * ``send`` and ``reply`` (``mode="send"``) — the card also asks whether to
-    include Freeda's signature, defaulting to off for automated senders;
+  * ``send`` and ``reply`` (``mode="send"``) — the card also asks who should
+    sign (Freeda, Fred, or nobody), defaulting to no signature for automated
+    senders;
+  * ``send`` with ``draft_id`` — sends an existing draft exactly as stored;
   * ``apply`` — archive, mark read/unread, star, label, or trash, in one batch.
 
 If no UI is attached the request is denied rather than acted on silently.
@@ -18,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import re
+from email import message_from_bytes, policy
 from email.message import EmailMessage
 from email.utils import parseaddr
 from html import unescape
@@ -44,6 +47,10 @@ _APPLY_OPS = {
     "star": (["STARRED"], []),
     "unstar": ([], ["STARRED"]),
 }
+
+
+# Who signs a message, as offered on the card.
+_STYLE_LABELS = email_signature.STYLE_LABELS
 
 
 def _header(payload: dict, name: str) -> str:
@@ -123,8 +130,9 @@ class GmailTool(BaseTool):
         "action=draft creates a new draft; action=send sends a new message; "
         "action=apply archives, marks read/unread, stars, labels or trashes known "
         "message ids (op=archive|read|unread|star|unstar|trash|label). "
-        "Freeda's signature is added automatically and the send card asks whether "
-        "to include it; do not write one yourself. Every send and every apply is "
+        "action=send with draft_id sends an existing draft as stored. "
+        "Freeda's signature is added automatically and the send card asks who "
+        "should sign it; do not write one yourself. Every send and every apply is "
         "confirmed by the user first."
     )
     parameters = {
@@ -162,12 +170,26 @@ class GmailTool(BaseTool):
                 "enum": ["draft", "send"],
                 "description": "For action=reply: prepare a draft or send it. Defaults to 'draft'.",
             },
+            "signature_style": {
+                "type": "string",
+                "enum": ["freeda", "fred", "none"],
+                "description": (
+                    "Who signs: 'freeda' (Freeda's own signature, default), 'fred' "
+                    "(Fred's professional signature, from the identity file), or "
+                    "'none'. Leave unset to let the user choose on the send card."
+                ),
+            },
             "signature": {
                 "type": "boolean",
                 "description": (
-                    "Whether to include Freeda's signature. Leave unset to let the "
-                    "user choose on the send card."
+                    "Shorthand for signature_style: true = 'freeda', false = 'none'. "
+                    "Prefer signature_style. Leave unset to let the user choose on "
+                    "the send card."
                 ),
+            },
+            "draft_id": {
+                "type": "string",
+                "description": "Existing Gmail draft to send unchanged (action=send).",
             },
             "message_ids": {
                 "type": "array",
@@ -212,14 +234,29 @@ class GmailTool(BaseTool):
             raise RuntimeError(gmail_client.setup_hint() or str(exc)) from exc
 
     @staticmethod
-    def _body(raw_body: str, include_signature: bool, register: str = "") -> str:
-        """Freeda signs what she sends, unless the user says otherwise.
+    def _body(raw_body: str, who: str, register: str = "") -> str:
+        """The body with the chosen signature.
 
-        A close contact (register ``personal``) gets the warmer sign-off.
+        ``who`` is one of ``email_signature.WHO`` — Freeda, Fred, or nobody. A
+        close contact (register ``personal``) gets Freeda's warmer sign-off,
+        while a transactional address is normally left unsigned.
         """
-        if not include_signature:
-            return raw_body.strip()
-        return email_signature.text_body(raw_body, register)
+        return email_signature.text_body(raw_body, register, who or email_signature.FREDA)
+
+    @staticmethod
+    def _style(args: dict) -> Optional[str]:
+        """The requested signer: a ``WHO`` value, or None to ask on the card."""
+        return email_signature.style_from(args)
+
+    @staticmethod
+    def _signed_note(who: str) -> str:
+        """How a send result should describe the signature."""
+        return email_signature.signed_note(who)
+
+    @staticmethod
+    def _signature_note(who: str) -> str:
+        """The note appended to the approval card's preview."""
+        return email_signature.card_note(who)
 
     def _register(self, address: str) -> str:
         """The recipient's register, which decides how warm the signature is."""
@@ -368,7 +405,7 @@ class GmailTool(BaseTool):
 
     def _pending(self, *, raw_body: str, to: str, subject: str, thread_id: Optional[str],
                  cc: str = "", bcc: str = "", in_reply_to: str = "",
-                 references: str = "", summary: str, signature: Optional[bool]) -> Dict[str, Any]:
+                 references: str = "", summary: str, style: Optional[str]) -> Dict[str, Any]:
         """Everything the approval step needs, with the body built on decision."""
         recipient = self._resolve_recipient(to)
         register = str((recipient or {}).get("register") or "")
@@ -377,32 +414,76 @@ class GmailTool(BaseTool):
             "to": to,
             "subject": subject,
             "raw_body": raw_body,
-            "signature": signature,
+            "style": style,
             "recipient": recipient,
             "register": register,
             "thread_id": thread_id,
-            "build": lambda include: self._message(
-                self._body(raw_body, include, register), to=to, subject=subject, cc=cc, bcc=bcc,
+            "build": lambda who: self._message(
+                self._body(raw_body, who, register), to=to, subject=subject, cc=cc, bcc=bcc,
                 in_reply_to=in_reply_to, references=references,
             ),
         }
+
+    def _pending_draft(self, draft_id: str) -> tuple[str, Optional[dict]]:
+        """An approval card for sending an existing draft exactly as stored."""
+        draft = (
+            self._service().users().drafts()
+            .get(userId="me", id=draft_id, format="raw").execute()
+        )
+        message = draft.get("message") or {}
+        raw = str(message.get("raw") or "")
+        parsed = message_from_bytes(
+            base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)), policy=policy.default
+        )
+        to = str(parsed.get("To", ""))
+        subject = str(parsed.get("Subject") or "(no subject)")
+        part = parsed.get_body(preferencelist=("plain",))
+        raw_body = part.get_content() if part is not None else ""
+        recipient = self._resolve_recipient(to)
+        return "", {
+            "summary": f"Send the draft to {to} — subject '{subject}'",
+            "to": to,
+            "subject": subject,
+            "raw_body": raw_body,
+            "style": email_signature.NONE,
+            "recipient": recipient,
+            "register": str((recipient or {}).get("register") or ""),
+            "thread_id": message.get("threadId"),
+            "draft_id": draft_id,
+            "build": None,
+        }
+
+    def deliver(self, *, to: str, subject: str, body: str, cc: str = "", bcc: str = "",
+                who: Optional[str] = None, thread_id: Optional[str] = None) -> dict:
+        """Build and send one message right now, with no card of its own.
+
+        The caller has already taken approval (``send_bulk`` does this once for
+        a whole batch), so this only builds the body and hands it to Gmail.
+        """
+        register = self._register(to)
+        message = self._message(
+            self._body(body, who or email_signature.FREDA, register),
+            to=to, subject=subject, cc=cc, bcc=bcc,
+        )
+        return self._send_or_draft(message, thread_id, send=True)
 
     def _act_draft(self, args: dict) -> str:
         to = str(args.get("to") or "").strip()
         raw_body = str(args.get("body") or "")
         if not to or not raw_body:
             return "Error: 'to' and 'body' are required for action=draft."
-        signature = args.get("signature")
-        include = True if signature is None else bool(signature)
+        who = self._style(args) or email_signature.FREDA
         message = self._message(
-            self._body(raw_body, include, self._register(to)), to=to,
+            self._body(raw_body, who, self._register(to)), to=to,
             subject=str(args.get("subject") or "(no subject)"),
             cc=str(args.get("cc") or ""), bcc=str(args.get("bcc") or ""),
         )
         created = self._send_or_draft(message, str(args.get("thread_id") or "") or None, send=False)
         draft_id = (created.get("draft") or {}).get("id") or created.get("id")
-        note = "with my signature" if include else "without a signature"
-        return f"Draft created to {to} (subject '{message['Subject']}', {note}, draft id {draft_id})."
+        return (
+            f"Draft created to {to} (subject '{message['Subject']}', "
+            f"{self._signed_note(who)}, draft id {draft_id})."
+        )
 
     def _act_reply(self, args: dict) -> tuple[str, Optional[dict]]:
         mid = str(args.get("message_id") or "").strip()
@@ -431,13 +512,12 @@ class GmailTool(BaseTool):
                 cc=str(args.get("cc") or ""), bcc=str(args.get("bcc") or ""),
                 in_reply_to=msg_id, references=references,
                 summary=f"Reply to {orig_from} — subject '{subject or 'Re:'}'",
-                signature=args.get("signature"),
+                style=self._style(args),
             )
 
-        signature = args.get("signature")
-        include = True if signature is None else bool(signature)
+        who = self._style(args) or email_signature.FREDA
         message = self._message(
-            self._body(raw_body, include, self._register(to)), to=to, subject=subject or "Re:",
+            self._body(raw_body, who, self._register(to)), to=to, subject=subject or "Re:",
             cc=str(args.get("cc") or ""), bcc=str(args.get("bcc") or ""),
             in_reply_to=msg_id, references=references,
         )
@@ -450,6 +530,9 @@ class GmailTool(BaseTool):
         )
 
     def _compose(self, args: dict) -> tuple[str, Optional[dict]]:
+        draft_id = str(args.get("draft_id") or "").strip()
+        if draft_id:
+            return self._pending_draft(draft_id)
         to = str(args.get("to") or args.get("email") or "").strip()
         raw_body = str(args.get("body") or "")
         if not to or not raw_body:
@@ -460,7 +543,7 @@ class GmailTool(BaseTool):
             thread_id=str(args.get("thread_id") or "") or None,
             cc=str(args.get("cc") or ""), bcc=str(args.get("bcc") or ""),
             summary=f"Send a new email to {to} — subject '{subject}'",
-            signature=args.get("signature"),
+            style=self._style(args),
         )
 
     # -- acting on the mailbox --------------------------------------------
@@ -576,30 +659,45 @@ class GmailTool(BaseTool):
                 f"Gmail {action} failed: {type(exc).__name__}: {exc}", is_error=True
             )
 
-    async def _confirm_send(self, action: str, pending: dict) -> ToolResult:
-        """Ask before sending, and ask separately about the signature."""
-        recipient = pending.get("recipient") or {}
-        explicit = pending["signature"]
-        recommended = recipient.get("signature_recommended", True)
+    def _send_draft(self, draft_id: str) -> dict:
+        """Send an existing draft unchanged."""
+        return (
+            self._service().users().drafts()
+            .send(userId="me", body={"id": draft_id}).execute()
+        )
 
-        if explicit is None:
-            include = bool(recommended)
-            if include:
-                options = [{"id": "plain", "label": "Send without signature"}]
-                approve_label = "Send with signature"
-                question = "Send this? Use the second button to leave my signature off."
-            else:
-                options = [{"id": "signed", "label": "Include my signature"}]
-                approve_label = "Send"
-                question = (
-                    "Send this? This looks like an automated sender, so I left my "
-                    "signature off."
-                )
+    async def _confirm_send(self, action: str, pending: dict) -> ToolResult:
+        """Ask before sending, and ask who should sign when it is unset."""
+        draft_id = str(pending.get("draft_id") or "")
+        recipient = pending.get("recipient") or {}
+        style = pending.get("style")
+        recommended = (
+            email_signature.FREDA
+            if recipient.get("signature_recommended", True) else email_signature.NONE
+        )
+
+        if draft_id:
+            options = []
+            approve_label = "Send draft"
+            question = "Send this draft as it stands?"
+        elif style is None:
+            options = [
+                {"id": who, "label": label}
+                for who, label in _STYLE_LABELS.items() if who != recommended
+            ]
+            approve_label = "Send"
+            question = (
+                "Send this? My signature is included by default."
+                if recommended == email_signature.FREDA
+                else "Send this? This looks like an automated sender, so I left "
+                     "the signature off."
+            )
         else:
-            include = bool(explicit)
             options = []
             approve_label = "Send"
             question = "Send this?"
+
+        chosen = style or recommended
 
         meta = [{"label": "Account", "value": "Gmail", "icon": "mail"}]
         if pending.get("thread_id"):
@@ -612,11 +710,13 @@ class GmailTool(BaseTool):
             })
 
         signature_note = (
-            "My signature is included." if include else "No signature."
+            "Sent as stored — the signature is already in the draft."
+            if draft_id else self._signature_note(chosen)
         )
         preview = (
             f"To: {pending['to']}\nSubject: {pending['subject']}\n\n"
-            f"{self._body(pending['raw_body'], include, pending.get('register', ''))}\n\n[{signature_note}]"
+            f"{self._body(pending['raw_body'], chosen, pending.get('register', ''))}\n\n"
+            f"[{signature_note}]"
         )
 
         decision = await asyncio.to_thread(
@@ -633,17 +733,22 @@ class GmailTool(BaseTool):
         )
         if not decision.approved:
             return ToolResult.text(f"Not sent: {decision.reason}.")
-        if decision.option == "plain":
-            include = False
-        elif decision.option == "signed":
-            include = True
+        if decision.option in email_signature.WHO:
+            chosen = decision.option
 
-        message = await asyncio.to_thread(pending["build"], include)
+        if draft_id:
+            result = await asyncio.to_thread(self._send_draft, draft_id)
+            return ToolResult.text(
+                f"Draft sent to {pending['to']} (id {result.get('id', '?')})."
+            )
+
+        message = await asyncio.to_thread(pending["build"], chosen)
         result = await asyncio.to_thread(
             self._send_or_draft, message, pending["thread_id"], True
         )
-        ending = "with my signature" if include else "without a signature"
-        return ToolResult.text(f"Email sent (id {result.get('id', '?')}, {ending}).")
+        return ToolResult.text(
+            f"Email sent (id {result.get('id', '?')}, {self._signed_note(chosen)})."
+        )
 
     async def _confirm_apply(self, args: dict) -> ToolResult:
         op = str(args.get("op") or "").strip().lower()

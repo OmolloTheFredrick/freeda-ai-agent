@@ -1,25 +1,33 @@
-"""Freeda's email signature, appended to every message she sends.
+"""Freeda's email signatures, appended to every message she sends.
 
 Anyone who receives mail from Freeda should see at a glance that it came from
 her, not from Fred directly. Both sending tools use this module so the wording
 stays in one place: ``gmail_tool.py`` (Gmail) and ``brevo_client.py`` (Brevo,
 via ``email_tool``).
 
-The signature is **register aware**. A note to a close, personal contact — the
-girlfriend, family — signs off warmly and intimately; everyone else gets the
-neutral sign-off. The register comes from ``email_recipients``.
+There are two signature *identities*:
+
+  * ``"freeda"`` (default) — Freeda signs as herself. This is **register
+    aware**: a close, personal contact (the register ``email_recipients``
+    reports for a partner or family) gets a warmer, more intimate sign-off,
+    while everyone else gets the neutral one.
+  * ``"fred"`` — Fred's own professional signature, built from his identity
+    file (``~/.pyclaw/freeda_identity.md``), used when he is writing as
+    himself rather than through Freeda.
+
+``"none"`` leaves the body unsigned.
 
 Override with environment variables:
 
-  * ``FREEDA_EMAIL_SIGNATURE``           — used for every register except personal
-  * ``FREEDA_EMAIL_SIGNATURE_PERSONAL``  — overrides the warm personal sign-off
+  * ``FREEDA_EMAIL_SIGNATURE``           — Freeda's non-personal wording
+  * ``FREEDA_EMAIL_SIGNATURE_PERSONAL``  — override the warm personal sign-off
+  * ``FREEDA_EMAIL_SIGNATURE_FRED``      — override Fred's professional block
   * ``FREEDA_OWNER_NAME``                — the name in the neutral default
 
 Write ``\\n`` for line breaks. The neutral default follows the identity file's
-``Name:`` line (``~/.pyclaw/freeda_identity.md``), falling back to a name-less
-form.
+``Name:`` line, falling back to a name-less form.
 
-The signature is only appended once. Every variant contains a marker phrase, so
+The signature is only appended once. Every variant contains a marker, so
 re-signing a body that already ends with *any* of them is a no-op — including
 when the active wording comes from the environment rather than this file.
 """
@@ -32,15 +40,50 @@ from typing import Optional
 
 IDENTITY = Path.home() / ".pyclaw" / "freeda_identity.md"
 _NAME_RE = re.compile(r"^\s*-\s*Name:\s*(.+?)\s*$", re.MULTILINE)
+_BULLET_RE = re.compile(r"^\s*-\s*([^:]+):\s*(.*?)\s*$", re.MULTILINE)
 
 # A phrase kept verbatim so a body can be recognised as already signed. Checked
 # as a set because the active wording may come from the env, not this file.
 MARKER = "Freeda · AI assistant"
-_MARKERS = ("Freeda · AI assistant", "Freeda here")
+_MARKERS = ("Freeda · AI assistant", "Freeda here", "--\nRegards,")
 
 SIGNATURE_ENV = "FREEDA_EMAIL_SIGNATURE"
 PERSONAL_SIGNATURE_ENV = "FREEDA_EMAIL_SIGNATURE_PERSONAL"
+FRED_SIGNATURE_ENV = "FREEDA_EMAIL_SIGNATURE_FRED"
 OWNER_ENV = "FREEDA_OWNER_NAME"
+
+# Who is signing: Freeda, Fred himself, or nobody.
+FREDA = "freeda"
+FRED = "fred"
+NONE = "none"
+WHO = (FREDA, FRED, NONE)
+
+# Card labels and result phrases for a signer choice, so both tools agree.
+STYLE_LABELS = {
+    FREDA: "Sign as Freeda",
+    FRED: "Sign as Fred",
+    NONE: "No signature",
+}
+_SIGNED_NOTES = {
+    FREDA: "with my signature",
+    FRED: "signed as Fred",
+    NONE: "without a signature",
+}
+_CARD_NOTES = {
+    FREDA: "My signature is included.",
+    FRED: "Fred's signature is included.",
+    NONE: "No signature.",
+}
+
+
+def signed_note(who: str) -> str:
+    """How a send result should describe the signature."""
+    return _SIGNED_NOTES.get((who or "").strip().lower(), _SIGNED_NOTES[NONE])
+
+
+def card_note(who: str) -> str:
+    """The signature note appended to an approval card's preview."""
+    return _CARD_NOTES.get((who or "").strip().lower(), _CARD_NOTES[NONE])
 
 # Registers that should get the warm, intimate sign-off.
 CLOSE_REGISTERS = ("personal",)
@@ -67,18 +110,73 @@ def owner_name() -> Optional[str]:
     return match.group(1).strip() if match else None
 
 
+def identity_values() -> dict:
+    """``- Key: value`` bullets from the identity file, lowercased keys.
+
+    First occurrence wins, so a dedicated ``# Contact`` block can sit beside
+    the rest of the file without fighting the earlier prose.
+    """
+    try:
+        text = IDENTITY.read_text()
+    except OSError:
+        return {}
+    values: dict = {}
+    for key, value in _BULLET_RE.findall(text):
+        name = key.strip().lower()
+        if name and name not in values:
+            values[name] = value.strip()
+    return values
+
+
 def _from_env(name: str) -> str:
     value = os.environ.get(name)
     return value.replace("\\n", "\n").strip("\n") if value and value.strip() else ""
 
 
-def signature_text(register: str = "") -> str:
-    """The plain-text signature for a register, including the ``--`` line.
+def fred_signature_text() -> str:
+    """Fred's professional signature, built from his identity file.
 
-    ``personal`` gets the warm sign-off (or ``FREEDA_EMAIL_SIGNATURE_PERSONAL``);
-    every other register uses ``FREEDA_EMAIL_SIGNATURE`` when set, else the
-    neutral default built from the owner's name.
+    Sections with nothing on file are omitted, so a missing website or mobile
+    number never renders an empty label.
     """
+    override = _from_env(FRED_SIGNATURE_ENV)
+    if override:
+        return override
+
+    info = identity_values()
+    name = info.get("name") or owner_name() or ""
+    title = info.get("title") or info.get("role") or ""
+    mobile = info.get("mobile", "")
+    alternate = info.get("alternate emails") or info.get("alternate email") or ""
+    links = [value for value in (info.get("website", ""), info.get("linkedin", "")) if value]
+
+    lines = ["--", "Regards,"]
+    if name:
+        lines.append(f"{name},")
+    if title:
+        lines.append(f"{title},")
+    if mobile:
+        lines += ["Mobile:", mobile]
+    if alternate:
+        lines += ["Alternate Emails:", alternate]
+    if links:
+        lines += ["Websites:", *links]
+    return "\n".join(lines)
+
+
+def signature_text(register: str = "", who: str = FREDA) -> str:
+    """The plain-text signature for a register and a signer.
+
+    ``who="fred"`` returns Fred's professional block; ``"none"`` returns empty;
+    otherwise Freeda signs, with the warm wording for a close register and the
+    neutral wording (or ``FREEDA_EMAIL_SIGNATURE``) for everyone else.
+    """
+    who = (who or FREDA).strip().lower()
+    if who == NONE:
+        return ""
+    if who == FRED:
+        return fred_signature_text()
+
     if (register or "").strip().lower() in CLOSE_REGISTERS:
         return _from_env(PERSONAL_SIGNATURE_ENV) or _PERSONAL_SIGNATURE
 
@@ -95,15 +193,35 @@ def _already_signed(body: str) -> bool:
     return any(marker in body for marker in _MARKERS)
 
 
-def text_body(body: str, register: str = "") -> str:
-    """``body`` with the register's signature appended, once."""
+def style_from(args: dict) -> Optional[str]:
+    """The signer a tool call asks for, or ``None`` to ask on the card.
+
+    ``signature_style`` wins; the older boolean ``signature`` is accepted as
+    shorthand (true = ``freeda``, false = ``none``), so existing callers keep
+    working.
+    """
+    args = args or {}
+    explicit = str(args.get("signature_style") or "").strip().lower()
+    if explicit in WHO:
+        return explicit
+    signature = args.get("signature")
+    if signature is None:
+        return None
+    return FREDA if signature else NONE
+
+
+def text_body(body: str, register: str = "", who: str = FREDA) -> str:
+    """``body`` with the signature appended, once (empty when ``who="none"``)."""
     body = (body or "").rstrip()
+    if (who or FREDA).strip().lower() == NONE:
+        return body
     if _already_signed(body):
         return body
-    return f"{body}\n\n{signature_text(register)}" if body else signature_text(register)
+    signature = signature_text(register, who)
+    return f"{body}\n\n{signature}" if body else signature
 
 
-def html_body(body: str, register: str = "") -> str:
+def html_body(body: str, register: str = "", who: str = FREDA) -> str:
     """Signed body for an HTML-aware sender (Brevo).
 
     An HTML body is left as-is with the signature appended in a muted block;
@@ -112,9 +230,9 @@ def html_body(body: str, register: str = "") -> str:
     from html import escape
 
     body = (body or "").strip()
-    if _already_signed(body):
+    if (who or FREDA).strip().lower() == NONE or _already_signed(body):
         return body
-    lines = "<br>".join(escape(part) for part in signature_text(register).splitlines())
+    lines = "<br>".join(escape(part) for part in signature_text(register, who).splitlines())
     block = f'<p style="color:#666">{lines}</p>'
     if re.search(r"<\w+[^>]*>", body):  # looks like HTML already
         return f"{body}\n{block}"

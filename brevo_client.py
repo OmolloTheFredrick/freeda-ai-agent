@@ -14,7 +14,7 @@ defaults to ``Freeda``). ``is_configured`` and ``setup_hint`` mirror
 from __future__ import annotations
 
 import os
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import requests
 
@@ -57,22 +57,27 @@ def setup_hint() -> str:
     return ""
 
 
-def send(*, to: str, subject: str, body: str, to_name: str = "", signed: bool = True,
-         register: str = "") -> Dict[str, Any]:
+def send(*, to: str, subject: str, body: str, to_name: str = "", signed: Optional[bool] = None,
+         who: str = email_signature.FREDA, register: str = "") -> Dict[str, Any]:
     """Send one message and return Brevo's response (``messageId`` included).
 
-    ``register`` picks the signature's warmth (see ``email_signature``). Raises
+    ``who`` picks the signer (see ``email_signature``): Freeda, Fred, or nobody.
+    ``register`` picks the warmth of Freeda's wording. ``signed`` is the older
+    shorthand, still accepted (true = ``freeda``, false = ``none``). Raises
     ``RuntimeError`` when Brevo is unconfigured or rejects the message, so the
     caller can surface a single, readable error line.
     """
     if not is_configured():
         raise RuntimeError(setup_hint())
 
+    if signed is not None:
+        who = email_signature.FREDA if signed else email_signature.NONE
+
     payload = {
         "sender": {"name": sender_name(), "email": sender_email()},
         "to": [{"email": to, "name": to_name or to}],
         "subject": subject,
-        "htmlContent": email_signature.html_body(body, register) if signed else body,
+        "htmlContent": email_signature.html_body(body, register, who),
     }
     response = requests.post(
         API_URL,

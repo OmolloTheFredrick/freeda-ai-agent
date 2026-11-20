@@ -40,6 +40,9 @@ _INTERACTIVE_ACTIONS = (
     "reply", "draft", "apply",
 )
 
+# One approval should not cover an unbounded batch of outbound mail.
+_MAX_BULK = 25
+
 
 class EmailTool(BaseTool):
     name = "email"
@@ -54,16 +57,20 @@ class EmailTool(BaseTool):
         "address; action=providers shows which transports are configured and how "
         "a message would be routed. "
         "action=reply answers a message in its thread (mode='draft' or 'send'); "
-        "action=draft creates a Gmail draft; action=send sends a new message; "
-        "action=apply archives, marks read/unread, stars, labels or trashes known "
-        "message ids (op=archive|read|unread|star|unstar|trash|label). "
+        "action=draft creates a Gmail draft; action=send sends a new message, or "
+        "sends an existing draft when you pass draft_id; action=send_bulk sends "
+        "many messages (a 'messages' list, or one subject/body to a comma-separated "
+        "'to') on a single approval card; action=apply archives, marks read/unread, "
+        "stars, labels or trashes known message ids "
+        "(op=archive|read|unread|star|unstar|trash|label). "
         "Sending to a conversation goes out through Gmail so the thread and Sent "
         "copy are kept; one-off, no-reply sends (notifications, receipts, "
         "no-reply@ recipients) go out through Brevo and are not threaded. Set "
         "one_off=true to force the Brevo path, or provider='gmail'/'brevo' to "
         "force a transport. Freeda's signature is added automatically and the "
-        "send card asks whether to include it; do not write one yourself. Every "
-        "send and every apply is confirmed by the user first."
+        "send card asks who should sign (signature_style=freeda|fred|none); do not "
+        "write one yourself. Every send and every apply is confirmed by the user "
+        "first."
     )
     parameters = {
         "type": "object",
@@ -72,7 +79,7 @@ class EmailTool(BaseTool):
                 "type": "string",
                 "enum": [
                     "search", "read", "thread", "recipient", "labels", "profile",
-                    "providers", "reply", "draft", "send", "apply",
+                    "providers", "reply", "draft", "send", "send_bulk", "apply",
                 ],
                 "description": "What to do.",
             },
@@ -118,11 +125,53 @@ class EmailTool(BaseTool):
                     "Gmail conversation. Usually inferred from the recipient."
                 ),
             },
+            "signature_style": {
+                "type": "string",
+                "enum": ["freeda", "fred", "none"],
+                "description": (
+                    "Who signs: 'freeda' (Freeda's own signature, default), 'fred' "
+                    "(Fred's professional signature, from the identity file), or "
+                    "'none'. Leave unset to let the user choose on the send card."
+                ),
+            },
             "signature": {
                 "type": "boolean",
                 "description": (
-                    "Whether to include Freeda's signature. Leave unset to let the "
-                    "user choose on the send card."
+                    "Shorthand for signature_style: true = 'freeda', false = 'none'. "
+                    "Prefer signature_style. Leave unset to let the user choose on "
+                    "the send card."
+                ),
+            },
+            "draft_id": {
+                "type": "string",
+                "description": "Existing Gmail draft to send unchanged (action=send).",
+            },
+            "messages": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "to": {"type": "string", "description": "Recipient."},
+                        "to_name": {"type": "string", "description": "Recipient display name."},
+                        "subject": {"type": "string", "description": "Subject line."},
+                        "body": {"type": "string", "description": "Message body, plain text."},
+                        "one_off": {
+                            "type": "boolean",
+                            "description": "Send once with no reply expected (Brevo).",
+                        },
+                        "provider": {"type": "string", "enum": ["gmail", "brevo"]},
+                        "signature_style": {
+                            "type": "string", "enum": ["freeda", "fred", "none"],
+                        },
+                    },
+                    "required": ["to", "body"],
+                },
+                "description": (
+                    "The individual messages for action=send_bulk, each with its own "
+                    "recipient, subject, body and optional one_off/provider/"
+                    "signature_style. As an alternative, pass 'to' as a "
+                    "comma-separated list with one subject and body to send the same "
+                    "message to everyone."
                 ),
             },
             "message_ids": {
@@ -172,11 +221,9 @@ class EmailTool(BaseTool):
         return str(args.get("to") or args.get("to_email") or args.get("email") or "").strip()
 
     @staticmethod
-    def _body(body: str, include: bool, register: str = "") -> str:
+    def _body(body: str, who: str, register: str = "") -> str:
         """Signed or raw body, using the one shared signature module."""
-        if not include:
-            return (body or "").strip()
-        return email_signature.text_body(body, register)
+        return email_signature.text_body(body, register, who or email_signature.FREDA)
 
     def _act_providers(self) -> str:
         available = email_providers.availability()
@@ -201,6 +248,11 @@ class EmailTool(BaseTool):
 
     # -- sending -----------------------------------------------------------
     async def _send(self, args: dict) -> ToolResult:
+        if str(args.get("draft_id") or "").strip():
+            # An existing draft lives in Gmail; hand it over for its own card.
+            forwarded = dict(args)
+            forwarded["action"] = "send"
+            return await self._gmail.execute("send", forwarded)
         to = self._to(args)
         if not to:
             return ToolResult.text("Error: 'to' is required for action=send.", is_error=True)
@@ -237,25 +289,29 @@ class EmailTool(BaseTool):
         to_name = str(args.get("to_name") or "")
         info = recipient or {}
 
-        explicit = args.get("signature")
-        if explicit is None:
-            include = bool(info.get("signature_recommended", True))
-            if include:
-                options = [{"id": "plain", "label": "Send without signature"}]
-                approve_label = "Send with signature"
-                question = "Send this? Use the second button to leave my signature off."
-            else:
-                options = [{"id": "signed", "label": "Include my signature"}]
-                approve_label = "Send"
-                question = (
-                    "Send this? This looks like an automated sender, so I left "
-                    "my signature off."
-                )
+        register = str(info.get("register") or "")
+        style = email_signature.style_from(args)
+        recommended = (
+            email_signature.FREDA
+            if info.get("signature_recommended", True) else email_signature.NONE
+        )
+        if style is None:
+            options = [
+                {"id": who, "label": label}
+                for who, label in email_signature.STYLE_LABELS.items() if who != recommended
+            ]
+            approve_label = "Send"
+            question = (
+                "Send this? My signature is included by default."
+                if recommended == email_signature.FREDA
+                else "Send this? This looks like an automated sender, so I left "
+                     "the signature off."
+            )
         else:
-            include = bool(explicit)
             options = []
             approve_label = "Send"
             question = "Send this?"
+        chosen = style or recommended
 
         meta = [
             {"label": "Provider", "value": "Brevo (one-off)", "icon": "mail"},
@@ -267,8 +323,8 @@ class EmailTool(BaseTool):
                 "value": email_recipients.describe(info)[:80] or to[:80],
                 "icon": "user",
             })
-        signature_note = "My signature is included." if include else "No signature."
-        signed_body = self._body(body, include, str(info.get("register") or ""))
+        signature_note = email_signature.card_note(chosen)
+        signed_body = self._body(body, chosen, register)
         preview = (
             f"To: {to}\nSubject: {subject}\n\n{signed_body}\n\n[{signature_note}]"
         )
@@ -287,22 +343,20 @@ class EmailTool(BaseTool):
         )
         if not decision.approved:
             return ToolResult.text(f"Not sent: {decision.reason}.")
-        if decision.option == "plain":
-            include = False
-        elif decision.option == "signed":
-            include = True
+        if decision.option in email_signature.WHO:
+            chosen = decision.option
 
         try:
             result = await asyncio.to_thread(
                 brevo_client.send,
-                to=to, subject=subject, body=body, to_name=to_name, signed=include,
-                register=str(info.get("register") or ""),
+                to=to, subject=subject, body=body, to_name=to_name, who=chosen,
+                register=register,
             )
         except Exception as exc:
             return ToolResult.text(f"Brevo send failed: {exc}", is_error=True)
 
         message_id = result.get("messageId") or result.get("messageID") or "?"
-        ending = "with my signature" if include else "without a signature"
+        ending = email_signature.signed_note(chosen)
         note = (
             f" (fell back from {choice.switched_from}, which is not configured)"
             if choice.fell_back else ""
@@ -311,6 +365,133 @@ class EmailTool(BaseTool):
             f"Email sent to {to} via Brevo{note} (message id {message_id}, {ending}). "
             "This one-off send is not threaded and is not in Gmail's Sent."
         )
+
+    # -- bulk --------------------------------------------------------------
+    @staticmethod
+    def _bulk_items(args: dict) -> list:
+        """Normalise action=send_bulk arguments into a list of message dicts."""
+        messages = args.get("messages")
+        if isinstance(messages, list) and messages:
+            return [item for item in messages if isinstance(item, dict)]
+        to = str(args.get("to") or args.get("to_email") or "").strip()
+        if to:
+            base = {key: args.get(key) for key in
+                    ("subject", "body", "one_off", "provider", "signature_style")}
+            return [{**base, "to": addr.strip()} for addr in to.split(",") if addr.strip()]
+        return []
+
+    async def _prepare_bulk(self, items: list) -> tuple[Optional[str], list]:
+        """Resolve each message's recipient, transport and signer."""
+        prepared: list = []
+        for i, item in enumerate(items, 1):
+            to = str(item.get("to") or "").strip()
+            body = str(item.get("body") or "")
+            if not to or not body:
+                return f"Error: message {i} needs both 'to' and 'body'.", []
+            recipient = self._recipient(to)
+            kind = email_providers.recommended_kind(
+                one_off=bool(item.get("one_off")), recipient=recipient
+            )
+            try:
+                choice = await asyncio.to_thread(
+                    email_providers.choose, kind, item.get("provider")
+                )
+            except ValueError as exc:
+                return f"Error: message {i}: {exc}", []
+            info = recipient or {}
+            style = email_signature.style_from(item)
+            who = style or (
+                email_signature.FREDA
+                if info.get("signature_recommended", True) else email_signature.NONE
+            )
+            prepared.append({
+                "to": to,
+                "to_name": str(item.get("to_name") or ""),
+                "subject": str(item.get("subject") or "(no subject)"),
+                "body": body,
+                "provider": choice.provider,
+                "who": who,
+                "register": str(info.get("register") or ""),
+            })
+        return None, prepared
+
+    async def _send_bulk(self, args: dict) -> ToolResult:
+        items = self._bulk_items(args)
+        if not items:
+            return ToolResult.text(
+                "Error: give 'messages' (a list of to/subject/body), or 'to' as a "
+                "comma-separated list with one subject and body.",
+                is_error=True,
+            )
+        if len(items) > _MAX_BULK:
+            return ToolResult.text(
+                f"Error: {len(items)} messages is more than the {_MAX_BULK} I will "
+                "send under one approval; split the batch.",
+                is_error=True,
+            )
+
+        error, prepared = await self._prepare_bulk(items)
+        if error:
+            return ToolResult.text(error, is_error=True)
+
+        preview = []
+        for i, msg in enumerate(prepared, 1):
+            signed = self._body(msg["body"], msg["who"], msg["register"])
+            preview.append(
+                f"--- {i}. {msg['provider']} → {msg['to']} · '{msg['subject']}' "
+                f"[{email_signature.card_note(msg['who'])}] ---\n{signed}"
+            )
+        card = "\n\n".join(preview)
+        if len(card) > 4000:
+            card = card[:4000] + "\n…(preview truncated)"
+
+        providers = ", ".join(sorted({msg["provider"] for msg in prepared}))
+        decision = await asyncio.to_thread(
+            approvals.request_approval,
+            title=f"Freeda wants to send {len(prepared)} emails",
+            message=f"One approval for {len(prepared)} messages via {providers}.",
+            code=card,
+            meta=[{"label": "Account", "value": providers, "icon": "mail"},
+                  {"label": "Batch", "value": f"{len(prepared)} messages", "icon": "mail-open"}],
+            question=f"Send all {len(prepared)}?",
+            approve_label=f"Send all {len(prepared)}",
+            deny_label="Cancel",
+            kind="email_bulk",
+        )
+        if not decision.approved:
+            return ToolResult.text(f"Nothing sent: {decision.reason}.")
+
+        sent: list = []
+        failed: list = []
+        for msg in prepared:
+            try:
+                if msg["provider"] == email_providers.BREVO:
+                    result = await asyncio.to_thread(
+                        brevo_client.send,
+                        to=msg["to"], subject=msg["subject"], body=msg["body"],
+                        to_name=msg["to_name"], who=msg["who"], register=msg["register"],
+                    )
+                    identifier = result.get("messageId") or result.get("messageID") or "?"
+                else:
+                    result = await asyncio.to_thread(
+                        self._gmail.deliver,
+                        to=msg["to"], subject=msg["subject"], body=msg["body"],
+                        who=msg["who"],
+                    )
+                    identifier = result.get("id", "?")
+                sent.append((msg, identifier))
+            except Exception as exc:
+                failed.append((msg, exc))
+
+        lines = [f"Sent {len(sent)} of {len(prepared)} message(s)."]
+        for msg, identifier in sent:
+            lines.append(
+                f"  sent {msg['to']} via {msg['provider']} (id {identifier}, "
+                f"{email_signature.signed_note(msg['who'])})"
+            )
+        for msg, exc in failed:
+            lines.append(f"  failed {msg['to']} — {type(exc).__name__}: {exc}")
+        return ToolResult.text("\n".join(lines), is_error=not sent and bool(failed))
 
     # -- entry point -------------------------------------------------------
     async def execute(self, call_id: str, args: dict) -> ToolResult:
@@ -323,6 +504,8 @@ class EmailTool(BaseTool):
                 return ToolResult.text(await asyncio.to_thread(self._act_providers))
             if action == "send":
                 return await self._send(args)
+            if action == "send_bulk":
+                return await self._send_bulk(args)
 
             forced_brevo = str(args.get("provider") or "").strip().lower() == email_providers.BREVO
             if action in ("reply", "draft") and forced_brevo:
