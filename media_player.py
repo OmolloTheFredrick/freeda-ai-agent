@@ -696,6 +696,10 @@ class Resolver:
             master_query = urllib.parse.urlsplit(provider.get("url") or "").query
             if "api_key=" in master_query:
                 carry = master_query
+        # Players pick HLS vs progressive from this flag and from the URI, so it
+        # must be read *before* the URLs are relayed: a relay token is opaque
+        # base64, and a bridged playlist's own query hides the ``.m3u8``.
+        hls = self._looks_hls(stream)
         if referer or carry:
             def _relay(u: str) -> str:
                 return movie_providers.local_playlist(u, referer, carry) if u else u
@@ -725,6 +729,7 @@ class Resolver:
             "qualities": qualities,
             "caption": self._caption_url(info),
             "kind": "movie" if provider else "video",
+            "hls": hls,
         }
         return self._put(key, out)
 

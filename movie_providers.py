@@ -422,10 +422,20 @@ _RELAY_SUFFIXES = (".m3u8", ".m4s", ".mp4", ".ts", ".aac", ".vtt", ".key", ".bin
 
 
 def _relay_suffix(url: str) -> str:
-    """The extension to expose for ``url`` through the relay."""
-    path = urllib.parse.urlsplit(url).path.lower()
+    """The extension to expose for ``url`` through the relay.
+
+    The path is checked first. Some providers hide the playlist behind a wrapper
+    whose path has no extension (a ``dash-hls`` bridge puts the real ``.m3u8``
+    in its ``?url=`` query), so the whole URL is checked too: players pick their
+    extractor from the URI, and a bridged HLS playlist must still end ``.m3u8``.
+    """
+    low = url.lower()
+    path = urllib.parse.urlsplit(low).path
     for ext in _RELAY_SUFFIXES:
         if path.endswith(ext):
+            return ext
+    for ext in _RELAY_SUFFIXES:
+        if ext in low:
             return ext
     return ".bin"
 
