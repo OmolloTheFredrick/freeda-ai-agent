@@ -230,6 +230,9 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
     video.showNowPlayingNotification = true;
   }, [video]);
 
+  // expo-video's player is a shared native object; mutating its settings here is
+  // intended, so the immutability rule does not apply to this effect.
+  // eslint-disable-next-line react-hooks/immutability
   useEffect(() => {
     try {
       if (!item) {
@@ -338,19 +341,20 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
     else queue.onNext(true);
   }, [audioStatus.didJustFinish, isVideo, queue, audio, reportProgress]);
 
+  const { active: queueActive, repeat: queueRepeat, onNext: queueOnNext } = queue;
   useEffect(() => {
     if (!isVideo) return;
     const sub = video.addListener('playToEnd', () => {
       reportProgress(true);
-      if (!queue.active) return;
-      if (queue.repeat === 'one') {
+      if (!queueActive) return;
+      if (queueRepeat === 'one') {
         // expo-video exposes currentTime as the seek control for its player.
-        video.currentTime = 0; // eslint-disable-line react-hooks/immutability
+        video.currentTime = 0;
         video.play();
-      } else queue.onNext(true);
+      } else queueOnNext(true);
     });
     return () => sub.remove();
-  }, [isVideo, video, queue.active, queue.repeat, queue.onNext, reportProgress]);
+  }, [isVideo, video, queueActive, queueRepeat, queueOnNext, reportProgress]);
 
   useEffect(() => () => {
     if (videoScrubTimer.current) clearTimeout(videoScrubTimer.current);

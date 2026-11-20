@@ -28,7 +28,7 @@ import { MediaPlayer } from '../components/MediaPlayer';
 import { useMediaQueue } from '../hooks/use-media-queue';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage, type HistoryTurn,
-  type LiveTurnSnapshot, type MediaAnswer, type MediaCommand, type MediaHit, type MediaItem, type MediaQueueKind, type ModeId, type ModesInfo, type OutgoingFile,
+  type LiveTurnSnapshot, type MediaAnswer, type MediaCommand, type MediaHit, type MediaQueueKind, type ModeId, type ModesInfo, type OutgoingFile,
   type TurnBlock,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
@@ -445,80 +445,6 @@ function foldNodes(blocks: TurnBlock[]): FoldNode[] {
   });
   if (reasons.length) nodes.push({ type: 'section', key: 's-tail', reasons, text: '' });
   return nodes;
-}
-
-function markdownToHtml(markdown: string): string {
-  const escapeHtml = (value: string) => value
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  const inline = (value: string) => escapeHtml(value)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/__([^_]+)__/g, '<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-    .replace(/_([^_]+)_/g, '<em>$1</em>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>');
-
-  const lines = markdown.replace(/\r/g, '').split('\n');
-  const html: string[] = [];
-  let paragraph: string[] = [];
-  let list: 'ul' | 'ol' | null = null;
-  let code: string[] | null = null;
-  const flushParagraph = () => {
-    if (paragraph.length) html.push(`<p>${inline(paragraph.join(' '))}</p>`);
-    paragraph = [];
-  };
-  const closeList = () => {
-    if (list) html.push(`</${list}>`);
-    list = null;
-  };
-
-  for (const line of lines) {
-    if (line.trim().startsWith('```')) {
-      flushParagraph();
-      closeList();
-      if (code) {
-        html.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
-        code = null;
-      } else code = [];
-      continue;
-    }
-    if (code) {
-      code.push(line);
-      continue;
-    }
-    if (!line.trim()) {
-      flushParagraph();
-      closeList();
-      continue;
-    }
-    const heading = line.match(/^(#{1,6})\s+(.+)$/);
-    if (heading) {
-      flushParagraph(); closeList();
-      const level = heading[1].length;
-      html.push(`<h${level}>${inline(heading[2])}</h${level}>`);
-      continue;
-    }
-    const quote = line.match(/^>\s?(.*)$/);
-    if (quote) {
-      flushParagraph(); closeList();
-      html.push(`<blockquote>${inline(quote[1])}</blockquote>`);
-      continue;
-    }
-    const item = line.match(/^\s*(?:[-+*]\s+|\d+[.)]\s+)(.*)$/);
-    if (item) {
-      flushParagraph();
-      const nextList = /^\s*\d+[.)]\s+/.test(line) ? 'ol' : 'ul';
-      if (list !== nextList) { closeList(); list = nextList; html.push(`<${list}>`); }
-      html.push(`<li>${inline(item[1])}</li>`);
-      continue;
-    }
-    closeList();
-    paragraph.push(line.trim());
-  }
-  flushParagraph(); closeList();
-  if (code) html.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
-  return html.join('\n');
 }
 
 function liveDeviceName(face?: string): string {
@@ -959,9 +885,9 @@ function HtmlBubble({ html }: { html: string }) {
 }
 
 export default function Index() {
-  const [status, setStatus] = useState<'connecting' | 'ready' | 'error'>('connecting');
+  const [status, setStatus] = useState<'connecting' | 'ready' | 'error'>(GATEWAY_TOKEN ? 'connecting' : 'error');
   const [reconnectTick, setReconnectTick] = useState(0);
-  const [errMsg, setErrMsg] = useState('');
+  const [errMsg, setErrMsg] = useState(GATEWAY_TOKEN ? '' : 'Set EXPO_PUBLIC_GATEWAY_TOKEN and rebuild (see README).');
   const [gateway, setGateway] = useState<GatewayClient | null>(null);
   
   const [inputText, setInputText] = useState('');
@@ -1037,22 +963,26 @@ export default function Index() {
   };
   const [remote, setRemote] = useState<{ seq: number; action: 'pause' | 'resume' }>({ seq: 0, action: 'pause' });
   const runMediaCommand = useRef<(c: MediaCommand) => void>(() => {});
-  runMediaCommand.current = (c) => {
-    switch (c.action) {
-      case 'play':
-        if (c.hits?.length) media.playQueue(c.hits, c.start ?? 0, c.source ?? (c.start !== undefined ? 'shared' : null));
-        else if (c.item) media.playSingle(c.item);
-        break;
-      case 'pause': case 'resume': setRemote((r) => ({ seq: r.seq + 1, action: c.action as 'pause' | 'resume' })); break;
-      case 'next': media.next(); break;
-      case 'previous': media.previous(); break;
-      case 'stop': media.stop(); break;
-      case 'like': void media.toggleLike(); break;
-      case 'sync': media.refresh(); break;
-      case 'shuffle': media.toggleShuffle(); break;
-      case 'repeat': media.cycleRepeat(); break;
-    }
-  };
+  // Assign in an effect rather than during render: the socket handler always
+  // calls the latest closure, and the socket itself never needs to reconnect.
+  useEffect(() => {
+    runMediaCommand.current = (c) => {
+      switch (c.action) {
+        case 'play':
+          if (c.hits?.length) media.playQueue(c.hits, c.start ?? 0, c.source ?? (c.start !== undefined ? 'shared' : null));
+          else if (c.item) media.playSingle(c.item);
+          break;
+        case 'pause': case 'resume': setRemote((r) => ({ seq: r.seq + 1, action: c.action as 'pause' | 'resume' })); break;
+        case 'next': media.next(); break;
+        case 'previous': media.previous(); break;
+        case 'stop': media.stop(); break;
+        case 'like': void media.toggleLike(); break;
+        case 'sync': media.refresh(); break;
+        case 'shuffle': media.toggleShuffle(); break;
+        case 'repeat': media.cycleRepeat(); break;
+      }
+    };
+  });
   /** Carry out what Freeda did after a music/radio "ask". */
   const onMediaAsk = async (r: MediaAnswer) => {
     try {
@@ -1192,8 +1122,6 @@ export default function Index() {
     let retryScheduled = false;
     if (!GATEWAY_TOKEN) {
       console.log('[trace] No gateway token configured; not connecting.');
-      setStatus('error');
-      setErrMsg('Set EXPO_PUBLIC_GATEWAY_TOKEN and rebuild (see README).');
       return () => { alive = false; };
     }
     const c = new GatewayClient({ url: GATEWAY_URL, token: GATEWAY_TOKEN });

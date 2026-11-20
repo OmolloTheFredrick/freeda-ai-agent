@@ -40,7 +40,11 @@ export function useMediaQueue(gateway: GatewayClient | null) {
   const turn = useRef(0);
   const cache = useRef(new Map<string, { item: MediaItem; at: number }>());
   const live = useRef({ queue, order, pos, repeat, shuffle, source, queueKind });
-  live.current = { queue, order, pos, repeat, shuffle, source, queueKind };
+  // Keep the latest values for the callbacks below. Written in an effect so the
+  // ref is never updated during render.
+  useEffect(() => {
+    live.current = { queue, order, pos, repeat, shuffle, source, queueKind };
+  });
 
   const resolve = useCallback(async (target: string, kind: QueueKind = 'music'): Promise<MediaItem> => {
     const key = `${kind}:${target}`;
@@ -61,6 +65,10 @@ export function useMediaQueue(gateway: GatewayClient | null) {
     if (kind !== 'music' && gateway) gateway.videoQueueSet(q, p, kind).catch(() => {});
   }, [gateway]);
 
+  type LoadQueue = (q: MediaHit[], o: number[], p: number, auto?: boolean, kind?: QueueKind) => void;
+  // `load` skips a dead track by calling itself, so it goes through a ref to
+  // avoid referencing the callback before it is declared.
+  const loadRef = useRef<LoadQueue>(() => {});
   const load = useCallback(async (q: MediaHit[], o: number[], p: number, auto = false, kind: QueueKind = 'music') => {
     const hit = q[o[p]];
     if (!hit) return;
@@ -75,11 +83,12 @@ export function useMediaQueue(gateway: GatewayClient | null) {
       if (mine !== turn.current) return;
       setError(e?.message || String(e));
       // A dead track should not end a listening session: move on to the next one.
-      if (auto && p + 1 < o.length) void load(q, o, p + 1, true, kind);
+      if (auto && p + 1 < o.length) loadRef.current(q, o, p + 1, true, kind);
     } finally {
       if (mine === turn.current) setLoading(false);
     }
   }, [resolve, prefetch]);
+  useEffect(() => { loadRef.current = load; }, [load]);
 
   /** Play a list (the shared queue, a playlist) from ``start``. */
   const playQueue = useCallback((hits: MediaHit[], start: number, from: string | null = null, kind: QueueKind = 'music') => {
@@ -224,9 +233,19 @@ export function useMediaQueue(gateway: GatewayClient | null) {
     return () => clearInterval(t);
   }, [gateway, source, queueKind, refreshVideo]);
 
+  // Drop the local view when the gateway goes away. Adjusting state while
+  // rendering, guarded by a change check, is React's recommended pattern for
+  // deriving state from a changing input; the ref cache is cleared in the
+  // effect below so it is not touched during render.
+  const [lastGateway, setLastGateway] = useState(gateway);
+  if (lastGateway !== gateway) {
+    setLastGateway(gateway);
+    if (!gateway) { setLiked(new Set()); setShared(null); }
+  }
+
   useEffect(() => {
-    if (!gateway) { cache.current.clear(); setLiked(new Set()); setShared(null); return; }
-    refresh();
+    if (!gateway) cache.current.clear();
+    else refresh();
   }, [gateway, refresh]);
 
   // Tell Freeda Desktop which song the phone is on, so Freeda and the desktop music player can see it.
