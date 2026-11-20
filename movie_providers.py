@@ -416,6 +416,20 @@ def _select_playable(candidate: dict, timeout: float = 12.0) -> dict | None:
 # ---------------------------------------------------------------------------
 # Local playlist relay (for CDNs that need a referer or a per-segment key)
 # ---------------------------------------------------------------------------
+# Suffixes a relay token URL may carry; the handler strips the matching one
+# before decoding. Playlists keep ``.m3u8`` so players parse them as HLS.
+_RELAY_SUFFIXES = (".m3u8", ".m4s", ".mp4", ".ts", ".aac", ".vtt", ".key", ".bin")
+
+
+def _relay_suffix(url: str) -> str:
+    """The extension to expose for ``url`` through the relay."""
+    path = urllib.parse.urlsplit(url).path.lower()
+    for ext in _RELAY_SUFFIXES:
+        if path.endswith(ext):
+            return ext
+    return ".bin"
+
+
 class PlaylistRelay:
     """Serve HLS playlists from localhost, rewriting their child URLs.
 
@@ -487,6 +501,15 @@ class PlaylistRelay:
 
     def _rewrite(self, playlist_url: str, text: str, referer: str,
                  carry: str) -> str:
+        def relay(target: str) -> str:
+            target = urllib.parse.urljoin(playlist_url, target)
+            if ".m3u8" in target.lower():
+                # A child playlist keeps the carry so its own segments inherit it.
+                return self.url_for(target, referer, carry)
+            # Segments, init maps and keys are proxied too: the CDN checks the
+            # referer on every byte, and the browser cannot add one itself.
+            return self.url_for(self._with_query(target, carry), referer)
+
         out: list[str] = []
         for line in text.splitlines():
             stripped = line.strip()
@@ -495,21 +518,10 @@ class PlaylistRelay:
                 continue
             if stripped.startswith("#"):
                 # URI="..." attributes (renditions, alternative audio, init map).
-                def repl(match: re.Match[str]) -> str:
-                    target = urllib.parse.urljoin(playlist_url, match.group(2))
-                    if ".m3u8" in target.lower():
-                        inner = self.url_for(target, referer, carry)
-                    else:
-                        inner = self._with_query(target, carry)
-                    # ``group(1)`` is ``URI=``; only the quotes remain to add.
-                    return f'{match.group(1)}"{inner}"'
-                out.append(re.sub(r'(URI=)"([^"]+)"', repl, line))
+                out.append(re.sub(r'(URI=)"([^"]+)"',
+                                  lambda m: f'{m.group(1)}"{relay(m.group(2))}"', line))
                 continue
-            target = urllib.parse.urljoin(playlist_url, stripped)
-            if ".m3u8" in target.lower():
-                out.append(self.url_for(target, referer, carry))
-            else:
-                out.append(self._with_query(target, carry))
+            out.append(relay(stripped))
         return "\n".join(out) + "\n"
 
     def start(self) -> int:
@@ -524,39 +536,67 @@ class PlaylistRelay:
 
                 def do_GET(self) -> None:  # noqa: N802
                     path = urllib.parse.urlsplit(self.path).path
-                    token = path.rsplit("/", 1)[-1]
-                    if token.endswith(".m3u8"):
-                        token = token[:-5]
+                    last = path.rsplit("/", 1)[-1]
+                    token = last
+                    for ext in _RELAY_SUFFIXES:
+                        if last.endswith(ext):
+                            token = last[:-len(ext)]
+                            break
                     try:
                         upstream, referer, carry = relay._decode(token)
+                        is_playlist = ".m3u8" in upstream.lower()
                         headers = {"User-Agent": BROWSER_UA, "Accept": "*/*"}
                         if referer:
                             headers["Referer"] = referer
+                        # Media segments are fetched by the browser with a Range;
+                        # forward it so the CDN still answers 206.
+                        wanted = self.headers.get("Range")
+                        if wanted and not is_playlist:
+                            headers["Range"] = wanted
                         req = urllib.request.Request(upstream, headers=headers)
                         with urllib.request.urlopen(req, timeout=20) as resp:
                             body = resp.read()
-                        text = relay._rewrite(upstream, body.decode("utf-8", "replace"),
-                                              referer, carry)
-                        payload = text.encode()
-                        self.send_response(200)
-                        self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+                            status = resp.status
+                            ctype = resp.headers.get("Content-Type")
+                            crange = resp.headers.get("Content-Range")
+                        if is_playlist:
+                            payload = relay._rewrite(
+                                upstream, body.decode("utf-8", "replace"),
+                                referer, carry).encode()
+                            self.send_response(200)
+                            self.send_header("Content-Type",
+                                             "application/vnd.apple.mpegurl")
+                        else:
+                            # Stream the bytes unchanged, but now with the referer
+                            # the CDN insists on.
+                            payload = body
+                            self.send_response(status)
+                            self.send_header("Content-Type",
+                                             ctype or "application/octet-stream")
+                            if crange:
+                                self.send_header("Content-Range", crange)
+                            self.send_header("Accept-Ranges", "bytes")
                         self.send_header("Content-Length", str(len(payload)))
                         self.send_header("Access-Control-Allow-Origin", "*")
                         self.end_headers()
                         self.wfile.write(payload)
+                    except urllib.error.HTTPError as exc:
+                        self.send_error(exc.code, "upstream rejected the stream")
                     except Exception:  # noqa: BLE001
-                        self.send_error(502, "playlist unavailable")
+                        self.send_error(502, "stream unavailable")
 
             relay._server = http.server.ThreadingHTTPServer((relay._bind, 0), Handler)
             relay._port = relay._server.server_address[1]
             threading.Thread(target=relay._server.serve_forever, daemon=True).start()
             return relay._port
 
-    def url_for(self, playlist_url: str, referer: str = "", carry: str = "") -> str:
+    def url_for(self, playlist_url: str, referer: str = "", carry: str = "",
+                suffix: str | None = None) -> str:
         """A localhost URL that serves ``playlist_url`` with headers/query."""
         port = self.start()
         token = self._token(playlist_url, referer, carry)
-        return f"http://{self._public}:{port}/p/{token}.m3u8"
+        return (f"http://{self._public}:{port}/p/{token}"
+                f"{suffix or _relay_suffix(playlist_url)}")
 
     def close(self) -> None:
         with self._lock:
