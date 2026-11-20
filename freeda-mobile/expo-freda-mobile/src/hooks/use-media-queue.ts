@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GatewayClient, MediaHit, MediaItem, SharedQueue } from '../lib/gateway';
+import type { GatewayClient, MediaHit, MediaItem, MediaQueueKind, SharedQueue } from '../lib/gateway';
 
 export type RepeatMode = 'off' | 'all' | 'one';
+
+/** The phone plays music, videos or movies, each with its own shared queue. */
+type QueueKind = 'music' | MediaQueueKind;
 
 /** Resolved stream URLs expire, so a prefetched track is only trusted this long. */
 const PREFETCH_TTL_MS = 10 * 60_000;
@@ -32,14 +35,14 @@ export function useMediaQueue(gateway: GatewayClient | null) {
   const [shared, setShared] = useState<SharedQueue | null>(null);
   /** What the phone is playing through: "shared" (follows edits from every device), a playlist, or nothing. */
   const [source, setSource] = useState<string | null>(null);
-  const [queueKind, setQueueKind] = useState<'music' | 'video'>('music');
+  const [queueKind, setQueueKind] = useState<QueueKind>('music');
 
   const turn = useRef(0);
   const cache = useRef(new Map<string, { item: MediaItem; at: number }>());
   const live = useRef({ queue, order, pos, repeat, shuffle, source, queueKind });
   live.current = { queue, order, pos, repeat, shuffle, source, queueKind };
 
-  const resolve = useCallback(async (target: string, kind: 'music' | 'video' = 'music'): Promise<MediaItem> => {
+  const resolve = useCallback(async (target: string, kind: QueueKind = 'music'): Promise<MediaItem> => {
     const key = `${kind}:${target}`;
     const hit = cache.current.get(key);
     if (hit && Date.now() - hit.at < PREFETCH_TTL_MS) return hit.item;
@@ -49,16 +52,16 @@ export function useMediaQueue(gateway: GatewayClient | null) {
     return fresh;
   }, [gateway]);
 
-  const prefetch = useCallback((q: MediaHit[], o: number[], p: number, kind: 'music' | 'video') => {
+  const prefetch = useCallback((q: MediaHit[], o: number[], p: number, kind: QueueKind) => {
     const next = q[o[p + 1] ?? -1];
     if (next) resolve(next.target, kind).catch(() => {});
   }, [resolve]);
 
-  const saveVideoPosition = useCallback((q: MediaHit[], p: number, kind: 'music' | 'video') => {
-    if (kind === 'video' && gateway) gateway.videoQueueSet(q, p).catch(() => {});
+  const saveVideoPosition = useCallback((q: MediaHit[], p: number, kind: QueueKind) => {
+    if (kind !== 'music' && gateway) gateway.videoQueueSet(q, p, kind).catch(() => {});
   }, [gateway]);
 
-  const load = useCallback(async (q: MediaHit[], o: number[], p: number, auto = false, kind: 'music' | 'video' = 'music') => {
+  const load = useCallback(async (q: MediaHit[], o: number[], p: number, auto = false, kind: QueueKind = 'music') => {
     const hit = q[o[p]];
     if (!hit) return;
     const mine = ++turn.current;
@@ -79,7 +82,7 @@ export function useMediaQueue(gateway: GatewayClient | null) {
   }, [resolve, prefetch]);
 
   /** Play a list (the shared queue, a playlist) from ``start``. */
-  const playQueue = useCallback((hits: MediaHit[], start: number, from: string | null = null, kind: 'music' | 'video' = 'music') => {
+  const playQueue = useCallback((hits: MediaHit[], start: number, from: string | null = null, kind: QueueKind = 'music') => {
     const o = live.current.shuffle ? shuffled(hits.length, start)
       : hits.map((_, i) => i);
     const p = live.current.shuffle ? 0 : start;
@@ -103,7 +106,7 @@ export function useMediaQueue(gateway: GatewayClient | null) {
   const playSingle = useCallback((single: MediaItem) => {
     turn.current++;
     setQueue([]); setOrder([]); setPos(-1); setError(''); setLoading(false); setSource(null);
-    setQueueKind(single.kind === 'video' || single.kind === 'movie' ? 'video' : 'music');
+    setQueueKind(single.kind === 'video' || single.kind === 'movie' ? single.kind : 'music');
     setItem(single);
   }, []);
 
@@ -153,9 +156,9 @@ export function useMediaQueue(gateway: GatewayClient | null) {
    * Bring the phone's play list in line with the shared queue after any device edits it,
    * without interrupting the song playing (if that song was removed, it finishes first).
    */
-  const follow = useCallback((items: MediaHit[]) => {
-    const { queue: q, order: o, pos: p, source: src, shuffle: on } = live.current;
-    if (src !== 'shared' || !o.length) return;
+  const follow = useCallback((items: MediaHit[], kind: QueueKind = 'music') => {
+    const { queue: q, order: o, pos: p, source: src, shuffle: on, queueKind: qk } = live.current;
+    if (src !== 'shared' || qk !== kind || !o.length) return;
     if (q.map((h) => h.target).join('|') === items.map((h) => h.target).join('|')) return;
     const playing = q[o[p]];
     const nq = [...items];
@@ -182,8 +185,10 @@ export function useMediaQueue(gateway: GatewayClient | null) {
 
   const refreshVideo = useCallback(() => {
     if (!gateway) return;
-    gateway.videoQueue().then((q) => {
-      if (live.current.source === 'shared' && live.current.queueKind === 'video') follow(q.items);
+    const kind = live.current.queueKind;
+    if (kind !== 'video' && kind !== 'movie') return;
+    gateway.videoQueue(kind).then((q) => {
+      if (live.current.source === 'shared' && live.current.queueKind === kind) follow(q.items, kind);
     }).catch(() => {});
   }, [gateway, follow]);
 
@@ -208,13 +213,13 @@ export function useMediaQueue(gateway: GatewayClient | null) {
 
   // While playing the shared queue, keep up with edits made elsewhere (desktop, Freeda, TV).
   useEffect(() => {
-    if (!gateway || source !== 'shared') return;
+    if (!gateway || source !== 'shared' || queueKind !== 'music') return;
     const t = setInterval(refresh, 10_000);
     return () => clearInterval(t);
-  }, [gateway, source, refresh]);
+  }, [gateway, source, queueKind, refresh]);
 
   useEffect(() => {
-    if (!gateway || source !== 'shared' || queueKind !== 'video') return;
+    if (!gateway || source !== 'shared' || (queueKind !== 'video' && queueKind !== 'movie')) return;
     const t = setInterval(refreshVideo, 10_000);
     return () => clearInterval(t);
   }, [gateway, source, queueKind, refreshVideo]);

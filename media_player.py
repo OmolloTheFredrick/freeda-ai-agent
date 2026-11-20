@@ -147,6 +147,16 @@ VIDY_TV_RE = provider_urls.VIDY_TV_RE
 def _is_provider_url(url: str) -> bool:
     """True when ``url`` looks like a streaming-provider page (regex only)."""
     return provider_urls.is_provider_url(url)
+
+
+def _media_kind(kind: str) -> str:
+    """Normalise a media kind; videos and movies keep separate media stores."""
+    k = str(kind or "video").lower()
+    if k not in media_store.KINDS:
+        raise ValueError(f"Unknown media kind {kind!r}.")
+    return k
+
+
 MUSIC_SIZE = (420, 650)
 VIDEO_SIZE = (700, 690)
 WINDOW_GAP = 14
@@ -714,6 +724,7 @@ class Resolver:
             "resolution": label or selected.get("resolution") or "",
             "qualities": qualities,
             "caption": self._caption_url(info),
+            "kind": "movie" if provider else "video",
         }
         return self._put(key, out)
 
@@ -1104,15 +1115,10 @@ async function loadVideo(text, o) {
     const r = await api().load(text);
     if (t !== req) return;
     if (r.error) throw new Error(r.error);
-    if (!keep) {
-      const first = queueHit(r.video);
-      const rest = (r.upnext || []).map(queueHit).filter(x => x.target && x.target !== first.target);
-      await setQueue([first, ...rest], 0);
-    } else if (Number.isInteger(o.index) && o.index >= 0) {
+    if (keep && Number.isInteger(o.index) && o.index >= 0) {
       qindex = o.index; await setQueue(qitems, qindex);
     }
     renderUp(); startVideo(r.video, {play: !!o.play});
-    if (!r.upnext && (!keep || !ups.length)) related(r.video, t);
   } catch (e) {
     if (t === req) {
       const msg = e.message || String(e);
@@ -1131,11 +1137,11 @@ function adoptQueue(q) {
   ups = qitems.slice(qindex >= 0 ? qindex + 1 : 0); renderUp();
 }
 async function setQueue(items, index) {
-  const q = await api().video_queue_set(items, index);
+  const q = await api().video_queue_set(items, index, mediaKind);
   adoptQueue(q); return q;
 }
 async function addQueue(items) {
-  const q = await api().video_queue_add(items);
+  const q = await api().video_queue_add(items, mediaKind);
   adoptQueue(q); return q;
 }
 async function playQueueAt(index) {
@@ -1146,6 +1152,8 @@ async function playQueueAt(index) {
 
 // ---- movies: a catalogue browser for `freeda movie`
 let movieMode = false, movieEntries = [];
+/** Videos and movies keep separate shared queues, playlists and Likes. */
+let mediaKind = 'video';
 function setMovieStatus(msg) { const el = $('mstatus'); if (el) el.textContent = msg || ''; }
 function renderMovies(entries) {
   movieEntries = entries || [];
@@ -1201,6 +1209,14 @@ $('mclose').addEventListener('click', () => showMovies(false));
 
 function startVideo(d, o) {
   o = o || {}; cur = d; retried = null; qSel = 'auto'; clearCaps(); disliked = false;
+  // A movie and a video have separate queues, playlists and Likes; follow the item.
+  const k = d.kind === 'movie' ? 'movie' : 'video';
+  if (k !== mediaKind) {
+    mediaKind = k;
+    api().video_playlist('Liked', mediaKind)
+      .then((r) => { P.liked = ((r && r.items) || []).map((x) => x.target); setLikes(); })
+      .catch(() => {});
+  }
   $('empty').hidden = true;
   if (movieMode) showMovies(false);
   $('vt').textContent = d.title || 'Video';
@@ -1214,29 +1230,22 @@ function startVideo(d, o) {
   renderPlay(); updateMini();
   document.title = d.title || 'Video Player';
 }
-async function related(d, t) {
-  try { const r = await api().related(d.pageUrl, d.title, d.channel);
-    if (t === req && r && r.entries) {
-      const known = new Set(qitems.map(x => x.target));
-      await addQueue(r.entries.map(queueHit).filter(x => x.target && !known.has(x.target)));
-    } } catch (e) {}
-}
 function renderUp() {
   const ul = $('ul');
   ul.innerHTML = ups.length ? ups.map((u, i) =>
     '<div class="up" data-i="' + i + '"><div class="th"><img src="' + esc(u.thumb) + '" alt="" onerror="this.style.display=\'none\'">' +
     (u.duration ? '<b>' + fmt(u.duration) + '</b>' : '') + '</div><div><div class="u1">' + esc(u.title) +
     '</div><div class="u2">' + esc(u.subtitle || u.artist || '') + '</div></div></div>').join('')
-    : '<div class="none">Nothing queued. Related videos appear here.</div>';
+    : '<div class="none">Nothing queued. Add ' + mediaKind + 's with the ⋯ menu.</div>';
 }
 $('ul').addEventListener('click', (ev) => {
   const el = ev.target.closest('.up'); if (!el) return;
   playQueueAt(qindex + 1 + (+el.dataset.i));
 });
-$('qclear').addEventListener('click', async () => { adoptQueue(await api().video_queue_clear()); toast('Video queue cleared'); });
+$('qclear').addEventListener('click', async () => { adoptQueue(await api().video_queue_clear(mediaKind)); toast((mediaKind === 'movie' ? 'Movie' : 'Video') + ' queue cleared'); });
 setInterval(async () => {
   try {
-    const q = await api().video_queue();
+    const q = await api().video_queue(mediaKind);
     if (JSON.stringify(q.items) !== JSON.stringify(qitems) || q.index !== qindex) adoptQueue(q);
   } catch (e) {}
 }, 4000);
@@ -1251,7 +1260,7 @@ function setLikes() {
 }
 $('like').addEventListener('click', () => {
   if (!cur) return;
-  api().video_toggle_like(queueHit(cur)).then((on) => {
+  api().video_toggle_like(queueHit(cur), mediaKind).then((on) => {
     const i = P.liked.indexOf(cur.pageUrl);
     if (on && i < 0) P.liked.push(cur.pageUrl);
     else if (!on && i >= 0) P.liked.splice(i, 1);
@@ -1264,7 +1273,7 @@ $('shr').addEventListener('click', async () => { if (!cur) return; await api().c
 $('more').addEventListener('click', (ev) => {
   ev.stopPropagation(); const m = $('menu');
   m.innerHTML = (cur ? '<div data-m="open">Open in browser</div><div data-m="copy">Copy link</div><div class="sep"></div>' : '') +
-    (cur ? '<div data-m="qadd">Add to shared video queue</div><div data-m="padd">Add to video playlist…</div><div data-m="pplay">Play a video playlist…</div><div class="sep"></div>' : '') +
+    (cur ? '<div data-m="qadd">Add to shared ' + mediaKind + ' queue</div><div data-m="padd">Add to ' + mediaKind + ' playlist…</div><div data-m="pplay">Play a ' + mediaKind + ' playlist…</div><div class="sep"></div>' : '') +
     '<div data-m="loop">' + (P.loop ? '✓ ' : '') + 'Loop video</div>' +
     '<div data-m="auto">' + (P.autoplay ? '✓ ' : '') + 'Autoplay next</div>' +
     '<div data-m="max">' + (maxed ? 'Leave max mode' : 'Max mode') + '</div>' +
@@ -1277,16 +1286,16 @@ $('menu').addEventListener('click', async (ev) => {
   const k = ev.target.dataset.m; $('menu').hidden = true;
   if (k === 'open' && cur) api().open_external(cur.pageUrl);
   else if (k === 'copy' && cur) { await api().copy(cur.pageUrl); toast('Link copied'); }
-  else if (k === 'qadd' && cur) { await addQueue([queueHit(cur)]); toast('Added to shared video queue'); }
+  else if (k === 'qadd' && cur) { await addQueue([queueHit(cur)]); toast('Added to shared ' + mediaKind + ' queue'); }
   else if (k === 'padd' && cur) {
-    const name = window.prompt('Video playlist name');
-    if (name && name.trim()) { const r = name.trim().toLowerCase() === 'liked' ? {} : await api().video_playlist_create(name.trim()); if (r.error && !r.playlists) { toast(r.error); return; }
-      await api().video_playlist_add(name.trim(), queueHit(cur)); toast('Saved to ' + name.trim()); }
+    const name = window.prompt(mediaKind === 'movie' ? 'Movie playlist name' : 'Video playlist name');
+    if (name && name.trim()) { const r = name.trim().toLowerCase() === 'liked' ? {} : await api().video_playlist_create(name.trim(), mediaKind); if (r.error && !r.playlists) { toast(r.error); return; }
+      await api().video_playlist_add(name.trim(), queueHit(cur), mediaKind); toast('Saved to ' + name.trim()); }
   }
   else if (k === 'pplay') {
-    const lists = (await api().video_library()).playlists || [];
-    const name = window.prompt('Play which video playlist?\n' + lists.map(x => x.name).join(', '));
-    if (name && name.trim()) { const list = await api().video_playlist(name.trim()); const items = list.items || [];
+    const lists = (await api().video_library(mediaKind)).playlists || [];
+    const name = window.prompt('Play which ' + mediaKind + ' playlist?\n' + lists.map(x => x.name).join(', '));
+    if (name && name.trim()) { const list = await api().video_playlist(name.trim(), mediaKind); const items = list.items || [];
       if (!items.length) toast('That playlist is empty'); else { await setQueue(items, 0); loadVideo(items[0].target, {keep:true, play:true, index:0}); } }
   }
   else if (k === 'loop') { P.loop = !P.loop; v.loop = P.loop; va.loop = P.loop; savePrefs(); toast('Loop ' + (P.loop ? 'on' : 'off')); }
@@ -1523,6 +1532,7 @@ async function init() {
   bindIcons(); setIcon('maxb', 'expand'); setIcon('fsb', 'full'); setIcon('bigplay', 'play'); setIcon('mpp', 'play');
   const b = await api().boot();
   Object.assign(P, b.prefs); applyVolume(); v.playbackRate = P.rate; v.loop = P.loop; va.loop = P.loop;
+  mediaKind = b.kind === 'movie' ? 'movie' : 'video';
   adoptQueue(b.queue || {items:[], index:-1}); updateMini();
   if (b.mini) { isMini = true; document.body.classList.add('mini'); miniVisuals(true); }
   if (b.movies) {
@@ -2339,56 +2349,62 @@ class MusicApi(_CommonApi):
 class VideoApi(_CommonApi):
     _kind = "video"
 
+    @staticmethod
+    def _fn(kind: str, name: str):
+        """The store function for a media kind, e.g. ``_fn('movie', 'queue')``."""
+        return getattr(media_store, f"{_media_kind(kind)}_{name}")
+
     def boot(self) -> Dict[str, Any]:
         pending, HUB._pending_video = HUB._pending_video, ""
-        queue = media_store.video_queue()
+        kind = _media_kind("movie" if HUB.movie_mode else "video")
+        queue = self._fn(kind, "queue")()
         prefs = dict(HUB.state["video"])
-        prefs["liked"] = [h["target"] for h in media_store.video_playlist("Liked")]
-        return {"prefs": prefs, "pending": pending,
+        prefs["liked"] = [h["target"] for h in self._fn(kind, "playlist")("Liked")]
+        return {"prefs": prefs, "pending": pending, "kind": kind,
                 "mini": bool(HUB.state["mini"].get("video")),
                 "movies": bool(HUB.movie_mode), "queue": queue}
 
-    def video_queue(self) -> Dict[str, Any]:
-        return media_store.video_queue()
+    def video_queue(self, kind: str = "video") -> Dict[str, Any]:
+        return self._fn(kind, "queue")()
 
-    def video_queue_set(self, items: List[Dict[str, Any]], index: int = 0) -> Dict[str, Any]:
-        media_store.video_queue_set(items or [], int(index or 0))
-        return media_store.video_queue()
+    def video_queue_set(self, items: List[Dict[str, Any]], index: int = 0, kind: str = "video") -> Dict[str, Any]:
+        self._fn(kind, "queue_set")(items or [], int(index or 0))
+        return self._fn(kind, "queue")()
 
-    def video_queue_add(self, items: List[Dict[str, Any]]) -> Dict[str, Any]:
-        media_store.video_queue_add(items or [])
-        return media_store.video_queue()
+    def video_queue_add(self, items: List[Dict[str, Any]], kind: str = "video") -> Dict[str, Any]:
+        self._fn(kind, "queue_add")(items or [])
+        return self._fn(kind, "queue")()
 
-    def video_queue_remove(self, target: str) -> Dict[str, Any]:
-        media_store.video_queue_remove(str(target or ""))
-        return media_store.video_queue()
+    def video_queue_remove(self, target: str, kind: str = "video") -> Dict[str, Any]:
+        self._fn(kind, "queue_remove")(str(target or ""))
+        return self._fn(kind, "queue")()
 
-    def video_queue_clear(self) -> Dict[str, Any]:
-        media_store.video_queue_clear()
-        return media_store.video_queue()
+    def video_queue_clear(self, kind: str = "video") -> Dict[str, Any]:
+        self._fn(kind, "queue_clear")()
+        return self._fn(kind, "queue")()
 
-    def video_library(self) -> Dict[str, Any]:
-        return {"playlists": media_store.video_library()}
+    def video_library(self, kind: str = "video") -> Dict[str, Any]:
+        return {"playlists": self._fn(kind, "library")()}
 
-    def video_playlist(self, name: str) -> Dict[str, Any]:
-        return {"items": media_store.video_playlist(str(name or ""))}
+    def video_playlist(self, name: str, kind: str = "video") -> Dict[str, Any]:
+        return {"items": self._fn(kind, "playlist")(str(name or ""))}
 
-    def video_playlist_add(self, name: str, item: Dict[str, Any]) -> Dict[str, Any]:
-        media_store.video_playlist_add(str(name or ""), item or {})
-        return self.video_playlist(name)
+    def video_playlist_add(self, name: str, item: Dict[str, Any], kind: str = "video") -> Dict[str, Any]:
+        self._fn(kind, "playlist_add")(str(name or ""), item or {})
+        return self.video_playlist(name, kind)
 
-    def video_playlist_remove(self, name: str, target: str) -> Dict[str, Any]:
-        media_store.video_playlist_remove(str(name or ""), str(target or ""))
-        return self.video_playlist(name)
+    def video_playlist_remove(self, name: str, target: str, kind: str = "video") -> Dict[str, Any]:
+        self._fn(kind, "playlist_remove")(str(name or ""), str(target or ""))
+        return self.video_playlist(name, kind)
 
-    def video_playlist_create(self, name: str) -> Dict[str, Any]:
-        if not media_store.video_playlist_create(str(name or "")):
+    def video_playlist_create(self, name: str, kind: str = "video") -> Dict[str, Any]:
+        if not self._fn(kind, "playlist_create")(str(name or "")):
             return {"error": "That playlist name is blank or already in use."}
-        return self.video_library()
+        return self.video_library(kind)
 
-    def video_playlist_delete(self, name: str) -> Dict[str, Any]:
-        media_store.video_playlist_delete(str(name or ""))
-        return self.video_library()
+    def video_playlist_delete(self, name: str, kind: str = "video") -> Dict[str, Any]:
+        self._fn(kind, "playlist_delete")(str(name or ""))
+        return self.video_library(kind)
 
     def save_prefs(self, prefs: Dict[str, Any]) -> None:
         if not isinstance(prefs, dict):
@@ -2399,8 +2415,8 @@ class VideoApi(_CommonApi):
                     HUB.state["video"][k] = prefs[k]
             HUB._save()
 
-    def video_toggle_like(self, item: Dict[str, Any]) -> bool:
-        return media_store.video_toggle_like(item or {})
+    def video_toggle_like(self, item: Dict[str, Any], kind: str = "video") -> bool:
+        return self._fn(kind, "toggle_like")(item or {})
 
     def load(self, text: str) -> Dict[str, Any]:
         text = (text or "").strip()
