@@ -17,8 +17,7 @@
       "memory_search",
       "memory_add",
       "exec",
-      "send_email",
-      "gmail",
+      "email",
       "media",
       "mpesa_transactions"
     ],
@@ -47,7 +46,7 @@
       "memory_add",
       "media",
       "mpesa_transactions",
-      "gmail"
+      "email"
     ],
     "work": "*",
     "terminal": "*",
@@ -149,15 +148,10 @@
       "desc": "Create a Jira issue",
       "source": "jira_tools"
     },
-    "send_email": {
+    "email": {
       "cmd": "/email",
-      "desc": "Draft or send an email via Brevo",
+      "desc": "Read and send email: Gmail for conversations, Brevo for one-off no-reply sends (all changes confirmed)",
       "source": "email_tool"
-    },
-    "gmail": {
-      "cmd": "/gmail",
-      "desc": "Read and triage Gmail: search, recipients, drafts, replies, send, archive/label (all changes confirmed)",
-      "source": "gmail_tool"
     },
     "mpesa_transactions": {
       "cmd": "/mpesa",
