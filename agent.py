@@ -24,6 +24,7 @@ from simple_web_search_tool import SimpleWebSearchTool
 from mode_tool import SwitchModeTool
 from media_control_tool import MediaControlTool
 from mpesa_tool import MpesaTransactionsTool
+from gmail_tool import GmailTool
 from identity_tools import (
     IdentityGetTool, IdentityAddTool, ContactsSearchTool, ContactsGetTool,
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
@@ -172,7 +173,7 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     # Always offer the mode switcher first (it still passes the per-mode filter).
     ordered.insert(0, SwitchModeTool())
     ordered.extend([JiraSearchTool(), JiraGetTool(), JiraCreateTool(), SendEmailTool(), MediaControlTool(),
-                    MpesaTransactionsTool()])
+                    MpesaTransactionsTool(), GmailTool()])
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
     # Freeda contact / working-memory tools

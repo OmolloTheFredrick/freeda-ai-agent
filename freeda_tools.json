@@ -18,6 +18,7 @@
       "memory_add",
       "exec",
       "send_email",
+      "gmail",
       "media",
       "mpesa_transactions"
     ],
@@ -45,7 +46,8 @@
       "memory_search",
       "memory_add",
       "media",
-      "mpesa_transactions"
+      "mpesa_transactions",
+      "gmail"
     ],
     "work": "*",
     "terminal": "*",
@@ -151,6 +153,11 @@
       "cmd": "/email",
       "desc": "Draft or send an email via Brevo",
       "source": "email_tool"
+    },
+    "gmail": {
+      "cmd": "/gmail",
+      "desc": "Search, read, draft, reply to and send Gmail (send is confirmed first)",
+      "source": "gmail_tool"
     },
     "mpesa_transactions": {
       "cmd": "/mpesa",
