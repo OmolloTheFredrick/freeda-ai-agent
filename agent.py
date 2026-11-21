@@ -25,9 +25,13 @@ from mode_tool import SwitchModeTool
 from media_control_tool import MediaControlTool
 from mpesa_tool import MpesaTransactionsTool
 from identity_tools import (
-    IdentityGetTool, IdentityAddTool, ContactsSearchTool, ContactsGetTool,
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
     begin_session,
+)
+from memory_file_tools import (
+    MasterGetTool, MasterSetTool, ContactsSearchTool, ContactsGetTool,
+    ContactsSetTool, RelationshipGetTool, RelationshipSetTool,
+    SelfGetTool, SelfSetTool, IdentityGetTool, IdentityAddTool,
 )
 from session_tools import (
     SessionSummariseTool, SessionListTool, SessionReadTool, SessionSearchTool
@@ -177,7 +181,12 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
     # Freeda contact / working-memory tools
     ordered.extend([
-        IdentityGetTool(), IdentityAddTool(), ContactsSearchTool(), ContactsGetTool(),
+        MasterGetTool(), MasterSetTool(),
+        ContactsSearchTool(), ContactsGetTool(), ContactsSetTool(),
+        RelationshipGetTool(), RelationshipSetTool(),
+        SelfGetTool(), SelfSetTool(),
+        # Deprecated aliases, kept for one release and logged on use.
+        IdentityGetTool(), IdentityAddTool(),
         WorkingMemoryAddTool(), WorkingMemoryGetTool(), WorkingMemoryClearTool(),
     ])
     # Freeda procedural memory: the reviewed skill catalog
@@ -265,7 +274,7 @@ Rules:
 4. Never say you lack internet or file access: use the tools.
 5. After a tool returns, answer using only that result. Keep routine replies brief; explain nontrivial results clearly and include the steps the user needs to understand what happened.
 6. If a tool returns an error, say plainly that it failed and what that means; never claim or imply the action succeeded.
-7. When the user states a standing preference or a lasting personal fact, save it with `identity_add` (or `memory_add` for anything else worth recalling later); use `working_memory_add` for session-only notes. Do not ask permission first.
+7. When the user states a standing preference or a lasting personal fact, save it with `master_set` (or `memory_add` for general recall); use `working_memory_add` for session-only notes. Freeda's own principles and traits go through `self_set`, which is queued for the owner's approval. Do not ask permission first for the owner's own notes.
 8. Before a multi-step task, check the skill list below if one is shown. When you work out a new repeatable procedure, record it with `skill_add`; it stays a draft until it is approved, so do not rely on it again yet.
 {skills}
 ## CLI tools available via `exec`

@@ -38,10 +38,10 @@ from __future__ import annotations
 
 import os
 import re
-from pathlib import Path
 from typing import Optional
 
-IDENTITY = Path.home() / ".pyclaw" / "freeda_identity.md"
+from freeda_core import memory_files
+
 _NAME_RE = re.compile(r"^\s*-\s*Name:\s*(.+?)\s*$", re.MULTILINE)
 _BULLET_RE = re.compile(r"^\s*-\s*([^:]+):\s*(.*?)\s*$", re.MULTILINE)
 
@@ -106,23 +106,19 @@ def owner_name() -> Optional[str]:
     override = (os.environ.get(OWNER_ENV) or "").strip()
     if override:
         return override
-    try:
-        match = _NAME_RE.search(IDENTITY.read_text())
-    except OSError:
-        return None
+    # master.md after Phase 2; the legacy identity file until migration runs.
+    match = _NAME_RE.search(memory_files.read_master_text())
     return match.group(1).strip() if match else None
 
 
 def identity_values() -> dict:
-    """``- Key: value`` bullets from the identity file, lowercased keys.
+    """``- Key: value`` bullets from master memory, lowercased keys.
 
     First occurrence wins, so a dedicated ``# Contact`` block can sit beside
-    the rest of the file without fighting the earlier prose.
+    the rest of the file without fighting the earlier prose. Reads master.md
+    (Phase 2) and falls back to the legacy identity file.
     """
-    try:
-        text = IDENTITY.read_text()
-    except OSError:
-        return {}
+    text = memory_files.read_master_text()
     values: dict = {}
     for key, value in _BULLET_RE.findall(text):
         name = key.strip().lower()
@@ -139,8 +135,7 @@ def contact_values(who: str = "") -> dict:
     second one; the import is local so this module stays cheap to load.
     """
     try:
-        from identity_tools import CONTACTS, _parse_contacts, _read  # noqa: PLC0415
-        records = _parse_contacts(_read(CONTACTS))
+        records = memory_files.parse_contacts(memory_files.read_contacts_text())
     except Exception:  # noqa: BLE001 - a missing directory must not break a send
         return {}
 

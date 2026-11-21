@@ -40,6 +40,8 @@ from typing import Any, List, Optional
 DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
     "chat": [
         "identity_get", "identity_add",
+        "master_get", "master_set", "self_get", "self_set",
+        "relationship_get", "relationship_set", "contacts_set",
         "skill_read", "skill_add", "skill_used",
         "list_all_tools", "list_all_skills",
         "contacts_search", "contacts_get", "exa_search", "exa_fetch",
@@ -47,6 +49,8 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
     ],
     "plan": [
         "identity_get", "identity_add",
+        "master_get", "master_set", "self_get", "self_set",
+        "relationship_get", "relationship_set", "contacts_set",
         "skill_read", "skill_add", "skill_used",
         "list_all_tools", "list_all_skills",
         "contacts_search", "contacts_get",

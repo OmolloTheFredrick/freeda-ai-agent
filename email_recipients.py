@@ -18,12 +18,7 @@ import re
 from email.utils import parseaddr
 from typing import Any, Dict, List, Optional
 
-from identity_tools import (
-    CONTACTS,
-    _match_contacts,
-    _parse_contacts,
-    _read as _read_contacts,
-)
+from freeda_core import memory_files
 
 REGISTERS = ("personal", "formal", "professional", "transactional", "neutral")
 
@@ -140,7 +135,7 @@ def _emails(record: Dict[str, Any]) -> List[str]:
 
 
 def _records() -> List[Dict[str, Any]]:
-    return _parse_contacts(_read_contacts(CONTACTS))
+    return memory_files.parse_contacts(memory_files.read_contacts_text())
 
 
 def find(query: str, records: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
@@ -161,9 +156,9 @@ def find(query: str, records: Optional[List[Dict[str, Any]]] = None) -> List[Dic
                 return by_email
         name = parseaddr(text)[0]
         if name:
-            return _match_contacts(records, name) or _match_alias(records, name)
+            return memory_files.match_contacts(records, name) or _match_alias(records, name)
         return []
-    return _match_contacts(records, text) or _match_alias(records, text)
+    return memory_files.match_contacts(records, text) or _match_alias(records, text)
 
 
 def _register_for(text: str, email: str) -> str:

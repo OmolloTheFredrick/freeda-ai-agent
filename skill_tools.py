@@ -22,7 +22,7 @@ be spotted and corrected instead of being trusted forever.
 
 This complements the other two memories rather than replacing them:
 
-  * ``identity_add``  - who the user is: standing preferences, lasting facts
+  * ``master_set``    - who the user is: standing preferences, lasting facts
   * ``memory_add``    - episodic recall: facts and decisions, searched on demand
   * ``skill_*``       - procedural: how to do a repeatable task
 """
@@ -578,7 +578,7 @@ class SkillAddTool(BaseTool):
         "Record a new repeatable procedure (a skill) as a DRAFT for review. Use "
         "this after you work out how to do something you would otherwise have to "
         "re-derive (3+ steps, or >30s of work). Not for facts or preferences "
-        "(use memory_add / identity_add) and not for one-off tasks. Arguments: "
+        "(use memory_add / master_set) and not for one-off tasks. Arguments: "
         "name (kebab-case id), use_when (when to use it), steps (numbered steps), "
         "scope ('global' default, or 'project')."
     )

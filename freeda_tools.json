@@ -12,6 +12,13 @@
       "list_all_skills",
       "contacts_search",
       "contacts_get",
+      "master_get",
+      "master_set",
+      "self_get",
+      "self_set",
+      "relationship_get",
+      "relationship_set",
+      "contacts_set",
       "exa_search",
       "exa_fetch",
       "memory_search",
@@ -32,6 +39,13 @@
       "list_all_skills",
       "contacts_search",
       "contacts_get",
+      "master_get",
+      "master_set",
+      "self_get",
+      "self_set",
+      "relationship_get",
+      "relationship_set",
+      "contacts_set",
       "read",
       "ls",
       "grep",
@@ -221,7 +235,42 @@
     "contacts_get": {
       "cmd": "/contact_get",
       "desc": "Read one contact record",
-      "source": "identity_tools"
+      "source": "memory_file_tools"
+    },
+    "master_get": {
+      "cmd": "/master",
+      "desc": "Read the owner's private master memory",
+      "source": "memory_file_tools"
+    },
+    "master_set": {
+      "cmd": "/master_set",
+      "desc": "Add a lasting fact or preference to master memory",
+      "source": "memory_file_tools"
+    },
+    "contacts_set": {
+      "cmd": "/contact_set",
+      "desc": "Add or replace a contact record",
+      "source": "memory_file_tools"
+    },
+    "self_get": {
+      "cmd": "/self",
+      "desc": "Read Freeda's own memory",
+      "source": "memory_file_tools"
+    },
+    "self_set": {
+      "cmd": "/self_set",
+      "desc": "Propose an edit to Freeda's own memory",
+      "source": "memory_file_tools"
+    },
+    "relationship_get": {
+      "cmd": "/relationships",
+      "desc": "Read relationship edges on file",
+      "source": "memory_file_tools"
+    },
+    "relationship_set": {
+      "cmd": "/relationship_set",
+      "desc": "Propose a relationship edge for approval",
+      "source": "memory_file_tools"
     },
     "working_memory_add": {
       "cmd": "/note",
