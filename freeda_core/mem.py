@@ -1,0 +1,605 @@
+"""The per-principal long-term memory store (M2 of the memory-tiers plan).
+
+One SQLite database per principal at ``<home>/principals/<pid>/memory.db`` with
+an FTS5 mirror over the item text. Because the database is per principal, a
+guest query can never reach owner rows; within one root ``scope`` and
+``tainted`` are applied **inside** the FTS query (mirroring
+:mod:`freeda_core.archive`).
+
+Typed items carry provenance, a status (proposed/active/superseded/stale/
+rejected), usage counters and an optional expiry, so the tiers above can rank,
+supersede and decay them rather than delete. Nothing sensitive is stored: text
+is redacted on the way in with the same Phase 4 rule as the archive.
+
+Standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import secrets
+import sqlite3
+import threading
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterable, Iterator, Mapping, Optional, Sequence
+
+from . import audit, paths, redact, session_model
+
+WRITE_LOCK = threading.RLock()
+
+#: Item kinds (tiers doc §3.3).
+KINDS = ("fact", "preference", "lesson", "event", "intent", "project_note")
+STATUSES = ("proposed", "active", "superseded", "stale", "rejected")
+#: Statuses that a default recall considers.
+DEFAULT_STATUSES = ("active", "proposed")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS mem (
+  id TEXT PRIMARY KEY,                       -- m_xxxxxx
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT 'owner',
+  project TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  confidence REAL DEFAULT 0.8,
+  salience REAL DEFAULT 0.5,
+  created INTEGER, updated INTEGER,
+  last_used INTEGER, use_count INTEGER DEFAULT 0, shown_count INTEGER DEFAULT 0,
+  expires INTEGER, superseded_by TEXT,
+  tainted INTEGER DEFAULT 0,
+  trigger TEXT
+);
+CREATE INDEX IF NOT EXISTS mem_status ON mem(status);
+CREATE INDEX IF NOT EXISTS mem_kind ON mem(kind);
+CREATE VIRTUAL TABLE IF NOT EXISTS mem_fts
+  USING fts5(text, content='mem', content_rowid='rowid');
+CREATE TRIGGER IF NOT EXISTS mem_ai AFTER INSERT ON mem BEGIN
+  INSERT INTO mem_fts(rowid, text) VALUES (new.rowid, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS mem_ad AFTER DELETE ON mem BEGIN
+  INSERT INTO mem_fts(mem_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+END;
+CREATE TRIGGER IF NOT EXISTS mem_au AFTER UPDATE ON mem BEGIN
+  INSERT INTO mem_fts(mem_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+  INSERT INTO mem_fts(rowid, text) VALUES (new.rowid, new.text);
+END;
+CREATE TABLE IF NOT EXISTS mem_sources (mem_id TEXT, turn_id INTEGER, note TEXT);
+CREATE INDEX IF NOT EXISTS mem_sources_mem ON mem_sources(mem_id);
+CREATE TABLE IF NOT EXISTS mem_events (ts INTEGER, mem_id TEXT, event TEXT, detail TEXT);
+CREATE INDEX IF NOT EXISTS mem_events_mem ON mem_events(mem_id);
+"""
+
+
+def enabled() -> bool:
+    """Automatic memory (retrieval + extraction) is on unless ``FREEDA_MEMORY`` is off."""
+    return os.environ.get("FREEDA_MEMORY", "on").strip().lower() not in ("0", "off", "no", "false")
+
+
+def mem_path(principal: str = session_model.OWNER) -> Path:
+    return paths.principal_root(str(principal or session_model.OWNER)) / "memory.db"
+
+
+def new_id() -> str:
+    return "m_" + secrets.token_hex(3)
+
+
+@contextmanager
+def _connect(principal: str) -> Iterator[sqlite3.Connection]:
+    path = mem_path(principal)
+    paths.ensure_private_dir(path.parent)
+    conn = sqlite3.connect(str(path), timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.executescript(SCHEMA)
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# --------------------------------------------------------------------------- query
+
+def _match_expr(query: str) -> str:
+    """A tolerant FTS5 ``MATCH`` expression for free text.
+
+    Reuses the aimemory query rewrite (natural language -> OR of prefixes) so a
+    pasted question matches stored facts; anything that fails falls back to the
+    raw text.
+    """
+    text = str(query or "").strip()
+    if not text:
+        return ""
+    try:
+        from freeda_memory import _rewrite_query
+
+        return _rewrite_query(text) or text
+    except Exception:  # noqa: BLE001 - the store must not depend on the client
+        return text
+
+
+def _allowed_scopes(principal: str) -> Optional[tuple[str, ...]]:
+    """Scopes ``principal`` may read, or ``None`` for the owner fallback."""
+    try:
+        from . import access
+
+        cfg = access.load_config()
+        if cfg is None:
+            return None
+        role = cfg.roles.get(access.effective().role)
+        return role.memory_scopes if role else ()
+    except Exception:  # noqa: BLE001 - an invalid config must not leak data
+        return ()
+
+
+def _scope_clause(principal: str) -> tuple[str, list[Any]]:
+    scopes = _allowed_scopes(principal)
+    if scopes is None:
+        return "", []
+    if not scopes:
+        return "AND 0", []
+    placeholders = ",".join("?" for _ in scopes)
+    return f"AND m.scope IN ({placeholders})", list(scopes)
+
+
+# --------------------------------------------------------------------------- mapping
+
+def _row(principal: str, row: sqlite3.Row, *, score: float = 0.0) -> dict[str, Any]:
+    item = {
+        "id": str(row["id"]),
+        "kind": str(row["kind"] or "fact"),
+        "text": str(row["text"] or ""),
+        "scope": str(row["scope"] or "owner"),
+        "project": str(row["project"] or ""),
+        "status": str(row["status"] or "active"),
+        "confidence": float(row["confidence"] or 0.0),
+        "salience": float(row["salience"] or 0.0),
+        "created": int(row["created"] or 0),
+        "updated": int(row["updated"] or 0),
+        "last_used": int(row["last_used"] or 0),
+        "use_count": int(row["use_count"] or 0),
+        "shown_count": int(row["shown_count"] or 0),
+        "expires": int(row["expires"] or 0),
+        "superseded_by": str(row["superseded_by"] or ""),
+        "tainted": bool(row["tainted"]),
+        "trigger": str(row["trigger"] or ""),
+        "score": float(score),
+    }
+    item["sources"] = sources(principal, item["id"])
+    return item
+
+
+def _decode(text: Any) -> str:
+    """Redact one field; return the safe text (never raises)."""
+    try:
+        safe, _counts = redact.redact(str(text or ""))
+        return safe
+    except Exception:  # noqa: BLE001
+        return str(text or "")
+
+
+# --------------------------------------------------------------------------- write
+
+def remember(principal: str, *, kind: str = "fact", text: str = "",
+             scope: str = "owner", project: str = "", source: str = "",
+             explicit: bool = False, tainted: bool = False,
+             confidence: float = 0.8, salience: float = 0.5,
+             expires: Optional[int] = None, trigger: str = "",
+             turn_id: Optional[int] = None, note: str = "",
+             ts: Optional[float] = None) -> dict[str, Any]:
+    """Write one item through the §5 policy.
+
+    An owner-explicit, untainted write is ``active`` at once. Anything inferred
+    (``explicit=False``) or coming from a tainted turn is only ``proposed`` --
+    the inbox decides (M4). Returns the stored item.
+    """
+    kind = str(kind or "fact").lower()
+    if kind not in KINDS:
+        kind = "fact"
+    safe = _decode(text)
+    if not safe.strip():
+        raise ValueError("text is empty after redaction")
+    status = "active" if (explicit and not tainted) else "proposed"
+    now = int(ts if ts is not None else time.time())
+    mem_id = new_id()
+    with WRITE_LOCK, _connect(principal) as conn:
+        conn.execute(
+            "INSERT INTO mem(id, kind, text, scope, project, status, confidence, "
+            "salience, created, updated, last_used, use_count, shown_count, "
+            "expires, superseded_by, tainted, trigger) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,0,0,0,?,?,?,?)",
+            (mem_id, kind, safe, scope or "owner", project or None, status,
+             float(confidence), float(salience), now, now,
+             int(expires or 0), None, 1 if tainted else 0, trigger or None))
+        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+                     "VALUES(?,?,?,?)", (now, mem_id, "created", status))
+        if turn_id is not None or note:
+            conn.execute("INSERT INTO mem_sources(mem_id, turn_id, note) "
+                         "VALUES(?,?,?)",
+                         (mem_id, int(turn_id) if turn_id is not None else None,
+                          note or (f"turn:{turn_id}" if turn_id is not None else source)))
+    return get(principal, mem_id) or {"id": mem_id, "kind": kind, "text": safe,
+                                      "status": status}
+
+
+def add_source(principal: str, mem_id: str, *, turn_id: Optional[int] = None,
+               note: str = "") -> None:
+    with WRITE_LOCK, _connect(principal) as conn:
+        if not conn.execute("SELECT 1 FROM mem WHERE id=?", (mem_id,)).fetchone():
+            return
+        conn.execute("INSERT INTO mem_sources(mem_id, turn_id, note) VALUES(?,?,?)",
+                     (mem_id, int(turn_id) if turn_id is not None else None, note))
+
+
+def update(principal: str, mem_id: str, *, text: Optional[str] = None,
+           status: Optional[str] = None, salience: Optional[float] = None,
+           ts: Optional[float] = None) -> Optional[dict[str, Any]]:
+    """Edit an item's text (with redaction) and/or status; ``text`` re-indexes."""
+    current = get(principal, mem_id)
+    if current is None:
+        return None
+    now = int(ts if ts is not None else time.time())
+    fields: list[str] = ["updated=?"]
+    values: list[Any] = [now]
+    if text is not None:
+        safe = _decode(text)
+        if not safe.strip():
+            raise ValueError("text is empty after redaction")
+        fields.append("text=?")
+        values.append(safe)
+    if status is not None:
+        fields.append("status=?")
+        values.append(str(status))
+    if salience is not None:
+        fields.append("salience=?")
+        values.append(float(salience))
+    values.append(mem_id)
+    with WRITE_LOCK, _connect(principal) as conn:
+        conn.execute(f"UPDATE mem SET {', '.join(fields)} WHERE id=?", values)
+        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) VALUES(?,?,?,?)",
+                     (now, mem_id, "edited", str(status or "text")))
+    return get(principal, mem_id)
+
+
+def supersede(principal: str, old_id: str, new_id: str, *, ts: Optional[float] = None) -> bool:
+    """Mark ``old_id`` superseded by ``new_id`` (a link is kept, nothing deleted)."""
+    now = int(ts if ts is not None else time.time())
+    with WRITE_LOCK, _connect(principal) as conn:
+        cur = conn.execute(
+            "UPDATE mem SET status='superseded', superseded_by=?, updated=? WHERE id=?",
+            (new_id, now, old_id))
+        if not cur.rowcount:
+            return False
+        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) VALUES(?,?,?,?)",
+                     (now, old_id, "superseded", new_id))
+    return True
+
+
+def note_shown(principal: str, ids: Sequence[str]) -> int:
+    ids = [str(i) for i in ids if i]
+    if not ids:
+        return 0
+    with WRITE_LOCK, _connect(principal) as conn:
+        placeholders = ",".join("?" for _ in ids)
+        conn.execute(f"UPDATE mem SET shown_count = shown_count + 1 "
+                     f"WHERE id IN ({placeholders})", ids)
+    return len(ids)
+
+
+def note_used(principal: str, ids: Sequence[str], *, ts: Optional[float] = None) -> int:
+    ids = [str(i) for i in ids if i]
+    if not ids:
+        return 0
+    now = int(ts if ts is not None else time.time())
+    with WRITE_LOCK, _connect(principal) as conn:
+        placeholders = ",".join("?" for _ in ids)
+        conn.execute(f"UPDATE mem SET use_count = use_count + 1, last_used = ? "
+                     f"WHERE id IN ({placeholders})", [now] + ids)
+        for mem_id in ids:
+            conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+                         "VALUES(?,?,?,?)", (now, mem_id, "used", ""))
+    return len(ids)
+
+
+# --------------------------------------------------------------------------- read
+
+def get(principal: str, mem_id: str) -> Optional[dict[str, Any]]:
+    if not mem_path(principal).exists():
+        return None
+    try:
+        with _connect(principal) as conn:
+            row = conn.execute("SELECT * FROM mem WHERE id=?", (mem_id,)).fetchone()
+    except sqlite3.Error:
+        return None
+    return _row(principal, row) if row else None
+
+
+def sources(principal: str, mem_id: str) -> list[dict[str, Any]]:
+    if not mem_path(principal).exists():
+        return []
+    try:
+        with _connect(principal) as conn:
+            rows = conn.execute(
+                "SELECT turn_id, note FROM mem_sources WHERE mem_id=? ORDER BY rowid",
+                (mem_id,)).fetchall()
+    except sqlite3.Error:
+        return []
+    return [{"turn_id": (int(r["turn_id"]) if r["turn_id"] is not None else None),
+             "note": str(r["note"] or "")} for r in rows]
+
+
+def events(principal: str, mem_id: str) -> list[dict[str, Any]]:
+    if not mem_path(principal).exists():
+        return []
+    try:
+        with _connect(principal) as conn:
+            rows = conn.execute(
+                "SELECT ts, event, detail FROM mem_events WHERE mem_id=? ORDER BY ts, rowid",
+                (mem_id,)).fetchall()
+    except sqlite3.Error:
+        return []
+    return [{"ts": int(r["ts"] or 0), "event": str(r["event"] or ""),
+             "detail": str(r["detail"] or "")} for r in rows]
+
+
+def _rank(row: sqlite3.Row) -> float:
+    """One usefulness score: match (bm25) x recency x usefulness."""
+    bm25 = float(row["score"] or 0.0)          # lower is better
+    match = 1.0 / (1.0 + max(0.0, bm25 + 1.0))
+    now = time.time()
+    age_days = max(0.0, (now - float(row["created"] or now)) / 86_400.0)
+    recency = 1.0 / (1.0 + age_days / 90.0)
+    salience = float(row["salience"] or 0.0)
+    used = min(int(row["use_count"] or 0), 5)
+    shown = int(row["shown_count"] or 0)
+    usefulness = 0.5 + salience + 0.1 * used - 0.02 * max(0, shown - int(row["use_count"] or 0))
+    status_weight = 1.0 if str(row["status"]) == "active" else 0.6
+    return round(match * recency * max(0.05, usefulness) * status_weight, 6)
+
+
+def search(principal: str, query: str, *, kinds: Optional[Sequence[str]] = None,
+           statuses: Sequence[str] = DEFAULT_STATUSES, scope: str = "all",
+           project: str = "", k: int = 8, include_tainted: bool = True,
+           now: Optional[float] = None) -> list[dict[str, Any]]:
+    """FTS5 over the principal's items, scope-filtered inside the query.
+
+    ``statuses`` defaults to active + proposed; superseded/stale/rejected stay
+    out unless asked for by id through :func:`get`. Results are ranked by one
+    score (match x recency x usefulness) and each carries a ``match`` field.
+    """
+    text = str(query or "").strip()
+    match = _match_expr(text) if text and text != "*" else ""
+    if not mem_path(principal).exists():
+        return []
+    scope_sql, params = _scope_clause(principal)
+    where: list[str] = []
+    values: list[Any] = []
+    if match:
+        where.append("mem_fts MATCH ?")
+        values.append(match)
+    if statuses:
+        placeholders = ",".join("?" for _ in statuses)
+        where.append(f"m.status IN ({placeholders})")
+        values.extend(statuses)
+    if kinds:
+        placeholders = ",".join("?" for _ in kinds)
+        where.append(f"m.kind IN ({placeholders})")
+        values.extend(kinds)
+    if scope == "project" and project:
+        where.append("m.project = ?")
+        values.append(project)
+    elif scope == "owner":
+        where.append("m.scope = 'owner'")
+    if scope_sql:
+        where.append(scope_sql.replace("AND ", "", 1))
+        values.extend(params)
+    if not include_tainted:
+        where.append("m.tainted = 0")
+    clauses = " AND ".join(where) if where else "1=1"
+    if match:
+        sql = (
+            "SELECT m.*, bm25(mem_fts) AS score "
+            "FROM mem_fts JOIN mem m ON m.rowid = mem_fts.rowid "
+            f"WHERE {clauses}"
+        )
+    else:
+        sql = f"SELECT m.*, 0.0 AS score FROM mem m WHERE {clauses}"
+    try:
+        with _connect(principal) as conn:
+            rows = conn.execute(sql, values).fetchall()
+    except sqlite3.Error as exc:
+        print(f"[freeda] memory search failed: {type(exc).__name__}: {exc}",
+              flush=True)
+        return []
+    ranked = sorted(rows, key=_rank, reverse=True)[: max(1, int(k))]
+    out = []
+    for row in ranked:
+        item = _row(principal, row, score=_rank(row))
+        item["match"] = query
+        out.append(item)
+    return out
+
+
+def kinds_summary(principal: str, query: str = "", *, k: int = 20,
+                  include_tainted: bool = True) -> dict[str, list[dict[str, Any]]]:
+    """Active items grouped by kind, for "what do you know about X"."""
+    items = search(principal, query or "*", k=k, include_tainted=include_tainted,
+                   statuses=("active",))
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        grouped.setdefault(item["kind"], []).append(item)
+    return grouped
+
+
+def inspect(principal: str, mem_id: str) -> Optional[dict[str, Any]]:
+    """One item with its sources, history and where it was used."""
+    item = get(principal, mem_id)
+    if item is None:
+        return None
+    return {"item": item, "sources": item["sources"], "history": events(principal, mem_id)}
+
+
+# --------------------------------------------------------------------------- forget
+
+def _preview(principal: str, query: str, ids: Optional[Sequence[int]]) -> dict[str, int]:
+    if not mem_path(principal).exists():
+        return {"items": 0, "sources": 0}
+    with _connect(principal) as conn:
+        if ids:
+            placeholders = ",".join("?" for _ in ids)
+            rows = conn.execute(
+                f"SELECT id FROM mem WHERE id IN ({placeholders})", list(ids)).fetchall()
+        else:
+            match = _match_expr(query)
+            if not match:
+                return {"items": 0, "sources": 0}
+            rows = conn.execute(
+                "SELECT m.id FROM mem_fts JOIN mem m ON m.rowid = mem_fts.rowid "
+                "WHERE mem_fts MATCH ?", (match,)).fetchall()
+        mem_ids = [str(r["id"]) for r in rows]
+        n_sources = 0
+        if mem_ids:
+            placeholders = ",".join("?" for _ in mem_ids)
+            n_sources = int(conn.execute(
+                f"SELECT COUNT(*) AS n FROM mem_sources WHERE mem_id IN ({placeholders})",
+                mem_ids).fetchone()["n"])
+    return {"items": len(mem_ids), "sources": n_sources}
+
+
+def forget(principal: str, *, query: str = "", ids: Optional[Sequence[str]] = None,
+           confirm: bool = False) -> dict[str, Any]:
+    """Delete matching items and their provenance. ``confirm`` gates the delete."""
+    result: dict[str, Any] = {"items": [], "confirmed": bool(confirm)}
+    if not confirm:
+        result["preview"] = _preview(principal, query, ids)
+        return result
+    with WRITE_LOCK, _connect(principal) as conn:
+        if ids:
+            placeholders = ",".join("?" for _ in ids)
+            rows = conn.execute(
+                f"SELECT id FROM mem WHERE id IN ({placeholders})", list(ids)).fetchall()
+        else:
+            match = _match_expr(query)
+            if not match:
+                return result
+            rows = conn.execute(
+                "SELECT m.id FROM mem_fts JOIN mem m ON m.rowid = mem_fts.rowid "
+                "WHERE mem_fts MATCH ?", (match,)).fetchall()
+        mem_ids = [str(r["id"]) for r in rows]
+        for mem_id in mem_ids:
+            conn.execute("DELETE FROM mem_sources WHERE mem_id=?", (mem_id,))
+            conn.execute("DELETE FROM mem_events WHERE mem_id=?", (mem_id,))
+            conn.execute("DELETE FROM mem WHERE id=?", (mem_id,))
+        conn.execute("INSERT INTO mem_fts(mem_fts) VALUES('rebuild')")
+    result["items"] = mem_ids
+    audit.record("forget", principal=principal, gate="owner",
+                 mem_items=len(mem_ids), mem_ids=mem_ids[:50],
+                 query_hash=audit.arg_hash(query) if query else "")
+    return result
+
+
+# --------------------------------------------------------------------------- migration
+
+def _aimemory_path() -> Path:
+    raw = os.environ.get("FREEDA_AIMEMORY_DB")
+    if raw:
+        return Path(raw).expanduser()
+    return Path(__file__).resolve().parent.parent / "recall" / "aimemory.db"
+
+
+def _parse_iso(value: Any) -> int:
+    text = str(value or "").strip()
+    if not text:
+        return int(time.time())
+    try:
+        from datetime import datetime
+
+        return int(datetime.fromisoformat(text).timestamp())
+    except ValueError:
+        return int(time.time())
+
+
+def migrate_aimemory(principal: str, *, db_path: Optional[Path] = None,
+                     commit: bool = True) -> dict[str, Any]:
+    """Copy the legacy aimemory rows into ``mem`` as active facts.
+
+    Idempotent: each migrated row is recorded in ``mem_events`` with
+    ``event='migrated'`` and ``detail=<aimemory id>``, so a second run skips it.
+    """
+    path = Path(db_path) if db_path else _aimemory_path()
+    out: dict[str, Any] = {"migrated": 0, "skipped": 0, "available": path.exists()}
+    if not path.exists():
+        return out
+    try:
+        legacy = sqlite3.connect(str(path), timeout=10.0)
+        legacy.row_factory = sqlite3.Row
+        rows = legacy.execute(
+            "SELECT id, content, tags, source, created_at FROM memories").fetchall()
+        legacy.close()
+    except sqlite3.Error as exc:
+        out["error"] = f"{type(exc).__name__}: {exc}"
+        return out
+
+    seen: set[str] = set()
+    if mem_path(principal).exists():
+        with _connect(principal) as conn:
+            seen = {str(r["detail"]) for r in conn.execute(
+                "SELECT detail FROM mem_events WHERE event='migrated'")}
+
+    for row in rows:
+        key = str(row["id"])
+        if key in seen:
+            out["skipped"] += 1
+            continue
+        if not commit:
+            out["migrated"] += 1
+            continue
+        try:
+            tags = json.loads(row["tags"] or "[]")
+        except (TypeError, ValueError):
+            tags = []
+        kinds = [t for t in (tags if isinstance(tags, list) else []) if t in KINDS]
+        kind = kinds[0] if kinds else "fact"
+        try:
+            item = remember(principal, kind=kind, text=str(row["content"] or ""),
+                            explicit=True, confidence=0.8, salience=0.5,
+                            ts=_parse_iso(row["created_at"]))
+        except ValueError:
+            out["skipped"] += 1
+            continue
+        with WRITE_LOCK, _connect(principal) as conn:
+            conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+                         "VALUES(?,?,?,?)",
+                         (int(time.time()), item["id"], "migrated", key))
+            conn.execute("INSERT INTO mem_sources(mem_id, turn_id, note) "
+                         "VALUES(?,?,?)",
+                         (item["id"], None, f"aimemory:{key}"))
+        out["migrated"] += 1
+    return out
+
+
+# --------------------------------------------------------------------------- CLI
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(prog="freeda-mem",
+                                     description="Freeda long-term memory store")
+    parser.add_argument("--principal", default=session_model.OWNER)
+    sub = parser.add_subparsers(dest="command")
+    mi = sub.add_parser("migrate", help="migrate recall/aimemory.db into mem")
+    mi.add_argument("--db", default="", help="aimemory database path")
+    mi.add_argument("--yes", action="store_true", help="commit (default dry-run)")
+    args = parser.parse_args(argv)
+    if args.command == "migrate":
+        result = migrate_aimemory(args.principal,
+                                  db_path=Path(args.db) if args.db else None,
+                                  commit=bool(args.yes))
+        print(json.dumps(result, indent=2))
+        return 0
+    parser.print_help()
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

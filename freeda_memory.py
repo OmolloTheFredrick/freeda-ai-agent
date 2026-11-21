@@ -208,12 +208,25 @@ def _flatten(result: Any) -> str:
 # ---------------------------------------------------------------------------
 # Tools
 # ---------------------------------------------------------------------------
+def _principal_id() -> str:
+    try:
+        from freeda_core import access
+
+        return access.current().id
+    except Exception:  # noqa: BLE001 - memory must never block a turn
+        return "owner"
+
+
+def _log_legacy(name: str, detail: str = "") -> None:
+    suffix = f": {detail}" if detail else ""
+    print(f"[freeda] legacy tool {name} used{suffix}", flush=True)
+
+
 class MemorySearchTool(BaseTool):
     name = "memory_search"
     description = (
-        "Search the user's long-term memory store. Use this when the user asks "
-        "'what did we decide about X', 'do you remember Y', or when a task "
-        "needs context from a previous session. Arguments: query (string), "
+        "Deprecated alias of recall(tiers=['long']): search the user's "
+        "long-term memory store. Prefer recall. Arguments: query (string), "
         "limit (int, default 5)."
     )
     parameters = {
@@ -230,26 +243,26 @@ class MemorySearchTool(BaseTool):
         if not query:
             return ToolResult.text("query is required", is_error=True)
         limit = int(args.get("limit", 5))
+        _log_legacy("memory_search", "-> recall(tiers=['long'])")
         try:
-            result = _run_blocking(
-                lambda: _SESSION.call(
-                    "search_memories", {"query": _rewrite_query(query), "limit": limit}
-                )
-            )
-        except Exception as exc:
+            from freeda_core import mem
+
+            items = mem.search(_principal_id(), query, k=limit)
+        except Exception as exc:  # noqa: BLE001
             return ToolResult.text(
-                f"memory_search failed: {type(exc).__name__}: {exc}", is_error=True
-            )
-        return ToolResult.text(_flatten(result))
+                f"memory_search failed: {type(exc).__name__}: {exc}", is_error=True)
+        if not items:
+            return ToolResult.text(f"I found nothing on {query!r}.")
+        return ToolResult.text("\n".join(
+            f"[{item['id']}] {item['kind']}: {item['text']}" for item in items))
 
 
 class MemoryAddTool(BaseTool):
     name = "memory_add"
     description = (
-        "Save a fact or decision to long-term memory. Use this when the user "
-        "says 'remember that...', or after a decision worth carrying across "
-        "sessions. Arguments: content (string, required), tags (list of "
-        "strings, optional), source (string, optional)."
+        "Deprecated alias of remember(kind='fact'): save a fact or decision to "
+        "long-term memory. Prefer remember. Arguments: content (string, "
+        "required), tags (list of strings, optional), source (string, optional)."
     )
     parameters = {
         "type": "object",
@@ -265,15 +278,18 @@ class MemoryAddTool(BaseTool):
         content = str(args.get("content", "")).strip()
         if not content:
             return ToolResult.text("content is required", is_error=True)
-        payload = {
-            "content": content,
-            "tags": list(args.get("tags") or []),
-            "source": str(args.get("source") or "freeda"),
-        }
+        tags = [str(t) for t in (args.get("tags") or [])]
+        kind = tags[0].lower() if tags else "fact"
+        _log_legacy("memory_add", "-> remember(kind='fact')")
         try:
-            result = _run_blocking(lambda: _SESSION.call("save_memory", payload))
-        except Exception as exc:
+            from freeda_core import mem
+
+            item = mem.remember(_principal_id(), kind=kind, text=content,
+                                source=str(args.get("source") or "freeda"),
+                                explicit=True)
+        except ValueError as exc:
+            return ToolResult.text(str(exc), is_error=True)
+        except Exception as exc:  # noqa: BLE001
             return ToolResult.text(
-                f"memory_add failed: {type(exc).__name__}: {exc}", is_error=True
-            )
-        return ToolResult.text(_flatten(result))
+                f"memory_add failed: {type(exc).__name__}: {exc}", is_error=True)
+        return ToolResult.text(f"Remembered [{item['id']}]: {item['text']}")

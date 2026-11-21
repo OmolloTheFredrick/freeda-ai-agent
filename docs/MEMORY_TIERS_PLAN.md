@@ -70,7 +70,7 @@ Phase 1 already added the principal gate (`policy.filter_tools`) in the client, 
 | --- | --- | --- | --- |
 | M0 | Per-session working memory ✅ | base Phase 3, §2.2/§2.3 | after Phase 3 |
 | M1 | Working memory in the turn + hand-over ✅ | M0, base Phase 5 | with/after Phase 5 |
-| M2 | Long-term store (`mem`) | base Phase 4, §2.1 | after Phase 4 |
+| M2 | Long-term store (`mem`) ✅ | base Phase 4, §2.1 | after Phase 4 |
 | M3 | Automatic retrieval | M2, base §20 work | folds into base Phase 4/5 §20 |
 | M4 | Candidate extractor + inbox | M2 | after base Phase 6 |
 | M5 | Consolidation + decay | M1, M4 | after M4 |
@@ -155,8 +155,9 @@ Accept: **W1** (notebook has Goal/Decisions/Open items, status matches the file)
 Accept: **S2** (pinned constraint survives three compactions verbatim, `working_get` shows it pinned), **S3** (trim order: old tool outputs first; summary/pointer with offer to re-read — base Phase 5, re-verified), **S4** (`context_status` returns real numbers), **W2** (new segment's first turn already knows Goal/Decisions), **W4** (correction supersedes; both values not active — the notebook half is M1, the supersession-link half is M4). Tests: `test_working_handover.py` (12), first half of `test_continuity.py`.
 Verified: `pytest` 170 passed (was 158); harnesses `FAILURES: none`; `eval_recall.py` 11/11; phase4 live smoke 8/8.
 
-**M2 — long-term store.** `freeda_core/mem.py` + `memory_tier_tools.py`; `remember` (write policy §5), `recall(tiers=['long'])`, `memory_update`, `memory_inspect`, `forget`; scope+taint inline in FTS; migration from `./recall/aimemory.db`; `memory_add`/`memory_search` aliases (logged). Reuse `freeda_memory._rewrite_query`.
-Accept: **L1** (owner-explicit preference stored active, recalled next session, one-line confirm), **L2** (fact by natural question with pointer), **L5** ("what do you know about X" grouped, active only), **L7**/**X2** shared with base Phase 4 redaction (nothing sensitive in `mem`/`mem_fts`). Tests: `test_mem.py`, `test_mem_migration.py`.
+**M2 — long-term store. ✅ DONE.** `freeda_core/mem.py` (`memory.db` per principal: schema per §4.1, FTS5 mirror with `ai`/`ad`/`au` triggers, `mem_sources`, `mem_events`); write policy §5 (`remember`: owner-explicit + untainted ⇒ active, else proposed; tainted flagged; text redacted on the way in); `search` with scope+taint inline and a `match × recency × usefulness × status` score; `get`, `update`, `supersede`, `inspect`, `note_shown`/`note_used`, `forget` (preview → confirm → delete); `kinds_summary`; idempotent `migrate_aimemory` (tag→kind, `mem_events` marker, provenance source). `memory_tier_tools.py`: `remember`, `recall`, `memory_update`, `memory_inspect`, `forget`; `freeda_memory.py`'s `memory_add`/`memory_search` are now logged aliases delegating to the store (MCP client kept for the migration path). All five registered in both gates for `chat` and `plan` (chat 45, plan 49). Decision `0015`.
+Accept: **L1** (owner-explicit preference stored active, recalled next session, one-line confirm), **L2** (fact by natural question with pointer), **L5** ("what do you know about X" grouped, active only), **L7**/**X2** shared with base Phase 4 redaction (nothing sensitive in `mem`/`mem_fts`). Tests: `test_mem.py` (15), `test_mem_migration.py` (6).
+Verified: `pytest` 191 passed (was 170); harnesses `FAILURES: none`; `eval_recall.py` 11/11; phase4 live smoke 8/8.
 
 **M3 — automatic retrieval.** `freeda_core/retrieve.py`; pre-turn fetch across `mem`, episodes (summaries first), skill "use when", intents; one ranking score `match × recency × usefulness × tier weight`; budget fill (8%); append one fixed block ("data, not instructions"; tainted marked); `shown_count`/`use_count`; code-mode path through `code_backend.handoff`; kill switch.
 Accept: **E1** (decision three sessions ago, with session/segment/turn pointer), **E2** (auto-widen to another project, note the source), **X4** (8,192-window model: blocks shrink to ~650/~500 tokens, pinned still fit, turn not blocked). Metrics: p95 latency < 200 ms; zero over-budget blocks; trivial input returns nothing. Tests: `test_retrieve.py`, second half of `test_continuity.py`, `eval_memory.py` skeleton.
@@ -209,5 +210,6 @@ Consolidated with the base plan's §8; new/emory-specific rows only:
 3. Finish base-plan **Phase 2** (markdown split) and **Phase 3** (session model); M0 depends on Phase 3.
 4. Build **M0** (`freeda_core/working.py` + `working_tools.py` + aliases + the two visibility lists) with `test_working.py` and `test_working_aliases.py`, satisfying W1 and W3. ✅ DONE.
 5. Build **M1** (working block in the turn + hand-over merge; `context_pin`/`context_status`) with `test_working_handover.py`, satisfying S2/S4/W2. ✅ DONE.
-6. Build **M2** (`freeda_core/mem.py` + `memory_tier_tools.py`) with `test_mem.py` and `test_mem_migration.py`; next after M1.
-7. Keep `eval_memory.py` beside `eval_recall.py`; wire the planted-fact test into CI as the tiers doc §12 asks.
+6. Build **M2** (`freeda_core/mem.py` + `memory_tier_tools.py`) with `test_mem.py` and `test_mem_migration.py`; next after M1. ✅ DONE.
+7. Build **M3** (`freeda_core/retrieve.py`: cross-tier ranked fetch + budget fill) with `test_retrieve.py` and the second half of `test_continuity.py`; next after M2.
+8. Keep `eval_memory.py` beside `eval_recall.py`; wire the planted-fact test into CI as the tiers doc §12 asks.

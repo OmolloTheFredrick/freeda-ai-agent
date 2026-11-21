@@ -19,6 +19,9 @@ from jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
 from email_tool import EmailTool
 from reach_tools import ReachTranscribeTool, ReachFormatTool, ReachDoctorTool
 from freeda_memory import MemorySearchTool, MemoryAddTool
+from memory_tier_tools import (  # M2: long-term memory store
+    RememberTool, RecallTool, MemoryUpdateTool, MemoryInspectTool, ForgetTool,
+)
 from exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
 from simple_web_search_tool import SimpleWebSearchTool
 from mode_tool import SwitchModeTool
@@ -187,6 +190,9 @@ def select_tools(found: dict, modules: dict, mode: str = None):
                     MpesaTransactionsTool()])
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
+    # M2 long-term memory store: the new surface beside the aliases above.
+    ordered.extend([RememberTool(), RecallTool(), MemoryUpdateTool(),
+                    MemoryInspectTool(), ForgetTool()])
     # Freeda contact / working-memory tools
     ordered.extend([
         MasterGetTool(), MasterSetTool(),

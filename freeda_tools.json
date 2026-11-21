@@ -23,6 +23,11 @@
       "exa_fetch",
       "memory_search",
       "memory_add",
+      "remember",
+      "recall",
+      "memory_update",
+      "memory_inspect",
+      "forget",
       "exec",
       "email",
       "media",
@@ -73,6 +78,11 @@
       "working_memory_get",
       "memory_search",
       "memory_add",
+      "remember",
+      "recall",
+      "memory_update",
+      "memory_inspect",
+      "forget",
       "media",
       "mpesa_transactions",
       "email",
@@ -208,6 +218,31 @@
       "cmd": "/remember",
       "desc": "Save a fact or decision to memory",
       "source": "memory_tools"
+    },
+    "remember": {
+      "cmd": "/remember",
+      "desc": "Save a durable fact, preference or lesson",
+      "source": "memory_tier_tools"
+    },
+    "recall": {
+      "cmd": "/recall",
+      "desc": "Search memory and past episodes, with pointers",
+      "source": "memory_tier_tools"
+    },
+    "memory_update": {
+      "cmd": "/memory_update",
+      "desc": "Edit or supersede one memory item",
+      "source": "memory_tier_tools"
+    },
+    "memory_inspect": {
+      "cmd": "/memory_inspect",
+      "desc": "Show an item's source, history and usage",
+      "source": "memory_tier_tools"
+    },
+    "forget": {
+      "cmd": "/forget",
+      "desc": "Forget matching items and turns (preview, then confirm)",
+      "source": "memory_tier_tools"
     },
     "memory_get": {
       "cmd": "/memory_get",
