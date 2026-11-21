@@ -80,6 +80,13 @@ def main(argv: Optional[List[str]] = None) -> None:
     if target:
         hub._pending_video = target
     hub.open_video()
+
+    # An in-place restart (SIGHUP from `freeda video|movie restart`) re-execs
+    # this script and reopens the window where it was (see ``inplace_restart``).
+    import inplace_restart
+    inplace_restart.track(lambda: media_player.window_rect(hub.video))
+    inplace_restart.install("movie" if args.movies else "video")
+
     webview.start(debug=args.debug)
 
 

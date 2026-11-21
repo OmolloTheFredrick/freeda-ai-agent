@@ -8,8 +8,9 @@ series, so a query like "silicon valley" finds the series when the movie
 namesake has no source. The player itself also searches, so you can browse for
 the next film without leaving the window. The movie player is independent of the
 `freeda video` window: it has its own run-state and neither command closes the
-other, so a film and a clip can be open at the same time. Like `freeda video`,
-it needs neither the inference backend nor any model.
+other, so a film and a clip can be open at the same time. ``freeda movie
+restart`` reloads the open player in place (same PID; see ``inplace_restart``).
+Like `freeda video`, it needs neither the inference backend nor any model.
 """
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ from freeda_cli_video import (
     _load_state,
     _player_processes,
     _stop,
+    restart_running,
 )
 
 SEARCH_API = "https://reelix.ac/api/search?q={}"
@@ -43,6 +45,7 @@ BROWSER_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1
               "(KHTML, like Gecko) Version/17.0 Safari/605.1.15")
 
 _STOP_WORDS = {"off", "stop", "close", "quit"}
+_RESTART_WORDS = {"restart", "reload"}
 _MODE_WORDS = {"mini", "--mini", "-m"}
 _RESULT_LIMIT = 10
 
@@ -315,6 +318,11 @@ def cmd_movie(args: argparse.Namespace) -> int:
     words = list(getattr(args, "query", None) or [])
     if len(words) == 1 and words[0].strip().lower() in _STOP_WORDS:
         return _stop(KIND_MOVIE)
+    if len(words) == 1 and words[0].strip().lower() in _RESTART_WORDS:
+        if restart_running(KIND_MOVIE):
+            return 0
+        print("→ The movie player is not open; opening it.")
+        return _open_movie_player()
 
     mini = bool(getattr(args, "mini", False))
     if words and words[0].strip().lower() in _MODE_WORDS:

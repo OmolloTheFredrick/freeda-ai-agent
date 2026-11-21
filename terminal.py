@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import macos_app
+import inplace_restart
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -919,12 +920,19 @@ def main() -> None:
     cwd = args[0] if args else os.environ.get("FREEDA_TERMINAL_CWD") or os.getcwd()
     api = Api(cwd)
     page = PAGE.replace("</head>", f"<script>window.HOME={json.dumps(api.home)};</script></head>", 1)
+    geo = {"width": 1100, "height": 700}
+    geo.update(inplace_restart.saved_geometry("terminal"))
     window = webview.create_window(
-        "Freeda Terminal", html=page, width=1100, height=700, min_size=(640, 400),
-        frameless=True, easy_drag=False, transparent=True, resizable=True, js_api=api)
+        "Freeda Terminal", html=page, min_size=(640, 400),
+        frameless=True, easy_drag=False, transparent=True, resizable=True, js_api=api,
+        **geo)
     api.win = window
     api.push.win = window
     window.events.closed += api.shutdown
+    # An in-place restart (SIGHUP from `freeda restart terminal`) re-execs this
+    # script and reopens the window where it was (see ``inplace_restart``).
+    inplace_restart.track(lambda: (window.x, window.y, window.width, window.height))
+    inplace_restart.install("terminal")
     try:
         webview.start(DOCK_IDENTITY.on_gui_ready, debug=bool(os.environ.get("FREEDA_TERMINAL_DEBUG")))
     except KeyboardInterrupt:

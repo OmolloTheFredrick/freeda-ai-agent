@@ -1181,6 +1181,13 @@ def main(argv: Optional[List[str]] = None) -> None:
     hub.standalone = True         # no dock window, no mini_orb level juggling
     hub.state["mini"]["music"] = mini
     media_player.open_music()
+
+    # An in-place restart (SIGHUP from `freeda music restart`) re-execs this
+    # script and reopens the window where it was (see ``inplace_restart``).
+    import inplace_restart
+    inplace_restart.track(lambda: media_player.window_rect(hub.music))
+    inplace_restart.install("music")
+
     webview.start(debug=debug)
 
 

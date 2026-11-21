@@ -15,6 +15,7 @@ from freeda_cli_codex import cmd_codex
 from freeda_cli_copilot import cmd_copilot
 from freeda_cli_exit import cmd_exit
 from freeda_cli_refresh import cmd_refresh
+from freeda_cli_restart import cmd_restart
 from freeda_cli_radio import cmd_radio
 from freeda_cli_music import cmd_music
 from freeda_cli_video import cmd_video
@@ -196,6 +197,20 @@ def build_parser() -> argparse.ArgumentParser:
     refresh.add_argument("app_args", nargs=argparse.REMAINDER,
                          help="Extra args forwarded to freeda.py (use `--` before them).")
     refresh.set_defaults(func=cmd_refresh)
+
+    restart = sub.add_parser(
+        "restart",
+        help="Restart a Freeda surface in place (same PID and place on screen): "
+             "workspace, terminal, radio, music, video, or movie.",
+    )
+    restart.add_argument(
+        "surfaces", nargs="*", default=["all"],
+        help="workspace | terminal | radio | music | video | movie | all. "
+             "With no surface (or 'all') every open surface is restarted and "
+             "nothing new is opened; a named surface is opened if it is not "
+             "already running.",
+    )
+    restart.set_defaults(func=cmd_restart)
 
     radio = sub.add_parser(
         "radio",

@@ -34,6 +34,7 @@ from typing import Any, Dict, List, Optional
 import webview
 
 import macos_app
+import inplace_restart
 from media_core import _page
 
 RADIO_SIZE = (410, 640)
@@ -569,6 +570,11 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     api = RadioApi()
     x, y, w, h = api._mini_geometry() if mini else api._full_geometry()
+    # Reopen where an in-place restart left the player (same mode, so the saved
+    # rect matches); a first launch keeps the computed geometry.
+    saved = inplace_restart.saved_geometry("radio")
+    if saved:
+        x, y, w, h = saved["x"], saved["y"], saved["width"], saved["height"]
     win = webview.create_window(
         APP_NAME, html=page, js_api=api,
         x=x, y=y, width=w, height=h, min_size=(300, 90),
@@ -578,6 +584,8 @@ def main(argv: Optional[List[str]] = None) -> None:
     api.mini = mini
     if not mini:
         api._full = (x, y, w, h)
+    inplace_restart.track(lambda: (win.x, win.y, win.width, win.height))
+    inplace_restart.install("radio")
     webview.start(_IDENTITY.on_gui_ready, debug=args.debug)
 
 

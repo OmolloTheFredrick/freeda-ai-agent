@@ -4,7 +4,8 @@
 `freeda radio <station>` opens (or switches) it to that station. Prev/next in
 the player walk the saved stations, and its expanded view lists them all.
 `freeda radio list` prints the stations without opening the player, and
-`freeda radio off` closes whatever is open.
+`freeda radio off` closes whatever is open. ``freeda radio restart`` reloads the
+open player in place (same PID and station; see ``inplace_restart``).
 
 Add a trailing `tv` to play on the Android TV instead of this Mac:
 ``freeda radio kiss tv`` sends a ``freedaradio://`` deep link to the Freeda TV
@@ -34,7 +35,7 @@ import time
 from pathlib import Path
 
 from freeda_cli_config import RADIO_STATE_PATH
-from freeda_cli_utils import find_bin, pid_alive, player_processes
+from freeda_cli_utils import find_bin, pid_alive, player_processes, request_restart
 
 # Where the player writes its diagnostics. Truncated on every start, so it
 # always describes the most recent run.
@@ -48,6 +49,9 @@ _START_TIMEOUT = 2.5
 
 # `freeda radio <station> tv` routes to the Android TV app instead of this Mac.
 _TV_WORDS = {"tv", "television"}
+
+# Words that ask the running player to restart in place (same PID, same station).
+_RESTART_WORDS = {"restart", "reload"}
 
 # ---------------------------------------------------------------------------
 # The player script and its station table
@@ -267,6 +271,11 @@ def cmd_radio(args: argparse.Namespace) -> int:
 
     if wanted in ("off", "stop", "close", "quit"):
         return _stop()
+    if wanted in _RESTART_WORDS:
+        if restart_running():
+            return 0
+        print("→ No radio is playing; opening the default station.")
+        wanted = ""
     if wanted in ("list", "stations", "ls"):
         _print_stations(streams, labels)
         return 0
@@ -289,7 +298,7 @@ def _print_stations(streams: dict[str, str], labels: dict[str, str]) -> None:
     print("→ Stations:")
     for key in streams:
         print(f"    {key:<9} {labels.get(key, key)}")
-    print("  Usage: freeda radio <station> | freeda radio list | freeda radio off")
+    print("  Usage: freeda radio <station> | freeda radio list | freeda radio off | freeda radio restart")
     print("         freeda radio <station> tv   (play on the Android TV)")
 
 
@@ -307,6 +316,29 @@ def _on_tv(wanted: str, streams: dict[str, str], labels: dict[str, str]) -> int:
         print(f"  Choose one of: {', '.join(streams)}", file=sys.stderr)
         return 2
     return play_radio(wanted or None)
+
+
+def restart_running() -> bool:
+    """Ask a live radio player to restart in place.
+
+    True when one was found and signalled (the app re-execs itself, keeping its
+    PID, station and mini/full mode); False when nothing is playing.
+    """
+    targets: list[int] = []
+    recorded = _recorded_pid()
+    if recorded:
+        targets.append(recorded)
+    for pid in _radio_pids():
+        if pid not in targets:
+            targets.append(pid)
+    if not targets:
+        return False
+    print(f"→ Restarting the radio in place (pid {targets[0]})...")
+    ok = False
+    for pid in targets:
+        ok = request_restart(pid) or ok
+    print("✓ Radio restarting" if ok else "✗ Could not reach the radio player")
+    return True
 
 
 def _stop(silent: bool = False) -> int:
