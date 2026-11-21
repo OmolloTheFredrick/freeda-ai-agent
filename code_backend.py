@@ -817,6 +817,73 @@ def conversations_in(folder_path: str) -> list[dict[str, Any]]:
     return out
 
 
+def record(conv: Any) -> dict[str, Any]:
+    """The registry entry for a conversation id (``{}`` when unknown)."""
+    with _sessions_lock:
+        entry = _load_sessions().get(_conversation_id(conv))
+    return dict(entry) if isinstance(entry, dict) else {}
+
+
+def all_conversation_ids(*, include_hidden: bool = False,
+                         principal: Optional[str] = None) -> list[str]:
+    """Every conversation id the given principal owns, newest first.
+
+    Phase 4's archive recalls hidden sessions (sub-agent runs), so callers pass
+    ``include_hidden=True``; the workspace still hides them via
+    :func:`conversations_in`. The log must exist to be recalled.
+    """
+    pid = str(principal or _principal_id())
+    out: list[tuple[float, str]] = []
+    with _sessions_lock:
+        items = list(_load_sessions().items())
+    for conv, entry in items:
+        entry = entry or {}
+        if not include_hidden and session_model.is_hidden(entry):
+            continue
+        if session_model.principal_of(entry) != pid:
+            continue
+        if not read_turns(conv):
+            continue
+        updated = max([float((slot or {}).get("updated") or 0)
+                       for slot in (entry.get("backends") or {}).values()]
+                      + [float(entry.get("created") or 0)])
+        out.append((updated, conv))
+    out.sort(reverse=True)
+    return [conv for _, conv in out]
+
+
+def conversation_ids_in(folder_path: str, *,
+                        include_hidden: bool = False,
+                        principal: Optional[str] = None) -> list[str]:
+    """Conversation ids tied to one code folder, including hidden ones."""
+    target = _real(os.path.expanduser(folder_path)) if folder_path else ""
+    if not target:
+        return []
+    pid = str(principal or _principal_id())
+    out: list[tuple[float, str]] = []
+    with _sessions_lock:
+        items = list(_load_sessions().items())
+    for conv, entry in items:
+        entry = entry or {}
+        if not include_hidden and session_model.is_hidden(entry):
+            continue
+        if session_model.principal_of(entry) != pid:
+            continue
+        if not read_turns(conv):
+            continue
+        cwds = {_real(entry.get("folder") or "")} | {
+            str(slot.get("cwd") or "") for slot in (entry.get("backends") or {}).values()
+            if isinstance(slot, dict)}
+        if target not in cwds:
+            continue
+        updated = max([float((slot or {}).get("updated") or 0)
+                       for slot in (entry.get("backends") or {}).values()]
+                      + [float(entry.get("created") or 0)])
+        out.append((updated, conv))
+    out.sort(reverse=True)
+    return [conv for _, conv in out]
+
+
 def delete_conversation(conv: str) -> bool:
     """Forget a conversation and its log (native sessions are left alone)."""
     conv = str(conv or "")

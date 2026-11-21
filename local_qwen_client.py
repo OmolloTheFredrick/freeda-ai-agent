@@ -1719,6 +1719,18 @@ class LocalLMClient:
         conv = self._code_conversation()
         folder = code_backend.folder() or None
         workdir = folder or os.getcwd()
+        # §20.2: cheap automatic recall, appended beside the hand-over.
+        retrieval_block = ""
+        try:
+            from freeda_core import recall as _recall
+
+            principal = getattr(self, "_turn_principal", None)
+            retrieval_block = _recall.retrieve_for_turn(
+                user_text, getattr(principal, "id", None) or "owner",
+                session=conv, project=str(folder or ""),
+                provider="opencode", model=provider.model)
+        except Exception:  # noqa: BLE001 - retrieval must never block a turn
+            retrieval_block = ""
         # An attempt that timed out left a continuation behind: pick it up
         # instead of starting the request over.
         resume = self._code_resume
@@ -1753,7 +1765,7 @@ class LocalLMClient:
             replay, count, origins = code_backend.handoff(conv, "opencode", full=full)
             if replay and notify:
                 emit("notice", **code_backend.handoff_notice(count, origins, full))
-            parts = (caller_system, OPENCODE_SYSTEM, replay, user_text)
+            parts = (caller_system, OPENCODE_SYSTEM, replay, retrieval_block, user_text)
             return "\n\n".join(part for part in parts if part)
 
         prompt = build_prompt(full=not stored and not cont_latest)

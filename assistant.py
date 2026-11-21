@@ -287,8 +287,18 @@ class B:
 
         try:
             with surface.claim(_FACES.get(source, "desktop")):
+                user_content = t
+                try:
+                    from freeda_core import recall as _recall
+
+                    block = _recall.retrieve_for_turn(t, principal.id)
+                    if block:
+                        user_content = f"{t}\n\n{block}"
+                except Exception:  # noqa: BLE001 - retrieval is best effort
+                    user_content = t
                 R = s.c.chat(
-                    [{"role": "system", "content": s.sp}, {"role": "user", "content": t}],
+                    [{"role": "system", "content": s.sp},
+                     {"role": "user", "content": user_content}],
                     modes=modes,
                     on_event=forward_event,
                     principal=principal,

@@ -26,7 +26,11 @@
       "exec",
       "email",
       "media",
-      "mpesa_transactions"
+      "mpesa_transactions",
+      "session_search",
+      "session_recall",
+      "session_read",
+      "session_list"
     ],
     "plan": [
       "switch_mode",
@@ -60,7 +64,11 @@
       "memory_add",
       "media",
       "mpesa_transactions",
-      "email"
+      "email",
+      "session_search",
+      "session_recall",
+      "session_read",
+      "session_list"
     ],
     "work": "*",
     "terminal": "*",

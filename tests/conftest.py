@@ -37,3 +37,36 @@ def access_config(freeda_home):
         return path
 
     return write
+
+
+@pytest.fixture
+def isolated_transcripts(tmp_path, monkeypatch):
+    """Point ``freeda_sessions`` and ``code_backend`` at throwaway dirs.
+
+    Phase 4's archive ingests from both, so a test that touches recall must
+    never let those modules read the real ``~/.pyclaw`` or ``~/.freeda``.
+    """
+    import code_backend
+    import freeda_sessions
+
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    monkeypatch.setattr(freeda_sessions, "session_dir", lambda: sessions)
+    monkeypatch.setattr(freeda_sessions, "INDEX_PATH", tmp_path / "sessions.json")
+
+    home = tmp_path / "code"
+    (home / "conversations").mkdir(parents=True)
+    locks = home / "locks"
+    monkeypatch.setattr(code_backend, "SESSIONS", home / "code_sessions.json")
+    monkeypatch.setattr(code_backend, "CONVERSATION_DIR", home / "conversations")
+    monkeypatch.setattr(code_backend, "SETTINGS", home / "code_backend.json")
+    monkeypatch.setattr(code_backend, "LEGACY_COPILOT_SESSIONS",
+                        home / "copilot_sessions.json")
+    monkeypatch.setattr(code_backend, "LOCK_DIR", locks)
+    monkeypatch.setattr(code_backend, "_settings_lock",
+                        code_backend._SharedLock(locks / "code_backend.lock"))
+    monkeypatch.setattr(code_backend, "_sessions_lock",
+                        code_backend._SharedLock(locks / "code_sessions.lock"))
+    monkeypatch.setattr(code_backend, "_sessions_cache", None)
+    monkeypatch.setattr(code_backend, "_sessions_sig", None)
+    return {"sessions": sessions, "code": home}

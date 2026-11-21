@@ -46,6 +46,7 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
         "list_all_tools", "list_all_skills",
         "contacts_search", "contacts_get", "exa_search", "exa_fetch",
         "memory_search", "memory_add",
+        "session_search", "session_recall", "session_read", "session_list",
     ],
     "plan": [
         "identity_get", "identity_add",
@@ -57,6 +58,7 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
         "read", "ls", "grep", "find",
         "working_memory_add", "working_memory_clear", "working_memory_get",
         "memory_search", "memory_add",
+        "session_search", "session_recall", "session_read", "session_list",
     ],
     "work": None,   # all tools that survived FREEDA_ALLOW / EXCLUDE / ONLY
     "terminal": None,  # the terminal's own agent loop: full shell + file tools

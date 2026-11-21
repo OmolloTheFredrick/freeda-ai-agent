@@ -33,8 +33,12 @@ from memory_file_tools import (
     ContactsSetTool, RelationshipGetTool, RelationshipSetTool,
     SelfGetTool, SelfSetTool, IdentityGetTool, IdentityAddTool,
 )
-from session_tools import (
-    SessionSummariseTool, SessionListTool, SessionReadTool, SessionSearchTool
+from session_tools import SessionSummariseTool
+from recall_tools import (
+    SessionSearchTool as RecallSessionSearchTool,
+    SessionRecallTool,
+    SessionReadTool as RecallSessionReadTool,
+    SessionListTool as RecallSessionListTool,
 )
 from skill_tools import SkillReadTool, SkillAddTool, SkillUsedTool, prompt_block
 from meta_tools import ListAllToolsTool, ListAllSkillsTool
@@ -209,9 +213,11 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     #Freeda session management tools
     ordered.extend([
         SessionSummariseTool(),
-        SessionListTool(),
-        SessionReadTool(),
-        SessionSearchTool(),
+        # Phase 4: archive-backed recall takes over these names.
+        RecallSessionListTool(),
+        RecallSessionReadTool(),
+        RecallSessionSearchTool(),
+        SessionRecallTool(),
     ])
 
     # Deduplicate by name (keep first occurrence)
