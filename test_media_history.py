@@ -154,5 +154,13 @@ for page in ("freeda-mobile/expo-freda-mobile/src/components/MediaPlayer.tsx",
     check(f"{page} reports playback position", "mediaProgress(" in src or "reportProgress(" in src)
 
 print()
+print("=== the desktop device-view fix ===")
+mp = (repo / "media_player.py").read_text()
+check("_CommonApi.progress writes devices.desktop", 'set_now("desktop"' in mp)
+check("MusicApi.sync reads HUB._playing", '_playing.get(self._kind)' in mp)
+check("music player play handler flushes", 'reportProgress(true)' in (repo / "music_player.py").read_text())
+check("video player play handler flushes", 'reportProgress(true)' in (repo / "media_player.py").read_text())
+
+print()
 print("FAILURES:", FAILURES or "none")
 raise SystemExit(1 if FAILURES else 0)

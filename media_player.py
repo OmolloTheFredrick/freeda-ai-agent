@@ -1393,7 +1393,7 @@ function togglePlay() { if (!cur) return; if (v.paused) v.play().catch(() => {})
 $('bigplay').addEventListener('click', togglePlay);
 v.addEventListener('click', togglePlay);
 v.addEventListener('dblclick', () => (isMini ? setMini(false) : full ? setFullscreen(false) : setMax(!maxed)));
-v.addEventListener('play', () => { renderPlay(); playAudio(); wake(); try { api().notify_playing(true); } catch (e) {} });
+v.addEventListener('play', () => { renderPlay(); playAudio(); wake(); try { api().notify_playing(true); } catch (e) {} reportProgress(true); });
 v.addEventListener('playing', () => {
   busy(''); retried = null; renderPlay();
   // Resume the paired audio after a buffering gap; its clock was paused with
@@ -2012,6 +2012,18 @@ class MediaHub:
             other = self.video if kind == "music" else self.music
             self._playing["video" if kind == "music" else "music"] = False
             self._js(other, "pauseExternal()")
+        # Keep the shared device map in sync immediately (not waiting for progress throttling).
+        try:
+            with media_store.locked() as disk:
+                idx = disk.get("index", -1)
+                if isinstance(idx, int) and 0 <= idx < len(disk["queue"]):
+                    now = disk["queue"][idx]
+                    media_store.set_now("desktop",
+                                        {"target": now.get("url", ""), "title": now.get("title", ""),
+                                         "artist": now.get("artist", ""), "thumb": now.get("thumb", "")},
+                                        on)
+        except Exception:
+            pass
         self._refresh_dock()
 
     def duck(self, on: bool) -> None:
@@ -2210,10 +2222,18 @@ class _CommonApi:
                  playing: bool = True, completed: bool = False,
                  title: str = "", artist: str = "", thumb: str = "") -> Dict[str, Any]:
         """The player reports where playback is; the shared store keeps the resume point."""
-        return media_store.record_progress(
-            str(url or ""), sec, duration, str(kind or self._kind), device="desktop",
+        url = str(url or "")
+        result = media_store.record_progress(
+            url, sec, duration, str(kind or self._kind), device="desktop",
             playing=bool(playing), completed=bool(completed),
             title=str(title or ""), artist=str(artist or ""), thumb=str(thumb or ""))
+        # Keep the shared "what each device is playing" view in step with play/pause,
+        # so pausing here flips this device to "last played" for Freeda and the phone.
+        if url:
+            media_store.set_now("desktop",
+                                {"target": url, "title": title, "artist": artist, "thumb": thumb},
+                                bool(playing))
+        return result
 
     def resume(self, url: str) -> Dict[str, Any]:
         """Where this item was left off, so the player can seek there on open."""
@@ -2278,7 +2298,8 @@ class MusicApi(_CommonApi):
                     now = disk["queue"][disk["index"]] if 0 <= disk.get("index", -1) < len(disk["queue"]) else None
                     if now:
                         disk["devices"]["desktop"] = {"title": now.get("title", ""), "artist": now.get("artist", ""),
-                                                      "url": now.get("url", ""), "playing": True, "at": time.time()}
+                                                      "url": now.get("url", ""),
+                                                      "playing": bool(HUB._playing.get(self._kind)), "at": time.time()}
             HUB._save()
             return {"external": external}
 

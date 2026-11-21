@@ -1014,7 +1014,7 @@ a.addEventListener('loadedmetadata', () => {
   const t = cur(); if (t && isFinite(a.duration)) t.duration = a.duration;
   if (pendingSeek) { a.currentTime = pendingSeek; pendingSeek = 0; }
 });
-a.addEventListener('play', () => { renderTransport(); try { api().notify_playing(true); } catch (e) {} });
+a.addEventListener('play', () => { renderTransport(); try { api().notify_playing(true); } catch (e) {} reportProgress(true); });
 a.addEventListener('playing', () => { retried = null; renderTransport(); setStatus(''); });
 a.addEventListener('pause', () => { renderTransport(); try { api().notify_playing(false); } catch (e) {} reportProgress(true); });
 a.addEventListener('ended', () => {
