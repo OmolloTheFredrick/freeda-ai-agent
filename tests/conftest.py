@@ -22,3 +22,18 @@ def freeda_home(tmp_path, monkeypatch):
     home = tmp_path / "freeda-home"
     monkeypatch.setenv("FREEDA_HOME", str(home))
     return home
+
+
+@pytest.fixture
+def access_config(freeda_home):
+    """Write ``config/access.toml`` under the temp home and bust the cache."""
+    from freeda_core import access
+
+    def write(text: str) -> Path:
+        path = freeda_home / "config" / "access.toml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        access.clear_cache()
+        return path
+
+    return write

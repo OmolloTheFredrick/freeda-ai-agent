@@ -87,6 +87,21 @@ class ListAllToolsTool(BaseTool):
             lines += ["", f"## Installed, but not opted in ({len(opt_in_blocked)})"]
             lines += [f"- `{name}` — {why}" for name, why in sorted(opt_in_blocked)]
 
+        # Principal policy (Phase 1): what this caller may actually use, and why.
+        import freeda_core.access as access
+        import freeda_core.policy as policy
+        try:
+            principal = access.current()
+        except access.NoPrincipal:
+            principal = access.OWNER_LOCAL
+        _allowed, policy_blocked = policy.filter_tools(
+            sorted({t.name for t in active}),
+            mode=mode, principal=principal, config=access.load_config())
+        if policy_blocked:
+            lines += ["", f"## Blocked for this principal ({len(policy_blocked)})"]
+            lines += [f"- `{name}` — {d.gate}: {d.reason}"
+                      for name, d in sorted(policy_blocked)]
+
         return ToolResult.text("\n".join(lines))
 
 

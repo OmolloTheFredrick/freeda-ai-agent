@@ -261,7 +261,12 @@ class B:
                  ctx.active_modes_from_toggles(
                      s.m.get("brain"), s.m.get("work"), s.m.get("code")))
         import live_turn
+        import freeda_core.access as access
         mode_name = next((m for m in ("code", "work", "plan") if m in modes), "chat")
+        try:
+            principal = access.resolve_principal(access.surface_for_source(source))
+        except PermissionError:
+            principal = access.OWNER_LOCAL
         turn_id = live_turn.begin(t, source, mode_name)
 
         def forward_event(kind, payload):
@@ -286,6 +291,7 @@ class B:
                     [{"role": "system", "content": s.sp}, {"role": "user", "content": t}],
                     modes=modes,
                     on_event=forward_event,
+                    principal=principal,
                 )
             rp = (R["choices"][0]["message"].get("content") or "").strip()
             if not rp:

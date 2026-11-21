@@ -46,6 +46,8 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import context as ctx
+import freeda_core.access as access
+import freeda_core.policy as policy
 from context_utils import context_info, estimate_tokens as _estimate_tokens
 from context_utils import tokens_per_second
 import usage_metrics
@@ -860,6 +862,7 @@ class LocalLMClient:
         self._tools_mode: Optional[set[str]] = None
         self._active_modes: set[str] = {"chat"}
         self._turn_modes: set[str] = {"chat"}
+        self._turn_principal: Any = access.OWNER_LOCAL
         self._discovered: Optional[tuple] = None
         self._tool_report: tuple = ([], [])
         self._tools_lock = threading.Lock()
@@ -2172,6 +2175,13 @@ class LocalLMClient:
             if combined is not None:
                 combined_set = set(combined)
                 tools = [t for t in tools if t.name in combined_set]
+            # Principal policy gate (Phase 1). Compatibility mode allows the
+            # owner everything, so this is a no-op until access.toml exists.
+            allowed, _blocked = policy.filter_tools(
+                tools, mode=self._dominant_mode(self._active_modes),
+                principal=access.current(), config=access.load_config())
+            allowed_set = set(allowed)
+            tools = [t for t in tools if t.name in allowed_set]
             names = {t.name for t in tools}
             system = fa.build_system_prompt(tools)
             if caller_system:
@@ -2950,6 +2960,15 @@ class LocalLMClient:
     async def _guarded(self, messages, max_tokens, modes, on_event,
                        ephemeral: bool = False,
                        use_tools: Optional[bool] = None) -> dict[str, Any]:
+        # The agent runs on this loop thread; set the principal inside the
+        # coroutine so tools and the policy gate can read access.current().
+        with access.use(getattr(self, "_turn_principal", None) or access.OWNER_LOCAL):
+            return await self._guarded_body(messages, max_tokens, modes, on_event,
+                                            ephemeral=ephemeral, use_tools=use_tools)
+
+    async def _guarded_body(self, messages, max_tokens, modes, on_event,
+                            ephemeral: bool = False,
+                            use_tools: Optional[bool] = None) -> dict[str, Any]:
         plan = self._resolve(modes, use_tools)
         self._turn_modes = set(modes or {"chat"})
         if (plan.engine == "pyclaw" and not plan.lean and self.persist
@@ -2987,7 +3006,8 @@ class LocalLMClient:
 
     # --------------------------------------------------------------- public API
     async def achat(self, messages, max_tokens=None, use_tools=None,
-                    on_event=None, modes=None, ephemeral: bool = False) -> dict[str, Any]:
+                    on_event=None, modes=None, ephemeral: bool = False,
+                    principal=None) -> dict[str, Any]:
         if modes is None:
             modes = {"chat"}
         if not ephemeral:
@@ -2995,6 +3015,7 @@ class LocalLMClient:
             # A turn starts clean: a Stop from an earlier turn must not block
             # the automatic continuation of this one.
             self._abort.clear()
+        self._turn_principal = principal or access.OWNER_LOCAL
         plan = self._resolve(modes, use_tools)
         self._begin_code_turn(plan)
         self._timeout_resume = None
@@ -3037,11 +3058,13 @@ class LocalLMClient:
             self._timeout_resume = None
 
     def chat(self, messages, max_tokens=None, use_tools=None, on_event=None,
-             modes=None, *, _plan_override=None, ephemeral: bool = False) -> dict[str, Any]:
+             modes=None, *, _plan_override=None, ephemeral: bool = False,
+             principal=None) -> dict[str, Any]:
         if modes is None:
             modes = {"chat"}
         if not ephemeral:
             self._active_modes = set(modes)
+        self._turn_principal = principal or access.OWNER_LOCAL
         plan = _plan_override or self._resolve(modes, use_tools)
         loop_thread = _LoopThread.get()
         if threading.current_thread() is loop_thread.thread:
