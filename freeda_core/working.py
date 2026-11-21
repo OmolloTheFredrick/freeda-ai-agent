@@ -47,6 +47,8 @@ PINNED_BY_DEFAULT = ("Decisions", "Constraints")
 
 #: Default budget for one working file (tiers doc §3.2: ~6% of a 32k window).
 DEFAULT_MAX_CHARS = 8000
+#: Cap on the working block injected into one turn (spec §4.1 step 5).
+DEFAULT_BLOCK_CHARS = 2400
 
 LEGACY_HEADER = "# Working Memory"
 LEGACY_MARKER_PREFIX = "<!-- session: "
@@ -61,6 +63,12 @@ _TITLE_RE = re.compile(r"^#\s+Working memory:\s*(?P<title>.*?)\s*$")
 
 _SESSION: ContextVar[str] = ContextVar("freeda_working_session", default="")
 _LOCK = threading.RLock()
+
+#: The last working block injected per ``(principal, session)`` and the segment
+#: it went into, so an unchanged notebook is not re-injected every turn (spec
+#: §3.2 rule 5). Process-local on purpose: a restart re-injects once, which is
+#: harmless, and never duplicates inside one long-lived conversation.
+_INJECTED: dict[tuple[str, str], tuple[str, str]] = {}
 
 
 # --------------------------------------------------------------------------- session scope
@@ -413,6 +421,114 @@ def get_text(principal: str, session_id: str, section: Optional[str] = None) -> 
     body = [line for line in wf.render().splitlines()
             if not line.startswith("<!--") and not line.startswith("# ")]
     return "\n".join(body).strip()
+
+
+# --------------------------------------------------------------------------- turn block
+
+def block_budget_chars() -> int:
+    raw = os.environ.get("FREEDA_WORKING_BLOCK_CHARS")
+    try:
+        return max(200, int(raw)) if raw else DEFAULT_BLOCK_CHARS
+    except (TypeError, ValueError):
+        return DEFAULT_BLOCK_CHARS
+
+
+def render_block(wf: WorkingFile, *, max_chars: Optional[int] = None) -> str:
+    """The ``[Working memory]`` block for a turn, or ``""`` when empty.
+
+    Sections are added highest-priority first (Goal, pinned Decisions, pinned
+    Constraints, Open items, then Findings and Refs), so when the block hits its
+    cap the least important sections are the ones left out. Pinned entries are
+    never dropped.
+    """
+    if wf.is_empty():
+        return ""
+    cap = max_chars if max_chars is not None else block_budget_chars()
+    lines = ["[Working memory]"]
+
+    def fits(extra: list[str]) -> bool:
+        return len("\n".join(lines + extra)) <= cap
+
+    def append(label: str, entries: list[dict[str, Any]]) -> None:
+        if not entries:
+            return
+        block = [f"{label}:"] + [f"- {e['text']}" for e in entries]
+        if fits(block):
+            lines.extend(block)
+
+    goal = wf.in_section("Goal")
+    if goal:
+        line = f"Goal: {goal[0]['text']}"
+        if fits([line]):
+            lines.append(line)
+
+    def append_pinned(label: str, entries: list[dict[str, Any]]) -> None:
+        # Pinned entries are never dropped, even if they alone exceed the cap.
+        if not entries:
+            return
+        lines.append(f"{label}:")
+        lines.extend(f"- {e['text']}" for e in entries)
+
+    append_pinned("Decisions (pinned)",
+                  [e for e in wf.in_section("Decisions") if e["pinned"]])
+    append_pinned("Constraints (pinned)",
+                  [e for e in wf.in_section("Constraints") if e["pinned"]])
+    append("Open items",
+           [e for e in wf.in_section("Open items")
+            if str(e.get("status") or "open").lower() != "done"])
+    append("Findings", list(reversed(wf.in_section("Findings")))[:8])
+    append("Refs", list(reversed(wf.in_section("Refs")))[:6])
+    return "\n".join(lines) if len(lines) > 1 else ""
+
+
+def _signature(wf: WorkingFile) -> str:
+    import hashlib
+
+    return hashlib.sha1(wf.render(stamp=False).encode("utf-8")).hexdigest()
+
+
+def turn_block(principal: str, session_id: str, *, segment: str = "") -> str:
+    """The working block to append to this turn, or ``""`` when nothing changed.
+
+    Renders only when the notebook changed since it was last injected for this
+    ``(principal, session)`` or the segment is new (spec §3.2 rule 5), so a
+    stable conversation does not pay for the same block twice.
+    """
+    wf = load(principal, session_id)
+    key = (str(principal or "owner"), str(session_id or ""))
+    if wf.is_empty():
+        _INJECTED.pop(key, None)
+        return ""
+    sig = _signature(wf)
+    with _LOCK:
+        if _INJECTED.get(key) == (sig, segment):
+            return ""
+        _INJECTED[key] = (sig, segment)
+    return render_block(wf)
+
+
+def reset_injection_state() -> None:
+    """Forget what was last injected (used by tests and on a hard reset)."""
+    _INJECTED.clear()
+
+
+def handover_contributions(principal: str, session_id: str) -> dict[str, Any]:
+    """Working entries that must survive a compaction, for the hand-over block.
+
+    Pinned Decisions and Constraints verbatim; Open items that are still open.
+    Returns ``{}`` when the notebook is empty.
+    """
+    wf = load(principal, session_id)
+    if wf.is_empty():
+        return {}
+    goal = wf.in_section("Goal")
+    return {
+        "goal": goal[0]["text"] if goal else "",
+        "decisions": [e["text"] for e in wf.in_section("Decisions") if e["pinned"]],
+        "constraints": [e["text"] for e in wf.in_section("Constraints") if e["pinned"]],
+        "open_items": [e["text"] for e in wf.in_section("Open items")
+                       if str(e.get("status") or "open").lower() != "done"],
+    }
 
 
 def archive(principal: str, session_id: str) -> Optional[Path]:

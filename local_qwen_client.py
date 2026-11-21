@@ -1743,6 +1743,16 @@ class LocalLMClient:
                 provider="opencode", model=provider.model)
         except Exception:  # noqa: BLE001 - retrieval must never block a turn
             retrieval_block = ""
+        # M1: the working notebook block, beside the hand-over (plan §5, code mode).
+        working_block = ""
+        try:
+            from freeda_core import working as _working
+
+            principal = getattr(self, "_turn_principal", None)
+            working_block = _working.turn_block(
+                getattr(principal, "id", None) or "owner", conv)
+        except Exception:  # noqa: BLE001 - the working block is best effort
+            working_block = ""
         # An attempt that timed out left a continuation behind: pick it up
         # instead of starting the request over.
         resume = self._code_resume
@@ -1787,8 +1797,8 @@ class LocalLMClient:
                     handover = _compaction.handover_for_session(conv, consume=True)
                 except Exception:  # noqa: BLE001 - hand-over is best effort
                     handover = ""
-            parts = (caller_system, OPENCODE_SYSTEM, handover, replay,
-                     retrieval_block, user_text)
+            parts = (caller_system, OPENCODE_SYSTEM, handover, working_block,
+                     replay, retrieval_block, user_text)
             return "\n\n".join(part for part in parts if part)
 
         prompt = build_prompt(full=not stored and not cont_latest)
@@ -2378,18 +2388,20 @@ class LocalLMClient:
         except Exception:  # noqa: BLE001 - the flag is best effort
             pass
 
-    def _apply_compaction_boundary(self, messages: list[dict[str, Any]],
-                                   plan: Any) -> None:
-        """Phase 5: compact when due and inject the hand-over at a turn boundary.
+    def _apply_turn_blocks(self, messages: list[dict[str, Any]],
+                           plan: Any) -> None:
+        """Turn boundary: compact when due and inject the working + hand-over blocks.
 
-        Only for a persistent, non-code turn. The block is prepended to the user
-        message -- data, never the system prompt -- and the PyClaw session is
-        reset so the model starts the new segment with a bounded context.
+        Only for a persistent, non-code turn. Both blocks are data, never the
+        system prompt: the hand-over is a prefix (the conversation continues
+        across a segment), the working block is appended (it changes as the task
+        does). The PyClaw session is reset by the compaction path so the model
+        starts the new segment with a bounded context.
         """
         if getattr(plan, "name", "") == "code":
             return
         try:
-            from freeda_core import compaction
+            from freeda_core import compaction, working
         except Exception:  # noqa: BLE001
             return
         prov_name = prov_model = ""
@@ -2400,11 +2412,29 @@ class LocalLMClient:
             pass
         handover = compaction.compact_chat_if_due(self, provider=prov_name,
                                                   model=prov_model)
-        if not handover:
+        principal = getattr(self._turn_principal, "id", None) or "owner"
+        working_block = ""
+        try:
+            import freeda_sessions
+
+            raw = self.active_session_path()
+            if raw:
+                info = freeda_sessions.describe(raw)
+                session = str(info.get("id") or "")
+                if session:
+                    record = freeda_sessions.record(session) or {}
+                    segment = str(record.get("active_segment") or raw)
+                    working_block = working.turn_block(principal, session,
+                                                       segment=segment)
+        except Exception:  # noqa: BLE001 - the working block is best effort
+            working_block = ""
+        if not handover and not working_block:
             return
         for message in reversed(messages):
             if isinstance(message, dict) and message.get("role") == "user":
-                message["content"] = f"{handover}\n\n{message.get('content') or ''}"
+                content = str(message.get("content") or "")
+                parts = [handover, content, working_block]
+                message["content"] = "\n\n".join(p for p in parts if p)
                 break
 
     # --------------------------------------------------- direct (no PyClaw loop)
@@ -3090,7 +3120,7 @@ class LocalLMClient:
         self._turn_principal = principal or access.OWNER_LOCAL
         plan = self._resolve(modes, use_tools)
         if not ephemeral:
-            self._apply_compaction_boundary(messages, plan)
+            self._apply_turn_blocks(messages, plan)
         self._begin_code_turn(plan)
         self._timeout_resume = None
         self._timeout_streamed = []
@@ -3145,7 +3175,7 @@ class LocalLMClient:
             raise APIError("chat() was called from the agent loop itself; "
                            "use `await client.achat(...)`.")
         if not ephemeral:
-            self._apply_compaction_boundary(messages, plan)
+            self._apply_turn_blocks(messages, plan)
         abortable = not ephemeral
         if abortable:
             self._abort.clear()

@@ -27,6 +27,7 @@ from mpesa_tool import MpesaTransactionsTool
 from working_tools import (  # M0: per-session working memory
     WorkingAddTool, WorkingGetTool, WorkingUpdateTool, WorkingDoneTool,
     WorkingClearTool,
+    ContextPinTool, ContextStatusTool,
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
     begin_session,
 )
@@ -197,6 +198,8 @@ def select_tools(found: dict, modules: dict, mode: str = None):
         # M0 working memory: the new surface plus the logged legacy aliases.
         WorkingAddTool(), WorkingGetTool(), WorkingUpdateTool(),
         WorkingDoneTool(), WorkingClearTool(),
+        # M1 turn context.
+        ContextPinTool(), ContextStatusTool(),
         WorkingMemoryAddTool(), WorkingMemoryGetTool(), WorkingMemoryClearTool(),
     ])
     # Freeda procedural memory: the reviewed skill catalog
@@ -580,7 +583,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
 
 WORKING_TOOL_NAMES = {
     "working_add", "working_get", "working_update", "working_done",
-    "working_clear",
+    "working_clear", "context_pin", "context_status",
     "working_memory_add", "working_memory_get", "working_memory_clear",
 }
 

@@ -162,8 +162,110 @@ class WorkingClearTool(BaseTool):
         return ToolResult.text("working memory cleared")
 
 
-# --------------------------------------------------------------------------- legacy aliases
+# --------------------------------------------------------------------------- turn context
 
+def _record_for(session: str) -> dict[str, Any]:
+    """The index entry for the current session (chat or code)."""
+    try:
+        if str(session).startswith("c-"):
+            import code_backend
+
+            return code_backend.record(session) or {}
+        import freeda_sessions
+
+        return freeda_sessions.record(session) or {}
+    except Exception:  # noqa: BLE001 - status is best effort
+        return {}
+
+
+class ContextPinTool(BaseTool):
+    name = "context_pin"
+    description = (
+        "Pin a note for the rest of the task. Pinned entries are kept verbatim "
+        "through compaction. Use it for a decision or constraint the owner just "
+        "gave. Arguments: text, section (default Decisions)."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "text": {"type": "string"},
+            "section": {"type": "string", "enum": list(working.SECTIONS)},
+        },
+        "required": ["text"],
+    }
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        text = str(args.get("text") or "").strip()
+        if not text:
+            return ToolResult.text("text is required", is_error=True)
+        section = str(args.get("section") or "Decisions")
+        entry = working.add(_principal().id, working.session(), section, text,
+                            pin=True, source="owner")
+        return ToolResult.text(
+            f"pinned [{entry['id']}] under {entry['section']}: {entry['text']}")
+
+
+class ContextStatusTool(BaseTool):
+    name = "context_status"
+    description = (
+        "How full the context window is, the compaction threshold, the active "
+        "segment and an estimate of how many turns remain before compaction. "
+        "Call this instead of guessing. Arguments: none."
+    )
+    parameters = {"type": "object", "properties": {}}
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        from freeda_core import compaction
+
+        session = working.session()
+        if not session:
+            return ToolResult.text("no active session to report on")
+        record = _record_for(session)
+        context = record.get("context") if isinstance(record.get("context"), dict) else {}
+        percent = context.get("percent")
+        if percent is None:
+            percent = record.get("last_percent")
+        used = int(context.get("used") or 0)
+        limit = int(context.get("limit") or 0)
+        threshold_pct = round(compaction.threshold() * 100.0, 1)
+        target_pct = round(compaction.target() * 100.0, 1)
+
+        lines: list[str] = []
+        if percent is None:
+            lines.append("Context usage is not recorded yet for this session.")
+        else:
+            pct = float(percent)
+            where = f"{pct:.1f}%"
+            if limit:
+                where += f" of {limit} tokens ({used} used)"
+            lines.append(f"Context: {where}.")
+            if pct >= threshold_pct:
+                lines.append(f"Compaction triggers at {threshold_pct}% "
+                             f"(target {target_pct}%): due at the next turn boundary.")
+            else:
+                delta = float(record.get("last_delta") or 0.0)
+                if delta > 0:
+                    from math import ceil
+
+                    turns = max(1, ceil((threshold_pct - pct) / delta))
+                    lines.append(f"Compaction triggers at {threshold_pct}% "
+                                 f"(target {target_pct}%): roughly {turns} turn(s) away.")
+                else:
+                    lines.append(f"Compaction triggers at {threshold_pct}% "
+                                 f"(target {target_pct}%).")
+
+        segment = record.get("active_segment")
+        segments = record.get("segments") or []
+        compactions = record.get("compactions") or []
+        if segment:
+            lines.append(f"Active segment: {segment} "
+                         f"(segment {len(segments)} of the session, "
+                         f"{len(compactions)} compaction(s), "
+                         f"{record.get('tail_turns', 0)} verbatim turns kept).")
+        return ToolResult.text("\n".join(lines))
+
+
+# --------------------------------------------------------------------------- legacy aliases
 class WorkingMemoryAddTool(BaseTool):
     name = "working_memory_add"
     description = (

@@ -69,7 +69,7 @@ Phase 1 already added the principal gate (`policy.filter_tools`) in the client, 
 | Memory phase | Name | Depends on | Base-plan anchor |
 | --- | --- | --- | --- |
 | M0 | Per-session working memory ✅ | base Phase 3, §2.2/§2.3 | after Phase 3 |
-| M1 | Working memory in the turn + hand-over | M0, base Phase 5 | with/after Phase 5 |
+| M1 | Working memory in the turn + hand-over ✅ | M0, base Phase 5 | with/after Phase 5 |
 | M2 | Long-term store (`mem`) | base Phase 4, §2.1 | after Phase 4 |
 | M3 | Automatic retrieval | M2, base §20 work | folds into base Phase 4/5 §20 |
 | M4 | Candidate extractor + inbox | M2 | after base Phase 6 |
@@ -151,8 +151,9 @@ Test convention is unchanged (C11): pytest + `tests/`, every test uses the `free
 **M0 — per-session working memory. ✅ DONE.** `freeda_core/working.py` + `working_tools.py`; file at `paths.principal_root(pid)/working/<sid>.md`; sections + `[w_xxxx]` entries + `<!-- pinned/source -->`; parse/render/trim (pinned never trimmed); `working_add/get/update/done/clear`; legacy `working_memory_*` aliases that log and map; one-time import of the old `freeda_working.md`; add names to `context.py` and `agent.select_tools`.
 Accept: **W1** (notebook has Goal/Decisions/Open items, status matches the file), **W3** (session B does not inherit A; A intact on return). Plus: a value over budget trims non-pinned oldest-first and never drops a pinned entry; legacy aliases produce identical stored content. Tests: `test_working.py`, `test_working_aliases.py` (18 passed). Verified: `pytest` 158 passed (was 140); harnesses `FAILURES: none`; `eval_recall.py` 11/11; phase4 live smoke 8/8. Decisions `0011`–`0013`.
 
-**M1 — working memory in the turn + hand-over.** Render the working block at the end of the user input only when changed or the segment is new (tiers doc §3.2 rule 5); pinned entries + open items into the hand-over block that base Phase 5 writes; `context_pin` and `context_status` (usage %, segment, tail size, time to compaction — from `context_utils.context_info`). 
-Accept: **S2** (pinned constraint survives three compactions verbatim, `working_get` shows it pinned), **S3** (trim order: old tool outputs first; summary/pointer with offer to re-read), **S4** (`context_status` returns real numbers), **W2** (new segment's first turn already knows Goal/Decisions), **W4** (correction supersedes; both values not active). Tests: `test_working_handover.py`, first half of `test_continuity.py`.
+**M1 — working memory in the turn + hand-over. ✅ DONE.** `working.render_block` (priority order; pinned never dropped; cap via `FREEDA_WORKING_BLOCK_CHARS`, default 2400) and `working.turn_block` (renders only when the notebook changed or the segment is new — in-process `_INJECTED` marker); `working.handover_contributions` merged into `compaction.compact_now` (owner Goal outranks the summariser's; pinned Decisions/Constraints verbatim; open items as open items); `note_context` now tracks `last_percent`/`last_delta`; `context_pin` and `context_status` tools (usage % from `context_utils.context_info`, threshold/target from `compaction.threshold()/target()`, active segment, tail size, turns-to-compaction estimate). Both created tools added to the two visibility gates in `chat` and `plan` (chat 40, plan 44). Chat/plan injection lives in `_apply_turn_blocks` (hand-over prepended, working block appended); code mode adds the block to `_run_opencode.build_prompt`. Decision `0014`.
+Accept: **S2** (pinned constraint survives three compactions verbatim, `working_get` shows it pinned), **S3** (trim order: old tool outputs first; summary/pointer with offer to re-read — base Phase 5, re-verified), **S4** (`context_status` returns real numbers), **W2** (new segment's first turn already knows Goal/Decisions), **W4** (correction supersedes; both values not active — the notebook half is M1, the supersession-link half is M4). Tests: `test_working_handover.py` (12), first half of `test_continuity.py`.
+Verified: `pytest` 170 passed (was 158); harnesses `FAILURES: none`; `eval_recall.py` 11/11; phase4 live smoke 8/8.
 
 **M2 — long-term store.** `freeda_core/mem.py` + `memory_tier_tools.py`; `remember` (write policy §5), `recall(tiers=['long'])`, `memory_update`, `memory_inspect`, `forget`; scope+taint inline in FTS; migration from `./recall/aimemory.db`; `memory_add`/`memory_search` aliases (logged). Reuse `freeda_memory._rewrite_query`.
 Accept: **L1** (owner-explicit preference stored active, recalled next session, one-line confirm), **L2** (fact by natural question with pointer), **L5** ("what do you know about X" grouped, active only), **L7**/**X2** shared with base Phase 4 redaction (nothing sensitive in `mem`/`mem_fts`). Tests: `test_mem.py`, `test_mem_migration.py`.
@@ -206,5 +207,7 @@ Consolidated with the base plan's §8; new/emory-specific rows only:
 1. Get this plan reviewed; confirm the §2 decisions before writing code.
 2. Write `docs/decisions/0005-aimemory-metadata.md`, `0006-working-memory-location.md`, `0007-memory-tool-visibility.md`.
 3. Finish base-plan **Phase 2** (markdown split) and **Phase 3** (session model); M0 depends on Phase 3.
-4. Build **M0** (`freeda_core/working.py` + `working_tools.py` + aliases + the two visibility lists) with `test_working.py` and `test_working_aliases.py`, satisfying W1 and W3.
-5. Keep `eval_memory.py` beside `eval_recall.py`; wire the planted-fact test into CI as the tiers doc §12 asks.
+4. Build **M0** (`freeda_core/working.py` + `working_tools.py` + aliases + the two visibility lists) with `test_working.py` and `test_working_aliases.py`, satisfying W1 and W3. ✅ DONE.
+5. Build **M1** (working block in the turn + hand-over merge; `context_pin`/`context_status`) with `test_working_handover.py`, satisfying S2/S4/W2. ✅ DONE.
+6. Build **M2** (`freeda_core/mem.py` + `memory_tier_tools.py`) with `test_mem.py` and `test_mem_migration.py`; next after M1.
+7. Keep `eval_memory.py` beside `eval_recall.py`; wire the planted-fact test into CI as the tiers doc §12 asks.

@@ -468,6 +468,20 @@ def note_context(session: str, context: Optional[Mapping[str, Any]], *,
         cap = turn_cap()
         due = bool(cap and turn_count >= cap)
     record = _record(session)
+    # M1: track the usage percent and its per-turn delta so ``context_status``
+    # can give an honest "about N turns" estimate instead of guessing.
+    try:
+        percent_value = float(percent or 0.0)
+    except (TypeError, ValueError):
+        percent_value = 0.0
+    try:
+        previous = float(record.get("last_percent") or 0.0)
+    except (TypeError, ValueError):
+        previous = 0.0
+    delta = round(percent_value - previous, 2)
+    if record.get("last_percent") != round(percent_value, 2):
+        _patch(session, last_percent=round(percent_value, 2),
+               last_delta=delta if percent_value >= previous else 0.0)
     if due and not record.get("compact_due"):
         _patch(session, compact_due=True)
         return True
@@ -611,6 +625,23 @@ def compact_now(session: str, *, turns: Sequence[Mapping[str, Any]],
     open_items = [str(x) for x in (structured.get("open_items") or [])]
     files = [str(x) for x in (structured.get("files") or [])]
 
+    # M1: the working notebook's pinned entries and open items go into the
+    # hand-over verbatim, so the next segment starts with the task intact
+    # (tiers doc §3.2, §4.1 "at boundaries"). This is what makes W2 hold.
+    goal = str(structured.get("goal") or "")
+    try:
+        from freeda_core import working as _working
+
+        contrib = _working.handover_contributions(principal, session)
+    except Exception:  # noqa: BLE001 - the hand-over must still be built
+        contrib = {}
+    if contrib:
+        # The owner's stated Goal outranks the summariser's derived goal.
+        goal = str(contrib.get("goal") or "") or goal
+        decisions = _dedup(decisions + list(contrib.get("decisions") or []))
+        constraints = _dedup(constraints + list(contrib.get("constraints") or []))
+        open_items = _dedup(open_items + list(contrib.get("open_items") or []))
+
     # 1) Write the new segment first (atomic), so a crash cannot lose the old one.
     path = segment.segment_path(principal, session, new_index)
     segment.write_segment(path, session=session, index=new_index, turns=tail,
@@ -630,7 +661,7 @@ def compact_now(session: str, *, turns: Sequence[Mapping[str, Any]],
     tail_seq_to = int(tail[-1]["seq"]) if tail else seq_base
     pointers = recall_pointers(session, record) + [f"{session}#{_segment_stem(new_name)}#{tail_seq_from}-{tail_seq_to}"]
     handover = build_handover(
-        segment_name=old_name, goal=str(structured.get("goal") or ""),
+        segment_name=old_name, goal=goal,
         decisions=decisions, constraints=constraints, open_items=open_items,
         files=files, tail=tail, pointers=pointers, provider=provider, model=model)
 
@@ -640,7 +671,7 @@ def compact_now(session: str, *, turns: Sequence[Mapping[str, Any]],
     compactions.append({"from": _segment_stem(old_name), "to": _segment_stem(new_name),
                         "ts": now, "summary_id": summary_id})
     _patch(session, segments=segments, active_segment=new_name,
-           compactions=compactions, compact_due=False,
+           compactions=compactions, compact_due=False, tail_turns=len(tail),
            pinned={"decisions": decisions, "constraints": constraints},
            summary=f"{session}#{_segment_stem(new_name)}#{tail_seq_from}-{tail_seq_to}",
            handover={"segment": new_name, "text": handover, "pending": True,

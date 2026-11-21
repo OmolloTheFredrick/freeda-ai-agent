@@ -25,6 +25,8 @@ from working_tools import (  # noqa: F401
     WorkingUpdateTool,
     WorkingDoneTool,
     WorkingClearTool,
+    ContextPinTool,
+    ContextStatusTool,
     WorkingMemoryAddTool,
     WorkingMemoryGetTool,
     WorkingMemoryClearTool,

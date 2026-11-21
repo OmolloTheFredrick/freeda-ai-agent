@@ -37,6 +37,8 @@
       "working_update",
       "working_done",
       "working_clear",
+      "context_pin",
+      "context_status",
       "working_memory_add",
       "working_memory_clear",
       "working_memory_get"
@@ -83,7 +85,9 @@
       "working_get",
       "working_update",
       "working_done",
-      "working_clear"
+      "working_clear",
+      "context_pin",
+      "context_status"
     ],
     "work": "*",
     "terminal": "*",
@@ -318,6 +322,16 @@
     "working_clear": {
       "cmd": "/work_clear",
       "desc": "Clear the working notebook without archiving",
+      "source": "working_tools"
+    },
+    "context_pin": {
+      "cmd": "/pin",
+      "desc": "Pin a note for the rest of the task",
+      "source": "working_tools"
+    },
+    "context_status": {
+      "cmd": "/context",
+      "desc": "Context usage, threshold and turns to compaction",
       "source": "working_tools"
     },
     "working_memory_add": {
