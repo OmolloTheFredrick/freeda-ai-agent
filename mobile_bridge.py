@@ -1,6 +1,7 @@
 """Mobile WebSocket Bridge: exposes Freeda's assistant to the phone app."""
 import asyncio
 import base64
+import contextlib
 import json
 import os
 import shutil
@@ -15,7 +16,7 @@ from aiohttp import web
 import websockets
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).with_name(".env"))
+load_dotenv(Path(__file__).with_name(".env"), override=True)
 PORT = int(os.environ.get("FREEDA_MOBILE_PORT") or 18789)
 TOKEN = os.environ.get("FREEDA_MOBILE_TOKEN", "freeda-dev-token-12345")
 MPESA_TOKEN = os.environ.get("FREEDA_MPESA_TOKEN", "")
@@ -766,7 +767,15 @@ def _approval_sink(payload: dict) -> bool:
     try:
         import approval_relay
         owner = approval_relay.owner()
-        if owner and owner != approval_relay.SURFACE_PHONE:
+        if owner == approval_relay.SURFACE_TELEGRAM:
+            # Telegram runs in this process, so its card goes straight out
+            # rather than through the relay files.
+            import telegram_bridge
+            if telegram_bridge.show_card(payload):
+                log(f"Approval sent to Telegram: {payload.get('title')!r} "
+                    f"({payload['id']})")
+                return True
+        elif owner and owner != approval_relay.SURFACE_PHONE:
             if approval_relay.delegate(payload, owner, approvals.DEFAULT_TIMEOUT):
                 log(f"Approval handed to {owner}: {payload.get('title')!r} "
                     f"({payload['id']})")
@@ -898,46 +907,45 @@ async def _reply(websocket, req_id, ok=True, result=None, error=None) -> bool:
         return False
 
 
-async def run_chat(websocket, req_id, text: str, mode: str) -> None:
-    """One phone turn on the bridge's own client, streaming events to the phone."""
+async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
+                   write=None) -> dict:
+    """One turn on the bridge's own client, shared by every surface it serves.
+
+    ``emit(name, payload)`` streams events to a surface UI (the phone passes a
+    websocket sender); ``write`` persists a mid-turn mode switch for that
+    surface. Returns the reply and the routing the model reported. Raises
+    RuntimeError when the client is missing or the reply is empty, so each
+    caller can phrase its own error.
+    """
     if client is None:
-        await _reply(websocket, req_id, False, error="The model client failed to start.")
-        return
-    if TURN_LOCK.locked():
-        await _reply(websocket, req_id, False, error="Freeda is still working on your last message.")
-        return
+        raise RuntimeError("The model client failed to start.")
     async with TURN_LOCK:
         modes = modes_for(mode)
         import live_turn
-        turn_id = live_turn.begin(text, "phone", mode)
-        log(f"=== CHAT START req={req_id} mode={mode} ===")
-        loop = asyncio.get_running_loop()
-        # Freeda's switch_mode lands here, so a switch moves the phone's own
-        # mode and its mode selector, never the desktop's toggles.
+        turn_id = live_turn.begin(text, source, mode)
+        log(f"=== TURN START source={source} mode={mode} ===")
+        # Freeda's switch_mode lands here, so a switch moves the surface's own
+        # mode and its selector, never the desktop's toggles.
         landed = {"mode": mode}
 
         def apply_mode(new_mode: str) -> None:
-            landed["mode"] = apply_phone_mode(new_mode)
+            landed["mode"] = (write or _keep_mode)(new_mode)
 
         def forward(kind, payload):
             if kind not in FORWARDED_EVENTS:
                 return
             live_turn.event(turn_id, kind, payload)
-            if kind in ("tool_start", "tool_end"):
-                payload = {"name": (payload or {}).get("name") or "a tool"}
-            frame = {"type": "event", "id": req_id, "name": kind, "data": payload}
-            loop.call_soon_threadsafe(asyncio.ensure_future, _send_safe(websocket, frame))
+            if emit is not None:
+                shown = payload
+                if kind in ("tool_start", "tool_end"):
+                    shown = {"name": (payload or {}).get("name") or "a tool"}
+                emit(kind, shown)
 
-        initial_state = {"name": "thinking"}
-        initial_route = {"label": ctx.label_for_mode(mode)}
-        live_turn.event(turn_id, "state", initial_state)
-        live_turn.event(turn_id, "route", initial_route)
-        await _send_safe(websocket, {"type": "event", "id": req_id, "name": "state",
-                                     "data": initial_state})
-        await _send_safe(websocket, {"type": "event", "id": req_id, "name": "route",
-                                     "data": initial_route})
         try:
-            with surface.claim("phone", read=lambda: landed["mode"], write=apply_mode, emit=push_event):
+            forward("state", {"name": "thinking"})
+            forward("route", {"label": ctx.label_for_mode(mode)})
+            with surface.claim(source, read=lambda: landed["mode"],
+                               write=apply_mode, emit=push_event):
                 res = await asyncio.to_thread(
                     client.chat,
                     [{"role": "system", "content": _system_prompt()},
@@ -947,17 +955,47 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
             if not reply:
                 raise RuntimeError("The model returned an empty reply")
         except Exception as exc:
-            log(f"chat failed: {type(exc).__name__}: {exc}")
             live_turn.finish(turn_id, "error", error=f"{type(exc).__name__}: {exc}")
-            await _reply(websocket, req_id, False, error=f"{type(exc).__name__}: {exc}")
-            return
-        log(f"=== CHAT END req={req_id} reply_len={len(reply)} ===")
+            raise
+        log(f"=== TURN END source={source} reply_len={len(reply)} ===")
         live_turn.finish(turn_id, "complete", reply=reply)
-        await _reply(websocket, req_id, True, result={
-            # Freeda may have switched modes mid-turn; report where she landed.
-            "reply": assistant._to_html(reply), "isHtml": True, "mode": landed["mode"],
-            "route": res.get("route"), "provider": res.get("provider"),
-            "model": res.get("model")})
+        return {"reply": reply, "mode": landed["mode"], "route": res.get("route"),
+                "provider": res.get("provider"), "model": res.get("model")}
+
+
+def _keep_mode(mode: str) -> str:
+    """Default mode writer: a surface with no store of its own keeps the value."""
+    return str(mode or "")
+
+
+async def run_chat(websocket, req_id, text: str, mode: str) -> None:
+    """One phone turn on the bridge's own client, streaming events to the phone."""
+    if client is None:
+        await _reply(websocket, req_id, False, error="The model client failed to start.")
+        return
+    if TURN_LOCK.locked():
+        await _reply(websocket, req_id, False, error="Freeda is still working on your last message.")
+        return
+    log(f"=== CHAT START req={req_id} mode={mode} ===")
+    loop = asyncio.get_running_loop()
+
+    def emit(kind, payload):
+        frame = {"type": "event", "id": req_id, "name": kind, "data": payload}
+        loop.call_soon_threadsafe(asyncio.ensure_future, _send_safe(websocket, frame))
+
+    try:
+        result = await run_turn(text, mode, source="phone", emit=emit,
+                                write=apply_phone_mode)
+    except Exception as exc:
+        log(f"chat failed: {type(exc).__name__}: {exc}")
+        await _reply(websocket, req_id, False, error=f"{type(exc).__name__}: {exc}")
+        return
+    log(f"=== CHAT END req={req_id} reply_len={len(result['reply'])} ===")
+    await _reply(websocket, req_id, True, result={
+        # Freeda may have switched modes mid-turn; report where she landed.
+        "reply": assistant._to_html(result["reply"]), "isHtml": True,
+        "mode": result["mode"], "route": result.get("route"),
+        "provider": result.get("provider"), "model": result.get("model")})
 
 
 async def _send_safe(websocket, frame) -> None:
@@ -1287,6 +1325,7 @@ async def main():
     api = create_app(MPESA_TOKEN)
     api_runner = web.AppRunner(api, access_log=None)
     api_started = False
+    telegram_task = None
     try:
         await api_runner.setup()
         api_site = web.TCPSite(api_runner, "0.0.0.0", PORT + 1)
@@ -1294,6 +1333,10 @@ async def main():
         api_started = True
         log(f"M-PESA local ingestion API on http://0.0.0.0:{PORT + 1}/api/mpesa/sms "
             f"({'configured' if len(MPESA_TOKEN) >= 24 else 'disabled: set a 24+ character FREEDA_MPESA_TOKEN'})")
+        # Telegram long-polls in this same process, so one start brings up the
+        # phone socket, the M-PESA API and the bot together.
+        import telegram_bridge
+        telegram_task = asyncio.create_task(telegram_bridge.serve())
         # Photos and documents arrive as base64 inside chat.send.
         async with websockets.serve(handle_client, "0.0.0.0", PORT,
                                     max_size=MAX_FRAME_BYTES) as server:
@@ -1306,6 +1349,10 @@ async def main():
     finally:
         # A failed start must not leave the M-PESA listener bound: that would
         # block the next startup while nothing is reachable on the WS port.
+        if telegram_task is not None:
+            with contextlib.suppress(Exception):
+                telegram_task.cancel()
+                await telegram_task
         if api_started:
             await api_runner.cleanup()
 

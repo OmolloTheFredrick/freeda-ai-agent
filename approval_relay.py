@@ -23,7 +23,8 @@ from typing import Any, Optional
 # Faces that can show an approval card and answer it (see surface.LABELS).
 SURFACE_DESKTOP = "workspace"
 SURFACE_PHONE = "phone"
-SURFACES = {SURFACE_DESKTOP, SURFACE_PHONE}
+SURFACE_TELEGRAM = "telegram"
+SURFACES = {SURFACE_DESKTOP, SURFACE_PHONE, SURFACE_TELEGRAM}
 
 # A card older than this is abandoned: the broker has already timed out.
 _MAX_AGE = 3600.0

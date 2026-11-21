@@ -28,6 +28,7 @@ LABELS = {
     "phone": "the Freeda app on the phone",
     "tv": "Freeda on the TV",
     "terminal": "the Freeda terminal on Freeda Desktop",
+    "telegram": "Freeda on Telegram",
 }
 
 # Faces that share one mode: the Mac's windows are all the same device. The
@@ -44,6 +45,7 @@ DEVICE_NAMES = {
     "phone": "Freeda Mobile",
     "terminal": "Freeda Terminal",
     "tv": "Freeda TV",
+    "telegram": "Freeda Telegram",
 }
 
 # How a busy face is named in "Waiting for ..." notices.
@@ -55,6 +57,7 @@ _BUSY_NAMES = {
     "phone": "Freeda on the phone",
     "terminal": "Freeda on the terminal",
     "tv": "Freeda on the TV",
+    "telegram": "Freeda on Telegram",
 }
 
 
