@@ -16,6 +16,13 @@ mcp.json
 # The glob also covers timestamped backups (freeda.secrets.json.bak-*).
 freeda.secrets.json*
 
+# Gmail OAuth (client secret + saved token); keep them out of the repo.
+.secrets/
+gmail_client_secret.json
+gmail_token.json
+client_secret*.json
+credentials.json
+
 # App state
 saved.json
 /freeda.config.json

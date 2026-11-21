@@ -16,7 +16,7 @@ from pyclaw.agents.session import SessionManager
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ModelConfig
 from jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
-from email_tool import SendEmailTool
+from email_tool import EmailTool
 from reach_tools import ReachTranscribeTool, ReachFormatTool, ReachDoctorTool
 from freeda_memory import MemorySearchTool, MemoryAddTool
 from exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
@@ -171,7 +171,7 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     ordered = [active[n] for n in sorted(active, key=lambda n: (order.get(n, len(order)), n))]
     # Always offer the mode switcher first (it still passes the per-mode filter).
     ordered.insert(0, SwitchModeTool())
-    ordered.extend([JiraSearchTool(), JiraGetTool(), JiraCreateTool(), SendEmailTool(), MediaControlTool(),
+    ordered.extend([JiraSearchTool(), JiraGetTool(), JiraCreateTool(), EmailTool(), MediaControlTool(),
                     MpesaTransactionsTool()])
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
