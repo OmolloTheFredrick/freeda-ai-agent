@@ -23,7 +23,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shlex
 import signal
 import subprocess
 import sys
@@ -32,7 +31,12 @@ import time
 from pathlib import Path
 
 from freeda_cli_config import WORKSPACE_STATE_PATH
-from freeda_cli_utils import find_bin, pid_alive, request_restart
+from freeda_cli_utils import (
+    find_bin,
+    pid_alive,
+    player_processes,
+    request_restart,
+)
 
 # Where the workspace writes its diagnostics. Truncated on every start, so it
 # always describes the most recent run.
@@ -150,57 +154,20 @@ def _clear_state() -> None:
 # ---------------------------------------------------------------------------
 # Process discovery
 # ---------------------------------------------------------------------------
-def _process_table() -> list[tuple[int, list[str]]]:
-    result = subprocess.run(
-        ["ps", "-axo", "pid=,command="],
-        text=True, capture_output=True, check=False,
-    )
-    rows: list[tuple[int, list[str]]] = []
-    mine = os.getpid()
-    for line in result.stdout.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        pid_str, _, command = line.partition(" ")
-        try:
-            pid = int(pid_str)
-        except ValueError:
-            continue
-        if pid == mine:
-            continue
-        try:
-            tokens = shlex.split(command)
-        except ValueError:
-            tokens = command.split()
-        rows.append((pid, tokens))
-    return rows
-
-
-def _is_workspace_row(tokens: list[str]) -> bool:
-    """True only for a Python process actually running ``workspace.py``.
-
-    Requiring the executable to be a Python interpreter (and rejecting ``-c``,
-    whose script text can name anything) stops a shell or editor whose command
-    line merely mentions the file from being mistaken for the window. The main
-    app runs ``freeda.py`` (which merely imports ``workspace``), so it never
-    matches here.
-    """
-    if not tokens:
-        return False
-    exe = Path(tokens[0]).name.lower()
-    args = tokens[1:]
-    if exe == "workspace.py":
-        return True
-    if not exe.startswith("python"):
-        return False
-    if "-c" in args:
-        return False
-    return any(Path(token).name == "workspace.py" for token in args)
-
-
 def _workspace_pids() -> list[int]:
-    return [pid for pid, tokens in _process_table()
-            if _is_workspace_row(tokens) and pid_alive(pid)]
+    """PIDs of live Freeda Workspace windows, robust to spaces in paths.
+
+    Uses the shared ``player_processes`` scan (which reads ``ps`` ``comm`` and
+    ``args``) rather than splitting the raw command line: the app-bundle
+    interpreter lives under ``.../Application Support/...`` and the repo under
+    ``.../Agentic Work/...``, so a naive shlex split tears those paths apart and
+    the live window would never be found — ``freeda restart workspace`` would
+    then think nothing was open and launch a second window. The main app runs
+    ``freeda.py`` (which merely imports ``workspace``), so it never contains
+    ``workspace.py`` and cannot match here.
+    """
+    return [pid for pid, _comm, _tail in player_processes("workspace.py")
+            if pid_alive(pid)]
 
 
 def _recorded_pid() -> int | None:
