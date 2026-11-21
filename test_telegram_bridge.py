@@ -1,0 +1,296 @@
+"""The Telegram bridge: text turns, commands, auth and approval cards.
+
+Run with the project venv:  .venv/bin/python test_telegram_bridge.py
+
+Stands up a fake Telegram API on localhost and drives ``telegram_bridge``'s
+update handlers with a canned model client, so the poll/dispatch/send path is
+exercised without touching telegram.org. Unit checks cover the Markdown -> HTML
+subset, chunking, the per-surface mode store and the surface registration.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+TMP = Path(tempfile.mkdtemp(prefix="tg-bridge-test-"))
+os.environ["FREEDA_TELEGRAM_MODE_FILE"] = str(TMP / "telegram_mode.json")
+os.environ["FREEDA_LIVE_TURN_FILE"] = str(TMP / "live_turn.json")
+os.environ.setdefault("TELEGRAM_ALLOWED_USER_ID", "8612431468")
+
+import aiohttp  # noqa: E402
+
+import approvals  # noqa: E402
+import approval_relay  # noqa: E402
+import live_turn  # noqa: E402
+import mobile_bridge as mb  # noqa: E402
+import surface  # noqa: E402
+import telegram_bridge as tb  # noqa: E402
+
+FAILURES: list[str] = []
+
+
+def check(name: str, cond: bool, detail: object = "") -> None:
+    print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  -> {detail!r}"))
+    if not cond:
+        FAILURES.append(name)
+
+
+USER = sorted(tb.ALLOWED_USERS)[0]
+CHAT = 555
+
+
+class FakeTelegram:
+    """Minimal stand-in for api.telegram.org; records every method call."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict]] = []
+        self.lock = threading.Lock()
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.0"
+
+            def log_message(self, *args):
+                return
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if length else b"{}"
+                method = self.path.rsplit("/", 1)[-1]
+                try:
+                    params = json.loads(body.decode("utf-8") or "{}")
+                except ValueError:
+                    params = {}
+                with server.lock:
+                    server.calls.append((method, params))
+                result = {"message_id": len(server.calls)}
+                if method == "getMe":
+                    result = {"id": 1, "username": "FreedaAI_bot"}
+                elif method == "getUpdates":
+                    result = []
+                payload = json.dumps({"ok": True, "result": result}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def sent(self) -> list[dict]:
+        with self.lock:
+            return [p for (m, p) in self.calls if m == "sendMessage"]
+
+    def call(self, method: str) -> list[dict]:
+        with self.lock:
+            return [p for (m, p) in self.calls if m == method]
+
+    def reset(self) -> None:
+        with self.lock:
+            self.calls = []
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class FakeClient:
+    def __init__(self, reply: str = "Hello from Freeda") -> None:
+        self.reply = reply
+        self.seen: list[tuple] = []
+
+    def chat(self, messages, modes=None, on_event=None):
+        self.seen.append((messages, modes))
+        if on_event:
+            on_event("text", {"text": self.reply})
+        return {"choices": [{"message": {"content": self.reply}}],
+                "route": "chat", "provider": "fake", "model": "fake-1"}
+
+    def abort(self):
+        return True
+
+
+def message(text: str, user: str = USER, chat: int = CHAT) -> dict:
+    return {"message_id": 9, "chat": {"id": chat},
+            "from": {"id": int(user) if user.isdigit() else 0},
+            "text": text}
+
+
+def update(text: str, user: str = USER, chat: int = CHAT) -> dict:
+    return {"update_id": 1, "message": message(text, user, chat)}
+
+
+# ---------------------------------------------------------------------------
+# Unit checks (no network)
+# ---------------------------------------------------------------------------
+print("=== Markdown -> Telegram HTML ===")
+check("bold", tb.to_html("**hi**") == "<b>hi</b>", tb.to_html("**hi**"))
+check("italic", tb.to_html("*hi*") == "<i>hi</i>", tb.to_html("*hi*"))
+check("inline code", tb.to_html("`x`") == "<code>x</code>", tb.to_html("`x`"))
+check("strike", tb.to_html("~~x~~") == "<s>x</s>", tb.to_html("~~x~~"))
+check("link", tb.to_html("[a](https://b.c)") == '<a href="https://b.c">a</a>',
+      tb.to_html("[a](https://b.c)"))
+check("heading", tb.to_html("## Title") == "<b>Title</b>", tb.to_html("## Title"))
+check("bullets become dots", tb.to_html("- one") == "• one", tb.to_html("- one"))
+check("escaping", tb.to_html("a < b & c") == "a &lt; b &amp; c", tb.to_html("a < b & c"))
+check("code fence", tb.to_html("```py\nx < y\n```") == "<pre>\nx &lt; y\n</pre>",
+      tb.to_html("```py\nx < y\n```"))
+check("code content not bolded", "<b>" not in tb.to_html("```\n**raw**\n```"),
+      tb.to_html("```\n**raw**\n```"))
+
+print("\n=== chunking ===")
+parts = tb.chunks("x" * 9000, limit=3800)
+check("splits over the limit", [len(p) for p in parts] == [3800, 3800, 1400], [len(p) for p in parts])
+check("respects a newline boundary", tb.chunks("a" * 10 + "\n" + "b" * 10, limit=12) == ["a" * 10, "b" * 10],
+      tb.chunks("a" * 10 + "\n" + "b" * 10, limit=12))
+check("empty input still yields one part", tb.chunks("", limit=10) == [""], tb.chunks("", limit=10))
+check("short input is untouched", tb.chunks("hi", limit=10) == ["hi"], tb.chunks("hi", limit=10))
+
+print("\n=== surface registration ===")
+check("telegram label", surface.label_for("telegram") == "Freeda on Telegram", surface.label_for("telegram"))
+check("telegram device name", surface.device_name("telegram") == "Freeda Telegram", surface.device_name("telegram"))
+check("telegram busy name", surface.busy_name("telegram") == "Freeda on Telegram", surface.busy_name("telegram"))
+check("approval_relay knows telegram",
+      approval_relay.SURFACE_TELEGRAM == "telegram" and "telegram" in approval_relay.SURFACES,
+      approval_relay.SURFACES)
+
+print("\n=== mode store ===")
+tb.set_telegram_mode("work")
+check("mode persists", tb.telegram_mode() == "work", tb.telegram_mode())
+try:
+    tb.set_telegram_mode("nonsense")
+    check("bad mode rejected", False, "no error")
+except ValueError:
+    check("bad mode rejected", True)
+check("mode falls back to chat when unset", (tb.MODE_FILE.unlink(), tb.telegram_mode())[1] == "chat")
+
+print("\n=== the shared turn core was factored out ===")
+src = Path(mb.__file__).read_text()
+check("run_turn is a coroutine", asyncio.iscoroutinefunction(mb.run_turn))
+check("run_chat delegates to run_turn", "result = await run_turn(" in src)
+check("run_chat no longer calls client.chat directly",
+      src.count("client.chat") == 1, src.count("client.chat"))
+
+print("\n=== show_card fails safe with no loop ===")
+tb._LOOP = None
+tb._SESSION = None
+check("no loop -> card not shown", tb.show_card({"id": "ap-x"}) is False)
+
+
+# ---------------------------------------------------------------------------
+# Live-ish checks against the fake Telegram API
+# ---------------------------------------------------------------------------
+async def drive(server: FakeTelegram) -> None:
+    global CHAT
+    tb.MODE_FILE.write_text("{}", encoding="utf-8")
+    mb.client = FakeClient()
+
+    async with aiohttp.ClientSession() as session:
+        tb._SESSION = session
+        tb._LOOP = asyncio.get_running_loop()
+
+        print("=== a text message runs a turn and replies ===")
+        server.reset()
+        await tb._on_message(session, message("hello there"))
+        sent = server.sent()
+        check("one reply sent", len(sent) == 1, sent)
+        check("reply carries the model text", "Hello from Freeda" in (sent[0]["text"] if sent else ""), sent)
+        check("reply is HTML", sent and sent[0].get("parse_mode") == "HTML", sent)
+        check("the turn ran on the telegram surface",
+              live_turn.snapshot().get("source") == "telegram", live_turn.snapshot())
+        check("last chat remembered", tb._LAST_CHAT == str(CHAT), tb._LAST_CHAT)
+
+        print("\n=== a stranger is ignored ===")
+        server.reset()
+        await tb._on_message(session, message("hi", user="999"))
+        check("no reply to an unknown user", server.sent() == [], server.sent())
+
+        print("\n=== commands ===")
+        server.reset()
+        await tb._on_message(session, message("/mode"))
+        check("/mode reports the current mode", "chat" in server.sent()[0]["text"], server.sent())
+        server.reset()
+        await tb._on_message(session, message("/mode work"))
+        check("/mode sets the mode", "work" in server.sent()[0]["text"], server.sent())
+        check("mode store updated", tb.telegram_mode() == "work", tb.telegram_mode())
+        server.reset()
+        await tb._on_message(session, message("/help"))
+        check("/help replies", bool(server.sent()), server.sent())
+        server.reset()
+        await tb._on_message(session, message("/nope"))
+        check("unknown command replies", "Unknown command" in server.sent()[0]["text"], server.sent())
+
+        print("\n=== an approval card goes out with buttons and answers ===")
+        server.reset()
+        payload = {"id": "ap-7-123", "kind": "approval", "title": "Run this command?",
+                   "message": "opencode wants to run rm", "code": "rm -rf x",
+                   "question": "Allow?", "approve_label": "Run", "deny_label": "Reject",
+                   "options": [{"id": "always", "label": "Always allow"}], "fields": []}
+        tb.show_card(payload)
+        for _ in range(20):
+            await asyncio.sleep(0.02)
+            if server.sent():
+                break
+        sent = server.sent()
+        check("card sent", len(sent) == 1, sent)
+        keyboard = (sent[0].get("reply_markup") or {}).get("inline_keyboard") if sent else None
+        check("card has approve/deny buttons", keyboard and len(keyboard[0]) == 2, keyboard)
+        check("card offers the extra option", keyboard and len(keyboard) == 2, keyboard)
+        token = keyboard[0][0]["callback_data"] if keyboard else ""
+
+        resolved: list[tuple] = []
+        original = approvals.BROKER.resolve
+        approvals.BROKER.resolve = lambda *a, **k: (resolved.append((a, k)), True)[1]
+        try:
+            server.reset()
+            await tb._on_callback(session, {"id": "cb1", "from": {"id": int(USER)}, "data": token,
+                                            "message": {"chat": {"id": CHAT}, "message_id": 3}})
+        finally:
+            approvals.BROKER.resolve = original
+        check("button answers the broker", resolved and resolved[0][0][0] == "ap-7-123", resolved)
+        check("button maps to approve",
+              resolved and resolved[0][0][1] is True, resolved)
+        check("callback acknowledged", bool(server.call("answerCallbackQuery")), server.calls)
+        check("buttons cleared after answering", bool(server.call("editMessageReplyMarkup")), server.calls)
+
+        print("\n=== a question form is declined, not left hanging ===")
+        resolved.clear()
+        approvals.BROKER.resolve = lambda *a, **k: (resolved.append((a, k)), True)[1]
+        try:
+            server.reset()
+            tb.show_card({"id": "ap-9-1", "title": "Question", "fields": [{"key": "q0"}]})
+            for _ in range(20):
+                await asyncio.sleep(0.02)
+                if server.sent():
+                    break
+        finally:
+            approvals.BROKER.resolve = original
+        check("form declined immediately", resolved and resolved[0][0][1] is False, resolved)
+        check("form points at the desktop", server.sent() and "Desktop" in server.sent()[0]["text"],
+              server.sent())
+
+
+server = FakeTelegram()
+tb._API = server.url
+try:
+    asyncio.run(drive(server))
+finally:
+    tb._SESSION = None
+    tb._LOOP = None
+    server.stop()
+
+print()
+if FAILURES:
+    print(f"FAILURES: {len(FAILURES)} -> {FAILURES}")
+    sys.exit(1)
+print("FAILURES: none")
