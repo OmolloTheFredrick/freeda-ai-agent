@@ -132,5 +132,27 @@ check("a finished item reads as finished",
 check("mm:ss formatting", mct._mmss(93.5) == "1:33" and mct._mmss(3700) == "1:01:40")
 
 print()
+print("=== the phone and TV reporters and their bridge line up ===")
+mb = (repo / "mobile_bridge.py").read_text()
+mm = (repo / "mobile_media.py").read_text()
+check("the bridge routes media.progress", '"media.progress"' in mb)
+check("the bridge routes media.resume", '"media.resume"' in mb)
+check("the bridge passes a device label to media.now", 'params.get("device")' in mb)
+check("mobile_media reports progress", "def report_progress(" in mm)
+check("mobile_media exposes resume", "def resume(" in mm)
+check("mobile_media tags the device", 'device=device or "phone"' in mm)
+
+for page in ("freeda-mobile/expo-freda-mobile/src/lib/gateway.ts",
+             "freeda-tv/src/mediaGateway.ts"):
+    src = (repo / page).read_text()
+    check(f"{page} calls media.progress", "media.progress" in src)
+check("the phone tags itself as the phone", "device: 'phone'" in (repo / "freeda-mobile/expo-freda-mobile/src/lib/gateway.ts").read_text())
+check("the TV tags itself as the TV", "device: 'tv'" in (repo / "freeda-tv/src/mediaGateway.ts").read_text())
+for page in ("freeda-mobile/expo-freda-mobile/src/components/MediaPlayer.tsx",
+             "freeda-tv/src/MediaOverlay.tsx"):
+    src = (repo / page).read_text()
+    check(f"{page} reports playback position", "mediaProgress(" in src or "reportProgress(" in src)
+
+print()
 print("FAILURES:", FAILURES or "none")
 raise SystemExit(1 if FAILURES else 0)

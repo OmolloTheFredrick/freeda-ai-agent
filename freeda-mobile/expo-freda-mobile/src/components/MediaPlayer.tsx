@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Image, Modal, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View,
   type GestureResponderEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle,
@@ -175,6 +175,40 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
     ? item?.audio
     : selectedQuality.audio;
 
+  // ---- play history / resume: report where this item was left off.
+  // The shared store keys history by the item's page URL (``target``), never the
+  // ephemeral stream URL, so the current queue hit is what we record. Live radio
+  // has no meaningful position and is skipped (the store skips it too).
+  const reportRef = useRef<{ hit: MediaHit; kind: MediaItem['kind']; sec: number; duration: number; playing: boolean } | null>(null);
+  const reportAt = useRef(0);
+  useEffect(() => {
+    if (!item || item.kind === 'radio') return;
+    const url = current?.target || item.shareUrl || item.url;
+    reportRef.current = url ? {
+      hit: { target: url, title: item.title, subtitle: item.subtitle, thumb: item.thumb },
+      kind: item.kind,
+      sec: isVideo ? (videoTime || 0) : (audioStatus.currentTime || 0),
+      duration: isVideo ? (videoDuration || video.duration || 0) : (audioStatus.duration || 0),
+      playing: isVideo ? videoPlaying : audioStatus.playing,
+    } : null;
+  });
+  const reportProgress = useCallback((force = false) => {
+    const snap = reportRef.current;
+    if (!gateway || !snap) return;
+    const now = Date.now();
+    if (!force && now - reportAt.current < 4000) return;
+    reportAt.current = now;
+    gateway.mediaProgress(snap.hit, snap.sec, snap.duration, snap.kind, snap.playing).catch(() => {});
+  }, [gateway]);
+  useEffect(() => {
+    const timer = setInterval(() => reportProgress(false), 4000);
+    return () => { clearInterval(timer); reportProgress(true); };
+  }, [reportProgress]);
+  // The player stays mounted (it renders null when idle), so flush when it stops.
+  useEffect(() => {
+    if (!item) reportProgress(true);
+  }, [item, reportProgress]);
+
   useEffect(() => {
     if (!isVideo || !videoFullscreen) {
       void ScreenOrientation.unlockAsync().catch(() => {});
@@ -295,14 +329,16 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
     if (!audioStatus.didJustFinish) { finished.current = false; return; }
     if (finished.current || isVideo) return;
     finished.current = true;
+    reportProgress(true);
     if (!queue.active) return;
     if (queue.repeat === 'one') { audio.seekTo(0); audio.play(); }
     else queue.onNext(true);
-  }, [audioStatus.didJustFinish, isVideo, queue, audio]);
+  }, [audioStatus.didJustFinish, isVideo, queue, audio, reportProgress]);
 
   useEffect(() => {
     if (!isVideo) return;
     const sub = video.addListener('playToEnd', () => {
+      reportProgress(true);
       if (!queue.active) return;
       if (queue.repeat === 'one') {
         // expo-video exposes currentTime as the seek control for its player.
@@ -311,7 +347,7 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
       } else queue.onNext(true);
     });
     return () => sub.remove();
-  }, [isVideo, video, queue.active, queue.repeat, queue.onNext]);
+  }, [isVideo, video, queue.active, queue.repeat, queue.onNext, reportProgress]);
 
   useEffect(() => () => {
     if (videoScrubTimer.current) clearTimeout(videoScrubTimer.current);
@@ -411,8 +447,8 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   const failed = audioStatus.error ? String(audioStatus.error) : (queue.error || error);
   const playing = isVideo ? videoPlaying : audioStatus.playing;
   const toggle = () => {
-    if (isVideo) { if (videoPlaying) video.pause(); else video.play(); }
-    else if (audioStatus.playing) audio.pause();
+    if (isVideo) { if (videoPlaying) { video.pause(); reportProgress(true); } else video.play(); }
+    else if (audioStatus.playing) { audio.pause(); reportProgress(true); }
     else audio.play();
   };
   const selectQuality = (quality?: NonNullable<MediaItem['qualities']>[number]) => {

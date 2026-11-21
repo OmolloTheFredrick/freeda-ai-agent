@@ -5,7 +5,7 @@ import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-au
 import { useVideoPlayer, VideoView, type VideoPlayer, type VideoSource } from 'expo-video';
 import { PlayGlyph } from './PlayGlyph';
 import { PlaylistPicker, QueuePanel } from './MediaPanels';
-import { addMusicPlaylist, addMusicQueue, addVideoPlaylist, addVideoQueue, clearMusicQueue, clearVideoQueue, createMusicPlaylist, createVideoPlaylist, musicLibrary, musicPlaylist, musicQueue, removeMusicPlaylist, removeMusicQueue, removeVideoPlaylist, removeVideoQueue, setMusicQueue, setVideoQueue, songInfo, toggleMusicLike, toggleVideoLike, videoLibrary, videoPlaylist, videoQueue, type ResolvedMedia, type SharedVideoItem } from './mediaGateway';
+import { addMusicPlaylist, addMusicQueue, addVideoPlaylist, addVideoQueue, clearMusicQueue, clearVideoQueue, createMusicPlaylist, createVideoPlaylist, musicLibrary, musicPlaylist, musicQueue, removeMusicPlaylist, removeMusicQueue, removeVideoPlaylist, removeVideoQueue, reportNow, reportProgress, setMusicQueue, setVideoQueue, songInfo, toggleMusicLike, toggleVideoLike, videoLibrary, videoPlaylist, videoQueue, type ResolvedMedia, type SharedVideoItem } from './mediaGateway';
 
 export type MediaOverlayProps = {
   kind: 'audio' | 'video';
@@ -100,6 +100,25 @@ function AudioOverlay({
   const playback = useAudioPlayerStatus(player);
   const isPlaying = playback.playing === true;
 
+  // ---- play history / resume: report where the TV left off (shared store).
+  const latest = useRef({ sec: 0, dur: 0, playing: false });
+  useEffect(() => {
+    latest.current = { sec: playback.currentTime || 0, dur: playback.duration || 0, playing: playback.playing === true };
+  }, [playback.currentTime, playback.duration, playback.playing]);
+  const reportAt = useRef(0);
+  const reportPosition = useCallback((force = false) => {
+    const { sec, dur, playing } = latest.current;
+    if (!target || (!sec && !dur)) return;
+    const now = Date.now();
+    if (!force && now - reportAt.current < 10_000) return;
+    reportAt.current = now;
+    reportProgress({ target, title, subtitle, thumb }, sec, dur, 'music', playing).catch(() => {});
+  }, [subtitle, target, thumb, title]);
+  useEffect(() => {
+    const timer = setInterval(() => reportPosition(false), 5000);
+    return () => { clearInterval(timer); reportPosition(true); };
+  }, [reportPosition]);
+
   useEffect(() => {
     let live = true;
     musicQueue().then((q) => {
@@ -131,6 +150,7 @@ function AudioOverlay({
       try {
         player.replace({ uri: url, headers: { 'User-Agent': USER_AGENT } });
         player.play();
+        if (target) reportNow({ target, title, subtitle, thumb }, true).catch(() => {});
       } catch (error) {
         const message = describeError(error);
         console.error('[AudioOverlay] playback failed:', message);
@@ -138,7 +158,7 @@ function AudioOverlay({
       }
     };
     void start();
-  }, [player, url]);
+  }, [player, subtitle, target, thumb, title, url]);
 
   const toggle = useCallback(() => {
     if (!url) return;
@@ -442,13 +462,31 @@ function VideoOverlay({
     return () => { live = false; };
   }, [mediaKind, target]);
 
+  // ---- play history / resume: report where the TV left off (shared store).
+  const latest = useRef({ sec: 0, dur: 0, playing: false });
   useEffect(() => {
     const timer = setInterval(() => {
-      setCurrentTime(player.currentTime || 0);
-      setDuration(player.duration || 0);
+      const sec = player.currentTime || 0;
+      const dur = player.duration || 0;
+      latest.current = { sec, dur, playing: player.playing };
+      setCurrentTime(sec);
+      setDuration(dur);
     }, 500);
     return () => clearInterval(timer);
   }, [player]);
+  const reportAt = useRef(0);
+  const reportPosition = useCallback((force = false) => {
+    const { sec, dur, playing } = latest.current;
+    if (!target || (!sec && !dur)) return;
+    const now = Date.now();
+    if (!force && now - reportAt.current < 10_000) return;
+    reportAt.current = now;
+    reportProgress({ target, title, subtitle }, sec, dur, mediaKind, playing).catch(() => {});
+  }, [mediaKind, subtitle, target, title]);
+  useEffect(() => {
+    const timer = setInterval(() => reportPosition(false), 5000);
+    return () => { clearInterval(timer); reportPosition(true); };
+  }, [reportPosition]);
 
   const seekBy = useCallback((delta: number) => {
     if (!duration) return;
@@ -623,6 +661,7 @@ function VideoOverlay({
           seekVideo(player, positionMs / 1000);
         }
         player.play();
+        if (target) reportNow({ target, title, subtitle }, true).catch(() => {});
         if (audioUrl) {
           companion.replace({ uri: audioUrl, headers: { 'User-Agent': USER_AGENT } });
           companion.play();
@@ -634,7 +673,7 @@ function VideoOverlay({
       }
     };
     void start();
-  }, [audioUrl, companion, hls, player, positionMs, url]);
+  }, [audioUrl, companion, hls, player, positionMs, subtitle, target, title, url]);
 
   // A stream that never leaves `loading` used to leave the spinner on screen
   // forever. After 20s, stop the spinner and offer a retry instead.

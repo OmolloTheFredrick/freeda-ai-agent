@@ -295,6 +295,29 @@ def ask(question: str, kind: str = "music", item: dict | None = None, station: s
     return song_info.ask(question, kind if kind == "radio" else "music", item, station)
 
 
-def now_playing(item: dict | None, playing: bool = True) -> dict:
-    media_store.set_now("phone", item, playing)
+def now_playing(item: dict | None, playing: bool = True, device: str = "phone") -> dict:
+    media_store.set_now(device or "phone", item, playing)
     return {"ok": True}
+
+
+def report_progress(item: dict | None, sec: float = 0.0, duration: float = 0.0, kind: str = "",
+                    playing: bool = True, completed: bool = False, device: str = "phone") -> dict:
+    """Remember where a phone or TV left off (mirrors the desktop players' progress()).
+
+    Keyed by the hit's page URL (``target``), never the ephemeral stream URL, so a
+    later play of the same item can resume. Live radio is skipped inside the store.
+    """
+    hit = item or {}
+    entry = media_store.to_entry(hit)
+    if not entry["url"]:
+        return {}
+    return media_store.record_progress(
+        entry["url"], sec, duration, str(kind or hit.get("kind") or ""),
+        device=device or "phone", playing=playing, completed=completed,
+        title=str(hit.get("title") or ""), artist=str(hit.get("artist") or hit.get("subtitle") or ""),
+        thumb=str(hit.get("thumb") or ""))
+
+
+def resume(target: str) -> dict:
+    """Where an item was left off, so a phone or TV can seek there on open."""
+    return media_store.progress(str(target or ""))
