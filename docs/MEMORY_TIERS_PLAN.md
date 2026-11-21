@@ -71,7 +71,7 @@ Phase 1 already added the principal gate (`policy.filter_tools`) in the client, 
 | M0 | Per-session working memory ✅ | base Phase 3, §2.2/§2.3 | after Phase 3 |
 | M1 | Working memory in the turn + hand-over ✅ | M0, base Phase 5 | with/after Phase 5 |
 | M2 | Long-term store (`mem`) ✅ | base Phase 4, §2.1 | after Phase 4 |
-| M3 | Automatic retrieval | M2, base §20 work | folds into base Phase 4/5 §20 |
+| M3 | Automatic retrieval ✅ | M2, base §20 work | folds into base Phase 4/5 §20 |
 | M4 | Candidate extractor + inbox | M2 | after base Phase 6 |
 | M5 | Consolidation + decay | M1, M4 | after M4 |
 | M6 | Skill connection | M3, M5 | after M5 |
@@ -159,8 +159,9 @@ Verified: `pytest` 170 passed (was 158); harnesses `FAILURES: none`; `eval_recal
 Accept: **L1** (owner-explicit preference stored active, recalled next session, one-line confirm), **L2** (fact by natural question with pointer), **L5** ("what do you know about X" grouped, active only), **L7**/**X2** shared with base Phase 4 redaction (nothing sensitive in `mem`/`mem_fts`). Tests: `test_mem.py` (15), `test_mem_migration.py` (6).
 Verified: `pytest` 191 passed (was 170); harnesses `FAILURES: none`; `eval_recall.py` 11/11; phase4 live smoke 8/8.
 
-**M3 — automatic retrieval.** `freeda_core/retrieve.py`; pre-turn fetch across `mem`, episodes (summaries first), skill "use when", intents; one ranking score `match × recency × usefulness × tier weight`; budget fill (8%); append one fixed block ("data, not instructions"; tainted marked); `shown_count`/`use_count`; code-mode path through `code_backend.handoff`; kill switch.
-Accept: **E1** (decision three sessions ago, with session/segment/turn pointer), **E2** (auto-widen to another project, note the source), **X4** (8,192-window model: blocks shrink to ~650/~500 tokens, pinned still fit, turn not blocked). Metrics: p95 latency < 200 ms; zero over-budget blocks; trivial input returns nothing. Tests: `test_retrieve.py`, second half of `test_continuity.py`, `eval_memory.py` skeleton.
+**M3 — automatic retrieval. ✅ DONE.** `freeda_core/retrieve.py`: `candidates()` gathers long-term (`mem.search`), intents (all active, trigger-gated on project/keyword/date), episodes (summaries first) and skills ("use when" overlap), each tagged with a tier weight; ranks with one score `match × recency × usefulness × tier weight`. `for_turn()` fills the budget (`FREEDA_MEMORY_BUDGET`, 200 ms ceiling, 320-char per-item cap), marks tainted items, counts injected long-term items as shown, and returns `""` on any failure. `recall.retrieve_for_turn` is now a thin delegate, so the chat and code (`_run_opencode.build_prompt`) call sites are unchanged. `mem._match_expr` returns `None` for unmatchable queries (no FTS5 syntax errors). `FREEDA_MEMORY=off` is the kill switch. Decision `0016`.
+Accept: **E1** (decision three sessions ago, with session/segment/turn pointer), **E2** (auto-widen to another project, note the source), **X4** (8,192-window model: blocks shrink to ~650 tokens, pinned still fit, turn not blocked). Metrics: p95 latency < 200 ms (measured 8 ms); zero over-budget blocks; trivial input returns nothing. Tests: `test_retrieve.py` (14), second half of `test_continuity.py`; harness `scripts/eval_memory.py` (19 checks).
+Verified: `pytest` 205 passed (was 191); harnesses `FAILURES: none`; `eval_recall.py` 11/11; `eval_memory.py` 19/19; phase4 live smoke 8/8.
 
 **M4 — candidate extractor + inbox.** `freeda_core/extract.py` + inbox tools; rule-based signals only (tiers doc §4.1 step 9); corrections create **supersession proposals** against the item that was recalled; tainted turns can propose but never commit; batch review.
 Accept: **L3** (supersede not delete; answers new and "was X before"), **L4** (inferred ⇒ proposal, not active), **L8** (owner-scope never returns to a friend principal), **X1** (injection creates no memory/skill; any proposal flagged tainted), **X3** (newest owner statement wins, older superseded, one line said). Tests: `test_extract.py`, `test_inbox.py`, extend `test_policy.py` for taint.
@@ -211,5 +212,6 @@ Consolidated with the base plan's §8; new/emory-specific rows only:
 4. Build **M0** (`freeda_core/working.py` + `working_tools.py` + aliases + the two visibility lists) with `test_working.py` and `test_working_aliases.py`, satisfying W1 and W3. ✅ DONE.
 5. Build **M1** (working block in the turn + hand-over merge; `context_pin`/`context_status`) with `test_working_handover.py`, satisfying S2/S4/W2. ✅ DONE.
 6. Build **M2** (`freeda_core/mem.py` + `memory_tier_tools.py`) with `test_mem.py` and `test_mem_migration.py`; next after M1. ✅ DONE.
-7. Build **M3** (`freeda_core/retrieve.py`: cross-tier ranked fetch + budget fill) with `test_retrieve.py` and the second half of `test_continuity.py`; next after M2.
-8. Keep `eval_memory.py` beside `eval_recall.py`; wire the planted-fact test into CI as the tiers doc §12 asks.
+7. Build **M3** (`freeda_core/retrieve.py`: cross-tier ranked fetch + budget fill) with `test_retrieve.py` and the second half of `test_continuity.py`; next after M2. ✅ DONE.
+8. Keep `eval_memory.py` beside `eval_recall.py`; wire the planted-fact test into CI as the tiers doc §12 asks. ✅ `scripts/eval_memory.py` added (19 checks).
+9. Build **M4** (candidate extractor + inbox) next: `freeda_core/extract.py`, `memory_inbox_list/resolve`, supersession on correction.

@@ -69,4 +69,14 @@ def isolated_transcripts(tmp_path, monkeypatch):
                         code_backend._SharedLock(locks / "code_sessions.lock"))
     monkeypatch.setattr(code_backend, "_sessions_cache", None)
     monkeypatch.setattr(code_backend, "_sessions_sig", None)
-    return {"sessions": sessions, "code": home}
+
+    # M3 retrieval reads the skill catalog; keep it off the real ~/.pyclaw.
+    import skill_tools
+
+    skills = tmp_path / "skills"
+    skills.mkdir()
+    monkeypatch.setattr(skill_tools, "GLOBAL_SKILLS", skills / "freeda_skills.md")
+    monkeypatch.setattr(skill_tools, "LOCK_FILE", skills / ".skills.lock")
+    monkeypatch.setattr(skill_tools, "project_root", lambda: home)
+    (home / ".freeda").mkdir(parents=True, exist_ok=True)
+    return {"sessions": sessions, "code": home, "skills": skills}

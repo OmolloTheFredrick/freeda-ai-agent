@@ -102,22 +102,40 @@ def _connect(principal: str) -> Iterator[sqlite3.Connection]:
 
 # --------------------------------------------------------------------------- query
 
-def _match_expr(query: str) -> str:
-    """A tolerant FTS5 ``MATCH`` expression for free text.
+def _match_expr(query: str) -> Optional[str]:
+    """A tolerant FTS5 ``MATCH`` expression for free text, or ``None``.
 
     Reuses the aimemory query rewrite (natural language -> OR of prefixes) so a
-    pasted question matches stored facts; anything that fails falls back to the
-    raw text.
+    pasted question matches stored facts. Returns ``""`` for an empty query
+    (meaning "list all"), ``None`` when nothing can match, and never a raw
+    string that would raise an FTS syntax error.
     """
+    import re
+
     text = str(query or "").strip()
     if not text:
         return ""
+    expr = text
     try:
         from freeda_memory import _rewrite_query
 
-        return _rewrite_query(text) or text
+        expr = _rewrite_query(text)
     except Exception:  # noqa: BLE001 - the store must not depend on the client
-        return text
+        expr = text
+    expr = str(expr or "").strip()
+    # When the rewrite had nothing to work with it returns the input verbatim;
+    # tokenise it ourselves so punctuation never reaches FTS5.
+    if expr == text:
+        toks = [t.lower() for t in re.findall(r"[A-Za-z0-9_]+", text)
+                if len(t) >= 3]
+        seen: list[str] = []
+        for token in toks:
+            if token not in seen:
+                seen.append(token)
+        if not seen:
+            return None
+        return " OR ".join(f'"{t}"' for t in seen[:12])
+    return expr or None
 
 
 def _allowed_scopes(principal: str) -> Optional[tuple[str, ...]]:
@@ -370,7 +388,12 @@ def search(principal: str, query: str, *, kinds: Optional[Sequence[str]] = None,
     score (match x recency x usefulness) and each carries a ``match`` field.
     """
     text = str(query or "").strip()
-    match = _match_expr(text) if text and text != "*" else ""
+    if text and text != "*":
+        match = _match_expr(text)
+        if match is None:
+            return []
+    else:
+        match = ""
     if not mem_path(principal).exists():
         return []
     scope_sql, params = _scope_clause(principal)

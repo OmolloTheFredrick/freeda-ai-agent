@@ -1,0 +1,145 @@
+"""M3: automatic cross-tier retrieval, ranking and the block budget (E1/E2/X4)."""
+from __future__ import annotations
+
+from freeda_core import archive, mem, retrieve
+
+import skill_tools
+
+
+def _ingest(session="chat1", segment="chat1.jsonl", seq=0, text="the vault is quartz"):
+    archive.ingest_turn("owner", session=session, segment=segment, seq=seq,
+                        role="user", content=text)
+
+
+def _est_tokens(block: str) -> int:
+    return len(block) // 4
+
+
+# --------------------------------------------------------------------------- basic tiers
+
+def test_trivial_input_returns_nothing(freeda_home, isolated_transcripts):
+    mem.remember("owner", kind="fact", text="the vault is quartz", explicit=True)
+    assert retrieve.for_turn("hi", "owner") == ""
+
+
+def test_long_term_item_is_injected(freeda_home, isolated_transcripts):
+    mem.remember("owner", kind="fact",
+                 text="the staging bridge runs on port 18790", explicit=True)
+    block = retrieve.for_turn("which port is the staging bridge on?", "owner")
+    assert block.startswith("[Relevant memory]")
+    assert "18790" in block
+
+
+def test_injected_long_term_item_counts_as_shown(freeda_home, isolated_transcripts):
+    item = mem.remember("owner", kind="fact", text="the staging host is beta",
+                        explicit=True)
+    retrieve.for_turn("what is the staging host?", "owner")
+    assert mem.get("owner", item["id"])["shown_count"] == 1
+
+
+def test_memory_and_episode_appear_in_one_block(freeda_home, isolated_transcripts):
+    mem.remember("owner", kind="fact",
+                 text="the vault passphrase is rotated every quarter", explicit=True)
+    _ingest(text="the vault passphrase is quartz-harbor-77")
+    block = retrieve.for_turn("what is the vault passphrase?", "owner",
+                              session="chat1")
+    assert "rotated every quarter" in block
+    assert "quartz-harbor-77" in block.replace("\u2039", "")
+    assert "(chat1#" in block          # the episode keeps its pointer
+
+
+# --------------------------------------------------------------------------- skills
+
+def _active_skill(skill_id: str, use_when: str) -> None:
+    skill_tools.add_skill(skill_id, use_when, "1. do the first thing\n2. do the second")
+    skill_tools.promote(skill_id, evidence="test")
+
+
+def test_skill_match_is_offered(freeda_home, isolated_transcripts):
+    _active_skill("migrate-contacts", "when migrating the contacts file to the new layout")
+    block = retrieve.for_turn("please migrate the contacts file layout", "owner")
+    assert "[Skill match: migrate-contacts" in block
+
+
+def test_unrelated_input_does_not_offer_the_skill(freeda_home, isolated_transcripts):
+    _active_skill("migrate-contacts", "when migrating the contacts file")
+    assert retrieve.for_turn("what is the weather today?", "owner") == ""
+
+
+# --------------------------------------------------------------------------- intents
+
+def test_intent_fires_on_keyword(freeda_home, isolated_transcripts):
+    mem.remember("owner", kind="intent", text="remind about the deploy freeze",
+                 explicit=True, trigger="keyword:deploy")
+    assert "deploy freeze" in retrieve.for_turn("can we deploy today?", "owner")
+    assert retrieve.for_turn("what is the weather?", "owner") == ""
+
+
+def test_intent_fires_on_project(freeda_home, isolated_transcripts):
+    mem.remember("owner", kind="intent", text="run the freeda-ai migration",
+                 explicit=True, trigger="project:freeda-ai")
+    block = retrieve.for_turn("where were we?", "owner",
+                              project="/home/me/freeda-ai")
+    assert "run the freeda-ai migration" in block
+
+
+def test_intent_fires_when_the_date_is_due(freeda_home, isolated_transcripts):
+    mem.remember("owner", kind="intent", text="renew the domain today",
+                 explicit=True, trigger="date:2020-01-01")
+    mem.remember("owner", kind="intent", text="future review",
+                 explicit=True, trigger="date:2999-01-01")
+    block = retrieve.for_turn("what is due?", "owner")
+    assert "renew the domain" in block
+    assert "future review" not in block
+
+
+# --------------------------------------------------------------------------- taint / kill switch
+
+def test_tainted_item_is_marked_unverified(freeda_home, isolated_transcripts):
+    mem.remember("owner", kind="fact", text="the bridge secret portal exists",
+                 explicit=False, tainted=True)
+    block = retrieve.for_turn("tell me about the bridge secret portal", "owner")
+    assert "tainted, unverified" in block
+
+
+def test_kill_switch_disables_retrieval(freeda_home, isolated_transcripts,
+                                        monkeypatch):
+    mem.remember("owner", kind="fact", text="the vault is quartz", explicit=True)
+    monkeypatch.setenv("FREEDA_MEMORY", "off")
+    assert retrieve.for_turn("where is the vault?", "owner") == ""
+
+
+# --------------------------------------------------------------------------- X4: budget
+
+def test_small_window_shrinks_the_block(freeda_home, isolated_transcripts, monkeypatch):
+    monkeypatch.setattr(retrieve, "_window", lambda provider, model: 8_192)
+    for i in range(40):
+        mem.remember("owner", kind="fact",
+                     text=f"fact {i} " + "detail " * 40, explicit=True)
+    block = retrieve.for_turn("tell me about every fact", "owner")
+    assert block
+    budget = int(8_192 * retrieve.budget_ratio())
+    # No block exceeds its budget beyond a single (truncated) line.
+    assert _est_tokens(block) <= budget + retrieve.MAX_LINE_CHARS // 4 + 2
+
+
+def test_a_bigger_window_fits_more(freeda_home, isolated_transcripts, monkeypatch):
+    for i in range(40):
+        mem.remember("owner", kind="fact", text=f"fact {i} about the widgets",
+                     explicit=True)
+    monkeypatch.setattr(retrieve, "_window", lambda provider, model: 4_096)
+    small = retrieve.for_turn("tell me about the widgets", "owner")
+    monkeypatch.setattr(retrieve, "_window", lambda provider, model: 200_000)
+    big = retrieve.for_turn("tell me about the widgets", "owner")
+    assert small.count("\n") <= big.count("\n")
+
+
+def test_retrieval_is_never_blocked_by_a_failure(freeda_home, isolated_transcripts,
+                                                monkeypatch):
+    mem.remember("owner", kind="fact", text="the vault is quartz", explicit=True)
+
+    def boom(*_a, **_k):
+        raise RuntimeError("index down")
+
+    monkeypatch.setattr(retrieve, "candidates", boom)
+    assert retrieve.for_turn("where is the vault?", "owner") == ""

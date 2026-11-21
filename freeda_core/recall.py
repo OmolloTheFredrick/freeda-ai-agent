@@ -270,44 +270,17 @@ def retrieve_for_turn(user_text: str, principal: str = session_model.OWNER,
                       budget_ratio: float = BUDGET_RATIO) -> str:
     """Return the ``[Relevant memory]`` block for a turn, or ``""``.
 
-    Cheap (FTS5, no model call), bounded (snippets, ~8% of the window, a
-    wall-clock budget) and never blocking: any error or overrun returns no
-    injection rather than delaying the turn.
+    Thin delegate to :func:`freeda_core.retrieve.for_turn` (M3), which ranks
+    across long-term, intents, episodes and skills under one budget. Kept here
+    under the Phase 4 name so the client wiring does not change.
     """
-    if not archive.enabled() or is_trivial(user_text):
-        return ""
-    started = time.monotonic()
-    try:
-        _ensure_ingested(principal)
-        query = " ".join(part for part in (user_text, open_items) if part)
-        recall = session_recall(principal, query, k=max_snippets,
-                                scope="auto", depth="summary",
-                                session=session, project=project)
-        rows = recall.get("results") or []
-        if not rows:
-            return ""
-        window = _window(provider, model)
-        budget_tokens = max(64, int(window * budget_ratio))
-        lines: list[str] = []
-        used_tokens = 0
-        for row in rows[:max_snippets]:
-            if (time.monotonic() - started) * 1000.0 > budget_ms:
-                break
-            text = " ".join(str(row.get("text") or "").split())
-            if not text:
-                continue
-            line = f"- ({_pointer(row)}, {_label(row)}) {text}"
-            used_tokens += max(1, len(line) // 4)
-            if used_tokens > budget_tokens and lines:
-                break
-            lines.append(line)
-        if not lines:
-            return ""
-        return "[Relevant memory]\n" + "\n".join(lines)
-    except Exception as exc:  # noqa: BLE001 - retrieval is best effort
-        print(f"[freeda] pre-turn retrieval skipped: {type(exc).__name__}: {exc}",
-              flush=True)
-        return ""
+    from . import retrieve
+
+    return retrieve.for_turn(
+        user_text, principal, session=session, project=project,
+        open_items=open_items, provider=provider, model=model,
+        max_items=max_snippets, budget_ms=budget_ms, budget_ratio_=budget_ratio)
+
 
 
 def _window(provider: str, model: str) -> int:
