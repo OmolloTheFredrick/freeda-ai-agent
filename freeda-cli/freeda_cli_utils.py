@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -70,6 +71,25 @@ def pid_alive(pid: int) -> bool:
         return False
     except PermissionError:
         return True
+
+def request_restart(pid: int) -> bool:
+    """Ask a Freeda app to restart in place (SIGHUP), returning True if sent.
+
+    The app arms a SIGHUP handler before ``webview.start`` and re-execs itself
+    (see ``inplace_restart``), so the PID, the process group and the recorded
+    run state survive — unlike :func:`_terminate`, which would restart it at
+    default geometry with a new PID. Signalled by PID (not the group), matching
+    ``mobile_bridge``: pywebview's helper processes share the group and have no
+    handler.
+    """
+    sighup = getattr(signal, "SIGHUP", None)
+    if sighup is None:            # pragma: no cover - Windows, not a target here
+        return False
+    try:
+        os.kill(pid, sighup)
+        return True
+    except OSError:
+        return False
 
 def listener_pids(port: int) -> list[int]:
     """Return process IDs listening on a TCP port, when lsof is available."""

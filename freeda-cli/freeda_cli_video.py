@@ -6,6 +6,8 @@ window opens. The player is a pywebview window rather than a terminal program,
 so it is launched detached with ``video_player.py`` and the command returns
 immediately. `freeda video off` closes the video player only; the movie player
 (`freeda movie`) is a separate window with its own run-state and is left alone.
+``freeda video restart`` reloads the open player in place (same PID and mode;
+see ``inplace_restart``).
 
 Add a trailing `tv` to play on the Android TV instead:
 ``freeda video "big buck bunny" tv`` searches with yt-dlp and starts the video
@@ -28,7 +30,7 @@ import time
 from pathlib import Path
 
 from freeda_cli_config import MOVIE_STATE_PATH, VIDEO_STATE_PATH
-from freeda_cli_utils import find_bin, pid_alive, player_processes
+from freeda_cli_utils import find_bin, pid_alive, player_processes, request_restart
 
 # The two players are the same script with a flag, but they are independent
 # windows with their own run-state, so opening a film never closes the video
@@ -54,6 +56,7 @@ def _log_path(kind: str = KIND_VIDEO) -> Path:
 _START_TIMEOUT = 2.5
 
 _STOP_WORDS = {"off", "stop", "close", "quit"}
+_RESTART_WORDS = {"restart", "reload"}
 _MODE_WORDS = {"mini", "--mini", "-m"}
 # `freeda video <query> tv` routes to the Android TV app instead of this Mac.
 _TV_WORDS = {"tv", "television"}
@@ -246,6 +249,11 @@ def cmd_video(args: argparse.Namespace) -> int:
 
     if len(words) == 1 and words[0].strip().lower() in _STOP_WORDS:
         return _stop(KIND_VIDEO)
+    if len(words) == 1 and words[0].strip().lower() in _RESTART_WORDS:
+        if restart_running(KIND_VIDEO):
+            return 0
+        print("→ No video player is open; opening one.")
+        words = []
 
     mini = bool(getattr(args, "mini", False))
     if words and words[0].strip().lower() in _MODE_WORDS:
@@ -283,6 +291,31 @@ def cmd_video(args: argparse.Namespace) -> int:
         _stop(KIND_VIDEO, silent=True)
 
     return _launch(script, python, mode, target)
+
+
+def restart_running(kind: str = KIND_VIDEO) -> bool:
+    """Ask a live video/movie player to restart in place.
+
+    True when one was found and signalled (the app re-execs itself, keeping its
+    PID and mode); False when nothing is open. Pass ``kind`` to reach just the
+    video or just the movie player.
+    """
+    label = "movie player" if kind == KIND_MOVIE else "video player"
+    targets: list[int] = []
+    recorded = _recorded_pid(kind)
+    if recorded:
+        targets.append(recorded)
+    for pid in _player_pids(kind):
+        if pid not in targets:
+            targets.append(pid)
+    if not targets:
+        return False
+    print(f"→ Restarting the {label} in place (pid {targets[0]})...")
+    ok = False
+    for pid in targets:
+        ok = request_restart(pid) or ok
+    print(f"✓ {label.capitalize()} restarting" if ok else f"✗ Could not reach the {label}")
+    return True
 
 
 def _stop(kind: str = KIND_VIDEO, silent: bool = False) -> int:

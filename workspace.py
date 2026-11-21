@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import macos_app
+import inplace_restart
 import webview
 
 # Dock identity (macOS): re-exec into a real "Freeda Workspace.app" so the tile
@@ -7113,18 +7114,23 @@ if __name__ == "__main__":
     assistant.configure(client=_client, orb_window=lambda: None)
 
     api = WorkspaceApi()
+    geo = {"width": 1280, "height": 850}
+    geo.update(inplace_restart.saved_geometry("workspace"))
     window = webview.create_window(
         "Freeda Workspace",
         html=PAGE,
         js_api=api,
-        width=1280,
-        height=850,
         min_size=(900, 600),
         frameless=True,
         easy_drag=False,
         on_top=False,
         transparent=True,
+        **geo,
     )
     api.attach(window)
     window.events.loaded += api.sync_state
+    # An in-place restart (SIGHUP from `freeda restart workspace`) re-execs this
+    # script and reopens the window where it was (see ``inplace_restart``).
+    inplace_restart.track(lambda: (window.x, window.y, window.width, window.height))
+    inplace_restart.install("workspace")
     webview.start(IDENTITY.on_gui_ready, debug=False)

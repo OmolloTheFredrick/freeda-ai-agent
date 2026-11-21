@@ -89,11 +89,15 @@ freeda wake full    # ...both orbs (launcher + big)
 freeda wake dashboard  # ...everything: both orbs + clock/system/Jira/news/recent + workspace
 freeda wake workspace  # ...the full workspace window
 freeda wake agent      # ...the terminal agent, in the foreground
+freeda restart         # restart every open surface in place (same PID, same place)
+freeda restart music   # ...one surface: workspace, terminal, radio, music, video, movie
 ```
 
 When it starts, the MLX server provides an OpenAI-compatible API at `http://127.0.0.1:8000/v1`. `freeda wake` launches `freeda.py` with the same Python environment as the `freeda` command, so install the CLI and app dependencies in `.venv`. The backend stays running after the app exits; stop it with `freeda power down`.
 
 By default a GUI variant is launched **detached**: `freeda wake` returns to the shell promptly and the app keeps running in the background, with its output captured to `~/.freeda/logs/wake-*.log`. Close it with `freeda exit`. Add `--debug-mode` (`-d`) to stay attached and stream the app's diagnostics live, one process at a time — this includes `freeda wake workspace --debug-mode`. `freeda wake agent` is the exception: it always runs the terminal agent in the foreground because that variant owns the terminal.
+
+`freeda restart [surface|all]` reloads the desktop windows **in place**: each surface arms a SIGHUP handler that `os.execv`s the same script, so the process keeps its PID, its process group and its place on screen (the window geometry is remembered in `~/.freeda/<surface>-window.json`). Use it for the workspace, terminal, radio, music, video and movie windows — the same reload is available per command as `freeda wake workspace restart`, `freeda radio restart`, `freeda music restart`, `freeda video restart` and `freeda movie restart` (run as `python <script>.py` these are driven by the same handler). With no argument, or `all`, only the surfaces that are already open are restarted; a named surface that is closed is launched instead.
 
 `freeda wake` opens only the big orb page, with its full UI (input, mic, mode switch, speech, and turns). `freeda wake mini` opens only the launcher orb, with its reasoning panel and quick input; `freeda wake full` opens both orbs; and `freeda wake dashboard` opens the whole desktop set (both orbs, the clock, system, Jira, news, and recent-work widgets, and the workspace overlay). The flags `--mini`, `--full`, and `--dashboard` are equivalents. With a single orb (`wake` or `wake mini`) there is nothing else to stack, so clicking the launcher orb brings it forward rather than cycling window layering; in `full` it stacks the big orb, and on the dashboard it stacks the whole set. Tool approvals only get a card in dashboard mode (the workspace owns that UI), so elsewhere they fall back to the terminal prompt.
 
@@ -224,9 +228,9 @@ Env overrides: `FREEDA_BASE_PROVIDER` / `FREEDA_BASE_MODEL` / `FREEDA_BASE_API_K
 |---|---|
 | `python agent.py` | Start Freeda's PyClaw agent in a terminal REPL. |
 | `python main.py` | Launch the standalone TechCrunch and Qwen news widget. This is separate from Freeda's dashboard. |
-| `python music_player.py` | Launch the standalone music player (`mini` for the compact bar). Also available as `freeda music`. |
-| `python radio_player.py` | Launch the standalone radio mini player (`--full` for the saved-station list). Also available as `freeda radio`. |
-| `python video_player.py` | Launch the standalone video player (`mini` for the compact bar; a URL or search opens it there). Full screen is F, and mini mode keeps playing in the thumbnail. Also available as `freeda video`, and as a movie player with built-in search via `freeda movie` (run it with no title to browse movies and shows; series play too). |
+| `python music_player.py` | Launch the standalone music player (`mini` for the compact bar). Also available as `freeda music` (`restart` reloads it in place). |
+| `python radio_player.py` | Launch the standalone radio mini player (`--full` for the saved-station list). Also available as `freeda radio` (`restart` reloads it in place). |
+| `python video_player.py` | Launch the standalone video player (`mini` for the compact bar; a URL or search opens it there). Full screen is F, and mini mode keeps playing in the thumbnail. Also available as `freeda video` (`restart` reloads it in place), and as a movie player with built-in search via `freeda movie` (run it with no title to browse movies and shows; series play too; `restart` reloads it in place). |
 | `python workspace.py` | Launch Freeda's full desktop workspace on its own: the chat UI with sessions, modes, the orb dock, and the diagnostics panel. Also available as `freeda wake workspace` (`off` closes it, `restart` reloads it, `status` reports it). The workspace opens without a backend; start one with `freeda power up` for local replies. |
 | `python test_jira.py` | Manually check Jira connectivity; requires valid Jira credentials. |
 | `python mobile_bridge.py` | Serve the Freeda phone app (`freeda-mobile/expo-freda-mobile`) on `ws://0.0.0.0:18789` (token `FREEDA_MOBILE_TOKEN`). See below. |

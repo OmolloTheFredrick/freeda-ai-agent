@@ -3,7 +3,8 @@
 `freeda music` opens the full player; `freeda music mini` opens the compact
 bar. The player is a pywebview window rather than a terminal program, so it is
 launched detached with ``music_player.py`` and the command returns immediately.
-`freeda music off` closes whatever is open.
+`freeda music off` closes whatever is open, and ``freeda music restart`` reloads
+it in place (same PID, same mode; see ``inplace_restart``).
 
 Add a trailing `tv` to play on the Android TV instead:
 ``freeda music "lofi beats" tv`` searches with yt-dlp and starts the track in
@@ -26,7 +27,7 @@ import time
 from pathlib import Path
 
 from freeda_cli_config import MUSIC_STATE_PATH
-from freeda_cli_utils import find_bin, pid_alive, player_processes
+from freeda_cli_utils import find_bin, pid_alive, player_processes, request_restart
 
 # Where the player writes its diagnostics. Truncated on every start, so it
 # always describes the most recent run.
@@ -42,6 +43,9 @@ _EXTRA_PATH = ("/opt/homebrew/bin", "/usr/local/bin")
 
 # `freeda music <query> tv` routes to the Android TV app instead of this Mac.
 _TV_WORDS = {"tv", "television"}
+
+# Words that ask the running player to restart in place (same PID, same mode).
+_RESTART_WORDS = {"restart", "reload"}
 
 
 # ---------------------------------------------------------------------------
@@ -216,14 +220,19 @@ def cmd_music(args: argparse.Namespace) -> int:
     wanted = (words[0] if words else "full").strip().lower()
     if len(words) > 1:
         print(f"✗ Unexpected music arguments: {' '.join(words[1:])}", file=sys.stderr)
-        print("  Usage: freeda music [full|mini|off] [--mini]", file=sys.stderr)
+        print("  Usage: freeda music [full|mini|off|restart] [--mini]", file=sys.stderr)
         print("         freeda music \"<song or URL>\" tv   (play on the TV)", file=sys.stderr)
         return 2
     if wanted in ("off", "stop", "close", "quit"):
         return _stop()
+    if wanted in _RESTART_WORDS:
+        if restart_running():
+            return 0
+        print("→ No music player is open; opening one.")
+        wanted = "full"
     if wanted not in ("full", "mini"):
         print(f"✗ Unknown option '{wanted}'.", file=sys.stderr)
-        print("  Usage: freeda music [full|mini|off] [--mini]", file=sys.stderr)
+        print("  Usage: freeda music [full|mini|off|restart] [--mini]", file=sys.stderr)
         return 2
     mode = "mini" if (getattr(args, "mini", False) or wanted == "mini") else "full"
 
@@ -251,6 +260,29 @@ def cmd_music(args: argparse.Namespace) -> int:
         _stop(silent=True)
 
     return _launch(script, python, mode)
+
+
+def restart_running() -> bool:
+    """Ask a live music player to restart in place.
+
+    True when one was found and signalled (the app re-execs itself, keeping its
+    PID and mini/full mode); False when nothing is open.
+    """
+    targets: list[int] = []
+    recorded = _recorded_pid()
+    if recorded:
+        targets.append(recorded)
+    for pid in _music_pids():
+        if pid not in targets:
+            targets.append(pid)
+    if not targets:
+        return False
+    print(f"→ Restarting the music player in place (pid {targets[0]})...")
+    ok = False
+    for pid in targets:
+        ok = request_restart(pid) or ok
+    print("✓ Music player restarting" if ok else "✗ Could not reach the music player")
+    return True
 
 
 def _stop(silent: bool = False) -> int:

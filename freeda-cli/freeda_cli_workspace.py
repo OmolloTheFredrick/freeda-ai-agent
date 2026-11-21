@@ -3,7 +3,8 @@
 ``freeda wake workspace`` opens ``workspace.py`` as its own window: the chat UI
 with the session list, the mode switch, the orb dock, and the diagnostics panel.
 ``freeda wake workspace off`` closes it, ``freeda wake workspace restart``
-reloads it, and ``freeda wake workspace status`` reports whether it is running.
+reloads it in place (same PID and place on screen; see ``inplace_restart``), and
+``freeda wake workspace status`` reports whether it is running.
 
 The workspace is a pywebview window, so it is launched detached and the command
 returns immediately; ``--debug-mode`` instead runs it attached and streams its
@@ -31,7 +32,7 @@ import time
 from pathlib import Path
 
 from freeda_cli_config import WORKSPACE_STATE_PATH
-from freeda_cli_utils import find_bin, pid_alive
+from freeda_cli_utils import find_bin, pid_alive, request_restart
 
 # Where the workspace writes its diagnostics. Truncated on every start, so it
 # always describes the most recent run.
@@ -257,6 +258,14 @@ def cmd_workspace(args: argparse.Namespace) -> int:
               file=sys.stderr)
         return 2
 
+    # An in-place restart: the running window re-execs itself, keeping its PID
+    # and place on screen (see ``inplace_restart``). If nothing is open, fall
+    # through and launch a fresh one.
+    if restart and restart_running():
+        return 0
+    if restart:
+        print("→ Freeda workspace is not open; opening it.")
+
     script = _find_script()
     if script is None:
         print("✗ Could not find workspace.py.", file=sys.stderr)
@@ -296,6 +305,24 @@ def _status() -> int:
     if len(pids) > 1:
         print(f"  ({len(pids)} windows open: {', '.join(str(p) for p in pids)})")
     return 0
+
+
+def restart_running() -> bool:
+    """Ask a live workspace window to restart in place.
+
+    True when one was found and signalled; the window re-execs itself, keeping
+    its PID and place on screen (see ``inplace_restart``). False when it is not
+    open.
+    """
+    pids = _workspace_pids()
+    if not pids:
+        return False
+    print(f"→ Restarting the workspace in place (pid {pids[0]})...")
+    ok = False
+    for pid in pids:
+        ok = request_restart(pid) or ok
+    print("✓ Freeda workspace restarting" if ok else "✗ Could not reach the workspace")
+    return True
 
 
 def _stop(silent: bool = False) -> int:

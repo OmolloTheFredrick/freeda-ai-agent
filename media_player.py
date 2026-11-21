@@ -107,6 +107,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import webview
 
+import inplace_restart
 import macos_app
 import media_store
 from media_core import _page
@@ -1680,6 +1681,17 @@ class MediaHub:
             self.state[k] = disk.get(k, self.state.get(k))
 
     # -- geometry
+    def _surface_name(self, kind: str) -> str:
+        """The ``inplace_restart`` name for this window.
+
+        Movie and video share ``video_player.py``, so the kind alone is not
+        enough: the CLI records them separately and the window is reopened the
+        same way, so honour ``movie_mode``.
+        """
+        if kind == "music":
+            return "music"
+        return "movie" if self.movie_mode else "video"
+
     def _area(self) -> Dict[str, int]:
         if self.screen:
             try:
@@ -1788,6 +1800,12 @@ class MediaHub:
                 x, y, w, h = self._mini_geometry(kind)
             else:
                 x, y, w, h = self._default_geometry(kind)
+                if self.standalone:
+                    # Reopen where an in-place restart left the full player.
+                    saved = inplace_restart.saved_geometry(self._surface_name(kind))
+                    if saved:
+                        x, y, w, h = (saved["x"], saved["y"],
+                                      saved["width"], saved["height"])
             page = MUSIC_PAGE if is_music else VIDEO_PAGE
             if mini:
                 page = page.replace("<body>", '<body class="mini">', 1)
@@ -2551,6 +2569,20 @@ class VideoApi(_CommonApi):
 # ---------------------------------------------------------------------------
 # Standalone
 # ---------------------------------------------------------------------------
+def window_rect(win: Optional[webview.Window]):
+    """A live window's ``(x, y, width, height)``, or None.
+
+    Used by the standalone shells to tell ``inplace_restart`` where the player
+    is, so an in-place restart reopens it in the same place.
+    """
+    if win is None:
+        return None
+    try:
+        return (win.x, win.y, win.width, win.height)
+    except Exception:  # noqa: BLE001 - a missing native window just means "no rect"
+        return None
+
+
 def main(argv: List[str]) -> None:
     which = argv[1].lower() if len(argv) > 1 else "both"
     if which not in ("music", "video", "both"):
