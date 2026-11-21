@@ -1,5 +1,23 @@
 # Welcome to your Expo app 👋
 
+## Configure the bridge token
+
+The app no longer ships a hard-coded gateway token. Fill it in once, then rebuild so Expo inlines it into the bundle:
+
+1. Create a `.env` file in this project directory (or export the variables in your shell) with:
+
+   ```sh
+   EXPO_PUBLIC_GATEWAY_TOKEN=<the token your Freeda bridge uses>
+   # Optional: override the bridge URL (default ws://192.168.1.3:18789)
+   # EXPO_PUBLIC_GATEWAY_URL=ws://<your-mac-ip>:18789
+   ```
+
+2. Make the bridge use the same token: put `FREEDA_MOBILE_TOKEN=<that token>` in the repo root `.env`, or write it to `~/.freeda/state/bridge_token`. The bridge prints the exact command to create that file when it starts without a token.
+
+3. Rebuild/restart the app (`npx expo start`, then reload). Without a token the app shows "Set EXPO_PUBLIC_GATEWAY_TOKEN and rebuild" and does not connect.
+
+`EXPO_PUBLIC_` values are inlined into the app bundle and are readable by anyone with the app, so treat the token as a low-value shared secret; device pairing in a later phase replaces it with per-device identity.
+
 ## Installable development builds
 
 An APK is Android-only. To install this app on an iPhone with a free Apple ID, build and sign it locally with Xcode's Personal Team; EAS cloud builds for physical iPhones require paid Apple Developer signing. Apple's free provisioning profiles expire after 7 days, so reinstall from Xcode when the app stops launching.

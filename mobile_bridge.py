@@ -16,9 +16,14 @@ from aiohttp import web
 import websockets
 from dotenv import load_dotenv
 
+from freeda_core import bridge_token as _bridge_token
+
 load_dotenv(Path(__file__).with_name(".env"), override=True)
 PORT = int(os.environ.get("FREEDA_MOBILE_PORT") or 18789)
-TOKEN = os.environ.get("FREEDA_MOBILE_TOKEN", "freeda-dev-token-12345")
+# Resolved from FREEDA_MOBILE_TOKEN, else <home>/state/bridge_token (C1). The
+# old literal dev token is gone; main() refuses to start when this is None.
+TOKEN = _bridge_token.resolve_token()
+AUTH_LIMITER = _bridge_token.RateLimiter()
 MPESA_TOKEN = os.environ.get("FREEDA_MPESA_TOKEN", "")
 MAX_PHONE_FILES = 10
 PID_FILE = Path.home() / ".freeda" / f"mobile_bridge.{PORT}.pid"
@@ -1254,7 +1259,14 @@ async def handle_request(websocket, data: dict) -> None:
 
 
 async def handle_client(websocket):
-    log(f"Client connected from {websocket.remote_address}")
+    peer = websocket.remote_address
+    remote = peer[0] if isinstance(peer, (tuple, list)) and peer else str(peer)
+    if AUTH_LIMITER.is_blocked(remote):
+        log(f"Auth refused (too many failed attempts) from {remote}")
+        with contextlib.suppress(Exception):
+            await websocket.close()
+        return
+    log(f"Client connected from {peer}")
     authed = False
     tasks: set = set()
     try:
@@ -1270,11 +1282,13 @@ async def handle_client(websocket):
 
             if data.get("method") == "connect":
                 token = (data.get("params") or {}).get("token")
-                if token != TOKEN:
+                if not _bridge_token.token_matches(token, TOKEN):
+                    AUTH_LIMITER.record_failure(remote)
                     log("Auth failed: wrong token")
                     await _reply(websocket, data.get("id"), False, error="Invalid token")
                     await websocket.close()
                     return
+                AUTH_LIMITER.record_success(remote)
                 authed = True
                 PHONES.add(websocket)
                 log("Authenticated successfully")
@@ -1306,8 +1320,17 @@ async def handle_client(websocket):
 
 
 async def main():
-    global BRIDGE_LOOP, SERVER
+    global BRIDGE_LOOP, SERVER, TOKEN
     BRIDGE_LOOP = asyncio.get_running_loop()
+    # Fail closed rather than accept a well-known token. Do not silently
+    # generate one: the phone cannot receive it yet (C1).
+    token = _bridge_token.resolve_token()
+    if not token:
+        log("Refusing to start: no bridge token is configured.")
+        log("Set FREEDA_MOBILE_TOKEN in .env, or create one with:")
+        log("  " + _bridge_token.create_token_command())
+        return
+    TOKEN = token
     # Claim both listeners: a half-dead bridge can release the WebSocket port
     # while still holding the M-PESA API port, which used to make startup die
     # with EADDRINUSE after the takeover guard had already passed.
@@ -1342,7 +1365,7 @@ async def main():
                                     max_size=MAX_FRAME_BYTES) as server:
             SERVER = server
             log(f"⚡ Freeda Mobile Bridge running on ws://0.0.0.0:{PORT}")
-            log(f"🔑 Token: {TOKEN}")
+            log("🔑 Token: configured (value not logged)")
             log(f"🆔 PID {os.getpid()} · restart with: "
                 f"{Path(sys.executable).name} mobile_bridge.py --restart")
             await asyncio.Future()

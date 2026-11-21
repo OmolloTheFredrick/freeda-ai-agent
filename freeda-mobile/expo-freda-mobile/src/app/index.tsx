@@ -499,6 +499,12 @@ export default function Index() {
     console.log('[trace] Connecting to gateway...');
     let alive = true;
     let retryScheduled = false;
+    if (!GATEWAY_TOKEN) {
+      console.log('[trace] No gateway token configured; not connecting.');
+      setStatus('error');
+      setErrMsg('Set EXPO_PUBLIC_GATEWAY_TOKEN and rebuild (see README).');
+      return () => { alive = false; };
+    }
     const c = new GatewayClient({ url: GATEWAY_URL, token: GATEWAY_TOKEN });
     const offPush = c.onPush((ev) => {
       if (!alive) return;
