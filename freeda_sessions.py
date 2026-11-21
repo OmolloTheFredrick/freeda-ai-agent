@@ -11,11 +11,14 @@ The index is keyed by session id rather than filename so titles survive the
 rotation rename and any manual move.
 
 Public surface:
-    list_sessions()                 -> rows for the workspace sidebar
+    list_sessions(principal, include_hidden)  -> rows for the workspace sidebar
     open_session(name)              -> a transcript grouped for display
     session_path(name)              -> resolved Path for a sidebar row
     ensure_title(path, client)      -> name a session from its first prompt
     set_title(name, title)          -> manual rename
+
+The Phase 3 fields (kind, visibility, principal, segments, ...) live in the
+title index; :mod:`freeda_core.session_model` defines them and the back-fill.
 """
 
 from __future__ import annotations
@@ -27,6 +30,8 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
+
+from freeda_core import session_model
 
 INDEX_PATH = Path(
     os.environ.get("FREEDA_SESSIONS_INDEX")
@@ -317,21 +322,121 @@ def _age(seconds: float) -> str:
     return time.strftime("%b %d", time.localtime(time.time() - seconds))
 
 
-def list_sessions() -> list[dict[str, Any]]:
-    """Every stored conversation, newest first, titled where known."""
+def _current_principal_id() -> str:
+    """The principal this process is serving; owner on trusted local paths."""
+    try:
+        from freeda_core import access
+
+        return str(access.effective().id)
+    except Exception:  # noqa: BLE001 - a session list must still render
+        return session_model.OWNER
+
+
+def _reconcile_index(index: dict[str, Any],
+                     name_by_id: dict[str, str]) -> bool:
+    """Back-fill the Phase 3 fields and bind one chat per principal.
+
+    Creates an index entry for any transcript that lacks one, then fills the
+    Phase 3 fields on every entry. Writes only the index, never a transcript.
+    Returns ``True`` when the index changed, so the caller can save it once.
+
+    The one-chat rule is a *listing* rule (see :func:`list_sessions`): a chat
+    keeps ``visibility = workspace`` here, and the canonical session is bound in
+    the principal sidecar. That keeps an explicitly hidden (private) chat hidden
+    instead of accidentally promoting it.
+    """
+    changed = False
+    for session_id, name in name_by_id.items():
+        record = index.get(session_id)
+        if not isinstance(record, dict):
+            record = {}
+            index[session_id] = record
+            changed = True
+        if session_model.ensure_entry(session_id, record, name=name):
+            changed = True
+    for session_id, record in index.items():
+        if not isinstance(record, dict) or session_id in name_by_id:
+            continue
+        if session_model.ensure_entry(session_id, record):
+            changed = True
+
+    principals = session_model.load_principals()
+    active_name = session_model.shared_chat_name()
+    chats: dict[str, list[tuple[float, str]]] = {}
+    for session_id, record in index.items():
+        if not isinstance(record, dict) or session_id not in name_by_id:
+            continue
+        if session_model.kind_of(record) != session_model.KIND_CHAT:
+            continue
+        if session_model.is_hidden(record):
+            continue
+        pid = session_model.principal_of(record)
+        chats.setdefault(pid, []).append(
+            (float(record.get("updated") or 0), session_id))
+
+    for pid, candidates in chats.items():
+        by_id = {session_id for _, session_id in candidates}
+        canonical = ""
+        if active_name:
+            canonical = next((session_id for _, session_id in candidates
+                              if name_by_id.get(session_id) == active_name), "")
+        if canonical not in by_id:
+            canonical = session_model.chat_session(pid, principals)
+        if canonical not in by_id:
+            canonical = max(candidates)[1]
+        if session_model.chat_session(pid, principals) != canonical:
+            session_model.bind_chat(pid, canonical, principals, save=False)
+            changed = True
+    if changed:
+        session_model.save_principals(principals)
+    return changed
+
+
+def list_sessions(principal: str | None = None, *,
+                  include_hidden: bool = False) -> list[dict[str, Any]]:
+    """Every stored conversation the workspace should list, newest first.
+
+    Phase 3: the index is back-filled on first load (kind, visibility,
+    principal and the segment pointers) and the sidebar receives one chat row
+    per principal plus any other workspace-visible rows. ``include_hidden``
+    exposes the hidden rows too (tests and a future "show hidden" affordance);
+    a hidden session is still on disk and still indexed for recall.
+    """
     directory = session_dir()
     rows: list[dict[str, Any]] = []
     try:
         candidates = sorted(directory.iterdir())
     except OSError:
         return rows
+
+    index = _load_index()
+    described: list[tuple[Path, dict[str, Any]]] = []
+    name_by_id: dict[str, str] = {}
     for path in candidates:
         if not path.is_file() or not SESSION_RE.match(path.name):
             continue
         info = describe(path)
+        if not info["id"]:
+            continue
+        described.append((path, info))
+        name_by_id[info["id"]] = path.name
+
+    if _reconcile_index(index, name_by_id):
+        _save_index(index)
+
+    pid = str(principal or _current_principal_id())
+    canonical = session_model.chat_session(pid)
+    for path, info in described:
         if info["empty"]:
             continue  # nothing was ever asked; not worth a sidebar row
-        stored = record(info["id"])
+        stored = index.get(info["id"]) or {}
+        if not include_hidden:
+            if not session_model.visible_to(stored, pid):
+                continue
+            # One chat per principal: the rest stay on disk and indexed.
+            if (session_model.kind_of(stored) == session_model.KIND_CHAT
+                    and canonical and info["id"] != canonical):
+                continue
         title = str(stored.get("title") or "") or heuristic_title(info["first_prompt"])
         rows.append({
             "name": info["name"],
@@ -346,6 +451,9 @@ def list_sessions() -> list[dict[str, Any]]:
             "rotated": ".bak" in info["name"],
             "subtitle": f"{info['provider']} · {info['turns']} turns",
             "context": stored.get("context"),
+            "kind": session_model.kind_of(stored),
+            "visibility": session_model.visibility_of(stored),
+            "principal": session_model.principal_of(stored),
         })
     rows.sort(key=lambda row: row["updated"], reverse=True)
     return rows
@@ -562,4 +670,10 @@ def delete_session(name: str) -> bool:
         index = _load_index()
         if index.pop(str(session_id), None) is not None:
             _save_index(index)
+        principals = session_model.load_principals()
+        for pid, entry in list(principals.items()):
+            if isinstance(entry, dict) and str(entry.get("chat") or "") == str(session_id):
+                entry["chat"] = ""
+                session_model.save_principals(principals)
+                break
     return True

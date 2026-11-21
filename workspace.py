@@ -5327,6 +5327,10 @@ def weave_code_conversations(data: dict[str, Any], folder: str) -> None:
 
     OpenCode native session rows linked to a Freeda conversation are hidden;
     unlinked native sessions remain available as standalone legacy rows.
+
+    Phase 3 (spec §10.2): one project session per code folder, so only the
+    newest conversation in this folder is listed. Its older siblings are still
+    hidden from the native list (they are Freeda sessions, not standalone).
     """
     import code_backend
 
@@ -5336,7 +5340,7 @@ def weave_code_conversations(data: dict[str, Any], folder: str) -> None:
             if code_backend.conversation_for("opencode", str(row.get("id") or ""))
             not in visible_conversations]
     extra = []
-    for conv in conversations:
+    for conv in conversations[:1]:
         turns = code_backend.read_turns(conv["conversation"])
         first = next((t["content"] for t in turns if t.get("role") == "user"), "")
         title = " ".join(str(first).split())[:80] or "Code conversation"

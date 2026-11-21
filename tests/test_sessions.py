@@ -1,0 +1,294 @@
+"""Phase 3: session model, back-fill and visibility.
+
+Every test stays on a throwaway ``FREEDA_HOME``/session directory: the real
+``~/.freeda`` and ``~/.pyclaw`` are never read or written.
+"""
+from __future__ import annotations
+
+import json
+import time
+
+import pytest
+
+from freeda_core import access, session_model
+
+
+# --------------------------------------------------------------------------- helpers
+
+def _write_transcript(directory, name, session_id, prompt="hello", reply="ok"):
+    """A minimal PyClaw v3 journal: a session header plus one turn."""
+    path = directory / name
+    rows = [
+        {"type": "session", "id": session_id},
+        {"type": "message", "message": {"role": "user", "content": prompt}},
+        {"type": "message", "message": {"role": "assistant", "content": reply}},
+    ]
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def sessions(tmp_path, monkeypatch):
+    """Point ``freeda_sessions`` at a temp transcript dir and index."""
+    import freeda_sessions
+
+    directory = tmp_path / "sessions"
+    directory.mkdir()
+    monkeypatch.setattr(freeda_sessions, "session_dir", lambda: directory)
+    monkeypatch.setattr(freeda_sessions, "INDEX_PATH", tmp_path / "sessions.json")
+    return directory
+
+
+# --------------------------------------------------------------------------- model unit
+
+def test_classify_name_marks_internal_runs():
+    assert session_model.classify_name("freeda-widget.jsonl") == (
+        session_model.KIND_INTERNAL, session_model.VISIBILITY_HIDDEN)
+    assert session_model.classify_name("freeda-openrouter.jsonl") == (
+        session_model.KIND_CHAT, session_model.VISIBILITY_WORKSPACE)
+
+
+def test_visibility_defaults_and_filter():
+    chat = {"kind": "chat"}
+    internal = {"kind": "internal"}
+    assert session_model.visibility_of(chat) == session_model.VISIBILITY_WORKSPACE
+    assert session_model.visibility_of(internal) == session_model.VISIBILITY_HIDDEN
+    assert session_model.is_hidden(internal) is True
+    assert session_model.visible_to(chat, "owner") is True
+    assert session_model.visible_to({"kind": "chat", "principal": "owner"}, "guest") is False
+    assert session_model.visible_to({"kind": "chat", "visibility": "hidden"}, "owner") is False
+
+
+def test_ensure_entry_is_idempotent():
+    record: dict = {"title": "Hi", "updated": 1.0}
+    assert session_model.ensure_entry("sid1", record, name="freeda-openrouter.jsonl") is True
+    assert record["kind"] == "chat"
+    assert record["visibility"] == "workspace"
+    assert record["principal"] == "owner"
+    assert record["segments"] == ["freeda-openrouter.jsonl"]
+    assert record["active_segment"] == "freeda-openrouter.jsonl"
+    assert record["compactions"] == []
+    assert record["summary"] == ""
+    assert session_model.ensure_entry("sid1", record,
+                                      name="freeda-openrouter.jsonl") is False
+
+
+def test_ensure_entry_project_fields():
+    record: dict = {}
+    session_model.ensure_entry("c-1-abc", record, name="c-1-abc.jsonl",
+                               kind=session_model.KIND_PROJECT, project="/proj")
+    assert record["kind"] == "project"
+    assert record["project"] == "/proj"
+    assert record["visibility"] == "workspace"
+
+
+def test_segment_name_sanitises():
+    assert session_model.segment_name("c-12-abc") == "c-12-abc.jsonl"
+    assert "/" not in session_model.segment_name("resume:/a/b")
+    assert ":" not in session_model.segment_name("resume:/a/b")
+
+
+# --------------------------------------------------------------------------- back-fill
+
+def test_first_load_backfills_fields_without_rewriting_transcripts(freeda_home, sessions):
+    import freeda_sessions
+
+    first = _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa1111bbbb")
+    second = _write_transcript(sessions, "freeda-mlx.jsonl", "cccc2222dddd")
+    before = {p.name: p.read_bytes() for p in (first, second)}
+
+    freeda_sessions.list_sessions()
+
+    # Index written, transcripts byte-for-byte unchanged.
+    assert {p.name: p.read_bytes() for p in (first, second)} == before
+    index = json.loads(freeda_sessions.INDEX_PATH.read_text())
+    for sid in ("aaaa1111bbbb", "cccc2222dddd"):
+        entry = index[sid]
+        assert entry["kind"] == "chat"
+        assert entry["principal"] == "owner"
+        assert entry["visibility"] in ("workspace", "hidden")
+        for field in session_model.MODEL_FIELDS:
+            assert field in entry
+
+
+def test_workspace_lists_exactly_one_chat(freeda_home, sessions):
+    import freeda_sessions
+
+    for i, sid in enumerate(("aaaa", "bbbb", "cccc")):
+        _write_transcript(sessions, f"freeda-p{i}.jsonl", sid, prompt=f"q{i}")
+
+    rows = freeda_sessions.list_sessions()
+    assert len(rows) == 1
+    assert rows[0]["kind"] == "chat"
+    assert rows[0]["visibility"] == "workspace"
+    # The other chats still exist, just hidden.
+    assert len(freeda_sessions.list_sessions(include_hidden=True)) == 3
+
+
+def test_visible_chat_follows_the_active_shared_chat(freeda_home, sessions):
+    import freeda_sessions
+
+    older = _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa")
+    newer = _write_transcript(sessions, "freeda-mlx.jsonl", "bbbb")
+    # The desktop publishes the older transcript as the one in use.
+    freeda_home.mkdir(parents=True, exist_ok=True)
+    (freeda_home / "shared_chat.json").write_text(json.dumps({"path": str(older)}))
+
+    rows = freeda_sessions.list_sessions()
+    assert len(rows) == 1
+    assert rows[0]["name"] == older.name
+    assert session_model.chat_session("owner") == "aaaa"
+
+
+def test_newest_chat_becomes_the_single_row(freeda_home, sessions):
+    import freeda_sessions
+
+    _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa")
+    newer = _write_transcript(sessions, "freeda-mlx.jsonl", "bbbb")
+    later = time.time() + 5
+    import os
+
+    os.utime(newer, (later, later))
+
+    rows = freeda_sessions.list_sessions()
+    assert rows[0]["name"] == newer.name
+    assert session_model.chat_session("owner") == "bbbb"
+
+
+# --------------------------------------------------------------------------- hidden / internal
+
+def test_internal_sessions_are_never_listed(freeda_home, sessions):
+    import freeda_sessions
+
+    _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa")
+    _write_transcript(sessions, "freeda-widget.jsonl", "wwww", prompt="news summary")
+
+    rows = freeda_sessions.list_sessions()
+    assert [r["id"] for r in rows] == ["aaaa"]
+    index = json.loads(freeda_sessions.INDEX_PATH.read_text())
+    assert index["wwww"]["kind"] == "internal"
+    assert index["wwww"]["visibility"] == "hidden"
+
+
+def test_explicitly_hidden_chat_is_never_listed(freeda_home, sessions):
+    import freeda_sessions
+
+    _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa")
+    _write_transcript(sessions, "freeda-mlx.jsonl", "bbbb")
+    index = {"bbbb": {"title": "Private", "updated": time.time(),
+                      "kind": "chat", "visibility": "hidden",
+                      "principal": "owner"}}
+    freeda_sessions.INDEX_PATH.write_text(json.dumps(index))
+
+    ids = [r["id"] for r in freeda_sessions.list_sessions()]
+    assert "bbbb" not in ids
+    assert "bbbb" in [r["id"] for r in freeda_sessions.list_sessions(include_hidden=True)]
+
+
+# --------------------------------------------------------------------------- principal isolation
+
+def test_second_principal_never_sees_owner_session(freeda_home, sessions):
+    import freeda_sessions
+
+    _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa", prompt="owner secret")
+    freeda_sessions.list_sessions()  # back-fill as owner
+
+    assert len(freeda_sessions.list_sessions(principal="owner")) == 1
+    assert freeda_sessions.list_sessions(principal="guest") == []
+
+    guest = access.Principal(id="guest", name="Guest", kind="human",
+                             role="guest", surface="telegram")
+    with access.use(guest):
+        assert freeda_sessions.list_sessions() == []
+    with access.use(access.OWNER_LOCAL):
+        assert len(freeda_sessions.list_sessions()) == 1
+
+
+# --------------------------------------------------------------------------- deletion
+
+def test_deleting_the_chat_promotes_the_next(freeda_home, sessions):
+    import freeda_sessions
+
+    older = _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa")
+    newer = _write_transcript(sessions, "freeda-mlx.jsonl", "bbbb")
+    later = time.time() + 5
+    import os
+
+    os.utime(newer, (later, later))
+    assert freeda_sessions.list_sessions()[0]["name"] == newer.name
+
+    assert freeda_sessions.delete_session(newer.name) is True
+    rows = freeda_sessions.list_sessions()
+    assert [r["name"] for r in rows] == [older.name]
+    assert session_model.chat_session("owner") == "aaaa"
+
+
+# --------------------------------------------------------------------------- project sessions
+
+@pytest.fixture
+def code_env(tmp_path, monkeypatch):
+    """Isolate ``code_backend`` behind a temp registry, logs and locks."""
+    import code_backend
+
+    home = tmp_path / "code"
+    (home / "conversations").mkdir(parents=True)
+    locks = home / "locks"
+    monkeypatch.setattr(code_backend, "SESSIONS", home / "code_sessions.json")
+    monkeypatch.setattr(code_backend, "CONVERSATION_DIR", home / "conversations")
+    monkeypatch.setattr(code_backend, "SETTINGS", home / "code_backend.json")
+    monkeypatch.setattr(code_backend, "LEGACY_COPILOT_SESSIONS", home / "copilot_sessions.json")
+    monkeypatch.setattr(code_backend, "LOCK_DIR", locks)
+    monkeypatch.setattr(code_backend, "_settings_lock",
+                        code_backend._SharedLock(locks / "code_backend.lock"))
+    monkeypatch.setattr(code_backend, "_sessions_lock",
+                        code_backend._SharedLock(locks / "code_sessions.lock"))
+    monkeypatch.setattr(code_backend, "_sessions_cache", None)
+    monkeypatch.setattr(code_backend, "_sessions_sig", None)
+    return home
+
+
+def _seed_conversation(home, conv, folder, ts, **extra):
+    log = home / "conversations" / f"{conv}.jsonl"
+    rows = [
+        {"ts": ts, "backend": "opencode", "role": "user", "content": "do a thing"},
+        {"ts": ts + 1, "backend": "opencode", "role": "assistant", "content": "done"},
+    ]
+    log.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    path = home / "code_sessions.json"
+    data = json.loads(path.read_text()) if path.exists() else {}
+    data[conv] = {"folder": folder, "backends": {}, "turns": 2,
+                  "created": ts, **extra}
+    path.write_text(json.dumps(data))
+
+
+def test_project_conversations_backfill_and_filter(freeda_home, code_env):
+    import code_backend
+
+    folder = "/proj"
+    _seed_conversation(code_env, "c-1-aaa", folder, ts=100.0)
+    _seed_conversation(code_env, "c-2-bbb", folder, ts=200.0)
+    _seed_conversation(code_env, "c-3-ccc", folder, ts=300.0,
+                       kind="internal", visibility="hidden")
+
+    rows = code_backend.conversations_in(folder)
+    found = {r["conversation"] for r in rows}
+    assert found == {"c-1-aaa", "c-2-bbb"}  # internal never listed
+    assert rows[0]["conversation"] == "c-2-bbb"  # newest first
+
+    index = json.loads((code_env / "code_sessions.json").read_text())
+    assert index["c-1-aaa"]["kind"] == "project"
+    assert index["c-1-aaa"]["project"] == folder
+    assert index["c-1-aaa"]["segments"] == ["c-1-aaa.jsonl"]
+
+
+def test_one_project_session_per_folder(freeda_home, code_env):
+    import workspace
+
+    folder = "/proj"
+    _seed_conversation(code_env, "c-1-aaa", folder, ts=100.0)
+    _seed_conversation(code_env, "c-2-bbb", folder, ts=200.0)
+
+    data = {"sessions": []}
+    workspace.weave_code_conversations(data, folder)
+    assert len(data["sessions"]) == 1
+    assert data["sessions"][0]["id"] == workspace.CONV_PREFIX + "c-2-bbb"

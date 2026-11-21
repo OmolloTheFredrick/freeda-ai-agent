@@ -67,7 +67,7 @@ Most of rev 1's corrections are now folded into the spec. What remains:
 | 0 | Hardening + test scaffold | — | **Implemented** (`21326b2`) |
 | 1 | Principal + access resolver + `policy.decide` | 0 | Ships now |
 | 2 | Markdown memory split + migration | 1 | **Implemented** (`1843d48`) |
-| 3 | Session model + visibility | 1 | Ships now |
+| 3 | Session model + visibility | 1 | **Implemented** |
 | 4 | Archive + recall + redaction + forgetting **+ pre-turn retrieval + scoped recall** | 1, 3 | Ships now |
 | 5 | Compaction + hand-over **+ recall pointers + consistency** | 4 | Ships now |
 | 6 | Facts + memory inbox | 4, 5 | Next |
@@ -167,8 +167,9 @@ Accept: no `access.toml` ⇒ desktop unchanged; sample config ⇒ guest sees onl
 **Phase 2 — markdown split. ✅ DONE.** `memory_files.py` (the only parser/writer for `master.md`, `contacts.md`, `relationships.md`, `global/identity.md`), the entry format with per-entry scope and scope-filtered loaders, the injection-resistant proposal queue, `memory_file_tools.py`, the dry-run/backed-up/idempotent `migrate_memory.py`, logged deprecated aliases for `identity_add`/`identity_get`, and updated callers (email modules read via `memory_files` with a legacy fallback). Two deviations, both recorded: Freeda's self tools are named `self_get`/`self_set` to avoid colliding with the kept `identity_*` aliases (`docs/decisions/0005`), and contacts keep the legacy record format with whole-file owner scope for one release (`docs/decisions/0006`).
 Accept: dry-run changes nothing; real run reversible (backup); `email_recipients`/`email_signature` output identical; guest gets zero `master.md` entries; an injected "change your principles" becomes a pending proposal. `test_memory_files.py`, `test_migration.py`.
 
-**Phase 3 — session model + visibility.** Extend **both** indexes (§2 correction); back-fill; filter at `list_sessions`/`list_project_sessions`.
+**Phase 3 — session model + visibility. ✅ DONE.** `freeda_core/session_model.py` (the kind/visibility vocabulary, per-entry defaults, internal-run classifier, principal→session sidecar, visibility filters); both indexes back-filled on load (`freeda_sessions.py`, `code_backend.py`) — entries are created for untitled transcripts and fields filled, but a transcript is never rewritten; one chat per principal via `session_principals.json` (canonical = active `shared_chat.json` → binding → newest), the rule applied as a listing filter so an explicitly hidden chat is never promoted (decision 0007); one project session per folder; filtering at `freeda_sessions.list_sessions` and `weave_code_conversations`, which both the workspace and the mobile bridge call.
 Accept: back-fill adds fields without rewriting transcripts; workspace shows one Chat + one row per project; hidden kinds never listed; principal isolation. `test_sessions.py`.
+Deferred to Phase 5: stitching a chat across rotated segments by compaction records (`open_session` still opens the active segment); hidden sessions stay on disk for Phase 4 recall.
 
 **Phase 4 — archive + recall + redaction + forgetting + pre-turn retrieval.** `archive.py` single writer, idempotent ingestion (journal-aware), `redact.py` + scan command, cascade delete with `sources` provenance, recall tools, **and §20.2 automatic retrieval + §20.3 scoped `session_recall`/`session_read`**.
 Accept: planted fake key absent from rows and FTS; forget removes it everywhere and marks dependants stale; guest query returns zero owner rows; retrieval injects the right snippet with no tool call, within the latency budget, and returns nothing for trivial input. `test_archive.py`, `test_redact.py`, `test_forget.py`, `test_continuity.py` (first half).
@@ -215,5 +216,5 @@ Accept: eval harness (plant facts → ≥3 rotations → assert recall with no t
 
 1. Reconcile the two spec nits in review (§2): get §20 into the phase table, and treat Appendix B's `session_recall(query, k=5)` as stale. (These are doc edits to the spec; note them rather than editing the spec unless asked.)
 2. Write `docs/decisions/` records for `V1`, `V3`, `C5`, and the OpenCode-recall choice.
-3. Build **Phase 3** next on `feat/freeda-hardening`: the session model + visibility (Phases 0–2 are done).
+3. Build **Phase 4** next on `feat/freeda-hardening`: the archive, recall, redaction and forgetting, plus §20 pre-turn retrieval and scoped recall (Phases 0–3 are done).
 4. Fold §20 into Phase 4/5 as described; keep `test_continuity.py` green.

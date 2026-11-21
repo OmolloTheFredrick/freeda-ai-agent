@@ -36,6 +36,8 @@ import time
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Optional
 
+from freeda_core import session_model
+
 BACKENDS = ("opencode", "copilot", "codex")
 SETTINGS = Path(
     os.environ.get("FREEDA_CODE_BACKEND_SETTINGS")
@@ -295,6 +297,36 @@ def _migrate_legacy(data: dict[str, Any]) -> None:
             entry["folder"] = current.get("cwd") or ""
 
 
+def _backfill_model(data: dict[str, Any]) -> bool:
+    """Add the Phase 3 session fields to every registry entry (idempotent).
+
+    Project conversations get ``kind = project``; the physical canonical log is
+    the entry's one segment. Never touches a conversation log.
+    """
+    changed = False
+    for conv, entry in data.items():
+        if not isinstance(entry, dict):
+            continue
+        folder = str(entry.get("folder") or "")
+        kind = (session_model.KIND_PROJECT
+                if str(conv).startswith("c-") else None)
+        if session_model.ensure_entry(
+                conv, entry, name=session_model.segment_name(conv),
+                kind=kind, project=folder or None):
+            changed = True
+    return changed
+
+
+def _principal_id() -> str:
+    """The principal this process serves; owner on trusted local paths."""
+    try:
+        from freeda_core import access
+
+        return str(access.effective().id)
+    except Exception:  # noqa: BLE001 - listing must still render
+        return session_model.OWNER
+
+
 def _load_sessions() -> dict[str, Any]:
     global _sessions_cache, _sessions_sig
     with _sessions_lock:
@@ -311,6 +343,8 @@ def _load_sessions() -> dict[str, Any]:
             except Exception:
                 pass
             _migrate_legacy(data)
+            if _backfill_model(data):
+                _save_sessions(data)
             _sessions_cache = data
         return _sessions_cache
 
@@ -748,11 +782,18 @@ def conversations_in(folder_path: str) -> list[dict[str, Any]]:
     target = _real(os.path.expanduser(folder_path)) if folder_path else ""
     if not target:
         return []
+    principal = _principal_id()
     out = []
     with _sessions_lock:
         items = list(_load_sessions().items())
     for conv, entry in items:
         entry = entry or {}
+        # Phase 3: a hidden or foreign session is never listed, even though its
+        # log stays on disk and stays available to the archive.
+        if session_model.is_hidden(entry):
+            continue
+        if session_model.principal_of(entry) != principal:
+            continue
         backends = entry.get("backends") or {}
         turns = read_turns(conv)
         if not turns:
