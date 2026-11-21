@@ -2782,8 +2782,20 @@ class LocalLMClient:
         tried: list[str] = []
         timeouts = 0
         last_exc: Optional[BaseException] = None
+        pending = list(ordered)
         try:
-            for cand in ordered:
+            while pending:
+                # Re-consult health before every attempt: a key that is cooling
+                # or recorded dry is skipped without spending a request, and the
+                # best known-good candidate is promoted ahead of an unknown one.
+                if tried:
+                    try:
+                        nxt = mod.next_available(brain, exclude=tried)
+                    except Exception:  # noqa: BLE001
+                        nxt = None
+                    if nxt is not None:
+                        pending = [nxt] + [c for c in pending if c.id != nxt.id]
+                cand = pending.pop(0)
                 if cand.id in tried:
                     continue
                 tried.append(cand.id)
