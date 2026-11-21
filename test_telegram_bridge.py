@@ -289,6 +289,28 @@ finally:
     tb._LOOP = None
     server.stop()
 
+# ---------------------------------------------------------------------------
+# Regression: an in-place restart keeps the process environment (os.execv
+# passes the parent's runtime env down), so a stale TELEGRAM_ALLOWED_USER_ID
+# from the previous run is inherited. load_dotenv must override it from .env,
+# or `.env` edits silently never take effect across `--restart`.
+# ---------------------------------------------------------------------------
+print("\n=== .env overrides a stale inherited environment (in-place restart) ===")
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+env_dir = Path(tempfile.mkdtemp(prefix="tg-env-reload-"))
+shutil.copy(Path(__file__).with_name("telegram_bridge.py"), env_dir / "telegram_bridge.py")
+(env_dir / ".env").write_text("TELEGRAM_ALLOWED_USER_ID=111,222\n", encoding="utf-8")
+stale = {**os.environ, "TELEGRAM_ALLOWED_USER_ID": "999"}
+proc = subprocess.run(
+    [sys.executable, "-c",
+     "import telegram_bridge as t; print('RECORDS', sorted(t.ALLOWED_USERS))"],
+    cwd=env_dir, env=stale, capture_output=True, text=True, timeout=30)
+out = (proc.stdout + proc.stderr).strip()
+check("stale env is overridden by .env on import",
+      "['111', '222']" in out, out[-300:])
+
 print()
 if FAILURES:
     print(f"FAILURES: {len(FAILURES)} -> {FAILURES}")

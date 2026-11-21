@@ -16,7 +16,7 @@ from aiohttp import web
 import websockets
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).with_name(".env"))
+load_dotenv(Path(__file__).with_name(".env"), override=True)
 PORT = int(os.environ.get("FREEDA_MOBILE_PORT") or 18789)
 TOKEN = os.environ.get("FREEDA_MOBILE_TOKEN", "freeda-dev-token-12345")
 MPESA_TOKEN = os.environ.get("FREEDA_MPESA_TOKEN", "")

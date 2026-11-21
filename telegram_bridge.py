@@ -30,7 +30,7 @@ from pathlib import Path
 import aiohttp
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).with_name(".env"))
+load_dotenv(Path(__file__).with_name(".env"), override=True)
 
 _API = "https://api.telegram.org"
 _POLL_TIMEOUT = 30
