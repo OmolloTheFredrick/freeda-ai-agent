@@ -6,6 +6,7 @@ music player for ``play``.
 """
 from __future__ import annotations
 
+import time
 from typing import Any, Dict
 
 from pyclaw.agents.tools.file_tools import BaseTool
@@ -18,6 +19,26 @@ import surface
 SHARED = ("queue", "add", "remove", "clear", "save", "unsave", "create_playlist",
           "delete_playlist", "playlists")
 PHONE_ONLY = ("pause", "resume", "next", "previous", "stop", "like", "shuffle", "repeat")
+
+
+def _mmss(seconds: float) -> str:
+    """A duration/position as mm:ss (or h:mm:ss past an hour)."""
+    total = max(0, int(seconds))
+    h, rem = divmod(total, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def _ago(when: float) -> str:
+    """A coarse "how long ago" for a timestamp ('' when unknown)."""
+    if not when:
+        return ""
+    delta = max(0.0, time.time() - when)
+    for size, word in ((86400, "day"), (3600, "hour"), (60, "minute")):
+        if delta >= size:
+            n = int(delta // size)
+            return f"{n} {word}{'s' if n != 1 else ''} ago"
+    return "just now"
 
 
 class MediaControlTool(BaseTool):
@@ -36,13 +57,14 @@ class MediaControlTool(BaseTool):
         "info: detailed notes on the song playing (or the top match for query): artist, album, year, "
         "label, producers, writers, story, charts and facts (cached, works on any device). "
         "genres: how the user's saved songs group (by genre, or by another group=...), or with genre=<value> the songs in it. "
+        "history: what the user played recently and where each item was left off (the resume point), newest first. "
         "Other actions (phone only): pause, resume, next, previous, stop, like (add the "
         "current song to Liked), shuffle, repeat."
     )
     parameters: Dict[str, Any] = {
         "type": "object",
         "properties": {
-            "action": {"type": "string", "enum": ["play", "info", "genres", *SHARED, *PHONE_ONLY]},
+            "action": {"type": "string", "enum": ["play", "info", "genres", "history", *SHARED, *PHONE_ONLY]},
             "kind": {"type": "string", "enum": ["music", "radio", "video"],
                      "description": "What to play (default music)."},
             "query": {"type": "string", "description": "Search terms, URL, or radio station id."},
@@ -98,6 +120,9 @@ class MediaControlTool(BaseTool):
                 return f"No songs found for {query!r}." if query else "Nothing is playing; tell me which song."
             import song_info
             return song_info.describe(song_info.get(hits[0]))
+
+        if action == "history":
+            return MediaControlTool._history()
 
         if action in SHARED:
             if action == "queue":
@@ -210,6 +235,39 @@ class MediaControlTool(BaseTool):
             return f"!Nothing found for {query!r}." if query else "!Nothing is playing; tell me which song."
         media_store.playlist_add(playlist, hits[0])
         return f"Saved {hits[0]['title']} to {playlist}."
+
+    @staticmethod
+    def _history(limit: int = 20) -> str:
+        """What was played recently, newest first, with the position left off at."""
+        rows = media_store.history(limit)
+        if not rows:
+            return "Nothing in the play history yet."
+        return "Recently played (newest first):\n" + "\n".join(
+            "- " + MediaControlTool._history_line(r) for r in rows)
+
+    @staticmethod
+    def _history_line(r: Dict[str, Any]) -> str:
+        title = str(r.get("title") or r.get("url") or "Unknown")
+        who = str(r.get("artist") or "")
+        bits = [f"{title} — {who}" if who else title]
+        duration = float(r.get("duration") or 0)
+        sec = float(r.get("sec") or 0)
+        if r.get("completed"):
+            bits.append(f"finished{f' ({_mmss(duration)})' if duration else ''}")
+        elif duration > 0:
+            bits.append(f"stopped at {_mmss(sec)} of {_mmss(duration)}")
+        elif sec > 0:
+            bits.append(f"stopped at {_mmss(sec)}")
+        else:
+            bits.append("started")
+        when = _ago(float(r.get("updated") or 0))
+        if when:
+            bits.append(when)
+        kind = str(r.get("kind") or "")
+        device = str(r.get("device") or "")
+        if kind or device:
+            bits.append(" / ".join(x for x in (kind, device) if x))
+        return " · ".join(bits)
 
     @staticmethod
     def _playing() -> list:

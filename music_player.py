@@ -344,6 +344,17 @@ function syncSeek(val, p) { for (const el of seeks) { el.value = val; fillRange(
 
 function setStatus(msg, err) { const s = $('st'); s.textContent = msg || ''; s.className = err ? 'err' : ''; }
 
+// ---- play history / resume (shared store, keyed by the track's page URL)
+let progAt = 0;
+function reportProgress(force) {
+  const t = cur(); if (!t || !t.url || !a.src) return;
+  const now = Date.now(); if (!force && now - progAt < 4000) return;
+  progAt = now;
+  const d = a.duration || t.duration || 0, sec = a.currentTime || 0;
+  try { api().progress(t.url, sec, d, 'music', playing(), !!a.ended, t.title || '', t.artist || '', t.thumb || ''); } catch (e) {}
+}
+window.addEventListener('pagehide', () => reportProgress(true));
+
 function showTrack(t) {
   $('tt').textContent = t ? (t.title || 'Untitled') : 'Nothing playing';
   $('ar').textContent = t ? (t.artist || '') : 'Search or paste a link to start';
@@ -821,6 +832,15 @@ async function playIndex(i, o) {
     if (r.error) throw new Error(r.error);
     Object.assign(tr, {title: r.title || tr.title, artist: r.artist || tr.artist, album: r.album || tr.album,
                        duration: r.duration || tr.duration, thumb: r.thumb || tr.thumb});
+    // Pick up where this track (or video) was left off last time, unless the
+    // caller asked for a specific point or we are stepping back through history.
+    if (!o.at && !o.fromHistory) {
+      try {
+        const p = await api().resume(tr.url);
+        if (t !== token) return;
+        if (p && !p.completed && p.sec > 5) { pendingSeek = p.sec; toast('Resuming where you left off'); }
+      } catch (e) {}
+    }
     showTrack(tr); render();
     a.src = r.url; a.load(); applyVolume();
     await a.play();
@@ -987,6 +1007,7 @@ a.addEventListener('timeupdate', () => {
   if (seeking) return;
   const d = a.duration || 0, p = d ? a.currentTime / d * 100 : 0;
   syncSeek(p * 10, p); $('cur').textContent = fmt(a.currentTime); $('mcur').textContent = $('cur').textContent;
+  reportProgress(false);
 });
 a.addEventListener('loadedmetadata', () => {
   $('dur').textContent = fmt(a.duration); $('mdur').textContent = $('dur').textContent;
@@ -995,11 +1016,13 @@ a.addEventListener('loadedmetadata', () => {
 });
 a.addEventListener('play', () => { renderTransport(); try { api().notify_playing(true); } catch (e) {} });
 a.addEventListener('playing', () => { retried = null; renderTransport(); setStatus(''); });
-a.addEventListener('pause', () => { renderTransport(); try { api().notify_playing(false); } catch (e) {} });
+a.addEventListener('pause', () => { renderTransport(); try { api().notify_playing(false); } catch (e) {} reportProgress(true); });
 a.addEventListener('ended', () => {
   if (S.repeat === 'one') { a.currentTime = 0; a.play().catch(() => {}); return; }
+  reportProgress(true);
   const j = pickNext(true); if (j >= 0) playIndex(j); else renderTransport();
 });
+a.addEventListener('seeked', () => reportProgress(true));
 a.addEventListener('error', () => {
   const t = cur(); if (!t || !a.getAttribute('src')) return;
   if (retried !== t.url) { retried = t.url; setStatus('Refreshing stream…'); playIndex(S.index, {fresh: true, at: a.currentTime, fromHistory: true}); }

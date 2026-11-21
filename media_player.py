@@ -1068,7 +1068,7 @@ VIDEO_JS = r"""
 const v = $('v'), va = $('va'), stage = $('stage'), seek = $('seek');
 let cur = null, ups = [], qitems = [], qindex = -1, P = {volume: .8, autoplay: true, loop: false, rate: 1, liked: []};
 let req = 0, qSel = 'auto', capLoaded = false, capOn = false, maxed = false, full = false, retried = null;
-let duck = 1, idleT, seeking = false, pendingSeek = 0, pendingAudio = 0, disliked = false, inited = false, saveT;
+let duck = 1, idleT, seeking = false, pendingSeek = 0, pendingAudio = 0, disliked = false, inited = false, saveT, progAt = 0;
 let isMini = false;
 const mseek = $('mseek');
 function syncSeek(val, p, b) { for (const el of [seek, mseek]) { el.value = val; fillRange(el, p, b); } }
@@ -1106,6 +1106,16 @@ function syncAudio(force) {
     try { va.currentTime = v.currentTime; } catch (e) {}
   }
 }
+// ---- play history / resume (shared store, keyed by the video's page URL)
+function reportProgress(force) {
+  if (!cur || !cur.pageUrl || !v.getAttribute('src')) return;
+  const now = Date.now(); if (!force && now - progAt < 4000) return;
+  progAt = now;
+  const d = v.duration || cur.duration || 0, sec = v.currentTime || 0;
+  try { api().progress(cur.pageUrl, sec, d, mediaKind, !v.paused && !v.ended, !!v.ended,
+                       cur.title || '', cur.channel || '', cur.thumb || ''); } catch (e) {}
+}
+window.addEventListener('pagehide', () => reportProgress(true));
 function busy(msg) { const b = $('busy'); b.hidden = !msg; if (msg) $('busytxt').textContent = msg; }
 function showError(msg) { $('empty').hidden = false; $('empty').firstElementChild.innerHTML = '⚠ ' + esc(msg); busy(''); }
 function fmtN(n) { if (n == null) return ''; if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M'; if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K'; return String(n); }
@@ -1120,10 +1130,19 @@ async function loadVideo(text, o) {
     const r = await api().load(text);
     if (t !== req) return;
     if (r.error) throw new Error(r.error);
+    // Pick up where this video was left off, unless a point was given.
+    let at = o.at || 0;
+    if (!at) {
+      try {
+        const p = await api().resume(r.video.pageUrl || text);
+        if (t !== req) return;
+        if (p && !p.completed && p.sec > 5) { at = p.sec; toast('Resuming where you left off'); }
+      } catch (e) {}
+    }
     if (keep && Number.isInteger(o.index) && o.index >= 0) {
       qindex = o.index; await setQueue(qitems, qindex);
     }
-    renderUp(); startVideo(r.video, {play: !!o.play});
+    renderUp(); startVideo(r.video, {play: !!o.play, at});
   } catch (e) {
     if (t === req) {
       const msg = e.message || String(e);
@@ -1381,12 +1400,13 @@ v.addEventListener('playing', () => {
   // the picture, so there is nothing to re-seek.
   if (va.getAttribute('src') && va.paused) va.play().catch(() => {});
 });
-v.addEventListener('pause', () => { va.pause(); renderPlay(); wake(); try { api().notify_playing(false); } catch (e) {} });
+v.addEventListener('pause', () => { va.pause(); renderPlay(); wake(); try { api().notify_playing(false); } catch (e) {} reportProgress(true); });
 v.addEventListener('waiting', () => { if (cur) busy('Buffering…'); if (va.getAttribute('src') && !va.paused) va.pause(); });
 v.addEventListener('canplay', () => busy(''));
 v.addEventListener('loadedmetadata', () => { busy(''); if (pendingSeek) { v.currentTime = pendingSeek; pendingSeek = 0; } upd(); });
 v.addEventListener('ended', () => {
   va.pause();
+  reportProgress(true);
   renderPlay();
   if (!P.loop && P.autoplay && qindex + 1 < qitems.length) playQueueAt(qindex + 1);
 });
@@ -1409,8 +1429,10 @@ function upd() {
   syncSeek(p * 10, p, b);
   setTimes(fmt(v.currentTime, true), isFinite(d) ? fmt(d, true) : '00:00');
   syncAudio(false);
+  reportProgress(false);
 }
 v.addEventListener('timeupdate', upd); v.addEventListener('progress', upd);
+v.addEventListener('seeked', () => reportProgress(true));
 function bindSeek(el) {
   el.addEventListener('input', () => { seeking = true; syncSeek(el.value, el.value / 10); const c = fmt((v.duration || 0) * el.value / 1000, true); $('cur').textContent = c; $('mcur').textContent = c; });
   el.addEventListener('change', () => { if (v.duration) v.currentTime = v.duration * el.value / 1000; seeking = false; syncAudio(true); });
@@ -2183,6 +2205,19 @@ class _CommonApi:
 
     def notify_playing(self, on: bool = True) -> None:
         HUB.notify_playing(self._kind, bool(on))
+
+    def progress(self, url: str, sec: float = 0.0, duration: float = 0.0, kind: str = "",
+                 playing: bool = True, completed: bool = False,
+                 title: str = "", artist: str = "", thumb: str = "") -> Dict[str, Any]:
+        """The player reports where playback is; the shared store keeps the resume point."""
+        return media_store.record_progress(
+            str(url or ""), sec, duration, str(kind or self._kind), device="desktop",
+            playing=bool(playing), completed=bool(completed),
+            title=str(title or ""), artist=str(artist or ""), thumb=str(thumb or ""))
+
+    def resume(self, url: str) -> Dict[str, Any]:
+        """Where this item was left off, so the player can seek there on open."""
+        return media_store.progress(str(url or ""))
 
     def set_mini(self, on: bool) -> bool:
         return HUB.set_mini(self._kind, bool(on))

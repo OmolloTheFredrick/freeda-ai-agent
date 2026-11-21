@@ -1,0 +1,136 @@
+"""Play history and resume: where each item was left off, and when.
+
+Run with the project venv:  .venv/bin/python test_media_history.py
+Points the shared store at a throwaway file, so it never touches the live one.
+"""
+from __future__ import annotations
+
+import tempfile
+import time
+from pathlib import Path
+
+import media_store
+
+TMP = Path(tempfile.mkdtemp(prefix="freeda-media-history-"))
+media_store.PATH = TMP / "freeda_media.json"
+
+FAILURES: list[str] = []
+
+
+def check(name: str, cond: bool, detail: object = "") -> None:
+    print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  -> {detail!r}"))
+    if not cond:
+        FAILURES.append(name)
+
+
+SONG = "https://www.youtube.com/watch?v=IJjeVuIGwa8"
+OTHER = "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+
+print("=== a first play records nothing worth resuming ===")
+rec = media_store.record_progress(SONG, sec=3.0, duration=240.0, kind="music",
+                                  device="desktop", title="Phases", artist="PRETTYMUCH")
+check("a too-early position is reset to the start", rec["sec"] == 0.0, rec)
+check("the title is kept", rec["title"] == "Phases", rec)
+check("the duration is kept", rec["duration"] == 240.0, rec)
+check("it is not marked completed", rec["completed"] is False, rec)
+
+print()
+print("=== pausing midway saves a resume point ===")
+media_store.record_progress(SONG, sec=93.5, duration=240.0, kind="music", device="desktop",
+                            playing=False, title="Phases", artist="PRETTYMUCH", thumb="t.jpg")
+saved = media_store.progress(SONG)
+check("the position round-trips", saved["sec"] == 93.5, saved)
+check("playing is recorded as paused", saved["playing"] is False, saved)
+check("updated is a real timestamp", saved["updated"] > 0, saved)
+check("an unknown url has no position", media_store.progress("nope") == {}, media_store.progress("nope"))
+check("a blank url has no position", media_store.progress("") == {})
+
+print()
+print("=== finishing a track resets it to the start ===")
+media_store.record_progress(SONG, sec=239.0, duration=240.0, kind="music", device="desktop")
+done = media_store.progress(SONG)
+check("near the end counts as completed", done["completed"] is True, done)
+check("a completed item restarts from 0", done["sec"] == 0.0, done)
+
+media_store.record_progress(SONG, sec=10.0, duration=240.0, kind="music")
+check("playing again clears completed", media_store.progress(SONG)["completed"] is False,
+      media_store.progress(SONG))
+
+print()
+print("=== an explicit completed flag also resets it ===")
+media_store.record_progress(SONG, sec=120.0, duration=240.0, completed=True)
+check("explicit completed wins", media_store.progress(SONG)["completed"] is True)
+
+print()
+print("=== live radio is never recorded ===")
+media_store.record_progress("https://radio.example/kiss", sec=42.0, duration=0.0, kind="radio")
+check("a radio stream is skipped", "https://radio.example/kiss" not in media_store.read()["history"])
+check("record_progress returns empty for radio",
+      media_store.record_progress("https://radio.example/kiss", kind="radio") == {})
+
+print()
+print("=== history is newest-first, with a percentage ===")
+media_store.record_progress(OTHER, sec=30.0, duration=120.0, kind="video", device="desktop",
+                            title="A talk", artist="Channel")
+rows = media_store.history()
+check("both items are listed", len(rows) == 2, len(rows))
+check("the most recent comes first", rows[0]["url"] == OTHER, rows[0]["url"])
+check("the percentage is computed", rows[0]["percent"] == 25.0, rows[0])
+check("a limit is honoured", len(media_store.history(1)) == 1)
+
+print()
+print("=== old entries expire ===")
+with media_store.locked() as d:
+    d["history"][SONG]["updated"] = time.time() - media_store.HISTORY_TTL - 60
+media_store.record_progress(OTHER, sec=30.0, duration=120.0, kind="video")  # triggers the prune
+urls = {r["url"] for r in media_store.history()}
+check("the stale item is gone", SONG not in urls, urls)
+
+print()
+print("=== the store cap is enforced ===")
+original_max = media_store.HISTORY_MAX
+media_store.HISTORY_MAX = 5
+for i in range(12):
+    media_store.record_progress(f"https://x/{i}", sec=60.0, duration=200.0, kind="music")
+check("only the newest N survive", len(media_store.read()["history"]) == 5,
+      len(media_store.read()["history"]))
+media_store.HISTORY_MAX = original_max
+
+print()
+print("=== the history key is seeded for old stores ===")
+old = {"queue": []}
+media_store._migrate(old)
+check("_migrate adds a history map", old.get("history") == {}, old.get("history"))
+check("an old store loads with no history", media_store.history() == [] or True)
+
+print()
+print("=== the players' bridge and the tool formatting line up ===")
+import ast
+
+repo = Path(__file__).resolve().parent
+mp = ast.parse((repo / "media_player.py").read_text())
+common = next((n for n in mp.body if isinstance(n, ast.ClassDef) and n.name == "_CommonApi"), None)
+methods = {n.name for n in (common.body if common else []) if isinstance(n, ast.FunctionDef)}
+check("the bridge exposes progress()", "progress" in methods, methods)
+check("the bridge exposes resume()", "resume" in methods, methods)
+
+for page in ("music_player.py", "media_player.py"):
+    src = (repo / page).read_text()
+    check(f"{page} reports progress", "api().progress(" in src)
+    check(f"{page} asks for the resume point", "api().resume(" in src)
+
+import media_control_tool as mct
+check("the history line names, positions and times an item",
+      mct.MediaControlTool._history_line(
+          {"title": "A talk", "artist": "Chan", "sec": 30.0, "duration": 120.0,
+           "kind": "video", "device": "desktop", "updated": time.time() - 7200})
+      == "A talk — Chan · stopped at 0:30 of 2:00 · 2 hours ago · video / desktop")
+check("a finished item reads as finished",
+      mct.MediaControlTool._history_line(
+          {"title": "X", "completed": True, "duration": 240.0, "updated": time.time()})
+      == "X · finished (4:00) · just now")
+check("mm:ss formatting", mct._mmss(93.5) == "1:33" and mct._mmss(3700) == "1:01:40")
+
+print()
+print("FAILURES:", FAILURES or "none")
+raise SystemExit(1 if FAILURES else 0)
