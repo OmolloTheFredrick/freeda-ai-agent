@@ -351,16 +351,30 @@ def progress(url: str) -> Dict[str, Any]:
     return dict(item) if item else {}
 
 
-def history(limit: int = 20) -> List[Dict[str, Any]]:
-    """Recently played items, newest first, with the position each was left at."""
+def history(limit: int = 20, since: float = 0.0, kind: str = "") -> List[Dict[str, Any]]:
+    """Recently played items, newest first, with the position each was left at.
+
+    ``since`` drops anything last played before that epoch (0 = no lower bound),
+    and ``kind`` keeps one media kind (``music``/``video``/``movie``) so
+    listening and watching can be asked about separately. ``kind='video'``
+    matches movies too, since both are watching.
+    """
     rows = sorted((read().get("history") or {}).items(),
                   key=lambda kv: float(kv[1].get("updated") or 0), reverse=True)
+    kind = str(kind or "").lower()
+    want = {"video", "movie"} if kind == "video" else ({kind} if kind else set())
     out: List[Dict[str, Any]] = []
-    for url, item in rows[: max(1, int(limit or 20))]:
+    for url, item in rows:
+        if since and float(item.get("updated") or 0) < since:
+            continue
+        if want and str(item.get("kind") or "").lower() not in want:
+            continue
         duration = float(item.get("duration") or 0)
         sec = float(item.get("sec") or 0)
         out.append({**item, "url": url,
                     "percent": round(sec / duration * 100, 1) if duration > 0 else 0.0})
+        if len(out) >= max(1, int(limit or 20)):
+            break
     return out
 
 

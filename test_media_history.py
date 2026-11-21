@@ -79,6 +79,40 @@ check("the percentage is computed", rows[0]["percent"] == 25.0, rows[0])
 check("a limit is honoured", len(media_store.history(1)) == 1)
 
 print()
+print("=== history can be windowed and filtered to one kind ===")
+import media_control_tool as mct
+_saved_path = media_store.PATH
+media_store.PATH = TMP / "freeda_media_window.json"   # isolate from the store above
+now = time.time()
+with media_store.locked() as d:
+    d["history"] = {
+        "https://w/recent-music": {"title": "Recent Song", "artist": "A", "sec": 10.0,
+                                   "duration": 200.0, "kind": "music", "device": "desktop", "updated": now - 600},
+        "https://w/old-music": {"title": "Old Song", "artist": "A", "sec": 10.0,
+                                "duration": 200.0, "kind": "music", "device": "desktop", "updated": now - 5 * 3600},
+        "https://w/recent-video": {"title": "Recent Talk", "artist": "B", "sec": 10.0,
+                                   "duration": 200.0, "kind": "video", "device": "desktop", "updated": now - 1200},
+        "https://w/recent-movie": {"title": "Recent Film", "artist": "C", "sec": 10.0,
+                                   "duration": 200.0, "kind": "movie", "device": "desktop", "updated": now - 1800},
+    }
+recent = {r["url"] for r in media_store.history(since=now - 3600)}
+check("a since cutoff drops older plays",
+      recent == {"https://w/recent-music", "https://w/recent-video", "https://w/recent-movie"}, recent)
+check("kind='video' keeps videos and movies (watching)",
+      {r["url"] for r in media_store.history(kind="video")}
+      == {"https://w/recent-video", "https://w/recent-movie"})
+check("kind='movie' keeps only movies",
+      {r["url"] for r in media_store.history(kind="movie")} == {"https://w/recent-movie"})
+check("window and kind combine",
+      [r["url"] for r in media_store.history(since=now - 3600, kind="music")] == ["https://w/recent-music"])
+said = mct.MediaControlTool._history(hours=1, kind="music")
+check("the tool names the window and kind",
+      said.splitlines()[0] == "Recently played in the last 1 hour (music) (newest first):", said.splitlines()[0])
+check("the tool's window keeps only the recent music",
+      said.count("- ") == 1 and "Recent Song" in said, said)
+media_store.PATH = _saved_path
+
+print()
 print("=== old entries expire ===")
 with media_store.locked() as d:
     d["history"][SONG]["updated"] = time.time() - media_store.HISTORY_TTL - 60
@@ -120,16 +154,26 @@ for page in ("music_player.py", "media_player.py"):
     check(f"{page} asks for the resume point", "api().resume(" in src)
 
 import media_control_tool as mct
+_line_when = time.time() - 7200
 check("the history line names, positions and times an item",
       mct.MediaControlTool._history_line(
           {"title": "A talk", "artist": "Chan", "sec": 30.0, "duration": 120.0,
-           "kind": "video", "device": "desktop", "updated": time.time() - 7200})
-      == "A talk — Chan · stopped at 0:30 of 2:00 · 2 hours ago · video / desktop")
+           "kind": "video", "device": "desktop", "updated": _line_when})
+      == f"A talk — Chan · stopped at 0:30 of 2:00 · {mct._clock(_line_when)} (2 hours ago) · video / desktop")
 check("a finished item reads as finished",
-      mct.MediaControlTool._history_line(
-          {"title": "X", "completed": True, "duration": 240.0, "updated": time.time()})
-      == "X · finished (4:00) · just now")
+      (lambda line: line.startswith("X · finished (4:00) · ") and line.endswith("(just now)"))(
+          mct.MediaControlTool._history_line(
+              {"title": "X", "completed": True, "duration": 240.0, "updated": time.time()})))
 check("mm:ss formatting", mct._mmss(93.5) == "1:33" and mct._mmss(3700) == "1:01:40")
+
+import re
+check("a play today shows its clock as HH:MM", bool(re.fullmatch(r"\d{2}:\d{2}", mct._clock(time.time()))),
+      mct._clock(time.time()))
+check("an older play names the day too", "," in mct._clock(time.time() - 3 * 86400),
+      mct._clock(time.time() - 3 * 86400))
+check("a window reads naturally", mct._hours_text(4) == "4 hours" and mct._hours_text(1) == "1 hour"
+      and mct._hours_text(0.5) == "30 minutes",
+      (mct._hours_text(4), mct._hours_text(1), mct._hours_text(0.5)))
 
 print()
 print("=== the phone and TV reporters and their bridge line up ===")
