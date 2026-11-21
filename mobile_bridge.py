@@ -1132,7 +1132,17 @@ async def handle_request(websocket, data: dict) -> None:
                 params.get("item"), str(params.get("station") or "")))
         elif method == "media.now":
             await _reply(websocket, req_id, result=await asyncio.to_thread(
-                mobile_media.now_playing, params.get("item"), bool(params.get("playing", True))))
+                mobile_media.now_playing, params.get("item"), bool(params.get("playing", True)),
+                str(params.get("device") or "phone")))
+        elif method == "media.progress":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.report_progress, params.get("item"), params.get("sec") or 0,
+                params.get("duration") or 0, str(params.get("kind") or ""),
+                bool(params.get("playing", True)), bool(params.get("completed", False)),
+                str(params.get("device") or "phone")))
+        elif method == "media.resume":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.resume, str(params.get("target") or "")))
         elif method == "media.library":
             await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.library))
         elif method == "media.playlist":

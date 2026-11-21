@@ -579,6 +579,17 @@ export class GatewayClient {
     return this.request('media.now', { item, playing });
   }
 
+  /** Where the phone has reached in an item, so it can be resumed later. */
+  mediaProgress(item: MediaHit, sec: number, duration: number, kind: MediaKind,
+                playing: boolean, completed = false): Promise<Record<string, unknown>> {
+    return this.request('media.progress', { item, sec, duration, kind, playing, completed, device: 'phone' });
+  }
+
+  /** The saved position for an item, for resume on open. */
+  mediaResume(target: string): Promise<{ sec?: number; duration?: number; completed?: boolean }> {
+    return this.request('media.resume', { target });
+  }
+
   mediaLibrary(): Promise<{ playlists: { name: string; count: number }[] }> {
     return this.request('media.library', {});
   }

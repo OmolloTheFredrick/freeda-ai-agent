@@ -212,3 +212,25 @@ export function toggleMusicLike(item: SharedVideoItem): Promise<{ liked: boolean
 export function songInfo(item: SharedVideoItem): Promise<{ info?: Record<string, any> }> {
   return call('media.info', { item }, 180_000);
 }
+
+/** Where the TV has reached in an item, so any device can resume it later. */
+export function reportProgress(
+  item: SharedVideoItem,
+  sec: number,
+  duration: number,
+  kind: ResolveKind,
+  playing: boolean,
+  completed = false,
+): Promise<Record<string, unknown>> {
+  return call('media.progress', { item, sec, duration, kind, playing, completed, device: 'tv' }, 15_000);
+}
+
+/** The saved position for an item, for resume on open. */
+export function resumeMedia(target: string): Promise<{ sec?: number; duration?: number; completed?: boolean }> {
+  return call('media.resume', { target }, 15_000);
+}
+
+/** Record what the TV is playing now, so Freeda's device view lists it. */
+export function reportNow(item: SharedVideoItem, playing = true): Promise<{ ok: boolean }> {
+  return call('media.now', { item, playing, device: 'tv' }, 15_000);
+}
