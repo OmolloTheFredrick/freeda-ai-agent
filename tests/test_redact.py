@@ -56,9 +56,26 @@ def test_jira_credential_gets_its_own_placeholder():
 
 
 def test_high_entropy_beside_trigger_redacted():
-    safe, counts = redact.redact("the access token is AAAAbbbbCCCCddddEEEEffffGGGG1234")
+    secret = "aB3dE6gH9jK2mN5pQ8rS1tU4vW7xY0zC2bD5fG8"
+    safe, counts = redact.redact(f"the access token is {secret}")
     assert counts.get("secret") == 1
-    assert "AAAAbbbbCCCCddddEEEEffffGGGG1234" not in safe
+    assert secret not in safe
+
+
+def test_code_identifiers_and_paths_beside_trigger_are_not_redacted():
+    # A snake_case identifier with no digits, and a file path, are not secrets.
+    line = ("the token helper is get_user_access_token_from_cache_v2 and the "
+            "token file is /Users/me/project/config/settings.json")
+    safe, counts = redact.redact(line)
+    assert "get_user_access_token_from_cache_v2" in safe
+    assert "/Users/me/project/config/settings.json" in safe
+    assert not counts.get("secret")
+
+
+def test_low_entropy_repeated_blob_not_redacted():
+    safe, counts = redact.redact("token " + "ab12" * 8)
+    assert "ab12ab12ab12" in safe
+    assert not counts.get("secret")
 
 
 def test_allowlist_spares_git_sha_and_uuid():

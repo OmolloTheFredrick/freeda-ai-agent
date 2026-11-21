@@ -15,6 +15,7 @@ Standard library only.
 """
 from __future__ import annotations
 
+import math
 import re
 from typing import Iterable
 
@@ -124,19 +125,53 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
 
 # --------------------------------------------------------------------------- API
 
+def _entropy(value: str) -> float:
+    """Shannon entropy in bits per character."""
+    if not value:
+        return 0.0
+    counts: dict[str, int] = {}
+    for char in value:
+        counts[char] = counts.get(char, 0) + 1
+    total = len(value)
+    return -sum((n / total) * math.log2(n / total) for n in counts.values())
+
+
+def is_secret_blob(blob: str) -> bool:
+    """True when a 32+ char blob looks like a secret, not a code artifact.
+
+    Precision guards keep ordinary code out: pure hex/UUIDs are allowlisted,
+    paths (a ``/``) are skipped, and a blob must carry digits, at least two
+    character classes and high enough entropy. A random API key or base64
+    secret clears these; English identifiers, slugs and paths do not.
+    """
+    if len(blob) < 32 or is_allowlisted(blob):
+        return False
+    if "/" in blob or "\\" in blob or "://" in blob:
+        return False
+    if blob[0] in "._-":
+        return False
+    # snake_case code identifiers (a common false positive beside "token"/"key"
+    # in test names and symbols) are not secrets.
+    if blob.count("_") >= 2 and re.fullmatch(r"[A-Za-z0-9_]+", blob):
+        return False
+    classes = sum((any(c.islower() for c in blob),
+                   any(c.isupper() for c in blob),
+                   any(c.isdigit() for c in blob)))
+    if classes < 2 or not any(c.isdigit() for c in blob):
+        return False
+    # Real base64/hex secrets sit near 5 bits/char; English identifiers and
+    # slugs sit near 3.5–4.0, so 4.2 keeps the false-positive rate low.
+    return _entropy(blob) >= 4.2
+
+
 def _high_entropy(text: str, counts: dict[str, int]) -> str:
-    """Redact 32+ char mixed blobs that sit next to a trigger word."""
+    """Redact 32+ char high-entropy blobs that sit next to a trigger word."""
     if not _TRIGGER_RE.search(text):
         return text
 
     def repl(match: re.Match[str]) -> str:
         blob = match.group(0)
-        if is_allowlisted(blob):
-            return blob
-        has_lower = any(c.islower() for c in blob)
-        has_upper = any(c.isupper() for c in blob)
-        has_digit = any(c.isdigit() for c in blob)
-        if sum((has_lower, has_upper, has_digit)) < 2:
+        if not is_secret_blob(blob):
             return blob
         counts[SECRET] = counts.get(SECRET, 0) + 1
         return _ph(SECRET)

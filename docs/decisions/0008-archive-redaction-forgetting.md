@@ -30,8 +30,12 @@ re-ingest, how are secrets stripped before storage, and what exactly does
   ordered patterns (provider keys, bot tokens, auth headers, `KEY=VALUE` env
   lines, private-key blocks, Jira credentials, and 32+ char high-entropy blobs
   beside a trigger word) and replaces each with `[REDACTED:<class>]`. Hashes,
-  git SHAs and UUIDs are allowlisted so ordinary content is not mangled.
-  `scan_transcripts()` reports counts and locations only, never values.
+  git SHAs and UUIDs are allowlisted so ordinary content is not mangled; the
+  high-entropy rule requires digits, two character classes and ≥4.2 bits/char
+  entropy, and skips paths and snake_case identifiers. A live scan of the
+  owner's real transcripts dropped from 7,183 to 155 hits while keeping
+  base64/JWT-like tokens. `scan_transcripts()` reports counts and locations
+  only, never values.
 - **Cascade forgetting by id/count.** `archive.forget(confirm=True)` marks the
   located turns deleted and blanks their content (the row is kept so sequence
   numbers and provenance stay valid), marks every summary reached through the
