@@ -68,7 +68,7 @@ Phase 1 already added the principal gate (`policy.filter_tools`) in the client, 
 
 | Memory phase | Name | Depends on | Base-plan anchor |
 | --- | --- | --- | --- |
-| M0 | Per-session working memory | base Phase 3, §2.2/§2.3 | after Phase 3 |
+| M0 | Per-session working memory ✅ | base Phase 3, §2.2/§2.3 | after Phase 3 |
 | M1 | Working memory in the turn + hand-over | M0, base Phase 5 | with/after Phase 5 |
 | M2 | Long-term store (`mem`) | base Phase 4, §2.1 | after Phase 4 |
 | M3 | Automatic retrieval | M2, base §20 work | folds into base Phase 4/5 §20 |
@@ -148,8 +148,8 @@ Budgets and switches come from the env table in the tiers doc §8 (`FREEDA_MEMOR
 
 Test convention is unchanged (C11): pytest + `tests/`, every test uses the `freeda_home` fixture, no network, never touches the real home. Acceptance for each phase is the set of tiers-doc §11 scenarios tagged with it, plus the metric rows in §12 that apply.
 
-**M0 — per-session working memory.** `freeda_core/working.py` + `working_tools.py`; file at `paths.principal_root(pid)/working/<sid>.md`; sections + `[w_xxxx]` entries + `<!-- pinned/source -->`; parse/render/trim (pinned never trimmed); `working_add/get/update/done/clear`; legacy `working_memory_*` aliases that log and map; one-time import of the old `freeda_working.md`; add names to `context.py` and `agent.select_tools`.
-Accept: **W1** (notebook has Goal/Decisions/Open items, status matches the file), **W3** (session B does not inherit A; A intact on return). Plus: a value over budget trims non-pinned oldest-first and never drops a pinned entry; legacy aliases produce identical stored content. Tests: `test_working.py`, `test_working_aliases.py`.
+**M0 — per-session working memory. ✅ DONE.** `freeda_core/working.py` + `working_tools.py`; file at `paths.principal_root(pid)/working/<sid>.md`; sections + `[w_xxxx]` entries + `<!-- pinned/source -->`; parse/render/trim (pinned never trimmed); `working_add/get/update/done/clear`; legacy `working_memory_*` aliases that log and map; one-time import of the old `freeda_working.md`; add names to `context.py` and `agent.select_tools`.
+Accept: **W1** (notebook has Goal/Decisions/Open items, status matches the file), **W3** (session B does not inherit A; A intact on return). Plus: a value over budget trims non-pinned oldest-first and never drops a pinned entry; legacy aliases produce identical stored content. Tests: `test_working.py`, `test_working_aliases.py` (18 passed). Verified: `pytest` 158 passed (was 140); harnesses `FAILURES: none`; `eval_recall.py` 11/11; phase4 live smoke 8/8. Decisions `0011`–`0013`.
 
 **M1 — working memory in the turn + hand-over.** Render the working block at the end of the user input only when changed or the segment is new (tiers doc §3.2 rule 5); pinned entries + open items into the hand-over block that base Phase 5 writes; `context_pin` and `context_status` (usage %, segment, tail size, time to compaction — from `context_utils.context_info`). 
 Accept: **S2** (pinned constraint survives three compactions verbatim, `working_get` shows it pinned), **S3** (trim order: old tool outputs first; summary/pointer with offer to re-read), **S4** (`context_status` returns real numbers), **W2** (new segment's first turn already knows Goal/Decisions), **W4** (correction supersedes; both values not active). Tests: `test_working_handover.py`, first half of `test_continuity.py`.

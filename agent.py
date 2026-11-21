@@ -24,7 +24,9 @@ from simple_web_search_tool import SimpleWebSearchTool
 from mode_tool import SwitchModeTool
 from media_control_tool import MediaControlTool
 from mpesa_tool import MpesaTransactionsTool
-from identity_tools import (
+from working_tools import (  # M0: per-session working memory
+    WorkingAddTool, WorkingGetTool, WorkingUpdateTool, WorkingDoneTool,
+    WorkingClearTool,
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
     begin_session,
 )
@@ -192,6 +194,9 @@ def select_tools(found: dict, modules: dict, mode: str = None):
         SelfGetTool(), SelfSetTool(),
         # Deprecated aliases, kept for one release and logged on use.
         IdentityGetTool(), IdentityAddTool(),
+        # M0 working memory: the new surface plus the logged legacy aliases.
+        WorkingAddTool(), WorkingGetTool(), WorkingUpdateTool(),
+        WorkingDoneTool(), WorkingClearTool(),
         WorkingMemoryAddTool(), WorkingMemoryGetTool(), WorkingMemoryClearTool(),
     ])
     # Freeda procedural memory: the reviewed skill catalog
@@ -283,7 +288,7 @@ Rules:
 4. Never say you lack internet or file access: use the tools.
 5. After a tool returns, answer using only that result. Keep routine replies brief; explain nontrivial results clearly and include the steps the user needs to understand what happened.
 6. If a tool returns an error, say plainly that it failed and what that means; never claim or imply the action succeeded.
-7. When the user states a standing preference or a lasting personal fact, save it with `master_set` (or `memory_add` for general recall); use `working_memory_add` for session-only notes. Freeda's own principles and traits go through `self_set`, which is queued for the owner's approval. Do not ask permission first for the owner's own notes.
+7. When the user states a standing preference or a lasting personal fact, save it with `master_set` (or `memory_add` for general recall); use `working_add` for session-only notes (Goal, Decisions, Constraints, Open items, Findings, Refs) and `working_get` to see where a task stands. Freeda's own principles and traits go through `self_set`, which is queued for the owner's approval. Do not ask permission first for the owner's own notes.
 8. Before a multi-step task, check the skill list below if one is shown. When you work out a new repeatable procedure, record it with `skill_add`; it stays a draft until it is approved, so do not rely on it again yet.
 {skills}
 ## CLI tools available via `exec`
@@ -573,7 +578,11 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             except BaseException:
                 pass
 
-WORKING_TOOL_NAMES = {"working_memory_add", "working_memory_get", "working_memory_clear"}
+WORKING_TOOL_NAMES = {
+    "working_add", "working_get", "working_update", "working_done",
+    "working_clear",
+    "working_memory_add", "working_memory_get", "working_memory_clear",
+}
 
 
 def tool_result_text(result, limit=8000):

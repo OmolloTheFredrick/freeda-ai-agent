@@ -31,7 +31,15 @@
       "session_recall",
       "session_read",
       "session_list",
-      "compact_now"
+      "compact_now",
+      "working_add",
+      "working_get",
+      "working_update",
+      "working_done",
+      "working_clear",
+      "working_memory_add",
+      "working_memory_clear",
+      "working_memory_get"
     ],
     "plan": [
       "switch_mode",
@@ -70,7 +78,12 @@
       "session_recall",
       "session_read",
       "session_list",
-      "compact_now"
+      "compact_now",
+      "working_add",
+      "working_get",
+      "working_update",
+      "working_done",
+      "working_clear"
     ],
     "work": "*",
     "terminal": "*",
@@ -282,20 +295,45 @@
       "desc": "Propose a relationship edge for approval",
       "source": "memory_file_tools"
     },
+    "working_add": {
+      "cmd": "/work_add",
+      "desc": "Add one entry to the session's working notebook",
+      "source": "working_tools"
+    },
+    "working_get": {
+      "cmd": "/work",
+      "desc": "Read the session's working notebook",
+      "source": "working_tools"
+    },
+    "working_update": {
+      "cmd": "/work_update",
+      "desc": "Edit or close one working entry by id",
+      "source": "working_tools"
+    },
+    "working_done": {
+      "cmd": "/work_done",
+      "desc": "Close the task, archive and clear the notebook",
+      "source": "working_tools"
+    },
+    "working_clear": {
+      "cmd": "/work_clear",
+      "desc": "Clear the working notebook without archiving",
+      "source": "working_tools"
+    },
     "working_memory_add": {
       "cmd": "/note",
       "desc": "Append a line to working memory",
-      "source": "identity_tools"
+      "source": "working_tools"
     },
     "working_memory_get": {
       "cmd": "/notes",
       "desc": "Read the working memory",
-      "source": "identity_tools"
+      "source": "working_tools"
     },
     "working_memory_clear": {
       "cmd": "/notes_clear",
       "desc": "Clear the working memory",
-      "source": "identity_tools"
+      "source": "working_tools"
     },
     "read_pdf": {
       "cmd": "/pdf",
