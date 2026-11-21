@@ -69,6 +69,15 @@ class ApprovalRequest:
     # Choosing one still counts as approved; ``ApprovalDecision.option`` says
     # which, so the caller can act differently from a plain approve.
     options: list[dict[str, str]] = field(default_factory=list)
+    # Structured questions for the multi-field "question form" card (OpenCode's
+    # ``question`` tool today, any tool tomorrow). One entry per field:
+    #   {"key": "q0", "title": "Fruit", "description": "Which fruit?",
+    #    "type": "string" | "multiselect" | ..., "multiple": bool,
+    #    "options": [{"value": ..., "label": ..., "description": ...}],
+    #    "custom": bool, "required": bool}
+    # The card renders one control per field and returns the selected or typed
+    # values on ``ApprovalDecision.answers``.
+    fields: list[dict[str, Any]] = field(default_factory=list)
 
     def payload(self) -> dict[str, Any]:
         return {
@@ -82,6 +91,7 @@ class ApprovalRequest:
             "approve_label": self.approve_label,
             "deny_label": self.deny_label,
             "options": [dict(row) for row in self.options],
+            "fields": [dict(row) for row in self.fields],
         }
 
 
@@ -95,6 +105,9 @@ class ApprovalDecision:
     # Which affirmative was chosen: "" for the default approve button, or the
     # ``id`` of one of the request's extras.
     option: str = ""
+    # Values for a multi-field request (``ApprovalRequest.fields``), keyed by
+    # field key. Empty for a plain approve/deny.
+    answers: dict[str, Any] = field(default_factory=dict)
 
     def __bool__(self) -> bool:
         return self.approved
@@ -178,7 +191,8 @@ class ApprovalBroker:
         return ApprovalDecision(False, "no decision was recorded", "ui")
 
     def resolve(self, request_id: str, approved: bool, reason: str = "",
-                option: str = "") -> bool:
+                option: str = "",
+                answers: Optional[dict[str, Any]] = None) -> bool:
         """Answer a pending request. Called from the UI bridge."""
         if not request_id:
             return False
@@ -192,6 +206,7 @@ class ApprovalBroker:
             reason or ("approved" if approved else "declined"),
             "ui",
             str(option or ""),
+            dict(answers or {}),
         )
         event.set()
         return True
@@ -240,6 +255,9 @@ class ApprovalBroker:
             print("\n" + req.code, file=sys.stderr)
         for row in req.meta:
             print(f"  {row.get('label', '')}: {row.get('value', '')}", file=sys.stderr)
+        fields = [fld for fld in req.fields if fld.get("key")]
+        if fields:
+            return self._fallback_fields(req, fields)
         options = [opt for opt in req.options if opt.get("id") and opt.get("label")]
         if options:
             print(f"  y) {req.approve_label}", file=sys.stderr)
@@ -268,6 +286,40 @@ class ApprovalBroker:
             option,
         )
 
+    def _fallback_fields(self, req: ApprovalRequest,
+                         fields: list[dict[str, Any]]) -> ApprovalDecision:
+        """Collect answers for a multi-field request from the terminal."""
+        answers: dict[str, Any] = {}
+        for fld in fields:
+            key = str(fld.get("key") or "")
+            options = [opt for opt in (fld.get("options") or [])
+                       if isinstance(opt, dict) and opt.get("value") is not None]
+            print("\n" + str(fld.get("title") or key), file=sys.stderr)
+            description = str(fld.get("description") or "")
+            if description:
+                print(description, file=sys.stderr)
+            for idx, opt in enumerate(options, 1):
+                label = str(opt.get("label") or opt.get("value"))
+                print(f"  {idx}) {label}", file=sys.stderr)
+            try:
+                raw = input("> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                raw = ""
+            if not raw:
+                continue
+            if options and raw.isdigit() and 1 <= int(raw) <= len(options):
+                value = str(options[int(raw) - 1]["value"])
+            else:
+                value = raw
+            if fld.get("multiple") or fld.get("type") == "multiselect":
+                answers[key] = [part.strip() for part in value.split(",") if part.strip()]
+            else:
+                answers[key] = value
+        if answers:
+            return ApprovalDecision(True, "answered at the terminal", "terminal", "",
+                                    answers)
+        return ApprovalDecision(False, "declined at the terminal", "terminal")
+
 
 BROKER = ApprovalBroker()
 
@@ -293,13 +345,15 @@ def request_approval(
     deny_label: str = "Deny",
     kind: str = "approval",
     options: Optional[list[dict[str, str]]] = None,
+    fields: Optional[list[dict[str, Any]]] = None,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> ApprovalDecision:
     """Ask the user to approve an action; returns their decision.
 
     ``options`` adds affirmative choices beyond the approve button, such as
     ``[{"id": "active", "label": "Save & activate"}]``; the chosen id comes back
-    on ``ApprovalDecision.option``.
+    on ``ApprovalDecision.option``. ``fields`` turns the card into a question
+    form and the typed/selected values come back on ``ApprovalDecision.answers``.
     """
     return BROKER.request(
         ApprovalRequest(
@@ -312,6 +366,7 @@ def request_approval(
             deny_label=deny_label,
             kind=kind,
             options=[dict(row) for row in (options or [])],
+            fields=[dict(row) for row in (fields or [])],
         ),
         timeout=timeout,
     )

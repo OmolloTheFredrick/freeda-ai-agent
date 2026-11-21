@@ -126,7 +126,9 @@ def delegate(payload: dict[str, Any], surface: str, timeout: float) -> bool:
             import approvals
             approvals.resolve(request_id, bool(answer.get("approved")),
                               str(answer.get("reason") or ""),
-                              str(answer.get("option") or ""))
+                              str(answer.get("option") or ""),
+                              answer.get("answers") if isinstance(
+                                  answer.get("answers"), dict) else {})
         except Exception:  # noqa: BLE001 - the broker may already have timed out
             pass
 
@@ -167,7 +169,7 @@ def pending_for(surface: str) -> list[dict[str, Any]]:
 
 
 def answer(request_id: str, approved: bool, option: str = "", reason: str = "",
-           surface: str = "") -> bool:
+           surface: str = "", answers: Optional[dict[str, Any]] = None) -> bool:
     """Record the owner's decision for a card handed off by another process."""
     request_id = str(request_id or "")
     if not request_id or not _pending_path(request_id).exists():
@@ -178,6 +180,7 @@ def answer(request_id: str, approved: bool, option: str = "", reason: str = "",
             "approved": bool(approved),
             "option": str(option or ""),
             "reason": str(reason or ""),
+            "answers": dict(answers or {}),
             "surface": str(surface or ""),
             "answered_at": time.time(),
         })
