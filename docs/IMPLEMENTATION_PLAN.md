@@ -1,0 +1,219 @@
+# Freeda: Principals, Memory, Sessions & Agent Policy — Grounded Implementation Plan
+
+Date: 2026-11-21 (rev 2)
+Basis: `docs/Freeda Principals, Memory, Sessions and Agent Policy (Implementation Spec v3).md` ("the spec") plus first-hand verification of every V-item against the repository. Phase 0 is **implemented** (commit `21326b2`, branch `feat/freeda-hardening`).
+Authority: this document is authoritative over both spec versions where they disagree; where the spec is right it is restated here with the code evidence attached.
+
+> Scope guard: owner-only-first. `principal`, `scope` and `provenance` fields exist from day one and their enforcement paths are built and tested, but no UI is built for principals that do not exist. Non-owner identity (Tailscale / PIN / QR) is Phase 9 and deferred.
+
+## 0. Verdict
+
+The spec v3 is now the same plan I would build. It folds in all seven corrections raised in the earlier review (§21: journal transcripts, segment serializer, two indexes, opaque keys, hand-over sizing, Telegram `run_turn`, phone-token sequencing), so the factual disagreements are closed.
+
+Two things changed versus my rev 1:
+
+1. **New §20 "Continuity"** is a real addition and is the right one. It closes the gap between the archive (Phase 4) and compaction/hand-over (Phase 5): automatic pre-turn retrieval, scoped `session_recall` with drill-down, and recall pointers in the hand-over block. Build it **inside Phases 4–5**, not as a later phase.
+2. **§21's closing note is partly stale.** It says to "preserve the uncommitted media-history work". That work is already committed and merged to `main` (`3989301` → merge `d861aff`), so nothing needs preserving.
+
+Remaining amendments are small and listed in §2. Recommendation: build Phases 1–5 now (Phase 0 done), fold §20 into 4–5, and defer 6–9 as the spec says.
+
+## 1. Verification status
+
+### 1.1 V-items — resolved
+
+All V-items are now recorded in the spec (§4, §21) and my independent checks against the code matched. The actionable facts (not restated in full here):
+
+- **Transcripts (V3):** PyClaw `~/.pyclaw/sessions/*.jsonl` are a version-3 event journal — `record["message"]["role"|"content"]`, skip non-`message` records, skip `*.jsonl.<ts>.bak`. Code-mode `~/.freeda/conversations/*.jsonl` are flat `{ts, backend, role, content}`.
+- **Serializers (V1/C2):** `Session.save()` writes one JSON object, not JSONL; write our own journal-style serializer for segments.
+- **Indexes (C5):** extend `~/.freeda/sessions.json` **and** `~/.freeda/code_sessions.json` (keys `c-<ts>-<hex>`); `copilot_sessions.json` is a third, narrower index. Keys are opaque hashes — "one chat per principal" is a mapping, not a rename.
+- **Window (§12.3):** configured `qwen/qwen3.5-9b` is 32,768 tokens, so 15% ≈ 4,915 and the existing 6,000-char `code_backend.handoff(max_chars=6000)` (`code_backend.py:536`) already fits.
+- **Telegram (V5):** resolve/set the principal in the shared `mobile_bridge.run_turn` core, covering both message and callback-query paths.
+- **C1 phone token:** shipped in Phase 0.
+
+### 1.2 Phase 0 — built and verified
+
+Commit `21326b2` on `feat/freeda-hardening`:
+
+- `freeda_core/paths.py` — `home()`, `principal_root()`, `ensure_private_dir()` (0700), `write_private()` (atomic + 0600).
+- `freeda_core/bridge_token.py` — `resolve_token()` (`FREEDA_MOBILE_TOKEN` → `state/bridge_token`), constant-time `token_matches()`, `RateLimiter` (5/60 s → 5 min), `create_token_command()`.
+- `mobile_bridge.py` — dev-token fallback removed, refuses to start without a token, constant-time auth, per-address rate limit, token no longer logged.
+- Expo app — reads `EXPO_PUBLIC_GATEWAY_TOKEN`/`_URL` instead of the hard-coded token, guards the connect path, README documents it.
+- Test scaffold — `pytest.ini`, `requirements-dev.txt`, `tests/conftest.py` (`freeda_home` fixture), `docs/decisions/` template + C11.
+
+Verified: `pytest` 21 passed; no-token startup refuses and returns without binding; `tsc --noEmit` clean; `test_telegram_bridge.py` and `test_media_history.py` still report `FAILURES: none`.
+
+### 1.3 §20 Continuity — grounded
+
+The new section depends on Phase 4 (`archive.py`, `recall.py`) and Phase 5 (`compaction.py`). Grounding:
+
+- **Pre-turn retrieval** is a new step in the turn lifecycle. The hook already exists at `assistant.ask` (`assistant.py:249` → `:265` → `:284`), and the plan already edits that seam in Phase 1. For **code mode** the retrieval must run in `code_backend` before the `opencode run --session` subprocess, beside the existing hand-off (`code_backend.py:536` `handoff(max_chars=6000)`).
+- **VERIFY resolved — can OpenCode call recall on demand?** Not today. Code mode drives OpenCode as a non-interactive subprocess (`opencode run --session`) behind `PermissionProxy` (`opencode_permissions.py`); no Freeda recall tool is exposed to it. Options, cheapest first: (a) **inject only** (the §20.2 block) — recommended for Phases 4–5; (b) expose recall as an MCP server (the repo already wires MCP servers in `mcp.json`); (c) a `freeda recall` CLI the model can invoke. Record the choice in `docs/decisions/`.
+- **Drill-down** needs `session_read(session, segment, seq_from, seq_to)` and `session_recall` gaining `scope`/`depth`; the archive already stores `(session, segment, seq)` and `summaries` has the `stale` flag that §20.5 relies on.
+- **Budgets (§20.2):** ≤ 8% of the model's real window, 5 snippets default, 200 ms soft budget, skip trivial inputs, never block the turn.
+
+## 2. Corrections still to apply
+
+Most of rev 1's corrections are now folded into the spec. What remains:
+
+1. **Continuity placement (§20).** Add it to the phase table and the task lists, in Phase 4 (retrieval + scoped recall + `session_read`) and Phase 5 (hand-over recall pointers + consistency rules + `test_continuity.py`).
+2. **`session_recall` signature drift.** §20.3 gives it `scope`/`depth`; Appendix B still shows `session_recall(query, k=5)`. Implement the §20.3 signature and treat Appendix B as stale.
+3. **Session-id packing for pointers.** §20.2 examples use `<sid>#seg<N>#<from>-<to>`; keep that exact format so pointers are parseable.
+4. **New decision records** before Phase 3: `V1` (journal vs `save`), `V3` (both transcript shapes + `.bak`), `C5` (two indexes), plus the OpenCode-recall choice from §1.3.
+
+## 3. Phase order
+
+| Phase | Name | Depends on | Status |
+| --- | --- | --- | --- |
+| 0 | Hardening + test scaffold | — | **Implemented** (`21326b2`) |
+| 1 | Principal + access resolver + `policy.decide` | 0 | Ships now |
+| 2 | Markdown memory split + migration | 1 | Ships now |
+| 3 | Session model + visibility | 1 | Ships now |
+| 4 | Archive + recall + redaction + forgetting **+ pre-turn retrieval + scoped recall** | 1, 3 | Ships now |
+| 5 | Compaction + hand-over **+ recall pointers + consistency** | 4 | Ships now |
+| 6 | Facts + memory inbox | 4, 5 | Next |
+| 7 | Chronicle + snapshot on demand | 4, 6 | Later |
+| 8 | Agent policy + spawn | 1 | Later (needs a 2nd tier) |
+| 9 | Identity for non-owners (Tailscale / PIN / QR) | 1, 8 | Deferred |
+
+Do not start phase N+1 until N's acceptance criteria pass. Phases 4 and 5 are the same bounded-work estimate with continuity folded in; if it grows, split §20 into a "Phase 4b" rather than pushing it later.
+
+## 4. Schemas (grounded)
+
+### 4.1 `archive.db` (per principal) — Phase 4
+
+```sql
+CREATE TABLE turns (
+  id INTEGER PRIMARY KEY, session TEXT, segment TEXT, seq INTEGER,
+  role TEXT, source TEXT,                 -- user | assistant | tool:<name> | summary
+  ts INTEGER, scope TEXT DEFAULT 'owner', tainted INTEGER DEFAULT 0,
+  content TEXT, redacted INTEGER DEFAULT 0, deleted_at INTEGER);
+CREATE VIRTUAL TABLE turns_fts USING fts5(content, content='turns', content_rowid='id');
+CREATE TABLE summaries (
+  id INTEGER PRIMARY KEY, session TEXT, segment TEXT,
+  turn_from INTEGER, turn_to INTEGER, body TEXT, structured_json TEXT,
+  created INTEGER, stale INTEGER DEFAULT 0);
+CREATE TABLE sources (derived_kind TEXT, derived_id INTEGER, turn_id INTEGER);
+CREATE TABLE facts (                        -- Phase 6
+  id INTEGER PRIMARY KEY, subject TEXT, predicate TEXT, object TEXT,
+  scope TEXT DEFAULT 'owner', confidence REAL, status TEXT,
+  superseded_by INTEGER, created INTEGER, updated INTEGER);
+```
+
+Per-principal DB ⇒ a guest query cannot reach owner rows. Within a root, `scope` and `tainted` are applied **inside the FTS query**. `(session, segment, seq)` is the uniqueness key for idempotent ingestion. Recall is keyed by **logical session**, so a turn in segment 3 searches segments 1–2 identically (inputs to §20).
+
+### 4.2 `sessions.json` extension — Phase 3
+
+Existing keys unchanged; add on the same entry (`set_title(**extra)` carries them with no migration):
+
+```json
+{
+  "b672cce290a0": {
+    "title": "Chat", "kind": "chat", "visibility": "workspace",
+    "principal": "owner", "parent": null, "project": null,
+    "segments": ["b672cce290a0.seg1.jsonl", "b672cce290a0.seg2.jsonl"],
+    "active_segment": "b672cce290a0.seg2.jsonl",
+    "compactions": [{"from": "seg1", "to": "seg2", "ts": 1795000000, "summary_id": 12}],
+    "context": {"percent": 31, "tps": 24.5}
+  }
+}
+```
+
+Principal→session mapping lives in a small sidecar, e.g. `{"owner": {"chat": "b672cce290a0"}}`, never in key names. Back-fill: `kind` = `chat` if no project, `project` if tied to a code folder (from `code_sessions.json` `folder`), `internal` for sub-agent/cron/widget; `visibility` = `hidden` for internal; `principal` = `owner`.
+
+### 4.3 Memory file entry — Phase 2
+
+```markdown
+## Entry title
+<!-- id: e_8f3a1c  scope: owner  updated: 2026-11-21  source: turn:owner-chat.seg2#41-44 -->
+Body text.
+```
+
+Scopes: `owner`, `all`, `role:<name>`. `memory_files.py` is the only parser/writer; loaders return only entries the principal's `memory_scopes` allow, before anything reaches the model.
+
+### 4.4 `config/access.toml` and `config/agents.toml`
+
+As in spec §8.2 / §15.1. Validate at load; refuse to start on bad glob, unknown role, duplicate id, unknown key. `access.toml` absent ⇒ documented owner-only compatibility mode.
+
+## 5. Module layout and integration hooks
+
+New package `freeda_core/`: `paths.py` ✅, `access.py`, `policy.py`, `taint.py`, `redact.py`, `memory_files.py`, `sessions.py`, `archive.py`, `recall.py`, `facts.py`, `compaction.py`, `agents.py`, `accounts.py`, `audit.py`. Adapters stay at the repo root (`memory_file_tools.py`, `recall_tools.py`, `agent_spawn_tools.py`), registered the way `jira_tools.py` is (`agent.py:18` import, `discover_tools` `:121`).
+
+Verified integration points to edit (thin edits only):
+
+| Hook | File:line | Change |
+| --- | --- | --- |
+| Tool discovery | `agent.py:121` / `:150` | Filter through `policy.decide` before the agent sees the list |
+| Mode allowlist | `context.py:353` `combined_tools` | Gate 1 of `decide` reads this; do not duplicate the lists |
+| Turn entry | `assistant.py:249` `ask(source)` → `:265` `live_turn.begin` → `:284` `surface.claim` | Resolve principal; set inside the coroutine; run **pre-turn retrieval** (§20.2) here before the model call |
+| Client | `local_qwen_client.py:2989` `achat` / `:3039` `chat` | Accept principal; `with access.use(...)`; filter tools |
+| Code mode | `code_backend.py:536` `handoff(max_chars=6000)` | Inject the retrieval block beside the hand-off, before `opencode run` |
+| Mobile bridge | `mobile_bridge.py:910` `run_turn`, `:1255`/`:1273`/`:1341` | Principal on the socket; token compare/rate limit ✅ in Phase 0 |
+| Telegram | `telegram_bridge.py:43`, `:374`, `:408` | Map id→principal in `run_turn`; gate both entry points |
+| Approvals | `approvals.py:337` `request_approval` | Reused for identity/relationship edits and the inbox |
+| Draft→approve precedent | `skill_tools.py:67`, `:444` | Model for the memory inbox |
+| Session index | `freeda_sessions.py:197` `set_title(**extra)`, `:208` `set_context` | Carry the new fields without migration |
+| Tool catalog display | `meta_tools.list_all_tools` | Name the denying gate/reason via `policy.explain` |
+| Identity consumers | `email_recipients.py`, `email_signature.py:44`, `skill_tools.py:25/581` | Point at the new paths; keep behaviour identical |
+
+## 6. Phase task lists, acceptance and tests
+
+Test convention: pytest + `tests/` (C11), every test uses the `freeda_home` fixture, no network, never touches the real home.
+
+**Phase 0 — hardening + scaffold. ✅ DONE.** `paths.py`; bridge token resolution/compare/rate limit; app token setting; `pytest.ini`, `requirements-dev.txt`, `tests/conftest.py`; `docs/decisions/` + C11. Acceptance met and verified (§1.2). Deviation from spec: the app uses `EXPO_PUBLIC_*` build-time env vars rather than a runtime settings UI (no new native dependency); recorded as a Phase 0 note.
+
+**Phase 1 — principal + resolver.** `Principal`, `_current` ContextVar, `access.use/current/bind`, `access.resolve_principal`, `policy.decide/explain`, compatibility mode. Thread test through the **real** `run_coroutine_threadsafe` hand-off and `run_in_executor` + `bind`.
+Accept: no `access.toml` ⇒ desktop unchanged; sample config ⇒ guest sees only allowed tools and `list_all_tools` explains each block; any store call without a principal raises `NoPrincipal`. `test_access.py`, `test_policy.py`, `test_principal_threads.py`.
+
+**Phase 2 — markdown split.** Four files, tools (`master_*`, `contacts_*`, `relationship_*`, `identity_*`), entry parser/writer, per-entry scope, injection-resistant writes to a pending queue, migration with dry-run + backup, deprecated aliases for `identity_add`/`identity_get` (logged), update all V12 callers.
+Accept: dry-run changes nothing; real run reversible; `email_recipients`/`email_signature` output identical; guest gets zero `master.md` entries; injected "change your principles" becomes a pending proposal. `test_memory_files.py`, `test_migration.py`.
+
+**Phase 3 — session model + visibility.** Extend **both** indexes (§2 correction); back-fill; filter at `list_sessions`/`list_project_sessions`.
+Accept: back-fill adds fields without rewriting transcripts; workspace shows one Chat + one row per project; hidden kinds never listed; principal isolation. `test_sessions.py`.
+
+**Phase 4 — archive + recall + redaction + forgetting + pre-turn retrieval.** `archive.py` single writer, idempotent ingestion (journal-aware), `redact.py` + scan command, cascade delete with `sources` provenance, recall tools, **and §20.2 automatic retrieval + §20.3 scoped `session_recall`/`session_read`**.
+Accept: planted fake key absent from rows and FTS; forget removes it everywhere and marks dependants stale; guest query returns zero owner rows; retrieval injects the right snippet with no tool call, within the latency budget, and returns nothing for trivial input. `test_archive.py`, `test_redact.py`, `test_forget.py`, `test_continuity.py` (first half).
+
+**Phase 5 — compaction + hand-over + continuity.** Trigger at 70% at a turn boundary; cheapest-first procedure; pinned items verbatim; atomic pointer swap (temp + `os.replace`); hand-over capped from the verified window and carrying **recall pointers (§20.4)**; capture OpenCode's own compaction; sequence numbers continue across segments (§20.5).
+Accept: eval harness (plant facts → ≥3 rotations → assert recall with no tool call); summariser failure doesn't delay a turn; swap survives a crash; pinned constraints survive verbatim; stale summaries ignored until regenerated. `test_compaction.py`, `test_continuity.py` (second half), `eval_recall.py`.
+
+**Phases 6–9** per spec §13–§16 and Appendix C, deferred as in §3.
+
+## 7. Open decisions — defaults and recommendation
+
+| # | Decision | Spec default | My recommendation |
+| --- | --- | --- | --- |
+| 1 | Freeda's self location | `~/.freeda/global/identity.md` | **Adopt** (avoids APFS clash with PyClaw `IDENTITY.md`) |
+| 2 | Chat session scope | One per principal, shared across surfaces | **Adopt** |
+| 3 | Hidden kinds | Sub-agents, cron, widget one-shots, compaction workers; Telegram folds into owner chat | **Adopt** |
+| 4 | Compaction trigger | 70% + turn cap | **Adopt** (70→30, big steps) |
+| 5 | Agent depth | Arbitrary depth, max 3 | **Adopt**, Phase 8 deferred |
+| 6 | Auth route | Tailscale first, PIN/QR fallback, Telegram map | **Adopt**, deferred to Phase 9 |
+| 7 | Store | New per-principal SQLite FTS5; aimemory kept | **Adopt** |
+| 8 | Non-owner profiles | `profile.md` per principal | **Adopt** |
+| 9 | Test convention | pytest + `tests/` | **Adopt** (done in Phase 0) |
+| 10 | **(new)** Pre-turn retrieval budget | ~8% window, 5 snippets, 200 ms | **Adopt**; measure on the local model before trusting the % |
+| 11 | **(new)** Can OpenCode call recall on demand | open | **Injection only** for 4–5; revisit MCP/CLI later (§1.3) |
+| 12 | **(new)** `scope='auto'` widening threshold | open | Start at a fixed FTS score floor; make it a config value, tune with `eval_recall.py` |
+
+## 8. Risks and mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| Ingestion mis-parses PyClaw's journal format | Journal-aware parser (§1.1) + a test against a real transcript sample; skip `*.bak` |
+| `Session.save` (JSON) confused with the journal (JSONL) | Own serializer for segments (C2) before writing rotation |
+| Two indexes drift | Extend both, test cross-index back-fill (Phase 3) |
+| Fail-closed principal breaks existing paths | `OWNER_LOCAL` passed explicitly everywhere; compatibility mode when `access.toml` absent |
+| ContextVar lost across the agent loop thread | Set inside the coroutine; real hand-off test |
+| Hand-over block mis-sized | Size from `CONTEXT_WINDOWS` per model (local = 32,768) |
+| Secrets already in old transcripts | One-time redaction scan (report counts, never values) |
+| **(new)** Pre-turn retrieval slows or blocks a turn | 200 ms soft budget; inject-or-skip; measure latency in `test_continuity.py` |
+| **(new)** Retrieval leaks another principal's rows | Principal filter + scope applied **inside** the FTS query; second-principal assertion in tests |
+| **(new)** Stale summaries surface wrong facts after forgetting | Summaries marked `stale`; retrieval ignores stale rows |
+| **(new)** Pointer format drifts between producer and consumer | Freeze `<sid>#seg<N>#<from>-<to>`; round-trip test |
+
+## 9. Immediate next steps
+
+1. Reconcile the two spec nits in review (§2): get §20 into the phase table, and treat Appendix B's `session_recall(query, k=5)` as stale. (These are doc edits to the spec; note them rather than editing the spec unless asked.)
+2. Write `docs/decisions/` records for `V1`, `V3`, `C5`, and the OpenCode-recall choice.
+3. Build **Phase 1** on `feat/freeda-hardening` (or a child branch): principal + resolver + `policy.decide`, which everything else depends on.
+4. Fold §20 into Phase 4/5 as described; keep `test_continuity.py` green.
