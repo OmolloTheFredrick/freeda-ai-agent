@@ -1795,15 +1795,28 @@ class MediaHub:
                 return existing
             is_music = kind == "music"
             mini = bool(self.state["mini"].get(kind))
+            surface = self._surface_name(kind)
             if mini:
                 self._geo[kind] = self._default_geometry(kind)
                 x, y, w, h = self._mini_geometry(kind)
+                if self.standalone:
+                    # Reopen where an in-place restart left the mini bar. The
+                    # geometry is keyed by mode, so this file only ever holds a
+                    # mini rectangle.
+                    saved = inplace_restart.saved_geometry(f"{surface}-mini")
+                    if saved and saved["height"] <= MINI_SIZE[kind][1]:
+                        x, y, w, h = (saved["x"], saved["y"],
+                                      saved["width"], saved["height"])
             else:
                 x, y, w, h = self._default_geometry(kind)
                 if self.standalone:
                     # Reopen where an in-place restart left the full player.
-                    saved = inplace_restart.saved_geometry(self._surface_name(kind))
-                    if saved:
+                    # The geometry is keyed by mode, and the height guard makes
+                    # a stray mini-sized rect fall back to the full default, so
+                    # a restart that happened while minimised can never strand
+                    # the full window at the mini bar's size.
+                    saved = inplace_restart.saved_geometry(f"{surface}-full")
+                    if saved and saved["height"] > MINI_SIZE[kind][1]:
                         x, y, w, h = (saved["x"], saved["y"],
                                       saved["width"], saved["height"])
             page = MUSIC_PAGE if is_music else VIDEO_PAGE

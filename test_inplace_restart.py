@@ -36,12 +36,13 @@ import inplace_restart
 
 ledger = sys.argv[1]
 flags = sys.argv[2]
+mode = sys.argv[3] if len(sys.argv) > 3 else None
 with open(ledger, "a") as f:
     f.write(str(os.getpid()) + "\n")
 
 # A deterministic "window" so the saved geometry is checkable.
 inplace_restart.track(lambda: (11, 22, 333, 444))
-inplace_restart.install("itest")
+inplace_restart.install("itest", mode=(lambda: mode) if mode else None)
 
 with open(flags, "w") as f:
     f.write("wakeup=" + ("1" if inplace_restart.USING_WAKEUP_FD else "0") + "\n")
@@ -121,6 +122,48 @@ def main() -> int:
             except OSError:
                 pass
             proc.wait(timeout=5)
+
+        # -- the geometry is keyed by UI mode ---------------------------------
+        # A media player that restarts while minimised must not overwrite the
+        # full player's rectangle, so `install(..., mode=...)` names the file
+        # after the mode (`itest-mini-window.json`, not `itest-window.json`).
+        mledger = tmp_path / "mini.pids"
+        mflags = tmp_path / "mini.flags"
+        mworker = tmp_path / "worker_mini.py"
+        mworker.write_text(WORKER.format(repo=str(REPO)))
+        # Clear the plain file scenario 1 wrote, so we can prove the mode-aware
+        # run does not touch it.
+        (tmp_path / "itest-window.json").unlink(missing_ok=True)
+        mproc = subprocess.Popen(
+            [sys.executable, str(mworker), str(mledger), str(mflags), "mini"],
+            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        try:
+            ok = wait_for(lambda: len(read_lines(mledger)) >= 1)
+            check("a mode-aware worker starts", ok, read_lines(mledger))
+            if ok:
+                ok = wait_for(lambda: mflags.exists()
+                              and mflags.read_text().strip() != "")
+                check("the mode-aware worker arms before the loop", ok,
+                      mflags.exists())
+                os.kill(int(read_lines(mledger)[0]), signal.SIGHUP)
+                ok = wait_for(lambda: len(read_lines(mledger)) >= 2)
+                check("SIGHUP re-execs the mode-aware worker", ok,
+                      read_lines(mledger))
+                mpids = [int(x) for x in read_lines(mledger)]
+                check("the mode-aware restart keeps the same PID",
+                      len(mpids) >= 2 and mpids[0] == mpids[1], mpids)
+                mgeo = json.loads((tmp_path / "itest-mini-window.json").read_text())
+                check("the UI mode names the saved geometry file",
+                      mgeo == {"x": 11, "y": 22, "width": 333, "height": 444}, mgeo)
+                check("a mode-aware run does not write the plain-name file",
+                      not (tmp_path / "itest-window.json").exists(),
+                      sorted(p.name for p in tmp_path.glob("*.json")))
+        finally:
+            try:
+                os.kill(mproc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            mproc.wait(timeout=5)
 
     print()
     print("FAILURES:", FAILURES or "none")

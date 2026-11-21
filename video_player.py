@@ -83,9 +83,14 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     # An in-place restart (SIGHUP from `freeda video|movie restart`) re-execs
     # this script and reopens the window where it was (see ``inplace_restart``).
+    # ``mode`` keys the remembered geometry by full/mini so the two layouts can
+    # never restore each other's rectangle.
     import inplace_restart
     inplace_restart.track(lambda: media_player.window_rect(hub.video))
-    inplace_restart.install("movie" if args.movies else "video")
+    inplace_restart.install(
+        "movie" if args.movies else "video",
+        mode=lambda: "mini" if hub.state["mini"].get("video") else "full",
+    )
 
     webview.start(debug=args.debug)
 
