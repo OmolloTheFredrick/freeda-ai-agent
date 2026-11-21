@@ -390,6 +390,19 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 .fap-options.hidden { display:none; }
 .fap-alt { border:1px solid rgba(52,211,153,.45); background:rgba(16,185,129,.12); color:#a7f3d0; }
 .fap-alt:hover { border-color:rgba(52,211,153,.7); background:rgba(16,185,129,.22); color:#d1fae5; }
+/* Multi-field question form (OpenCode's question tool). */
+.fap-fields { display:flex; flex-direction:column; gap:18px; padding-bottom:20px; border-bottom:1px solid rgba(30,64,175,.3); max-height:52vh; overflow:auto; }
+.fap-fields.hidden { display:none; }
+.fap-field { display:flex; flex-direction:column; gap:8px; }
+.fap-field-title { font-size:13.5px; font-weight:600; color:#e2e8f0; }
+.fap-field-desc { font-size:12.5px; line-height:1.6; color:#94a3b8; white-space:pre-wrap; }
+.fap-field-opts { display:flex; flex-wrap:wrap; gap:8px; }
+.fap-opt { border:1px solid rgba(30,64,175,.5); background:rgba(23,37,84,.25); color:#cbd5e1; border-radius:10px; padding:8px 14px; font-size:12.5px; text-align:left; transition:all .15s; }
+.fap-opt:hover { border-color:rgba(59,130,246,.6); background:rgba(30,58,138,.35); }
+.fap-opt.sel { border-color:rgba(52,211,153,.7); background:rgba(16,185,129,.2); color:#d1fae5; box-shadow:0 0 0 1px rgba(52,211,153,.35); }
+.fap-opt-desc { display:block; margin-top:3px; font-size:11px; line-height:1.45; color:#94a3b8; }
+.fap-input { box-sizing:border-box; width:100%; border-radius:10px; border:1px solid rgba(30,64,175,.5); background:rgba(4,9,20,.7); color:#e2e8f0; font-size:12.5px; padding:9px 12px; outline:none; }
+.fap-input:focus { border-color:rgba(59,130,246,.7); box-shadow:0 0 0 2px rgba(59,130,246,.18); }
 @media (max-width:640px) { .fap-meta { grid-template-columns:1fr; } .fap-foot { flex-direction:column; align-items:flex-start; } .fap-actions { width:100%; justify-content:flex-end; } }
 /* IDE overlay (ide.PAGE in an iframe): above the workspace, below dialogs/approvals. */
 #ideLayer { position:fixed; inset:0; z-index:105; display:flex; padding:18px; background:rgba(2,6,18,.58); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); animation:ideIn .18s ease-out; }
@@ -3095,6 +3108,7 @@ function newSession() {
 
 /* ---------- Approval card (reusable: skill drafts today, any tool tomorrow) ---------- */
 let approvalCurrent = null;
+let approvalFields = [];
 function showApproval(p) {
   p = p || {};
   approvalCurrent = p.id || null;
@@ -3120,6 +3134,7 @@ function showApproval(p) {
     optBox.appendChild(b);
   });
   optBox.classList.toggle('hidden', !opts.length);
+  renderApprovalFields(Array.isArray(p.fields) ? p.fields : []);
   const rows = Array.isArray(p.meta) ? p.meta.filter(r => r && (r.label || r.value)) : [];
   const meta = $('approvalMeta');
   meta.classList.toggle('hidden', !rows.length);
@@ -3137,12 +3152,118 @@ function showApproval(p) {
 }
 function hideApproval() {
   $('approvalLayer').classList.add('hidden');
+  const box = $('approvalFields');
+  if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
+  approvalFields = [];
   approvalCurrent = null;
 }
-function resolveApproval(approved, option) {
+/* Multi-field question form: one control per field, options and/or free text. */
+function renderApprovalFields(fields) {
+  approvalFields = Array.isArray(fields) ? fields.filter(f => f && f.key) : [];
+  const box = $('approvalFields');
+  box.innerHTML = '';
+  approvalFields.forEach((f) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'fap-field';
+    wrap.dataset.key = f.key;
+    if (f.title) {
+      const t = document.createElement('div');
+      t.className = 'fap-field-title'; t.textContent = f.title;
+      wrap.appendChild(t);
+    }
+    if (f.description) {
+      const d = document.createElement('div');
+      d.className = 'fap-field-desc'; d.textContent = f.description;
+      wrap.appendChild(d);
+    }
+    const multiple = !!f.multiple || f.type === 'multiselect';
+    const opts = Array.isArray(f.options) ? f.options.filter(o => o && o.value !== undefined && o.value !== null) : [];
+    if (opts.length) {
+      const row = document.createElement('div');
+      row.className = 'fap-field-opts';
+      opts.forEach((o) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'fap-opt';
+        b.dataset.value = String(o.value);
+        b.textContent = o.label || String(o.value);
+        if (o.description) {
+          const s = document.createElement('span');
+          s.className = 'fap-opt-desc'; s.textContent = o.description;
+          b.appendChild(s);
+        }
+        b.addEventListener('click', () => toggleFieldOption(wrap, b, multiple));
+        row.appendChild(b);
+      });
+      wrap.appendChild(row);
+    }
+    if (f.custom || !opts.length) {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'fap-input';
+      input.placeholder = opts.length ? 'Or type your own answer' : 'Type your answer';
+      input.addEventListener('input', () => { if (!multiple) clearFieldSelection(wrap); });
+      wrap.appendChild(input);
+    }
+    box.appendChild(wrap);
+  });
+  box.classList.toggle('hidden', !approvalFields.length);
+  if (approvalFields.length) {
+    const first = box.querySelector('.fap-input');
+    if (first) setTimeout(() => first.focus(), 60);
+    // One question: Enter sends, matching the usual chat-input expectation.
+    if (approvalFields.length === 1) {
+      box.querySelectorAll('.fap-input').forEach((inp) => {
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); resolveApproval(true); }
+        });
+      });
+    }
+  }
+}
+function toggleFieldOption(wrap, btn, multiple) {
+  if (!multiple) {
+    const was = btn.classList.contains('sel');
+    wrap.querySelectorAll('.fap-opt').forEach(b => b.classList.remove('sel'));
+    if (!was) btn.classList.add('sel');
+    const input = wrap.querySelector('.fap-input');
+    if (input) input.value = '';
+  } else {
+    btn.classList.toggle('sel');
+  }
+}
+function clearFieldSelection(wrap) {
+  wrap.querySelectorAll('.fap-opt').forEach(b => b.classList.remove('sel'));
+}
+function collectApprovalAnswers() {
+  const out = {};
+  const box = $('approvalFields');
+  approvalFields.forEach((f) => {
+    let wrap = null;
+    Array.prototype.forEach.call(box.children, (c) => { if (c.dataset.key === String(f.key)) wrap = c; });
+    if (!wrap) return;
+    const sel = Array.prototype.slice.call(wrap.querySelectorAll('.fap-opt.sel')).map(b => b.dataset.value);
+    const input = wrap.querySelector('.fap-input');
+    const custom = input ? (input.value || '').trim() : '';
+    if (f.multiple || f.type === 'multiselect') {
+      const vals = sel.slice();
+      if (custom) vals.push(custom);
+      if (vals.length) out[f.key] = vals;
+    } else {
+      const v = custom || sel[0] || '';
+      if (v) out[f.key] = v;
+    }
+  });
+  return out;
+}
+function resolveApproval(approved, option, answers) {
   const id = approvalCurrent;
   if (!id) { hideApproval(); return; }
-  bridgeCall('resolve_approval', id, !!approved, option || '');
+  if (approved && !answers && approvalFields.length) {
+    const collected = collectApprovalAnswers();
+    answers = Object.keys(collected).length ? collected : null;
+  }
+  bridgeCall('resolve_approval', id, !!approved, option || '', answers || null);
   log(approved ? (option ? 'approval -> granted (' + option + ')' : 'approval -> granted') : 'approval -> denied', approved ? 'cyan' : 'amber');
   hideApproval();
 }
@@ -3770,6 +3891,7 @@ setInterval(() => {
       </div>
     </div>
     <div id="approvalMeta" class="fap-meta"></div>
+    <div id="approvalFields" class="fap-fields hidden"></div>
     <div class="fap-foot">
       <span id="approvalQuestion" class="fap-question">Do you want me to proceed?</span>
       <div class="fap-actions">
@@ -6695,18 +6817,21 @@ class WorkspaceApi:
         self._emit("approval_closed", {"id": request_id, "reason": reason})
 
     def resolve_approval(self, request_id: str, approved: bool,
-                         option: str = "") -> bool:
+                         option: str = "",
+                         answers: Optional[dict[str, Any]] = None) -> bool:
         """JS -> Python: the user answered an approval card."""
+        payload = answers if isinstance(answers, dict) else {}
         try:
             import approvals
 
             ok = approvals.resolve(str(request_id or ""), bool(approved),
-                                   option=str(option or ""))
+                                   option=str(option or ""), answers=payload)
             if not ok:
                 # A card handed over by the phone: answer it in the relay.
                 import approval_relay
                 ok = approval_relay.answer(str(request_id or ""), bool(approved),
-                                           str(option or ""), "", "workspace")
+                                           str(option or ""), "", "workspace",
+                                           answers=payload)
         except Exception as exc:  # pragma: no cover - defensive
             print(f"[workspace] resolve approval failed: {exc}", flush=True)
             return False
