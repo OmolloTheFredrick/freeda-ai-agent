@@ -227,6 +227,48 @@ def set_context(session_id: str, context: dict[str, Any]) -> None:
     _save_index(data)
 
 
+def patch(session_id: str, **fields: Any) -> dict[str, Any]:
+    """Merge ``fields`` into one index entry and save; return the new entry.
+
+    Phase 5 uses this to record segments, the active segment, compaction
+    records, pinned items and the pending hand-over. The index is written with
+    the atomic temp-file + ``os.replace`` pattern, so a crash mid-write leaves
+    the previous entry intact.
+    """
+    if not session_id:
+        return {}
+    data = _load_index()
+    current = data.get(session_id) or {}
+    current.update(fields)
+    current.setdefault("created", time.time())
+    current["updated"] = time.time()
+    data[session_id] = current
+    _save_index(data)
+    return current
+
+
+def transcript_turns(path: Path) -> list[dict[str, Any]]:
+    """The ``{role, content, ts}`` turns of a PyClaw transcript, oldest first.
+
+    Only ``message`` journal records are returned; tool and system records are
+    skipped, matching the archive's journal-aware ingestion.
+    """
+    out: list[dict[str, Any]] = []
+    for entry in _entries(Path(path)):
+        if entry.get("type") != "message":
+            continue
+        message = entry.get("message") or {}
+        role = str(message.get("role") or "")
+        if role not in {"user", "assistant", "tool"}:
+            continue
+        text = _content_text(message.get("content")).strip()
+        if not text:
+            continue
+        out.append({"role": role, "content": text,
+                    "ts": float(entry.get("ts") or entry.get("timestamp") or 0.0)})
+    return out
+
+
 # ---------------------------------------------------------------------------
 # naming
 # ---------------------------------------------------------------------------

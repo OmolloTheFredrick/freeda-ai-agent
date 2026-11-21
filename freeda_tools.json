@@ -30,7 +30,8 @@
       "session_search",
       "session_recall",
       "session_read",
-      "session_list"
+      "session_list",
+      "compact_now"
     ],
     "plan": [
       "switch_mode",
@@ -68,7 +69,8 @@
       "session_search",
       "session_recall",
       "session_read",
-      "session_list"
+      "session_list",
+      "compact_now"
     ],
     "work": "*",
     "terminal": "*",

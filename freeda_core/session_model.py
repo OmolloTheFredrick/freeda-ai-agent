@@ -59,10 +59,13 @@ INTERNAL_MARKERS = (
     "title", "compaction", "terminal", "oneshot", "one-shot",
 )
 
-#: The Phase 3 fields every session entry carries.
+#: The Phase 3 fields every session entry carries. Phase 5 adds ``pinned``
+#: (decisions/constraints copied through compaction verbatim) and ``handover``
+#: (the pending block prepended to the first turn of a new segment).
 MODEL_FIELDS = (
     "kind", "visibility", "principal", "parent", "project",
     "segments", "active_segment", "summary", "compactions",
+    "pinned", "handover",
 )
 
 
@@ -133,6 +136,8 @@ def defaults(*, kind: str = KIND_CHAT, visibility: Optional[str] = None,
         "active_segment": segs[-1] if segs else "",
         "summary": "",
         "compactions": [],
+        "pinned": {"decisions": [], "constraints": []},
+        "handover": {},
     }
 
 
@@ -182,6 +187,20 @@ def ensure_entry(session_id: str, record: dict[str, Any], *, name: str = "",
         changed = True
     if "compactions" not in record:
         record["compactions"] = []
+        changed = True
+    pinned = record.get("pinned")
+    if not isinstance(pinned, dict):
+        record["pinned"] = {"decisions": [], "constraints": []}
+        changed = True
+    else:
+        if "decisions" not in pinned:
+            pinned["decisions"] = []
+            changed = True
+        if "constraints" not in pinned:
+            pinned["constraints"] = []
+            changed = True
+    if not isinstance(record.get("handover"), dict):
+        record["handover"] = {}
         changed = True
     return changed
 

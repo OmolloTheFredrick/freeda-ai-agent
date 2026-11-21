@@ -40,6 +40,7 @@ from recall_tools import (
     SessionReadTool as RecallSessionReadTool,
     SessionListTool as RecallSessionListTool,
 )
+from compaction_tools import CompactNowTool
 from skill_tools import SkillReadTool, SkillAddTool, SkillUsedTool, prompt_block
 from meta_tools import ListAllToolsTool, ListAllSkillsTool
 
@@ -218,6 +219,8 @@ def select_tools(found: dict, modules: dict, mode: str = None):
         RecallSessionReadTool(),
         RecallSessionSearchTool(),
         SessionRecallTool(),
+        # Phase 5: on-demand compaction.
+        CompactNowTool(),
     ])
 
     # Deduplicate by name (keep first occurrence)

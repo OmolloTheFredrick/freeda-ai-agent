@@ -310,6 +310,18 @@ TITLE_SYSTEM = (
     "trailing punctuation, and never explain the title."
 )
 
+# Phase 5: the summariser produces the structured block that compaction stores
+# as a segment summary and replays in the hand-over. The shape matches
+# freeda_core.compaction.parse_summary and Appendix E.
+COMPACT_SYSTEM = (
+    "You compress a chat transcript into a structured hand-over. Reply with "
+    "exactly these headings, each followed by short lines: 'Goal:' (one or two "
+    "sentences), 'Decisions:' (verbatim bullet list), 'Constraints:' (verbatim "
+    "bullet list), 'Open items:' (bullet list), 'Files touched:' (paths). "
+    "Copy decisions and constraints through word for word; never invent facts "
+    "and never drop a stated decision or constraint."
+)
+
 # A small local model will happily repeat a stale capability claim from the
 # conversation even when the system prompt lists tools (seen with Qwen3.5-9B: a
 # session that once answered "no tools available" keeps answering that way, and
@@ -1765,7 +1777,18 @@ class LocalLMClient:
             replay, count, origins = code_backend.handoff(conv, "opencode", full=full)
             if replay and notify:
                 emit("notice", **code_backend.handoff_notice(count, origins, full))
-            parts = (caller_system, OPENCODE_SYSTEM, replay, retrieval_block, user_text)
+            # Phase 5 §20.4: on a fresh OpenCode session, prefer the compacted
+            # hand-over (summary + pinned + pointers) when one is pending.
+            handover = ""
+            if full:
+                try:
+                    from freeda_core import compaction as _compaction
+
+                    handover = _compaction.handover_for_session(conv, consume=True)
+                except Exception:  # noqa: BLE001 - hand-over is best effort
+                    handover = ""
+            parts = (caller_system, OPENCODE_SYSTEM, handover, replay,
+                     retrieval_block, user_text)
             return "\n\n".join(part for part in parts if part)
 
         prompt = build_prompt(full=not stored and not cont_latest)
@@ -2346,6 +2369,43 @@ class LocalLMClient:
         except Exception as exc:  # noqa: BLE001 - never break a turn over this
             print(f"[freeda] could not record context usage: "
                   f"{type(exc).__name__}: {exc}", flush=True)
+        # Phase 5: flag the session compact-due once usage crosses the threshold,
+        # so the next turn boundary can rotate the segment (never inline here).
+        try:
+            from freeda_core import compaction
+
+            compaction.note_context(session_id, context)
+        except Exception:  # noqa: BLE001 - the flag is best effort
+            pass
+
+    def _apply_compaction_boundary(self, messages: list[dict[str, Any]],
+                                   plan: Any) -> None:
+        """Phase 5: compact when due and inject the hand-over at a turn boundary.
+
+        Only for a persistent, non-code turn. The block is prepended to the user
+        message -- data, never the system prompt -- and the PyClaw session is
+        reset so the model starts the new segment with a bounded context.
+        """
+        if getattr(plan, "name", "") == "code":
+            return
+        try:
+            from freeda_core import compaction
+        except Exception:  # noqa: BLE001
+            return
+        prov_name = prov_model = ""
+        try:
+            provider = self._active_provider()
+            prov_name, prov_model = provider.name, provider.model
+        except Exception:  # noqa: BLE001
+            pass
+        handover = compaction.compact_chat_if_due(self, provider=prov_name,
+                                                  model=prov_model)
+        if not handover:
+            return
+        for message in reversed(messages):
+            if isinstance(message, dict) and message.get("role") == "user":
+                message["content"] = f"{handover}\n\n{message.get('content') or ''}"
+                break
 
     # --------------------------------------------------- direct (no PyClaw loop)
     def _stream_completion(self, messages: list[dict[str, str]], max_tokens: int,
@@ -3029,6 +3089,8 @@ class LocalLMClient:
             self._abort.clear()
         self._turn_principal = principal or access.OWNER_LOCAL
         plan = self._resolve(modes, use_tools)
+        if not ephemeral:
+            self._apply_compaction_boundary(messages, plan)
         self._begin_code_turn(plan)
         self._timeout_resume = None
         self._timeout_streamed = []
@@ -3082,6 +3144,8 @@ class LocalLMClient:
         if threading.current_thread() is loop_thread.thread:
             raise APIError("chat() was called from the agent loop itself; "
                            "use `await client.achat(...)`.")
+        if not ephemeral:
+            self._apply_compaction_boundary(messages, plan)
         abortable = not ephemeral
         if abortable:
             self._abort.clear()
@@ -3160,6 +3224,30 @@ class LocalLMClient:
         answer, _ = self._stream_completion(messages, max_tokens,
                                             lambda *a, **k: None, prov)
         return answer.strip()
+
+    def summarize_segment(self, transcript: str, *, model: str = "",
+                          max_tokens: int = 700) -> str:
+        """Compress a transcript into the structured hand-over block (Phase 5).
+
+        Runs through the direct streaming path, so nothing is written to a
+        PyClaw session, and returns the model's headed text. Raises if the
+        provider is unreachable; :mod:`freeda_core.compaction` catches that and
+        keeps its deterministic digest. ``model`` is honoured only when it names
+        the active provider's model; the spec's ``FREEDA_COMPACT_MODEL`` routes
+        here through the active chat provider.
+        """
+        prov = self._active_provider()
+        if not prov.base_url or self._is_opencode(prov):
+            raise APIError("no chat provider available for compaction")
+        messages = [
+            {"role": "system", "content": COMPACT_SYSTEM},
+            {"role": "user",
+             "content": f"Transcript:\n\n{str(transcript)[:24000]}\n\nHand-over:"},
+        ]
+        answer, _ = self._stream_completion(messages, max_tokens,
+                                            lambda *a, **k: None, prov)
+        return answer.strip()
+
 
     def _maybe_title(self, session: Any) -> None:
         """Name the transcript from its first prompt (once, in the background)."""

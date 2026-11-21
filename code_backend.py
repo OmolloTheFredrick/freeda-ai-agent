@@ -824,6 +824,22 @@ def record(conv: Any) -> dict[str, Any]:
     return dict(entry) if isinstance(entry, dict) else {}
 
 
+def patch(conv: Any, **fields: Any) -> dict[str, Any]:
+    """Merge ``fields`` into one registry entry and save; return the new entry.
+
+    Phase 5's counterpart to :func:`freeda_sessions.patch`: segments, active
+    segment, compaction records, pinned items and the pending hand-over live on
+    the same entry. Saved atomically by :func:`_save_sessions`.
+    """
+    with _sessions_lock:
+        data = _load_sessions()
+        entry = data.setdefault(_conversation_id(conv), {})
+        entry.update(fields)
+        entry.setdefault("created", time.time())
+        _save_sessions(data)
+        return dict(entry)
+
+
 def all_conversation_ids(*, include_hidden: bool = False,
                          principal: Optional[str] = None) -> list[str]:
     """Every conversation id the given principal owns, newest first.
