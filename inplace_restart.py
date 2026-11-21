@@ -42,6 +42,11 @@ def _geo_path(name: str) -> Path:
 # live window rect ``(x, y, width, height)``, read just before the restart.
 _name: Optional[str] = None
 _geometry: Optional[Callable[[], Optional[Sequence[int]]]] = None
+# Some surfaces (the media players) have two very different layouts — a full
+# player and a compact mini bar — and the mode can change while they run. The
+# callable reports the live mode so the geometry is remembered per mode and a
+# restart in one mode can never restore the other mode's rectangle.
+_mode: Optional[Callable[[], Optional[str]]] = None
 _restarting = False
 
 # True once the wakeup-fd path is armed (i.e. ``set_wakeup_fd`` succeeded on the
@@ -70,6 +75,24 @@ def track(geometry: Callable[[], Optional[Sequence[int]]]) -> None:
     _geometry = geometry
 
 
+def _stem() -> str:
+    """Geometry-file stem: the surface name, plus the live UI mode if any.
+
+    ``install(..., mode=...)`` supplies a callable returning the current mode
+    (``"full"``/``"mini"`` for the media players). Prefixing the file with it
+    keeps the full and mini rectangles apart, so restarting a minimised player
+    and then reopening it full cannot strand the window at the mini bar's size.
+    Without a mode callable the stem is just the surface name, as before.
+    """
+    if _name is None or _mode is None:
+        return _name or ""
+    try:
+        mode = _mode()
+    except Exception:  # noqa: BLE001 - a bad mode must not block the restart
+        return _name
+    return f"{_name}-{mode}" if mode else _name
+
+
 def _save_geometry() -> None:
     if _name is None or _geometry is None:
         return
@@ -80,7 +103,7 @@ def _save_geometry() -> None:
         return
     try:
         _state_dir().mkdir(parents=True, exist_ok=True)
-        _geo_path(_name).write_text(json.dumps(
+        _geo_path(_stem()).write_text(json.dumps(
             {"x": x, "y": y, "width": w, "height": h}, indent=2))
     except OSError:
         pass
@@ -97,6 +120,7 @@ def _exec_self(entry: Path, argv: Sequence[str]) -> None:
 
 def install(name: str, *, entry=None, argv=None,
             before_restart: Optional[Callable[[], None]] = None,
+            mode: Optional[Callable[[], Optional[str]]] = None,
             delay: float = 0.15) -> None:
     """Arm the in-place restart for this process.
 
@@ -105,9 +129,16 @@ def install(name: str, *, entry=None, argv=None,
     this from the main thread before ``webview.start``.
 
     ``before_restart`` runs just before the exec (e.g. to flush state).
+
+    ``mode`` is an optional callable returning the surface's current UI mode
+    (the media players use ``"full"``/``"mini"``). When given, the remembered
+    geometry is keyed by mode — ``music-full-window.json`` versus
+    ``music-mini-window.json`` — so a restart in one mode never restores the
+    other mode's rectangle.
     """
-    global _name
+    global _name, _mode
     _name = name
+    _mode = mode
 
     sighup = getattr(signal, "SIGHUP", None)
     if sighup is None:            # pragma: no cover - Windows, not a target here
