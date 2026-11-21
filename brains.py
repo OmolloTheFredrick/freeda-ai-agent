@@ -748,7 +748,12 @@ def order(brain: str,
             chain_now,
             key=lambda c: (snap.get(c.id) or {}).get("cooldown_s", 0.0))
     live = [cand for cand in ordered if _quota_ok(cand)]
-    return live or ordered
+    if live:
+        # Best known-good first: a key with a recorded low usage is tried ahead
+        # of one that is merely unknown, so the first attempt is the one most
+        # likely to answer instead of walking the pool in chain order.
+        return sorted(live, key=_usage_rank)
+    return ordered
 
 
 def upcoming(brain: str) -> Optional[Candidate]:
@@ -791,6 +796,12 @@ def report_failure(brain: str, cand: Candidate, category: str,
     if resets is not None:
         record["until"] = resets
         record["resets"] = resets
+        # Also teach the usage pool, so the next rotation skips this key without
+        # spending a request to rediscover what the 429 already told us.
+        try:
+            _record_usage_reset(cand, resets)
+        except Exception:  # noqa: BLE001 - metadata never breaks a turn
+            pass
     brain_state[cand.id] = record
     _save_state(brains)
 
@@ -1154,17 +1165,22 @@ def _usage_ident(provider: str, key: str) -> str:
     return f"{provider}:{hashlib.sha1(key.encode('utf-8')).hexdigest()[:10]}"
 
 
-def _usage_reading(provider: str, key: str) -> Optional[dict[str, Any]]:
-    """The fresh cached live usage reading for a key, or None.
+def _usage_reading(provider: str, key: str,
+                   *, allow_reset: bool = False) -> Optional[dict[str, Any]]:
+    """The cached live usage reading for a key, or None.
 
     ``freeda brain`` usage readings spend one real request per key and cache
     the verdict in ``~/.freeda/brain-usage-cache.json``: TokenHarbor's
     ``x-th-free-used-pct`` / ``x-th-free-resets``, OpenRouter's ``GET /key``
-    free-model counter. That is the only place a TokenHarbor key's quota is
-    ever learned, because :func:`check_keys` validates it with ``GET /models``,
-    which answers 200 at 100% used and would record the key ``active`` forever.
+    free-model counter. A TokenHarbor key's quota is only ever learned this way:
+    :func:`check_keys` validates a key with ``GET /models``, which answers 200
+    even at 100% used, so this reading (not that probe) tells a dry key from a
+    live one.
 
-    Only fresh readings are returned, so a recovered key is never wedged out.
+    Only fresh readings are returned by default, so a recovered key is never
+    wedged out. With ``allow_reset`` a stale reading is still returned while the
+    reset it names is in the future: a dry key must stay out of rotation for its
+    whole reset window (TokenHarbor's is days), not just ``_QUOTA_STALE_S``.
     """
     reading = _read_json(_usage_cache_path()).get(_usage_ident(provider, key))
     if not isinstance(reading, dict):
@@ -1172,10 +1188,16 @@ def _usage_reading(provider: str, key: str) -> Optional[dict[str, Any]]:
     try:
         at = float(reading.get("at") or 0)
     except (TypeError, ValueError):
+        at = 0.0
+    if at and time.time() - at <= _QUOTA_STALE_S:
+        return reading
+    if not allow_reset:
         return None
-    if not at or time.time() - at > _QUOTA_STALE_S:
-        return None
-    return reading
+    try:
+        resets = float(reading.get("resets") or 0)
+    except (TypeError, ValueError):
+        resets = 0.0
+    return reading if resets > time.time() else None
 
 
 def _usage_exhausted(reading: dict[str, Any],
@@ -1200,9 +1222,50 @@ def _usage_exhausted(reading: dict[str, Any],
 
 
 def _live_usage_blocked(cand: Candidate) -> bool:
-    """Whether the cached live usage reading says this key is dry."""
-    reading = _usage_reading(cand.provider, cand.api_key)
+    """Whether the cached live usage reading says this key is dry.
+
+    A reading whose named reset is still ahead keeps blocking past the freshness
+    window, so rotation does not retry a key it already knows is dry.
+    """
+    reading = _usage_reading(cand.provider, cand.api_key, allow_reset=True)
     return reading is not None and _usage_exhausted(reading)
+
+
+def _usage_rank(cand: Candidate) -> tuple[int, float]:
+    """Sort key for a candidate with quota left: known-lowest first, unknown last.
+
+    A recorded ``used_pct`` orders keys by how much headroom they have, so the
+    first attempt is the key most likely to answer. Keys with no reading sort
+    after all known ones and keep their chain order (``sorted`` is stable).
+    """
+    reading = _usage_reading(cand.provider, cand.api_key)
+    if reading is None:
+        return (1, 0.0)
+    try:
+        return (0, float(reading.get("used_pct")))
+    except (TypeError, ValueError):
+        return (1, 0.0)
+
+
+def _record_usage_reset(cand: Candidate, resets: float) -> None:
+    """Remember a live quota block so the next rotation skips the key unprobed.
+
+    A 429 that names its reset is the same fact ``freeda brain`` learns from a
+    usage reading. Recording it means the pool teaches itself from a real
+    failure, so a fresh ``freeda brain`` run is not needed before rotation skips
+    a key it already knows is dry.
+    """
+    path = _usage_cache_path()
+    cache = _read_json(path)
+    ident = _usage_ident(cand.provider, cand.api_key)
+    previous = cache.get(ident)
+    reading = dict(previous) if isinstance(previous, dict) else {}
+    reading.update({"used_pct": 100.0, "resets": float(resets), "at": time.time()})
+    cache[ident] = reading
+    try:
+        _write_json(path, cache)
+    except OSError:
+        pass
 
 
 def _iso_from_epoch(epoch: Any) -> str:
@@ -1499,9 +1562,10 @@ def _probe_key(provider: str, pcfg: dict[str, Any], key: str, model: str,
     OpenRouter reports everything from ``GET /key``. For other providers the
     key is first validated with ``GET /models``; a chat request (the only way
     to learn quota) is spent only when the recorded verdict is unknown, stale,
-    or due to be re-checked — or when ``force_chat`` is set. A fresh live
-    usage reading answers the quota question for free, so it is preferred over
-    spending a chat request.
+    or due to be re-checked — or when ``force_chat`` is set. A recorded live
+    usage reading (its named reset trusted past the freshness window) answers
+    the quota question for free, so it is preferred over spending a chat
+    request.
     """
     if provider == "openrouter":
         result = _probe_openrouter(pcfg, key)
@@ -1513,9 +1577,10 @@ def _probe_key(provider: str, pcfg: dict[str, Any], key: str, model: str,
     if seen["status"] != "active":
         return seen
     # ``GET /models`` just proved the key authenticates, but it cannot report
-    # allowance. When the usage command already read this key, record its
-    # verdict instead of skipping the probe and leaving a permanent ``active``.
-    live = _usage_reading(provider, key)
+    # allowance. Prefer the recorded usage verdict — trusting a named reset past
+    # its freshness window — so a dry key is not re-probed and ``check`` agrees
+    # with rotation on the key's state.
+    live = _usage_reading(provider, key, allow_reset=True)
     if live is not None:
         return _usage_verdict(live, seen)
     if force_chat or _quota_probe_needed(meta, quota_known=False):
@@ -1609,6 +1674,12 @@ def check_keys(provider: Optional[str] = None,
                     if res.get("chatSkipped"):
                         # /models validated existence; the quota verdict is a
                         # fresh cached value, so leave lastChecked/status as-is.
+                        continue
+                    if res["status"] in ("unknown", "error") and str(
+                            item.get("status") or "") in (
+                                "active", "quota_exhausted", "expired"):
+                        # An inconclusive probe (a network blip) must not erase a
+                        # definitive verdict recorded earlier.
                         continue
                     if res.get("lastChecked"):
                         item["lastChecked"] = res["lastChecked"]
