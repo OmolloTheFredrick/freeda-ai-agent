@@ -447,9 +447,19 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   const failed = audioStatus.error ? String(audioStatus.error) : (queue.error || error);
   const playing = isVideo ? videoPlaying : audioStatus.playing;
   const toggle = () => {
-    if (isVideo) { if (videoPlaying) { video.pause(); reportProgress(true); } else video.play(); }
-    else if (audioStatus.playing) { audio.pause(); reportProgress(true); }
-    else audio.play();
+    const wasPlaying = isVideo ? videoPlaying : audioStatus.playing;
+    if (isVideo) {
+      if (videoPlaying) { video.pause(); reportProgress(true); }
+      else video.play();
+    } else if (audioStatus.playing) {
+      audio.pause(); reportProgress(true);
+    } else {
+      audio.play();
+    }
+    // Immediately report the new play/pause state to the shared device view.
+    if (gateway && current) {
+      gateway.mediaNow(current, !wasPlaying).catch(() => {});
+    }
   };
   const selectQuality = (quality?: NonNullable<MediaItem['qualities']>[number]) => {
     const at = video.currentTime;

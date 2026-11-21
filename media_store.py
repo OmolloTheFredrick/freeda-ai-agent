@@ -15,6 +15,7 @@ import fcntl
 import json
 import os
 import tempfile
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -45,6 +46,10 @@ def _lock_path() -> Path:
     return PATH.with_name(PATH.name + ".lock")
 
 
+# Per-thread flag so a nested locked() call is reported instead of deadlocking.
+_held = threading.local()
+
+
 def _read_disk() -> Dict[str, Any]:
     try:
         data = json.loads(PATH.read_text())
@@ -72,17 +77,28 @@ def _write_disk(data: Dict[str, Any]) -> None:
 
 @contextmanager
 def locked() -> Iterator[Dict[str, Any]]:
-    """Yield the stored state; whatever the block leaves in it is saved."""
-    _lock_path().parent.mkdir(parents=True, exist_ok=True)
-    with open(_lock_path(), "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            data = _read_disk()
-            _migrate(data, consume=True)
-            yield data
-            _write_disk(data)
-        finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
+    """Yield the stored state; whatever the block leaves in it is saved.
+
+    Not re-entrant: ``flock`` locks are per open descriptor, so a nested
+    ``locked()`` in the same thread would block forever. We detect that instead
+    of hanging, since it is always a bug in the caller.
+    """
+    if getattr(_held, "active", False):
+        raise RuntimeError("media_store.locked() is not re-entrant: a nested call would deadlock")
+    _held.active = True
+    try:
+        _lock_path().parent.mkdir(parents=True, exist_ok=True)
+        with open(_lock_path(), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                data = _read_disk()
+                _migrate(data, consume=True)
+                yield data
+                _write_disk(data)
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+    finally:
+        _held.active = False
 
 
 def read() -> Dict[str, Any]:

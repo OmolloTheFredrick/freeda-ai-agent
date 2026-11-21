@@ -161,19 +161,21 @@ function AudioOverlay({
   }, [player, subtitle, target, thumb, title, url]);
 
   const toggle = useCallback(() => {
-    if (!url) return;
+    if (!url || !target) return;
     try {
       if (isPlaying) {
         player.pause();
+        reportNow({ target, title, subtitle, thumb }, false).catch(() => {});
       } else {
         player.play();
+        reportNow({ target, title, subtitle, thumb }, true).catch(() => {});
       }
     } catch (error) {
       const message = describeError(error);
       console.error('[AudioOverlay] toggle failed:', message);
       setActionError(message);
     }
-  }, [isPlaying, player, url]);
+  }, [isPlaying, player, url, target, title, subtitle, thumb]);
 
   const close = useCallback(() => {
     try {
@@ -705,22 +707,25 @@ function VideoOverlay({
   }, [audioUrl, companion, hls, player, revealControls, url]);
 
   const toggle = useCallback(() => {
+    if (!target) return;
     try {
       if (isPlaying) {
         player.pause();
         companion.pause();
+        reportNow({ target, title, subtitle }, false).catch(() => {});
       } else {
         player.play();
         if (audioUrl) {
           companion.play();
         }
+        reportNow({ target, title, subtitle }, true).catch(() => {});
       }
     } catch (error) {
       const message = describeError(error);
       console.error('[VideoOverlay] toggle failed:', message);
       setActionError(message);
     }
-  }, [audioUrl, companion, isPlaying, player]);
+  }, [audioUrl, companion, isPlaying, player, target, title, subtitle]);
 
   const close = useCallback(() => {
     try {

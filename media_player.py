@@ -2012,17 +2012,19 @@ class MediaHub:
             other = self.video if kind == "music" else self.music
             self._playing["video" if kind == "music" else "music"] = False
             self._js(other, "pauseExternal()")
-        # Keep the shared device map in sync immediately (not waiting for progress throttling).
+        # Keep the shared "what each device is playing" view in step with play/pause
+        # immediately, instead of waiting for the throttled progress reports. Write
+        # the entry directly: calling media_store.set_now() here would open a second
+        # ``locked()`` while we already hold the lock, which deadlocks on flock().
         try:
             with media_store.locked() as disk:
                 idx = disk.get("index", -1)
                 if isinstance(idx, int) and 0 <= idx < len(disk["queue"]):
                     now = disk["queue"][idx]
-                    media_store.set_now("desktop",
-                                        {"target": now.get("url", ""), "title": now.get("title", ""),
-                                         "artist": now.get("artist", ""), "thumb": now.get("thumb", "")},
-                                        on)
-        except Exception:
+                    disk["devices"]["desktop"] = {
+                        "title": now.get("title", ""), "artist": now.get("artist", ""),
+                        "url": now.get("url", ""), "playing": on, "at": time.time()}
+        except Exception:  # noqa: BLE001
             pass
         self._refresh_dock()
 
