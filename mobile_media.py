@@ -6,7 +6,11 @@ Every function returns plain JSON for the bridge's ``media.*`` methods. Resoluti
 from __future__ import annotations
 
 import importlib.util
+import ipaddress
+import re
 import socket
+import time
+import urllib.parse
 from pathlib import Path
 
 import media_store
@@ -124,6 +128,112 @@ def play(kind: str, target: str) -> dict:
                                "muxed": bool(q.get("muxed"))}
                               for q in data.get("qualities") or [] if q.get("url")]}
     raise RuntimeError(f"Unknown media kind {kind!r}.")
+
+
+def _expires_in(url: str) -> float:
+    """Seconds until a resolved stream URL stops working, from its own URL.
+
+    yt-dlp/CDN links carry an ``expire`` unix timestamp, either as a query value
+    or an ``expire/<n>`` path segment; 0 means unknown (radio and most provider
+    playlists never expire).
+    """
+    raw = ""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        raw = urllib.parse.parse_qs(parsed.query).get("expire", [""])[0]
+        if not raw.isdigit():
+            found = re.search(r"/expire/(\d+)", parsed.path)
+            raw = found.group(1) if found else ""
+        return max(0.0, float(raw) - time.time()) if raw.isdigit() else 0.0
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def _looks_hls(url: str) -> bool:
+    """Whether a URL is an HLS playlist (a browser can't always play one)."""
+    u = (url or "").lower()
+    return ".m3u8" in u or "/manifest/" in u or "hls_playlist" in u
+
+
+def _is_lan(url: str) -> bool:
+    """Whether a URL points at this Mac on the LAN (the movie relay).
+
+    Such a link only opens for a device on the same network, while Freeda runs.
+    """
+    host = urllib.parse.urlparse(url or "").hostname or ""
+    if host == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False  # a public hostname (yt-dlp/CDN/station), never the relay
+    return ip.is_private or ip.is_loopback
+
+
+def _browser_link(kind: str, page: str, item: dict) -> str:
+    """The one URL best opened straight in a browser.
+
+    For video a video-only rendition would play silent, so prefer a *muxed*
+    stream (picture and sound in one file) — the highest at or below 720p, else
+    the highest there is. When the resolved list holds no muxed option (the
+    usual YouTube case), resolve the single muxed stream the TV player uses, so
+    a pasted link still carries sound; fall back to the resolved ``url``.
+    """
+    quals = [q for q in item.get("qualities") or [] if q.get("url")]
+    muxed = [q for q in quals if q.get("muxed")]
+    if muxed:
+        under = [q for q in muxed if int(q.get("height") or 0) <= 720]
+        return max(under or muxed, key=lambda q: int(q.get("height") or 0))["url"]
+    if kind in ("video", "movie") and page:
+        try:
+            data = _hub().res.resolve_tv_video(page)
+            if data.get("url"):
+                return data["url"]
+        except Exception:  # noqa: BLE001 - fall back to the resolved stream
+            pass
+    return item.get("url") or (quals[0]["url"] if quals else "")
+
+
+def link(kind: str, query: str, limit: int = 1) -> dict:
+    """Resolve a title to the playable link(s) a player would be handed.
+
+    Read-only: nothing is queued, played or recorded. Each item carries the
+    ``playable`` URL (browser-friendly: a muxed stream for video), the stable
+    page ``target``, the resolved ``url``/``hls``/``audio`` and the ``qualities``
+    list; ``expires`` is the seconds left on the link when the CDN says so.
+    ``limit`` bounds how many search hits are resolved (for "other options").
+    """
+    kind = (kind or "music").strip().lower()
+    query = (query or "").strip()
+    if not query:
+        raise RuntimeError("Tell me what to look up.")
+    if kind == "radio":
+        station = play_radio(query)
+        station["target"] = query
+        station["playable"] = station.get("url") or ""
+        station["playable_hls"] = _looks_hls(station["playable"])
+        station["expires"] = _expires_in(station["playable"])
+        return {"kind": "radio", "query": query, "items": [station]}
+    if kind not in ("music", "video", "movie"):
+        raise RuntimeError(f"Unknown media kind {kind!r}.")
+    hits = search(kind, query)["items"][:max(1, int(limit or 1))]
+    items = []
+    for h in hits:
+        base = {"title": h.get("title") or "Untitled", "subtitle": h.get("subtitle") or "",
+                "thumb": h.get("thumb") or "", "target": h["target"]}
+        try:
+            item = {**base, **play(kind, h["target"])}
+        except Exception as exc:  # noqa: BLE001 - one dead hit must not sink the rest
+            items.append({**base, "error": f"{type(exc).__name__}: {exc}"})
+            continue
+        item["target"] = h["target"]
+        item["page"] = item.get("shareUrl") or h["target"]
+        item["playable"] = _browser_link(kind, item["page"], item)
+        item["playable_hls"] = _looks_hls(item["playable"])
+        item["lan_only"] = _is_lan(item["playable"])
+        item["expires"] = _expires_in(item["playable"] or item.get("url") or "")
+        items.append(item)
+    return {"kind": kind, "query": query, "items": items}
 
 
 # The library and the queue live in ``media_store``, shared with the desktop player.

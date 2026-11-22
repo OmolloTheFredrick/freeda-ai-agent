@@ -1,0 +1,159 @@
+"""The read-only ``media`` link query: resolve a title to a playable URL.
+
+Covers ``mobile_media.link`` (which URL it picks, how it reads a link's expiry,
+that it never touches the shared store) and the ``media action=link`` text the
+model hands back, since the answer is meant to be pasted into a browser.
+"""
+from __future__ import annotations
+
+import time
+
+import media_control_tool as mct
+import media_store
+import mobile_media
+
+
+def _hit(title="Bohemian Rhapsody", subtitle="Queen", target="https://youtu.be/fJ9rUzIMcZQ"):
+    return {"title": title, "subtitle": subtitle, "thumb": "", "target": target}
+
+
+def test_link_prefers_a_muxed_quality(monkeypatch):
+    """A video link must carry sound, so a muxed rendition wins over the pick."""
+    monkeypatch.setattr(mobile_media, "search", lambda kind, query: {"items": [_hit("Kenya", target="https://yt/1")]})
+    monkeypatch.setattr(mobile_media, "play", lambda kind, target: {
+        "kind": "video", "url": "https://video-only", "hls": True, "audio": "https://audio",
+        "title": "Kenya", "subtitle": "", "shareUrl": "https://yt/1",
+        "qualities": [
+            {"id": "137", "height": 1080, "url": "https://v1080", "muxed": False},
+            {"id": "18", "height": 360, "url": "https://muxed360", "muxed": True},
+        ]})
+    item = mobile_media.link("video", "kenya")["items"][0]
+    assert item["playable"] == "https://muxed360"
+    assert item["playable_hls"] is False
+
+
+def test_link_falls_back_to_the_tv_muxed_stream(monkeypatch):
+    """With no muxed rendition, resolve the single muxed stream the TV uses."""
+    monkeypatch.setattr(mobile_media, "search", lambda kind, query: {"items": [_hit("Kenya", target="https://yt/1")]})
+    monkeypatch.setattr(mobile_media, "play", lambda kind, target: {
+        "kind": "video", "url": "https://hls-master", "hls": True, "audio": "https://audio",
+        "title": "Kenya", "subtitle": "", "shareUrl": "https://yt/1",
+        "qualities": [{"id": "137", "height": 1080, "url": "https://v1080", "muxed": False}]})
+
+    class _Res:
+        @staticmethod
+        def resolve_tv_video(page):
+            return {"url": "https://progressive-mp4", "hls": False}
+
+    class _Hub:
+        res = _Res()
+
+    monkeypatch.setattr(mobile_media, "_hub", lambda: _Hub())
+    item = mobile_media.link("video", "kenya")["items"][0]
+    assert item["playable"] == "https://progressive-mp4"
+    # The resolved_video result was HLS; the returned link is not.
+    assert item["playable_hls"] is False
+
+
+def test_link_reads_expiry_from_query_and_path(monkeypatch):
+    soon = int(time.time()) + 7200
+    assert 7100 < mobile_media._expires_in(f"https://cdn/x?expire={soon}&sig=1") < 7300
+    assert 7100 < mobile_media._expires_in(f"https://manifest/x/expire/{soon}/ei/abc") < 7300
+    assert mobile_media._expires_in("https://stream.example/radio.mp3") == 0.0
+
+
+def test_link_flags_only_real_lan_urls():
+    """The "opens on your own network" note must not fire on public streams."""
+    assert mobile_media._is_lan("http://192.168.1.3:58235/p/tok.m3u8")
+    assert mobile_media._is_lan("http://10.0.0.5/x")
+    assert mobile_media._is_lan("http://172.16.4.9/x")
+    assert mobile_media._is_lan("http://127.0.0.1:8000/x")
+    assert not mobile_media._is_lan("https://rr1---sn-x.googlevideo.com/videoplayback?x=1")
+    assert not mobile_media._is_lan("https://stream.example/radio.mp3")
+
+
+def test_link_is_read_only(monkeypatch):
+    """A link query must not queue, clear or otherwise write anything."""
+    def boom(*a, **k):
+        raise AssertionError("link wrote to the shared store")
+
+    monkeypatch.setattr(media_store, "enqueue", boom)
+    monkeypatch.setattr(media_store, "clear_queue", boom)
+    monkeypatch.setattr(mobile_media, "search", lambda kind, query: {"items": [_hit()]})
+    monkeypatch.setattr(mobile_media, "play", lambda kind, target: {
+        "kind": "music", "url": "https://audio-stream", "hls": False, "audio": "",
+        "title": "Bohemian Rhapsody", "subtitle": "Queen", "thumb": ""})
+    item = mobile_media.link("music", "bohemian rhapsody")["items"][0]
+    assert item["playable"] == "https://audio-stream"
+    assert item["page"] == "https://youtu.be/fJ9rUzIMcZQ"
+
+
+def test_link_radio_uses_the_station_stream(monkeypatch):
+    monkeypatch.setattr(mobile_media, "play_radio", lambda station: {
+        "kind": "radio", "url": "https://stream.example/radio.mp3", "hls": False,
+        "audio": "", "title": "Capital FM", "subtitle": "Live radio", "thumb": ""})
+    item = mobile_media.link("radio", "capital")["items"][0]
+    assert item["playable"] == "https://stream.example/radio.mp3"
+    assert item["expires"] == 0.0
+
+
+def test_link_keeps_the_other_options_when_one_hit_dies(monkeypatch):
+    monkeypatch.setattr(mobile_media, "search", lambda kind, query: {"items": [
+        _hit("Hit A", target="https://a"), _hit("Hit B", target="https://b")]})
+
+    def play(kind, target):
+        if target == "https://a":
+            raise RuntimeError("no results")
+        return {"kind": "music", "url": "https://ok", "hls": False, "audio": "",
+                "title": "Hit B", "subtitle": "Y", "thumb": ""}
+
+    monkeypatch.setattr(mobile_media, "play", play)
+    items = mobile_media.link("music", "stuff", 8)["items"]
+    assert items[0]["error"].startswith("RuntimeError")
+    assert items[1]["playable"] == "https://ok"
+
+
+def test_link_text_single_is_pasteable(monkeypatch):
+    """The single-result text leads with the playable URL to copy."""
+    soon = int(time.time()) + 6 * 3600
+    monkeypatch.setattr(mobile_media, "search", lambda kind, query: {"items": [_hit(target="https://yt/1")]})
+    monkeypatch.setattr(mobile_media, "play", lambda kind, target: {
+        "kind": "music", "url": f"https://cdn/audio?expire={soon}", "hls": False, "audio": "",
+        "title": "Bohemian Rhapsody", "subtitle": "Queen", "thumb": ""})
+    result = mobile_media.link("music", "bohemian rhapsody")
+    text = mct.MediaControlTool._link_text(result, False)
+    assert "Bohemian Rhapsody — Queen" in text
+    assert f"Link: https://cdn/audio?expire={soon}" in text
+    assert "Page: https://yt/1" in text
+    assert "valid ~6 hours" in text
+    assert "options for" not in text
+
+
+def test_link_text_options_are_numbered(monkeypatch):
+    monkeypatch.setattr(mobile_media, "search", lambda kind, query: {"items": [
+        _hit("Hit A", target="https://a"), _hit("Hit B", target="https://b")]})
+    monkeypatch.setattr(mobile_media, "play", lambda kind, target: {
+        "kind": "music", "url": f"https://s/{target.rsplit('/', 1)[-1]}", "hls": False,
+        "audio": "", "title": "T", "subtitle": "S", "thumb": ""})
+    text = mct.MediaControlTool._link_text(mobile_media.link("music", "stuff", 8), True)
+    assert "2 options for 'stuff'" in text
+    assert "1. " in text and "2. " in text
+    assert "https://s/a" in text and "https://s/b" in text
+
+
+def test_link_tool_asks_for_a_query_before_resolving():
+    """An empty query answers with a nudge, never a network call."""
+    said = mct.MediaControlTool._run(None, "link", {"action": "link"})
+    assert said == "Tell me what to look up."
+
+
+def test_link_tool_notes_a_lan_only_movie_link(monkeypatch):
+    monkeypatch.setattr(mobile_media, "search", lambda kind, query: {"items": [_hit("Dune (2021)", "Movie", target="https://prov/page")]})
+    monkeypatch.setattr(mobile_media, "play", lambda kind, target: {
+        "kind": "movie", "url": "http://192.168.1.3:5555/p/token.m3u8", "hls": True, "audio": "",
+        "title": "Dune (2021)", "subtitle": "Movie", "thumb": "", "shareUrl": "https://prov/page",
+        "qualities": []})
+    monkeypatch.setattr(mobile_media, "_hub", lambda: (_ for _ in ()).throw(RuntimeError("provider page")))
+    text = mct.MediaControlTool._link_text(mobile_media.link("movie", "dune"), False)
+    assert "opens on your own network" in text
+    assert "HLS" in text

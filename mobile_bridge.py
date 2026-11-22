@@ -1255,6 +1255,10 @@ async def handle_request(websocket, data: dict) -> None:
             result = await asyncio.to_thread(mobile_media.search, str(params.get("kind") or ""),
                                              str(params.get("query") or ""))
             await _reply(websocket, req_id, result=result)
+        elif method == "media.link":
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                mobile_media.link, str(params.get("kind") or "music"),
+                str(params.get("query") or ""), int(params.get("limit") or 1)))
         elif method == "media.queue":
             await _reply(websocket, req_id, result=await asyncio.to_thread(mobile_media.queue))
         elif method == "media.queue.set":

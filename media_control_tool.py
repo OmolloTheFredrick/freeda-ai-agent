@@ -80,13 +80,16 @@ class MediaControlTool(BaseTool):
         "genres: how the user's saved songs group (by genre, or by another group=...), or with genre=<value> the songs in it. "
         "history: what the user played recently and where each item was left off (the resume point), newest first; "
         "narrow it with hours=<N> for the last N hours (e.g. 4) and/or kind=music|video|movie to tell listening from watching. "
+        "link: the playable URL for a title (kind music|radio|video|movie), ready to copy and open in a browser, "
+        "with the stable page URL; nothing is played or queued. Add all=true to list several matches with their links "
+        "(use when the user asks for other options). "
         "Other actions (phone only): pause, resume, next, previous, stop, like (add the "
         "current song to Liked), shuffle, repeat."
     )
     parameters: Dict[str, Any] = {
         "type": "object",
         "properties": {
-            "action": {"type": "string", "enum": ["play", "info", "genres", "history", *SHARED, *PHONE_ONLY]},
+            "action": {"type": "string", "enum": ["play", "info", "genres", "history", "link", *SHARED, *PHONE_ONLY]},
             "kind": {"type": "string", "enum": ["music", "radio", "video", "movie"],
                      "description": "What to play, or for history the kind to keep "
                                     "(video covers movies too). Default music."},
@@ -99,6 +102,7 @@ class MediaControlTool(BaseTool):
                       "description": "What genre= names (default genre)."},
             "hours": {"type": "number", "description": "history: only items played in the last N hours (e.g. 4); "
                                                        "omit for the newest 20 regardless of age."},
+            "all": {"type": "boolean", "description": "link: list several matches with their links instead of just the best one."},
         },
         "required": ["action"],
     }
@@ -156,6 +160,15 @@ class MediaControlTool(BaseTool):
                     hours = 0.0
             # For history, kind is an explicit filter only (unlike play, where it defaults to music).
             return MediaControlTool._history(hours=hours, kind=str(args.get("kind") or "").strip().lower())
+
+        if action == "link":
+            if not query:
+                return "Tell me what to look up."
+            try:
+                result = mobile_media.link(kind, query, 8 if args.get("all") else 1)
+            except RuntimeError as exc:
+                return str(exc)
+            return MediaControlTool._link_text(result, bool(args.get("all")))
 
         if action in SHARED:
             if action == "queue":
@@ -310,6 +323,77 @@ class MediaControlTool(BaseTool):
         if k or device:
             bits.append(" / ".join(x for x in (k, device) if x))
         return " · ".join(bits)
+
+    @staticmethod
+    def _link_text(result: Dict[str, Any], many: bool) -> str:
+        """The resolved playable link(s) as copy-and-open text.
+
+        One block per item: the title, the ``Link:`` to paste into a browser,
+        the stable ``Page:``, and a short note on expiry or a missing sound
+        track. ``many`` (all=true) numbers them as options.
+        """
+        items = result.get("items") or []
+        if not items:
+            return f"No results for {result.get('query')!r}."
+        blocks = [MediaControlTool._link_block(it, i, many) for i, it in enumerate(items, 1)]
+        if not many:
+            return blocks[0]
+        head = f"{len(items)} options for {result.get('query')!r}:"
+        return head + "\n\n" + "\n\n".join(blocks)
+
+    @staticmethod
+    def _link_block(item: Dict[str, Any], index: int, many: bool) -> str:
+        title = str(item.get("title") or item.get("target") or "Untitled")
+        who = str(item.get("subtitle") or "")
+        prefix = f"{index}. " if many else ""
+        head = prefix + (f"{title} — {who}" if who else title)
+        if item.get("error"):
+            return f"{head}\nCould not resolve a link: {item['error']}"
+        playable = str(item.get("playable") or item.get("url") or "")
+        lines = [head, f"Link: {playable}"]
+        notes = MediaControlTool._link_notes(item)
+        if notes:
+            lines.append(f"({'; '.join(notes)})")
+        audio = str(item.get("audio") or "")
+        muxed_quality = any(q.get("muxed") for q in item.get("qualities") or [])
+        # The link carries sound unless we fell back to a video-only stream.
+        if audio and not muxed_quality and playable == str(item.get("url") or ""):
+            lines.append(f"Audio track: {audio}")
+        page = str(item.get("page") or item.get("target") or "")
+        if page and page != playable and item.get("kind") != "radio":
+            lines.append(f"Page: {page}")
+        return "\n".join(lines)
+
+    @staticmethod
+    def _link_notes(item: Dict[str, Any]) -> list:
+        """Short caveats for a resolved link: scope, sound and expiry."""
+        notes: list = []
+        if item.get("kind") == "radio":
+            notes.append("live stream")
+        if item.get("lan_only"):
+            notes.append("opens on your own network, while Freeda is running")
+        if item.get("playable_hls"):
+            notes.append("HLS")
+        expires = float(item.get("expires") or 0)
+        if expires > 0:
+            notes.append(f"valid {MediaControlTool._link_validity(expires)}")
+        return notes
+
+    @staticmethod
+    def _link_validity(seconds: float) -> str:
+        """A tidy "~6 hours" / "~30 minutes" / "~3 days" for a link's life left.
+
+        Seconds are rounded to the nearest half hour (a 6h link reads as "~6
+        hours", not "~5.99997 hours"), then to whole days past two days.
+        """
+        hours = seconds / 3600
+        if hours < 1:
+            mins = max(1, int(round(seconds / 60)))
+            return f"~{mins} minute{'s' if mins != 1 else ''}"
+        if hours < 48:
+            hours = round(hours * 2) / 2
+            return f"~{hours:g} hour{'' if hours == 1 else 's'}"
+        return f"~{round(hours / 24):g} days"
 
     @staticmethod
     def _playing() -> list:
