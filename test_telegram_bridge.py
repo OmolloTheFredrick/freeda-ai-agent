@@ -180,7 +180,8 @@ src = Path(mb.__file__).read_text()
 check("run_turn is a coroutine", asyncio.iscoroutinefunction(mb.run_turn))
 check("run_chat delegates to run_turn", "result = await run_turn(" in src)
 check("run_chat no longer calls client.chat directly",
-      src.count("client.chat") == 1, src.count("client.chat"))
+      "client.chat" not in src and src.count("active.chat") == 1,
+      (src.count("client.chat"), src.count("active.chat")))
 
 print("\n=== show_card fails safe with no loop ===")
 tb._LOOP = None

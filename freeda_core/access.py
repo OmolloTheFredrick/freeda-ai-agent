@@ -105,6 +105,23 @@ def bind(fn: Callable[..., Any]) -> Callable[..., Any]:
     return wrapped
 
 
+def principal_key(principal: Principal | None) -> str:
+    """A stable key for one principal's own state (transcripts, live turns).
+
+    ``"owner"`` for the owner, local surfaces, and an unset principal, so the
+    owner keeps the single shared bucket they always had. A resolved non-owner
+    principal (today, a Telegram family or partner) gets its own key -- their
+    transcript, live turn and scratch state stay isolated from everyone else's.
+    """
+    if principal is None:
+        return "owner"
+    if str(getattr(principal, "auth", "local") or "local") == "local":
+        return "owner"
+    if str(getattr(principal, "role", "") or "") == "owner":
+        return "owner"
+    return str(getattr(principal, "id", "") or "") or "owner"
+
+
 def surface_for_source(source: str) -> str:
     """Map Freeda's turn ``source`` to an access surface."""
     return _SOURCE_TO_SURFACE.get(str(source or "").strip().lower(), "desktop")

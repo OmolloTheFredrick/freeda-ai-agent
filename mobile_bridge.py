@@ -17,6 +17,7 @@ from aiohttp import web
 import websockets
 from dotenv import load_dotenv
 
+from freeda_core import access as _access
 from freeda_core import bridge_token as _bridge_token
 
 load_dotenv(Path(__file__).with_name(".env"), override=True)
@@ -744,6 +745,53 @@ PHONES: set = set()
 PENDING_APPROVALS: dict = {}
 BRIDGE_LOOP = None
 TURN_LOCK = asyncio.Lock()
+# Turns run concurrently across principals: the owner keeps TURN_LOCK and the
+# shared client, while each resolved non-owner principal (a Telegram family or
+# partner) gets its own client and lock, so one person's turn neither waits on
+# nor shares per-turn state with another's.
+_PRINCIPAL_LOCKS: dict = {}
+_PRINCIPAL_CLIENTS: dict = {}
+
+
+def _turn_lock(principal) -> asyncio.Lock:
+    """The lock that serialises this principal's own turns (owner -> TURN_LOCK)."""
+    key = _access.principal_key(principal)
+    if key == "owner":
+        return TURN_LOCK
+    lock = _PRINCIPAL_LOCKS.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _PRINCIPAL_LOCKS[key] = lock
+    return lock
+
+
+def _client_for(principal):
+    """The model client for this turn: the shared one for the owner, a private
+    one per non-owner principal (its own per-turn state, transcript and abort)."""
+    key = _access.principal_key(principal)
+    if key == "owner":
+        return client
+    existing = _PRINCIPAL_CLIENTS.get(key)
+    if existing is not None:
+        return existing
+    try:
+        made = LocalLMClient()
+    except Exception as exc:  # noqa: BLE001 - report as a missing client downstream
+        log(f"Failed to initialize a client for {key}: {exc}")
+        return None
+    # A private principal never publishes or follows the owner's shared chat;
+    # their transcript is keyed to them inside the client.
+    made.share_role = "none"
+    made.follow_lead = False
+    _PRINCIPAL_CLIENTS[key] = made
+    return made
+
+
+def any_turn_active() -> bool:
+    """True while any turn is running, owner or principal."""
+    if TURN_LOCK.locked():
+        return True
+    return any(lock.locked() for lock in _PRINCIPAL_LOCKS.values())
 
 
 def _dumps(obj) -> str:
@@ -797,7 +845,7 @@ def bridge_info() -> dict:
         "pidFile": str(PID_FILE),
         "port": PORT,
         "phones": len(PHONES),
-        "busy": TURN_LOCK.locked(),
+        "busy": any_turn_active(),
         "restarting": RESTARTING,
     }
 
@@ -821,7 +869,7 @@ async def _restart_soon(reason: str, delay: float) -> None:
     # Let the reply that asked for this reach the phone, then wait out the turn.
     await asyncio.sleep(max(0.2, delay))
     deadline = time.monotonic() + 120
-    while TURN_LOCK.locked() and time.monotonic() < deadline:
+    while any_turn_active() and time.monotonic() < deadline:
         await asyncio.sleep(0.5)
     if SERVER is not None:
         SERVER.close()
@@ -856,12 +904,12 @@ def _approval_sink(payload: dict) -> bool:
     # A desktop turn the phone chose to work from must show its cards here.
     try:
         import approval_relay
-        owner = approval_relay.owner()
+        owner = approval_relay.owner(_access.effective())
         if owner == approval_relay.SURFACE_TELEGRAM:
             # Telegram runs in this process, so its card goes straight out
             # rather than through the relay files.
             import telegram_bridge
-            if telegram_bridge.show_card(payload):
+            if telegram_bridge.show_card(payload, _access.effective()):
                 log(f"Approval sent to Telegram: {payload.get('title')!r} "
                     f"({payload['id']})")
                 return True
@@ -999,30 +1047,33 @@ async def _reply(websocket, req_id, ok=True, result=None, error=None) -> bool:
 
 async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
                    write=None, principal=None) -> dict:
-    """One turn on the bridge's own client, shared by every surface it serves.
+    """One turn on the client for ``principal``, shared by every surface.
 
     ``emit(name, payload)`` streams events to a surface UI (the phone passes a
     websocket sender); ``write`` persists a mid-turn mode switch for that
     surface. ``principal`` is who is asking: Telegram resolves it per sender so
-    memory, sessions and tool policy are per person; the phone leaves it None
-    and keeps the owner's own path. Returns the reply and the routing the model
+    memory, sessions, live turn and tool policy are per person; the phone leaves
+    it None and keeps the owner's own path. Turns for different principals run
+    concurrently -- the owner keeps the shared client and lock, each non-owner
+    principal gets its own. Returns the reply and the routing the model
     reported. Raises RuntimeError when the client is missing or the reply is
     empty, so each caller can phrase its own error.
     """
     quick = _identity_reply(principal, text)
     if quick is not None:
         import live_turn
-        turn_id = live_turn.begin(text, source, mode)
+        turn_id = live_turn.begin(text, source, mode, principal=principal)
         live_turn.finish(turn_id, "complete", reply=quick)
         log(f"=== TURN START source={source} mode={mode} (identity) ===")
         return {"reply": quick, "mode": mode, "route": "identity",
                 "provider": None, "model": None}
-    if client is None:
+    active = _client_for(principal)
+    if active is None:
         raise RuntimeError("The model client failed to start.")
-    async with TURN_LOCK:
+    async with _turn_lock(principal):
         modes = modes_for(mode)
         import live_turn
-        turn_id = live_turn.begin(text, source, mode)
+        turn_id = live_turn.begin(text, source, mode, principal=principal)
         log(f"=== TURN START source={source} mode={mode} ===")
         # Freeda's switch_mode lands here, so a switch moves the surface's own
         # mode and its selector, never the desktop's toggles.
@@ -1054,7 +1105,7 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
                 if principal is not None:
                     chat_kwargs["principal"] = principal
                 res = await asyncio.to_thread(
-                    client.chat,
+                    active.chat,
                     [{"role": "system", "content": system},
                      {"role": "user", "content": assistant.clip_prompt(text)}],
                     **chat_kwargs)

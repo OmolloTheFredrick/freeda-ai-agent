@@ -3,12 +3,18 @@
 The desktop and mobile bridge have separate model clients. This file lets any
 connected surface recover the active prompt and its streamed progress after a
 socket or window reconnects.
+
+The snapshot is kept **per principal**: the owner keeps ``live_turn.json`` and a
+resolved non-owner principal (today, a Telegram family/partner) gets their own
+``live_turn.<id>.json``. One person's prompt can therefore never surface in
+another person's window -- the desktop only ever reads the owner's file.
 """
 from __future__ import annotations
 
 import fcntl
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -16,15 +22,40 @@ import uuid
 from pathlib import Path
 from typing import Any, Optional
 
+from freeda_core.access import principal_key
+
 
 _BUFFER_LOCK = threading.RLock()
 _PENDING: dict[str, dict[str, Any]] = {}
+# turn id -> the file that turn belongs to, so event()/finish() land in the
+# right principal's snapshot without the caller re-stating the principal.
+_TURN_PATHS: dict[str, Path] = {}
 _FLUSH_INTERVAL = 0.35
 
 
-def _path() -> Path:
+def _base_path() -> Path:
     return Path(os.environ.get("FREEDA_LIVE_TURN_FILE") or
                 (Path.home() / ".freeda" / "live_turn.json"))
+
+
+def _safe_key(key: str) -> str:
+    """A filename-safe principal key (ids are config-provided, not trusted)."""
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]", "_", str(key or "")).strip("._")
+    return cleaned or "principal"
+
+
+def _path(principal: Any = None) -> Path:
+    """The snapshot file for ``principal`` (the owner's file when unset/owner)."""
+    base = _base_path()
+    key = principal_key(principal)
+    if key == "owner":
+        return base
+    return base.with_name(f"{base.stem}.{_safe_key(key)}{base.suffix}")
+
+
+def _turn_path(turn_id: str) -> Path:
+    with _BUFFER_LOCK:
+        return _TURN_PATHS.get(turn_id) or _base_path()
 
 
 def _locked(path: Path):
@@ -64,9 +95,10 @@ def _write(path: Path, data: dict[str, Any]) -> None:
             pass
 
 
-def begin(prompt: str, source: str, mode: str = "chat") -> Optional[str]:
-    """Start a new shared live turn and return its identifier."""
-    path = _path()
+def begin(prompt: str, source: str, mode: str = "chat",
+          principal: Any = None) -> Optional[str]:
+    """Start a new live turn for ``principal`` and return its identifier."""
+    path = _path(principal)
     turn_id = uuid.uuid4().hex
     now = time.time()
     data = {
@@ -78,11 +110,13 @@ def begin(prompt: str, source: str, mode: str = "chat") -> Optional[str]:
     }
     try:
         with _BUFFER_LOCK:
-            _PENDING.clear()
+            _TURN_PATHS[turn_id] = path
         with _locked(path):
             _write(path, data)
         return turn_id
     except OSError:
+        with _BUFFER_LOCK:
+            _TURN_PATHS.pop(turn_id, None)
         return None
 
 
@@ -90,7 +124,7 @@ def event(turn_id: Optional[str], name: str, payload: Optional[dict] = None) -> 
     """Append one progress event if this turn is still the current snapshot."""
     if not turn_id:
         return
-    path = _path()
+    path = _turn_path(turn_id)
     try:
         info = payload if isinstance(payload, dict) else {}
         safe = json.loads(json.dumps(info, ensure_ascii=False, default=str))
@@ -125,10 +159,11 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
     """Mark a turn complete while retaining its final streamed context."""
     if not turn_id:
         return
-    path = _path()
+    path = _turn_path(turn_id)
     try:
         with _BUFFER_LOCK:
             pending = _PENDING.pop(turn_id, None)
+            _TURN_PATHS.pop(turn_id, None)
         with _locked(path):
             data = _read(path)
             if data.get("id") != turn_id:
@@ -152,9 +187,13 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
         return
 
 
-def snapshot() -> dict[str, Any]:
-    """Return the latest turn snapshot, or an empty idle record."""
-    path = _path()
+def snapshot(principal: Any = None) -> dict[str, Any]:
+    """Return ``principal``'s latest turn snapshot, or an empty idle record.
+
+    With no principal this is the owner's own snapshot: a caller that has not
+    named a principal (the desktop, the phone) never reads another person's turn.
+    """
+    path = _path(principal)
     try:
         with _locked(path):
             data = _read(path)
@@ -165,15 +204,16 @@ def snapshot() -> dict[str, Any]:
         return {"status": "idle", "events": []}
 
 
-def owner() -> str:
+def owner(principal: Any = None) -> str:
     """The face that currently drives the latest turn, or "" when idle."""
-    data = snapshot()
+    data = snapshot(principal)
     if not data.get("id"):
         return ""
     return str(data.get("owner") or data.get("source") or "")
 
 
-def claim(turn_id: str, surface: str) -> Optional[dict[str, Any]]:
+def claim(turn_id: str, surface: str,
+          principal: Any = None) -> Optional[dict[str, Any]]:
     """Give ``surface`` ownership of an active turn (the "Work from here" button).
 
     The origin device keeps streaming; ownership only decides where approval
@@ -183,7 +223,7 @@ def claim(turn_id: str, surface: str) -> Optional[dict[str, Any]]:
     surface = str(surface or "").strip()
     if not turn_id or not surface:
         return None
-    path = _path()
+    path = _path(principal)
     try:
         with _locked(path):
             data = _read(path)

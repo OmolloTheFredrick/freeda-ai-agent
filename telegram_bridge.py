@@ -50,6 +50,9 @@ MODE_FILE = Path(os.environ.get("FREEDA_TELEGRAM_MODE_FILE")
 _SESSION: "aiohttp.ClientSession | None" = None
 _LOOP: "asyncio.AbstractEventLoop | None" = None
 _LAST_CHAT = ""
+# The chat each principal last wrote from, so a concurrent turn's approval card
+# goes back to the person it belongs to (not whoever messaged most recently).
+_CHAT_BY_PRINCIPAL: dict[str, str] = {}
 _CALLBACKS: dict[str, tuple[str, bool, str]] = {}
 _CB_SEQ = itertools.count(1)
 
@@ -123,6 +126,15 @@ def apply_telegram_mode(mode: str, chat_id: str = "") -> str:
     mode = set_telegram_mode(mode, chat_id)
     log(f"mode -> {mode} (switched by Freeda)")
     return mode
+
+
+def _principal_key(principal) -> str:
+    """The state key for ``principal`` (owner/local/unset -> "owner")."""
+    try:
+        from freeda_core import access
+        return access.principal_key(principal)
+    except Exception:  # noqa: BLE001 - routing must never break a card
+        return "owner"
 
 
 def principal_for(user_id: str):
@@ -289,7 +301,7 @@ async def _on_command(session: aiohttp.ClientSession, chat_id, text: str) -> Non
                         f"Mode set to <b>{telegram_mode(chat)}</b>.")
     elif command == "/status":
         import mobile_bridge as mb
-        busy = "yes" if mb.TURN_LOCK.locked() else "no"
+        busy = "yes" if mb.any_turn_active() else "no"
         name = f"@{BOT_USERNAME}" if BOT_USERNAME else "this bot"
         await _send(session, chat_id,
                     f"Bridge: <b>{name}</b>\nMode: <b>{telegram_mode(str(chat_id))}</b>\n"
@@ -317,9 +329,8 @@ async def _run_turn(session: aiohttp.ClientSession, chat_id, text: str,
     if mb.client is None:
         await _send(session, chat_id, "⚠️ The model client failed to start.")
         return
-    if mb.TURN_LOCK.locked():
-        await _send(session, chat_id, "Freeda is still working on the last message — try again in a moment.")
-        return
+    # Turns run per principal: this message queues behind only the same person's
+    # earlier turn, never behind the owner's or another person's.
     stop = asyncio.Event()
     typing = asyncio.create_task(_keep_typing(session, chat_id, stop))
     try:
@@ -374,14 +385,26 @@ async def _send_card(session: aiohttp.ClientSession, chat_id, payload: dict) -> 
     await _send(session, chat_id, "\n".join(lines), keyboard=keyboard)
 
 
-def show_card(payload: dict) -> bool:
+def _card_chat(principal=None) -> str:
+    """The chat a card for ``principal`` goes to: their own, else the last chat."""
+    if principal is not None:
+        chat = _CHAT_BY_PRINCIPAL.get(_principal_key(principal), "")
+        if chat:
+            return chat
+    return _LAST_CHAT
+
+
+def show_card(payload: dict, principal=None) -> bool:
     """Present an approval card in Telegram. Called from the bridge's broker.
 
     Runs on the turn's thread, so the send is scheduled onto the bridge loop.
-    Returns True when a card was queued (the broker then waits for the reply);
+    ``principal`` names the person the turn belongs to, so a concurrent turn's
+    card goes back to their own chat; without it the last chat is used. Returns
+    True when a card was queued (the broker then waits for the reply);
     multi-field question forms are declined here and answered from the desktop.
     """
-    if _LOOP is None or _SESSION is None or not _LAST_CHAT:
+    chat = _card_chat(principal)
+    if _LOOP is None or _SESSION is None or not chat:
         return False
     request_id = str((payload or {}).get("id") or "")
     if not request_id:
@@ -395,12 +418,12 @@ def show_card(payload: dict) -> bool:
         except Exception:  # noqa: BLE001 - best effort
             pass
         asyncio.run_coroutine_threadsafe(
-            _send(_SESSION, _LAST_CHAT,
+            _send(_SESSION, chat,
                   "📝 OpenCode asked a question — answer it from Freeda Desktop "
                   "(Telegram forms arrive in phase 2)."),
             _LOOP)
         return True
-    asyncio.run_coroutine_threadsafe(_send_card(_SESSION, _LAST_CHAT, payload), _LOOP)
+    asyncio.run_coroutine_threadsafe(_send_card(_SESSION, chat, payload), _LOOP)
     return True
 
 
@@ -454,6 +477,7 @@ async def _on_message(session: aiohttp.ClientSession, message: dict) -> None:
         log(f"ignoring message from unmapped user {user_id} (chat {chat_id})")
         return
     _LAST_CHAT = str(chat_id)
+    _CHAT_BY_PRINCIPAL[_principal_key(principal)] = str(chat_id)
     if not text:
         await _send(session, chat_id, "I can only read text for now.")
         return

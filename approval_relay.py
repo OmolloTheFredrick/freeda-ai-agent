@@ -67,11 +67,15 @@ def _read(path: Path) -> dict[str, Any]:
         return {}
 
 
-def owner() -> str:
-    """The face that owns the live turn, or "" when there is none."""
+def owner(principal: Any = None) -> str:
+    """The face that owns the live turn, or "" when there is none.
+
+    Pass the asking ``principal`` so a concurrent turn routes its card to its
+    own face; with no principal this is the owner's turn.
+    """
     try:
         import live_turn
-        return live_turn.owner()
+        return live_turn.owner(principal)
     except Exception:  # noqa: BLE001 - routing must never break a tool call
         return ""
 

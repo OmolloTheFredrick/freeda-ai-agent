@@ -328,14 +328,8 @@ def _principal_session_key(provider: str, principal) -> str:
     everyone else's and cannot poison another person's turn. The owner, local
     turns and the phone keep the shared ``<provider>`` transcript.
     """
-    if principal is None:
-        return provider
-    if str(getattr(principal, "auth", "local") or "local") == "local":
-        return provider
-    if str(getattr(principal, "role", "") or "") == "owner":
-        return provider
-    pid = str(getattr(principal, "id", "") or "")
-    return f"{provider}@{pid}" if pid else provider
+    key = access.principal_key(principal)
+    return provider if key == "owner" else f"{provider}@{key}"
 
 
 def _identity_block(principal) -> str:
@@ -3317,7 +3311,7 @@ class LocalLMClient:
                         self.sync_shared_chat()
                     return await self._run_chat(messages, max_tokens, modes, on_event,
                                                 ephemeral=ephemeral, use_tools=use_tools)
-                shared = await _shared_turn_lock(_emitter(on_event))
+                shared = None if isolated else await _shared_turn_lock(_emitter(on_event))
                 try:
                     if not isolated:
                         try:

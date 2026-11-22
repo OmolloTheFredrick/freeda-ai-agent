@@ -13,7 +13,7 @@ device.
 """
 from __future__ import annotations
 
-import threading
+import contextvars
 from contextlib import contextmanager
 from typing import Callable, Optional
 
@@ -127,8 +127,16 @@ class Surface:
 
 DESKTOP = Surface("desktop")
 
-_LOCAL = threading.local()
 _CLAIMED: Optional[Surface] = None
+# The claim rides a context variable so concurrent turns in one process each
+# keep their own face. A turn's tool calls and prompts are handed to threads it
+# does not own (``asyncio.to_thread`` / ``run_coroutine_threadsafe`` copy the
+# context), so this follows them there. The process-wide value is kept only for
+# a caller that never entered a claim, which is why it stays a *fallback*: with
+# two turns live it can only name one of them.
+_CURRENT: contextvars.ContextVar[Optional[Surface]] = contextvars.ContextVar(
+    "freeda_surface", default=None,
+)
 
 
 def set_surface(surface: Optional[Surface]) -> None:
@@ -145,24 +153,33 @@ def claim(face: str, read: Optional[Callable[[], str]] = None,
 
     ``read()`` returns that device's mode and ``write(mode)`` persists it (and
     refreshes its mode selector). A face that shares the Mac's mode, like the
-    orb, passes neither. The claim is thread-local *and* process-wide, because
-    a turn hands its tool calls to threads it does not own.
+    orb, passes neither. The claim is context-local *and* process-wide: a turn
+    hands its tool calls to threads it does not own, so the context follows them
+    there, while the process-wide value keeps readers that never entered a claim
+    working.
     """
     surface = Surface(face, read, write, emit)
-    previous_local = getattr(_LOCAL, "surface", None)
     previous_global = _CLAIMED
-    _LOCAL.surface = surface
+    token = _CURRENT.set(surface)
     set_surface(surface)
     try:
         yield surface
     finally:
-        _LOCAL.surface = previous_local
+        _CURRENT.reset(token)
         set_surface(previous_global)
 
 
 def active() -> Surface:
-    """The face that owns this turn."""
-    return getattr(_LOCAL, "surface", None) or _CLAIMED or DESKTOP
+    """The face that owns this turn.
+
+    A turn's own context wins so concurrent turns never answer for each other;
+    only a caller with no claim in its context falls back to the process-wide
+    claim, then the Mac.
+    """
+    surface = _CURRENT.get()
+    if surface is not None:
+        return surface
+    return _CLAIMED or DESKTOP
 
 
 def current_mode() -> str:

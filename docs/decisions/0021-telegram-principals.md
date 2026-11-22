@@ -227,3 +227,34 @@ Tasha boundary.
 denied); `tests/test_memory_files.py` covers a family read of the shared
 directory plus their own addition; `tests/test_identity_prompt.py` covers the
 positive instruction beside the boundary. Full suite 314 passed (was 311).
+
+## Follow-up: one live turn and one turn at a time per principal (2026-11-22)
+The bridge ran every surface through a single `LocalLMClient` behind one
+`asyncio.Lock` (`TURN_LOCK`), and wrote one cross-process `~/.freeda/live_turn.json`
+for whoever asked last. Two consequences: a Telegram family/partner turn
+overwrote the owner's live-turn snapshot, so their prompt flashed into the
+owner's window; and any turn waited on every other (the Telegram path even
+replied "still working").
+
+- `live_turn` is now per principal: the owner keeps `live_turn.json`, a resolved
+  non-owner gets `live_turn.<id>.json`. `begin`/`event`/`finish` record the turn's
+  file, and `snapshot`/`owner`/`claim` take an optional `principal` that defaults
+  to the owner, so the desktop and phone never read another person's turn.
+- Turns run concurrently: the owner keeps the shared client and `TURN_LOCK`; each
+  non-owner principal gets its own client and lock from `_client_for` /
+  `_turn_lock`. `any_turn_active()` (used by `bridge_info`, `/status` and the
+  restart wait) reports any of them. The Telegram path no longer rejects a turn
+  while another is running.
+- `surface.claim` now rides a `ContextVar` (`surface._CURRENT`) so two turns in
+  one process each keep their own face; the process-wide `_CLAIMED` stays only as
+  a fallback for a caller that never entered a claim. `access.principal_key()`
+  is the one key helper, reused by transcripts and live turns.
+- A non-owner turn skips the cross-process shared-chat lock
+  (`local_qwen_client`), since it does not touch the desktop's shared chat, and
+  approval cards route to the asking person's own Telegram chat
+  (`telegram_bridge._card_chat`).
+
+`tests/test_live_turn.py` covers per-principal file isolation and the per-turn
+surface; `tests/test_bridge_concurrency.py` proves two principals' turns overlap
+(a barrier would deadlock a serialised pair) and keep their own client, lock and
+snapshot. Full suite 324 passed (was 314).
