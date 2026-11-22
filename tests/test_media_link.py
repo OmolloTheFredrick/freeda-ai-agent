@@ -208,6 +208,39 @@ def test_master_rewrite_drops_the_tiles_preview():
     assert "track_english.m3u8" in out
 
 
+def test_relay_advertises_the_public_base_off_lan():
+    """A full external base is used verbatim; a bare LAN host still gets the port."""
+    import movie_providers
+
+    relay = movie_providers.PlaylistRelay()
+    relay._public = "https://freeda.example.ts.net"
+    assert relay._external_base(12345) == "https://freeda.example.ts.net"
+    relay._public = "http://100.101.1.2:58235"
+    assert relay._external_base(12345) == "http://100.101.1.2:58235"
+    relay._public = "192.168.1.3"
+    assert relay._external_base(12345) == "http://192.168.1.3:12345"
+    relay._public = ""
+    assert relay._external_base(12345) == "http://127.0.0.1:12345"
+
+
+def test_relay_base_prefers_the_configured_public_url(monkeypatch):
+    monkeypatch.setenv("FREEDA_RELAY_BASE_URL", "https://movie.example.com")
+    assert mobile_media._relay_base() == "https://movie.example.com"
+    monkeypatch.delenv("FREEDA_RELAY_BASE_URL")
+    monkeypatch.setattr(mobile_media, "_lan_ip", lambda: "192.168.1.3")
+    assert mobile_media._relay_base() == "192.168.1.3"
+
+
+def test_relay_pins_the_port_from_env(monkeypatch):
+    """FREEDA_RELAY_PORT makes handed-out links survive a restart."""
+    import movie_providers
+
+    monkeypatch.setenv("FREEDA_RELAY_PORT", "58235")
+    assert movie_providers.PlaylistRelay()._fixed_port == 58235
+    monkeypatch.setenv("FREEDA_RELAY_PORT", "not-a-port")
+    assert movie_providers.PlaylistRelay()._fixed_port == 0
+
+
 def test_link_tool_asks_for_a_query_before_resolving():
     """An empty query answers with a nudge, never a network call."""
     said = mct.MediaControlTool._run(None, "link", {"action": "link"})

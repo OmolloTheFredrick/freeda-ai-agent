@@ -20,6 +20,7 @@ import hashlib
 import hmac
 import http.server
 import json
+import os
 import re
 import secrets
 import threading
@@ -491,13 +492,24 @@ class PlaylistRelay:
         self._lock = threading.Lock()
         self._bind = "127.0.0.1"
         self._public = "127.0.0.1"
+        # ``FREEDA_RELAY_PORT`` pins the listening port so links handed out
+        # (and a tunnel pointed at it) survive a bridge restart; 0 stays
+        # ephemeral.
+        try:
+            self._fixed_port = int(os.environ.get("FREEDA_RELAY_PORT") or 0)
+        except ValueError:
+            self._fixed_port = 0
         self._secret = secrets.token_bytes(16)
 
     def expose(self, public_host: str) -> None:
-        """Serve on every interface and hand out ``public_host`` URLs (a phone).
+        """Serve on every interface and hand out ``public_host`` URLs.
+
+        ``public_host`` is either a bare address (a LAN IP: the port is added)
+        or a full external base URL (``https://host`` for a tunnel or tailnet
+        front: used verbatim, port included only if the caller put one in).
 
         Tokens are HMAC-signed, so only playlists this process issued can be
-        fetched; the relay is not an open proxy on the LAN.
+        fetched; the relay is not an open proxy.
         """
         with self._lock:
             if self._server is not None and self._bind != "0.0.0.0":
@@ -507,6 +519,20 @@ class PlaylistRelay:
                 self._port = 0
             self._bind = "0.0.0.0"
         self._public = public_host
+
+    def _external_base(self, port: int) -> str:
+        """The scheme://host[:port] a client should use to reach the relay.
+
+        A bare host (the LAN default) gets the relay's own port; a full URL
+        (``FREEDA_RELAY_BASE_URL``) is used as given, so a tunnel or tailnet
+        front that terminates TLS on 443 can drop the port entirely.
+        """
+        public = (self._public or "").strip().rstrip("/")
+        if not public:
+            return f"http://127.0.0.1:{port}"
+        if "://" in public:
+            return public
+        return f"http://{public}:{port}"
 
     def _sign(self, body: str) -> str:
         mac = hmac.new(self._secret, body.encode(), hashlib.sha256).digest()
@@ -666,17 +692,18 @@ class PlaylistRelay:
                     except Exception:  # noqa: BLE001
                         self.send_error(502, "stream unavailable")
 
-            relay._server = http.server.ThreadingHTTPServer((relay._bind, 0), Handler)
+            relay._server = http.server.ThreadingHTTPServer(
+                (relay._bind, relay._fixed_port), Handler)
             relay._port = relay._server.server_address[1]
             threading.Thread(target=relay._server.serve_forever, daemon=True).start()
             return relay._port
 
     def url_for(self, playlist_url: str, referer: str = "", carry: str = "",
                 suffix: str | None = None) -> str:
-        """A localhost URL that serves ``playlist_url`` with headers/query."""
+        """A relay URL that serves ``playlist_url`` with headers/query."""
         port = self.start()
         token = self._token(playlist_url, referer, carry)
-        return (f"http://{self._public}:{port}/p/{token}"
+        return (f"{self._external_base(port)}/p/{token}"
                 f"{suffix or _relay_suffix(playlist_url)}")
 
     def page_for(self, playlist_url: str) -> str:
@@ -689,7 +716,7 @@ class PlaylistRelay:
         parts = urllib.parse.urlsplit(playlist_url)
         last = parts.path.rsplit("/", 1)[-1]
         port = self._port or self.start()
-        return f"http://{self._public}:{port}/w/{self._strip_suffix(last)}"
+        return f"{self._external_base(port)}/w/{self._strip_suffix(last)}"
 
     def close(self) -> None:
         with self._lock:

@@ -70,3 +70,28 @@ a thumbnail grid.
 Known limits kept honest in the answer: the page needs the hls.js CDN on first
 load (Safari falls back to native HLS), and the relay's ephemeral port means a
 movie link dies on a bridge restart.
+
+## Follow-up: movie links off the Mac's own network (2026-11-23)
+A link only opened on the same Wi-Fi. The relay itself is not the blocker: it
+already binds ``0.0.0.0``, its tokens are host-independent, and the watch page
+loads its stream through a relative ``/p/`` path. The only LAN-bound part was the
+*advertised* host — ``mobile_media`` handed out ``http://<LAN-ip>:<port>``.
+
+- ``mobile_media._relay_base`` now returns ``FREEDA_RELAY_BASE_URL`` when set,
+  else the LAN IP (``mobile_media.py``). A bare host still gets the relay port;
+  a full URL (``https://host``) is used verbatim, so a tunnel or Tailscale front
+  that terminates TLS on 443 drops the port
+  (``PlaylistRelay._external_base``, ``movie_providers.py``).
+- ``FREEDA_RELAY_PORT`` pins the listening port, so a handed-out link (and the
+  tunnel pointed at it) survives a bridge restart; 0 stays ephemeral
+  (``PlaylistRelay.__init__``/``start``).
+
+The transport is a choice the spec constrains rather than one the code picks:
+"TLS (wss) or Tailscale is mandatory before anything leaves the LAN"
+(spec v3 §16.2). Tailscale is private (the recipient joins the tailnet);
+a Cloudflare/ngrok tunnel is public (anyone with the link). Neither client is
+installed yet, so setting either env var activates the front once one is up.
+
+Tests: ``test_relay_advertises_the_public_base_off_lan``,
+``test_relay_base_prefers_the_configured_public_url``,
+``test_relay_pins_the_port_from_env`` (``tests/test_media_link.py``).

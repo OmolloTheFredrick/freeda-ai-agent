@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import ipaddress
+import os
 import re
 import socket
 import time
@@ -30,6 +31,16 @@ def _lan_ip() -> str:
         return "127.0.0.1"
     finally:
         probe.close()
+
+
+def _relay_base() -> str:
+    """Where a movie link should point: a public/tailnet front, else the LAN.
+
+    Off the Mac's own Wi-Fi a bare LAN IP is unreachable, so
+    ``FREEDA_RELAY_BASE_URL`` lets a tunnel or a Tailscale host stand in front
+    of the relay — the URL handed out is built from it instead of the LAN IP.
+    """
+    return os.environ.get("FREEDA_RELAY_BASE_URL", "").strip() or _lan_ip()
 
 
 def _radio_table():
@@ -103,7 +114,7 @@ def play(kind: str, target: str) -> dict:
         return play_radio(target)
     if kind == "movie":
         import movie_providers
-        movie_providers.RELAY.expose(_lan_ip())
+        movie_providers.RELAY.expose(_relay_base())
     res = _hub().res
     page = _first_hit(target)
     if kind == "music":
