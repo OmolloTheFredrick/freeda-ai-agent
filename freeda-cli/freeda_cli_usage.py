@@ -18,7 +18,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -66,9 +66,18 @@ def _openrouter(base_url: str, key: str) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         return {"error": type(exc).__name__}
     free = data.get("free_model_daily_requests") or {}
-    return {"free_used": free.get("used"), "free_limit": free.get("limit"),
-            "usd_used": data.get("usage"), "usd_limit": data.get("limit"),
-            "usd_remaining": data.get("limit_remaining")}
+    out: dict[str, Any] = {"free_used": free.get("used"), "free_limit": free.get("limit"),
+                           "usd_used": data.get("usage"), "usd_limit": data.get("limit"),
+                           "usd_remaining": data.get("limit_remaining")}
+    # Also record a normalized percentage and reset (the free counter returns at
+    # 00:00 UTC) so the rotation filter reads one shape for every provider and
+    # does not have to know OpenRouter's field names.
+    used, limit = free.get("used"), free.get("limit")
+    if isinstance(limit, (int, float)) and limit > 0 and isinstance(used, (int, float)):
+        out["used_pct"] = 100.0 * used / limit
+        out["resets"] = (datetime.now(timezone.utc) + timedelta(days=1)).replace(
+            hour=0, minute=0, second=0, microsecond=0).timestamp()
+    return out
 
 
 def _tokenharbor(base_url: str, key: str) -> dict[str, Any]:

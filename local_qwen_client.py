@@ -138,6 +138,18 @@ def _account_free_cap(mod: Any, exc: BaseException) -> bool:
         return False
 
 
+def _known_dry(mod: Any, cand: Any) -> bool:
+    """Whether ``brains`` already marks this candidate's key out of quota.
+
+    A TokenHarbor key at 100% or an OpenRouter key whose free counter is spent
+    cannot answer, so the turn should not spend a request finding that out.
+    """
+    try:
+        return bool(mod.quota_blocked(cand))
+    except Exception:  # noqa: BLE001 - metadata never blocks a turn
+        return False
+
+
 PLAIN_SYSTEM = (
     "You are Freeda, a precise executive assistant. Lead with the answer and "
     "keep routine replies concise. When asked to explain or when a task is "
@@ -2793,6 +2805,20 @@ class LocalLMClient:
             ordered = list(candidates)
         if not ordered:
             ordered = list(candidates)
+
+        # Do not spend the turn on keys the pool already knows are dry: a
+        # TokenHarbor key at 100% or an OpenRouter key whose free counter is
+        # spent cannot answer. When that leaves nothing, report the soonest
+        # recovery instead of walking the whole pool to the same wall.
+        usable = [c for c in ordered if not _known_dry(mod, c)]
+        if ordered and not usable:
+            try:
+                message = mod.exhausted_message(brain)
+            except Exception:  # noqa: BLE001 - a hint never blocks the report
+                message = f"Every {brain} key is out of quota or cooling down"
+            raise APIError(message)
+        if usable:
+            ordered = usable
 
         tried: list[str] = []
         timeouts = 0

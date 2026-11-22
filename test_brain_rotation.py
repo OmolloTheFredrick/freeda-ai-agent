@@ -194,6 +194,60 @@ check("the cap still classifies as rate_limit for the cooldown",
       brains.classify_error(CAP) == "rate_limit")
 
 print()
+print("=== OpenRouter's free counter is read as a quota, not ignored ===")
+brains._load_state = dict
+
+
+def write_raw(key: str, provider: str, reading: dict) -> None:
+    cache = brains._read_json(CACHE)
+    cache[brains._usage_ident(provider, key)] = reading
+    brains._write_json(CACHE, cache)
+
+
+write_raw("osk_full", "openrouter", {"free_used": 50, "free_limit": 50,
+                                     "usd_used": 0.0, "at": NOW})
+write_raw("osk_free", "openrouter", {"free_used": 0, "free_limit": 50,
+                                     "usd_used": 0.0, "at": NOW})
+check("a 50/50 free counter reads as 100% used",
+      brains._usage_used_pct({"free_used": 50, "free_limit": 50, "at": NOW}) == 100.0)
+check("a 50/50 key is exhausted",
+      brains._usage_exhausted({"free_used": 50, "free_limit": 50, "at": NOW}) is True)
+check("a 0/50 key is not exhausted",
+      brains._usage_exhausted({"free_used": 0, "free_limit": 50, "at": NOW}) is False)
+check("a spent credit budget is exhausted",
+      brains._usage_exhausted({"usd_used": 100.0, "usd_limit": 100.0, "at": NOW}) is True)
+check("the reset is the next UTC midnight after the reading",
+      brains._usage_reset_at({"free_limit": 50, "at": NOW}) > NOW)
+check("a dry OpenRouter key is blocked for the turn",
+      brains._live_usage_blocked(cand("osk_full", provider="openrouter")) is True)
+check("an unused OpenRouter key is not",
+      brains._live_usage_blocked(cand("osk_free", provider="openrouter")) is False)
+check("a dry key ranks behind one with headroom",
+      brains._usage_rank(cand("osk_full", provider="openrouter")) >
+      brains._usage_rank(cand("osk_free", provider="openrouter")))
+
+print()
+print("=== order() leaves a spent OpenRouter key out ===")
+brains.chain = lambda brain: [cand("osk_full", provider="openrouter"),
+                              cand("osk_free", provider="openrouter")]
+brains._load_state = dict
+keys = [c.api_key for c in brains.order("think")]
+check("the 50/50 key is not offered", "osk_full" not in keys, keys)
+check("the 0/50 key leads", keys[:1] == ["osk_free"], keys)
+
+print()
+print("=== an all-dry pool reports its soonest recovery ===")
+brains.chain = lambda brain: [cand("osk_full", provider="openrouter")]
+write_raw("osk_full", "openrouter", {"free_used": 50, "free_limit": 50, "at": NOW})
+label, when = brains.next_recovery("think")
+check("the dry key is named as the next recovery", label.startswith("openrouter/"), label)
+check("and it names a future moment", when > time.time(), when)
+check("the message says the pool is out of quota",
+      "out of quota" in brains.exhausted_message("think"))
+check("order() still falls open so the turn can report rather than hang",
+      [c.api_key for c in brains.order("think")] == ["osk_full"])
+
+print()
 print("=== the wiring is in place ===")
 repo = Path(__file__).resolve().parent
 b_src = (repo / "brains.py").read_text()
@@ -206,6 +260,12 @@ check("a capped account drops its other keys from the turn",
       "if c.provider != capped" in l_src)
 check("the account-cap guard is available to the loop",
       "def _account_free_cap" in l_src and "account_cap_reached" in b_src)
+check("the usage filter reads OpenRouter's free counter",
+      "_usage_used_pct" in b_src and "free_limit" in b_src)
+check("the loop skips known-dry keys before trying",
+      "_known_dry(mod, c)" in l_src)
+check("an all-dry pool is reported, not walked",
+      "mod.exhausted_message(brain)" in l_src)
 
 print()
 print("FAILURES:", FAILURES or "none")

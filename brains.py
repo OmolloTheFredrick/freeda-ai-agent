@@ -748,6 +748,42 @@ def next_available(brain: str, exclude: Iterable[str] = ()) -> Optional[Candidat
     return None
 
 
+def next_recovery(brain: str) -> tuple[str, float]:
+    """The blocked candidate that recovers soonest: ``(label, epoch)``.
+
+    Considers both the recorded quota window and a cooldown, so a turn that
+    finds every key dry can name when it will have one again instead of
+    guessing. ``("", 0.0)`` when nothing points at a future recovery.
+    """
+    soonest: tuple[str, float] = ("", 0.0)
+    now = time.time()
+    state = _load_state().get(brain, {})
+    for cand in chain(brain):
+        when = 0.0
+        try:
+            reading = _usage_reading(cand.provider, cand.api_key, allow_reset=True)
+            if reading is not None and _usage_exhausted(reading, now):
+                when = _usage_reset_at(reading, now)
+        except Exception:  # noqa: BLE001 - a recovery hint never breaks a turn
+            when = 0.0
+        entry = state.get(cand.id) if isinstance(state, dict) else None
+        if isinstance(entry, dict):
+            when = max(when, float(entry.get("until", 0) or 0))
+        if when > now and (not soonest[1] or when < soonest[1]):
+            soonest = (cand.label, when)
+    return soonest
+
+
+def exhausted_message(brain: str) -> str:
+    """A turn-blocking message naming when the pool recovers, if it will."""
+    label, when = next_recovery(brain)
+    if label and when > time.time():
+        return (f"Every {brain} key is out of quota or cooling down; {label} "
+                f"is ready again "
+                f"{time.strftime('%a %d %b %H:%M', time.localtime(when))}")
+    return f"Every {brain} key is out of quota or cooling down"
+
+
 def order(brain: str,
           candidates: Optional[Iterable[Candidate]] = None) -> list[Candidate]:
     """The chain in the order the next turn will try it.
@@ -1192,6 +1228,59 @@ def _usage_ident(provider: str, key: str) -> str:
     return f"{provider}:{hashlib.sha1(key.encode('utf-8')).hexdigest()[:10]}"
 
 
+def _usage_used_pct(reading: dict[str, Any]) -> Optional[float]:
+    """How much of a key's allowance a reading shows used, across shapes.
+
+    TokenHarbor stores ``used_pct`` directly. OpenRouter stores its free daily
+    counter as ``free_used`` / ``free_limit`` and a credit budget as
+    ``usd_used`` / ``usd_limit``; both become a percentage here so one rotation
+    filter understands every provider ``freeda brain`` reads. None when the
+    reading carries no usable allowance.
+    """
+    try:
+        return float(reading.get("used_pct"))
+    except (TypeError, ValueError):
+        pass
+    for used_key, limit_key in (("free_used", "free_limit"),
+                                ("usd_used", "usd_limit")):
+        try:
+            limit = float(reading.get(limit_key) or 0)
+            if limit > 0:
+                return 100.0 * float(reading.get(used_key) or 0) / limit
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _usage_reset_at(reading: dict[str, Any],
+                    now: Optional[float] = None) -> float:
+    """Epoch a reading's allowance returns, or 0.0 when it names none.
+
+    Uses an explicit ``resets`` when present. OpenRouter's free-model counter
+    resets at 00:00 UTC daily and the reading only carries the time it was
+    taken (``at``), so the next UTC midnight after that is the reset. A reset
+    in the past means the window rolled over and the key is usable again.
+    """
+    try:
+        resets = float(reading.get("resets") or 0)
+    except (TypeError, ValueError):
+        resets = 0.0
+    if resets > 0:
+        return resets
+    if not reading.get("free_limit"):
+        return 0.0
+    try:
+        at = float(reading.get("at") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    if at <= 0:
+        return 0.0
+    moment = datetime.fromtimestamp(at, timezone.utc)
+    midnight = moment.replace(hour=0, minute=0, second=0,
+                              microsecond=0) + timedelta(days=1)
+    return midnight.timestamp()
+
+
 def _usage_reading(provider: str, key: str,
                    *, allow_reset: bool = False) -> Optional[dict[str, Any]]:
     """The cached live usage reading for a key, or None.
@@ -1220,31 +1309,24 @@ def _usage_reading(provider: str, key: str,
         return reading
     if not allow_reset:
         return None
-    try:
-        resets = float(reading.get("resets") or 0)
-    except (TypeError, ValueError):
-        resets = 0.0
-    return reading if resets > time.time() else None
+    return reading if _usage_reset_at(reading) > time.time() else None
 
 
 def _usage_exhausted(reading: dict[str, Any],
                      now: Optional[float] = None) -> bool:
-    """Whether a usage reading says the key's free allowance is spent.
+    """Whether a usage reading says the key's allowance is spent.
 
-    A named reset is authoritative; without one the reading itself is all we
-    have, so trust it (it is re-read on the next usage run).
+    Understands every shape ``freeda brain`` writes: TokenHarbor's ``used_pct``,
+    OpenRouter's free daily counter (``free_used`` / ``free_limit``) and credit
+    budget (``usd_used`` / ``usd_limit``). A named reset is authoritative;
+    without one the reading itself is all we have, so trust it (it is re-read on
+    the next usage run).
     """
-    try:
-        used_pct = float(reading.get("used_pct"))
-    except (TypeError, ValueError):
-        return False
-    if used_pct < 100.0:
-        return False
-    try:
-        resets = float(reading.get("resets") or 0)
-    except (TypeError, ValueError):
-        resets = 0.0
     now = time.time() if now is None else now
+    used_pct = _usage_used_pct(reading)
+    if used_pct is None or used_pct < 100.0:
+        return False
+    resets = _usage_reset_at(reading, now)
     return resets > now if resets else True
 
 
@@ -1261,17 +1343,16 @@ def _live_usage_blocked(cand: Candidate) -> bool:
 def _usage_rank(cand: Candidate) -> tuple[int, float]:
     """Sort key for a candidate with quota left: known-lowest first, unknown last.
 
-    A recorded ``used_pct`` orders keys by how much headroom they have, so the
-    first attempt is the key most likely to answer. Keys with no reading sort
-    after all known ones and keep their chain order (``sorted`` is stable).
+    A recorded percentage orders keys by how much headroom they have, so the
+    first attempt is the key most likely to answer. Readings that carry no
+    percentage (an unlimited key) sort after every known one and keep their
+    chain order (``sorted`` is stable).
     """
     reading = _usage_reading(cand.provider, cand.api_key)
     if reading is None:
         return (1, 0.0)
-    try:
-        return (0, float(reading.get("used_pct")))
-    except (TypeError, ValueError):
-        return (1, 0.0)
+    used_pct = _usage_used_pct(reading)
+    return (1, 0.0) if used_pct is None else (0, used_pct)
 
 
 def _record_usage_reset(cand: Candidate, resets: float) -> None:
