@@ -213,5 +213,5 @@ Consolidated with the base plan's §8; new/emory-specific rows only:
 6. Build **M2** (`freeda_core/mem.py` + `memory_tier_tools.py`) with `test_mem.py` and `test_mem_migration.py`; next after M1. ✅ DONE.
 7. Build **M3** (`freeda_core/retrieve.py`: cross-tier ranked fetch + budget fill) with `test_retrieve.py` and the second half of `test_continuity.py`; next after M2. ✅ DONE.
 8. Keep `eval_memory.py` beside `eval_recall.py`; wire the planted-fact test into CI as the tiers doc §12 asks. ✅ `scripts/eval_memory.py` added (19 checks).
-9. Build **M4** (candidate extractor + inbox) next: `freeda_core/extract.py`, `memory_inbox_list/resolve`, supersession on correction. ✅ DONE.
-10. Build **M5** (consolidation + decay) next: `freeda_core/consolidate.py`, `working_done` flow, idle decay pass.
+9. Build **M4** (candidate extractor + inbox): `freeda_core/extract.py`, `memory_inbox_list/resolve`, supersession on correction. ✅ DONE.
+10. Build **M5** (consolidation + decay) next: `freeda_core/consolidate.py`, the `working_done` flow and the idle decay pass, satisfying W5. Tests `test_consolidate.py`, `test_decay.py`.
