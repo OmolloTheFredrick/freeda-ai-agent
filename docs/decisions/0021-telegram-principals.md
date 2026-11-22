@@ -197,3 +197,33 @@ being served:
 guarded turn (owner/partner rows absent, the family row present);
 `tests/test_mem.py` covers `memory_inspect` hiding an explicit out-of-scope id.
 Full suite 311 passed (was 308).
+
+## Follow-up: shell for family/partner, and a shared contacts directory (2026-11-22)
+Bryan asked what Freeda knew about him and was refused. Three things were wrong.
+
+First, `exec` was still denied to family/partner — the earlier follow-ups left it
+out and this record said so. It is now in both roles' `allow` alongside the other
+chat-mode grants. The reversal is deliberate: `master_*`/`relationship_*` stay
+denied, so the shell does not open the owner's files or the partner's scoped
+memory.
+
+Second, the contacts tools refused non-owners in **code**, not just policy:
+`ContactsSearchTool`/`ContactsGetTool` returned "contacts are owner-only" for any
+principal without the `owner` scope, even though the role policy already granted
+`contacts_*` to friend/family/partner. Contacts are a shared people directory, so
+reads now resolve through `_contacts_text()`: a non-owner reads the owner's
+`principals/owner/contacts.md` (the directory, including their own record) plus
+their own `contacts.md` once the owner approves additions, merged and
+de-duplicated by name. A family member can therefore ask about himself and his
+contacts and get an answer; partner-scoped `memory.db` rows and the owner's
+`master.md` remain out of reach.
+
+Third, the `family` prompt (both `local_qwen_client._identity_block` and
+`mobile_bridge._principal_note`) now says plainly that what Freeda knows about
+Bryan is his to hear — answer, do not refuse — kept separate from the unchanged
+Tasha boundary.
+
+`tests/test_policy.py` covers the `exec` grant (and that owner files stay
+denied); `tests/test_memory_files.py` covers a family read of the shared
+directory plus their own addition; `tests/test_identity_prompt.py` covers the
+positive instruction beside the boundary. Full suite 314 passed (was 311).

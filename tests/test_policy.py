@@ -190,10 +190,18 @@ def test_assistant_groups_require_the_allow(access_config):
 def test_assistant_tools_do_not_open_power_or_owner_files(access_config):
     cfg = _cfg(access_config)
     for role in ("family", "partner"):
-        for tool in ("master_set", "relationship_set", "exec", "email",
+        for tool in ("master_set", "relationship_set", "email",
                      "identity_add"):
             d = _decide(tool, role, cfg)
             assert not d.allowed and d.gate == "role", (role, tool)
+
+
+def test_family_and_partner_can_run_shell(access_config):
+    # exec is a deliberate grant to family/partner (Bryan, Tasha); like the
+    # other groups, removing it from the role's allow revokes it.
+    cfg = _cfg(access_config)
+    for role in ("family", "partner"):
+        assert _decide("exec", role, cfg).allowed, role
 
 
 # --- long-term memory writes (@memory_write) --------------------------------

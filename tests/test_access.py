@@ -33,14 +33,14 @@ approvals = 'owner'
 
 [roles.family]
 modes = ['chat']
-allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media', '@memory_write']
+allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media', '@memory_write', 'exec']
 deny = ['master_*', 'relationship_*']
 memory_scopes = ['role:friend', 'role:family']
 approvals = 'owner'
 
 [roles.partner]
 modes = ['chat']
-allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media', '@memory_write']
+allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media', '@memory_write', 'exec']
 deny = ['master_*', 'relationship_*']
 memory_scopes = ['role:friend', 'role:partner']
 approvals = 'owner'
