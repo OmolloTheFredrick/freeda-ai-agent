@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HARNESSES = (
     "test_brain_rotation.py",
     "test_codex_accounts.py",
+    "test_memory_features.py",
 )
 
 
