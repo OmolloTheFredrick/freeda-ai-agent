@@ -1,9 +1,45 @@
 """M3: automatic cross-tier retrieval, ranking and the block budget (E1/E2/X4)."""
 from __future__ import annotations
 
-from freeda_core import archive, mem, retrieve
+from freeda_core import access, archive, mem, retrieve
 
 import skill_tools
+
+# A family reader and a partner reader, each with their own scopes.
+SCOPED = """\
+version = 1
+[groups]
+[roles.owner]
+modes = ['chat']
+allow = ['*']
+memory_scopes = ['owner', 'all']
+[roles.family]
+modes = ['chat']
+allow = ['*']
+memory_scopes = ['role:friend', 'role:family']
+[roles.partner]
+modes = ['chat']
+allow = ['*']
+memory_scopes = ['role:friend', 'role:partner']
+[[principals]]
+id = 'owner'
+name = 'Fred'
+role = 'owner'
+kind = 'human'
+surfaces = ['desktop']
+[[principals]]
+id = 'bryan'
+name = 'Bryan'
+role = 'family'
+kind = 'human'
+surfaces = ['telegram']
+[[principals]]
+id = 'tasha'
+name = 'Tasha'
+role = 'partner'
+kind = 'human'
+surfaces = ['telegram']
+"""
 
 
 def _ingest(session="chat1", segment="chat1.jsonl", seq=0, text="the vault is quartz"):
@@ -20,6 +56,45 @@ def _est_tokens(block: str) -> int:
 def test_trivial_input_returns_nothing(freeda_home, isolated_transcripts):
     mem.remember("owner", kind="fact", text="the vault is quartz", explicit=True)
     assert retrieve.for_turn("hi", "owner") == ""
+
+
+def test_injected_block_is_scoped_to_the_reader_not_the_ambient(
+        freeda_home, access_config, isolated_transcripts):
+    # The block is built outside a turn's access.use here (ambient falls back to
+    # the owner). It must still show Bryan only his own scopes, never owner- or
+    # partner-scoped rows, because the reader decides visibility.
+    access_config(SCOPED)
+    mem.remember("bryan", kind="fact", text="alpha owner vault code",
+                 scope="owner", explicit=True)
+    mem.remember("bryan", kind="fact", text="alpha Tasha therapy secret",
+                 scope="role:partner", explicit=True)
+    mem.remember("bryan", kind="fact", text="alpha Bryan hiking trip",
+                 scope="role:family", explicit=True)
+
+    block = retrieve.for_turn("alpha vault therapy hiking", "bryan")
+
+    assert "Bryan hiking" in block
+    assert "owner vault" not in block
+    assert "Tasha therapy" not in block
+
+
+def test_injected_block_returns_only_the_readers_scopes_under_a_turn(
+        freeda_home, access_config, isolated_transcripts):
+    access_config(SCOPED)
+    mem.remember("bryan", kind="fact", text="alpha owner vault code",
+                 scope="owner", explicit=True)
+    mem.remember("bryan", kind="fact", text="alpha Tasha therapy secret",
+                 scope="role:partner", explicit=True)
+    mem.remember("bryan", kind="fact", text="alpha Bryan hiking trip",
+                 scope="role:family", explicit=True)
+
+    bryan = access.load_config().principals["bryan"]
+    with access.use(bryan):
+        block = retrieve.for_turn("alpha vault therapy hiking", "bryan")
+
+    assert "Bryan hiking" in block
+    assert "owner vault" not in block
+    assert "Tasha therapy" not in block
 
 
 def test_long_term_item_is_injected(freeda_home, isolated_transcripts):

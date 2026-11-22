@@ -71,6 +71,26 @@ def _window(provider: str, model: str) -> int:
         return DEFAULT_WINDOW
 
 
+def _reader(principal: str):
+    """The principal a block is being built *for*, or ``None`` if unknown.
+
+    Visibility is a property of the reader, not of whatever principal happens
+    to be ambient. ``mem``/``archive`` scope their queries against the current
+    access principal, so a block built outside a turn's ``access.use`` (or from
+    a different one) could otherwise show the wrong scopes. Resolving the reader
+    here lets :func:`for_turn` bind it for the whole candidate pass.
+    """
+    try:
+        from . import access
+
+        cfg = access.load_config()
+        if cfg is None:
+            return None
+        return cfg.principals.get(str(principal or ""))
+    except Exception:  # noqa: BLE001 - an invalid config must not widen scope
+        return None
+
+
 def _recency(ts: int, now: float) -> float:
     if not ts:
         return 1.0
@@ -252,8 +272,18 @@ def for_turn(user_text: str, principal: str = session_model.OWNER, *,
     started = time.monotonic()
     query = " ".join(part for part in (user_text, open_items) if part)
     try:
-        cands = candidates(principal, query, session=session, project=project,
-                           k=max_items, now=now)
+        # Bind the reader so mem/archive filter to their scopes, never to
+        # whatever principal the caller happened to run under.
+        reader = _reader(principal)
+        if reader is not None:
+            from . import access
+
+            with access.use(reader):
+                cands = candidates(principal, query, session=session,
+                                   project=project, k=max_items, now=now)
+        else:
+            cands = candidates(principal, query, session=session,
+                               project=project, k=max_items, now=now)
     except Exception as exc:  # noqa: BLE001 - retrieval must never block a turn
         print(f"[freeda] pre-turn retrieval skipped: {type(exc).__name__}: {exc}",
               flush=True)

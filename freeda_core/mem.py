@@ -545,10 +545,26 @@ def kinds_summary(principal: str, query: str = "", *, k: int = 20,
     return grouped
 
 
+def visible(principal: str, scope: str) -> bool:
+    """True when the current reader may see an item stored in ``scope``.
+
+    ``search`` filters inside the FTS query, but ``inspect``/``get`` can be
+    handed an explicit id, which would otherwise bypass that filter. Fail
+    closed: an invalid config denies rather than widens.
+    """
+    scopes = _allowed_scopes(principal)
+    if scopes is None:
+        return True
+    return str(scope or "owner") in scopes
+
+
 def inspect(principal: str, mem_id: str) -> Optional[dict[str, Any]]:
     """One item with its sources, history and where it was used."""
     item = get(principal, mem_id)
     if item is None:
+        return None
+    if not visible(principal, item.get("scope", "owner")):
+        # An explicit id must not reveal an item outside the reader's scopes.
         return None
     audit.record("inspect", principal=principal, id=mem_id)
     return {"item": item, "sources": item["sources"], "history": events(principal, mem_id)}

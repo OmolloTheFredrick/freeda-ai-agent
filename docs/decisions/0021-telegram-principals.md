@@ -176,3 +176,24 @@ the requested belt-and-suspenders so a tool added later still cannot expose her.
 a `role:partner` row; `tests/test_policy.py` covers the `@memory_write` grant
 staying narrow; `tests/test_identity_prompt.py` covers the boundary text in both
 prompt sites.
+
+## Follow-up: scope the injected block and `memory_inspect` to the reader (2026-11-22)
+Two read paths still depended on the *ambient* principal rather than the person
+being served:
+
+- `retrieve.for_turn` built the `[Relevant memory]` block with whatever
+  `access.effective()` was set to. Inside a guarded turn that is the reader, but
+  a block built outside `access.use` (or under another principal) fell back to
+  the owner and could inject owner/partner-scoped rows. `retrieve._reader()`
+  now resolves the principal the block is for and `for_turn` enters
+  `access.use(reader)` for the whole candidate pass, so `mem` and `archive`
+  filter to that reader's scopes no matter who called it.
+- `memory_inspect` by **explicit id** called `mem.inspect`, which read the item
+  with no scope check; `memory_inspect` with a query was already filtered, but a
+  known id bypassed it. `freeda_core.mem.visible()` now gates `inspect`, so an
+  out-of-scope id returns "no memory item" instead.
+
+`tests/test_retrieve.py` covers the block with no ambient principal and under a
+guarded turn (owner/partner rows absent, the family row present);
+`tests/test_mem.py` covers `memory_inspect` hiding an explicit out-of-scope id.
+Full suite 311 passed (was 308).

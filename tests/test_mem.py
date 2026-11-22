@@ -150,6 +150,26 @@ def test_family_cannot_read_the_partner_scope(freeda_home, access_config):
     assert "shared family note" in texts
 
 
+def test_memory_inspect_by_id_hides_out_of_scope_items(freeda_home, access_config):
+    from memory_tier_tools import MemoryInspectTool
+
+    access_config(SAMPLE)
+    # An explicit id must not bypass the scope filter that search applies.
+    partner = mem.remember("bryan", kind="fact",
+                           text="Tasha private note therapy",
+                           scope="role:partner", explicit=True)
+    own = mem.remember("bryan", kind="fact", text="Bryan likes hiking",
+                       scope="role:family", explicit=True)
+    with access.use(_p("bryan", "family")):
+        hidden = _text(asyncio.run(
+            MemoryInspectTool().execute("c", {"id": partner["id"]})))
+        shown = _text(asyncio.run(
+            MemoryInspectTool().execute("c", {"id": own["id"]})))
+    assert "Tasha private" not in hidden
+    assert "no memory item" in hidden
+    assert "Bryan likes hiking" in shown
+
+
 # --------------------------------------------------------------------------- usage / inspect
 
 def test_usage_counters_and_inspect(freeda_home):
