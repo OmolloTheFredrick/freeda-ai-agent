@@ -105,3 +105,52 @@ def test_filter_tools(access_config):
     assert allowed == ["identity_get"]
     assert [name for name, _ in blocked] == ["master_get", "jira_create"]
     assert all(d.gate == "role" for _, d in blocked)
+
+
+# --- web tools for non-owner chat roles (the "@internet" group) -------------
+
+def _decide(tool, role, cfg):
+    return policy.decide(tool, mode="chat",
+                         principal=_p(role, role, "telegram"), config=cfg)
+
+
+def test_family_and_partner_get_the_internet_tools(access_config):
+    cfg = _cfg(access_config)
+    for role in ("family", "partner"):
+        assert _decide("exa_search", role, cfg).allowed
+        assert _decide("exa_fetch", role, cfg).allowed
+
+
+def test_internet_tools_require_the_allow(access_config):
+    # A role with neither "@internet" nor a "*_search" wildcard is gated:
+    # the group grants web access, so removing it revokes it.
+    cfg = _cfg(access_config)
+    for tool in ("exa_search", "exa_fetch"):
+        d = _decide(tool, "guest", cfg)
+        assert not d.allowed and d.gate == "role", tool
+    # "friend" has "@read_only" (which this sample defines with "*_search") but
+    # not "@internet", so fetch is still gated.
+    assert not _decide("exa_fetch", "friend", cfg).allowed
+
+
+def test_internet_tools_do_not_open_owner_files(access_config):
+    cfg = _cfg(access_config)
+    for role in ("family", "partner"):
+        for tool in ("master_get", "master_set",
+                     "relationship_get", "relationship_set"):
+            d = _decide(tool, role, cfg)
+            assert not d.allowed and d.gate == "role", (role, tool)
+
+
+def test_internet_tools_filter_end_to_end(access_config):
+    cfg = _cfg(access_config)
+    tools = ["contacts_search", "identity_get", "exa_search", "exa_fetch",
+             "master_get", "relationship_get"]
+    for role in ("family", "partner"):
+        allowed, blocked = policy.filter_tools(
+            tools, mode="chat", principal=_p(role, role, "telegram"), config=cfg)
+        assert "exa_search" in allowed and "exa_fetch" in allowed
+        assert set(allowed) == {"contacts_search", "identity_get",
+                                "exa_search", "exa_fetch"}
+        assert {name for name, _ in blocked} == {"master_get", "relationship_get"}
+

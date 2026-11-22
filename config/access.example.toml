@@ -13,6 +13,8 @@ version = 1
 # Named tool groups, expanded where a role writes "@name".
 [groups]
 read_only = ['identity_get', 'recall', 'memory_inspect', 'session_*']
+# Web tools for non-owner chat roles: search the web and read a page.
+internet = ['exa_search', 'exa_fetch']
 
 [roles.owner]
 modes = ['chat', 'plan', 'work', 'code']
@@ -27,6 +29,22 @@ modes = ['chat']
 allow = ['@read_only']
 deny = ['master_*', 'contacts_*', 'relationship_*']
 memory_scopes = ['all', 'role:friend']
+approvals = 'owner'
+
+# Family (e.g., a sibling): chat + contacts + web, their own memory scope.
+[roles.family]
+modes = ['chat']
+allow = ['@read_only', 'contacts_*', '@internet']
+deny = ['master_*', 'relationship_*']
+memory_scopes = ['role:friend', 'role:family']
+approvals = 'owner'
+
+# Partner (e.g., a girlfriend): same tool access; sensitive info in its own scope.
+[roles.partner]
+modes = ['chat']
+allow = ['@read_only', 'contacts_*', '@internet']
+deny = ['master_*', 'relationship_*']
+memory_scopes = ['role:friend', 'role:partner']
 approvals = 'owner'
 
 [[principals]]

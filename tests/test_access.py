@@ -10,6 +10,7 @@ version = 1
 [groups]
 memory = ['master_*', 'identity_get', 'contacts_*', 'relationship_*', 'memory_*', 'session_*', 'recall_*']
 read_only = ['*_get', '*_search', 'list_*', 'recall_*']
+internet = ['exa_search', 'exa_fetch']
 
 [roles.owner]
 modes = ['chat', 'plan', 'work', 'code']
@@ -23,6 +24,20 @@ modes = ['chat']
 allow = ['@read_only']
 deny = ['master_*', 'contacts_*', 'relationship_*']
 memory_scopes = ['all', 'role:friend']
+approvals = 'owner'
+
+[roles.family]
+modes = ['chat']
+allow = ['@read_only', 'contacts_*', '@internet']
+deny = ['master_*', 'relationship_*']
+memory_scopes = ['role:friend', 'role:family']
+approvals = 'owner'
+
+[roles.partner]
+modes = ['chat']
+allow = ['@read_only', 'contacts_*', '@internet']
+deny = ['master_*', 'relationship_*']
+memory_scopes = ['role:friend', 'role:partner']
 approvals = 'owner'
 
 [roles.guest]
@@ -74,7 +89,7 @@ def test_load_sample_config(access_config):
     access_config(SAMPLE)
     cfg = access.load_config()
     assert cfg is not None
-    assert set(cfg.roles) == {"owner", "friend", "guest"}
+    assert set(cfg.roles) == {"owner", "friend", "family", "partner", "guest"}
     assert cfg.telegram_map == {"123456789": "tg-1"}
 
 

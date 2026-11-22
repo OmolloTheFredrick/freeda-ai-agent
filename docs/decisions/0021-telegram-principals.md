@@ -99,3 +99,29 @@ A resolved non-owner principal now gets its own transcript:
 per-principal file (two friends never collide), the owner's shared file, and
 that an isolated turn skips the desktop shared chat while the owner's still runs
 it.
+
+## Follow-up: internet tools for family and partner (2026-11-22)
+Bryan and Tasha each got the same 10 chat tools (`@read_only` + `contacts_*`)
+but no way to reach the web. The web tools that exist in **chat mode** are the
+two Exa tools already used by the owner — `exa_search` (semantic search) and
+`exa_fetch` (clean page text); both route through the `mcporter` `exa` MCP
+server and were verified live. `exa_agent` (deep research) and the keyless
+`simple_web_search`/`web_search`/`web_fetch` are **not** in chat mode, so they
+were left out rather than change the mode's shape.
+
+A named group keeps the grant explicit and revocable:
+```
+[groups]
+internet = ['exa_search', 'exa_fetch']
+
+[roles.family]
+allow = ['@read_only', 'contacts_*', '@internet']
+[roles.partner]
+allow = ['@read_only', 'contacts_*', '@internet']
+```
+Both roles move from 10 to **12** tools; their memory scopes and the
+`master_*`/`relationship_*` deny are unchanged, so neither can read the other's
+private scope or the owner's files. `tests/test_policy.py` covers the group
+grant, that a role without `@internet` is gated, and that the owner files stay
+denied end-to-end. `config/access.example.toml` now ships the group and the
+family/partner roles.
