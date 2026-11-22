@@ -120,6 +120,15 @@ block cloudflared), the URL is published the moment it appears, a run that
 prints no URL within 90s is killed and retried, and the file is cleared whenever
 no tunnel is up so new links fall back to the LAN rather than a dead host.
 
+Because the host changes, a *cached* resolve can carry a stale one. ``media_player``
+caches the resolved movie payload (relayed ``/p/`` URLs included), so after a
+tunnel restart the cached ``hlsMaster`` still pointed at the dead host and
+returned Cloudflare's 530 Tunnel error — while the watch page worked, since
+``page_for`` rebuilds from the current base. ``PlaylistRelay.rebase`` swaps a
+``/p/`` or ``/w/`` URL's origin for the base in force now (the token is
+host-independent), and ``mobile_media.play`` applies it to the resolved ``url``,
+``audio``, ``hlsMaster`` and every quality, leaving the CDN's own URLs alone.
+
 Tests: ``test_relay_advertises_the_public_base_off_lan``,
 ``test_relay_base_prefers_the_configured_public_url``,
 ``test_relay_pins_the_port_from_env``,
