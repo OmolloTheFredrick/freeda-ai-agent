@@ -1501,6 +1501,14 @@ async def main():
         log("SIGHUP restart is not available on this platform")
     await asyncio.to_thread(restore_phone_chat)
     mobile_media.song_info.start_warmer()
+    try:
+        # Bind the movie relay now if a tunnel front is configured, so a link
+        # handed out before this restart still opens (see mobile_media).
+        warmed = await asyncio.to_thread(mobile_media.warm_movie_relay)
+        if warmed:
+            log(f"🎬 Movie link relay ready at {warmed}")
+    except Exception as exc:  # noqa: BLE001 - a warm-up must not block startup
+        log(f"Movie relay warm-up skipped: {type(exc).__name__}: {exc}")
     from mpesa_gateway import create_app
     api = create_app(MPESA_TOKEN)
     api_runner = web.AppRunner(api, access_log=None)

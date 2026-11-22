@@ -44,6 +44,24 @@ def _relay_base() -> str:
     return relay_config.public_base() or _lan_ip()
 
 
+def warm_movie_relay() -> str:
+    """Start the movie relay at boot when a public base is configured.
+
+    A pinned port and a persisted secret keep handed-out links valid across a
+    restart, but the relay only binds on its first use — so an old link would
+    502 until the next movie request. When a tunnel is configured, bring the
+    relay up immediately. Returns the base it exposed, or '' when there is none.
+    """
+    import relay_config
+    base = relay_config.public_base()
+    if not base:
+        return ""
+    import movie_providers
+    movie_providers.RELAY.expose(base)
+    movie_providers.RELAY.start()
+    return movie_providers.RELAY._external_base(movie_providers.RELAY._port)
+
+
 def _radio_table():
     spec = importlib.util.spec_from_file_location("freeda_radio_local", RADIO_TABLE)
     if spec is None or spec.loader is None:

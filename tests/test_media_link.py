@@ -156,8 +156,14 @@ def test_link_movie_hands_out_a_watch_page(monkeypatch):
     assert "open in any browser" in text
 
 
-def test_play_keeps_the_relayed_master(monkeypatch):
+def test_play_keeps_the_relayed_master(monkeypatch, freeda_home):
     """``play`` must pass ``hlsMaster`` through — dropping it silently lost audio."""
+    import movie_providers
+
+    freeda_home.mkdir(parents=True, exist_ok=True)
+    # ``play`` calls RELAY.expose(); keep it off the shared global relay.
+    monkeypatch.setattr(movie_providers, "RELAY", movie_providers.PlaylistRelay())
+
     class _Res:
         @staticmethod
         def resolve_video(page):
@@ -254,9 +260,9 @@ def test_relay_pins_the_port_from_env(monkeypatch, freeda_home):
     import movie_providers
 
     monkeypatch.setenv("FREEDA_RELAY_PORT", "58235")
-    assert movie_providers.PlaylistRelay()._fixed_port == 58235
+    assert movie_providers.PlaylistRelay()._fixed() == 58235
     monkeypatch.setenv("FREEDA_RELAY_PORT", "not-a-port")
-    assert movie_providers.PlaylistRelay()._fixed_port == 0
+    assert movie_providers.PlaylistRelay()._fixed() == 0
 
 
 def test_relay_config_keeps_a_stable_secret(freeda_home):
@@ -276,6 +282,22 @@ def test_relay_tokens_survive_a_restart(freeda_home):
     token = before._token("https://cdn/x.m3u8", "https://ref/", "api_key=k")
     after = movie_providers.PlaylistRelay()  # stands in for a restarted process
     assert after._decode(token)[0] == "https://cdn/x.m3u8"
+
+
+def test_warm_movie_relay_starts_only_with_a_public_base(monkeypatch, freeda_home):
+    """At boot the relay binds early so an old link opens without a new request."""
+    import movie_providers
+
+    freeda_home.mkdir(parents=True, exist_ok=True)
+    fresh = movie_providers.PlaylistRelay()
+    monkeypatch.setattr(movie_providers, "RELAY", fresh)
+    monkeypatch.delenv("FREEDA_RELAY_BASE_URL", raising=False)
+    assert mobile_media.warm_movie_relay() == ""
+    assert fresh._server is None
+    monkeypatch.setenv("FREEDA_RELAY_BASE_URL", "https://front.example/")
+    assert mobile_media.warm_movie_relay() == "https://front.example"
+    assert fresh._server is not None
+    fresh.close()
 
 
 def test_link_tool_asks_for_a_query_before_resolving():

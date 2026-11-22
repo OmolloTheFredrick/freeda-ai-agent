@@ -490,11 +490,17 @@ class PlaylistRelay:
         self._lock = threading.Lock()
         self._bind = "127.0.0.1"
         self._public = "127.0.0.1"
-        # A pinned port lets handed-out links (and a tunnel aimed at the relay)
-        # survive a bridge restart; 0 stays ephemeral. See ``relay_config``.
-        import relay_config
-        self._fixed_port = relay_config.pinned_port()
+        # Resolved on first bind (see ``_fixed``) so importing this module reads
+        # no Freeda state.
+        self._fixed_port: int | None = None
         self._secret: bytes | None = None  # resolved lazily, and persisted
+
+    def _fixed(self) -> int:
+        """The port to bind: a pin (env/file) or 0 for ephemeral."""
+        if self._fixed_port is None:
+            import relay_config
+            self._fixed_port = relay_config.pinned_port()
+        return self._fixed_port
 
     def _key(self) -> bytes:
         """The HMAC key for relay tokens, stable across restarts."""
@@ -695,7 +701,7 @@ class PlaylistRelay:
                         self.send_error(502, "stream unavailable")
 
             relay._server = http.server.ThreadingHTTPServer(
-                (relay._bind, relay._fixed_port), Handler)
+                (relay._bind, relay._fixed()), Handler)
             relay._port = relay._server.server_address[1]
             threading.Thread(target=relay._server.serve_forever, daemon=True).start()
             return relay._port
