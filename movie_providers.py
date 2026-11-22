@@ -726,6 +726,19 @@ class PlaylistRelay:
         port = self._port or self.start()
         return f"{self._external_base(port)}/w/{self._strip_suffix(last)}"
 
+    def rebase(self, url: str) -> str:
+        """Point a relay ``/p/`` or ``/w/`` URL at the current public base.
+
+        The advertised host can change under a cached payload (a quick-tunnel
+        restart), yet the token is host-independent. So a cached relay URL is
+        swapped onto the base in force now instead of the dead one it was minted
+        with. Non-relay URLs pass through untouched.
+        """
+        path = urllib.parse.urlsplit(url or "").path
+        if not (path.startswith("/p/") or path.startswith("/w/")):
+            return url
+        return f"{self._external_base(self._port or self.start())}{path}"
+
     def close(self) -> None:
         with self._lock:
             if self._server is not None:

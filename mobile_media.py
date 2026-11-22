@@ -146,16 +146,23 @@ def play(kind: str, target: str) -> dict:
         # The phone has its own video player and can switch between separate
         # yt-dlp renditions. Resolve the full format list so quality controls
         # are available for playlist items and one-off plays alike.
+        import movie_providers
         data = res.resolve_video(page)
-        return {"kind": kind, "url": data["url"], "hls": bool(data.get("hls")),
-                "audio": data.get("audio") or "",
+
+        def _fix(u: str) -> str:
+            # A cached resolve can carry a relay host from an earlier tunnel URL;
+            # repoint /p/ and /w/ URLs at the base in force now.
+            return movie_providers.RELAY.rebase(u) if u else u
+
+        return {"kind": kind, "url": _fix(data["url"]), "hls": bool(data.get("hls")),
+                "audio": _fix(data.get("audio") or ""),
                 "title": data.get("title") or target,
                 "subtitle": data.get("channel") or data.get("resolution") or "",
                 "thumb": data.get("thumb") or "",
                 "shareUrl": data.get("pageUrl") or page,
-                "hlsMaster": data.get("hlsMaster") or "",
+                "hlsMaster": _fix(data.get("hlsMaster") or ""),
                 "qualities": [{"id": str(q.get("id") or ""), "label": q.get("label") or "",
-                               "url": q.get("url") or "", "audio": q.get("audio") or "",
+                               "url": _fix(q.get("url") or ""), "audio": q.get("audio") or "",
                                "muxed": bool(q.get("muxed"))}
                               for q in data.get("qualities") or [] if q.get("url")]}
     raise RuntimeError(f"Unknown media kind {kind!r}.")

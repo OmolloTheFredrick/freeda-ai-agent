@@ -163,6 +163,8 @@ def test_play_keeps_the_relayed_master(monkeypatch, freeda_home):
     freeda_home.mkdir(parents=True, exist_ok=True)
     # ``play`` calls RELAY.expose(); keep it off the shared global relay.
     monkeypatch.setattr(movie_providers, "RELAY", movie_providers.PlaylistRelay())
+    # A cached resolve may carry a stale relay host; play repoints it.
+    monkeypatch.setenv("FREEDA_RELAY_BASE_URL", "https://front.example")
 
     class _Res:
         @staticmethod
@@ -177,7 +179,21 @@ def test_play_keeps_the_relayed_master(monkeypatch, freeda_home):
     monkeypatch.setattr(mobile_media, "_hub", lambda: _Hub())
     monkeypatch.setattr(mobile_media, "_first_hit", lambda target: target)
     out = mobile_media.play("movie", "https://provider.example/page")
-    assert out["hlsMaster"] == "http://127.0.0.1:9/p/master.m3u8"
+    assert out["hlsMaster"] == "https://front.example/p/master.m3u8"
+
+
+def test_relay_rebase_repoints_a_cached_host(freeda_home):
+    """A relay URL minted under an old tunnel host moves to the current base."""
+    import movie_providers
+
+    freeda_home.mkdir(parents=True, exist_ok=True)
+    relay = movie_providers.PlaylistRelay()
+    relay.expose("https://new.example")
+    assert relay.rebase("http://192.168.1.3:58235/p/abc.m3u8") == "https://new.example/p/abc.m3u8"
+    assert relay.rebase("http://old.trycloudflare.com/w/tok") == "https://new.example/w/tok"
+    # A non-relay URL (the CDN itself) is left alone, and no server is started.
+    assert relay.rebase("https://cdn.example/x.m3u8") == "https://cdn.example/x.m3u8"
+    relay.close()
 
 
 def test_watch_page_is_served_as_html(monkeypatch, freeda_home):
