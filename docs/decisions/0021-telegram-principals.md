@@ -74,3 +74,28 @@ Two changes make identity exact without depending on model obedience:
 `tests/test_identity_prompt.py` covers the top-of-prompt block and the exact
 replies; `test_telegram_bridge.py` adds an end-to-end check that the identity
 question is answered and does **not** call the model.
+
+## Follow-up: per-principal transcripts (2026-11-22)
+Live testing showed a second, deeper leak: the PyClaw transcript was keyed by
+**provider**, not principal (`freeda-openrouter.jsonl`), so every Telegram
+sender wrote into the same file. Bryan's turns and Tasha's turns shared one
+history: Tasha's "Hi Freeda" was answered as "Hi Bryan", and a stale
+`Unknown tool: contacts_search` result from Bryan's earlier turn made the model
+tell Tasha the contacts tools "aren't available in this session". One person's
+history had become another's context — classic session poisoning.
+
+A resolved non-owner principal now gets its own transcript:
+- `local_qwen_client._principal_session_key(provider, principal)` returns
+  `<provider>@<id>` for a non-owner, non-local principal, else `<provider>`.
+- `_get_session` opens `freeda-<provider>@<id>.jsonl` for that principal and
+  ignores the desktop's followed/resumed transcript.
+- `_guarded_body` skips `sync_shared_chat`/`publish_shared_chat` for an isolated
+  turn, so a friend's chat is never followed as, or published to, the desktop's
+  shared transcript.
+- The owner, local turns and the phone keep the shared `<provider>` file; the
+  owner's Telegram folds into the owner's own transcript.
+
+`tests/test_principal_sessions.py` covers the key, the isolated detection, the
+per-principal file (two friends never collide), the owner's shared file, and
+that an isolated turn skips the desktop shared chat while the owner's still runs
+it.

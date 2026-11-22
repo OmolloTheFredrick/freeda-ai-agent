@@ -320,6 +320,24 @@ def _model_note(label: str, model: str, brain: str = "") -> str:
             "you are using, answer with exactly this and never guess.")
 
 
+def _principal_session_key(provider: str, principal) -> str:
+    """The transcript key for a turn, or ``provider`` for the shared file.
+
+    A resolved non-owner principal (today, a Telegram family/partner) gets its
+    own transcript keyed ``<provider>@<id>`` so their history is isolated from
+    everyone else's and cannot poison another person's turn. The owner, local
+    turns and the phone keep the shared ``<provider>`` transcript.
+    """
+    if principal is None:
+        return provider
+    if str(getattr(principal, "auth", "local") or "local") == "local":
+        return provider
+    if str(getattr(principal, "role", "") or "") == "owner":
+        return provider
+    pid = str(getattr(principal, "id", "") or "")
+    return f"{provider}@{pid}" if pid else provider
+
+
 def _identity_block(principal) -> str:
     """A top-of-prompt line naming who this turn serves.
 
@@ -1315,8 +1333,30 @@ class LocalLMClient:
             for t in self.get_tools(modes)
         ]
 
+    def _isolated_principal(self) -> Any:
+        """The resolved non-owner principal this turn is isolated for, or None."""
+        p = getattr(self, "_turn_principal", None)
+        if p is None:
+            return None
+        if _principal_session_key("x", p) == "x":
+            return None
+        return p
+
     def _get_session(self, provider: str) -> Any:
         fa = _agent()
+        key = _principal_session_key(provider, getattr(self, "_turn_principal", None))
+        if key != provider:
+            # A resolved non-owner principal gets its own transcript, so one
+            # person's history never becomes another's context. The desktop's
+            # shared chat is neither followed nor continued for this turn.
+            with self._session_lock:
+                if key not in self._sessions:
+                    path = fa.SESSION_DIR / f"freeda-{key}.jsonl"
+                    session = fa.SessionManager.open(path)
+                    if not path.exists() or path.stat().st_size == 0:
+                        session.write_header()
+                    self._sessions[key] = session
+                return self._sessions[key]
         with self._session_lock:
             if self._resumed is not None and self._resumed.exists():
                 if "__resumed__" not in self._sessions:
@@ -1338,20 +1378,27 @@ class LocalLMClient:
     def active_session_path(self) -> str:
         """The transcript new turns are appended to, if any."""
         with self._session_lock:
-            if self._resumed is not None:
-                return str(self._resumed)
             live = self._live_key
+            resumed = self._resumed
         try:
             fa = _agent()
             prov = self._active_provider()
             if self._is_opencode(prov):
-                return ""
+                return str(resumed) if resumed is not None else ""
             name = live or prov.name
+            key = _principal_session_key(
+                name, getattr(self, "_turn_principal", None))
+            if key != name:
+                # An isolated principal's own transcript takes precedence over
+                # any desktop-followed or resumed file.
+                return str(Path(fa.SESSION_DIR) / f"freeda-{key}.jsonl")
+            if resumed is not None:
+                return str(resumed)
             if name == "lmstudio":
                 return str(Path(fa.SESSION_DIR) / "freeda.jsonl")
             return str(Path(fa.SESSION_DIR) / f"freeda-{name}.jsonl")
         except Exception:
-            return ""
+            return str(resumed) if resumed is not None else ""
 
     def resume_session(self, path: Any) -> str:
         """Continue an existing transcript instead of the live provider file.
@@ -3243,6 +3290,9 @@ class LocalLMClient:
                             use_tools: Optional[bool] = None) -> dict[str, Any]:
         plan = self._resolve(modes, use_tools)
         self._turn_modes = set(modes or {"chat"})
+        # A resolved non-owner principal runs in its own transcript; it must not
+        # follow the desktop's shared chat or mark it seen under another's name.
+        isolated = self._isolated_principal() is not None
         if (plan.engine == "pyclaw" and not plan.lean and self.persist
                 and not ephemeral):
             if self._run_lock is None:
@@ -3251,23 +3301,25 @@ class LocalLMClient:
                 if plan.name == "code":
                     # Code turns live in code_backend's conversation log and
                     # are serialised per folder by code_backend.hold().
-                    if self.share_role == "follow":
+                    if self.share_role == "follow" and not isolated:
                         self.sync_shared_chat()
                     return await self._run_chat(messages, max_tokens, modes, on_event,
                                                 ephemeral=ephemeral, use_tools=use_tools)
                 shared = await _shared_turn_lock(_emitter(on_event))
                 try:
-                    try:
-                        self.sync_shared_chat()
-                    except Exception as exc:  # noqa: BLE001 - sharing is best effort
-                        print(f"[freeda] shared chat sync failed: {exc}", flush=True)
+                    if not isolated:
+                        try:
+                            self.sync_shared_chat()
+                        except Exception as exc:  # noqa: BLE001 - sharing is best effort
+                            print(f"[freeda] shared chat sync failed: {exc}", flush=True)
                     return await self._run_chat(messages, max_tokens, modes, on_event,
                                                 ephemeral=ephemeral, use_tools=use_tools)
                 finally:
-                    self._mark_shared_seen()
-                    self.publish_shared_chat()
+                    if not isolated:
+                        self._mark_shared_seen()
+                        self.publish_shared_chat()
                     _release_shared_turn_lock(shared)
-        if not ephemeral and self.share_role == "follow":
+        if not ephemeral and self.share_role == "follow" and not isolated:
             # Code turns key their conversation off the resumed transcript.
             try:
                 self.sync_shared_chat()
