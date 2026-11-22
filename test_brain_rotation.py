@@ -248,6 +248,33 @@ check("order() still falls open so the turn can report rather than hang",
       [c.api_key for c in brains.order("think")] == ["osk_full"])
 
 print()
+print("=== refresh_usage re-probes only stale keys ===")
+brains._usage_refresh_enabled = lambda: True
+probes = {"n": 0}
+
+
+class _FakeProbe:
+    @staticmethod
+    def fetch_all(cands, refresh=False):
+        probes["n"] += 1
+        return {}
+
+
+brains._usage_probe_module = lambda: _FakeProbe
+write_reading("rf_stale", "tokenharbor", 10.0, NOW + DAY, NOW - 3600)
+check("a stale key asks for a refresh", brains.refresh_usage([cand("rf_stale")]) == 1)
+check("...and the reader ran once", probes["n"] == 1, probes)
+write_reading("rf_fresh", "tokenharbor", 10.0, NOW + DAY, NOW)
+check("a fresh key asks for nothing", brains.refresh_usage([cand("rf_fresh")]) == 0)
+check("...and the reader did not run again", probes["n"] == 1, probes)
+write_reading("rf_off", "tokenharbor", 10.0, NOW + DAY, NOW - 3600)
+brains._usage_refresh_enabled = lambda: False
+check("the refresh can be turned off", brains.refresh_usage([cand("rf_off")]) == 0)
+brains._usage_refresh_enabled = lambda: True
+brains._usage_probe_module = lambda: None
+check("a missing reader is not an error", brains.refresh_usage([cand("rf_off")]) == 0)
+
+print()
 print("=== the wiring is in place ===")
 repo = Path(__file__).resolve().parent
 b_src = (repo / "brains.py").read_text()
@@ -266,6 +293,10 @@ check("the loop skips known-dry keys before trying",
       "_known_dry(mod, c)" in l_src)
 check("an all-dry pool is reported, not walked",
       "mod.exhausted_message(brain)" in l_src)
+check("a turn refreshes stale usage before filtering",
+      "mod.refresh_usage, candidates" in l_src)
+check("the refresh re-probes only stale keys",
+      "def refresh_usage" in b_src and "_USAGE_REFRESH_S" in b_src)
 
 print()
 print("FAILURES:", FAILURES or "none")

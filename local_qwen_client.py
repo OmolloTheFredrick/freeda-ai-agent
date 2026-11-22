@@ -2794,6 +2794,17 @@ class LocalLMClient:
             return await self._run_chat_once(messages, max_tokens, modes, on_event,
                                              ephemeral=ephemeral, use_tools=use_tools)
 
+        # Start the turn from live usage figures: the pool filters on them, and
+        # ``freeda brain`` is otherwise the only thing that refreshes them. The
+        # reader re-probes only keys older than its TTL, so this costs a handful
+        # of cheap requests at most once per few minutes -- and never holds the
+        # turn up for long.
+        try:
+            await asyncio.wait_for(
+                asyncio.to_thread(mod.refresh_usage, candidates), timeout=8)
+        except Exception:  # noqa: BLE001 - a refresh never breaks a turn
+            pass
+
         emit = _emitter(on_event)
         if not ephemeral:
             self._failover = {}

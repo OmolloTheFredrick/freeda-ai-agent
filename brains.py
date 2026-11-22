@@ -1376,6 +1376,82 @@ def _record_usage_reset(cand: Candidate, resets: float) -> None:
         pass
 
 
+#: Turn-time usage refresh: re-probe a key only when its reading is older than
+#: this many seconds, so a burst of turns pays for one refresh, not one each.
+_USAGE_REFRESH_S = 300.0
+
+
+def _usage_refresh_enabled() -> bool:
+    """Whether a turn may refresh the usage cache (``FREEDA_USAGE_REFRESH=0`` off)."""
+    value = str(os.environ.get("FREEDA_USAGE_REFRESH", "1")).strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def _usage_probe_module() -> Any:
+    """The CLI's usage reader (``freeda-cli/freeda_cli_usage.py``), or None.
+
+    Loaded lazily and additively: a turn has the workspace root on ``sys.path``
+    but not ``freeda-cli`` beside it, so that directory is added here rather
+    than making ``brains`` depend on the CLI at import time.
+    """
+    import importlib
+    import sys
+    try:
+        return importlib.import_module("freeda_cli_usage")
+    except Exception:  # noqa: BLE001 - fall back to the sibling directory
+        pass
+    cli = Path(__file__).resolve().parent / "freeda-cli"
+    if (cli / "freeda_cli_usage.py").is_file() and str(cli) not in sys.path:
+        sys.path.insert(0, str(cli))
+    try:
+        return importlib.import_module("freeda_cli_usage")
+    except Exception:  # noqa: BLE001 - a missing reader is not an error
+        return None
+
+
+def refresh_usage(cands: Iterable[Candidate],
+                  *, max_age: float = _USAGE_REFRESH_S) -> int:
+    """Re-probe stale usage readings so a turn starts from live figures.
+
+    ``freeda brain`` is otherwise the only thing that writes the usage cache, so
+    a turn can begin with a snapshot hours old. This spends the same cheap
+    probes the CLI does -- one ``GET /key`` per OpenRouter key, one 1-token
+    ``:free`` call per TokenHarbor key -- but only for keys whose reading is
+    older than ``max_age``, and at most once per key, so consecutive turns reuse
+    a single refresh.
+
+    Best-effort by design: returns how many keys looked stale, and 0 when
+    nothing needed refreshing or the reader is unavailable. A stale figure is
+    better than a failed turn, so it never raises.
+    """
+    if not _usage_refresh_enabled():
+        return 0
+    now = time.time()
+    cache = _read_json(_usage_cache_path())
+
+    def fresh(cand: Candidate) -> bool:
+        reading = cache.get(_usage_ident(cand.provider, cand.api_key))
+        if not isinstance(reading, dict):
+            return False
+        try:
+            return now - float(reading.get("at") or 0) <= max_age
+        except (TypeError, ValueError):
+            return False
+
+    pool = list(cands)
+    stale = [c for c in pool if not fresh(c)]
+    if not stale:
+        return 0
+    reader = _usage_probe_module()
+    if reader is None:
+        return 0
+    try:
+        reader.fetch_all(pool, refresh=False)
+    except Exception:  # noqa: BLE001 - a refresh never breaks a turn
+        return 0
+    return len(stale)
+
+
 def _iso_from_epoch(epoch: Any) -> str:
     """An epoch second as aware ISO-8601, or "" when unusable."""
     try:
