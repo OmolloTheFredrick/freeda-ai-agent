@@ -240,17 +240,31 @@ def _code_agents() -> dict[str, str]:
 
 
 def _copilot_account(usage: bool = True) -> str:
-    """``login · plan`` (+ premium usage) for the gh-signed-in Copilot account."""
+    """``login · plan`` (+ premium usage) for the gh-signed-in Copilot account.
+
+    Falls back to the cached login/plan and reset when the live ``gh`` read is
+    slow or fails, so the row is never left blank.
+    """
+    info = None
     try:
         from freeda_cli_copilot import account_label, fetch
-        info, _ = fetch(timeout=4.0)
-        label = account_label(info) or "GitHub Copilot"
-        if usage:
+        info, _ = fetch(timeout=6.0)
+        label = account_label(info)
+    except Exception:  # noqa: BLE001 - never let display break
+        label = ""
+    if not label:
+        try:
+            from freeda_cli_copilot import cached_account
+            label = cached_account()
+        except Exception:  # noqa: BLE001
+            label = ""
+    if usage:
+        try:
             from freeda_cli_usage import copilot_label
             label += copilot_label(info)
-        return label
-    except Exception:  # noqa: BLE001 - never let display break
-        return "GitHub Copilot"
+        except Exception:  # noqa: BLE001
+            pass
+    return label or "GitHub Copilot"
 
 
 def _codex_account_count() -> int:

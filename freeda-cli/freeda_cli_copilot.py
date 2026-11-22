@@ -100,10 +100,21 @@ def history() -> list[dict[str, Any]]:
 
 
 def record(info: dict[str, Any]) -> None:
-    """Append a premium-usage reading; skip if unchanged since the last one."""
+    """Record a reading: refresh the cache always, append the log when changed."""
     reading = _reading(info)
     if reading["credits_used"] is None and reading["entitlement"] is None:
         return
+    # Refresh the compact quota cache on every read so login/plan/reset stay
+    # current even when the log line itself is unchanged (the usual case).
+    reset = info.get("quota_reset_date")
+    if reset:
+        try:
+            resets_at = time.mktime(time.strptime(reset, "%Y-%m-%d"))
+        except (ValueError, OSError):
+            resets_at = 0.0
+        _write_cache({"login": info.get("login"), "reset_date": reset,
+                      "resets_at": resets_at, "plan": info.get("copilot_plan"),
+                      "at": time.time()})
     rows = history()
     if rows and {k: rows[-1].get(k) for k in reading} == reading:
         return
@@ -113,14 +124,6 @@ def record(info: dict[str, Any]) -> None:
             fh.write(json.dumps({"ts": int(time.time()), **reading}) + "\n")
     except OSError:
         pass
-    # Also update the compact quota cache with the reset epoch.
-    reset = info.get("quota_reset_date")
-    if reset:
-        try:
-            resets_at = time.mktime(time.strptime(reset, "%Y-%m-%d"))
-        except (ValueError, OSError):
-            resets_at = 0.0
-        _write_cache({"reset_date": reset, "resets_at": resets_at, "plan": info.get("copilot_plan"), "at": time.time()})
 
 
 def cycles(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -154,6 +157,16 @@ def account_label(info: Optional[dict[str, Any]]) -> str:
     if not info:
         return ""
     return " · ".join(str(x) for x in (info.get("login"), info.get("copilot_plan")) if x)
+
+
+def cached_account() -> str:
+    """``login · plan`` from the quota cache, '' when unknown.
+
+    Lets the display name the account even when the live ``gh`` read is slow or
+    unavailable.
+    """
+    c = _read_cache()
+    return " · ".join(str(c[k]) for k in ("login", "plan") if c.get(k))
 
 
 def _quota_line(q: dict[str, Any]) -> str:
