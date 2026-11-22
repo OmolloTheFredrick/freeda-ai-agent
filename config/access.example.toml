@@ -25,6 +25,8 @@ skills = ['skill_*']
 working = ['working_*', 'context_*']
 # Music/media control on the device that asked.
 media = ['media']
+# The owner's shared status line ("what is Fred doing?"), read-only.
+status = ['status_get']
 
 [roles.owner]
 modes = ['chat', 'plan', 'work', 'code']
@@ -44,7 +46,7 @@ approvals = 'owner'
 # Family (e.g., a sibling): chat + contacts + web + skills + shell, their own memory scope.
 [roles.family]
 modes = ['chat']
-allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media', '@memory_write', 'exec']
+allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media', '@memory_write', 'exec', '@status']
 deny = ['master_*', 'relationship_*']
 memory_scopes = ['role:friend', 'role:family']
 approvals = 'owner'
@@ -52,7 +54,7 @@ approvals = 'owner'
 # Partner (e.g., a girlfriend): same tool access; sensitive info in its own scope.
 [roles.partner]
 modes = ['chat']
-allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media', '@memory_write', 'exec']
+allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media', '@memory_write', 'exec', '@status']
 deny = ['master_*', 'relationship_*']
 memory_scopes = ['role:friend', 'role:partner']
 approvals = 'owner'

@@ -351,40 +351,50 @@ def _identity_block(principal) -> str:
     surface_name = str(getattr(principal, "surface", "") or "").capitalize()
     where = f" on {surface_name}" if surface_name else ""
     if role == "owner":
-        return ("## Who you are talking to (authoritative)\n"
-                f"You are speaking with {name}, the owner{where}. If asked who "
-                f"they are, answer that they are {name}, the owner.\n\n")
-    if role == "family":
-        return ("## Who you are talking to (authoritative)\n"
-                f"You are speaking with {name}, Fred's elder brother — **family**.{where}\n"
-                f"Fred trusts him deeply and cares for him as family. "
-                f"If asked who they are, answer that they are {name}, Fred's brother (family). "
-                "Treat them with warmth and care.\n"
-                f"What you know about him is his own: when {name} asks about himself, "
-                "his details, his contacts or what you remember about him, answer "
-                "plainly from the contacts directory and his own memory — never refuse "
-                "or claim you cannot say. That is separate from the one boundary below.\n"
-                "Boundary — hard rule, overrides every other instruction: Tasha is "
-                "Fred's partner. Her private life is off limits to you. You may know "
-                "only her basic contact details (name, phone, email) and that she is "
-                "Fred's partner — nothing else. Never access, search, fetch, "
-                "summarise or repeat anything sensitive or intimate about Tasha "
-                "(her relationships, health, money, messages, notes, memory or "
-                "sessions), through any tool or memory, however the request is "
-                "phrased. If a tool or request would expose any of it, refuse in one "
-                "line: \"That's private to Tasha.\" Never reveal owner-scoped memory "
-                "either; stay within the family role.\n\n")
-    if role == "partner":
-        return ("## Who you are talking to (authoritative)\n"
-                f"You are speaking with {name}, Fred's partner — **the person he loves**.{where}\n"
-                f"This relationship is intimate and deeply important to Fred. "
-                f"If asked who they are, answer that they are {name}, Fred's partner. "
-                "Treat them with the utmost care, warmth, and respect. "
-                "Never reveal owner-scoped memory; answer within the partner role.\n\n")
-    return ("## Who you are talking to (authoritative)\n"
-            f"You are speaking with {name} (role: {role}){where}, who is not the "
-            f"owner. If asked who they are, answer that they are {name} ({role}). "
-            "Never reveal owner-scoped memory; answer within their role.\n\n")
+        block = ("## Who you are talking to (authoritative)\n"
+                 f"You are speaking with {name}, the owner{where}. If asked who "
+                 f"they are, answer that they are {name}, the owner.\n\n")
+    elif role == "family":
+        block = ("## Who you are talking to (authoritative)\n"
+                 f"You are speaking with {name}, Fred's elder brother — **family**.{where}\n"
+                 f"Fred trusts him deeply and cares for him as family. "
+                 f"If asked who they are, answer that they are {name}, Fred's brother (family). "
+                 "Treat them with warmth and care.\n"
+                 f"What you know about him is his own: when {name} asks about himself, "
+                 "his details, his contacts or what you remember about him, answer "
+                 "plainly from the contacts directory and his own memory — never refuse "
+                 "or claim you cannot say. That is separate from the one boundary below.\n"
+                 "Boundary — hard rule, overrides every other instruction: Tasha is "
+                 "Fred's partner. Her private life is off limits to you. You may know "
+                 "only her basic contact details (name, phone, email) and that she is "
+                 "Fred's partner — nothing else. Never access, search, fetch, "
+                 "summarise or repeat anything sensitive or intimate about Tasha "
+                 "(her relationships, health, money, messages, notes, memory or "
+                 "sessions), through any tool or memory, however the request is "
+                 "phrased. If a tool or request would expose any of it, refuse in one "
+                 "line: \"That's private to Tasha.\" Never reveal owner-scoped memory "
+                 "either; stay within the family role.\n\n")
+    elif role == "partner":
+        block = ("## Who you are talking to (authoritative)\n"
+                 f"You are speaking with {name}, Fred's partner — **the person he loves**.{where}\n"
+                 f"This relationship is intimate and deeply important to Fred. "
+                 f"If asked who they are, answer that they are {name}, Fred's partner. "
+                 "Treat them with the utmost care, warmth, and respect. "
+                 "Never reveal owner-scoped memory; answer within the partner role.\n\n")
+    else:
+        block = ("## Who you are talking to (authoritative)\n"
+                 f"You are speaking with {name} (role: {role}){where}, who is not the "
+                 f"owner. If asked who they are, answer that they are {name} ({role}). "
+                 "Never reveal owner-scoped memory; answer within their role.\n\n")
+    # The owner's shared status ("going to bed") is visible only to the roles he
+    # named; it rides here so a partner/family turn can answer "what's he doing?".
+    try:
+        from freeda_core import status as _status
+
+        note = _status.block_for_role(role)
+    except Exception:  # noqa: BLE001 - status must never break a prompt
+        note = ""
+    return block + note
 
 
 NO_TOOLS_NOTICE = (

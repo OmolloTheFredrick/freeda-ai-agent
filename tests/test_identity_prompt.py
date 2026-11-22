@@ -21,6 +21,7 @@ def _principal(**kw):
 OWNER = _principal(id="owner", name="Fred", role="owner")
 FRIEND = _principal(id="friend-1", name="Bryan", role="friend")
 FAMILY = _principal(id="bryan", name="Bryan", role="family")
+PARTNER = _principal(id="tasha", name="Tasha", role="partner")
 
 
 def test_identity_block_skips_the_local_owner():
@@ -82,3 +83,29 @@ def test_identity_reply_handles_common_phrasings():
 def test_identity_reply_lets_longer_requests_reach_the_model():
     assert mb._identity_reply(OWNER, "who am I and how do I deploy?") is None
     assert mb._identity_reply(None, "who am I?") is None
+
+
+def test_status_rides_the_prompt_for_named_roles(freeda_home):
+    # The owner sets one line; partner and family see it in their prompt so they
+    # can ask "what's Fred doing?" without touching his memory.
+    from freeda_core import status
+
+    status.set_status(access.OWNER_LOCAL, "going to bed", ttl_minutes=60)
+    for principal in (PARTNER, FAMILY):
+        block = _identity_block(principal)
+        assert "going to bed" in block
+        assert "Fred's status" in block
+
+
+def test_status_is_not_shown_to_a_friend(freeda_home):
+    from freeda_core import status
+
+    status.set_status(access.OWNER_LOCAL, "going to bed", ttl_minutes=60)
+    assert "going to bed" not in _identity_block(FRIEND)
+
+
+def test_status_block_is_empty_for_the_local_owner(freeda_home):
+    # No status at all: the injection must not add stray text, and the local
+    # owner's own prompt stays untouched regardless.
+    assert "Fred's status" not in _identity_block(PARTNER)
+    assert _identity_block(access.OWNER_LOCAL) == ""

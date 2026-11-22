@@ -41,6 +41,8 @@
       "session_read",
       "session_list",
       "compact_now",
+      "status_set",
+      "status_get",
       "working_add",
       "working_get",
       "working_update",
@@ -411,6 +413,16 @@
       "cmd": "/notes_clear",
       "desc": "Clear the working memory",
       "source": "working_tools"
+    },
+    "status_set": {
+      "cmd": "/status_set",
+      "desc": "Set the owner's shared status line",
+      "source": "status_tools"
+    },
+    "status_get": {
+      "cmd": "/status_get",
+      "desc": "Read the owner's shared status line",
+      "source": "status_tools"
     },
     "read_pdf": {
       "cmd": "/pdf",

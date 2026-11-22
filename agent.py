@@ -51,6 +51,7 @@ from compaction_tools import CompactNowTool
 from skill_tools import SkillReadTool, SkillAddTool, SkillUsedTool, prompt_block
 from skill_connection_tools import SkillSuggestTool, SkillStatsTool
 from meta_tools import ListAllToolsTool, ListAllSkillsTool
+from status_tools import StatusSetTool, StatusGetTool
 
 # Mode logic lives in context.py, shared with assistant.py and the orb.
 from context import (
@@ -217,6 +218,8 @@ def select_tools(found: dict, modules: dict, mode: str = None):
                     SkillSuggestTool(), SkillStatsTool()])
     # Freeda meta tools: self-inspection of the toolset and skill catalog
     ordered.extend([ListAllToolsTool(), ListAllSkillsTool()])
+    # The owner's shared status line ("what is Fred doing?") for partner/family.
+    ordered.extend([StatusSetTool(), StatusGetTool()])
     # Freeda search tools
     ordered.extend([
         SimpleWebSearchTool(),    # Fast, built-in
