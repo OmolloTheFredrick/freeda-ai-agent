@@ -190,6 +190,8 @@ def label(cand: Any, readings: dict[str, dict[str, Any]]) -> str:
             parts.append(f"${float(r.get('usd_used') or 0):.2f}/${float(r['usd_limit']):.2f}")
         elif r.get("usd_used"):
             parts.append(f"${float(r['usd_used']):.4f} spent")
+        if r.get("resets"):
+            parts.append(f"resets in {_until(r['resets'])}")
     elif cand.provider == "tokenharbor":
         if r.get("used_pct") is not None:
             parts.append(f"free {r['used_pct']:.0f}% of 7-day used")

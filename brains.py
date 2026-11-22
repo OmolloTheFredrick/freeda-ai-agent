@@ -119,6 +119,7 @@ class Candidate:
     api_key: str
     key_index: int = 0
     key_count: int = 1
+    account: str = ""
 
     @property
     def id(self) -> str:
@@ -128,11 +129,20 @@ class Candidate:
 
     @property
     def label(self) -> str:
-        """``provider/model`` plus a key marker when part of a pool."""
+        """``provider/model`` plus the key slot and account when known.
+
+        The key marker appears only for a pool (more than one key); the account
+        (e.g. the key's email address from ``keysgeneral``) is shown whenever the
+        secrets file records one, so ``freeda brain`` names the account and not
+        just the key number.
+        """
         base = f"{self.provider}/{self.model}"
+        bits: list[str] = []
         if self.key_count > 1:
-            return f"{base} (key {self.key_index + 1}/{self.key_count})"
-        return base
+            bits.append(f"key {self.key_index + 1}/{self.key_count}")
+        if self.account:
+            bits.append(self.account)
+        return f"{base} ({' · '.join(bits)})" if bits else base
 
     @property
     def endpoint(self) -> str:
@@ -536,11 +546,14 @@ def _expand(brain: str, entry: dict[str, Any],
         keys = _provider_keys(provider, pcfg)
 
     total = len(keys)
-    return [
-        Candidate(brain=brain, provider=provider, model=model,
-                  base_url=base_url, api_key=key, key_index=i, key_count=total)
-        for i, key in enumerate(keys)
-    ]
+    meta = _keysgeneral_meta(provider)
+    out: list[Candidate] = []
+    for i, key in enumerate(keys):
+        account = str((meta.get(key) or {}).get("email") or "").strip()
+        out.append(Candidate(brain=brain, provider=provider, model=model,
+                             base_url=base_url, api_key=key, key_index=i,
+                             key_count=total, account=account))
+    return out
 
 
 def chain(brain: str) -> list[Candidate]:
