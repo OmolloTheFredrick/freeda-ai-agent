@@ -306,3 +306,74 @@ class ForgetTool(BaseTool):
             f"Forgot {len(result['items'])} memory item(s), "
             f"{len(cascade.get('turns') or [])} turn(s) and "
             f"{len(cascade.get('summaries') or [])} summary(ies).")
+
+
+# --------------------------------------------------------------------------- inbox
+
+class MemoryInboxListTool(BaseTool):
+    name = "memory_inbox_list"
+    description = (
+        "List the memory proposals waiting to be reviewed (items Freeda "
+        "inferred, and anything from a tainted turn). Each line is one proposal "
+        "with its id, kind, tainted flag and a note of what it would supersede. "
+        "Review them as a batch, then resolve each with memory_inbox_resolve. "
+        "Arguments: none."
+    )
+    parameters = {"type": "object", "properties": {}}
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        principal = _principal().id
+        items = mem.proposed(principal)
+        if not items:
+            return ToolResult.text("The memory inbox is empty.")
+        lines = [f"{len(items)} proposal(s) waiting:"]
+        for item in items:
+            flags = [item["kind"]]
+            if item.get("tainted"):
+                flags.append("tainted")
+            target = mem.pending_supersede(principal, item["id"])
+            note = f" -- would supersede {target}" if target else ""
+            lines.append(f"- [{item['id']}] ({', '.join(flags)}) {item['text']}{note}")
+        return ToolResult.text("\n".join(lines))
+
+
+class MemoryInboxResolveTool(BaseTool):
+    name = "memory_inbox_resolve"
+    description = (
+        "Accept or reject one memory proposal by id. Accepting makes it active "
+        "and, when the proposal came from a correction, supersedes the item it "
+        "replaces (kept, linked, not deleted). Pass text to edit it while "
+        "accepting. Arguments: id, accept (bool), text (optional)."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "id": {"type": "string"},
+            "accept": {"type": "boolean"},
+            "text": {"type": "string"},
+        },
+        "required": ["id", "accept"],
+    }
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        principal = _principal().id
+        mem_id = str(args.get("id") or "").strip()
+        if not mem_id:
+            return ToolResult.text("id is required", is_error=True)
+        if not args.get("accept"):
+            item = mem.reject(principal, mem_id)
+            if item is None:
+                return ToolResult.text(f"no memory item {mem_id}", is_error=True)
+            return ToolResult.text(f"Rejected [{mem_id}].")
+        try:
+            item = mem.accept(principal, mem_id, text=args.get("text"))
+        except ValueError as exc:
+            return ToolResult.text(str(exc), is_error=True)
+        if item is None:
+            return ToolResult.text(f"no memory item {mem_id}", is_error=True)
+        target = mem.pending_supersede(principal, mem_id)
+        if target:
+            return ToolResult.text(
+                f"Accepted [{item['id']}] and superseded {target}: {item['text']}")
+        return ToolResult.text(f"Accepted [{item['id']}]: {item['text']}")
+

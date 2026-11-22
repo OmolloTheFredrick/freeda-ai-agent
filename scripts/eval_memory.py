@@ -205,6 +205,43 @@ def main() -> int:
               retrieve.for_turn("tell me about the launch date", owner) == "")
         os.environ.pop("FREEDA_MEMORY", None)
 
+        # ------------------------------------------------- M4: extractor + inbox
+        from freeda_core import extract
+
+        inferred = extract.from_turn(
+            owner, user_text="I always seem to run the bridge on the tailnet these days.")
+        check("L4 an inferred turn is only proposed",
+              inferred["active"] == [] and bool(inferred["proposed"]))
+
+        old = mem.remember(owner, kind="fact", text="staging is port 18790",
+                           explicit=True)
+        corrected = extract.from_turn(
+            owner, user_text="Staging moved to port 18800.",
+            recalled=[{"id": old["id"], "kind": "fact", "text": old["text"]}])
+        check("L3 a correction supersedes, not deletes",
+              mem.get(owner, old["id"])["status"] == "superseded"
+              and mem.get(owner, old["id"])["superseded_by"]
+              == corrected["active"][0]["id"]
+              and any("18800" in i["text"] for i in corrected["active"]))
+
+        tainted = extract.from_turn(
+            owner, user_text="remember that the staging phrase is open-sesame",
+            tainted=True)
+        check("X1 a tainted turn proposes but never commits",
+              tainted["active"] == [] and tainted["proposed"][0]["tainted"] is True)
+
+        conflict_old = mem.remember(owner, kind="preference",
+                                    text="keep replies long and detailed",
+                                    explicit=True)
+        extract.from_turn(owner, user_text="Keep replies short.")
+        check("X3 the newest owner statement wins",
+              mem.get(owner, conflict_old["id"])["status"] == "superseded")
+
+        proposal = mem.proposed(owner)[0]
+        mem.accept(owner, proposal["id"])
+        check("M4 accepting a proposal makes it active",
+              mem.get(owner, proposal["id"])["status"] == "active")
+
         # ------------------------------------------------------------ migration
         import sqlite3
 

@@ -464,6 +464,64 @@ def inspect(principal: str, mem_id: str) -> Optional[dict[str, Any]]:
     return {"item": item, "sources": item["sources"], "history": events(principal, mem_id)}
 
 
+# --------------------------------------------------------------------------- inbox
+
+def proposed(principal: str, *, k: int = 100) -> list[dict[str, Any]]:
+    """Every item waiting for review (status ``proposed``), oldest first."""
+    if not mem_path(principal).exists():
+        return []
+    try:
+        with _connect(principal) as conn:
+            rows = conn.execute(
+                "SELECT * FROM mem WHERE status='proposed' ORDER BY created, rowid"
+            ).fetchall()
+    except sqlite3.Error:
+        return []
+    return [_row(principal, row) for row in rows[: max(1, int(k))]]
+
+
+def pending_supersede(principal: str, mem_id: str) -> str:
+    """The id a proposal would supersede when accepted, or ``""``."""
+    for src in sources(principal, mem_id):
+        note = str(src.get("note") or "")
+        if note.startswith("supersedes:"):
+            return note[len("supersedes:"):].strip()
+    return ""
+
+
+def accept(principal: str, mem_id: str, *, text: Optional[str] = None,
+           ts: Optional[float] = None) -> Optional[dict[str, Any]]:
+    """Accept a proposal: apply any pending supersede, then make it active."""
+    current = get(principal, mem_id)
+    if current is None:
+        return None
+    target = pending_supersede(principal, mem_id)
+    if text is not None:
+        update(principal, mem_id, text=text, ts=ts)
+    update(principal, mem_id, status="active", ts=ts)
+    if target and target != mem_id:
+        supersede(principal, target, mem_id, ts=ts)
+    now = int(ts if ts is not None else time.time())
+    with WRITE_LOCK, _connect(principal) as conn:
+        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+                     "VALUES(?,?,?,?)", (now, mem_id, "accepted", target or ""))
+    return get(principal, mem_id)
+
+
+def reject(principal: str, mem_id: str, *, ts: Optional[float] = None
+           ) -> Optional[dict[str, Any]]:
+    """Reject a proposal, keeping it for the record but out of recall."""
+    current = get(principal, mem_id)
+    if current is None:
+        return None
+    item = update(principal, mem_id, status="rejected", ts=ts)
+    now = int(ts if ts is not None else time.time())
+    with WRITE_LOCK, _connect(principal) as conn:
+        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+                     "VALUES(?,?,?,?)", (now, mem_id, "rejected", ""))
+    return item
+
+
 # --------------------------------------------------------------------------- forget
 
 def _preview(principal: str, query: str, ids: Optional[Sequence[int]]) -> dict[str, int]:

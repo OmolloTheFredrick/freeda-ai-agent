@@ -2360,6 +2360,8 @@ class LocalLMClient:
             # the index already has a title.
             self._maybe_title(session)
             self._remember_context(getattr(session, "session_id", ""), context)
+            # M4: pull the durable candidates out of the owner's own words.
+            self._extract_after_turn(session)
         self._record_usage(prov, plan,
                            getattr(session, "session_id", "") if persistent else "",
                            result.get("turn_usage") or usage, context, answer,
@@ -2388,6 +2390,45 @@ class LocalLMClient:
         except Exception:  # noqa: BLE001 - the flag is best effort
             pass
 
+    def _extract_after_turn(self, session) -> None:
+        """M4: run the rule-based extractor on the owner's turn (best effort).
+
+        Reads only the owner's own words (kept before the working/memory blocks
+        were appended), never the assistant's answer, so text a model merely
+        repeats cannot become memory. A tainted turn may propose but never
+        commits. Any failure is logged and ignored: extraction must not affect
+        the reply.
+        """
+        raw = getattr(self, "_turn_user_text", "") or ""
+        if not raw.strip():
+            return
+        try:
+            from freeda_core import extract, retrieve
+
+            principal = getattr(self._turn_principal, "id", None) or "owner"
+            session_id = str(getattr(session, "session_id", "") or "")
+            tainted = False
+            try:
+                import memory_file_tools
+
+                tainted = bool(memory_file_tools._tainted())
+            except Exception:  # noqa: BLE001 - no flag module means not tainted
+                tainted = False
+            recalled = retrieve.last_shown(principal, session_id)
+            result = extract.from_turn(principal, user_text=raw,
+                                       session=session_id, tainted=tainted,
+                                       recalled=recalled)
+            count = (len(result["active"]) + len(result["proposed"])
+                     + len(result["working"]))
+            if count:
+                self._log(f"[freeda] extracted {count} memory candidate(s): "
+                          f"{len(result['active'])} active, "
+                          f"{len(result['proposed'])} proposed, "
+                          f"{len(result['working'])} working")
+        except Exception as exc:  # noqa: BLE001 - never break a turn over this
+            print(f"[freeda] candidate extraction skipped: "
+                  f"{type(exc).__name__}: {exc}", flush=True)
+
     def _apply_turn_blocks(self, messages: list[dict[str, Any]],
                            plan: Any) -> None:
         """Turn boundary: compact when due and inject the working + hand-over blocks.
@@ -2398,6 +2439,12 @@ class LocalLMClient:
         does). The PyClaw session is reset by the compaction path so the model
         starts the new segment with a bounded context.
         """
+        # Keep the owner's own words for the M4 extractor: the blocks below are
+        # appended to this same message, and they are not the owner speaking.
+        try:
+            self._turn_user_text = self._last_user(messages)
+        except Exception:  # noqa: BLE001
+            self._turn_user_text = ""
         if getattr(plan, "name", "") == "code":
             return
         try:

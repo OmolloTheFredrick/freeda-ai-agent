@@ -41,6 +41,21 @@ _STOP = frozenset(
     "would should what when where which who how why did does about into from "
     "then than them they there here please thanks thank".split())
 
+#: The long-term items the last block showed, per ``(principal, session)``, so a
+#: correction on the following turn can supersede the item it refers to (M4).
+#: Process-local: a restart simply has no recalled target to supersede.
+_LAST_SHOWN: dict[tuple[str, str], list[dict[str, Any]]] = {}
+
+
+def last_shown(principal: str, session: str = "") -> list[dict[str, Any]]:
+    """The long-term items the most recent :func:`for_turn` injected."""
+    return list(_LAST_SHOWN.get((str(principal), str(session)), []))
+
+
+def clear_last_shown() -> None:
+    """Forget which items were shown (tests and a hard reset)."""
+    _LAST_SHOWN.clear()
+
 
 def budget_ratio() -> float:
     try:
@@ -249,6 +264,7 @@ def for_turn(user_text: str, principal: str = session_model.OWNER, *,
     lines: list[str] = []
     used_tokens = 0
     shown: list[str] = []
+    shown_items: list[dict[str, Any]] = []
     for candidate in cands[:max_items]:
         if (time.monotonic() - started) * 1000.0 > budget_ms:
             break
@@ -259,8 +275,12 @@ def for_turn(user_text: str, principal: str = session_model.OWNER, *,
         lines.append(line)
         if candidate["tier"] in ("long", "intent") and candidate["id"]:
             shown.append(candidate["id"])
+            shown_items.append({"id": candidate["id"],
+                                "kind": candidate["kind"],
+                                "text": candidate["text"]})
     if not lines:
         return ""
+    _LAST_SHOWN[(str(principal), str(session))] = shown_items
     if shown:
         try:
             mem.note_shown(principal, shown)

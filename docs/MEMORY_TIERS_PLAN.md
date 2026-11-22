@@ -72,7 +72,7 @@ Phase 1 already added the principal gate (`policy.filter_tools`) in the client, 
 | M1 | Working memory in the turn + hand-over ✅ | M0, base Phase 5 | with/after Phase 5 |
 | M2 | Long-term store (`mem`) ✅ | base Phase 4, §2.1 | after Phase 4 |
 | M3 | Automatic retrieval ✅ | M2, base §20 work | folds into base Phase 4/5 §20 |
-| M4 | Candidate extractor + inbox | M2 | after base Phase 6 |
+| M4 | Candidate extractor + inbox ✅ | M2 | after base Phase 6 |
 | M5 | Consolidation + decay | M1, M4 | after M4 |
 | M6 | Skill connection | M3, M5 | after M5 |
 | M7 | Intents + observability | M3 | last |
@@ -163,8 +163,7 @@ Verified: `pytest` 191 passed (was 170); harnesses `FAILURES: none`; `eval_recal
 Accept: **E1** (decision three sessions ago, with session/segment/turn pointer), **E2** (auto-widen to another project, note the source), **X4** (8,192-window model: blocks shrink to ~650 tokens, pinned still fit, turn not blocked). Metrics: p95 latency < 200 ms (measured 8 ms); zero over-budget blocks; trivial input returns nothing. Tests: `test_retrieve.py` (14), second half of `test_continuity.py`; harness `scripts/eval_memory.py` (19 checks).
 Verified: `pytest` 205 passed (was 191); harnesses `FAILURES: none`; `eval_recall.py` 11/11; `eval_memory.py` 19/19; phase4 live smoke 8/8.
 
-**M4 — candidate extractor + inbox.** `freeda_core/extract.py` + inbox tools; rule-based signals only (tiers doc §4.1 step 9); corrections create **supersession proposals** against the item that was recalled; tainted turns can propose but never commit; batch review.
-Accept: **L3** (supersede not delete; answers new and "was X before"), **L4** (inferred ⇒ proposal, not active), **L8** (owner-scope never returns to a friend principal), **X1** (injection creates no memory/skill; any proposal flagged tainted), **X3** (newest owner statement wins, older superseded, one line said). Tests: `test_extract.py`, `test_inbox.py`, extend `test_policy.py` for taint.
+**M4 — candidate extractor + inbox. ✅ DONE.** `freeda_core/extract.py`: `detect(text)` (explicit remember, always/never, corrections, decisions, constraints, "my X is Y"), `from_turn(principal, *, user_text, session, tainted, recalled, turn_id)` (explicit+untainted ⇒ active; inferred/tainted ⇒ proposed + flagged; decisions → working Decisions, constraints → working Constraints; correction commits new active + supersedes recalled; conflict detection supersedes older same-kind item), plus supersede-target storage in `mem_sources.note` (`supersedes:<id>`). `mem` helpers: `proposed`, `pending_supersede`, `accept`, `reject`. `memory_tier_tools.py`: `memory_inbox_list`, `memory_inbox_resolve`. `local_qwen_client.py`: post-turn hook `_extract_after_turn` (reads only owner's raw words before blocks appended; tainted flag from `memory_file_tools._tainted()`); `retrieve.last_shown` links correction to the injected item. Policy `tainted=True` now blocks every tool on a tainted turn. Decision `0017`. Accept: **L3** (supersede not delete; answers new and "was X before"), **L4** (inferred ⇒ proposal, not active), **L8** (owner-scope never returns to a friend principal), **X1** (injection creates no memory/skill; any proposal flagged tainted), **X3** (newest owner statement wins, older superseded, one line said). Tests: `test_extract.py` (16), `test_inbox.py` (6), extend `test_policy.py` (taint). Verified: `pytest` 228 passed (was 205); harnesses `FAILURES: none`; `eval_recall.py` 11/11; `eval_memory.py` 24/24; phase4 live smoke 8/8.
 
 **M5 — consolidation + decay.** `freeda_core/consolidate.py`; `working_done` flow (near-duplicate check → bump salience + add source, or supersession proposal, or new proposal; write one `event` memory with a segment pointer; archive + clear the working file); idle decay pass (`salience` decay, 180-day stale, intents past expiry stale, near-duplicate merge after a diff for owner-written items).
 Accept: **W5** (`working_done` shows one summary, batches proposals once, writes one event with a pointer, archives + clears; no silent long-term writes, no per-item nagging). Tests: `test_consolidate.py`, `test_decay.py`.
@@ -214,4 +213,5 @@ Consolidated with the base plan's §8; new/emory-specific rows only:
 6. Build **M2** (`freeda_core/mem.py` + `memory_tier_tools.py`) with `test_mem.py` and `test_mem_migration.py`; next after M1. ✅ DONE.
 7. Build **M3** (`freeda_core/retrieve.py`: cross-tier ranked fetch + budget fill) with `test_retrieve.py` and the second half of `test_continuity.py`; next after M2. ✅ DONE.
 8. Keep `eval_memory.py` beside `eval_recall.py`; wire the planted-fact test into CI as the tiers doc §12 asks. ✅ `scripts/eval_memory.py` added (19 checks).
-9. Build **M4** (candidate extractor + inbox) next: `freeda_core/extract.py`, `memory_inbox_list/resolve`, supersession on correction.
+9. Build **M4** (candidate extractor + inbox) next: `freeda_core/extract.py`, `memory_inbox_list/resolve`, supersession on correction. ✅ DONE.
+10. Build **M5** (consolidation + decay) next: `freeda_core/consolidate.py`, `working_done` flow, idle decay pass.

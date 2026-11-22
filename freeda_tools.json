@@ -28,6 +28,8 @@
       "memory_update",
       "memory_inspect",
       "forget",
+      "memory_inbox_list",
+      "memory_inbox_resolve",
       "exec",
       "email",
       "media",
@@ -83,6 +85,8 @@
       "memory_update",
       "memory_inspect",
       "forget",
+      "memory_inbox_list",
+      "memory_inbox_resolve",
       "media",
       "mpesa_transactions",
       "email",
@@ -242,6 +246,16 @@
     "forget": {
       "cmd": "/forget",
       "desc": "Forget matching items and turns (preview, then confirm)",
+      "source": "memory_tier_tools"
+    },
+    "memory_inbox_list": {
+      "cmd": "/inbox",
+      "desc": "List the memory proposals waiting for review",
+      "source": "memory_tier_tools"
+    },
+    "memory_inbox_resolve": {
+      "cmd": "/inbox_resolve",
+      "desc": "Accept or reject one memory proposal",
       "source": "memory_tier_tools"
     },
     "memory_get": {

@@ -79,6 +79,17 @@ def test_taint_gate(access_config):
     assert not d.allowed and d.gate == "taint"
 
 
+def test_taint_blocks_every_tool_on_a_tainted_turn(access_config):
+    # M4: a tainted turn may not commit through any tool; every one is gated.
+    cfg = _cfg(access_config)
+    allowed, blocked = policy.filter_tools(
+        ["identity_get", "master_get", "jira_create"], mode="chat",
+        principal=access.OWNER_LOCAL, config=cfg, tainted=True)
+    assert allowed == []
+    assert [name for name, _ in blocked] == ["identity_get", "master_get", "jira_create"]
+    assert all(d.gate == "taint" for _, d in blocked)
+
+
 def test_group_expansion(access_config):
     cfg = _cfg(access_config)
     assert policy.expand(("@read_only",), cfg.groups) == list(cfg.groups["read_only"])

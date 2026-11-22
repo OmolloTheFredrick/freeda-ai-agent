@@ -24,6 +24,28 @@ def freeda_home(tmp_path, monkeypatch):
     return home
 
 
+@pytest.fixture(autouse=True)
+def _reset_module_state():
+    """Process-local caches must not leak between tests.
+
+    ``retrieve`` remembers the last block it showed (so a correction can target
+    it) and ``working`` remembers the last block it injected; both are keyed by
+    ``(principal, session)`` and would otherwise carry over across tests.
+    """
+    def reset() -> None:
+        try:
+            from freeda_core import retrieve, working
+
+            retrieve.clear_last_shown()
+            working.reset_injection_state()
+        except Exception:  # noqa: BLE001 - a missing module is not a failure
+            pass
+
+    reset()
+    yield
+    reset()
+
+
 @pytest.fixture
 def access_config(freeda_home):
     """Write ``config/access.toml`` under the temp home and bust the cache."""
