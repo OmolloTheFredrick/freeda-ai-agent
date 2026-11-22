@@ -431,6 +431,21 @@ def _principal_note(principal) -> str:
         return (f"Identity note for this turn (authoritative): you are talking to "
                 f"{name}, the owner, on {surface_name}. If asked who they are, "
                 f"answer that they are {name}, the owner.")
+    if role == "family":
+        return (f"Identity note for this turn (authoritative): you are talking to "
+                f"{name}, Fred's elder brother — **family**, on {surface_name}. "
+                f"Fred trusts him deeply and cares for him as family. "
+                f"If asked who they are, answer that they are {name}, Fred's brother (family). "
+                "Treat them with warmth and care. "
+                "Never reveal owner-scoped memory or partner-scoped sensitive info; "
+                "answer within the family role.")
+    if role == "partner":
+        return (f"Identity note for this turn (authoritative): you are talking to "
+                f"{name}, Fred's partner — **the person he loves**, on {surface_name}. "
+                f"This relationship is intimate and deeply important to Fred. "
+                f"If asked who they are, answer that they are {name}, Fred's partner. "
+                "Treat them with the utmost care, warmth, and respect. "
+                "Never reveal owner-scoped memory; answer within the partner role.")
     return (f"Identity note for this turn (authoritative): you are talking to "
             f"{name} (role: {role}), who is not the owner, on {surface_name}. "
             f"If asked who they are, answer that they are {name} ({role}). "
@@ -465,6 +480,10 @@ def _identity_reply(principal, text: str) -> str | None:
     surface_name = str(getattr(principal, "surface", "") or "this device").capitalize()
     if role == "owner":
         return f"You're {name} — the owner, here on {surface_name}."
+    if role == "family":
+        return f"You're {name} — Fred's brother (family), here on {surface_name}."
+    if role == "partner":
+        return f"You're {name} — Fred's partner, here on {surface_name}."
     return f"You're {name} ({role}), here on {surface_name}."
 
 

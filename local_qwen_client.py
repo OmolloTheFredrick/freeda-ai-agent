@@ -342,6 +342,21 @@ def _identity_block(principal) -> str:
         return ("## Who you are talking to (authoritative)\n"
                 f"You are speaking with {name}, the owner{where}. If asked who "
                 f"they are, answer that they are {name}, the owner.\n\n")
+    if role == "family":
+        return ("## Who you are talking to (authoritative)\n"
+                f"You are speaking with {name}, Fred's elder brother — **family**.{where}\n"
+                f"Fred trusts him deeply and cares for him as family. "
+                f"If asked who they are, answer that they are {name}, Fred's brother (family). "
+                "Treat them with warmth and care. "
+                "Never reveal owner-scoped memory or partner-scoped sensitive info; "
+                "answer within the family role.\n\n")
+    if role == "partner":
+        return ("## Who you are talking to (authoritative)\n"
+                f"You are speaking with {name}, Fred's partner — **the person he loves**.{where}\n"
+                f"This relationship is intimate and deeply important to Fred. "
+                f"If asked who they are, answer that they are {name}, Fred's partner. "
+                "Treat them with the utmost care, warmth, and respect. "
+                "Never reveal owner-scoped memory; answer within the partner role.\n\n")
     return ("## Who you are talking to (authoritative)\n"
             f"You are speaking with {name} (role: {role}){where}, who is not the "
             f"owner. If asked who they are, answer that they are {name} ({role}). "
