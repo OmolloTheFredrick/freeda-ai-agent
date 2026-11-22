@@ -614,6 +614,33 @@ def classify_error(error: Any) -> str:
     return "unknown"
 
 
+#: Text that names an *account-level* free-tier cap rather than a per-key 429.
+#: Rotating to another key cannot help: the whole account shares the allowance.
+_ACCOUNT_CAP_MARKERS = (
+    "free-models-per-day",
+    "free models per day",
+    "free_daily_limit",
+    "free-daily-limit",
+    "daily free usage limit",
+    "free tier daily limit",
+    "add 10 credits to unlock",
+    "add credits to unlock",
+)
+
+
+def account_cap_reached(error: Any) -> bool:
+    """Whether an error names an account-level free-tier cap.
+
+    A per-key 429 is worth rotating past; an account cap is not, because every
+    key on that account is dry at the same moment. OpenRouter's free daily
+    counter is the case this exists for: it answers ``free-models-per-day`` plus
+    a link to add credits, and walking the key pool just burns one timeout per
+    key for a limit no key can lift.
+    """
+    text = str(error or "").lower()
+    return any(marker in text for marker in _ACCOUNT_CAP_MARKERS)
+
+
 _MAX_RESET_WAIT_S = 8 * 24 * 3600.0
 
 

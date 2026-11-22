@@ -123,6 +123,21 @@ def _is_idle_stall(exc: BaseException) -> bool:
     return OPENCODE_IDLE_STALL in str(exc or "").lower()
 
 
+def _account_free_cap(mod: Any, exc: BaseException) -> bool:
+    """Whether ``brains`` calls this error an account-level free-tier cap.
+
+    Guarded so a ``brains.py`` predating the check simply returns False and the
+    turn keeps its old rotate-everything behaviour.
+    """
+    check = getattr(mod, "account_cap_reached", None)
+    if not callable(check):
+        return False
+    try:
+        return bool(check(exc))
+    except Exception:  # noqa: BLE001 - classification never breaks a turn
+        return False
+
+
 PLAIN_SYSTEM = (
     "You are Freeda, a precise executive assistant. Lead with the answer and "
     "keep routine replies concise. When asked to explain or when a task is "
@@ -2859,6 +2874,28 @@ class LocalLMClient:
                         self._log(f"[freeda] local OpenCode failure; skipping "
                                   f"provider rotation: {str(exc)[:200]}")
                         raise
+                    if category == "rate_limit" and _account_free_cap(mod, exc):
+                        # The provider named an account-level free cap: every key
+                        # in this provider's pool shares the allowance, so
+                        # rotating to the next key cannot help. Cool this
+                        # candidate, drop the rest of the provider from the turn,
+                        # and fall through to a different provider when one is
+                        # left instead of burning a timeout per key.
+                        try:
+                            mod.report_failure(brain, cand, category, str(exc))
+                        except Exception:  # noqa: BLE001
+                            pass
+                        capped = cand.provider
+                        for other in ordered:
+                            if other.provider == capped and other.id not in tried:
+                                tried.append(other.id)
+                        pending = [c for c in pending if c.provider != capped]
+                        self._log(
+                            f"[freeda] {cand.label}: account-level free cap; "
+                            f"not rotating {capped}'s other keys this turn.")
+                        if not pending:
+                            raise
+                        continue
                     if category == "timeout" and plan.name == "code" \
                             and not _is_idle_stall(exc):
                         # A slow code turn is the request (or the backend), not

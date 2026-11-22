@@ -178,6 +178,22 @@ kept = json.loads(SECRETS.read_text())["providers"]["tokenharbor"]["keysgeneral"
 check("a blip does not erase a known verdict", kept["status"] == "quota_exhausted", kept)
 
 print()
+print("=== an account-level free cap is told apart from a per-key 429 ===")
+CAP = ("Error: Rate limit exceeded: free-models-per-day. Add 10 credits to "
+       "unlock 1000 free model requests per day: "
+       "https://openrouter.ai/settings/credits?utm_campaign=free_daily_limit")
+check("OpenRouter's free daily cap is an account cap",
+      brains.account_cap_reached(CAP) is True)
+check("a per-key 429 is not an account cap",
+      brains.account_cap_reached("Error code: 429 - try again in 600s") is False)
+check("a non-quota error is not an account cap",
+      brains.account_cap_reached("opencode failed: Warning: Server ...") is False)
+check("an empty error is not an account cap",
+      brains.account_cap_reached("") is False)
+check("the cap still classifies as rate_limit for the cooldown",
+      brains.classify_error(CAP) == "rate_limit")
+
+print()
 print("=== the wiring is in place ===")
 repo = Path(__file__).resolve().parent
 b_src = (repo / "brains.py").read_text()
@@ -186,6 +202,10 @@ check("order ranks by recorded usage", "_usage_rank" in b_src)
 check("a 429 feeds the usage pool", "_record_usage_reset" in b_src)
 check("the rotation loop re-consults health each pass",
       "while pending:" in l_src and "mod.next_available(brain, exclude=tried)" in l_src)
+check("a capped account drops its other keys from the turn",
+      "if c.provider != capped" in l_src)
+check("the account-cap guard is available to the loop",
+      "def _account_free_cap" in l_src and "account_cap_reached" in b_src)
 
 print()
 print("FAILURES:", FAILURES or "none")
