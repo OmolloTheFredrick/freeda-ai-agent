@@ -234,6 +234,32 @@ def next_ready() -> tuple[str, float]:
     return best
 
 
+def reset_epoch(alias: str, now: Optional[float] = None) -> float:
+    """The epoch when this alias's current quota window resets.
+
+    Returns the earliest upcoming reset: either the cooldown `until` (if
+    cooling down) or the `resets_at` from the latest usage reading. If neither
+    is set or both are in the past, returns 0.0.
+    """
+    now = time.time() if now is None else now
+    # If cooling down, the cooldown end is the effective reset.
+    entry = cooldowns().get(alias)
+    if isinstance(entry, dict):
+        until = float(entry.get("until") or 0)
+        if until > now:
+            return until
+    # Otherwise use the recorded usage reading's resets_at.
+    reading = usage(alias)
+    if reading:
+        try:
+            resets_at = float(reading.get("resets_at") or 0)
+            if resets_at > now:
+                return resets_at
+        except (TypeError, ValueError):
+            pass
+    return 0.0
+
+
 # -- quota / error classification ---------------------------------------------
 def exhausted(snapshot: Any) -> Optional[float]:
     """Epoch when an exhausted rate-limit snapshot resets, or None if usable.

@@ -6,19 +6,48 @@ endpoint editors use for the quota meter), so no extra token is needed.
 Every successful read (``freeda copilot`` and ``freeda brain``) appends a premium
 usage reading to ``~/.freeda/copilot-usage.jsonl`` (skipped when unchanged), since
 GitHub exposes only the current cycle; ``freeda copilot`` summarises it per cycle.
+
+A compact cache ``~/.freeda/copilot-quota.json`` stores the latest reset epoch
+so callers (e.g. the brain health display) can always know when the cycle resets
+without parsing the log.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Optional
 
 from freeda_cli_brain import _load_module
+
+
+QUOTA_CACHE = Path.home() / ".freeda" / "copilot-quota.json"
+
+
+def _write_cache(data: dict[str, Any]) -> None:
+    """Atomically write the quota cache."""
+    try:
+        QUOTA_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=QUOTA_CACHE.parent, prefix=f".{QUOTA_CACHE.name}.")
+        with os.fdopen(fd, "w") as fh:
+            json.dump(data, fh, indent=2)
+            fh.write("\n")
+        os.replace(tmp, QUOTA_CACHE)
+    except OSError:
+        pass
+
+
+def _read_cache() -> dict[str, Any]:
+    try:
+        return json.loads(QUOTA_CACHE.read_text())
+    except (OSError, ValueError):
+        return {}
 
 
 def fetch(timeout: float = 6.0) -> tuple[Optional[dict[str, Any]], str]:
@@ -84,6 +113,14 @@ def record(info: dict[str, Any]) -> None:
             fh.write(json.dumps({"ts": int(time.time()), **reading}) + "\n")
     except OSError:
         pass
+    # Also update the compact quota cache with the reset epoch.
+    reset = info.get("quota_reset_date")
+    if reset:
+        try:
+            resets_at = time.mktime(time.strptime(reset, "%Y-%m-%d"))
+        except (ValueError, OSError):
+            resets_at = 0.0
+        _write_cache({"reset_date": reset, "resets_at": resets_at, "plan": info.get("copilot_plan"), "at": time.time()})
 
 
 def cycles(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -101,6 +138,16 @@ def cycles(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _day(ts: Any) -> str:
     return time.strftime("%Y-%m-%d", time.localtime(ts)) if isinstance(ts, (int, float)) else "?"
+
+
+def reset_epoch() -> float:
+    """Epoch when the current Copilot quota window resets, or 0.0 if unknown."""
+    cache = _read_cache()
+    try:
+        resets_at = float(cache.get("resets_at") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return resets_at if resets_at > time.time() else 0.0
 
 
 def account_label(info: Optional[dict[str, Any]]) -> str:
