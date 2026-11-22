@@ -8,11 +8,17 @@ tunnel's ``https://*.trycloudflare.com`` URL instead (see ``relay_config``).
 The quick tunnel's URL changes on every run, so the supervisor writes the
 current one to ``<home>/relay_base_url`` for the relay to pick up on the next
 link — no bridge restart needed. It also pins the relay port
-(``<home>/relay_port``) so the tunnel has a stable target.
+(``<home>/relay_port``) so the tunnel has a stable target. When cloudflared
+exits or never prints a URL, it is restarted, and the published URL is cleared
+while no tunnel is up so new links fall back to the LAN instead of a dead host.
 
 Run it under launchd (``com.freeda.relay-tunnel``) or directly:
 
     .venv/bin/python relay_tunnel.py
+
+A quick tunnel is not permanent: the host changes whenever cloudflared restarts
+(a reboot, a crash), so links handed out before then stop working until they are
+regenerated. A named tunnel would fix that, but needs a Cloudflare domain.
 """
 from __future__ import annotations
 
@@ -22,6 +28,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 import relay_config
@@ -30,6 +37,8 @@ DEFAULT_PORT = 58235
 BINARY_CANDIDATES = ("cloudflared", "/opt/homebrew/bin/cloudflared",
                      "/usr/local/bin/cloudflared")
 URL_RE = re.compile(r"https://[a-z0-9][a-z0-9-]*\.trycloudflare\.com")
+# How long to wait for cloudflared to announce its URL before giving up on it.
+URL_TIMEOUT = 90.0
 _stop = False
 
 
@@ -51,29 +60,41 @@ def _handle(signum: object, frame: object) -> None:
     _stop = True
 
 
-def _published_url(proc: subprocess.Popen) -> str:
-    """Drain cloudflared's stderr, returning once it prints its public URL."""
-    assert proc.stderr is not None
-    for line in proc.stderr:
-        if _stop:
-            return ""
-        match = URL_RE.search(line)
-        if match:
-            return match.group(0)
-    return ""
+def run_once(binary: str, port: int, url_timeout: float = URL_TIMEOUT) -> str:
+    """Run one quick tunnel until it exits; publish its URL while it lives.
 
-
-def run_once(binary: str, port: int) -> None:
-    """Run one quick tunnel until it exits, publishing and clearing its URL."""
+    A reader thread drains stderr for the whole run — cloudflared logs
+    continuously, and leaving the pipe unread would eventually block it — and
+    publishes the URL as soon as it appears. The published URL is cleared once
+    the tunnel is gone, so no handed-out link points at a dead host.
+    """
     proc = subprocess.Popen(
         [binary, "tunnel", "--url", f"http://127.0.0.1:{port}", "--no-autoupdate"],
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    published: list[str] = []
+
+    def drain() -> None:
+        assert proc.stderr is not None
+        for line in proc.stderr:
+            if published:
+                continue
+            match = URL_RE.search(line)
+            if match:
+                published.append(match.group(0))
+                relay_config.set_public_base(published[0])
+                print(f"relay tunnel: {published[0]} -> http://127.0.0.1:{port}",
+                      flush=True)
+
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
     try:
-        url = _published_url(proc)
-        if url:
-            relay_config.set_public_base(url)
-            print(f"relay tunnel: {url} -> http://127.0.0.1:{port}", flush=True)
-        proc.wait()
+        deadline = time.monotonic() + url_timeout
+        while proc.poll() is None and not _stop:
+            if not published and time.monotonic() > deadline:
+                print("relay tunnel: cloudflared printed no URL in "
+                      f"{url_timeout:.0f}s; restarting it", file=sys.stderr, flush=True)
+                break
+            time.sleep(0.5)
     finally:
         relay_config.set_public_base("")
         if proc.poll() is None:
@@ -82,6 +103,8 @@ def run_once(binary: str, port: int) -> None:
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 proc.kill()
+        reader.join(timeout=2)
+    return published[0] if published else ""
 
 
 def main() -> int:

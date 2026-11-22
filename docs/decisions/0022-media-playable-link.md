@@ -113,9 +113,22 @@ restarts cloudflared if it drops. It is meant to run under launchd
 (``com.freeda.relay-tunnel``) beside the bridge. Bandwidth caveat kept honest:
 the Mac proxies the media bytes and the stream leaves through the Mac's uplink.
 
+A named tunnel would give a stable hostname but needs a Cloudflare domain, so
+the quick tunnel stays. It is hardened accordingly: a reader thread drains
+cloudflared's stderr for the whole run (leaving the pipe unread would eventually
+block cloudflared), the URL is published the moment it appears, a run that
+prints no URL within 90s is killed and retried, and the file is cleared whenever
+no tunnel is up so new links fall back to the LAN rather than a dead host.
+
 Tests: ``test_relay_advertises_the_public_base_off_lan``,
 ``test_relay_base_prefers_the_configured_public_url``,
 ``test_relay_pins_the_port_from_env``,
 ``test_relay_config_reads_the_files_a_tunnel_writes``,
 ``test_relay_config_keeps_a_stable_secret``,
-``test_relay_tokens_survive_a_restart`` (``tests/test_media_link.py``).
+``test_relay_tokens_survive_a_restart``,
+``test_warm_movie_relay_starts_only_with_a_public_base``
+(``tests/test_media_link.py``); ``test_url_regex_finds_the_quick_tunnel_host``,
+``test_find_cloudflared_prefers_a_path_lookup``,
+``test_find_cloudflared_explains_when_missing``,
+``test_run_once_publishes_then_clears_the_url``,
+``test_run_once_gives_up_when_no_url_appears`` (``tests/test_relay_tunnel.py``).
