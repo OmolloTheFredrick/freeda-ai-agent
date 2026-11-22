@@ -125,6 +125,33 @@ def _is_idle_stall(exc: BaseException) -> bool:
     return OPENCODE_IDLE_STALL in str(exc or "").lower()
 
 
+def _account_free_cap(mod: Any, exc: BaseException) -> bool:
+    """Whether ``brains`` calls this error an account-level free-tier cap.
+
+    Guarded so a ``brains.py`` predating the check simply returns False and the
+    turn keeps its old rotate-everything behaviour.
+    """
+    check = getattr(mod, "account_cap_reached", None)
+    if not callable(check):
+        return False
+    try:
+        return bool(check(exc))
+    except Exception:  # noqa: BLE001 - classification never breaks a turn
+        return False
+
+
+def _known_dry(mod: Any, cand: Any) -> bool:
+    """Whether ``brains`` already marks this candidate's key out of quota.
+
+    A TokenHarbor key at 100% or an OpenRouter key whose free counter is spent
+    cannot answer, so the turn should not spend a request finding that out.
+    """
+    try:
+        return bool(mod.quota_blocked(cand))
+    except Exception:  # noqa: BLE001 - metadata never blocks a turn
+        return False
+
+
 PLAIN_SYSTEM = (
     "You are Freeda, a precise executive assistant. Lead with the answer and "
     "keep routine replies concise. When asked to explain or when a task is "
@@ -2926,6 +2953,17 @@ class LocalLMClient:
             return await self._run_chat_once(messages, max_tokens, modes, on_event,
                                              ephemeral=ephemeral, use_tools=use_tools)
 
+        # Start the turn from live usage figures: the pool filters on them, and
+        # ``freeda brain`` is otherwise the only thing that refreshes them. The
+        # reader re-probes only keys older than its TTL, so this costs a handful
+        # of cheap requests at most once per few minutes -- and never holds the
+        # turn up for long.
+        try:
+            await asyncio.wait_for(
+                asyncio.to_thread(mod.refresh_usage, candidates), timeout=8)
+        except Exception:  # noqa: BLE001 - a refresh never breaks a turn
+            pass
+
         emit = _emitter(on_event)
         if not ephemeral:
             self._failover = {}
@@ -2937,6 +2975,20 @@ class LocalLMClient:
             ordered = list(candidates)
         if not ordered:
             ordered = list(candidates)
+
+        # Do not spend the turn on keys the pool already knows are dry: a
+        # TokenHarbor key at 100% or an OpenRouter key whose free counter is
+        # spent cannot answer. When that leaves nothing, report the soonest
+        # recovery instead of walking the whole pool to the same wall.
+        usable = [c for c in ordered if not _known_dry(mod, c)]
+        if ordered and not usable:
+            try:
+                message = mod.exhausted_message(brain)
+            except Exception:  # noqa: BLE001 - a hint never blocks the report
+                message = f"Every {brain} key is out of quota or cooling down"
+            raise APIError(message)
+        if usable:
+            ordered = usable
 
         tried: list[str] = []
         timeouts = 0
@@ -3018,6 +3070,28 @@ class LocalLMClient:
                         self._log(f"[freeda] local OpenCode failure; skipping "
                                   f"provider rotation: {str(exc)[:200]}")
                         raise
+                    if category == "rate_limit" and _account_free_cap(mod, exc):
+                        # The provider named an account-level free cap: every key
+                        # in this provider's pool shares the allowance, so
+                        # rotating to the next key cannot help. Cool this
+                        # candidate, drop the rest of the provider from the turn,
+                        # and fall through to a different provider when one is
+                        # left instead of burning a timeout per key.
+                        try:
+                            mod.report_failure(brain, cand, category, str(exc))
+                        except Exception:  # noqa: BLE001
+                            pass
+                        capped = cand.provider
+                        for other in ordered:
+                            if other.provider == capped and other.id not in tried:
+                                tried.append(other.id)
+                        pending = [c for c in pending if c.provider != capped]
+                        self._log(
+                            f"[freeda] {cand.label}: account-level free cap; "
+                            f"not rotating {capped}'s other keys this turn.")
+                        if not pending:
+                            raise
+                        continue
                     if category == "timeout" and plan.name == "code" \
                             and not _is_idle_stall(exc):
                         # A slow code turn is the request (or the backend), not

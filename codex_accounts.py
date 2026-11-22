@@ -192,22 +192,45 @@ def usage(alias: str) -> dict[str, Any]:
     return entry if isinstance(entry, dict) else {}
 
 
+def blocked_until(alias: str, now: Optional[float] = None) -> float:
+    """Epoch this alias is blocked until, or 0.0 when it is usable.
+
+    Combines an explicit cooldown with a recorded usage reading still at 100%,
+    so an account ``freeda codex check`` marked exhausted is not picked again
+    even when no cooldown was written for it. A reading whose ``resets_at`` has
+    passed never blocks: the window rolled over.
+    """
+    now = time.time() if now is None else now
+    until = 0.0
+    entry = cooldowns().get(alias)
+    if isinstance(entry, dict):
+        until = float(entry.get("until") or 0)
+    reading = usage(alias)
+    if reading:
+        try:
+            if float(reading.get("used_pct") or 0) >= 100.0:
+                until = max(until, float(reading.get("resets_at") or 0))
+        except (TypeError, ValueError):
+            pass
+    return until if until > now else 0.0
+
+
 def pick(exclude: tuple[str, ...] = ()) -> Optional[str]:
-    """First alias in the chain that isn't cooling down, or None."""
+    """First alias in the chain that is neither cooling down nor used up."""
     now = time.time()
     for alias in chain():
-        if alias not in exclude and not cooling(alias, now):
+        if alias not in exclude and not blocked_until(alias, now):
             return alias
     return None
 
 
 def next_ready() -> tuple[str, float]:
-    """(alias, epoch) of the chain alias whose cooldown ends first."""
+    """(alias, epoch) of the chain alias whose block ends first."""
     best = ("", 0.0)
     for alias in chain():
-        entry = cooling(alias)
-        if entry and (not best[1] or float(entry["until"]) < best[1]):
-            best = (alias, float(entry["until"]))
+        until = blocked_until(alias)
+        if until and (not best[1] or until < best[1]):
+            best = (alias, until)
     return best
 
 
