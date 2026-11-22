@@ -190,6 +190,8 @@ def label(cand: Any, readings: dict[str, dict[str, Any]]) -> str:
             parts.append(f"${float(r.get('usd_used') or 0):.2f}/${float(r['usd_limit']):.2f}")
         elif r.get("usd_used"):
             parts.append(f"${float(r['usd_used']):.4f} spent")
+        if r.get("resets"):
+            parts.append(f"resets in {_until(r['resets'])}")
     elif cand.provider == "tokenharbor":
         if r.get("used_pct") is not None:
             parts.append(f"free {r['used_pct']:.0f}% of 7-day used")
@@ -210,16 +212,44 @@ def codex_label(usage: dict[str, Any], cooling: bool = False) -> str:
     return text
 
 
+def _copilot_reset_epoch(info: dict[str, Any]) -> float:
+    """Epoch when Copilot's cycle resets: the live date, else the cached epoch.
+
+    GitHub only exposes the cycle's reset *date*. When the live ``gh`` read
+    failed or omitted it, fall back to ``copilot-quota.json`` so the display
+    still names when the window turns over.
+    """
+    date = info.get("quota_reset_date")
+    if date:
+        try:
+            return time.mktime(time.strptime(str(date), "%Y-%m-%d"))
+        except (ValueError, OSError):
+            pass
+    try:
+        from freeda_cli_copilot import reset_epoch
+        return reset_epoch()
+    except Exception:  # noqa: BLE001 - the display must never break
+        return 0.0
+
+
 def copilot_label(info: Optional[dict[str, Any]]) -> str:
-    if not info:
-        return ""
+    """`` · usage`` suffix for the Copilot account row.
+
+    Credit figures come from the live snapshot; the reset is always named,
+    falling back to the cached epoch when the live read is missing so a slow or
+    failed ``gh`` call does not blank the row.
+    """
+    info = info or {}
     q = (info.get("quota_snapshots") or {}).get("premium_interactions") or {}
-    if not q:
-        return ""
-    if q.get("unlimited"):
-        text = f"  · {q.get('credits_used') or 0} credits used · no cap"
-    else:
-        text = f"  · {q.get('remaining')}/{q.get('entitlement')} premium left"
-    if info.get("quota_reset_date"):
-        text += f" · resets {info['quota_reset_date']}"
-    return text
+    parts: list[str] = []
+    if q:
+        if q.get("unlimited"):
+            parts.append(f"{q.get('credits_used') or 0} credits used · no cap")
+        else:
+            parts.append(f"{q.get('remaining')}/{q.get('entitlement')} premium left")
+    when = _copilot_reset_epoch(info)
+    if when > time.time():
+        parts.append(f"resets in {_until(when)}")
+    elif info.get("quota_reset_date"):
+        parts.append(f"resets {info['quota_reset_date']}")
+    return ("  · " + " · ".join(parts)) if parts else ""

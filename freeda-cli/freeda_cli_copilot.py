@@ -6,19 +6,48 @@ endpoint editors use for the quota meter), so no extra token is needed.
 Every successful read (``freeda copilot`` and ``freeda brain``) appends a premium
 usage reading to ``~/.freeda/copilot-usage.jsonl`` (skipped when unchanged), since
 GitHub exposes only the current cycle; ``freeda copilot`` summarises it per cycle.
+
+A compact cache ``~/.freeda/copilot-quota.json`` stores the latest reset epoch
+so callers (e.g. the brain health display) can always know when the cycle resets
+without parsing the log.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Optional
 
 from freeda_cli_brain import _load_module
+
+
+QUOTA_CACHE = Path.home() / ".freeda" / "copilot-quota.json"
+
+
+def _write_cache(data: dict[str, Any]) -> None:
+    """Atomically write the quota cache."""
+    try:
+        QUOTA_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=QUOTA_CACHE.parent, prefix=f".{QUOTA_CACHE.name}.")
+        with os.fdopen(fd, "w") as fh:
+            json.dump(data, fh, indent=2)
+            fh.write("\n")
+        os.replace(tmp, QUOTA_CACHE)
+    except OSError:
+        pass
+
+
+def _read_cache() -> dict[str, Any]:
+    try:
+        return json.loads(QUOTA_CACHE.read_text())
+    except (OSError, ValueError):
+        return {}
 
 
 def fetch(timeout: float = 6.0) -> tuple[Optional[dict[str, Any]], str]:
@@ -71,10 +100,21 @@ def history() -> list[dict[str, Any]]:
 
 
 def record(info: dict[str, Any]) -> None:
-    """Append a premium-usage reading; skip if unchanged since the last one."""
+    """Record a reading: refresh the cache always, append the log when changed."""
     reading = _reading(info)
     if reading["credits_used"] is None and reading["entitlement"] is None:
         return
+    # Refresh the compact quota cache on every read so login/plan/reset stay
+    # current even when the log line itself is unchanged (the usual case).
+    reset = info.get("quota_reset_date")
+    if reset:
+        try:
+            resets_at = time.mktime(time.strptime(reset, "%Y-%m-%d"))
+        except (ValueError, OSError):
+            resets_at = 0.0
+        _write_cache({"login": info.get("login"), "reset_date": reset,
+                      "resets_at": resets_at, "plan": info.get("copilot_plan"),
+                      "at": time.time()})
     rows = history()
     if rows and {k: rows[-1].get(k) for k in reading} == reading:
         return
@@ -103,10 +143,30 @@ def _day(ts: Any) -> str:
     return time.strftime("%Y-%m-%d", time.localtime(ts)) if isinstance(ts, (int, float)) else "?"
 
 
+def reset_epoch() -> float:
+    """Epoch when the current Copilot quota window resets, or 0.0 if unknown."""
+    cache = _read_cache()
+    try:
+        resets_at = float(cache.get("resets_at") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return resets_at if resets_at > time.time() else 0.0
+
+
 def account_label(info: Optional[dict[str, Any]]) -> str:
     if not info:
         return ""
     return " · ".join(str(x) for x in (info.get("login"), info.get("copilot_plan")) if x)
+
+
+def cached_account() -> str:
+    """``login · plan`` from the quota cache, '' when unknown.
+
+    Lets the display name the account even when the live ``gh`` read is slow or
+    unavailable.
+    """
+    c = _read_cache()
+    return " · ".join(str(c[k]) for k in ("login", "plan") if c.get(k))
 
 
 def _quota_line(q: dict[str, Any]) -> str:
