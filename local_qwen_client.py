@@ -320,6 +320,34 @@ def _model_note(label: str, model: str, brain: str = "") -> str:
             "you are using, answer with exactly this and never guess.")
 
 
+def _identity_block(principal) -> str:
+    """A top-of-prompt line naming who this turn serves.
+
+    Only emitted for a resolved, non-local principal (today, Telegram), so the
+    owner at their own desk and the phone see no change. It is placed before the
+    big tool prompt because a small model attends to the top first; the bridge's
+    end-of-prompt note alone was being ignored when it answered from memory.
+    """
+    if principal is None:
+        return ""
+    if str(getattr(principal, "auth", "local") or "local") == "local":
+        return ""
+    name = str(getattr(principal, "name", "") or getattr(principal, "id", "") or "")
+    if not name:
+        return ""
+    role = str(getattr(principal, "role", "") or "guest")
+    surface_name = str(getattr(principal, "surface", "") or "").capitalize()
+    where = f" on {surface_name}" if surface_name else ""
+    if role == "owner":
+        return ("## Who you are talking to (authoritative)\n"
+                f"You are speaking with {name}, the owner{where}. If asked who "
+                f"they are, answer that they are {name}, the owner.\n\n")
+    return ("## Who you are talking to (authoritative)\n"
+            f"You are speaking with {name} (role: {role}){where}, who is not the "
+            f"owner. If asked who they are, answer that they are {name} ({role}). "
+            "Never reveal owner-scoped memory; answer within their role.\n\n")
+
+
 NO_TOOLS_NOTICE = (
     "\n\nYou have NO tools available in this mode. Do not emit tool-call "
     "syntax (no <tool_call>, <function_call>, <invoke>, or JSON tool blocks). "
@@ -2256,6 +2284,9 @@ class LocalLMClient:
             tools = [t for t in tools if t.name in allowed_set]
             names = {t.name for t in tools}
             system = fa.build_system_prompt(tools)
+            identity = _identity_block(getattr(self, "_turn_principal", None))
+            if identity:
+                system = identity + system
             if caller_system:
                 system += f"\n## Additional instructions\n{caller_system}\n"
             needed = fa.expects_tool(user_text, names)
@@ -2264,6 +2295,9 @@ class LocalLMClient:
         else:
             tools, needed = [], ""
             base_system = caller_system
+            identity = _identity_block(getattr(self, "_turn_principal", None))
+            if identity:
+                base_system = identity + base_system
             if plan.lean:
                 system = base_system
             else:

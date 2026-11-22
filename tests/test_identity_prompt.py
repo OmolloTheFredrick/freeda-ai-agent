@@ -1,0 +1,57 @@
+"""Identity in the prompt, and the deterministic "who am I" reply.
+
+Covers the fix for the bridge's weak free model ignoring the end-of-prompt
+identity note: the block now leads the system prompt, and a bare identity
+question is answered from the resolved principal instead of from memory.
+"""
+from __future__ import annotations
+
+from dataclasses import replace
+
+import mobile_bridge as mb
+from freeda_core import access
+from local_qwen_client import _identity_block
+
+
+def _principal(**kw):
+    base = replace(access.OWNER_LOCAL, surface="telegram", auth="telegram")
+    return replace(base, **kw)
+
+
+OWNER = _principal(id="owner", name="Fred", role="owner")
+FRIEND = _principal(id="friend-1", name="Bryan", role="friend")
+
+
+def test_identity_block_skips_the_local_owner():
+    # The owner at their own desk (auth="local") needs no note.
+    assert _identity_block(access.OWNER_LOCAL) == ""
+
+
+def test_identity_block_leads_with_the_owner():
+    block = _identity_block(OWNER)
+    assert block.startswith("## Who you are talking to (authoritative)")
+    assert "Fred, the owner" in block
+    assert "on Telegram" in block
+
+
+def test_identity_block_warns_a_friend_off_owner_memory():
+    block = _identity_block(FRIEND)
+    assert "Bryan (role: friend)" in block
+    assert "Never reveal owner-scoped memory" in block
+
+
+def test_identity_reply_is_exact_for_the_owner():
+    assert mb._identity_reply(OWNER, "who am I?") == (
+        "You're Fred — the owner, here on Telegram.")
+
+
+def test_identity_reply_handles_common_phrasings():
+    for text in ("Who is this?", "do you know who I am", "who's texting?",
+                 "who am I talking to"):
+        assert mb._identity_reply(FRIEND, text) == (
+            "You're Bryan (friend), here on Telegram."), text
+
+
+def test_identity_reply_lets_longer_requests_reach_the_model():
+    assert mb._identity_reply(OWNER, "who am I and how do I deploy?") is None
+    assert mb._identity_reply(None, "who am I?") is None

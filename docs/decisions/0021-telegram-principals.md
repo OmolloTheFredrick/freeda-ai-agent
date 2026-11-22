@@ -52,3 +52,25 @@ records; a `friend` may chat but `policy.decide` denies `master_*`,
 `test_telegram_bridge.py` verifies the owner turn carries the owner principal
 and the identity note, a second id maps to the friend principal, an unmapped id
 is refused, and the role gate blocks owner files.
+
+## Follow-up: the note alone was not enough (2026-11-22)
+Live testing showed the bridge's free chat model (`nemotron-3-ultra`) answering
+"who am I?" with "I don't have your name" even though the identity note was in
+the prompt. Capturing the real `system_prompt` proved the note *was* delivered;
+it was simply buried at the end of a ~9 KB prompt, and the model answered from
+its memory tools instead.
+
+Two changes make identity exact without depending on model obedience:
+- `local_qwen_client._identity_block` prepends a "Who you are talking to" block
+  to the **top** of the system prompt for a resolved, non-local principal (the
+  Telegram owner/friends). The local owner and the phone are unchanged. The
+  block also tells the model to answer identity questions with the given name.
+- `mobile_bridge._identity_reply` short-circuits a **bare** identity question
+  ("who am I?", "who's texting?", "do you know who I am", "who am I talking
+  to") and answers from the resolved principal, never from memory. A longer
+  request that merely mentions identity still goes to the model, so the shortcut
+  cannot hijack real tasks.
+
+`tests/test_identity_prompt.py` covers the top-of-prompt block and the exact
+replies; `test_telegram_bridge.py` adds an end-to-end check that the identity
+question is answered and does **not** call the model.

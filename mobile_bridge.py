@@ -4,6 +4,7 @@ import base64
 import contextlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -428,10 +429,43 @@ def _principal_note(principal) -> str:
     surface_name = str(getattr(principal, "surface", "") or "this device")
     if role == "owner":
         return (f"Identity note for this turn (authoritative): you are talking to "
-                f"{name}, the owner, on {surface_name}.")
+                f"{name}, the owner, on {surface_name}. If asked who they are, "
+                f"answer that they are {name}, the owner.")
     return (f"Identity note for this turn (authoritative): you are talking to "
             f"{name} (role: {role}), who is not the owner, on {surface_name}. "
+            f"If asked who they are, answer that they are {name} ({role}). "
             "Answer within their role and never reveal owner-scoped memory.")
+
+
+# A direct "who am I / who's texting?" question. Matched against the whole
+# message so a longer request that merely mentions identity still reaches the
+# model; only a bare identity question is answered deterministically.
+_IDENTITY_QUESTION = re.compile(
+    r"^\s*(?:"
+    r"who\s+am\s+i(?:\s+(?:talking|speaking|chatting)\s+to)?"
+    r"|who'?s?\s+(?:this|texting|messaging|talking)"
+    r"|who\s+is\s+this"
+    r"|do\s+you\s+know\s+(?:who\s+i\s+am|me|who\s+you'?re\s+talking\s+to)"
+    r")\s*[?.!]*\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _identity_reply(principal, text: str) -> str | None:
+    """Answer a bare identity question from the principal, never from memory.
+
+    The model is always told who it is serving, but a small/free model can still
+    answer "I don't have your name" from its memory tools. This short-circuits
+    the one question that must never be wrong, so who-is-texting is exact.
+    """
+    if principal is None or not _IDENTITY_QUESTION.match((text or "").strip()):
+        return None
+    name = str(getattr(principal, "name", "") or getattr(principal, "id", "") or "someone")
+    role = str(getattr(principal, "role", "") or "guest")
+    surface_name = str(getattr(principal, "surface", "") or "this device").capitalize()
+    if role == "owner":
+        return f"You're {name} — the owner, here on {surface_name}."
+    return f"You're {name} ({role}), here on {surface_name}."
 
 
 def _plain(content) -> str:
@@ -944,6 +978,14 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
     reported. Raises RuntimeError when the client is missing or the reply is
     empty, so each caller can phrase its own error.
     """
+    quick = _identity_reply(principal, text)
+    if quick is not None:
+        import live_turn
+        turn_id = live_turn.begin(text, source, mode)
+        live_turn.finish(turn_id, "complete", reply=quick)
+        log(f"=== TURN START source={source} mode={mode} (identity) ===")
+        return {"reply": quick, "mode": mode, "route": "identity",
+                "provider": None, "model": None}
     if client is None:
         raise RuntimeError("The model client failed to start.")
     async with TURN_LOCK:

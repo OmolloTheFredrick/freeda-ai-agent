@@ -217,6 +217,18 @@ async def drive(server: FakeTelegram) -> None:
               "talking to" in mb.client.seen[-1][0][0]["content"],
               mb.client.seen[-1][0][0]["content"][-200:])
 
+        print("\n=== a direct identity question is answered exactly ===")
+        server.reset()
+        before = len(mb.client.seen)
+        await tb._on_message(session, message("who am I?"))
+        sent = server.sent()
+        check("identity question gets a reply", bool(sent), sent)
+        check("reply names the principal", sent and "Owner" in sent[0]["text"], sent)
+        check("identity question does not call the model",
+              len(mb.client.seen) == before, (before, len(mb.client.seen)))
+        check("a longer request still reaches the model",
+              mb._identity_reply(mb.client.seen[-1][2], "who am I and how do I deploy?") is None)
+
         print("\n=== a stranger is ignored ===")
         server.reset()
         await tb._on_message(session, message("hi", user="999"))
@@ -332,6 +344,9 @@ check("a friend id maps to the friend principal",
       guest_p is not None and guest_p.id == "friend-1" and guest_p.role == "friend",
       guest_p)
 check("an unmapped id is refused", tb.principal_for("999999") is None)
+check("the friend's identity question names them",
+      mb._identity_reply(guest_p, "who am I?") == "You're Guest (friend), here on Telegram.",
+      mb._identity_reply(guest_p, "who am I?"))
 check("the friend may chat but not read owner files",
       policy.decide("identity_get", mode="chat", principal=guest_p,
                     config=access.load_config()).allowed
