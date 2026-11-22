@@ -1,0 +1,54 @@
+# 0021: Telegram resolves a principal per sender
+
+- Date: 2026-11-22
+- Status: accepted
+- Source: implementation spec v3 §8.3, §8.6, §16 (V5); Telegram bridge
+
+## Question
+How does Freeda know *who* she is talking to on Telegram, so each person gets
+their own memory, sessions and tool permissions instead of everyone running as
+the owner?
+
+## Finding
+The identity machinery already existed but was not wired in:
+
+- `freeda_core/access.py` resolves a surface plus credentials to a `Principal`,
+  and already parses `[surfaces.telegram.map]` (`access.py:250-266`) and
+  resolves it (`access.py:325-334`), raising `PermissionError` for an unmapped
+  id exactly as the spec's §8.3 requires.
+- Tool policy (`freeda_core/policy.py`) and every store already key off the
+  principal: `paths.principal_root(pid)` for memory, working files, segments and
+  the archive; `access.current()` in each tool; `policy.decide` per role.
+- But the bridge never passed a principal: `telegram_bridge._run_turn` called
+  `mobile_bridge.run_turn` without one, and `run_turn` called `client.chat`
+  without one, so `_turn_principal` fell back to `OWNER_LOCAL`
+  (`local_qwen_client.py:3292`). The Telegram mode was also a single global
+  (`telegram_bridge.py:47-54`), so two people shared one mode.
+
+## Decision
+- `mobile_bridge.run_turn(..., principal=None)` forwards a principal to
+  `client.chat` only when one is given, so the phone and other callers are
+  byte-for-byte unchanged. It appends one authoritative *identity note* naming
+  the person and role to the system prompt for those turns (`_principal_note`).
+- `telegram_bridge.principal_for(user_id)` resolves the sender through
+  `access.resolve_principal("telegram", {"user_id": ...})`, returning `None`
+  when unmapped. With no `access.toml` this is owner-only compatibility mode
+  (an allow-listed id is the owner).
+- `_on_message` resolves the sender after the existing allow-list and chat
+  checks, and stays silent for an unmapped id (matching the allow-list); a
+  mapped id is passed into `_run_turn` and on to `run_turn`. `_on_callback`
+  applies the same check, so approval taps are attributed to the same person.
+- Telegram mode and "last chat" are per chat: `telegram_mode(chat_id)` /
+  `set_telegram_mode(mode, chat_id)`, with the top-level value kept as the
+  default so the existing no-argument calls still work.
+- A documented sample, `config/access.example.toml`, ships with an owner plus
+  one restricted `friend` principal and a Telegram map.
+
+## Consequence
+Each mapped Telegram id now gets its own memory store, working file, archive,
+session(s) and role-filtered tools; the owner's Telegram folds into the owner's
+records; a `friend` may chat but `policy.decide` denies `master_*`,
+`contacts_*` and `relationship_*`. Without an `access.toml` nothing changes.
+`test_telegram_bridge.py` verifies the owner turn carries the owner principal
+and the identity note, a second id maps to the friend principal, an unmapped id
+is refused, and the role gate blocks owner files.

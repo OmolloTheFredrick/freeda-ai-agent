@@ -414,6 +414,26 @@ def _system_prompt() -> str:
     return getattr(inst, "sp", None) or assistant.S
 
 
+def _principal_note(principal) -> str:
+    """One line naming who is on this surface, so Freeda knows who she answers.
+
+    Data, not instructions: it is appended to the system prompt only for a turn
+    that carries a resolved principal (today, Telegram). The owner's own turns
+    are unchanged.
+    """
+    if principal is None:
+        return ""
+    name = str(getattr(principal, "name", "") or getattr(principal, "id", "") or "someone")
+    role = str(getattr(principal, "role", "") or "guest")
+    surface_name = str(getattr(principal, "surface", "") or "this device")
+    if role == "owner":
+        return (f"Identity note for this turn (authoritative): you are talking to "
+                f"{name}, the owner, on {surface_name}.")
+    return (f"Identity note for this turn (authoritative): you are talking to "
+            f"{name} (role: {role}), who is not the owner, on {surface_name}. "
+            "Answer within their role and never reveal owner-scoped memory.")
+
+
 def _plain(content) -> str:
     if isinstance(content, list):
         return "\n".join(str(p.get("text", "")) for p in content
@@ -913,14 +933,16 @@ async def _reply(websocket, req_id, ok=True, result=None, error=None) -> bool:
 
 
 async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
-                   write=None) -> dict:
+                   write=None, principal=None) -> dict:
     """One turn on the bridge's own client, shared by every surface it serves.
 
     ``emit(name, payload)`` streams events to a surface UI (the phone passes a
     websocket sender); ``write`` persists a mid-turn mode switch for that
-    surface. Returns the reply and the routing the model reported. Raises
-    RuntimeError when the client is missing or the reply is empty, so each
-    caller can phrase its own error.
+    surface. ``principal`` is who is asking: Telegram resolves it per sender so
+    memory, sessions and tool policy are per person; the phone leaves it None
+    and keeps the owner's own path. Returns the reply and the routing the model
+    reported. Raises RuntimeError when the client is missing or the reply is
+    empty, so each caller can phrase its own error.
     """
     if client is None:
         raise RuntimeError("The model client failed to start.")
@@ -951,11 +973,18 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
             forward("route", {"label": ctx.label_for_mode(mode)})
             with surface.claim(source, read=lambda: landed["mode"],
                                write=apply_mode, emit=push_event):
+                system = _system_prompt()
+                note = _principal_note(principal)
+                if note:
+                    system = f"{system}\n\n{note}"
+                chat_kwargs = {"modes": modes, "on_event": forward}
+                if principal is not None:
+                    chat_kwargs["principal"] = principal
                 res = await asyncio.to_thread(
                     client.chat,
-                    [{"role": "system", "content": _system_prompt()},
+                    [{"role": "system", "content": system},
                      {"role": "user", "content": assistant.clip_prompt(text)}],
-                    modes=modes, on_event=forward)
+                    **chat_kwargs)
             reply = (res["choices"][0]["message"].get("content") or "").strip()
             if not reply:
                 raise RuntimeError("The model returned an empty reply")

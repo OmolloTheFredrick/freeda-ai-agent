@@ -93,26 +93,55 @@ def _save_state(**changes) -> None:
     tmp.replace(MODE_FILE)
 
 
-def telegram_mode() -> str:
+def telegram_mode(chat_id: str = "") -> str:
     import mobile_bridge as mb
-    mode = _state().get("mode") or DEFAULT_MODE
+    state = _state()
+    mode = None
+    if chat_id:
+        mode = (state.get("modes") or {}).get(str(chat_id))
+    if mode not in mb.PHONE_MODES:
+        mode = state.get("mode") or DEFAULT_MODE
     return mode if mode in mb.PHONE_MODES else "chat"
 
 
-def set_telegram_mode(mode: str) -> str:
+def set_telegram_mode(mode: str, chat_id: str = "") -> str:
     import mobile_bridge as mb
     mode = str(mode or "").lower()
     if mode not in mb.PHONE_MODES:
         raise ValueError(f"unknown mode: {mode!r}")
-    _save_state(mode=mode)
+    changes: dict = {"mode": mode}
+    if chat_id:
+        modes = dict(_state().get("modes") or {})
+        modes[str(chat_id)] = mode
+        changes["modes"] = modes
+    _save_state(**changes)
     return mode
 
 
-def apply_telegram_mode(mode: str) -> str:
-    """Freeda's own ``switch_mode``, landing on Telegram."""
-    mode = set_telegram_mode(mode)
+def apply_telegram_mode(mode: str, chat_id: str = "") -> str:
+    """Freeda's own ``switch_mode``, landing on this Telegram chat."""
+    mode = set_telegram_mode(mode, chat_id)
     log(f"mode -> {mode} (switched by Freeda)")
     return mode
+
+
+def principal_for(user_id: str):
+    """Resolve a Telegram sender id to a principal, or ``None`` if unmapped.
+
+    With no ``access.toml`` this is owner-only compatibility mode: an
+    allow-listed id is the owner. With a config, the id must appear under
+    ``[surfaces.telegram.map]`` or it is rejected — exactly as the spec's
+    resolution rule, and exactly as the allow-list rejects an unknown id.
+    """
+    try:
+        from freeda_core import access
+
+        return access.resolve_principal("telegram", {"user_id": str(user_id or "")})
+    except PermissionError:
+        return None
+    except Exception as exc:  # noqa: BLE001 - never let identity crash the poller
+        log(f"identity lookup failed for user {user_id}: {type(exc).__name__}: {exc}")
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -245,23 +274,26 @@ async def _on_command(session: aiohttp.ClientSession, chat_id, text: str) -> Non
     if command in ("/start", "/help"):
         await _send(session, chat_id, HELP)
     elif command == "/mode":
+        chat = str(chat_id)
         if len(parts) < 2:
             await _send(session, chat_id,
-                        f"Current mode: <b>{telegram_mode()}</b>\n"
+                        f"Current mode: <b>{telegram_mode(chat)}</b>\n"
                         "Use /mode chat|plan|work|code")
             return
         try:
-            set_telegram_mode(parts[1])
+            set_telegram_mode(parts[1], chat)
         except ValueError:
             await _send(session, chat_id, "Unknown mode. Choose chat, plan, work or code.")
         else:
-            await _send(session, chat_id, f"Mode set to <b>{telegram_mode()}</b>.")
+            await _send(session, chat_id,
+                        f"Mode set to <b>{telegram_mode(chat)}</b>.")
     elif command == "/status":
         import mobile_bridge as mb
         busy = "yes" if mb.TURN_LOCK.locked() else "no"
         name = f"@{BOT_USERNAME}" if BOT_USERNAME else "this bot"
         await _send(session, chat_id,
-                    f"Bridge: <b>{name}</b>\nMode: <b>{telegram_mode()}</b>\nBusy: {busy}")
+                    f"Bridge: <b>{name}</b>\nMode: <b>{telegram_mode(str(chat_id))}</b>\n"
+                    f"Busy: {busy}")
     else:
         await _send(session, chat_id, "Unknown command. Try /help.")
 
@@ -279,7 +311,8 @@ async def _keep_typing(session: aiohttp.ClientSession, chat_id, stop: asyncio.Ev
             continue
 
 
-async def _run_turn(session: aiohttp.ClientSession, chat_id, text: str) -> None:
+async def _run_turn(session: aiohttp.ClientSession, chat_id, text: str,
+                    principal=None) -> None:
     import mobile_bridge as mb
     if mb.client is None:
         await _send(session, chat_id, "⚠️ The model client failed to start.")
@@ -290,8 +323,10 @@ async def _run_turn(session: aiohttp.ClientSession, chat_id, text: str) -> None:
     stop = asyncio.Event()
     typing = asyncio.create_task(_keep_typing(session, chat_id, stop))
     try:
-        result = await mb.run_turn(text, telegram_mode(), source="telegram",
-                                   write=apply_telegram_mode)
+        chat = str(chat_id)
+        result = await mb.run_turn(text, telegram_mode(chat), source="telegram",
+                                   write=lambda m: apply_telegram_mode(m, chat),
+                                   principal=principal)
     except Exception as exc:  # noqa: BLE001 - report, never crash the poller
         log(f"turn failed: {type(exc).__name__}: {exc}")
         await _send(session, chat_id, f"⚠️ {type(exc).__name__}: {exc}")
@@ -373,6 +408,9 @@ async def _on_callback(session: aiohttp.ClientSession, query: dict) -> None:
     user_id = str(((query.get("from") or {}).get("id")) or "")
     if user_id not in ALLOWED_USERS:
         return
+    if principal_for(user_id) is None:
+        log(f"ignoring callback from unmapped user {user_id}")
+        return
     with contextlib.suppress(TelegramError):
         await _api(session, "answerCallbackQuery", callback_query_id=query.get("id"))
     entry = _CALLBACKS.pop(str(query.get("data") or "").strip(), None)
@@ -411,6 +449,10 @@ async def _on_message(session: aiohttp.ClientSession, message: dict) -> None:
     if ALLOWED_CHAT and str(chat_id) != ALLOWED_CHAT:
         log(f"ignoring chat {chat_id} (TELEGRAM_ALLOWED_CHAT_ID is set)")
         return
+    principal = principal_for(user_id)
+    if principal is None:
+        log(f"ignoring message from unmapped user {user_id} (chat {chat_id})")
+        return
     _LAST_CHAT = str(chat_id)
     if not text:
         await _send(session, chat_id, "I can only read text for now.")
@@ -418,7 +460,7 @@ async def _on_message(session: aiohttp.ClientSession, message: dict) -> None:
     if text.startswith("/"):
         await _on_command(session, chat_id, text)
         return
-    await _run_turn(session, chat_id, text)
+    await _run_turn(session, chat_id, text, principal=principal)
 
 
 async def _dispatch(session: aiohttp.ClientSession, update: dict) -> None:

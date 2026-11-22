@@ -1,0 +1,50 @@
+# Freeda access config — copy to ~/.freeda/config/access.toml and edit.
+#
+# With this file present the resolver runs in strict mode: every surface must
+# map to a principal, and an unmapped Telegram id is refused. With no file,
+# Freeda keeps owner-only compatibility mode (local surfaces and allow-listed
+# Telegram ids are the owner).
+#
+# Schema and resolution rules: docs/Freeda Principals, Memory, Sessions and
+# Agent Policy (Implementation Spec v3).md sections 8.2-8.3.
+
+version = 1
+
+# Named tool groups, expanded where a role writes "@name".
+[groups]
+read_only = ['identity_get', 'recall', 'memory_inspect', 'session_*']
+
+[roles.owner]
+modes = ['chat', 'plan', 'work', 'code']
+allow = ['*']
+deny = []
+memory_scopes = ['owner', 'all']
+approvals = 'self'
+
+# A second person: chat only, no owner files, their own memory scope.
+[roles.friend]
+modes = ['chat']
+allow = ['@read_only']
+deny = ['master_*', 'contacts_*', 'relationship_*']
+memory_scopes = ['all', 'role:friend']
+approvals = 'owner'
+
+[[principals]]
+id = 'owner'
+name = 'Owner'
+role = 'owner'
+kind = 'human'
+surfaces = ['desktop', 'terminal', 'workspace', 'orb', 'mini', 'phone', 'tv', 'telegram']
+
+[[principals]]
+id = 'friend-1'
+name = 'Guest'
+role = 'friend'
+kind = 'human'
+surfaces = ['telegram']
+
+# Telegram sender id -> principal id. Replace with real ids (the numeric
+# "from.id" Telegram sends; put the owner's first).
+[surfaces.telegram.map]
+'123456789' = 'owner'
+'987654321' = 'friend-1'

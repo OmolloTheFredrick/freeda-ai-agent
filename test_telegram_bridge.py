@@ -21,6 +21,7 @@ from pathlib import Path
 TMP = Path(tempfile.mkdtemp(prefix="tg-bridge-test-"))
 os.environ["FREEDA_TELEGRAM_MODE_FILE"] = str(TMP / "telegram_mode.json")
 os.environ["FREEDA_LIVE_TURN_FILE"] = str(TMP / "live_turn.json")
+os.environ["FREEDA_HOME"] = str(TMP / "home")
 os.environ.setdefault("TELEGRAM_ALLOWED_USER_ID", "8612431468")
 
 import aiohttp  # noqa: E402
@@ -109,8 +110,8 @@ class FakeClient:
         self.reply = reply
         self.seen: list[tuple] = []
 
-    def chat(self, messages, modes=None, on_event=None):
-        self.seen.append((messages, modes))
+    def chat(self, messages, modes=None, on_event=None, principal=None):
+        self.seen.append((messages, modes, principal))
         if on_event:
             on_event("text", {"text": self.reply})
         return {"choices": [{"message": {"content": self.reply}}],
@@ -209,6 +210,12 @@ async def drive(server: FakeTelegram) -> None:
         check("the turn ran on the telegram surface",
               live_turn.snapshot().get("source") == "telegram", live_turn.snapshot())
         check("last chat remembered", tb._LAST_CHAT == str(CHAT), tb._LAST_CHAT)
+        check("the owner turn carries the owner principal",
+              bool(mb.client.seen) and getattr(mb.client.seen[-1][2], "id", None) == "owner",
+              mb.client.seen[-1][2] if mb.client.seen else None)
+        check("the system prompt names who is on Telegram",
+              "talking to" in mb.client.seen[-1][0][0]["content"],
+              mb.client.seen[-1][0][0]["content"][-200:])
 
         print("\n=== a stranger is ignored ===")
         server.reset()
@@ -288,6 +295,48 @@ finally:
     tb._SESSION = None
     tb._LOOP = None
     server.stop()
+
+# ---------------------------------------------------------------------------
+# Identity: with an access.toml, a Telegram id maps to a principal, and a
+# second person gets a restricted role. An unmapped id is refused.
+# ---------------------------------------------------------------------------
+print("\n=== a second person maps to a principal ===")
+import freeda_core.access as access  # noqa: E402
+from freeda_core import policy  # noqa: E402
+
+cfg_dir = TMP / "home" / "config"
+cfg_dir.mkdir(parents=True, exist_ok=True)
+(cfg_dir / "access.toml").write_text(
+    "version = 1\n"
+    "[roles.owner]\n"
+    "modes = ['chat', 'plan', 'work', 'code']\nallow = ['*']\n"
+    "memory_scopes = ['owner', 'all']\n"
+    "[roles.friend]\n"
+    "modes = ['chat']\nallow = ['identity_get', 'recall']\n"
+    "deny = ['master_*', 'contacts_*', 'relationship_*']\n"
+    "memory_scopes = ['all', 'role:friend']\n"
+    "[[principals]]\nid = 'owner'\nname = 'Owner'\nrole = 'owner'\nkind = 'human'\n"
+    "surfaces = ['desktop', 'telegram']\n"
+    "[[principals]]\nid = 'friend-1'\nname = 'Guest'\nrole = 'friend'\nkind = 'human'\n"
+    "surfaces = ['telegram']\n"
+    "[surfaces.telegram.map]\n"
+    f"'{USER}' = 'owner'\n"
+    "'424242' = 'friend-1'\n",
+    encoding="utf-8")
+access.clear_cache()
+owner_p = tb.principal_for(USER)
+guest_p = tb.principal_for("424242")
+check("the owner id maps to the owner principal",
+      owner_p is not None and owner_p.id == "owner", owner_p)
+check("a friend id maps to the friend principal",
+      guest_p is not None and guest_p.id == "friend-1" and guest_p.role == "friend",
+      guest_p)
+check("an unmapped id is refused", tb.principal_for("999999") is None)
+check("the friend may chat but not read owner files",
+      policy.decide("identity_get", mode="chat", principal=guest_p,
+                    config=access.load_config()).allowed
+      and not policy.decide("master_get", mode="chat", principal=guest_p,
+                            config=access.load_config()).allowed)
 
 # ---------------------------------------------------------------------------
 # Regression: an in-place restart keeps the process environment (os.execv
