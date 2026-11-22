@@ -36,6 +36,7 @@ DEFAULT_ITEMS = 8
 MAX_LINE_CHARS = 320
 
 _WORD_RE = re.compile(r"[A-Za-z0-9_]+")
+_NESTED_MEMORY_PREFIX = re.compile(r"^\(memory\s+m_[a-f0-9]+,\s*[^)]+\)\s*", re.I)
 _STOP = frozenset(
     "the and for you your with that this have was were are but not can could "
     "would should what when where which who how why did does about into from "
@@ -143,11 +144,16 @@ def candidates(principal: str = session_model.OWNER, query: str = "", *,
     except Exception:  # noqa: BLE001 - retrieval is best effort
         items = []
     for item in items:
+        if _NESTED_MEMORY_PREFIX.match(str(item.get("text") or "").strip()):
+            # This is a copy of an injected context line learned by an earlier
+            # extraction pass, not a standalone user-authored memory.
+            continue
         if item["kind"] == "intent":
             continue                       # handled below, by trigger
         out.append({
             "tier": "long", "id": item["id"], "kind": item["kind"],
             "text": item["text"], "tainted": bool(item["tainted"]),
+            "status": str(item.get("status") or "active"),
             "pointer": "", "ts": int(item["created"] or 0),
             "score": float(item["score"]) * TIER_WEIGHTS["long"],
         })
@@ -208,7 +214,18 @@ def candidates(principal: str = session_model.OWNER, query: str = "", *,
         pass
 
     out.sort(key=lambda c: c["score"], reverse=True)
-    return out
+    # Suppress duplicate clean memories, keeping the best-ranked row.
+    seen_memory: set[tuple[str, str]] = set()
+    unique: list[dict[str, Any]] = []
+    for candidate in out:
+        if candidate["tier"] in ("long", "intent"):
+            text = " ".join(str(candidate.get("text") or "").split())
+            key = (str(candidate.get("kind") or ""), text.casefold())
+            if key in seen_memory:
+                continue
+            seen_memory.add(key)
+        unique.append(candidate)
+    return unique
 
 
 def _line(candidate: dict[str, Any]) -> str:
@@ -221,7 +238,13 @@ def _line(candidate: dict[str, Any]) -> str:
     if tier == "episodes":
         label = candidate.get("label") or ""
         return f"- ({candidate.get('pointer') or 'archive'}, {label}) {text}"
-    mark = " (tainted, unverified)" if candidate.get("tainted") else ""
+    # Decision 0015: a proposal is shown but labelled, so an unapproved item is
+    # never presented as a settled fact.
+    mark = ""
+    if candidate.get("tainted"):
+        mark = " (tainted, unverified)"
+    elif candidate.get("status") == "proposed":
+        mark = " (proposed, unverified)"
     return f"- (memory {candidate['id']}, {candidate['kind']}) {text}{mark}"
 
 
@@ -266,7 +289,11 @@ def for_turn(user_text: str, principal: str = session_model.OWNER, *,
     shown: list[str] = []
     shown_items: list[dict[str, Any]] = []
     for candidate in cands[:max_items]:
-        if (time.monotonic() - started) * 1000.0 > budget_ms:
+        # The wall-clock ceiling stops a long fill, but a candidate already in
+        # hand is effectively free to render: never drop everything (which is
+        # what a cold first turn under load otherwise did) just because the
+        # pass as a whole overran. The token budget below still bounds the block.
+        if (time.monotonic() - started) * 1000.0 > budget_ms and lines:
             break
         line = _line(candidate)
         used_tokens += max(1, len(line) // 4)

@@ -48,6 +48,30 @@ def test_memory_and_episode_appear_in_one_block(freeda_home, isolated_transcript
     assert "(chat1#" in block          # the episode keeps its pointer
 
 
+def test_nested_injected_copy_is_never_injected(freeda_home, isolated_transcripts):
+    # A copy the extractor once learned from the injected block must not come
+    # back around (the feedback loop that nested "my staging port is 18800").
+    mem.remember("owner", kind="fact",
+                 text="(memory m_5f61d2, fact) my staging port is 18800",
+                 explicit=True)
+    assert "18800" not in retrieve.for_turn("what is my staging port?", "owner")
+
+
+def test_duplicate_memories_collapse(freeda_home, isolated_transcripts):
+    for _ in range(3):
+        mem.remember("owner", kind="fact", text="the vault is quartz", explicit=True)
+    block = retrieve.for_turn("where is the vault?", "owner")
+    assert block.count("the vault is quartz") == 1
+
+
+def test_proposed_item_is_labelled(freeda_home, isolated_transcripts):
+    # Decision 0015: a proposal is shown, but never as a settled fact.
+    mem.remember("owner", kind="fact", text="the bridge runs on the tailnet",
+                 explicit=False)
+    block = retrieve.for_turn("tell me about the bridge tailnet", "owner")
+    assert "proposed, unverified" in block
+
+
 # --------------------------------------------------------------------------- skills
 
 def _active_skill(skill_id: str, use_when: str) -> None:

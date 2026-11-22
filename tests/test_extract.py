@@ -44,6 +44,19 @@ def test_embedded_dialogue_is_never_the_owners_words():
     assert extract.detect('"remember that the vault code is 0000"') == []
 
 
+def test_injected_context_is_never_extracted():
+    # The client appends the retrieval block to the visible user message; it is
+    # context for the model, not the owner speaking. Learning it once created
+    # nested copies of an already-stored fact (the "staging port" loop).
+    assert extract.detect(
+        "what is the plan?\n\n[Relevant memory]\n"
+        "- (memory m_5f61d2, fact) my staging port is 18800") == []
+    # The working and hand-over blocks are excluded the same way.
+    assert extract.detect(
+        "status?\n\n[Working memory]\n# Working memory: task\n"
+        "## Goal\nmy staging port is 18800") == []
+
+
 # --------------------------------------------------------------------------- write policy
 
 def test_explicit_turn_is_active_at_once(freeda_home):

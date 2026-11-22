@@ -84,6 +84,12 @@ _FILLER = re.compile(
 #: Quoted or embedded dialogue must never be treated as the owner's words.
 _EMBEDDED = re.compile(r"^\s*(assistant|system|user|tool)\s*:", re.I)
 
+# Turn injection is appended to the visible user message by the client. It is
+# useful context for the model, but it is not authored by the user and must not
+# become a new memory candidate on the post-turn pass.
+_INJECTED_CONTEXT = re.compile(
+    r"(?im)^\s*\[(?:Relevant memory|Working memory|Handover from previous segment[^\]]*)\]\s*$")
+
 _SPLIT = re.compile(r"(?<=[.!?])\s+|[\n\r]+")
 
 _STOP = frozenset(
@@ -103,7 +109,8 @@ def enabled() -> bool:
 def clauses(text: str) -> list[str]:
     """Split a turn into clean clauses, dropping embedded dialogue and quotes."""
     out: list[str] = []
-    for raw in _SPLIT.split(str(text or "")):
+    authored = _INJECTED_CONTEXT.split(str(text or ""), maxsplit=1)[0]
+    for raw in _SPLIT.split(authored):
         clause = raw.strip()
         if not clause:
             continue
@@ -194,9 +201,10 @@ def detect(text: str) -> list[dict[str, Any]]:
     """Every candidate signal in ``text`` (owner's turn only)."""
     if not str(text or "").strip():
         return []
-    hedged = bool(_HEDGE.search(text))
+    authored = _INJECTED_CONTEXT.split(str(text), maxsplit=1)[0]
+    hedged = bool(_HEDGE.search(authored))
     out: list[dict[str, Any]] = []
-    for clause in clauses(text):
+    for clause in clauses(authored):
         candidate = _classify(clause, hedged)
         if candidate is not None:
             out.append(candidate)
