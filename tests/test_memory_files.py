@@ -164,3 +164,25 @@ def test_guest_gets_zero_master_entries(access_config):
         result = asyncio.run(MasterGetTool().execute("c", {}))
     assert "Secret" not in _text(result)
     assert memory_files.load_entries(memory_files.master_path("owner"), ("all",)) == []
+
+
+def test_family_can_read_the_shared_contacts_directory(access_config):
+    from test_access import SAMPLE
+    from memory_file_tools import ContactsGetTool, ContactsSearchTool
+
+    access_config(SAMPLE)
+    # The shared directory lives with the owner; the family member's own
+    # additions live in their own directory and are merged in on read.
+    memory_files.append_contact(
+        memory_files.contacts_path("owner"), "Bryan Omollo",
+        {"primary email": "bryanejlund@gmail.com", "mobile": "+254700000000"})
+    memory_files.append_contact(
+        memory_files.contacts_path("bryan"), "My Pal",
+        {"mobile": "+254711111111"})
+    family = access.Principal(id="bryan", name="Bryan", kind="human",
+                              role="family", surface="telegram")
+    with access.use(family):
+        got = asyncio.run(ContactsGetTool().execute("c", {"name": "Bryan Omollo"}))
+        found = asyncio.run(ContactsSearchTool().execute("c", {"query": "pal"}))
+    assert "bryanejlund@gmail.com" in _text(got)
+    assert "My Pal" in _text(found)

@@ -58,6 +58,15 @@ def test_principal_note_guards_the_partner_from_family():
     assert "That's private to Tasha." in note
 
 
+def test_family_is_told_their_own_information_is_their_own():
+    # Bryan may ask what Freeda knows about him or his contacts and get an
+    # answer; the positive instruction must survive next to the Tasha boundary.
+    for text in (_identity_block(FAMILY), mb._principal_note(FAMILY)):
+        assert "about him is his own" in text
+        assert "never refuse" in text
+        assert "That's private to Tasha." in text
+
+
 def test_identity_reply_is_exact_for_the_owner():
     assert mb._identity_reply(OWNER, "who am I?") == (
         "You're Fred — the owner, here on Telegram.")

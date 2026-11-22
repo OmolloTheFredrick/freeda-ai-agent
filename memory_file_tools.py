@@ -49,6 +49,32 @@ def _can_read_owner_files(principal: access.Principal) -> bool:
     return scopes is None or "owner" in scopes
 
 
+def _contacts_text(principal: access.Principal) -> str:
+    """The people directory a contacts read should see.
+
+    Contacts are a shared directory: whoever the role policy lets use
+    ``contacts_*`` may read the owner's ``contacts.md`` — including a family
+    member's own record and their contacts — plus any contacts they added,
+    which land in their own directory once the owner approves them. Records are
+    de-duplicated by name, owner first, so a shared read never doubles an entry.
+    """
+    owner_id = access.OWNER_LOCAL.id
+    texts = []
+    if principal.id != owner_id:
+        texts.append(memory_files.read_contacts_text(owner_id))
+    texts.append(memory_files.read_contacts_text(principal.id))
+    seen: set[str] = set()
+    records: list[dict[str, Any]] = []
+    for text in texts:
+        for record in memory_files.parse_contacts(text):
+            key = record["name"].strip().lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            records.append(record)
+    return "\n\n".join(memory_files.render_contact(r) for r in records)
+
+
 def _render(entries: list[memory_files.Entry]) -> str:
     if not entries:
         return ""
@@ -135,13 +161,10 @@ class ContactsSearchTool(BaseTool):
 
     async def execute(self, call_id: str, args: dict) -> ToolResult:
         principal = _principal()
-        if not _can_read_owner_files(principal):
-            return ToolResult.text("no contact matches (contacts are owner-only)")
         query = str(args.get("query", "")).strip().lower()
         if not query:
             return ToolResult.text("query is required", is_error=True)
-        records = memory_files.parse_contacts(
-            memory_files.read_contacts_text(principal.id))
+        records = memory_files.parse_contacts(_contacts_text(principal))
         hits = [
             r for r in records
             if query in (r["name"] + " "
@@ -166,13 +189,10 @@ class ContactsGetTool(BaseTool):
 
     async def execute(self, call_id: str, args: dict) -> ToolResult:
         principal = _principal()
-        if not _can_read_owner_files(principal):
-            return ToolResult.text("contacts are not available to this principal", is_error=True)
         name = str(args.get("name", "")).strip()
         if not name:
             return ToolResult.text("name is required", is_error=True)
-        records = memory_files.parse_contacts(
-            memory_files.read_contacts_text(principal.id))
+        records = memory_files.parse_contacts(_contacts_text(principal))
         matches = memory_files.match_contacts(records, name)
         if not matches:
             return ToolResult.text(f"contact {name!r} not found", is_error=True)
