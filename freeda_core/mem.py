@@ -174,6 +174,34 @@ def _scope_clause(principal: str) -> tuple[str, list[Any]]:
     return f"AND m.scope IN ({placeholders})", list(scopes)
 
 
+def default_scope() -> str:
+    """The scope a write from the *current* principal should land in.
+
+    Reads are filtered to the role's ``memory_scopes`` (:func:`_scope_clause`),
+    so an ``owner`` default would make a family/partner's own note invisible to
+    them. A non-owner defaults to their own ``role:<role>`` scope; the owner and
+    compatibility mode keep ``owner``.
+    """
+    try:
+        from . import access
+
+        role = str(getattr(access.effective(), "role", "") or "")
+        if role in ("", "owner"):
+            return "owner"
+        cfg = access.load_config()
+        role_cfg = cfg.roles.get(role) if cfg else None
+        scopes = [str(s) for s in (getattr(role_cfg, "memory_scopes", ()) or ())]
+    except Exception:  # noqa: BLE001 - a bad config must never block a write
+        return "owner"
+    own = f"role:{role}"
+    if own in scopes:
+        return own
+    for scope in scopes:
+        if scope.startswith("role:"):
+            return scope
+    return "owner"
+
+
 # --------------------------------------------------------------------------- mapping
 
 def _row(principal: str, row: sqlite3.Row, *, score: float = 0.0) -> dict[str, Any]:

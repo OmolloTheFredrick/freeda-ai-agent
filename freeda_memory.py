@@ -286,6 +286,7 @@ class MemoryAddTool(BaseTool):
 
             item = mem.remember(_principal_id(), kind=kind, text=content,
                                 source=str(args.get("source") or "freeda"),
+                                scope=mem.default_scope(),
                                 explicit=True)
         except ValueError as exc:
             return ToolResult.text(str(exc), is_error=True)

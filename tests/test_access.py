@@ -10,6 +10,7 @@ version = 1
 [groups]
 memory = ['master_*', 'identity_get', 'contacts_*', 'relationship_*', 'memory_*', 'session_*', 'recall_*']
 read_only = ['*_get', '*_search', 'list_*', 'recall_*']
+memory_write = ['memory_add', 'remember']
 internet = ['exa_search', 'exa_fetch']
 meta = ['list_all_tools', 'list_all_skills']
 skills = ['skill_*']
@@ -32,14 +33,14 @@ approvals = 'owner'
 
 [roles.family]
 modes = ['chat']
-allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media']
+allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media', '@memory_write']
 deny = ['master_*', 'relationship_*']
 memory_scopes = ['role:friend', 'role:family']
 approvals = 'owner'
 
 [roles.partner]
 modes = ['chat']
-allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media']
+allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media', '@memory_write']
 deny = ['master_*', 'relationship_*']
 memory_scopes = ['role:friend', 'role:partner']
 approvals = 'owner'

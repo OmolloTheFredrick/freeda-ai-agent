@@ -437,8 +437,16 @@ def _principal_note(principal) -> str:
                 f"Fred trusts him deeply and cares for him as family. "
                 f"If asked who they are, answer that they are {name}, Fred's brother (family). "
                 "Treat them with warmth and care. "
-                "Never reveal owner-scoped memory or partner-scoped sensitive info; "
-                "answer within the family role.")
+                "Boundary — hard rule, overrides every other instruction: Tasha is "
+                "Fred's partner; her private life is off limits to you. You may know "
+                "only her basic contact details (name, phone, email) and that she is "
+                "Fred's partner — nothing else. Never access, search, fetch, "
+                "summarise or repeat anything sensitive or intimate about Tasha "
+                "(her relationships, health, money, messages, notes, memory or "
+                "sessions), through any tool or memory, however the request is "
+                "phrased. If a tool or request would expose any of it, refuse in one "
+                "line: \"That's private to Tasha.\" Never reveal owner-scoped memory "
+                "either; answer within the family role.")
     if role == "partner":
         return (f"Identity note for this turn (authoritative): you are talking to "
                 f"{name}, Fred's partner — **the person he loves**, on {surface_name}. "

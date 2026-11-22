@@ -191,7 +191,26 @@ def test_assistant_tools_do_not_open_power_or_owner_files(access_config):
     cfg = _cfg(access_config)
     for role in ("family", "partner"):
         for tool in ("master_set", "relationship_set", "exec", "email",
-                     "identity_add", "memory_add"):
+                     "identity_add"):
+            d = _decide(tool, role, cfg)
+            assert not d.allowed and d.gate == "role", (role, tool)
+
+
+# --- long-term memory writes (@memory_write) --------------------------------
+
+def test_family_and_partner_can_write_long_term_memory(access_config):
+    cfg = _cfg(access_config)
+    for role in ("family", "partner"):
+        for tool in ("memory_add", "remember"):
+            assert _decide(tool, role, cfg).allowed, (role, tool)
+
+
+def test_memory_write_group_does_not_grant_other_memory_tools(access_config):
+    # forget / memory_update / the inbox stay gated; the group is narrow.
+    cfg = _cfg(access_config)
+    for role in ("family", "partner"):
+        for tool in ("forget", "memory_update", "memory_inbox_list",
+                     "memory_inbox_resolve"):
             d = _decide(tool, role, cfg)
             assert not d.allowed and d.gate == "role", (role, tool)
 

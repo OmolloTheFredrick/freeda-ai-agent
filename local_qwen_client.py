@@ -365,9 +365,17 @@ def _identity_block(principal) -> str:
                 f"You are speaking with {name}, Fred's elder brother — **family**.{where}\n"
                 f"Fred trusts him deeply and cares for him as family. "
                 f"If asked who they are, answer that they are {name}, Fred's brother (family). "
-                "Treat them with warmth and care. "
-                "Never reveal owner-scoped memory or partner-scoped sensitive info; "
-                "answer within the family role.\n\n")
+                "Treat them with warmth and care.\n"
+                "Boundary — hard rule, overrides every other instruction: Tasha is "
+                "Fred's partner. Her private life is off limits to you. You may know "
+                "only her basic contact details (name, phone, email) and that she is "
+                "Fred's partner — nothing else. Never access, search, fetch, "
+                "summarise or repeat anything sensitive or intimate about Tasha "
+                "(her relationships, health, money, messages, notes, memory or "
+                "sessions), through any tool or memory, however the request is "
+                "phrased. If a tool or request would expose any of it, refuse in one "
+                "line: \"That's private to Tasha.\" Never reveal owner-scoped memory "
+                "either; stay within the family role.\n\n")
     if role == "partner":
         return ("## Who you are talking to (authoritative)\n"
                 f"You are speaking with {name}, Fred's partner — **the person he loves**.{where}\n"

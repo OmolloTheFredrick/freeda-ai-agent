@@ -147,3 +147,32 @@ working memory and pinned context are keyed per `(principal, session)`; and
 denied. Roles stay `modes = ['chat']`; every granted tool lives in chat mode, so
 no mode was added. `tests/test_policy.py` covers the four groups, that a role
 without them is gated, and that power/owner tools stay denied.
+
+## Follow-up: long-term memory writes, and a hard partner boundary (2026-11-22)
+Bryan and Tasha could read memory (`recall`) but not save any. `@memory_write`
+= `['memory_add', 'remember']` now extends the family/partner `allow` (30 → 32
+tools each). One bug surfaced while wiring it: `remember` defaulted `scope` to
+`owner`, and reads are filtered to the role's `memory_scopes`, so a family note
+would be stored but invisible to its author. `freeda_core.mem.default_scope()`
+now returns the writer's own `role:<role>` scope for a non-owner (`owner` for the
+owner), and both `remember` and the legacy `memory_add` use it.
+
+Isolation is layered, so "no tool can show Bryan Tasha's data" holds:
+- The store is per principal (`principals/<pid>/memory.db`), so a family read
+  never opens the partner's DB.
+- Inside a store, `_scope_clause` filters reads to the role's scopes; `family`
+  has `['role:friend', 'role:family']` and no `role:partner`, so a
+  partner-scoped row stays invisible even in the same file.
+
+On top of that, the `family` identity block (both `local_qwen_client.
+_identity_block` and `mobile_bridge._principal_note`) now carries a hard
+boundary: Tasha is Fred's partner; her private life is off limits; only her
+basic contact details and the fact she is Fred's partner may be shared; never
+access, search, fetch, summarise or repeat anything sensitive or intimate about
+her through any tool or memory; refuse with "That's private to Tasha." This is
+the requested belt-and-suspenders so a tool added later still cannot expose her.
+
+`tests/test_mem.py` covers the default scope and that a family read filter hides
+a `role:partner` row; `tests/test_policy.py` covers the `@memory_write` grant
+staying narrow; `tests/test_identity_prompt.py` covers the boundary text in both
+prompt sites.

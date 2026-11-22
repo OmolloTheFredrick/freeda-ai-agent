@@ -20,6 +20,7 @@ def _principal(**kw):
 
 OWNER = _principal(id="owner", name="Fred", role="owner")
 FRIEND = _principal(id="friend-1", name="Bryan", role="friend")
+FAMILY = _principal(id="bryan", name="Bryan", role="family")
 
 
 def test_identity_block_skips_the_local_owner():
@@ -38,6 +39,23 @@ def test_identity_block_warns_a_friend_off_owner_memory():
     block = _identity_block(FRIEND)
     assert "Bryan (role: friend)" in block
     assert "Never reveal owner-scoped memory" in block
+
+
+def test_identity_block_guards_the_partner_from_family():
+    # Family (Bryan) must be told the partner's private life is off limits,
+    # whatever tool is later added, so this cannot silently regress.
+    block = _identity_block(FAMILY)
+    assert "Tasha" in block
+    assert "off limits" in block
+    assert "That's private to Tasha." in block
+    assert "Never reveal owner-scoped memory" in block
+
+
+def test_principal_note_guards_the_partner_from_family():
+    note = mb._principal_note(FAMILY)
+    assert "Tasha" in note
+    assert "off limits" in note
+    assert "That's private to Tasha." in note
 
 
 def test_identity_reply_is_exact_for_the_owner():

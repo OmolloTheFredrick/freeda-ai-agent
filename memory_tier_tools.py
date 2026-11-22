@@ -94,7 +94,7 @@ class RememberTool(BaseTool):
         try:
             item = mem.remember(
                 _principal().id, kind=str(args.get("kind") or "fact"), text=text,
-                scope=str(args.get("scope") or "owner"),
+                scope=str(args.get("scope") or "") or mem.default_scope(),
                 project=str(args.get("project") or ""),
                 trigger=str(args.get("trigger") or ""), expires=expires,
                 repeat=bool(args.get("repeat")),

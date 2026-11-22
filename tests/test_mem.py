@@ -112,6 +112,44 @@ def test_a_second_principal_has_its_own_store(freeda_home):
     assert mem.search("friend", "owner-only") == []
 
 
+def test_default_scope_follows_the_role(freeda_home, access_config):
+    access_config(SAMPLE)
+    with access.use(_p("bryan", "family")):
+        assert mem.default_scope() == "role:family"
+    with access.use(_p("tasha", "partner")):
+        assert mem.default_scope() == "role:partner"
+    with access.use(access.OWNER_LOCAL):
+        assert mem.default_scope() == "owner"
+
+
+def test_non_owner_remember_tool_note_is_readable_by_its_writer(
+        freeda_home, access_config):
+    from memory_tier_tools import RecallTool, RememberTool
+
+    access_config(SAMPLE)
+    # A family member's own note must land in a scope they can read back, not
+    # the owner default they would be filtered out of.
+    with access.use(_p("bryan", "family")):
+        asyncio.run(RememberTool().execute(
+            "c", {"kind": "fact", "text": "Bryan's side project is atlas"}))
+        out = _text(asyncio.run(RecallTool().execute("c", {"query": "atlas"})))
+    assert "atlas" in out
+
+
+def test_family_cannot_read_the_partner_scope(freeda_home, access_config):
+    # Even inside one store, a role's read filter excludes scopes it does not
+    # hold: family has no 'role:partner', so a partner-scoped note is invisible.
+    access_config(SAMPLE)
+    mem.remember("owner", kind="fact", text="Tasha private note therapy",
+                 scope="role:partner", explicit=True)
+    mem.remember("owner", kind="fact", text="shared family note",
+                 scope="role:friend", explicit=True)
+    with access.use(_p("bryan", "family")):
+        texts = " ".join(h["text"] for h in mem.search("owner", "note"))
+    assert "Tasha private note" not in texts
+    assert "shared family note" in texts
+
+
 # --------------------------------------------------------------------------- usage / inspect
 
 def test_usage_counters_and_inspect(freeda_home):
