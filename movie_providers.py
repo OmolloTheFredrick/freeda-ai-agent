@@ -20,9 +20,7 @@ import hashlib
 import hmac
 import http.server
 import json
-import os
 import re
-import secrets
 import threading
 import time
 import urllib.error
@@ -492,14 +490,18 @@ class PlaylistRelay:
         self._lock = threading.Lock()
         self._bind = "127.0.0.1"
         self._public = "127.0.0.1"
-        # ``FREEDA_RELAY_PORT`` pins the listening port so links handed out
-        # (and a tunnel pointed at it) survive a bridge restart; 0 stays
-        # ephemeral.
-        try:
-            self._fixed_port = int(os.environ.get("FREEDA_RELAY_PORT") or 0)
-        except ValueError:
-            self._fixed_port = 0
-        self._secret = secrets.token_bytes(16)
+        # A pinned port lets handed-out links (and a tunnel aimed at the relay)
+        # survive a bridge restart; 0 stays ephemeral. See ``relay_config``.
+        import relay_config
+        self._fixed_port = relay_config.pinned_port()
+        self._secret: bytes | None = None  # resolved lazily, and persisted
+
+    def _key(self) -> bytes:
+        """The HMAC key for relay tokens, stable across restarts."""
+        if self._secret is None:
+            import relay_config
+            self._secret = relay_config.token_secret()
+        return self._secret
 
     def expose(self, public_host: str) -> None:
         """Serve on every interface and hand out ``public_host`` URLs.
@@ -535,7 +537,7 @@ class PlaylistRelay:
         return f"http://{public}:{port}"
 
     def _sign(self, body: str) -> str:
-        mac = hmac.new(self._secret, body.encode(), hashlib.sha256).digest()
+        mac = hmac.new(self._key(), body.encode(), hashlib.sha256).digest()
         return base64.urlsafe_b64encode(mac[:12]).decode().rstrip("=")
 
     def _token(self, url: str, referer: str, carry: str) -> str:

@@ -89,9 +89,33 @@ loads its stream through a relative ``/p/`` path. The only LAN-bound part was th
 The transport is a choice the spec constrains rather than one the code picks:
 "TLS (wss) or Tailscale is mandatory before anything leaves the LAN"
 (spec v3 §16.2). Tailscale is private (the recipient joins the tailnet);
-a Cloudflare/ngrok tunnel is public (anyone with the link). Neither client is
-installed yet, so setting either env var activates the front once one is up.
+a Cloudflare/ngrok tunnel is public (anyone with the link).
+
+## Follow-up: the Cloudflare Tunnel front (2026-11-23)
+Chosen route: a public Cloudflare quick tunnel, so anyone with the link can
+watch. Two pieces were still missing.
+
+- **A URL that changes per run needs a file.** A quick tunnel's
+  ``https://*.trycloudflare.com`` host is new on every run, so it cannot live
+  in the bridge's launch environment. ``relay_config.public_base()`` reads
+  ``FREEDA_RELAY_BASE_URL``, else ``<home>/relay_base_url`` — which the
+  supervisor rewrites. ``pinned_port()`` reads ``FREEDA_RELAY_PORT``, else
+  ``<home>/relay_port`` (``relay_config.py``).
+- **A pinned port is useless if the key changes.** ``PlaylistRelay`` minted a
+  fresh HMAC secret each process, so tokens died on restart. It now uses
+  ``relay_config.token_secret()``, created once at ``<home>/relay_secret``
+  (0600) and reused, so a link outlives a bridge restart
+  (``PlaylistRelay._key``, ``movie_providers.py``).
+
+``relay_tunnel.py`` runs ``cloudflared tunnel --url http://127.0.0.1:<port>``,
+publishes the printed URL to ``<home>/relay_base_url``, clears it on exit, and
+restarts cloudflared if it drops. It is meant to run under launchd
+(``com.freeda.relay-tunnel``) beside the bridge. Bandwidth caveat kept honest:
+the Mac proxies the media bytes and the stream leaves through the Mac's uplink.
 
 Tests: ``test_relay_advertises_the_public_base_off_lan``,
 ``test_relay_base_prefers_the_configured_public_url``,
-``test_relay_pins_the_port_from_env`` (``tests/test_media_link.py``).
+``test_relay_pins_the_port_from_env``,
+``test_relay_config_reads_the_files_a_tunnel_writes``,
+``test_relay_config_keeps_a_stable_secret``,
+``test_relay_tokens_survive_a_restart`` (``tests/test_media_link.py``).

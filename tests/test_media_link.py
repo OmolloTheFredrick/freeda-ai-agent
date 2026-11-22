@@ -174,12 +174,13 @@ def test_play_keeps_the_relayed_master(monkeypatch):
     assert out["hlsMaster"] == "http://127.0.0.1:9/p/master.m3u8"
 
 
-def test_watch_page_is_served_as_html(monkeypatch):
+def test_watch_page_is_served_as_html(monkeypatch, freeda_home):
     """The watch route returns a player page that points at the /p/ stream."""
     import urllib.request
 
     import movie_providers
 
+    freeda_home.mkdir(parents=True, exist_ok=True)
     url = movie_providers.RELAY.url_for("https://cdn.example/index.m3u8",
                                         "https://provider.example/", "api_key=k")
     page = movie_providers.RELAY.page_for(url)
@@ -223,7 +224,7 @@ def test_relay_advertises_the_public_base_off_lan():
     assert relay._external_base(12345) == "http://127.0.0.1:12345"
 
 
-def test_relay_base_prefers_the_configured_public_url(monkeypatch):
+def test_relay_base_prefers_the_configured_public_url(monkeypatch, freeda_home):
     monkeypatch.setenv("FREEDA_RELAY_BASE_URL", "https://movie.example.com")
     assert mobile_media._relay_base() == "https://movie.example.com"
     monkeypatch.delenv("FREEDA_RELAY_BASE_URL")
@@ -231,7 +232,24 @@ def test_relay_base_prefers_the_configured_public_url(monkeypatch):
     assert mobile_media._relay_base() == "192.168.1.3"
 
 
-def test_relay_pins_the_port_from_env(monkeypatch):
+def test_relay_config_reads_the_files_a_tunnel_writes(monkeypatch, freeda_home):
+    """Env wins; the supervisor's files are the fallback for a changing URL."""
+    import relay_config
+
+    monkeypatch.delenv("FREEDA_RELAY_BASE_URL", raising=False)
+    monkeypatch.delenv("FREEDA_RELAY_PORT", raising=False)
+    assert relay_config.public_base() == "" and relay_config.pinned_port() == 0
+    freeda_home.mkdir(parents=True, exist_ok=True)
+    (freeda_home / "relay_base_url").write_text("https://abc.trycloudflare.com\n")
+    (freeda_home / "relay_port").write_text("58235\n")
+    assert relay_config.public_base() == "https://abc.trycloudflare.com"
+    assert relay_config.pinned_port() == 58235
+    assert mobile_media._relay_base() == "https://abc.trycloudflare.com"
+    monkeypatch.setenv("FREEDA_RELAY_BASE_URL", "https://override.example")
+    assert relay_config.public_base() == "https://override.example"
+
+
+def test_relay_pins_the_port_from_env(monkeypatch, freeda_home):
     """FREEDA_RELAY_PORT makes handed-out links survive a restart."""
     import movie_providers
 
@@ -239,6 +257,25 @@ def test_relay_pins_the_port_from_env(monkeypatch):
     assert movie_providers.PlaylistRelay()._fixed_port == 58235
     monkeypatch.setenv("FREEDA_RELAY_PORT", "not-a-port")
     assert movie_providers.PlaylistRelay()._fixed_port == 0
+
+
+def test_relay_config_keeps_a_stable_secret(freeda_home):
+    """The HMAC key is created once and reused, so tokens outlive a process."""
+    import relay_config
+
+    first = relay_config.token_secret()
+    assert len(first) >= 16 and relay_config.token_secret() == first
+
+
+def test_relay_tokens_survive_a_restart(freeda_home):
+    """A pinned port is useless if the signing key changes, so it is persisted."""
+    import movie_providers
+
+    freeda_home.mkdir(parents=True, exist_ok=True)
+    before = movie_providers.PlaylistRelay()
+    token = before._token("https://cdn/x.m3u8", "https://ref/", "api_key=k")
+    after = movie_providers.PlaylistRelay()  # stands in for a restarted process
+    assert after._decode(token)[0] == "https://cdn/x.m3u8"
 
 
 def test_link_tool_asks_for_a_query_before_resolving():

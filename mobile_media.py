@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import importlib.util
 import ipaddress
-import os
 import re
 import socket
 import time
@@ -37,10 +36,12 @@ def _relay_base() -> str:
     """Where a movie link should point: a public/tailnet front, else the LAN.
 
     Off the Mac's own Wi-Fi a bare LAN IP is unreachable, so
-    ``FREEDA_RELAY_BASE_URL`` lets a tunnel or a Tailscale host stand in front
-    of the relay — the URL handed out is built from it instead of the LAN IP.
+    ``FREEDA_RELAY_BASE_URL`` (or ``<home>/relay_base_url``, written by the
+    tunnel supervisor) lets a tunnel or a Tailscale host stand in front of the
+    relay — the URL handed out is built from it instead of the LAN IP.
     """
-    return os.environ.get("FREEDA_RELAY_BASE_URL", "").strip() or _lan_ip()
+    import relay_config
+    return relay_config.public_base() or _lan_ip()
 
 
 def _radio_table():
