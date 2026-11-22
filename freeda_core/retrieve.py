@@ -133,6 +133,7 @@ def candidates(principal: str = session_model.OWNER, query: str = "", *,
             "tier": "long", "id": item["id"], "kind": item["kind"],
             "text": item["text"], "tainted": bool(item["tainted"]),
             "status": str(item.get("status") or "active"),
+            "why": str(item.get("why") or ""),
             "pointer": "", "ts": int(item["created"] or 0),
             "score": float(item["score"]) * TIER_WEIGHTS["long"],
         })
@@ -150,6 +151,9 @@ def candidates(principal: str = session_model.OWNER, query: str = "", *,
         out.append({
             "tier": "intent", "id": item["id"], "kind": "intent",
             "text": item["text"], "tainted": bool(item["tainted"]),
+            "trigger": str(item.get("trigger") or ""),
+            "repeat": bool(item.get("repeat")),
+            "why": f"intent trigger {item.get('trigger') or ''}",
             "pointer": "", "ts": int(item["created"] or 0),
             "score": float(item["score"]) * TIER_WEIGHTS["intent"],
         })
@@ -263,6 +267,7 @@ def for_turn(user_text: str, principal: str = session_model.OWNER, *,
     used_tokens = 0
     shown: list[str] = []
     shown_items: list[dict[str, Any]] = []
+    intents: list[str] = []
     for candidate in cands[:max_items]:
         # The wall-clock ceiling stops a long fill, but a candidate already in
         # hand is effectively free to render: never drop everything (which is
@@ -280,6 +285,8 @@ def for_turn(user_text: str, principal: str = session_model.OWNER, *,
             shown_items.append({"id": candidate["id"],
                                 "kind": candidate["kind"],
                                 "text": candidate["text"]})
+            if candidate["tier"] == "intent":
+                intents.append(candidate["id"])
     if not lines:
         return ""
     _LAST_SHOWN[(str(principal), str(session))] = shown_items
@@ -287,5 +294,11 @@ def for_turn(user_text: str, principal: str = session_model.OWNER, *,
         try:
             mem.note_shown(principal, shown)
         except Exception:  # noqa: BLE001
+            pass
+    # A one-shot intent retires once it has actually been injected (X5).
+    for mem_id in intents:
+        try:
+            mem.fire_intent(principal, mem_id)
+        except Exception:  # noqa: BLE001 - firing is best effort
             pass
     return "[Relevant memory]\n" + "\n".join(lines)

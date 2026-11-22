@@ -60,8 +60,10 @@ class RememberTool(BaseTool):
         "'remember that ...', states a lasting preference or fact, or after a "
         "lesson worth keeping. kind: fact, preference, lesson, event, intent or "
         "project_note. An explicit owner statement is active at once; an "
-        "inference is only proposed for the owner to approve. Arguments: kind, "
-        "text, scope (optional), project (optional), trigger (optional), "
+        "inference is only proposed for the owner to approve. An intent needs a "
+        "trigger (project:<path>|keyword:<word>|date:<iso>) and fires once, then "
+        "retires; set repeat=true to keep it. Arguments: kind, text, scope "
+        "(optional), project (optional), trigger (optional), repeat (optional), "
         "ttl_days (optional)."
     )
     parameters = {
@@ -72,6 +74,7 @@ class RememberTool(BaseTool):
             "scope": {"type": "string"},
             "project": {"type": "string"},
             "trigger": {"type": "string"},
+            "repeat": {"type": "boolean"},
             "ttl_days": {"type": "number"},
         },
         "required": ["kind", "text"],
@@ -94,6 +97,7 @@ class RememberTool(BaseTool):
                 scope=str(args.get("scope") or "owner"),
                 project=str(args.get("project") or ""),
                 trigger=str(args.get("trigger") or ""), expires=expires,
+                repeat=bool(args.get("repeat")),
                 explicit=True)
         except ValueError as exc:
             return ToolResult.text(str(exc), is_error=True)
@@ -148,7 +152,9 @@ class RecallTool(BaseTool):
                                scope=("all" if scope in ("auto", "all") else scope))
             if items:
                 lines.append("Long-term memory:")
-                lines.extend("  " + _line(item) for item in items)
+                for item in items:
+                    why = f" [why: {item['why']}]" if item.get("why") else ""
+                    lines.append("  " + _line(item) + why)
                 used.extend(item["id"] for item in items)
         if "working" in tiers:
             block = working.get_text(principal, _session())
@@ -168,7 +174,8 @@ class RecallTool(BaseTool):
                     for row in rows[:k]:
                         pointer = row.get("pointer") or ""
                         text = str(row.get("text") or "").strip().replace("\n", " ")
-                        lines.append(f"  {pointer}: {text[:200]}")
+                        why = f" [why: {row['why']}]" if row.get("why") else ""
+                        lines.append(f"  {pointer}: {text[:200]}{why}")
             except Exception:  # noqa: BLE001 - episodes are best effort
                 pass
 
@@ -246,18 +253,38 @@ class MemoryInspectTool(BaseTool):
         if info is None:
             return ToolResult.text(f"no memory item {mem_id}", is_error=True)
         item = info["item"]
+        created = (time.strftime("%Y-%m-%d", time.localtime(item["created"]))
+                   if item["created"] else "unknown")
+        last = (time.strftime("%Y-%m-%d", time.localtime(item["last_used"]))
+                if item["last_used"] else "never")
         lines = [f"[{item['id']}] {item['kind']} ({item['status']}): {item['text']}",
                  f"scope: {item['scope']}"
                  + (f", project: {item['project']}" if item["project"] else "")
                  + f", salience: {item['salience']:.2f}"
                  + f", confidence: {item['confidence']:.2f}",
-                 f"used {item['use_count']} time(s), shown {item['shown_count']} time(s)"]
+                 f"added {created}; used {item['use_count']} time(s), last used "
+                 f"{last}; shown {item['shown_count']} time(s)"]
+        if item["kind"] == "intent" and item["trigger"]:
+            lines.append(f"trigger: {item['trigger']}"
+                         + (" (repeats)" if item["repeat"] else " (fires once)"))
         if item["superseded_by"]:
             lines.append(f"superseded by: {item['superseded_by']}")
         for src in info["sources"]:
-            note = src["note"] or (f"turn:{src['turn_id']}" if src["turn_id"] else "")
-            if note:
-                lines.append(f"source: {note}")
+            note = src["note"] or ""
+            turn = None
+            if src["turn_id"]:
+                try:
+                    from freeda_core import archive
+
+                    turn = archive.get_turn(principal, src["turn_id"])
+                except Exception:  # noqa: BLE001 - a missing archive is fine
+                    turn = None
+            where = f" ({turn['pointer']})" if turn else ""
+            said = ""
+            if turn and turn.get("text"):
+                said = ' you said: "' + " ".join(turn["text"].split())[:160] + '"'
+            if note or turn:
+                lines.append(f"source: {note or 'turn'}{where}{said}")
         history = ", ".join(f"{e['event']}" for e in info["history"])
         if history:
             lines.append(f"history: {history}")

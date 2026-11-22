@@ -120,7 +120,9 @@ def session_recall(principal: str, query: str, *, k: int = 5,
     if depth == "summary" and session:
         summaries = _matching_summaries(principal, session, query)
         if summaries:
-            out["results"] = summaries
+            out["results"] = [
+                dict(r, why=f"segment summary matched {query!r}")
+                for r in summaries]
             return out
 
     order = _scope_order(scope, session, project)
@@ -130,7 +132,9 @@ def session_recall(principal: str, query: str, *, k: int = 5,
         if not rows:
             continue
         best = min(float(r.get("score") or 0.0) for r in rows)
-        out["results"] = [dict(r, level="turn") for r in rows]
+        out["results"] = [
+            dict(r, level="turn", why=f"turn matched {query!r} in {level} scope")
+            for r in rows]
         if index > 0:
             out["widened"] = True
         # Only widen when the seat-of-pants score is weak.

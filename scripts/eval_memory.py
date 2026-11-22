@@ -2,10 +2,11 @@
 """Deterministic eval for the memory tiers (M2 store + M3 retrieval).
 
 No model in the loop: it exercises the long-term store (write policy, scope
-isolation, supersession, forgetting, migration) and the automatic pre-turn
-retrieval (cross-tier ranking, the block budget, the kill switch, latency).
-The acceptance scenarios it stands in for are L1/L2/L5/L7 (M2) and E1/E2/X4
-(M3), plus the metric rows in the tiers doc §12.
+isolation, supersession, forgetting, migration), the automatic pre-turn
+retrieval (cross-tier ranking, the block budget, the kill switch, latency) and
+M7 observability (inspect, why-matched search, one-shot intents, the audit log).
+The acceptance scenarios it stands in for are L1/L2/L5/L6/L7 (M2/M7), E1/E2/X4
+(M3) and X5 (M7), plus the metric rows in the tiers doc §12.
 
 Everything runs inside a throwaway ``FREEDA_HOME``; the real ``~/.freeda`` and
 ``~/.pyclaw`` are never read or written.
@@ -56,7 +57,8 @@ def main() -> int:
     import code_backend
     import freeda_sessions
     import skill_tools
-    from freeda_core import access, archive, consolidate, mem, retrieve, session_model, working
+    from freeda_core import (access, archive, audit, consolidate, mem, retrieve,
+                             session_model, working)
 
     freeda_sessions.session_dir = lambda: sessions          # type: ignore[assignment]
     freeda_sessions.INDEX_PATH = tmp / "sessions.json"      # type: ignore[assignment]
@@ -268,6 +270,61 @@ def main() -> int:
         decay_result = consolidate.decay(owner, now=old_ts + 200 * 86_400)
         check("M5 decay marks stale and expires intents",
               decay_result["stale"] >= 1 and decay_result["expired_intents"] == 1)
+
+        # ------------------------------------------------------ M7: intents + why
+        # L6: memory_inspect reports the item, where it came from and usage.
+        archive.ingest_turn(owner, session="m7", segment="m7.jsonl", seq=0,
+                            role="user", content="remember the atlas refresh cost is 40")
+        m7_turn = archive.search(owner, "atlas refresh cost")[0]["id"]
+        m7_item = mem.remember(owner, kind="fact", text="the atlas refresh cost is 40",
+                               explicit=True, turn_id=m7_turn)
+        info = mem.inspect(owner, m7_item["id"])
+        check("L6 inspect returns the item, its source and usage",
+              info["item"]["id"] == m7_item["id"]
+              and info["item"]["use_count"] == 0
+              and bool(info["sources"])
+              and info["sources"][0]["turn_id"] == m7_turn)
+
+        hit = mem.search(owner, "atlas refresh cost")[0]
+        check("M7 a search hit explains why it matched",
+              bool(hit.get("why")) and "fact" in hit["why"])
+
+        # X5: an intent fires once, in the right project, then retires.
+        once = mem.remember(owner, kind="intent", text="refresh the atlas",
+                            trigger="project:freeda-ai", explicit=True)
+        elsewhere = retrieve.for_turn("what is the status of things?", owner,
+                                      project="/work/other")
+        check("X5 a project intent stays quiet in another project",
+              "refresh the atlas" not in elsewhere
+              and mem.get(owner, once["id"])["status"] == "active")
+        here = retrieve.for_turn("what is the status of things?", owner,
+                                 project="/work/freeda-ai")
+        check("X5 a project intent fires once, then retires",
+              "refresh the atlas" in here
+              and mem.get(owner, once["id"])["status"] == "done")
+        check("X5 a retired intent never repeats",
+              "refresh the atlas" not in retrieve.for_turn(
+                  "what is the status of things?", owner,
+                  project="/work/freeda-ai"))
+
+        kept = mem.remember(owner, kind="intent", text="water the plants",
+                            trigger="keyword:plants", repeat=True, explicit=True)
+        retrieve.for_turn("the plants look dry", owner)
+        check("X5 a repeating intent stays active",
+              mem.get(owner, kept["id"])["status"] == "active")
+
+        # Audit: ids and counts only, never content.
+        drop = mem.remember(owner, kind="fact", text="a passing thought",
+                            explicit=False)
+        mem.reject(owner, drop["id"])
+        events = {r.get("event") for r in audit.read()}
+        check("M7 remember/inspect/intent/inbox writes are audited",
+              {"remember", "inspect", "intent_fired", "inbox_accept",
+               "inbox_reject"} <= events)
+        raw_log = audit.audit_path().read_text(encoding="utf-8")
+        check("M7 the audit log names ids, never content",
+              "quartz-harbor-77" not in raw_log
+              and "atlas refresh cost" not in raw_log)
 
         # ------------------------------------------------------------ migration
         import sqlite3

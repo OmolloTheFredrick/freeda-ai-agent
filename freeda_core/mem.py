@@ -7,9 +7,9 @@ guest query can never reach owner rows; within one root ``scope`` and
 :mod:`freeda_core.archive`).
 
 Typed items carry provenance, a status (proposed/active/superseded/stale/
-rejected), usage counters and an optional expiry, so the tiers above can rank,
-supersede and decay them rather than delete. Nothing sensitive is stored: text
-is redacted on the way in with the same Phase 4 rule as the archive.
+rejected/done), usage counters and an optional expiry, so the tiers above can
+rank, supersede and decay them rather than delete. Nothing sensitive is stored:
+text is redacted on the way in with the same Phase 4 rule as the archive.
 
 Standard library only.
 """
@@ -32,7 +32,7 @@ WRITE_LOCK = threading.RLock()
 
 #: Item kinds (tiers doc §3.3).
 KINDS = ("fact", "preference", "lesson", "event", "intent", "project_note")
-STATUSES = ("proposed", "active", "superseded", "stale", "rejected")
+STATUSES = ("proposed", "active", "superseded", "stale", "rejected", "done")
 #: Statuses that a default recall considers.
 DEFAULT_STATUSES = ("active", "proposed")
 
@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS mem (
   last_used INTEGER, use_count INTEGER DEFAULT 0, shown_count INTEGER DEFAULT 0,
   expires INTEGER, superseded_by TEXT,
   tainted INTEGER DEFAULT 0,
-  trigger TEXT
+  trigger TEXT,
+  repeat INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS mem_status ON mem(status);
 CREATE INDEX IF NOT EXISTS mem_kind ON mem(kind);
@@ -94,10 +95,21 @@ def _connect(principal: str) -> Iterator[sqlite3.Connection]:
     conn.row_factory = sqlite3.Row
     try:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         yield conn
         conn.commit()
     finally:
         conn.close()
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns introduced after a database was first created (idempotent)."""
+    try:
+        cols = {str(row[1]) for row in conn.execute("PRAGMA table_info(mem)")}
+    except sqlite3.Error:
+        return
+    if "repeat" not in cols:
+        conn.execute("ALTER TABLE mem ADD COLUMN repeat INTEGER DEFAULT 0")
 
 
 # --------------------------------------------------------------------------- query
@@ -183,6 +195,7 @@ def _row(principal: str, row: sqlite3.Row, *, score: float = 0.0) -> dict[str, A
         "superseded_by": str(row["superseded_by"] or ""),
         "tainted": bool(row["tainted"]),
         "trigger": str(row["trigger"] or ""),
+        "repeat": bool(row["repeat"] or 0),
         "score": float(score),
     }
     item["sources"] = sources(principal, item["id"])
@@ -205,6 +218,7 @@ def remember(principal: str, *, kind: str = "fact", text: str = "",
              explicit: bool = False, tainted: bool = False,
              confidence: float = 0.8, salience: float = 0.5,
              expires: Optional[int] = None, trigger: str = "",
+             repeat: bool = False,
              turn_id: Optional[int] = None, note: str = "",
              ts: Optional[float] = None) -> dict[str, Any]:
     """Write one item through the §5 policy.
@@ -226,11 +240,12 @@ def remember(principal: str, *, kind: str = "fact", text: str = "",
         conn.execute(
             "INSERT INTO mem(id, kind, text, scope, project, status, confidence, "
             "salience, created, updated, last_used, use_count, shown_count, "
-            "expires, superseded_by, tainted, trigger) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,0,0,0,?,?,?,?)",
+            "expires, superseded_by, tainted, trigger, repeat) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,0,0,0,?,?,?,?,?)",
             (mem_id, kind, safe, scope or "owner", project or None, status,
              float(confidence), float(salience), now, now,
-             int(expires or 0), None, 1 if tainted else 0, trigger or None))
+             int(expires or 0), None, 1 if tainted else 0, trigger or None,
+             1 if repeat else 0))
         conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
                      "VALUES(?,?,?,?)", (now, mem_id, "created", status))
         if turn_id is not None or note:
@@ -238,6 +253,8 @@ def remember(principal: str, *, kind: str = "fact", text: str = "",
                          "VALUES(?,?,?)",
                          (mem_id, int(turn_id) if turn_id is not None else None,
                           note or (f"turn:{turn_id}" if turn_id is not None else source)))
+    audit.record("remember", principal=principal, id=mem_id, kind=kind,
+                 status=status, explicit=bool(explicit), tainted=bool(tainted))
     return get(principal, mem_id) or {"id": mem_id, "kind": kind, "text": safe,
                                       "status": status}
 
@@ -319,6 +336,33 @@ def note_used(principal: str, ids: Sequence[str], *, ts: Optional[float] = None)
             conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
                          "VALUES(?,?,?,?)", (now, mem_id, "used", ""))
     return len(ids)
+
+
+def fire_intent(principal: str, mem_id: str, *, keep: Optional[bool] = None,
+                ts: Optional[float] = None) -> Optional[dict[str, Any]]:
+    """Record that an intent was shown, and retire it unless it repeats.
+
+    A one-shot intent is marked ``done`` so it is mentioned once and then stops
+    being recalled (X5); ``keep=True`` (or ``repeat`` at write time) leaves it
+    active. Returns the updated item, or ``None`` for a non-intent.
+    """
+    current = get(principal, mem_id)
+    if current is None or current["kind"] != "intent":
+        return None
+    now = int(ts if ts is not None else time.time())
+    kept = bool(current.get("repeat")) if keep is None else bool(keep)
+    with WRITE_LOCK, _connect(principal) as conn:
+        conn.execute("UPDATE mem SET use_count = use_count + 1, last_used = ?, "
+                     "updated = ? WHERE id = ?", (now, now, mem_id))
+        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+                     "VALUES(?,?,?,?)",
+                     (now, mem_id, "fired", "kept" if kept else "done"))
+        if not kept:
+            conn.execute("UPDATE mem SET status='done' WHERE id=?", (mem_id,))
+            conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+                         "VALUES(?,?,?,?)", (now, mem_id, "done", "fired once"))
+    audit.record("intent_fired", principal=principal, id=mem_id, kept=kept)
+    return get(principal, mem_id)
 
 
 # --------------------------------------------------------------------------- read
@@ -441,8 +485,25 @@ def search(principal: str, query: str, *, kinds: Optional[Sequence[str]] = None,
     for row in ranked:
         item = _row(principal, row, score=_rank(row))
         item["match"] = query
+        item["why"] = _why(item, query)
         out.append(item)
     return out
+
+
+def _why(item: dict[str, Any], query: str) -> str:
+    """A short, human-readable reason this item matched (M7)."""
+    bits = [item["kind"]]
+    if item.get("status") and item["status"] != "active":
+        bits.append(item["status"])
+    if item.get("trigger"):
+        bits.append(f"trigger {item['trigger']}")
+    if item.get("use_count"):
+        bits.append(f"used {item['use_count']}x")
+    if item.get("tainted"):
+        bits.append("tainted")
+    if query and query != "*":
+        bits.append(f"matched {query!r}")
+    return ", ".join(bits)
 
 
 def kinds_summary(principal: str, query: str = "", *, k: int = 20,
@@ -461,6 +522,7 @@ def inspect(principal: str, mem_id: str) -> Optional[dict[str, Any]]:
     item = get(principal, mem_id)
     if item is None:
         return None
+    audit.record("inspect", principal=principal, id=mem_id)
     return {"item": item, "sources": item["sources"], "history": events(principal, mem_id)}
 
 
@@ -505,6 +567,8 @@ def accept(principal: str, mem_id: str, *, text: Optional[str] = None,
     with WRITE_LOCK, _connect(principal) as conn:
         conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
                      "VALUES(?,?,?,?)", (now, mem_id, "accepted", target or ""))
+    audit.record("inbox_accept", principal=principal, id=mem_id,
+                 superseded=target or None, edited=text is not None)
     return get(principal, mem_id)
 
 
@@ -519,6 +583,7 @@ def reject(principal: str, mem_id: str, *, ts: Optional[float] = None
     with WRITE_LOCK, _connect(principal) as conn:
         conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
                      "VALUES(?,?,?,?)", (now, mem_id, "rejected", ""))
+    audit.record("inbox_reject", principal=principal, id=mem_id)
     return item
 
 

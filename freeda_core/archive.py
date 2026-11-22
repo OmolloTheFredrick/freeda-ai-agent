@@ -387,6 +387,36 @@ def tool_calls(principal: str = session_model.OWNER
     return out
 
 
+def get_turn(principal: str, turn_id: int) -> Optional[dict[str, Any]]:
+    """One archived turn by id, with its pointer and text (for inspection)."""
+    if not archive_path(principal).exists():
+        return None
+    try:
+        with _connect(principal) as conn:
+            row = conn.execute(
+                "SELECT id, session, segment, seq, role, source, ts, scope, "
+                "tainted, content FROM turns WHERE id=? AND deleted_at IS NULL",
+                (int(turn_id),)).fetchone()
+    except (sqlite3.Error, TypeError, ValueError):
+        return None
+    if row is None:
+        return None
+    return {
+        "id": int(row["id"]),
+        "session": str(row["session"] or ""),
+        "segment": str(row["segment"] or ""),
+        "seq": int(row["seq"] or 0),
+        "role": str(row["role"] or ""),
+        "source": str(row["source"] or ""),
+        "ts": int(row["ts"] or 0),
+        "scope": str(row["scope"] or "owner"),
+        "tainted": bool(row["tainted"]),
+        "text": str(row["content"] or ""),
+        "pointer": (f"{row['session']}#{row['segment']}"
+                    f"#{row['seq']}-{row['seq']}"),
+    }
+
+
 def search(principal: str, query: str, *, scope: str = "all",
            session: str = "", project: str = "", k: int = 8,
            include_hidden: bool = True) -> list[dict[str, Any]]:
