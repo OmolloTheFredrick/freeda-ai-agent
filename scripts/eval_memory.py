@@ -56,7 +56,7 @@ def main() -> int:
     import code_backend
     import freeda_sessions
     import skill_tools
-    from freeda_core import access, archive, mem, retrieve, session_model
+    from freeda_core import access, archive, consolidate, mem, retrieve, session_model, working
 
     freeda_sessions.session_dir = lambda: sessions          # type: ignore[assignment]
     freeda_sessions.INDEX_PATH = tmp / "sessions.json"      # type: ignore[assignment]
@@ -241,6 +241,33 @@ def main() -> int:
         mem.accept(owner, proposal["id"])
         check("M4 accepting a proposal makes it active",
               mem.get(owner, proposal["id"])["status"] == "active")
+
+        # ---------------------------------------------------------- M5: consolidate + decay
+        from freeda_core import consolidate
+
+        working.add(owner, "m5-task", "Decisions", "Use JSONL for segments", pin=True)
+        working.add(owner, "m5-task", "Constraints", "Do not edit existing transcripts", pin=True)
+        working.add(owner, "m5-task", "Open items", "Decide segment file format", status="done")
+        working.add(owner, "m5-task", "Findings", "PyClaw Session.save writes JSON")
+        result = consolidate.consolidate(owner, "m5-task", summary="Task completed")
+        check("M5 working_done creates proposals for durable items",
+              len(result["proposals"]) == 4 and result["events"] and result["archived"])
+        # Duplicate detection: no proposal for already-stored item.
+        mem.remember(owner, kind="fact", text="Use JSONL for segments", explicit=True)
+        working.add(owner, "m5-task-2", "Decisions", "Use JSONL for segments", pin=True)
+        result2 = consolidate.consolidate(owner, "m5-task-2", summary="Task 2")
+        check("M5 duplicate bumps salience, no proposal",
+              result2["proposals"] == [] and len(result2["events"]) == 1)
+
+        # Decay: stale items, expired intents.
+        old_ts = int(1_700_000_000)
+        mem.remember(owner, kind="fact", text="ancient low-salience fact", explicit=True,
+                     salience=0.2, ts=old_ts)
+        mem.remember(owner, kind="intent", text="do it", explicit=True,
+                     trigger="date:2020-01-01", ts=old_ts)
+        decay_result = consolidate.decay(owner, now=old_ts + 200 * 86_400)
+        check("M5 decay marks stale and expires intents",
+              decay_result["stale"] >= 1 and decay_result["expired_intents"] == 1)
 
         # ------------------------------------------------------------ migration
         import sqlite3

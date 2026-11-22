@@ -146,6 +146,20 @@ class WorkingDoneTool(BaseTool):
         lines.append(status)
         if archived is not None:
             lines.append(f"archived to {archived}")
+        # M5: consolidate the working notebook into long-term memory.
+        try:
+            from freeda_core import consolidate
+
+            result = consolidate.consolidate(principal, session,
+                                             summary=note, segment=archived.name if archived else "")
+            props = result.get("proposals") or []
+            if props:
+                lines.append(f"\n{len(props)} proposal(s) created for the inbox:")
+                for p in props:
+                    lines.append(f"  [{p['id']}] {p['kind']}: {p['text']}")
+                lines.append("Review with memory_inbox_list / memory_inbox_resolve.")
+        except Exception as exc:  # noqa: BLE001 - consolidation is best effort
+            print(f"[freeda] consolidation skipped: {type(exc).__name__}: {exc}", flush=True)
         return ToolResult.text("\n".join(lines))
 
 
