@@ -15,6 +15,14 @@ version = 1
 read_only = ['identity_get', 'recall', 'memory_inspect', 'session_*']
 # Web tools for non-owner chat roles: search the web and read a page.
 internet = ['exa_search', 'exa_fetch']
+# Self-inspection: the tool list and the skill catalog.
+meta = ['list_all_tools', 'list_all_skills']
+# The skill library: read, add (owner approves), mark used, suggest, stats.
+skills = ['skill_*']
+# Mid-task scratchpad, pinned context, and the working-memory store.
+working = ['working_*', 'context_*']
+# Music/media control on the device that asked.
+media = ['media']
 
 [roles.owner]
 modes = ['chat', 'plan', 'work', 'code']
@@ -31,10 +39,10 @@ deny = ['master_*', 'contacts_*', 'relationship_*']
 memory_scopes = ['all', 'role:friend']
 approvals = 'owner'
 
-# Family (e.g., a sibling): chat + contacts + web, their own memory scope.
+# Family (e.g., a sibling): chat + contacts + web + skills, their own memory scope.
 [roles.family]
 modes = ['chat']
-allow = ['@read_only', 'contacts_*', '@internet']
+allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media']
 deny = ['master_*', 'relationship_*']
 memory_scopes = ['role:friend', 'role:family']
 approvals = 'owner'
@@ -42,7 +50,7 @@ approvals = 'owner'
 # Partner (e.g., a girlfriend): same tool access; sensitive info in its own scope.
 [roles.partner]
 modes = ['chat']
-allow = ['@read_only', 'contacts_*', '@internet']
+allow = ['@read_only', 'contacts_*', '@internet', '@meta', '@skills', '@working', '@media']
 deny = ['master_*', 'relationship_*']
 memory_scopes = ['role:friend', 'role:partner']
 approvals = 'owner'

@@ -154,3 +154,44 @@ def test_internet_tools_filter_end_to_end(access_config):
                                 "exa_search", "exa_fetch"}
         assert {name for name, _ in blocked} == {"master_get", "relationship_get"}
 
+
+# --- skills / meta / media / working-memory groups (@skills, @meta, ...) ----
+
+ASSISTANT_TOOLS = [
+    # skills
+    "skill_read", "skill_add", "skill_used", "skill_suggest", "skill_stats",
+    # meta (self-inspection)
+    "list_all_tools", "list_all_skills",
+    # media
+    "media",
+    # working memory + pinned context
+    "working_add", "working_get", "working_update", "working_done",
+    "working_clear", "context_pin", "context_status",
+    "working_memory_add", "working_memory_get", "working_memory_clear",
+]
+
+
+def test_family_and_partner_get_skills_meta_media_and_working(access_config):
+    cfg = _cfg(access_config)
+    for role in ("family", "partner"):
+        for tool in ASSISTANT_TOOLS:
+            assert _decide(tool, role, cfg).allowed, (role, tool)
+
+
+def test_assistant_groups_require_the_allow(access_config):
+    # guest has only identity_get: none of the assistant tools are granted,
+    # so the groups are what carry the access.
+    cfg = _cfg(access_config)
+    for tool in ("skill_read", "list_all_tools", "media", "working_add"):
+        d = _decide(tool, "guest", cfg)
+        assert not d.allowed and d.gate == "role", tool
+
+
+def test_assistant_tools_do_not_open_power_or_owner_files(access_config):
+    cfg = _cfg(access_config)
+    for role in ("family", "partner"):
+        for tool in ("master_set", "relationship_set", "exec", "email",
+                     "identity_add", "memory_add"):
+            d = _decide(tool, role, cfg)
+            assert not d.allowed and d.gate == "role", (role, tool)
+

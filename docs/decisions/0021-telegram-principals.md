@@ -125,3 +125,25 @@ private scope or the owner's files. `tests/test_policy.py` covers the group
 grant, that a role without `@internet` is gated, and that the owner files stay
 denied end-to-end. `config/access.example.toml` now ships the group and the
 family/partner roles.
+
+## Follow-up: skills, meta, media and working memory too (2026-11-22)
+Bryan and Tasha could chat, read contacts and reach the web, but could not
+inspect their own toolset, use skills, or keep a scratchpad — all tools the owner
+has in the same chat mode. Four more named groups extend the family/partner
+`allow`:
+```
+meta    = ['list_all_tools', 'list_all_skills']
+skills  = ['skill_*']
+working = ['working_*', 'context_*']
+media   = ['media']
+```
+Both roles move from 12 to **30** chat tools. The grants are safe by
+construction: `list_all_tools` already filters to the caller's own policy;
+working memory and pinned context are keyed per `(principal, session)`; and
+`skill_add` writes a **draft** that needs the owner's approval (these roles set
+`approvals = 'owner'`). Power tools and owner files stay blocked — `exec`,
+`email`, `mpesa_transactions`, `memory_add`/`memory_search`/`forget`,
+`identity_add`, `self_*`, `switch_mode`, `master_*` and `relationship_*` remain
+denied. Roles stay `modes = ['chat']`; every granted tool lives in chat mode, so
+no mode was added. `tests/test_policy.py` covers the four groups, that a role
+without them is gated, and that power/owner tools stay denied.
