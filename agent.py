@@ -49,6 +49,7 @@ from recall_tools import (
 )
 from compaction_tools import CompactNowTool
 from skill_tools import SkillReadTool, SkillAddTool, SkillUsedTool, prompt_block
+from skill_connection_tools import SkillSuggestTool, SkillStatsTool
 from meta_tools import ListAllToolsTool, ListAllSkillsTool
 
 # Mode logic lives in context.py, shared with assistant.py and the orb.
@@ -212,7 +213,8 @@ def select_tools(found: dict, modules: dict, mode: str = None):
         WorkingMemoryAddTool(), WorkingMemoryGetTool(), WorkingMemoryClearTool(),
     ])
     # Freeda procedural memory: the reviewed skill catalog
-    ordered.extend([SkillReadTool(), SkillAddTool(), SkillUsedTool()])
+    ordered.extend([SkillReadTool(), SkillAddTool(), SkillUsedTool(),
+                    SkillSuggestTool(), SkillStatsTool()])
     # Freeda meta tools: self-inspection of the toolset and skill catalog
     ordered.extend([ListAllToolsTool(), ListAllSkillsTool()])
     # Freeda search tools

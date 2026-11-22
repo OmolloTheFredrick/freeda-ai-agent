@@ -8,6 +8,8 @@
       "skill_read",
       "skill_add",
       "skill_used",
+      "skill_suggest",
+      "skill_stats",
       "list_all_tools",
       "list_all_skills",
       "contacts_search",
@@ -57,6 +59,8 @@
       "skill_read",
       "skill_add",
       "skill_used",
+      "skill_suggest",
+      "skill_stats",
       "list_all_tools",
       "list_all_skills",
       "contacts_search",
@@ -292,6 +296,16 @@
       "cmd": "/skill_used",
       "desc": "Log that a skill ran, with evidence",
       "source": "skill_tools"
+    },
+    "skill_suggest": {
+      "cmd": "/skill_suggest",
+      "desc": "Suggest a skill, draft or repeated procedure for a task",
+      "source": "skill_connection_tools"
+    },
+    "skill_stats": {
+      "cmd": "/skill_stats",
+      "desc": "Show skill uses, successes, failures and revision flags",
+      "source": "skill_connection_tools"
     },
     "list_all_tools": {
       "cmd": "/all_tools",

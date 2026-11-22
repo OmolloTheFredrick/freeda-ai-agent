@@ -35,12 +35,7 @@ DEFAULT_ITEMS = 8
 #: cannot blow the whole block budget (X4).
 MAX_LINE_CHARS = 320
 
-_WORD_RE = re.compile(r"[A-Za-z0-9_]+")
 _NESTED_MEMORY_PREFIX = re.compile(r"^\(memory\s+m_[a-f0-9]+,\s*[^)]+\)\s*", re.I)
-_STOP = frozenset(
-    "the and for you your with that this have was were are but not can could "
-    "would should what when where which who how why did does about into from "
-    "then than them they there here please thanks thank".split())
 
 #: The long-term items the last block showed, per ``(principal, session)``, so a
 #: correction on the following turn can supersede the item it refers to (M4).
@@ -81,22 +76,6 @@ def _recency(ts: int, now: float) -> float:
         return 1.0
     age_days = max(0.0, (now - float(ts)) / 86_400.0)
     return 1.0 / (1.0 + age_days / 90.0)
-
-
-def _tokens(text: str) -> set[str]:
-    return {t.lower() for t in _WORD_RE.findall(str(text or ""))
-            if len(t) >= 3 and t.lower() not in _STOP}
-
-
-def _overlap(query: str, use_when: str) -> float:
-    """Fraction of the query's significant words that appear in ``use_when``."""
-    q = _tokens(query)
-    if not q:
-        return 0.0
-    w = _tokens(use_when)
-    if not w:
-        return 0.0
-    return len(q & w) / len(q)
 
 
 def _trigger_fires(trigger: str, *, project: str, text: str, now: float) -> bool:
@@ -198,17 +177,13 @@ def candidates(principal: str = session_model.OWNER, query: str = "", *,
         pass
 
     try:
-        import skill_tools
+        from . import skill_match
 
-        for skill in skill_tools.active_skills():
-            use_when = str((skill.get("fields") or {}).get("use when") or "")
-            match = _overlap(query, use_when)
-            if match <= 0:
-                continue
+        for hit in skill_match.match(query, limit=skill_match.MAX_SUGGESTIONS):
             out.append({
-                "tier": "skill", "id": str(skill.get("id") or ""), "kind": "skill",
-                "text": use_when, "tainted": False, "pointer": "", "ts": 0,
-                "score": match * TIER_WEIGHTS["skill"],
+                "tier": "skill", "id": hit["id"], "kind": "skill",
+                "text": hit["use_when"], "tainted": False, "pointer": "", "ts": 0,
+                "score": hit["score"] * TIER_WEIGHTS["skill"],
             })
     except Exception:  # noqa: BLE001
         pass

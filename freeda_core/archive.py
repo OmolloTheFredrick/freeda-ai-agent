@@ -354,6 +354,39 @@ def count_turns(principal: str, session: str = "") -> int:
         return 0
 
 
+def tool_calls(principal: str = session_model.OWNER
+               ) -> dict[str, list[dict[str, Any]]]:
+    """Ordered tool invocations per session.
+
+    Returns ``{session: [{name, segment, seq, ts}, ...]}`` in ``seq`` order.
+    Only rows recorded as tool calls (``source='tool:<name>'``) are included,
+    so a repeated procedure can be recovered from the archive without a model
+    call (M6 candidate detection).
+    """
+    if not archive_path(principal).exists():
+        return {}
+    try:
+        with _connect(principal) as conn:
+            rows = conn.execute(
+                "SELECT session, segment, seq, source, ts FROM turns "
+                "WHERE source LIKE 'tool:%' AND deleted_at IS NULL "
+                "ORDER BY session, seq").fetchall()
+    except sqlite3.Error:
+        return {}
+    out: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        name = str(row["source"] or "")[len("tool:"):]
+        if not name:
+            continue
+        out.setdefault(str(row["session"] or ""), []).append({
+            "name": name,
+            "segment": str(row["segment"] or ""),
+            "seq": int(row["seq"] or 0),
+            "ts": int(row["ts"] or 0),
+        })
+    return out
+
+
 def search(principal: str, query: str, *, scope: str = "all",
            session: str = "", project: str = "", k: int = 8,
            include_hidden: bool = True) -> list[dict[str, Any]]:

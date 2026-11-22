@@ -74,7 +74,7 @@ Phase 1 already added the principal gate (`policy.filter_tools`) in the client, 
 | M3 | Automatic retrieval ✅ | M2, base §20 work | folds into base Phase 4/5 §20 |
 | M4 | Candidate extractor + inbox ✅ | M2 | after base Phase 6 |
 | M5 | Consolidation + decay ✅ | M1, M4 | after M4 |
-| M6 | Skill connection | M3, M5 | after M5 |
+| M6 | Skill connection ✅ | M3, M5 | after M5 |
 | M7 | Intents + observability | M3 | last |
 
 Rule unchanged: do not start M(N+1) until M(N)'s acceptance scenarios pass. M0/M1 can run in parallel with base Phase 4/5 work (different files), but M2 must not start before base Phase 4's `archive.db` exists, because `mem_sources.turn_id` points into it.
@@ -169,8 +169,9 @@ Verified: `pytest` 205 passed (was 191); harnesses `FAILURES: none`; `eval_recal
 Accept: **W5** (`working_done` shows one summary, batches proposals once, writes one event with a pointer, archives + clears; no silent long-term writes, no per-item nagging). Tests: `test_consolidate.py` (9).
 Verified: `pytest` 237 passed (was 228); harnesses `FAILURES: none`; `eval_recall.py` 11/11; `eval_memory.py` 27/27; phase4 live smoke 8/8.
 
-**M6 — skill connection.** `freeda_core/skill_match.py`; "use when" FTS match adds ≤ 2 `[Skill match: …]` lines; `skill_suggest`; repeated-procedure detection (same ordered tool calls 3+ times across sessions) → draft proposal with evidence pointers; `skill_stats`; demotion/revise proposal after repeated failures (reuse `skill_tools.promote/demote` behind the approval broker); project vs global scope.
-Accept: **P1** (draft from three episodes, evidence pointers, approval card, not auto-active), **P2** (match line present, follows recipe, records outcome), **P3** (two same-reason failures ⇒ revise proposal, no silent edit), **P4** (project-only skill not offered elsewhere). Tests: `test_skill_match.py`, `test_skill_stats.py`.
+**M6 — skill connection. ✅ DONE.** `freeda_core/skill_match.py`: `match(query, limit=2)` / `lines(query)` add at most two `[Skill match: <id>, use when: ...]` lines (the always-loaded index is unchanged); `stats()` / `uses()` read `skill_tools.HISTORY` back into uses, successes, failures, partials and last-used; `failure_proposal(id)` proposes a revision after two consecutive failures (the active recipe is never edited) and `proposals()` lists them; `repeated_procedures(principal, min_repeats=3)` recovers ordered tool calls from the archive, keeps runs that recur in three or more sessions, drops runs contained in a longer one, and returns candidates with episode pointers; `suggest(task)` combines matches, matching drafts and candidates. `archive.py` gains `tool_calls(principal)`. `retrieve.candidates` delegates skill matching to `skill_match.match`, keeping one ranking and the two-line cap. `skill_connection_tools.py`: `skill_suggest`, `skill_stats` (read-only; registered in `select_tools` and both gates). `consolidate.consolidate` returns `skill_candidates`; `WorkingDoneTool` lists them once. `isolated_transcripts` also redirects `skill_tools.HISTORY`. Decision `0019`.
+Accept: **P1** (candidate from three sessions, evidence pointers, approval card, not auto-active), **P2** (match line present, follows recipe, records outcome), **P3** (two same-reason failures ⇒ revise proposal, no silent edit), **P4** (project-only skill not offered elsewhere). Tests: `test_skill_match.py` (7), `test_skill_stats.py` (8).
+Verified: `pytest` 261 passed; `eval_memory.py` 27/27; `eval_recall.py` 11/11; phase4 live smoke 8/8; root harnesses `FAILURES: none`.
 
 **M7 — intents + observability.** Intents with triggers (`project:<path>|keyword:<w>|date:<iso>`); `memory_inspect` explanations; recall "why matched" reasons; audit records.
 Accept: **L6** (inspect shows item, source, use count), **X5** (intent fires once in the right project, then done unless kept), **X6** (whole-chain replay: constraint survives two compactions, approved items answer a week later, rejected item never reappears, episode pointer offered, matching skill offered). Tests: `test_intents.py`, `test_observability.py`, full `eval_memory.py`.
@@ -216,4 +217,5 @@ Consolidated with the base plan's §8; new/emory-specific rows only:
 8. Keep `eval_memory.py` beside `eval_recall.py`; wire the planted-fact test into CI as the tiers doc §12 asks. ✅ `scripts/eval_memory.py` added (19 checks).
 9. Build **M4** (candidate extractor + inbox): `freeda_core/extract.py`, `memory_inbox_list/resolve`, supersession on correction. ✅ DONE.
 10. Build **M5** (consolidation + decay): `freeda_core/consolidate.py`, the `working_done` flow and the idle decay pass, satisfying W5. Tests `test_consolidate.py` (9). ✅ DONE.
-11. Build **M6** (skill connection) next: `freeda_core/skill_match.py`, `skill_suggest`, repeated-procedure detection, `skill_stats`.
+11. Build **M6** (skill connection): `freeda_core/skill_match.py`, `skill_suggest`, repeated-procedure detection, `skill_stats`, the two-line match cap. Tests `test_skill_match.py` (7), `test_skill_stats.py` (8). ✅ DONE.
+12. Build **M7** (intents + observability) next: intent triggers, `memory_inspect` explanations, recall "why matched", audit records.

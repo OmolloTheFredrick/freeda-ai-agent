@@ -99,6 +99,8 @@ def isolated_transcripts(tmp_path, monkeypatch):
     skills.mkdir()
     monkeypatch.setattr(skill_tools, "GLOBAL_SKILLS", skills / "freeda_skills.md")
     monkeypatch.setattr(skill_tools, "LOCK_FILE", skills / ".skills.lock")
+    monkeypatch.setattr(skill_tools, "HISTORY",
+                        skills / "freeda_skill_history.jsonl")
     monkeypatch.setattr(skill_tools, "project_root", lambda: home)
     (home / ".freeda").mkdir(parents=True, exist_ok=True)
     return {"sessions": sessions, "code": home, "skills": skills}

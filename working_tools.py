@@ -158,6 +158,15 @@ class WorkingDoneTool(BaseTool):
                 for p in props:
                     lines.append(f"  [{p['id']}] {p['kind']}: {p['text']}")
                 lines.append("Review with memory_inbox_list / memory_inbox_resolve.")
+            candidates = result.get("skill_candidates") or []
+            if candidates:
+                lines.append(f"\n{len(candidates)} repeated procedure(s) could be "
+                             "saved as a skill:")
+                for candidate in candidates:
+                    steps = " -> ".join(candidate["steps"])
+                    lines.append(f"  {steps} ({candidate['repeats']} sessions)")
+                lines.append("Draft one with skill_add (it stays a draft until "
+                             "approved); skill_suggest shows the evidence.")
         except Exception as exc:  # noqa: BLE001 - consolidation is best effort
             print(f"[freeda] consolidation skipped: {type(exc).__name__}: {exc}", flush=True)
         return ToolResult.text("\n".join(lines))

@@ -81,12 +81,14 @@ def consolidate(principal: str, session: str, *,
     Returns ``{"proposals", "events", "archived", "skipped"}``.
     """
     if not enabled():
-        return {"proposals": [], "events": [], "archived": None, "skipped": True}
+        return {"proposals": [], "events": [], "archived": None, "skipped": True,
+                "skill_candidates": []}
 
     ts = int(now if now is not None else time.time())
     wf = working.load(principal, session)
     if wf.is_empty():
-        return {"proposals": [], "events": [], "archived": None, "skipped": True}
+        return {"proposals": [], "events": [], "archived": None, "skipped": True,
+                "skill_candidates": []}
 
     # Collect entries that are worth promoting.
     # Pinned Decisions/Constraints + closed Open items + Findings/Refs.
@@ -146,11 +148,22 @@ def consolidate(principal: str, session: str, *,
     # Archive and clear the working file.
     archived = working.archive(principal, session)
 
+    # M6: queue candidates, never write them. A repeated tool-call run is only a
+    # hint; the owner approves a draft through skill_add's card.
+    skill_candidates: list[dict[str, Any]] = []
+    try:
+        from . import skill_match
+
+        skill_candidates = skill_match.repeated_procedures(principal)
+    except Exception:  # noqa: BLE001 - candidate detection is best effort
+        skill_candidates = []
+
     return {
         "proposals": proposals,
         "events": [event_item],
         "archived": str(archived) if archived else None,
         "skipped": False,
+        "skill_candidates": skill_candidates,
     }
 
 
