@@ -141,6 +141,73 @@ def test_link_text_options_are_numbered(monkeypatch):
     assert "https://s/a" in text and "https://s/b" in text
 
 
+def test_link_movie_hands_out_a_watch_page(monkeypatch):
+    """A movie with a relayed master becomes a browser page, not a silent HLS."""
+    monkeypatch.setattr(mobile_media, "search", lambda kind, query: {"items": [_hit("Dune (2021)", "Movie", target="https://prov/page")]})
+    monkeypatch.setattr(mobile_media, "play", lambda kind, target: {
+        "kind": "movie", "url": "http://127.0.0.1:9/p/variant.m3u8", "hls": True, "audio": "http://127.0.0.1:9/p/audio.m3u8",
+        "title": "Dune (2021)", "subtitle": "Movie", "thumb": "", "shareUrl": "https://prov/page",
+        "hlsMaster": "http://127.0.0.1:9/p/MASTER.m3u8", "qualities": []})
+    item = mobile_media.link("movie", "dune")["items"][0]
+    assert item["playable"].endswith("/w/MASTER")
+    assert item["browser_page"] is True
+    assert item["playable_hls"] is False
+    text = mct.MediaControlTool._link_text(mobile_media.link("movie", "dune"), False)
+    assert "open in any browser" in text
+
+
+def test_play_keeps_the_relayed_master(monkeypatch):
+    """``play`` must pass ``hlsMaster`` through — dropping it silently lost audio."""
+    class _Res:
+        @staticmethod
+        def resolve_video(page):
+            return {"url": "https://v", "hls": True, "audio": "https://a", "title": "T",
+                    "channel": "C", "thumb": "", "pageUrl": "https://page",
+                    "qualities": [], "hlsMaster": "http://127.0.0.1:9/p/master.m3u8"}
+
+    class _Hub:
+        res = _Res()
+
+    monkeypatch.setattr(mobile_media, "_hub", lambda: _Hub())
+    monkeypatch.setattr(mobile_media, "_first_hit", lambda target: target)
+    out = mobile_media.play("movie", "https://provider.example/page")
+    assert out["hlsMaster"] == "http://127.0.0.1:9/p/master.m3u8"
+
+
+def test_watch_page_is_served_as_html(monkeypatch):
+    """The watch route returns a player page that points at the /p/ stream."""
+    import urllib.request
+
+    import movie_providers
+
+    url = movie_providers.RELAY.url_for("https://cdn.example/index.m3u8",
+                                        "https://provider.example/", "api_key=k")
+    page = movie_providers.RELAY.page_for(url)
+    assert "/w/" in page and page.rsplit("/", 1)[-1] == url.rsplit("/", 1)[-1].removesuffix(".m3u8")
+    with urllib.request.urlopen(page, timeout=5) as resp:
+        body = resp.read().decode()
+        assert resp.status == 200
+        assert resp.headers.get("Content-Type", "").startswith("text/html")
+    assert 'src = "/p/' in body and "hls.js" in body
+
+
+def test_master_rewrite_drops_the_tiles_preview():
+    import movie_providers
+
+    master = "\n".join([
+        "#EXTM3U",
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="1. English",URI="track_english.m3u8"',
+        '#EXT-X-STREAM-INF:BANDWIDTH=5000000,AUDIO="aac",RESOLUTION=1920x1080',
+        "tiles.m3u8",
+        '#EXT-X-STREAM-INF:BANDWIDTH=2000000,AUDIO="aac",RESOLUTION=1280x720',
+        "video_720p.m3u8",
+    ])
+    out = movie_providers.PlaylistRelay._drop_preview_variants(master)
+    assert "tiles" not in out
+    assert "video_720p.m3u8" in out
+    assert "track_english.m3u8" in out
+
+
 def test_link_tool_asks_for_a_query_before_resolving():
     """An empty query answers with a nudge, never a network call."""
     said = mct.MediaControlTool._run(None, "link", {"action": "link"})
@@ -155,5 +222,5 @@ def test_link_tool_notes_a_lan_only_movie_link(monkeypatch):
         "qualities": []})
     monkeypatch.setattr(mobile_media, "_hub", lambda: (_ for _ in ()).throw(RuntimeError("provider page")))
     text = mct.MediaControlTool._link_text(mobile_media.link("movie", "dune"), False)
-    assert "opens on your own network" in text
+    assert "only on your own network" in text
     assert "HLS" in text

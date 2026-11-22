@@ -48,3 +48,25 @@ Add the query without a new permission and without side effects:
 Tests: ``tests/test_media_link.py`` (URL choice, expiry parsing, read-only, the
 option list and the tool text). Caveat kept visible in the answer: stream links
 expire (YouTube ~6h) and movie links only work on the LAN while Freeda runs.
+
+## Follow-up: movie links must open in a browser (2026-11-23)
+A pasted movie link did nothing in Firefox. Two causes: Firefox and Chrome have
+no native HLS, and the link we handed out was the *video-only* variant — the
+provider's master (``index.m3u8``) is what carries the audio rendition
+(``#EXT-X-MEDIA:TYPE=AUDIO``), which the player payload dropped. VidBolt masters
+also list a ``tiles.m3u8`` sprite as their top rendition, so a naive player picks
+a thumbnail grid.
+
+- ``media_player.resolve_video`` now keeps the relayed master as ``hlsMaster``
+  (``media_player.py``), and ``mobile_media.play`` passes it through
+  (``mobile_media.py``).
+- ``PlaylistRelay`` grows ``page_for`` / a ``/w/<token>`` route that serves a
+  small hls.js player page (``movie_providers.py``), and ``_rewrite`` drops
+  ``tiles`` preview variants so no player (page or ``<video>``) picks the grid.
+- ``mobile_media._browser_link`` returns that watch page for a provider movie,
+  so Firefox/Chrome/Safari all play picture and sound. The tool notes
+  "open in any browser".
+
+Known limits kept honest in the answer: the page needs the hls.js CDN on first
+load (Safari falls back to native HLS), and the relay's ephemeral port means a
+movie link dies on a bridge restart.

@@ -123,6 +123,7 @@ def play(kind: str, target: str) -> dict:
                 "subtitle": data.get("channel") or data.get("resolution") or "",
                 "thumb": data.get("thumb") or "",
                 "shareUrl": data.get("pageUrl") or page,
+                "hlsMaster": data.get("hlsMaster") or "",
                 "qualities": [{"id": str(q.get("id") or ""), "label": q.get("label") or "",
                                "url": q.get("url") or "", "audio": q.get("audio") or "",
                                "muxed": bool(q.get("muxed"))}
@@ -170,28 +171,37 @@ def _is_lan(url: str) -> bool:
     return ip.is_private or ip.is_loopback
 
 
-def _browser_link(kind: str, page: str, item: dict) -> str:
-    """The one URL best opened straight in a browser.
+def _browser_link(kind: str, page: str, item: dict) -> tuple[str, bool]:
+    """The URL best opened straight in a browser, and whether it is a web page.
 
-    For video a video-only rendition would play silent, so prefer a *muxed*
-    stream (picture and sound in one file) — the highest at or below 720p, else
-    the highest there is. When the resolved list holds no muxed option (the
-    usual YouTube case), resolve the single muxed stream the TV player uses, so
-    a pasted link still carries sound; fall back to the resolved ``url``.
+    A provider movie is HLS whose audio sits in a separate rendition, and
+    Firefox/Chrome cannot play HLS at all, so hand back the relay's watch page
+    for the provider *master* (which carries the audio): it plays picture and
+    sound in any browser. Otherwise, for video a video-only rendition would play
+    silent, so prefer a *muxed* stream — the highest at or below 720p, else the
+    highest there is — resolving the TV's single muxed stream when the list has
+    none; fall back to the resolved ``url``.
     """
+    master = str(item.get("hlsMaster") or "")
+    if kind in ("video", "movie") and "/p/" in master:
+        try:
+            import movie_providers
+            return movie_providers.RELAY.page_for(master), True
+        except Exception:  # noqa: BLE001 - fall back to the raw stream
+            pass
     quals = [q for q in item.get("qualities") or [] if q.get("url")]
     muxed = [q for q in quals if q.get("muxed")]
     if muxed:
         under = [q for q in muxed if int(q.get("height") or 0) <= 720]
-        return max(under or muxed, key=lambda q: int(q.get("height") or 0))["url"]
+        return max(under or muxed, key=lambda q: int(q.get("height") or 0))["url"], False
     if kind in ("video", "movie") and page:
         try:
             data = _hub().res.resolve_tv_video(page)
             if data.get("url"):
-                return data["url"]
+                return data["url"], False
         except Exception:  # noqa: BLE001 - fall back to the resolved stream
             pass
-    return item.get("url") or (quals[0]["url"] if quals else "")
+    return item.get("url") or (quals[0]["url"] if quals else ""), False
 
 
 def link(kind: str, query: str, limit: int = 1) -> dict:
@@ -228,7 +238,7 @@ def link(kind: str, query: str, limit: int = 1) -> dict:
             continue
         item["target"] = h["target"]
         item["page"] = item.get("shareUrl") or h["target"]
-        item["playable"] = _browser_link(kind, item["page"], item)
+        item["playable"], item["browser_page"] = _browser_link(kind, item["page"], item)
         item["playable_hls"] = _looks_hls(item["playable"])
         item["lan_only"] = _is_lan(item["playable"])
         item["expires"] = _expires_in(item["playable"] or item.get("url") or "")

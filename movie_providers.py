@@ -420,6 +420,35 @@ def _select_playable(candidate: dict, timeout: float = 12.0) -> dict | None:
 # before decoding. Playlists keep ``.m3u8`` so players parse them as HLS.
 _RELAY_SUFFIXES = (".m3u8", ".m4s", ".mp4", ".ts", ".aac", ".vtt", ".key", ".bin")
 
+# A tiny player page for the relay's watch route (``/w/<token>``). Firefox and
+# Chrome have no native HLS, so hls.js plays the playlist for them; Safari has
+# native HLS and is left to it. ``__SRC__`` becomes the relayed ``/p/`` URL.
+_WATCH_HTML = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freeda player</title>
+<style>html,body{margin:0;height:100%;background:#000}video{width:100%;height:100%}</style>
+</head>
+<body>
+<video id="v" controls autoplay playsinline></video>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<script>
+var src = "__SRC__";
+var v = document.getElementById("v");
+if (v.canPlayType("application/vnd.apple.mpegurl")) {
+  v.src = src;
+} else if (window.Hls && Hls.isSupported()) {
+  var hls = new Hls();
+  hls.loadSource(src);
+  hls.attachMedia(v);
+}
+</script>
+</body>
+</html>
+"""
+
 
 def _relay_suffix(url: str) -> str:
     """The extension to expose for ``url`` through the relay.
@@ -498,6 +527,36 @@ class PlaylistRelay:
                 str(data.get("c") or ""))
 
     @staticmethod
+    def _strip_suffix(last: str) -> str:
+        """The bare token in a relay URL's last path segment."""
+        for ext in _RELAY_SUFFIXES:
+            if last.endswith(ext):
+                return last[:-len(ext)]
+        return last
+
+    @staticmethod
+    def _drop_preview_variants(text: str) -> str:
+        """Remove sprite/trick-play renditions (e.g. VidBolt's ``tiles.m3u8``).
+
+        A provider master lists its preview track as the highest-bandwidth
+        rendition, so a player left to choose shows a grid of thumbnails. Drop
+        those ``#EXT-X-STREAM-INF`` blocks before the master is rewritten.
+        """
+        lines = text.splitlines()
+        out: list[str] = []
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            if line.strip().startswith("#EXT-X-STREAM-INF") and i + 1 < len(lines):
+                uri = lines[i + 1].strip()
+                if uri and not uri.startswith("#") and "tiles" in uri.lower():
+                    i += 2
+                    continue
+            out.append(line)
+            i += 1
+        return "\n".join(out)
+
+    @staticmethod
     def _with_query(target: str, carry: str) -> str:
         """Append ``carry`` to ``target`` unless it already carries the key."""
         if not carry or "api_key=" in target:
@@ -511,6 +570,8 @@ class PlaylistRelay:
 
     def _rewrite(self, playlist_url: str, text: str, referer: str,
                  carry: str) -> str:
+        text = self._drop_preview_variants(text)
+
         def relay(target: str) -> str:
             target = urllib.parse.urljoin(playlist_url, target)
             if ".m3u8" in target.lower():
@@ -547,11 +608,21 @@ class PlaylistRelay:
                 def do_GET(self) -> None:  # noqa: N802
                     path = urllib.parse.urlsplit(self.path).path
                     last = path.rsplit("/", 1)[-1]
-                    token = last
-                    for ext in _RELAY_SUFFIXES:
-                        if last.endswith(ext):
-                            token = last[:-len(ext)]
-                            break
+                    token = relay._strip_suffix(last)
+                    if path.startswith("/w/"):
+                        # A browser player page for an already-relayed playlist.
+                        try:
+                            relay._decode(token)
+                        except Exception:  # noqa: BLE001
+                            self.send_error(404, "unknown stream")
+                            return
+                        body = _WATCH_HTML.replace("__SRC__", "/p/" + last).encode()
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/html; charset=utf-8")
+                        self.send_header("Content-Length", str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
                     try:
                         upstream, referer, carry = relay._decode(token)
                         is_playlist = ".m3u8" in upstream.lower()
@@ -607,6 +678,18 @@ class PlaylistRelay:
         token = self._token(playlist_url, referer, carry)
         return (f"http://{self._public}:{port}/p/{token}"
                 f"{suffix or _relay_suffix(playlist_url)}")
+
+    def page_for(self, playlist_url: str) -> str:
+        """A browser watch page for a URL this relay already serves.
+
+        ``playlist_url`` is a ``/p/<token>`` URL (e.g. the relayed provider
+        master); the page plays it through hls.js so Firefox and Chrome, which
+        have no native HLS, can watch it with sound too.
+        """
+        parts = urllib.parse.urlsplit(playlist_url)
+        last = parts.path.rsplit("/", 1)[-1]
+        port = self._port or self.start()
+        return f"http://{self._public}:{port}/w/{self._strip_suffix(last)}"
 
     def close(self) -> None:
         with self._lock:

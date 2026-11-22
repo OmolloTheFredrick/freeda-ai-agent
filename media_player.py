@@ -701,6 +701,7 @@ class Resolver:
         # must be read *before* the URLs are relayed: a relay token is opaque
         # base64, and a bridged playlist's own query hides the ``.m3u8``.
         hls = self._looks_hls(stream)
+        master_url = ""
         if referer or carry:
             def _relay(u: str) -> str:
                 return movie_providers.local_playlist(u, referer, carry) if u else u
@@ -708,6 +709,11 @@ class Resolver:
                 q["url"] = _relay(q.get("url") or "")
             audio_url = _relay(audio_url)
             stream = _relay(stream)
+            if provider and provider.get("url"):
+                # The provider master carries the audio rendition beside the
+                # video variants. Keep it so a browser watch page can play
+                # picture and sound together instead of a silent video track.
+                master_url = _relay(provider["url"])
 
         meta = _entry(info)
         if provider:
@@ -732,6 +738,9 @@ class Resolver:
             "kind": "movie" if provider else "video",
             "hls": hls,
         }
+        if master_url:
+            # The relayed provider master (audio included), for a watch page.
+            out["hlsMaster"] = master_url
         return self._put(key, out)
 
     @staticmethod

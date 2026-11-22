@@ -370,8 +370,10 @@ class MediaControlTool(BaseTool):
         notes: list = []
         if item.get("kind") == "radio":
             notes.append("live stream")
+        if item.get("browser_page"):
+            notes.append("open in any browser")
         if item.get("lan_only"):
-            notes.append("opens on your own network, while Freeda is running")
+            notes.append("only on your own network, while Freeda is running")
         if item.get("playable_hls"):
             notes.append("HLS")
         expires = float(item.get("expires") or 0)
