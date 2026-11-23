@@ -542,12 +542,68 @@ function liveDeviceShort(face?: string): string {
   return liveDeviceName(face).replace(/^Freeda\s+/, '').toLowerCase();
 }
 
+/**
+ * What the fold's lead says while a turn runs: the kind of thing happening now
+ * (`Thinking`, `Calling a tool`, `Routing`, ...) rather than raw thinking text.
+ * The tone drives the status dot: `active` pulses, `error` turns red, `done`
+ * drops the dot.
+ */
+function turnActivity(turn: LiveTurnSnapshot, streaming?: boolean): {
+  label: string; tone: 'active' | 'error' | 'done';
+} {
+  const events = turn.events || [];
+  const last = events[events.length - 1];
+  const data = last?.data || {};
+  const active = streaming || turn.status === 'active';
+  if (turn.status === 'error' || last?.type === 'error') {
+    return { label: 'Failed', tone: 'error' };
+  }
+  if (!active) return { label: 'Completed', tone: 'done' };
+  switch (last?.type) {
+    case 'tool_start': {
+      const name = String(data.name || data.label || '').trim();
+      return { label: name ? `Calling ${name}` : 'Calling a tool', tone: 'active' };
+    }
+    case 'route': return { label: 'Routing', tone: 'active' };
+    case 'brain_switch': return { label: 'Switching brain', tone: 'active' };
+    case 'notice': return { label: String(data.label || 'Notice'), tone: 'active' };
+    case 'text': return { label: 'Writing', tone: 'active' };
+    default: return { label: 'Thinking', tone: 'active' };
+  }
+}
+
+/** A small status dot: pulses while live, red on error, hidden once complete. */
+function StatusDot({ tone }: { tone: 'active' | 'error' | 'done' }) {
+  const [pulse] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (tone !== 'active') { pulse.setValue(0); return; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 1, duration: 850, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 0, duration: 850, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [tone, pulse]);
+  if (tone === 'done') return null;
+  return (
+    <Animated.View
+      style={[
+        styles.statusDot,
+        { backgroundColor: tone === 'error' ? '#f87171' : '#35d6e8' },
+        tone === 'active' && { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }) },
+      ]}
+    />
+  );
+}
+
 // The fold a turn shows: Freeda's portrait and name (with the turn's mode, as
 // the desktop row reads) on one line, then a full-width fold row that lines up
-// with the reply bubble below. While the turn runs the row leads with Freeda's
-// own thinking text, so you read what she is doing; a finished turn reads
-// `Completed`. The full narration and reasoning stay behind the chevron as
-// Thought/Response foldables.
+// with the reply bubble below. While the turn runs the row leads with the kind
+// of step in flight (`Thinking`, `Calling a tool`, ...) and a status dot; a
+// finished turn reads `Completed`. The event count and device sit at the far
+// right, next to the chevron, so they read apart from the lead. The full
+// narration and reasoning stay behind the chevron as Thought/Response
+// foldables.
 function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?: boolean }) {
   const [open, setOpen] = useState(false);
   const origin = turn.origin || turn.source;
@@ -558,11 +614,9 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   const reasoning = String(turn.reasoning || '').trim();
   const narration = String(turn.stream || '').trim();
   const live = narration || reasoning;
-  // The row's lead: while the turn runs it reads her newest thinking in place;
-  // once it is over it reads `Completed` (the old `Done` was dropped, then
-  // restored as `Completed` so the line is not left bare).
-  const thinking = streaming ? liveTail(live, 140) : '';
-  const lead = streaming ? thinking : 'Completed';
+  // The lead names the step in flight (with a status dot); the raw thinking is
+  // the preview below, and a finished turn reads `Completed`.
+  const { label, tone } = turnActivity(turn, streaming);
   const tail = liveTail(live, 190);
   const detail = summarize(reasoning || narration, 700);
   const meta = [
@@ -596,22 +650,25 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
         style={styles.foldLine}
       >
         <View style={styles.foldRow}>
-          {!!lead && (
-            <Text style={styles.foldTitle} numberOfLines={2}>{lead}</Text>
-          )}
-          {meta.map((segment, i) => (
-            <Fragment key={segment}>
-              {(lead || i > 0) && <Text style={styles.foldDot}> • </Text>}
-              <Text style={styles.foldMeta}>{segment}</Text>
-            </Fragment>
-          ))}
-          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#9aa6c4" style={styles.foldChevron} />
+          <View style={styles.foldLead}>
+            <StatusDot tone={tone} />
+            <Text style={styles.foldTitle} numberOfLines={1}>{label}</Text>
+          </View>
+          <View style={styles.foldMetaGroup}>
+            {meta.map((segment, i) => (
+              <Fragment key={segment}>
+                {i > 0 && <Text style={styles.foldDot}> • </Text>}
+                <Text style={styles.foldMeta}>{segment}</Text>
+              </Fragment>
+            ))}
+            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#9aa6c4" style={styles.foldChevron} />
+          </View>
         </View>
         {owner !== origin && (
           <Text style={styles.foldActive}>Active on {liveDeviceShort(owner)}</Text>
         )}
       </Pressable>
-      {!open && !thinking && !!tail && (
+      {!open && !!tail && (
         <Text numberOfLines={2} style={styles.foldTail}>{tail}</Text>
       )}
       {open && (
@@ -2061,11 +2118,16 @@ const styles = StyleSheet.create({
   // muted 11px line, so the live work is legible at a glance.
   foldAvatar: { width: 18, height: 18, borderRadius: 6 },
   foldLine: { paddingVertical: 5 },
-  foldRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  foldRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  // The lead (`Thinking`, `Calling a tool`, `Completed`) with its status dot.
+  foldLead: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  // The event count and device cluster at the far right, next to the chevron.
+  foldMetaGroup: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 'auto' },
   foldTitle: { color: '#dbe4ff', fontSize: 13, fontWeight: '700' },
   foldMeta: { color: '#93a1c4', fontSize: 12, fontWeight: '600' },
   foldDot: { color: '#6b7ba3', fontSize: 12 },
-  foldChevron: { marginLeft: 'auto', paddingLeft: 6 },
+  foldChevron: { marginLeft: 4 },
   foldActive: { color: '#93a1c4', fontSize: 12, fontWeight: '600', marginTop: 3 },
   foldTail: { color: '#b9c6e6', fontSize: 13, lineHeight: 19, marginTop: 6 },
   foldExpand: { paddingTop: 6, gap: 1 },
