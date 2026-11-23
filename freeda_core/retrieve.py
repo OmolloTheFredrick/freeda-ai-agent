@@ -23,7 +23,7 @@ import re
 import time
 from typing import Any, Optional
 
-from . import session_model
+from . import inject, session_model
 
 #: Relative strength of each tier in the one ranking score.
 TIER_WEIGHTS = {"long": 1.0, "intent": 0.95, "episodes": 0.7, "skill": 0.6}
@@ -147,6 +147,9 @@ def candidates(principal: str = session_model.OWNER, query: str = "", *,
             # This is a copy of an injected context line learned by an earlier
             # extraction pass, not a standalone user-authored memory.
             continue
+        if inject.has_injected(str(item.get("text") or "")):
+            # Learned before injected blocks were filtered out of extraction.
+            continue
         if item["kind"] == "intent":
             continue                       # handled below, by trigger
         out.append({
@@ -187,11 +190,15 @@ def candidates(principal: str = session_model.OWNER, query: str = "", *,
                                            depth="summary", session=session,
                                            project=project)
             for row in found.get("results") or []:
+                text = inject.strip(str(row.get("text") or ""))
+                if not text:
+                    # A turn that held nothing but injected context.
+                    continue
                 ts = int(row.get("ts") or 0)
                 base = 1.0 / (1.0 + abs(float(row.get("score") or 0.0)))
                 out.append({
                     "tier": "episodes", "id": "", "kind": str(row.get("level") or "turn"),
-                    "text": str(row.get("text") or ""),
+                    "text": text,
                     "tainted": bool(row.get("tainted")),
                     "pointer": str(row.get("pointer") or ""),
                     "label": _recall._label(row), "ts": ts,

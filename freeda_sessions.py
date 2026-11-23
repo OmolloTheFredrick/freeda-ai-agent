@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from freeda_core import session_model
+from freeda_core import inject, session_model
 
 INDEX_PATH = Path(
     os.environ.get("FREEDA_SESSIONS_INDEX")
@@ -142,7 +142,8 @@ def describe(path: Path) -> dict[str, Any]:
             message = entry.get("message") or {}
             role = message.get("role")
             if role == "user":
-                users.append(_without_attachments(_content_text(message.get("content"))))
+                users.append(inject.request(_without_attachments(
+                    _content_text(message.get("content")))))
             elif role == "assistant":
                 assistant += 1
             elif role == "tool":

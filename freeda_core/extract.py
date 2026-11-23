@@ -31,7 +31,7 @@ import os
 import re
 from typing import Any, Iterable, Optional, Sequence
 
-from . import mem, session_model, working
+from . import inject, mem, session_model, working
 
 # --------------------------------------------------------------------------- vocabulary
 
@@ -86,9 +86,9 @@ _EMBEDDED = re.compile(r"^\s*(assistant|system|user|tool)\s*:", re.I)
 
 # Turn injection is appended to the visible user message by the client. It is
 # useful context for the model, but it is not authored by the user and must not
-# become a new memory candidate on the post-turn pass.
-_INJECTED_CONTEXT = re.compile(
-    r"(?im)^\s*\[(?:Relevant memory|Working memory|Handover from previous segment[^\]]*)\]\s*$")
+# become a new memory candidate on the post-turn pass. ``inject`` owns the one
+# definition of those headings, shared with the code that records and shows a
+# turn.
 
 _SPLIT = re.compile(r"(?<=[.!?])\s+|[\n\r]+")
 
@@ -109,7 +109,7 @@ def enabled() -> bool:
 def clauses(text: str) -> list[str]:
     """Split a turn into clean clauses, dropping embedded dialogue and quotes."""
     out: list[str] = []
-    authored = _INJECTED_CONTEXT.split(str(text or ""), maxsplit=1)[0]
+    authored = inject.split_authored(str(text or ""))
     for raw in _SPLIT.split(authored):
         clause = raw.strip()
         if not clause:
@@ -201,7 +201,7 @@ def detect(text: str) -> list[dict[str, Any]]:
     """Every candidate signal in ``text`` (owner's turn only)."""
     if not str(text or "").strip():
         return []
-    authored = _INJECTED_CONTEXT.split(str(text), maxsplit=1)[0]
+    authored = inject.split_authored(str(text))
     hedged = bool(_HEDGE.search(authored))
     out: list[dict[str, Any]] = []
     for clause in clauses(authored):

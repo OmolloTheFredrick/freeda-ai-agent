@@ -36,7 +36,7 @@ import time
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Optional
 
-from freeda_core import session_model
+from freeda_core import inject, session_model
 
 BACKENDS = ("opencode", "copilot", "codex")
 SETTINGS = Path(
@@ -514,6 +514,10 @@ def append_turn(conv: Any, backend: str, role: str, content: str,
                 blocks: Optional[list[dict[str, Any]]] = None) -> int:
     """Append one message to the conversation's canonical log; return its index."""
     text = str(content or "").strip()
+    if role == "user":
+        # The canonical log is what the owner reads back and what a hand-off
+        # replays; injected context belongs to one turn, never the record.
+        text = inject.request(text)
     if not text:
         return 0
     with _sessions_lock:
@@ -559,6 +563,13 @@ def read_turns(conv: Any) -> list[dict[str, Any]]:
         except ValueError:
             continue
         if isinstance(row, dict) and row.get("content"):
+            if str(row.get("role") or "") == "user":
+                # A turn written before injected blocks were stripped from the
+                # record still carries them; hide that on every read.
+                row = dict(row)
+                row["content"] = inject.request(str(row["content"]))
+                if not row["content"]:
+                    continue
             rows.append(row)
     return rows
 
@@ -720,22 +731,24 @@ def user_request(text: str, sent: Optional[dict[str, str]] = None) -> str:
     A known prompt maps to its recorded request. Otherwise leading "You are
     Freeda…" system paragraphs are dropped; a prompt that also carried a
     replayed handoff can't be split reliably, so it yields "" rather than
-    nesting old history into the log.
+    nesting old history into the log. Appended retrieval/working blocks and a
+    leading hand-over are also removed: they are injected context, not the
+    owner's words.
     """
     raw = str(text or "").strip()
     if sent:
         known = sent.get(_prompt_key(raw))
         if known:
-            return known
+            return inject.request(known)
     body = raw[1:-1].strip() if len(raw) > 1 and raw[0] == raw[-1] == '"' else raw
     if not body.startswith("You are Freeda"):
-        return raw
+        return inject.request(raw)
     if any(h in body for h in _HANDOFF_HEADERS):
         return ""
     paras = body.split("\n\n")
     while paras and paras[0].startswith("You are Freeda"):
         paras.pop(0)
-    return "\n\n".join(paras).strip()
+    return inject.request("\n\n".join(paras).strip())
 
 
 def sync_native(conv: Any, backend: str, rows: list[dict[str, Any]]) -> int:

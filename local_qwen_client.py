@@ -1911,7 +1911,11 @@ class LocalLMClient:
         fa = _agent()
         caller_system, flat_prompt = self._split_messages(messages)
         caller_system = self._noted(caller_system, "OpenCode", provider.model)
-        user_text = self._last_user(messages) or flat_prompt
+        # The caller may have appended a retrieval block for the model; the
+        # owner's turn itself must stay clean, or it is logged, shown and then
+        # injected again. Drop any injected context before recording it.
+        from freeda_core import inject as _inject
+        user_text = _inject.request(self._last_user(messages) or flat_prompt)
         model_config = self._model_config(provider, agent_mode=use_tools)
         import code_backend
         conv = self._code_conversation()
@@ -2197,16 +2201,21 @@ class LocalLMClient:
         fa = _agent()
         caller_system, flat_prompt = self._split_messages(messages)
         raw_text = self._last_user(messages) or flat_prompt
+        # Record the owner's own words, not the retrieval block appended for
+        # the model; otherwise the block is persisted and replayed.
+        from freeda_core import inject as _inject
+        record_text = _inject.request(raw_text)
         user_text, files = fa.split_attachments(raw_text)
         carry = ""
         if not self._code_resume:
-            self._code_user_record = raw_text
+            self._code_user_record = record_text
         else:
             resume = self._code_resume
             self._code_resume = None
             carry = str(resume.get("partial") or "")
             user_text = self._code_continuation(resume)
             raw_text = str(resume.get("record") or raw_text)
+            record_text = _inject.request(raw_text)
         settings = code_backend.settings()
         folder = code_backend.workdir()
         model = str(settings.get("copilot_model") or "")
@@ -2218,7 +2227,7 @@ class LocalLMClient:
         async with code_backend.hold(folder, _lock_owner("Copilot"), _waiting_notice(emit)):
             future = cp.submit(user_text, cwd=folder, conversation=self._code_conversation(),
                                model=model, emit=lambda kind, payload: self._code_emit(emit, kind, payload),
-                               files=files, preamble=preamble, record=raw_text)
+                               files=files, preamble=preamble, record=record_text)
             try:
                 result = await asyncio.wrap_future(future)
             except asyncio.CancelledError:
@@ -2278,16 +2287,21 @@ class LocalLMClient:
         fa = _agent()
         caller_system, flat_prompt = self._split_messages(messages)
         raw_text = self._last_user(messages) or flat_prompt
+        # Record the owner's own words, not the retrieval block appended for
+        # the model; otherwise the block is persisted and replayed.
+        from freeda_core import inject as _inject
+        record_text = _inject.request(raw_text)
         user_text, files = fa.split_attachments(raw_text)
         carry = ""
         if not self._code_resume:
-            self._code_user_record = raw_text
+            self._code_user_record = record_text
         else:
             resume = self._code_resume
             self._code_resume = None
             carry = str(resume.get("partial") or "")
             user_text = self._code_continuation(resume)
             raw_text = str(resume.get("record") or raw_text)
+            record_text = _inject.request(raw_text)
         folder = code_backend.workdir()
         model = str(code_backend.settings().get("codex_model") or "")
         emit = _emitter(on_event)
@@ -2298,7 +2312,7 @@ class LocalLMClient:
         async with code_backend.hold(folder, _lock_owner("Codex"), _waiting_notice(emit)):
             future = cx.submit(user_text, cwd=folder, conversation=self._code_conversation(),
                                model=model, emit=lambda kind, payload: self._code_emit(emit, kind, payload),
-                               files=files, preamble=preamble, record=raw_text)
+                               files=files, preamble=preamble, record=record_text)
             try:
                 result = await asyncio.wrap_future(future)
             except asyncio.CancelledError:
@@ -2383,8 +2397,15 @@ class LocalLMClient:
         caller_system, flat_prompt = self._split_messages(messages)
         caller_system = self._noted(caller_system, prov.name, prov.model)
         user_text = self._last_user(messages) or flat_prompt
+        # ``user_text`` may carry the retrieval block appended for the model;
+        # the transcript it is written to keeps only the owner's words.
+        try:
+            from freeda_core import inject as _inject
+            clean_text = _inject.request(user_text)
+        except Exception:  # noqa: BLE001 - never break a turn over this
+            clean_text = user_text
         self._current_turn_provider = prov
-        self._current_turn_prompt = user_text
+        self._current_turn_prompt = clean_text
         await loop.run_in_executor(None, self._resolve_model, prov)
         persistent = not plan.lean and not ephemeral
 

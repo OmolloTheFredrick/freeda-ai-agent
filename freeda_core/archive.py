@@ -29,7 +29,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Optional, Sequence
 
-from . import audit, paths, redact, session_model
+from . import audit, inject, paths, redact, session_model
 
 WRITE_LOCK = threading.RLock()
 
@@ -465,6 +465,12 @@ def _hidden(principal: str, session: str) -> bool:
 
 def _result(principal: str, row: sqlite3.Row) -> dict[str, Any]:
     segment = str(row["segment"] or "")
+    role = str(row["role"] or "")
+    text = str(row["snip"] or "")
+    if role == "user":
+        # Old rows kept the injected retrieval/working block; show only the
+        # owner's words when this snippet is expanded.
+        text = inject.strip(text)
     return {
         "id": int(row["id"]),
         "session": str(row["session"] or ""),
@@ -472,12 +478,12 @@ def _result(principal: str, row: sqlite3.Row) -> dict[str, Any]:
         "seq": int(row["seq"] or 0),
         "seq_from": int(row["seq"] or 0),
         "seq_to": int(row["seq"] or 0),
-        "role": str(row["role"] or ""),
+        "role": role,
         "source": str(row["source"] or ""),
         "ts": int(row["ts"] or 0),
         "scope": str(row["scope"] or "owner"),
         "tainted": bool(row["tainted"]),
-        "text": str(row["snip"] or ""),
+        "text": text,
         "score": float(row["score"] or 0.0),
         "hidden": _hidden(principal, str(row["session"] or "")),
         "segment_stem": Path(segment).stem,
@@ -511,7 +517,10 @@ def read_range(principal: str, session: str, *, segment: str = "",
         "id": int(r["id"]), "session": str(r["session"]), "segment": str(r["segment"]),
         "seq": int(r["seq"]), "role": str(r["role"]), "source": str(r["source"]),
         "ts": int(r["ts"] or 0), "scope": str(r["scope"]), "tainted": bool(r["tainted"]),
-        "content": str(r["content"] or ""), "redacted": bool(r["redacted"]),
+        "content": (inject.strip(str(r["content"] or ""))
+                    if str(r["role"] or "") == "user"
+                    else str(r["content"] or "")),
+        "redacted": bool(r["redacted"]),
     } for r in rows]
 
 

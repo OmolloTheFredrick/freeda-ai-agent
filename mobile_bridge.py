@@ -19,6 +19,7 @@ from dotenv import load_dotenv
 
 from freeda_core import access as _access
 from freeda_core import bridge_token as _bridge_token
+from freeda_core import inject as _inject
 
 load_dotenv(Path(__file__).with_name(".env"), override=True)
 PORT = int(os.environ.get("FREEDA_MOBILE_PORT") or 18789)
@@ -552,7 +553,10 @@ def chat_history(mode: str, limit: int = 30) -> list:
                 continue
             text = _plain(msg.get("content")).strip()
             if text and msg.get("role") in ("user", "assistant"):
-                rows.append({"role": msg["role"], "text": text})
+                if msg.get("role") == "user":
+                    text = _inject.request(text)
+                if text:
+                    rows.append({"role": msg["role"], "text": text})
     rows = rows[-limit:]
     for row in rows:
         if row["role"] == "assistant":

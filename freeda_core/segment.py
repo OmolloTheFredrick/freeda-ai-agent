@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional
 
-from . import paths, redact, session_model
+from . import inject, paths, redact, session_model
 
 SEGMENT_VERSION = 1
 
@@ -97,9 +97,14 @@ def _segment_header(*, session: str, index: int, created: Optional[float],
 def normalise_turn(turn: Mapping[str, Any], seq: int) -> dict[str, Any]:
     """A stored turn record: redacted content, tokens and pins kept."""
     content, _ = redact.redact(str(turn.get("content") or ""))
+    role = str(turn.get("role") or "")
+    if role == "user":
+        # Keep only what the owner wrote: the retrieved-memory, working and
+        # hand-over blocks are injected for one turn, not part of the record.
+        content = inject.request(content)
     record: dict[str, Any] = {
         "type": "turn", "seq": int(seq),
-        "role": str(turn.get("role") or ""),
+        "role": role,
         "content": content,
         "ts": int(turn.get("ts") or 0),
     }
