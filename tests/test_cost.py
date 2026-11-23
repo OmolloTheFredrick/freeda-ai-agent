@@ -192,7 +192,7 @@ def test_client_consults_the_cap_and_cancels(monkeypatch):
     client._log = lambda *a, **k: None
     plan = lqc.Route("modes", "pyclaw", False, "active", "chat", brain="think")
     monkeypatch.setattr(client, "_resolve",
-                        lambda modes, use_tools=None, text="": plan)
+                        lambda modes, use_tools=None, text="", tier=None: plan)
     monkeypatch.setattr(lqc, "_load_brains", lambda: FakeBrains())
     monkeypatch.setattr(lqc, "_load_cost", lambda: FakeCost())
 

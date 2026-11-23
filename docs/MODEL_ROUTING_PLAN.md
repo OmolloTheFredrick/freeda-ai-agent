@@ -86,8 +86,10 @@ Each phase ships alone, behind config, defaulting to **today's behavior**.
 - Test: `tests/test_cost.py` — no budget or no price is inert; under budget proceeds; over budget asks and proceeds on approve / cancels on deny; the `FREEDA_TURN_BUDGET` override works; and `_run_chat` is shown to consult the cap and cancel an over-budget turn.
 
 ### 4.4 P4 — Pin background work to `utility`
-- `session_tools.py` (titles/summaries), `news_widget.py`, `song_info.py`: request `tier="utility"` explicitly so they never touch `main`.
-- Test: a summary call resolves to the `utility` chain.
+- `local_qwen_client`: an explicit `tier=` override threads through `chat`/`achat`/`chat_no_think` → `_guarded` → `_guarded_body` → `_run_chat` → `_run_chat_once`, and `_resolve` uses it instead of the mode map/router. It is passed as an argument (not turn state), so a concurrent background thread cannot pick up a chat turn's tier.
+- `session_tools.py` (summaries), `news_widget.py` (story summaries) call `chat_no_think(..., tier="utility")`.
+- `song_info.py` derives its chain from `brains.chain("utility")` (filtered to providers it can call), keeping `FREEDA_SONGINFO_MODELS` and the fixed `DEFAULT_CHAIN` as fallbacks.
+- Test: `tests/test_background_tier.py` — explicit tier beats the mode map; code stays code; `chat_no_think` forwards it; `_run_chat` re-resolves with it; and each of the three call sites is shown to ask for `utility`.
 
 ### 4.5 P5 — New modes (separate track)
 - Add to `context.DEFAULT_MODE_TOOL_NAMES` and a per-mode policy block:
@@ -136,5 +138,5 @@ or, equivalently, edit the tier's `chain` in `~/.freeda/config.json` (an unset t
 ## 6. Acceptance
 
 - Defaults byte-identical to today until a config value is flipped (P1, P2, P3).
-- `pytest tests/` green, including the new `tests/test_model_tiers.py`, `tests/test_router.py` and `tests/test_cost.py`.
+- `pytest tests/` green, including the new `tests/test_model_tiers.py`, `tests/test_router.py`, `tests/test_cost.py` and `tests/test_background_tier.py`.
 - Per `AGENTS.md`: restart the mobile bridge after the change (`.venv/bin/python mobile_bridge.py --restart`) and verify with `bridge.info` `startedAt`/`uptime`.

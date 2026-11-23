@@ -175,8 +175,11 @@ class SessionSummariseTool(BaseTool):
         ]
 
         try:
-            # Use chat_no_think for the summariser (no tools, fast, lean path)
-            result = client.chat_no_think(messages, max_tokens=1500)
+            # Use chat_no_think for the summariser (no tools, fast, lean path).
+            # Pin to the utility tier so a session summary never spends the
+            # user's chat-mode tier.
+            result = client.chat_no_think(messages, max_tokens=1500,
+                                          tier="utility")
             summary = result["choices"][0]["message"].get("content", "").strip()
         except Exception as exc:
             return ToolResult.text(f"Summarisation failed: {type(exc).__name__}: {exc}", is_error=True)
@@ -189,7 +192,8 @@ class SessionSummariseTool(BaseTool):
             # Retry once with a stronger nudge
             messages.append({"role": "user", "content": "Return only the Markdown sections as specified."})
             try:
-                result = client.chat_no_think(messages, max_tokens=1500)
+                result = client.chat_no_think(messages, max_tokens=1500,
+                                              tier="utility")
                 summary = result["choices"][0]["message"].get("content", "").strip()
             except Exception:
                 pass

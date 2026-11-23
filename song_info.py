@@ -138,16 +138,35 @@ def _tokenharbor_model(key: str) -> str:
     return _th_model
 
 
+def _utility_chain() -> List[Tuple[str, str]]:
+    """The configured ``utility`` tier's chain, limited to providers we speak.
+
+    Background song lookups must never spend the user's chat-mode tier, so the
+    default is the utility brain (an unset tier inherits ``base``). Anything
+    this module cannot call (mlx, opencode) is dropped; with no usable tier we
+    keep the historical fixed chain.
+    """
+    try:
+        import brains
+        out = [(c.provider, c.model) for c in brains.chain("utility")
+               if c.provider in ("openrouter", "tokenharbor")]
+        if out:
+            return out
+    except Exception:  # noqa: BLE001 - a missing tier is not fatal
+        pass
+    return DEFAULT_CHAIN
+
+
 def _chain() -> List[Tuple[str, str]]:
     raw = os.environ.get("FREEDA_SONGINFO_MODELS", "").strip()
     if not raw:
-        return DEFAULT_CHAIN
+        return _utility_chain()
     out = []
     for part in raw.split(","):
         prov, _, model = part.strip().partition(":")
         if prov and model:
             out.append((prov, model))
-    return out or DEFAULT_CHAIN
+    return out or _utility_chain()
 
 
 def _complete(messages: List[Dict[str, str]], max_tokens: int = 3000) -> Tuple[str, str]:

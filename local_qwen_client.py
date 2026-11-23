@@ -2995,8 +2995,14 @@ class LocalLMClient:
         )
 
     def _resolve(self, modes: set[str], use_tools: Optional[bool] = None,
-                 text: str = "") -> Route:
-        """Resolve active modes into a Route."""
+                 text: str = "", tier: Optional[str] = None) -> Route:
+        """Resolve active modes into a Route.
+
+        ``tier`` names a brain/tier explicitly, bypassing the mode map and the
+        per-turn router. Background chores (session summaries, news, song info)
+        use it to pin themselves to ``utility`` so they never spend a chat-mode
+        turn's tier, whatever the user has configured for chat.
+        """
         import context as ctx
         is_code = "code" in modes
         has_tools = ctx.needs_tools(modes) if use_tools is None else use_tools
@@ -3004,7 +3010,7 @@ class LocalLMClient:
         if is_code:
             return Route("code", "pyclaw", False, "opencode",
                         ctx.code_label(), lean=False, brain="code")
-        brain = self._route_brain(modes, text)
+        brain = tier or self._route_brain(modes, text)
         if has_tools:
             return Route("modes", "pyclaw", True, "active",
                         ctx.label_for_modes(modes), lean=False, brain=brain)
@@ -3157,7 +3163,8 @@ class LocalLMClient:
     async def _run_chat(self, messages: list[dict[str, Any]], max_tokens: Optional[int],
                         modes: set[str], on_event,
                         ephemeral: bool = False,
-                        use_tools: Optional[bool] = None) -> dict[str, Any]:
+                        use_tools: Optional[bool] = None,
+                        tier: Optional[str] = None) -> dict[str, Any]:
         """Run a turn, rotating through a brain's chain on provider failures.
 
         The chain head is tried first. A token-limit / auth / server failure
@@ -3165,15 +3172,21 @@ class LocalLMClient:
         winner back into ``pyclaw.json`` / ``opencode.json`` so the switch
         sticks for later turns. With no ``brains`` block (or a single
         candidate) this is exactly the old single-shot behaviour.
+
+        ``tier`` pins the turn to an explicit brain/tier (background chores use
+        ``utility``); it is threaded through every re-resolution so the chain
+        cannot fall back to the chat mode's tier mid-turn.
         """
-        plan = self._resolve(modes, use_tools, text=self._last_user(messages))
+        plan = self._resolve(modes, use_tools, text=self._last_user(messages),
+                             tier=tier)
         if self._timeout_resume and plan.name != "code":
             resume_provider = self._timeout_resume.get("provider")
             if resume_provider is not None:
                 self._forced_provider = resume_provider
             try:
                 return await self._run_chat_once(messages, max_tokens, modes, on_event,
-                                                 ephemeral=ephemeral, use_tools=use_tools)
+                                                 ephemeral=ephemeral, use_tools=use_tools,
+                                                 tier=tier)
             finally:
                 self._forced_provider = None
         mod = _load_brains()
@@ -3186,7 +3199,8 @@ class LocalLMClient:
                 candidates = []
         if not candidates:
             return await self._run_chat_once(messages, max_tokens, modes, on_event,
-                                             ephemeral=ephemeral, use_tools=use_tools)
+                                             ephemeral=ephemeral, use_tools=use_tools,
+                                             tier=tier)
 
         # Start the turn from live usage figures: the pool filters on them, and
         # ``freeda brain`` is otherwise the only thing that refreshes them. The
@@ -3311,7 +3325,7 @@ class LocalLMClient:
                 try:
                     result = await self._run_chat_once(
                         messages, max_tokens, modes, on_event,
-                        ephemeral=ephemeral, use_tools=use_tools)
+                        ephemeral=ephemeral, use_tools=use_tools, tier=tier)
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:  # noqa: BLE001 - decide by category
@@ -3416,9 +3430,11 @@ class LocalLMClient:
     async def _run_chat_once(self, messages: list[dict[str, Any]], max_tokens: Optional[int],
                              modes: set[str], on_event,
                              ephemeral: bool = False,
-                             use_tools: Optional[bool] = None) -> dict[str, Any]:
+                             use_tools: Optional[bool] = None,
+                             tier: Optional[str] = None) -> dict[str, Any]:
         emit = _emitter(on_event)
-        plan = self._resolve(modes, use_tools, text=self._last_user(messages))
+        plan = self._resolve(modes, use_tools, text=self._last_user(messages),
+                             tier=tier)
         if not ephemeral:
             # Ephemeral one-shots (widget summaries) must not race a live turn's
             # mode, which decides the tool subset for that turn.
@@ -3439,17 +3455,21 @@ class LocalLMClient:
 
     async def _guarded(self, messages, max_tokens, modes, on_event,
                        ephemeral: bool = False,
-                       use_tools: Optional[bool] = None) -> dict[str, Any]:
+                       use_tools: Optional[bool] = None,
+                       tier: Optional[str] = None) -> dict[str, Any]:
         # The agent runs on this loop thread; set the principal inside the
         # coroutine so tools and the policy gate can read access.current().
         with access.use(getattr(self, "_turn_principal", None) or access.OWNER_LOCAL):
             return await self._guarded_body(messages, max_tokens, modes, on_event,
-                                            ephemeral=ephemeral, use_tools=use_tools)
+                                            ephemeral=ephemeral, use_tools=use_tools,
+                                            tier=tier)
 
     async def _guarded_body(self, messages, max_tokens, modes, on_event,
                             ephemeral: bool = False,
-                            use_tools: Optional[bool] = None) -> dict[str, Any]:
-        plan = self._resolve(modes, use_tools, text=self._last_user(messages))
+                            use_tools: Optional[bool] = None,
+                            tier: Optional[str] = None) -> dict[str, Any]:
+        plan = self._resolve(modes, use_tools, text=self._last_user(messages),
+                             tier=tier)
         self._turn_modes = set(modes or {"chat"})
         # A resolved non-owner principal runs in its own transcript; it must not
         # follow the desktop's shared chat or mark it seen under another's name.
@@ -3465,7 +3485,8 @@ class LocalLMClient:
                     if self.share_role == "follow" and not isolated:
                         self.sync_shared_chat()
                     return await self._run_chat(messages, max_tokens, modes, on_event,
-                                                ephemeral=ephemeral, use_tools=use_tools)
+                                                ephemeral=ephemeral, use_tools=use_tools,
+                                                tier=tier)
                 shared = None if isolated else await _shared_turn_lock(_emitter(on_event))
                 try:
                     if not isolated:
@@ -3474,7 +3495,8 @@ class LocalLMClient:
                         except Exception as exc:  # noqa: BLE001 - sharing is best effort
                             print(f"[freeda] shared chat sync failed: {exc}", flush=True)
                     return await self._run_chat(messages, max_tokens, modes, on_event,
-                                                ephemeral=ephemeral, use_tools=use_tools)
+                                                ephemeral=ephemeral, use_tools=use_tools,
+                                                tier=tier)
                 finally:
                     if not isolated:
                         self._mark_shared_seen()
@@ -3487,12 +3509,13 @@ class LocalLMClient:
             except Exception as exc:  # noqa: BLE001
                 print(f"[freeda] shared chat sync failed: {exc}", flush=True)
         return await self._run_chat(messages, max_tokens, modes, on_event,
-                                    ephemeral=ephemeral, use_tools=use_tools)
+                                    ephemeral=ephemeral, use_tools=use_tools,
+                                    tier=tier)
 
     # --------------------------------------------------------------- public API
     async def achat(self, messages, max_tokens=None, use_tools=None,
                     on_event=None, modes=None, ephemeral: bool = False,
-                    principal=None) -> dict[str, Any]:
+                    principal=None, tier: Optional[str] = None) -> dict[str, Any]:
         if modes is None:
             modes = {"chat"}
         if not ephemeral:
@@ -3501,7 +3524,8 @@ class LocalLMClient:
             # the automatic continuation of this one.
             self._abort.clear()
         self._turn_principal = principal or access.OWNER_LOCAL
-        plan = self._resolve(modes, use_tools, text=self._last_user(messages))
+        plan = self._resolve(modes, use_tools, text=self._last_user(messages),
+                             tier=tier)
         if not ephemeral:
             self._apply_turn_blocks(messages, plan)
         self._begin_code_turn(plan)
@@ -3517,7 +3541,8 @@ class LocalLMClient:
             for attempt in range(retries + 1):
                 future = asyncio.run_coroutine_threadsafe(
                     self._guarded(messages, max_tokens, modes, on_event,
-                                  ephemeral=ephemeral, use_tools=use_tools),
+                                  ephemeral=ephemeral, use_tools=use_tools,
+                                  tier=tier),
                     _LoopThread.get().loop
                 )
                 try:
@@ -3546,14 +3571,15 @@ class LocalLMClient:
 
     def chat(self, messages, max_tokens=None, use_tools=None, on_event=None,
              modes=None, *, _plan_override=None, ephemeral: bool = False,
-             principal=None) -> dict[str, Any]:
+             principal=None, tier: Optional[str] = None) -> dict[str, Any]:
         if modes is None:
             modes = {"chat"}
         if not ephemeral:
             self._active_modes = set(modes)
         self._turn_principal = principal or access.OWNER_LOCAL
         plan = _plan_override or self._resolve(modes, use_tools,
-                                              text=self._last_user(messages))
+                                              text=self._last_user(messages),
+                                              tier=tier)
         loop_thread = _LoopThread.get()
         if threading.current_thread() is loop_thread.thread:
             raise APIError("chat() was called from the agent loop itself; "
@@ -3577,7 +3603,8 @@ class LocalLMClient:
             for attempt in range(retries + 1):
                 future = asyncio.run_coroutine_threadsafe(
                     self._guarded(messages, max_tokens, modes, on_event,
-                                  ephemeral=ephemeral, use_tools=use_tools),
+                                  ephemeral=ephemeral, use_tools=use_tools,
+                                  tier=tier),
                     loop_thread.loop
                 )
                 if abortable:
@@ -3610,15 +3637,17 @@ class LocalLMClient:
             if abortable and future is not None and self._inflight is future:
                 self._inflight = None
 
-    def chat_no_think(self, messages, max_tokens: int = 200) -> dict[str, Any]:
+    def chat_no_think(self, messages, max_tokens: int = 200,
+                      tier: Optional[str] = None) -> dict[str, Any]:
         """Lean one-shot path used for news summaries and short widgets.
 
         Explicitly tool-less *and* ephemeral: widget work must never be
         appended to the chat transcript, so it runs in a throwaway session
-        instead of the user's conversation.
+        instead of the user's conversation. Background chores pass ``tier``
+        (``utility``) so they never spend a chat turn's tier.
         """
         return self.chat(messages, max_tokens=max_tokens, use_tools=False,
-                         modes={"chat"}, ephemeral=True)
+                         modes={"chat"}, ephemeral=True, tier=tier)
 
     def summarize_title(self, prompt: str, max_tokens: int = 40) -> str:
         """Return a short session title for a first prompt.

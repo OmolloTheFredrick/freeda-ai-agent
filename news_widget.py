@@ -434,7 +434,9 @@ def summarize(title: str, excerpt: str, link: str) -> str:
     ]
     try:
         chat = getattr(client, "chat_no_think", None) or client.chat
-        result = chat(messages)
+        # News summaries are background work: pin them to the utility tier so
+        # they never consume the chat-mode tier the user chose.
+        result = chat(messages, tier="utility")
         choice = result["choices"][0]
         text = (choice["message"].get("content") or "").strip()
         if not text or _is_thinking_leak(text):
