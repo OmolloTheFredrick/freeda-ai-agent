@@ -60,6 +60,19 @@ def test_no_headers_keeps_the_blind_backoff():
     assert lq._rate_limit_reset_hint(exc) == ""
 
 
+def test_opencode_named_throttle_counts_as_rate_limited():
+    # ``opencode run`` reports its own throttles by error name, with no space:
+    # the real cause behind a "Provider returned error" exit. Without this the
+    # code brain never rotates away from a throttled model.
+    assert lq._is_rate_limit_error(
+        RuntimeError("opencode error: AI.Error.RateLimit: Provider returned error"))
+
+
+def test_a_plain_provider_error_is_not_rate_limited():
+    assert not lq._is_rate_limit_error(
+        RuntimeError("opencode error: Model unavailable: tokenharbor/x:free"))
+
+
 def test_error_message_carries_a_parseable_reset():
     now = time.time()
     reset = int(now + 300)

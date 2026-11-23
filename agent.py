@@ -367,6 +367,22 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\
 
 def strip_ansi(text: str) -> str: return ANSI_RE.sub("", text)
 
+# Warnings OpenCode prints to stderr but then says it is continuing past. They
+# are not why a run failed, so they must not be reported as the failure.
+# Today that is the server/client version mismatch (a bundled desktop CLI
+# serving an older server than the ``opencode`` binary on PATH).
+OPENCODE_STDERR_NOISE = re.compile(
+    r"^\s*Warning: Server at \S+ has version \S+; this client is \S+\.\s*"
+    r"Continuing anyway\.\s*$",
+    re.I)
+
+
+def opencode_stderr_detail(text: str) -> str:
+    """The part of an OpenCode stderr log that is not a "continuing" warning."""
+    lines = [ln for ln in strip_ansi(str(text or "")).splitlines()
+             if ln.strip() and not OPENCODE_STDERR_NOISE.match(ln)]
+    return "\n".join(lines).strip()
+
 def _is_opencode(model: ModelConfig) -> bool:
     mid = (getattr(model, "model_id", "") or "").lower()
     base = (getattr(model, "base_url", "") or "").lower().strip()
@@ -468,9 +484,12 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
     started_tools: set[str] = set()
     finished_tools: set[str] = set()
     tool_index = 0
+    # The last error OpenCode reported as a JSON event. A nonzero exit often
+    # carries only a "continuing" warning on stderr; this is the real reason.
+    provider_error = ""
 
     async def handle_line(raw: bytes):
-        nonlocal tool_index
+        nonlocal tool_index, provider_error
         line = raw.decode("utf-8", "replace").strip()
         if not line:
             return
@@ -529,7 +548,8 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             error = event.get("error") or event.get("message") or part.get("message") or event
             if isinstance(error, dict):
                 error = error.get("message") or json.dumps(error, ensure_ascii=False)
-            yield ("error", f"opencode error: {error}")
+            provider_error = f"opencode error: {error}"
+            yield ("error", provider_error)
 
     try:
         while True:
@@ -565,14 +585,18 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         rc = await proc.wait()
         err = (await stderr_task).decode("utf-8", "replace")
         if rc != 0:
-            detail = strip_ansi(err).strip()[:300]
-            if not detail:
+            detail = opencode_stderr_detail(err)[:300]
+            if detail:
+                yield ("error", f"opencode failed: {detail}")
+            elif not provider_error:
                 raise OpenCodeProcessError(
                     f"OpenCode exited with code {rc} without stderr output. "
                     "This points to a local OpenCode or saved-session failure, "
                     "not an API-key failure."
                 )
-            yield ("error", f"opencode failed: {detail}")
+            # Otherwise stderr held only warnings OpenCode said it was
+            # continuing past, and the real error was already streamed as an
+            # error event; keep that, rather than the misleading warning.
     except asyncio.TimeoutError:
         yield ("error", f"opencode timed out after {OPENCODE_TIMEOUT:.0f}s")
     except _OpenCodeStalled:

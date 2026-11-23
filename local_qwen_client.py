@@ -974,7 +974,10 @@ def _is_rate_limit_error(exc: Exception) -> bool:
     if (getattr(exc, "status_code", None) or getattr(exc, "code", None)) == 429:
         return True
     text = str(exc).lower()
-    return "429" in text or "rate limit" in text or "too many requests" in text
+    # OpenCode reports its own throttles by name (``AI.Error.RateLimit``), which
+    # carries no space, so match the joined form too.
+    return ("429" in text or "rate limit" in text or "rate-limit" in text
+            or "ratelimit" in text or "too many requests" in text)
 
 
 def _handle_rate_limit(exc: Exception, provider: str, model: str,
