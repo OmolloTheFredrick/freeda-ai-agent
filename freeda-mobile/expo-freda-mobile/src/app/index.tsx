@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AppState, StyleSheet, Text, View, TextInput, Pressable,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, useWindowDimensions,
@@ -33,10 +33,14 @@ import {
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 
 const ASSISTANT_BUBBLE_BG = '#1e293b';
+/** Freeda's portrait, shown beside every answer as it is in the workspace. */
+const FREEDA_AVATAR = require('@/assets/images/freeda-avatar.jpg');
 
 const HTML_BUBBLE_CSS = `
   :root { color-scheme: dark; }
-  html, body { margin: 0; padding: 0; background: transparent; }
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  /* The measured element: its own height is the content's, not the viewport's. */
+  #m { display: flow-root; }
   body {
     color: #e2e8f0;
     font: 15px/22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -222,12 +226,18 @@ function liveDeviceName(face?: string): string {
   return 'Freeda Desktop';
 }
 
-function AdoptedProgress({ turn }: { turn: LiveTurnSnapshot }) {
+// The fold a turn shows: one `Progress · N events · Freeda {device}` line that
+// expands to the turn's reasoning and its event/tool blocks. A turn that is
+// still streaming also trails its live reasoning text under the line, in place,
+// while the full reasoning block stays inside the expand, as before.
+function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?: boolean }) {
   const [open, setOpen] = useState(false);
   const origin = turn.origin || turn.source;
   const owner = turn.owner || origin;
   const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
   const reasoning = String(turn.reasoning || '').trim();
+  // The newest end of the stream, so the live line follows the reasoning in.
+  const tail = reasoning.length > 240 ? `…${reasoning.slice(-240)}` : reasoning;
   return (
     <View style={{ alignSelf: 'stretch', marginTop: 6 }}>
       <Pressable
@@ -237,6 +247,7 @@ function AdoptedProgress({ turn }: { turn: LiveTurnSnapshot }) {
         accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
         style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingVertical: 6, paddingHorizontal: 2 }}
       >
+        {streaming && <ActivityIndicator color="#8f9be8" size="small" style={{ marginRight: 6 }} />}
         <Text style={{ color: '#9ba9c7', fontSize: 11, fontWeight: '600' }}>
           Progress · {events.length} event{events.length === 1 ? '' : 's'}
         </Text>
@@ -246,6 +257,11 @@ function AdoptedProgress({ turn }: { turn: LiveTurnSnapshot }) {
         )}
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#8794b5" style={{ marginLeft: 6 }} />
       </Pressable>
+      {!open && !!tail && (
+        <Text numberOfLines={2} style={{ color: '#7e8bab', fontSize: 11, lineHeight: 16, paddingHorizontal: 2 }}>
+          {tail}
+        </Text>
+      )}
       {open && (
         <ScrollView nestedScrollEnabled style={{ maxHeight: 180, paddingHorizontal: 2 }}>
           {!!reasoning && (
@@ -310,18 +326,26 @@ function HtmlBubble({ html }: { html: string }) {
 <style>${HTML_BUBBLE_CSS}</style>
 </head>
 <body>
-${html}
+<div id="m">${html}</div>
 <script>
+  // Measure the content wrapper alone. The document's scrollHeight is at least
+  // the WebView's own viewport, so reading it ratcheted each bubble to its old
+  // (larger) height and left a tall blank tail under short replies.
+  const root = document.getElementById('m');
+  let last = 0;
   const sendHeight = () => {
-    const height = Math.max(
-      document.body.scrollHeight,
-      document.documentElement.scrollHeight
-    );
-    window.ReactNativeWebView.postMessage(String(height));
+    const h = Math.ceil(root.getBoundingClientRect().height);
+    if (h > 0 && Math.abs(h - last) > 1) {
+      last = h;
+      window.ReactNativeWebView.postMessage(String(h));
+    }
   };
   window.addEventListener('load', sendHeight);
-  new ResizeObserver(sendHeight).observe(document.body);
-  setTimeout(sendHeight, 50);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(sendHeight).catch(() => {});
+  }
+  new ResizeObserver(sendHeight).observe(root);
+  setTimeout(sendHeight, 60);
 </script>
 </body>
 </html>`,
@@ -361,6 +385,12 @@ export default function Index() {
   const [isThinking, setIsThinking] = useState(false);
   const [modes, setModes] = useState<ModesInfo | null>(null);
   const [activity, setActivity] = useState('');
+  // The phone's own in-flight turn, shaped like a live snapshot so the fold and
+  // its expand render the same as a recovered (refresh live turn) one.
+  const [localTurn, setLocalTurn] = useState<LiveTurnSnapshot | null>(null);
+  const localReasoningRef = useRef('');
+  // Loading a chat's history drops any fold left by an unrelated earlier turn.
+  const setHistory = (rows: HistoryMessage[]) => { setLocalTurn(null); setMessages(fromHistory(rows)); };
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [chatState, setChatState] = useState<ChatState | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -551,7 +581,7 @@ export default function Index() {
         setIsThinking(false); setActivity(''); updateOrbState('idle');
         try {
           const rows = await c.history(c.modes?.mode);
-          if (alive) setMessages(fromHistory(rows));
+          if (alive) setHistory(rows);
         } catch (e: any) {
           console.log('[trace] history failed:', e?.message || e);
         }
@@ -601,7 +631,7 @@ export default function Index() {
         if (!isThinkingRef.current) return;
         const info = await gateway.bridgeInfo();
         if (info.busy) return;
-        setMessages(fromHistory(await gateway.history(modes?.mode)));
+        setHistory(await gateway.history(modes?.mode));
         setIsThinking(false); setActivity(''); updateOrbState('idle');
       } catch {
         setReconnectTick((n) => n + 1);
@@ -622,7 +652,7 @@ export default function Index() {
           // The slot moved on to a newer turn while we watched the old one:
           // fold the finished turn into history before adopting the new one.
           if (snapshot.id && snapshot.status === 'active') {
-            try { setMessages(fromHistory(await gateway.history(modes?.mode))); } catch {}
+            try { setHistory(await gateway.history(modes?.mode)); } catch {}
             setLiveRecovery(snapshot);
             setIsThinking(true);
             setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
@@ -653,7 +683,7 @@ export default function Index() {
           setActivity(snapshot.status === 'error' ? snapshot.error || 'Turn failed' : '');
           updateOrbState('idle');
           if (snapshot.status === 'complete') {
-            try { setMessages(fromHistory(await gateway.history(modes?.mode))); } catch {}
+            try { setHistory(await gateway.history(modes?.mode)); } catch {}
             setLiveRecovery(null);
           } else {
             setLiveRecovery(snapshot);
@@ -670,7 +700,7 @@ export default function Index() {
     try {
       const info = await gateway.setMode(mode);
       setModes(info);
-      setMessages(fromHistory(await gateway.history(mode)));
+      setHistory(await gateway.history(mode));
     } catch (e: any) {
       setMicNotice(`Could not switch mode: ${e?.message || e}`);
     }
@@ -679,7 +709,7 @@ export default function Index() {
   const applyView = (view: ChatView) => {
     setModes(view.modes);
     setChatState({ following: view.following, active: view.active });
-    setMessages(fromHistory(view.messages));
+    setHistory(view.messages);
     setActivity('');
   };
 
@@ -800,8 +830,31 @@ export default function Index() {
 
     let currentAssistantText = '';
     let eventCount = 0;
-    setMessages(prev => [...prev, { role: 'assistant', text: '', isHtml: false }]);
+    // The in-flight turn's fold: it collects the reasoning and the tool/notice
+    // events so the phone shows the same Progress line a refreshed turn does.
+    localReasoningRef.current = '';
+    setLocalTurn({ id: 'local', source: 'phone', origin: 'phone', owner: 'phone',
+                   mode: modes?.mode, prompt: text, status: 'active', events: [], reasoning: '' });
     console.log('[trace] chat started');
+
+    // The reply bubble is created on demand: nothing empty is shown while the
+    // turn is thinking, only once the answer actually starts arriving.
+    const writeAssistant = (next: string, isHtml = false) => {
+      if (!next) return;
+      setMessages(prev => {
+        const last = prev[prev.length - 1];
+        const row: ChatMessage = { role: 'assistant', text: next, isHtml };
+        if (last && last.role === 'assistant') {
+          const out = [...prev];
+          out[out.length - 1] = row;
+          return out;
+        }
+        return [...prev, row];
+      });
+    };
+    const addEvent = (type: string, data: Record<string, any>) => {
+      setLocalTurn(prev => (prev ? { ...prev, events: [...prev.events, { type, data, at: Date.now() }] } : prev));
+    };
 
     try {
       await gateway.chat(text, modes?.mode, (ev) => {
@@ -809,40 +862,39 @@ export default function Index() {
         console.log(`[trace] chat event #${eventCount}:`, ev.type, JSON.stringify(ev).slice(0, 150));
         if (ev.type === 'text') {
           currentAssistantText += ev.text;
-          setMessages(prev => {
-            const next = [...prev];
-            next[next.length - 1] = { role: 'assistant', text: currentAssistantText, isHtml: false };
-            return next;
-          });
+          writeAssistant(currentAssistantText);
+        } else if (ev.type === 'reasoning') {
+          // The chain of thought streams into the fold, live and in place; the
+          // block itself still lives inside the expand.
+          localReasoningRef.current += ev.text;
+          const reasoning = localReasoningRef.current;
+          setLocalTurn(prev => (prev ? { ...prev, reasoning } : prev));
+          // The rotating line keeps rolling too, showing the newest reasoning.
+          setActivity(reasoning.slice(-120));
         } else if (ev.type === 'state') {
           updateOrbState(ev.name);
         } else if (ev.type === 'route') {
+          addEvent('route', { label: ev.label });
           setActivity(ev.label);
         } else if (ev.type === 'tool_start') {
+          addEvent('tool_start', { name: ev.name });
           setActivity(`Running ${ev.name}…`);
         } else if (ev.type === 'tool_end') {
+          addEvent('tool_end', { name: ev.name });
           setActivity(`${ev.name} finished`);
         } else if (ev.type === 'notice') {
+          addEvent('notice', { label: ev.label, detail: ev.detail, tone: ev.tone });
           setActivity(ev.label || ev.detail || '');
         } else if (ev.type === 'brain_switch') {
+          addEvent('brain_switch', { label: ev.label, provider: ev.provider, model: ev.model });
           setActivity(`Switched to ${ev.label || `${ev.provider}/${ev.model}`}`);
         } else if (ev.type === 'error') {
-          setMessages(prev => {
-            const next = [...prev];
-            const last = next[next.length - 1];
-            const row: ChatMessage = { role: 'assistant', text: 'Error: ' + ev.error, isHtml: false };
-            if (last && last.role === 'assistant' && !last.text) next[next.length - 1] = row;
-            else next.push(row);
-            return next;
-          });
+          addEvent('error', { error: ev.error });
+          writeAssistant('Error: ' + ev.error);
         } else if (ev.type === 'reply') {
 
           currentAssistantText = ev.text;
-          setMessages(prev => {
-            const next = [...prev];
-            next[next.length - 1] = { role: 'assistant', text: currentAssistantText, isHtml: ev.isHtml === true };
-            return next;
-          });
+          writeAssistant(currentAssistantText, ev.isHtml === true);
         }
       }, files.map(({ name, mime, data }) => ({ name, mime, data })));
       console.log('[trace] chat finished. reply len:', currentAssistantText.length, 'events:', eventCount);
@@ -969,12 +1021,19 @@ export default function Index() {
   // then the same assistant bubble a local stream would be growing.
   const adopted = liveRecovery && liveRecovery.status !== 'complete' ? liveRecovery : null;
   const adoptedPrompt = String(adopted?.prompt || '').trim();
-  const adoptedText = String(adopted?.reply || adopted?.text || '');
+  // A recovered reply can arrive with blank lines still attached; they would
+  // only pad the scroll, so trim them the same as a locally streamed answer.
+  const adoptedText = String(adopted?.reply || adopted?.text || '').replace(/\s+$/, '');
   const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user');
   const promptShown = !!adoptedPrompt && !!lastUserMessage && lastUserMessage.text.trim() === adoptedPrompt;
   const lastMessage = messages[messages.length - 1];
   const responseShown = !!adoptedText && !!lastMessage && lastMessage.role === 'assistant'
     && lastMessage.text.trim() === adoptedText.trim();
+  // The phone's own turn folds in right under its prompt, so the reply bubble
+  // (and anything the turn streams) always sits below the Progress line.
+  const foldIndex = localTurn
+    ? messages.reduce((found, m, i) => (m.role === 'user' && m.text === localTurn.prompt ? i : found), -1)
+    : -1;
 
   return (
       <View style={styles.container}>
@@ -1110,21 +1169,40 @@ export default function Index() {
               contentContainerStyle={{ paddingBottom: 20 }}
             >
               {messages.map((msg, i) => {
-                const isHtml = msg.role === 'assistant' && msg.isHtml === true && msg.text.length > 0;
-                return (
+                // Trailing blank lines only pad the scroll, and whitespace-only
+                // content would still draw a bubble, so trim before measuring.
+                const body = msg.text.replace(/\s+$/, '');
+                const isHtml = msg.role === 'assistant' && msg.isHtml === true && body.trim().length > 0;
+                const hasBody = isHtml || !!body.trim() || (msg.files?.length ?? 0) > 0;
+                const bubble = hasBody ? (
                   <View
-                    key={i}
                     style={[
                       styles.bubble,
-                      msg.role === 'user' ? styles.userBubble : styles.assistantBubble,
+                      msg.role === 'user' ? styles.userBubble : [styles.assistantBubble, styles.assistantFill],
                       isHtml && [styles.htmlBubble, { width: htmlBubbleWidth }],
                     ]}
                   >
                     {isHtml
-                      ? <HtmlBubble html={msg.text} />
-                      : msg.text ? <Text style={styles.bubbleText}>{msg.text}</Text> : null}
+                      ? <HtmlBubble html={body} />
+                      : body ? <Text style={styles.bubbleText}>{body}</Text> : null}
                     {msg.files && msg.files.length > 0 && <FileChips files={msg.files} />}
                   </View>
+                ) : null;
+                return (
+                  <Fragment key={i}>
+                    {/* Freeda's answers sit beside her portrait, like the workspace. */}
+                    {msg.role === 'assistant'
+                      ? hasBody && (
+                          <View style={styles.assistantRow}>
+                            <Image source={FREEDA_AVATAR} style={styles.msgAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
+                            <View style={styles.assistantColumn}>{bubble}</View>
+                          </View>
+                        )
+                      : bubble}
+                    {i === foldIndex && localTurn && (
+                      <TurnProgress turn={localTurn} streaming={isThinking} />
+                    )}
+                  </Fragment>
                 );
               })}
               {adopted && (
@@ -1134,10 +1212,15 @@ export default function Index() {
                       <Text style={styles.bubbleText}>{adoptedPrompt}</Text>
                     </View>
                   )}
-                  <AdoptedProgress turn={adopted} />
+                  <TurnProgress turn={adopted} streaming={isThinking} />
                   {!!adoptedText && !responseShown && (
-                    <View style={[styles.bubble, styles.assistantBubble]}>
-                      <Text style={styles.bubbleText}>{adoptedText}</Text>
+                    <View style={styles.assistantRow}>
+                      <Image source={FREEDA_AVATAR} style={styles.msgAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
+                      <View style={styles.assistantColumn}>
+                        <View style={[styles.bubble, styles.assistantBubble, styles.assistantFill]}>
+                          <Text style={styles.bubbleText}>{adoptedText}</Text>
+                        </View>
+                      </View>
                     </View>
                   )}
                   {!!adopted.error && (
@@ -1349,6 +1432,15 @@ const styles = StyleSheet.create({
   
   chatArea: { flex: 1, marginTop: 4, marginBottom: 12 },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },
+  assistantRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, alignSelf: 'stretch' },
+  assistantColumn: { flex: 1, minWidth: 0 },
+  // Beside the portrait the answer uses its whole column, so the avatar does
+  // not squeeze it narrower than the transcript used to be.
+  assistantFill: { maxWidth: '100%' },
+  msgAvatar: {
+    width: 32, height: 32, borderRadius: 16, marginTop: 2,
+    borderWidth: 1, borderColor: 'rgba(96, 165, 250, 0.35)', backgroundColor: '#050a1a',
+  },
   userBubble: { backgroundColor: '#4f5fa8', alignSelf: 'flex-end', borderBottomRightRadius: 4 },
   assistantBubble: { backgroundColor: ASSISTANT_BUBBLE_BG, alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
   htmlBubble: { padding: 10, overflow: 'hidden' },
