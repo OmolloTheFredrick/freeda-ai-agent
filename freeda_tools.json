@@ -5,7 +5,12 @@
     "plan": "think",
     "work": "think",
     "terminal": "terminal",
-    "code": "code"
+    "code": "code",
+    "research": "main",
+    "review": "deep",
+    "voice": "fast",
+    "ambient": "utility",
+    "guest": "base"
   },
   "router": {
     "escalate_after": 2,

@@ -3960,7 +3960,7 @@ def _bootstrap_tools() -> list[dict[str, Any]]:
 
         ctx.reload_tool_config()
         membership: dict[str, set[str]] = {}
-        for mode in ctx.VALID_MODES:
+        for mode in ctx.VISIBLE_MODES:
             names = ctx.MODE_TOOL_NAMES.get(mode)
             if names is None:
                 continue

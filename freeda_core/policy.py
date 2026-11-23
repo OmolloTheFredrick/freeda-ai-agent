@@ -24,6 +24,27 @@ from typing import Any
 from . import access
 
 
+# Read-only modes: research and review may read and fetch, but never act.
+# This is enforced here as well as by their allowlists, so a config that adds a
+# write tool back cannot quietly turn a read-only mode into an acting one.
+READ_ONLY_MODES: frozenset[str] = frozenset({"research", "review"})
+
+# Tool-name patterns that change state. Matched case-insensitively.
+SIDE_EFFECT_PATTERNS: tuple[str, ...] = (
+    "write", "edit", "apply_patch", "exec", "bash", "shell",
+    "media", "media_*", "email", "email_*", "mpesa_*", "jira_create",
+    "*_set", "*_add", "*_create", "*_update", "*_delete", "*_remove",
+    "*_clear", "*_done", "*_resolve", "forget", "remember",
+    "compact_now", "session_summarise", "reflection_run", "skill_used",
+    "reach_*", "git_push", "git_commit",
+)
+
+
+def is_side_effect(tool: str) -> bool:
+    """Whether ``tool`` changes state (write/send/play/commit/remember...)."""
+    return _matches(str(tool), list(SIDE_EFFECT_PATTERNS))
+
+
 @dataclass(frozen=True)
 class Decision:
     allowed: bool
@@ -58,6 +79,12 @@ def decide(
     agent: Any = None,
 ) -> Decision:
     """Decide whether ``principal`` may use ``tool`` in ``mode``."""
+    # Gate 0: read-only modes. No side-effect tool may run in research/review,
+    # whatever the allowlist says.
+    if mode in READ_ONLY_MODES and is_side_effect(tool):
+        return Decision(False, "mode",
+                        f"{tool} is a side-effect tool; {mode} mode is read-only")
+
     # Gate 1: mode allowlist. None means "all tools in this mode".
     if mode_tools is not None and tool not in mode_tools:
         return Decision(False, "mode", f"{tool} is not available in {mode} mode")

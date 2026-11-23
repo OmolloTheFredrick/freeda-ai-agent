@@ -69,7 +69,7 @@ def terminal_mode() -> str:
     try:
         import context  # type: ignore
 
-        valid = set(context.VALID_MODES)
+        valid = set(context.VISIBLE_MODES)
     except Exception:  # noqa: BLE001
         valid = {"terminal", "chat", "plan", "work", "code"}
     return mode if mode in valid else "terminal"
@@ -80,8 +80,8 @@ def set_terminal_mode(mode: str) -> str:
     import context  # type: ignore
 
     mode = str(mode or "").strip().lower()
-    if mode not in context.VALID_MODES:
-        raise ValueError(f"unknown mode {mode!r}; choose from {context.VALID_MODES}")
+    if mode not in context.VISIBLE_MODES:
+        raise ValueError(f"unknown mode {mode!r}; choose from {context.VISIBLE_MODES}")
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     MODE_FILE.write_text(json.dumps({"mode": mode}) + "\n")
     return mode
@@ -773,7 +773,7 @@ function runCmd(t,raw){const cmd=raw.trim();if(!cmd)return;
  if(cmd==='history'){const h=gHist.slice(-40);return line(t,'<span class="hint">'+h.map((x,i)=>String(gHist.length-h.length+i+1).padStart(5)+'  '+esc(x)).join('<br>')+'</span>')}
  if(/^use(\s|$)/.test(cmd)){const v=BKA[(cmd.split(/\s+/)[1]||'').toLowerCase()];if(!v)return line(t,'<span class="hint">usage: use terminal|opencode   (now: '+esc(BK[backend])+')</span>');
   backend=v;const a=api();if(a)a.set_pref('backend',v);status();return line(t,'<span class="hint">? questions now go to '+esc(BK[v])+'</span>')}
- if(/^mode(\s|$)/.test(cmd)){const v=cmd.split(/\s+/)[1];if(!['terminal','chat','plan','work','code'].includes(v))return line(t,'<span class="hint">usage: mode terminal|chat|plan|work|code   (now: '+esc(mode||'unknown')+')</span>');
+ if(/^mode(\s|$)/.test(cmd)){const v=cmd.split(/\s+/)[1];if(!['terminal','chat','plan','work','research','review','voice','guest','code'].includes(v))return line(t,'<span class="hint">usage: mode terminal|chat|plan|work|research|review|voice|guest|code   (now: '+esc(mode||'unknown')+')</span>');
   const a=api();if(!a){mode=v;status();return}a.set_mode(v).then(r=>{if(r.error)return line(t,'<span class="rc">'+esc(r.error)+'</span>');mode=r.mode||v;status();line(t,'<span class="hint">Freeda is now in '+esc(mode)+' mode</span>')});return}
  if(m){if(!m[1])return line(t,'<span class="hint">usage: ? your question</span>');return askFreeda(t,m[1])}
  const a=api();if(!a){line(t,'<div class="o">demo: no shell attached ('+esc(cmd)+')</div>');return}

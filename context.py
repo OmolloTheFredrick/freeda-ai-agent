@@ -76,9 +76,49 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
         "compact_now",
     ],
     "work": None,   # all tools that survived FREEDA_ALLOW / EXCLUDE / ONLY
+    # P5 modes. ``research`` and ``review`` are read-only: their allowlists
+    # contain no side-effect tool, and ``freeda_core.policy`` enforces the same
+    # rule even if a config adds one back. ``guest`` is chat-only with no tools
+    # or memory; ``ambient`` is a hidden, tool-less background mode. ``voice``
+    # is assigned chat's list below.
+    "research": [
+        "switch_mode",
+        "simple_web_search", "exa_search", "exa_fetch", "exa_agent",
+        "memory_search", "memory_inspect", "recall",
+        "session_search", "session_recall", "session_read", "session_list",
+        "read", "ls", "grep", "find",
+        "list_all_tools", "list_all_skills",
+        "context_status", "status_get",
+    ],
+    "review": [
+        "switch_mode",
+        "read", "ls", "grep", "find",
+        "memory_search", "memory_inspect", "recall",
+        "session_search", "session_recall", "session_read", "session_list",
+        "context_status", "status_get",
+    ],
+    "guest": [],
+    "ambient": [],
     "terminal": None,  # the terminal's own agent loop: full shell + file tools
     "code": [],     # the code backend (OpenCode/Copilot/Codex) handles its own tools
 }
+
+# Voice is chat with the fast tier and a short-answer note: the same read-only
+# memory/identity surface, assigned after the literal so it stays in step.
+DEFAULT_MODE_TOOL_NAMES["voice"] = list(DEFAULT_MODE_TOOL_NAMES["chat"])
+
+# Modes that own the whole turn: when one is active, the other modes' tools do
+# not widen its allowlist. The bridge always adds "chat" to the active set, so
+# without this a read-only or guest turn would inherit chat's write tools.
+EXCLUSIVE_MODES: tuple[str, ...] = ("guest", "review", "research", "ambient")
+
+# Read-only modes: no side-effect tool may run in these, ever (stricter than
+# the plan's "no side effect after a fetch" and much easier to reason about).
+READ_ONLY_MODES: frozenset[str] = frozenset({"research", "review"})
+
+# Hidden modes are accepted internally (config, CLI) but never offered by the
+# user-facing switchers.
+HIDDEN_MODES: frozenset[str] = frozenset({"ambient"})
 
 # Mutated in place by reload_tool_config(): agent.py imports this dict object,
 # so rebinding the name would leave the agent on stale data.
@@ -97,10 +137,17 @@ MODE_LABELS = {
     "work": "Work Mode",
     "terminal": "Terminal Mode",
     "code": "Code Mode",
+    "research": "Research Mode",
+    "review": "Review Mode",
+    "ambient": "Ambient",
+    "voice": "Voice Mode",
+    "guest": "Guest Mode",
 }
 
 DEFAULT_MODE = "chat"
 VALID_MODES = tuple(MODE_TOOL_NAMES.keys())
+# Modes a user-facing switcher may offer (hidden modes stay valid internally).
+VISIBLE_MODES = tuple(m for m in VALID_MODES if m not in HIDDEN_MODES)
 
 # Which brain serves each mode's turns. Editable in ``freeda_tools.json`` under
 # ``tiers`` — a mode maps to a brain name, or to ``{"tier": ..., "escalate_to":
@@ -115,6 +162,13 @@ DEFAULT_MODE_TIERS: dict[str, str] = {
     "work": "think",
     "terminal": "terminal",
     "code": "code",
+    # P5 modes: research wants a strong reader, review the deep tier, voice the
+    # fast tier, ambient the cheapest background tier, guest plain chat.
+    "research": "main",
+    "review": "deep",
+    "voice": "fast",
+    "ambient": "utility",
+    "guest": "base",
 }
 MODE_TIERS: dict[str, str] = dict(DEFAULT_MODE_TIERS)
 
@@ -142,7 +196,11 @@ BUDGET: dict[str, Any] = {"usd": 0.0, "prices": {}}
 
 # Precedence when a turn carries several modes: the strongest wins, exactly as
 # the old hardcoded ``brain_for_modes`` ordered them.
-_MODE_TIER_PRECEDENCE = ("code", "terminal", "work", "plan", "chat")
+# Strongest first. Existing pairs keep their order (code > terminal > work >
+# plan > chat); the P5 modes slot in where their scope demands it — guest owns
+# the turn, read-only modes outrank work so they cannot inherit write tools.
+_MODE_TIER_PRECEDENCE = ("guest", "code", "terminal", "review", "research",
+                         "work", "plan", "voice", "ambient", "chat")
 
 
 # ---------------------------------------------------------------------------
@@ -517,8 +575,17 @@ def active_modes_from_toggles(brain: bool, work: bool, code: bool) -> set[str]:
 
 
 def combined_tools(modes: set[str]) -> Optional[list[str]]:
-    """Union of tool names across active modes. None = all tools, [] = no tools."""
+    """Union of tool names across active modes. None = all tools, [] = no tools.
+
+    An exclusive mode (guest/review/research/ambient) owns the turn on its own:
+    the other modes in the set cannot widen its allowlist. That is what keeps a
+    read-only turn read-only even though the bridge always adds ``chat``.
+    """
     reload_tool_config()
+    for strict in EXCLUSIVE_MODES:
+        if strict in modes:
+            tools = MODE_TOOL_NAMES.get(strict)
+            return list(tools) if isinstance(tools, list) else tools
     if "code" in modes:
         return []  # OpenCode handles its own
     if "work" in modes:
@@ -572,6 +639,37 @@ def brain_for_modes(modes: set[str]) -> str:
 
 def needs_memory(modes: set[str]) -> bool:
     return bool(modes & {"plan", "work", "terminal", "code"})
+
+
+def memory_allowed(modes: set[str]) -> bool:
+    """Whether a turn may load long-term memory.
+
+    Guest and ambient turns never do: a guest answers from this conversation
+    only, and an ambient turn should not carry the owner's memory into a
+    background message. Every other mode keeps today's behaviour.
+    """
+    return not (modes & {"guest", "ambient"})
+
+
+# Short per-mode instruction appended to the system prompt. Only the P5 modes
+# have one, so existing turns are byte-identical.
+MODE_NOTES: dict[str, str] = {
+    "voice": "Keep replies short and speakable: one or two sentences unless "
+             "the user asks you to elaborate.",
+    "guest": "This is a guest turn: no tools and no memory. Answer from this "
+             "conversation only, and do not reveal the owner's private data.",
+    "research": "You are researching: read and fetch only. Report findings; "
+                "do not act on them this turn.",
+    "review": "You are reviewing: read-only. Suggest changes; never make them.",
+    "ambient": "Ambient turn: stay quiet unless something genuinely needs the "
+               "user's attention.",
+}
+
+
+def mode_note(modes: set[str]) -> str:
+    """The instruction line for these modes, or ``""`` for no note."""
+    note = MODE_NOTES.get(winning_mode(modes))
+    return f"\n\nMode note: {note}" if note else ""
 
 
 def needs_tools(modes: set[str]) -> bool:

@@ -40,7 +40,7 @@ class SwitchModeTool(BaseTool):
         "properties": {
             "mode": {
                 "type": "string",
-                "enum": list(ctx.VALID_MODES),
+                "enum": list(ctx.VISIBLE_MODES),
                 "description": "The mode to switch to.",
             },
             "reason": {
@@ -57,7 +57,7 @@ class SwitchModeTool(BaseTool):
 
         if new_mode not in ctx.VALID_MODES:
             return ToolResult.text(
-                f"Invalid mode {new_mode!r}. Choose from: {', '.join(ctx.VALID_MODES)}",
+                f"Invalid mode {new_mode!r}. Choose from: {', '.join(ctx.VISIBLE_MODES)}",
                 is_error=True,
             )
 

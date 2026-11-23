@@ -171,7 +171,7 @@ class B:
     def sm(s, b, w, c=0):
         modes = ctx.active_modes_from_toggles(b, w, c)
         # Write the dominant mode to pyclaw.json for agent.py
-        dominant = "code" if "code" in modes else ("work" if "work" in modes else ("plan" if "plan" in modes else "chat"))
+        dominant = ctx.winning_mode(modes)
         ctx.set_mode(dominant)
         s.m = {"brain": bool(b), "work": bool(w), "code": bool(c),
                "mode": dominant}
@@ -262,7 +262,7 @@ class B:
                      s.m.get("brain"), s.m.get("work"), s.m.get("code")))
         import live_turn
         import freeda_core.access as access
-        mode_name = next((m for m in ("code", "work", "plan") if m in modes), "chat")
+        mode_name = ctx.winning_mode(modes)
         try:
             principal = access.resolve_principal(access.surface_for_source(source))
         except PermissionError:
@@ -291,7 +291,9 @@ class B:
                 try:
                     from freeda_core import recall as _recall
 
-                    block = _recall.retrieve_for_turn(t, principal.id)
+                    # Guest and ambient turns load no memory.
+                    block = (_recall.retrieve_for_turn(t, principal.id)
+                             if ctx.memory_allowed(modes) else "")
                     if block:
                         user_content = f"{t}\n\n{block}"
                 except Exception:  # noqa: BLE001 - retrieval is best effort

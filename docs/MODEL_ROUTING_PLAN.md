@@ -92,13 +92,17 @@ Each phase ships alone, behind config, defaulting to **today's behavior**.
 - Test: `tests/test_background_tier.py` — explicit tier beats the mode map; code stays code; `chat_no_think` forwards it; `_run_chat` re-resolves with it; and each of the three call sites is shown to ask for `utility`.
 
 ### 4.5 P5 — New modes (separate track)
-- Add to `context.DEFAULT_MODE_TOOL_NAMES` and a per-mode policy block:
-  - `research` — read-only web; **read→no-side-effect taint rule** (no side-effect tool in the same turn after a fetch).
-  - `review` — read-only code review on `deep`; no `git push`.
-  - `ambient` — hidden; `utility`.
-  - `voice` — short replies; `fast`.
-  - `guest` — chat only; zero tools, zero memory.
-- Each new mode needs the two registration seams flagged in `MEMORY_TIERS_PLAN.md` §5: `context.DEFAULT_MODE_TOOL_NAMES` **and** `agent.select_tools`.
+- `context.DEFAULT_MODE_TOOL_NAMES` gains `research`, `review`, `guest`, `ambient`, `voice`, with `MODE_LABELS` and `DEFAULT_MODE_TIERS` entries:
+  - `research` — read-only web + read-only recall/file reads; tier `main`.
+  - `review` — read-only code review; tier `deep`.
+  - `ambient` — hidden, tool-less; tier `utility`.
+  - `voice` — chat's surface plus a short-reply note; tier `fast`.
+  - `guest` — no tools, no memory; tier `base`.
+- Read-only is a real gate, not only an allowlist: `freeda_core/policy.py` gains gate 0 (`READ_ONLY_MODES`, `is_side_effect`) so `research`/`review` deny any side-effect tool even if a config adds one back. Stricter than "no side effect after a fetch", and simpler to reason about.
+- `context.EXCLUSIVE_MODES` makes those modes own the turn: the bridge always adds `chat` to the active set, so without this a read-only or guest turn would inherit chat's write tools.
+- `context.HIDDEN_MODES` / `VISIBLE_MODES` keep `ambient` out of the switchers; `mode_tool` and the workspace tool list use `VISIBLE_MODES`.
+- Second registration seam: `local_qwen_client._dominant_mode` now delegates to `context.winning_mode`, so `agent.select_tools` sees a new mode instead of falling back to chat's allowlist. `assistant` uses the same helper for its mode label.
+- Tests: `tests/test_new_modes.py` — registration, tiers, hidden, exclusive read-only/guest tool sets, precedence, the policy gate, memory gating, the voice note, and `agent.select_tools`.
 
 ## 5. How you set the models you want to use (the ask)
 
@@ -138,5 +142,5 @@ or, equivalently, edit the tier's `chain` in `~/.freeda/config.json` (an unset t
 ## 6. Acceptance
 
 - Defaults byte-identical to today until a config value is flipped (P1, P2, P3).
-- `pytest tests/` green, including the new `tests/test_model_tiers.py`, `tests/test_router.py`, `tests/test_cost.py` and `tests/test_background_tier.py`.
+- `pytest tests/` green, including the new `tests/test_model_tiers.py`, `tests/test_router.py`, `tests/test_cost.py`, `tests/test_background_tier.py` and `tests/test_new_modes.py`.
 - Per `AGENTS.md`: restart the mobile bridge after the change (`.venv/bin/python mobile_bridge.py --restart`) and verify with `bridge.info` `startedAt`/`uptime`.

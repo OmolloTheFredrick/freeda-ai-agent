@@ -1390,10 +1390,13 @@ class LocalLMClient:
     # -------------------------------------------------------------------- tools
     @staticmethod
     def _dominant_mode(modes: set[str]) -> str:
-        return ("code" if "code" in modes else
-                "terminal" if "terminal" in modes else
-                "work" if "work" in modes else
-                "plan" if "plan" in modes else "chat")
+        """The mode a turn is keyed on (single source: ``context.winning_mode``).
+
+        Used by the per-mode tool filter, so a P5 mode must be named here too —
+        otherwise its allowlist would be silently replaced by chat's.
+        """
+        import context as ctx
+        return ctx.winning_mode(modes)
 
     def get_tools(self, modes: Optional[set[str]] = None) -> list:
         fa = _agent()
@@ -1723,11 +1726,20 @@ class LocalLMClient:
         except Exception:
             return ""
 
+    def _mode_note(self) -> str:
+        """The P5 per-mode instruction line (empty for existing modes)."""
+        try:
+            import context as ctx
+            return ctx.mode_note(self._turn_modes_now())
+        except Exception:  # noqa: BLE001 - a note never breaks a turn
+            return ""
+
     def _noted(self, caller_system: Optional[str], label: str, model: str) -> str:
         """``caller_system`` plus the notes naming the model and the device."""
         return ((caller_system or PLAIN_SYSTEM)
                 + _model_note(label, model, self._brain_name())
-                + self._surface_note())
+                + self._surface_note()
+                + self._mode_note())
 
     @classmethod
     def _split_messages(cls, messages: list[dict[str, Any]]) -> tuple[str | None, str]:
@@ -2690,6 +2702,13 @@ class LocalLMClient:
             self._turn_user_text = ""
         if getattr(plan, "name", "") == "code":
             return
+        # Guest and ambient turns carry no memory: no hand-over, no notebook.
+        try:
+            import context as _ctx
+            if not _ctx.memory_allowed(set(getattr(self, "_active_modes", ()) or {"chat"})):
+                return
+        except Exception:  # noqa: BLE001 - a guard never blocks a turn
+            pass
         try:
             from freeda_core import compaction, working
         except Exception:  # noqa: BLE001
