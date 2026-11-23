@@ -166,7 +166,7 @@ def test_isolated_turn_skips_the_desktop_shared_chat(monkeypatch, freeda_home, t
 
     client = _client(monkeypatch, tmp_path)
     monkeypatch.setattr(lqc, "SHARED_CHAT_LOCK", tmp_path / "locks" / "chat_turn.lock")
-    monkeypatch.setattr(client, "_resolve", lambda modes, use_tools: _FakePlan())
+    monkeypatch.setattr(client, "_resolve", lambda modes, use_tools=None, text="": _FakePlan())
     calls = {"sync": 0, "publish": 0, "seen": 0}
     monkeypatch.setattr(client, "sync_shared_chat",
                         lambda: calls.__setitem__("sync", calls["sync"] + 1))
