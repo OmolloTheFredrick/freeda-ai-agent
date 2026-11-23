@@ -168,6 +168,9 @@ function historySnapshot(turn: HistoryTurn): LiveTurnSnapshot {
     id: `history:${turn.ts ?? ''}`, source: origin, origin, owner: origin,
     mode: turn.mode, status: 'complete', reasoning: turn.reasoning,
     events: turn.events || [],
+    // Carry the ordered parts too: without them a finished turn collapses to
+    // bare event rows and its Thought/Response foldables disappear.
+    blocks: turn.blocks,
   };
 }
 
@@ -539,12 +542,12 @@ function liveDeviceShort(face?: string): string {
   return liveDeviceName(face).replace(/^Freeda\s+/, '').toLowerCase();
 }
 
-// The fold a turn shows: Freeda's portrait at the top-left, her name and the
-// turn's mode (as the desktop row reads), then one `Progress • N events •
-// {device}` line with a summarized stream of what she is doing. The portrait
-// lives here, once per turn -- the reply bubble does not repeat it -- and it is
-// visible from the moment the turn starts. The full narration and reasoning
-// stay behind the chevron.
+// The fold a turn shows: Freeda's portrait and name (with the turn's mode, as
+// the desktop row reads) on one line, then a full-width fold row that lines up
+// with the reply bubble below. While the turn runs the row leads with Freeda's
+// own thinking text, so you read what she is doing; a finished turn keeps only
+// the counts and the device. The full narration and reasoning stay behind the
+// chevron as Thought/Response foldables.
 function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?: boolean }) {
   const [open, setOpen] = useState(false);
   const origin = turn.origin || turn.source;
@@ -555,12 +558,12 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   const reasoning = String(turn.reasoning || '').trim();
   const narration = String(turn.stream || '').trim();
   const live = narration || reasoning;
+  // While the turn runs the row reads her newest thinking in place; once it is
+  // over the old `Done` label is dropped entirely, leaving counts and device.
+  const thinking = streaming ? liveTail(live, 140) : '';
   const tail = liveTail(live, 190);
   const detail = summarize(reasoning || narration, 700);
-  // `Progress • N events • Mobile`, dots between each part, no `Freeda` here --
-  // the name is already in the header above.
-  const segments = [
-    streaming ? 'Progress' : 'Done',
+  const meta = [
     events.length ? `${events.length} event${events.length === 1 ? '' : 's'}` : '',
     liveDeviceShort(origin),
   ].filter(Boolean);
@@ -578,49 +581,50 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   );
   return (
     <View style={styles.turnRow}>
-      <Image source={FREEDA_AVATAR} style={styles.foldAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
-      <View style={styles.turnColumn}>
-        <View style={styles.turnHead}>
-          <Text style={styles.turnName}>Freeda</Text>
-          {!!modeName && <Text style={styles.turnMode}>{modeName.toLowerCase()} mode</Text>}
-        </View>
-        <Pressable
-          onPress={() => setOpen((value) => !value)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: open }}
-          accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
-          style={styles.foldLine}
-        >
-          <View style={styles.foldRow}>
-            {segments.map((segment, i) => (
-              <Fragment key={segment}>
-                {i > 0 && <Text style={styles.foldDot}> • </Text>}
-                <Text style={i === 0 ? styles.foldTitle : styles.foldMeta}>{segment}</Text>
-              </Fragment>
-            ))}
-            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#9aa6c4" style={styles.foldChevron} />
-          </View>
-          {owner !== origin && (
-            <Text style={styles.foldActive}>Active on {liveDeviceShort(owner)}</Text>
-          )}
-        </Pressable>
-        {!open && !!tail && (
-          <Text numberOfLines={2} style={styles.foldTail}>{tail}</Text>
-        )}
-        {open && (
-          <View style={styles.foldExpand}>
-            {nodes.length ? (
-              nodes.map((node) => (
-                node.type === 'section'
-                  ? <ResponseBlock key={node.key} reasons={node.reasons} text={node.text} />
-                  : <EventBlock key={node.key} block={node.block} />
-              ))
-            ) : (
-              !!detail && <Text style={styles.foldDetail}>{detail}</Text>
-            )}
-          </View>
-        )}
+      <View style={styles.turnHead}>
+        <Image source={FREEDA_AVATAR} style={styles.foldAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
+        <Text style={styles.turnName}>Freeda</Text>
+        {!!modeName && <Text style={styles.turnMode}>{modeName.toLowerCase()} mode</Text>}
       </View>
+      <Pressable
+        onPress={() => setOpen((value) => !value)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
+        style={styles.foldLine}
+      >
+        <View style={styles.foldRow}>
+          {!!thinking && (
+            <Text style={styles.foldTitle} numberOfLines={2}>{thinking}</Text>
+          )}
+          {meta.map((segment, i) => (
+            <Fragment key={segment}>
+              {(thinking || i > 0) && <Text style={styles.foldDot}> • </Text>}
+              <Text style={styles.foldMeta}>{segment}</Text>
+            </Fragment>
+          ))}
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#9aa6c4" style={styles.foldChevron} />
+        </View>
+        {owner !== origin && (
+          <Text style={styles.foldActive}>Active on {liveDeviceShort(owner)}</Text>
+        )}
+      </Pressable>
+      {!open && !thinking && !!tail && (
+        <Text numberOfLines={2} style={styles.foldTail}>{tail}</Text>
+      )}
+      {open && (
+        <View style={styles.foldExpand}>
+          {nodes.length ? (
+            nodes.map((node) => (
+              node.type === 'section'
+                ? <ResponseBlock key={node.key} reasons={node.reasons} text={node.text} />
+                : <EventBlock key={node.key} block={node.block} />
+            ))
+          ) : (
+            !!detail && <Text style={styles.foldDetail}>{detail}</Text>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -2024,10 +2028,9 @@ const styles = StyleSheet.create({
   // only while a turn runs on another device.
   workHere: { position: 'absolute', right: 0, bottom: 6, width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },
-  // One row per turn: the portrait at the top-left, then everything else in a
-  // column. The reply bubble needs no second avatar and now spans the column.
-  turnRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, alignSelf: 'stretch', marginTop: 12 },
-  turnColumn: { flex: 1, minWidth: 0 },
+  // One turn: the portrait and name sit on their own header line, and the fold
+  // row below spans the full width so it lines up with the reply bubble.
+  turnRow: { alignSelf: 'stretch', marginTop: 12 },
   turnHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 },
   // Matches the desktop workspace row: white semibold name, muted 11px mode tag.
   turnName: { color: '#ffffff', fontSize: 13, fontWeight: '600', letterSpacing: -0.2 },
