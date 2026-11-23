@@ -545,9 +545,9 @@ function liveDeviceShort(face?: string): string {
 // The fold a turn shows: Freeda's portrait and name (with the turn's mode, as
 // the desktop row reads) on one line, then a full-width fold row that lines up
 // with the reply bubble below. While the turn runs the row leads with Freeda's
-// own thinking text, so you read what she is doing; a finished turn keeps only
-// the counts and the device. The full narration and reasoning stay behind the
-// chevron as Thought/Response foldables.
+// own thinking text, so you read what she is doing; a finished turn reads
+// `Completed`. The full narration and reasoning stay behind the chevron as
+// Thought/Response foldables.
 function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?: boolean }) {
   const [open, setOpen] = useState(false);
   const origin = turn.origin || turn.source;
@@ -558,9 +558,11 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   const reasoning = String(turn.reasoning || '').trim();
   const narration = String(turn.stream || '').trim();
   const live = narration || reasoning;
-  // While the turn runs the row reads her newest thinking in place; once it is
-  // over the old `Done` label is dropped entirely, leaving counts and device.
+  // The row's lead: while the turn runs it reads her newest thinking in place;
+  // once it is over it reads `Completed` (the old `Done` was dropped, then
+  // restored as `Completed` so the line is not left bare).
   const thinking = streaming ? liveTail(live, 140) : '';
+  const lead = streaming ? thinking : 'Completed';
   const tail = liveTail(live, 190);
   const detail = summarize(reasoning || narration, 700);
   const meta = [
@@ -594,12 +596,12 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
         style={styles.foldLine}
       >
         <View style={styles.foldRow}>
-          {!!thinking && (
-            <Text style={styles.foldTitle} numberOfLines={2}>{thinking}</Text>
+          {!!lead && (
+            <Text style={styles.foldTitle} numberOfLines={2}>{lead}</Text>
           )}
           {meta.map((segment, i) => (
             <Fragment key={segment}>
-              {(thinking || i > 0) && <Text style={styles.foldDot}> • </Text>}
+              {(lead || i > 0) && <Text style={styles.foldDot}> • </Text>}
               <Text style={styles.foldMeta}>{segment}</Text>
             </Fragment>
           ))}
@@ -2035,8 +2037,9 @@ const styles = StyleSheet.create({
   // Matches the desktop workspace row: white semibold name, muted 11px mode tag.
   turnName: { color: '#ffffff', fontSize: 13, fontWeight: '600', letterSpacing: -0.2 },
   turnMode: { color: '#8a97b8', fontSize: 11, fontWeight: '400', letterSpacing: 0.1 },
-  // The reply sits in the same column as the fold, with no extra indent.
-  replyIndent: { alignSelf: 'stretch', marginTop: 6 },
+  // The reply sits in the same column as the fold, with no extra indent, and
+  // enough top margin that the fold row reads as separate from the answer.
+  replyIndent: { alignSelf: 'stretch', marginTop: 16 },
   // Beside the portrait the answer uses its whole column, so the avatar does
   // not squeeze it narrower than the transcript used to be.
   assistantFill: { maxWidth: '100%' },
