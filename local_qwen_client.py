@@ -89,6 +89,20 @@ def _load_router() -> Any:
         return None
 
 
+def _load_cost() -> Any:
+    """The workspace ``cost`` module, or None if it cannot be imported.
+
+    Guarded: an absent/broken cost cap must never take a turn down — the
+    caller simply skips the (opt-in) budget check.
+    """
+    try:
+        import cost  # type: ignore
+
+        return cost
+    except Exception:  # noqa: BLE001
+        return None
+
+
 DEFAULT_MAX_TOKENS = 1500
 DEFAULT_TIMEOUT = 180.0
 DEFAULT_AGENT_TIMEOUT = 300.0
@@ -3210,6 +3224,28 @@ class LocalLMClient:
             raise APIError(message)
         if usable:
             ordered = usable
+
+        # Cost cap (opt-in): if the tier's cheapest priced candidate would spend
+        # more than the configured per-turn budget, ask first. Inert with no
+        # budget or no prices; code/OpenCode turns cost from their own ledger,
+        # so they are left alone.
+        if not ephemeral and plan.provider != "opencode":
+            mod_cost = _load_cost()
+            if mod_cost is not None:
+                try:
+                    decision = await asyncio.to_thread(
+                        mod_cost.gate, brain, messages, max_tokens)
+                except Exception as exc:  # noqa: BLE001 - a broken cap is not fatal
+                    self._log(f"[freeda] cost cap skipped: "
+                              f"{type(exc).__name__}: {exc}")
+                    decision = None
+                if decision and decision.get("asked") and decision.get("allowed"):
+                    self._log(f"[freeda] over budget approved: "
+                              f"${decision.get('usd', 0.0):.4f} on "
+                              f"{decision.get('provider')}/{decision.get('model')}")
+                if decision and not decision.get("allowed", True):
+                    raise APIError(decision.get("message")
+                                   or f"{brain} turn cancelled: over budget")
 
         tried: list[str] = []
         timeouts = 0

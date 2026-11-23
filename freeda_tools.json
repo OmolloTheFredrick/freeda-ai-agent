@@ -11,6 +11,10 @@
     "escalate_after": 2,
     "downgrade_trivial": false
   },
+  "budget": {
+    "usd": 0.0,
+    "prices": {}
+  },
   "modes": {
     "chat": [
       "switch_mode",

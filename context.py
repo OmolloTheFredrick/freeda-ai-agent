@@ -15,6 +15,7 @@ This module owns:
   * MODE_TOOL_NAMES        - which tool names each mode may use (None = all)
   * MODE_TIERS             - which brain/tier serves each mode's turns
   * MODE_ESCALATE          - the stronger tier a mode escalates to on failure
+  * BUDGET                 - per-turn cost cap and USD/1k-token price table
   * MODE_LABELS            - human labels for the orb
   * VALID_MODES / DEFAULT  - validation
   * current_mode()         - read mode from freeda_modes.json, then pyclaw.json
@@ -128,6 +129,16 @@ MODE_ESCALATE: dict[str, str] = {}
 #   downgrade_trivial  - route a plainly trivial prompt to the ``fast`` tier
 DEFAULT_ROUTER: dict[str, Any] = {"escalate_after": 2, "downgrade_trivial": False}
 ROUTER: dict[str, Any] = dict(DEFAULT_ROUTER)
+
+# Per-turn cost cap, editable in ``freeda_tools.json`` under ``budget``:
+#   usd    - per-turn budget in USD; 0 (the default) disables the cap
+#   prices - USD per 1k tokens, keyed by ``"provider/model"`` or ``"provider"``,
+#            each ``{"in": x, "out": y}``. A candidate with no price is "free"
+#            for the estimate, so an unpriced chain never trips the cap.
+# ``FREEDA_TURN_BUDGET`` in the environment overrides ``usd`` so a one-off run
+# can be capped without editing config.
+DEFAULT_BUDGET: dict[str, Any] = {"usd": 0.0, "prices": {}}
+BUDGET: dict[str, Any] = {"usd": 0.0, "prices": {}}
 
 # Precedence when a turn carries several modes: the strongest wins, exactly as
 # the old hardcoded ``brain_for_modes`` ordered them.
@@ -288,6 +299,44 @@ def _normalize_router(raw: Any) -> tuple[dict[str, Any], list[str]]:
     return router, warnings
 
 
+def _normalize_budget(raw: Any) -> tuple[dict[str, Any], list[str]]:
+    """The per-turn cost cap, seeded from the built-in defaults.
+
+    ``usd`` is the per-turn budget (``0`` = no cap); ``prices`` maps a
+    ``"provider/model"`` or ``"provider"`` key to ``{"in": ..., "out": ...}``
+    (USD per 1k tokens). A malformed entry is reported and skipped.
+    """
+    warnings: list[str] = []
+    budget: dict[str, Any] = {"usd": 0.0, "prices": {}}
+    if not isinstance(raw, dict):
+        return budget, warnings
+    try:
+        budget["usd"] = max(0.0, float(raw.get("usd") or 0.0))
+    except (TypeError, ValueError):
+        warnings.append("budget.usd: expected a number; using 0 (no cap)")
+    prices = raw.get("prices")
+    if isinstance(prices, dict):
+        clean: dict[str, dict[str, float]] = {}
+        for key, entry in prices.items():
+            if not isinstance(entry, dict):
+                warnings.append(f"budget.prices.{key}: expected an object; skipped")
+                continue
+            try:
+                clean[str(key)] = {
+                    "in": max(0.0, float(entry.get("in") or 0.0)),
+                    "out": max(0.0, float(entry.get("out") or 0.0)),
+                }
+            except (TypeError, ValueError):
+                warnings.append(f"budget.prices.{key}: in/out must be numbers; skipped")
+        budget["prices"] = clean
+    elif prices is not None:
+        warnings.append("budget.prices: expected an object; ignored")
+    extras = set(raw) - set(DEFAULT_BUDGET)
+    if extras:
+        warnings.append(f"budget: unknown keys ignored: {', '.join(sorted(extras))}")
+    return budget, warnings
+
+
 def _normalize_ui(raw: Any) -> tuple[dict[str, dict[str, Any]], list[str]]:
     warnings: list[str] = []
     ui: dict[str, dict[str, Any]] = {}
@@ -340,8 +389,9 @@ def reload_tool_config(force: bool = False) -> dict[str, Any]:
     ui, ui_warnings = _normalize_ui(data.get("ui"))
     tiers, escalate, tier_warnings = _normalize_tiers(data.get("tiers"))
     router, router_warnings = _normalize_router(data.get("router"))
+    budget, budget_warnings = _normalize_budget(data.get("budget"))
     warnings.extend(mode_warnings + meta_warnings + ui_warnings + tier_warnings
-                    + router_warnings)
+                    + router_warnings + budget_warnings)
 
     MODE_TOOL_NAMES.clear()
     MODE_TOOL_NAMES.update(modes)
@@ -355,6 +405,8 @@ def reload_tool_config(force: bool = False) -> dict[str, Any]:
     MODE_ESCALATE.update(escalate)
     ROUTER.clear()
     ROUTER.update(router)
+    BUDGET.clear()
+    BUDGET.update(budget)
 
     _CONFIG_CACHE.update({"stamp": stamp, "path": path, "loaded": True,
                           "warnings": tuple(warnings), "data": data})

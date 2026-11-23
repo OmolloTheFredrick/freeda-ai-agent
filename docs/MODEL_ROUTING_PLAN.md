@@ -62,7 +62,7 @@ code    -> existing code brain
 
 **Router** (`router.py`): `choose_tier(modes, text, prior_failures) -> str`. Default = the mode's own tier; escalate to a mode's `escalate_to` once `router.escalate_after` (default 2) consecutive turns have ended with a failed tool call; drop a plainly trivial prompt to `fast` only when `router.downgrade_trivial` is on. Both knobs are config; nothing escalates or downgrades by default. `brain_for_modes` becomes a thin shim over the table (`mode_policy`), so nothing else changes.
 
-**Cost cap**: estimate the turn's cost from the chosen tier's cheapest chain candidate price × estimated tokens; if it exceeds `FREEDA_TURN_BUDGET`, ask via `approvals.BROKER` before proceeding.
+**Cost cap** (`cost.py`): with a per-turn budget (`budget.usd`, or `FREEDA_TURN_BUDGET`) and a `budget.prices` table (USD per 1k tokens per `provider/model` or `provider`), estimate the turn's spend from the tier's cheapest **priced** chain candidate × estimated tokens; if it exceeds the budget, ask via `approvals.BROKER`. No budget, or no price on the chain → every turn is allowed (today's behaviour).
 
 ## 4. Phased plan
 
@@ -81,8 +81,9 @@ Each phase ships alone, behind config, defaulting to **today's behavior**.
 - Test: `tests/test_router.py` — plain turn → mode default; two consecutive tool failures → `deep`; a configured `escalate_after` is honoured; a trivial prompt → `fast` only when the downgrade is enabled. All inert by default.
 
 ### 4.3 P3 — Cost cap
-- Estimate spend (chain candidate price × token estimate; reuse `context_utils` windows and `brain-usage-cache.json`). If over `FREEDA_TURN_BUDGET`, ask via `approvals.BROKER`.
-- Test: over-budget turn raises a card; under-budget proceeds.
+- New `cost.py`: `budget_usd()`, `price_for()`, `estimate_tokens()`/`estimate_usd()`, `cheapest_candidate()` (the lowest `in + out` price on the tier's chain), `check_turn()` (no question) and `gate()` (asks when over). Config in `freeda_tools.json` under `budget` (`usd`, `prices`); `context.BUDGET` holds it; `FREEDA_TURN_BUDGET` overrides `usd`.
+- Wire into `local_qwen_client._run_chat`: before spending, the turn is checked against the cap and, on a denial, cancelled with a clear `APIError`. Code/OpenCode turns are left alone (their own ledger); a missing/broken cap is skipped, never fatal.
+- Test: `tests/test_cost.py` — no budget or no price is inert; under budget proceeds; over budget asks and proceeds on approve / cancels on deny; the `FREEDA_TURN_BUDGET` override works; and `_run_chat` is shown to consult the cap and cancel an over-budget turn.
 
 ### 4.4 P4 — Pin background work to `utility`
 - `session_tools.py` (titles/summaries), `news_widget.py`, `song_info.py`: request `tier="utility"` explicitly so they never touch `main`.
@@ -126,13 +127,14 @@ or, equivalently, edit the tier's `chain` in `~/.freeda/config.json` (an unset t
 
 ```json
 "tiers":  {"chat": "fast", "plan": {"tier": "main", "escalate_to": "deep"}},
-"router": {"escalate_after": 2, "downgrade_trivial": false}
+"router": {"escalate_after": 2, "downgrade_trivial": false},
+"budget": {"usd": 0.05, "prices": {"tokenharbor/gpt-6-luna": {"in": 3.0, "out": 15.0}}}
 ```
 
-**How easy is it?** Setting models is already a *config* change, not a code change — one CLI command or one JSON block, applied live. The tier work does not make model-setting harder; it gives you **more slots** (fast/main/deep/utility/vision/code) instead of four, each still set with a single command. The only prerequisite is P1 landing; after that, choosing "which model for which kind of work" is a one-line edit per tier.
+**How easy is it?** Setting models is already a *config* change, not a code change — one CLI command or one JSON block, applied live. The tier work does not make model-setting harder; it gives you **more slots** (fast/main/deep/utility/vision/code) instead of four, each still set with a single command. The only prerequisite is P1 landing; after that, choosing "which model for which kind of work" is a one-line edit per tier. The cost cap is the same story: set `budget.usd` (and a price per model you care about) and it acts; leave it at `0` and it never does.
 
 ## 6. Acceptance
 
-- Defaults byte-identical to today until a config value is flipped (P1, P2).
-- `pytest tests/` green, including the new `tests/test_model_tiers.py` and `tests/test_router.py`.
+- Defaults byte-identical to today until a config value is flipped (P1, P2, P3).
+- `pytest tests/` green, including the new `tests/test_model_tiers.py`, `tests/test_router.py` and `tests/test_cost.py`.
 - Per `AGENTS.md`: restart the mobile bridge after the change (`.venv/bin/python mobile_bridge.py --restart`) and verify with `bridge.info` `startedAt`/`uptime`.
