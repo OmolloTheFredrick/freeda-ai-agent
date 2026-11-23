@@ -1,6 +1,6 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-24 (rev 7)
+Date: 2026-11-24 (rev 8)
 Status: plan — mobile PoC shipped, session-scoped journal still open
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
@@ -10,11 +10,10 @@ Scope: make a chat turn observable from any surface — live while it runs, and
 coherent as history afterwards — and render every turn as one simple foldable
 row (Claude-style). Mobile is the proof of concept; the desktop follows.
 
-This revision folds in the seventh round, all phone fold: the turn now keeps its
-ordered parts, so a **Thought** foldable is rendered per reasoning block and each
-**Response** foldable wraps the thoughts that preceded it — both stay inside the
-Progress/Done fold after the turn ends, and both are expandable. The device word
-and the mode next to Freeda's portrait are now lower case (`mobile`, `code mode`).
+This revision folds in the eighth round: the takeover control is now an
+icon-only round button at the bottom-right, shown only while a turn is live
+elsewhere, and a finished turn is rendered **exactly once** (the live snapshot is
+no longer adopted on top of the phone's own fold or the loaded history).
 
 ---
 
@@ -75,7 +74,8 @@ Mobile `expo-freda-mobile` + the Python behind it (working tree, this revision):
 | Folds on **every** turn, chat modes included | `chat_history` non-code branch attaches `_history_turn` |
 | Fold line is **`Progress • N events • {Device}`** (bullets, count omitted at 0, no `Freeda` prefix); **`Active on {Device}`** on its own row; the spinner is gone | `TurnProgress` `segments`/`liveDeviceShort()`; `foldRow`/`foldDot`/`foldActive` |
 | Jump-to-latest is a **round icon**; its ring pulses **only while a turn is live** | `JumpPill`; `glowPill = isThinking || liveRecovery?.status === 'active'` |
-| Takeover control pinned **bottom-left**, labeled `Work From {Device}` | `workHere`/`workHereText`; `liveDeviceShort('phone')` |
+| Takeover control is an **icon-only round button**, bottom-right, shown **only while a turn is live** on another device | `workHere`; `liveRecovery?.status === 'active'`; `liveDeviceShort('phone')` in the label |
+| Each turn renders **exactly once**: the live snapshot is not adopted when the phone's own local turn or the loaded history already shows it | `adopted` guard (`!localTurn && !historyHasLive`); `historyHasLive` compares the snapshot prompt with the last user bubble |
 | Metadata row is **`model • time • Copy`**, left aligned, only once the reply exists | `TurnMeta`; `turnMeta`/`turnMetaText`/`turnMetaDot` |
 | Mode pills horizontally scrollable, gear pinned, **hidden by default** | mode bar in a horizontal `ScrollView`; `showModes` defaults `false` |
 | Prompt images render as thumbnails; raw `<attachments>` XML never shows | `_file_chip` in `mobile_bridge.chat_history`; `stripAttachments()` on the adopted prompt and any user bubble |
@@ -256,8 +256,12 @@ Rules, one component per platform:
 7. **Metadata** — `model • time • Copy`, left aligned — under the finished reply,
    and only once that reply exists; the mode reads at the top, so it is not
    repeated.
-8. **Takeover** — a turn live on another device shows a bottom-left
-   `Work From {Device}` control, so the transcript never has to be scrolled to it.
+8. **Takeover** — a turn live on another device shows an icon-only round button
+   at the bottom-right (only while that turn is live), so the transcript never
+   has to be scrolled to it.
+8a. **One render per turn.** A finished turn must not appear twice: the live
+   snapshot is dropped when the phone's own local turn is on screen, and when the
+   loaded history already carries it (same prompt as the last user bubble).
 9. **History keeps its fold**, rebuilt from `code_backend.read_turns` stored
    blocks (reasoning/text/tool) plus the `reasoning`/`model`/`ts` fields; prompt
    images render as thumbnails, never the raw `<attachments>` XML.
@@ -310,7 +314,7 @@ stale-client notice fix, navigation unblock, auto-scroll, jump-to-latest,
 collapsible event blocks, one white-`Freeda` portrait per turn with the mode,
 folds on every turn, round jump icon glowing only while live, scrollable +
 hidden-by-default mode bar, prompt-image thumbnails, `model • time • Copy`,
-in-place narration, the bottom-left `Work From {Device}` takeover, the
+in-place narration, the icon-only bottom-right takeover, the
 un-indented full-width reply, and the thought/response foldables (thoughts
 wrapped inside the response that follows, all persisted into the Done fold).
 
@@ -368,7 +372,7 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `mobile_bridge.py` | `_history_turn` builds `blocks` (reasoning/text/tool, last text dropped) + tool `events`; assistant metadata in `chat_history` (code and chat modes); `_file_chip` thumbnails; attachment strip on user rows |
 | `freeda-mobile/.../src/lib/gateway.ts` | `TurnBlock`, `HistoryTurn.blocks`, `LiveTurnSnapshot.blocks`; `HistoryTurn`, `HistoryMessage.turn`, `LiveTurnSnapshot.stream`, `meta` event; `tool_start.args`/`tool_end.result` |
 | `freeda-mobile/.../src/components/SessionDrawer.tsx` | navigation never gated |
-| `freeda-mobile/.../src/app/index.tsx` | unblock, auto-scroll, `JumpPill`, `TurnMeta`, history folds, `Done` label, fold polish (`summarize`, `liveTail`, `mergeLiveText`, collapsible `EventBlock`s, white-`Freeda` header, full-width reply, bullet fold line + `Active on {device}`, `model • time • Copy`, bottom-left `Work From {Device}`, round glow-only-when-live pill, scrollable + hidden mode bar, `stripAttachments`), `ThoughtBlock`/`ResponseBlock`/`foldNodes` + live block tracking |
+| `freeda-mobile/.../src/app/index.tsx` | unblock, auto-scroll, `JumpPill`, `TurnMeta`, history folds, `Done` label, fold polish (`summarize`, `liveTail`, `mergeLiveText`, collapsible `EventBlock`s, white-`Freeda` header, full-width reply, bullet fold line + `Active on {device}`, `model • time • Copy`, icon-only bottom-right takeover, round glow-only-when-live pill, scrollable + hidden mode bar, `stripAttachments`), `ThoughtBlock`/`ResponseBlock`/`foldNodes` + live block tracking, one-render-per-turn guard |
 | `tests/test_final_answer.py` | answer + history-fold tests |
 | `live_turn.py`, `assistant.py`, `workspace.py` | Phases 1–3 |
 
@@ -386,7 +390,10 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 - Expanding the fold walks the turn's parts: a `Response` foldable wraps the
   `Thought` foldables before it, each tool/notice row sits between, and every one
   opens on tap. After the turn ends they are all still there in the Done fold.
-- A turn live on another device shows `Work From mobile`, pinned bottom-left.
+- A turn live on another device shows an icon-only takeover button at the
+  bottom-right; it disappears as soon as the turn ends.
+- A finished turn appears **once** — never both as a local fold and a recovered
+  snapshot, and never twice after history loads.
 - Expanding the fold lists one row per step (`Ran shell`) with its output hidden
   behind a second tap; nothing is shown before the first tap.
 - The jump control is a round icon; its ring pulses only while a turn is live,

@@ -1567,18 +1567,23 @@ export default function Index() {
     return () => clearTimeout(t);
   }, [historyTick]);
 
-  // A recovered turn renders as ordinary bubbles: prompt, collapsed progress,
-  // then the same assistant bubble a local stream would be growing.
-  const adopted = liveRecovery && liveRecovery.status !== 'complete' ? liveRecovery : null;
+  const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user');
+  const lastMessage = messages[messages.length - 1];
+  // A recovered turn renders as ordinary bubbles, but only when it is not
+  // already on screen: the phone's own turn folds in under its prompt, and a
+  // finished turn the loaded transcript already carries must not render twice.
+  const historyHasLive = !!liveRecovery && !!lastMessage?.turn
+    && stripAttachments(String(lastUserMessage?.text || '')).trim()
+      === stripAttachments(String(liveRecovery.prompt || '')).trim();
+  const adopted = liveRecovery && liveRecovery.status !== 'complete'
+    && !localTurn && !historyHasLive ? liveRecovery : null;
   // A recovered prompt can still carry the model-only attachment block; the
   // phone shows the owner's words (and thumbnails), never the raw XML.
   const adoptedPrompt = stripAttachments(String(adopted?.prompt || ''));
   // A recovered reply can arrive with blank lines still attached; they would
   // only pad the scroll, so trim them the same as a locally streamed answer.
   const adoptedText = String(adopted?.reply || adopted?.text || '').replace(/\s+$/, '');
-  const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user');
   const promptShown = !!adoptedPrompt && !!lastUserMessage && lastUserMessage.text.trim() === adoptedPrompt;
-  const lastMessage = messages[messages.length - 1];
   const responseShown = !!adoptedText && !!lastMessage && lastMessage.role === 'assistant'
     && lastMessage.text.trim() === adoptedText.trim();
   // The phone's own turn folds in right under its prompt, so the reply bubble
@@ -1774,11 +1779,11 @@ export default function Index() {
                           <View style={styles.replyIndent}>{bubble}</View>
                         )
                       : bubble}
-                    {i === foldIndex && localTurn && (
+                    {i === foldIndex && localTurn && !messages[foldIndex + 1]?.turn && (
                       <TurnProgress turn={localTurn} streaming={isThinking} />
                     )}
                     {/* Model, time and copy under a finished reply. */}
-                    {i === foldIndex + 1 && msg.role === 'assistant' && localTurn && !isThinking && (
+                    {i === foldIndex + 1 && msg.role === 'assistant' && localTurn && !msg.turn && !isThinking && (
                       <TurnMeta model={localMeta.model}
                                 ts={localFinishedAt ? localFinishedAt / 1000 : undefined}
                                 text={copyText} />
@@ -1822,8 +1827,9 @@ export default function Index() {
                  </View>
               )}
             </ScrollView>
-            {/* A turn running on another device: take it over from here. Pinned
-                bottom-left, so it never scrolls away with the transcript. */}
+            {/* A turn running on another device: take it over from here. Just an
+                icon, pinned bottom-right, and only while a turn is actually
+                live elsewhere, so it never sits there when nothing is running. */}
             {liveRecovery?.status === 'active' && (liveRecovery.owner || liveRecovery.source) !== 'phone' && (
               <Pressable
                 onPress={() => void workFromHere()}
@@ -1832,10 +1838,9 @@ export default function Index() {
                 accessibilityRole="button"
                 accessibilityLabel={`Work on this turn from ${liveDeviceShort('phone')}`}
               >
-                <MaterialCommunityIcons name="laptop" size={14} color="#cbd5e1" />
-                <Text style={styles.workHereText}>
-                  {takingOver ? 'Taking over...' : `Work From ${liveDeviceShort('phone')}`}
-                </Text>
+                {takingOver
+                  ? <ActivityIndicator color="#cbd5e1" size="small" />
+                  : <MaterialCommunityIcons name="laptop" size={18} color="#cbd5e1" />}
               </Pressable>
             )}
             {showJump && <JumpPill glow={glowPill} busy={refreshingLive} onPress={() => void jumpToLatest()} />}
@@ -2015,10 +2020,9 @@ const styles = StyleSheet.create({
   jumpWrap: { position: 'absolute', left: 0, right: 0, bottom: 6, alignItems: 'center' },
   jumpInner: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
   jumpGlow: { position: 'absolute', top: -3, left: -3, right: -3, bottom: -3, borderRadius: 999, borderWidth: 2, borderColor: '#35d6e8' },
-  // "Work From {device}": pinned bottom-left, above the transcript, so a turn
-  // running elsewhere can be taken over without scrolling to it.
-  workHere: { position: 'absolute', left: 0, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
-  workHereText: { color: '#cbd5e1', fontSize: 12, fontWeight: '600' },
+  // The takeover control: an icon-only round button at the bottom-right, shown
+  // only while a turn runs on another device.
+  workHere: { position: 'absolute', right: 0, bottom: 6, width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },
   // One row per turn: the portrait at the top-left, then everything else in a
   // column. The reply bubble needs no second avatar and now spans the column.
