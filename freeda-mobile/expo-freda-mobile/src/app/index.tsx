@@ -542,11 +542,49 @@ function liveDeviceShort(face?: string): string {
   return liveDeviceName(face).replace(/^Freeda\s+/, '').toLowerCase();
 }
 
+/** A friendly phrase for a tool call, from its name. */
+function toolPhrase(name: string): string {
+  switch (String(name || '').toLowerCase()) {
+    case 'read': return 'Reading a file';
+    case 'edit':
+    case 'write':
+    case 'patch':
+    case 'multiedit': return 'Editing a file';
+    case 'shell':
+    case 'bash':
+    case 'exec':
+    case 'terminal': return 'Running a command';
+    case 'grep':
+    case 'search': return 'Searching the code';
+    case 'glob':
+    case 'list':
+    case 'ls': return 'Listing files';
+    case 'task': return 'Working on a task';
+    case 'webfetch':
+    case 'fetch':
+    case 'websearch': return 'Fetching a page';
+    case 'todo':
+    case 'todowrite': return 'Updating the plan';
+    default: return name ? `Calling ${name}` : 'Calling a tool';
+  }
+}
+
+/** The tool call still waiting for its matching `tool_end`, if any. */
+function pendingTool(events: LiveTurnSnapshot['events']): { name: string } | null {
+  let current: { name: string } | null = null;
+  events.forEach((e) => {
+    const name = String(e.data?.name || e.data?.label || 'tool');
+    if (e.type === 'tool_start') current = { name };
+    else if (e.type === 'tool_end' && current && current.name === name) current = null;
+  });
+  return current;
+}
+
 /**
- * What the fold's lead says while a turn runs: the kind of thing happening now
- * (`Thinking`, `Calling a tool`, `Routing`, ...) rather than raw thinking text.
- * The tone drives the status dot: `active` pulses, `error` turns red, `done`
- * drops the dot.
+ * What the fold's lead says while a turn runs: the specific kind of step in
+ * flight — a described tool call, `Reasoning`, `Responding`, a route or notice —
+ * rather than a flat `Thinking`. The tone drives the status dot: `active`
+ * pulses, `error` turns red, `done` is steady.
  */
 function turnActivity(turn: LiveTurnSnapshot, streaming?: boolean): {
   label: string; tone: 'active' | 'error' | 'done';
@@ -555,24 +593,50 @@ function turnActivity(turn: LiveTurnSnapshot, streaming?: boolean): {
   const last = events[events.length - 1];
   const data = last?.data || {};
   const active = streaming || turn.status === 'active';
+  const reasoning = String(turn.reasoning || '').trim();
+  const narration = String(turn.stream || '').trim();
   if (turn.status === 'error' || last?.type === 'error') {
-    return { label: 'Failed', tone: 'error' };
+    const err = String(data.error || '').trim();
+    return { label: err ? `Failed: ${err.slice(0, 60)}` : 'Failed', tone: 'error' };
   }
   if (!active) return { label: 'Completed', tone: 'done' };
+  const tool = pendingTool(events);
+  if (tool) return { label: toolPhrase(tool.name), tone: 'active' };
+  // The phone's own turn keeps reasoning/stream per step, so those describe the
+  // current work even when the last stored event was only a route or notice.
+  if (turn.id === 'local' && narration) return { label: 'Responding', tone: 'active' };
+  if (turn.id === 'local' && reasoning) return { label: 'Reasoning', tone: 'active' };
   switch (last?.type) {
-    case 'tool_start': {
-      const name = String(data.name || data.label || '').trim();
-      return { label: name ? `Calling ${name}` : 'Calling a tool', tone: 'active' };
+    case 'route': {
+      const label = String(data.label || '').trim();
+      return { label: label ? `Routing to ${label}` : 'Routing', tone: 'active' };
     }
-    case 'route': return { label: 'Routing', tone: 'active' };
-    case 'brain_switch': return { label: 'Switching brain', tone: 'active' };
-    case 'notice': return { label: String(data.label || 'Notice'), tone: 'active' };
-    case 'text': return { label: 'Writing', tone: 'active' };
-    default: return { label: 'Thinking', tone: 'active' };
+    case 'brain_switch': {
+      const label = String(data.label || '').trim();
+      return { label: label ? `Switching to ${label}` : 'Switching brain', tone: 'active' };
+    }
+    case 'notice':
+      return { label: String(data.label || data.detail || 'Notice'), tone: 'active' };
+    case 'text':
+      return { label: 'Responding', tone: 'active' };
+    case 'reasoning':
+      return { label: 'Reasoning', tone: 'active' };
+    case 'state': {
+      const name = String(data.name || '').trim();
+      if (name && !/think/i.test(name)) {
+        return { label: name.charAt(0).toUpperCase() + name.slice(1), tone: 'active' };
+      }
+      return { label: 'Thinking', tone: 'active' };
+    }
+    default:
+      break;
   }
+  if (narration) return { label: 'Responding', tone: 'active' };
+  if (reasoning) return { label: 'Reasoning', tone: 'active' };
+  return { label: 'Thinking', tone: 'active' };
 }
 
-/** A small status dot: pulses while live, red on error, hidden once complete. */
+/** A small status dot: pulses while live, red on error, steady green when done. */
 function StatusDot({ tone }: { tone: 'active' | 'error' | 'done' }) {
   const [pulse] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -584,12 +648,12 @@ function StatusDot({ tone }: { tone: 'active' | 'error' | 'done' }) {
     loop.start();
     return () => loop.stop();
   }, [tone, pulse]);
-  if (tone === 'done') return null;
+  const color = tone === 'error' ? '#f87171' : tone === 'done' ? '#4ade80' : '#35d6e8';
   return (
     <Animated.View
       style={[
         styles.statusDot,
-        { backgroundColor: tone === 'error' ? '#f87171' : '#35d6e8' },
+        { backgroundColor: color },
         tone === 'active' && { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }) },
       ]}
     />
@@ -2119,14 +2183,14 @@ const styles = StyleSheet.create({
   foldAvatar: { width: 18, height: 18, borderRadius: 6 },
   foldLine: { paddingVertical: 5 },
   foldRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  // The lead (`Thinking`, `Calling a tool`, `Completed`) with its status dot.
-  foldLead: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
-  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  // The lead (`Reasoning`, `Reading a file`, `Completed`) with its status dot.
+  foldLead: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
+  statusDot: { width: 5, height: 5, borderRadius: 3 },
   // The event count and device cluster at the far right, next to the chevron.
   foldMetaGroup: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 'auto' },
-  foldTitle: { color: '#dbe4ff', fontSize: 13, fontWeight: '700' },
-  foldMeta: { color: '#93a1c4', fontSize: 12, fontWeight: '600' },
-  foldDot: { color: '#6b7ba3', fontSize: 12 },
+  foldTitle: { color: '#dbe4ff', fontSize: 12, fontWeight: '400' },
+  foldMeta: { color: '#93a1c4', fontSize: 11, fontWeight: '400' },
+  foldDot: { color: '#6b7ba3', fontSize: 11 },
   foldChevron: { marginLeft: 4 },
   foldActive: { color: '#93a1c4', fontSize: 12, fontWeight: '600', marginTop: 3 },
   foldTail: { color: '#b9c6e6', fontSize: 13, lineHeight: 19, marginTop: 6 },
