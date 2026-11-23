@@ -523,6 +523,40 @@ def _file_chip(meta: dict) -> dict:
     return chip
 
 
+def _history_turn(row: dict, mode: str) -> dict:
+    """The fold/meta a finished code turn keeps, rebuilt from its log row.
+
+    ``code_backend.append_turn`` already stores the tool calls, the streamed
+    blocks, the model and the timestamp, so history can show the same
+    ``Done · N events · Freeda {device}`` fold and the metadata row a live
+    turn showed. Older rows simply carry fewer fields; the fold still renders.
+    """
+    events = []
+    for block in row.get("blocks") or []:
+        if not isinstance(block, dict) or block.get("type") != "tool":
+            continue
+        name = str(block.get("name") or "tool")
+        result = block.get("result")
+        result = result if isinstance(result, str) else ""
+        events.append({"type": "tool_start", "data": {"name": name}})
+        events.append({"type": "tool_end",
+                       "data": {"name": name, "result": result[:240]}})
+    turn: dict = {"mode": str(mode)}
+    if events:
+        turn["events"] = events
+    if str(row.get("reasoning") or "").strip():
+        turn["reasoning"] = str(row["reasoning"]).strip()
+    if row.get("tools"):
+        turn["tools"] = [str(t) for t in row["tools"]]
+    if row.get("model"):
+        turn["model"] = str(row["model"])
+    if row.get("backend"):
+        turn["backend"] = str(row["backend"])
+    if row.get("ts"):
+        turn["ts"] = float(row["ts"])
+    return turn
+
+
 def chat_history(mode: str, limit: int = 30) -> list:
     """Recent user/assistant messages of the shared conversation, oldest first."""
     rows: list = []
@@ -540,7 +574,12 @@ def chat_history(mode: str, limit: int = 30) -> list:
             if row.get("role") == "user":
                 text = code_backend.user_request(text, sent)
             if text and row.get("role") in ("user", "assistant"):
-                rows.append({"role": row["role"], "text": text})
+                out = {"role": row["role"], "text": text}
+                if row.get("role") == "assistant":
+                    turn = _history_turn(row, mode)
+                    if turn:
+                        out["turn"] = turn
+                rows.append(out)
     else:
         client.sync_shared_chat()
         path = client.active_session_path()

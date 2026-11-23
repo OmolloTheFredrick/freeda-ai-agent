@@ -604,6 +604,22 @@ def _strip_fake_tool_calls(text: str) -> str:
     return cleaned or text
 
 
+def _final_answer(blocks: list[dict[str, Any]], parts: list[str]) -> str:
+    """The reply text only: the last text block, not the whole narration.
+
+    OpenCode streams narration text between tool calls ("Let me check...",
+    "Now I'll edit..."), and every text block lands in ``answer_parts``. The
+    user-facing answer is the text that follows the last tool, so take the
+    newest text block. Consecutive text is already merged into one block
+    upstream, and ``blocks`` keeps the narration for the fold. Fall back to
+    every text part when the stream produced no text block at all.
+    """
+    texts = [str(b.get("text") or "") for b in (blocks or [])
+             if b.get("type") == "text"]
+    tail = texts[-1].strip() if texts else ""
+    return tail or "".join(parts).strip()
+
+
 # Words that show the model already understood a tool failed. Small local models
 # happily announce success after an error, so when the reply says nothing about
 # it we append the notice ourselves rather than let the claim stand.
@@ -2201,7 +2217,7 @@ class LocalLMClient:
                     emit("error", error=last_error)
                 break
 
-        answer = _strip_fake_tool_calls("".join(answer_parts).strip())
+        answer = _strip_fake_tool_calls(_final_answer(assistant_blocks, answer_parts))
         if last_error and not answer:
             if session_id:
                 self._failover["opencode_session"] = session_id

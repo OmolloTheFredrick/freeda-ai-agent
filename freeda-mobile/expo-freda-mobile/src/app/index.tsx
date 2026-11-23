@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
-  AppState, StyleSheet, Text, View, TextInput, Pressable,
+  AppState, StyleSheet, Text, View, TextInput, Pressable, Animated,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, useWindowDimensions,
-  type ScrollViewInstance,
+  type ScrollViewInstance, type NativeSyntheticEvent, type NativeScrollEvent,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+import * as Clipboard from 'expo-clipboard';
 import {
   AudioModule,
   RecordingPresets,
@@ -27,7 +28,7 @@ import { ModeSettings } from '../components/ModeSettings';
 import { MediaPlayer } from '../components/MediaPlayer';
 import { useMediaQueue } from '../hooks/use-media-queue';
 import {
-  GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage,
+  GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage, type HistoryTurn,
   type LiveTurnSnapshot, type MediaAnswer, type MediaCommand, type MediaHit, type MediaItem, type MediaQueueKind, type ModeId, type ModesInfo, type OutgoingFile,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
@@ -93,7 +94,13 @@ const HTML_BUBBLE_CSS = `
 
 type Attachment = FileChip & { uri?: string };
 type PendingFile = OutgoingFile & { uri: string; key: string };
-type ChatMessage = { role: 'user' | 'assistant'; text: string; isHtml?: boolean; files?: Attachment[] };
+type ChatMessage = {
+  role: 'user' | 'assistant'; text: string; isHtml?: boolean; files?: Attachment[];
+  /** The plain text under an HTML answer, so the copy button copies prose. */
+  plain?: string;
+  /** The fold and metadata a finished code turn keeps, rebuilt from the log. */
+  turn?: HistoryTurn;
+};
 
 // The bridge stages up to 10 files of 25 MB each per message.
 const MAX_FILES = 10;
@@ -128,8 +135,35 @@ const MODE_NAMES: Record<ModeId, string> = {
 
 function fromHistory(rows: HistoryMessage[]): ChatMessage[] {
   return rows.map((r) => (r.role === 'assistant' && r.html
-    ? { role: 'assistant', text: r.html, isHtml: true }
-    : { role: r.role, text: r.text, files: r.files }));
+    ? { role: 'assistant', text: r.html, isHtml: true, plain: r.text, turn: r.turn }
+    : { role: r.role, text: r.text, files: r.files, turn: r.turn }));
+}
+
+/** The readable text of an HTML answer, for the copy button. */
+function plainFrom(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6]|tr|pre|blockquote)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    .replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** A finished history turn as the same snapshot `TurnProgress` renders. */
+function historySnapshot(turn: HistoryTurn): LiveTurnSnapshot {
+  const origin = turn.backend || 'desktop';
+  return {
+    id: `history:${turn.ts ?? ''}`, source: origin, origin, owner: origin,
+    mode: turn.mode, status: 'complete', reasoning: turn.reasoning,
+    events: turn.events || [],
+  };
+}
+
+/** The distinct tool names a turn ran, oldest first. */
+function toolsFromEvents(events: LiveTurnSnapshot['events'] = []): string[] {
+  return [...new Set(events.filter((e) => e.type === 'tool_start')
+    .map((e) => String(e.data?.name || '')).filter(Boolean))];
 }
 
 function liveProgressLabel(item: LiveTurnSnapshot['events'][number] | undefined): string {
@@ -249,7 +283,7 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
       >
         {streaming && <ActivityIndicator color="#8f9be8" size="small" style={{ marginRight: 6 }} />}
         <Text style={{ color: '#9ba9c7', fontSize: 11, fontWeight: '600' }}>
-          Progress · {events.length} event{events.length === 1 ? '' : 's'}
+          {streaming ? 'Progress' : 'Done'} · {events.length} event{events.length === 1 ? '' : 's'}
         </Text>
         <Text style={{ color: '#7e8bab', fontSize: 11 }}> · {liveDeviceName(origin)}</Text>
         {owner !== origin && (
@@ -277,6 +311,73 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
         </ScrollView>
       )}
     </View>
+  );
+}
+
+// The metadata a finished turn keeps under its reply: model, mode, tools, the
+// completion time and a copy button, as the workspace shows.
+function TurnMeta({ model, mode, tools, ts, text }: {
+  model?: string; mode?: string; tools?: string[]; ts?: number; text: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const unique = [...new Set((tools || []).filter(Boolean))];
+  const at = ts ? new Date(ts * 1000) : null;
+  const clock = at
+    ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
+    : '';
+  const bits = [
+    model || '',
+    mode ? (MODE_NAMES[mode as ModeId] || mode) : '',
+    unique.length ? (unique.length === 1 ? unique[0] : `${unique.length} tools`) : '',
+    clock,
+  ].filter(Boolean);
+  const copy = async () => {
+    if (!text) return;
+    try { await Clipboard.setStringAsync(text); setCopied(true); setTimeout(() => setCopied(false), 1500); }
+    catch {}
+  };
+  if (!bits.length && !text) return null;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: -2, marginBottom: 10, paddingHorizontal: 2 }}>
+      {bits.map((b, i) => (
+        <Text key={i} style={{ color: '#64748b', fontSize: 11 }}>{b}</Text>
+      ))}
+      {!!text && (
+        <Pressable onPress={copy} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityRole="button" accessibilityLabel="Copy response">
+          <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={12} color={copied ? '#35d6e8' : '#64748b'} />
+          <Text style={{ color: copied ? '#35d6e8' : '#64748b', fontSize: 11 }}>{copied ? 'Copied' : 'Copy'}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// The desktop "Jump to latest" pill: floats over the transcript, glows while a
+// turn is live or the reader has scrolled up, and folds in the old "Refresh
+// live turn" — pressing it fetches and appends the current live/latest turn.
+function JumpPill({ glow, onPress, busy }: { glow: boolean; onPress: () => void; busy?: boolean }) {
+  const [pulse] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!glow) { pulse.setValue(0); return; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 1, duration: 900, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 0, duration: 900, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [glow, pulse]);
+  return (
+    <Pressable onPress={onPress} hitSlop={8} style={styles.jumpWrap} accessibilityRole="button" accessibilityLabel="Jump to latest turn">
+      <View style={styles.jumpInner}>
+        {glow && (
+          <Animated.View pointerEvents="none" style={[styles.jumpGlow, { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.3, 0.95] }) }]} />
+        )}
+        {busy
+          ? <ActivityIndicator size="small" color="#e7edff" />
+          : <Ionicons name="arrow-down" size={14} color="#e7edff" />}
+        <Text style={styles.jumpText}>Jump to latest</Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -389,8 +490,24 @@ export default function Index() {
   // its expand render the same as a recovered (refresh live turn) one.
   const [localTurn, setLocalTurn] = useState<LiveTurnSnapshot | null>(null);
   const localReasoningRef = useRef('');
-  // Loading a chat's history drops any fold left by an unrelated earlier turn.
-  const setHistory = (rows: HistoryMessage[]) => { setLocalTurn(null); setMessages(fromHistory(rows)); };
+  // What the model reported for the phone's own turn, for the metadata row.
+  const [localMeta, setLocalMeta] = useState<{ model?: string; mode?: string; route?: string; provider?: string }>({});
+  const [localFinishedAt, setLocalFinishedAt] = useState<number | null>(null);
+  // Auto-scroll follows the tail until the reader scrolls up; `historyTick`
+  // makes entering a chat land on the latest turn instead of the top.
+  const [followTail, setFollowTail] = useState(true);
+  const followTailRef = useRef(true);
+  const [historyTick, setHistoryTick] = useState(0);
+  // A live turn arrived (connect/reconnect) that is not the one on screen yet.
+  const [liveUnseen, setLiveUnseen] = useState(false);
+  // Loading a chat's history drops any fold left by an unrelated earlier turn,
+  // and always jumps to the newest turn.
+  const setHistory = (rows: HistoryMessage[]) => {
+    setLocalTurn(null);
+    setMessages(fromHistory(rows));
+    setFollowTail(true);
+    setHistoryTick((t) => t + 1);
+  };
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [chatState, setChatState] = useState<ChatState | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -477,6 +594,7 @@ export default function Index() {
   const scrollViewRef = useRef<ScrollViewInstance>(null);
   const isThinkingRef = useRef(false);
   useEffect(() => { isThinkingRef.current = isThinking; }, [isThinking]);
+  useEffect(() => { followTailRef.current = followTail; }, [followTail]);
   // The newest client, so a turn that outlived a reconnect reads the live
   // snapshot through the socket that is actually open.
   const gatewayRef = useRef<GatewayClient | null>(null);
@@ -489,6 +607,30 @@ export default function Index() {
       if (window.remoteState) window.remoteState('${newState}');
       true;
     `);
+  };
+
+  // Auto-scroll: follow the tail while the reader stays at the bottom, stop the
+  // moment they scroll up, and jump back on request.
+  const scrollToLatest = (animated = true) => {
+    scrollViewRef.current?.scrollToEnd({ animated });
+  };
+  const onChatScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    const distance = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    const atBottom = distance < 56;
+    setFollowTail((prev) => (prev === atBottom ? prev : atBottom));
+  };
+  const onChatContentChange = () => {
+    // Content grew or shrank (a live answer, an HTML bubble settling). Only
+    // chase it when following, so finishing a turn never drags the reader up.
+    if (followTailRef.current) scrollToLatest(true);
+  };
+  const jumpToLatest = async () => {
+    setFollowTail(true);
+    setLiveUnseen(false);
+    scrollToLatest(true);
+    await refreshLiveTurn();
+    setTimeout(() => scrollToLatest(true), 80);
   };
 
   const refreshLiveTurn = async (target: GatewayClient | null = gatewayRef.current) => {
@@ -591,8 +733,9 @@ export default function Index() {
         // A fresh socket means any turn we were waiting on is settled one way
         // or another; history below is the source of truth.
         setIsThinking(false); setActivity(''); updateOrbState('idle');
+        let rows: HistoryMessage[] = [];
         try {
-          const rows = await c.history(c.modes?.mode);
+          rows = await c.history(c.modes?.mode);
           if (alive) setHistory(rows);
         } catch (e: any) {
           console.log('[trace] history failed:', e?.message || e);
@@ -607,6 +750,10 @@ export default function Index() {
               setIsThinking(true);
               setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
               updateOrbState('thinking');
+              // A live turn whose prompt is not the last thing on screen: the
+              // "Jump to latest" pill lights up rather than silently appending.
+              const lastUser = [...rows].reverse().find((r) => r.role === 'user');
+              setLiveUnseen(!!snapshot.prompt && lastUser?.text.trim() !== String(snapshot.prompt).trim());
             }
           }
         } catch (e: any) {
@@ -737,7 +884,7 @@ export default function Index() {
   };
 
   const startNewChat = async () => {
-    if (!gateway || isThinking) return;
+    if (!gateway) return;
     try {
       applyView(await gateway.newChat());
     } catch (e: any) {
@@ -845,6 +992,8 @@ export default function Index() {
     // The in-flight turn's fold: it collects the reasoning and the tool/notice
     // events so the phone shows the same Progress line a refreshed turn does.
     localReasoningRef.current = '';
+    setLocalMeta({ mode: modes?.mode });
+    setLocalFinishedAt(null);
     setLocalTurn({ id: 'local', source: 'phone', origin: 'phone', owner: 'phone',
                    mode: modes?.mode, prompt: text, status: 'active', events: [], reasoning: '' });
     console.log('[trace] chat started');
@@ -903,6 +1052,8 @@ export default function Index() {
         } else if (ev.type === 'error') {
           addEvent('error', { error: ev.error });
           writeAssistant('Error: ' + ev.error);
+        } else if (ev.type === 'meta') {
+          setLocalMeta({ mode: ev.mode, model: ev.model, provider: ev.provider, route: ev.route });
         } else if (ev.type === 'reply') {
 
           currentAssistantText = ev.text;
@@ -918,6 +1069,9 @@ export default function Index() {
       setIsThinking(false);
       setActivity('');
       updateOrbState('idle');
+      setLocalFinishedAt(Date.now());
+      // The turn is done: freeze the fold from "Progress" to "Done".
+      setLocalTurn((prev) => (prev ? { ...prev, status: 'complete' } : prev));
       void refreshLiveTurn();
     }
   };
@@ -1025,9 +1179,16 @@ export default function Index() {
     }
   };
 
+  // Chase the tail as messages stream, but only while following, so finishing
+  // a turn (and the HTML bubble settling) never drags the reader upward.
   useEffect(() => {
-    scrollViewRef.current?.scrollToEnd({ animated: true });
+    if (followTailRef.current) scrollViewRef.current?.scrollToEnd({ animated: true });
   }, [messages]);
+  // Entering a chat lands on the newest turn rather than the top.
+  useEffect(() => {
+    const t = setTimeout(() => { setFollowTail(true); scrollViewRef.current?.scrollToEnd({ animated: false }); }, 60);
+    return () => clearTimeout(t);
+  }, [historyTick]);
 
   // A recovered turn renders as ordinary bubbles: prompt, collapsed progress,
   // then the same assistant bubble a local stream would be growing.
@@ -1046,6 +1207,12 @@ export default function Index() {
   const foldIndex = localTurn
     ? messages.reduce((found, m, i) => (m.role === 'user' && m.text === localTurn.prompt ? i : found), -1)
     : -1;
+  // The "Jump to latest" pill: up while a live turn is unseen, while the reader
+  // has scrolled up, and glows whenever either is true.
+  const showJump = !followTail || liveUnseen;
+  const glowPill = isThinking || !followTail;
+  const localTools = localTurn ? toolsFromEvents(localTurn.events) : [];
+  const adoptedTools = adopted ? toolsFromEvents(adopted.events) : [];
 
   return (
       <View style={styles.container}>
@@ -1132,9 +1299,9 @@ export default function Index() {
                   </Pressable>
                   <Pressable
                     hitSlop={{ top: 6, bottom: 6 }}
-                    style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, (isThinking || !gateway) && { opacity: 0.45 }]}
+                    style={({ pressed }) => [styles.pillButton, pressed && { opacity: 0.7 }, !gateway && { opacity: 0.45 }]}
                     onPress={() => void startNewChat()}
-                    disabled={isThinking || !gateway}
+                    disabled={!gateway}
                     accessibilityRole="button"
                     accessibilityLabel="New chat"
                   >
@@ -1175,10 +1342,14 @@ export default function Index() {
               )}
             </View>
   
+            <View style={styles.chatWrap}>
             <ScrollView 
               ref={scrollViewRef}
               style={styles.chatArea}
               contentContainerStyle={{ paddingBottom: 20 }}
+              onScroll={onChatScroll}
+              scrollEventThrottle={16}
+              onContentSizeChange={onChatContentChange}
             >
               {messages.map((msg, i) => {
                 // Trailing blank lines only pad the scroll, and whitespace-only
@@ -1186,6 +1357,8 @@ export default function Index() {
                 const body = msg.text.replace(/\s+$/, '');
                 const isHtml = msg.role === 'assistant' && msg.isHtml === true && body.trim().length > 0;
                 const hasBody = isHtml || !!body.trim() || (msg.files?.length ?? 0) > 0;
+                // The plain text a copy button should put on the clipboard.
+                const copyText = isHtml ? (msg.plain || plainFrom(msg.text)) : msg.text;
                 const bubble = hasBody ? (
                   <View
                     style={[
@@ -1202,6 +1375,10 @@ export default function Index() {
                 ) : null;
                 return (
                   <Fragment key={i}>
+                    {/* Every finished turn keeps its fold at the top, even history. */}
+                    {msg.role === 'assistant' && msg.turn && (
+                      <TurnProgress turn={historySnapshot(msg.turn)} />
+                    )}
                     {/* Freeda's answers sit beside her portrait, like the workspace. */}
                     {msg.role === 'assistant'
                       ? hasBody && (
@@ -1213,6 +1390,16 @@ export default function Index() {
                       : bubble}
                     {i === foldIndex && localTurn && (
                       <TurnProgress turn={localTurn} streaming={isThinking} />
+                    )}
+                    {/* Model, mode, tools, time and copy under a finished reply. */}
+                    {i === foldIndex + 1 && msg.role === 'assistant' && localTurn && !isThinking && (
+                      <TurnMeta model={localMeta.model} mode={localMeta.mode || localTurn.mode}
+                                tools={localTools} ts={localFinishedAt ? localFinishedAt / 1000 : undefined}
+                                text={copyText} />
+                    )}
+                    {msg.role === 'assistant' && msg.turn && (
+                      <TurnMeta model={msg.turn.model} mode={msg.turn.mode} tools={msg.turn.tools}
+                                ts={msg.turn.ts} text={copyText} />
                     )}
                   </Fragment>
                 );
@@ -1226,14 +1413,17 @@ export default function Index() {
                   )}
                   <TurnProgress turn={adopted} streaming={isThinking} />
                   {!!adoptedText && !responseShown && (
-                    <View style={styles.assistantRow}>
-                      <Image source={FREEDA_AVATAR} style={styles.msgAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
-                      <View style={styles.assistantColumn}>
-                        <View style={[styles.bubble, styles.assistantBubble, styles.assistantFill]}>
-                          <Text style={styles.bubbleText}>{adoptedText}</Text>
+                    <>
+                      <View style={styles.assistantRow}>
+                        <Image source={FREEDA_AVATAR} style={styles.msgAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
+                        <View style={styles.assistantColumn}>
+                          <View style={[styles.bubble, styles.assistantBubble, styles.assistantFill]}>
+                            <Text style={styles.bubbleText}>{adoptedText}</Text>
+                          </View>
                         </View>
                       </View>
-                    </View>
+                      <TurnMeta mode={adopted.mode} tools={adoptedTools} text={adoptedText} />
+                    </>
                   )}
                   {!!adopted.error && (
                     <View style={[styles.bubble, styles.assistantBubble]}>
@@ -1248,29 +1438,21 @@ export default function Index() {
                     <Text style={styles.thinkingText} numberOfLines={1}>{activity || 'Freeda is thinking...'}</Text>
                  </View>
               )}
-              <View style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Pressable
-                  onPress={() => void refreshLiveTurn()}
-                  disabled={!gateway || refreshingLive}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 12, opacity: !gateway || refreshingLive ? 0.55 : 0.9 }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Refresh live turn from any device"
-                >
-                  {refreshingLive ? <ActivityIndicator size="small" color="#8f9be8" /> : <Ionicons name="refresh" size={14} color="#aab5d6" />}
-                  <Text style={{ color: '#aab5d6', fontSize: 12 }}>Refresh live turn</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => void workFromHere()}
-                  disabled={!gateway || takingOver || liveRecovery?.status !== 'active' || (liveRecovery?.owner || liveRecovery?.source) === 'phone'}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 12, opacity: !gateway || takingOver || liveRecovery?.status !== 'active' || (liveRecovery?.owner || liveRecovery?.source) === 'phone' ? 0.55 : 0.9 }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Work on this turn from this phone"
-                >
-                  {takingOver ? <ActivityIndicator size="small" color="#8f9be8" /> : <MaterialCommunityIcons name="laptop" size={14} color="#aab5d6" />}
-                  <Text style={{ color: '#aab5d6', fontSize: 12 }}>Work from here</Text>
-                </Pressable>
-              </View>
+              {liveRecovery?.status === 'active' && (liveRecovery.owner || liveRecovery.source) !== 'phone' && (
+                <View style={styles.thinkingBox}>
+                  <MaterialCommunityIcons name="laptop" size={14} color="#aab5d6" />
+                  <Pressable onPress={() => void workFromHere()} disabled={!gateway || takingOver}
+                    style={{ opacity: !gateway || takingOver ? 0.55 : 0.9 }} accessibilityRole="button"
+                    accessibilityLabel="Work on this turn from this phone">
+                    <Text style={{ color: '#aab5d6', fontSize: 12 }}>
+                      {takingOver ? 'Taking over...' : 'Work from here'}
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
             </ScrollView>
+            {showJump && <JumpPill glow={glowPill} busy={refreshingLive} onPress={() => void jumpToLatest()} />}
+            </View>
   
             {(isRecording || isTranscribing || micNotice) && (
               <Text style={[styles.micStatus, isRecording && styles.micStatusActive]}>
@@ -1375,7 +1557,6 @@ export default function Index() {
         <SessionDrawer
           gateway={gateway}
           visible={drawerOpen}
-          busy={isThinking}
           chatState={chatState}
           onClose={() => setDrawerOpen(false)}
           onView={applyView}
@@ -1442,7 +1623,12 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '800', color: '#f8fafc', letterSpacing: 0.5, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 10 },
   status: { fontSize: 11, color: '#8f9be8', marginTop: 1, fontWeight: '600' },
   
+  chatWrap: { flex: 1 },
   chatArea: { flex: 1, marginTop: 4, marginBottom: 12 },
+  jumpWrap: { position: 'absolute', left: 0, right: 0, bottom: 4, alignItems: 'center' },
+  jumpInner: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
+  jumpText: { color: '#e7edff', fontSize: 12, fontWeight: '600' },
+  jumpGlow: { position: 'absolute', top: -3, left: -3, right: -3, bottom: -3, borderRadius: 999, borderWidth: 2, borderColor: '#35d6e8' },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },
   assistantRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, alignSelf: 'stretch' },
   assistantColumn: { flex: 1, minWidth: 0 },

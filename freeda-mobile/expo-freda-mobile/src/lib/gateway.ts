@@ -22,8 +22,19 @@ export type Approval = {
 };
 
 export type FileChip = { name: string; mime: string; uri?: string };
+/** The fold and metadata a finished code turn keeps, rebuilt from the log. */
+export type HistoryTurn = {
+  events?: { type: string; data?: Record<string, any>; at?: number }[];
+  reasoning?: string;
+  tools?: string[];
+  model?: string;
+  mode?: string;
+  backend?: string;
+  ts?: number;
+};
 export type HistoryMessage = {
   role: 'user' | 'assistant'; text: string; html?: string; files?: FileChip[];
+  turn?: HistoryTurn;
 };
 /** A file going out with a prompt; ``data`` is base64. */
 export type OutgoingFile = { name: string; mime: string; data: string };
@@ -143,6 +154,7 @@ export type GatewayEvent =
   | { type: 'notice'; label?: string; detail?: string; tone?: string }
   | { type: 'brain_switch'; label?: string; provider?: string; model?: string }
   | { type: 'reply'; text: string; isHtml?: boolean }
+  | { type: 'meta'; mode?: string; route?: string; provider?: string; model?: string }
   | { type: 'error'; error: string };
 
 // Events the bridge pushes outside any request (approval cards).
@@ -425,6 +437,7 @@ export class GatewayClient {
       this.pending.set(id, {
         resolve: (v) => {
           const r = v?.reply ?? '';
+          onEvent({ type: 'meta', mode: v?.mode, route: v?.route, provider: v?.provider, model: v?.model });
           onEvent({ type: 'reply', text: r, isHtml: v?.isHtml === true });
           resolve(r);
         },

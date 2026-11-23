@@ -13,13 +13,12 @@ type Tab = 'chats' | 'projects';
 type Props = {
   gateway: GatewayClient | null;
   visible: boolean;
-  busy: boolean;
   chatState: ChatState | null;
   onClose: () => void;
   onView: (view: ChatView) => void;
 };
 
-export function SessionDrawer({ gateway, visible, busy, chatState, onClose, onView }: Props) {
+export function SessionDrawer({ gateway, visible, chatState, onClose, onView }: Props) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const panelWidth = Math.min(width * 0.86, 380);
@@ -65,8 +64,9 @@ export function SessionDrawer({ gateway, visible, busy, chatState, onClose, onVi
     return () => { alive = false; };
   }, [visible, tab, gateway]);
 
+  // Navigation is a read: opening or following a chat must never be gated on a
+  // running turn, so you can always watch or stop it from here.
   const run = async (action: () => Promise<ChatView>) => {
-    if (busy) { setError('Freeda is still working; try again when the turn finishes.'); return; }
     setLoading(true); setError('');
     try {
       onView(await action());
