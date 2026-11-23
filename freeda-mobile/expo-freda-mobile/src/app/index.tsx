@@ -198,6 +198,100 @@ function liveProgressLabel(item: LiveTurnSnapshot['events'][number] | undefined)
   return item.type + (detail ? `: ${detail}` : '') + args + result;
 }
 
+// One folded block per runnable step, the way Claude groups a turn: a tool call
+// and its result become a single row that opens for the arguments and output.
+type EventBlockData = {
+  key: string;
+  kind: string;
+  name: string;
+  args?: unknown;
+  result?: string;
+  detail?: string;
+  error?: boolean;
+};
+
+/** Pair tool_start/tool_end into one block; keep notices and switches as rows. */
+function foldEventBlocks(events: LiveTurnSnapshot['events']): EventBlockData[] {
+  const blocks: EventBlockData[] = [];
+  const running: Record<string, number> = {};
+  events.forEach((e, i) => {
+    const d = e.data || {};
+    const name = String(d.name || d.label || d.detail || '');
+    if (e.type === 'tool_start') {
+      const key = name || 'tool';
+      blocks.push({ key: `${i}`, kind: 'tool', name: key, args: d.args });
+      running[key] = blocks.length - 1;
+    } else if (e.type === 'tool_end') {
+      const key = name || 'tool';
+      const result = d.result == null
+        ? ''
+        : (typeof d.result === 'string' ? d.result : JSON.stringify(d.result));
+      const at = running[key];
+      if (at !== undefined) {
+        blocks[at] = { ...blocks[at], result, error: d.error === true };
+        delete running[key];
+      } else {
+        blocks.push({ key: `${i}`, kind: 'tool', name: key, result, error: d.error === true });
+      }
+    } else {
+      blocks.push({ key: `${i}`, kind: e.type, name: name || e.type,
+                    detail: String(d.detail || d.error || d.text || ''), error: d.error === true });
+    }
+  });
+  return blocks;
+}
+
+function eventBlockTitle(b: EventBlockData): string {
+  if (b.error) return `${b.name} failed`;
+  switch (b.kind) {
+    case 'tool': return `Ran ${b.name}`;
+    case 'brain_switch': return `Switched to ${b.name}`;
+    default: return b.name;
+  }
+}
+
+function eventBlockIcon(b: EventBlockData): keyof typeof Ionicons.glyphMap {
+  if (b.error) return 'alert-circle-outline';
+  switch (b.kind) {
+    case 'tool': return 'checkmark-circle-outline';
+    case 'route': return 'git-branch-outline';
+    case 'notice': return 'information-circle-outline';
+    case 'brain_switch': return 'swap-horizontal-outline';
+    case 'reasoning': return 'sparkles-outline';
+    default: return 'ellipse-outline';
+  }
+}
+
+/** A collapsed event row that opens to show its arguments and output. */
+function EventBlock({ block }: { block: EventBlockData }) {
+  const [open, setOpen] = useState(false);
+  const body = [
+    block.args != null
+      ? `$ ${typeof block.args === 'string' ? block.args : JSON.stringify(block.args)}` : '',
+    block.result || '',
+    block.detail || '',
+  ].filter(Boolean).join('\n').trim();
+  const title = eventBlockTitle(block);
+  return (
+    <View style={styles.eventBlock}>
+      <Pressable
+        onPress={() => body && setOpen((value) => !value)}
+        style={styles.eventRow}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${title}, ${open ? 'collapse' : 'expand'}`}
+      >
+        <Ionicons name={eventBlockIcon(block)} size={13} color={block.error ? '#eda0a0' : '#8fa0c8'} />
+        <Text style={styles.eventName} numberOfLines={1}>{title}</Text>
+        {!!body && (
+          <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={12} color="#7c88a6" style={{ marginLeft: 'auto' }} />
+        )}
+      </Pressable>
+      {open && !!body && <Text style={styles.eventBody}>{body}</Text>}
+    </View>
+  );
+}
+
 function markdownToHtml(markdown: string): string {
   const escapeHtml = (value: string) => value
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -301,6 +395,7 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   const count = events.length
     ? ` · ${events.length} event${events.length === 1 ? '' : 's'}`
     : '';
+  const blocks = foldEventBlocks(events);
   return (
     <View style={styles.turnRow}>
       <Image source={FREEDA_AVATAR} style={styles.foldAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
@@ -314,7 +409,7 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
           accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
-          style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingVertical: 2 }}
+          style={styles.foldLine}
         >
           {streaming && <ActivityIndicator color="#8f9be8" size="small" style={{ marginRight: 6 }} />}
           <Text style={styles.foldTitle}>
@@ -330,13 +425,9 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
           <Text numberOfLines={2} style={styles.foldTail}>{tail}</Text>
         )}
         {open && (
-          <View style={{ paddingTop: 4 }}>
+          <View style={styles.foldExpand}>
             {!!detail && <Text style={styles.foldDetail}>{detail}</Text>}
-            {events.map((item, i) => (
-              <Text key={`${item.at || 0}-${i}`} style={styles.foldEvent}>
-                {liveProgressLabel(item)}
-              </Text>
-            ))}
+            {blocks.map((block) => <EventBlock key={block.key} block={block} />)}
           </View>
         )}
       </View>
@@ -344,21 +435,16 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   );
 }
 
-// The metadata a finished turn keeps under its reply: mode · model · time and
-// a copy action.
-function TurnMeta({ model, mode, ts, text }: {
-  model?: string; mode?: string; ts?: number; text: string;
-}) {
+// The metadata a finished turn keeps under its reply: model · time and a copy
+// action. The mode now reads at the top, in the fold header, so it is not
+// repeated here.
+function TurnMeta({ model, ts, text }: { model?: string; ts?: number; text: string }) {
   const [copied, setCopied] = useState(false);
   const at = ts ? new Date(ts * 1000) : null;
   const clock = at
     ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
     : '';
-  const bits = [
-    mode ? (MODE_NAMES[mode as ModeId] || mode) : '',
-    model || '',
-    clock,
-  ].filter(Boolean);
+  const bits = [model || '', clock].filter(Boolean);
   const copy = async () => {
     if (!text) return;
     try { await Clipboard.setStringAsync(text); setCopied(true); setTimeout(() => setCopied(false), 1500); }
@@ -380,9 +466,10 @@ function TurnMeta({ model, mode, ts, text }: {
   );
 }
 
-// The desktop "Jump to latest" pill: floats over the transcript, glows while a
-// turn is live or the reader has scrolled up, and folds in the old "Refresh
-// live turn" — pressing it fetches and appends the current live/latest turn.
+// The "Jump to latest" pill, folded in from the old "Refresh live turn": a
+// round icon that floats over the transcript. It shows when the reader has
+// scrolled up or a live turn is unseen, and its ring pulses only while a turn
+// is actually live.
 function JumpPill({ glow, onPress, busy }: { glow: boolean; onPress: () => void; busy?: boolean }) {
   const [pulse] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -395,15 +482,14 @@ function JumpPill({ glow, onPress, busy }: { glow: boolean; onPress: () => void;
     return () => loop.stop();
   }, [glow, pulse]);
   return (
-    <Pressable onPress={onPress} hitSlop={8} style={styles.jumpWrap} accessibilityRole="button" accessibilityLabel="Jump to latest turn">
+    <Pressable onPress={onPress} hitSlop={10} style={styles.jumpWrap} accessibilityRole="button" accessibilityLabel="Jump to latest turn">
       <View style={styles.jumpInner}>
         {glow && (
           <Animated.View pointerEvents="none" style={[styles.jumpGlow, { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.3, 0.95] }) }]} />
         )}
         {busy
           ? <ActivityIndicator size="small" color="#e7edff" />
-          : <Ionicons name="arrow-down" size={14} color="#e7edff" />}
-        <Text style={styles.jumpText}>Jump to latest</Text>
+          : <Ionicons name="arrow-down" size={18} color="#e7edff" />}
       </View>
     </Pressable>
   );
@@ -1250,7 +1336,9 @@ export default function Index() {
   // The "Jump to latest" pill: up while a live turn is unseen, while the reader
   // has scrolled up, and glows whenever either is true.
   const showJump = !followTail || liveUnseen;
-  const glowPill = isThinking || !followTail;
+  // The pill's ring pulses only while a turn is actually live, not merely
+  // because the reader scrolled up.
+  const glowPill = isThinking || liveRecovery?.status === 'active';
 
   return (
       <View style={styles.container}>
@@ -1436,14 +1524,14 @@ export default function Index() {
                     {i === foldIndex && localTurn && (
                       <TurnProgress turn={localTurn} streaming={isThinking} />
                     )}
-                    {/* Model, mode, tools, time and copy under a finished reply. */}
+                    {/* Model, time and copy under a finished reply. */}
                     {i === foldIndex + 1 && msg.role === 'assistant' && localTurn && !isThinking && (
-                      <TurnMeta model={localMeta.model} mode={localMeta.mode || localTurn.mode}
+                      <TurnMeta model={localMeta.model}
                                 ts={localFinishedAt ? localFinishedAt / 1000 : undefined}
                                 text={copyText} />
                     )}
                     {msg.role === 'assistant' && msg.turn && (
-                      <TurnMeta model={msg.turn.model} mode={msg.turn.mode}
+                      <TurnMeta model={msg.turn.model}
                                 ts={msg.turn.ts} text={copyText} />
                     )}
                   </Fragment>
@@ -1464,7 +1552,7 @@ export default function Index() {
                           <Text style={styles.bubbleText}>{adoptedText}</Text>
                         </View>
                       </View>
-                      <TurnMeta mode={adopted.mode} text={adoptedText} />
+                      <TurnMeta text={adoptedText} />
                     </>
                   )}
                   {!!adopted.error && (
@@ -1667,20 +1755,19 @@ const styles = StyleSheet.create({
   
   chatWrap: { flex: 1 },
   chatArea: { flex: 1, marginTop: 4, marginBottom: 12 },
-  jumpWrap: { position: 'absolute', left: 0, right: 0, bottom: 4, alignItems: 'center' },
-  jumpInner: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
-  jumpText: { color: '#e7edff', fontSize: 12, fontWeight: '600' },
+  jumpWrap: { position: 'absolute', left: 0, right: 0, bottom: 6, alignItems: 'center' },
+  jumpInner: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
   jumpGlow: { position: 'absolute', top: -3, left: -3, right: -3, bottom: -3, borderRadius: 999, borderWidth: 2, borderColor: '#35d6e8' },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },
   // One row per turn: the portrait at the top-left, then everything else in a
   // column. The reply bubble reuses this indentation instead of a second avatar.
-  turnRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, alignSelf: 'stretch', marginTop: 8 },
+  turnRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, alignSelf: 'stretch', marginTop: 12 },
   turnColumn: { flex: 1, minWidth: 0 },
-  turnHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 1 },
+  turnHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 },
   turnName: { color: '#8fe3ff', fontSize: 13, fontWeight: '700' },
   turnMode: { color: '#9aa6c4', fontSize: 12, fontWeight: '600' },
   // Align the reply under the fold text (portrait width + gap), no avatar.
-  replyIndent: { marginLeft: 26, alignSelf: 'stretch' },
+  replyIndent: { marginLeft: 26, alignSelf: 'stretch', marginTop: 6 },
   // Beside the portrait the answer uses its whole column, so the avatar does
   // not squeeze it narrower than the transcript used to be.
   assistantFill: { maxWidth: '100%' },
@@ -1696,11 +1783,21 @@ const styles = StyleSheet.create({
   // readable narration tail. Deliberately brighter and larger than the old
   // muted 11px line, so the live work is legible at a glance.
   foldAvatar: { width: 18, height: 18, borderRadius: 6 },
+  foldLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingVertical: 4 },
   foldTitle: { color: '#dbe4ff', fontSize: 13, fontWeight: '700' },
   foldMeta: { color: '#93a1c4', fontSize: 12, fontWeight: '600' },
-  foldTail: { color: '#b9c6e6', fontSize: 13, lineHeight: 19, marginTop: 3 },
-  foldDetail: { color: '#aab6d6', fontSize: 12.5, lineHeight: 18, marginBottom: 4 },
-  foldEvent: { color: '#93a1c4', fontSize: 12, lineHeight: 18 },
+  foldTail: { color: '#b9c6e6', fontSize: 13, lineHeight: 19, marginTop: 4 },
+  foldExpand: { paddingTop: 6, gap: 1 },
+  foldDetail: { color: '#aab6d6', fontSize: 12.5, lineHeight: 18, marginBottom: 6 },
+  // One collapsible block per step, hidden until tapped, like Claude's groups.
+  eventBlock: { paddingVertical: 1 },
+  eventRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5 },
+  eventName: { color: '#c3cde8', fontSize: 12.5, fontWeight: '600', flexShrink: 1 },
+  eventBody: {
+    color: '#8f9ec0', fontSize: 11.5, lineHeight: 16, marginLeft: 19, marginTop: 2,
+    paddingLeft: 8, borderLeftWidth: 1, borderLeftColor: 'rgba(148, 163, 184, 0.22)',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
 
   modeBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
   modeScroll: { flex: 1 },
