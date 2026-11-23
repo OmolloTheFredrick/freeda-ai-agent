@@ -186,6 +186,37 @@ function summarize(text: string, max = 220): string {
   return `${(end > max * 0.45 ? cut.slice(0, end + 1) : cut).trim()}…`;
 }
 
+/**
+ * The newest slice of a live stream, so the fold line is rewritten in place as
+ * the turn goes rather than showing the head of a growing wall of text.
+ */
+function liveTail(text: string, max = 190): string {
+  const clean = String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[*_`>#]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(-max);
+  const start = cut.search(/[.!?;]\s/);
+  const body = start > 0 && start < max * 0.5 ? cut.slice(start + 1) : cut;
+  return `…${body.trim()}`;
+}
+
+/**
+ * Fold a streamed chunk into the visible text. OpenCode re-sends a part's whole
+ * text each time (cumulative), other backends send deltas: a chunk that already
+ * starts with what we hold *replaces* it, anything else is appended, and a
+ * repeat of the tail is ignored, so nothing is ever duplicated.
+ */
+function mergeLiveText(prev: string, chunk: string): string {
+  const next = String(chunk || '');
+  if (!next) return prev;
+  if (next.startsWith(prev)) return next;
+  if (prev.endsWith(next)) return prev;
+  return prev + next;
+}
+
 function liveProgressLabel(item: LiveTurnSnapshot['events'][number] | undefined): string {
   if (!item) return 'Resuming live turn';
   const data = item.data || {};
@@ -374,12 +405,17 @@ function liveDeviceName(face?: string): string {
   return 'Freeda Desktop';
 }
 
+/** The bare device word (`Mobile`, `Desktop`) for the fold's compact line. */
+function liveDeviceShort(face?: string): string {
+  return liveDeviceName(face).replace(/^Freeda\s+/, '');
+}
+
 // The fold a turn shows: Freeda's portrait at the top-left, her name and the
-// turn's mode (as the desktop row reads), then one `Progress · N events ·
-// Freeda {device}` line and a summarized stream of what she is doing. The
-// portrait lives here, once per turn -- the reply bubble does not repeat it --
-// and it is visible from the moment the turn starts. The full narration and
-// reasoning stay behind the chevron.
+// turn's mode (as the desktop row reads), then one `Progress • N events •
+// {device}` line with a summarized stream of what she is doing. The portrait
+// lives here, once per turn -- the reply bubble does not repeat it -- and it is
+// visible from the moment the turn starts. The full narration and reasoning
+// stay behind the chevron.
 function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?: boolean }) {
   const [open, setOpen] = useState(false);
   const origin = turn.origin || turn.source;
@@ -390,11 +426,15 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   const reasoning = String(turn.reasoning || '').trim();
   const narration = String(turn.stream || '').trim();
   const live = narration || reasoning;
-  const tail = summarize(live, 190);
+  const tail = liveTail(live, 190);
   const detail = summarize(reasoning || narration, 700);
-  const count = events.length
-    ? ` · ${events.length} event${events.length === 1 ? '' : 's'}`
-    : '';
+  // `Progress • N events • Mobile`, dots between each part, no `Freeda` here --
+  // the name is already in the header above.
+  const segments = [
+    streaming ? 'Progress' : 'Done',
+    events.length ? `${events.length} event${events.length === 1 ? '' : 's'}` : '',
+    liveDeviceShort(origin),
+  ].filter(Boolean);
   const blocks = foldEventBlocks(events);
   return (
     <View style={styles.turnRow}>
@@ -411,15 +451,18 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
           accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
           style={styles.foldLine}
         >
-          {streaming && <ActivityIndicator color="#8f9be8" size="small" style={{ marginRight: 6 }} />}
-          <Text style={styles.foldTitle}>
-            {streaming ? 'Progress' : 'Done'}{count}
-          </Text>
-          <Text style={styles.foldMeta}> · {liveDeviceName(origin)}</Text>
+          <View style={styles.foldRow}>
+            {segments.map((segment, i) => (
+              <Fragment key={segment}>
+                {i > 0 && <Text style={styles.foldDot}> • </Text>}
+                <Text style={i === 0 ? styles.foldTitle : styles.foldMeta}>{segment}</Text>
+              </Fragment>
+            ))}
+            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#9aa6c4" style={styles.foldChevron} />
+          </View>
           {owner !== origin && (
-            <Text style={styles.foldMeta}> · approvals on {liveDeviceName(owner)}</Text>
+            <Text style={styles.foldActive}>Active on {liveDeviceShort(owner)}</Text>
           )}
-          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#9aa6c4" style={{ marginLeft: 6 }} />
         </Pressable>
         {!open && !!tail && (
           <Text numberOfLines={2} style={styles.foldTail}>{tail}</Text>
@@ -435,9 +478,10 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   );
 }
 
-// The metadata a finished turn keeps under its reply: model · time and a copy
-// action. The mode now reads at the top, in the fold header, so it is not
-// repeated here.
+// The metadata a finished turn keeps under its reply: `model • time` and a copy
+// action, left aligned, with a dot between each part. It renders only once the
+// turn has ended and the reply is on screen. The mode reads at the top, in the
+// fold header, so it is not repeated here.
 function TurnMeta({ model, ts, text }: { model?: string; ts?: number; text: string }) {
   const [copied, setCopied] = useState(false);
   const at = ts ? new Date(ts * 1000) : null;
@@ -452,15 +496,21 @@ function TurnMeta({ model, ts, text }: { model?: string; ts?: number; text: stri
   };
   if (!bits.length && !text) return null;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: -2, marginBottom: 10, paddingHorizontal: 2 }}>
+    <View style={styles.turnMeta}>
       {bits.map((b, i) => (
-        <Text key={i} style={{ color: '#64748b', fontSize: 11 }}>{b}</Text>
+        <Fragment key={b}>
+          {i > 0 && <Text style={styles.turnMetaDot}>•</Text>}
+          <Text style={styles.turnMetaText}>{b}</Text>
+        </Fragment>
       ))}
       {!!text && (
-        <Pressable onPress={copy} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityRole="button" accessibilityLabel="Copy response">
-          <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={12} color={copied ? '#35d6e8' : '#64748b'} />
-          <Text style={{ color: copied ? '#35d6e8' : '#64748b', fontSize: 11 }}>{copied ? 'Copied' : 'Copy'}</Text>
-        </Pressable>
+        <Fragment>
+          {bits.length > 0 && <Text style={styles.turnMetaDot}>•</Text>}
+          <Pressable onPress={copy} hitSlop={8} style={styles.turnMetaCopy} accessibilityRole="button" accessibilityLabel="Copy response">
+            <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={12} color={copied ? '#35d6e8' : '#64748b'} />
+            <Text style={[styles.turnMetaText, copied && { color: '#35d6e8' }]}>{copied ? 'Copied' : 'Copy'}</Text>
+          </Pressable>
+        </Fragment>
       )}
     </View>
   );
@@ -698,7 +748,9 @@ export default function Index() {
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [, setOrbState] = useState<'idle' | 'thinking' | 'speaking' | 'listening'>('idle');
   const { width: screenWidth } = useWindowDimensions();
-  const htmlBubbleWidth = Math.min(screenWidth - 58, 560);
+  // The reply now fills its column (no left indent), so the HTML bubble can use
+  // the full width inside the 16px screen padding.
+  const htmlBubbleWidth = Math.min(screenWidth - 32, 560);
 
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -1140,37 +1192,43 @@ export default function Index() {
         eventCount++;
         console.log(`[trace] chat event #${eventCount}:`, ev.type, JSON.stringify(ev).slice(0, 150));
         if (ev.type === 'text') {
-          // Narration streams into the fold, in place, growing the live tail;
-          // the answer bubble only appears with the final reply below, so a
-          // "Picking up the investigation..." line is never mistaken for the
+          // Narration rewrites the fold line in place: a cumulative OpenCode
+          // part replaces what we hold, a delta appends, a repeat is ignored.
+          // The answer bubble only appears with the final reply below, so a
+          // "Picking up the investigation…" line is never mistaken for the
           // response.
-          localStreamRef.current += ev.text;
-          const stream = localStreamRef.current;
+          const stream = mergeLiveText(localStreamRef.current, ev.text);
+          localStreamRef.current = stream;
           setLocalTurn(prev => (prev ? { ...prev, stream } : prev));
           setActivity(stream.slice(-120));
         } else if (ev.type === 'reasoning') {
-          // The chain of thought streams into the fold, live and in place; the
-          // block itself still lives inside the expand.
-          localReasoningRef.current += ev.text;
-          const reasoning = localReasoningRef.current;
+          // The chain of thought rewrites in place too; the full block still
+          // lives inside the expand.
+          const reasoning = mergeLiveText(localReasoningRef.current, ev.text);
+          localReasoningRef.current = reasoning;
           setLocalTurn(prev => (prev ? { ...prev, reasoning } : prev));
           // The rotating line keeps rolling too, showing the newest reasoning.
           setActivity(reasoning.slice(-120));
         } else if (ev.type === 'state') {
           updateOrbState(ev.name);
         } else if (ev.type === 'route') {
+          localStreamRef.current = '';
           addEvent('route', { label: ev.label });
           setActivity(ev.label);
         } else if (ev.type === 'tool_start') {
+          localStreamRef.current = '';
           addEvent('tool_start', { name: ev.name });
           setActivity(`Running ${ev.name}…`);
         } else if (ev.type === 'tool_end') {
+          localStreamRef.current = '';
           addEvent('tool_end', { name: ev.name });
           setActivity(`${ev.name} finished`);
         } else if (ev.type === 'notice') {
+          localStreamRef.current = '';
           addEvent('notice', { label: ev.label, detail: ev.detail, tone: ev.tone });
           setActivity(ev.label || ev.detail || '');
         } else if (ev.type === 'brain_switch') {
+          localStreamRef.current = '';
           addEvent('brain_switch', { label: ev.label, provider: ev.provider, model: ev.model });
           setActivity(`Switched to ${ev.label || `${ev.provider}/${ev.model}`}`);
         } else if (ev.type === 'error') {
@@ -1568,19 +1626,23 @@ export default function Index() {
                     <Text style={styles.thinkingText} numberOfLines={1}>{activity || 'Freeda is thinking...'}</Text>
                  </View>
               )}
-              {liveRecovery?.status === 'active' && (liveRecovery.owner || liveRecovery.source) !== 'phone' && (
-                <View style={styles.thinkingBox}>
-                  <MaterialCommunityIcons name="laptop" size={14} color="#aab5d6" />
-                  <Pressable onPress={() => void workFromHere()} disabled={!gateway || takingOver}
-                    style={{ opacity: !gateway || takingOver ? 0.55 : 0.9 }} accessibilityRole="button"
-                    accessibilityLabel="Work on this turn from this phone">
-                    <Text style={{ color: '#aab5d6', fontSize: 12 }}>
-                      {takingOver ? 'Taking over...' : 'Work from here'}
-                    </Text>
-                  </Pressable>
-                </View>
-              )}
             </ScrollView>
+            {/* A turn running on another device: take it over from here. Pinned
+                bottom-left, so it never scrolls away with the transcript. */}
+            {liveRecovery?.status === 'active' && (liveRecovery.owner || liveRecovery.source) !== 'phone' && (
+              <Pressable
+                onPress={() => void workFromHere()}
+                disabled={!gateway || takingOver}
+                style={[styles.workHere, (!gateway || takingOver) && { opacity: 0.55 }]}
+                accessibilityRole="button"
+                accessibilityLabel={`Work on this turn from ${liveDeviceShort('phone')}`}
+              >
+                <MaterialCommunityIcons name="laptop" size={14} color="#cbd5e1" />
+                <Text style={styles.workHereText}>
+                  {takingOver ? 'Taking over...' : `Work From ${liveDeviceShort('phone')}`}
+                </Text>
+              </Pressable>
+            )}
             {showJump && <JumpPill glow={glowPill} busy={refreshingLive} onPress={() => void jumpToLatest()} />}
             </View>
   
@@ -1758,16 +1820,21 @@ const styles = StyleSheet.create({
   jumpWrap: { position: 'absolute', left: 0, right: 0, bottom: 6, alignItems: 'center' },
   jumpInner: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
   jumpGlow: { position: 'absolute', top: -3, left: -3, right: -3, bottom: -3, borderRadius: 999, borderWidth: 2, borderColor: '#35d6e8' },
+  // "Work From {device}": pinned bottom-left, above the transcript, so a turn
+  // running elsewhere can be taken over without scrolling to it.
+  workHere: { position: 'absolute', left: 0, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
+  workHereText: { color: '#cbd5e1', fontSize: 12, fontWeight: '600' },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },
   // One row per turn: the portrait at the top-left, then everything else in a
-  // column. The reply bubble reuses this indentation instead of a second avatar.
+  // column. The reply bubble needs no second avatar and now spans the column.
   turnRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, alignSelf: 'stretch', marginTop: 12 },
   turnColumn: { flex: 1, minWidth: 0 },
   turnHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 },
-  turnName: { color: '#8fe3ff', fontSize: 13, fontWeight: '700' },
-  turnMode: { color: '#9aa6c4', fontSize: 12, fontWeight: '600' },
-  // Align the reply under the fold text (portrait width + gap), no avatar.
-  replyIndent: { marginLeft: 26, alignSelf: 'stretch', marginTop: 6 },
+  // Matches the desktop workspace row: white semibold name, muted 11px mode tag.
+  turnName: { color: '#ffffff', fontSize: 13, fontWeight: '600', letterSpacing: -0.2 },
+  turnMode: { color: '#8a97b8', fontSize: 11, fontWeight: '400', letterSpacing: 0.1 },
+  // The reply sits in the same column as the fold, with no extra indent.
+  replyIndent: { alignSelf: 'stretch', marginTop: 6 },
   // Beside the portrait the answer uses its whole column, so the avatar does
   // not squeeze it narrower than the transcript used to be.
   assistantFill: { maxWidth: '100%' },
@@ -1775,6 +1842,11 @@ const styles = StyleSheet.create({
   assistantBubble: { backgroundColor: ASSISTANT_BUBBLE_BG, alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
   htmlBubble: { padding: 10, overflow: 'hidden' },
   bubbleText: { color: '#e2e8f0', fontSize: 15, lineHeight: 22 },
+  // `model • time • Copy`, left aligned, only once the turn has a reply.
+  turnMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6, marginBottom: 10, paddingHorizontal: 2 },
+  turnMetaText: { color: '#64748b', fontSize: 11 },
+  turnMetaDot: { color: '#475569', fontSize: 11 },
+  turnMetaCopy: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   
   thinkingBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   thinkingText: { color: '#8f9be8', fontStyle: 'italic', fontSize: 13, flexShrink: 1 },
@@ -1783,10 +1855,14 @@ const styles = StyleSheet.create({
   // readable narration tail. Deliberately brighter and larger than the old
   // muted 11px line, so the live work is legible at a glance.
   foldAvatar: { width: 18, height: 18, borderRadius: 6 },
-  foldLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingVertical: 4 },
+  foldLine: { paddingVertical: 5 },
+  foldRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   foldTitle: { color: '#dbe4ff', fontSize: 13, fontWeight: '700' },
   foldMeta: { color: '#93a1c4', fontSize: 12, fontWeight: '600' },
-  foldTail: { color: '#b9c6e6', fontSize: 13, lineHeight: 19, marginTop: 4 },
+  foldDot: { color: '#6b7ba3', fontSize: 12 },
+  foldChevron: { marginLeft: 'auto', paddingLeft: 6 },
+  foldActive: { color: '#93a1c4', fontSize: 12, fontWeight: '600', marginTop: 3 },
+  foldTail: { color: '#b9c6e6', fontSize: 13, lineHeight: 19, marginTop: 6 },
   foldExpand: { paddingTop: 6, gap: 1 },
   foldDetail: { color: '#aab6d6', fontSize: 12.5, lineHeight: 18, marginBottom: 6 },
   // One collapsible block per step, hidden until tapped, like Claude's groups.

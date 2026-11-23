@@ -1,6 +1,6 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-23 (rev 5)
+Date: 2026-11-24 (rev 6)
 Status: plan — mobile PoC shipped, session-scoped journal still open
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
@@ -10,11 +10,13 @@ Scope: make a chat turn observable from any surface — live while it runs, and
 coherent as history afterwards — and render every turn as one simple foldable
 row (Claude-style). Mobile is the proof of concept; the desktop follows.
 
-This revision folds in the fifth round of reports, all phone polish: events as
-collapsible blocks hidden by default, the jump-to-latest control as a round icon
-whose ring pulses only while a turn is live, the metadata row cut to
-`model · time · copy` (mode now reads at the top), and more spacing between the
-fold header and the progress line.
+This revision folds in the sixth round, all phone polish: the fold row reads
+`Progress • N events • {Device}` with bullet dots and no `Freeda` prefix, the
+`Active on {Device}` line sits on its own row, the `Freeda` name is white in the
+desktop's typography, the reply block drops its left indent, the metadata row is
+`model • time • Copy` and only shows once the reply exists, the takeover control
+is pinned bottom-left as `Work From {Device}`, and the live narration/reasoning
+is rewritten in place rather than appended.
 
 ---
 
@@ -64,14 +66,16 @@ Mobile `expo-freda-mobile` + the Python behind it (working tree, this revision):
 
 | Change | Where |
 |---|---|
-| Narrated stream renders **in the fold, in place**, and is replaced by the final reply | `index.tsx` `localStreamRef` + `localTurn.stream`; `text` events no longer grow the bubble |
+| Narrated stream **rewritten in place** (cumulative chunks replace, deltas append, repeats ignored) and replaced by the final reply | `mergeLiveText()`; `index.tsx` `localStreamRef`/`localReasoningRef`; the ref resets at each tool/route/notice step |
+| Fold tail shows the **newest slice** of the live text, not the head of a growing wall | `liveTail()`; `foldTail` style |
 | **Events are collapsible blocks, hidden by default** (tool_start/tool_end paired), Claude-style | `foldEventBlocks()` + `EventBlock` in `index.tsx` |
 | Fold text summarized (markup/fences stripped, cut at a sentence) and made larger/brighter | `summarize()`; `foldTitle`/`foldTail`/`foldDetail` styles |
-| **One portrait per turn**, top-left, with `Freeda` + the turn's mode (desktop-style); the reply bubble repeats no avatar | `TurnProgress` `turnRow`/`turnHead`/`turnName`/`turnMode`; `replyIndent`; `assistantRow`/`msgAvatar` removed |
+| **One portrait per turn**, top-left, with `Freeda` + the turn's mode; the name is **white** in the desktop's typography (`13 px/600`, `-0.2` tracking; mode the muted `11 px` tag). The reply bubble repeats no avatar and no longer indents | `TurnProgress` `turnRow`/`turnHead`/`turnName`/`turnMode`; `replyIndent` (indent removed); `htmlBubbleWidth` widened to `screenWidth - 32` |
 | Folds on **every** turn, chat modes included | `chat_history` non-code branch attaches `_history_turn` |
+| Fold line is **`Progress • N events • {Device}`** (bullets, count omitted at 0, no `Freeda` prefix); **`Active on {Device}`** on its own row; the spinner is gone | `TurnProgress` `segments`/`liveDeviceShort()`; `foldRow`/`foldDot`/`foldActive` |
 | Jump-to-latest is a **round icon**; its ring pulses **only while a turn is live** | `JumpPill`; `glowPill = isThinking || liveRecovery?.status === 'active'` |
-| Metadata row is **`model · time · copy`** (mode reads at the top) | `TurnMeta` |
-| More spacing between the fold header and the progress line/summary | `turnHead`, `foldLine`, `foldTail`, `replyIndent` |
+| Takeover control pinned **bottom-left**, labeled `Work From {Device}` | `workHere`/`workHereText`; `liveDeviceShort('phone')` |
+| Metadata row is **`model • time • Copy`**, left aligned, only once the reply exists | `TurnMeta`; `turnMeta`/`turnMetaText`/`turnMetaDot` |
 | Mode pills horizontally scrollable, gear pinned, **hidden by default** | mode bar in a horizontal `ScrollView`; `showModes` defaults `false` |
 | Prompt images render as thumbnails; raw `<attachments>` XML never shows | `_file_chip` in `mobile_bridge.chat_history`; `stripAttachments()` on the adopted prompt and any user bubble |
 
@@ -204,50 +208,53 @@ Checking the response time and timestamp            ⌄
   │ Interpreting a usage-page request from Firefox.
 ```
 
-Ours (portrait + name + mode, then line + expand + metadata):
+Ours (white name + mode, then a bullet line, expand, metadata):
 
 ```
 (◉) Freeda  Code mode
-    Progress · 7 events · Freeda Mobile             ⌄   ← running
-    Picking up the investigation, reading the bridge…
+    Progress • 7 events • Mobile             ⌄   ← running
+    …reading the bridge, then I'll edit the fold
 (◉) Freeda  Code mode
-    Done · 7 events · Freeda Mobile                 ⌄   ← finished
+    Done • 7 events • Mobile                 ⌄   ← finished
+    Active on Desktop                                   ← only if owned elsewhere
     Thought for 6s — the requested change is small…
     ✓ Ran shell                                     ›   ← tap to open
     ✓ Ran read                                      ›
     [ reply bubble ]
-    opencode/big · 14:32                           ⧉ Copy
+    opencode/big • 14:32 •                           ⧉ Copy
 ```
 
 Rules, one component per platform:
 
 1. **One portrait per turn.** Freeda's avatar sits top-left of the fold (small,
    `18×18`, radius 6), with her name and the turn's mode as the header
-   (`Freeda  Code mode`), exactly as the desktop row reads. The reply bubble
-   repeats **no** avatar; it is indented to the fold's text column.
+   (`Freeda  Code mode`): the name **white** in the desktop's display type
+   (`13 px`, weight 600, `-0.2` tracking), the mode as the muted `11 px` tag. The
+   reply bubble repeats **no** avatar and needs no indent.
 2. **Always at the start of the turn.** The fold (and its portrait) renders for
    every turn — live, recovered, and history, chat modes included.
-3. **One collapsed line.** Brighter and larger than the old muted 11 px line
-   (`foldTitle` 13 px/700); a small dot only while `status === 'active'`.
-   Label is `Progress` while running, `Done` when done (count omitted when 0).
-4. **Summarized tail.** The live narration/reasoning is condensed
-   (`summarize()`: strip markup/fences, collapse whitespace, cut at a sentence)
-   and shown under the line while collapsed. The stream grows **in place** and
-   the final reply replaces it in the answer bubble only when the turn ends.
+3. **One collapsed line, bullet-separated.** `Progress • N events • {Device}`,
+   count omitted when there are none, **no `Freeda` prefix**. `Active on {Device}`
+   sits on its own row when a different device owns the approvals. No spinner.
+4. **Summarized tail, rewritten in place.** `mergeLiveText()` replaces a
+   cumulative chunk, appends a delta, and ignores a repeat, so the text never
+   duplicates; `liveTail()` shows the newest slice. The ref resets at each
+   tool/route/notice step, so the tail tracks the current step, and the final
+   reply replaces it in the answer bubble.
 5. **Events are collapsible blocks, hidden by default.** Expanding the fold
    shows the summarized reasoning, then one row per step (`Ran shell`); each row
    opens for the arguments and output. `tool_start`/`tool_end` for the same tool
    fold into a single block.
 6. **No empty bubble** — the answer bubble is created only on the final reply.
-7. **Metadata** — `model · time` plus a copy action — under the finished reply;
-   the mode reads at the top, so it is not repeated.
-8. **History keeps its fold**, rebuilt from `code_backend.read_turns` metadata;
+7. **Metadata** — `model • time • Copy`, left aligned — under the finished reply,
+   and only once that reply exists; the mode reads at the top, so it is not
+   repeated.
+8. **Takeover** — a turn live on another device shows a bottom-left
+   `Work From {Device}` control, so the transcript never has to be scrolled to it.
+9. **History keeps its fold**, rebuilt from `code_backend.read_turns` metadata;
    prompt images render as thumbnails, never the raw `<attachments>` XML.
 
 The mode-pill bar is hidden by default and toggled from the header.
-
-Duration ("Thought for Ns") needs turn timestamps in the journal; it is the one
-remaining header refinement (§7, Phase 4).
 
 Duration ("Thought for Ns") needs turn timestamps in the journal; it is the one
 remaining header refinement (§7, Phase 4).
@@ -287,15 +294,16 @@ is Phase 2/3 work alongside publishing.
 
 ### Phase 0 — shipped (mobile PoC)
 
-`d31c019`, `17715ce`, `1e45588`, `97927d8`, `ff03c92`, `c89b57d`, plus this
-revision: fold for the phone's own + recovered turns, lazily created reply
-bubble, trailing-whitespace and `HtmlBubble` height fixes, portrait, stale-client
-notice fix, navigation unblock, auto-scroll, jump-to-latest, `Done · N events`
-label, narration strip, history folds, the metadata row, and the fold polish
-above (summarized stream rendered in place, collapsible event blocks, one
-portrait per turn with the mode, folds on every turn, round jump icon glowing
-only while live, scrollable + hidden-by-default mode bar, prompt-image
-thumbnails, `model · time · copy`).
+`d31c019`, `17715ce`, `1e45588`, `97927d8`, `ff03c92`, `c89b57d`, `98cb6a6`,
+plus this revision: fold for the phone's own + recovered turns, lazily created
+reply bubble, trailing-whitespace and `HtmlBubble` height fixes, portrait,
+stale-client notice fix, navigation unblock, auto-scroll, jump-to-latest,
+`Done • N events • {Device}`, narration strip, history folds, the metadata row,
+collapsible event blocks, one white-`Freeda` portrait per turn with the mode,
+folds on every turn, round jump icon glowing only while live, scrollable +
+hidden-by-default mode bar, prompt-image thumbnails, `model • time • Copy`,
+in-place narration, the bottom-left `Work From {Device}` takeover, and the
+un-indented, full-width reply.
 
 ### Phase 1 — session-scoped journal (server, no UI)
 
@@ -351,7 +359,7 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `mobile_bridge.py` | `_history_turn`; assistant metadata in `chat_history` (code and chat modes); `_file_chip` thumbnails; attachment strip on user rows |
 | `freeda-mobile/.../src/lib/gateway.ts` | `HistoryTurn`, `HistoryMessage.turn`, `LiveTurnSnapshot.stream`, `meta` event |
 | `freeda-mobile/.../src/components/SessionDrawer.tsx` | navigation never gated |
-| `freeda-mobile/.../src/app/index.tsx` | unblock, auto-scroll, `JumpPill`, `TurnMeta`, history folds, Done label, fold polish (`summarize`, collapsible `EventBlock`s, one portrait per turn + mode header, `replyIndent`, round glow-only-when-live pill, scrollable + hidden mode bar, `stripAttachments`) |
+| `freeda-mobile/.../src/app/index.tsx` | unblock, auto-scroll, `JumpPill`, `TurnMeta`, history folds, `Done` label, fold polish (`summarize`, `liveTail`, `mergeLiveText`, collapsible `EventBlock`s, white-`Freeda` header, full-width reply, bullet fold line + `Active on {Device}`, `model • time • Copy`, bottom-left `Work From {Device}`, round glow-only-when-live pill, scrollable + hidden mode bar, `stripAttachments`) |
 | `tests/test_final_answer.py` | answer + history-fold tests |
 | `live_turn.py`, `assistant.py`, `workspace.py` | Phases 1–3 |
 
@@ -362,10 +370,11 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 - `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **458 passed**.
 - Mobile: `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10 pre-existing).
 - Phone on device (needs a rebuild for `expo-clipboard`): send a code turn →
-  the fold shows one portrait with `Freeda  Code mode`, the summarized stream in
-  place, the answer bubble appears only with the final reply, the fold reads
-  `Done · N events · Freeda Mobile`, and the metadata row shows
-  `model · time` + Copy.
+  the fold shows one white-`Freeda` header with `Code mode`, the newest narration
+  slice rewritten in place (no duplication), the answer bubble appears full-width
+  with the final reply, the fold reads `Done • N events • Mobile`, and the
+  metadata row shows `model • time • Copy` only once the reply exists.
+- A turn live on another device shows `Work From Mobile`, pinned bottom-left.
 - Expanding the fold lists one row per step (`Ran shell`) with its output hidden
   behind a second tap; nothing is shown before the first tap.
 - The jump control is a round icon; its ring pulses only while a turn is live,
