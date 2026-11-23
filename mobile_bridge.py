@@ -253,7 +253,9 @@ except Exception as e:
 
 MODE_FILE = Path(os.environ.get("FREEDA_MOBILE_MODE_FILE")
                  or (Path.home() / ".freeda" / "mobile_mode.json"))
-PHONE_MODES = ("chat", "plan", "work", "code")
+# Modes the phone's selector offers. Everything the user can pick on the phone
+# is here; ``ambient`` stays hidden and ``terminal`` is its own surface.
+PHONE_MODES = ("chat", "plan", "work", "research", "review", "voice", "guest", "code")
 FORWARDED_EVENTS = {"text", "reasoning", "tool_start", "tool_end", "route", "notice",
                     "brain_switch", "error", "state"}
 

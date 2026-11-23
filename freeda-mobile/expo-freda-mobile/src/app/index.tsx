@@ -117,7 +117,10 @@ function FileChips({ files, onRemove }: { files: Attachment[]; onRemove?: (i: nu
   );
 }
 
-const MODE_NAMES: Record<ModeId, string> = { chat: 'Chat', plan: 'Plan', work: 'Work', code: 'Code' };
+const MODE_NAMES: Record<ModeId, string> = {
+  chat: 'Chat', plan: 'Plan', work: 'Work', research: 'Research',
+  review: 'Review', voice: 'Voice', guest: 'Guest', code: 'Code',
+};
 
 function fromHistory(rows: HistoryMessage[]): ChatMessage[] {
   return rows.map((r) => (r.role === 'assistant' && r.html
@@ -1072,6 +1075,9 @@ export default function Index() {
                 <View style={styles.modeBar}>
                   {modes.modes.map((m) => {
                     const active = m.id === modes.mode;
+                    // Prefer the server label so a newly added mode still
+                    // renders on an app build that predates its MODE_NAMES key.
+                    const name = MODE_NAMES[m.id] || m.label || m.id;
                     return (
                       <Pressable
                         key={m.id}
@@ -1079,9 +1085,9 @@ export default function Index() {
                         disabled={isThinking}
                         style={[styles.modePill, active && styles.modePillActive, isThinking && !active && { opacity: 0.5 }]}
                         accessibilityRole="button"
-                        accessibilityLabel={`${MODE_NAMES[m.id]} mode`}
+                        accessibilityLabel={`${name} mode`}
                       >
-                        <Text style={[styles.modeText, active && styles.modeTextActive]}>{MODE_NAMES[m.id]}</Text>
+                        <Text style={[styles.modeText, active && styles.modeTextActive]}>{name}</Text>
                       </Pressable>
                     );
                   })}

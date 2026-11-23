@@ -103,6 +103,7 @@ Each phase ships alone, behind config, defaulting to **today's behavior**.
 - `context.HIDDEN_MODES` / `VISIBLE_MODES` keep `ambient` out of the switchers; `mode_tool` and the workspace tool list use `VISIBLE_MODES`.
 - Second registration seam: `local_qwen_client._dominant_mode` now delegates to `context.winning_mode`, so `agent.select_tools` sees a new mode instead of falling back to chat's allowlist. `assistant` uses the same helper for its mode label.
 - Tests: `tests/test_new_modes.py` — registration, tiers, hidden, exclusive read-only/guest tool sets, precedence, the policy gate, memory gating, the voice note, and `agent.select_tools`.
+- Phone: `mobile_bridge.PHONE_MODES` offers every visible mode (research/review/voice/guest join chat/plan/work/code); the app's `ModeId`/`MODE_NAMES` gained the same ids and the selector falls back to the server label, so a new mode renders even on an older app build. `ambient` stays hidden and `terminal` remains its own surface (both deliberately not on the phone).
 
 ## 5. How you set the models you want to use (the ask)
 

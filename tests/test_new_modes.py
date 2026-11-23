@@ -146,3 +146,19 @@ def test_agent_select_tools_registers_new_modes(tools_config):
 
     guest, _ = agent.select_tools({}, {}, mode="guest")
     assert guest == []
+
+
+def test_phone_modes_cover_the_new_modes(tools_config):
+    tools_config({})
+    import mobile_bridge as mb
+
+    assert len(set(mb.PHONE_MODES)) == len(mb.PHONE_MODES)
+    assert set(mb.PHONE_MODES) <= set(context.VALID_MODES)
+    for mode in ("research", "review", "voice", "guest"):
+        assert mode in mb.PHONE_MODES
+    # ambient stays hidden; the terminal is its own surface.
+    assert "ambient" not in mb.PHONE_MODES
+    assert "terminal" not in mb.PHONE_MODES
+    info = mb.modes_info()
+    assert [m["id"] for m in info["modes"]] == list(mb.PHONE_MODES)
+    assert all(m["label"] for m in info["modes"])

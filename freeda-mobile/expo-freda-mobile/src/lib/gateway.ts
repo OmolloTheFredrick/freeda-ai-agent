@@ -1,4 +1,4 @@
-export type ModeId = 'chat' | 'plan' | 'work' | 'code';
+export type ModeId = 'chat' | 'plan' | 'work' | 'research' | 'review' | 'voice' | 'guest' | 'code';
 
 export type ModesInfo = {
   mode: ModeId;
