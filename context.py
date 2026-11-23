@@ -14,6 +14,7 @@ so it is not part of the orb's legacy brain/work/code toggles.
 This module owns:
   * MODE_TOOL_NAMES        - which tool names each mode may use (None = all)
   * MODE_TIERS             - which brain/tier serves each mode's turns
+  * MODE_ESCALATE          - the stronger tier a mode escalates to on failure
   * MODE_LABELS            - human labels for the orb
   * VALID_MODES / DEFAULT  - validation
   * current_mode()         - read mode from freeda_modes.json, then pyclaw.json
@@ -97,6 +98,18 @@ DEFAULT_MODE_TIERS: dict[str, str] = {
     "code": "code",
 }
 MODE_TIERS: dict[str, str] = dict(DEFAULT_MODE_TIERS)
+
+# Per-turn escalation: a mode may name a stronger tier for ``router.py`` to
+# reach for when a turn is going badly (repeated tool failures). Empty by
+# default, so a config that says nothing never escalates — today's behavior.
+DEFAULT_MODE_ESCALATE: dict[str, str] = {}
+MODE_ESCALATE: dict[str, str] = {}
+
+# Router knobs, editable in ``freeda_tools.json`` under ``router``:
+#   escalate_after     - consecutive failed turns before escalating
+#   downgrade_trivial  - route a plainly trivial prompt to the ``fast`` tier
+DEFAULT_ROUTER: dict[str, Any] = {"escalate_after": 2, "downgrade_trivial": False}
+ROUTER: dict[str, Any] = dict(DEFAULT_ROUTER)
 
 # Precedence when a turn carries several modes: the strongest wins, exactly as
 # the old hardcoded ``brain_for_modes`` ordered them.
@@ -204,29 +217,57 @@ def _normalize_meta(raw: Any) -> tuple[dict[str, dict[str, Any]], list[str]]:
     return meta, warnings
 
 
-def _normalize_tiers(raw: Any) -> tuple[dict[str, str], list[str]]:
-    """The per-mode brain (tier) map, seeded from the built-in defaults.
+def _normalize_tiers(raw: Any) -> tuple[dict[str, str], dict[str, str], list[str]]:
+    """The per-mode brain (tier) and escalation maps, from the built-in defaults.
 
-    Each value is a brain name, or ``{"tier": name, ...}`` for the future
-    router (extra keys are accepted and ignored here). Unknown modes and empty
-    names are reported and skipped, so the defaults stay in force.
+    Each value is a brain name, or ``{"tier": name, "escalate_to": name}``.
+    Unknown modes and empty names are reported and skipped, so the defaults stay
+    in force. ``escalate_to`` is kept only when it names something.
     """
     warnings: list[str] = []
     tiers = dict(DEFAULT_MODE_TIERS)
+    escalate = dict(DEFAULT_MODE_ESCALATE)
     if not isinstance(raw, dict):
-        return tiers, warnings
+        return tiers, escalate, warnings
     for mode, value in raw.items():
         if mode not in VALID_MODES:
             warnings.append(f"tiers.{mode}: unknown mode ignored")
             continue
+        esc: Any = None
         if isinstance(value, dict):
+            esc = value.get("escalate_to")
             value = value.get("tier")
         name = str(value or "").strip()
         if name:
             tiers[str(mode)] = name
         else:
             warnings.append(f"tiers.{mode}: expected a brain name, using the default")
-    return tiers, warnings
+        esc_name = str(esc or "").strip()
+        if esc_name:
+            escalate[str(mode)] = esc_name
+    return tiers, escalate, warnings
+
+
+def _normalize_router(raw: Any) -> tuple[dict[str, Any], list[str]]:
+    """The router knobs, seeded from the built-in defaults."""
+    warnings: list[str] = []
+    router = dict(DEFAULT_ROUTER)
+    if not isinstance(raw, dict):
+        return router, warnings
+    after = raw.get("escalate_after")
+    if after is not None:
+        try:
+            router["escalate_after"] = max(1, int(after))
+        except (TypeError, ValueError):
+            warnings.append(
+                "router.escalate_after: expected an integer; using the default"
+            )
+    if "downgrade_trivial" in raw:
+        router["downgrade_trivial"] = bool(raw.get("downgrade_trivial"))
+    extras = set(raw) - set(DEFAULT_ROUTER)
+    if extras:
+        warnings.append(f"router: unknown keys ignored: {', '.join(sorted(extras))}")
+    return router, warnings
 
 
 def _normalize_ui(raw: Any) -> tuple[dict[str, dict[str, Any]], list[str]]:
@@ -279,8 +320,10 @@ def reload_tool_config(force: bool = False) -> dict[str, Any]:
     modes, mode_warnings = _normalize_modes(data.get("modes"))
     meta, meta_warnings = _normalize_meta(data.get("tools"))
     ui, ui_warnings = _normalize_ui(data.get("ui"))
-    tiers, tier_warnings = _normalize_tiers(data.get("tiers"))
-    warnings.extend(mode_warnings + meta_warnings + ui_warnings + tier_warnings)
+    tiers, escalate, tier_warnings = _normalize_tiers(data.get("tiers"))
+    router, router_warnings = _normalize_router(data.get("router"))
+    warnings.extend(mode_warnings + meta_warnings + ui_warnings + tier_warnings
+                    + router_warnings)
 
     MODE_TOOL_NAMES.clear()
     MODE_TOOL_NAMES.update(modes)
@@ -290,6 +333,10 @@ def reload_tool_config(force: bool = False) -> dict[str, Any]:
     UI_META.update(ui)
     MODE_TIERS.clear()
     MODE_TIERS.update(tiers)
+    MODE_ESCALATE.clear()
+    MODE_ESCALATE.update(escalate)
+    ROUTER.clear()
+    ROUTER.update(router)
 
     _CONFIG_CACHE.update({"stamp": stamp, "path": path, "loaded": True,
                           "warnings": tuple(warnings), "data": data})
@@ -415,8 +462,33 @@ def combined_tools(modes: set[str]) -> Optional[list[str]]:
     return sorted(allowed)
 
 
+def winning_mode(modes: set[str]) -> str:
+    """The mode a turn's routing is keyed on when several are active.
+
+    The strongest wins, in the historical order code > terminal > work > plan >
+    chat, defaulting to chat when none is recognised.
+    """
+    for mode in _MODE_TIER_PRECEDENCE:
+        if mode in modes:
+            return mode
+    return "chat"
+
+
+def mode_policy(modes: set[str]) -> tuple[str, Optional[str]]:
+    """The ``(tier, escalate_to)`` policy for these modes.
+
+    ``tier`` is the brain/tier that serves an ordinary turn; ``escalate_to`` is
+    the stronger tier the router reaches for when a turn is failing, or ``None``
+    when the mode does not escalate. Reads the live config, so an edit applies.
+    """
+    reload_tool_config()
+    mode = winning_mode(modes)
+    tier = MODE_TIERS.get(mode) or DEFAULT_MODE_TIERS.get(mode, "base")
+    return tier, MODE_ESCALATE.get(mode)
+
+
 def brain_for_modes(modes: set[str]) -> str:
-    """Which brain (or tier) serves these modes.
+    """Which brain (or tier) serves these modes — a thin shim over the policy.
 
     Reads ``MODE_TIERS`` (editable in ``freeda_tools.json`` under ``tiers``),
     falling back to the historical mapping: code -> code, terminal -> terminal,
@@ -425,11 +497,7 @@ def brain_for_modes(modes: set[str]) -> str:
     core chain until it is given its own. Single source of truth, read by
     ``local_qwen_client`` and ``workspace`` callers.
     """
-    reload_tool_config()
-    for mode in _MODE_TIER_PRECEDENCE:
-        if mode in modes:
-            return MODE_TIERS.get(mode) or DEFAULT_MODE_TIERS.get(mode, "base")
-    return MODE_TIERS.get("chat") or DEFAULT_MODE_TIERS.get("chat", "base")
+    return mode_policy(modes)[0]
 
 
 def needs_memory(modes: set[str]) -> bool:

@@ -89,14 +89,40 @@ def test_default_mode_map() -> None:
 
 
 def test_normalize_tiers() -> None:
-    tiers, warns = context._normalize_tiers(
+    tiers, escalate, warns = context._normalize_tiers(
         {"chat": "fast", "plan": {"tier": "main", "escalate_to": "deep"}})
     check("string tier parsed", tiers["chat"] == "fast", tiers.get("chat"))
     check("dict tier parsed", tiers["plan"] == "main", tiers.get("plan"))
     check("dict form does not warn", not warns, warns)
-    tiers2, warns2 = context._normalize_tiers({"nope": "fast", "work": ""})
+    check("escalate_to parsed", escalate.get("plan") == "deep", escalate)
+    check("a plain string escalates nowhere", "chat" not in escalate, escalate)
+    tiers2, escalate2, warns2 = context._normalize_tiers({"nope": "fast", "work": ""})
     check("unknown mode warned", any("nope" in w for w in warns2), warns2)
     check("empty name keeps the default", tiers2["work"] == "think", tiers2.get("work"))
+    check("no stray escalation target", escalate2 == {}, escalate2)
+
+
+def test_normalize_router() -> None:
+    router, warns = context._normalize_router({"escalate_after": 3,
+                                               "downgrade_trivial": True})
+    check("escalate_after parsed", router["escalate_after"] == 3, router)
+    check("downgrade_trivial parsed", router["downgrade_trivial"] is True, router)
+    check("known keys do not warn", not warns, warns)
+    router2, warns2 = context._normalize_router({"escalate_after": "x", "extra": 1})
+    check("bad integer keeps the default", router2["escalate_after"] == 2, router2)
+    check("bad integer warned", any("escalate_after" in w for w in warns2), warns2)
+    check("unknown key warned", any("extra" in w for w in warns2), warns2)
+    check("defaults are inert",
+          context.DEFAULT_ROUTER == {"escalate_after": 2, "downgrade_trivial": False},
+          context.DEFAULT_ROUTER)
+
+
+def test_winning_mode() -> None:
+    check("strongest mode wins", context.winning_mode({"plan", "code"}) == "code")
+    check("terminal beats plan", context.winning_mode({"terminal", "plan"}) == "terminal")
+    check("empty defaults to chat", context.winning_mode(set()) == "chat")
+    check("mode_policy matches brain_for_modes",
+          context.mode_policy({"plan"})[0] == context.brain_for_modes({"plan"}))
 
 
 def test_config_override_changes_routing() -> None:
@@ -124,7 +150,8 @@ def test_config_override_changes_routing() -> None:
 def test_all() -> None:
     """Run every check (pytest entry point); fail when any check failed."""
     for fn in (test_names, test_inheritance, test_default_mode_map,
-               test_normalize_tiers, test_config_override_changes_routing):
+               test_normalize_tiers, test_normalize_router, test_winning_mode,
+               test_config_override_changes_routing):
         if fn is test_all:
             continue
         print(f"\n# {fn.__name__}")

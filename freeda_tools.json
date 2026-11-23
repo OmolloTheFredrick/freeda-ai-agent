@@ -7,6 +7,10 @@
     "terminal": "terminal",
     "code": "code"
   },
+  "router": {
+    "escalate_after": 2,
+    "downgrade_trivial": false
+  },
   "modes": {
     "chat": [
       "switch_mode",

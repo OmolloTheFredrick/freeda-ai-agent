@@ -60,7 +60,7 @@ code    -> existing code brain
 }
 ```
 
-**Router** (`router.py`): `choose_tier(mode, text, history) -> str`. Default = the mode's tier; escalate to `escalate_to` when the previous turn ended with ≥2 consecutive tool failures; downgrade trivial prompts to `fast`. `brain_for_modes` becomes a thin shim over the table so nothing else changes.
+**Router** (`router.py`): `choose_tier(modes, text, prior_failures) -> str`. Default = the mode's own tier; escalate to a mode's `escalate_to` once `router.escalate_after` (default 2) consecutive turns have ended with a failed tool call; drop a plainly trivial prompt to `fast` only when `router.downgrade_trivial` is on. Both knobs are config; nothing escalates or downgrades by default. `brain_for_modes` becomes a thin shim over the table (`mode_policy`), so nothing else changes.
 
 **Cost cap**: estimate the turn's cost from the chosen tier's cheapest chain candidate price × estimated tokens; if it exceeds `FREEDA_TURN_BUDGET`, ask via `approvals.BROKER` before proceeding.
 
@@ -75,9 +75,10 @@ Each phase ships alone, behind config, defaulting to **today's behavior**.
 - Test: `test_model_tiers.py` (standalone, run with `.venv/bin/python test_model_tiers.py`) — asserts each tier resolves to the chain it inherits and that the default mode→tier map is unchanged.
 
 ### 4.2 P2 — Router
-- New `router.py`: `choose_tier(mode, text, history)`.
-- Wire into `local_qwen_client` where the brain is chosen (`:2941`) and into `_active_provider`.
-- Test: `tests/test_router.py` — trivial input → `fast`; two consecutive tool failures → `deep`; plain turn → mode default.
+- New `router.py`: `choose_tier(modes, text, prior_failures)` — the mode's tier, escalating to a configured `escalate_to` after a run of failed turns, with an opt-in trivial-prompt downgrade to `fast`.
+- Config in `freeda_tools.json`: `tiers.<mode>` may be `{"tier": ..., "escalate_to": ...}`, plus a `router` block (`escalate_after`, `downgrade_trivial`). `context.MODE_ESCALATE` holds the escalation map; `context.winning_mode`/`mode_policy` expose the chosen mode and tier.
+- Wire into `local_qwen_client` where the brain is chosen: `_resolve` now takes the turn's user text and asks `_route_brain` (the router), which also feeds `_brain_name` so the model note names the tier actually used. `_run_pyclaw` records each turn's tool-failure run for the next turn's decision.
+- Test: `test_router.py` (standalone, run with `.venv/bin/python test_router.py`) — plain turn → mode default; two consecutive tool failures → `deep`; a configured `escalate_after` is honoured; a trivial prompt → `fast` only when the downgrade is enabled. All inert by default.
 
 ### 4.3 P3 — Cost cap
 - Estimate spend (chain candidate price × token estimate; reuse `context_utils` windows and `brain-usage-cache.json`). If over `FREEDA_TURN_BUDGET`, ask via `approvals.BROKER`.
@@ -113,20 +114,25 @@ freeda brain rotate tokenharbor    # promote the first usable key
 
 This writes `~/.freeda/config.json` (chains) and reads keys from the git-ignored `freeda.secrets.json`. `freeda brain code …` also rewrites `~/.config/opencode/opencode.json` so OpenCode runs the chosen model.
 
-**After P1 — same mechanism, more names.** A tier is just a brain, so setting a model stays one command:
+**After P1 — same mechanism, more names.** A tier is just a brain, so setting a model stays one command (`freeda brain`, which validates against `BRAIN_NAMES` and so accepts every tier):
 
 ```bash
-freeda tier deep    tokenharbor gpt-6-luna
-freeda tier utility tokenharbor mimo-v2.6-flash:free
-freeda tier fast    tokenharbor muse-ember
+freeda brain deep    tokenharbor gpt-6-luna
+freeda brain utility tokenharbor mimo-v2.6-flash:free
+freeda brain fast    tokenharbor muse-ember
 ```
 
-or, equivalently, edit the `tiers` block in `freeda_tools.json` / `~/.freeda/config.json`, or set an env override (`FREEDA_TIER_DEEP=tokenharbor/gpt-6-luna`).
+or, equivalently, edit the tier's `chain` in `~/.freeda/config.json` (an unset tier inherits its parent — `deep`/`main` → `think`, `fast`/`utility`/`vision` → `base`). Which mode uses which tier is one line in `freeda_tools.json`:
+
+```json
+"tiers":  {"chat": "fast", "plan": {"tier": "main", "escalate_to": "deep"}},
+"router": {"escalate_after": 2, "downgrade_trivial": false}
+```
 
 **How easy is it?** Setting models is already a *config* change, not a code change — one CLI command or one JSON block, applied live. The tier work does not make model-setting harder; it gives you **more slots** (fast/main/deep/utility/vision/code) instead of four, each still set with a single command. The only prerequisite is P1 landing; after that, choosing "which model for which kind of work" is a one-line edit per tier.
 
 ## 6. Acceptance
 
-- Defaults byte-identical to today until a config value is flipped (P1).
-- `test_model_tiers.py` passing, plus the existing root tests (`test_brain_rotation.py`) staying green.
+- Defaults byte-identical to today until a config value is flipped (P1, P2).
+- `test_model_tiers.py` and `test_router.py` passing, plus the existing root tests (`test_brain_rotation.py`) staying green.
 - Per `AGENTS.md`: restart the mobile bridge after the change (`.venv/bin/python mobile_bridge.py --restart`) and verify with `bridge.info` `startedAt`/`uptime`.

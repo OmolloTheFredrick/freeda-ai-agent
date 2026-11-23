@@ -73,6 +73,20 @@ def _load_brains() -> Any:
         return None
 
 
+def _load_router() -> Any:
+    """The workspace ``router`` module, or None if it cannot be imported.
+
+    Guarded like ``_load_brains``: callers fall back to the plain
+    ``context.brain_for_modes`` mapping, so a broken router never breaks a turn.
+    """
+    try:
+        import router  # type: ignore
+
+        return router
+    except Exception:  # noqa: BLE001
+        return None
+
+
 DEFAULT_MAX_TOKENS = 1500
 DEFAULT_TIMEOUT = 180.0
 DEFAULT_AGENT_TIMEOUT = 300.0
@@ -887,6 +901,13 @@ class LocalLMClient:
         self._tools_mode: Optional[set[str]] = None
         self._active_modes: set[str] = {"chat"}
         self._turn_modes: set[str] = {"chat"}
+        # Consecutive recent turns that ended with a failed tool call; the
+        # router reads it to escalate a mode that declares an ``escalate_to``
+        # tier. Inert unless such a tier is configured.
+        self._consecutive_tool_failures = 0
+        # The current turn's user text, so the model note names the same tier
+        # the router actually chose (matters only when a downgrade is enabled).
+        self._last_turn_text = ""
         self._discovered: Optional[tuple] = None
         self._tool_report: tuple = ([], [])
         self._tools_lock = threading.Lock()
@@ -1493,8 +1514,7 @@ class LocalLMClient:
 
     def _brain_name(self) -> str:
         try:
-            import context as ctx
-            return ctx.brain_for_modes(self._turn_modes_now())
+            return self._route_brain(self._turn_modes_now(), text=self._last_turn_text)
         except Exception:
             return ""
 
@@ -2336,6 +2356,9 @@ class LocalLMClient:
                            getattr(session, "session_id", "") if persistent else "",
                            result.get("turn_usage") or usage, context, answer,
                            str(resume.get("prompt") if resume else prompt))
+        # Remember the turn's outcome so the router can escalate a mode that
+        # declares an ``escalate_to`` tier after a run of failed tool calls.
+        self._note_tool_failures(result.get("tool_errors"))
         return self._payload(answer, plan, prov, result["tools"],
                              getattr(session, "session_id", ""),
                              usage=usage, context=context)
@@ -2600,7 +2623,39 @@ class LocalLMClient:
             "provider": prov.name,
         }
 
-    def _resolve(self, modes: set[str], use_tools: Optional[bool] = None) -> Route:
+    def _route_brain(self, modes: set[str], text: str = "") -> str:
+        """Which brain/tier serves this turn.
+
+        The per-turn router decides (mode tier, escalation on a run of failed
+        turns, optional trivial downgrade); a missing or broken router falls
+        back to the plain mode -> tier map so a turn never breaks over routing.
+        """
+        if text:
+            self._last_turn_text = text
+        import context as ctx
+        mod = _load_router()
+        if mod is None:
+            return ctx.brain_for_modes(modes)
+        try:
+            return mod.choose_tier(
+                modes, text=text or self._last_turn_text,
+                prior_failures=self._consecutive_tool_failures)
+        except Exception:  # noqa: BLE001 - routing never breaks a turn
+            return ctx.brain_for_modes(modes)
+
+    def _note_tool_failures(self, tool_errors: Any) -> None:
+        """Track a run of turns that ended with a failed tool call.
+
+        The router escalates a mode that declares an ``escalate_to`` tier after
+        ``router.escalate_after`` in a row. A clean turn resets the run, so this
+        is a *consecutive* signal, not a lifetime count.
+        """
+        self._consecutive_tool_failures = (
+            self._consecutive_tool_failures + 1 if tool_errors else 0
+        )
+
+    def _resolve(self, modes: set[str], use_tools: Optional[bool] = None,
+                 text: str = "") -> Route:
         """Resolve active modes into a Route."""
         import context as ctx
         is_code = "code" in modes
@@ -2609,13 +2664,12 @@ class LocalLMClient:
         if is_code:
             return Route("code", "pyclaw", False, "opencode",
                         ctx.code_label(), lean=False, brain="code")
+        brain = self._route_brain(modes, text)
         if has_tools:
             return Route("modes", "pyclaw", True, "active",
-                        ctx.label_for_modes(modes), lean=False,
-                        brain=ctx.brain_for_modes(modes))
+                        ctx.label_for_modes(modes), lean=False, brain=brain)
         return Route("modes", "pyclaw", False, "active",
-                    ctx.label_for_modes(modes), lean=False,
-                    brain=ctx.brain_for_modes(modes))
+                    ctx.label_for_modes(modes), lean=False, brain=brain)
 
     def _timeout_for(self, plan: Route) -> float:
         # Code mode resolves through the OpenCode route even when its selected
@@ -2772,7 +2826,7 @@ class LocalLMClient:
         sticks for later turns. With no ``brains`` block (or a single
         candidate) this is exactly the old single-shot behaviour.
         """
-        plan = self._resolve(modes, use_tools)
+        plan = self._resolve(modes, use_tools, text=self._last_user(messages))
         if self._timeout_resume and plan.name != "code":
             resume_provider = self._timeout_resume.get("provider")
             if resume_provider is not None:
@@ -3002,7 +3056,7 @@ class LocalLMClient:
                              ephemeral: bool = False,
                              use_tools: Optional[bool] = None) -> dict[str, Any]:
         emit = _emitter(on_event)
-        plan = self._resolve(modes, use_tools)
+        plan = self._resolve(modes, use_tools, text=self._last_user(messages))
         if not ephemeral:
             # Ephemeral one-shots (widget summaries) must not race a live turn's
             # mode, which decides the tool subset for that turn.
@@ -3024,7 +3078,7 @@ class LocalLMClient:
     async def _guarded(self, messages, max_tokens, modes, on_event,
                        ephemeral: bool = False,
                        use_tools: Optional[bool] = None) -> dict[str, Any]:
-        plan = self._resolve(modes, use_tools)
+        plan = self._resolve(modes, use_tools, text=self._last_user(messages))
         self._turn_modes = set(modes or {"chat"})
         if (plan.engine == "pyclaw" and not plan.lean and self.persist
                 and not ephemeral):
@@ -3069,7 +3123,7 @@ class LocalLMClient:
             # A turn starts clean: a Stop from an earlier turn must not block
             # the automatic continuation of this one.
             self._abort.clear()
-        plan = self._resolve(modes, use_tools)
+        plan = self._resolve(modes, use_tools, text=self._last_user(messages))
         self._begin_code_turn(plan)
         self._timeout_resume = None
         self._timeout_streamed = []
@@ -3116,7 +3170,8 @@ class LocalLMClient:
             modes = {"chat"}
         if not ephemeral:
             self._active_modes = set(modes)
-        plan = _plan_override or self._resolve(modes, use_tools)
+        plan = _plan_override or self._resolve(modes, use_tools,
+                                              text=self._last_user(messages))
         loop_thread = _LoopThread.get()
         if threading.current_thread() is loop_thread.thread:
             raise APIError("chat() was called from the agent loop itself; "
