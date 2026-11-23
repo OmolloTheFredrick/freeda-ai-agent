@@ -532,18 +532,36 @@ def _history_turn(row: dict, mode: str) -> dict:
     turn showed. Older rows simply carry fewer fields; the fold still renders.
     """
     events = []
+    blocks: list = []
     for block in row.get("blocks") or []:
-        if not isinstance(block, dict) or block.get("type") != "tool":
+        if not isinstance(block, dict):
             continue
-        name = str(block.get("name") or "tool")
-        result = block.get("result")
-        result = result if isinstance(result, str) else ""
-        events.append({"type": "tool_start", "data": {"name": name}})
-        events.append({"type": "tool_end",
-                       "data": {"name": name, "result": result[:240]}})
+        kind = str(block.get("type") or "")
+        text = str(block.get("text") or "").strip()
+        if kind == "reasoning" and text:
+            blocks.append({"kind": "reasoning", "text": text})
+        elif kind == "text" and text:
+            blocks.append({"kind": "text", "text": text})
+        elif kind == "tool":
+            name = str(block.get("name") or "tool")
+            result = block.get("result")
+            result = result if isinstance(result, str) else ""
+            events.append({"type": "tool_start", "data": {"name": name}})
+            events.append({"type": "tool_end",
+                           "data": {"name": name, "result": result[:240]}})
+            blocks.append({"kind": "tool", "name": name, "args": block.get("args"),
+                           "result": result[:240], "error": bool(block.get("error"))})
+    # The last text block is the answer the reply bubble already shows; the fold
+    # keeps the thoughts and narration that came before it.
+    for i in range(len(blocks) - 1, -1, -1):
+        if blocks[i].get("kind") == "text":
+            del blocks[i]
+            break
     turn: dict = {"mode": str(mode)}
     if events:
         turn["events"] = events
+    if blocks:
+        turn["blocks"] = blocks
     if str(row.get("reasoning") or "").strip():
         turn["reasoning"] = str(row["reasoning"]).strip()
     if row.get("tools"):

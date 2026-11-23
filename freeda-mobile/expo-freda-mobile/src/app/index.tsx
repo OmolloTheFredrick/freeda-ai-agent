@@ -30,6 +30,7 @@ import { useMediaQueue } from '../hooks/use-media-queue';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage, type HistoryTurn,
   type LiveTurnSnapshot, type MediaAnswer, type MediaCommand, type MediaHit, type MediaItem, type MediaQueueKind, type ModeId, type ModesInfo, type OutgoingFile,
+  type TurnBlock,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 
@@ -323,6 +324,134 @@ function EventBlock({ block }: { block: EventBlockData }) {
   );
 }
 
+// A "Thought" foldable: one reasoning block, kept inside the turn so it is still
+// there in the Progress/Done fold after the turn ends, like Claude's.
+function ThoughtBlock({ text, nested }: { text: string; nested?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const preview = summarize(text, 70);
+  return (
+    <View style={nested ? styles.thoughtNested : styles.thoughtBlock}>
+      <Pressable
+        onPress={() => setOpen((value) => !value)}
+        style={styles.eventRow}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`Thought, ${open ? 'collapse' : 'expand'}`}
+      >
+        <Ionicons name="sparkles-outline" size={13} color="#b7a7ff" />
+        <Text style={styles.thoughtTitle}>Thought</Text>
+        {!open && !!preview && (
+          <Text style={styles.thoughtPreview} numberOfLines={1}>{preview}</Text>
+        )}
+        <Ionicons
+          name={open ? 'chevron-down' : 'chevron-forward'}
+          size={12}
+          color="#7c88a6"
+          style={styles.eventChevron}
+        />
+      </Pressable>
+      {open && <Text style={styles.thoughtBody}>{text.trim()}</Text>}
+    </View>
+  );
+}
+
+// A "Response" foldable: the text the turn streamed, with the thoughts that came
+// before it folded inside. Keeping both in the fold means the whole turn is still
+// inspectable after it finishes.
+function ResponseBlock({ reasons, text }: { reasons: string[]; text: string }) {
+  const [open, setOpen] = useState(false);
+  // A thought with no following response renders on its own.
+  if (!text) {
+    return <>{reasons.map((reason, i) => <ThoughtBlock key={i} text={reason} />)}</>;
+  }
+  const preview = summarize(text, 80);
+  return (
+    <View style={styles.responseBlock}>
+      <Pressable
+        onPress={() => setOpen((value) => !value)}
+        style={styles.eventRow}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`Response, ${open ? 'collapse' : 'expand'}`}
+      >
+        <Ionicons name="chatbox-ellipses-outline" size={13} color="#8fb7ff" />
+        <Text style={styles.responseTitle}>Response</Text>
+        {!open && !!preview && (
+          <Text style={styles.responsePreview} numberOfLines={1}>{preview}</Text>
+        )}
+        <Ionicons
+          name={open ? 'chevron-down' : 'chevron-forward'}
+          size={12}
+          color="#7c88a6"
+          style={styles.eventChevron}
+        />
+      </Pressable>
+      {open && (
+        <View style={styles.responseBody}>
+          {reasons.map((reason, i) => <ThoughtBlock key={i} text={reason} nested />)}
+          <Text style={styles.responseText}>{text.trim()}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** One row of the fold body: a response section or an event row. */
+type FoldNode =
+  | { type: 'section'; key: string; reasons: string[]; text: string }
+  | { type: 'row'; key: string; block: EventBlockData };
+
+/** Map a stored turn block onto the event row the fold already renders. */
+function toEventBlock(block: TurnBlock, key: string): EventBlockData {
+  return {
+    key,
+    kind: block.kind,
+    name: block.name || (block.kind === 'tool' ? 'tool' : block.kind),
+    args: block.args,
+    result: block.result,
+    detail: block.kind === 'notice' ? (block.text || '') : undefined,
+    error: block.error === true,
+  };
+}
+
+/** Rebuild ordered blocks from a turn's raw events, for older history rows. */
+function blocksFromEvents(events: LiveTurnSnapshot['events']): TurnBlock[] {
+  return foldEventBlocks(events).map((b) => ({
+    kind: (b.kind === 'tool' ? 'tool' : b.kind) as TurnBlock['kind'],
+    name: b.name,
+    args: b.args,
+    result: b.result,
+    error: b.error,
+    text: b.detail,
+  }));
+}
+
+/**
+ * Group a turn's parts for the fold body: each response stream is one foldable
+ * section holding the thoughts that came before it, and tool/notice rows sit
+ * between. A trailing thought with no following response stands alone.
+ */
+function foldNodes(blocks: TurnBlock[]): FoldNode[] {
+  const nodes: FoldNode[] = [];
+  let reasons: string[] = [];
+  blocks.forEach((block, i) => {
+    if (block.kind === 'reasoning') {
+      const text = String(block.text || '').trim();
+      if (text) reasons.push(text);
+      return;
+    }
+    if (block.kind === 'text') {
+      const text = String(block.text || '').trim();
+      if (text || reasons.length) nodes.push({ type: 'section', key: `s${i}`, reasons, text });
+      reasons = [];
+      return;
+    }
+    nodes.push({ type: 'row', key: `b${i}`, block: toEventBlock(block, `b${i}`) });
+  });
+  if (reasons.length) nodes.push({ type: 'section', key: 's-tail', reasons, text: '' });
+  return nodes;
+}
+
 function markdownToHtml(markdown: string): string {
   const escapeHtml = (value: string) => value
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -405,9 +534,9 @@ function liveDeviceName(face?: string): string {
   return 'Freeda Desktop';
 }
 
-/** The bare device word (`Mobile`, `Desktop`) for the fold's compact line. */
+/** The bare, lower-case device word (`mobile`, `desktop`) for the fold's line. */
 function liveDeviceShort(face?: string): string {
-  return liveDeviceName(face).replace(/^Freeda\s+/, '');
+  return liveDeviceName(face).replace(/^Freeda\s+/, '').toLowerCase();
 }
 
 // The fold a turn shows: Freeda's portrait at the top-left, her name and the
@@ -435,14 +564,25 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
     events.length ? `${events.length} event${events.length === 1 ? '' : 's'}` : '',
     liveDeviceShort(origin),
   ].filter(Boolean);
-  const blocks = foldEventBlocks(events);
+  // The ordered body: a Thought foldable per reasoning segment, each Response
+  // foldable wrapping the thoughts that preceded it, tool/notice rows between.
+  // A turn that predates stored blocks rebuilds one reasoning block from its
+  // `reasoning` field so the fold still reads the same.
+  const nodes = foldNodes(
+    turn.blocks && turn.blocks.length
+      ? turn.blocks
+      : [
+          ...(reasoning ? [{ kind: 'reasoning' as const, text: reasoning }] : []),
+          ...blocksFromEvents(events),
+        ],
+  );
   return (
     <View style={styles.turnRow}>
       <Image source={FREEDA_AVATAR} style={styles.foldAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
       <View style={styles.turnColumn}>
         <View style={styles.turnHead}>
           <Text style={styles.turnName}>Freeda</Text>
-          {!!modeName && <Text style={styles.turnMode}>{modeName} mode</Text>}
+          {!!modeName && <Text style={styles.turnMode}>{modeName.toLowerCase()} mode</Text>}
         </View>
         <Pressable
           onPress={() => setOpen((value) => !value)}
@@ -469,8 +609,15 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
         )}
         {open && (
           <View style={styles.foldExpand}>
-            {!!detail && <Text style={styles.foldDetail}>{detail}</Text>}
-            {blocks.map((block) => <EventBlock key={block.key} block={block} />)}
+            {nodes.length ? (
+              nodes.map((node) => (
+                node.type === 'section'
+                  ? <ResponseBlock key={node.key} reasons={node.reasons} text={node.text} />
+                  : <EventBlock key={node.key} block={node.block} />
+              ))
+            ) : (
+              !!detail && <Text style={styles.foldDetail}>{detail}</Text>
+            )}
           </View>
         )}
       </View>
@@ -657,6 +804,9 @@ export default function Index() {
   // The narration the model streams between tool calls, shown live in the fold
   // and replaced by the final reply only when the turn finishes.
   const localStreamRef = useRef('');
+  // The live turn's ordered parts (thoughts, response streams, tool rows), so the
+  // fold's Thought/Response foldables still read the same once it becomes history.
+  const localBlocksRef = useRef<TurnBlock[]>([]);
   // What the model reported for the phone's own turn, for the metadata row.
   const [localMeta, setLocalMeta] = useState<{ model?: string; mode?: string; route?: string; provider?: string }>({});
   const [localFinishedAt, setLocalFinishedAt] = useState<number | null>(null);
@@ -1162,10 +1312,11 @@ export default function Index() {
     // events so the phone shows the same Progress line a refreshed turn does.
     localReasoningRef.current = '';
     localStreamRef.current = '';
+    localBlocksRef.current = [];
     setLocalMeta({ mode: modes?.mode });
     setLocalFinishedAt(null);
     setLocalTurn({ id: 'local', source: 'phone', origin: 'phone', owner: 'phone',
-                   mode: modes?.mode, prompt: text, status: 'active', events: [], reasoning: '' });
+                   mode: modes?.mode, prompt: text, status: 'active', events: [], reasoning: '', blocks: [] });
     console.log('[trace] chat started');
 
     // The reply bubble is created on demand: nothing empty is shown while the
@@ -1186,6 +1337,27 @@ export default function Index() {
     const addEvent = (type: string, data: Record<string, any>) => {
       setLocalTurn(prev => (prev ? { ...prev, events: [...prev.events, { type, data, at: Date.now() }] } : prev));
     };
+    // The live fold's body. `mergeBlock` rewrites the trailing reasoning/text
+    // block in place (a cumulative part replaces, a delta appends); `pushBlock`
+    // starts a new one; `setBlocks` mirrors them onto the turn.
+    const setBlocks = (blocks: TurnBlock[]) => {
+      localBlocksRef.current = blocks;
+      setLocalTurn(prev => (prev ? { ...prev, blocks: [...blocks] } : prev));
+    };
+    const pushBlock = (block: TurnBlock) => setBlocks([...localBlocksRef.current, block]);
+    const mergeBlock = (kind: 'reasoning' | 'text', text: string) => {
+      const blocks = [...localBlocksRef.current];
+      const last = blocks[blocks.length - 1];
+      if (last && last.kind === kind) blocks[blocks.length - 1] = { ...last, text };
+      else blocks.push({ kind, text });
+      setBlocks(blocks);
+    };
+    const step = () => {
+      // A new step: the narration/reasoning tail tracks the current step, and the
+      // next thought starts a fresh block.
+      localStreamRef.current = '';
+      localReasoningRef.current = '';
+    };
 
     try {
       await gateway.chat(text, modes?.mode, (ev) => {
@@ -1199,6 +1371,7 @@ export default function Index() {
           // response.
           const stream = mergeLiveText(localStreamRef.current, ev.text);
           localStreamRef.current = stream;
+          mergeBlock('text', stream);
           setLocalTurn(prev => (prev ? { ...prev, stream } : prev));
           setActivity(stream.slice(-120));
         } else if (ev.type === 'reasoning') {
@@ -1206,29 +1379,45 @@ export default function Index() {
           // lives inside the expand.
           const reasoning = mergeLiveText(localReasoningRef.current, ev.text);
           localReasoningRef.current = reasoning;
+          mergeBlock('reasoning', reasoning);
           setLocalTurn(prev => (prev ? { ...prev, reasoning } : prev));
           // The rotating line keeps rolling too, showing the newest reasoning.
           setActivity(reasoning.slice(-120));
         } else if (ev.type === 'state') {
           updateOrbState(ev.name);
         } else if (ev.type === 'route') {
-          localStreamRef.current = '';
+          step();
+          pushBlock({ kind: 'route', name: ev.label });
           addEvent('route', { label: ev.label });
           setActivity(ev.label);
         } else if (ev.type === 'tool_start') {
-          localStreamRef.current = '';
-          addEvent('tool_start', { name: ev.name });
+          step();
+          pushBlock({ kind: 'tool', name: ev.name, args: ev.args });
+          addEvent('tool_start', { name: ev.name, args: ev.args });
           setActivity(`Running ${ev.name}…`);
         } else if (ev.type === 'tool_end') {
-          localStreamRef.current = '';
-          addEvent('tool_end', { name: ev.name });
+          step();
+          const result = ev.result == null
+            ? ''
+            : (typeof ev.result === 'string' ? ev.result : JSON.stringify(ev.result));
+          const toolBlocks = [...localBlocksRef.current];
+          const lastTool = toolBlocks[toolBlocks.length - 1];
+          if (lastTool && lastTool.kind === 'tool' && lastTool.name === ev.name) {
+            toolBlocks[toolBlocks.length - 1] = { ...lastTool, result: result.slice(0, 240), error: ev.error === true };
+            setBlocks(toolBlocks);
+          } else {
+            pushBlock({ kind: 'tool', name: ev.name, result: result.slice(0, 240), error: ev.error === true });
+          }
+          addEvent('tool_end', { name: ev.name, result: result.slice(0, 240), error: ev.error === true });
           setActivity(`${ev.name} finished`);
         } else if (ev.type === 'notice') {
-          localStreamRef.current = '';
+          step();
+          pushBlock({ kind: 'notice', name: ev.label || 'notice', text: ev.detail });
           addEvent('notice', { label: ev.label, detail: ev.detail, tone: ev.tone });
           setActivity(ev.label || ev.detail || '');
         } else if (ev.type === 'brain_switch') {
-          localStreamRef.current = '';
+          step();
+          pushBlock({ kind: 'brain_switch', name: ev.label || 'switch' });
           addEvent('brain_switch', { label: ev.label, provider: ev.provider, model: ev.model });
           setActivity(`Switched to ${ev.label || `${ev.provider}/${ev.model}`}`);
         } else if (ev.type === 'error') {
@@ -1237,7 +1426,13 @@ export default function Index() {
         } else if (ev.type === 'meta') {
           setLocalMeta({ mode: ev.mode, model: ev.model, provider: ev.provider, route: ev.route });
         } else if (ev.type === 'reply') {
-
+          // The reply's text block is the answer the bubble already shows; drop
+          // it from the fold, keeping the thoughts and narration before it.
+          const replyBlocks = [...localBlocksRef.current];
+          for (let i = replyBlocks.length - 1; i >= 0; i--) {
+            if (replyBlocks[i].kind === 'text') { replyBlocks.splice(i, 1); break; }
+          }
+          setBlocks(replyBlocks);
           currentAssistantText = ev.text;
           writeAssistant(currentAssistantText, ev.isHtml === true);
         }
@@ -1874,6 +2069,24 @@ const styles = StyleSheet.create({
     paddingLeft: 8, borderLeftWidth: 1, borderLeftColor: 'rgba(148, 163, 184, 0.22)',
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
+  // A "Thought" foldable: one reasoning block, kept in the turn so it survives
+  // into the Progress/Done fold. Nested ones sit inside a Response section.
+  thoughtBlock: { paddingVertical: 1 },
+  thoughtNested: { paddingVertical: 1, marginLeft: 10 },
+  thoughtTitle: { color: '#c9c0ff', fontSize: 12.5, fontWeight: '600' },
+  thoughtPreview: { color: '#7c88a6', fontSize: 11.5, flexShrink: 1 },
+  thoughtBody: {
+    color: '#9aa3c0', fontSize: 11.5, lineHeight: 16, marginLeft: 19, marginTop: 2,
+    paddingLeft: 8, borderLeftWidth: 1, borderLeftColor: 'rgba(148, 163, 184, 0.22)',
+  },
+  // A "Response" foldable: the streamed text, with the thoughts that came before
+  // it folded inside.
+  responseBlock: { paddingVertical: 1 },
+  responseTitle: { color: '#c3cde8', fontSize: 12.5, fontWeight: '600' },
+  responsePreview: { color: '#7c88a6', fontSize: 11.5, flexShrink: 1 },
+  responseBody: { marginLeft: 10, marginTop: 2 },
+  responseText: { color: '#b9c6e6', fontSize: 12, lineHeight: 17 },
+  eventChevron: { marginLeft: 'auto', paddingLeft: 6 },
 
   modeBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
   modeScroll: { flex: 1 },

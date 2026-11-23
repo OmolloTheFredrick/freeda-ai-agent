@@ -22,9 +22,21 @@ export type Approval = {
 };
 
 export type FileChip = { name: string; mime: string; uri?: string };
+/** One part of a turn's body: a thought, a response stream, or a tool call. */
+export type TurnBlock = {
+  kind: 'reasoning' | 'text' | 'tool' | 'notice' | 'route' | 'brain_switch';
+  /** The body for `reasoning`/`text`, or extra detail for a `notice`. */
+  text?: string;
+  name?: string;
+  args?: unknown;
+  result?: string;
+  error?: boolean;
+};
 /** The fold and metadata a finished code turn keeps, rebuilt from the log. */
 export type HistoryTurn = {
   events?: { type: string; data?: Record<string, any>; at?: number }[];
+  /** The turn's ordered parts, so thoughts and response streams persist. */
+  blocks?: TurnBlock[];
   reasoning?: string;
   tools?: string[];
   model?: string;
@@ -56,6 +68,8 @@ export type LiveTurnSnapshot = {
   reasoning?: string;
   error?: string;
   events: { type: string; data?: Record<string, any>; at?: number }[];
+  /** The turn's ordered parts: thoughts, response streams, and tool calls. */
+  blocks?: TurnBlock[];
 };
 
 export type ChatRow = {
@@ -150,8 +164,8 @@ export type GatewayEvent =
   | { type: 'state'; name: 'idle' | 'listening' | 'thinking' | 'speaking' }
   | { type: 'reasoning'; text: string }
   | { type: 'text'; text: string }
-  | { type: 'tool_start'; name: string }
-  | { type: 'tool_end'; name: string }
+  | { type: 'tool_start'; name: string; args?: unknown }
+  | { type: 'tool_end'; name: string; result?: unknown; error?: boolean }
   | { type: 'route'; label: string }
   | { type: 'notice'; label?: string; detail?: string; tone?: string }
   | { type: 'brain_switch'; label?: string; provider?: string; model?: string }
