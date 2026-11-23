@@ -571,10 +571,17 @@ def chat_history(mode: str, limit: int = 30) -> list:
                 sent.update(slot.get("prompts") or {})
         for row in code_backend.read_turns(conv):
             text = str(row.get("content") or "")
+            files: list = []
             if row.get("role") == "user":
                 text = code_backend.user_request(text, sent)
-            if text and row.get("role") in ("user", "assistant"):
+                # The prompt the model saw carries a trailing <attachments>
+                # block; the owner's words and their thumbnails are what a
+                # phone bubble shows.
+                text, files = attachments.split(text)
+            if (text or files) and row.get("role") in ("user", "assistant"):
                 out = {"role": row["role"], "text": text}
+                if files:
+                    out["files"] = [_file_chip(f) for f in files]
                 if row.get("role") == "assistant":
                     turn = _history_turn(row, mode)
                     if turn:

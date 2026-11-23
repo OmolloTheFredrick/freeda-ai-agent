@@ -50,6 +50,8 @@ export type LiveTurnSnapshot = {
   prompt?: string;
   status: 'idle' | 'active' | 'complete' | 'error' | 'stopped';
   text?: string;
+  /** Live narration between tool calls, shown in the fold while a turn runs. */
+  stream?: string;
   reply?: string;
   reasoning?: string;
   error?: string;

@@ -139,6 +139,16 @@ function fromHistory(rows: HistoryMessage[]): ChatMessage[] {
     : { role: r.role, text: r.text, files: r.files, turn: r.turn }));
 }
 
+/**
+ * The user's own words, without the model-only trailing
+ * ``<attachments>...</attachments>`` block the backend appends to a prompt.
+ */
+function stripAttachments(text: string): string {
+  return String(text || '')
+    .replace(/\s*<attachments>[\s\S]*?<\/attachments>\s*$/i, '')
+    .trim();
+}
+
 /** The readable text of an HTML answer, for the copy button. */
 function plainFrom(html: string): string {
   return html
@@ -160,10 +170,20 @@ function historySnapshot(turn: HistoryTurn): LiveTurnSnapshot {
   };
 }
 
-/** The distinct tool names a turn ran, oldest first. */
-function toolsFromEvents(events: LiveTurnSnapshot['events'] = []): string[] {
-  return [...new Set(events.filter((e) => e.type === 'tool_start')
-    .map((e) => String(e.data?.name || '')).filter(Boolean))];
+/**
+ * Condense a long reasoning/narration stream to something readable: strip
+ * markup and fenced code, collapse whitespace, and cut at a sentence boundary.
+ */
+function summarize(text: string, max = 220): string {
+  const clean = String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[*_`>#]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '), cut.lastIndexOf(', '));
+  return `${(end > max * 0.45 ? cut.slice(0, end + 1) : cut).trim()}…`;
 }
 
 function liveProgressLabel(item: LiveTurnSnapshot['events'][number] | undefined): string {
@@ -260,75 +280,73 @@ function liveDeviceName(face?: string): string {
   return 'Freeda Desktop';
 }
 
-// The fold a turn shows: one `Progress · N events · Freeda {device}` line that
-// expands to the turn's reasoning and its event/tool blocks. A turn that is
-// still streaming also trails its live reasoning text under the line, in place,
-// while the full reasoning block stays inside the expand, as before.
+// The fold a turn shows: Freeda's portrait at the top-left, then one
+// `Progress · N events · Freeda {device}` line, then a summarized stream of
+// what she is doing. The full narration/reasoning stays behind the chevron.
 function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?: boolean }) {
   const [open, setOpen] = useState(false);
   const origin = turn.origin || turn.source;
   const owner = turn.owner || origin;
   const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
   const reasoning = String(turn.reasoning || '').trim();
-  // The newest end of the stream, so the live line follows the reasoning in.
-  const tail = reasoning.length > 240 ? `…${reasoning.slice(-240)}` : reasoning;
+  const narration = String(turn.stream || '').trim();
+  const live = narration || reasoning;
+  const tail = summarize(live, 190);
+  const detail = summarize(reasoning || narration, 700);
   return (
-    <View style={{ alignSelf: 'stretch', marginTop: 6 }}>
-      <Pressable
-        onPress={() => setOpen((value) => !value)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
-        style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingVertical: 6, paddingHorizontal: 2 }}
-      >
-        {streaming && <ActivityIndicator color="#8f9be8" size="small" style={{ marginRight: 6 }} />}
-        <Text style={{ color: '#9ba9c7', fontSize: 11, fontWeight: '600' }}>
-          {streaming ? 'Progress' : 'Done'} · {events.length} event{events.length === 1 ? '' : 's'}
-        </Text>
-        <Text style={{ color: '#7e8bab', fontSize: 11 }}> · {liveDeviceName(origin)}</Text>
-        {owner !== origin && (
-          <Text style={{ color: '#7e8bab', fontSize: 11 }}> · approvals on {liveDeviceName(owner)}</Text>
-        )}
-        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#8794b5" style={{ marginLeft: 6 }} />
-      </Pressable>
-      {!open && !!tail && (
-        <Text numberOfLines={2} style={{ color: '#7e8bab', fontSize: 11, lineHeight: 16, paddingHorizontal: 2 }}>
-          {tail}
-        </Text>
-      )}
-      {open && (
-        <ScrollView nestedScrollEnabled style={{ maxHeight: 180, paddingHorizontal: 2 }}>
-          {!!reasoning && (
-            <Text style={{ color: '#7e8bab', fontSize: 11, lineHeight: 16, marginBottom: 4 }}>
-              {reasoning}
+    <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+        <Image source={FREEDA_AVATAR} style={styles.foldAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Pressable
+            onPress={() => setOpen((value) => !value)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
+            style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingVertical: 2 }}
+          >
+            {streaming && <ActivityIndicator color="#8f9be8" size="small" style={{ marginRight: 6 }} />}
+            <Text style={styles.foldTitle}>
+              {streaming ? 'Progress' : 'Done'} · {events.length} event{events.length === 1 ? '' : 's'}
             </Text>
+            <Text style={styles.foldMeta}> · {liveDeviceName(origin)}</Text>
+            {owner !== origin && (
+              <Text style={styles.foldMeta}> · approvals on {liveDeviceName(owner)}</Text>
+            )}
+            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#9aa6c4" style={{ marginLeft: 6 }} />
+          </Pressable>
+          {!open && !!tail && (
+            <Text numberOfLines={2} style={styles.foldTail}>{tail}</Text>
           )}
-          {events.map((item, i) => (
-            <Text key={`${item.at || 0}-${i}`} style={{ color: '#9ba9c7', fontSize: 11, lineHeight: 16 }}>
-              {liveProgressLabel(item)}
-            </Text>
-          ))}
-        </ScrollView>
-      )}
+          {open && (
+            <View style={{ paddingTop: 4 }}>
+              {!!detail && <Text style={styles.foldDetail}>{detail}</Text>}
+              {events.map((item, i) => (
+                <Text key={`${item.at || 0}-${i}`} style={styles.foldEvent}>
+                  {liveProgressLabel(item)}
+                </Text>
+              ))}
+            </View>
+          )}
+        </View>
+      </View>
     </View>
   );
 }
 
-// The metadata a finished turn keeps under its reply: model, mode, tools, the
-// completion time and a copy button, as the workspace shows.
-function TurnMeta({ model, mode, tools, ts, text }: {
-  model?: string; mode?: string; tools?: string[]; ts?: number; text: string;
+// The metadata a finished turn keeps under its reply: mode · model · time and
+// a copy action.
+function TurnMeta({ model, mode, ts, text }: {
+  model?: string; mode?: string; ts?: number; text: string;
 }) {
   const [copied, setCopied] = useState(false);
-  const unique = [...new Set((tools || []).filter(Boolean))];
   const at = ts ? new Date(ts * 1000) : null;
   const clock = at
     ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
     : '';
   const bits = [
-    model || '',
     mode ? (MODE_NAMES[mode as ModeId] || mode) : '',
-    unique.length ? (unique.length === 1 ? unique[0] : `${unique.length} tools`) : '',
+    model || '',
     clock,
   ].filter(Boolean);
   const copy = async () => {
@@ -490,6 +508,9 @@ export default function Index() {
   // its expand render the same as a recovered (refresh live turn) one.
   const [localTurn, setLocalTurn] = useState<LiveTurnSnapshot | null>(null);
   const localReasoningRef = useRef('');
+  // The narration the model streams between tool calls, shown live in the fold
+  // and replaced by the final reply only when the turn finishes.
+  const localStreamRef = useRef('');
   // What the model reported for the phone's own turn, for the metadata row.
   const [localMeta, setLocalMeta] = useState<{ model?: string; mode?: string; route?: string; provider?: string }>({});
   const [localFinishedAt, setLocalFinishedAt] = useState<number | null>(null);
@@ -992,6 +1013,7 @@ export default function Index() {
     // The in-flight turn's fold: it collects the reasoning and the tool/notice
     // events so the phone shows the same Progress line a refreshed turn does.
     localReasoningRef.current = '';
+    localStreamRef.current = '';
     setLocalMeta({ mode: modes?.mode });
     setLocalFinishedAt(null);
     setLocalTurn({ id: 'local', source: 'phone', origin: 'phone', owner: 'phone',
@@ -1022,8 +1044,14 @@ export default function Index() {
         eventCount++;
         console.log(`[trace] chat event #${eventCount}:`, ev.type, JSON.stringify(ev).slice(0, 150));
         if (ev.type === 'text') {
-          currentAssistantText += ev.text;
-          writeAssistant(currentAssistantText);
+          // Narration streams into the fold, in place, growing the live tail;
+          // the answer bubble only appears with the final reply below, so a
+          // "Picking up the investigation..." line is never mistaken for the
+          // response.
+          localStreamRef.current += ev.text;
+          const stream = localStreamRef.current;
+          setLocalTurn(prev => (prev ? { ...prev, stream } : prev));
+          setActivity(stream.slice(-120));
         } else if (ev.type === 'reasoning') {
           // The chain of thought streams into the fold, live and in place; the
           // block itself still lives inside the expand.
@@ -1193,7 +1221,9 @@ export default function Index() {
   // A recovered turn renders as ordinary bubbles: prompt, collapsed progress,
   // then the same assistant bubble a local stream would be growing.
   const adopted = liveRecovery && liveRecovery.status !== 'complete' ? liveRecovery : null;
-  const adoptedPrompt = String(adopted?.prompt || '').trim();
+  // A recovered prompt can still carry the model-only attachment block; the
+  // phone shows the owner's words (and thumbnails), never the raw XML.
+  const adoptedPrompt = stripAttachments(String(adopted?.prompt || ''));
   // A recovered reply can arrive with blank lines still attached; they would
   // only pad the scroll, so trim them the same as a locally streamed answer.
   const adoptedText = String(adopted?.reply || adopted?.text || '').replace(/\s+$/, '');
@@ -1211,8 +1241,6 @@ export default function Index() {
   // has scrolled up, and glows whenever either is true.
   const showJump = !followTail || liveUnseen;
   const glowPill = isThinking || !followTail;
-  const localTools = localTurn ? toolsFromEvents(localTurn.events) : [];
-  const adoptedTools = adopted ? toolsFromEvents(adopted.events) : [];
 
   return (
       <View style={styles.container}>
@@ -1311,6 +1339,12 @@ export default function Index() {
               </View>
               {modes && showModes && (
                 <View style={styles.modeBar}>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.modeScroll}
+                    contentContainerStyle={styles.modeScrollContent}
+                  >
                   {modes.modes.map((m) => {
                     const active = m.id === modes.mode;
                     // Prefer the server label so a newly added mode still
@@ -1329,6 +1363,7 @@ export default function Index() {
                       </Pressable>
                     );
                   })}
+                  </ScrollView>
                   <Pressable
                     onPress={() => setSettingsOpen(true)}
                     disabled={!gateway}
@@ -1354,7 +1389,9 @@ export default function Index() {
               {messages.map((msg, i) => {
                 // Trailing blank lines only pad the scroll, and whitespace-only
                 // content would still draw a bubble, so trim before measuring.
-                const body = msg.text.replace(/\s+$/, '');
+                // A user turn never shows the model-only attachment block.
+                const body = (msg.role === 'user' ? stripAttachments(msg.text) : msg.text)
+                  .replace(/\s+$/, '');
                 const isHtml = msg.role === 'assistant' && msg.isHtml === true && body.trim().length > 0;
                 const hasBody = isHtml || !!body.trim() || (msg.files?.length ?? 0) > 0;
                 // The plain text a copy button should put on the clipboard.
@@ -1394,11 +1431,11 @@ export default function Index() {
                     {/* Model, mode, tools, time and copy under a finished reply. */}
                     {i === foldIndex + 1 && msg.role === 'assistant' && localTurn && !isThinking && (
                       <TurnMeta model={localMeta.model} mode={localMeta.mode || localTurn.mode}
-                                tools={localTools} ts={localFinishedAt ? localFinishedAt / 1000 : undefined}
+                                ts={localFinishedAt ? localFinishedAt / 1000 : undefined}
                                 text={copyText} />
                     )}
                     {msg.role === 'assistant' && msg.turn && (
-                      <TurnMeta model={msg.turn.model} mode={msg.turn.mode} tools={msg.turn.tools}
+                      <TurnMeta model={msg.turn.model} mode={msg.turn.mode}
                                 ts={msg.turn.ts} text={copyText} />
                     )}
                   </Fragment>
@@ -1422,7 +1459,7 @@ export default function Index() {
                           </View>
                         </View>
                       </View>
-                      <TurnMeta mode={adopted.mode} tools={adoptedTools} text={adoptedText} />
+                      <TurnMeta mode={adopted.mode} text={adoptedText} />
                     </>
                   )}
                   {!!adopted.error && (
@@ -1647,7 +1684,19 @@ const styles = StyleSheet.create({
   thinkingBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   thinkingText: { color: '#8f9be8', fontStyle: 'italic', fontSize: 13, flexShrink: 1 },
 
+  // The fold a turn shows: portrait, then the Progress/Done line and its
+  // readable narration tail. Deliberately brighter and larger than the old
+  // muted 11px line, so the live work is legible at a glance.
+  foldAvatar: { width: 18, height: 18, borderRadius: 6 },
+  foldTitle: { color: '#dbe4ff', fontSize: 13, fontWeight: '700' },
+  foldMeta: { color: '#93a1c4', fontSize: 12, fontWeight: '600' },
+  foldTail: { color: '#b9c6e6', fontSize: 13, lineHeight: 19, marginTop: 3 },
+  foldDetail: { color: '#aab6d6', fontSize: 12.5, lineHeight: 18, marginBottom: 4 },
+  foldEvent: { color: '#93a1c4', fontSize: 12, lineHeight: 18 },
+
   modeBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
+  modeScroll: { flex: 1 },
+  modeScrollContent: { alignItems: 'center', gap: 8, paddingRight: 4 },
   modeGear: {
     marginLeft: 'auto', width: 30, height: 30, borderRadius: 15, alignItems: 'center',
     justifyContent: 'center', borderWidth: 1, borderColor: '#334155',
