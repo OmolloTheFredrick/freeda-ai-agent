@@ -449,6 +449,34 @@ def _rank(row: sqlite3.Row) -> float:
     return round(match * recency * max(0.05, usefulness) * status_weight, 6)
 
 
+def created_between(principal: str, *, start: float, end: float,
+                    limit: int = 100) -> list[dict[str, Any]]:
+    """Items created in ``[start, end)``, oldest first, without ranking.
+
+    Daily reflection needs "what was learned today", not "what matches a
+    query", so this is a plain time window (no FTS, no provenance rows).
+    """
+    if not mem_path(principal).exists():
+        return []
+    try:
+        with _connect(principal) as conn:
+            rows = conn.execute(
+                "SELECT id, kind, text, scope, project, status, created, updated, "
+                "superseded_by, tainted FROM mem "
+                "WHERE created >= ? AND created < ? ORDER BY created LIMIT ?",
+                (int(start), int(end), max(1, int(limit)))).fetchall()
+    except sqlite3.Error:
+        return []
+    return [{
+        "id": str(r["id"]), "kind": str(r["kind"] or "fact"),
+        "text": _decode(str(r["text"] or "")), "scope": str(r["scope"] or "owner"),
+        "project": str(r["project"] or ""), "status": str(r["status"] or ""),
+        "created": int(r["created"] or 0), "updated": int(r["updated"] or 0),
+        "superseded_by": str(r["superseded_by"] or ""),
+        "tainted": bool(r["tainted"]),
+    } for r in rows]
+
+
 def search(principal: str, query: str, *, kinds: Optional[Sequence[str]] = None,
            statuses: Sequence[str] = DEFAULT_STATUSES, scope: str = "all",
            project: str = "", k: int = 8, include_tainted: bool = True,

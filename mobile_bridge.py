@@ -884,6 +884,31 @@ async def _restart_soon(reason: str, delay: float) -> None:
     _exec_self()
 
 
+async def _reflection_loop() -> None:
+    """Write the owner's daily reflection once its scheduled hour passes.
+
+    The summary is built from state Freeda already keeps, so this needs no model
+    call and no session. Polling is cheap and idempotent: ``maybe_run`` does
+    nothing until the local hour is reached and does nothing once the day is
+    saved. A failure is logged and retried on the next tick, never fatal.
+    """
+    from freeda_core import reflection
+
+    # Let startup settle (API, telegram, the phone socket) before the first ask.
+    await asyncio.sleep(20)
+    while True:
+        try:
+            if reflection.enabled():
+                written = await asyncio.to_thread(reflection.maybe_run)
+                if written:
+                    log(f"🧠 Daily reflection saved for {written.get('date')}")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the scheduler must never die
+            log(f"Reflection skipped: {type(exc).__name__}: {exc}")
+        await asyncio.sleep(900)
+
+
 def request_restart(reason: str = "requested", delay: float = 1.0) -> bool:
     """Schedule an in-place restart. False if one is already on its way."""
     global RESTARTING
@@ -1518,6 +1543,7 @@ async def main():
     api_runner = web.AppRunner(api, access_log=None)
     api_started = False
     telegram_task = None
+    reflection_task = None
     try:
         await api_runner.setup()
         api_site = web.TCPSite(api_runner, "0.0.0.0", PORT + 1)
@@ -1529,6 +1555,8 @@ async def main():
         # phone socket, the M-PESA API and the bot together.
         import telegram_bridge
         telegram_task = asyncio.create_task(telegram_bridge.serve())
+        # The owner's daily self-reflection, written at its scheduled local hour.
+        reflection_task = asyncio.create_task(_reflection_loop())
         # Photos and documents arrive as base64 inside chat.send.
         async with websockets.serve(handle_client, "0.0.0.0", PORT,
                                     max_size=MAX_FRAME_BYTES) as server:
@@ -1545,6 +1573,10 @@ async def main():
             with contextlib.suppress(Exception):
                 telegram_task.cancel()
                 await telegram_task
+        if reflection_task is not None:
+            with contextlib.suppress(Exception):
+                reflection_task.cancel()
+                await reflection_task
         if api_started:
             await api_runner.cleanup()
 

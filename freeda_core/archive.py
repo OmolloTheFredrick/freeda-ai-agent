@@ -513,15 +513,46 @@ def read_range(principal: str, session: str, *, segment: str = "",
     values.append(max(1, int(limit)))
     with _connect(principal) as conn:
         rows = conn.execute(sql, values).fetchall()
-    return [{
+    return [_turn_dict(r) for r in rows]
+
+
+def turns_between(principal: str, *, start: float, end: float, limit: int = 500,
+                  role: str = "") -> list[dict[str, Any]]:
+    """Raw turns whose timestamp falls in ``[start, end)``, oldest first.
+
+    Used by daily reflection, which asks "everything said today" rather than
+    "the best match for a query".
+    """
+    if not archive_path(principal).exists():
+        return []
+    where = ["deleted_at IS NULL", "ts >= ?", "ts < ?"]
+    values: list[Any] = [int(start), int(end)]
+    if role:
+        where.append("role = ?")
+        values.append(str(role))
+    sql = ("SELECT id, session, segment, seq, role, source, ts, scope, tainted, "
+           "content, redacted FROM turns WHERE " + " AND ".join(where)
+           + " ORDER BY ts, seq LIMIT ?")
+    values.append(max(1, int(limit)))
+    try:
+        with _connect(principal) as conn:
+            rows = conn.execute(sql, values).fetchall()
+    except sqlite3.Error:
+        return []
+    return [_turn_dict(r) for r in rows]
+
+
+def _turn_dict(r: sqlite3.Row) -> dict[str, Any]:
+    """One archived turn as a plain dict, with an owner turn's block stripped."""
+    role = str(r["role"] or "")
+    content = str(r["content"] or "")
+    return {
         "id": int(r["id"]), "session": str(r["session"]), "segment": str(r["segment"]),
-        "seq": int(r["seq"]), "role": str(r["role"]), "source": str(r["source"]),
+        "seq": int(r["seq"]), "role": role, "source": str(r["source"]),
         "ts": int(r["ts"] or 0), "scope": str(r["scope"]), "tainted": bool(r["tainted"]),
-        "content": (inject.strip(str(r["content"] or ""))
-                    if str(r["role"] or "") == "user"
-                    else str(r["content"] or "")),
+        "content": inject.strip(content) if role == "user" else content,
         "redacted": bool(r["redacted"]),
-    } for r in rows]
+    }
 
 
 # --------------------------------------------------------------------------- summaries + provenance

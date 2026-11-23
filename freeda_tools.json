@@ -43,6 +43,8 @@
       "compact_now",
       "status_set",
       "status_get",
+      "reflection_run",
+      "reflection_get",
       "working_add",
       "working_get",
       "working_update",
@@ -107,7 +109,9 @@
       "working_done",
       "working_clear",
       "context_pin",
-      "context_status"
+      "context_status",
+      "reflection_run",
+      "reflection_get"
     ],
     "work": "*",
     "terminal": "*",
@@ -423,6 +427,16 @@
       "cmd": "/status_get",
       "desc": "Read the owner's shared status line",
       "source": "status_tools"
+    },
+    "reflection_run": {
+      "cmd": "/reflection_run",
+      "desc": "Write the owner's daily reflection",
+      "source": "reflection_tools"
+    },
+    "reflection_get": {
+      "cmd": "/reflection_get",
+      "desc": "Read the owner's daily reflection",
+      "source": "reflection_tools"
     },
     "read_pdf": {
       "cmd": "/pdf",

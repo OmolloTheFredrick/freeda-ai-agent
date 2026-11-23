@@ -52,6 +52,7 @@ from skill_tools import SkillReadTool, SkillAddTool, SkillUsedTool, prompt_block
 from skill_connection_tools import SkillSuggestTool, SkillStatsTool
 from meta_tools import ListAllToolsTool, ListAllSkillsTool
 from status_tools import StatusSetTool, StatusGetTool
+from reflection_tools import ReflectionRunTool, ReflectionGetTool
 
 # Mode logic lives in context.py, shared with assistant.py and the orb.
 from context import (
@@ -220,6 +221,8 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     ordered.extend([ListAllToolsTool(), ListAllSkillsTool()])
     # The owner's shared status line ("what is Fred doing?") for partner/family.
     ordered.extend([StatusSetTool(), StatusGetTool()])
+    # The owner's daily self-reflection ("what did I do today/yesterday?").
+    ordered.extend([ReflectionRunTool(), ReflectionGetTool()])
     # Freeda search tools
     ordered.extend([
         SimpleWebSearchTool(),    # Fast, built-in
