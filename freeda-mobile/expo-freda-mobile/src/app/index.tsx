@@ -280,55 +280,65 @@ function liveDeviceName(face?: string): string {
   return 'Freeda Desktop';
 }
 
-// The fold a turn shows: Freeda's portrait at the top-left, then one
-// `Progress · N events · Freeda {device}` line, then a summarized stream of
-// what she is doing. The full narration/reasoning stays behind the chevron.
+// The fold a turn shows: Freeda's portrait at the top-left, her name and the
+// turn's mode (as the desktop row reads), then one `Progress · N events ·
+// Freeda {device}` line and a summarized stream of what she is doing. The
+// portrait lives here, once per turn -- the reply bubble does not repeat it --
+// and it is visible from the moment the turn starts. The full narration and
+// reasoning stay behind the chevron.
 function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?: boolean }) {
   const [open, setOpen] = useState(false);
   const origin = turn.origin || turn.source;
   const owner = turn.owner || origin;
+  const mode = turn.mode;
+  const modeName = mode ? (MODE_NAMES[mode as ModeId] || mode) : '';
   const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
   const reasoning = String(turn.reasoning || '').trim();
   const narration = String(turn.stream || '').trim();
   const live = narration || reasoning;
   const tail = summarize(live, 190);
   const detail = summarize(reasoning || narration, 700);
+  const count = events.length
+    ? ` · ${events.length} event${events.length === 1 ? '' : 's'}`
+    : '';
   return (
-    <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-        <Image source={FREEDA_AVATAR} style={styles.foldAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Pressable
-            onPress={() => setOpen((value) => !value)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: open }}
-            accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
-            style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingVertical: 2 }}
-          >
-            {streaming && <ActivityIndicator color="#8f9be8" size="small" style={{ marginRight: 6 }} />}
-            <Text style={styles.foldTitle}>
-              {streaming ? 'Progress' : 'Done'} · {events.length} event{events.length === 1 ? '' : 's'}
-            </Text>
-            <Text style={styles.foldMeta}> · {liveDeviceName(origin)}</Text>
-            {owner !== origin && (
-              <Text style={styles.foldMeta}> · approvals on {liveDeviceName(owner)}</Text>
-            )}
-            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#9aa6c4" style={{ marginLeft: 6 }} />
-          </Pressable>
-          {!open && !!tail && (
-            <Text numberOfLines={2} style={styles.foldTail}>{tail}</Text>
-          )}
-          {open && (
-            <View style={{ paddingTop: 4 }}>
-              {!!detail && <Text style={styles.foldDetail}>{detail}</Text>}
-              {events.map((item, i) => (
-                <Text key={`${item.at || 0}-${i}`} style={styles.foldEvent}>
-                  {liveProgressLabel(item)}
-                </Text>
-              ))}
-            </View>
-          )}
+    <View style={styles.turnRow}>
+      <Image source={FREEDA_AVATAR} style={styles.foldAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
+      <View style={styles.turnColumn}>
+        <View style={styles.turnHead}>
+          <Text style={styles.turnName}>Freeda</Text>
+          {!!modeName && <Text style={styles.turnMode}>{modeName} mode</Text>}
         </View>
+        <Pressable
+          onPress={() => setOpen((value) => !value)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
+          style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingVertical: 2 }}
+        >
+          {streaming && <ActivityIndicator color="#8f9be8" size="small" style={{ marginRight: 6 }} />}
+          <Text style={styles.foldTitle}>
+            {streaming ? 'Progress' : 'Done'}{count}
+          </Text>
+          <Text style={styles.foldMeta}> · {liveDeviceName(origin)}</Text>
+          {owner !== origin && (
+            <Text style={styles.foldMeta}> · approvals on {liveDeviceName(owner)}</Text>
+          )}
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#9aa6c4" style={{ marginLeft: 6 }} />
+        </Pressable>
+        {!open && !!tail && (
+          <Text numberOfLines={2} style={styles.foldTail}>{tail}</Text>
+        )}
+        {open && (
+          <View style={{ paddingTop: 4 }}>
+            {!!detail && <Text style={styles.foldDetail}>{detail}</Text>}
+            {events.map((item, i) => (
+              <Text key={`${item.at || 0}-${i}`} style={styles.foldEvent}>
+                {liveProgressLabel(item)}
+              </Text>
+            ))}
+          </View>
+        )}
       </View>
     </View>
   );
@@ -597,12 +607,12 @@ export default function Index() {
       gateway?.log(`media ask follow-up failed: ${e?.message || e}`);
     }
   };
-  const [showModes, setShowModes] = useState(true);
+  const [showModes, setShowModes] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [, setOrbState] = useState<'idle' | 'thinking' | 'speaking' | 'listening'>('idle');
   const { width: screenWidth } = useWindowDimensions();
-  const htmlBubbleWidth = Math.min(screenWidth * 0.85, 560);
+  const htmlBubbleWidth = Math.min(screenWidth - 58, 560);
 
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -1416,13 +1426,11 @@ export default function Index() {
                     {msg.role === 'assistant' && msg.turn && (
                       <TurnProgress turn={historySnapshot(msg.turn)} />
                     )}
-                    {/* Freeda's answers sit beside her portrait, like the workspace. */}
+                    {/* Freeda's turn keeps one portrait, in the fold above; the
+                        reply sits in the same column, without a second one. */}
                     {msg.role === 'assistant'
                       ? hasBody && (
-                          <View style={styles.assistantRow}>
-                            <Image source={FREEDA_AVATAR} style={styles.msgAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
-                            <View style={styles.assistantColumn}>{bubble}</View>
-                          </View>
+                          <View style={styles.replyIndent}>{bubble}</View>
                         )
                       : bubble}
                     {i === foldIndex && localTurn && (
@@ -1451,12 +1459,9 @@ export default function Index() {
                   <TurnProgress turn={adopted} streaming={isThinking} />
                   {!!adoptedText && !responseShown && (
                     <>
-                      <View style={styles.assistantRow}>
-                        <Image source={FREEDA_AVATAR} style={styles.msgAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
-                        <View style={styles.assistantColumn}>
-                          <View style={[styles.bubble, styles.assistantBubble, styles.assistantFill]}>
-                            <Text style={styles.bubbleText}>{adoptedText}</Text>
-                          </View>
+                      <View style={styles.replyIndent}>
+                        <View style={[styles.bubble, styles.assistantBubble, styles.assistantFill]}>
+                          <Text style={styles.bubbleText}>{adoptedText}</Text>
                         </View>
                       </View>
                       <TurnMeta mode={adopted.mode} text={adoptedText} />
@@ -1667,15 +1672,18 @@ const styles = StyleSheet.create({
   jumpText: { color: '#e7edff', fontSize: 12, fontWeight: '600' },
   jumpGlow: { position: 'absolute', top: -3, left: -3, right: -3, bottom: -3, borderRadius: 999, borderWidth: 2, borderColor: '#35d6e8' },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },
-  assistantRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, alignSelf: 'stretch' },
-  assistantColumn: { flex: 1, minWidth: 0 },
+  // One row per turn: the portrait at the top-left, then everything else in a
+  // column. The reply bubble reuses this indentation instead of a second avatar.
+  turnRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, alignSelf: 'stretch', marginTop: 8 },
+  turnColumn: { flex: 1, minWidth: 0 },
+  turnHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 1 },
+  turnName: { color: '#8fe3ff', fontSize: 13, fontWeight: '700' },
+  turnMode: { color: '#9aa6c4', fontSize: 12, fontWeight: '600' },
+  // Align the reply under the fold text (portrait width + gap), no avatar.
+  replyIndent: { marginLeft: 26, alignSelf: 'stretch' },
   // Beside the portrait the answer uses its whole column, so the avatar does
   // not squeeze it narrower than the transcript used to be.
   assistantFill: { maxWidth: '100%' },
-  msgAvatar: {
-    width: 32, height: 32, borderRadius: 16, marginTop: 2,
-    borderWidth: 1, borderColor: 'rgba(96, 165, 250, 0.35)', backgroundColor: '#050a1a',
-  },
   userBubble: { backgroundColor: '#4f5fa8', alignSelf: 'flex-end', borderBottomRightRadius: 4 },
   assistantBubble: { backgroundColor: ASSISTANT_BUBBLE_BG, alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
   htmlBubble: { padding: 10, overflow: 'hidden' },

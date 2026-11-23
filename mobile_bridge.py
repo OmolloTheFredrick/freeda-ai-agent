@@ -604,7 +604,12 @@ def chat_history(mode: str, limit: int = 30) -> list:
                 if msg.get("role") == "user":
                     text = _inject.request(text)
                 if text:
-                    rows.append({"role": msg["role"], "text": text})
+                    out = {"role": msg["role"], "text": text}
+                    # Every finished turn keeps its fold, chat modes included, so
+                    # the portrait and mode read at the start of each turn.
+                    if msg.get("role") == "assistant":
+                        out["turn"] = _history_turn(msg, mode)
+                    rows.append(out)
     rows = rows[-limit:]
     for row in rows:
         if row["role"] == "assistant":
