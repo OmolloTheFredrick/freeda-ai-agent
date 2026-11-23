@@ -54,6 +54,10 @@ export type OutgoingFile = { name: string; mime: string; data: string };
 export type ChatState = { following: boolean; active: string };
 export type LiveTurnSnapshot = {
   id?: string;
+  /** The session (Freeda conversation) this turn belongs to. */
+  session?: string;
+  /** The last journal sequence number, for resuming from `since`. */
+  seq?: number;
   source?: string;
   /** The device that started the turn, and the one that now owns its approvals. */
   origin?: string;

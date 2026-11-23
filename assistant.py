@@ -267,10 +267,17 @@ class B:
             principal = access.resolve_principal(access.surface_for_source(source))
         except PermissionError:
             principal = access.OWNER_LOCAL
-        turn_id = live_turn.begin(t, source, mode_name)
+        session = live_turn.session_for(mode_name, s.c)
+        turn_id = live_turn.begin(t, source, mode_name, principal=principal,
+                                  session=session)
 
         def forward_event(kind, payload):
             live_turn.event(turn_id, kind, payload)
+            # A stop requested from another surface aborts the owner's turn.
+            if live_turn.stop_requested(turn_id):
+                abort = getattr(s.c, "abort", None)
+                if callable(abort):
+                    T.Thread(target=abort, daemon=1).start()
             if source != "mobile":
                 s.ev(kind, payload, t2)
 

@@ -111,6 +111,67 @@ def test_streamed_text_rewrites_its_block_in_place(tmp_path, monkeypatch):
     assert blocks[0]["text"] == "Hello there"
 
 
+def test_two_sessions_keep_their_own_turns(tmp_path, monkeypatch):
+    """A second session no longer overwrites the first: each keeps a journal."""
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    first = live_turn.begin("prompt A", "workspace", "code", session="conv-a")
+    second = live_turn.begin("prompt B", "phone", "code", session="conv-b")
+    live_turn.event(first, "text", {"text": "answer A"})
+    live_turn.finish(first, "complete", reply="answer A")
+    live_turn.event(second, "text", {"text": "answer B"})
+    live_turn.finish(second, "complete", reply="answer B")
+
+    snap_a = live_turn.snapshot(session="conv-a")
+    snap_b = live_turn.snapshot(session="conv-b")
+    assert snap_a["session"] == "conv-a"
+    assert snap_a["prompt"] == "prompt A" and snap_a["reply"] == "answer A"
+    assert snap_b["prompt"] == "prompt B" and snap_b["reply"] == "answer B"
+    assert {row["session"] for row in live_turn.sessions()} == {"conv-a", "conv-b"}
+
+
+def test_since_returns_only_newer_records(tmp_path, monkeypatch):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    turn = live_turn.begin("p", "workspace", "code", session="conv")
+    live_turn.event(turn, "tool_start", {"name": "shell"})  # forces a flush
+    seen = live_turn.since(session="conv")
+    assert seen[0]["type"] == "turn" and seen[-1]["type"] == "tool_start"
+    mark = seen[-1]["seq"]
+
+    live_turn.event(turn, "tool_end", {"name": "shell", "result": "ok"})
+    live_turn.finish(turn, "complete", reply="done")
+
+    newer = live_turn.since(session="conv", seq=mark)
+    assert [row["type"] for row in newer] == ["tool_end", "finish"]
+    assert all(row["seq"] > mark for row in newer)
+
+
+def test_legacy_snapshot_still_answers_a_session_turn(tmp_path, monkeypatch):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    turn = live_turn.begin("hi there", "workspace", "code", session="conv")
+    live_turn.event(turn, "tool_start", {"name": "shell"})
+
+    legacy = live_turn.snapshot()  # no session: the compatibility document
+    assert legacy["prompt"] == "hi there"
+    assert legacy["session"] == "conv"
+    assert any(e["type"] == "tool_start" for e in legacy["events"])
+
+
+def test_claim_still_works_for_a_session_turn(tmp_path, monkeypatch):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    turn = live_turn.begin("p", "workspace", "code", session="conv")
+    claimed = live_turn.claim(turn, "phone")
+    assert claimed is not None and claimed["owner"] == "phone"
+    assert live_turn.snapshot()["owner"] == "phone"
+
+
 def test_claim_is_scoped_to_the_principal(tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
 
@@ -127,6 +188,52 @@ def test_claim_is_scoped_to_the_principal(tmp_path, monkeypatch):
     assert live_turn.claim(owner_turn, "phone", principal=TASHA) is None
     live_turn.finish(owner_turn, "complete", reply="ok")
     live_turn.finish(tasha_turn, "complete", reply="ok")
+
+
+def test_workspace_publisher_journals_a_watched_session(tmp_path, monkeypatch):
+    """A watched native OpenCode session is mirrored into the session journal.
+
+    The desktop's code window tails a native OpenCode session it is not driving.
+    Those turns must reach the phone, so workspace.WorkspaceApi._live_publish
+    folds each stream event into live_turn for the session's conversation.
+    """
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    # No conversation claims the native session, so the journal is keyed by the
+    # native session id (what a phone would ask for).
+    import code_backend
+    import workspace
+
+    monkeypatch.setattr(code_backend, "conversation_for",
+                        lambda backend, session_id: "")
+
+    api = workspace.WorkspaceApi()
+    sid = "ses-native-1"
+    api._live_publish(sid, "session.execution.started", {"sessionID": sid})
+    api._live_publish(sid, "session.reasoning.delta", {"sessionID": sid, "delta": "checking"})
+    api._live_publish(sid, "session.text.delta", {"sessionID": sid, "delta": "on it"})
+    api._live_publish(sid, "session.tool.input.started",
+                      {"sessionID": sid, "id": "t1", "name": "shell"})
+    api._live_publish(sid, "session.tool.called",
+                      {"sessionID": sid, "id": "t1", "input": {"command": "ls"}})
+    api._live_publish(sid, "session.tool.success",
+                      {"sessionID": sid, "id": "t1", "content": [{"text": "ok"}]})
+    api._live_publish(sid, "session.idle", {"sessionID": sid})
+
+    snap = live_turn.snapshot(session=sid)
+    assert snap["status"] == "complete"
+    assert snap["session"] == sid
+    assert [b["kind"] for b in snap["blocks"]] == ["reasoning", "text", "tool"]
+    assert snap["blocks"][1]["text"] == "on it"
+    assert snap["blocks"][2]["name"] == "shell" and snap["blocks"][2]["result"] == "ok"
+
+    journal = live_turn.since(session=sid)
+    assert journal[0]["type"] == "turn"
+    assert journal[-1]["type"] == "finish"
+    assert {row["type"] for row in journal} >= {"turn", "reasoning", "text",
+                                                "tool_start", "tool_end", "finish"}
+    # The compatibility document (no session) also carries the turn.
+    assert live_turn.snapshot()["session"] == sid
 
 
 def test_concurrent_claims_keep_their_own_face():

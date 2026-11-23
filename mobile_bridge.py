@@ -1146,7 +1146,7 @@ async def _reply(websocket, req_id, ok=True, result=None, error=None) -> bool:
 
 
 async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
-                   write=None, principal=None) -> dict:
+                   write=None, principal=None, session=None) -> dict:
     """One turn on the client for ``principal``, shared by every surface.
 
     ``emit(name, payload)`` streams events to a surface UI (the phone passes a
@@ -1162,7 +1162,8 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
     quick = _identity_reply(principal, text)
     if quick is not None:
         import live_turn
-        turn_id = live_turn.begin(text, source, mode, principal=principal)
+        turn_id = live_turn.begin(text, source, mode, principal=principal,
+                                  session=session)
         live_turn.finish(turn_id, "complete", reply=quick)
         log(f"=== TURN START source={source} mode={mode} (identity) ===")
         return {"reply": quick, "mode": mode, "route": "identity",
@@ -1173,7 +1174,10 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
     async with _turn_lock(principal):
         modes = modes_for(mode)
         import live_turn
-        turn_id = live_turn.begin(text, source, mode, principal=principal)
+        if not session:
+            session = live_turn.session_for(mode, active)
+        turn_id = live_turn.begin(text, source, mode, principal=principal,
+                                  session=session)
         log(f"=== TURN START source={source} mode={mode} ===")
         # Freeda's switch_mode lands here, so a switch moves the surface's own
         # mode and its selector, never the desktop's toggles.
@@ -1186,6 +1190,11 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
             if kind not in FORWARDED_EVENTS:
                 return
             live_turn.event(turn_id, kind, payload)
+            # A stop requested from another surface aborts this turn.
+            if live_turn.stop_requested(turn_id):
+                abort = getattr(active, "abort", None)
+                if callable(abort):
+                    threading.Thread(target=abort, daemon=True).start()
             if emit is not None:
                 shown = payload
                 if kind in ("tool_start", "tool_end"):
@@ -1226,7 +1235,7 @@ def _keep_mode(mode: str) -> str:
     return str(mode or "")
 
 
-async def run_chat(websocket, req_id, text: str, mode: str) -> None:
+async def run_chat(websocket, req_id, text: str, mode: str, session=None) -> None:
     """One phone turn on the bridge's own client, streaming events to the phone."""
     if client is None:
         await _reply(websocket, req_id, False, error="The model client failed to start.")
@@ -1243,7 +1252,7 @@ async def run_chat(websocket, req_id, text: str, mode: str) -> None:
 
     try:
         result = await run_turn(text, mode, source="phone", emit=emit,
-                                write=apply_phone_mode)
+                                write=apply_phone_mode, session=session)
     except Exception as exc:
         log(f"chat failed: {type(exc).__name__}: {exc}")
         await _reply(websocket, req_id, False, error=f"{type(exc).__name__}: {exc}")
@@ -1301,13 +1310,30 @@ async def handle_request(websocket, data: dict) -> None:
             if not text:
                 await _reply(websocket, req_id, False, error="empty message")
                 return
-            await run_chat(websocket, req_id, text, mode)
+            await run_chat(websocket, req_id, text, mode,
+                           session=str(params.get("session") or "") or None)
         elif method == "chat.stop":
             stopped = bool(client is not None and client.abort())
+            if not stopped:
+                # The turn is owned by another process (the desktop). Drop a
+                # stop marker the owner notices at its next stream event.
+                import live_turn
+                snap = await asyncio.to_thread(live_turn.snapshot)
+                turn_id = str(snap.get("id") or "")
+                if turn_id and str(snap.get("status")) == "active":
+                    stopped = await asyncio.to_thread(live_turn.request_stop, turn_id)
             await _reply(websocket, req_id, result={"stopped": stopped})
         elif method == "chat.live":
             import live_turn
-            await _reply(websocket, req_id, result=await asyncio.to_thread(live_turn.snapshot))
+            session = str(params.get("session") or "") or None
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                live_turn.snapshot, None, session))
+        elif method == "chat.live.since":
+            import live_turn
+            session = str(params.get("session") or "") or None
+            records = await asyncio.to_thread(
+                live_turn.since, None, session, params.get("seq") or 0)
+            await _reply(websocket, req_id, result={"records": records})
         elif method == "live_turn_claim":
             import live_turn
             turn_id = str(params.get("id") or "")

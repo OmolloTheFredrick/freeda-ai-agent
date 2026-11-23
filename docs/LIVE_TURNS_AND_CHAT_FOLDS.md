@@ -1,7 +1,7 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-24 (rev 15)
-Status: plan — mobile PoC shipped, session-scoped journal still open
+Date: 2026-11-24 (rev 16)
+Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -10,7 +10,15 @@ Scope: make a chat turn observable from any surface — live while it runs, and
 coherent as history afterwards — and render every turn as one simple foldable
 row (Claude-style). Mobile is the proof of concept; the desktop follows.
 
-This revision folds in the eleventh round: the phone fold's live strip now shows
+This revision ships the server half of the plan — **Phase 1** (a session-scoped
+journal, `~/.freeda/live/<principal>/<session>.jsonl`, with `seq`/`since()`/
+`sessions()` while `snapshot()` keeps answering from the legacy per-principal
+document) and **Phase 2** (the workspace publishes a watched native OpenCode
+session into that journal, `live_turn_snapshot(session)`/`live_turn_since` are on
+the `Api`, and cross-surface **stop** is routed to the turn's owner). The client
+half (Phase 3) is still open.
+
+The prior round, still holding: the phone fold's live strip shows
 the **response stream only** — a turn's text between steps, never its reasoning
 (reasoning lives in the fold's Thought blocks). The server snapshot now publishes
 the turn's **ordered `blocks`** too, so a turn watched from another surface (an
@@ -347,7 +355,7 @@ in-place narration, the icon-only bottom-right takeover, the
 un-indented full-width reply, and the thought/response foldables (thoughts
 wrapped inside the response that follows, all persisted into the turn's fold).
 
-### Phase 1 — session-scoped journal (server, no UI)
+### Phase 1 — session-scoped journal (server, no UI) — shipped
 
 1. `live_turn.py`: add `session` to the record and path; add `seq`, `since()`,
    `sessions()`; keep `snapshot()` compatible.
@@ -356,7 +364,12 @@ wrapped inside the response that follows, all persisted into the turn's fold).
 4. Tests: two sessions do not overwrite; `since(seq)` returns only newer lines;
    `claim` unchanged; legacy file still answers.
 
-### Phase 2 — publish workspace code turns
+Shipped as described: `begin(..., session=...)` writes both the journal and the
+legacy document; session identity is the Freeda conversation (`code_backend.conversation()`
+for code, the client's active transcript stem otherwise) via `live_turn.session_for`.
+`mobile_bridge` gained `chat.live`/`chat.live.since` session support.
+
+### Phase 2 — publish workspace code turns — shipped
 
 1. Wrap the workspace `/api` code stream in `live_turn.begin/event/finish` using
    the OpenCode session id.
@@ -366,6 +379,13 @@ wrapped inside the response that follows, all persisted into the turn's fold).
 4. Route cross-surface **stop** to the turn's owner process.
 5. Verify with a real code turn: `cat ~/.freeda/live/<owner>/<session>.jsonl`
    grows while running and ends with a `finish` line.
+
+Shipped: `WorkspaceApi._live_publish` maps the watched session's stream
+(`watch_project_session`) into the journal, gated on `not self._active` so a turn
+`assistant.ask` already journals is not published twice; `unwatch_project_session`
+finishes it. Cross-surface stop is a marker file `~/.freeda/live/stop-<turn_id>`
+(`request_stop`/`stop_requested`); the owner notices it at its next stream event.
+Step 5's on-device `cat` is the remaining manual check (Phase 3 makes the reader).
 
 ### Phase 3 — clients
 
@@ -403,14 +423,21 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `freeda-mobile/.../src/components/SessionDrawer.tsx` | navigation never gated |
 | `freeda-mobile/.../src/app/index.tsx` | unblock, auto-scroll, `JumpPill`, `TurnMeta`, history folds, fold polish (`summarize`, `mergeLiveText`, collapsible `EventBlock`s, white-`Freeda` header, full-width reply, bullet fold line + `Active on {device}`, `model • time • Copy`, icon-only bottom-right takeover, round glow-only-when-live pill, scrollable + hidden mode bar, `stripAttachments`), `ThoughtBlock`/`ResponseBlock`/`foldNodes` + live block tracking, one-render-per-turn guard, `historySnapshot` carrying `blocks`, header-line portrait with the full-width fold row aligned to the bubble, descriptive step label (`turnActivity`/`toolPhrase`/`pendingTool`) + 5 px status dot (pulsing live, red error, green done) and `Completed` when over, 12 px regular lead, event count/device pushed right by the chevron, wider fold-to-bubble gap, live response stream shown whole (un-clipped) while running and dropped to the fold when done, `TurnProgress` reads the stream only (`stream || text`, no reasoning) |
 | `tests/test_final_answer.py` | answer + history-fold tests |
-| `live_turn.py`, `assistant.py`, `workspace.py` | Phases 1–3 |
+| `live_turn.py` | Phases 1–2: session journal + `seq`/`since()`/`sessions()`/`session_for`, cross-surface stop markers; `snapshot(session)` fold |
+| `assistant.py`, `mobile_bridge.py`, `workspace.py` | Phases 1–2: session wiring in `ask`, `chat.live`/`chat.live.since`/`chat.stop`, the workspace publisher (`_live_publish` et al.), `live_turn_snapshot(session)`/`live_turn_since`, routed stop |
+| `tests/test_live_turn.py` | session journal, `since`, legacy read, claim-on-session, workspace publisher |
+| `freeda-mobile/.../src/lib/gateway.ts` | `LiveTurnSnapshot.session`/`seq` |
 
 ---
 
 ## 9. Verification
 
-- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **460 passed**.
+- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **465 passed**.
 - Mobile: `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10 pre-existing).
+- Two sessions on one principal: each keeps its own journal (test), and
+  `since(session, seq)` returns only the records after `seq` (test). A session
+  turn is still readable from the legacy `snapshot()` (test). A watched OpenCode
+  session is published to its journal and ends with a `finish` line (test).
 - Phone on device (needs a rebuild for `expo-clipboard`): send a code turn →
   the fold shows one white-`Freeda` header with `code mode`; while it runs the
   lead describes the step in flight (`Reasoning`, `Reading a file`, ...) and its

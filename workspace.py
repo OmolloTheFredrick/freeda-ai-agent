@@ -5411,6 +5411,13 @@ class WorkspaceApi:
         self._live_compact = ""
         self._live_last_error = ""
         self._live_flush = threading.Event()
+        # The live_turn journal this watcher is publishing (Phase 2): a native
+        # OpenCode session a workspace turn is not driving still reaches the
+        # phone. ``_live_turn_tools`` maps a tool id to its name so tool_start
+        # and tool_end pair up.
+        self._live_turn_id = ""
+        self._live_turn_session = ""
+        self._live_turn_tools: dict[str, str] = {}
         self._compaction_watch_lock = threading.RLock()
         self._compaction_watch_session = ""
         self._compaction_watch_stop: Optional[threading.Event] = None
@@ -6180,6 +6187,9 @@ class WorkspaceApi:
             self._live_compact = ""
             self._live_last_error = ""
             self._live_flush.clear()
+            self._live_turn_id = ""
+            self._live_turn_session = ""
+            self._live_turn_tools = {}
         threading.Thread(target=self._live_reader, args=(session_id, stop),
                          daemon=True).start()
         threading.Thread(target=self._live_flusher, args=(stop,),
@@ -6198,6 +6208,12 @@ class WorkspaceApi:
             self._live_session = ""
             self._live_text = {}
             self._live_reason = {}
+            published = self._live_turn_id
+            self._live_turn_id = ""
+            self._live_turn_session = ""
+            self._live_turn_tools = {}
+        if published:
+            self._live_turn_finish("stopped")
         return True
 
     def watch_code_compactions(self, session_id: str, conv: str) -> bool:
@@ -6485,6 +6501,7 @@ class WorkspaceApi:
             self._live_call("liveIdle", {})
         elif kind in ("session.idle", "session.execution.succeeded"):
             self._live_call("liveIdle", {})
+        self._live_publish(session_id, kind, data)
 
     def _live_gauge(self, session_id: str, model_id: str, tokens: dict[str, Any]) -> None:
         """Refresh the Context window from a finished OpenCode step."""
@@ -6512,6 +6529,137 @@ class WorkspaceApi:
                 return
             self._live_last_error = key
         self._live_call("liveItem", item)
+
+    # -- live journal publishing (Phase 2) --------------------------------
+    # A native OpenCode session this window is merely *watching* (not one of
+    # Freeda's own turns, which assistant.ask already journals) is mirrored into
+    # the same session journal, so the phone can follow it too. Every step is
+    # best-effort: a journal failure must never disturb the live view.
+    def _live_session_for(self, session_id: str) -> str:
+        try:
+            import code_backend
+
+            return code_backend.conversation_for("opencode", session_id) or str(session_id or "")
+        except Exception:
+            return str(session_id or "")
+
+    def _live_turn_start(self, session_id: str) -> None:
+        with self._live_lock:
+            if self._live_turn_id:
+                return
+            session = self._live_session_for(session_id)
+            self._live_turn_session = session
+        try:
+            import live_turn
+
+            turn_id = live_turn.begin("", "desktop", "code", session=session)
+        except Exception:
+            turn_id = None
+        with self._live_lock:
+            if turn_id:
+                self._live_turn_id = turn_id
+
+    def _live_turn_push(self, name: str, payload: dict[str, Any]) -> None:
+        with self._live_lock:
+            turn_id = self._live_turn_id
+        if not turn_id:
+            return
+        try:
+            import live_turn
+
+            if live_turn.stop_requested(turn_id):
+                self._live_abort_local()
+            live_turn.event(turn_id, name, payload)
+        except Exception:
+            pass
+
+    def _live_turn_finish(self, status: str = "complete", reply: str = "",
+                          error: str = "") -> None:
+        with self._live_lock:
+            turn_id = self._live_turn_id
+            self._live_turn_id = ""
+            self._live_turn_tools = {}
+        if not turn_id:
+            return
+        try:
+            import live_turn
+
+            live_turn.finish(turn_id, status, reply=reply, error=error)
+        except Exception:
+            pass
+
+    def _live_abort_local(self) -> None:
+        """Stop this window's own turn when the journal asks for it."""
+        try:
+            client = self._client()
+        except Exception:
+            client = None
+        abort = getattr(client, "abort", None)
+        if callable(abort):
+            threading.Thread(target=abort, daemon=True).start()
+
+    def _live_publish(self, session_id: str, kind: str, data: dict[str, Any]) -> None:
+        """Map an OpenCode stream event to a live_turn journal mutation."""
+        try:
+            with self._lock:
+                if self._active:
+                    return  # Freeda's own turn: assistant.ask already journals it
+            content = kind in (
+                "session.text.delta", "session.reasoning.delta",
+                "session.tool.input.started", "session.tool.called",
+                "session.tool.success", "session.tool.failed", "session.synthetic",
+            )
+            # A turn opens on its own start signal, or on the first content event
+            # if the start did not reach us (a session already mid-run).
+            if content or kind in ("session.execution.started", "session.step.started"):
+                self._live_turn_start(session_id)
+            if kind == "session.text.delta":
+                delta = str(data.get("delta") or "")
+                if delta:
+                    self._live_turn_push("text", {"text": delta})
+            elif kind == "session.reasoning.delta":
+                delta = str(data.get("delta") or "")
+                if delta:
+                    self._live_turn_push("reasoning", {"text": delta})
+            elif kind == "session.tool.input.started":
+                tool_id = str(data.get("id") or "")
+                if tool_id:
+                    with self._live_lock:
+                        self._live_turn_tools[tool_id] = str(data.get("name") or "tool")
+            elif kind == "session.tool.called":
+                tool_id = str(data.get("id") or "")
+                with self._live_lock:
+                    name = self._live_turn_tools.get(tool_id, "tool")
+                args = data.get("input") if isinstance(data.get("input"), dict) else {}
+                self._live_turn_push("tool_start", {"name": name, "args": args})
+            elif kind in ("session.tool.success", "session.tool.failed"):
+                tool_id = str(data.get("id") or "")
+                with self._live_lock:
+                    name = self._live_turn_tools.pop(tool_id, "tool")
+                failed = kind == "session.tool.failed"
+                result = (self._error_text(data.get("error")) or self._tool_output(data)) \
+                    if failed else self._tool_output(data)
+                self._live_turn_push("tool_end",
+                                     {"name": name, "result": result, "error": failed})
+            elif kind == "session.synthetic":
+                notice = _oc_synthetic_notice(data.get("text"))
+                if notice:
+                    self._live_turn_push("notice", {"label": notice.get("label") or "",
+                                                    "detail": notice.get("detail") or ""})
+            elif kind in ("session.model.selected", "session.agent.selected"):
+                # A model/agent switch reads as a notice in the fold.
+                pass
+            elif kind in ("session.step.failed", "session.execution.failed"):
+                error = self._error_text(data.get("error")) or "The run failed"
+                self._live_turn_push("error", {"error": error})
+                if kind == "session.execution.failed":
+                    self._live_turn_finish("error", error=error)
+            elif kind == "session.execution.interrupted":
+                self._live_turn_finish("stopped")
+            elif kind in ("session.idle", "session.execution.succeeded"):
+                self._live_turn_finish("complete")
+        except Exception:
+            pass
 
     def _queue_delta(self, key: str, delta: str, is_reason: bool) -> None:
         if not delta:
@@ -6713,15 +6861,29 @@ class WorkspaceApi:
         except Exception as exc:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
-    def live_turn_snapshot(self) -> dict[str, Any]:
-        """Read the shared live turn written by the desktop or phone bridge."""
+    def live_turn_snapshot(self, session: str = "") -> dict[str, Any]:
+        """Read the shared live turn written by the desktop or phone bridge.
+
+        With ``session`` it folds that session's journal instead of the legacy
+        per-principal document, so a turn in another conversation is not lost.
+        """
         try:
             import live_turn
 
-            return live_turn.snapshot()
+            return live_turn.snapshot(None, str(session or "") or None)
         except Exception as exc:
             return {"status": "idle", "events": [],
                     "error": f"{type(exc).__name__}: {exc}"}
+
+    def live_turn_since(self, session: str = "", seq: int = 0) -> dict[str, Any]:
+        """Journal records newer than ``seq`` for a reconnecting client."""
+        try:
+            import live_turn
+
+            records = live_turn.since(None, str(session or "") or None, seq)
+            return {"records": records}
+        except Exception as exc:
+            return {"records": [], "error": f"{type(exc).__name__}: {exc}"}
 
     def live_turn_claim(self, turn_id: str) -> dict[str, Any]:
         """JS -> Python: this window takes over the turn's approval cards."""
@@ -7153,6 +7315,18 @@ class WorkspaceApi:
             aborted = bool(assistant.stop())
         except Exception as exc:  # pragma: no cover - defensive
             print(f"[workspace] stop failed: {exc}", flush=True)
+        if not aborted:
+            # The turn is owned by another process (the phone bridge). Drop a
+            # stop marker the owner notices at its next stream event.
+            try:
+                import live_turn
+
+                snap = live_turn.snapshot()
+                turn_id = str(snap.get("id") or "")
+                if turn_id and str(snap.get("status")) == "active":
+                    aborted = live_turn.request_stop(turn_id)
+            except Exception as exc:  # pragma: no cover - defensive
+                print(f"[workspace] cross-surface stop failed: {exc}", flush=True)
         self._log("stop requested" + (" · turn aborted" if aborted else ""))
 
     def toggle_voice(self, on: bool) -> None:

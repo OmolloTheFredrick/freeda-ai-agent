@@ -1,8 +1,21 @@
-"""Small cross-process snapshot of Freeda's latest live chat turn.
+"""Small cross-process journal of Freeda's live chat turns.
 
-The desktop and mobile bridge have separate model clients. This file lets any
-connected surface recover the active prompt and its streamed progress after a
-socket or window reconnects.
+The desktop, the phone bridge and the Telegram bridge have separate model
+clients. This file lets any connected surface recover a turn's prompt and its
+streamed progress after a socket or window reconnects.
+
+Two views are kept:
+
+* a **per-session journal**, ``~/.freeda/live/<principal>/<session>.jsonl`` --
+  one line per mutation (``turn`` -> ``text``/``reasoning``/``tool_start``/... ->
+  ``finish``), append-only and ``seq``-numbered. ``snapshot(session)`` folds the
+  newest turn; ``since(session, seq)`` streams the deltas a reconnecting client
+  missed; ``sessions()`` lists the journals this principal holds. This is what
+  makes two sessions (or two devices on one session) coherent at once.
+* a **per-principal snapshot**, ``live_turn.json`` (and ``live_turn.<id>.json``
+  for a resolved non-owner), the legacy single-document view ``snapshot()``
+  without a session still reads for one release. A session turn is mirrored into
+  it, so an old client that never names a session keeps working.
 
 The snapshot is kept **per principal**: the owner keeps ``live_turn.json`` and a
 resolved non-owner principal (today, a Telegram family/partner) gets their own
@@ -30,6 +43,10 @@ _PENDING: dict[str, dict[str, Any]] = {}
 # turn id -> the file that turn belongs to, so event()/finish() land in the
 # right principal's snapshot without the caller re-stating the principal.
 _TURN_PATHS: dict[str, Path] = {}
+# turn id -> (journal path, session id), for a session-scoped turn.
+_TURN_JOURNAL: dict[str, tuple[Path, str]] = {}
+# Turn ids we have already seen a cross-surface stop request for.
+_STOPPED: set[str] = set()
 _FLUSH_INTERVAL = 0.35
 
 
@@ -38,10 +55,143 @@ def _base_path() -> Path:
                 (Path.home() / ".freeda" / "live_turn.json"))
 
 
+def _live_dir() -> Path:
+    """Root of the per-session journals (an env override for tests)."""
+    env = os.environ.get("FREEDA_LIVE_DIR")
+    if env:
+        return Path(env)
+    # Keep journals beside the legacy snapshot by default.
+    return _base_path().parent / "live"
+
+
 def _safe_key(key: str) -> str:
     """A filename-safe principal key (ids are config-provided, not trusted)."""
     cleaned = re.sub(r"[^A-Za-z0-9_.-]", "_", str(key or "")).strip("._")
     return cleaned or "principal"
+
+
+def _journal_dir(principal: Any = None) -> Path:
+    return _live_dir() / _safe_key(principal_key(principal))
+
+
+def _journal_path(principal: Any, session: Any) -> Path:
+    return _journal_dir(principal) / f"{_safe_key(str(session))}.jsonl"
+
+
+def _read_journal(path: Path) -> list[dict[str, Any]]:
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out: list[dict[str, Any]] = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict):
+            out.append(record)
+    return out
+
+
+def _append_records(path: Path, records: list[dict[str, Any]]) -> None:
+    """Append ``records`` to a journal under its lock, numbering each with the
+    next ``seq`` (read from the file, so two processes stay monotonic)."""
+    if not records:
+        return
+    try:
+        with _locked(path):
+            seq = 0
+            for line in reversed(path.read_text(encoding="utf-8").splitlines()
+                                 if path.exists() else []):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    seq = int(json.loads(line).get("seq") or 0)
+                except ValueError:
+                    seq = 0
+                break
+            rows = []
+            for record in records:
+                seq += 1
+                rows.append(json.dumps({**record, "seq": seq},
+                                       ensure_ascii=False, separators=(",", ":")))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write("\n".join(rows) + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+    except OSError:
+        return
+
+
+def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
+    """Fold a session journal's newest turn into the snapshot dict clients use."""
+    start = None
+    for i in range(len(lines) - 1, -1, -1):
+        if lines[i].get("type") == "turn":
+            start = i
+            break
+    if start is None:
+        return {}
+    head = lines[start]
+    data: dict[str, Any] = {
+        "id": head.get("id"), "session": head.get("session"),
+        "source": head.get("source"), "origin": head.get("origin"),
+        "owner": head.get("owner"), "mode": head.get("mode"),
+        "prompt": head.get("prompt"), "status": "active",
+        "started_at": head.get("started_at"),
+        "text": "", "reasoning": "", "events": [], "blocks": [],
+    }
+    ops: list[tuple[str, Any]] = []
+    for line in lines[start + 1:]:
+        kind = str(line.get("type") or "")
+        payload = line.get("data") if isinstance(line.get("data"), dict) else {}
+        if kind == "finish":
+            data["status"] = line.get("status") or "complete"
+            if line.get("reply"):
+                data["reply"] = line["reply"]
+            if line.get("error"):
+                data["error"] = line["error"]
+            data["finished_at"] = line.get("finished_at")
+        elif kind in ("text", "reasoning"):
+            chunk = str(payload.get("text") or "")
+            data[kind] = (data[kind] + chunk)[-(100_000 if kind == "text" else 40_000):]
+            ops.append((kind, chunk))
+        elif kind:
+            data["events"].append({"type": kind, "data": payload, "at": line.get("at")})
+            ops.append((kind, payload))
+    data["seq"] = int(lines[-1].get("seq") or 0)
+    data["events"] = data["events"][-500:]
+    _apply_ops(data, ops)
+    return data
+
+
+def session_for(mode: str, client: Any = None) -> str:
+    """The session a turn belongs to.
+
+    Code turns share the Freeda conversation (the same key the phone reads, so a
+    desktop code turn and a phone code turn land in one journal). Other modes
+    use the client's active transcript; with no client, the mode name.
+    """
+    try:
+        if str(mode or "") == "code":
+            import code_backend
+
+            return str(code_backend.conversation())
+    except Exception:
+        pass
+    try:
+        path = client.active_session_path() if client is not None else ""
+        if path:
+            return Path(str(path)).stem
+    except Exception:
+        pass
+    return str(mode or "chat")
 
 
 def _path(principal: Any = None) -> Path:
@@ -164,10 +314,29 @@ def _apply_ops(data: dict[str, Any], ops: list[tuple[str, Any]]) -> None:
     del blocks[:-200]
 
 
+def _journal_lines(turn_id: str, at: float,
+                   ops: list[tuple[str, Any]]) -> list[dict[str, Any]]:
+    """Turn a flush's ordered ops into journal records."""
+    rows: list[dict[str, Any]] = []
+    for name, value in ops:
+        if name in ("text", "reasoning"):
+            rows.append({"at": at, "turn": turn_id, "type": name,
+                         "data": {"text": value}})
+        else:
+            rows.append({"at": at, "turn": turn_id, "type": name, "data": value})
+    return rows
+
+
 def begin(prompt: str, source: str, mode: str = "chat",
-          principal: Any = None) -> Optional[str]:
-    """Start a new live turn for ``principal`` and return its identifier."""
+          principal: Any = None, session: Any = None) -> Optional[str]:
+    """Start a new live turn for ``principal`` and return its identifier.
+
+    With ``session`` the turn is also journaled to that session's append-only
+    file, so another surface on the same conversation can fold and follow it; the
+    per-principal snapshot is still written as the compatibility read.
+    """
     path = _path(principal)
+    session = str(session or "").strip()
     turn_id = uuid.uuid4().hex
     now = time.time()
     data = {
@@ -177,15 +346,28 @@ def begin(prompt: str, source: str, mode: str = "chat",
         "status": "active", "started_at": now, "updated_at": now,
         "text": "", "reasoning": "", "events": [], "blocks": [],
     }
+    if session:
+        data["session"] = session
     try:
+        journal = _journal_path(principal, session) if session else None
         with _BUFFER_LOCK:
             _TURN_PATHS[turn_id] = path
+            if journal is not None:
+                _TURN_JOURNAL[turn_id] = (journal, session)
         with _locked(path):
             _write(path, data)
+        if journal is not None:
+            _append_records(journal, [{
+                "at": now, "turn": turn_id, "type": "turn", "id": turn_id,
+                "session": session, "prompt": data["prompt"], "source": data["source"],
+                "origin": data["origin"], "owner": data["owner"], "mode": data["mode"],
+                "status": "active", "started_at": now,
+            }])
         return turn_id
     except OSError:
         with _BUFFER_LOCK:
             _TURN_PATHS.pop(turn_id, None)
+            _TURN_JOURNAL.pop(turn_id, None)
         return None
 
 
@@ -214,17 +396,20 @@ def event(turn_id: Optional[str], name: str, payload: Optional[dict] = None) -> 
             pending["last_flush"] = now
             flush = {key: pending[key] for key in ("text", "reasoning", "events", "ops")}
             pending.update(text="", reasoning="", events=[], ops=[])
+            with _BUFFER_LOCK:
+                journal = _TURN_JOURNAL.get(turn_id)
             with _locked(path):
                 data = _read(path)
-                if data.get("id") != turn_id or data.get("status") != "active":
-                    return
-                data["text"] = (data.get("text", "") + flush["text"])[-100_000:]
-                data["reasoning"] = (data.get("reasoning", "") + flush["reasoning"])[-40_000:]
-                data.setdefault("events", []).extend(flush["events"])
-                data["events"] = data["events"][-500:]
-                _apply_ops(data, flush["ops"])
-                data["updated_at"] = now
-                _write(path, data)
+                if data.get("id") == turn_id and data.get("status") == "active":
+                    data["text"] = (data.get("text", "") + flush["text"])[-100_000:]
+                    data["reasoning"] = (data.get("reasoning", "") + flush["reasoning"])[-40_000:]
+                    data.setdefault("events", []).extend(flush["events"])
+                    data["events"] = data["events"][-500:]
+                    _apply_ops(data, flush["ops"])
+                    data["updated_at"] = now
+                    _write(path, data)
+            if journal is not None:
+                _append_records(journal[0], _journal_lines(turn_id, now, flush["ops"]))
     except OSError:
         return
 
@@ -235,40 +420,54 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
     if not turn_id:
         return
     path = _turn_path(turn_id)
+    status = status if status in {"complete", "error", "stopped"} else "complete"
+    now = time.time()
     try:
         with _BUFFER_LOCK:
             pending = _PENDING.pop(turn_id, None)
             _TURN_PATHS.pop(turn_id, None)
+            journal = _TURN_JOURNAL.pop(turn_id, None)
+            _STOPPED.discard(turn_id)
         with _locked(path):
             data = _read(path)
-            if data.get("id") != turn_id:
-                return
-            if pending:
-                data["text"] = (data.get("text", "") + pending["text"])[-100_000:]
-                data["reasoning"] = (data.get("reasoning", "") + pending["reasoning"])[-40_000:]
-                data.setdefault("events", []).extend(pending["events"])
-                data["events"] = data["events"][-500:]
-                _apply_ops(data, pending.get("ops", []))
-            data["status"] = status if status in {"complete", "error", "stopped"} else "complete"
-            if reply:
-                data["reply"] = str(reply)[-100_000:]
-                if not data.get("text"):
-                    data["text"] = data["reply"]
-            if error:
-                data["error"] = str(error)[:4000]
-            data["finished_at"] = time.time()
-            data["updated_at"] = data["finished_at"]
-            _write(path, data)
+            if data.get("id") == turn_id:
+                if pending:
+                    data["text"] = (data.get("text", "") + pending["text"])[-100_000:]
+                    data["reasoning"] = (data.get("reasoning", "") + pending["reasoning"])[-40_000:]
+                    data.setdefault("events", []).extend(pending["events"])
+                    data["events"] = data["events"][-500:]
+                    _apply_ops(data, pending.get("ops", []))
+                data["status"] = status
+                if reply:
+                    data["reply"] = str(reply)[-100_000:]
+                    if not data.get("text"):
+                        data["text"] = data["reply"]
+                if error:
+                    data["error"] = str(error)[:4000]
+                data["finished_at"] = now
+                data["updated_at"] = now
+                _write(path, data)
+        if journal is not None:
+            records = _journal_lines(turn_id, now, (pending or {}).get("ops", []))
+            records.append({"at": now, "turn": turn_id, "type": "finish",
+                            "status": status, "reply": str(reply or ""),
+                            "error": str(error or ""), "finished_at": now})
+            _append_records(journal[0], records)
     except OSError:
         return
 
 
-def snapshot(principal: Any = None) -> dict[str, Any]:
+def snapshot(principal: Any = None, session: Any = None) -> dict[str, Any]:
     """Return ``principal``'s latest turn snapshot, or an empty idle record.
 
     With no principal this is the owner's own snapshot: a caller that has not
     named a principal (the desktop, the phone) never reads another person's turn.
+    With ``session`` the per-session journal's newest turn is folded instead, so
+    two conversations no longer overwrite one another.
     """
+    if session:
+        data = _fold_journal(_read_journal(_journal_path(principal, session)))
+        return data or {"status": "idle", "events": []}
     path = _path(principal)
     try:
         with _locked(path):
@@ -278,6 +477,41 @@ def snapshot(principal: Any = None) -> dict[str, Any]:
         return data
     except OSError:
         return {"status": "idle", "events": []}
+
+
+def since(principal: Any = None, session: Any = None,
+          seq: Any = 0) -> list[dict[str, Any]]:
+    """Journal records newer than ``seq`` for a reconnecting client.
+
+    Returns the raw lines (each with its ``seq``), so a client can fold or apply
+    only what it missed.
+    """
+    if not session:
+        return []
+    try:
+        after = int(seq or 0)
+    except (TypeError, ValueError):
+        after = 0
+    return [line for line in _read_journal(_journal_path(principal, session))
+            if int(line.get("seq") or 0) > after]
+
+
+def sessions(principal: Any = None) -> list[dict[str, Any]]:
+    """The sessions ``principal`` has a journal for, newest first."""
+    directory = _journal_dir(principal)
+    try:
+        files = list(directory.glob("*.jsonl"))
+    except OSError:
+        return []
+    out = []
+    for path in files:
+        try:
+            updated = path.stat().st_mtime
+        except OSError:
+            continue
+        out.append({"session": path.stem, "updated": updated})
+    out.sort(key=lambda row: row["updated"], reverse=True)
+    return out
 
 
 def owner(principal: Any = None) -> str:
@@ -312,3 +546,45 @@ def claim(turn_id: str, surface: str,
             return data
     except OSError:
         return None
+
+
+def _stop_path(turn_id: str) -> Path:
+    return _live_dir() / f"stop-{_safe_key(str(turn_id))}"
+
+
+def request_stop(turn_id: Optional[str]) -> bool:
+    """Ask the process that owns ``turn_id`` to abort it.
+
+    Any surface can drop this marker; the owner's event loop notices it at its
+    next stream event and aborts the turn. This is how a turn started on one
+    device is stopped from another.
+    """
+    if not turn_id:
+        return False
+    try:
+        path = _stop_path(turn_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(str(turn_id), encoding="utf-8")
+        return True
+    except OSError:
+        return False
+
+
+def stop_requested(turn_id: Optional[str]) -> bool:
+    """True once a stop was requested for ``turn_id``; clears the marker."""
+    if not turn_id:
+        return False
+    if turn_id in _STOPPED:
+        return True
+    path = _stop_path(turn_id)
+    try:
+        if not path.exists():
+            return False
+    except OSError:
+        return False
+    _STOPPED.add(turn_id)
+    try:
+        path.unlink()
+    except OSError:
+        pass
+    return True
