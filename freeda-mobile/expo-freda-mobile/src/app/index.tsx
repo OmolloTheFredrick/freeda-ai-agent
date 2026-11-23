@@ -669,14 +669,17 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   const modeName = mode ? (MODE_NAMES[mode as ModeId] || mode) : '';
   const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
   const reasoning = String(turn.reasoning || '').trim();
-  const narration = String(turn.stream || '').trim();
+  // The response stream is the text between steps; a turn published by the
+  // server carries it in `text` (the local phone turn in `stream`). Reasoning is
+  // never shown in the strip — it lives in the fold's Thought blocks.
+  const narration = String(turn.stream || turn.text || '').trim();
   const active = streaming || turn.status === 'active';
   // The lead names the step in flight (with a status dot); a finished turn
-  // reads `Completed`. While the turn runs its narration is shown whole below
-  // — it is replaced in place, so clipping it would lose the text — and once the
-  // turn ends the narration lives only inside the fold body.
+  // reads `Completed`. While the turn runs its response stream is shown whole
+  // below — it is replaced in place, so clipping it would lose the text — and
+  // once the turn ends it lives only inside the fold body.
   const { label, tone } = turnActivity(turn, streaming);
-  const liveText = active ? cleanStream(narration || reasoning) : '';
+  const liveText = active ? cleanStream(narration) : '';
   const detail = summarize(reasoning || narration, 700);
   const meta = [
     events.length ? `${events.length} event${events.length === 1 ? '' : 's'}` : '',

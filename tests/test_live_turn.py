@@ -76,6 +76,41 @@ def test_events_and_finish_land_in_the_turns_file(tmp_path, monkeypatch):
     assert live_turn.snapshot() == {"status": "idle", "events": []}
 
 
+def test_snapshot_publishes_ordered_blocks(tmp_path, monkeypatch):
+    """An adopted turn carries ordered parts, so its fold shows the responses."""
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+
+    turn = live_turn.begin("do a thing", "workspace", "code")
+    live_turn.event(turn, "reasoning", {"text": "first I look"})
+    live_turn.event(turn, "text", {"text": "Looking now"})
+    # A tool boundary is not a stream event, so it flushes what came before it.
+    live_turn.event(turn, "tool_start", {"name": "shell", "args": {"cmd": "ls"}})
+    live_turn.event(turn, "tool_end", {"name": "shell", "result": "ok"})
+    live_turn.event(turn, "text", {"text": "Now the answer"})
+    live_turn.finish(turn, "complete", reply="Now the answer")
+
+    data = live_turn.snapshot()
+    assert [b["kind"] for b in data["blocks"]] == ["reasoning", "text", "tool", "text"]
+    assert data["blocks"][0]["text"] == "first I look"
+    assert data["blocks"][1]["text"] == "Looking now"
+    assert data["blocks"][2]["name"] == "shell" and data["blocks"][2]["result"] == "ok"
+    assert data["blocks"][3]["text"] == "Now the answer"
+
+
+def test_streamed_text_rewrites_its_block_in_place(tmp_path, monkeypatch):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+
+    turn = live_turn.begin("hi", "workspace", "code")
+    live_turn.event(turn, "text", {"text": "Hello"})
+    live_turn.event(turn, "text", {"text": "Hello there"})  # cumulative reseed
+    live_turn.event(turn, "tool_start", {"name": "x"})       # flush the stream
+    live_turn.finish(turn, "complete", reply="Hello there")
+
+    blocks = live_turn.snapshot()["blocks"]
+    assert [b["kind"] for b in blocks] == ["text", "tool"]
+    assert blocks[0]["text"] == "Hello there"
+
+
 def test_claim_is_scoped_to_the_principal(tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
 

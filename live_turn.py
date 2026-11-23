@@ -95,6 +95,75 @@ def _write(path: Path, data: dict[str, Any]) -> None:
             pass
 
 
+def _merge_stream(prev: str, chunk: str) -> str:
+    """Fold a streamed chunk, mirroring the phone's ``mergeLiveText``.
+
+    OpenCode re-sends a part's whole text (cumulative), other backends send a
+    delta: a chunk that already starts with what we hold replaces it, a repeat of
+    the tail is ignored, anything else appends -- so nothing is doubled.
+    """
+    prev = str(prev or "")
+    nxt = str(chunk or "")
+    if not nxt:
+        return prev
+    if nxt.startswith(prev):
+        return nxt
+    if prev.endswith(nxt):
+        return prev
+    return prev + nxt
+
+
+def _apply_ops(data: dict[str, Any], ops: list[tuple[str, Any]]) -> None:
+    """Fold buffered stream events into ``data['blocks']``, in arrival order.
+
+    The fold reads an ordered list of parts (thoughts, response streams, tool
+    calls), so an in-between response is its own `Response` foldable once the
+    turn lands in history or on another surface. Text/reasoning rewrite the
+    trailing block of their own kind in place; every other event opens a block.
+    """
+    blocks = data.setdefault("blocks", [])
+    for name, value in ops:
+        if name == "text":
+            last = blocks[-1] if blocks else None
+            if last and last.get("kind") == "text":
+                last["text"] = _merge_stream(str(last.get("text") or ""), value)
+            else:
+                blocks.append({"kind": "text", "text": str(value)})
+        elif name == "reasoning":
+            last = blocks[-1] if blocks else None
+            if last and last.get("kind") == "reasoning":
+                last["text"] = _merge_stream(str(last.get("text") or ""), value)
+            else:
+                blocks.append({"kind": "reasoning", "text": str(value)})
+        elif name == "tool_start":
+            info = value if isinstance(value, dict) else {}
+            blocks.append({"kind": "tool", "name": str(info.get("name") or "tool"),
+                           "args": info.get("args")})
+        elif name == "tool_end":
+            info = value if isinstance(value, dict) else {}
+            tool = str(info.get("name") or "tool")
+            result = info.get("result")
+            result = "" if result is None else (
+                result if isinstance(result, str)
+                else json.dumps(result, ensure_ascii=False, default=str))
+            last = blocks[-1] if blocks else None
+            if last and last.get("kind") == "tool" and last.get("name") == tool:
+                last["result"] = result[:240]
+                last["error"] = info.get("error") is True
+            else:
+                blocks.append({"kind": "tool", "name": tool, "result": result[:240],
+                               "error": info.get("error") is True})
+        elif name in {"notice", "route", "brain_switch"}:
+            info = value if isinstance(value, dict) else {}
+            block: dict[str, Any] = {"kind": name,
+                                     "name": str(info.get("label") or name)}
+            if name == "notice":
+                block["text"] = str(info.get("detail") or "")
+            blocks.append(block)
+        # state/error keep no block; they read from `events`.
+    del blocks[:-200]
+
+
 def begin(prompt: str, source: str, mode: str = "chat",
           principal: Any = None) -> Optional[str]:
     """Start a new live turn for ``principal`` and return its identifier."""
@@ -106,7 +175,7 @@ def begin(prompt: str, source: str, mode: str = "chat",
         "origin": str(source or "desktop"), "owner": str(source or "desktop"),
         "mode": str(mode or "chat"), "prompt": str(prompt or "")[:100_000],
         "status": "active", "started_at": now, "updated_at": now,
-        "text": "", "reasoning": "", "events": [],
+        "text": "", "reasoning": "", "events": [], "blocks": [],
     }
     try:
         with _BUFFER_LOCK:
@@ -130,16 +199,21 @@ def event(turn_id: Optional[str], name: str, payload: Optional[dict] = None) -> 
         safe = json.loads(json.dumps(info, ensure_ascii=False, default=str))
         now = time.time()
         with _BUFFER_LOCK:
-            pending = _PENDING.setdefault(turn_id, {"text": "", "reasoning": "", "events": [], "last_flush": 0.0})
+            pending = _PENDING.setdefault(
+                turn_id,
+                {"text": "", "reasoning": "", "events": [], "ops": [], "last_flush": 0.0})
             if name in {"text", "reasoning"}:
-                pending[name] = (pending[name] + str(info.get("text") or ""))[-(100_000 if name == "text" else 40_000):]
+                chunk = str(info.get("text") or "")
+                pending[name] = (pending[name] + chunk)[-(100_000 if name == "text" else 40_000):]
+                pending["ops"].append((name, chunk))
                 if now - pending["last_flush"] < _FLUSH_INTERVAL:
                     return
             else:
                 pending["events"].append({"type": str(name), "data": safe, "at": now})
+                pending["ops"].append((str(name), safe))
             pending["last_flush"] = now
-            flush = {key: pending[key] for key in ("text", "reasoning", "events")}
-            pending.update(text="", reasoning="", events=[])
+            flush = {key: pending[key] for key in ("text", "reasoning", "events", "ops")}
+            pending.update(text="", reasoning="", events=[], ops=[])
             with _locked(path):
                 data = _read(path)
                 if data.get("id") != turn_id or data.get("status") != "active":
@@ -148,6 +222,7 @@ def event(turn_id: Optional[str], name: str, payload: Optional[dict] = None) -> 
                 data["reasoning"] = (data.get("reasoning", "") + flush["reasoning"])[-40_000:]
                 data.setdefault("events", []).extend(flush["events"])
                 data["events"] = data["events"][-500:]
+                _apply_ops(data, flush["ops"])
                 data["updated_at"] = now
                 _write(path, data)
     except OSError:
@@ -173,6 +248,7 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
                 data["reasoning"] = (data.get("reasoning", "") + pending["reasoning"])[-40_000:]
                 data.setdefault("events", []).extend(pending["events"])
                 data["events"] = data["events"][-500:]
+                _apply_ops(data, pending.get("ops", []))
             data["status"] = status if status in {"complete", "error", "stopped"} else "complete"
             if reply:
                 data["reply"] = str(reply)[-100_000:]
