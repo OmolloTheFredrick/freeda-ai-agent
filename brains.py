@@ -69,12 +69,25 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-BRAIN_NAMES = ("base", "think", "terminal", "code")
+# Core brains own a chain written by ``freeda brain <brain> ...``. Tiers are
+# policy slots a mode can name (see ``context.MODE_TIERS``); a tier with no
+# block of its own reads its parent's chain at read time, so it tracks later
+# changes to that parent until you split it off. Defaults keep the historical
+# behaviour: nothing selects a tier until a mode's config names one.
+CORE_BRAINS = ("base", "think", "terminal", "code")
+TIER_NAMES = ("main", "deep", "fast", "utility", "vision")
+BRAIN_NAMES = CORE_BRAINS + TIER_NAMES
 
-# The terminal brain starts on the think chain until it is given its own block
-# (``freeda brain terminal <provider> <model>``). Keeping the fallback at read
-# time means a later change to think also moves the terminal, until you split it.
-_INHERITS = {"terminal": "think"}
+# A brain whose block is absent inherits the parent named here. Keeping the
+# fallback at read time means a later change to the parent also moves this one.
+_INHERITS = {
+    "terminal": "think",
+    "main": "think",
+    "deep": "think",
+    "fast": "base",
+    "utility": "base",
+    "vision": "base",
+}
 
 # Legacy brain names folded into their current spelling on read, so an
 # existing config keeps working after a rename.
@@ -582,6 +595,21 @@ def chain(brain: str) -> list[Candidate]:
 
 def all_brains() -> dict[str, list[Candidate]]:
     return {brain: chain(brain) for brain in BRAIN_NAMES}
+
+
+def inherited_from(brain: str) -> Optional[str]:
+    """The brain ``brain`` inherits from when it has no block of its own.
+
+    ``None`` when the brain has its own chain (or never inherits). The CLI uses
+    this to show a tier as "inherits think" rather than echo the parent chain.
+    """
+    parent = _INHERITS.get(brain)
+    if parent is None:
+        return None
+    entry = load_brains().get(brain)
+    if isinstance(entry, dict):
+        return None
+    return parent
 
 
 # ---------------------------------------------------------------------------

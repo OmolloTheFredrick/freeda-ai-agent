@@ -1,0 +1,132 @@
+# Freeda Model Tiers & Router — Grounded Implementation Plan
+
+Date: 2026-11-23 (rev 1)
+Basis: an external design proposal ("the proposal") arguing that Freeda should separate *capability* (which tools a mode may use) from *routing* (which model serves the turn), via named model roles, per-turn escalation, a cost cap, and new modes.
+Companion: `docs/IMPLEMENTATION_PLAN.md`, `docs/MEMORY_TIERS_PLAN.md`. This plan is independent of, and composes with, both.
+Authority: this document overrides the proposal where the code says otherwise. "Today" claims below carry `file:line` evidence.
+
+> Naming guard: the proposal calls the model-selection concept a **"role"**. In Freeda, **"role" already means a person's role** — `owner` / `partner` / `family` — in `freeda_core/access.py` and `freeda_core/status.py` (`for_role` `:136`, `block_for_role` `:166`). This plan therefore calls the model-selection concept a **tier**. Do not add a `roles.py`.
+
+## 0. Verdict
+
+The proposal's diagnosis is **directionally right** — model choice is coarse and hardcoded, background work shares the main model, and there is no escalation or cost cap. But **most of the machinery it asks for already exists** under the name *brains*, so the real delta is much smaller than the proposal implies. Build it as **four small, independently shippable phases**, not a rewrite:
+
+1. A **tier table** (named chains) — extends `brains.py`, which already gives us chains, rotation, cooling and persistence.
+2. A **per-turn router** — one new module that picks a tier for the turn.
+3. A **cost cap** — reuses `approvals.py`.
+4. **Background chores pinned to a `utility` tier** — small call-site changes.
+
+The proposed new modes (`research`, `review`, `ambient`, `voice`, `guest`) are a **separate, later track** (§4.5) — they depend on the tier work but are not required by it.
+
+## 1. What exists today — verified
+
+| Capability the proposal asks for | Verified reality | Gap |
+| --- | --- | --- |
+| Capability per mode, editable without code | Already config-driven: `context.py:40` `DEFAULT_MODE_TOOL_NAMES`, `:82` `MODE_TOOL_NAMES`, `:509` `tools_for_mode`, `:226,:256` `reload_tool_config`. Editable via `freeda_tools.json` (modes `chat/plan/work/terminal/code`) with a `~/.freeda/tools.json` override; edits apply live. | None — this is done. |
+| A named model abstraction | `brains.py`: `BRAIN_NAMES = ("base","think","terminal","code")` (`:72`), `_INHERITS` (`:77`), `_LEGACY_BRAINS` (`:81`). Each brain is an ordered **chain** of `{provider, model, key}` with cooldown, rotation and persistence to `~/.freeda/config.json`. | Only 4 names; no finer tiers. |
+| Mode → model routing | Single source of truth `context.brain_for_modes()` (`context.py:387`): code→`code`, terminal→`terminal`, plan/work→`think`, else→`base`. Consumed at `local_qwen_client.py:2941`; resolved to a provider by `_brain_provider` (`:1188`), `_candidate_provider` (`:1167`), `_active_provider` (`:1121`). | Hardcoded; no per-turn choice; no escalation. |
+| Approvals for cost/risky actions | `approvals.py` broker + inline cards; used by the bridge (`mobile_bridge.py:940`) and relay (`approval_relay.py`). | Not used for cost. |
+| Usage telemetry | `~/.freeda/brain-usage-cache.json`, `~/.freeda/brain_state.json`; `freeda_core/status.py` `for_role`/`block_for_role`. | Not used to gate spend. |
+| A CLI to set models | `freeda brain` — `show`, `base|think|code <provider> <model>`, `--chain`, `--key`, `keys`, `health`, `reset`, `rotate`, `check`, `import-pyclaw`, `import-opencode` (`freeda-cli/freeda_cli_brain.py:330`, usage `:1-33`). Writes `~/.freeda/config.json`. | Works; only 3–4 names. |
+
+## 2. Corrections to the proposal
+
+- **2.1 "roles.py" → "tiers".** See the naming guard above. A `roles.py` for models would collide with the principal-role vocabulary already shipped and tested in `freeda_core/access.py` and `freeda_core/status.py`.
+- **2.2 `agents.toml` → `freeda_tools.json`.** Freeda's per-mode tool config is JSON (`freeda_tools.json`, override `~/.freeda/tools.json`). The only TOML in the tree is `config/access.toml` (principals). Recommend keeping JSON; add the tier table there.
+- **2.3 `context.py` already exists.** The proposal implies a new module; `context.py` already owns the mode→capability map and `brain_for_modes`. Extend it; do not create a parallel one.
+- **2.4 "local_qwen_client conflates capability and routing" — imprecise.** Capability is `context.py`; routing is `context.brain_for_modes()` + `brains.py`. The client merely calls both. The only true coupling is that `brain_for_modes` hardcodes the mapping.
+
+## 3. Target design
+
+**Tier** = a named chain in `brains.py`, defaulting to inherit an existing brain's chain:
+
+```
+main    -> inherits think
+deep    -> inherits think        (escalation target)
+fast    -> inherits base
+utility -> inherits base         (background chores)
+vision  -> inherits base         (image-capable)
+code    -> existing code brain
+```
+
+**Mode policy table** in `context.py` (overridable from `freeda_tools.json`):
+
+```json
+"tiers": {
+  "chat": {"tier": "fast"},
+  "plan": {"tier": "main", "escalate_to": "deep"},
+  "work": {"tier": "main", "escalate_to": "deep"},
+  "code": {"tier": "code"}
+}
+```
+
+**Router** (`router.py`): `choose_tier(mode, text, history) -> str`. Default = the mode's tier; escalate to `escalate_to` when the previous turn ended with ≥2 consecutive tool failures; downgrade trivial prompts to `fast`. `brain_for_modes` becomes a thin shim over the table so nothing else changes.
+
+**Cost cap**: estimate the turn's cost from the chosen tier's cheapest chain candidate price × estimated tokens; if it exceeds `FREEDA_TURN_BUDGET`, ask via `approvals.BROKER` before proceeding.
+
+## 4. Phased plan
+
+Each phase ships alone, behind config, defaulting to **today's behavior**.
+
+### 4.1 P1 — Tiers as named chains (no behavior change)
+- `brains.py`: add `main`, `deep`, `fast`, `utility`, `vision` to `BRAIN_NAMES`, each inheriting an existing chain via the `_INHERITS` mechanism. Defaults reproduce the current base/think/code behavior exactly.
+- `context.py`: move the mode→brain mapping out of `brain_for_modes` into a `MODE_TIERS` table seeded from `freeda_tools.json`'s new `tiers` block.
+- `freeda-cli/freeda_cli_brain.py`: accept the new tier names wherever a brain name is accepted (automatic, since the CLI validates against `BRAIN_NAMES`; `_show` prints an unconfigured tier as "inherits …").
+- Test: `test_model_tiers.py` (standalone, run with `.venv/bin/python test_model_tiers.py`) — asserts each tier resolves to the chain it inherits and that the default mode→tier map is unchanged.
+
+### 4.2 P2 — Router
+- New `router.py`: `choose_tier(mode, text, history)`.
+- Wire into `local_qwen_client` where the brain is chosen (`:2941`) and into `_active_provider`.
+- Test: `tests/test_router.py` — trivial input → `fast`; two consecutive tool failures → `deep`; plain turn → mode default.
+
+### 4.3 P3 — Cost cap
+- Estimate spend (chain candidate price × token estimate; reuse `context_utils` windows and `brain-usage-cache.json`). If over `FREEDA_TURN_BUDGET`, ask via `approvals.BROKER`.
+- Test: over-budget turn raises a card; under-budget proceeds.
+
+### 4.4 P4 — Pin background work to `utility`
+- `session_tools.py` (titles/summaries), `news_widget.py`, `song_info.py`: request `tier="utility"` explicitly so they never touch `main`.
+- Test: a summary call resolves to the `utility` chain.
+
+### 4.5 P5 — New modes (separate track)
+- Add to `context.DEFAULT_MODE_TOOL_NAMES` and a per-mode policy block:
+  - `research` — read-only web; **read→no-side-effect taint rule** (no side-effect tool in the same turn after a fetch).
+  - `review` — read-only code review on `deep`; no `git push`.
+  - `ambient` — hidden; `utility`.
+  - `voice` — short replies; `fast`.
+  - `guest` — chat only; zero tools, zero memory.
+- Each new mode needs the two registration seams flagged in `MEMORY_TIERS_PLAN.md` §5: `context.DEFAULT_MODE_TOOL_NAMES` **and** `agent.select_tools`.
+
+## 5. How you set the models you want to use (the ask)
+
+**Today — already one command per brain. No code edits.**
+
+```bash
+freeda brain                       # show every brain and its chain
+freeda brain think tokenharbor gpt-6-luna        # set the head of the think chain
+freeda brain base  mlx qwen/qwen3.5-9b
+freeda brain code  tokenharbor/claude-haiku-5.5
+freeda brain think --chain tokenharbor,openrouter # candidate order (fallbacks)
+freeda brain keys  tokenharbor k1 k2 k3           # key pool for rotation
+freeda brain health [brain]        # availability + cooldowns
+freeda brain rotate tokenharbor    # promote the first usable key
+```
+
+This writes `~/.freeda/config.json` (chains) and reads keys from the git-ignored `freeda.secrets.json`. `freeda brain code …` also rewrites `~/.config/opencode/opencode.json` so OpenCode runs the chosen model.
+
+**After P1 — same mechanism, more names.** A tier is just a brain, so setting a model stays one command:
+
+```bash
+freeda tier deep    tokenharbor gpt-6-luna
+freeda tier utility tokenharbor mimo-v2.6-flash:free
+freeda tier fast    tokenharbor muse-ember
+```
+
+or, equivalently, edit the `tiers` block in `freeda_tools.json` / `~/.freeda/config.json`, or set an env override (`FREEDA_TIER_DEEP=tokenharbor/gpt-6-luna`).
+
+**How easy is it?** Setting models is already a *config* change, not a code change — one CLI command or one JSON block, applied live. The tier work does not make model-setting harder; it gives you **more slots** (fast/main/deep/utility/vision/code) instead of four, each still set with a single command. The only prerequisite is P1 landing; after that, choosing "which model for which kind of work" is a one-line edit per tier.
+
+## 6. Acceptance
+
+- Defaults byte-identical to today until a config value is flipped (P1).
+- `test_model_tiers.py` passing, plus the existing root tests (`test_brain_rotation.py`) staying green.
+- Per `AGENTS.md`: restart the mobile bridge after the change (`.venv/bin/python mobile_bridge.py --restart`) and verify with `bridge.info` `startedAt`/`uptime`.

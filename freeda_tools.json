@@ -1,5 +1,12 @@
 {
   "version": 1,
+  "tiers": {
+    "chat": "base",
+    "plan": "think",
+    "work": "think",
+    "terminal": "terminal",
+    "code": "code"
+  },
   "modes": {
     "chat": [
       "switch_mode",

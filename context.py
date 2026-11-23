@@ -13,6 +13,7 @@ so it is not part of the orb's legacy brain/work/code toggles.
 
 This module owns:
   * MODE_TOOL_NAMES        - which tool names each mode may use (None = all)
+  * MODE_TIERS             - which brain/tier serves each mode's turns
   * MODE_LABELS            - human labels for the orb
   * VALID_MODES / DEFAULT  - validation
   * current_mode()         - read mode from freeda_modes.json, then pyclaw.json
@@ -98,6 +99,26 @@ MODE_LABELS = {
 
 DEFAULT_MODE = "chat"
 VALID_MODES = tuple(MODE_TOOL_NAMES.keys())
+
+# Which brain serves each mode's turns. Editable in ``freeda_tools.json`` under
+# ``tiers`` — a mode maps to a brain name, or to ``{"tier": ..., "escalate_to":
+# ...}`` for a future per-turn router. Defaults reproduce the historical
+# mapping (chat -> base, plan/work -> think, terminal -> terminal, code ->
+# code), so a config that says nothing changes nothing. A value naming a tier
+# (main/deep/fast/utility/vision) resolves through ``brains.py``, where a tier
+# inherits a core chain until it is given its own.
+DEFAULT_MODE_TIERS: dict[str, str] = {
+    "chat": "base",
+    "plan": "think",
+    "work": "think",
+    "terminal": "terminal",
+    "code": "code",
+}
+MODE_TIERS: dict[str, str] = dict(DEFAULT_MODE_TIERS)
+
+# Precedence when a turn carries several modes: the strongest wins, exactly as
+# the old hardcoded ``brain_for_modes`` ordered them.
+_MODE_TIER_PRECEDENCE = ("code", "terminal", "work", "plan", "chat")
 
 
 # ---------------------------------------------------------------------------
@@ -201,6 +222,31 @@ def _normalize_meta(raw: Any) -> tuple[dict[str, dict[str, Any]], list[str]]:
     return meta, warnings
 
 
+def _normalize_tiers(raw: Any) -> tuple[dict[str, str], list[str]]:
+    """The per-mode brain (tier) map, seeded from the built-in defaults.
+
+    Each value is a brain name, or ``{"tier": name, ...}`` for the future
+    router (extra keys are accepted and ignored here). Unknown modes and empty
+    names are reported and skipped, so the defaults stay in force.
+    """
+    warnings: list[str] = []
+    tiers = dict(DEFAULT_MODE_TIERS)
+    if not isinstance(raw, dict):
+        return tiers, warnings
+    for mode, value in raw.items():
+        if mode not in VALID_MODES:
+            warnings.append(f"tiers.{mode}: unknown mode ignored")
+            continue
+        if isinstance(value, dict):
+            value = value.get("tier")
+        name = str(value or "").strip()
+        if name:
+            tiers[str(mode)] = name
+        else:
+            warnings.append(f"tiers.{mode}: expected a brain name, using the default")
+    return tiers, warnings
+
+
 def _normalize_ui(raw: Any) -> tuple[dict[str, dict[str, Any]], list[str]]:
     warnings: list[str] = []
     ui: dict[str, dict[str, Any]] = {}
@@ -251,7 +297,8 @@ def reload_tool_config(force: bool = False) -> dict[str, Any]:
     modes, mode_warnings = _normalize_modes(data.get("modes"))
     meta, meta_warnings = _normalize_meta(data.get("tools"))
     ui, ui_warnings = _normalize_ui(data.get("ui"))
-    warnings.extend(mode_warnings + meta_warnings + ui_warnings)
+    tiers, tier_warnings = _normalize_tiers(data.get("tiers"))
+    warnings.extend(mode_warnings + meta_warnings + ui_warnings + tier_warnings)
 
     MODE_TOOL_NAMES.clear()
     MODE_TOOL_NAMES.update(modes)
@@ -259,6 +306,8 @@ def reload_tool_config(force: bool = False) -> dict[str, Any]:
     TOOL_META.update(meta)
     UI_META.clear()
     UI_META.update(ui)
+    MODE_TIERS.clear()
+    MODE_TIERS.update(tiers)
 
     _CONFIG_CACHE.update({"stamp": stamp, "path": path, "loaded": True,
                           "warnings": tuple(warnings), "data": data})
@@ -385,19 +434,20 @@ def combined_tools(modes: set[str]) -> Optional[list[str]]:
 
 
 def brain_for_modes(modes: set[str]) -> str:
-    """Which brain serves these modes.
+    """Which brain (or tier) serves these modes.
 
-    code -> the code brain (OpenCode); plan/work -> the think brain; anything
-    else (chat, widgets, lean/direct) -> the base brain. Single source of
-    truth, read by ``local_qwen_client`` and ``brains.py`` callers.
+    Reads ``MODE_TIERS`` (editable in ``freeda_tools.json`` under ``tiers``),
+    falling back to the historical mapping: code -> code, terminal -> terminal,
+    plan/work -> think, else base. A configured tier name (main/deep/fast/
+    utility/vision) resolves through ``brains.py``, where a tier inherits a
+    core chain until it is given its own. Single source of truth, read by
+    ``local_qwen_client`` and ``workspace`` callers.
     """
-    if "code" in modes:
-        return "code"
-    if "terminal" in modes:
-        return "terminal"
-    if modes & {"plan", "work"}:
-        return "think"
-    return "base"
+    reload_tool_config()
+    for mode in _MODE_TIER_PRECEDENCE:
+        if mode in modes:
+            return MODE_TIERS.get(mode) or DEFAULT_MODE_TIERS.get(mode, "base")
+    return MODE_TIERS.get("chat") or DEFAULT_MODE_TIERS.get("chat", "base")
 
 
 def needs_memory(modes: set[str]) -> bool:
