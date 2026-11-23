@@ -477,6 +477,10 @@ export default function Index() {
   const scrollViewRef = useRef<ScrollViewInstance>(null);
   const isThinkingRef = useRef(false);
   useEffect(() => { isThinkingRef.current = isThinking; }, [isThinking]);
+  // The newest client, so a turn that outlived a reconnect reads the live
+  // snapshot through the socket that is actually open.
+  const gatewayRef = useRef<GatewayClient | null>(null);
+  useEffect(() => { gatewayRef.current = gateway; }, [gateway]);
 
   const updateOrbState = (newState: 'idle' | 'thinking' | 'speaking' | 'listening') => {
     console.log('[trace] updateOrbState ->', newState);
@@ -487,7 +491,7 @@ export default function Index() {
     `);
   };
 
-  const refreshLiveTurn = async (target: GatewayClient | null = gateway) => {
+  const refreshLiveTurn = async (target: GatewayClient | null = gatewayRef.current) => {
     if (!target) return;
     setRefreshingLive(true);
     try {
@@ -505,7 +509,13 @@ export default function Index() {
         updateOrbState('idle');
       }
     } catch (e: any) {
-      setMicNotice(`Could not refresh live turn: ${e?.message || e}`);
+      // A turn that outlived a reconnect tries to read through the socket it
+      // was started on. The fresh socket adopts the turn on its own, so this
+      // is not something the reader should see as a failure.
+      const reason = String(e?.message || e);
+      if (!/not connected|connection (lost|closed)|timed out/i.test(reason)) {
+        setMicNotice(`Could not refresh live turn: ${reason}`);
+      }
     } finally {
       setRefreshingLive(false);
     }
@@ -576,6 +586,8 @@ export default function Index() {
         if (!alive) return;
         c.useForLogs();
         setGateway(c); setStatus('ready'); setErrMsg(''); setModes(c.modes); setChatState(c.chatState);
+        // A new socket settles whatever the old one failed at; its notice is stale.
+        setMicNotice('');
         // A fresh socket means any turn we were waiting on is settled one way
         // or another; history below is the source of truth.
         setIsThinking(false); setActivity(''); updateOrbState('idle');
