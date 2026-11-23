@@ -191,23 +191,6 @@ function summarize(text: string, max = 220): string {
 }
 
 /**
- * The newest slice of a live stream, so the fold line is rewritten in place as
- * the turn goes rather than showing the head of a growing wall of text.
- */
-function liveTail(text: string, max = 190): string {
-  const clean = String(text || '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[*_`>#]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (clean.length <= max) return clean;
-  const cut = clean.slice(-max);
-  const start = cut.search(/[.!?;]\s/);
-  const body = start > 0 && start < max * 0.5 ? cut.slice(start + 1) : cut;
-  return `…${body.trim()}`;
-}
-
-/**
  * Fold a streamed chunk into the visible text. OpenCode re-sends a part's whole
  * text each time (cumulative), other backends send deltas: a chunk that already
  * starts with what we hold *replaces* it, anything else is appended, and a
@@ -677,11 +660,9 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
   const reasoning = String(turn.reasoning || '').trim();
   const narration = String(turn.stream || '').trim();
-  const live = narration || reasoning;
-  // The lead names the step in flight (with a status dot); the raw thinking is
-  // the preview below, and a finished turn reads `Completed`.
+  // The lead names the step in flight (with a status dot); a finished turn
+  // reads `Completed`. The narration itself stays only inside the fold body.
   const { label, tone } = turnActivity(turn, streaming);
-  const tail = liveTail(live, 190);
   const detail = summarize(reasoning || narration, 700);
   const meta = [
     events.length ? `${events.length} event${events.length === 1 ? '' : 's'}` : '',
@@ -732,9 +713,6 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
           <Text style={styles.foldActive}>Active on {liveDeviceShort(owner)}</Text>
         )}
       </Pressable>
-      {!open && !!tail && (
-        <Text numberOfLines={2} style={styles.foldTail}>{tail}</Text>
-      )}
       {open && (
         <View style={styles.foldExpand}>
           {nodes.length ? (
@@ -2193,7 +2171,6 @@ const styles = StyleSheet.create({
   foldDot: { color: '#6b7ba3', fontSize: 11 },
   foldChevron: { marginLeft: 4 },
   foldActive: { color: '#93a1c4', fontSize: 12, fontWeight: '600', marginTop: 3 },
-  foldTail: { color: '#b9c6e6', fontSize: 13, lineHeight: 19, marginTop: 6 },
   foldExpand: { paddingTop: 6, gap: 1 },
   foldDetail: { color: '#aab6d6', fontSize: 12.5, lineHeight: 18, marginBottom: 6 },
   // One collapsible block per step, hidden until tapped, like Claude's groups.
