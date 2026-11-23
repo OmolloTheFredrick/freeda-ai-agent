@@ -121,12 +121,17 @@ def _show(brains: Any, usage: bool = True, fresh: bool = False) -> int:
     text = False
     for brain in brains.BRAIN_NAMES:
         candidates = brains.chain(brain)
+        parent = getattr(brains, "inherited_from", lambda _b: None)(brain)
         print(f"  {brain}")
         pad = "    "
         if brain == "code":
             agents = _code_agents()
             print(f"    opencode{agents['opencode']}")
             pad = "      "
+        if parent:
+            print(f"{pad}(inherits {parent})")
+            text = True
+            continue
         if not candidates:
             print(f"{pad}(unset — no model pinned)")
             text = True
@@ -176,7 +181,8 @@ def _show(brains: Any, usage: bool = True, fresh: bool = False) -> int:
         print(f"\n  secrets: {brains.secrets_path()}")
     except Exception:  # noqa: BLE001
         pass
-    print("  set with: freeda brain <base|think|code> <provider> [model]")
+    print("  set with: freeda brain <name> <provider> [model]")
+    print("  names:    base|think|code (core) · main|deep|fast|utility|vision (tiers)")
     print("  pools:    freeda brain import-pyclaw | import-opencode")
     print("  health:   freeda brain health [brain]")
     print("  usage:    live per key (cached 5m) · --fresh to re-read · --no-usage to skip")
@@ -334,7 +340,8 @@ def cmd_brain(args: argparse.Namespace) -> int:
     if action == "health":
         target = rest[0].lower() if rest else None
         if target and target not in brains.BRAIN_NAMES:
-            print(f"✗ unknown brain {target!r}; use base, think, or code.",
+            print(f"✗ unknown brain {target!r}; use a known brain name "
+                  f"(see `freeda brain`).",
                   file=sys.stderr)
             return 2
         return _health(brains, target)
@@ -342,7 +349,8 @@ def cmd_brain(args: argparse.Namespace) -> int:
     if action == "reset":
         target = rest[0].lower() if rest else None
         if target and target not in brains.BRAIN_NAMES:
-            print(f"✗ unknown brain {target!r}; use base, think, or code.",
+            print(f"✗ unknown brain {target!r}; use a known brain name "
+                  f"(see `freeda brain`).",
                   file=sys.stderr)
             return 2
         path = brains.reset_cooldowns(target)
@@ -509,7 +517,8 @@ def cmd_brain(args: argparse.Namespace) -> int:
         return 0
 
     if action not in brains.BRAIN_NAMES:
-        print(f"✗ unknown target {action!r}; use base, think, code, health, "
+        print(f"✗ unknown target {action!r}; use a brain "
+              f"(base|think|code|main|deep|fast|utility|vision), or health, "
               f"keys, reset, prune, check, rotate, import-pyclaw, or "
               f"import-opencode.",
               file=sys.stderr)
