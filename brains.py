@@ -797,15 +797,42 @@ def exhausted_message(brain: str) -> str:
     return f"Every {brain} key is out of quota or cooling down"
 
 
+def _rank_blocks(cands: list[Candidate]) -> list[Candidate]:
+    """Keep the chain's provider/model order; healthiest key first in each block.
+
+    ``order`` prefers a low-usage key over an unknown one, but only *within* a
+    chain entry. A later entry is a fallback and must not jump ahead of an
+    earlier one that still has a healthy key. Without this, adding a second
+    provider (e.g. TokenHarbor behind OpenRouter) let its lower-usage keys
+    preempt the primary, because the two providers' usage figures are not
+    comparable: an OpenRouter ``free_used/50`` and a TokenHarbor 7-day plan
+    percentage are different scales.
+    """
+    blocks: dict[tuple[str, str], list[Candidate]] = {}
+    seq: list[tuple[str, str]] = []
+    for cand in cands:
+        key = (cand.provider, cand.model)
+        if key not in blocks:
+            blocks[key] = []
+            seq.append(key)
+        blocks[key].append(cand)
+    out: list[Candidate] = []
+    for key in seq:
+        out.extend(sorted(blocks[key], key=_usage_rank))
+    return out
+
+
 def order(brain: str,
           candidates: Optional[Iterable[Candidate]] = None) -> list[Candidate]:
     """The chain in the order the next turn will try it.
 
     Cooling candidates are dropped, soonest to recover first when every one of
     them is cooling, then keys whose recorded quota window is still open are
-    skipped. Falls open to the full chain rather than returning nothing, so a
-    turn always has somewhere to go. ``local_qwen_client`` walks this same
-    order, so the model reported as "next" is the one that actually runs.
+    skipped. The surviving keys keep the chain's provider/model order, with the
+    healthiest key first inside each entry (see :func:`_rank_blocks`). Falls open
+    to the full chain rather than returning nothing, so a turn always has
+    somewhere to go. ``local_qwen_client`` walks this same order, so the model
+    reported as "next" is the one that actually runs.
 
     Pass ``candidates`` when the caller already has the chain, to skip a second
     read of the brain config.
@@ -825,10 +852,7 @@ def order(brain: str,
             key=lambda c: (snap.get(c.id) or {}).get("cooldown_s", 0.0))
     live = [cand for cand in ordered if _quota_ok(cand)]
     if live:
-        # Best known-good first: a key with a recorded low usage is tried ahead
-        # of one that is merely unknown, so the first attempt is the one most
-        # likely to answer instead of walking the pool in chain order.
-        return sorted(live, key=_usage_rank)
+        return _rank_blocks(live)
     return ordered
 
 
