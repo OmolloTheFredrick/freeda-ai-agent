@@ -175,15 +175,24 @@ function historySnapshot(turn: HistoryTurn): LiveTurnSnapshot {
 }
 
 /**
- * Condense a long reasoning/narration stream to something readable: strip
- * markup and fenced code, collapse whitespace, and cut at a sentence boundary.
+ * Strip fenced code and markup from a streamed chunk and collapse whitespace,
+ * without cutting anything: the live narration is replaced in place, so it is
+ * shown whole while the turn runs.
  */
-function summarize(text: string, max = 220): string {
-  const clean = String(text || '')
+function cleanStream(text: string): string {
+  return String(text || '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/[*_`>#]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Condense a long reasoning/narration stream to something readable: clean it,
+ * then cut at a sentence boundary.
+ */
+function summarize(text: string, max = 220): string {
+  const clean = cleanStream(text);
   if (clean.length <= max) return clean;
   const cut = clean.slice(0, max);
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '), cut.lastIndexOf(', '));
@@ -646,8 +655,9 @@ function StatusDot({ tone }: { tone: 'active' | 'error' | 'done' }) {
 // The fold a turn shows: Freeda's portrait and name (with the turn's mode, as
 // the desktop row reads) on one line, then a full-width fold row that lines up
 // with the reply bubble below. While the turn runs the row leads with the kind
-// of step in flight (`Thinking`, `Calling a tool`, ...) and a status dot; a
-// finished turn reads `Completed`. The event count and device sit at the far
+// of step in flight (`Thinking`, `Calling a tool`, ...) and a status dot, with
+// the narration shown whole underneath; a finished turn reads `Completed` and
+// drops that narration to the fold. The event count and device sit at the far
 // right, next to the chevron, so they read apart from the lead. The full
 // narration and reasoning stay behind the chevron as Thought/Response
 // foldables.
@@ -660,9 +670,13 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
   const reasoning = String(turn.reasoning || '').trim();
   const narration = String(turn.stream || '').trim();
+  const active = streaming || turn.status === 'active';
   // The lead names the step in flight (with a status dot); a finished turn
-  // reads `Completed`. The narration itself stays only inside the fold body.
+  // reads `Completed`. While the turn runs its narration is shown whole below
+  // — it is replaced in place, so clipping it would lose the text — and once the
+  // turn ends the narration lives only inside the fold body.
   const { label, tone } = turnActivity(turn, streaming);
+  const liveText = active ? cleanStream(narration || reasoning) : '';
   const detail = summarize(reasoning || narration, 700);
   const meta = [
     events.length ? `${events.length} event${events.length === 1 ? '' : 's'}` : '',
@@ -713,6 +727,9 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
           <Text style={styles.foldActive}>Active on {liveDeviceShort(owner)}</Text>
         )}
       </Pressable>
+      {!open && !!liveText && (
+        <Text style={styles.foldTail}>{liveText}</Text>
+      )}
       {open && (
         <View style={styles.foldExpand}>
           {nodes.length ? (
@@ -2171,6 +2188,7 @@ const styles = StyleSheet.create({
   foldDot: { color: '#6b7ba3', fontSize: 11 },
   foldChevron: { marginLeft: 4 },
   foldActive: { color: '#93a1c4', fontSize: 12, fontWeight: '600', marginTop: 3 },
+  foldTail: { color: '#b9c6e6', fontSize: 13, lineHeight: 19, marginTop: 6 },
   foldExpand: { paddingTop: 6, gap: 1 },
   foldDetail: { color: '#aab6d6', fontSize: 12.5, lineHeight: 18, marginBottom: 6 },
   // One collapsible block per step, hidden until tapped, like Claude's groups.
