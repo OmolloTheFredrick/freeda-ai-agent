@@ -891,20 +891,78 @@ def _emitter(on_event: Optional[Callable[[str, dict], None]]) -> Callable[..., N
     return emit
 
 
-def _retry_after_seconds(exc: Exception) -> str:
-    """Best-effort extraction of a Retry-After header."""
+def _rate_limit_headers(exc: Exception) -> dict[str, str]:
+    """A case-insensitive header map off an SDK or urllib exception, if any.
+
+    The OpenAI SDK keeps headers on ``exc.response.headers``; ``urllib`` keeps
+    them on ``exc.headers`` (an ``email.message.Message``). Anything else (a bare
+    text error, an OpenCode stderr line) yields ``{}``.
+    """
     response = getattr(exc, "response", None)
     headers = getattr(response, "headers", None) if response is not None else None
     if headers is None:
         headers = getattr(exc, "headers", None)
-    if headers is not None:
+    if headers is None:
+        return {}
+    try:
+        return {str(k).lower(): str(v) for k, v in headers.items()}
+    except Exception:  # noqa: BLE001 - a header sniff must never break a call
         try:
-            value = headers.get("retry-after") or headers.get("Retry-After")
-        except Exception:
-            value = None
-        if value:
-            return str(value).strip()
+            return {str(k).lower(): str(v) for k, v in dict(headers).items()}
+        except Exception:  # noqa: BLE001
+            return {}
+
+
+def _reset_epoch(value: Any) -> Optional[float]:
+    """A Unix epoch from a header value, accepting seconds or milliseconds."""
+    try:
+        num = float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    if num <= 0:
+        return None
+    # A millisecond epoch is ~1e12; a second epoch ~1e9.
+    return num / 1000.0 if num > 1e11 else num
+
+
+def _retry_after_seconds(exc: Exception) -> str:
+    """Best-effort retry delay: ``Retry-After``, else ``X-RateLimit-Reset``.
+
+    OpenRouter answers a 429 with no ``Retry-After`` but an ``X-RateLimit-Reset``
+    epoch. Reading it here turns the old ``"unknown"`` — which made ``brains``
+    fall back to a blind exponential backoff — into the provider's real reset.
+    """
+    headers = _rate_limit_headers(exc)
+    value = headers.get("retry-after")
+    if value:
+        return str(value).strip()
+    epoch = _reset_epoch(headers.get("x-ratelimit-reset"))
+    if epoch is not None:
+        return str(max(0, int(round(epoch - time.time()))))
     return "unknown"
+
+
+def _rate_limit_reset_hint(exc: Exception) -> str:
+    """``" x-ratelimit-reset=<epoch>"`` when a header names a future reset.
+
+    ``brains.reset_at_from_error`` matches this token, so the candidate's
+    cooldown ends exactly when the provider says instead of after a blind
+    backoff. Empty when no usable header is present.
+    """
+    epoch = _reset_epoch(_rate_limit_headers(exc).get("x-ratelimit-reset"))
+    if epoch is not None and epoch > time.time():
+        return f" x-ratelimit-reset={int(epoch)}"
+    return ""
+
+
+def _rate_limit_error(provider: str, model: str, exc: Exception,
+                      *, prefix: str = "") -> RateLimitAPIError:
+    """One ``RateLimitAPIError`` carrying the provider's own reset when given."""
+    retry_after = _retry_after_seconds(exc)
+    lead = prefix or f"Rate limited by {provider} ({model})."
+    message = f"{lead} Retry after {retry_after}s.{_rate_limit_reset_hint(exc)}"
+    return RateLimitAPIError(message, provider=provider, model=model,
+                             retry_after=retry_after)
 
 
 def _is_rate_limit_error(exc: Exception) -> bool:
@@ -1837,12 +1895,7 @@ class LocalLMClient:
             provider = getattr(model_config, "provider", "") or "pyclaw"
             model = getattr(model_config, "model_id", "") or "unknown"
             if _handle_rate_limit(exc, provider, model, emit=emit):
-                raise RateLimitAPIError(
-                    f"Rate limited by {provider} ({model}). "
-                    f"Retry after {_retry_after_seconds(exc)}s.",
-                    provider=provider, model=model,
-                    retry_after=_retry_after_seconds(exc),
-                ) from exc
+                raise _rate_limit_error(provider, model, exc) from exc
             raise APIError(f"PyClaw request failed ({type(exc).__name__}): {exc}") from exc
 
         close_segment()
@@ -2086,12 +2139,7 @@ class LocalLMClient:
                 raise LocalBackendError(str(exc)) from exc
             except Exception as exc:
                 if _handle_rate_limit(exc, provider.name, provider.model, emit=emit):
-                    raise RateLimitAPIError(
-                        f"Rate limited by {provider.name} ({provider.model}). "
-                        f"Retry after {_retry_after_seconds(exc)}s.",
-                        provider=provider.name, model=provider.model,
-                        retry_after=_retry_after_seconds(exc),
-                    ) from exc
+                    raise _rate_limit_error(provider.name, provider.model, exc) from exc
                 raise APIError(f"OpenCode request failed ({type(exc).__name__}): {exc}") from exc
             if attempt_text or not use_session:
                 break
@@ -2106,12 +2154,7 @@ class LocalLMClient:
                 self._failover["opencode_session"] = session_id
             error = RuntimeError(last_error)
             if _handle_rate_limit(error, provider.name, provider.model, emit=emit):
-                raise RateLimitAPIError(
-                    f"Rate limited by {provider.name} ({provider.model}). "
-                    f"Retry after {_retry_after_seconds(error)}s.",
-                    provider=provider.name, model=provider.model,
-                    retry_after=_retry_after_seconds(error),
-                ) from error
+                raise _rate_limit_error(provider.name, provider.model, error) from error
             raise APIError(last_error)
         # Keep one conversation for both agents: record the id OpenCode used and
         # append this turn so Copilot can pick it up after a switch.
@@ -2662,12 +2705,7 @@ class LocalLMClient:
                     if "error" in chunk:
                         error = RuntimeError(str(chunk["error"]))
                         if _handle_rate_limit(error, prov.name, prov.model, emit=emit):
-                            raise RateLimitAPIError(
-                                f"Rate limited by {prov.name} ({prov.model}). "
-                                f"Retry after {_retry_after_seconds(error)}s.",
-                                provider=prov.name, model=prov.model,
-                                retry_after=_retry_after_seconds(error),
-                            ) from error
+                            raise _rate_limit_error(prov.name, prov.model, error) from error
                         raise APIError(str(chunk["error"]))
                     if isinstance(chunk.get("usage"), dict):
                         self._direct_usage = chunk["usage"]
@@ -2693,11 +2731,9 @@ class LocalLMClient:
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
                 _handle_rate_limit(exc, prov.name, prov.model, emit=emit)
-                retry_after = _retry_after_seconds(exc)
-                raise RateLimitAPIError(
-                    f"{prov.name} rate limited (HTTP 429). Retry after {retry_after}s.",
-                    provider=prov.name, model=prov.model, retry_after=retry_after,
-                ) from exc
+                raise _rate_limit_error(
+                    prov.name, prov.model, exc,
+                    prefix=f"{prov.name} rate limited (HTTP 429).") from exc
             detail = exc.read().decode("utf-8", errors="replace")[:400]
             raise APIError(f"{prov.name} HTTP {exc.code}: {detail}") from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
@@ -2726,12 +2762,7 @@ class LocalLMClient:
                                              tools=[], model=model_config, debug=False))
             except Exception as exc:
                 if _handle_rate_limit(exc, prov.name, prov.model, emit=emit):
-                    raise RateLimitAPIError(
-                        f"Rate limited by {prov.name} ({prov.model}). "
-                        f"Retry after {_retry_after_seconds(exc)}s.",
-                        provider=prov.name, model=prov.model,
-                        retry_after=_retry_after_seconds(exc),
-                    ) from exc
+                    raise _rate_limit_error(prov.name, prov.model, exc) from exc
                 raise
             answer = _strip_fake_tool_calls(answer)
             if on_event is not None and answer:
