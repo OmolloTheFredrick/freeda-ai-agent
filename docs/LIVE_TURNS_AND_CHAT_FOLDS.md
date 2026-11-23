@@ -1,224 +1,184 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-23
-Status: plan — Phase 0 shipped, Phases 1–5 open
+Date: 2026-11-23 (rev 2)
+Status: plan — mobile PoC shipped, session-scoped journal still open
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
-`workspace.py`, `reasoning_store.py`, and the phone's `src/app/index.tsx` at
-`d31c019`. File:line evidence is attached to each claim.
+`code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
+and the phone's `src/app/index.tsx`. File:line evidence is attached.
 
-Scope: make a chat turn observable from any surface, live while it runs and
-coherent as history afterwards, and render every turn as one simple foldable
-row (Claude-style). Mobile is the proof of concept; the workspace follows.
+Scope: make a chat turn observable from any surface — live while it runs, and
+coherent as history afterwards — and render every turn as one simple foldable
+row (Claude-style). Mobile is the proof of concept; the desktop follows.
+
+This revision folds in the second round of reports: the "Continue" block, the
+`Refresh live turn` → `Jump to latest` merge, auto-scroll, narration leaking into
+the final reply, `Done · N events · Freeda {device}` on every turn, and the
+metadata row under a finished reply.
 
 ---
 
 ## 0. Verdict
 
-The goal is right, and most of the plumbing already exists — `live_turn.py`
-keeps a turn on disk so a reconnecting surface can adopt it, and both the
-phone and the workspace already poll it. Two assumptions in the request are
-wrong, though, and they are the reason it feels unreliable:
+The direction is right and most plumbing exists. Three assumptions in the
+reports were wrong, and each is worth stating plainly:
 
-1. **There is not "one live turn per session" — there is one per principal.**
-   Every new turn overwrites the previous snapshot. A turn running in session
-   A disappears from view the moment session B starts, and opening session B
-   can never show session A's live work.
-2. **Workspace code-mode turns are not published at all.** The snapshot is
-   written by `assistant.ask` (orb / desktop chat) and
-   `mobile_bridge.run_turn` (phone, Telegram). The workspace's code stream is
-   driven from the page against the OpenCode server and never calls
-   `live_turn.begin` — so the mode most used on the desktop is the one the
-   phone cannot see.
+1. **The block you hit is not the turn lock — it is a client-side navigation
+   guard.** `SessionDrawer.tsx` refused to open/follow a chat while `busy`
+   (`if (busy) { setError('Freeda is still working; …'); return; }`), with
+   `busy={isThinking}`. The bridge's `TURN_LOCK` only guards *sending*
+   (`mobile_bridge.py:1165`). Opening a session was always safe server-side.
+2. **The reasoning channel was already separate.** What leaked into the answer
+   was *narration text* between tool calls — the OpenCode text stream was
+   concatenated (`"".join(answer_parts)`), so "Let me check…" and "Now I'll
+   edit…" came back above the real reply. The fix is "answer = the last text
+   block", not "hide reasoning".
+3. **"Live across devices" is still only true for the newest turn per person.**
+   `live_turn` keeps one slot per *principal*, not per session, and workspace
+   code-mode turns never publish to it. That is the open work (§4), not
+   something the pill or auto-scroll can fix.
 
-There is also an actual bug behind "Could not refresh live turn: not
-connected" — it is a stale client, not a connectivity problem — fixed on
-mobile in this change (§2.4).
-
-Everything else (fold UI, avatar, trailing whitespace, orb icon/show-hide/fan)
-folds in below as Phases 3–5 without changing the direction.
+Two things are genuinely missing and are the real gap: a **session-scoped
+journal** (so a turn in chat A is not lost when chat B starts) and **publishing
+workspace code turns** (the desktop mode that is invisible to the phone today).
 
 ---
 
-## 1. What is already true
+## 1. What shipped this round
 
-| Capability | Evidence | State |
-|---|---|---|
-| A turn is persisted outside the UI | `live_turn.py:98` `begin()`, `:123` `event()`, `:157` `finish()`, `:190` `snapshot()` | done |
-| Survives socket drops, readable by any surface | `~/.freeda/live_turn.json`, atomic write `live_turn.py:83` | done |
-| Per-principal isolation (owner vs Telegram family) | `_path()` `live_turn.py:47`, `principal_key` | done |
-| Approval ownership handover | `claim()` `live_turn.py:215`; `live_turn_claim` in `workspace.py:6726`, `mobile_bridge.py:1248` | done |
-| Phone recovers on connect | `index.tsx` connect `.then` → `c.liveTurn()` | done |
-| Phone polls a running turn | `index.tsx:660` (1.5 s while `status === 'active'`) | done |
-| Desktop recovers a turn | `workspace.py:1774` `refreshLiveTurn`, `:1743` `pollAdoptedLive` | done |
-| Reasoning survives a turn | `reasoning_store.py:25` `append`, `:40` `load` | done |
-| Fold for *recovered* turns | `workspace.py:1624` `paintAdoptedProgress`; `index.tsx` `TurnProgress` | done |
-| Fold for *every* turn | — | **missing** |
+Mobile `expo-freda-mobile` + the Python behind it (working tree, this revision):
 
-So "persistent across devices" is half-built: the record persists, but it is
-last-writer-wins, per principal, and only for some turns.
+| Change | Where |
+|---|---|
+| Navigation never gated on a running turn | `SessionDrawer.tsx` (guard removed, `busy` prop dropped); `index.tsx` `startNewChat` + header New-chat button unblocked |
+| `Refresh live turn` folded into a floating `Jump to latest` pill | `index.tsx` `JumpPill`, replacing the inline refresh row |
+| Glow ring while a turn is live or the reader has scrolled up | `JumpPill` (`Animated.loop` on a ring) |
+| Auto-scroll that follows the tail and lands on the latest turn | `index.tsx` `followTail` + `onScroll` + `onContentSizeChange` + `historyTick` |
+| Final answer is the last text block, not the narration | `local_qwen_client.py` `_final_answer` at the OpenCode answer site |
+| `Done · N events · Freeda {device}` on every turn, incl. history | `TurnProgress` label; `_history_turn` in `mobile_bridge.chat_history` |
+| Metadata row under a finished reply (model · mode · tools · time · copy) | `TurnMeta` in `index.tsx`; `meta` event from `gateway.chat`; history `turn` payload |
+| Copy button | `expo-clipboard` (new dependency — needs a dev-build rebuild) |
+| Tests | `tests/test_final_answer.py` |
+
+Earlier in this session (already committed): `d31c019` mobile fold + portrait +
+whitespace fix, `17715ce` stale-client "not connected" fix, `96385c5` the first
+draft of this plan + decision 0028.
+
+Verified: mobile `npx tsc --noEmit` exit 0; `npx expo lint` unchanged at 10
+pre-existing problems; `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`
+**458 passed**.
 
 ---
 
 ## 2. Corrections, with evidence
 
-### 2.1 One slot per principal, not per session
+### 2.1 The "Continue" block is client-side (fixed)
 
-`begin()` writes a fresh document to one path and replaces it
-(`live_turn.py:104-115`). The file has no `session` or `conversation` field.
-Consequence: the snapshot is *the latest turn for that person*, whichever
-chat it belongs to. The workspace's "Refresh live turn"
-(`workspace.py:1774`) and the phone's adopt path
-(`index.tsx` `liveRecovery`) therefore cannot attach a turn to the session it
-belongs to; they can only append it to whatever is on screen.
+The drawer refused navigation while a turn ran. The bridge never did: only
+`run_chat` checks `TURN_LOCK` (`mobile_bridge.py:1165`), and it guards *sending*.
+`chats.open` / `chats.new` / `chats.follow` (`mobile_bridge.py:626-661`) do not
+look at busy. **Fix:** removed the guard so opening, following and starting a
+chat always work; a turn can be watched or stopped from any surface.
 
-**Correction:** key the record by session. `parent`/session id must be part of
-the record and the file name (see §3.1).
+### 2.2 The live slot is per principal, not per session
 
-### 2.2 Workspace code mode does not publish
+`begin()` replaces one document (`live_turn.py:104-115`) with no session field.
+A turn in session A vanishes when session B starts. `since(seq)` and a
+session-keyed path are the fix (§4.1).
 
-`live_turn` is imported in exactly three places: `mobile_bridge.py` (`:1095`,
-`:1106`), `assistant.py` (`:263`), and tests. It is not called anywhere in
-`workspace.py`; the only `live_turn` token there is the `live_turn_snapshot`
-RPC name (`workspace.py:1748`). Code-mode turns run through the workspace's
-own `/api` proxies to the OpenCode server, so no snapshot is written.
+### 2.3 Workspace code mode does not publish
 
-**Correction:** the workspace's server-side code path publishes to the same
-journal as everything else (§3.3, Phase 2). This is the single change that
-makes the feature true for the mode you actually use.
+`live_turn` is imported only in `mobile_bridge.py` (`:1095`, `:1106`) and
+`assistant.py` (`:263`). `workspace.py` only calls the `live_turn_snapshot` RPC.
+Code turns stream from the OpenCode server through the workspace's own `/api`
+path, so the desktop mode you use most is the one the phone cannot see (§4.2).
 
-### 2.3 "As soon as connected" is a poll of the newest snapshot, not a replay
+### 2.4 "Not connected" was a stale client (fixed, committed)
 
-Both clients do this:
+A turn captured its `GatewayClient`; after a reconnect the turn's `finally`
+called `refreshLiveTurn()` on the dead socket → `not connected`
+(`gateway.ts:405`), left under the composer while the header said Connected.
+Fixed with `gatewayRef`, transport failures ignored, and the notice cleared on
+ready (`17715ce`).
 
-- phone: on connect, one `chat.live`; while active, `setInterval` 1.5 s
-  (`index.tsx:660`);
-- workspace: adopt once, then `ADOPTED_POLL_MS = 1500`
-  (`workspace.py:1599`, `:1743`).
+### 2.5 Narration leaked because text was concatenated (fixed)
 
-`live_turn.event` coalesces deltas into a 0.35 s flush and keeps only the
-current text/reasoning/events (`live_turn.py:133-152`), so a surface that
-reconnects mid-turn sees the *latest* state, not the missed events. That is
-enough to "show what is happening" but not to make history coherent: there is
-nothing to resume *from*, and no way to know whether a gap was skipped.
+`assistant_blocks` already separates `text` / `reasoning` / `tool`, and merges
+consecutive text (`local_qwen_client.py:2121-2142`). The answer was
+`"".join(answer_parts)`. **Fix:** `_final_answer(blocks, parts)` returns the
+last text block; the whole stream still lands in `blocks` for the fold.
 
-**Correction:** add a monotonic `seq` to the record and expose
-`live_turn.since(seq)`; clients resume from their last seq instead of
-re-reading the whole snapshot (§3.3).
-
-### 2.4 The "not connected" notice is a stale client — fixed
-
-Path, exactly:
-
-1. `handleSend` captures the `gateway` instance in its closure.
-2. If the socket drops mid-turn, the app receives `offline`, sets
-   `reconnectTick` (`index.tsx:553-563`), tears down the client and builds a
-   new `GatewayClient` (`index.tsx:531,621`).
-3. The turn's `finally` still calls `refreshLiveTurn()` (`index.tsx:909`)
-   against the **old** instance, whose `ws` is now `null`. `request()`
-   rejects `new Error('not connected')` (`gateway.ts:405`).
-4. The catch wrote that message into `micNotice`
-   (`index.tsx` before this change), and `micNotice` was never cleared, so it
-   stayed under the composer while the header — driven by the new client —
-   said "Connected".
-
-Fixed in this change:
-
-- `gatewayRef` always points at the live client; `refreshLiveTurn()` defaults
-  to it.
-- Transport failures (`not connected`, `connection lost/closed`, `timed out`)
-  from a refresh are treated as "no live turn right now", not as an error.
-- The notice is cleared when a new socket becomes ready.
-
-Residual risk: `micNotice` is still a shared sink for microphone, attachment,
-mode and chat errors. Phase 3.4 splits it into a mic notice and a transient
-status line with a timeout.
-
-### 2.5 Smaller: `assistant.ask` drops the principal
+### 2.6 `assistant.ask` dropped the principal (latent)
 
 `assistant.ask` resolves `principal` (`assistant.py:267`) but calls
-`live_turn.begin(t, source, mode_name)` without passing it
-(`assistant.py:270`). `mobile_bridge.run_turn` passes it correctly
-(`:1107`). Today `assistant.ask` serves owner-local surfaces, so it is latent,
-but it is a cross-principal leak waiting for a second surface. Pass the
-resolved principal.
+`live_turn.begin(t, source, mode_name)` without it (`:270`); `run_turn` passes it
+(`:1107`). Latent today, a cross-principal leak tomorrow. Pass it (§5, Phase 1).
 
 ---
 
-## 3. Target architecture
+## 3. What is already true
 
-### 3.1 One journal per session
+| Capability | Evidence | State |
+|---|---|---|
+| Turn persisted outside the UI | `live_turn.py:98/:123/:157/:190` | done |
+| Survives socket drops | `~/.freeda/live_turn.json`, atomic write `:83` | done |
+| Per-principal isolation | `_path()` `:47` | done |
+| Approval handover | `claim()` `:215`; RPC in both bridges | done |
+| Phone recovers + polls live | connect `.then` → `liveTurn()`; 1.5 s poll | done |
+| Desktop recovers a turn | `workspace.py:1774`, `:1743` | done |
+| Reasoning survives a turn | `reasoning_store.py:25/:40` | done |
+| Fold for the phone's own + recovered turns | `index.tsx` `TurnProgress` | done |
+| Fold + metadata for history (code mode) | `_history_turn` → `chat_history` | done (this rev) |
+| Session-scoped live turns | — | **missing** (§4.1) |
+| Workspace code turns published | — | **missing** (§4.2) |
+| Cross-surface stop | — | **missing** (§6.2) |
 
-New on-disk shape, written by every surface:
+---
+
+## 4. Target architecture (the real unblockers)
+
+### 4.1 One journal per session
 
 ```
 ~/.freeda/live/<principal>/<session>.jsonl
 ```
 
 - one line per mutation: `{seq, at, turn, type, ...}`;
-- first line per turn: `{type:"turn", id, prompt, source, origin, owner,
-  mode, status:"active", started_at}`;
-- then `{type:"text"|"reasoning"|"tool_start"|"tool_end"|"route"|
-  "notice"|"brain_switch"|"error", data}`;
+- first line per turn: `{type:"turn", id, prompt, source, origin, owner, mode,
+  status:"active", started_at}`;
+- then `{type:"text"|"reasoning"|"tool_start"|"tool_end"|"route"|"notice"|
+  "brain_switch"|"error", data}`;
 - last: `{type:"finish", status, reply, error, finished_at}`.
 
-`live_turn.snapshot(session)` folds the journal to the same dict shape the
-clients already consume, so `LiveTurnSnapshot` does not change. `seq` is
-global per journal, so a client can ask for `since: n`.
+`snapshot(session)` folds the journal to the dict shape clients already consume,
+so `LiveTurnSnapshot` only gains additive `session`/`seq`. `since(seq)` returns
+deltas for a reconnecting client. Keep `~/.freeda/live_turn.json` as a
+compatibility read for one release.
 
-Keep `~/.freeda/live_turn.json` as a compatibility read for one release:
-`snapshot()` with no session returns the newest across journals. When it
-ages out, delete it.
-
-### 3.2 Turn lifecycle
-
-```
-begin(session, prompt, source, mode, principal) -> turn_id
-event(turn_id, kind, payload)   # appends, assigns seq
-finish(turn_id, status, reply, error)
-snapshot(session|principal)     # folded view
-since(session, seq)             # deltas for a reconnecting client
-claim(turn_id, surface)         # unchanged semantics
-```
-
-Concurrency stays as today: one running turn per principal
-(`mobile_bridge._turn_lock`, `assistant`'s `s.b`). "Async" means one person
-can leave and come back, not that one person runs two model turns at once.
-Per-session journals make *different* sessions independent on the read side.
-
-### 3.3 Publish from every producer
-
-Three producers, one API:
+### 4.2 Publish from every producer
 
 | Producer | Where | Change |
 |---|---|---|
-| Phone / Telegram | `mobile_bridge.run_turn` `:1107` | pass `session` (the phone's active conversation) |
-| Orb / desktop chat | `assistant.ask` `:270` | pass `session` + the resolved `principal` |
-| Workspace code mode | `workspace.py` `/api` stream | **new**: wrap the OpenCode stream in `live_turn.begin/event/finish` with the OpenCode session id |
-| Workspace non-code | `assistant.ask` via the orb path | already covered |
+| Phone / Telegram | `mobile_bridge.run_turn:1107` | pass the phone's session id |
+| Orb / desktop chat | `assistant.ask:270` | pass `session` **and** the resolved `principal` |
+| Workspace code mode | `workspace.py` `/api` stream | **new**: wrap the OpenCode stream in `begin/event/finish` using the OpenCode session id |
+| Workspace non-code | via the orb path | covered |
 
 The workspace is a pywebview app, so the wrapper lives in its Python `Api`
 class next to `live_turn_snapshot` (`workspace.py:6716`), not in page JS.
 
-### 3.4 Subscribe, don't poll
+### 4.3 Subscribe, don't poll
 
-Bridge already owns a websocket (`mobile_bridge`). Add
-`chat.live.subscribe {session, since}` and push
-`{name:"live", data:{turn, seq, events}}` frames. Keep the 1.5 s poll as a
-fallback for the workspace's pywebview channel for one release.
+Add `chat.live.subscribe {session, since}` pushing `{name:"live", ...}` frames;
+keep the 1.5 s poll as a fallback for the pywebview channel for one release.
 
-### 3.5 The fold is a view of the journal
+### 4.4 The fold is a view of the journal
 
-The fold is not a second data source. It renders exactly the folded turn:
-count + duration + reasoning + event blocks. History replay uses the same
-journal (linked by `session`), so a completed turn and its fold come from one
-record. `reasoning_store` becomes redundant for new turns but stays for old
-ones until backfilled.
+The fold renders exactly the folded turn. History replay uses the same journal
+(linked by session); `reasoning_store` stays only for old turns until backfilled.
 
 ---
 
-## 4. The fold UX (Claude-style)
-
-You liked Claude's shape; this is the mapping.
+## 5. The fold UX (Claude-style)
 
 Claude:
 
@@ -226,170 +186,154 @@ Claude:
 Checking the response time and timestamp            ⌄
   ┌ Thought for 3s
   │ Interpreting a usage-page request from Firefox.
-  │ Checking the response time and timestamp.
 ```
 
-Ours:
+Ours (line + expand + metadata):
 
 ```
-Progress · 7 events · Freeda Desktop                ⌄     ← running
-Thought for 6s · 7 events · Freeda Desktop         ⌄     ← finished
+Progress · 7 events · Freeda Mobile                 ⌄   ← running
+Done · 7 events · Freeda Mobile                     ⌄   ← finished
   ┌ Thought for 6s
   │ <reasoning prose>
   │ route: Chat Mode
   │ tool_start: exec
   │ tool_end: exec → exit 0
+[ reply bubble ]
+opencode/big · Code · 2 tools · 14:32   ⧉ Copy
 ```
 
-Rules, applied on both surfaces from one component each:
+Rules, one component per platform:
 
-1. **One collapsed line.** Muted, 11–12 px, no border, no card, no spinner
-   once finished. The spinner is only a small dot while `status === 'active'`.
-2. **The primary text is the step** while running (newest reasoning tail or
-   "Running <tool>…"), and **the duration** once finished — like Claude's
-   "Thought for 3s".
-3. **Expanded** shows the reasoning prose first, then the tool/event blocks
-   as plain muted lines. No nested cards.
-4. **The live tail sits under the line** only while collapsed; expanded shows
-   the full reasoning, so nothing duplicates.
-5. **No empty bubble.** The reply bubble is created on the first text chunk
-   and disappears if the turn ends with no text. (Shipped on mobile.)
-6. **Persist after completion.** The fold stays under its prompt; loading
-   another chat clears the staged fold and rebuilds it from history.
+1. **One collapsed line.** Muted 11–12 px, no card; a small dot only while
+   `status === 'active'`. Label is `Progress` while running, `Done` when done.
+2. **Expanded** shows reasoning prose first, then plain muted tool/event lines.
+3. **Live tail** under the line only while collapsed (shipped).
+4. **No empty bubble** (shipped).
+5. **Metadata** — model · mode · tools · completion time · copy — under the
+   finished reply.
+6. **History keeps its fold**, rebuilt from `code_backend.read_turns` metadata.
 
-Phones use `TurnProgress` (`index.tsx`), the workspace uses
-`paintAdoptedProgress` (`workspace.py:1624`) — same fields, same rules; the
-desktop one grows from "recovered turns only" to every turn.
+Duration ("Thought for Ns") needs turn timestamps in the journal; it is the one
+remaining header refinement (§7, Phase 4).
 
 ---
 
-## 5. Phases
+## 6. Auto-scroll, jump-to-latest, and stop
 
-### Phase 0 — shipped (mobile proof of concept, `d31c019` + this change)
+### 6.1 Auto-scroll (shipped)
 
-- `TurnProgress` renders the phone's own turn and a recovered turn.
-- Reasoning deltas captured into `localTurn`; live tail under the line;
-  expand shows reasoning + events.
-- Reply bubble created lazily; whitespace-only replies render nothing.
-- Assistant answers get Freeda's portrait on the left
-  (`assets/images/freeda-avatar.jpg`).
-- `HtmlBubble` measures a content wrapper (`#m`) instead of
-  `document.documentElement.scrollHeight`, so a bubble can shrink and no
-  longer keeps a blank tail. Replies are `trimEnd`-ed.
-- Stale-client "not connected" notice fixed (§2.4).
+`followTail` is true until the reader scrolls up (`onScroll` distance < 56 px).
+`onContentSizeChange` chases the tail only while following, so a finishing turn
+(or an HTML bubble settling) no longer drags the view up. Entering a chat bumps
+`historyTick`, which jumps to the newest turn unanimated.
+
+### 6.2 Jump to latest + glow (shipped)
+
+A floating `JumpPill` replaces `Refresh live turn`. It shows when the reader has
+scrolled up or a live turn arrived that is not on screen (`liveUnseen`, set on
+connect when the live prompt is not the last message), and it glows while a turn
+is live or the reader is scrolled up. Pressing it fetches and appends the
+current live/latest turn and scrolls down.
+
+### 6.3 Stop is still local-process only (open)
+
+The phone's Stop calls `chat.stop` → `client.abort()` (`mobile_bridge.py:1236`),
+which aborts the bridge's *own* client. A turn owned by the desktop process
+cannot be stopped from the phone yet. Observe is now fine (navigation is free and
+the live turn is visible); **stop needs a routed IPC to the turn's owner**, which
+is Phase 2/3 work alongside publishing.
+
+---
+
+## 7. Phases
+
+### Phase 0 — shipped (mobile PoC)
+
+`d31c019`, `17715ce`, plus this revision: fold for the phone's own + recovered
+turns, lazily created reply bubble, trailing-whitespace and `HtmlBubble` height
+fixes, portrait, stale-client notice fix, navigation unblock, auto-scroll,
+`Jump to latest` with glow, `Done · N events` label, narration strip, history
+folds, and the metadata row.
 
 ### Phase 1 — session-scoped journal (server, no UI)
 
-1. `live_turn.py`: add `session` to the record and the path; add `seq`,
-   `since()`, `sessions()`; keep `snapshot()` compatible.
+1. `live_turn.py`: add `session` to the record and path; add `seq`, `since()`,
+   `sessions()`; keep `snapshot()` compatible.
 2. `assistant.py:270`: pass `session` and `principal`.
 3. `mobile_bridge.run_turn`: accept and forward the phone's conversation id.
-4. Tests: extend `tests/test_live_turn.py` — two sessions do not overwrite
-   each other; `since(seq)` returns only newer lines; `claim` is unchanged;
-   the legacy single-file path still answers.
+4. Tests: two sessions do not overwrite; `since(seq)` returns only newer lines;
+   `claim` unchanged; legacy file still answers.
 
 ### Phase 2 — publish workspace code turns
 
-1. Wrap the workspace `/api` code stream in `live_turn.begin/event/finish`
-   using the OpenCode session id as `session`.
-2. Map OpenCode parts to our kinds: text → `text`, reasoning → `reasoning`,
-   tool part start/end → `tool_start`/`tool_end`, notices → `notice`.
-3. Expose `live_turn_snapshot(session)` / `live_turn_since(session, seq)` on
-   the workspace `Api` (`workspace.py:6716`).
-4. Verify with a real code turn: `cat ~/.freeda/live/<owner>/<session>.jsonl`
-   grows while the turn runs and ends with a `finish` line.
+1. Wrap the workspace `/api` code stream in `live_turn.begin/event/finish` using
+   the OpenCode session id.
+2. Map OpenCode parts to our kinds (text/reasoning/tool_start/tool_end/notice).
+3. Expose `live_turn_snapshot(session)` / `since(session, seq)` on the `Api`
+   class (`workspace.py:6716`).
+4. Route cross-surface **stop** to the turn's owner process.
+5. Verify with a real code turn: `cat ~/.freeda/live/<owner>/<session>.jsonl`
+   grows while running and ends with a `finish` line.
 
 ### Phase 3 — clients
 
-1. **Desktop fold for every chat.** Create the fold in `botTurn()`
-   (`workspace.py:1924`) as the first child of `.turn`; `appendTurnItem`,
-   `toolStart`/`toolEnd` and the reasoning path mirror into it; history
-   builds it from `transcriptItemsFrag` items (`workspace.py:2911`) plus
-   `reasoning_store.load()` (already keyed by user-message anchor).
-2. **Session-scoped adopt.** On entering a session, read
-   `live_turn_snapshot(session)`; subscribe from the last `seq` instead of
-   re-reading.
-3. **Phone:** same, with the session id it already tracks in `chatState`; show
-   a small "live in another chat" badge instead of adopting a foreign turn.
-4. **Split notices.** `micNotice` for microphone/attachments only; a
-   `statusNotice` with a 6 s timeout for chat/recovery messages.
+1. **Desktop fold for every chat.** Build it in `botTurn()` (`workspace.py:1924`)
+   as the first child of `.turn`; mirror `appendTurnItem`, tool start/end and the
+   reasoning path; build history folds from `transcriptItemsFrag`
+   (`workspace.py:2911`).
+2. **Session-scoped adopt.** Read the session's snapshot on entry; subscribe from
+   the last `seq` instead of re-reading.
+3. **Phone:** session-scoped adopt with the id in `chatState`; show a "live in
+   another chat" badge instead of adopting a foreign turn.
+4. **Split notices:** `micNotice` for mic/attachments only; a `statusNotice` with
+   a timeout for chat/recovery messages.
 
 ### Phase 4 — fold polish
 
-- Duration from `started_at`/`finished_at` in the header ("Thought for 6s").
-- One shared reason/event list renderer per platform; no nested cards.
-- Workspace: reuse `details.reason` styling (`workspace.py:126-139`) so
-  reasoning is Markdown-rendered but muted, as today.
+- Duration from `started_at`/`finished_at` ("Thought for 6s").
+- Reconcile history event counts with the live count (live includes `route` and
+  notices; history currently counts tool start/end only).
+- One shared reason/event renderer per platform.
 
-### Phase 5 — orbs (unchanged from the earlier plan)
+### Phase 5 — orbs (unchanged)
 
-1. **App icon / launch:** `mini-icon.png` does not exist; `macos_app.py` falls
-   back to `freeda-avatar.png`. Generate it with `make_mini_icon.py` and
-   point the `Identity` at it.
-2. **Show/hide the large orb (Fork A):** `show_orb()`/`hide_orb()` around
-   `_main_orb` (`freeda.py:2349`), driven by the mini orb's fan marker over
-   the existing socket, persisted; the big orb's own close button keeps
-   working.
-3. **Smoother fan:** `mini_orb.py` `setRadial`/`renderRadialApps` already
-   animate in CSS, but re-render on resize/panel toggle and race a
-   `fan-settled` timeout, restarting transitions mid-flight. Render once,
-   toggle a class, `transform:translate3d` + `will-change`, per-index
-   `transition-delay`, reversed on close, no re-render while animating.
-4. **Unify large + mini:** one process; `freeda` and `freeda mini` differ only
-   in which window is revealed on start, with the large orb created lazily.
+App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 
 ---
 
-## 6. API sketch
-
-```
-POST /live/snapshot   {session?}            -> LiveTurnSnapshot
-GET  /live/since      {session, seq}        -> {turn, seq, events[]}
-WS   chat.live.subscribe {session, since}   -> frames {name:"live", ...}
-WS   chat.live.unsubscribe {session}
-POST /live/claim      {id, surface}         -> {claimed, turn}
-```
-
-`LiveTurnSnapshot` stays exactly as today
-(`freeda-mobile/.../gateway.ts:32`): `id, source, origin, owner, mode,
-prompt, status, text, reply, reasoning, error, events[]`. Adding `session`
-and `seq` is additive.
-
----
-
-## 7. Files to touch
+## 8. Files touched
 
 | File | Change |
 |---|---|
-| `live_turn.py` | session key, `seq`, `since()`, legacy fallback |
-| `assistant.py` | pass `session` + `principal` to `begin` |
-| `mobile_bridge.py` | session in `run_turn`; `chat.live.*` subscribe frames |
-| `workspace.py` | publish code turns; `Api` read/subscribe; fold in `botTurn`; fold from transcript items |
-| `freeda-mobile/.../src/lib/gateway.ts` | `session`, `seq`, subscribe |
-| `freeda-mobile/.../src/app/index.tsx` | session-scoped adopt; notice split |
-| `tests/test_live_turn.py` | per-session isolation, `since()` |
-| `mini_orb.py`, `freeda.py`, `macos_app.py` | Phase 5 |
+| `local_qwen_client.py` | `_final_answer`; OpenCode answer = last text block |
+| `mobile_bridge.py` | `_history_turn`; assistant metadata in `chat_history` |
+| `freeda-mobile/.../src/lib/gateway.ts` | `HistoryTurn`, `HistoryMessage.turn`, `meta` event |
+| `freeda-mobile/.../src/components/SessionDrawer.tsx` | navigation never gated |
+| `freeda-mobile/.../src/app/index.tsx` | unblock, auto-scroll, `JumpPill`, `TurnMeta`, history folds, Done label |
+| `tests/test_final_answer.py` | answer + history-fold tests |
+| `live_turn.py`, `assistant.py`, `workspace.py` | Phases 1–3 |
 
 ---
 
-## 8. Verification
+## 9. Verification
 
-- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — journal isolation and
-  resume tests.
-- Two-device check: start a code turn on the desktop, open the same session on
-  the phone → fold appears with the same event count; kill and restore the
-  phone's Wi-Fi mid-turn → the fold resumes at the next `seq`, not from zero.
-- Two-session check: turn in A, open B on the desktop → B shows no fold, A's
-  turn keeps running, and returning to A shows it still live.
-- Finish: both surfaces show `Thought for Ns · N events`, expand matches,
-  history reload shows the same fold.
-- Phone: `npx tsc --noEmit`, `npx expo lint`; mobile layout checked on device.
+- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **458 passed**.
+- Mobile: `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10 pre-existing).
+- Phone on device (needs a rebuild for `expo-clipboard`): send a code turn →
+  narration is not repeated above the reply; the fold reads `Done · N events ·
+  Freeda Mobile`; the metadata row shows model/mode/tools/time and copies.
+- Scroll up mid-turn → the pill appears and glows; press → lands on the latest.
+- Enter a long chat → lands on the newest turn, not the top.
+- Two-device (after Phase 1–2): start a code turn on the desktop, open the same
+  session on the phone → same event count; a turn in A does not appear in B.
 
-## 9. Open questions
+## 10. Open questions
 
-1. Should a finished turn keep its fold in history forever, or collapse into a
-   one-line "Thought for 6s" that is also the whole fold? (Currently: keep.)
-2. When another session is live, do we show a badge on its chat row, a toast,
-   or nothing? Recommendation: badge on the row, no toast.
-3. Do we backfill `reasoning_store` into journals, or read both shapes during
-   a transition? Recommendation: read both for one release, backfill offline.
+1. History event count should match the live count — store an authoritative count
+   on the log row, or accept the tool-only count for history?
+2. When another session is live, badge the chat row, toast, or nothing?
+   Recommendation: badge, no toast.
+3. Backfill `reasoning_store` into journals, or read both shapes for a release?
+   Recommendation: read both, backfill offline.
+4. Cross-surface stop: route to the owner process (authoritative) or a shared
+   cancel token the owner polls? Recommendation: an IPC to the owner.
