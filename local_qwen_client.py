@@ -1148,6 +1148,10 @@ class LocalLMClient:
         #: Whether this turn's request is already in the conversation log, so
         #: an automatic continuation does not record it twice.
         self._code_user_recorded = False
+        #: The conversation this turn's code work belongs to, pinned at turn
+        #: start so a timeout retry logs to the conversation the turn began in
+        #: even if another surface changes the current one mid-turn.
+        self._code_turn_conv = ""
 
     def abort(self) -> bool:
         """Cancel the in-flight user turn. Returns True if one was running."""
@@ -2251,7 +2255,16 @@ class LocalLMClient:
         }
 
     def _code_conversation(self) -> str:
-        """Which Freeda conversation a Copilot turn belongs to."""
+        """The conversation this code turn belongs to.
+
+        Pinned for the turn (see :meth:`_begin_code_turn`), so a timeout retry
+        or a backend switch mid-turn cannot move the reply into a different
+        Freeda conversation than the one the turn started in.
+        """
+        return self._code_turn_conv or self._resolve_code_conversation()
+
+    def _resolve_code_conversation(self) -> str:
+        """The live current conversation: a resumed chat pin, else the backend's."""
         import code_backend
         with self._session_lock:
             resumed = self._resumed
@@ -3161,6 +3174,10 @@ class LocalLMClient:
         self._code_streamed = []
         self._code_user_record = ""
         self._code_user_recorded = False
+        # Pin the conversation for the whole turn: the retry below re-enters the
+        # runner, and another surface adopting a session must not move this
+        # turn's reply into a different conversation.
+        self._code_turn_conv = self._resolve_code_conversation()
 
     @staticmethod
     def _code_continuation(resume: dict[str, Any]) -> str:
@@ -3602,6 +3619,7 @@ class LocalLMClient:
         finally:
             # A continuation must never outlive the turn that queued it.
             self._code_resume = None
+            self._code_turn_conv = ""
             self._timeout_resume = None
 
     def chat(self, messages, max_tokens=None, use_tools=None, on_event=None,
@@ -3668,6 +3686,7 @@ class LocalLMClient:
         finally:
             # A continuation must never outlive the turn that queued it.
             self._code_resume = None
+            self._code_turn_conv = ""
             self._timeout_resume = None
             if abortable and future is not None and self._inflight is future:
                 self._inflight = None
