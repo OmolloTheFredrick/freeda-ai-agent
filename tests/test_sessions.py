@@ -292,3 +292,70 @@ def test_one_project_session_per_folder(freeda_home, code_env):
     workspace.weave_code_conversations(data, folder)
     assert len(data["sessions"]) == 1
     assert data["sessions"][0]["id"] == workspace.CONV_PREFIX + "c-2-bbb"
+
+
+# --------------------------------------------------------------------------- adopt/resume
+
+def test_adopting_an_unknown_session_joins_the_folder_conversation(
+        freeda_home, code_env, tmp_path):
+    import code_backend
+
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    code_backend.set_folder(str(folder))
+    current = code_backend.conversation()
+
+    conv, created = code_backend.adopt("opencode", "ses-stray", str(folder))
+
+    assert created is False           # no new conversation was minted
+    assert conv == current
+    assert code_backend.conversation() == current
+    assert code_backend.conversation_for("opencode", "ses-stray") == current
+
+
+def test_adopting_an_unknown_session_without_a_folder_mints_one(
+        freeda_home, code_env):
+    import code_backend
+
+    before = code_backend.conversation()
+    conv, created = code_backend.adopt("opencode", "ses-stray", "")
+
+    assert created is True
+    assert conv != before
+    assert code_backend.conversation_for("opencode", "ses-stray") == conv
+
+
+def test_adopting_uses_the_remembered_conversation_of_another_folder(
+        freeda_home, code_env, tmp_path):
+    import code_backend
+
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    code_backend.set_folder(str(a))
+    conv_a = code_backend.conversation()
+    code_backend.set_folder(str(b))
+    conv_b = code_backend.conversation()
+    code_backend.set_folder(str(a))
+    assert code_backend.conversation() == conv_a
+
+    conv, created = code_backend.adopt("opencode", "ses-stray", str(b))
+    assert created is False
+    assert conv == conv_b
+
+
+def test_an_already_linked_session_keeps_its_conversation(
+        freeda_home, code_env, tmp_path):
+    import code_backend
+
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    code_backend.set_folder(str(a))
+    owner = code_backend.conversation()
+    code_backend.link_session(owner, "opencode", "ses-known", str(a))
+    code_backend.set_folder(str(b))
+
+    conv, created = code_backend.adopt("opencode", "ses-known", str(b))
+    assert conv == owner
+    assert created is False

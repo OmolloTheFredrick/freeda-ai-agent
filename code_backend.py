@@ -196,6 +196,21 @@ def _remember_folder(convs: dict[str, Any], folder_path: str, token: str) -> dic
     return dict(list(convs.items())[-MAX_FOLDER_CONVERSATIONS:])
 
 
+def _folder_conversation(folder_path: str) -> str:
+    """The conversation this folder is currently on, or "" when it has none.
+
+    A folder keeps one conversation: the one being used when the selection is
+    already this folder, otherwise the one remembered for it.
+    """
+    path = _real(folder_path)
+    if not path:
+        return ""
+    current = settings()
+    if _real(str(current.get("folder") or "")) == path:
+        return str(current.get("conversation") or "")
+    return str((current.get("conversations") or {}).get(path) or "")
+
+
 def backend() -> str:
     return settings()["backend"]
 
@@ -661,16 +676,23 @@ def adopt(backend: str, session_id: str, folder_path: str = "") -> tuple[str, bo
 
     The next code turn, on either backend, then continues that session instead
     of whatever the folder last used. A session Freeda has never seen (started
-    in OpenCode itself, or before the registry) gets a new conversation.
+    in OpenCode itself, or before the registry) joins the folder's current
+    conversation rather than minting a new one, so resuming a stray session
+    continues where the reader already is. ``created`` is True only when the
+    folder had no conversation to join.
     """
     folder_path = _real(os.path.expanduser(folder_path)) if folder_path else ""
     if folder_path and not os.path.isdir(folder_path):
         folder_path = ""
     conv = conversation_for(backend, session_id)
+    if conv:
+        adopt_conversation(conv, folder_path)
+        return conv, False
+    conv = _folder_conversation(folder_path)
     created = not conv
     if created:
         conv = _fresh_conversation()
-        link_session(conv, backend, session_id, folder_path)
+    link_session(conv, backend, session_id, folder_path)
     adopt_conversation(conv, folder_path)
     return conv, created
 
