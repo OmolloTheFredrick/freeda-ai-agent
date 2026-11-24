@@ -29,6 +29,7 @@ Standard library only (plus PyClaw's ``BaseTool``/``ToolResult``).
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import shutil
 import tempfile
@@ -110,6 +111,11 @@ class TaskRun:
     worktree_branch: str = ""
     worktree_diff: str = ""
     worktree_used: bool = False
+    #: C5 archive ingestion: the spawning session the run is parented to, and a
+    #: compact tool-event log ingested as redacted tool turns so recall can find
+    #: what the task did.
+    parent: str = ""
+    events: list[dict[str, Any]] = field(default_factory=list)
 
 
 _LOCK = threading.Lock()
@@ -399,11 +405,24 @@ async def _run_adapter(task: TaskRun, brief: str, timeout: float) -> None:
         if kind == "tool_start":
             # C3: quota fail-over is only allowed *before* any tool ran.
             task.tools_ran += 1
+            name = str(payload.get("name") or "") if isinstance(payload, dict) else ""
             # C4: remember that a tool which can change the tree ran, so the
             # single approved re-run is refused (the first attempt may have edited).
-            if isinstance(payload, dict) and coding_agents.tool_mutates(
-                    str(payload.get("name") or "")):
+            if coding_agents.tool_mutates(name):
                 task.mutated = True
+            # C5: keep a compact log, ingested as redacted tool turns so recall
+            # can find what the task did.
+            task.events.append({
+                "kind": "tool_start", "name": name,
+                "args": payload.get("args") if isinstance(payload, dict) else None})
+        elif kind == "tool_end":
+            task.events.append({
+                "kind": "tool_end",
+                "name": str(payload.get("name") or "") if isinstance(payload, dict) else "",
+                "result": (str(payload.get("result") or "")
+                           if isinstance(payload, dict) else ""),
+                "error": (bool(payload.get("error"))
+                          if isinstance(payload, dict) else False)})
         _emit(task, kind, payload)
 
     runner = asyncio.ensure_future(task.adapter.run(code_task, on_event))
@@ -664,7 +683,8 @@ class CodeTaskTool(BaseTool):
             task = TaskRun(id=f"ct-{uuid.uuid4().hex[:8]}", brief=brief,
                            tree=real_tree, backend=backend, tool_call_id=call_id,
                            started=time.time(), grant=grant, isolation=isolation,
-                           max_tokens=max_tokens, max_cost=max_cost)
+                           max_tokens=max_tokens, max_cost=max_cost,
+                           parent=_parent_session())
             _TASKS[task.id] = task
             _ACTIVE[real_tree] = task.id
 
@@ -687,7 +707,7 @@ class CodeTaskTool(BaseTool):
                 with _LOCK:
                     _ACTIVE.pop(real_tree, None)
                     task.finished = time.time()
-                _end_audit(task, principal)
+                _finish_task(task, principal)
                 return ToolResult.text(_render(task))
 
         try:
@@ -727,7 +747,7 @@ class CodeTaskTool(BaseTool):
             with _LOCK:
                 _ACTIVE.pop(real_tree, None)
                 task.finished = time.time()
-            _end_audit(task, principal)
+            _finish_task(task, principal)
             raise
         finally:
             with _LOCK:
@@ -746,7 +766,7 @@ class CodeTaskTool(BaseTool):
         _emit(task, "tool_end", {"name": f"code_task:{task.backend}",
                                  "result": _cap(task.result)[:2000],
                                  "error": task.status != "complete"})
-        _end_audit(task, principal)
+        _finish_task(task, principal)
         return ToolResult.text(_render(task))
 
 
@@ -766,6 +786,78 @@ def _end_audit(task: TaskRun, principal: Any) -> None:
                  rerun=task.rerun, approved_tools=list(task.approved_tools),
                  worktree=bool(task.worktree_used),
                  seconds=int(task.finished - task.started))
+
+
+def _parent_session() -> str:
+    """The spawning session a code task is parented to (§22.6).
+
+    Prefers the live turn's PyClaw session id; falls back to the principal's
+    canonical chat session, so a nested run names a parent whenever one exists.
+    """
+    client = _HOST.get("client")
+    session = (getattr(client, "_current_turn_session", None)
+               if client is not None else None)
+    sid = str(getattr(session, "session_id", "") or "")
+    if sid:
+        return sid
+    try:
+        from freeda_core import session_model
+
+        principal = access.current()
+        return str(session_model.chat_session(
+            getattr(principal, "id", "") or "owner") or "")
+    except Exception:  # noqa: BLE001 - a missing parent is not fatal
+        return ""
+
+
+def _ingest_task(task: TaskRun, principal: Any) -> None:
+    """§22 C5: ingest the run into the archive as a hidden sub-agent session.
+
+    Recall can then find what a code task did while the workspace never lists
+    it: the session carries ``parent`` (the spawning session), the rows are the
+    brief, a redacted tool turn per tool that ran and the outcome, and the whole
+    run inherits the task's taint. Best effort: ingestion must never break a turn.
+    """
+    try:
+        from freeda_core import archive
+    except Exception:  # noqa: BLE001 - the archive is optional
+        return
+    if not archive.enabled():
+        return
+    # The run lands in the *spawning* principal's archive (§11.2/§15.3), hidden
+    # under its own session; the audit keeps the derived agent principal id.
+    pid = str(getattr(principal, "parent", "") or getattr(principal, "id", "")
+              or "owner")
+    session = f"code-{task.id}"
+    rows: list[dict[str, Any]] = [{
+        "role": "user", "source": "user", "content": task.brief or "",
+        "ts": task.started, "tainted": task.tainted}]
+    for event in task.events:
+        name = str(event.get("name") or "")
+        if event.get("kind") == "tool_start":
+            body = json.dumps(event.get("args") or {}, ensure_ascii=False)
+        else:
+            body = str(event.get("result") or "")
+        rows.append({"role": "tool", "source": f"tool:{name}" if name else "tool",
+                     "content": body, "ts": task.started,
+                     "tainted": task.tainted})
+    rows.append({
+        "role": "assistant", "source": "assistant",
+        "content": task.result or task.error or f"({task.status})",
+        "ts": task.finished or task.started, "tainted": task.tainted})
+    try:
+        archive.ingest_subagent(pid, session=session, parent=task.parent or "",
+                                rows=rows, project=task.tree,
+                                title=f"code task {task.id} ({task.backend})")
+    except Exception as exc:  # noqa: BLE001 - ingestion must never break a turn
+        print(f"[freeda] code-task ingestion skipped: "
+              f"{type(exc).__name__}: {exc}", flush=True)
+
+
+def _finish_task(task: TaskRun, principal: Any) -> None:
+    """Close a task: write the audit record, then ingest the run (§22 C5)."""
+    _end_audit(task, principal)
+    _ingest_task(task, principal)
 
 
 def _tree_status(tree: str) -> tuple[int, str]:

@@ -307,6 +307,51 @@ def ingest_code(principal: str, conv: str, *, base: int = 0) -> int:
                        _code_rows(conv), base=base)
 
 
+def _register_subagent_session(session: str, *, parent: str, principal: str,
+                               project: str = "", title: str = "") -> None:
+    """Record a sub-agent run in the session index, hidden, with its parent (§11.2).
+
+    A native ``code_task`` has no PyClaw transcript file of its own, so it never
+    reaches a workspace listing; the entry exists so the archive can mark its
+    turns hidden, the session model can name the spawning session, and recall can
+    still reach it. Best effort: a session-index failure must never lose the rows.
+    """
+    try:
+        import freeda_sessions
+
+        freeda_sessions.patch(
+            session,
+            title=title or f"code task {session}",
+            kind=session_model.KIND_INTERNAL,
+            visibility=session_model.VISIBILITY_HIDDEN,
+            principal=str(principal or session_model.OWNER),
+            parent=str(parent or "") or None,
+            project=str(project or "") or None,
+        )
+    except Exception as exc:  # noqa: BLE001 - the archive rows still land
+        print(f"[freeda] sub-agent session index skipped: "
+              f"{type(exc).__name__}: {exc}", flush=True)
+
+
+def ingest_subagent(principal: str, *, session: str, parent: str = "",
+                    rows: Iterable[Mapping[str, Any]] = (), segment: str = "",
+                    project: str = "", title: str = "") -> int:
+    """Ingest a sub-agent run as a hidden session whose ``parent`` is set.
+
+    Spec §11.2/§22.6: a sub-agent run (a native ``code_task``) is hidden from the
+    workspace but still searchable, and its turns carry the spawning session so
+    provenance and the nested timeline can be rebuilt. Idempotent on
+    ``(session, segment, seq)`` like every other ingestion.
+    """
+    if not enabled() or not session:
+        return 0
+    pid = str(principal or session_model.OWNER)
+    _register_subagent_session(session, parent=parent, principal=pid,
+                               project=project, title=title)
+    seg = segment or session_model.segment_name(session)
+    return ingest_rows(pid, session, seg, rows)
+
+
 def newest_turn_id(principal: str, session: str, *,
                    role: str = "") -> Optional[int]:
     """The id of the newest archived turn in ``session`` (optionally by role).
