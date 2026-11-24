@@ -1,0 +1,553 @@
+"""Phase C2 (§22): the Freeda-owned code-task tools.
+
+Native code mode (``FREEDA_CODE_NATIVE=1``) runs code turns on PyClaw's own
+agent loop. The heavy lifting still belongs to the selected coding backend
+(OpenCode today), so ``code_task`` starts it as a **sub-agent**: a narrowed
+Phase 8a grant, a sub-agent principal, and a short brief rather than the whole
+conversation.
+
+What ``code_task`` enforces (spec §22, C2):
+
+* the working tree is recorded (HEAD + dirty state) before the run, and a second
+  task on the same tree is refused while one is running;
+* ``isolation=inplace`` is the only mode in C2;
+* the task has its own wall-clock timeout and the result handed back to the
+  orchestrator is capped;
+* events are streamed through :mod:`live_turn` with ``parent_call_id``,
+  ``agent`` and ``child_session`` set;
+* on cancellation the adapter is asked to cancel and the child is killed, in a
+  ``finally`` block;
+* a grant that denies the task asks the owner through the approval broker and
+  returns ``needs_approval`` when that is refused (no wider re-run until C4);
+* a run that used a network/MCP tool marks the result tainted, so it cannot be
+  written to long-term memory.
+
+Standard library only (plus PyClaw's ``BaseTool``/``ToolResult``).
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field, replace
+from typing import Any, Optional
+
+from pyclaw.agents.tools.file_tools import BaseTool
+from pyclaw.agents.types import ToolResult
+
+from freeda_core import access, agents as agents_mod, audit, codetools
+from freeda_core import policy as policy_mod
+
+#: Names this module contributes to the native code toolset.
+CODE_TASK_TOOL_NAMES: tuple[str, ...] = ("code_task", "code_status", "code_cancel")
+
+#: Default wall-clock budget for one code task, and the cap on what it returns.
+DEFAULT_TASK_TIMEOUT = 900.0
+RESULT_CAP = 20_000
+
+#: Tool names that mean the sub-agent reached the network or an MCP server.
+_NETWORK_TOOL_MARKERS = (
+    "web", "fetch", "browser", "exa_", "mcp", "search_web", "playwright",
+)
+
+
+def _used_network(tools_used: Any) -> bool:
+    for raw in tools_used or ():
+        low = str(raw).lower()
+        if any(marker in low for marker in _NETWORK_TOOL_MARKERS):
+            return True
+    return False
+
+
+# --------------------------------------------------------------------------- state
+
+@dataclass
+class TaskRun:
+    """One ``code_task`` and everything needed to report or cancel it."""
+
+    id: str
+    brief: str
+    tree: str
+    backend: str
+    tool_call_id: str = ""
+    status: str = "starting"      # starting | running | complete | error | cancelled | timeout
+    started: float = 0.0
+    finished: float = 0.0
+    head: str = ""
+    dirty: str = ""
+    result: str = ""
+    error: str = ""
+    session: str = ""
+    tainted: bool = False
+    tool_calls: int = 0
+    isolation: str = "inplace"
+    cancel_requested: bool = False
+    adapter: Any = None
+
+
+_LOCK = threading.Lock()
+_TASKS: dict[str, TaskRun] = {}
+_ACTIVE: dict[str, str] = {}       # tree realpath -> running task id
+_HOST: dict[str, Any] = {"client": None}
+_PARENT: dict[str, Optional[str]] = {"turn": None}
+
+
+def set_client(client: Any) -> None:
+    """Register the live ``LocalLMClient`` (so cancel/abort reach the turn)."""
+    _HOST["client"] = client
+
+
+def set_parent_turn(turn_id: Optional[str]) -> None:
+    """Point sub-agent events at the live turn (``None`` to detach)."""
+    _PARENT["turn"] = turn_id
+
+
+def _client() -> Any:
+    client = _HOST["client"]
+    if client is not None:
+        return client
+    import local_qwen_client as lqc
+
+    made = lqc.LocalLMClient()
+    _HOST["client"] = made
+    return made
+
+
+def _emit(task: TaskRun, kind: str, payload: Any = None) -> None:
+    # An adapter normally emits a dict payload, but ``session`` may carry a bare
+    # id; wrap anything non-dict so a scalar can never crash an event.
+    if payload is None:
+        data: dict[str, Any] = {}
+    elif isinstance(payload, dict):
+        data = dict(payload)
+    else:
+        data = {"value": payload}
+    data.setdefault("parent_call_id", task.tool_call_id)
+    data.setdefault("agent", task.backend)
+    # The session is only known once OpenCode reports it; prefer the live value.
+    data["child_session"] = task.session or data.get("child_session")
+    client = _HOST.get("client")
+    forward = getattr(client, "_code_task_emit", None) if client is not None else None
+    if callable(forward):
+        try:
+            forward(kind, data)
+            return
+        except Exception:  # noqa: BLE001 - fall through to the live turn
+            pass
+    turn = _PARENT.get("turn")
+    if not turn:
+        return
+    try:
+        import live_turn
+
+        live_turn.event(turn, kind, data)
+    except Exception:  # noqa: BLE001 - an event must never break a task
+        pass
+
+
+# --------------------------------------------------------------------------- host
+
+class _TaskHost:
+    """A per-task view of the live client for the coding-agent adapters.
+
+    It delegates the shared helpers (message splitting, model config) to the
+    live client but owns its own code-turn state, so running a task cannot
+    clobber the orchestrator turn's session carry-over.
+    """
+
+    def __init__(self, client: Any, principal: Any) -> None:
+        self._client = client
+        self._turn_principal = principal
+        self._code_resume: Optional[dict[str, Any]] = None
+        self._code_session = ""
+        self._code_streamed: list[str] = []
+        self._code_user_recorded = False
+        self._failover: dict[str, Any] = {}
+        self._conversation: Optional[str] = None
+
+    def _code_conversation(self) -> str:
+        if self._conversation is None:
+            try:
+                self._conversation = str(self._client._code_conversation())
+            except Exception:  # noqa: BLE001
+                self._conversation = "code-task"
+        return self._conversation
+
+    def _split_messages(self, messages: Any) -> Any:
+        return self._client._split_messages(messages)
+
+    def _last_user(self, messages: Any) -> Any:
+        return self._client._last_user(messages)
+
+    def _noted(self, *args: Any, **kwargs: Any) -> Any:
+        return self._client._noted(*args, **kwargs)
+
+    def _model_config(self, *args: Any, **kwargs: Any) -> Any:
+        return self._client._model_config(*args, **kwargs)
+
+    def abort(self) -> bool:
+        """Stop the OpenCode session server-side (the child is killed by cancel)."""
+        try:
+            from freeda_core import opencode_abort
+
+            return opencode_abort.interrupt_session(self._code_session)
+        except Exception:  # noqa: BLE001
+            return False
+
+
+# --------------------------------------------------------------------------- grant
+
+def _task_grant() -> tuple[Any, Any]:
+    """The narrowed grant and the sub-agent principal for a code task."""
+    principal = access.current()
+    agent_principal = replace(
+        principal, id=f"{principal.id}:code_task",
+        name=f"{principal.name} (code task)", kind="agent", parent=principal.id)
+    policy = agents_mod.load_policy()
+    grant = None
+    if policy is not None:
+        root = agents_mod.root_grant(policy)
+        try:
+            grant = agents_mod.spawn(policy, root, "code")
+        except agents_mod.SpawnRefused:
+            grant = root
+    return grant, agent_principal
+
+
+async def _ask_start(task: TaskRun, reason: str) -> bool:
+    import approvals
+
+    request = approvals.ApprovalRequest(
+        title="Freeda wants to start a code task",
+        message=(task.brief[:800] or "(no brief)"),
+        kind="approval",
+        question="Start this code task?",
+        meta=[{"label": "chain", "value": "main.code_task"},
+              {"label": "backend", "value": task.backend},
+              {"label": "reason", "value": reason[:200]}],
+    )
+    loop = asyncio.get_running_loop()
+    decision = await loop.run_in_executor(
+        None, lambda: approvals.BROKER.request(request, timeout=300.0))
+    return bool(decision.approved)
+
+
+# --------------------------------------------------------------------------- run
+
+def _provider_for(client: Any, backend: str) -> Any:
+    if backend == "opencode":
+        try:
+            return client._opencode_provider()
+        except Exception:  # noqa: BLE001
+            return None
+    return None
+
+
+async def _run_adapter(task: TaskRun, brief: str, timeout: float) -> None:
+    from freeda_core import coding_agents
+
+    client = _client()
+    host = _TaskHost(client, getattr(client, "_turn_principal", None) or access.current())
+    provider = _provider_for(client, task.backend)
+    task.adapter = coding_agents.adapter_for(task.backend, host)
+    code_task = coding_agents.CodeTask(
+        messages=[{"role": "user", "content": brief}], use_tools=True,
+        provider=provider, host=host, parent_call_id=task.tool_call_id,
+        agent=task.backend, child_session=None)
+
+    def on_event(kind: str, payload: Any) -> None:
+        # The OpenCode adapter reports its session as ``opencode_session`` with a
+        # ``session_id``; a plain ``session`` event carries a bare id.
+        if isinstance(payload, dict):
+            sid = payload.get("session_id") or payload.get("session")
+            if sid:
+                task.session = str(sid)
+        elif kind == "session":
+            task.session = str(payload or "")
+        _emit(task, kind, payload)
+
+    runner = asyncio.ensure_future(task.adapter.run(code_task, on_event))
+    task.status = "running"
+    deadline = time.monotonic() + max(1.0, timeout)
+    try:
+        while True:
+            done, _ = await asyncio.wait({runner}, timeout=0.5)
+            if done:
+                break
+            if task.cancel_requested:
+                task.status = "cancelled"
+                await _kill(task)
+                await _stop(runner)
+                return
+            if time.monotonic() > deadline:
+                task.status = "timeout"
+                await _kill(task)
+                await _stop(runner)
+                return
+    except asyncio.CancelledError:
+        await _stop(runner)
+        raise
+    finally:
+        if not runner.done():
+            await _stop(runner)
+
+    result = runner.result()
+    payload = result.payload
+    answer = str((payload.get("choices") or [{}])[0]
+                 .get("message", {}).get("content") or "")
+    tools_used = list(payload.get("tools_used") or [])
+    task.session = str(payload.get("id") or task.session or "")
+    task.tool_calls = len(tools_used)
+    if _used_network(tools_used):
+        task.tainted = True
+        _mark_tainted(True)
+    task.result = answer.strip()
+    task.status = "complete"
+
+
+async def _stop(runner: asyncio.Future) -> None:
+    """Cancel the adapter run and settle it, swallowing every outcome."""
+    if not runner.done():
+        runner.cancel()
+    try:
+        await runner
+    except BaseException:  # noqa: BLE001 - cancellation is the expected outcome
+        pass
+
+
+def _mark_tainted(value: bool) -> None:
+    try:
+        import memory_file_tools
+
+        memory_file_tools.set_tainted(value)
+    except Exception:  # noqa: BLE001 - taint is best effort
+        pass
+
+
+async def _kill(task: TaskRun) -> None:
+    """Ask the adapter to cancel, then interrupt the server-side session."""
+    adapter = task.adapter
+    if adapter is not None:
+        try:
+            adapter.cancel()
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        from freeda_core import opencode_abort
+
+        opencode_abort.interrupt_session(task.session)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _cap(text: str) -> str:
+    if len(text) <= RESULT_CAP:
+        return text
+    return text[:RESULT_CAP] + f"\n... [result truncated, {len(text) - RESULT_CAP} more chars]"
+
+
+def _render(task: TaskRun) -> str:
+    parts = [f"code task {task.id} ({task.backend}, isolation={task.isolation}) "
+             f"finished with status={task.status}"]
+    if task.head:
+        parts.append(f"HEAD {task.head[:12]}" + (" (tree was dirty)" if task.dirty else ""))
+    if task.error:
+        parts.append(f"error: {task.error}")
+    if task.result:
+        parts.append(_cap(task.result))
+    else:
+        parts.append("(no output)")
+    if task.tainted:
+        parts.append("[tainted: the run used a network/MCP tool; its output "
+                     "will not be written to long-term memory]")
+    return "\n\n".join(parts)
+
+
+# --------------------------------------------------------------------------- tools
+
+class CodeTaskTool(BaseTool):
+    name = "code_task"
+    description = (
+        "Hand a coding job to the selected code backend (OpenCode) as a "
+        "sub-agent and wait for it. Use this for multi-step work: making a "
+        "change, running tests, exploring a repo. Arguments: brief (required, a "
+        "self-contained description of the job), optional backend, timeout "
+        "(seconds), files (paths to look at). Returns the backend's result."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "brief": {"type": "string"},
+            "backend": {"type": "string"},
+            "timeout": {"type": "number"},
+            "files": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["brief"],
+    }
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        brief = str(args.get("brief") or "").strip()
+        if not brief:
+            return ToolResult.text("Error: brief is required.", is_error=True)
+        files = [str(f) for f in (args.get("files") or []) if str(f).strip()]
+        if files:
+            brief += "\n\nFiles to look at:\n" + "\n".join(f"- {f}" for f in files)
+
+        try:
+            import code_backend
+
+            backend = str(args.get("backend") or code_backend.backend() or "opencode")
+            tree = codetools.project_root()
+        except Exception as exc:  # noqa: BLE001
+            return ToolResult.text(f"Error: no code backend available: {exc}",
+                                   is_error=True)
+        if not tree:
+            return ToolResult.text("Error: no project folder is selected.",
+                                   is_error=True)
+        real_tree = os.path.realpath(tree)
+        timeout = float(args.get("timeout") or DEFAULT_TASK_TIMEOUT)
+
+        grant, principal = _task_grant()
+        decision = policy_mod.decide(
+            "code_task", mode="code", principal=principal,
+            config=access.load_config(), agent=grant)
+        audit.record(
+            "code_task_start", principal=principal.id, surface=principal.surface,
+            tool="code_task", gate=decision.gate,
+            decision="allow" if decision.allowed else "deny",
+            backend=backend, isolation="inplace", timeout=int(timeout))
+        if not decision.allowed:
+            if not await _ask_start(_placeholder(brief, real_tree, backend, call_id),
+                                    decision.reason):
+                audit.record("code_task_denied", principal=principal.id,
+                             surface=principal.surface, tool="code_task",
+                             gate=decision.gate, decision="deny")
+                return ToolResult.text(f"needs_approval: {decision.reason}")
+
+        with _LOCK:
+            running = _ACTIVE.get(real_tree)
+            if running and _TASKS.get(running, TaskRun("", "", "", "")).status in (
+                    "starting", "running"):
+                return ToolResult.text(
+                    f"Error: another code task ({running}) is already running on "
+                    "this working tree; wait for it or cancel it first.",
+                    is_error=True)
+            task = TaskRun(id=f"ct-{uuid.uuid4().hex[:8]}", brief=brief,
+                           tree=real_tree, backend=backend, tool_call_id=call_id,
+                           started=time.time())
+            _TASKS[task.id] = task
+            _ACTIVE[real_tree] = task.id
+
+        code, status_out = _tree_status(real_tree)
+        status_lines = [ln for ln in status_out.splitlines() if ln.strip()]
+        if status_lines and status_lines[0].startswith("## "):
+            task.head = status_lines[0][3:].split("...")[0].strip()
+        task.dirty = "\n".join(status_lines[1:])[:2000]
+        _emit(task, "tool_start", {"name": f"code_task:{backend}", "args": {"brief": brief[:200]}})
+
+        try:
+            await _run_adapter(task, brief, timeout)
+        except asyncio.CancelledError:
+            task.status = "cancelled"
+            await _kill(task)
+            with _LOCK:
+                _ACTIVE.pop(real_tree, None)
+                task.finished = time.time()
+            _end_audit(task, principal)
+            raise
+        except Exception as exc:  # noqa: BLE001 - report, never crash the turn
+            task.status = "error"
+            task.error = f"{type(exc).__name__}: {exc}"
+        finally:
+            with _LOCK:
+                _ACTIVE.pop(real_tree, None)
+                task.finished = task.finished or time.time()
+
+        _emit(task, "tool_end", {"name": f"code_task:{backend}",
+                                 "result": _cap(task.result)[:2000],
+                                 "error": task.status != "complete"})
+        _end_audit(task, principal)
+        return ToolResult.text(_render(task))
+
+
+def _placeholder(brief: str, tree: str, backend: str, call_id: str) -> TaskRun:
+    """A TaskRun used only to render the approval request before the real one."""
+    return TaskRun(id="pending", brief=brief, tree=tree, backend=backend,
+                   tool_call_id=call_id)
+
+
+def _end_audit(task: TaskRun, principal: Any) -> None:
+    audit.record("code_task_end", principal=principal.id,
+                 surface=principal.surface, tool="code_task",
+                 decision=task.status, backend=task.backend,
+                 isolation=task.isolation, tainted=task.tainted,
+                 tool_calls=task.tool_calls, seconds=int(task.finished - task.started))
+
+
+def _tree_status(tree: str) -> tuple[int, str]:
+    try:
+        return codetools.ProjectRoot(tree).git(["status", "--short", "--branch"])
+    except Exception:  # noqa: BLE001
+        return 1, ""
+
+
+class CodeStatusTool(BaseTool):
+    name = "code_status"
+    description = (
+        "Report the state of Freeda's code tasks: id, backend, working tree, "
+        "status, elapsed seconds and whether the result is tainted. Arguments: "
+        "optional id (default: every task this process knows)."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {"id": {"type": "string"}},
+    }
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        wanted = str(args.get("id") or "").strip()
+        with _LOCK:
+            tasks = [t for t in _TASKS.values() if not wanted or t.id == wanted]
+        if not tasks:
+            return ToolResult.text("no code tasks" if not wanted
+                                   else f"no code task {wanted!r}")
+        rows = []
+        for task in sorted(tasks, key=lambda t: t.started):
+            elapsed = (task.finished or time.time()) - (task.started or time.time())
+            rows.append(
+                f"{task.id}  {task.status:<9} {task.backend:<8} {elapsed:5.0f}s  "
+                f"tainted={str(task.tainted).lower()}  tree={task.tree}")
+        return ToolResult.text("\n".join(rows))
+
+
+class CodeCancelTool(BaseTool):
+    name = "code_cancel"
+    description = (
+        "Cancel a running code task: the backend is asked to stop and its "
+        "session is interrupted. Arguments: optional id (default: the task "
+        "running on the selected project folder)."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {"id": {"type": "string"}},
+    }
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        wanted = str(args.get("id") or "").strip()
+        with _LOCK:
+            if wanted:
+                task = _TASKS.get(wanted)
+            else:
+                tree = os.path.realpath(codetools.project_root() or "")
+                task = _TASKS.get(_ACTIVE.get(tree, ""))
+        if task is None or task.status not in ("starting", "running"):
+            return ToolResult.text("no running code task to cancel")
+        task.cancel_requested = True
+        await _kill(task)
+        return ToolResult.text(f"asked {task.id} ({task.backend}) to stop")
+
+
+ALL_TASK_TOOLS: tuple[type[BaseTool], ...] = (
+    CodeTaskTool, CodeStatusTool, CodeCancelTool,
+)

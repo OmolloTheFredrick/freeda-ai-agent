@@ -54,12 +54,17 @@ from skill_connection_tools import SkillSuggestTool, SkillStatsTool
 from meta_tools import ListAllToolsTool, ListAllSkillsTool
 from status_tools import StatusSetTool, StatusGetTool
 from reflection_tools import ReflectionRunTool, ReflectionGetTool
+# Phase C2 (§22): native code mode's jailed project tools and code-task family.
+from freeda_core.codetools import (
+    CodeReadTool, CodeSearchTool, CodeDiffTool, GitStatusTool, CodePatchTool,
+)
+from code_task_tools import CodeTaskTool, CodeStatusTool, CodeCancelTool
 
 # Mode logic lives in context.py, shared with assistant.py and the orb.
 from context import (
     MODE_TOOL_NAMES, VALID_MODES,
     current_mode, label_for_mode, set_mode, tools_for_mode,
-    reload_tool_config,
+    reload_tool_config, code_native,
 )
 
 # Import the TUI implementation
@@ -250,6 +255,14 @@ def select_tools(found: dict, modules: dict, mode: str = None):
         # Phase 5: on-demand compaction.
         CompactNowTool(),
     ])
+    # Phase C2 (§22): native code mode's direct project tools + the code-task
+    # family. They are inert unless FREEDA_CODE_NATIVE=1 narrows a code turn to
+    # the native toolset in combined_tools().
+    ordered.extend([
+        CodeReadTool(), CodeSearchTool(), CodeDiffTool(), GitStatusTool(),
+        CodePatchTool(),
+        CodeTaskTool(), CodeStatusTool(), CodeCancelTool(),
+    ])
 
     # Deduplicate by name (keep first occurrence)
     seen_names = set()
@@ -264,6 +277,10 @@ def select_tools(found: dict, modules: dict, mode: str = None):
 
     mode = mode or current_mode()
     wanted = MODE_TOOL_NAMES.get(mode, MODE_TOOL_NAMES["chat"])
+    if mode == "code" and code_native():
+        # Native code mode (§22 C2) runs on PyClaw, so the code tools must clear
+        # the empty mode allowlist; combined_tools() narrows them afterwards.
+        wanted = None
     if wanted is not None:
         wanted_set = set(wanted)
         kept = []

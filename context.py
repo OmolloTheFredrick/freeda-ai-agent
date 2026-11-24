@@ -131,6 +131,39 @@ MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
     for mode, names in DEFAULT_MODE_TOOL_NAMES.items()
 }
 
+
+def code_native() -> bool:
+    """Whether native code mode is asked for (``FREEDA_CODE_NATIVE``)."""
+    from freeda_core.coding_agents import code_native as _native
+
+    return _native()
+
+
+# The native code toolset (Phase C2, §22). With ``FREEDA_CODE_NATIVE=1`` a code
+# turn runs on PyClaw's own loop, so Freeda's model needs the jailed direct
+# tools, the ``code_task`` family, and the memory/recall/skills/working surface.
+# With the flag off ``combined_tools`` still returns ``[]`` (byte-identical to
+# C1), and this list is never consulted.
+NATIVE_CODE_TOOLS: tuple[str, ...] = (
+    "switch_mode",
+    # direct, jailed project tools
+    "code_read", "code_search", "code_diff", "git_status", "code_patch",
+    # the code-task family (sub-agent hand-off)
+    "code_task", "code_status", "code_cancel",
+    # memory + recall
+    "memory_search", "memory_add", "remember", "recall", "memory_update",
+    "memory_inspect", "forget", "memory_inbox_list", "memory_inbox_resolve",
+    "memory_snapshot", "project_chronicle",
+    "session_search", "session_recall", "session_read", "session_list",
+    "compact_now",
+    # skills + working memory
+    "skill_read", "skill_add", "skill_used", "skill_suggest", "skill_stats",
+    "working_add", "working_get", "working_update", "working_done",
+    "working_clear", "context_pin", "context_status",
+    "working_memory_add", "working_memory_clear", "working_memory_get",
+    "list_all_tools", "list_all_skills",
+)
+
 # Per-tool display metadata (cmd/desc/source) and per-mode UI hints.
 TOOL_META: dict[str, dict[str, Any]] = {}
 UI_META: dict[str, dict[str, Any]] = {}
@@ -591,7 +624,10 @@ def combined_tools(modes: set[str]) -> Optional[list[str]]:
             tools = MODE_TOOL_NAMES.get(strict)
             return list(tools) if isinstance(tools, list) else tools
     if "code" in modes:
-        return []  # OpenCode handles its own
+        # Native code mode (Phase C2) runs code turns on PyClaw, so the code
+        # toolset is Freeda's own; with the flag off the OpenCode backend
+        # handles its own tools and this stays exactly as C1 left it.
+        return list(NATIVE_CODE_TOOLS) if code_native() else []
     if "work" in modes:
         return None  # all tools
     allowed: set[str] = set()

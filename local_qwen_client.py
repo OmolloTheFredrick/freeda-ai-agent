@@ -799,6 +799,13 @@ class _Provider:
     model: str
 
 
+def _code_native() -> bool:
+    """Whether native code mode is on (Phase C2, ``FREEDA_CODE_NATIVE``)."""
+    from freeda_core.coding_agents import code_native as _native
+
+    return _native()
+
+
 # ---------------------------------------------------------------------------
 # agent.py (loaded by path)
 # ---------------------------------------------------------------------------
@@ -1227,7 +1234,10 @@ class LocalLMClient:
         OpenCode should use, written as ``provider/model``.
         """
         brain = brain or getattr(cand, "brain", "")
-        if brain == "code" or cand.provider == "opencode":
+        if cand.provider == "opencode" or (brain == "code" and not _code_native()):
+            # C1: a code brain always ran *through* OpenCode. With the native
+            # flag (C2) a non-opencode code candidate runs directly instead, so
+            # PyClaw's own loop can serve the code turn.
             prefix = f"{cand.provider}/"
             model = cand.model if cand.model.startswith(prefix) else f"{prefix}{cand.model}"
             return _Provider("opencode", "opencode", "none", model)
@@ -2020,6 +2030,13 @@ class LocalLMClient:
         loop = asyncio.get_running_loop()
         prov = self._provider_for_route(plan)
 
+        if plan.name == "code" and _code_native():
+            # §22 C2: a native code turn's sub-agent events go to this turn's
+            # emitter, tagged with parent_call_id/agent/child_session by
+            # code_task_tools. With the flag off a code turn is OpenCode's and
+            # nothing consumes this, so the flag-0 path stays untouched.
+            self._code_task_emit = on_event
+
         if self._is_opencode(prov):
             return await self._run_code(messages, plan.tools, on_event, prov)
 
@@ -2295,7 +2312,7 @@ class LocalLMClient:
             self._turn_user_text = self._last_user(messages)
         except Exception:  # noqa: BLE001
             self._turn_user_text = ""
-        if getattr(plan, "name", "") == "code":
+        if getattr(plan, "name", "") == "code" and not _code_native():
             return
         # Guest and ambient turns carry no memory: no hand-over, no notebook.
         try:
@@ -2622,8 +2639,13 @@ class LocalLMClient:
         has_tools = ctx.needs_tools(modes) if use_tools is None else use_tools
         persistent = ctx.needs_memory(modes)
         if is_code:
+            if ctx.code_native():
+                # §22 C2: run the code turn on PyClaw's own loop with the native
+                # code toolset; code_task hands the heavy work to the backend.
+                return Route("code", "pyclaw", True, "active",
+                             ctx.code_label(), lean=False, brain="code")
             return Route("code", "pyclaw", False, "opencode",
-                        ctx.code_label(), lean=False, brain="code")
+                         ctx.code_label(), lean=False, brain="code")
         brain = tier or self._route_brain(modes, text)
         if has_tools:
             return Route("modes", "pyclaw", True, "active",
@@ -2667,6 +2689,10 @@ class LocalLMClient:
 
     def _timeout_retries(self, plan: Route) -> int:
         """Return the common timeout retry budget regardless of mode/provider."""
+        if plan.name == "code" and _code_native():
+            # A native code turn may already have applied patches; never re-run
+            # it the way a resumable OpenCode session can be picked back up.
+            return 0
         return OPENCODE_RETRIES
 
     def _track_timeout_events(self, on_event):
@@ -2730,6 +2756,30 @@ class LocalLMClient:
             return brains.classify_error(exc) == "timeout"
         except Exception:  # noqa: BLE001
             return False
+
+    def _prime_native_code_tools(self) -> None:
+        """Let the native code tools reach this turn (§22 C2).
+
+        ``code_task`` needs the live client to cancel/abort the turn it runs
+        inside, and every turn starts untainted so a previous code task's taint
+        cannot block this turn's long-term memory writes. With the flag off this
+        is a no-op: the flag-0 path never runs a code task, so it must stay
+        byte-identical to C1.
+        """
+        if not _code_native():
+            return
+        try:
+            import code_task_tools
+
+            code_task_tools.set_client(self)
+        except Exception:  # noqa: BLE001 - the tools are optional
+            pass
+        try:
+            import memory_file_tools
+
+            memory_file_tools.set_tainted(False)
+        except Exception:  # noqa: BLE001
+            pass
 
     def _begin_code_turn(self, plan: Route) -> None:
         """Forget the last turn's session before a new code request."""
@@ -3142,6 +3192,8 @@ class LocalLMClient:
             # the automatic continuation of this one.
             self._abort.clear()
         self._turn_principal = principal or access.OWNER_LOCAL
+        if not ephemeral:
+            self._prime_native_code_tools()
         plan = self._resolve(modes, use_tools, text=self._last_user(messages),
                              tier=tier)
         if not ephemeral:
@@ -3196,6 +3248,8 @@ class LocalLMClient:
         if not ephemeral:
             self._active_modes = set(modes)
         self._turn_principal = principal or access.OWNER_LOCAL
+        if not ephemeral:
+            self._prime_native_code_tools()
         plan = _plan_override or self._resolve(modes, use_tools,
                                               text=self._last_user(messages),
                                               tier=tier)
