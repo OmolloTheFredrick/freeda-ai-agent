@@ -110,6 +110,12 @@ class _Turn:
         self.error_kind = ""
         self.aborted = False
         self.done: Optional[asyncio.Future] = None
+        #: C3: the narrowed grant (native code_task only) and the per-task caps.
+        self.grant: Any = None
+        self.max_tokens: int = 0
+        #: C3: the first grant-denied approval request, and a spent cap.
+        self.denied: dict[str, Any] = {}
+        self.limit: str = ""
 
 
 class CodexCodeAgent:
@@ -454,13 +460,16 @@ class CodexCodeAgent:
                 "account": self._alias, "accounts": codex_accounts.summary()}
 
     # -- threads ---------------------------------------------------------------
-    def _thread_params(self, cwd: str, model: str) -> dict[str, Any]:
-        params: dict[str, Any] = {"cwd": cwd, "approvalPolicy": _approval_policy(), "sandbox": _sandbox()}
+    def _thread_params(self, cwd: str, model: str, sandbox: str = "",
+                       approval: str = "") -> dict[str, Any]:
+        params: dict[str, Any] = {"cwd": cwd, "approvalPolicy": approval or _approval_policy(),
+                                  "sandbox": sandbox or _sandbox()}
         if model and model != "default":
             params["model"] = model
         return params
 
-    async def _thread(self, conversation: str, cwd: str, model: str, emit: Emit, preamble: str) -> tuple[str, str]:
+    async def _thread(self, conversation: str, cwd: str, model: str, emit: Emit,
+                      preamble: str, sandbox: str = "", approval: str = "") -> tuple[str, str]:
         """(thread id, model) for the conversation, resuming or creating it."""
         import code_backend
         stored = code_backend.session_for(conversation, "codex", cwd)
@@ -468,7 +477,7 @@ class CodexCodeAgent:
             return stored, model
         if stored:
             try:
-                params = self._thread_params(cwd, model)
+                params = self._thread_params(cwd, model, sandbox, approval)
                 params["threadId"] = stored
                 if preamble:
                     params["developerInstructions"] = preamble
@@ -479,7 +488,7 @@ class CodexCodeAgent:
             except Exception as exc:
                 emit("notice", {"tone": "warn", "icon": "history", "label": "Could not resume Codex thread",
                                 "detail": f"{exc} — starting a new one"})
-        params = self._thread_params(cwd, model)
+        params = self._thread_params(cwd, model, sandbox, approval)
         seed, count, origins = code_backend.handoff(conversation, "codex", full=True)
         instructions = "\n\n".join(p for p in (preamble, seed) if p)
         if instructions:
@@ -498,14 +507,24 @@ class CodexCodeAgent:
     # -- turns -----------------------------------------------------------------
     def submit(self, prompt: str, *, cwd: str, conversation: str, model: str = "",
                emit: Optional[Emit] = None, files: Optional[list[str]] = None,
-               preamble: str = "", record: str = "") -> concurrent.futures.Future:
-        """Run one turn; cancelling the future interrupts it."""
+               preamble: str = "", record: str = "", grant: Any = None,
+               sandbox: str = "", approval_policy: str = "",
+               max_tokens: int = 0) -> concurrent.futures.Future:
+        """Run one turn; cancelling the future interrupts it.
+
+        ``grant``/``sandbox``/``approval_policy``/``max_tokens`` are the C3
+        native code_task inputs: a narrowed Phase 8a grant maps to the sandbox
+        and approval policy, and ``max_tokens`` interrupts a turn that reports
+        more than that many tokens. With none set the turn is unchanged.
+        """
         return self._call(self._run(prompt, cwd, conversation, model, emit or (lambda *_: None),
-                                    files or [], preamble, record))
+                                    files or [], preamble, record, grant, sandbox,
+                                    approval_policy, max_tokens))
 
     async def _run(self, prompt: str, cwd: str, conversation: str, model: str,
                    emit: Emit, files: list[str], preamble: str,
-                   record: str = "") -> dict[str, Any]:
+                   record: str = "", grant: Any = None, sandbox: str = "",
+                   approval_policy: str = "", max_tokens: int = 0) -> dict[str, Any]:
         import codex_accounts
         raw_emit = emit
         event_blocks: list[dict[str, Any]] = []
@@ -524,7 +543,8 @@ class CodexCodeAgent:
             await self._ensure_account(emit)
             try:
                 return await self._run_once(prompt, cwd, conversation, model, emit, files, preamble,
-                                            record, event_blocks)
+                                            record, event_blocks, grant, sandbox,
+                                            approval_policy, max_tokens)
             except _Rotate as exc:
                 if attempt + 1 >= attempts:
                     raise RuntimeError(str(exc)) from None
@@ -532,13 +552,17 @@ class CodexCodeAgent:
 
     async def _run_once(self, prompt: str, cwd: str, conversation: str, model: str,
                         emit: Emit, files: list[str], preamble: str,
-                        record: str = "", event_blocks: Optional[list[dict[str, Any]]] = None
-                        ) -> dict[str, Any]:
+                        record: str = "", event_blocks: Optional[list[dict[str, Any]]] = None,
+                        grant: Any = None, sandbox: str = "", approval_policy: str = "",
+                        max_tokens: int = 0) -> dict[str, Any]:
         import code_backend
         await self._ready()
-        thread_id, used_model = await self._thread(conversation, cwd, model, emit, preamble)
+        thread_id, used_model = await self._thread(conversation, cwd, model, emit, preamble,
+                                                   sandbox, approval_policy)
         turn = _Turn(emit, used_model or model or "default", thread_id)
         turn.blocks = event_blocks if event_blocks is not None else []
+        turn.grant = grant
+        turn.max_tokens = int(max_tokens or 0)
         turn.done = asyncio.get_running_loop().create_future()
         self._turns[thread_id] = turn
         emit("session", {"id": thread_id, "cwd": cwd})
@@ -562,7 +586,7 @@ class CodexCodeAgent:
             prompt += "\n\nAttached paths:\n" + "\n".join(f"- {p}" for p in extra)
         content.insert(0, {"type": "text", "text": prompt, "text_elements": []})
         params: dict[str, Any] = {"threadId": thread_id, "input": content, "summary": "detailed",
-                                  "approvalPolicy": _approval_policy()}
+                                  "approvalPolicy": approval_policy or _approval_policy()}
         if model and model != "default":
             params["model"] = model
         try:
@@ -599,7 +623,9 @@ class CodexCodeAgent:
                                  blocks=turn.blocks)
         code_backend.mark_backend(conversation, "codex", cwd)
         return {"session": thread_id, "text": answer, "model": turn.model, "usage": dict(turn.usage),
-                "context": dict(turn.context), "tools": list(turn.tools), "error": turn.error}
+                "context": dict(turn.context), "tools": list(turn.tools), "error": turn.error,
+                "needs_approval": dict(turn.denied) if turn.denied else None,
+                "limit": turn.limit}
 
     async def _interrupt(self, turn: _Turn) -> None:
         if not turn.turn_id:
@@ -777,6 +803,16 @@ class CodexCodeAgent:
             turn.usage["cache_write_tokens"] += int(last.get("cacheWriteInputTokens") or 0)
             turn.context = {"used": int(last.get("totalTokens") or 0),
                             "limit": int(usage.get("modelContextWindow") or 0)}
+            if (turn.max_tokens and not turn.limit
+                    and turn.context["used"] > turn.max_tokens):
+                # C3: a per-task token cap. Stop the turn rather than let it
+                # spend past the owner's budget; the result reports the cap.
+                turn.limit = "tokens"
+                turn.emit("notice", {"tone": "warn", "icon": "gauge",
+                                     "label": "Code task token cap reached",
+                                     "detail": f"{turn.context['used']} tokens > cap {turn.max_tokens}"})
+                asyncio.get_running_loop().create_task(self._interrupt(turn))
+                self._finish(turn, "the per-task token cap was reached")
         elif method == "model/rerouted":
             new = str(p.get("toModel") or "")
             if new:
@@ -860,14 +896,55 @@ class CodexCodeAgent:
                           question="Grant these permissions for this turn?", approve_label="Grant")
             target = "perm:" + json.dumps(p.get("permissions") or {}, sort_keys=True)
         meta.append({"label": "Permission", "value": method.split("/")[1], "icon": "shield"})
+        if turn is not None and turn.grant is not None:
+            lineage = getattr(turn.grant, "lineage", "") or getattr(turn.grant, "tier", "")
+            if lineage:
+                meta.append({"label": "chain", "value": str(lineage), "icon": "git-branch"})
         fields.update(meta=meta, deny_label="Deny", options=[{"id": "always", "label": "Always allow"}])
         return fields, target
 
+    @staticmethod
+    def _approval_tool(method: str, p: dict) -> str:
+        """The Freeda tool name a Codex approval request is judged as."""
+        if method == "item/fileChange/requestApproval":
+            return "write"
+        if method == "item/permissions/requestApproval":
+            perms = p.get("permissions") or {}
+            keys = {str(k).lower() for k in (perms if isinstance(perms, dict) else {})}
+            if any("network" in k or "web" in k or "http" in k for k in keys):
+                return "web_fetch"
+            if any("mcp" in k for k in keys):
+                return "mcp"
+        return "exec"
+
+    @staticmethod
+    def _grant_denies(grant: Any, tool: str) -> bool:
+        check = getattr(grant, "allows", None)
+        if not callable(check):
+            return False
+        try:
+            return not bool(check(tool))
+        except Exception:  # noqa: BLE001 - a malformed grant fails closed
+            return True
+
     async def _decide(self, method: str, p: dict) -> tuple[bool, bool]:
         """(approved, remember) for an approval request."""
+        turn = self._turns.get(p.get("threadId") or "")
+        # C3: with a narrowed grant (native code_task) the grant is authoritative
+        # and FREEDA_CODEX_PERMISSIONS=auto cannot widen it.
+        if turn is not None and turn.grant is not None:
+            tool = self._approval_tool(method, p)
+            if self._grant_denies(turn.grant, tool):
+                detail = getattr(turn.grant, "denial_reason", None)
+                reason = detail(tool) if callable(detail) else ""
+                turn.denied = {"method": method, "tool": tool,
+                               "reason": reason or f"the grant does not allow {tool}"}
+                turn.emit("notice", {"tone": "warn", "icon": "shield",
+                                     "label": "Code task action denied by policy",
+                                     "detail": turn.denied["reason"]})
+                return False, False
         if os.environ.get("FREEDA_CODEX_PERMISSIONS", "").strip().lower() == "auto":
             return True, False
-        turn = self._turns.get(p.get("threadId") or "")
         fields, target = self._describe(method, p, turn)
         if target in self._always:
             return True, False

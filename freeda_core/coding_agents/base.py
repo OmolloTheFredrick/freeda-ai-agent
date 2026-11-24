@@ -26,6 +26,92 @@ EVENT_KINDS: tuple[str, ...] = (
     "model", "error", "opencode_session",
 )
 
+#: Tool names that mean a grant may change the working tree. A "write" grant
+#: compiles to Codex's ``workspace-write`` sandbox; anything less is read-only
+#: (spec §22 C3, requirement 2).
+WRITE_TOOLS: tuple[str, ...] = (
+    "code_patch", "code_write", "write", "edit", "apply_patch",
+    "git_commit", "git_push",
+)
+#: Tool names that mean a grant may run a shell.
+SHELL_TOOLS: tuple[str, ...] = ("exec", "bash", "shell", "code_shell")
+
+#: Copilot permission kinds (all 12) mapped to the Freeda tool name the narrowed
+#: grant is asked about. Kinds with no write/shell/read/network analogue map to
+#: their own name; the seven unhandled kinds are denied before this is reached.
+PERMISSION_TOOL: dict[str, str] = {
+    "shell": "exec",
+    "write": "write",
+    "read": "read",
+    "url": "web_fetch",
+    "mcp": "mcp",
+}
+
+
+def permission_tool(kind: str) -> str:
+    """The Freeda tool name a Copilot permission ``kind`` should be judged as."""
+    key = str(kind or "").strip().lower()
+    return PERMISSION_TOOL.get(key, key)
+
+
+def grant_allows(grant: Any, tool: str) -> bool:
+    """Whether ``grant`` allows ``tool``; a missing grant is the owner (allow all)."""
+    if grant is None:
+        return True
+    check = getattr(grant, "allows", None)
+    if not callable(check):
+        return True
+    try:
+        return bool(check(tool))
+    except Exception:  # noqa: BLE001 - a malformed grant must fail closed
+        return False
+
+
+def _grant_allows_any(grant: Any, tools: tuple[str, ...]) -> bool:
+    return grant is not None and any(grant_allows(grant, t) for t in tools)
+
+
+def grant_can_write(grant: Any) -> bool:
+    """Whether the grant permits changing the working tree."""
+    return _grant_allows_any(grant, WRITE_TOOLS)
+
+
+def grant_can_shell(grant: Any) -> bool:
+    return _grant_allows_any(grant, SHELL_TOOLS)
+
+
+def codex_sandbox(grant: Any) -> str:
+    """The Codex sandbox for ``grant`` (spec §22 C3, requirement 2).
+
+    Returns ``""`` when there is no grant, so the caller keeps the existing
+    ``FREEDA_CODEX_SANDBOX`` default (flag-0 behaviour). ``danger-full-access``
+    stays an explicit owner override and is never derived from a grant.
+    """
+    if grant is None:
+        return ""
+    return "workspace-write" if grant_can_write(grant) else "read-only"
+
+
+def codex_approval_policy(grant: Any) -> str:
+    """Codex's approval policy for ``grant`` (``""`` keeps the env default)."""
+    return "" if grant is None else "on-request"
+
+
+def status_extra(grant: Any, result: dict[str, Any]) -> dict[str, Any]:
+    """C3 payload keys for a grant-denied action or a spent per-task cap.
+
+    Only added when a grant was passed in or the backend reported a cap, so the
+    flag-0 payload stays byte-identical to Phase C2.
+    """
+    extra: dict[str, Any] = {}
+    if grant is not None and result.get("needs_approval"):
+        extra["needs_approval"] = result["needs_approval"]
+        extra["status"] = "needs_approval"
+    if result.get("limit"):
+        extra["limit"] = str(result["limit"])
+        extra.setdefault("status", "limit")
+    return extra
+
 
 @dataclass(frozen=True)
 class Capabilities:
@@ -78,6 +164,13 @@ class CodeTask:
     parent_call_id: Optional[str] = None
     agent: Optional[str] = None
     child_session: Optional[str] = None
+    #: C3: the narrowed Phase 8a grant the backend is run under. ``None`` keeps
+    #: the pre-C3 behaviour (flag-0 path / owner compatibility mode).
+    grant: Any = None
+    #: C3 per-task limits (0 disables): reported-usage token cap (Codex) and
+    #: reported-cost cap (Copilot).
+    max_tokens: int = 0
+    max_cost: float = 0.0
 
 
 @dataclass

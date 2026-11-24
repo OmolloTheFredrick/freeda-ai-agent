@@ -18,7 +18,8 @@ import local_qwen_client as lqc
 import usage_metrics
 from context_utils import context_info, estimate_tokens as _estimate_tokens, tokens_per_second
 
-from .base import Capabilities, CodeResult, CodeTask, stamp_events
+from .base import (Capabilities, CodeResult, CodeTask, codex_approval_policy,
+                   codex_sandbox, stamp_events, status_extra)
 
 
 CAPABILITIES = Capabilities(name="codex", streams=True, tools=True,
@@ -33,11 +34,21 @@ class CodexAgent:
 
     def __init__(self, host: Any) -> None:
         self._host = host
+        #: The in-flight ``submit`` future, so ``cancel()`` can stop it directly
+        #: (the host's ``abort()`` only interrupts an OpenCode session).
+        self._future: Any = None
 
     def capabilities(self) -> Capabilities:
         return CAPABILITIES
 
     def cancel(self) -> bool:
+        future = self._future
+        if future is not None:
+            try:
+                future.cancel()             # Codex's _run_once sends turn/interrupt
+                return True
+            except Exception:  # noqa: BLE001 - fall through to the host abort
+                pass
         return bool(self._host.abort())
 
     async def run(self, task: CodeTask, on_event: Any = None) -> CodeResult:
@@ -78,10 +89,18 @@ class CodexAgent:
                                                       model or "default"), lqc.OPENCODE_SYSTEM) if p)
         cx = codex_agent.agent()
         started = time.monotonic()
+        # C3: map the narrowed grant to Codex's sandbox/approval. With no grant
+        # (flag-0 path) the strings are empty and the env defaults apply.
+        grant = task.grant
+        sandbox = codex_sandbox(grant)
+        approval = codex_approval_policy(grant)
         async with code_backend.hold(folder, lqc._lock_owner("Codex"), lqc._waiting_notice(emit)):
             future = cx.submit(user_text, cwd=folder, conversation=host._code_conversation(),
                                model=model, emit=lambda kind, payload: host._code_emit(emit, kind, payload),
-                               files=files, preamble=preamble, record=record_text)
+                               files=files, preamble=preamble, record=record_text,
+                               grant=grant, sandbox=sandbox, approval_policy=approval,
+                               max_tokens=int(task.max_tokens or 0))
+            self._future = future
             try:
                 result = await asyncio.wrap_future(future)
             except asyncio.CancelledError:
@@ -89,10 +108,13 @@ class CodexAgent:
                 raise
             except Exception as exc:
                 raise lqc.APIError(f"Codex request failed: {exc}") from exc
+            finally:
+                self._future = None
         continued_text = str(result.get("text") or "").strip()
         answer = lqc._strip_fake_tool_calls((carry + ("\n\n" if carry and continued_text else "") +
                                          continued_text).strip())
-        if result.get("error") and not answer:
+        if (result.get("error") and not answer
+                and not (result.get("limit") or result.get("needs_approval"))):
             raise lqc.APIError(str(result["error"]))
         used_model = str(result.get("model") or model or "default")
         usage = result.get("usage") or {}
@@ -121,11 +143,13 @@ class CodexAgent:
                        "completion_tokens": int(usage.get("output_tokens") or 0)})
         except Exception as exc:  # noqa: BLE001 - never break a turn over metrics
             print(f"[freeda] could not record Codex usage: {type(exc).__name__}: {exc}", flush=True)
-        return CodeResult({
+        payload = {
             "id": session_id, "object": "chat.completion", "model": used_model,
             "choices": [{"index": 0, "message": {"role": "assistant", "content": answer},
                          "finish_reason": "stop"}],
             "usage": {"total_tokens": used}, "_context": context,
             "tools_used": list(result.get("tools") or []), "route": "codex",
             "provider": "codex", "cwd": folder,
-        }, backend="codex")
+            **status_extra(grant, result),
+        }
+        return CodeResult(payload, backend="codex")

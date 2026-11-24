@@ -1,10 +1,10 @@
 """Phase C2 (§22): the Freeda-owned code-task tools.
 
 Native code mode (``FREEDA_CODE_NATIVE=1``) runs code turns on PyClaw's own
-agent loop. The heavy lifting still belongs to the selected coding backend
-(OpenCode today), so ``code_task`` starts it as a **sub-agent**: a narrowed
+agent loop. The heavy lifting still belongs to a coding backend (OpenCode,
+Codex or Copilot), so ``code_task`` starts it as a **sub-agent**: a narrowed
 Phase 8a grant, a sub-agent principal, and a short brief rather than the whole
-conversation.
+conversation (spec §22, C2; all three backends since C3).
 
 What ``code_task`` enforces (spec §22, C2):
 
@@ -85,6 +85,15 @@ class TaskRun:
     isolation: str = "inplace"
     cancel_requested: bool = False
     adapter: Any = None
+    #: C3: the narrowed grant the backend ran under, the per-task caps, the
+    #: number of tools that actually started (quota fail-over needs "none ran"),
+    #: and a grant-denied action or spent cap reported by the adapter.
+    grant: Any = None
+    max_tokens: int = 0
+    max_cost: float = 0.0
+    tools_ran: int = 0
+    needs_approval: dict[str, Any] = field(default_factory=dict)
+    limit: str = ""
 
 
 _LOCK = threading.Lock()
@@ -163,6 +172,7 @@ class _TaskHost:
         self._code_resume: Optional[dict[str, Any]] = None
         self._code_session = ""
         self._code_streamed: list[str] = []
+        self._code_user_record = ""
         self._code_user_recorded = False
         self._failover: dict[str, Any] = {}
         self._conversation: Optional[str] = None
@@ -186,6 +196,24 @@ class _TaskHost:
 
     def _model_config(self, *args: Any, **kwargs: Any) -> Any:
         return self._client._model_config(*args, **kwargs)
+
+    @staticmethod
+    def _code_continuation(resume: dict[str, Any]) -> str:
+        """The continuation prompt a resumed code turn uses (shared with the host)."""
+        import local_qwen_client as lqc
+
+        return lqc.LocalLMClient._code_continuation(resume)
+
+    def _code_emit(self, emit: Any, kind: str, payload: dict[str, Any]) -> None:
+        """Forward backend events while keeping this task's own text stream."""
+        if kind == "text":
+            text = str(payload.get("text") or "")
+            if text:
+                self._code_streamed.append(text)
+        try:
+            emit(kind, **payload)
+        except TypeError:
+            emit(kind, payload)
 
     def abort(self) -> bool:
         """Stop the OpenCode session server-side (the child is killed by cancel)."""
@@ -234,6 +262,61 @@ async def _ask_start(task: TaskRun, reason: str) -> bool:
     return bool(decision.approved)
 
 
+# --------------------------------------------------------------------------- agents
+
+def _available(name: str) -> bool:
+    """Whether a backend's SDK/binary is importable right now."""
+    try:
+        if name == "codex":
+            import codex_agent
+
+            return bool(codex_agent.available())
+        if name == "copilot":
+            import copilot_agent
+
+            return bool(copilot_agent.available())
+        if name == "opencode":
+            import shutil
+
+            return bool(shutil.which("opencode"))
+    except Exception:  # noqa: BLE001 - a missing backend is simply unavailable
+        return False
+    return False
+
+
+def _candidates(agent: str) -> list[str]:
+    """The backends to try, in order, for ``agent`` (C3 "auto" pick).
+
+    An explicit name is the only candidate. ``auto`` starts with the backend
+    the owner selected (``code_backend.backend()``) and then falls through the
+    remaining installed backends in ``BACKENDS`` order, so a quota failure can
+    move to the next agent before any tools ran.
+    """
+    from freeda_core import coding_agents
+
+    key = str(agent or "").strip().lower()
+    if key and key != "auto":
+        return [key]
+    try:
+        import code_backend
+
+        current = str(code_backend.backend() or "opencode").strip().lower()
+    except Exception:  # noqa: BLE001
+        current = "opencode"
+    order = [current] + [n for n in coding_agents.BACKENDS
+                        if n != current and _available(n)]
+    return order or [current]
+
+
+def _quota_error(message: str) -> bool:
+    """Whether a failed attempt looks like an exhausted quota/usage limit."""
+    low = str(message or "").lower()
+    return any(marker in low for marker in (
+        "http 402", "quota", "usage limit", "rate limit", "rate-limit",
+        "insufficient_quota", "exceeded your current quota",
+    ))
+
+
 # --------------------------------------------------------------------------- run
 
 def _provider_for(client: Any, backend: str) -> Any:
@@ -255,7 +338,8 @@ async def _run_adapter(task: TaskRun, brief: str, timeout: float) -> None:
     code_task = coding_agents.CodeTask(
         messages=[{"role": "user", "content": brief}], use_tools=True,
         provider=provider, host=host, parent_call_id=task.tool_call_id,
-        agent=task.backend, child_session=None)
+        agent=task.backend, child_session=None, grant=task.grant,
+        max_tokens=int(task.max_tokens or 0), max_cost=float(task.max_cost or 0))
 
     def on_event(kind: str, payload: Any) -> None:
         # The OpenCode adapter reports its session as ``opencode_session`` with a
@@ -266,6 +350,9 @@ async def _run_adapter(task: TaskRun, brief: str, timeout: float) -> None:
                 task.session = str(sid)
         elif kind == "session":
             task.session = str(payload or "")
+        if kind == "tool_start":
+            # C3: quota fail-over is only allowed *before* any tool ran.
+            task.tools_ran += 1
         _emit(task, kind, payload)
 
     runner = asyncio.ensure_future(task.adapter.run(code_task, on_event))
@@ -304,7 +391,16 @@ async def _run_adapter(task: TaskRun, brief: str, timeout: float) -> None:
         task.tainted = True
         _mark_tainted(True)
     task.result = answer.strip()
-    task.status = "complete"
+    # C3: a grant-denied action, or a spent per-task cap, is reported as its own
+    # status (and never re-run automatically until C4).
+    if payload.get("needs_approval"):
+        task.needs_approval = dict(payload["needs_approval"] or {})
+        task.status = "needs_approval"
+    elif payload.get("limit"):
+        task.limit = str(payload["limit"])
+        task.status = "limit"
+    else:
+        task.status = "complete"
 
 
 async def _stop(runner: asyncio.Future) -> None:
@@ -362,6 +458,13 @@ def _render(task: TaskRun) -> str:
     if task.tainted:
         parts.append("[tainted: the run used a network/MCP tool; its output "
                      "will not be written to long-term memory]")
+    if task.needs_approval:
+        reason = str(task.needs_approval.get("reason") or "").strip()
+        tool = str(task.needs_approval.get("tool") or task.needs_approval.get("kind") or "action")
+        parts.append(f"[needs approval: {tool}" + (f" — {reason}" if reason else "") +
+                     "; nothing was changed. No automatic re-run: ask the owner how to proceed.]")
+    if task.limit:
+        parts.append(f"[stopped at the per-task {task.limit} cap]")
     return "\n\n".join(parts)
 
 
@@ -370,19 +473,24 @@ def _render(task: TaskRun) -> str:
 class CodeTaskTool(BaseTool):
     name = "code_task"
     description = (
-        "Hand a coding job to the selected code backend (OpenCode) as a "
+        "Hand a coding job to a code backend (OpenCode, Codex or Copilot) as a "
         "sub-agent and wait for it. Use this for multi-step work: making a "
         "change, running tests, exploring a repo. Arguments: brief (required, a "
-        "self-contained description of the job), optional backend, timeout "
-        "(seconds), files (paths to look at). Returns the backend's result."
+        "self-contained description of the job), optional agent (opencode, "
+        "codex, copilot or auto), timeout (seconds), files (paths to look at), "
+        "max_tokens / max_cost (optional per-task caps). Returns the backend's "
+        "result."
     )
     parameters = {
         "type": "object",
         "properties": {
             "brief": {"type": "string"},
+            "agent": {"type": "string"},
             "backend": {"type": "string"},
             "timeout": {"type": "number"},
             "files": {"type": "array", "items": {"type": "string"}},
+            "max_tokens": {"type": "integer"},
+            "max_cost": {"type": "number"},
         },
         "required": ["brief"],
     }
@@ -396,9 +504,6 @@ class CodeTaskTool(BaseTool):
             brief += "\n\nFiles to look at:\n" + "\n".join(f"- {f}" for f in files)
 
         try:
-            import code_backend
-
-            backend = str(args.get("backend") or code_backend.backend() or "opencode")
             tree = codetools.project_root()
         except Exception as exc:  # noqa: BLE001
             return ToolResult.text(f"Error: no code backend available: {exc}",
@@ -406,8 +511,22 @@ class CodeTaskTool(BaseTool):
         if not tree:
             return ToolResult.text("Error: no project folder is selected.",
                                    is_error=True)
+        # C3: ``agent`` names the backend; ``auto`` starts with the selected one
+        # and falls through the installed backends. ``backend`` stays an alias.
+        agent = str(args.get("agent") or args.get("backend") or "auto").strip().lower()
+        try:
+            candidates = _candidates(agent)
+        except Exception as exc:  # noqa: BLE001
+            return ToolResult.text(f"Error: no code backend available: {exc}",
+                                   is_error=True)
+        if not candidates:
+            return ToolResult.text("Error: no code backend available.",
+                                   is_error=True)
+        backend = candidates[0]
         real_tree = os.path.realpath(tree)
         timeout = float(args.get("timeout") or DEFAULT_TASK_TIMEOUT)
+        max_tokens = int(args.get("max_tokens") or 0)
+        max_cost = float(args.get("max_cost") or 0)
 
         grant, principal = _task_grant()
         decision = policy_mod.decide(
@@ -417,7 +536,7 @@ class CodeTaskTool(BaseTool):
             "code_task_start", principal=principal.id, surface=principal.surface,
             tool="code_task", gate=decision.gate,
             decision="allow" if decision.allowed else "deny",
-            backend=backend, isolation="inplace", timeout=int(timeout))
+            backend=backend, agent=agent, isolation="inplace", timeout=int(timeout))
         if not decision.allowed:
             if not await _ask_start(_placeholder(brief, real_tree, backend, call_id),
                                     decision.reason):
@@ -436,7 +555,8 @@ class CodeTaskTool(BaseTool):
                     is_error=True)
             task = TaskRun(id=f"ct-{uuid.uuid4().hex[:8]}", brief=brief,
                            tree=real_tree, backend=backend, tool_call_id=call_id,
-                           started=time.time())
+                           started=time.time(), grant=grant,
+                           max_tokens=max_tokens, max_cost=max_cost)
             _TASKS[task.id] = task
             _ACTIVE[real_tree] = task.id
 
@@ -445,10 +565,35 @@ class CodeTaskTool(BaseTool):
         if status_lines and status_lines[0].startswith("## "):
             task.head = status_lines[0][3:].split("...")[0].strip()
         task.dirty = "\n".join(status_lines[1:])[:2000]
-        _emit(task, "tool_start", {"name": f"code_task:{backend}", "args": {"brief": brief[:200]}})
 
         try:
-            await _run_adapter(task, brief, timeout)
+            for index, name in enumerate(candidates):
+                task.backend = name
+                task.status = "starting"
+                task.error = ""
+                _emit(task, "tool_start", {"name": f"code_task:{name}",
+                                           "args": {"brief": brief[:200]}})
+                try:
+                    await _run_adapter(task, brief, timeout)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - report, never crash the turn
+                    task.status = "error"
+                    task.error = f"{type(exc).__name__}: {exc}"
+                if task.status in ("complete", "needs_approval", "limit",
+                                   "timeout", "cancelled"):
+                    break
+                nxt = candidates[index + 1] if index + 1 < len(candidates) else ""
+                # C3: a quota failure may move to the next agent, but only
+                # before any tool ran — never after an edit has begun.
+                if not nxt or task.tools_ran or not _quota_error(task.error):
+                    break
+                _emit(task, "notice", {"tone": "warn", "icon": "refresh-cw",
+                                       "label": f"{name} is out of quota",
+                                       "detail": f"moving to {nxt} before any tools ran"})
+                task.session = ""
+                task.tools_ran = 0
+                task.tool_calls = 0
         except asyncio.CancelledError:
             task.status = "cancelled"
             await _kill(task)
@@ -457,15 +602,12 @@ class CodeTaskTool(BaseTool):
                 task.finished = time.time()
             _end_audit(task, principal)
             raise
-        except Exception as exc:  # noqa: BLE001 - report, never crash the turn
-            task.status = "error"
-            task.error = f"{type(exc).__name__}: {exc}"
         finally:
             with _LOCK:
                 _ACTIVE.pop(real_tree, None)
                 task.finished = task.finished or time.time()
 
-        _emit(task, "tool_end", {"name": f"code_task:{backend}",
+        _emit(task, "tool_end", {"name": f"code_task:{task.backend}",
                                  "result": _cap(task.result)[:2000],
                                  "error": task.status != "complete"})
         _end_audit(task, principal)
@@ -483,7 +625,9 @@ def _end_audit(task: TaskRun, principal: Any) -> None:
                  surface=principal.surface, tool="code_task",
                  decision=task.status, backend=task.backend,
                  isolation=task.isolation, tainted=task.tainted,
-                 tool_calls=task.tool_calls, seconds=int(task.finished - task.started))
+                 tool_calls=task.tool_calls, limit=task.limit,
+                 needs_approval=bool(task.needs_approval),
+                 seconds=int(task.finished - task.started))
 
 
 def _tree_status(tree: str) -> tuple[int, str]:

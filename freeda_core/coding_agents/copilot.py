@@ -18,7 +18,8 @@ import local_qwen_client as lqc
 import usage_metrics
 from context_utils import context_info, estimate_tokens as _estimate_tokens, tokens_per_second
 
-from .base import Capabilities, CodeResult, CodeTask, stamp_events
+from .base import (Capabilities, CodeResult, CodeTask, stamp_events,
+                   status_extra)
 
 
 CAPABILITIES = Capabilities(name="copilot", streams=True, tools=True,
@@ -33,11 +34,21 @@ class CopilotAgent:
 
     def __init__(self, host: Any) -> None:
         self._host = host
+        #: C3: the in-flight ``submit`` future, so ``cancel()`` can stop it
+        #: directly (the host's ``abort()`` only interrupts an OpenCode session).
+        self._future: Any = None
 
     def capabilities(self) -> Capabilities:
         return CAPABILITIES
 
     def cancel(self) -> bool:
+        future = self._future
+        if future is not None:
+            try:
+                future.cancel()             # Copilot's _run sends session.abort()
+                return True
+            except Exception:  # noqa: BLE001 - fall through to the host abort
+                pass
         return bool(self._host.abort())
 
     async def run(self, task: CodeTask, on_event: Any = None) -> CodeResult:
@@ -79,10 +90,15 @@ class CopilotAgent:
                                                       model or "auto"), lqc.OPENCODE_SYSTEM) if p)
         cp = copilot_agent.agent()
         started = time.monotonic()
+        # C3: the narrowed grant and the per-task cost cap. `grant=None` keeps
+        # the flag-0 path (no grant consulted, no cap).
+        grant = task.grant
         async with code_backend.hold(folder, lqc._lock_owner("Copilot"), lqc._waiting_notice(emit)):
             future = cp.submit(user_text, cwd=folder, conversation=host._code_conversation(),
                                model=model, emit=lambda kind, payload: host._code_emit(emit, kind, payload),
-                               files=files, preamble=preamble, record=record_text)
+                               files=files, preamble=preamble, record=record_text,
+                               grant=grant, max_cost=float(task.max_cost or 0))
+            self._future = future
             try:
                 result = await asyncio.wrap_future(future)
             except asyncio.CancelledError:
@@ -90,10 +106,13 @@ class CopilotAgent:
                 raise
             except Exception as exc:
                 raise lqc.APIError(f"Copilot request failed: {exc}") from exc
+            finally:
+                self._future = None
         continued_text = str(result.get("text") or "").strip()
         answer = lqc._strip_fake_tool_calls((carry + ("\n\n" if carry and continued_text else "") +
                                          continued_text).strip())
-        if result.get("error") and not answer:
+        if (result.get("error") and not answer
+                and not (result.get("limit") or result.get("needs_approval"))):
             raise lqc.APIError(str(result["error"]))
         used_model = str(result.get("model") or model or "auto")
         usage = result.get("usage") or {}
@@ -131,4 +150,5 @@ class CopilotAgent:
             "usage": {"total_tokens": used}, "_context": context,
             "tools_used": list(result.get("tools") or []), "route": "copilot",
             "provider": "copilot", "cwd": folder,
+            **status_extra(grant, result),
         }, backend="copilot")

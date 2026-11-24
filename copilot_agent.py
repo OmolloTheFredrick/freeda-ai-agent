@@ -68,6 +68,23 @@ def _append_turn_block(blocks: list[dict[str, Any]], kind: str, text: str) -> No
         blocks.append({"type": kind, "text": text})
 
 
+def _grant_denies(grant: Any, kind: str) -> tuple[bool, str]:
+    """C3: whether the narrowed grant denies a permission ``kind`` (all 12).
+
+    Returns ``(denied, reason)``. A missing grant means the owner (allow), so
+    the pre-C3 behaviour is kept for the flag-0 path.
+    """
+    if grant is None:
+        return False, ""
+    from freeda_core.coding_agents.base import grant_allows, permission_tool
+    tool = permission_tool(kind)
+    if grant_allows(grant, tool):
+        return False, ""
+    detail = getattr(grant, "denial_reason", None)
+    reason = detail(tool) if callable(detail) else ""
+    return True, (str(reason) or f"the grant does not allow {tool}")
+
+
 class _Turn:
     """Per-turn state shared by the event and permission handlers."""
 
@@ -88,6 +105,13 @@ class _Turn:
         self.sent = False
         self.aborted = False
         self.title = ""
+        #: C3: the narrowed grant (native code_task only), the per-task cost
+        #: cap, the first grant-denied permission and a spent cap.
+        self.grant: Any = None
+        self.max_cost: float = 0.0
+        self.denied: dict[str, Any] = {}
+        self.limit: str = ""
+        self.session: Any = None
 
 
 class CopilotCodeAgent:
@@ -338,19 +362,24 @@ class CopilotCodeAgent:
     # -- turns -----------------------------------------------------------------
     def submit(self, prompt: str, *, cwd: str, conversation: str, model: str = "",
                emit: Optional[Emit] = None, files: Optional[list[str]] = None,
-               preamble: str = "", record: str = "") -> concurrent.futures.Future:
+               preamble: str = "", record: str = "", grant: Any = None,
+               max_cost: float = 0.0) -> concurrent.futures.Future:
         """Run one turn; returns a future resolving to the result dict.
 
         ``preamble`` (Freeda's instructions) is appended to Copilot's system
         prompt when the session is created or resumed. Cancelling the future
-        aborts the turn.
+        aborts the turn. ``grant``/``max_cost`` are the C3 native code_task
+        inputs: the narrowed Phase 8a grant is consulted for every permission
+        kind, and ``max_cost`` aborts a turn that reports more spend than the
+        owner's budget.
         """
         return self._call(self._run(prompt, cwd, conversation, model, emit or (lambda *_: None),
-                                    files or [], preamble, record))
+                                    files or [], preamble, record, grant, max_cost))
 
     async def _run(self, prompt: str, cwd: str, conversation: str, model: str,
                    emit: Emit, files: list[str], preamble: str = "",
-                   record: str = "") -> dict[str, Any]:
+                   record: str = "", grant: Any = None,
+                   max_cost: float = 0.0) -> dict[str, Any]:
         import code_backend
         raw_emit = emit
         event_blocks: list[dict[str, Any]] = []
@@ -375,6 +404,9 @@ class CopilotCodeAgent:
         session._freeda_model = model
         turn = _Turn(emit, model or "auto")
         turn.blocks = event_blocks
+        turn.grant = grant
+        turn.max_cost = float(max_cost or 0)
+        turn.session = session
         active_blocks = turn.blocks
         turn.done = asyncio.get_running_loop().create_future()
         self._turns[sid] = turn
@@ -427,13 +459,25 @@ class CopilotCodeAgent:
         code_backend.mark_backend(conversation, "copilot", cwd)
         return {"session": sid, "text": answer, "model": turn.model,
                 "usage": dict(turn.usage), "cost": turn.cost, "context": dict(turn.context),
-                "tools": list(turn.tools), "title": turn.title, "error": turn.error}
+                "tools": list(turn.tools), "title": turn.title, "error": turn.error,
+                "needs_approval": dict(turn.denied) if turn.denied else None,
+                "limit": turn.limit}
 
     def _finish(self, turn: _Turn, error: str = "") -> None:
         if error and not turn.error:
             turn.error = error
         if turn.done is not None and not turn.done.done():
             turn.done.set_result(True)
+
+    async def _abort_turn(self, turn: _Turn) -> None:
+        """C3: abort the SDK turn behind ``turn`` (used by the cost cap)."""
+        session = turn.session
+        if session is None:
+            return
+        try:
+            await asyncio.wait_for(session.abort(), 5)
+        except Exception:
+            pass
 
     # -- event translation -----------------------------------------------------
     def _on_event(self, turn: _Turn, event: Any) -> None:
@@ -515,6 +559,17 @@ class CopilotCodeAgent:
                     turn.model = model
                     emit("model", {"backend": "copilot", "id": model,
                                    "name": str(_val(d, "model_display_name", "") or self.model_name(model))})
+                if turn.max_cost and not turn.limit and turn.cost > turn.max_cost:
+                    # C3: a per-task cost cap. Stop the turn rather than let it
+                    # spend past the owner's budget; the result reports the cap.
+                    turn.limit = "cost"
+                    emit("notice", {"tone": "warn", "icon": "gauge",
+                                    "label": "Code task cost cap reached",
+                                    "detail": f"${turn.cost:.4f} > cap ${turn.max_cost:.4f}"})
+                    self._finish(turn, "the per-task cost cap was reached")
+                    loop = getattr(self, "_loop", None)
+                    if loop is not None and loop.is_running():
+                        asyncio.run_coroutine_threadsafe(self._abort_turn(turn), loop)
             elif kind == "session.usage_info":
                 turn.context = {"used": int(_val(d, "current_tokens", 0) or 0),
                                 "limit": int(_val(d, "token_limit", 0) or 0),
@@ -571,7 +626,7 @@ class CopilotCodeAgent:
 
     # -- permissions -----------------------------------------------------------
     @staticmethod
-    def _describe(req: Any) -> tuple[dict[str, Any], str]:
+    def _describe(req: Any, grant: Any = None) -> tuple[dict[str, Any], str]:
         """Approval-card fields plus an "always allow" key for the request."""
         kind = _enum(_val(req, "kind", ""))
         intention = str(_val(req, "intention", "") or "")
@@ -616,6 +671,10 @@ class CopilotCodeAgent:
                           question="Allow this action?", approve_label="Allow")
             target = f"{kind}:*"
         meta.append({"label": "Permission", "value": kind or "action", "icon": "shield"})
+        if grant is not None:
+            lineage = getattr(grant, "lineage", "") or getattr(grant, "tier", "")
+            if lineage:
+                meta.append({"label": "chain", "value": str(lineage), "icon": "git-branch"})
         fields.update(meta=meta, deny_label="Deny", options=[{"id": "always", "label": "Always allow"}])
         return fields, target
 
@@ -646,30 +705,47 @@ class CopilotCodeAgent:
 
         kind = _enum(_val(req, "kind", ""))
         sid = str(_val(invocation, "session_id", "") or (invocation.get("session_id") if isinstance(invocation, dict) else "") or "")
+        turn = self._turns.get(sid)
         if kind in DEFAULT_DENY_PERMISSIONS:
             # Spec 22.4: these extend the agent's own environment, permissions,
             # hooks or memory. Deny explicitly, before any prompt or auto-approve.
-            if turn := self._turns.get(sid):
+            if turn:
                 turn.emit("notice", {"tone": "warn", "icon": "shield", "label": "Permission denied",
                                      "detail": f"{kind} is not granted to a code agent"})
             return PermissionDecisionReject(
                 feedback=f"Freeda does not grant the '{kind}' permission to a code agent. "
                          "Continue without it.")
-        if os.environ.get("FREEDA_COPILOT_PERMISSIONS", "").strip().lower() == "auto":
+        # C3: with a narrowed grant (native code_task) the grant is authoritative
+        # for every permission kind, and FREEDA_COPILOT_PERMISSIONS=auto cannot
+        # widen it. A denied action is recorded so code_task can report
+        # needs_approval instead of silently continuing (C1 default deny).
+        if turn is not None and turn.grant is not None:
+            denied, reason = _grant_denies(turn.grant, kind)
+            if denied:
+                from freeda_core.coding_agents.base import permission_tool
+                turn.denied = {"kind": kind, "tool": permission_tool(kind), "reason": reason}
+                turn.emit("notice", {"tone": "warn", "icon": "shield",
+                                     "label": "Code task action denied by policy",
+                                     "detail": reason})
+                return PermissionDecisionReject(feedback=f"{reason}. Continue without it.")
+        if (turn is None or turn.grant is None) and \
+                os.environ.get("FREEDA_COPILOT_PERMISSIONS", "").strip().lower() == "auto":
             return PermissionDecisionApproveOnce()
-        fields, target = self._describe(req)
+        fields, target = self._describe(req, turn.grant if turn is not None else None)
         allowed = self._always.setdefault(sid, set())
         if target in allowed or f"{kind}:*" in allowed:
             return PermissionDecisionApproveOnce()
-        turn = self._turns.get(sid)
         try:
             import approvals
             has_ui = approvals.BROKER.has_sink()
         except Exception:
             has_ui = False
         if not has_ui:
-            if kind in ("read",):
-                return PermissionDecisionApproveOnce()
+            # C3: a native code_task run has no owner UI, so an ask it cannot
+            # show is denied. Without a grant, keep C1's read auto-approve.
+            if turn is None or turn.grant is None:
+                if kind in ("read",):
+                    return PermissionDecisionApproveOnce()
             return PermissionDecisionReject(feedback="No one is available to approve this action. Continue without it.")
         if turn is not None:
             turn.emit("notice", {"tone": "info", "icon": "shield", "label": "Waiting for your approval",
