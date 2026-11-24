@@ -71,7 +71,7 @@ Most of rev 1's corrections are now folded into the spec. What remains:
 | 4 | Archive + recall + redaction + forgetting **+ pre-turn retrieval + scoped recall** | 1, 3 | **Implemented** (`d966dde`+1) |
 | 5 | Compaction + hand-over **+ recall pointers + consistency** | 4 | **Implemented** |
 | 6 | Facts + memory inbox (unified store per §13.4) | 4, 5 | **Implemented** |
-| 7 | Chronicle + snapshot on demand | 4, 6 | Later |
+| 7 | Chronicle + snapshot on demand | 4, 6 | **Implemented** |
 | 8 | Agent policy + spawn | 1 | Later (needs a 2nd tier) |
 | 9 | Identity for non-owners (Tailscale / PIN / QR) | 1, 8 | Deferred |
 
@@ -189,7 +189,10 @@ Accept: eval harness (plant facts → ≥3 rotations → assert recall with no t
 **Phase 6 — facts + memory inbox. ✅ DONE.** §13.4 build brief executed as a reconciliation, not greenfield: the long-term store (`freeda_core/mem.py`) now lives in the principal's **`archive.db`** (`facts` / `facts_fts` / `fact_events`, provenance in the shared `sources` table with `derived_kind='fact'`), not a second `memory.db`. `archive.py` owns the schema, a one-time idempotent fold of a pre-existing `memory.db`, and cascades a source-turn forget to `status='stale'` on its dependent facts. Retrieval (`retrieve.candidates`) is **active-only**, so a proposed/rejected/stale/superseded fact never reaches a prompt. Accepting an inbox proposal promotes a durable fact into `master.md`/`contacts.md` through `memory_files.write_entry` with a `fact:<id>` source pointer; a **tainted** fact is queued as a proposal instead, never committed. Every approve/reject/supersede/forget writes an audit record by id and count.
 Accept: supersession returns only the active value with history reachable; a proposed fact is absent from prompts and retrieval; a tainted fact is never auto-promoted; forgetting a source turn marks dependants stale; a guest gets zero owner facts; eval case (plant → contradict → compact twice → newest value recalled with no tool call). `tests/test_facts.py` + updated `test_retrieve.py`, `scripts/eval_memory.py` (37/37). Verified: `pytest` 498 passed (was 489); `scripts/eval_recall.py` 11/11. Decision `0030`.
 
-**Phases 7–9** per spec §13–§16 and Appendix C, deferred as in §3.
+**Phase 7 — chronicle + snapshot on demand. ✅ DONE.** `freeda_core/snapshot.py` builds a cross-session overview from the reader's **active, non-tainted** facts and **non-stale** summaries, cached per principal in `<principal_root>/snapshots.json` with a TTL (`FREEDA_SNAPSHOT_TTL`, default 1h). Each entry records the `fact_ids`/`summary_ids` it was built from, so `snapshot.invalidate` is **exact**: `mem.accept`/`reject`/`supersede`/`forget` and `archive.forget`/`mark_stale` evict only the entries that named a changed id. Scope filtering reuses the Phase 6 query filter for facts and a new `archive.summary_scopes` for summaries, so a non-owner snapshot cannot contain owner-scoped material. A cache hit makes no model call; an id change returns a safe pointer list rather than stale text; a TTL-only expiry serves the (still accurate) body marked stale while a background refresh runs; output is capped to `compaction.handover_cap`. Tools `memory_snapshot` and `project_chronicle` live in `memory_tier_tools.py` (per the Phase 7 brief).
+Accept: a non-owner snapshot has no owner-scoped content; a cache hit costs no model call; a forget, a supersession and a rejection each invalidate the affected snapshot; a snapshot built before a forget no longer contains the forgotten fact; the output fits the hand-over budget. `tests/test_snapshot.py` (12 tests) + `archive.summary_scopes`; `scripts/eval_memory.py` gains four §14 checks (41/41). Verified: `pytest` 513 passed (was 501); `scripts/eval_memory.py` 41/41; `scripts/eval_recall.py` 11/11. Decision `0031`.
+
+**Phases 8–9** per spec §13–§16 and Appendix C, deferred as in §3.
 
 ## 7. Open decisions — defaults and recommendation
 

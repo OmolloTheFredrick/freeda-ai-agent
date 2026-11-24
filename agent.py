@@ -22,6 +22,7 @@ from freeda_memory import MemorySearchTool, MemoryAddTool
 from memory_tier_tools import (  # M2: long-term memory store; M4: inbox
     RememberTool, RecallTool, MemoryUpdateTool, MemoryInspectTool, ForgetTool,
     MemoryInboxListTool, MemoryInboxResolveTool,
+    MemorySnapshotTool, MemoryChronicleTool,
 )
 from exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
 from simple_web_search_tool import SimpleWebSearchTool
@@ -199,6 +200,8 @@ def select_tools(found: dict, modules: dict, mode: str = None):
                     MemoryInspectTool(), ForgetTool()])
     # M4 inbox: review the proposals the extractor queues.
     ordered.extend([MemoryInboxListTool(), MemoryInboxResolveTool()])
+    # Phase 7 (§14): on-demand snapshot and project chronicle, cached with a TTL.
+    ordered.extend([MemorySnapshotTool(), MemoryChronicleTool()])
     # Freeda contact / working-memory tools
     ordered.extend([
         MasterGetTool(), MasterSetTool(),

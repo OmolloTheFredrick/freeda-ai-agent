@@ -25,7 +25,7 @@ import sqlite3
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator, Mapping, Optional, Sequence
+from typing import Any, Iterable, Iterator, Mapping, Optional, Sequence
 
 from . import archive, audit, paths, redact, session_model
 
@@ -80,6 +80,22 @@ def _store_exists(principal: str) -> bool:
     """True once the store exists, folding a legacy ``memory.db`` in first."""
     _fold_legacy(principal)
     return mem_path(principal).exists()
+
+
+def _note_snapshot_change(principal: str, *, fact_ids: Iterable[str] = (),
+                          summary_ids: Iterable[Any] = ()) -> None:
+    """Drop cached snapshots that referenced a changed item (§14).
+
+    Phase 7 caches overviews keyed by the ids they were built from, so any
+    status change to a source fact must evict the entries that named it. Kept
+    best-effort: cache upkeep must never break a memory write.
+    """
+    try:
+        from . import snapshot
+
+        snapshot.invalidate(principal, fact_ids=fact_ids, summary_ids=summary_ids)
+    except Exception:  # noqa: BLE001 - invalidation is best-effort
+        pass
 
 
 def _fold_legacy(principal: str) -> None:
@@ -418,6 +434,7 @@ def supersede(principal: str, old_id: str, new_id: str, *, ts: Optional[float] =
             return False
         conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
                      "VALUES(?,?,?,?)", (now, old_id, "superseded", new_id))
+    _note_snapshot_change(principal, fact_ids=(old_id, new_id))
     return True
 
 
@@ -723,6 +740,7 @@ def accept(principal: str, mem_id: str, *, text: Optional[str] = None,
                      "VALUES(?,?,?,?)", (now, mem_id, "accepted", target or ""))
     audit.record("inbox_accept", principal=principal, id=mem_id,
                  superseded=target or None, edited=text is not None)
+    _note_snapshot_change(principal, fact_ids=(mem_id, target) if target else (mem_id,))
     return get(principal, mem_id)
 
 
@@ -738,6 +756,7 @@ def reject(principal: str, mem_id: str, *, ts: Optional[float] = None
         conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
                      "VALUES(?,?,?,?)", (now, mem_id, "rejected", ""))
     audit.record("inbox_reject", principal=principal, id=mem_id)
+    _note_snapshot_change(principal, fact_ids=(mem_id,))
     return item
 
 
@@ -795,6 +814,7 @@ def forget(principal: str, *, query: str = "", ids: Optional[Sequence[str]] = No
             conn.execute("DELETE FROM facts WHERE id=?", (mem_id,))
         conn.execute("INSERT INTO facts_fts(facts_fts) VALUES('rebuild')")
     result["items"] = mem_ids
+    _note_snapshot_change(principal, fact_ids=mem_ids)
     audit.record("forget", principal=principal, gate="owner",
                  mem_items=len(mem_ids), mem_ids=mem_ids[:50],
                  query_hash=audit.arg_hash(query) if query else "")

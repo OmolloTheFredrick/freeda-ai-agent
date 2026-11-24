@@ -113,6 +113,17 @@ def archive_path(principal: str = session_model.OWNER) -> Path:
     return paths.principal_root(str(principal or session_model.OWNER)) / "archive.db"
 
 
+def _note_snapshot_change(principal: str, *, fact_ids: Iterable[str] = (),
+                          summary_ids: Iterable[Any] = ()) -> None:
+    """Evict cached snapshots that referenced a changed summary or fact (§14)."""
+    try:
+        from . import snapshot
+
+        snapshot.invalidate(principal, fact_ids=fact_ids, summary_ids=summary_ids)
+    except Exception:  # noqa: BLE001 - cache upkeep must never break a forget
+        pass
+
+
 @contextmanager
 def _connect(principal: str) -> Iterator[sqlite3.Connection]:
     path = archive_path(principal)
@@ -680,6 +691,40 @@ def summaries_for(principal: str, session: str = "",
     return [dict(r) for r in rows]
 
 
+def summary_scopes(principal: str, *, session: str = "") -> dict[int, list[str]]:
+    """The distinct turn scopes behind each non-stale summary.
+
+    Summaries carry no scope of their own, so the scope a reader may see is the
+    scope of the turns they cover. A summary is treated as owner-only when its
+    covered turns are gone (forgotten), so a non-owner never reads it.
+    """
+    if not archive_path(principal).exists():
+        return {}
+    where = ["su.stale = 0"]
+    values: list[Any] = []
+    if session:
+        where.append("su.session = ?")
+        values.append(session)
+    sql = (
+        "SELECT su.id AS id, t.scope AS scope FROM summaries su "
+        "LEFT JOIN turns t ON t.session = su.session "
+        "AND t.seq >= su.turn_from AND t.seq <= su.turn_to "
+        "AND t.deleted_at IS NULL WHERE " + " AND ".join(where))
+    out: dict[int, list[str]] = {}
+    try:
+        with _connect(principal) as conn:
+            rows = conn.execute(sql, values).fetchall()
+    except sqlite3.Error:
+        return {}
+    for row in rows:
+        sid = int(row["id"])
+        scope = str(row["scope"] or "")
+        bucket = out.setdefault(sid, [])
+        if scope and scope not in bucket:
+            bucket.append(scope)
+    return out
+
+
 def summary_sources(principal: str, summary_id: int) -> list[int]:
     with _connect(principal) as conn:
         rows = conn.execute(
@@ -696,7 +741,9 @@ def mark_stale(principal: str, summary_ids: Iterable[int]) -> int:
     with WRITE_LOCK, _connect(principal) as conn:
         cur = conn.execute(
             f"UPDATE summaries SET stale=1 WHERE id IN ({placeholders})", ids)
-        return cur.rowcount
+        count = cur.rowcount
+    _note_snapshot_change(principal, summary_ids=ids)
+    return count
 
 
 def rebuild_fts(principal: str) -> None:
@@ -781,6 +828,7 @@ def forget(principal: str, *, query: str = "", ids: Optional[Sequence[int]] = No
     result["summaries"] = stale
     result["facts"] = stale_facts
     result["aimemory"] = aimemory_deleted
+    _note_snapshot_change(principal, fact_ids=stale_facts, summary_ids=stale)
     audit.record("forget", principal=principal, gate="owner",
                  turns=len(turn_ids), summaries=len(stale), facts=len(stale_facts),
                  aimemory=aimemory_deleted, turn_ids=turn_ids[:50],

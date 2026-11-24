@@ -58,7 +58,7 @@ def main() -> int:
     import freeda_sessions
     import skill_tools
     from freeda_core import (access, archive, audit, compaction, consolidate,
-                             mem, retrieve, session_model, working)
+                             mem, retrieve, session_model, snapshot, working)
 
     freeda_sessions.session_dir = lambda: sessions          # type: ignore[assignment]
     freeda_sessions.INDEX_PATH = tmp / "sessions.json"      # type: ignore[assignment]
@@ -352,6 +352,37 @@ def main() -> int:
         check("M7 the audit log names ids, never content",
               "quartz-harbor-77" not in raw_log
               and "atlas refresh cost" not in raw_log)
+
+        # ---------------------------------------------------- Phase 7: snapshot
+        mem.remember(owner, kind="fact",
+                     text="the deploy window is Friday at 18:00", explicit=True)
+        mem.remember(owner, kind="fact",
+                     text="maybe the cache is warm", explicit=False)
+        calls: list[str] = []
+
+        def _summarise(raw: str) -> str:
+            calls.append(raw)
+            return "SNAPSHOT"
+
+        built = snapshot.memory_snapshot(owner, summariser=_summarise, now=1000)
+        hit = snapshot.memory_snapshot(owner, summariser=_summarise, now=1010)
+        check("§14 a snapshot builds once and a cache hit makes no model call",
+              built["mode"] == "build" and hit["mode"] == "cache"
+              and len(calls) == 1)
+        check("§14 a snapshot carries active facts and never a proposal",
+              "deploy window" in calls[0].lower()
+              and "cache is warm" not in calls[0].lower())
+
+        forgotten = mem.remember(owner, kind="fact",
+                                 text="the codename is zebra", explicit=True)
+        snapshot.memory_snapshot(owner, refresh=True, now=2000)
+        mem.forget(owner, query="zebra", confirm=True)
+        check("§14 forgetting a source fact invalidates the cached snapshot",
+              not snapshot.is_fresh(owner, now=2000)
+              and mem.get(owner, forgotten["id"]) is None)
+        check("§14 a stale snapshot is rebuilt without the forgotten fact",
+              "zebra" not in snapshot.memory_snapshot(
+                  owner, now=2000)["text"])
 
         # ------------------------------------------------------------ migration
         import sqlite3

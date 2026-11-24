@@ -20,7 +20,7 @@ from typing import Any
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-from freeda_core import access, mem, working
+from freeda_core import access, mem, snapshot, working
 
 
 def _principal() -> access.Principal:
@@ -418,4 +418,86 @@ class MemoryInboxResolveTool(BaseTool):
                 out += ("\nQueued a master.md proposal: the fact is tainted, "
                         "so it is never auto-promoted.")
         return ToolResult.text(out)
+
+
+# --------------------------------------------------------------------------- snapshot
+
+def _snapshot_text(result: dict[str, Any], *, scope: str, project: str) -> str:
+    label = "Project chronicle" if scope == "project" else "Memory snapshot"
+    if project:
+        label += f" ({project})"
+    note = {
+        "cache": " (cached)",
+        "stale": " (cached; refresh pending)",
+        "pointers": " (refresh pending)",
+    }.get(str(result.get("mode") or ""), "")
+    body = str(result.get("text") or "").strip() or "(nothing to show yet)"
+    return f"{label}{note}:\n{body}"
+
+
+class MemorySnapshotTool(BaseTool):
+    name = "memory_snapshot"
+    description = (
+        "A short, cached overview of everything Freeda remembers for the current "
+        "principal: active facts plus fresh summaries, with pointers back to the "
+        "source. Use it at the start of a session or when asked 'what do you know "
+        "about me, us or this project'. It is scope-filtered, so a non-owner never "
+        "sees owner-scoped material, and a hit is served from cache. scope: 'all' "
+        "(default) or 'project'; pass project to scope it to one project. "
+        "refresh=true forces a rebuild. Arguments: scope (optional), project "
+        "(optional), refresh (optional)."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "scope": {"type": "string", "enum": ["all", "project"]},
+            "project": {"type": "string"},
+            "refresh": {"type": "boolean"},
+        },
+    }
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        principal = _principal().id
+        scope = str(args.get("scope") or "all")
+        project = str(args.get("project") or "")
+        try:
+            result = snapshot.memory_snapshot(
+                principal, scope=scope, project=project,
+                refresh=bool(args.get("refresh")), background=True)
+        except Exception as exc:  # noqa: BLE001 - never break a turn
+            return ToolResult.text(f"snapshot unavailable: {type(exc).__name__}",
+                                   is_error=True)
+        return ToolResult.text(_snapshot_text(result, scope=scope, project=project))
+
+
+class MemoryChronicleTool(BaseTool):
+    name = "project_chronicle"
+    description = (
+        "The chronicle of one project: its active facts and fresh segment "
+        "summaries, cached like memory_snapshot and scoped to the project. Use it "
+        "when asked 'what is the story of this project' or for a hand-over on a "
+        "project. Arguments: project (required), refresh (optional)."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "project": {"type": "string"},
+            "refresh": {"type": "boolean"},
+        },
+        "required": ["project"],
+    }
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        principal = _principal().id
+        project = str(args.get("project") or "").strip()
+        if not project:
+            return ToolResult.text("project is required", is_error=True)
+        try:
+            result = snapshot.memory_chronicle(
+                principal, project=project, refresh=bool(args.get("refresh")),
+                background=True)
+        except Exception as exc:  # noqa: BLE001 - never break a turn
+            return ToolResult.text(f"chronicle unavailable: {type(exc).__name__}",
+                                   is_error=True)
+        return ToolResult.text(_snapshot_text(result, scope="project", project=project))
 
