@@ -55,6 +55,10 @@ K = re.compile(r"^(thinking process|let me think|okay|ok|wait|hmm|alright)\W*$",
 # ---------------------------------------------------------------------------
 # A GFM table delimiter row: only pipes, dashes, colons and spaces.
 _TABLE_DELIMITER = re.compile(r"[|\-:\s]+")
+# A GFM list item: a bullet or an ordered marker, with its leading indent.
+_LIST_ITEM = re.compile(r"^(\s*)(?:[*+-]|\d+[.)])\s+")
+# Only a bullet or an ordered list that starts at 1 may interrupt a paragraph.
+_LIST_INTERRUPT = re.compile(r"^\s*(?:[*+-]|1[.)])\s+")
 
 
 def _spaced_tables(text: str) -> str:
@@ -85,9 +89,100 @@ def _spaced_tables(text: str) -> str:
     return "\n".join(out)
 
 
+def _list_markers(text: str) -> str:
+    """Rewrite ``1) item`` to ``1. item``.
+
+    GFM accepts both ordered markers, but Python-Markdown only recognizes the
+    dot, so a ``1)`` list would otherwise render as plain prose.
+    """
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    out: list[str] = []
+    in_code = False
+    for line in lines:
+        if line.strip().startswith("```"):
+            in_code = not in_code
+            out.append(line)
+            continue
+        if in_code:
+            out.append(line)
+            continue
+        marker = re.match(r"^(\s*)(\d+)\)\s+", line)
+        out.append(f"{marker.group(1)}{marker.group(2)}. " + line[marker.end():]
+                   if marker else line)
+    return "\n".join(out)
+
+
+def _spaced_lists(text: str) -> str:
+    """Give a list the blank line Python-Markdown needs to start it.
+
+    Like tables, a list that interrupts a paragraph (``Steps:\\n1. first``) is
+    only recognized at a block boundary, so the surface showed the raw
+    ``- one`` / ``1. first`` markers. GFM lets a bullet, or an ordered list
+    that starts at 1, interrupt a paragraph; insert the blank line it needs.
+    A continuation line belongs to the open list, so it does not count as a
+    paragraph for the next item.
+    """
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    out: list[str] = []
+    in_code = False
+    in_list = False
+    for line in lines:
+        if line.strip().startswith("```"):
+            in_code = not in_code
+            out.append(line)
+            continue
+        if in_code:
+            out.append(line)
+            continue
+        if _LIST_ITEM.match(line):
+            if not in_list and out and out[-1].strip() and _LIST_INTERRUPT.match(line):
+                out.append("")
+            in_list = True
+        elif line.strip() and not line[0].isspace():
+            in_list = False  # a paragraph or heading closes the list block
+        out.append(line)
+    return "\n".join(out)
+
+
+def _nested_lists(text: str) -> str:
+    """Re-indent nested list items to Python-Markdown's ``tab_length`` (4).
+
+    GFM nests on the marker width (2 spaces for ``- ``), but Python-Markdown's
+    default needs 4, so a 2-space nested item was flattened into a sibling.
+    Map each item's indent to its depth in the current list block times 4.
+    """
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    out: list[str] = []
+    stack: list[int] = []
+    in_code = False
+    for line in lines:
+        if line.strip().startswith("```"):
+            in_code = not in_code
+            stack.clear()
+            out.append(line)
+            continue
+        if in_code:
+            out.append(line)
+            continue
+        item = _LIST_ITEM.match(line)
+        if item:
+            indent = len(item.group(1))
+            while stack and indent < stack[-1]:
+                stack.pop()
+            if not stack or indent > stack[-1]:
+                stack.append(indent)
+            out.append(" " * ((len(stack) - 1) * 4) + line[indent:])
+        else:
+            if line.strip() and not line[0].isspace():
+                stack.clear()  # a paragraph or heading ends the list block
+            out.append(line)
+    return "\n".join(out)
+
+
 def _to_html(text: str) -> str:
-    return md_lib.markdown(_spaced_tables(text),
-                           extensions=["fenced_code", "tables"])
+    return md_lib.markdown(
+        _nested_lists(_spaced_lists(_spaced_tables(_list_markers(text)))),
+        extensions=["fenced_code", "tables"])
 
 
 _EMOJI = re.compile(

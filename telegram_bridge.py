@@ -163,9 +163,12 @@ _CODE_SPAN = re.compile(r"`([^`\n]+)`")
 _BOLD_STAR = re.compile(r"\*\*(.+?)\*\*")
 _BOLD_UNDER = re.compile(r"__(.+?)__")
 _ITALIC = re.compile(r"(?<![A-Za-z0-9*_])\*([^*\n]+)\*(?![A-Za-z0-9*_])")
+_ITALIC_UNDER = re.compile(r"(?<![A-Za-z0-9_])_([^_\n]+)_(?![A-Za-z0-9_])")
 _STRIKE = re.compile(r"~~(.+?)~~")
-_LINK = re.compile(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)")
+# A link whose URL may carry balanced parentheses, e.g. ``.../d_(e)``.
+_LINK = re.compile(r"\[([^\]\n]+)\]\((https?://[^()\s]*(?:\([^()\s]*\)[^()\s]*)*)\)")
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*)$")
+_BLOCKQUOTE = re.compile(r"^\s{0,3}>\s?(.*)$")
 _FENCE = re.compile(r"^\s*(```+|~~~+)\s*([\w+-]*)\s*$")
 _BULLET = re.compile(r"^(\s*)[-*+]\s+")
 
@@ -183,10 +186,49 @@ def _inline(text: str) -> str:
     text = _BOLD_UNDER.sub(r"<b>\1</b>", text)
     text = _STRIKE.sub(r"<s>\1</s>", text)
     text = _ITALIC.sub(r"<i>\1</i>", text)
+    text = _ITALIC_UNDER.sub(r"<i>\1</i>", text)
     text = _LINK.sub(r'<a href="\2">\1</a>', text)
     for index, code in enumerate(codes):
         text = text.replace(f"\x00{index}\x00", f"<code>{code}</code>")
     return text
+
+
+def _is_table_separator(line: str) -> bool:
+    s = line.strip()
+    return "|" in s and "-" in s and set(s) <= set("|-: ")
+
+
+def _fence_tables(markdown: str) -> str:
+    """Wrap a GFM table in a code fence so Telegram shows it monospaced.
+
+    Telegram has no table markup, so rendered as prose the columns and pipes
+    collapse. A ``<pre>`` block keeps the alignment readable.
+    """
+    lines = (markdown or "").split("\n")
+    out: list[str] = []
+    in_code = False
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if _FENCE.match(line):
+            in_code = not in_code
+            out.append(line)
+            i += 1
+            continue
+        if in_code:
+            out.append(line)
+            i += 1
+            continue
+        if "|" in line and i + 1 < len(lines) and _is_table_separator(lines[i + 1]):
+            out.append("```")
+            while i < len(lines) and lines[i].strip() and "|" in lines[i]:
+                out.append(lines[i])
+                i += 1
+            out.append("```")
+            continue
+        out.append(line)
+        i += 1
+    return "\n".join(out)
 
 
 def to_html(markdown: str) -> str:
@@ -197,20 +239,34 @@ def to_html(markdown: str) -> str:
     """
     lines: list[str] = []
     in_code = False
-    for raw in (markdown or "").split("\n"):
+    quote: list[str] = []
+
+    def flush_quote() -> None:
+        if quote:
+            lines.append("<blockquote>" + "\n".join(quote) + "</blockquote>")
+            quote.clear()
+
+    for raw in _fence_tables(markdown).split("\n"):
         line = raw.rstrip()
         if _FENCE.match(line):
+            flush_quote()
             lines.append("</pre>" if in_code else "<pre>")
             in_code = not in_code
             continue
         if in_code:
             lines.append(html.escape(line))
             continue
+        blockquote = _BLOCKQUOTE.match(line)
+        if blockquote:
+            quote.append(_inline(blockquote.group(1)))
+            continue
+        flush_quote()
         heading = _HEADING.match(line)
         if heading:
             lines.append("<b>" + _inline(heading.group(1)) + "</b>")
             continue
         lines.append(_BULLET.sub(r"\1• ", _inline(line)))
+    flush_quote()
     if in_code:
         lines.append("</pre>")
     return "\n".join(lines)

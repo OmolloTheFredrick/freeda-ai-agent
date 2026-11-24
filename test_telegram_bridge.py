@@ -148,6 +148,24 @@ check("code fence", tb.to_html("```py\nx < y\n```") == "<pre>\nx &lt; y\n</pre>"
       tb.to_html("```py\nx < y\n```"))
 check("code content not bolded", "<b>" not in tb.to_html("```\n**raw**\n```"),
       tb.to_html("```\n**raw**\n```"))
+check("blockquote becomes a block",
+      tb.to_html("> quoted\n> more") == "<blockquote>quoted\nmore</blockquote>",
+      tb.to_html("> quoted\n> more"))
+check("a link keeps balanced parens in its URL",
+      tb.to_html("[a](https://b.c/d_(e))") == '<a href="https://b.c/d_(e)">a</a>',
+      tb.to_html("[a](https://b.c/d_(e))"))
+check("underscore italics",
+      tb.to_html("_hi_ there") == "<i>hi</i> there", tb.to_html("_hi_ there"))
+check("snake_case is not italic",
+      tb.to_html("run snake_case_name") == "run snake_case_name",
+      tb.to_html("run snake_case_name"))
+check("a table is fenced so it stays aligned",
+      tb.to_html("| a | b |\n|---|---|\n| 1 | 2 |") ==
+      "<pre>\n| a | b |\n|---|---|\n| 1 | 2 |\n</pre>",
+      tb.to_html("| a | b |\n|---|---|\n| 1 | 2 |"))
+check("an hr is not mistaken for a table",
+      tb.to_html("a\n\n---\n\nb") == "a\n\n---\n\nb",
+      tb.to_html("a\n\n---\n\nb"))
 
 print("\n=== chunking ===")
 parts = tb.chunks("x" * 9000, limit=3800)
