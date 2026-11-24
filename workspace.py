@@ -5393,12 +5393,14 @@ class WorkspaceApi:
         self._active = False
         self._stop = False
         self._streamed = ""
-        # The mode this window last applied, and the project conversation the
-        # composer is pointed at (set by ``_continue_code``). A mode change while
-        # a project conversation is open asks first via the approvals card, so a
-        # turn cannot be written into that session from another mode unnoticed.
+        # The mode this window last applied, the project conversation the
+        # composer is pointed at (set by ``_continue_code``), and the title of
+        # the chat transcript most recently resumed. A mode change while either
+        # session is live asks first via the approvals card, so a turn cannot be
+        # written into it from another mode unnoticed.
         self._mode = ""
         self._open_conv = ""
+        self._chat_title = ""
         self._tool_ids: dict[str, list[tuple[str, float]]] = {}
         self._tool_calls: dict[str, tuple[str, float]] = {}
         self._tool_seq = 0
@@ -5833,6 +5835,7 @@ class WorkspaceApi:
     def _continue_code(self, conv: str) -> None:
         """Make the next code turn go to ``conv`` rather than a resumed chat."""
         self._open_conv = str(conv or "")
+        self._chat_title = ""
         client = self._client()
         if client is not None and hasattr(client, "unpin_resumed"):
             client.unpin_resumed()
@@ -6829,6 +6832,9 @@ class WorkspaceApi:
             data = sessions.open_session(name)
         except Exception as exc:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        # Remember which chat transcript is now live, so a later mode change can
+        # name it in the confirmation card (the chat-session anchor).
+        self._chat_title = str(data.get("title") or name or "")
         client = self._client()
         if client is not None:
             try:
@@ -7258,8 +7264,42 @@ class WorkspaceApi:
                       if r.get("role") == "user"), "")
         return " ".join(first.split())[:80]
 
-    def _confirm_mode_change(self, mode: str, previous: str) -> bool:
-        """Ask the owner before a switch that would touch an open project session.
+    def _chat_session_resumed(self) -> bool:
+        """Whether the next turn continues a resumed PyClaw chat session.
+
+        Mirrors ``_resolve_code_conversation``, which lands a turn in the
+        resumed transcript whenever one is pinned. Falls back to the client's
+        ``_resumed`` when no accessor is available.
+        """
+        client = self._client()
+        if client is None:
+            return False
+        fn = getattr(client, "has_resumed_session", None)
+        if callable(fn):
+            try:
+                return bool(fn())
+            except Exception:  # noqa: BLE001 - treat an error as not resumed
+                return False
+        return getattr(client, "_resumed", None) is not None
+
+    def _open_session(self) -> tuple[str, str]:
+        """Which session a turn would be recorded in now: ``(kind, where)``.
+
+        A resumed chat session wins over the project conversation, mirroring
+        ``_resolve_code_conversation`` (the next turn continues the resumed
+        transcript wherever the pointer sits). Otherwise the open project
+        conversation is the anchor. ``("", "")`` means neither is live, so a
+        plain switch is not carded.
+        """
+        if self._chat_session_resumed():
+            return "chat", self._chat_title
+        if self._open_conv:
+            return "project", self._conversation_title(self._open_conv)
+        return "", ""
+
+    def _confirm_mode_change(self, mode: str, previous: str, kind: str,
+                             where: str) -> bool:
+        """Ask the owner before a switch that would touch a live session.
 
         Returns True only when they approve. With no connected card sink (a
         headless run, or a window mid-load) the switch is allowed to proceed, so
@@ -7272,20 +7312,34 @@ class WorkspaceApi:
                 return True
         except Exception:  # noqa: BLE001 - no broker, no confirmation
             return True
-        conv = self._open_conv
-        title = self._conversation_title(conv)
         label = self._MODE_LABELS
-        where = f'"{title}"' if title else conv
+        if kind == "chat":
+            heading = "Changing mode with a chat session resumed"
+            meta_label = "Resumed chat"
+            if where:
+                context = (f'and the chat session "{where}" is still resumed. A turn '
+                           "you send after the switch continues that transcript.")
+            else:
+                context = ("and a chat session is still resumed. A turn you send after "
+                           "the switch continues that transcript.")
+        else:
+            heading = "Changing mode with a project session open"
+            meta_label = "Open session"
+            if where:
+                context = (f'and the project session "{where}" is still open. A turn you '
+                           "send after the switch is recorded in that session's conversation.")
+            else:
+                context = ("and a project session is still open. A turn you send after "
+                           "the switch is recorded in that session's conversation.")
         try:
             decision = approvals.request_approval(
-                title="Changing mode with a project session open",
+                title=heading,
                 message=(
                     f"This window is switching from {label.get(previous, previous)} to "
-                    f"{label.get(mode, mode)}, and the project session {where} is still open. "
-                    "A turn you send after the switch is recorded in that session's conversation."),
+                    f"{label.get(mode, mode)}, {context}"),
                 meta=[{"label": "Mode",
                        "value": f"{label.get(previous, previous)} -> {label.get(mode, mode)}"},
-                      {"label": "Open session", "value": title or conv}],
+                      {"label": meta_label, "value": where or self._open_conv}],
                 question=f"Switch to {label.get(mode, mode)}?",
                 approve_label=f"Switch to {label.get(mode, mode)}",
                 deny_label=f"Stay in {label.get(previous, previous)}",
@@ -7400,12 +7454,12 @@ class WorkspaceApi:
     def set_mode(self, mode: str) -> dict[str, Any]:
         """JS -> Python: switch this window's mode, confirming with the owner.
 
-        A plain switch applies at once. When a project conversation is open
-        (code mode is pointed at a session) the switch is confirmed through the
-        approvals card first, so the owner catches a move that would otherwise
-        record a turn in that session from another mode. Returns
-        ``{"ok": bool, "mode": <mode now in effect>}``; a denied or timed-out
-        card leaves the previous mode in place.
+        A plain switch applies at once. When a session a turn would land in is
+        live -- a resumed chat transcript, or the project conversation code mode
+        is pointed at -- the switch is confirmed through the approvals card
+        first, so the owner catches a move that would otherwise record a turn in
+        that session from another mode. Returns ``{"ok": bool, "mode": <mode now
+        in effect>}``; a denied or timed-out card leaves the previous mode.
         """
         mode = str(mode or "").strip().lower()
         previous = self._current_mode()
@@ -7413,7 +7467,8 @@ class WorkspaceApi:
             return {"ok": False, "mode": previous}
         if mode == previous:
             return {"ok": True, "mode": mode}
-        if self._open_conv and not self._confirm_mode_change(mode, previous):
+        kind, where = self._open_session()
+        if kind and not self._confirm_mode_change(mode, previous, kind, where):
             self._set_mode(previous)
             self._emit("mode", {"mode": previous})
             self._log(f"mode change to {mode} cancelled")
@@ -7424,6 +7479,7 @@ class WorkspaceApi:
 
     def new_session(self) -> None:
         self._open_conv = ""
+        self._chat_title = ""
         rotated = []
         try:
             import assistant
