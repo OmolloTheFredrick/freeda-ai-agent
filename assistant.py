@@ -53,8 +53,41 @@ K = re.compile(r"^(thinking process|let me think|okay|ok|wait|hmm|alright)\W*$",
 # ---------------------------------------------------------------------------
 # Markdown / speech helpers
 # ---------------------------------------------------------------------------
+# A GFM table delimiter row: only pipes, dashes, colons and spaces.
+_TABLE_DELIMITER = re.compile(r"[|\-:\s]+")
+
+
+def _spaced_tables(text: str) -> str:
+    """Give a GFM table the blank line Python-Markdown's extension needs.
+
+    GFM lets a table header follow a text line directly, but the ``tables``
+    extension only starts a table at a block boundary, so a header row that
+    follows a paragraph is swallowed into it and the surface shows the raw
+    ``| a | b |`` pipes. Insert a blank line before such a header.
+    """
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    out: list[str] = []
+    in_code = False
+    for i, line in enumerate(lines):
+        if line.strip().startswith("```"):
+            in_code = not in_code
+            out.append(line)
+            continue
+        if in_code:
+            out.append(line)
+            continue
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        prev = out[-1] if out else ""
+        if (prev.strip() and "|" in line and "|" in nxt and "-" in nxt
+                and _TABLE_DELIMITER.fullmatch(nxt.strip())):
+            out.append("")
+        out.append(line)
+    return "\n".join(out)
+
+
 def _to_html(text: str) -> str:
-    return md_lib.markdown(text, extensions=["fenced_code", "tables"])
+    return md_lib.markdown(_spaced_tables(text),
+                           extensions=["fenced_code", "tables"])
 
 
 _EMOJI = re.compile(
