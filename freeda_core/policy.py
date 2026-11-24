@@ -7,7 +7,7 @@ order and the first denial wins:
   1. mode allowlist (from ``context.combined_tools``)
   2. role modes / allow / deny
   3. principal-level overrides (reserved; none in config yet)
-  4. agent-tier grant (Phase 8; stubbed via ``agent``)
+  4. agent-tier grant (Phase 8; see :mod:`freeda_core.agents`)
   5. taint rules (Phase 4; stubbed via ``tainted``)
 
 Compatibility mode (no ``access.toml``): owners may use everything, everyone
@@ -110,10 +110,14 @@ def decide(
 
     # Gate 3: principal-level overrides (reserved; config carries none yet).
 
-    # Gate 4: agent-tier grant (Phase 8).
+    # Gate 4: agent-tier grant (Phase 8). ``agent`` is a computed AgentGrant,
+    # already narrowed by its whole ancestry, so this single check enforces
+    # "a child can never exceed its parent" (spec §15.2).
     grants = getattr(agent, "allows", None)
     if callable(grants) and not grants(tool):
-        return Decision(False, "agent", "the agent tier does not grant this tool")
+        detail = getattr(agent, "denial_reason", None)
+        reason = detail(tool) if callable(detail) else ""
+        return Decision(False, "agent", reason or "the agent tier does not grant this tool")
 
     # Gate 5: taint (Phase 4).
     if tainted:
