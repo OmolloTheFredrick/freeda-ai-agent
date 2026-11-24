@@ -24,6 +24,16 @@ from typing import Any, Callable, Optional
 CLIENT_NAME = "freeda"
 TURN_TIMEOUT = float(os.environ.get("FREEDA_COPILOT_TIMEOUT", "3600"))
 
+#: Copilot permission kinds Freeda never grants a code agent (spec 22.4). These
+#: let a turn extend its own environment, permissions, hooks or memory, so they
+#: are denied explicitly, before any prompt or FREEDA_COPILOT_PERMISSIONS=auto
+#: could approve them. The kinds Freeda does handle -- read, write, shell, url
+#: and mcp -- keep their existing behaviour.
+DEFAULT_DENY_PERMISSIONS = frozenset({
+    "custom-tool", "extension-env-access", "extension-management",
+    "extension-permission-access", "hook", "memory", "workflow",
+})
+
 Emit = Callable[[str, dict], None]
 
 
@@ -636,6 +646,15 @@ class CopilotCodeAgent:
 
         kind = _enum(_val(req, "kind", ""))
         sid = str(_val(invocation, "session_id", "") or (invocation.get("session_id") if isinstance(invocation, dict) else "") or "")
+        if kind in DEFAULT_DENY_PERMISSIONS:
+            # Spec 22.4: these extend the agent's own environment, permissions,
+            # hooks or memory. Deny explicitly, before any prompt or auto-approve.
+            if turn := self._turns.get(sid):
+                turn.emit("notice", {"tone": "warn", "icon": "shield", "label": "Permission denied",
+                                     "detail": f"{kind} is not granted to a code agent"})
+            return PermissionDecisionReject(
+                feedback=f"Freeda does not grant the '{kind}' permission to a code agent. "
+                         "Continue without it.")
         if os.environ.get("FREEDA_COPILOT_PERMISSIONS", "").strip().lower() == "auto":
             return PermissionDecisionApproveOnce()
         fields, target = self._describe(req)

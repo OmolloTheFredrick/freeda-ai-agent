@@ -441,11 +441,14 @@ def _part_delta(seen: dict[str, str], key: str, text: str) -> str:
 
 
 async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
-                          cwd: str | None = None, session: str | None = None):
+                          cwd: str | None = None, session: str | None = None,
+                          principal: str = "", tier: str = ""):
     """Stream OpenCode JSONL events using Freeda's normalized event names.
 
     ``cwd`` runs OpenCode inside another project; ``session`` continues that
-    exact session instead of the most recent one (``cont``).
+    exact session instead of the most recent one (``cont``). ``principal`` and
+    ``tier`` are handed to the child as ``FREEDA_PRINCIPAL``/``FREEDA_TIER`` for
+    its own logging only -- enforcement lives in the adapters (spec 22.1).
     """
     prompt, files = split_attachments(prompt)
     cmd = ["opencode", "run"]
@@ -470,11 +473,17 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         loop.call_soon_threadsafe(push)
 
     proxy = await asyncio.to_thread(_permission_proxy, on_notice)
-    env = None
+    # FREEDA_PRINCIPAL/FREEDA_TIER are for the child's own logs only (spec
+    # 22.1); enforcement lives in the coding-agent adapters, not here.
+    env = dict(os.environ)
+    if principal:
+        env["FREEDA_PRINCIPAL"] = str(principal)
+    if tier:
+        env["FREEDA_TIER"] = str(tier)
     if proxy is not None:
         # `run` replies "once" to every request; the proxy swaps in the user's answer.
         cmd += ["--server", proxy.url, "--auto"]
-        env = dict(os.environ, OPENCODE_SERVER_PASSWORD=proxy.password)
+        env["OPENCODE_SERVER_PASSWORD"] = proxy.password
     elif OPENCODE_AUTO:
         cmd.append("--auto")
     cmd.append(prompt)
