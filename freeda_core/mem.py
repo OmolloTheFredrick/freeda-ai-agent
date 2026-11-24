@@ -83,17 +83,20 @@ def _store_exists(principal: str) -> bool:
 
 
 def _note_snapshot_change(principal: str, *, fact_ids: Iterable[str] = (),
-                          summary_ids: Iterable[Any] = ()) -> None:
+                          summary_ids: Iterable[Any] = (),
+                          all_: bool = False) -> None:
     """Drop cached snapshots that referenced a changed item (§14).
 
     Phase 7 caches overviews keyed by the ids they were built from, so any
-    status change to a source fact must evict the entries that named it. Kept
-    best-effort: cache upkeep must never break a memory write.
+    status change to a source fact must evict the entries that named it. A
+    **forget** passes ``all_`` because its blast radius is not always known by
+    id. Kept best-effort: cache upkeep must never break a memory write.
     """
     try:
         from . import snapshot
 
-        snapshot.invalidate(principal, fact_ids=fact_ids, summary_ids=summary_ids)
+        snapshot.invalidate(principal, fact_ids=fact_ids,
+                            summary_ids=summary_ids, all_=all_)
     except Exception:  # noqa: BLE001 - invalidation is best-effort
         pass
 
@@ -814,7 +817,9 @@ def forget(principal: str, *, query: str = "", ids: Optional[Sequence[str]] = No
             conn.execute("DELETE FROM facts WHERE id=?", (mem_id,))
         conn.execute("INSERT INTO facts_fts(facts_fts) VALUES('rebuild')")
     result["items"] = mem_ids
-    _note_snapshot_change(principal, fact_ids=mem_ids)
+    # A forget is broad and destructive: wipe the whole cache, not just entries
+    # whose recorded ids we happened to match.
+    _note_snapshot_change(principal, all_=True)
     audit.record("forget", principal=principal, gate="owner",
                  mem_items=len(mem_ids), mem_ids=mem_ids[:50],
                  query_hash=audit.arg_hash(query) if query else "")

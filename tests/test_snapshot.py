@@ -8,6 +8,8 @@ hand-over budget cap.
 from __future__ import annotations
 
 import asyncio
+import json
+import threading
 
 from freeda_core import access, archive, compaction, mem, snapshot
 from test_access import SAMPLE
@@ -174,6 +176,95 @@ def test_an_unrelated_rejection_leaves_the_snapshot_fresh(freeda_home):
     # needlessly evict a good cache entry.
     assert snapshot._load_cache("owner")
     assert snapshot.is_fresh("owner") is True
+
+
+# --------------------------------------------------------------------------- hardening
+
+def test_a_cache_hit_rechecks_the_liveness_of_recorded_ids(freeda_home):
+    fact = mem.remember("owner", kind="fact", text="the codename is falcon",
+                        explicit=True)
+    snapshot.memory_snapshot("owner", refresh=True)
+    assert snapshot.is_fresh("owner")
+
+    # Flip the status *without* going through the invalidation hook, the way a
+    # direct DB edit or a missed hook would. The hit must still not serve it.
+    mem.update("owner", fact["id"], status="stale")
+    assert snapshot.is_fresh("owner") is False
+
+    hit = snapshot.memory_snapshot("owner")
+    assert hit["mode"] == "pointers", "a dead id must not be served from cache"
+    assert "falcon" not in hit["text"]
+
+    rebuilt = snapshot.memory_snapshot("owner", refresh=True)
+    assert "falcon" not in rebuilt["text"]
+
+
+def test_a_forget_wipes_the_whole_snapshot_cache(freeda_home):
+    mem.remember("owner", kind="fact", text="a global fact stays put",
+                 explicit=True)
+    mem.remember("owner", kind="fact", text="the alpha project uses rust",
+                 explicit=True, project="alpha")
+    snapshot.memory_snapshot("owner", refresh=True)
+    snapshot.memory_chronicle("owner", project="alpha", refresh=True)
+    assert set(snapshot._load_cache("owner")) == {"all|", "project|alpha"}
+
+    # Forgetting one project fact wipes *every* entry for the principal, not
+    # only the chronicle that named it.
+    mem.forget("owner", query="rust", confirm=True)
+    assert snapshot._load_cache("owner") == {}
+
+
+def test_two_writers_do_not_lose_an_entry(freeda_home):
+    mem.remember("owner", kind="fact", text="the codename is falcon", explicit=True)
+    barrier = threading.Barrier(2)
+    errors: list[Exception] = []
+
+    def worker(scope: str, project: str) -> None:
+        try:
+            barrier.wait(timeout=5)
+            for _ in range(25):
+                snapshot._store("owner", scope=scope, project=project,
+                                result={"text": f"{scope}:{project}",
+                                        "fact_ids": [], "summary_ids": [],
+                                        "token_count": 1})
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker, args=("all", "")),
+               threading.Thread(target=worker, args=("project", "alpha"))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+
+    assert errors == []
+    payload = json.loads(snapshot._cache_path("owner").read_text(encoding="utf-8"))
+    assert set(payload["entries"]) >= {"all|", "project|alpha"}
+
+
+def test_snapshot_writes_are_atomic(freeda_home, monkeypatch):
+    snapshot._store("owner", scope="all", project="",
+                    result={"text": "first", "fact_ids": [], "summary_ids": [],
+                            "token_count": 1})
+    before = snapshot._cache_path("owner").read_text(encoding="utf-8")
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("simulated crash before the rename")
+
+    monkeypatch.setattr("os.replace", boom)
+    try:
+        snapshot._store("owner", scope="all", project="",
+                        result={"text": "second", "fact_ids": [],
+                                "summary_ids": [], "token_count": 1})
+    except RuntimeError:
+        pass
+
+    # The old file is untouched and no temp file was left behind: the write goes
+    # to a temp file and only lands on success.
+    assert snapshot._cache_path("owner").read_text(encoding="utf-8") == before
+    leftovers = [p.name for p in snapshot._cache_path("owner").parent.iterdir()
+                 if p.name.startswith(".snapshots.json.")]
+    assert leftovers == []
 
 
 # --------------------------------------------------------------------------- budget + tools

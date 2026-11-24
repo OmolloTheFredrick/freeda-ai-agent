@@ -5,12 +5,19 @@ All sessions and projects "at a glance", without stacked materialised layers
 **non-stale** summaries -- never a proposed, rejected or superseded row -- and
 is cached with a TTL so a large corpus is not re-summarised each turn.
 
-Two rules keep it honest:
+Three rules keep it honest:
 
 * **Exact invalidation.** Each cache entry records the ids of the facts and
   summaries it was built from. :func:`invalidate` drops only the entries that
   referenced a changed id, and the write paths call it whenever a source fact is
-  accepted, rejected, superseded or forgotten, or a source summary goes stale.
+  accepted, rejected or superseded, or a source summary goes stale. A **forget**
+  is broader: it wipes the principal's whole cache (it is destructive and the
+  blast radius is not always known by id).
+* **Every hit re-checks liveness.** A hit is not served on the TTL alone: each
+  recorded fact id must still be ``active`` and untainted, and each recorded
+  summary id must still be non-stale and in scope. If any recorded id fails --
+  or a new one has appeared since -- the call rebuilds or returns the pointer
+  list rather than the stale body (:func:`_recorded_ids_live`).
 * **Never block or leak.** A build is a cheap deterministic digest unless a
   ``summariser`` is supplied; a cache hit makes no call at all. When the ids
   change the cached text might still name something that was just removed, so
@@ -18,6 +25,11 @@ Two rules keep it honest:
   filtering reuses :mod:`freeda_core.mem` (facts) and
   :func:`freeda_core.archive.summary_scopes` (summaries), so a non-owner's
   snapshot cannot contain owner-scoped material.
+
+Writes go through ``paths.write_private`` (atomic temp file + ``os.replace``),
+so a reader never sees a half-written file, and the read-modify-write is
+serialised by a thread lock plus an advisory file lock so two processes cannot
+lose each other's entry.
 """
 from __future__ import annotations
 
@@ -25,8 +37,9 @@ import json
 import os
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Callable, Iterable, Iterator, Optional
 
 from . import archive, compaction, mem, paths
 
@@ -58,8 +71,60 @@ def _cache_path(principal: str) -> Path:
     return paths.principal_root(principal) / "snapshots.json"
 
 
+def _lock_path(principal: str) -> Path:
+    return paths.principal_root(principal) / "snapshots.lock"
+
+
 def _key(scope: str, project: str) -> str:
     return f"{str(scope or 'all')}|{str(project or '')}"
+
+
+@contextmanager
+def _guard(principal: str) -> Iterator[None]:
+    """Serialise a read-modify-write of the cache across threads and processes.
+
+    The thread lock covers threads in one process; an advisory ``flock`` covers
+    separate processes (the bridge and a CLI). ``paths.write_private`` already
+    makes each individual write atomic, so this only prevents *lost updates*.
+    Falls back to the thread lock alone where ``fcntl`` is unavailable.
+    """
+    with _LOCK:
+        handle = None
+        try:
+            import fcntl
+
+            paths.ensure_private_dir(_lock_path(principal).parent)
+            handle = open(_lock_path(principal), "a+")
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        except Exception:  # noqa: BLE001 - the thread lock still applies
+            if handle is not None:
+                handle.close()
+            handle = None
+        try:
+            yield
+        finally:
+            if handle is not None:
+                try:
+                    import fcntl
+
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                except Exception:  # noqa: BLE001
+                    pass
+                handle.close()
+
+
+def _mutate(principal: str, fn: Callable[[dict[str, Any]], Any]) -> Any:
+    """Load the cache, let ``fn`` change it in place, save atomically.
+
+    ``fn`` returns ``(result, changed)``; the file is rewritten only when
+    ``changed`` so a no-op invalidation does not churn the disk.
+    """
+    with _guard(principal):
+        entries = _load_cache(principal)
+        result, changed = fn(entries)
+        if changed:
+            _save_cache(principal, entries)
+        return result
 
 
 # --------------------------------------------------------------------------- cache io
@@ -96,10 +161,8 @@ def invalidate(principal: str, *, fact_ids: Iterable[str] = (),
             continue
     if not (all_ or facts or summaries):
         return 0
-    with _LOCK:
-        entries = _load_cache(principal)
-        if not entries:
-            return 0
+
+    def _apply(entries: dict[str, Any]) -> tuple[int, bool]:
         removed = 0
         for key in list(entries):
             if all_:
@@ -118,9 +181,9 @@ def invalidate(principal: str, *, fact_ids: Iterable[str] = (),
                     (summaries and cached_summaries & summaries):
                 entries.pop(key)
                 removed += 1
-        if removed:
-            _save_cache(principal, entries)
-    return removed
+        return removed, bool(removed)
+
+    return int(_mutate(principal, _apply))
 
 
 # --------------------------------------------------------------------------- inputs
@@ -170,6 +233,61 @@ def _visible_summaries(principal: str, *, project: str = "") -> list[dict[str, A
                        f"#{summary.get('turn_from')}-{summary.get('turn_to')}",
         })
     return out
+
+
+def _live_fact_ids(principal: str, ids: Iterable[str]) -> set[str]:
+    """The recorded fact ids that are still active, untainted and in scope.
+
+    A direct status check, independent of the ranking path used to build the
+    snapshot, so a fact that went stale/superseded/rejected after the build is
+    caught even if the write hook was missed.
+    """
+    wanted = [str(i) for i in ids if i]
+    if not wanted or not archive.archive_path(principal).exists():
+        return set()
+    scope_sql, params = mem._scope_clause(principal)
+    placeholders = ",".join("?" for _ in wanted)
+    where = [f"m.id IN ({placeholders})", "m.status='active'", "m.tainted=0"]
+    if scope_sql:
+        where.append(scope_sql.replace("AND ", "", 1))
+    sql = "SELECT m.id AS id FROM facts m WHERE " + " AND ".join(where)
+    try:
+        with archive._connect(principal) as conn:
+            rows = conn.execute(sql, list(wanted) + list(params)).fetchall()
+    except Exception:  # noqa: BLE001 - a failed check means "rebuild"
+        return set()
+    return {str(r["id"]) for r in rows}
+
+
+def _live_summary_ids(principal: str, ids: Iterable[Any]) -> set[int]:
+    """The recorded summary ids that are still non-stale and in scope."""
+    wanted: set[int] = set()
+    for i in ids:
+        try:
+            wanted.add(int(i))
+        except (TypeError, ValueError):
+            continue
+    if not wanted:
+        return set()
+    visible = {int(s["id"]) for s in _visible_summaries(principal)}
+    return visible & wanted
+
+
+def _recorded_ids_live(principal: str, fact_ids: Iterable[str],
+                       summary_ids: Iterable[Any]) -> bool:
+    """Whether every id an entry was built from is still live and in scope."""
+    facts = {str(i) for i in fact_ids if i}
+    if facts and _live_fact_ids(principal, facts) != facts:
+        return False
+    summaries = set()
+    for i in summary_ids:
+        try:
+            summaries.add(int(i))
+        except (TypeError, ValueError):
+            return False
+    if summaries and _live_summary_ids(principal, summaries) != summaries:
+        return False
+    return True
 
 
 # --------------------------------------------------------------------------- generation
@@ -243,11 +361,12 @@ def _store(principal: str, *, scope: str, project: str, result: dict[str, Any],
         "token_count": int(result["token_count"]),
         "mode": mode,
     }
-    with _LOCK:
-        entries = _load_cache(principal)
+
+    def _apply(entries: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         entries[_key(scope, project)] = entry
-        _save_cache(principal, entries)
-    return entry
+        return entry, True
+
+    return dict(_mutate(principal, _apply))
 
 
 def _spawn_refresh(principal: str, *, scope: str, project: str, provider: str,
@@ -342,7 +461,11 @@ def memory_snapshot(principal: str, *, scope: str = "all", project: str = "",
                 cached_summaries.add(int(i))
             except (TypeError, ValueError):
                 continue
-        ids_changed = (cached_facts != current_facts
+        # Every hit re-checks liveness, not just the TTL: a recorded id that is
+        # no longer active/non-stale (or a new id that has appeared) forces a
+        # rebuild or the safe pointer list.
+        live = _recorded_ids_live(pid, cached_facts, cached_summaries)
+        ids_changed = (not live or cached_facts != current_facts
                        or cached_summaries != current_summaries)
         expired = stamp >= int(entry.get("expires") or 0)
         if not refresh:
@@ -403,5 +526,7 @@ def is_fresh(principal: str, *, scope: str = "all", project: str = "",
             cached_summaries.add(int(i))
         except (TypeError, ValueError):
             continue
+    if not _recorded_ids_live(pid, cached_facts, cached_summaries):
+        return False
     return (cached_facts == {str(f["id"]) for f in facts}
             and cached_summaries == {int(s["id"]) for s in summaries})

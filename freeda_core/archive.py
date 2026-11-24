@@ -114,12 +114,14 @@ def archive_path(principal: str = session_model.OWNER) -> Path:
 
 
 def _note_snapshot_change(principal: str, *, fact_ids: Iterable[str] = (),
-                          summary_ids: Iterable[Any] = ()) -> None:
+                          summary_ids: Iterable[Any] = (),
+                          all_: bool = False) -> None:
     """Evict cached snapshots that referenced a changed summary or fact (§14)."""
     try:
         from . import snapshot
 
-        snapshot.invalidate(principal, fact_ids=fact_ids, summary_ids=summary_ids)
+        snapshot.invalidate(principal, fact_ids=fact_ids,
+                            summary_ids=summary_ids, all_=all_)
     except Exception:  # noqa: BLE001 - cache upkeep must never break a forget
         pass
 
@@ -828,7 +830,8 @@ def forget(principal: str, *, query: str = "", ids: Optional[Sequence[int]] = No
     result["summaries"] = stale
     result["facts"] = stale_facts
     result["aimemory"] = aimemory_deleted
-    _note_snapshot_change(principal, fact_ids=stale_facts, summary_ids=stale)
+    # A forget is broad: wipe the principal's whole snapshot cache.
+    _note_snapshot_change(principal, all_=True)
     audit.record("forget", principal=principal, gate="owner",
                  turns=len(turn_ids), summaries=len(stale), facts=len(stale_facts),
                  aimemory=aimemory_deleted, turn_ids=turn_ids[:50],
