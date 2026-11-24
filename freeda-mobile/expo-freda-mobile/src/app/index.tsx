@@ -940,8 +940,6 @@ export default function Index() {
   const [followTail, setFollowTail] = useState(true);
   const followTailRef = useRef(true);
   const [historyTick, setHistoryTick] = useState(0);
-  // A live turn arrived (connect/reconnect) that is not the one on screen yet.
-  const [liveUnseen, setLiveUnseen] = useState(false);
   // Loading a chat's history drops any fold left by an unrelated earlier turn,
   // and always jumps to the newest turn.
   const setHistory = (rows: HistoryMessage[]) => {
@@ -1071,7 +1069,6 @@ export default function Index() {
   };
   const jumpToLatest = async () => {
     setFollowTail(true);
-    setLiveUnseen(false);
     scrollToLatest(true);
     await refreshLiveTurn();
     setTimeout(() => scrollToLatest(true), 80);
@@ -1194,10 +1191,6 @@ export default function Index() {
               setIsThinking(true);
               setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
               updateOrbState('thinking');
-              // A live turn whose prompt is not the last thing on screen: the
-              // "Jump to latest" pill lights up rather than silently appending.
-              const lastUser = [...rows].reverse().find((r) => r.role === 'user');
-              setLiveUnseen(!!snapshot.prompt && lastUser?.text.trim() !== String(snapshot.prompt).trim());
             }
           }
         } catch (e: any) {
@@ -1716,9 +1709,9 @@ export default function Index() {
   const foldIndex = localTurn
     ? messages.reduce((found, m, i) => (m.role === 'user' && m.text === localTurn.prompt ? i : found), -1)
     : -1;
-  // The "Jump to latest" pill: up while a live turn is unseen, while the reader
-  // has scrolled up, and glows whenever either is true.
-  const showJump = !followTail || liveUnseen;
+  // The "Jump to latest" pill: shows only while the reader has scrolled up,
+  // and glows whenever a turn is actually live (below).
+  const showJump = !followTail;
   // The pill's ring pulses only while a turn is actually live, not merely
   // because the reader scrolled up.
   const glowPill = isThinking || liveRecovery?.status === 'active';

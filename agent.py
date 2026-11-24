@@ -417,6 +417,26 @@ class OpenCodeProcessError(RuntimeError):
     """The local OpenCode process exited without reporting a provider error."""
 
 
+def _part_delta(seen: dict[str, str], key: str, text: str) -> str:
+    """New suffix of one cumulative per-part stream.
+
+    ``opencode run --format json`` re-sends a text/reasoning part's whole text on
+    every event, while every consumer (the phone's merge, the server journal, the
+    answer blocks) appends each payload -- so a cumulative payload doubles the
+    text. Emit only what this part has not reported yet, and nothing for a
+    re-send that adds no characters.
+    """
+    prev = seen.get(key, "")
+    if text.startswith(prev):
+        new = text[len(prev):]
+    elif prev.endswith(text):
+        new = ""
+    else:
+        new = text
+    seen[key] = text
+    return new
+
+
 async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                           cwd: str | None = None, session: str | None = None):
     """Stream OpenCode JSONL events using Freeda's normalized event names.
@@ -490,6 +510,10 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
     # The last error OpenCode reported as a JSON event. A nonzero exit often
     # carries only a "continuing" warning on stderr; this is the real reason.
     provider_error = ""
+    # Whole text already reported per text/reasoning part, so a cumulative
+    # re-send is reduced to its new suffix (see ``_part_delta``).
+    text_seen: dict[str, str] = {}
+    reason_seen: dict[str, str] = {}
 
     async def handle_line(raw: bytes):
         nonlocal tool_index, provider_error
@@ -513,12 +537,25 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             yield ("session", str(session_id))
 
         if kind in {"text", "text_delta", "message_delta", "content_delta"}:
-            text = part.get("text", event.get("text", event.get("delta", "")))
-            if isinstance(text, str) and text:
+            part_text = part.get("text")
+            if isinstance(part_text, str):
+                key = str(part.get("id") or event.get("partID") or "text")
+                text = _part_delta(text_seen, key, part_text)
+            else:
+                # A true delta (no per-part cumulative text): pass it through.
+                raw_text = event.get("text", event.get("delta", ""))
+                text = raw_text if isinstance(raw_text, str) else ""
+            if text:
                 yield ("text", text)
         elif kind in {"reasoning", "reasoning_delta"}:
-            text = part.get("text", event.get("text", event.get("delta", "")))
-            if isinstance(text, str) and text:
+            part_text = part.get("text")
+            if isinstance(part_text, str):
+                key = str(part.get("id") or event.get("partID") or "reasoning")
+                text = _part_delta(reason_seen, key, part_text)
+            else:
+                raw_text = event.get("text", event.get("delta", ""))
+                text = raw_text if isinstance(raw_text, str) else ""
+            if text:
                 yield ("reasoning", {"text": text})
         elif kind in {"tool_use", "tool", "tool_call"} or part.get("type") == "tool":
             name = str(part.get("tool") or event.get("tool") or
