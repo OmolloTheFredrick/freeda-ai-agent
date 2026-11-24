@@ -83,7 +83,7 @@ class CopilotAgent:
             raw_text = str(resume.get("record") or raw_text)
             record_text = _inject.request(raw_text)
         settings = code_backend.settings()
-        folder = code_backend.workdir()
+        folder = task.cwd or code_backend.workdir()
         model = str(settings.get("copilot_model") or "")
         emit = lqc._emitter(on_event)
         preamble = "\n\n".join(p for p in (host._noted(caller_system, "GitHub Copilot",
@@ -97,7 +97,8 @@ class CopilotAgent:
             future = cp.submit(user_text, cwd=folder, conversation=host._code_conversation(),
                                model=model, emit=lambda kind, payload: host._code_emit(emit, kind, payload),
                                files=files, preamble=preamble, record=record_text,
-                               grant=grant, max_cost=float(task.max_cost or 0))
+                               grant=grant, max_cost=float(task.max_cost or 0),
+                               approved_tools=tuple(task.approved_tools or ()))
             self._future = future
             try:
                 result = await asyncio.wrap_future(future)

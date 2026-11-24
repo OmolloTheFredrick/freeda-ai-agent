@@ -116,6 +116,8 @@ class _Turn:
         #: C3: the first grant-denied approval request, and a spent cap.
         self.denied: dict[str, Any] = {}
         self.limit: str = ""
+        #: C4: the exact tools the owner approved for a single re-run.
+        self.approved: set[str] = set()
 
 
 class CodexCodeAgent:
@@ -509,22 +511,27 @@ class CodexCodeAgent:
                emit: Optional[Emit] = None, files: Optional[list[str]] = None,
                preamble: str = "", record: str = "", grant: Any = None,
                sandbox: str = "", approval_policy: str = "",
-               max_tokens: int = 0) -> concurrent.futures.Future:
+               max_tokens: int = 0,
+               approved_tools: tuple[str, ...] = ()) -> concurrent.futures.Future:
         """Run one turn; cancelling the future interrupts it.
 
         ``grant``/``sandbox``/``approval_policy``/``max_tokens`` are the C3
         native code_task inputs: a narrowed Phase 8a grant maps to the sandbox
         and approval policy, and ``max_tokens`` interrupts a turn that reports
-        more than that many tokens. With none set the turn is unchanged.
+        more than that many tokens. ``approved_tools`` is the C4 input: the
+        tools the owner approved for a single re-run after a denial; they are
+        approved and nothing else is widened. With none set the turn is
+        unchanged.
         """
         return self._call(self._run(prompt, cwd, conversation, model, emit or (lambda *_: None),
                                     files or [], preamble, record, grant, sandbox,
-                                    approval_policy, max_tokens))
+                                    approval_policy, max_tokens, approved_tools))
 
     async def _run(self, prompt: str, cwd: str, conversation: str, model: str,
                    emit: Emit, files: list[str], preamble: str,
                    record: str = "", grant: Any = None, sandbox: str = "",
-                   approval_policy: str = "", max_tokens: int = 0) -> dict[str, Any]:
+                   approval_policy: str = "", max_tokens: int = 0,
+                   approved_tools: tuple[str, ...] = ()) -> dict[str, Any]:
         import codex_accounts
         raw_emit = emit
         event_blocks: list[dict[str, Any]] = []
@@ -544,7 +551,7 @@ class CodexCodeAgent:
             try:
                 return await self._run_once(prompt, cwd, conversation, model, emit, files, preamble,
                                             record, event_blocks, grant, sandbox,
-                                            approval_policy, max_tokens)
+                                            approval_policy, max_tokens, approved_tools)
             except _Rotate as exc:
                 if attempt + 1 >= attempts:
                     raise RuntimeError(str(exc)) from None
@@ -554,7 +561,8 @@ class CodexCodeAgent:
                         emit: Emit, files: list[str], preamble: str,
                         record: str = "", event_blocks: Optional[list[dict[str, Any]]] = None,
                         grant: Any = None, sandbox: str = "", approval_policy: str = "",
-                        max_tokens: int = 0) -> dict[str, Any]:
+                        max_tokens: int = 0,
+                        approved_tools: tuple[str, ...] = ()) -> dict[str, Any]:
         import code_backend
         await self._ready()
         thread_id, used_model = await self._thread(conversation, cwd, model, emit, preamble,
@@ -563,6 +571,7 @@ class CodexCodeAgent:
         turn.blocks = event_blocks if event_blocks is not None else []
         turn.grant = grant
         turn.max_tokens = int(max_tokens or 0)
+        turn.approved = {str(t).strip().lower() for t in (approved_tools or ()) if str(t).strip()}
         turn.done = asyncio.get_running_loop().create_future()
         self._turns[thread_id] = turn
         emit("session", {"id": thread_id, "cwd": cwd})
@@ -930,10 +939,17 @@ class CodexCodeAgent:
     async def _decide(self, method: str, p: dict) -> tuple[bool, bool]:
         """(approved, remember) for an approval request."""
         turn = self._turns.get(p.get("threadId") or "")
+        tool = self._approval_tool(method, p)
+        # C4: a single approved re-run passes exactly the denied tool. Approve it
+        # and nothing else — the grant is otherwise still authoritative.
+        if turn is not None and str(tool).strip().lower() in turn.approved:
+            turn.emit("notice", {"tone": "ok", "icon": "shield",
+                                 "label": "Code task action approved for one re-run",
+                                 "detail": tool})
+            return True, False
         # C3: with a narrowed grant (native code_task) the grant is authoritative
         # and FREEDA_CODEX_PERMISSIONS=auto cannot widen it.
         if turn is not None and turn.grant is not None:
-            tool = self._approval_tool(method, p)
             if self._grant_denies(turn.grant, tool):
                 detail = getattr(turn.grant, "denial_reason", None)
                 reason = detail(tool) if callable(detail) else ""

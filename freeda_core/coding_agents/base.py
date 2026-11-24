@@ -36,6 +36,27 @@ WRITE_TOOLS: tuple[str, ...] = (
 #: Tool names that mean a grant may run a shell.
 SHELL_TOOLS: tuple[str, ...] = ("exec", "bash", "shell", "code_shell")
 
+#: C4: substrings that mark a backend-reported tool as one that can change the
+#: working tree. A task that ran any of these is treated as *mutated*, so the
+#: single approved re-run is refused (the first attempt may already have edited
+#: files). Deliberately broad — a false positive only costs the re-run.
+MUTATION_MARKERS: tuple[str, ...] = (
+    "write", "edit", "patch", "apply", "create", "delete", "remove", "rename",
+    "move", "mkdir", "touch", "shell", "exec", "bash", "command", "terminal",
+    "str_replace", "multiedit", "notebook", "git",
+)
+
+
+def tool_mutates(name: str) -> bool:
+    """Whether a backend tool name could change the working tree (C4)."""
+    low = str(name or "").lower()
+    return bool(low) and any(marker in low for marker in MUTATION_MARKERS)
+
+
+def any_mutation(names: Any) -> bool:
+    """Whether any tool in an iterable could change the working tree (C4)."""
+    return any(tool_mutates(n) for n in (names or ()))
+
 #: Copilot permission kinds (all 12) mapped to the Freeda tool name the narrowed
 #: grant is asked about. Kinds with no write/shell/read/network analogue map to
 #: their own name; the seven unhandled kinds are denied before this is reached.
@@ -171,6 +192,13 @@ class CodeTask:
     #: reported-cost cap (Copilot).
     max_tokens: int = 0
     max_cost: float = 0.0
+    #: C4: the working directory the backend runs in, when it is not the selected
+    #: folder (a per-task git worktree). ``""`` keeps ``code_backend.workdir()``.
+    cwd: str = ""
+    #: C4: exactly the tools the owner approved for this (re-)run, after a
+    #: ``needs_approval``. The adapters approve these and nothing else, so a
+    #: single re-run widens the grant by one tool, never the whole grant.
+    approved_tools: tuple[str, ...] = ()
 
 
 @dataclass
