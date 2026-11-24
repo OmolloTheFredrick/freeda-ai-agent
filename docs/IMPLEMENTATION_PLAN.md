@@ -69,8 +69,8 @@ Most of rev 1's corrections are now folded into the spec. What remains:
 | 2 | Markdown memory split + migration | 1 | **Implemented** (`1843d48`) |
 | 3 | Session model + visibility | 1 | **Implemented** |
 | 4 | Archive + recall + redaction + forgetting **+ pre-turn retrieval + scoped recall** | 1, 3 | **Implemented** (`d966dde`+1) |
-| 5 | Compaction + hand-over **+ recall pointers + consistency** | 4 | Ships now |
-| 6 | Facts + memory inbox | 4, 5 | Next |
+| 5 | Compaction + hand-over **+ recall pointers + consistency** | 4 | **Implemented** |
+| 6 | Facts + memory inbox (unified store per §13.4) | 4, 5 | **Implemented** |
 | 7 | Chronicle + snapshot on demand | 4, 6 | Later |
 | 8 | Agent policy + spawn | 1 | Later (needs a 2nd tier) |
 | 9 | Identity for non-owners (Tailscale / PIN / QR) | 1, 8 | Deferred |
@@ -92,12 +92,21 @@ CREATE TABLE summaries (
   id INTEGER PRIMARY KEY, session TEXT, segment TEXT,
   turn_from INTEGER, turn_to INTEGER, body TEXT, structured_json TEXT,
   created INTEGER, stale INTEGER DEFAULT 0);
-CREATE TABLE sources (derived_kind TEXT, derived_id INTEGER, turn_id INTEGER);
-CREATE TABLE facts (                        -- Phase 6
-  id INTEGER PRIMARY KEY, subject TEXT, predicate TEXT, object TEXT,
-  scope TEXT DEFAULT 'owner', confidence REAL, status TEXT,
-  superseded_by INTEGER, created INTEGER, updated INTEGER);
+CREATE TABLE sources (derived_kind TEXT, derived_id INTEGER, turn_id INTEGER, note TEXT);
+CREATE TABLE facts (                        -- Phase 6 (§13.4 build brief)
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'fact', text TEXT NOT NULL,
+  subject TEXT, predicate TEXT, object TEXT,
+  scope TEXT NOT NULL DEFAULT 'owner', project TEXT,
+  status TEXT NOT NULL DEFAULT 'active', confidence REAL DEFAULT 0.8,
+  salience REAL DEFAULT 0.5, created INTEGER, updated INTEGER,
+  last_used INTEGER, use_count INTEGER DEFAULT 0, shown_count INTEGER DEFAULT 0,
+  expires INTEGER, superseded_by TEXT, tainted INTEGER DEFAULT 0,
+  trigger TEXT, repeat INTEGER DEFAULT 0);
+CREATE VIRTUAL TABLE facts_fts USING fts5(text, content='facts', content_rowid='rowid');
+CREATE TABLE fact_events (ts INTEGER, fact_id TEXT, event TEXT, detail TEXT);
 ```
+
+The long-term store is **these `facts` tables inside `archive.db`**, not a second database (§13.4, decision `0030`). Only `status='active'` rows reach retrieval.
 
 Per-principal DB ⇒ a guest query cannot reach owner rows. Within a root, `scope` and `tainted` are applied **inside the FTS query**. `(session, segment, seq)` is the uniqueness key for idempotent ingestion. Recall is keyed by **logical session**, so a turn in segment 3 searches segments 1–2 identically (inputs to §20).
 
@@ -177,7 +186,10 @@ Accept: planted fake key absent from rows and FTS; forget removes it everywhere 
 **Phase 5 — compaction + hand-over + continuity. ✅ DONE.** Trigger at 70% at a turn boundary; cheapest-first procedure; pinned items verbatim; atomic pointer swap (temp + `os.replace`); hand-over capped from the verified window and carrying **recall pointers (§20.4)**; capture OpenCode's own compaction; sequence numbers continue across segments (§20.5).
 Accept: eval harness (plant facts → ≥3 rotations → assert recall with no tool call); summariser failure doesn't delay a turn; swap survives a crash; pinned constraints survive verbatim; stale summaries ignored until regenerated. `test_compaction.py`, `test_continuity.py` (second half), `eval_recall.py` (11/11). Verified: `pytest` 140 passed (was 121); harnesses `FAILURES: none`; `scripts/eval_recall.py` `OK: 11/11`. Decision `0010`.
 
-**Phases 6–9** per spec §13–§16 and Appendix C, deferred as in §3.
+**Phase 6 — facts + memory inbox. ✅ DONE.** §13.4 build brief executed as a reconciliation, not greenfield: the long-term store (`freeda_core/mem.py`) now lives in the principal's **`archive.db`** (`facts` / `facts_fts` / `fact_events`, provenance in the shared `sources` table with `derived_kind='fact'`), not a second `memory.db`. `archive.py` owns the schema, a one-time idempotent fold of a pre-existing `memory.db`, and cascades a source-turn forget to `status='stale'` on its dependent facts. Retrieval (`retrieve.candidates`) is **active-only**, so a proposed/rejected/stale/superseded fact never reaches a prompt. Accepting an inbox proposal promotes a durable fact into `master.md`/`contacts.md` through `memory_files.write_entry` with a `fact:<id>` source pointer; a **tainted** fact is queued as a proposal instead, never committed. Every approve/reject/supersede/forget writes an audit record by id and count.
+Accept: supersession returns only the active value with history reachable; a proposed fact is absent from prompts and retrieval; a tainted fact is never auto-promoted; forgetting a source turn marks dependants stale; a guest gets zero owner facts; eval case (plant → contradict → compact twice → newest value recalled with no tool call). `tests/test_facts.py` + updated `test_retrieve.py`, `scripts/eval_memory.py` (37/37). Verified: `pytest` 498 passed (was 489); `scripts/eval_recall.py` 11/11. Decision `0030`.
+
+**Phases 7–9** per spec §13–§16 and Appendix C, deferred as in §3.
 
 ## 7. Open decisions — defaults and recommendation
 

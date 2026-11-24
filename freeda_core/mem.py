@@ -1,9 +1,11 @@
 """The per-principal long-term memory store (M2 of the memory-tiers plan).
 
-One SQLite database per principal at ``<home>/principals/<pid>/memory.db`` with
-an FTS5 mirror over the item text. Because the database is per principal, a
-guest query can never reach owner rows; within one root ``scope`` and
-``tainted`` are applied **inside** the FTS query (mirroring
+Items live in the ``facts`` table of the principal's ``archive.db`` (base-plan
+Phase 6, build brief §13.4: one store, no second database), with an FTS5 mirror
+(``facts_fts``) over the item text, provenance rows in the shared ``sources``
+table (``derived_kind='fact'``) and a ``fact_events`` history. Because the
+database is per principal, a guest query can never reach owner rows; within one
+root ``scope`` and ``tainted`` are applied **inside** the FTS query (mirroring
 :mod:`freeda_core.archive`).
 
 Typed items carry provenance, a status (proposed/active/superseded/stale/
@@ -20,58 +22,27 @@ import json
 import os
 import secrets
 import sqlite3
-import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterable, Iterator, Mapping, Optional, Sequence
+from typing import Any, Iterator, Mapping, Optional, Sequence
 
-from . import audit, paths, redact, session_model
+from . import archive, audit, paths, redact, session_model
 
-WRITE_LOCK = threading.RLock()
+#: One writer for the whole archive database (shared with ``freeda_core.archive``).
+WRITE_LOCK = archive.WRITE_LOCK
 
 #: Item kinds (tiers doc §3.3).
 KINDS = ("fact", "preference", "lesson", "event", "intent", "project_note")
 STATUSES = ("proposed", "active", "superseded", "stale", "rejected", "done")
 #: Statuses that a default recall considers.
 DEFAULT_STATUSES = ("active", "proposed")
+#: Kinds durable enough to be promoted into the markdown memory on acceptance.
+PROMOTABLE_KINDS = ("fact", "preference", "lesson")
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS mem (
-  id TEXT PRIMARY KEY,                       -- m_xxxxxx
-  kind TEXT NOT NULL,
-  text TEXT NOT NULL,
-  scope TEXT NOT NULL DEFAULT 'owner',
-  project TEXT,
-  status TEXT NOT NULL DEFAULT 'active',
-  confidence REAL DEFAULT 0.8,
-  salience REAL DEFAULT 0.5,
-  created INTEGER, updated INTEGER,
-  last_used INTEGER, use_count INTEGER DEFAULT 0, shown_count INTEGER DEFAULT 0,
-  expires INTEGER, superseded_by TEXT,
-  tainted INTEGER DEFAULT 0,
-  trigger TEXT,
-  repeat INTEGER DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS mem_status ON mem(status);
-CREATE INDEX IF NOT EXISTS mem_kind ON mem(kind);
-CREATE VIRTUAL TABLE IF NOT EXISTS mem_fts
-  USING fts5(text, content='mem', content_rowid='rowid');
-CREATE TRIGGER IF NOT EXISTS mem_ai AFTER INSERT ON mem BEGIN
-  INSERT INTO mem_fts(rowid, text) VALUES (new.rowid, new.text);
-END;
-CREATE TRIGGER IF NOT EXISTS mem_ad AFTER DELETE ON mem BEGIN
-  INSERT INTO mem_fts(mem_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
-END;
-CREATE TRIGGER IF NOT EXISTS mem_au AFTER UPDATE ON mem BEGIN
-  INSERT INTO mem_fts(mem_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
-  INSERT INTO mem_fts(rowid, text) VALUES (new.rowid, new.text);
-END;
-CREATE TABLE IF NOT EXISTS mem_sources (mem_id TEXT, turn_id INTEGER, note TEXT);
-CREATE INDEX IF NOT EXISTS mem_sources_mem ON mem_sources(mem_id);
-CREATE TABLE IF NOT EXISTS mem_events (ts INTEGER, mem_id TEXT, event TEXT, detail TEXT);
-CREATE INDEX IF NOT EXISTS mem_events_mem ON mem_events(mem_id);
-"""
+# The store's schema (``facts``, ``facts_fts``, ``fact_events``) lives in
+# :mod:`freeda_core.archive`, whose single writer owns ``archive.db`` and the
+# ``sources`` table the facts draw their provenance from.
 
 
 def enabled() -> bool:
@@ -80,7 +51,17 @@ def enabled() -> bool:
 
 
 def mem_path(principal: str = session_model.OWNER) -> Path:
+    """The store's database: the principal's ``archive.db`` (brief §13.4)."""
+    return archive.archive_path(principal)
+
+
+def _legacy_path(principal: str) -> Path:
+    """The pre-§13.4 ``memory.db`` a one-time migration may fold in."""
     return paths.principal_root(str(principal or session_model.OWNER)) / "memory.db"
+
+
+#: Legacy stores already folded into ``archive.db``, keyed by path.
+_folded: set[str] = set()
 
 
 def new_id() -> str:
@@ -89,27 +70,73 @@ def new_id() -> str:
 
 @contextmanager
 def _connect(principal: str) -> Iterator[sqlite3.Connection]:
-    path = mem_path(principal)
-    paths.ensure_private_dir(path.parent)
-    conn = sqlite3.connect(str(path), timeout=10.0)
-    conn.row_factory = sqlite3.Row
-    try:
-        conn.executescript(SCHEMA)
-        _migrate(conn)
+    """The archive connection (one database, one writer)."""
+    _fold_legacy(principal)
+    with archive._connect(principal) as conn:
         yield conn
-        conn.commit()
-    finally:
-        conn.close()
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
-    """Add columns introduced after a database was first created (idempotent)."""
+def _store_exists(principal: str) -> bool:
+    """True once the store exists, folding a legacy ``memory.db`` in first."""
+    _fold_legacy(principal)
+    return mem_path(principal).exists()
+
+
+def _fold_legacy(principal: str) -> None:
+    """Fold a pre-§13.4 ``memory.db`` into ``archive.db`` once (idempotent)."""
+    legacy = _legacy_path(principal)
+    key = str(legacy)
+    if key in _folded or not legacy.exists():
+        _folded.add(key)
+        return
+    _folded.add(key)
     try:
-        cols = {str(row[1]) for row in conn.execute("PRAGMA table_info(mem)")}
+        src = sqlite3.connect(str(legacy), timeout=10.0)
+        src.row_factory = sqlite3.Row
+        items = src.execute("SELECT * FROM mem").fetchall()
+        provenance = _legacy_rows(src, "SELECT mem_id, turn_id, note FROM mem_sources")
+        history = _legacy_rows(src, "SELECT ts, mem_id, event, detail FROM mem_events")
+        src.close()
     except sqlite3.Error:
         return
-    if "repeat" not in cols:
-        conn.execute("ALTER TABLE mem ADD COLUMN repeat INTEGER DEFAULT 0")
+    if not items:
+        return
+    with archive.WRITE_LOCK, archive._connect(principal) as conn:
+        known = {str(r["id"]) for r in conn.execute("SELECT id FROM facts")}
+        for row in items:
+            fid = str(row["id"])
+            if fid in known:
+                continue
+            conn.execute(
+                "INSERT OR IGNORE INTO facts(id, kind, text, scope, project, status, "
+                "confidence, salience, created, updated, last_used, use_count, "
+                "shown_count, expires, superseded_by, tainted, trigger, repeat) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (fid, str(row["kind"] or "fact"), str(row["text"] or ""),
+                 str(row["scope"] or "owner"), row["project"], str(row["status"] or "active"),
+                 float(row["confidence"] or 0.8), float(row["salience"] or 0.5),
+                 int(row["created"] or 0), int(row["updated"] or 0),
+                 int(row["last_used"] or 0), int(row["use_count"] or 0),
+                 int(row["shown_count"] or 0), int(row["expires"] or 0),
+                 row["superseded_by"], int(row["tainted"] or 0), row["trigger"],
+                 int(row["repeat"] or 0)))
+        for row in provenance:
+            conn.execute(
+                "INSERT INTO sources(derived_kind, derived_id, turn_id, note) "
+                "VALUES('fact', ?, ?, ?)",
+                (str(row["mem_id"]), row["turn_id"], str(row["note"] or "")))
+        for row in history:
+            conn.execute(
+                "INSERT INTO fact_events(ts, fact_id, event, detail) VALUES(?,?,?,?)",
+                (int(row["ts"] or 0), str(row["mem_id"]), str(row["event"] or ""),
+                 str(row["detail"] or "")))
+
+
+def _legacy_rows(conn: sqlite3.Connection, sql: str) -> list[sqlite3.Row]:
+    try:
+        return conn.execute(sql).fetchall()
+    except sqlite3.Error:
+        return []
 
 
 # --------------------------------------------------------------------------- query
@@ -209,6 +236,9 @@ def _row(principal: str, row: sqlite3.Row, *, score: float = 0.0) -> dict[str, A
         "id": str(row["id"]),
         "kind": str(row["kind"] or "fact"),
         "text": str(row["text"] or ""),
+        "subject": str(row["subject"] or ""),
+        "predicate": str(row["predicate"] or ""),
+        "object": str(row["object"] or ""),
         "scope": str(row["scope"] or "owner"),
         "project": str(row["project"] or ""),
         "status": str(row["status"] or "active"),
@@ -242,6 +272,7 @@ def _decode(text: Any) -> str:
 # --------------------------------------------------------------------------- write
 
 def remember(principal: str, *, kind: str = "fact", text: str = "",
+             subject: str = "", predicate: str = "", object: str = "",
              scope: str = "owner", project: str = "", source: str = "",
              explicit: bool = False, tainted: bool = False,
              confidence: float = 0.8, salience: float = 0.5,
@@ -266,21 +297,23 @@ def remember(principal: str, *, kind: str = "fact", text: str = "",
     mem_id = new_id()
     with WRITE_LOCK, _connect(principal) as conn:
         conn.execute(
-            "INSERT INTO mem(id, kind, text, scope, project, status, confidence, "
-            "salience, created, updated, last_used, use_count, shown_count, "
-            "expires, superseded_by, tainted, trigger, repeat) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,0,0,0,?,?,?,?,?)",
-            (mem_id, kind, safe, scope or "owner", project or None, status,
+            "INSERT INTO facts(id, kind, text, subject, predicate, object, scope, "
+            "project, status, confidence, salience, created, updated, last_used, "
+            "use_count, shown_count, expires, superseded_by, tainted, trigger, repeat) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,0,?,?,?,?,?)",
+            (mem_id, kind, safe, subject or None, predicate or None, object or None,
+             scope or "owner", project or None, status,
              float(confidence), float(salience), now, now,
              int(expires or 0), None, 1 if tainted else 0, trigger or None,
              1 if repeat else 0))
-        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+        conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
                      "VALUES(?,?,?,?)", (now, mem_id, "created", status))
         if turn_id is not None or note:
-            conn.execute("INSERT INTO mem_sources(mem_id, turn_id, note) "
-                         "VALUES(?,?,?)",
-                         (mem_id, int(turn_id) if turn_id is not None else None,
-                          note or (f"turn:{turn_id}" if turn_id is not None else source)))
+            conn.execute(
+                "INSERT INTO sources(derived_kind, derived_id, turn_id, note) "
+                "VALUES('fact', ?, ?, ?)",
+                (mem_id, int(turn_id) if turn_id is not None else None,
+                 note or (f"turn:{turn_id}" if turn_id is not None else source)))
     audit.record("remember", principal=principal, id=mem_id, kind=kind,
                  status=status, explicit=bool(explicit), tainted=bool(tainted))
     return get(principal, mem_id) or {"id": mem_id, "kind": kind, "text": safe,
@@ -290,10 +323,57 @@ def remember(principal: str, *, kind: str = "fact", text: str = "",
 def add_source(principal: str, mem_id: str, *, turn_id: Optional[int] = None,
                note: str = "") -> None:
     with WRITE_LOCK, _connect(principal) as conn:
-        if not conn.execute("SELECT 1 FROM mem WHERE id=?", (mem_id,)).fetchone():
+        if not conn.execute("SELECT 1 FROM facts WHERE id=?", (mem_id,)).fetchone():
             return
-        conn.execute("INSERT INTO mem_sources(mem_id, turn_id, note) VALUES(?,?,?)",
-                     (mem_id, int(turn_id) if turn_id is not None else None, note))
+        conn.execute(
+            "INSERT INTO sources(derived_kind, derived_id, turn_id, note) "
+            "VALUES('fact', ?, ?, ?)",
+            (mem_id, int(turn_id) if turn_id is not None else None, note))
+
+
+def _entry_title(item: Mapping[str, Any]) -> str:
+    """A short markdown entry title for a fact (falls back to its text)."""
+    subject = str(item.get("subject") or "").strip()
+    predicate = str(item.get("predicate") or "").strip()
+    if subject and predicate:
+        return f"{subject} {predicate}".strip()[:72]
+    text = str(item.get("text") or "").strip()
+    first = text.split(". ")[0].strip()
+    title = first if 0 < len(first) <= 72 else text[:72]
+    return title.strip() or text[:72]
+
+
+def promote(principal: str, mem_id: str, *, target: str = "master",
+            scope: str = "", actor: str = "") -> dict[str, Any]:
+    """Promote an item into ``master.md`` (or ``contacts.md``) as a memory entry.
+
+    Goes through :mod:`freeda_core.memory_files`, so the entry carries a source
+    pointer back to the fact (``fact:<id>``). The writer applies the write
+    policy: an untainted owner promotion commits directly, a **tainted** item is
+    queued as a pending proposal instead and is never auto-promoted (§13.4).
+    Returns ``{"promoted", "target", "reason", "proposal"}``.
+    """
+    item = get(principal, mem_id)
+    if item is None:
+        return {"promoted": False, "reason": "unknown", "target": "",
+                "proposal": None}
+    from . import memory_files
+
+    pid = str(principal or session_model.OWNER)
+    path = (memory_files.contacts_path(pid) if str(target) == "contacts"
+            else memory_files.master_path(pid))
+    result = memory_files.write_entry(
+        path, title=_entry_title(item), body=str(item.get("text") or ""),
+        scope=scope or str(item.get("scope") or "owner"),
+        source=f"fact:{mem_id}", mode=memory_files.DIRECT,
+        tainted=bool(item.get("tainted")), actor=actor or pid)
+    committed = result.get("committed") is not None
+    reason = "committed" if committed else (
+        "tainted" if item.get("tainted") else "proposed")
+    audit.record("promote", principal=principal, id=mem_id, target=target,
+                 committed=committed)
+    return {"promoted": committed, "target": str(path), "reason": reason,
+            "proposal": result.get("proposal")}
 
 
 def update(principal: str, mem_id: str, *, text: Optional[str] = None,
@@ -320,8 +400,9 @@ def update(principal: str, mem_id: str, *, text: Optional[str] = None,
         values.append(float(salience))
     values.append(mem_id)
     with WRITE_LOCK, _connect(principal) as conn:
-        conn.execute(f"UPDATE mem SET {', '.join(fields)} WHERE id=?", values)
-        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) VALUES(?,?,?,?)",
+        conn.execute(f"UPDATE facts SET {', '.join(fields)} WHERE id=?", values)
+        conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
+                     "VALUES(?,?,?,?)",
                      (now, mem_id, "edited", str(status or "text")))
     return get(principal, mem_id)
 
@@ -331,12 +412,12 @@ def supersede(principal: str, old_id: str, new_id: str, *, ts: Optional[float] =
     now = int(ts if ts is not None else time.time())
     with WRITE_LOCK, _connect(principal) as conn:
         cur = conn.execute(
-            "UPDATE mem SET status='superseded', superseded_by=?, updated=? WHERE id=?",
+            "UPDATE facts SET status='superseded', superseded_by=?, updated=? WHERE id=?",
             (new_id, now, old_id))
         if not cur.rowcount:
             return False
-        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) VALUES(?,?,?,?)",
-                     (now, old_id, "superseded", new_id))
+        conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
+                     "VALUES(?,?,?,?)", (now, old_id, "superseded", new_id))
     return True
 
 
@@ -346,7 +427,7 @@ def note_shown(principal: str, ids: Sequence[str]) -> int:
         return 0
     with WRITE_LOCK, _connect(principal) as conn:
         placeholders = ",".join("?" for _ in ids)
-        conn.execute(f"UPDATE mem SET shown_count = shown_count + 1 "
+        conn.execute(f"UPDATE facts SET shown_count = shown_count + 1 "
                      f"WHERE id IN ({placeholders})", ids)
     return len(ids)
 
@@ -358,10 +439,10 @@ def note_used(principal: str, ids: Sequence[str], *, ts: Optional[float] = None)
     now = int(ts if ts is not None else time.time())
     with WRITE_LOCK, _connect(principal) as conn:
         placeholders = ",".join("?" for _ in ids)
-        conn.execute(f"UPDATE mem SET use_count = use_count + 1, last_used = ? "
+        conn.execute(f"UPDATE facts SET use_count = use_count + 1, last_used = ? "
                      f"WHERE id IN ({placeholders})", [now] + ids)
         for mem_id in ids:
-            conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+            conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
                          "VALUES(?,?,?,?)", (now, mem_id, "used", ""))
     return len(ids)
 
@@ -380,14 +461,14 @@ def fire_intent(principal: str, mem_id: str, *, keep: Optional[bool] = None,
     now = int(ts if ts is not None else time.time())
     kept = bool(current.get("repeat")) if keep is None else bool(keep)
     with WRITE_LOCK, _connect(principal) as conn:
-        conn.execute("UPDATE mem SET use_count = use_count + 1, last_used = ?, "
+        conn.execute("UPDATE facts SET use_count = use_count + 1, last_used = ?, "
                      "updated = ? WHERE id = ?", (now, now, mem_id))
-        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+        conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
                      "VALUES(?,?,?,?)",
                      (now, mem_id, "fired", "kept" if kept else "done"))
         if not kept:
-            conn.execute("UPDATE mem SET status='done' WHERE id=?", (mem_id,))
-            conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+            conn.execute("UPDATE facts SET status='done' WHERE id=?", (mem_id,))
+            conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
                          "VALUES(?,?,?,?)", (now, mem_id, "done", "fired once"))
     audit.record("intent_fired", principal=principal, id=mem_id, kept=kept)
     return get(principal, mem_id)
@@ -396,23 +477,24 @@ def fire_intent(principal: str, mem_id: str, *, keep: Optional[bool] = None,
 # --------------------------------------------------------------------------- read
 
 def get(principal: str, mem_id: str) -> Optional[dict[str, Any]]:
-    if not mem_path(principal).exists():
+    if not _store_exists(principal):
         return None
     try:
         with _connect(principal) as conn:
-            row = conn.execute("SELECT * FROM mem WHERE id=?", (mem_id,)).fetchone()
+            row = conn.execute("SELECT * FROM facts WHERE id=?", (mem_id,)).fetchone()
     except sqlite3.Error:
         return None
     return _row(principal, row) if row else None
 
 
 def sources(principal: str, mem_id: str) -> list[dict[str, Any]]:
-    if not mem_path(principal).exists():
+    if not _store_exists(principal):
         return []
     try:
         with _connect(principal) as conn:
             rows = conn.execute(
-                "SELECT turn_id, note FROM mem_sources WHERE mem_id=? ORDER BY rowid",
+                "SELECT turn_id, note FROM sources "
+                "WHERE derived_kind='fact' AND derived_id=? ORDER BY rowid",
                 (mem_id,)).fetchall()
     except sqlite3.Error:
         return []
@@ -421,13 +503,13 @@ def sources(principal: str, mem_id: str) -> list[dict[str, Any]]:
 
 
 def events(principal: str, mem_id: str) -> list[dict[str, Any]]:
-    if not mem_path(principal).exists():
+    if not _store_exists(principal):
         return []
     try:
         with _connect(principal) as conn:
             rows = conn.execute(
-                "SELECT ts, event, detail FROM mem_events WHERE mem_id=? ORDER BY ts, rowid",
-                (mem_id,)).fetchall()
+                "SELECT ts, event, detail FROM fact_events WHERE fact_id=? "
+                "ORDER BY ts, rowid", (mem_id,)).fetchall()
     except sqlite3.Error:
         return []
     return [{"ts": int(r["ts"] or 0), "event": str(r["event"] or ""),
@@ -456,13 +538,13 @@ def created_between(principal: str, *, start: float, end: float,
     Daily reflection needs "what was learned today", not "what matches a
     query", so this is a plain time window (no FTS, no provenance rows).
     """
-    if not mem_path(principal).exists():
+    if not _store_exists(principal):
         return []
     try:
         with _connect(principal) as conn:
             rows = conn.execute(
                 "SELECT id, kind, text, scope, project, status, created, updated, "
-                "superseded_by, tainted FROM mem "
+                "superseded_by, tainted FROM facts "
                 "WHERE created >= ? AND created < ? ORDER BY created LIMIT ?",
                 (int(start), int(end), max(1, int(limit)))).fetchall()
     except sqlite3.Error:
@@ -494,13 +576,13 @@ def search(principal: str, query: str, *, kinds: Optional[Sequence[str]] = None,
             return []
     else:
         match = ""
-    if not mem_path(principal).exists():
+    if not _store_exists(principal):
         return []
     scope_sql, params = _scope_clause(principal)
     where: list[str] = []
     values: list[Any] = []
     if match:
-        where.append("mem_fts MATCH ?")
+        where.append("facts_fts MATCH ?")
         values.append(match)
     if statuses:
         placeholders = ",".join("?" for _ in statuses)
@@ -523,12 +605,12 @@ def search(principal: str, query: str, *, kinds: Optional[Sequence[str]] = None,
     clauses = " AND ".join(where) if where else "1=1"
     if match:
         sql = (
-            "SELECT m.*, bm25(mem_fts) AS score "
-            "FROM mem_fts JOIN mem m ON m.rowid = mem_fts.rowid "
+            "SELECT m.*, bm25(facts_fts) AS score "
+            "FROM facts_fts JOIN facts m ON m.rowid = facts_fts.rowid "
             f"WHERE {clauses}"
         )
     else:
-        sql = f"SELECT m.*, 0.0 AS score FROM mem m WHERE {clauses}"
+        sql = f"SELECT m.*, 0.0 AS score FROM facts m WHERE {clauses}"
     try:
         with _connect(principal) as conn:
             rows = conn.execute(sql, values).fetchall()
@@ -602,12 +684,12 @@ def inspect(principal: str, mem_id: str) -> Optional[dict[str, Any]]:
 
 def proposed(principal: str, *, k: int = 100) -> list[dict[str, Any]]:
     """Every item waiting for review (status ``proposed``), oldest first."""
-    if not mem_path(principal).exists():
+    if not _store_exists(principal):
         return []
     try:
         with _connect(principal) as conn:
             rows = conn.execute(
-                "SELECT * FROM mem WHERE status='proposed' ORDER BY created, rowid"
+                "SELECT * FROM facts WHERE status='proposed' ORDER BY created, rowid"
             ).fetchall()
     except sqlite3.Error:
         return []
@@ -637,7 +719,7 @@ def accept(principal: str, mem_id: str, *, text: Optional[str] = None,
         supersede(principal, target, mem_id, ts=ts)
     now = int(ts if ts is not None else time.time())
     with WRITE_LOCK, _connect(principal) as conn:
-        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+        conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
                      "VALUES(?,?,?,?)", (now, mem_id, "accepted", target or ""))
     audit.record("inbox_accept", principal=principal, id=mem_id,
                  superseded=target or None, edited=text is not None)
@@ -653,7 +735,7 @@ def reject(principal: str, mem_id: str, *, ts: Optional[float] = None
     item = update(principal, mem_id, status="rejected", ts=ts)
     now = int(ts if ts is not None else time.time())
     with WRITE_LOCK, _connect(principal) as conn:
-        conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+        conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
                      "VALUES(?,?,?,?)", (now, mem_id, "rejected", ""))
     audit.record("inbox_reject", principal=principal, id=mem_id)
     return item
@@ -661,28 +743,28 @@ def reject(principal: str, mem_id: str, *, ts: Optional[float] = None
 
 # --------------------------------------------------------------------------- forget
 
-def _preview(principal: str, query: str, ids: Optional[Sequence[int]]) -> dict[str, int]:
-    if not mem_path(principal).exists():
+def _preview(principal: str, query: str, ids: Optional[Sequence[str]]) -> dict[str, int]:
+    if not _store_exists(principal):
         return {"items": 0, "sources": 0}
     with _connect(principal) as conn:
         if ids:
             placeholders = ",".join("?" for _ in ids)
             rows = conn.execute(
-                f"SELECT id FROM mem WHERE id IN ({placeholders})", list(ids)).fetchall()
+                f"SELECT id FROM facts WHERE id IN ({placeholders})", list(ids)).fetchall()
         else:
             match = _match_expr(query)
             if not match:
                 return {"items": 0, "sources": 0}
             rows = conn.execute(
-                "SELECT m.id FROM mem_fts JOIN mem m ON m.rowid = mem_fts.rowid "
-                "WHERE mem_fts MATCH ?", (match,)).fetchall()
+                "SELECT m.id FROM facts_fts JOIN facts m ON m.rowid = facts_fts.rowid "
+                "WHERE facts_fts MATCH ?", (match,)).fetchall()
         mem_ids = [str(r["id"]) for r in rows]
         n_sources = 0
         if mem_ids:
             placeholders = ",".join("?" for _ in mem_ids)
             n_sources = int(conn.execute(
-                f"SELECT COUNT(*) AS n FROM mem_sources WHERE mem_id IN ({placeholders})",
-                mem_ids).fetchone()["n"])
+                f"SELECT COUNT(*) AS n FROM sources WHERE derived_kind='fact' "
+                f"AND derived_id IN ({placeholders})", mem_ids).fetchone()["n"])
     return {"items": len(mem_ids), "sources": n_sources}
 
 
@@ -697,20 +779,21 @@ def forget(principal: str, *, query: str = "", ids: Optional[Sequence[str]] = No
         if ids:
             placeholders = ",".join("?" for _ in ids)
             rows = conn.execute(
-                f"SELECT id FROM mem WHERE id IN ({placeholders})", list(ids)).fetchall()
+                f"SELECT id FROM facts WHERE id IN ({placeholders})", list(ids)).fetchall()
         else:
             match = _match_expr(query)
             if not match:
                 return result
             rows = conn.execute(
-                "SELECT m.id FROM mem_fts JOIN mem m ON m.rowid = mem_fts.rowid "
-                "WHERE mem_fts MATCH ?", (match,)).fetchall()
+                "SELECT m.id FROM facts_fts JOIN facts m ON m.rowid = facts_fts.rowid "
+                "WHERE facts_fts MATCH ?", (match,)).fetchall()
         mem_ids = [str(r["id"]) for r in rows]
         for mem_id in mem_ids:
-            conn.execute("DELETE FROM mem_sources WHERE mem_id=?", (mem_id,))
-            conn.execute("DELETE FROM mem_events WHERE mem_id=?", (mem_id,))
-            conn.execute("DELETE FROM mem WHERE id=?", (mem_id,))
-        conn.execute("INSERT INTO mem_fts(mem_fts) VALUES('rebuild')")
+            conn.execute("DELETE FROM sources WHERE derived_kind='fact' AND derived_id=?",
+                         (mem_id,))
+            conn.execute("DELETE FROM fact_events WHERE fact_id=?", (mem_id,))
+            conn.execute("DELETE FROM facts WHERE id=?", (mem_id,))
+        conn.execute("INSERT INTO facts_fts(facts_fts) VALUES('rebuild')")
     result["items"] = mem_ids
     audit.record("forget", principal=principal, gate="owner",
                  mem_items=len(mem_ids), mem_ids=mem_ids[:50],
@@ -741,9 +824,9 @@ def _parse_iso(value: Any) -> int:
 
 def migrate_aimemory(principal: str, *, db_path: Optional[Path] = None,
                      commit: bool = True) -> dict[str, Any]:
-    """Copy the legacy aimemory rows into ``mem`` as active facts.
+    """Copy the legacy aimemory rows into the facts store as active facts.
 
-    Idempotent: each migrated row is recorded in ``mem_events`` with
+    Idempotent: each migrated row is recorded in ``fact_events`` with
     ``event='migrated'`` and ``detail=<aimemory id>``, so a second run skips it.
     """
     path = Path(db_path) if db_path else _aimemory_path()
@@ -761,10 +844,10 @@ def migrate_aimemory(principal: str, *, db_path: Optional[Path] = None,
         return out
 
     seen: set[str] = set()
-    if mem_path(principal).exists():
+    if _store_exists(principal):
         with _connect(principal) as conn:
             seen = {str(r["detail"]) for r in conn.execute(
-                "SELECT detail FROM mem_events WHERE event='migrated'")}
+                "SELECT detail FROM fact_events WHERE event='migrated'")}
 
     for row in rows:
         key = str(row["id"])
@@ -788,12 +871,13 @@ def migrate_aimemory(principal: str, *, db_path: Optional[Path] = None,
             out["skipped"] += 1
             continue
         with WRITE_LOCK, _connect(principal) as conn:
-            conn.execute("INSERT INTO mem_events(ts, mem_id, event, detail) "
+            conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
                          "VALUES(?,?,?,?)",
                          (int(time.time()), item["id"], "migrated", key))
-            conn.execute("INSERT INTO mem_sources(mem_id, turn_id, note) "
-                         "VALUES(?,?,?)",
-                         (item["id"], None, f"aimemory:{key}"))
+            conn.execute(
+                "INSERT INTO sources(derived_kind, derived_id, turn_id, note) "
+                "VALUES('fact', ?, ?, ?)",
+                (item["id"], None, f"aimemory:{key}"))
         out["migrated"] += 1
     return out
 
@@ -805,7 +889,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      description="Freeda long-term memory store")
     parser.add_argument("--principal", default=session_model.OWNER)
     sub = parser.add_subparsers(dest="command")
-    mi = sub.add_parser("migrate", help="migrate recall/aimemory.db into mem")
+    mi = sub.add_parser("migrate", help="migrate recall/aimemory.db into the facts store")
     mi.add_argument("--db", default="", help="aimemory database path")
     mi.add_argument("--yes", action="store_true", help="commit (default dry-run)")
     args = parser.parse_args(argv)

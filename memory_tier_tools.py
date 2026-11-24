@@ -13,6 +13,7 @@ store is per principal, and scope is applied inside the FTS query.
 """
 from __future__ import annotations
 
+import os
 import time
 from typing import Any
 
@@ -400,7 +401,21 @@ class MemoryInboxResolveTool(BaseTool):
             return ToolResult.text(f"no memory item {mem_id}", is_error=True)
         target = mem.pending_supersede(principal, mem_id)
         if target:
-            return ToolResult.text(
-                f"Accepted [{item['id']}] and superseded {target}: {item['text']}")
-        return ToolResult.text(f"Accepted [{item['id']}]: {item['text']}")
+            out = (f"Accepted [{item['id']}] and superseded {target}: "
+                   f"{item['text']}")
+        else:
+            out = f"Accepted [{item['id']}]: {item['text']}"
+        # §13.4: an accepted durable fact is promoted into master.md through the
+        # memory_files writer with a source pointer. A tainted fact is queued as
+        # a proposal instead, never committed.
+        if item.get("kind") in mem.PROMOTABLE_KINDS:
+            promotion = mem.promote(principal, mem_id)
+            if promotion.get("promoted"):
+                out += (f"\nPromoted into "
+                        f"{os.path.basename(promotion['target'])} "
+                        f"(source fact:{item['id']}).")
+            elif promotion.get("reason") == "tainted":
+                out += ("\nQueued a master.md proposal: the fact is tainted, "
+                        "so it is never auto-promoted.")
+        return ToolResult.text(out)
 

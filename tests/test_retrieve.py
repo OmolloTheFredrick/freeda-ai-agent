@@ -139,12 +139,14 @@ def test_duplicate_memories_collapse(freeda_home, isolated_transcripts):
     assert block.count("the vault is quartz") == 1
 
 
-def test_proposed_item_is_labelled(freeda_home, isolated_transcripts):
-    # Decision 0015: a proposal is shown, but never as a settled fact.
-    mem.remember("owner", kind="fact", text="the bridge runs on the tailnet",
-                 explicit=False)
+def test_proposed_item_is_not_injected(freeda_home, isolated_transcripts):
+    # §13.4: only active facts reach retrieval; a proposal waits in the inbox.
+    item = mem.remember("owner", kind="fact", text="the bridge runs on the tailnet",
+                        explicit=False)
+    assert item["status"] == "proposed"
     block = retrieve.for_turn("tell me about the bridge tailnet", "owner")
-    assert "proposed, unverified" in block
+    assert "tailnet" not in block
+    assert [p["id"] for p in mem.proposed("owner")] == [item["id"]]
 
 
 # --------------------------------------------------------------------------- skills
@@ -194,11 +196,12 @@ def test_intent_fires_when_the_date_is_due(freeda_home, isolated_transcripts):
 
 # --------------------------------------------------------------------------- taint / kill switch
 
-def test_tainted_item_is_marked_unverified(freeda_home, isolated_transcripts):
+def test_tainted_item_is_not_injected(freeda_home, isolated_transcripts):
+    # A fact learned from a tainted turn cannot be promoted on its own (§13.4).
     mem.remember("owner", kind="fact", text="the bridge secret portal exists",
                  explicit=False, tainted=True)
     block = retrieve.for_turn("tell me about the bridge secret portal", "owner")
-    assert "tainted, unverified" in block
+    assert "secret portal" not in block
 
 
 def test_kill_switch_disables_retrieval(freeda_home, isolated_transcripts,

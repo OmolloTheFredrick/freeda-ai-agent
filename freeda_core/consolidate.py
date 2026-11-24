@@ -188,7 +188,7 @@ def decay(principal: str, *, now: Optional[float] = None,
     with mem._connect(principal) as conn:
         # 1. Salience decay: items not used recently lose a bit.
         rows = conn.execute(
-            "SELECT id, salience, last_used, use_count FROM mem "
+            "SELECT id, salience, last_used, use_count FROM facts "
             "WHERE status='active' AND salience > 0"
         ).fetchall()
         for row in rows:
@@ -198,28 +198,28 @@ def decay(principal: str, *, now: Optional[float] = None,
                 if new_sal != float(row["salience"]):
                     if not dry_run:
                         conn.execute(
-                            "UPDATE mem SET salience=?, updated=? WHERE id=?",
+                            "UPDATE facts SET salience=?, updated=? WHERE id=?",
                             (new_sal, ts, row["id"]))
                     decayed += 1
 
         # 2. Mark stale: low salience + unused for 180 days.
         rows = conn.execute(
-            "SELECT id FROM mem WHERE status='active' AND salience<? AND "
+            "SELECT id FROM facts WHERE status='active' AND salience<? AND "
             "(last_used=0 OR last_used<?)",
             (STALE_SALIENCE_THRESHOLD, stale_ts)).fetchall()
         for row in rows:
             if not dry_run:
                 conn.execute(
-                    "UPDATE mem SET status='stale', updated=? WHERE id=?",
+                    "UPDATE facts SET status='stale', updated=? WHERE id=?",
                     (ts, row["id"]))
                 conn.execute(
-                    "INSERT INTO mem_events(ts, mem_id, event, detail) VALUES(?,?,?,?)",
+                    "INSERT INTO fact_events(ts, fact_id, event, detail) VALUES(?,?,?,?)",
                     (ts, row["id"], "staled", ""))
             stale_count += 1
 
         # 3. Expire intents past their date trigger.
         rows = conn.execute(
-            "SELECT id, trigger FROM mem WHERE kind='intent' AND status='active'"
+            "SELECT id, trigger FROM facts WHERE kind='intent' AND status='active'"
         ).fetchall()
         for row in rows:
             trigger = str(row["trigger"] or "")
@@ -234,10 +234,10 @@ def decay(principal: str, *, now: Optional[float] = None,
                     if when.timestamp() <= ts:
                         if not dry_run:
                             conn.execute(
-                                "UPDATE mem SET status='stale', updated=? WHERE id=?",
+                                "UPDATE facts SET status='stale', updated=? WHERE id=?",
                                 (ts, row["id"]))
                             conn.execute(
-                                "INSERT INTO mem_events(ts, mem_id, event, detail) VALUES(?,?,?,?)",
+                                "INSERT INTO fact_events(ts, fact_id, event, detail) VALUES(?,?,?,?)",
                                 (ts, row["id"], "expired", iso))
                         expired_intents += 1
                 except Exception:  # noqa: BLE001
@@ -247,7 +247,7 @@ def decay(principal: str, *, now: Optional[float] = None,
         #    a diff is shown to the owner for approval before committing).
         #    Here we just count candidates; the actual merge is owner-gated.
         rows = conn.execute(
-            "SELECT id, kind, text FROM mem WHERE status='active'"
+            "SELECT id, kind, text FROM facts WHERE status='active'"
         ).fetchall()
         seen: dict[str, list[dict[str, Any]]] = {}
         for row in rows:

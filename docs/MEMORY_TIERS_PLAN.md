@@ -81,9 +81,17 @@ Rule unchanged: do not start M(N+1) until M(N)'s acceptance scenarios pass. M0/M
 
 ## 4. Schemas (grounded)
 
-### 4.1 `mem` — per principal, beside `archive.db`
+### 4.1 `mem` — per principal, inside `archive.db`
 
-As the tiers doc §3.3, with two adjustments: the FTS mirrors `mem` by `rowid` (matching the verified aimemory pattern so the query-rewrite in `freeda_memory.py:62` can be reused), and `tainted` is `INTEGER DEFAULT 0`.
+> **Superseded by base-plan Phase 6 (§13.4, decision `0030`).** This store is no
+> longer a separate `memory.db`: the `mem` table was renamed to `facts` and now
+> lives **inside** the principal's `archive.db` (`freeda_core/archive.py` owns
+> the schema). The columns below are unchanged; `mem_fts`→`facts_fts`,
+> `mem_sources`→the shared `sources` table (`derived_kind='fact'`),
+> `mem_events`→`fact_events`. A pre-existing `memory.db` is folded in once,
+> idempotently, on first use.
+
+As the tiers doc §3.3, with two adjustments: the FTS mirrors `facts` by `rowid` (matching the verified aimemory pattern so the query-rewrite in `freeda_memory.py:62` can be reused), and `tainted` is `INTEGER DEFAULT 0`. The rows below use the original `mem` name; see the note above for the shipped names.
 
 ```sql
 CREATE TABLE mem (
@@ -155,7 +163,7 @@ Accept: **W1** (notebook has Goal/Decisions/Open items, status matches the file)
 Accept: **S2** (pinned constraint survives three compactions verbatim, `working_get` shows it pinned), **S3** (trim order: old tool outputs first; summary/pointer with offer to re-read — base Phase 5, re-verified), **S4** (`context_status` returns real numbers), **W2** (new segment's first turn already knows Goal/Decisions), **W4** (correction supersedes; both values not active — the notebook half is M1, the supersession-link half is M4). Tests: `test_working_handover.py` (12), first half of `test_continuity.py`.
 Verified: `pytest` 170 passed (was 158); harnesses `FAILURES: none`; `eval_recall.py` 11/11; phase4 live smoke 8/8.
 
-**M2 — long-term store. ✅ DONE.** `freeda_core/mem.py` (`memory.db` per principal: schema per §4.1, FTS5 mirror with `ai`/`ad`/`au` triggers, `mem_sources`, `mem_events`); write policy §5 (`remember`: owner-explicit + untainted ⇒ active, else proposed; tainted flagged; text redacted on the way in); `search` with scope+taint inline and a `match × recency × usefulness × status` score; `get`, `update`, `supersede`, `inspect`, `note_shown`/`note_used`, `forget` (preview → confirm → delete); `kinds_summary`; idempotent `migrate_aimemory` (tag→kind, `mem_events` marker, provenance source). `memory_tier_tools.py`: `remember`, `recall`, `memory_update`, `memory_inspect`, `forget`; `freeda_memory.py`'s `memory_add`/`memory_search` are now logged aliases delegating to the store (MCP client kept for the migration path). All five registered in both gates for `chat` and `plan` (chat 45, plan 49). Decision `0015`.
+**M2 — long-term store. ✅ DONE.** `freeda_core/mem.py` (`memory.db` per principal: schema per §4.1, FTS5 mirror with `ai`/`ad`/`au` triggers, `mem_sources`, `mem_events`); write policy §5 (`remember`: owner-explicit + untainted ⇒ active, else proposed; tainted flagged; text redacted on the way in); `search` with scope+taint inline and a `match × recency × usefulness × status` score; `get`, `update`, `supersede`, `inspect`, `note_shown`/`note_used`, `forget` (preview → confirm → delete); `kinds_summary`; idempotent `migrate_aimemory` (tag→kind, `mem_events` marker, provenance source). `memory_tier_tools.py`: `remember`, `recall`, `memory_update`, `memory_inspect`, `forget`; `freeda_memory.py`'s `memory_add`/`memory_search` are now logged aliases delegating to the store (MCP client kept for the migration path). All five registered in both gates for `chat` and `plan` (chat 45, plan 49). Decision `0015`. **Superseded in part by base-plan Phase 6 (§13.4, decision `0030`): the store moved into `archive.db` as `facts`; see §4.1.**
 Accept: **L1** (owner-explicit preference stored active, recalled next session, one-line confirm), **L2** (fact by natural question with pointer), **L5** ("what do you know about X" grouped, active only), **L7**/**X2** shared with base Phase 4 redaction (nothing sensitive in `mem`/`mem_fts`). Tests: `test_mem.py` (15), `test_mem_migration.py` (6).
 Verified: `pytest` 191 passed (was 170); harnesses `FAILURES: none`; `eval_recall.py` 11/11; phase4 live smoke 8/8.
 

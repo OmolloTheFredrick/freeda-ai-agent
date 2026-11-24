@@ -60,10 +60,38 @@ CREATE TABLE IF NOT EXISTS summaries (
   created INTEGER, stale INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sources (
-  derived_kind TEXT, derived_id INTEGER, turn_id INTEGER
+  derived_kind TEXT, derived_id INTEGER, turn_id INTEGER, note TEXT
 );
 CREATE INDEX IF NOT EXISTS sources_derived ON sources(derived_kind, derived_id);
 CREATE INDEX IF NOT EXISTS sources_turn ON sources(turn_id);
+CREATE TABLE IF NOT EXISTS facts (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'fact', text TEXT NOT NULL,
+  subject TEXT, predicate TEXT, object TEXT,
+  scope TEXT NOT NULL DEFAULT 'owner', project TEXT,
+  status TEXT NOT NULL DEFAULT 'active', confidence REAL DEFAULT 0.8,
+  salience REAL DEFAULT 0.5, created INTEGER, updated INTEGER,
+  last_used INTEGER, use_count INTEGER DEFAULT 0, shown_count INTEGER DEFAULT 0,
+  expires INTEGER, superseded_by TEXT, tainted INTEGER DEFAULT 0,
+  trigger TEXT, repeat INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS facts_status ON facts(status);
+CREATE INDEX IF NOT EXISTS facts_kind ON facts(kind);
+CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts
+  USING fts5(text, content='facts', content_rowid='rowid');
+CREATE TRIGGER IF NOT EXISTS facts_ai AFTER INSERT ON facts BEGIN
+  INSERT INTO facts_fts(rowid, text) VALUES (new.rowid, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS facts_ad AFTER DELETE ON facts BEGIN
+  INSERT INTO facts_fts(facts_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+END;
+CREATE TRIGGER IF NOT EXISTS facts_au AFTER UPDATE ON facts BEGIN
+  INSERT INTO facts_fts(facts_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+  INSERT INTO facts_fts(rowid, text) VALUES (new.rowid, new.text);
+END;
+CREATE TABLE IF NOT EXISTS fact_events (
+  ts INTEGER, fact_id TEXT, event TEXT, detail TEXT
+);
+CREATE INDEX IF NOT EXISTS fact_events_fact ON fact_events(fact_id);
 """
 
 #: FTS5 stop tokens: short and structural words add noise, not recall.
@@ -93,10 +121,21 @@ def _connect(principal: str) -> Iterator[sqlite3.Connection]:
     conn.row_factory = sqlite3.Row
     try:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         yield conn
         conn.commit()
     finally:
         conn.close()
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns introduced after a database was first created (idempotent)."""
+    try:
+        cols = {str(row[1]) for row in conn.execute("PRAGMA table_info(sources)")}
+    except sqlite3.Error:
+        return
+    if cols and "note" not in cols:
+        conn.execute("ALTER TABLE sources ADD COLUMN note TEXT")
 
 
 # --------------------------------------------------------------------------- ingestion
@@ -636,7 +675,8 @@ def forget(principal: str, *, query: str = "", ids: Optional[Sequence[int]] = No
     content**. ``confirm`` must be true to actually delete.
     """
     result: dict[str, Any] = {
-        "turns": [], "summaries": [], "aimemory": 0, "confirmed": bool(confirm),
+        "turns": [], "summaries": [], "facts": [], "aimemory": 0,
+        "confirmed": bool(confirm),
     }
     if not confirm:
         result["preview"] = _forget_preview(principal, query, ids)
@@ -663,6 +703,7 @@ def forget(principal: str, *, query: str = "", ids: Optional[Sequence[int]] = No
                 (stamp, turn_id))
 
         stale: list[int] = []
+        stale_facts: list[str] = []
         if turn_ids and summaries:
             placeholders = ",".join("?" for _ in turn_ids)
             rows = conn.execute(
@@ -673,6 +714,20 @@ def forget(principal: str, *, query: str = "", ids: Optional[Sequence[int]] = No
                 splace = ",".join("?" for _ in stale)
                 conn.execute(
                     f"UPDATE summaries SET stale=1 WHERE id IN ({splace})", stale)
+        if turn_ids:
+            # A fact whose source turn is forgotten turns stale, never active:
+            # it stays reachable by id but drops out of every retrieval (§13.4).
+            placeholders = ",".join("?" for _ in turn_ids)
+            rows = conn.execute(
+                f"SELECT DISTINCT derived_id FROM sources WHERE derived_kind='fact' "
+                f"AND turn_id IN ({placeholders})", turn_ids).fetchall()
+            stale_facts = [str(r["derived_id"]) for r in rows
+                           if r["derived_id"] is not None]
+            if stale_facts:
+                fplace = ",".join("?" for _ in stale_facts)
+                conn.execute(
+                    f"UPDATE facts SET status='stale', updated=? WHERE id IN ({fplace})",
+                    [stamp] + stale_facts)
         conn.execute("INSERT INTO turns_fts(turns_fts) VALUES('rebuild')")
 
     aimemory_deleted = 0
@@ -681,11 +736,13 @@ def forget(principal: str, *, query: str = "", ids: Optional[Sequence[int]] = No
 
     result["turns"] = turn_ids
     result["summaries"] = stale
+    result["facts"] = stale_facts
     result["aimemory"] = aimemory_deleted
     audit.record("forget", principal=principal, gate="owner",
-                 turns=len(turn_ids), summaries=len(stale),
+                 turns=len(turn_ids), summaries=len(stale), facts=len(stale_facts),
                  aimemory=aimemory_deleted, turn_ids=turn_ids[:50],
-                 summary_ids=stale[:50], query_hash=audit.arg_hash(query) if query else "")
+                 summary_ids=stale[:50], fact_ids=stale_facts[:50],
+                 query_hash=audit.arg_hash(query) if query else "")
     return result
 
 

@@ -57,8 +57,8 @@ def main() -> int:
     import code_backend
     import freeda_sessions
     import skill_tools
-    from freeda_core import (access, archive, audit, consolidate, mem, retrieve,
-                             session_model, working)
+    from freeda_core import (access, archive, audit, compaction, consolidate,
+                             mem, retrieve, session_model, working)
 
     freeda_sessions.session_dir = lambda: sessions          # type: ignore[assignment]
     freeda_sessions.INDEX_PATH = tmp / "sessions.json"      # type: ignore[assignment]
@@ -178,8 +178,8 @@ def main() -> int:
                                text="the bridge secret portal exists",
                                explicit=False, tainted=True)
         tblock = retrieve.for_turn("tell me about the bridge secret portal", owner)
-        check("M3 a tainted item is marked unverified",
-              "tainted, unverified" in tblock)
+        check("§13.4 a tainted fact never reaches retrieval",
+              "bridge secret portal" not in tblock)
         check("M3 trivial input returns no block",
               retrieve.for_turn("hi", owner) == "")
 
@@ -243,6 +243,33 @@ def main() -> int:
         mem.accept(owner, proposal["id"])
         check("M4 accepting a proposal makes it active",
               mem.get(owner, proposal["id"])["status"] == "active")
+
+        # ---------------------------------------- §13.4 fact survives compaction
+        # Plant a fact, compact twice, contradict it, and assert the newest
+        # value is recalled with no tool call.
+        planted = mem.remember(owner, kind="fact",
+                               text="the deploy window is Friday at 18:00",
+                               explicit=True)
+        for cycle in range(2):
+            rows = [{"role": "user", "content": f"unrelated cycle {cycle} turn {i}"}
+                    for i in range(12)]
+            archive.ingest_rows(owner, "eval-facts", "eval-facts.live.jsonl",
+                                rows, base=cycle * 100)
+            compaction.compact_now(
+                "eval-facts", turns=rows,
+                summariser=lambda _t: "a routine maintenance cycle",
+                old_segment="eval-facts.live.jsonl" if cycle == 0 else "")
+        corrected_fact = extract.from_turn(
+            owner, user_text="The deploy window moved to Saturday at 20:00.",
+            recalled=[{"id": planted["id"], "kind": "fact",
+                       "text": planted["text"]}])
+        check("§13.4 a contradiction supersedes the planted fact",
+              bool(corrected_fact["active"])
+              and mem.get(owner, planted["id"])["status"] == "superseded")
+        recalled_block = retrieve.for_turn("when is the deploy window?", owner,
+                                           session="eval-facts")
+        check("§13.4 the newest value is recalled with no tool call",
+              "Saturday" in recalled_block and "20:00" in recalled_block)
 
         # ---------------------------------------------------------- M5: consolidate + decay
         from freeda_core import consolidate

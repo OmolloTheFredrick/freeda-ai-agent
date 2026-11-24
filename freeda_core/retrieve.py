@@ -139,7 +139,8 @@ def candidates(principal: str = session_model.OWNER, query: str = "", *,
     from . import mem
 
     try:
-        items = mem.search(principal, query, k=k * 2, include_tainted=True)
+        items = mem.search(principal, query, statuses=("active",), k=k * 2,
+                           include_tainted=True)
     except Exception:  # noqa: BLE001 - retrieval is best effort
         items = []
     for item in items:
