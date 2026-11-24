@@ -748,8 +748,7 @@ function renderModes() {
     '<i data-lucide="' + m.icon + '" class="w-3.5 h-3.5"></i>' + m.label + '</button>').join('');
   lucide.createIcons();
 }
-function setMode(next, fromUser) {
-  if (!MODES[next] || (busy && fromUser)) return;
+function applyMode(next) {
   mode = next;
   const code = mode === 'code';
   renderModes();
@@ -760,7 +759,18 @@ function setMode(next, fromUser) {
   renderTools();
   refreshTools();
   Orb.hueBias = code ? 42 : 0;
-  if (fromUser) { log('mode -> ' + mode); bridgeCall('set_mode', mode); }
+}
+async function setMode(next, fromUser) {
+  if (!MODES[next] || (busy && fromUser)) return;
+  if (!fromUser) { applyMode(next); return; }
+  if (next === mode) return;
+  // Python confirms a switch that would touch an open project session through
+  // the approvals card; it returns ok:false (mode unchanged) when denied.
+  let res = null;
+  try { res = await bridgeCall('set_mode', next); } catch (e) { res = null; }
+  if (res && res.ok === false) { log('mode change cancelled, still ' + mode); return; }
+  applyMode(next);
+  log('mode -> ' + next);
 }
 
 /* ---------- Slash command palette ---------- */
@@ -5383,6 +5393,12 @@ class WorkspaceApi:
         self._active = False
         self._stop = False
         self._streamed = ""
+        # The mode this window last applied, and the project conversation the
+        # composer is pointed at (set by ``_continue_code``). A mode change while
+        # a project conversation is open asks first via the approvals card, so a
+        # turn cannot be written into that session from another mode unnoticed.
+        self._mode = ""
+        self._open_conv = ""
         self._tool_ids: dict[str, list[tuple[str, float]]] = {}
         self._tool_calls: dict[str, tuple[str, float]] = {}
         self._tool_seq = 0
@@ -5729,6 +5745,31 @@ class WorkspaceApi:
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message}
 
+    def set_backend_session(self, conversation: str, backend: str,
+                            session_id: str) -> dict[str, Any]:
+        """JS -> Python: pin a conversation to a chosen backend session.
+
+        The supported way to return a project session to a native session it is
+        already linked to (``adopt`` only re-points sessions it has never seen),
+        and the way to keep the pointer there. Returns the session now in use.
+        """
+        import code_backend
+
+        conv = str(conversation or "")
+        if conv.startswith(self._CONV_PREFIX):
+            conv = conv[len(self._CONV_PREFIX):]
+        backend = str(backend or "").strip().lower()
+        session_id = str(session_id or "").strip()
+        if not conv or not session_id or backend not in code_backend.BACKENDS:
+            return {"ok": False,
+                    "error": "a conversation, a known backend and a session are required"}
+        pinned = code_backend.set_backend_session(conv, backend, session_id)
+        if not pinned:
+            return {"ok": False, "error": "could not set the session"}
+        self._log(f"{backend} session -> {session_id}")
+        return {"ok": True, "conversation": conv, "backend": backend,
+                "session": pinned}
+
     # -- Usage metrics -------------------------------------------------------
     def usage_summary(self, opts: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         """Filtered token/context usage for the Usage panel."""
@@ -5791,6 +5832,7 @@ class WorkspaceApi:
 
     def _continue_code(self, conv: str) -> None:
         """Make the next code turn go to ``conv`` rather than a resumed chat."""
+        self._open_conv = str(conv or "")
         client = self._client()
         if client is not None and hasattr(client, "unpin_resumed"):
             client.unpin_resumed()
@@ -7177,14 +7219,82 @@ class WorkspaceApi:
                 "error": "" if models else (status.get("error") or "Copilot did not list models")}
 
     # -- modes -------------------------------------------------------------
+    _MODE_LABELS = {"chat": "Chat", "plan": "Plan", "work": "Work", "code": "Code"}
+
     def _set_mode(self, mode: str) -> None:
-        b, w, c = self._TOGGLES.get(str(mode or "").strip().lower(), (0, 1, 0))
+        mode = str(mode or "").strip().lower()
+        if mode in self._TOGGLES:
+            self._mode = mode
+        b, w, c = self._TOGGLES.get(mode, (0, 1, 0))
         try:
             import assistant
 
             assistant.set_modes(b, w, c)
         except Exception as exc:
             print(f"[workspace] set_modes failed: {exc}", flush=True)
+
+    def _current_mode(self) -> str:
+        """The mode in effect for this window: last applied, else the assistant's."""
+        if self._mode:
+            return self._mode
+        try:
+            import assistant
+
+            m = assistant.get_modes()
+        except Exception:
+            return "chat"
+        return ("code" if m.get("code") else "work" if m.get("work")
+                else "plan" if m.get("brain") else "chat")
+
+    def _conversation_title(self, conv: str) -> str:
+        """The project session's title, for the mode-change card."""
+        try:
+            import code_backend
+
+            rows = code_backend.read_turns(conv)
+        except Exception:  # noqa: BLE001 - the card still renders without it
+            return ""
+        first = next((str(r.get("content") or "") for r in rows
+                      if r.get("role") == "user"), "")
+        return " ".join(first.split())[:80]
+
+    def _confirm_mode_change(self, mode: str, previous: str) -> bool:
+        """Ask the owner before a switch that would touch an open project session.
+
+        Returns True only when they approve. With no connected card sink (a
+        headless run, or a window mid-load) the switch is allowed to proceed, so
+        a missing UI can never wedge the mode change.
+        """
+        try:
+            import approvals
+
+            if not approvals.has_sink():
+                return True
+        except Exception:  # noqa: BLE001 - no broker, no confirmation
+            return True
+        conv = self._open_conv
+        title = self._conversation_title(conv)
+        label = self._MODE_LABELS
+        where = f'"{title}"' if title else conv
+        try:
+            decision = approvals.request_approval(
+                title="Changing mode with a project session open",
+                message=(
+                    f"This window is switching from {label.get(previous, previous)} to "
+                    f"{label.get(mode, mode)}, and the project session {where} is still open. "
+                    "A turn you send after the switch is recorded in that session's conversation."),
+                meta=[{"label": "Mode",
+                       "value": f"{label.get(previous, previous)} -> {label.get(mode, mode)}"},
+                      {"label": "Open session", "value": title or conv}],
+                question=f"Switch to {label.get(mode, mode)}?",
+                approve_label=f"Switch to {label.get(mode, mode)}",
+                deny_label=f"Stay in {label.get(previous, previous)}",
+                kind="mode_change",
+            )
+        except Exception as exc:  # noqa: BLE001 - never block a mode change
+            print(f"[workspace] mode-change approval failed: {exc}", flush=True)
+            return True
+        return bool(decision)
 
     # -- JS -> Python ------------------------------------------------------
     def ask(self, text: str, mode: str, files: Optional[list] = None) -> None:
@@ -7287,11 +7397,33 @@ class WorkspaceApi:
         self._js("window.FreedaBridge && FreedaBridge.usageChanged && FreedaBridge.usageChanged()")
         self._emit("done", {})
 
-    def set_mode(self, mode: str) -> None:
+    def set_mode(self, mode: str) -> dict[str, Any]:
+        """JS -> Python: switch this window's mode, confirming with the owner.
+
+        A plain switch applies at once. When a project conversation is open
+        (code mode is pointed at a session) the switch is confirmed through the
+        approvals card first, so the owner catches a move that would otherwise
+        record a turn in that session from another mode. Returns
+        ``{"ok": bool, "mode": <mode now in effect>}``; a denied or timed-out
+        card leaves the previous mode in place.
+        """
+        mode = str(mode or "").strip().lower()
+        previous = self._current_mode()
+        if mode not in self._TOGGLES:
+            return {"ok": False, "mode": previous}
+        if mode == previous:
+            return {"ok": True, "mode": mode}
+        if self._open_conv and not self._confirm_mode_change(mode, previous):
+            self._set_mode(previous)
+            self._emit("mode", {"mode": previous})
+            self._log(f"mode change to {mode} cancelled")
+            return {"ok": False, "mode": previous}
         self._set_mode(mode)
         self._log(f"mode -> {mode}")
+        return {"ok": True, "mode": mode}
 
     def new_session(self) -> None:
+        self._open_conv = ""
         rotated = []
         try:
             import assistant

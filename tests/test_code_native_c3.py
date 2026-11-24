@@ -539,3 +539,37 @@ def test_native_eval_fake_backend_in_a_scratch_repo(monkeypatch, freeda_home,
     else:
         assert kw["max_cost"] == 0.0
     assert (repo / "note.txt").exists()
+
+def test_code_task_runs_in_its_own_internal_conversation(
+        monkeypatch, freeda_home, isolated_transcripts, tmp_path):
+    """A sub-agent run never links its session into the project's conversation.
+
+    The adapter records the session it ran in at end of turn; the task host
+    points that at a task-scoped, hidden conversation so the project session the
+    reader is looking at stays clean (and does not appear in the browser).
+    """
+    from freeda_core import session_model
+
+    repo = _repo(tmp_path)
+    adapter = _ScriptedAdapter(text="done")
+    seen = {}
+    monkeypatch.setattr(code_backend, "folder", lambda: str(repo))
+    monkeypatch.setattr(code_backend, "workdir", lambda: str(repo))
+    monkeypatch.setattr(code_backend, "backend", lambda: "fake")
+    monkeypatch.setattr(code_backend, "settings", lambda: {
+        "codex_model": "gpt-5", "copilot_model": "gpt-5"})
+    code_task_tools._HOST["client"] = _DummyClient()
+
+    def _capture(name, host):
+        seen["host"] = host
+        return adapter
+
+    monkeypatch.setattr(coding_agents, "adapter_for", _capture)
+
+    with access.use(access.OWNER_LOCAL):
+        asyncio.run(code_task_tools.CodeTaskTool().execute(
+            "c1", {"brief": "x", "agent": "codex"}))
+
+    conv = seen["host"]._code_conversation()
+    assert conv.startswith("code-task-")
+    assert session_model.is_hidden(code_backend.record(conv))

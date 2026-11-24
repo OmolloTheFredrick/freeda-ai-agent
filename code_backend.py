@@ -34,7 +34,7 @@ import secrets
 import threading
 import time
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable, Optional
+from typing import Any, AsyncIterator, Callable, Iterable, Optional
 
 from freeda_core import inject, session_model
 
@@ -432,12 +432,20 @@ def native_turns(conv: Any, backend: str) -> int:
 
 
 def link_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> None:
-    """Remember ``backend``'s native session id for ``conv``."""
+    """Remember ``backend``'s native session id for ``conv``.
+
+    A conversation pinned with :func:`set_backend_session` keeps the session the
+    reader chose: a turn that reports a *different* id (an in-flight turn, or a
+    stray session) is ignored here rather than moving the pointer back.
+    """
     if not session_id:
         return
     with _sessions_lock:
         entry = _entry(conv)
         slot = entry["backends"].setdefault(backend, {})
+        pinned = str(slot.get("pinned_session") or "")
+        if pinned and pinned != str(session_id):
+            return
         # Turns run in this native session, so long ones can be rotated.
         same = str(slot.get("session") or "") == str(session_id)
         slot["native_turns"] = (int(slot.get("native_turns") or 0) + 1) if same else 1
@@ -454,12 +462,20 @@ def link_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> Non
 
 
 def register_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> None:
-    """Register a native session while its turn is running, without counting it."""
+    """Register a native session while its turn is running, without counting it.
+
+    Like :func:`link_session`, a pinned conversation ignores a *different*
+    session: an in-flight or stray turn must not move the pointer off the
+    session the reader chose.
+    """
     if not session_id:
         return
     with _sessions_lock:
         entry = _entry(conv)
         slot = entry["backends"].setdefault(backend, {})
+        pinned = str(slot.get("pinned_session") or "")
+        if pinned and pinned != str(session_id):
+            return
         if str(slot.get("session") or "") != str(session_id):
             slot["native_turns"] = 0
         session_ids = _native_session_ids(slot)
@@ -472,6 +488,92 @@ def register_session(conv: Any, backend: str, session_id: str, cwd: str = "") ->
             slot["cwd"] = _real(cwd)
             entry["folder"] = entry.get("folder") or slot["cwd"]
         _save_sessions(_load_sessions())
+
+
+def set_backend_session(conv: Any, backend: str, session_id: str,
+                        cwd: str = "") -> str:
+    """Point ``conv``'s ``backend`` at ``session_id`` and keep it there.
+
+    The reader's explicit choice, unlike :func:`link_session` (which records
+    whatever session a turn happened to use): the id is linked *and* pinned, so
+    a later turn that reports a different id -- an in-flight turn, or a stray
+    session :func:`adopt` joined -- can no longer move the pointer away. This is
+    the supported way to return a conversation to an already-linked session.
+    Returns the session now in use ("" when ``session_id`` is empty).
+    """
+    session_id = str(session_id or "")
+    if not session_id:
+        return ""
+    with _sessions_lock:
+        entry = _entry(conv)
+        slot = entry["backends"].setdefault(backend, {})
+        previous = str(slot.get("session") or "")
+        ids = _native_session_ids(slot)
+        if session_id not in ids:
+            ids.append(session_id)
+        slot["session_ids"] = ids
+        slot["session"] = session_id
+        slot["pinned_session"] = session_id
+        if previous != session_id:
+            slot["native_turns"] = 0
+        slot.setdefault("native_turns", 0)
+        slot["updated"] = time.time()
+        if cwd:
+            slot["cwd"] = _real(cwd)
+            entry["folder"] = entry.get("folder") or slot["cwd"]
+        _save_sessions(_load_sessions())
+    return session_id
+
+
+def unpin_backend_session(conv: Any, backend: str) -> bool:
+    """Let :func:`link_session` move ``conv``'s ``backend`` pointer again.
+
+    Returns True when a pin was present and removed.
+    """
+    with _sessions_lock:
+        data = _load_sessions()
+        slot = ((data.get(_conversation_id(conv)) or {}).get("backends") or {}).get(backend)
+        if not isinstance(slot, dict) or not slot.get("pinned_session"):
+            return False
+        slot.pop("pinned_session", None)
+        _save_sessions(data)
+        return True
+
+
+def unlink_session(conv: Any, backend: str, session_id: str) -> bool:
+    """Drop ``session_id`` from ``conv``'s linked ``backend`` sessions.
+
+    A stray session (a sub-agent run, or a session ``adopt`` joined) keeps being
+    re-imported by :func:`sync_native` for as long as it stays linked; dropping
+    it stops that. When the dropped id was the pointer, the pointer moves back
+    to the pinned session (if any) or the newest remaining id. Returns True when
+    something was removed.
+    """
+    session_id = str(session_id or "")
+    if not session_id:
+        return False
+    with _sessions_lock:
+        data = _load_sessions()
+        entry = data.get(_conversation_id(conv)) or {}
+        slot = (entry.get("backends") or {}).get(backend)
+        if not isinstance(slot, dict):
+            return False
+        before = _native_session_ids(slot)
+        if session_id not in before:
+            return False
+        ids = [sid for sid in before if sid != session_id]
+        slot["session_ids"] = ids
+        if str(slot.get("session") or "") == session_id:
+            pinned = str(slot.get("pinned_session") or "")
+            if pinned and pinned != session_id:
+                slot["session"] = pinned
+            else:
+                if pinned == session_id:
+                    slot.pop("pinned_session", None)
+                slot["session"] = ids[-1] if ids else ""
+                slot["native_turns"] = 0
+        _save_sessions(data)
+        return True
 
 
 def mark_backend(conv: Any, backend: str, cwd: str = "") -> None:
@@ -587,6 +689,49 @@ def read_turns(conv: Any) -> list[dict[str, Any]]:
                     continue
             rows.append(row)
     return rows
+
+
+def prune_turns(conv: Any, indices: Iterable[int], *,
+                backup: bool = True) -> dict[str, Any]:
+    """Remove raw log rows at 0-based ``indices`` and re-number the entry.
+
+    The canonical log is the record the owner reads back and a hand-off replays,
+    and a stray session's turns are unwanted history rather than messages the
+    reader meant to send. Removal is destructive, so a timestamped ``.bak`` copy
+    of the log is written first (unless ``backup=False``) and the registry's
+    ``turns`` count is set to what remains. Returns
+    ``{"removed", "kept", "backup"}``.
+    """
+    conv_id = _conversation_id(conv)
+    path = _log_path(conv_id)
+    drop = {int(index) for index in indices if int(index) >= 0}
+    with _sessions_lock:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return {"removed": 0, "kept": 0, "backup": ""}
+        lines = text.splitlines()
+        kept = [line for index, line in enumerate(lines) if index not in drop]
+        removed = len(lines) - len(kept)
+        backup_path = ""
+        if removed and backup:
+            stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime())
+            candidate = path.with_name(f"{path.name}.{stamp}.bak")
+            try:
+                candidate.write_text(text, encoding="utf-8")
+                backup_path = str(candidate)
+            except OSError:
+                backup_path = ""
+        if removed:
+            try:
+                path.write_text("\n".join(kept) + ("\n" if kept else ""),
+                                encoding="utf-8")
+            except OSError:
+                return {"removed": 0, "kept": len(lines), "backup": backup_path}
+            entry = _entry(conv_id)
+            entry["turns"] = len(read_turns(conv_id))
+            _save_sessions(_load_sessions())
+        return {"removed": removed, "kept": len(kept), "backup": backup_path}
 
 
 _HANDOFF_USER_CHARS = 1500
@@ -873,6 +1018,19 @@ def patch(conv: Any, **fields: Any) -> dict[str, Any]:
         entry.setdefault("created", time.time())
         _save_sessions(data)
         return dict(entry)
+
+
+def mark_internal(conv: Any) -> dict[str, Any]:
+    """Mark a conversation ``internal`` so it never lists or gets ``--continue``d.
+
+    A code sub-agent run gets its own conversation here: the adapter links the
+    session it ran in at end of turn, and routing that to an internal
+    conversation keeps the project's own conversation unpoisoned (and out of the
+    project browser). ``is_hidden`` drops internal rows from every listing, and
+    an existing entry also stops :func:`may_continue_latest` from joining an
+    unrelated OpenCode session.
+    """
+    return patch(conv, kind=session_model.KIND_INTERNAL)
 
 
 def all_conversation_ids(*, include_hidden: bool = False,

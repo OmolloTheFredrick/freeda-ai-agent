@@ -188,7 +188,7 @@ class _TaskHost:
     clobber the orchestrator turn's session carry-over.
     """
 
-    def __init__(self, client: Any, principal: Any) -> None:
+    def __init__(self, client: Any, principal: Any, conversation: str = "") -> None:
         self._client = client
         self._turn_principal = principal
         self._code_resume: Optional[dict[str, Any]] = None
@@ -197,7 +197,11 @@ class _TaskHost:
         self._code_user_record = ""
         self._code_user_recorded = False
         self._failover: dict[str, Any] = {}
-        self._conversation: Optional[str] = None
+        # A sub-agent run gets its own conversation, never the project's: an
+        # adapter links the session it ran in at end of turn, and that must not
+        # join the folder conversation the reader is looking at (the poisoning
+        # behind decision 0029's adopt). Empty keeps the live client's.
+        self._conversation: Optional[str] = str(conversation) or None
 
     def _code_conversation(self) -> str:
         if self._conversation is None:
@@ -382,7 +386,15 @@ async def _run_adapter(task: TaskRun, brief: str, timeout: float) -> None:
     from freeda_core import coding_agents
 
     client = _client()
-    host = _TaskHost(client, getattr(client, "_turn_principal", None) or access.current())
+    # A code task is an isolated run: its backend session is registered under a
+    # task-scoped, hidden conversation, so it can never link into the project's
+    # (the stray-session poisoning of decision 0029) nor show in the browser.
+    import code_backend
+
+    conversation = f"code-task-{task.id}"
+    code_backend.mark_internal(conversation)
+    host = _TaskHost(client, getattr(client, "_turn_principal", None) or access.current(),
+                     conversation=conversation)
     provider = _provider_for(client, task.backend)
     task.adapter = coding_agents.adapter_for(task.backend, host)
     code_task = coding_agents.CodeTask(
