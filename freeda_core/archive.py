@@ -294,6 +294,49 @@ def ingest_code(principal: str, conv: str, *, base: int = 0) -> int:
                        _code_rows(conv), base=base)
 
 
+def newest_turn_id(principal: str, session: str, *,
+                   role: str = "") -> Optional[int]:
+    """The id of the newest archived turn in ``session`` (optionally by role).
+
+    Used at a live turn boundary so a fact extracted from the owner's own turn
+    can point at the concrete archived row rather than only a note (§13.4
+    provenance). Deleted (forgotten) rows are ignored.
+    """
+    if not session or not archive_path(principal).exists():
+        return None
+    try:
+        with _connect(principal) as conn:
+            sql = "SELECT id FROM turns WHERE session=? AND deleted_at IS NULL"
+            params: list[Any] = [str(session)]
+            if role:
+                sql += " AND role=?"
+                params.append(str(role))
+            sql += " ORDER BY id DESC LIMIT 1"
+            row = conn.execute(sql, params).fetchone()
+    except sqlite3.Error:
+        return None
+    return int(row["id"]) if row is not None else None
+
+
+def ingest_live(principal: str, *, session: str,
+                path: Any) -> Optional[int]:
+    """Ingest one live transcript at a turn boundary; return its newest turn id.
+
+    The client calls this once a turn has finished (never mid-turn) so a fact
+    extracted from the owner's words carries a concrete ``sources.turn_id``.
+    Idempotent: a re-ingest updates existing rows in place. Returns ``None``
+    when ingestion is disabled or the transcript cannot be read.
+    """
+    if not enabled() or not session or not path:
+        return None
+    try:
+        ingest_pyclaw(principal, session, Path(path))
+    except Exception as exc:  # noqa: BLE001 - provenance must never break a turn
+        print(f"[freeda] live ingestion skipped: {type(exc).__name__}: {exc}",
+              flush=True)
+    return newest_turn_id(principal, session, role="user")
+
+
 def ingest_all(principal: str = session_model.OWNER, *,
                include_hidden: bool = True) -> dict[str, int]:
     """Ingest every transcript the principal owns; return counts.

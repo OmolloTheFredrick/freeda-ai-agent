@@ -8,6 +8,7 @@ source turn turns its dependent facts stale.
 from __future__ import annotations
 
 import asyncio
+import json
 import sqlite3
 
 from freeda_core import access, archive, mem, paths
@@ -184,3 +185,69 @@ def test_a_tainted_fact_is_never_auto_promoted(freeda_home):
     # It is queued as a proposal instead of committed.
     pending = memory_files.list_pending(master)
     assert pending and "midnight" in pending[0]["body"]
+
+
+# --------------------------------------------------------------------------- live provenance
+
+def _journal(name: str, sid: str, user_text: str,
+             answer: str = "noted") -> str:
+    """Write a one-turn PyClaw v3 journal and return its path."""
+    path = paths.home() / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join([
+        json.dumps({"type": "session", "version": 3, "id": sid}),
+        json.dumps({"type": "message", "id": "m1",
+                    "message": {"role": "user", "content": user_text}}),
+        json.dumps({"type": "message", "id": "m2",
+                    "message": {"role": "assistant", "content": answer}}),
+    ]) + "\n", encoding="utf-8")
+    return str(path)
+
+
+def test_live_extraction_records_a_real_turn_id(freeda_home):
+    from freeda_core import extract
+
+    text = "remember the launch code is zephyr-9"
+    path = _journal("freeda-chat.jsonl", "s-live", text)
+    result = extract.from_live_turn("owner", user_text=text, session="s-live",
+                                    transcript_path=path)
+    fact = result["active"][0]
+    turn_id = archive.newest_turn_id("owner", "s-live", role="user")
+    assert turn_id is not None
+    sources = mem.get("owner", fact["id"])["sources"]
+    assert [s["turn_id"] for s in sources] == [turn_id]
+    # The note stays, but only as a secondary label.
+    assert sources[0]["note"] == "extractor"
+
+
+def test_every_active_live_fact_has_a_source_turn(freeda_home):
+    from freeda_core import extract
+
+    text = "remember the deploy window is Friday at 18:00"
+    path = _journal("freeda-chat.jsonl", "s-live-2", text)
+    extract.from_live_turn("owner", user_text=text, session="s-live-2",
+                           transcript_path=path)
+    # Regression guard (§13.4): every active fact points at a real turn.
+    with archive._connect("owner") as conn:
+        orphans = conn.execute(
+            "SELECT f.id FROM facts f WHERE f.status='active' AND NOT EXISTS ("
+            "SELECT 1 FROM sources s WHERE s.derived_kind='fact' "
+            "AND s.derived_id=f.id AND s.turn_id IS NOT NULL)").fetchall()
+    assert [r["id"] for r in orphans] == []
+
+
+def test_forgetting_the_source_topic_reaches_a_live_fact(freeda_home):
+    from freeda_core import extract
+
+    text = "remember the codename is zebra"
+    path = _journal("freeda-chat.jsonl", "s-live-3", text)
+    result = extract.from_live_turn("owner", user_text=text, session="s-live-3",
+                                    transcript_path=path)
+    fact = result["active"][0]
+    assert mem.search("owner", "codename zebra", statuses=("active",))
+
+    outcome = archive.forget("owner", query="zebra", confirm=True, aimemory=False)
+    assert outcome["facts"] == [fact["id"]]
+    assert mem.get("owner", fact["id"])["status"] == "stale"
+    assert mem.search("owner", "codename zebra", statuses=("active",)) == []
+

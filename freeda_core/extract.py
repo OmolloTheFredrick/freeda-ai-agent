@@ -356,3 +356,33 @@ def from_turn(principal: str = session_model.OWNER, *, user_text: str,
         bucket = result["active"] if item["status"] == "active" else result["proposed"]
         bucket.append(item)
     return result
+
+
+def from_live_turn(principal: str = session_model.OWNER, *, user_text: str,
+                   session: str = "", transcript_path: Any = "",
+                   tainted: bool = False,
+                   recalled: Iterable[dict[str, Any]] = (), answer: str = "",
+                   scope: str = "", project: str = "",
+                   source: str = "extractor",
+                   now: Optional[float] = None) -> dict[str, Any]:
+    """Extract from a just-finished live turn, with real archive provenance.
+
+    The owner's turn is ingested into the principal's archive first (at the turn
+    boundary, never mid-turn) so every fact it produces points at the concrete
+    archived row through ``sources.turn_id``; the ``note`` stays as a secondary
+    label only. When no transcript is available, ``from_turn`` still records the
+    note as the best-effort fallback.
+    """
+    turn_id: Optional[int] = None
+    if transcript_path and session:
+        try:
+            from . import archive
+
+            turn_id = archive.ingest_live(principal, session=session,
+                                          path=transcript_path)
+        except Exception:  # noqa: BLE001 - ingestion must never block extraction
+            turn_id = None
+    return from_turn(
+        principal, user_text=user_text, session=session, tainted=tainted,
+        recalled=recalled, turn_id=turn_id, answer=answer, scope=scope,
+        project=project, source=source, now=now)

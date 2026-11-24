@@ -52,6 +52,7 @@ one is read once and left in place. Fact→prompt behaviour is now strictly "onl
 what the owner has accepted". The store, FTS, provenance, cascade-forget, inbox
 promotion and the §13.4 acceptance tests are covered by `tests/test_facts.py`
 (plus updated `test_retrieve.py` and `test_inbox.py`) and the §13.4 eval case in
-`scripts/eval_memory.py`. Live extraction still records the source as a note;
-wiring a concrete archive `turn_id` onto every live fact (so a live forget
-cascades without an explicit source turn) remains a follow-up.
+`scripts/eval_memory.py`. Live extraction now ingests the finished transcript at
+the turn boundary and records the real archive `turn_id` on every fact's
+`sources` row (the `note` is a secondary label only), so a live "forget X"
+cascades to its facts exactly as an explicit source turn does.

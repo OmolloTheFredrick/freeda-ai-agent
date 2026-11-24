@@ -2699,9 +2699,13 @@ class LocalLMClient:
             except Exception:  # noqa: BLE001 - no flag module means not tainted
                 tainted = False
             recalled = retrieve.last_shown(principal, session_id)
-            result = extract.from_turn(principal, user_text=raw,
-                                       session=session_id, tainted=tainted,
-                                       recalled=recalled)
+            try:
+                transcript = self.active_session_path()
+            except Exception:  # noqa: BLE001 - no transcript means a note only
+                transcript = ""
+            result = extract.from_live_turn(
+                principal, user_text=raw, session=session_id,
+                transcript_path=transcript, tainted=tainted, recalled=recalled)
             count = (len(result["active"]) + len(result["proposed"])
                      + len(result["working"]))
             if count:
