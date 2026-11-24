@@ -47,6 +47,38 @@ def test_should_compact_on_threshold_and_turn_cap(monkeypatch):
     assert compaction.should_compact("mlx", "qwen/qwen3.5-9b", 0, turn_count=5)
 
 
+def test_should_compact_on_the_absolute_ceiling_regardless_of_window(monkeypatch):
+    # A 1M-token window at 70% would wait until ~700k; the absolute ceiling
+    # rotates far earlier, so live context stays bounded.
+    monkeypatch.setenv("FREEDA_COMPACT_THRESHOLD", "0.70")
+    monkeypatch.setenv("FREEDA_COMPACT_ABS_TOKENS", "120000")
+    model = ("tokenharbor", "deepseek-v4.1-flash:free")
+    assert not compaction.should_compact(*model, 100_000)   # 9.5% of 1M
+    assert compaction.should_compact(*model, 120_000)       # ceiling hit
+    # 0 disables the ceiling; the percentage threshold still applies.
+    monkeypatch.setenv("FREEDA_COMPACT_ABS_TOKENS", "0")
+    assert not compaction.should_compact(*model, 130_000)
+    assert compaction.should_compact(*model, int(1_048_576 * 0.71))
+
+
+def test_handover_cap_and_abs_tokens_are_env_tunable(monkeypatch):
+    monkeypatch.setenv("FREEDA_COMPACT_ABS_TOKENS", "50000")
+    assert compaction.abs_tokens() == 50_000
+    monkeypatch.setenv("FREEDA_COMPACT_ABS_TOKENS", "nonsense")
+    assert compaction.abs_tokens() == compaction.DEFAULT_ABS_TOKENS
+
+
+def test_note_context_marks_due_at_the_absolute_ceiling(monkeypatch, freeda_home,
+                                                         isolated_transcripts):
+    monkeypatch.setenv("FREEDA_COMPACT_THRESHOLD", "0.70")
+    monkeypatch.setenv("FREEDA_COMPACT_ABS_TOKENS", "120000")
+    freeda_sessions.set_title("s1", "Chat")
+    # 10% of a 1M window, but past the ceiling: due anyway.
+    assert compaction.note_context("s1", {"percent": 10.0, "used": 130000,
+                                          "limit": 1_048_576}) is True
+    assert compaction.is_due("s1") is True
+
+
 def test_note_context_marks_due_then_clears(monkeypatch, freeda_home, isolated_transcripts):
     monkeypatch.setenv("FREEDA_COMPACT_THRESHOLD", "0.70")
     freeda_sessions.set_title("s1", "Chat")

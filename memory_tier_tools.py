@@ -463,7 +463,8 @@ class MemorySnapshotTool(BaseTool):
         try:
             result = snapshot.memory_snapshot(
                 principal, scope=scope, project=project,
-                refresh=bool(args.get("refresh")), background=True)
+                refresh=bool(args.get("refresh")), background=True,
+                summariser=snapshot.default_summariser())
         except Exception as exc:  # noqa: BLE001 - never break a turn
             return ToolResult.text(f"snapshot unavailable: {type(exc).__name__}",
                                    is_error=True)
@@ -495,7 +496,7 @@ class MemoryChronicleTool(BaseTool):
         try:
             result = snapshot.memory_chronicle(
                 principal, project=project, refresh=bool(args.get("refresh")),
-                background=True)
+                background=True, summariser=snapshot.default_summariser())
         except Exception as exc:  # noqa: BLE001 - never break a turn
             return ToolResult.text(f"chronicle unavailable: {type(exc).__name__}",
                                    is_error=True)

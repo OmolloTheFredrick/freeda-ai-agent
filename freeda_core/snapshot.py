@@ -427,6 +427,21 @@ def _pointers(principal: str, facts: list[dict[str, Any]],
 
 # --------------------------------------------------------------------------- public API
 
+def default_summariser() -> Optional[Callable[[str], str]]:
+    """The summariser the snapshot tools use: the ``utility`` role, or ``None``.
+
+    Phase 7 left the summariser injectable; the model registry now names the
+    cheap role that fills it, so the snapshot, the compaction summaries and the
+    extractor all agree on one model. ``None`` keeps the deterministic digest.
+    """
+    try:
+        from . import models
+
+        return models.utility_summariser()
+    except Exception:  # noqa: BLE001 - a snapshot must never break on routing
+        return None
+
+
 def memory_snapshot(principal: str, *, scope: str = "all", project: str = "",
                     refresh: bool = False,
                     summariser: Optional[Callable[[str], str]] = None,

@@ -104,6 +104,23 @@ def enabled() -> bool:
     return mem.enabled()
 
 
+#: The role a model-based extraction pass would run on. Extraction is rule-based
+#: today -- it makes no model call (see the module docstring) -- but the handler
+#: still has to agree with the compaction and snapshot paths on *which* model
+#: would do cheap background work, so the choice lives here in one visible spot.
+EXTRACTION_ROLE = "utility"
+
+
+def extraction_model() -> tuple[str, str]:
+    """The ``(provider, model)`` a future model-based extractor would use."""
+    try:
+        from . import models
+
+        return models.role_model(EXTRACTION_ROLE)
+    except Exception:  # noqa: BLE001 - the extractor stays rule-based
+        return "", ""
+
+
 # --------------------------------------------------------------------------- detection
 
 def clauses(text: str) -> list[str]:

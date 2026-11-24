@@ -45,6 +45,10 @@ HANDOVER_RATIO = 0.15
 #: The existing code-backend hand-over cap; a window-derived cap never shrinks it.
 HANDOVER_FLOOR_CHARS = 6000
 DEFAULT_WINDOW = 32_768
+#: A hard ceiling on live context, whatever the window, so a 1M-token model does
+#: not wait until 70% (~700k tokens) to rotate. ``FREEDA_COMPACT_ABS_TOKENS``
+#: overrides it; ``0`` disables it.
+DEFAULT_ABS_TOKENS = 120_000
 #: A cap on the block when the model window is unknown.
 HANDOVER_MAX_CHARS = 20_000
 #: Model summary timeout, when one is attempted inline.
@@ -79,13 +83,22 @@ def compact_model() -> str:
     return str(os.environ.get("FREEDA_COMPACT_MODEL", "")).strip()
 
 
+def abs_tokens() -> int:
+    """The absolute live-context ceiling, whatever the model window (0 = off)."""
+    try:
+        return max(0, int(os.environ.get("FREEDA_COMPACT_ABS_TOKENS",
+                                         str(DEFAULT_ABS_TOKENS))))
+    except (TypeError, ValueError):
+        return DEFAULT_ABS_TOKENS
+
+
 # --------------------------------------------------------------------------- trigger
 
 def _window(provider: str, model: str) -> int:
     try:
-        import context_utils
+        from . import models
 
-        return int(context_utils.get_context_window(provider, model))
+        return int(models.window(provider, model))
     except Exception:  # noqa: BLE001 - sizing must never be fatal
         return DEFAULT_WINDOW
 
@@ -100,10 +113,19 @@ def usage_percent(provider: str, model: str, used_tokens: int) -> float:
 
 def should_compact(provider: str, model: str, used_tokens: int,
                    turn_count: int = 0, *, threshold_pct: Optional[float] = None,
-                   cap: Optional[int] = None) -> bool:
-    """True when the window is past the threshold or the turn cap is hit."""
+                   cap: Optional[int] = None,
+                   abs_tokens_limit: Optional[int] = None) -> bool:
+    """True when the window is past the threshold, the absolute ceiling is hit,
+    or the turn cap is reached.
+
+    ``abs_tokens_limit`` (default :func:`abs_tokens`) is a fixed ceiling that
+    binds even on a very large window, so compaction stays rare but bounded.
+    """
     limit = threshold_pct if threshold_pct is not None else threshold() * 100.0
     if usage_percent(provider, model, used_tokens) >= limit:
+        return True
+    ceiling = abs_tokens_limit if abs_tokens_limit is not None else abs_tokens()
+    if ceiling and int(used_tokens or 0) >= ceiling:
         return True
     cap = cap if cap is not None else turn_cap()
     return bool(cap and turn_count >= cap)
@@ -464,6 +486,9 @@ def note_context(session: str, context: Optional[Mapping[str, Any]], *,
         due = float(percent or 0.0) >= threshold() * 100.0
     except (TypeError, ValueError):
         due = False
+    if not due:
+        ceiling = abs_tokens()
+        due = bool(ceiling and int(used or 0) >= ceiling)
     if not due and turn_count is not None:
         cap = turn_cap()
         due = bool(cap and turn_count >= cap)
@@ -746,12 +771,23 @@ def _background_summary(session: str, principal: str, old_name: str,
 
 
 def _default_summariser(provider: str, model: str) -> Optional[Callable[[str], str]]:
-    """Route summary work to the configured model, or the active provider.
+    """Route summary work to the ``utility`` role, a pinned model, or the active one.
 
-    ``FREEDA_COMPACT_MODEL`` picks a model; without it the active provider's
-    client is reused. Returns ``None`` when no client is reachable, so the
-    deterministic digest is kept.
+    Priority: the ``utility`` role's resolved model (the model registry's whole
+    point), then ``FREEDA_COMPACT_MODEL``, then the active provider's model.
+    Returns ``None`` when no client is reachable, so the deterministic digest is
+    kept.
     """
+    forced = compact_model()
+    if not forced:
+        try:
+            from . import models
+
+            routed = models.utility_summariser()
+        except Exception:  # noqa: BLE001 - routing is best-effort
+            routed = None
+        if routed is not None:
+            return routed
     try:
         import assistant
 
@@ -760,7 +796,7 @@ def _default_summariser(provider: str, model: str) -> Optional[Callable[[str], s
         return None
     if client is None or not hasattr(client, "summarize_segment"):
         return None
-    prompt_model = compact_model() or model
+    prompt_model = forced or model
 
     def summariser(text: str) -> str:
         return client.summarize_segment(text, model=prompt_model)
