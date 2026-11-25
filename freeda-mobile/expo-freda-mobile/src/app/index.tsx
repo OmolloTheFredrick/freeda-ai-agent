@@ -540,6 +540,42 @@ function elsewhereLive(snapshot: LiveTurnSnapshot | null | undefined): LiveTurnS
   return other?.id && other.status === 'active' ? other : null;
 }
 
+/** A short wall-clock duration: `6s`, `1m 4s`, `2m`. */
+function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  if (total < 60) return `${total}s`;
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`;
+}
+
+/**
+ * How long a turn took, in ms. The journal stamps `started_at`/`finished_at` in
+ * epoch seconds; a turn still running is measured against now.
+ */
+function turnElapsedMs(turn: LiveTurnSnapshot): number {
+  const start = Number(turn.started_at || 0) * 1000;
+  if (!start) return 0;
+  const end = Number(turn.finished_at || 0) * 1000
+    || (turn.status === 'active' ? Date.now() : 0);
+  return end > start ? end - start : 0;
+}
+
+/**
+ * The steps a fold counts, the same whether a turn is live or read back from
+ * history: its tool calls and reasoning segments. Ephemeral route/notice rows
+ * and the answer text are not steps, so the live and stored counts agree.
+ */
+function turnStepCount(turn: LiveTurnSnapshot): number {
+  const blocks = turn.blocks || [];
+  if (blocks.length) {
+    const steps = blocks.filter((b) => b.kind === 'tool' || b.kind === 'reasoning').length;
+    if (steps) return steps;
+  }
+  // A very early live snapshot has events before blocks land; count tool starts.
+  return (turn.events || []).filter((e) => e.type === 'tool_start').length;
+}
+
 /** A friendly phrase for a tool call, from its name. */
 function toolPhrase(name: string): string {
   switch (String(name || '').toLowerCase()) {
@@ -597,7 +633,10 @@ function turnActivity(turn: LiveTurnSnapshot, streaming?: boolean): {
     const err = String(data.error || '').trim();
     return { label: err ? `Failed: ${err.slice(0, 60)}` : 'Failed', tone: 'error' };
   }
-  if (!active) return { label: 'Completed', tone: 'done' };
+  if (!active) {
+    const elapsed = turnElapsedMs(turn);
+    return { label: elapsed ? `Thought for ${formatDuration(elapsed)}` : 'Completed', tone: 'done' };
+  }
   const tool = pendingTool(events);
   if (tool) return { label: toolPhrase(tool.name), tone: 'active' };
   // The phone's own turn keeps reasoning/stream per step, so those describe the
@@ -663,7 +702,7 @@ function StatusDot({ tone }: { tone: 'active' | 'error' | 'done' }) {
 // with the reply bubble below. While the turn runs the row leads with the kind
 // of step in flight (`Thinking`, `Calling a tool`, ...) and a status dot, with
 // the narration shown whole underneath; a finished turn reads `Completed` and
-// drops that narration to the fold. The event count and device sit at the far
+// drops that narration to the fold. The step count and device sit at the far
 // right, next to the chevron, so they read apart from the lead. The full
 // narration and reasoning stay behind the chevron as Thought/Response
 // foldables.
@@ -674,6 +713,7 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   const mode = turn.mode;
   const modeName = mode ? (MODE_NAMES[mode as ModeId] || mode) : '';
   const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
+  const steps = turnStepCount(turn);
   const reasoning = String(turn.reasoning || '').trim();
   // The response stream is the text between steps; a turn published by the
   // server carries it in `text` (the local phone turn in `stream`). Reasoning is
@@ -688,7 +728,7 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   const liveText = active ? cleanStream(narration) : '';
   const detail = summarize(reasoning || narration, 700);
   const meta = [
-    events.length ? `${events.length} event${events.length === 1 ? '' : 's'}` : '',
+    steps ? `${steps} step${steps === 1 ? '' : 's'}` : '',
     liveDeviceShort(origin),
   ].filter(Boolean);
   // The ordered body: a Thought foldable per reasoning segment, each Response
@@ -714,7 +754,7 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
         onPress={() => setOpen((value) => !value)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${events.length} events`}
+        accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${steps} ${steps === 1 ? 'step' : 'steps'}`}
         style={styles.foldLine}
       >
         <View style={styles.foldRow}>
@@ -1458,7 +1498,9 @@ export default function Index() {
     setLocalMeta({ mode: modes?.mode });
     setLocalFinishedAt(null);
     setLocalTurn({ id: 'local', source: 'phone', origin: 'phone', owner: 'phone',
-                   mode: modes?.mode, prompt: text, status: 'active', events: [], reasoning: '', blocks: [] });
+                   mode: modes?.mode, prompt: text, status: 'active',
+                   started_at: Date.now() / 1000,
+                   events: [], reasoning: '', blocks: [] });
     console.log('[trace] chat started');
 
     // The reply bubble is created on demand: nothing empty is shown while the
@@ -1590,7 +1632,7 @@ export default function Index() {
       updateOrbState('idle');
       setLocalFinishedAt(Date.now());
       // The turn is done: freeze the fold from "Progress" to "Done".
-      setLocalTurn((prev) => (prev ? { ...prev, status: 'complete' } : prev));
+      setLocalTurn((prev) => (prev ? { ...prev, status: 'complete', finished_at: Date.now() / 1000 } : prev));
       void refreshLiveTurn();
     }
   };
@@ -2221,7 +2263,7 @@ const styles = StyleSheet.create({
   // The lead (`Reasoning`, `Reading a file`, `Completed`) with its status dot.
   foldLead: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
   statusDot: { width: 5, height: 5, borderRadius: 3 },
-  // The event count and device cluster at the far right, next to the chevron.
+  // The step count and device cluster at the far right, next to the chevron.
   foldMetaGroup: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 'auto' },
   foldTitle: { color: '#dbe4ff', fontSize: 12, fontWeight: '400' },
   foldMeta: { color: '#93a1c4', fontSize: 11, fontWeight: '400' },

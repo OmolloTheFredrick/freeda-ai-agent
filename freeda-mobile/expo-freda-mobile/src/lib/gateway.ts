@@ -65,6 +65,9 @@ export type LiveTurnSnapshot = {
   mode?: string;
   prompt?: string;
   status: 'idle' | 'active' | 'complete' | 'error' | 'stopped';
+  /** Epoch seconds the turn started and finished (from the journal). */
+  started_at?: number;
+  finished_at?: number;
   text?: string;
   /** Live narration between tool calls, shown in the fold while a turn runs. */
   stream?: string;
