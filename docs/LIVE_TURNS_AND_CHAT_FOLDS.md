@@ -1,13 +1,13 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-25 (rev 24)
+Date: 2026-11-25 (rev 25)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
 Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
 session-scoped adopt (decision 0044) and the "live in another chat" badge
 (decision 0045) shipped; phone 3.4 (notice split) shipped; Phase 4 fold polish
 shipped (decision 0046); desktop narration fold shipped (decision 0047); phone
 remote-turn narration fold shipped (decision 0048); watched-turn bubble fix
-shipped (decision 0049)
+shipped (decision 0049); phone tail no-text-fallback fix shipped (decision 0050)
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -485,6 +485,14 @@ replaces it in place. Earlier text parts fold into the body as `answerCard` rows
 and the trailing part is left out of the body. The phone's fold tail already
 prefers `stream`, so it now replaces in place too with no phone change.
 
+That "no phone change" claim was wrong (rev 25, decision 0050). The phone tail
+read `turn.stream || turn.text`, and the server sets `stream` to "" whenever a
+tool/reasoning follows the text part, so in that window the phone fell back to
+the joined `text` and showed every part at once. `TurnProgress` now reads
+`turn.stream` and falls back to `text` only when the snapshot carries no parts at
+all (`blocks` empty); a snapshot with parts and no in-flight text shows nothing in
+the tail. A JS bundle reload is needed for the phone to pick this up.
+
 ### Phase 5 — orbs (unchanged)
 
 App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
@@ -512,6 +520,7 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `tests/test_workspace_fold.py` | structural guard: collapsed-by-default rule, work routed to the body, history `Completed` fold, single fold after an older-page merge; Phase 4 guards (duration label, one reasoning renderer, one tool renderer); narration-fold guards (boundary folding, one bubble per part, live/history/merge folding, narration not counted as a step) |
 | `workspace.py` (narration fold, Phase 4 follow-up, decision 0047) | `answerCard` + `foldTextPart`; boundaries fold the text on screen instead of discarding it (own turn, watched transcript, history, older-page merge); `foldWorkCount` skips `data-narration` |
 | `freeda-mobile/.../src/app/index.tsx` (phone remote-turn fold, decision 0048) | the adopted block's reply bubble is gated on `adopted.status !== 'active'`, so while a watched turn streams its narration lives only in the fold (tail when collapsed, Response block when open); a completed turn arrives as history |
+| `freeda-mobile/.../src/app/index.tsx` (phone tail, decision 0050) | `TurnProgress` narration reads `turn.stream` and falls back to `turn.text` only when the snapshot has no parts (`blocks` empty), so a finished part (server `stream` "") no longer reproduces the joined `text` in the tail |
 | `live_turn.py`, `workspace.py` (watched-turn bubble, decision 0049) | `_fold_journal` sets `stream` to the trailing text part; `updateAdoptedLive` draws `stream`/`reply` (not joined `text`) and replaces on a new part; `adoptedBlockNode` folds text as `answerCard` and `paintAdoptedProgress` drops the trailing text block |
 | `tests/test_mobile_live_turn.py` | structural guard: the adopted reply bubble waits until the turn stops, and the fold keeps the live text in its tail while the turn runs |
 | `freeda-mobile/.../src/lib/gateway.ts` | `LiveTurnSnapshot.session`/`seq` |
@@ -583,6 +592,13 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
   `tests/test_live_turn.py` and two adopted-path guards in
   `tests/test_workspace_fold.py`; desktop page `node --check` exit 0; full suite
   729 passed.
+- Phone tail (decision 0050): a watched turn's fold tail replaces its narration
+  in place instead of appending every part. `TurnProgress` reads `turn.stream`
+  and falls back to `turn.text` only when the snapshot has no parts, so the empty
+  `stream` during a tool call shows nothing rather than the joined `text`. Phone:
+  `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10 pre-existing, none near
+  the edit). Tests: a guard in `tests/test_mobile_live_turn.py`; full suite 730
+  passed.
 - Phone on device (needs a rebuild for `expo-clipboard`): send a code turn →
   the fold shows one white-`Freeda` header with `code mode`; while it runs the
   lead describes the step in flight (`Reasoning`, `Reading a file`, ...) and its
