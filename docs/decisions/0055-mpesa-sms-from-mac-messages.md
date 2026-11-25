@@ -42,6 +42,11 @@ route B.
 - `docs/MPESA_SMS_PLAN.md` holds the phases (M1 shipped; CLI/poller and insights
   deferred).
 
-Full Disk Access is per-binary, so the process that runs the reader (the bridge,
-and the workspace app) must be granted it. `attributedBody` decoding is
-best-effort and **UNKNOWN** until run against a real database with access.
+Full Disk Access is per-binary, so every process that runs the reader (the code
+backend, the Mini app, the workspace, the bridge Python) must be granted it; the
+owner granted it on 2026-11-25 and the database now opens. `attributedBody`
+decoding is **no longer UNKNOWN**: against the owner's real `chat.db`, all 18
+rows (text NULL, blob present) decoded to clean text — 15 by the strict NSString
+length path, 3 by the printable fallback. What remains unproven is the live
+sender/body filter, because that database contained only iMessage rows and no
+SMS at verification time.
