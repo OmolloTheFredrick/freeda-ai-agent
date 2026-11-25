@@ -1705,13 +1705,10 @@ function foldActivity(snapshot) {
 function adoptedBlockNode(block) {
   const kind = String((block && block.kind) || '');
   const text = String((block && block.text) || '');
-  if (kind === 'text') {
-    const node = document.createElement('div');
-    node.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px]';
-    node.dataset.rawMarkdown = text;
-    node.innerHTML = fmt(text);
-    return node;
-  }
+  // A text part is narration, not the reply: fold it as a collapsed response row
+  // the way the live and history paths do, so only the turn's current response
+  // stays a bubble.
+  if (kind === 'text') return answerCard(text);
   if (kind === 'reasoning') return reasonCard(text, 'reasoning');
   // Notices, routes and brain switches render as the same event rows the live
   // stream and history use. Tool blocks are painted by historyTool, so every
@@ -1746,14 +1743,20 @@ function paintAdoptedProgress(snapshot) {
       }
     };
     if (blocks.length) {
-      blocks.forEach(paint);
+      // The trailing text block is the response the bubble already shows (the
+      // turn's current part); every earlier part is narration that folds.
+      const tailText = blocks[blocks.length - 1] && blocks[blocks.length - 1].kind === 'text';
+      blocks.forEach((b, i) => { if (!(tailText && i === blocks.length - 1)) paint(b, i); });
     } else {
       const reasoning = String((snapshot && snapshot.reasoning) || '').trim();
       if (reasoning) a.body.appendChild(adoptedBlockNode({ kind: 'reasoning', text: reasoning }));
-      liveProgressEvents(snapshot).forEach((item, i) => {
+      const items = liveProgressEvents(snapshot);
+      const tailText = items.length && items[items.length - 1].type === 'text';
+      items.forEach((item, i) => {
+        if (tailText && i === items.length - 1 && item.type === 'text') return;
         const data = (item && item.data) || {};
         if (item.type === 'reasoning') a.body.appendChild(adoptedBlockNode({ kind: 'reasoning', text: String(data.text || '') }));
-        else if (item.type === 'text') a.body.appendChild(adoptedBlockNode({ kind: 'text', text: String(data.text || '') }));
+        else if (item.type === 'text') a.body.appendChild(answerCard(String(data.text || '')));
         else paint({ kind: 'tool', name: data.name || item.type, args: data.args,
           result: data.result == null ? '' : (typeof data.result === 'string' ? data.result : JSON.stringify(data.result)),
           error: data.error === true }, i);
@@ -1773,11 +1776,16 @@ function paintAdoptedProgress(snapshot) {
 function updateAdoptedLive(snapshot) {
   const a = adoptedLive;
   if (!a || !snapshot || snapshot.id !== a.id) return;
-  const text = String(snapshot.reply || snapshot.text || '');
-  // A poll can trail the live event stream; never let it shorten the answer.
-  const currentLen = curText === a.textEl ? curRaw.length : (a.rawLen || 0);
-  if (text && text.length >= currentLen) {
-    a.rawLen = text.length;
+  // The bubble is the turn's current response: while it runs that is the part
+  // still streaming (`stream`, the trailing text block), and once it ends the
+  // final `reply`. The full `text` joins every part, so it must never fill the
+  // bubble -- earlier parts live folded in the body.
+  const text = String(snapshot.reply || snapshot.stream || '');
+  const prev = String(a.textEl.dataset.rawMarkdown || '');
+  // A poll can trail the live event stream: a continuing part only grows, while
+  // a new part (one that does not extend what we hold) replaces it in place.
+  const replace = text !== prev && (text.length >= prev.length || !text.startsWith(prev));
+  if (text && replace && !a.freezeProgress) {
     a.textEl.dataset.rawMarkdown = text;
     a.textEl.innerHTML = fmt(text);
     if (curText === a.textEl) curRaw = text;
@@ -1832,7 +1840,7 @@ function adoptLiveTurn(snapshot) {
   stream.appendChild(t.row);
   adoptedLive = { id: snapshot.id, row: t.row, turn: t.turn, body: t.body, textEl,
                   session: String(snapshot.session || ''),
-                  status: snapshot.status || 'active', errorEl: null, rawLen: 0,
+                  status: snapshot.status || 'active', errorEl: null,
                   freezeProgress: false };
   // A turn from this window still has events in flight: attach them to this
   // turn and let them fill the fold, so nothing is shown twice. A turn from
@@ -1843,7 +1851,10 @@ function adoptLiveTurn(snapshot) {
   if (attached) {
     curTurn = t.turn;
     curText = textEl;
-    curRaw = String(snapshot.text || '');
+    // Seed with the current part, not the whole `text` (which joins every
+    // part): the live events will grow this one bubble in place.
+    curRaw = String(snapshot.stream || '');
+    if (curRaw) { textEl.dataset.rawMarkdown = curRaw; textEl.innerHTML = fmt(curRaw); }
   }
   updateAdoptedLive(snapshot);
   pollAdoptedLive();

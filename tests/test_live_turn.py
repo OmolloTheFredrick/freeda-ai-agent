@@ -113,6 +113,36 @@ def test_streamed_text_rewrites_its_block_in_place(tmp_path, monkeypatch):
     assert blocks[0]["text"] == "Hello there"
 
 
+def test_session_snapshot_marks_the_current_text_part_as_stream(tmp_path, monkeypatch):
+    """`text` joins every part; `stream` is only the part still in flight.
+
+    A surface that drew `text` into one bubble appended every earlier part. The
+    trailing text block is the current narration, so it can be replaced in place.
+    """
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    turn = live_turn.begin("go", "workspace", "code", session="conv-s")
+    live_turn.event(turn, "text", {"text": "first narration"})
+    live_turn.event(turn, "tool_start", {"name": "shell"})
+    live_turn.event(turn, "tool_end", {"name": "shell", "result": "ok"})
+    live_turn.event(turn, "text", {"text": "second narration"})
+    # A state event flushes the buffered text without opening a block, so the
+    # current part is what the snapshot folds.
+    live_turn.event(turn, "state", {"name": "responding"})
+
+    snap = live_turn.snapshot(session="conv-s")
+    # `text` is every part joined -- what used to fill one growing bubble.
+    assert "first narration" in snap["text"] and "second narration" in snap["text"]
+    # `stream` is only the current (trailing) part.
+    assert snap["stream"] == "second narration"
+
+    # A tool with no new text after it leaves nothing in flight: the part is
+    # finished and folds, so `stream` is empty.
+    live_turn.event(turn, "tool_start", {"name": "shell"})
+    assert live_turn.snapshot(session="conv-s")["stream"] == ""
+
+
 def test_two_sessions_keep_their_own_turns(tmp_path, monkeypatch):
     """A second session no longer overwrites the first: each keeps a journal."""
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
