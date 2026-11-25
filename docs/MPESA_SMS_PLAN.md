@@ -1,6 +1,7 @@
 # M-PESA SMS on iPhone: implementation plan
 
-- Status: M1 + tool-side M2 shipped (`mpesa_messages.py`); poller and CLI deferred
+- Status: M1 + tool-side M2 shipped (`mpesa_messages.py`) and verified against the
+  real database; poller and CLI deferred
 - Owner: Fred
 - Related code: `mpesa_parser.py`, `mpesa_store.py`, `mpesa_tool.py`,
   `mpesa_gateway.py`, `mobile_bridge.py`,
@@ -89,10 +90,18 @@ Flags default **off**, so today's behaviour is unchanged until enabled (§7).
 ## 6. Owner setup
 
 1. iPhone: Settings → Messages → Text Message Forwarding → enable this Mac.
-2. Mac: grant **Full Disk Access** to the process that runs the reader (the
-   Freeda bridge Python, and the workspace app when used). Verified today: the
-   current process cannot open `chat.db` (`unable to open database file`).
-3. Confirm with `freeda mpesa sync --dry-run` (prints counts, no writes).
+2. Mac: grant **Full Disk Access** to every process that runs the reader — the
+   code backend that executes shell here (OpenCode), the Freeda Mini app (desktop
+   chat), the Freeda Workspace app, and the Homebrew Python that runs the bridge.
+   Done 2026-11-25; the database now opens (`available()` is true).
+3. Confirm with `freeda mpesa sync --dry-run` (prints counts, no writes) or the
+   tool's `sync` action.
+
+**Note on Full Disk Access and environments.** A newly added item only takes
+effect once the process restarts, and an in-place `os.execv` restart keeps the
+env recorded at the *original* exec, so `ps eww` will not show a variable the
+process then reloads from `.env`. Verify a flag through the reader
+(`mpesa_messages.enabled()`), not through `ps`.
 
 ## 7. Tests (`tests/test_mpesa_messages.py`)
 
@@ -105,10 +114,19 @@ Flags default **off**, so today's behaviour is unchanged until enabled (§7).
 
 ## 8. Risks and UNKNOWN
 
-- `attributedBody` layout may differ by macOS version — **UNKNOWN** until run
-  against a real database with Full Disk Access.
-- Full Disk Access is per-binary, so the bridge and the workspace each need it.
-- `chat.db` is WAL; a read-only open may need `immutable=1` on some versions.
+- `attributedBody` — **resolved 2026-11-25** against the owner's real
+  `chat.db`: all 18 rows had `text` NULL with `attributedBody` present, and the
+  decoder returned clean text for every one (15/18 through the strict
+  NSString-length path, 3 through the printable fallback; mean printable ratio
+  1.0). Re-check if a future macOS changes the typedstream layout.
+- No SMS rows yet: the same database held only `iMessage` rows at verification
+  time, so the reader correctly matched none M-PESA. Needs one real forwarded
+  SMS to prove the sender/body filters on live data.
+- Full Disk Access is per-binary, so the code backend, the Mini app, the
+  workspace and the bridge Python each need it. Confirmed granted for the code
+  backend/workspace; Mini and bridge were restarted by the owner.
+- `chat.db` is WAL; a read-only open may need `immutable=1` on some versions
+  (not needed on this Mac).
 
 ## 9. Decisions to record
 
