@@ -1941,6 +1941,14 @@ async function refreshLiveTurn() {
       if (adoptedLive && adoptedLive.id === snapshot.id) updateAdoptedLive(snapshot);
       return;
     }
+    // This window is already streaming a turn into the transcript. Adopting the
+    // snapshot too would render the same run twice -- a second Freeda row with
+    // its own fold and a copy of every reasoning/tool/text part -- so leave the
+    // live stream to own the in-flight turn.
+    if (liveTurn) {
+      if (status) status.textContent = 'Showing the running turn';
+      return;
+    }
     adoptLiveTurn(snapshot);
     if (status) status.textContent = 'Live turn restored';
   } catch (err) {
@@ -5705,6 +5713,13 @@ class _OpenCodeProjectService:
 
 CONV_PREFIX = "conv:"
 
+# An in-place restart waits for the running turn before it re-execs, polling every
+# ``_RESTART_POLL`` seconds; ``RESTART_MAX_WAIT`` caps the wait so a genuinely
+# stuck turn cannot hold the restart forever (0 disables the cap). See
+# ``WorkspaceApi.finish_live_turns_for_restart``.
+_RESTART_POLL = 0.5
+RESTART_MAX_WAIT = float(os.environ.get("FREEDA_WORKSPACE_RESTART_MAX_WAIT") or 1800)
+
 
 def weave_code_conversations(data: dict[str, Any], folder: str) -> None:
     """Expose one stable ``conv:`` row per Freeda conversation in this folder.
@@ -7007,17 +7022,33 @@ class WorkspaceApi:
         except Exception:
             pass
 
-    def finish_live_turns_for_restart(self) -> None:
-        """End every live turn this window still owns, before an in-place re-exec.
+    def _live_turn_busy(self) -> bool:
+        """True while this window still has a turn in flight."""
+        with self._lock:
+            if self._active:
+                return True
+        with self._live_lock:
+            return bool(self._live_turn_id)
 
-        An in-place restart replaces the process without returning through the
-        stream's ``finally``, so a running turn would be left ``active`` in the
-        snapshot/journal and a reconnecting window would keep showing it as
-        running (the "Live turn restored" that never finishes). Close them with a
-        neutral note so the fresh window starts clean without reading a planned
-        restart as a failure; ``live_turn`` also reconciles any turn whose driver
-        has already gone.
+    def finish_live_turns_for_restart(self) -> None:
+        """Wait for the running turn, then close any that remain, before re-exec.
+
+        A restart that cuts a turn mid-stream loses it: the reply is never
+        written to the conversation log and the window comes back with the run's
+        reasoning, tools and events gone (they lived only in the streamed DOM), so
+        the turn reads as if it never happened. Wait for the turn to finish and be
+        recorded first; a truly stuck turn is only waited out for
+        ``RESTART_MAX_WAIT`` seconds, then closed as ``stopped`` so the fresh
+        window still starts clean. ``live_turn`` also reconciles any turn whose
+        driver has already gone.
         """
+        deadline = time.monotonic() + RESTART_MAX_WAIT if RESTART_MAX_WAIT > 0 else None
+        waited = 0.0
+        while self._live_turn_busy() and (deadline is None or time.monotonic() < deadline):
+            time.sleep(_RESTART_POLL)
+            waited += _RESTART_POLL
+            if waited % 30 < _RESTART_POLL:
+                self._log(f"restart waiting: a turn has been active for {waited:.0f}s")
         note = "the workspace restarted"
         self._live_turn_finish("stopped", note=note)
         try:
