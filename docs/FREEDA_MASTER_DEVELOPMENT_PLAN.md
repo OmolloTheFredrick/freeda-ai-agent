@@ -53,10 +53,10 @@ starting point. Corrections, each grounded:
 | **tiers plan** | `docs/MEMORY_TIERS_PLAN.md` (rev 1) | M0–M7 memory-tier build order. |
 | **tiers doc** | `docs/FREEDA_MEMORY_TIERS.md` | The memory-tier design rationale. |
 | **routing plan** | `docs/MODEL_ROUTING_PLAN.md` (rev 1) | Model tiers, per-turn router, cost cap, new modes. |
-| **live-turns doc** | `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 16) | Cross-surface live turns and Claude-style folds. |
+| **live-turns doc** | `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 20) | Cross-surface live turns and Claude-style folds. |
 | **self-dev plan (SD)** | `docs/FREEDA_SELF_DEVELOPMENT_PLAN.md` (v1, `139887f`) | Track S design: scheduler, sessions, reflection, self model, user models, research, YouTube, tasks; phases S0–S8. Detailed source for W4/W5/W8–W13/W15. |
 | **atlas** | `PROJECT_ATLAS.md` (root, 2026-10-27) | Structural map. Stale on status. Do not cite for status. |
-| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0039**. |
+| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0045**. |
 
 The self-development design document exists (`docs/FREEDA_SELF_DEVELOPMENT_PLAN.md`,
 Track S, commit `139887f`). The W8–W13 tasks here are the same work at a coarser
@@ -202,7 +202,7 @@ Status by track:
 | Model registry + roles + absolute cap | **Implemented** (`freeda_core/models.py`, decision `0032`; `FREEDA_COMPACT_ABS_TOKENS`). **Data policy not built.** |
 | Snapshot hardening | **Implemented** (`063ea81`: liveness on every hit, forget wipes cache, atomic writers). |
 | Code mode C1–C5a | **Implemented**: adapters behind `FREEDA_CODE_NATIVE`; `code_task` family for OpenCode/Codex/Copilot; jail tools; `inplace`/`worktree` isolation; single approved re-run; archive ingestion of runs as hidden sessions. **C5b–C6 not built.** |
-| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) and the desktop turn fold (Phase 3.1) shipped; phone session-scoped adopt and the "live in another chat" badge (Phase 3.3) shipped; Phase 3.4, Phase 4 polish, Phase 5 orbs **not built** (live-turns doc rev 19). |
+| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) and the desktop turn fold (Phase 3.1) shipped; phone session-scoped adopt (Phase 3.3), the "live in another chat" badge (Phase 3.3, decision 0045) and the notice split (Phase 3.4) shipped; Phase 4 polish and Phase 5 orbs **not built** (live-turns doc rev 20). |
 | Daily self-reflection (digest) | **Implemented** (`freeda_core/reflection.py`, decision `0027`) — this is the *daily "what did I do" digest*, not the lessons engine (W8). |
 | Self model governance | **Only seeded**: `self_get`/`self_set` write `global/identity.md` via the approval queue (Phase 2, decision `0005`). No `self.db`, versions, ratification CLI, or digest. |
 | Not built | Scheduler/autonomy runtime; unified session store + activity ledger + presence + situation; agent 8b spawn; code C5b–C6; lessons reflection engine; governed self model; user models; research engine + knowledge graph; YouTube learning; tasks/planner/briefing; multi-user (Phase 9); model data policy; desktop live-turn fold. No `FREEDA_AUTONOMY` / `FREEDA_TASKS` / `FREEDA_SELF` / `FREEDA_RESEARCH` / `FREEDA_MULTIUSER` appears anywhere in the tree. |
@@ -909,7 +909,7 @@ the flag-off matrix is byte-identical.
 
 ## W16. Cross-surface live turns: desktop fold and polish
 
-Source: `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 19). Mobile is the shipped PoC;
+Source: `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 20). Mobile is the shipped PoC;
 the server half (session-scoped journal + workspace publishing + cross-surface
 stop) is shipped.
 
@@ -953,16 +953,19 @@ Done:
   `elsewhere`, and the phone shows a "Live in another chat" pill (top-left) instead
   of adopting a foreign turn, refreshed on connect/resume/jump-to-latest
   (decision 0045).
+- **Phone notice split (Phase 3.4)**: `micNotice` now carries only microphone and
+  attachment problems; a failed live-turn refresh, a Work-from-here result, a
+  failed mode switch or new chat go to a `statusNotice` line that clears itself
+  after 4.5s, and both clear on a fresh socket (rev 20).
 
 Open:
 
-1. **Phase 3.4** — split `micNotice`/`statusNotice`.
-2. **Phase 4** — polish: duration ("Thought for Ns"), history-vs-live event-count
+1. **Phase 4** — polish: duration ("Thought for Ns"), history-vs-live event-count
    reconcile, shared renderer; the desktop fold drops the phone's live narration
    tail (a deliberate deviation — the reply bubble already shows it), which the
    polish round can revisit.
-3. **Phase 5** — orbs.
-4. One manual check remains from Phase 2: `cat` the journal on-device while a real
+2. **Phase 5** — orbs.
+3. One manual check remains from Phase 2: `cat` the journal on-device while a real
    code turn runs (Phase 3 makes the reader that verifies it).
 
 Acceptance: any surface renders every turn as one foldable row, live while it
