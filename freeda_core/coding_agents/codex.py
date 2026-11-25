@@ -82,7 +82,7 @@ class CodexAgent:
             user_text = host._code_continuation(resume)
             raw_text = str(resume.get("record") or raw_text)
             record_text = _inject.request(raw_text)
-        folder = code_backend.workdir()
+        folder = task.cwd or code_backend.workdir()
         model = str(code_backend.settings().get("codex_model") or "")
         emit = lqc._emitter(on_event)
         preamble = "\n\n".join(p for p in (host._noted(caller_system, "Codex",
@@ -99,7 +99,8 @@ class CodexAgent:
                                model=model, emit=lambda kind, payload: host._code_emit(emit, kind, payload),
                                files=files, preamble=preamble, record=record_text,
                                grant=grant, sandbox=sandbox, approval_policy=approval,
-                               max_tokens=int(task.max_tokens or 0))
+                               max_tokens=int(task.max_tokens or 0),
+                               approved_tools=tuple(task.approved_tools or ()))
             self._future = future
             try:
                 result = await asyncio.wrap_future(future)

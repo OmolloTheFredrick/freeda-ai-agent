@@ -9,19 +9,21 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from .base import (EVENT_KINDS, PERMISSION_TOOL, Capabilities, CodeResult, CodeTask,
-                   CodingAgent, codex_approval_policy, codex_sandbox,
-                   grant_allows, grant_can_shell, grant_can_write, permission_tool,
-                   stamp_events, status_extra)
+from .base import (EVENT_KINDS, MUTATION_MARKERS, PERMISSION_TOOL, Capabilities,
+                   CodeResult, CodeTask, CodingAgent, any_mutation,
+                   codex_approval_policy, codex_sandbox, grant_allows,
+                   grant_can_shell, grant_can_write, permission_tool, stamp_events,
+                   status_extra, tool_mutates)
 
 #: The backend names ``code_backend.backend()`` can return.
 BACKENDS: tuple[str, ...] = ("opencode", "codex", "copilot")
 
 __all__ = [
-    "BACKENDS", "EVENT_KINDS", "PERMISSION_TOOL", "Capabilities", "CodeResult",
-    "CodeTask", "CodingAgent", "adapter_for", "code_native",
-    "codex_approval_policy", "codex_sandbox", "grant_allows", "grant_can_shell",
-    "grant_can_write", "permission_tool", "stamp_events", "status_extra",
+    "BACKENDS", "EVENT_KINDS", "MUTATION_MARKERS", "PERMISSION_TOOL", "Capabilities",
+    "CodeResult", "CodeTask", "CodingAgent", "adapter_for", "any_mutation",
+    "code_native", "codex_approval_policy", "codex_sandbox", "grant_allows",
+    "grant_can_shell", "grant_can_write", "permission_tool", "stamp_events",
+    "status_extra", "tool_mutates",
 ]
 
 

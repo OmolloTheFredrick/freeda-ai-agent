@@ -112,6 +112,8 @@ class _Turn:
         self.denied: dict[str, Any] = {}
         self.limit: str = ""
         self.session: Any = None
+        #: C4: the exact tools the owner approved for a single re-run.
+        self.approved: set[str] = set()
 
 
 class CopilotCodeAgent:
@@ -363,7 +365,8 @@ class CopilotCodeAgent:
     def submit(self, prompt: str, *, cwd: str, conversation: str, model: str = "",
                emit: Optional[Emit] = None, files: Optional[list[str]] = None,
                preamble: str = "", record: str = "", grant: Any = None,
-               max_cost: float = 0.0) -> concurrent.futures.Future:
+               max_cost: float = 0.0,
+               approved_tools: tuple[str, ...] = ()) -> concurrent.futures.Future:
         """Run one turn; returns a future resolving to the result dict.
 
         ``preamble`` (Freeda's instructions) is appended to Copilot's system
@@ -371,15 +374,19 @@ class CopilotCodeAgent:
         aborts the turn. ``grant``/``max_cost`` are the C3 native code_task
         inputs: the narrowed Phase 8a grant is consulted for every permission
         kind, and ``max_cost`` aborts a turn that reports more spend than the
-        owner's budget.
+        owner's budget. ``approved_tools`` is the C4 input: the tools the owner
+        approved for a single re-run after a denial; they are approved and
+        nothing else is widened.
         """
         return self._call(self._run(prompt, cwd, conversation, model, emit or (lambda *_: None),
-                                    files or [], preamble, record, grant, max_cost))
+                                    files or [], preamble, record, grant, max_cost,
+                                    approved_tools))
 
     async def _run(self, prompt: str, cwd: str, conversation: str, model: str,
                    emit: Emit, files: list[str], preamble: str = "",
                    record: str = "", grant: Any = None,
-                   max_cost: float = 0.0) -> dict[str, Any]:
+                   max_cost: float = 0.0,
+                   approved_tools: tuple[str, ...] = ()) -> dict[str, Any]:
         import code_backend
         raw_emit = emit
         event_blocks: list[dict[str, Any]] = []
@@ -406,6 +413,7 @@ class CopilotCodeAgent:
         turn.blocks = event_blocks
         turn.grant = grant
         turn.max_cost = float(max_cost or 0)
+        turn.approved = {str(t).strip().lower() for t in (approved_tools or ()) if str(t).strip()}
         turn.session = session
         active_blocks = turn.blocks
         turn.done = asyncio.get_running_loop().create_future()
@@ -715,6 +723,15 @@ class CopilotCodeAgent:
             return PermissionDecisionReject(
                 feedback=f"Freeda does not grant the '{kind}' permission to a code agent. "
                          "Continue without it.")
+        # C4: a single approved re-run passes exactly the denied permission.
+        # Approve it and nothing else — the grant is otherwise still authoritative.
+        if turn is not None:
+            from freeda_core.coding_agents.base import permission_tool
+            if permission_tool(kind).strip().lower() in turn.approved:
+                turn.emit("notice", {"tone": "ok", "icon": "shield",
+                                     "label": "Code task permission approved for one re-run",
+                                     "detail": kind})
+                return PermissionDecisionApproveOnce()
         # C3: with a narrowed grant (native code_task) the grant is authoritative
         # for every permission kind, and FREEDA_COPILOT_PERMISSIONS=auto cannot
         # widen it. A denied action is recorded so code_task can report

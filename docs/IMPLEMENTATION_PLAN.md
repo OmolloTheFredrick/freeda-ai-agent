@@ -202,6 +202,10 @@ Accept: a non-owner snapshot has no owner-scoped content; a cache hit costs no m
 
 **Phase C3 — all three backends on the native `code_task` path (spec §22, step C3). ✅ DONE.** `code_task` now takes `agent=` (`opencode`/`codex`/`copilot`/`auto`; `backend` stays an alias) and every backend runs through the same sub-agent path: `CodeTask` carries the narrowed grant plus per-task `max_tokens`/`max_cost`, and `code_task_tools` threads them into each attempt. **Codex** compiles the grant to its sandbox (`read-only`, or `workspace-write` when the grant can write) and `on-request` approvals, keeps `CODEX_HOME`/account rotation unchanged, stops a turn at a token cap from reported `thread/tokenUsage/updated` (`last.totalTokens`) by sending `turn/interrupt`, and reports a grant-denied approval as `needs_approval`. `danger-full-access` is never derived from a grant. **Copilot** consults the grant for every one of the 12 permission kinds: a denial rejects and records the request (reported as `needs_approval`), an allowed ask goes to the broker with the grant lineage as the `chain` label, the seven unhandled kinds stay default-deny, `FREEDA_COPILOT_PERMISSIONS=auto` and the no-UI read auto-approve only apply without a grant, and a no-UI native run denies an ask; a `max_cost` cap reads reported `assistant.usage.cost` and aborts the session. Both adapters track their in-flight `submit` future so `cancel()` is a real stop (pre-check 0a: Codex `turn/interrupt` verified live — `sleep 60` reclaimed in ~6 s; Copilot `session.abort()` covered by a fake because the account is out of quota). `auto` tries the selected backend first, then the remaining installed backends in `BACKENDS` order, and moves to the next agent on a quota/usage-limit failure **only before any tool ran**. Flag-0 payloads stay byte-identical: every new key is gated on a grant or a reported cap. Pre-checks 0b/0c: Codex event names and Copilot's 12 permission kinds confirmed, and only OpenCode injects recall (the native orchestrator retrieves before `code_task`, so there is no double injection). Tests `tests/test_code_native_c3.py` (36: grant→sandbox/permission mapping, needs_approval, token/cost caps, cancel, quota rotation, taint, one-task-per-tree across agents, plus a native-mode eval with fake Codex/Copilot in a scratch repo). Verified: `pytest` 653 passed (was 617); `scripts/eval_memory.py` 41/41; `scripts/eval_recall.py` 11/11. Decision `0036`.
 
+**Phase C4 — worktree isolation and the single approved re-run (spec §22, step C4). ✅ DONE.** `code_task` gains `isolation` (`inplace` default, `worktree`). With `worktree` the task runs on a throwaway git worktree of the selected folder at HEAD on a `freeda/ct-<id>` branch: `CodeTask.cwd` carries that path to all three adapters (which otherwise keep `code_backend.workdir()`/`folder()`), a clean worktree is removed automatically, one that changed is kept and its path/branch/diff are reported for review, and a non-git folder is refused rather than edited in place. The default stays `inplace`, so C3 behaviour and the flag-0 path are untouched. The other half is the re-run: when a task returns `needs_approval`, `_maybe_rerun` asks the owner once (only when a UI sink exists and the tree is still unchanged) whether to re-run allowing the denied tool; on approval the task re-runs **once** with `approved_tools=(tool,)`, and Codex's `_decide` / Copilot's `_on_permission` approve exactly that tool and nothing else — never the whole grant. A run that already used a tree-changing tool (`task.mutated`, from `MUTATION_MARKERS`) is not re-run, Copilot's seven unhandled kinds stay default-deny even if named, and `code_task_end`/`code_task_start` audit the rerun, the approved tools and the isolation. Tests `tests/test_code_native_c4.py` (15). Decision `0037`.
+
+**Phase C5a — archive ingestion of native code-task runs (spec §22, step C5, first slice). ✅ DONE.** §22 C5 is "archive ingestion, nested timeline, session listing from the session model, retire the log and handoff"; this slice is the first of those. A native `code_task` wrote nothing to `archive.db` (it streamed events to the live turn and recorded an audit row only), so recall could not see what a task did. New `archive.ingest_subagent` registers the run as a **hidden** session (`kind=internal`, `visibility=hidden`, `parent=<spawning session>`, `principal=<owner>`) through `freeda_sessions.patch`, then ingests its rows idempotently with the existing single writer, so they are redacted and FTS-indexed like any other turn. `code_task_tools` keeps a compact tool-event log, records the spawning session as the parent (the live turn's `_current_turn_session.session_id`, else the principal's chat session), and `_finish_task` (the normal, cancelled and worktree-error exits) audits then ingests; the rows are the brief, one `tool:<name>` turn per tool event and the outcome, all carrying the run's taint, written to the **parent** principal's archive under session `code-<task-id>` (the derived `<owner>:code_task` principal would have been a separate database). `archive.search` reaches the run and marks it hidden, so it is recallable but never listed. Every step is best-effort and `FREEDA_ARCHIVE=0` disables it; the flag-0 path is untouched because `code_task` is only registered under `FREEDA_CODE_NATIVE=1`. Tests `tests/test_code_native_c5.py` (8). Verified: adjacent suites green; `eval_memory` 41/41; `eval_recall` 11/11. Decision `0038`. **C5 still open:** the nested timeline (§22.7), listing code sessions from the session model, and retiring `code_backend`'s conversation log and handoff.
+
 **Phases 8–9** per spec §13–§16 and Appendix C, deferred as in §3.
 
 ## 7. Open decisions — defaults and recommendation
@@ -243,3 +247,140 @@ Accept: a non-owner snapshot has no owner-scoped content; a cache hit costs no m
 2. Write `docs/decisions/` records for `V1`, `V3`, `C5`, and the OpenCode-recall choice.
 3. Build **Phase 4** next on `feat/freeda-hardening`: the archive, recall, redaction and forgetting, plus §20 pre-turn retrieval and scoped recall (Phases 0–3 are done).
 4. Fold §20 into Phase 4/5 as described; keep `test_continuity.py` green.
+
+---
+
+## 22. Code mode on PyClaw: coding agents as sub-agents (Phase 15 design)
+
+Status: design, grounded in two read-only investigations of the repo (the survey and the C0 probe round). Nothing here is built. It depends on phase 8a (policy and narrowing, built) and builds the part of phase 8b (spawn lifecycle and policy compile) that coding agents need first.
+
+### 22.1 Goal and what the investigations found
+
+Goal: PyClaw runs every mode, including code. OpenCode, Codex and Copilot become coding agents that PyClaw calls as sub-agents, so tool gating, approvals, memory, recall, audit and taint behave uniformly. The base model is not a constraint, so the orchestrator can be a frontier model.
+
+Findings that shape the design:
+
+- Code mode is a router label today. context.combined_tools gives code no Freeda tools, and the turn is dispatched to _run_opencode, _run_codex or _run_copilot in local_qwen_client.py.
+- The runtime PyClaw is the installed package (.venv site-packages, pyclaw/agents/runner.py), not the vendored checkout. Verified signature: run_agent(prompt, session: SessionManager, model: ModelConfig, tools: list[AgentTool] | None, system_prompt, max_turns=50, abort_event, *, interrupt_ctx, plan, runtime_context, session_key, context_manager, collaboration_engine, collaboration_mode) returning an async iterator of AgentEvent. A throwaway session is possible with SessionManager(Path("/dev/null")), a narrowed tool list and its own model can be passed, and a tool can await a nested run_agent.
+- Findings about Tool.execute (no progress channel, 30 s run_command limit, no path jail, no child kill) were read from the vendored copy only. They are UNVERIFIED for the installed package until its AgentTool protocol and built-in tools are read (C1 pre-check 0a).
+- Cancellation is verified for tools: LocalLMClient.abort() cancelled the in-flight future, the tool received CancelledError and its finally block ran. The probe stubbed the model stream and used no child process, so child-kill behaviour is still to be tested in C2.
+- OpenCode v2.3.2 is documented as client/server: a shared background server owns sessions, config, permissions and tool execution, unless the run is started with --standalone. Freeda runs one `opencode run` per turn (flags in agent.py) and kills the child on cancel. Whether that stops server-side work, and whether config changes apply without `opencode reload`, is UNKNOWN until verified live (C1 pre-check 0b).
+- Codex is a persistent `codex app-server` child (binary under ~/.codex/plugins/.plugin-appserver/codex-cli/bin, off PATH, version 0.166.0-alpha.6) speaking newline-delimited JSON-RPC, with cwd, sandbox (default workspace-write), approval policy (default on-request) and thread resume. It is an alpha, so capture real payloads rather than hard-coding shapes.
+- Copilot is the Python SDK (1.0.34) with a permission callback. The SDK defines 12 request kinds: custom-tool, extension-env-access, extension-management, extension-permission-access, hook, mcp, memory, read, shell, url, workflow, write. Freeda handles only shell, write, read, url and mcp.
+- Policy and audit do not touch code mode, no principal or tier reaches the OpenCode subprocess, code turns are not ingested into archive.db, and recall is injected for OpenCode only (decision 0009 does not cover Codex or Copilot).
+- brains.py already defines the roles main, deep, fast, utility and vision, and context_utils already lists the 1M-token windows. The model-role work is therefore partly built.
+- The approvals broker has a 300 s default timeout. With no UI and no TTY it denies at once. The OpenCode proxy turns a denial into a reject reply.
+- The project folder is a git repo with 9 to 10 existing worktrees, and the count changed during the probe, so other tooling creates and removes them.
+
+### 22.2 Architecture
+
+```
+PyClaw orchestrator (main role, any hosted or local model)
+  tools: jailed read/search/diff, git status, memory, recall, skills, working memory,
+         code_task, code_status, code_cancel, code_resume, code_review
+    |
+    +-- code_task --> CodingAgent adapter (sub-agent under policy narrowing)
+                       - OpenCodeAgent  wraps _run_opencode / agent.stream_opencode
+                       - CodexAgent     wraps codex_agent.CodexCodeAgent
+                       - CopilotAgent   wraps copilot_agent.CopilotCodeAgent
+```
+
+Adapter interface (freeda_core/coding_agents/base.py):
+
+```python
+class CodingAgent(Protocol):
+    name: str
+    async def run(self, task: CodeTask, on_event) -> CodeResult: ...
+    async def cancel(self) -> None: ...
+    def capabilities(self) -> Capabilities: ...   # edits, shell, web, readonly mode, resume
+```
+
+CodeTask carries: brief, cwd, grant (from policy narrowing), model, native session id, isolation, timeout and budget, principal id, parent call id. CodeResult carries: summary, status (done, failed, needs_approval, cancelled, quota), files changed, tests run, open questions, native session id, usage and cost where reported, tainted flag, and the condensed event log.
+
+Build the adapters by extracting the existing _run_* paths with their timeouts, retries, account rotation and usage recording intact. Do not rewrite them.
+
+PyClaw sub-agents (phase 8b) are a second kind of worker: a Freeda-owned tool that awaits a nested run_agent with a throwaway session, a narrowed tool list, a model role and the parent's abort_event, so cancelling the parent stops its children. Policy and narrowing are the same for both kinds.
+
+### 22.3 The long-running tool problem
+
+Treat the installed PyClaw tool contract as unverified until read. Until then, design code_task so it does not depend on progress support in the registry:
+
+- code_task is a Freeda-owned tool. While it awaits, the adapter pushes normalized events through the existing live_turn and Surface event channel (a side channel), each carrying parent_call_id, agent and child_session. The tool result is returned once, at the end, as the structured CodeResult.
+- Cancellation: Stop calls assistant.stop, then LocalLMClient.abort, which cancels the in-flight future. VERIFIED: CancelledError reaches a tool awaiting inside the PyClaw loop and its finally block runs. code_task catches CancelledError and calls adapter.cancel(): for OpenCode, kill the child and also abort the session on the server if it is shared (UNVERIFIED that killing the child alone stops server work); for Codex, send turn/interrupt; for Copilot, call session.abort(). Test in C2 that a real child process dies.
+- Default is blocking. A later option returns a task id at once with code_wait, for parallel work (step C6).
+- No change to PyClaw, vendored or installed.
+
+### 22.4 Policy, permissions and isolation
+
+Each code_task is a sub-agent principal (kind agent, parent set) whose grant is the intersection of its tier and the parent's effective grant (phase 8a). The grant is then enforced where each backend can actually enforce it:
+
+| Backend | Enforcement point | Mapping |
+| --- | --- | --- |
+| Codex | thread/start parameters | read-only grant gives sandbox read-only; write grant gives workspace-write with approvalPolicy on-request; danger-full-access only on explicit owner override |
+| Copilot | the SDK permission callback | callback consults the grant per request kind; the 12 SDK kinds are handled explicitly, and the seven not handled today (custom-tool, extension-env-access, extension-management, extension-permission-access, hook, memory, workflow) default to deny; ask goes to the approvals broker with the chain label in ApprovalRequest.meta |
+| OpenCode | permission rules (V2 schema: ordered array of {action, resource, effect}, deny wins, --auto still honors deny) plus the permission proxy | compile the grant to rules. The delivery mechanism depends on the server model: with a shared server, rules apply only after `opencode reload` or a restart; with --standalone the run owns a private server and reads config at start. Choose after check 0b. Prefer --standalone for sub-agent runs if it works, so each task's grant is isolated and cancel kills the real worker |
+
+Additional rules:
+
+- Policy first, broker second: allow and deny come from the grant; only ask goes to the owner. A coding agent can never widen its grant. A denied action returns needs_approval to PyClaw, which asks you and may re-run with a wider grant.
+- Pass FREEDA_PRINCIPAL and FREEDA_TIER in the child's environment for logging only; enforcement lives in the adapters.
+- Isolation: record HEAD and dirty state before a task; support isolation of inplace (default, single sequential task on a clean tree) and worktree (parallel or risky work). The repo already has many worktrees managed by other tooling, so Freeda worktrees use their own namespace (branch and directory prefix freeda-code/<task-id>) and Freeda removes only its own. Quote paths everywhere, since the project folder contains a space. OpenCode's run --worktree flag may be usable. After a task, report the diff summary and offer code_undo. Scrub the child's environment down to what the backend needs.
+- Audit every code_task start, end, denial and approval by id and counts, never content.
+- Taint: mark the result tainted when the run used a network or MCP tool (inferred from event names and permission kinds). Repository content can still carry instructions, so a result is data for PyClaw, not instructions.
+
+### 22.5 Jailed direct tools
+
+A strong orchestrator should do small edits itself. Whatever the installed PyClaw built-ins do, Freeda should expose only tools that enforce a project root, so add freeda_core/codetools.py with a ProjectRoot jail:
+
+- Resolve realpath and reject escapes through `..` or symlinks; deny writes under .git and to secret files (.env and similar); cap sizes.
+- Tools: code_read, code_search, code_diff, git_status (read-only, available by default), and code_patch (write, approval-gated, applies a unified diff inside the jail).
+- Optional shell: command allowlist, timeout, process-group kill and the same environment scrub.
+- Delegation rule of thumb: code_patch for a few lines in a few files; code_task for multi-file, long, test-fix loop, parallel, or when a subscription agent should do the bulk work.
+
+### 22.6 Sessions, memory and recall
+
+- Native mode runs inside the PyClaw journal, so phase 4 ingestion and the pre-turn retrieval apply to every code turn for every backend. This closes the Codex and Copilot recall gap and the missing code-turn ingestion with turn_id.
+- code_backend's registry (code_sessions.json, 13 records today, all for one folder) stays as the map from logical session to native session ids and cwd, now written by the adapters. Its conversation log and handoff step stay during a dual-write period and are retired only after the workspace lists, adopts and resumes code sessions from the session model (phase 3) and the archive. Things the retirement must replace: cross-backend continuity, recovery context when a native session cannot resume, session listing and project scoping, native-session adoption, transcript rendering with tool blocks, and the logical-to-native id bridge.
+- code_task briefs include retrieved project memory and the project's skills, not the whole conversation. Coding-agent events are ingested as redacted tool turns so recall can find what a task did.
+- Compaction and hand-over continue to apply to the orchestrator's segment. OpenCode's native compaction summary is still imported, not repeated.
+
+### 22.7 Events and the UI
+
+Extend the normalized event contract with parent_call_id, agent and child_session (optional, default None). The workspace renders a nested, collapsible timeline under the parent code_task card (it shows only top-level cards today). The mobile bridge forwards the same fields for events that come through assistant.ask. Its live-session watcher handles OpenCode-native events only and nothing was found for Codex or Copilot, so mobile parity for those two is unverified (C1 pre-check 0c); native mode removes the need for a watcher. Hidden sub-agent sessions follow phase 3 visibility.
+
+### 22.8 Cost and limits
+
+Code turns are excluded from the cost gate today and OpenCode usage is estimated. Existing baselines: OpenCode 600 s hard and 180 s idle timeout (idle not counted while a tool runs); Codex and Copilot 3600 s. Add per-task limits: a wall-clock timeout for every backend, a token or cost cap where the backend reports usage (Codex tokens, Copilot cost), and an estimate-based cap for OpenCode. Also add a per-turn cap for the orchestrator and a limit of one concurrent task per working tree. Keep the stable prompt prefix so provider caching works, and return summaries, not diffs or logs, into the orchestrator's context.
+
+### 22.9 Orchestrator model and privacy
+
+The orchestrator runs on the main role (frontier or local). Passthrough (send the prompt straight to a coding agent) stays as an optional cheap fast path, off by default. Because code, tool output and retrieved memory now go to a hosted model, add an outbound redaction pass on prompts, and do not inject owner-private memory into turns running on a remote model unless the owner allows it.
+
+### 22.10 Build order
+
+| Step | What | Gate |
+| --- | --- | --- |
+| C0 | Probes and decision records for the unknowns | Mostly done; remaining items in 22.11 |
+| C1 | Extract the three _run_* paths into CodingAgent adapters with no behaviour change, behind FREEDA_CODE_NATIVE=0; add optional event fields; principal and tier in the child environment; Copilot default-deny for unhandled kinds | Existing tests plus a new scripted-backend contract suite pass |
+| C2 | code_task, jailed tools, cancel plumbing, side-channel events, native code mode behind the flag, OpenCode adapter only | Stop kills the child; policy and audit apply; recall works in code mode |
+| C3 | Codex and Copilot adapters on the same path | Rotation and quota classification still work |
+| C4 | Grant compile per backend, worktree isolation, needs_approval flow | A denied action surfaces and re-runs with a wider grant |
+| C5 | Archive ingestion, nested timeline, session listing from the session model, retire the log and handoff | Workspace lists, adopts and resumes code sessions from the new source |
+| C6 | Parallel tasks, code_wait, review and test agents | Optional |
+
+### 22.11 Probes still needed
+
+Answered by C0: the runtime PyClaw and run_agent signature; tool cancellation; the OpenCode flags and V2 permission schema; the Codex binary, version and request shapes; the Copilot permission kinds; the approvals request fields, timeout and no-UI behaviour; and that the project is a git repo with existing worktrees.
+
+Still open:
+
+1. Installed PyClaw: the AgentTool protocol, built-in tools, any per-tool timeout or result cap, progress support, and whether the vendored checkout is used at all.
+2. OpenCode: does `run` attach to a shared background server or start its own; does killing the child stop server-side work and what is the server abort call; does a changed config apply without `opencode reload`; does --standalone work for per-task grants.
+3. Real Codex item and tokenUsage payloads, and real Copilot event sequences (needs an authenticated runtime and a cheap or free model).
+4. Mobile: any watcher for Codex or Copilot events outside assistant.ask.
+5. Whether the project tree is dirty, and who creates the existing worktrees.
+6. Whether any code path ingests code turns into archive.db under another name.
+
+### 22.12 Tests
+
+Build a scripted fake for each backend: the existing scripted OpenCode executable pattern, a fake Codex app-server speaking JSON-RPC over stdio, and a fake Copilot SDK shim. Contract tests cover event normalization with parent_call_id, cancel killing or interrupting each backend, timeouts and retry carry-over, quota classification triggering rotation, permission denial returning needs_approval, Copilot default-deny for the seven unhandled kinds, the jail (symlink escape, `..`, .env, .git), principal and tier in the environment, audit entries, the taint flag, recall injection for all three backends, and an eval that runs a small code task end to end in a scratch repository. Baselines to keep green: pytest 551, eval_memory 41/41, eval_recall 11/11.

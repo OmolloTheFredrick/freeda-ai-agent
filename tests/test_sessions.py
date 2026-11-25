@@ -359,3 +359,97 @@ def test_an_already_linked_session_keeps_its_conversation(
     conv, created = code_backend.adopt("opencode", "ses-known", str(b))
     assert conv == owner
     assert created is False
+
+
+# --------------------------------------------------------------------------- pinning / prune
+
+def test_set_backend_session_pins_and_resists_a_relink(freeda_home, code_env, tmp_path):
+    import code_backend
+
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    code_backend.set_folder(str(folder))
+    conv = code_backend.conversation()
+    code_backend.link_session(conv, "opencode", "ses-old", str(folder))
+
+    pinned = code_backend.set_backend_session(conv, "opencode", "ses-chosen", str(folder))
+
+    assert pinned == "ses-chosen"
+    assert code_backend.session_for(conv, "opencode") == "ses-chosen"
+    assert "ses-chosen" in code_backend.session_ids_for(conv, "opencode")
+    # An in-flight or stray turn reporting another id no longer moves the pointer.
+    code_backend.link_session(conv, "opencode", "ses-stray", str(folder))
+    code_backend.register_session(conv, "opencode", "ses-stray", str(folder))
+    assert code_backend.session_for(conv, "opencode") == "ses-chosen"
+
+
+def test_unpin_backend_session_allows_a_relink(freeda_home, code_env, tmp_path):
+    import code_backend
+
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    code_backend.set_folder(str(folder))
+    conv = code_backend.conversation()
+    code_backend.set_backend_session(conv, "opencode", "ses-chosen", str(folder))
+
+    assert code_backend.unpin_backend_session(conv, "opencode") is True
+    assert code_backend.unpin_backend_session(conv, "opencode") is False
+
+    code_backend.link_session(conv, "opencode", "ses-next", str(folder))
+    assert code_backend.session_for(conv, "opencode") == "ses-next"
+
+
+def test_unlink_session_drops_a_stray_and_returns_to_the_pin(freeda_home, code_env, tmp_path):
+    import code_backend
+
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    code_backend.set_folder(str(folder))
+    conv = code_backend.conversation()
+    code_backend.link_session(conv, "opencode", "ses-stray", str(folder))
+    code_backend.set_backend_session(conv, "opencode", "ses-keep", str(folder))
+    # Reproduce the poisoning: drop the pin and let the pointer drift to the stray.
+    code_backend.unpin_backend_session(conv, "opencode")
+    code_backend.link_session(conv, "opencode", "ses-stray", str(folder))
+    assert code_backend.session_for(conv, "opencode") == "ses-stray"
+
+    assert code_backend.unlink_session(conv, "opencode", "ses-stray") is True
+    assert "ses-stray" not in code_backend.session_ids_for(conv, "opencode")
+    assert code_backend.session_for(conv, "opencode") == "ses-keep"
+    assert code_backend.unlink_session(conv, "opencode", "ses-stray") is False
+
+
+def test_prune_turns_removes_rows_backs_up_and_renumbers(freeda_home, code_env, tmp_path):
+    import code_backend
+
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    code_backend.set_folder(str(folder))
+    conv = code_backend.conversation()
+    for i in range(6):
+        code_backend.append_turn(conv, "opencode", "user", f"m{i}")
+        code_backend.append_turn(conv, "opencode", "assistant", f"r{i}")
+    assert len(code_backend.read_turns(conv)) == 12
+
+    result = code_backend.prune_turns(conv, [0, 1, 11])
+
+    assert result["removed"] == 3 and result["kept"] == 9
+    assert result["backup"] and list((code_env / "conversations").glob("*.bak"))
+    kept = [r["content"] for r in code_backend.read_turns(conv)]
+    assert kept[:2] == ["m1", "r1"] and kept[-1] == "m5"
+    assert code_backend.record(conv)["turns"] == 9
+
+
+def test_mark_internal_hides_a_subagent_conversation(freeda_home, code_env):
+    import code_backend
+    from freeda_core import session_model
+
+    conv = "code-task-abc"
+    code_backend.mark_internal(conv)
+    code_backend.append_turn(conv, "opencode", "user", "read only")
+    code_backend.append_turn(conv, "opencode", "assistant", "report")
+
+    assert code_backend.record(conv)["kind"] == session_model.KIND_INTERNAL
+    assert session_model.is_hidden(code_backend.record(conv))
+    # A known entry also stops ``--continue`` onto an unrelated native session.
+    assert code_backend.may_continue_latest(conv) is False

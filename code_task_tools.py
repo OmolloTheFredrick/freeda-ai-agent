@@ -10,7 +10,8 @@ What ``code_task`` enforces (spec §22, C2):
 
 * the working tree is recorded (HEAD + dirty state) before the run, and a second
   task on the same tree is refused while one is running;
-* ``isolation=inplace`` is the only mode in C2;
+* ``isolation=inplace`` (default) edits the selected folder; ``isolation=worktree``
+  runs on a throwaway git worktree and refuses a non-git folder (C4);
 * the task has its own wall-clock timeout and the result handed back to the
   orchestrator is capped;
 * events are streamed through :mod:`live_turn` with ``parent_call_id``,
@@ -18,7 +19,8 @@ What ``code_task`` enforces (spec §22, C2):
 * on cancellation the adapter is asked to cancel and the child is killed, in a
   ``finally`` block;
 * a grant that denies the task asks the owner through the approval broker and
-  returns ``needs_approval`` when that is refused (no wider re-run until C4);
+  returns ``needs_approval``; when the owner approves and the tree is still
+  unchanged, the task is re-run **once** with only the denied tool allowed (C4);
 * a run that used a network/MCP tool marks the result tainted, so it cannot be
   written to long-term memory.
 
@@ -27,7 +29,10 @@ Standard library only (plus PyClaw's ``BaseTool``/``ToolResult``).
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import shutil
+import tempfile
 import threading
 import time
 import uuid
@@ -94,6 +99,23 @@ class TaskRun:
     tools_ran: int = 0
     needs_approval: dict[str, Any] = field(default_factory=dict)
     limit: str = ""
+    #: C4: a single approved re-run. ``approved_tools`` holds exactly what the
+    #: owner approved; ``mutated`` is set once a tool that can change the tree
+    #: ran (which refuses the re-run); ``rerun`` marks that one happened.
+    approved_tools: tuple[str, ...] = ()
+    mutated: bool = False
+    rerun: bool = False
+    #: C4 worktree isolation: the kept worktree path (empty when removed or not
+    #: used), the branch, the captured diff, and whether one was created.
+    worktree: str = ""
+    worktree_branch: str = ""
+    worktree_diff: str = ""
+    worktree_used: bool = False
+    #: C5 archive ingestion: the spawning session the run is parented to, and a
+    #: compact tool-event log ingested as redacted tool turns so recall can find
+    #: what the task did.
+    parent: str = ""
+    events: list[dict[str, Any]] = field(default_factory=list)
 
 
 _LOCK = threading.Lock()
@@ -166,7 +188,7 @@ class _TaskHost:
     clobber the orchestrator turn's session carry-over.
     """
 
-    def __init__(self, client: Any, principal: Any) -> None:
+    def __init__(self, client: Any, principal: Any, conversation: str = "") -> None:
         self._client = client
         self._turn_principal = principal
         self._code_resume: Optional[dict[str, Any]] = None
@@ -175,7 +197,11 @@ class _TaskHost:
         self._code_user_record = ""
         self._code_user_recorded = False
         self._failover: dict[str, Any] = {}
-        self._conversation: Optional[str] = None
+        # A sub-agent run gets its own conversation, never the project's: an
+        # adapter links the session it ran in at end of turn, and that must not
+        # join the folder conversation the reader is looking at (the poisoning
+        # behind decision 0029's adopt). Empty keeps the live client's.
+        self._conversation: Optional[str] = str(conversation) or None
 
     def _code_conversation(self) -> str:
         if self._conversation is None:
@@ -262,6 +288,34 @@ async def _ask_start(task: TaskRun, reason: str) -> bool:
     return bool(decision.approved)
 
 
+async def _ask_rerun(task: TaskRun, tool: str) -> bool:
+    """C4: ask the owner to approve one re-run that allows exactly ``tool``.
+
+    Only asked when a UI is present (a native code-task run has none) and the
+    first attempt did not already change the tree. A declined or absent owner
+    leaves the task at ``needs_approval``.
+    """
+    import approvals
+
+    if not approvals.BROKER.has_sink():
+        return False
+    reason = str(task.needs_approval.get("reason") or "").strip()
+    request = approvals.ApprovalRequest(
+        title="Freeda wants to re-run a code task",
+        message=(task.brief[:800] or "(no brief)"),
+        kind="approval",
+        question=f"Re-run once, allowing only `{tool}`?",
+        meta=[{"label": "chain", "value": "main.code_task.rerun"},
+              {"label": "backend", "value": task.backend},
+              {"label": "tool", "value": tool},
+              {"label": "denied because", "value": reason[:200]}],
+    )
+    loop = asyncio.get_running_loop()
+    decision = await loop.run_in_executor(
+        None, lambda: approvals.BROKER.request(request, timeout=300.0))
+    return bool(decision.approved)
+
+
 # --------------------------------------------------------------------------- agents
 
 def _available(name: str) -> bool:
@@ -332,14 +386,24 @@ async def _run_adapter(task: TaskRun, brief: str, timeout: float) -> None:
     from freeda_core import coding_agents
 
     client = _client()
-    host = _TaskHost(client, getattr(client, "_turn_principal", None) or access.current())
+    # A code task is an isolated run: its backend session is registered under a
+    # task-scoped, hidden conversation, so it can never link into the project's
+    # (the stray-session poisoning of decision 0029) nor show in the browser.
+    import code_backend
+
+    conversation = f"code-task-{task.id}"
+    code_backend.mark_internal(conversation)
+    host = _TaskHost(client, getattr(client, "_turn_principal", None) or access.current(),
+                     conversation=conversation)
     provider = _provider_for(client, task.backend)
     task.adapter = coding_agents.adapter_for(task.backend, host)
     code_task = coding_agents.CodeTask(
         messages=[{"role": "user", "content": brief}], use_tools=True,
         provider=provider, host=host, parent_call_id=task.tool_call_id,
         agent=task.backend, child_session=None, grant=task.grant,
-        max_tokens=int(task.max_tokens or 0), max_cost=float(task.max_cost or 0))
+        max_tokens=int(task.max_tokens or 0), max_cost=float(task.max_cost or 0),
+        cwd=(task.worktree or ""),
+        approved_tools=tuple(task.approved_tools or ()))
 
     def on_event(kind: str, payload: Any) -> None:
         # The OpenCode adapter reports its session as ``opencode_session`` with a
@@ -353,6 +417,24 @@ async def _run_adapter(task: TaskRun, brief: str, timeout: float) -> None:
         if kind == "tool_start":
             # C3: quota fail-over is only allowed *before* any tool ran.
             task.tools_ran += 1
+            name = str(payload.get("name") or "") if isinstance(payload, dict) else ""
+            # C4: remember that a tool which can change the tree ran, so the
+            # single approved re-run is refused (the first attempt may have edited).
+            if coding_agents.tool_mutates(name):
+                task.mutated = True
+            # C5: keep a compact log, ingested as redacted tool turns so recall
+            # can find what the task did.
+            task.events.append({
+                "kind": "tool_start", "name": name,
+                "args": payload.get("args") if isinstance(payload, dict) else None})
+        elif kind == "tool_end":
+            task.events.append({
+                "kind": "tool_end",
+                "name": str(payload.get("name") or "") if isinstance(payload, dict) else "",
+                "result": (str(payload.get("result") or "")
+                           if isinstance(payload, dict) else ""),
+                "error": (bool(payload.get("error"))
+                          if isinstance(payload, dict) else False)})
         _emit(task, kind, payload)
 
     runner = asyncio.ensure_future(task.adapter.run(code_task, on_event))
@@ -387,12 +469,15 @@ async def _run_adapter(task: TaskRun, brief: str, timeout: float) -> None:
     tools_used = list(payload.get("tools_used") or [])
     task.session = str(payload.get("id") or task.session or "")
     task.tool_calls = len(tools_used)
+    if coding_agents.any_mutation(tools_used):
+        # C4: a write/shell tool ran, so the tree may already have changed.
+        task.mutated = True
     if _used_network(tools_used):
         task.tainted = True
         _mark_tainted(True)
     task.result = answer.strip()
     # C3: a grant-denied action, or a spent per-task cap, is reported as its own
-    # status (and never re-run automatically until C4).
+    # status. C4 may re-run once after the owner approves (see ``_maybe_rerun``).
     if payload.get("needs_approval"):
         task.needs_approval = dict(payload["needs_approval"] or {})
         task.status = "needs_approval"
@@ -401,6 +486,36 @@ async def _run_adapter(task: TaskRun, brief: str, timeout: float) -> None:
         task.status = "limit"
     else:
         task.status = "complete"
+
+
+async def _maybe_rerun(task: TaskRun, brief: str, timeout: float) -> None:
+    """C4: the single owner-approved re-run after a policy denial.
+
+    Only runs when the task is at ``needs_approval``, the first attempt did not
+    already change the tree, a UI is present and the owner approves. The re-run
+    passes exactly the denied tool as ``approved_tools`` — never the whole grant.
+    """
+    if task.rerun or task.status != "needs_approval" or task.mutated:
+        return
+    tool = str(task.needs_approval.get("tool") or task.needs_approval.get("kind") or "")
+    if not tool:
+        return
+    if not await _ask_rerun(task, tool):
+        return
+    task.rerun = True
+    task.approved_tools = (tool,)
+    task.needs_approval = {}
+    task.status = "starting"
+    task.error = ""
+    _emit(task, "tool_start", {"name": f"code_task:{task.backend}",
+                               "args": {"brief": brief[:200], "rerun": tool}})
+    try:
+        await _run_adapter(task, brief, timeout)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - report, never crash the turn
+        task.status = "error"
+        task.error = f"{type(exc).__name__}: {exc}"
 
 
 async def _stop(runner: asyncio.Future) -> None:
@@ -449,6 +564,15 @@ def _render(task: TaskRun) -> str:
              f"finished with status={task.status}"]
     if task.head:
         parts.append(f"HEAD {task.head[:12]}" + (" (tree was dirty)" if task.dirty else ""))
+    if task.worktree_used:
+        if task.worktree:
+            branch = f" on branch {task.worktree_branch}" if task.worktree_branch else ""
+            diff = f"\n{_cap(task.worktree_diff)}" if task.worktree_diff else ""
+            parts.append(f"[isolated in a git worktree at {task.worktree}{branch}; the "
+                         f"selected folder was not touched. Review and merge it, then run "
+                         f"`git worktree remove --force {task.worktree}`.]{diff}")
+        else:
+            parts.append("[isolated in a git worktree; no changes were made, so it was removed]")
     if task.error:
         parts.append(f"error: {task.error}")
     if task.result:
@@ -458,11 +582,15 @@ def _render(task: TaskRun) -> str:
     if task.tainted:
         parts.append("[tainted: the run used a network/MCP tool; its output "
                      "will not be written to long-term memory]")
+    if task.rerun:
+        allowed = ", ".join(task.approved_tools) or "the denied action"
+        parts.append(f"[re-ran once with {allowed} allowed for this task only]")
     if task.needs_approval:
         reason = str(task.needs_approval.get("reason") or "").strip()
         tool = str(task.needs_approval.get("tool") or task.needs_approval.get("kind") or "action")
         parts.append(f"[needs approval: {tool}" + (f" — {reason}" if reason else "") +
-                     "; nothing was changed. No automatic re-run: ask the owner how to proceed.]")
+                     "; nothing was changed. No automatic re-run is done without the "
+                     "owner's approval.]")
     if task.limit:
         parts.append(f"[stopped at the per-task {task.limit} cap]")
     return "\n\n".join(parts)
@@ -477,9 +605,11 @@ class CodeTaskTool(BaseTool):
         "sub-agent and wait for it. Use this for multi-step work: making a "
         "change, running tests, exploring a repo. Arguments: brief (required, a "
         "self-contained description of the job), optional agent (opencode, "
-        "codex, copilot or auto), timeout (seconds), files (paths to look at), "
-        "max_tokens / max_cost (optional per-task caps). Returns the backend's "
-        "result."
+        "codex, copilot or auto), isolation (inplace or worktree), timeout "
+        "(seconds), files (paths to look at), max_tokens / max_cost (optional "
+        "per-task caps). Returns the backend's result. When a backend action is "
+        "refused by policy, the owner is asked once whether to re-run the task "
+        "allowing just that action."
     )
     parameters = {
         "type": "object",
@@ -487,6 +617,7 @@ class CodeTaskTool(BaseTool):
             "brief": {"type": "string"},
             "agent": {"type": "string"},
             "backend": {"type": "string"},
+            "isolation": {"type": "string"},
             "timeout": {"type": "number"},
             "files": {"type": "array", "items": {"type": "string"}},
             "max_tokens": {"type": "integer"},
@@ -527,6 +658,14 @@ class CodeTaskTool(BaseTool):
         timeout = float(args.get("timeout") or DEFAULT_TASK_TIMEOUT)
         max_tokens = int(args.get("max_tokens") or 0)
         max_cost = float(args.get("max_cost") or 0)
+        # C4: ``inplace`` edits the selected folder (the C2/C3 default);
+        # ``worktree`` runs on a throwaway git worktree so the real tree is
+        # untouched. The default keeps C3 behaviour and the flag-0 path.
+        isolation = str(args.get("isolation") or "inplace").strip().lower()
+        if isolation not in ("inplace", "worktree"):
+            return ToolResult.text(
+                f"Error: unknown isolation {isolation!r}; use 'inplace' or 'worktree'.",
+                is_error=True)
 
         grant, principal = _task_grant()
         decision = policy_mod.decide(
@@ -536,7 +675,7 @@ class CodeTaskTool(BaseTool):
             "code_task_start", principal=principal.id, surface=principal.surface,
             tool="code_task", gate=decision.gate,
             decision="allow" if decision.allowed else "deny",
-            backend=backend, agent=agent, isolation="inplace", timeout=int(timeout))
+            backend=backend, agent=agent, isolation=isolation, timeout=int(timeout))
         if not decision.allowed:
             if not await _ask_start(_placeholder(brief, real_tree, backend, call_id),
                                     decision.reason):
@@ -555,8 +694,9 @@ class CodeTaskTool(BaseTool):
                     is_error=True)
             task = TaskRun(id=f"ct-{uuid.uuid4().hex[:8]}", brief=brief,
                            tree=real_tree, backend=backend, tool_call_id=call_id,
-                           started=time.time(), grant=grant,
-                           max_tokens=max_tokens, max_cost=max_cost)
+                           started=time.time(), grant=grant, isolation=isolation,
+                           max_tokens=max_tokens, max_cost=max_cost,
+                           parent=_parent_session())
             _TASKS[task.id] = task
             _ACTIVE[real_tree] = task.id
 
@@ -565,6 +705,22 @@ class CodeTaskTool(BaseTool):
         if status_lines and status_lines[0].startswith("## "):
             task.head = status_lines[0][3:].split("...")[0].strip()
         task.dirty = "\n".join(status_lines[1:])[:2000]
+
+        if isolation == "worktree":
+            try:
+                task.worktree, task.worktree_branch = _worktree_add(real_tree, task.id)
+                task.worktree_used = True
+                _emit(task, "notice", {"tone": "info", "icon": "git-branch",
+                                       "label": "Isolated in a git worktree",
+                                       "detail": task.worktree})
+            except Exception as exc:  # noqa: BLE001 - refuse rather than edit in place
+                task.status = "error"
+                task.error = f"{type(exc).__name__}: {exc}"
+                with _LOCK:
+                    _ACTIVE.pop(real_tree, None)
+                    task.finished = time.time()
+                _finish_task(task, principal)
+                return ToolResult.text(_render(task))
 
         try:
             for index, name in enumerate(candidates):
@@ -594,23 +750,35 @@ class CodeTaskTool(BaseTool):
                 task.session = ""
                 task.tools_ran = 0
                 task.tool_calls = 0
+            # C4: at most one re-run, and only if the owner approves it and the
+            # first attempt did not already change the tree.
+            await _maybe_rerun(task, brief, timeout)
         except asyncio.CancelledError:
             task.status = "cancelled"
             await _kill(task)
             with _LOCK:
                 _ACTIVE.pop(real_tree, None)
                 task.finished = time.time()
-            _end_audit(task, principal)
+            _finish_task(task, principal)
             raise
         finally:
             with _LOCK:
                 _ACTIVE.pop(real_tree, None)
                 task.finished = task.finished or time.time()
+            # C4: capture the worktree diff and drop a clean worktree, so an
+            # unchanged run leaves nothing behind.
+            if task.worktree_used and task.worktree:
+                status, stat = _worktree_state(task.worktree)
+                if status:
+                    task.worktree_diff = (status + ("\n" + stat if stat else "")).strip()
+                else:
+                    _worktree_remove(real_tree, task.worktree, task.worktree_branch)
+                    task.worktree = ""
 
         _emit(task, "tool_end", {"name": f"code_task:{task.backend}",
                                  "result": _cap(task.result)[:2000],
                                  "error": task.status != "complete"})
-        _end_audit(task, principal)
+        _finish_task(task, principal)
         return ToolResult.text(_render(task))
 
 
@@ -627,7 +795,81 @@ def _end_audit(task: TaskRun, principal: Any) -> None:
                  isolation=task.isolation, tainted=task.tainted,
                  tool_calls=task.tool_calls, limit=task.limit,
                  needs_approval=bool(task.needs_approval),
+                 rerun=task.rerun, approved_tools=list(task.approved_tools),
+                 worktree=bool(task.worktree_used),
                  seconds=int(task.finished - task.started))
+
+
+def _parent_session() -> str:
+    """The spawning session a code task is parented to (§22.6).
+
+    Prefers the live turn's PyClaw session id; falls back to the principal's
+    canonical chat session, so a nested run names a parent whenever one exists.
+    """
+    client = _HOST.get("client")
+    session = (getattr(client, "_current_turn_session", None)
+               if client is not None else None)
+    sid = str(getattr(session, "session_id", "") or "")
+    if sid:
+        return sid
+    try:
+        from freeda_core import session_model
+
+        principal = access.current()
+        return str(session_model.chat_session(
+            getattr(principal, "id", "") or "owner") or "")
+    except Exception:  # noqa: BLE001 - a missing parent is not fatal
+        return ""
+
+
+def _ingest_task(task: TaskRun, principal: Any) -> None:
+    """§22 C5: ingest the run into the archive as a hidden sub-agent session.
+
+    Recall can then find what a code task did while the workspace never lists
+    it: the session carries ``parent`` (the spawning session), the rows are the
+    brief, a redacted tool turn per tool that ran and the outcome, and the whole
+    run inherits the task's taint. Best effort: ingestion must never break a turn.
+    """
+    try:
+        from freeda_core import archive
+    except Exception:  # noqa: BLE001 - the archive is optional
+        return
+    if not archive.enabled():
+        return
+    # The run lands in the *spawning* principal's archive (§11.2/§15.3), hidden
+    # under its own session; the audit keeps the derived agent principal id.
+    pid = str(getattr(principal, "parent", "") or getattr(principal, "id", "")
+              or "owner")
+    session = f"code-{task.id}"
+    rows: list[dict[str, Any]] = [{
+        "role": "user", "source": "user", "content": task.brief or "",
+        "ts": task.started, "tainted": task.tainted}]
+    for event in task.events:
+        name = str(event.get("name") or "")
+        if event.get("kind") == "tool_start":
+            body = json.dumps(event.get("args") or {}, ensure_ascii=False)
+        else:
+            body = str(event.get("result") or "")
+        rows.append({"role": "tool", "source": f"tool:{name}" if name else "tool",
+                     "content": body, "ts": task.started,
+                     "tainted": task.tainted})
+    rows.append({
+        "role": "assistant", "source": "assistant",
+        "content": task.result or task.error or f"({task.status})",
+        "ts": task.finished or task.started, "tainted": task.tainted})
+    try:
+        archive.ingest_subagent(pid, session=session, parent=task.parent or "",
+                                rows=rows, project=task.tree,
+                                title=f"code task {task.id} ({task.backend})")
+    except Exception as exc:  # noqa: BLE001 - ingestion must never break a turn
+        print(f"[freeda] code-task ingestion skipped: "
+              f"{type(exc).__name__}: {exc}", flush=True)
+
+
+def _finish_task(task: TaskRun, principal: Any) -> None:
+    """Close a task: write the audit record, then ingest the run (§22 C5)."""
+    _end_audit(task, principal)
+    _ingest_task(task, principal)
 
 
 def _tree_status(tree: str) -> tuple[int, str]:
@@ -635,6 +877,49 @@ def _tree_status(tree: str) -> tuple[int, str]:
         return codetools.ProjectRoot(tree).git(["status", "--short", "--branch"])
     except Exception:  # noqa: BLE001
         return 1, ""
+
+
+# --------------------------------------------------------------------------- worktree
+
+def _worktree_add(tree: str, task_id: str) -> tuple[str, str]:
+    """C4: a fresh git worktree of ``tree`` at HEAD, on a ``freeda/ct-*`` branch.
+
+    Returns ``(path, branch)``. Raises :class:`codetools.JailError` when the
+    selected folder is not a git repository, so ``worktree`` isolation refuses
+    rather than silently editing the real tree.
+    """
+    jail = codetools.ProjectRoot(tree)
+    code, out = jail.git(["rev-parse", "--is-inside-work-tree"])
+    if code != 0 or out.strip().lower() != "true":
+        raise codetools.JailError("the selected folder is not a git repository")
+    branch = f"freeda/ct-{task_id}"
+    base = tempfile.mkdtemp(prefix="freeda-ct-")
+    path = os.path.join(base, "tree")
+    code, out = jail.git(["worktree", "add", "-b", branch, path, "HEAD"])
+    if code != 0:
+        shutil.rmtree(base, ignore_errors=True)
+        raise codetools.JailError((out or "").strip() or "git worktree add failed")
+    return path, branch
+
+
+def _worktree_state(path: str) -> tuple[str, str]:
+    """The worktree's short status and its ``git diff HEAD --stat``."""
+    jail = codetools.ProjectRoot(path)
+    _, status = jail.git(["status", "--short"])
+    _, stat = jail.git(["diff", "HEAD", "--stat"])
+    return status.strip(), stat.strip()
+
+
+def _worktree_remove(tree: str, path: str, branch: str) -> None:
+    """Drop a worktree and its branch; the temp parent goes too."""
+    base = os.path.dirname(path)
+    try:
+        jail = codetools.ProjectRoot(tree)
+        jail.git(["worktree", "remove", "--force", path])
+        jail.git(["branch", "-D", branch])
+    except Exception:  # noqa: BLE001 - best effort; the prune below still runs
+        pass
+    shutil.rmtree(base, ignore_errors=True)
 
 
 class CodeStatusTool(BaseTool):

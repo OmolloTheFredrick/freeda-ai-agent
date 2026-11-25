@@ -75,7 +75,7 @@ class OpenCodeAgent:
         model_config = host._model_config(provider, agent_mode=use_tools)
         import code_backend
         conv = host._code_conversation()
-        folder = code_backend.folder() or None
+        folder = task.cwd or code_backend.folder() or None
         workdir = folder or os.getcwd()
         # §20.2: cheap automatic recall, appended beside the hand-over.
         retrieval_block = ""

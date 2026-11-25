@@ -1645,6 +1645,15 @@ class LocalLMClient:
             self._sessions.pop("__resumed__", None)
         self.publish_shared_chat()
 
+    def has_resumed_session(self) -> bool:
+        """Whether turns append to a restored transcript rather than the live one.
+
+        A mode guard asks this before a switch: while a chat session is resumed,
+        a turn continues that session, so the owner is asked to confirm.
+        """
+        with self._session_lock:
+            return self._resumed is not None
+
     def forget_session_file(self, path: Any) -> bool:
         """Clear a resumed-session pin when its transcript is being deleted.
 
