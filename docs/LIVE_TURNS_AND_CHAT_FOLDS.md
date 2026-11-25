@@ -1,9 +1,10 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-25 (rev 18)
+Date: 2026-11-25 (rev 19)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
 Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
-session-scoped adopt shipped server-side (decision 0044)
+session-scoped adopt (decision 0044) and the "live in another chat" badge
+(decision 0045) shipped
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -412,7 +413,13 @@ Step 5's on-device `cat` is the remaining manual check (Phase 3 makes the reader
    with `live_turn.session_for(phone_mode(), client)` (the key turns are journaled
    under) rather than reading `chatState.active` — which is a transcript name, not
    the journal key — so `chat.live`/`chat.live.since`/`chat.stop` and the claim
-   are scoped to the shown session with no phone rebuild. The badge is still open.
+   are scoped to the shown session with no phone rebuild. **Badge shipped
+   (decision 0045):** `live_turn.elsewhere` reports the newest active turn in a
+   different session (read from the per-principal, cross-session document), the
+   bridge folds it into the `chat.live` reply as `elsewhere`, and the phone shows
+   a calm "Live in another chat" pill (top-left) instead of adopting a foreign
+   turn. It is refreshed on connect/resume/jump-to-latest, matching the phone's
+   no-idle-poll design.
 4. **Split notices:** `micNotice` for mic/attachments only; a `statusNotice` with
    a timeout for chat/recovery messages.
 
@@ -443,6 +450,7 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `assistant.py`, `mobile_bridge.py`, `workspace.py` | Phases 1–2: session wiring in `ask`, `chat.live`/`chat.live.since`/`chat.stop`, the workspace publisher (`_live_publish` et al.), `live_turn_snapshot(session)`/`live_turn_since`, routed stop |
 | `tests/test_live_turn.py` | session journal, `since`, legacy read, claim-on-session, workspace publisher; `claim(session)` reads the named journal (decision 0044) |
 | `live_turn.py`, `mobile_bridge.py`, `workspace.py` (phone/desktop session-scoped claim, decision 0044) | `_fold_journal` folds a `claim` row (`owner`/`taken_over_at`); `claim(turn_id, surface, principal, session)` records the claim in that conversation's journal and mirrors it into the legacy document (`_claim_legacy`); `mobile_bridge._live_session` resolves `live_turn.session_for(phone_mode(), client)` for `chat.live`/`chat.live.since`/`chat.stop`/`live_turn_claim`; the desktop claim passes `_live_view_session()` |
+| `live_turn.py`, `mobile_bridge.py`, `gateway.ts`, `index.tsx` (phone "live in another chat", decision 0045) | `live_turn.elsewhere` (newest active turn in a different session, from the per-principal document); `chat.live` reply gains `elsewhere`; `LiveTurnSnapshot.elsewhere?`; phone `elsewhereLive()` helper, `liveElsewhere` state set on connect/resume/refresh, and a "Live in another chat" pill (top-left) instead of adopting a foreign turn |
 | `workspace.py` (desktop fold, decision 0042) | `botTurn` builds a `.fold` per turn (dot, label, meta, chevron, tail) with work in `.fold-body`; `turnBody`/`turnFold`/`setFold`/`foldMetaText` helpers; `appendTurnItem`, `startTurn`/`finish`, `appendReasoning`, `toolStart`/`toolEnd`, `appendText`, compaction, live/adopt/history render all route through the fold; `adoptLiveTurn` paints the fold from `snapshot.blocks` (`adoptedBlockNode`/`foldActivity`); `loadOlderTranscript` merges one fold across a page boundary |
 | `tests/test_workspace_fold.py` | structural guard: collapsed-by-default rule, work routed to the body, history `Completed` fold, single fold after an older-page merge |
 | `freeda-mobile/.../src/lib/gateway.ts` | `LiveTurnSnapshot.session`/`seq` |
@@ -451,8 +459,8 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 
 ## 9. Verification
 
-- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **713 passed** (703
-  baseline + 9 desktop-fold guards + `claim(session)`).
+- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **715 passed** (703
+  baseline + 9 desktop-fold guards + `claim(session)` + `elsewhere`).
 - Desktop script: `node --check` on the page's main `<script>` body — exit 0.
 - Desktop fold (rev 17): each turn renders one fold line with the work behind it
   and the reply bubble below; live turns lead with the step in flight and a
@@ -470,6 +478,13 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
   (test `test_claim_reads_the_named_session`); the bridge resolves
   `live_turn.session_for(phone_mode(), client)`, the same key `ask` journals
   under, so no phone rebuild is needed.
+- Phone "live in another chat" badge (decision 0045): `live_turn.elsewhere`
+  returns the newest active turn in a different session, is idle for its own
+  session, idle once that turn finishes, and idle for a session-less turn (tests
+  `test_elsewhere_reports_a_turn_in_another_session`,
+  `test_elsewhere_ignores_a_session_less_turn`); the bridge folds it into
+  `chat.live` as `elsewhere`, and the phone renders the pill instead of adopting.
+  Mobile: `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10 pre-existing).
 - Phone on device (needs a rebuild for `expo-clipboard`): send a code turn →
   the fold shows one white-`Freeda` header with `code mode`; while it runs the
   lead describes the step in flight (`Reasoning`, `Reading a file`, ...) and its
