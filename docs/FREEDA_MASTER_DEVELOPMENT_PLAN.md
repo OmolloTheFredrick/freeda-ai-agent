@@ -56,7 +56,7 @@ starting point. Corrections, each grounded:
 | **live-turns doc** | `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 26) | Cross-surface live turns and Claude-style folds. |
 | **self-dev plan (SD)** | `docs/FREEDA_SELF_DEVELOPMENT_PLAN.md` (v1, `139887f`) | Track S design: scheduler, sessions, reflection, self model, user models, research, YouTube, tasks; phases S0–S8. Detailed source for W4/W5/W8–W13/W15. |
 | **atlas** | `PROJECT_ATLAS.md` (root, 2026-10-27) | Structural map. Stale on status. Do not cite for status. |
-| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0052**. |
+| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0053**. |
 
 The self-development design document exists (`docs/FREEDA_SELF_DEVELOPMENT_PLAN.md`,
 Track S, commit `139887f`). The W8–W13 tasks here are the same work at a coarser
@@ -125,7 +125,10 @@ Recognised today: `FREEDA_CODE_NATIVE` (`freeda_core/coding_agents/__init__.py`)
 ### 0.6 Restart and verify (bridge + workspace)
 
 - Mobile bridge: `.venv/bin/python mobile_bridge.py --restart` (sends `SIGHUP`;
-  the bridge finishes the current turn, then re-executes in place, same PID).
+  the bridge finishes the current turn, then re-executes in place, same PID). It
+  waits for an idle turn before re-executing; `FREEDA_BRIDGE_RESTART_MAX_WAIT`
+  (default 1800s, `0` = indefinitely) is a safety valve for a genuinely stuck
+  turn, so a long turn is never cut mid-stream (decision 0053).
 - Verify: read `bridge.info` over the WS port (default 18789, script needs
   `PYTHONPATH=.`) and compare `startedAt`/`uptime`. PID file:
   `~/.freeda/mobile_bridge.18789.pid`. The PID stays the same across an
