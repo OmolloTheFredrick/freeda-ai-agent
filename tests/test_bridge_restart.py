@@ -1,0 +1,85 @@
+"""The in-place bridge restart waits for in-flight turns, so a long answer is
+never cut mid-stream.
+
+The old behaviour used a fixed 120s cap: any turn that ran longer was
+interrupted when the bridge re-executed. The cap is now a generous, tunable
+safety valve for a genuinely stuck turn (``FREEDA_BRIDGE_RESTART_MAX_WAIT``,
+``0`` = no cap), and the normal path waits for the turn to finish.
+"""
+from __future__ import annotations
+
+import asyncio
+
+
+def _run_restart(monkeypatch, mb, *, active, max_wait, delay=0.2):
+    """Drive ``_restart_soon`` with a scripted ``any_turn_active``.
+
+    ``active`` is a callable returning the busy flag; the test records whether
+    ``_exec_self`` ran and which log lines were emitted.
+    """
+    execed: list[int] = []
+    logs: list[str] = []
+    monkeypatch.setattr(mb, "any_turn_active", active)
+    monkeypatch.setattr(mb, "_exec_self", lambda: execed.append(1))
+    monkeypatch.setattr(mb, "_broadcast", _async_noop)
+    monkeypatch.setattr(mb, "log", logs.append)
+    monkeypatch.setattr(mb, "RESTART_MAX_WAIT", max_wait)
+    monkeypatch.setattr(mb, "SERVER", None)
+    asyncio.run(mb._restart_soon("test", delay))
+    return execed, logs
+
+
+async def _async_noop(*_args, **_kwargs) -> None:
+    return None
+
+
+def test_restart_waits_for_the_turn_to_finish(freeda_home, monkeypatch):
+    import mobile_bridge as mb
+
+    # Busy on the first check, idle afterwards.
+    calls: list[int] = []
+
+    def active() -> bool:
+        calls.append(1)
+        return len(calls) <= 1
+
+    execed, logs = _run_restart(monkeypatch, mb, active=active, max_wait=3600)
+    assert execed == [1]                    # it did restart
+    assert calls.count(1) >= 2              # ...only after the turn went idle
+    assert not any("restarting anyway" in line for line in logs)
+    assert any("no turn in flight" in line for line in logs)
+
+
+def test_restart_forces_after_the_cap_for_a_stuck_turn(freeda_home, monkeypatch):
+    import mobile_bridge as mb
+
+    execed, logs = _run_restart(
+        monkeypatch, mb, active=lambda: True, max_wait=0.3)
+    assert execed == [1]
+    assert any("restarting anyway" in line for line in logs)
+
+
+def test_restart_waits_indefinitely_when_the_cap_is_zero(freeda_home, monkeypatch):
+    import mobile_bridge as mb
+
+    calls: list[int] = []
+
+    def active() -> bool:
+        calls.append(1)
+        return len(calls) <= 2              # busy for ~1s, then idle
+
+    execed, logs = _run_restart(monkeypatch, mb, active=active, max_wait=0)
+    assert execed == [1]
+    assert not any("restarting anyway" in line for line in logs)
+
+
+def test_request_restart_needs_a_running_loop(freeda_home, monkeypatch):
+    import mobile_bridge as mb
+
+    monkeypatch.setattr(mb, "BRIDGE_LOOP", None)
+    monkeypatch.setattr(mb, "RESTARTING", False)
+    assert mb.request_restart("test") is False
+
+    monkeypatch.setattr(mb, "RESTARTING", True)
+    monkeypatch.setattr(mb, "BRIDGE_LOOP", object())
+    assert mb.request_restart("test") is False   # one is already on its way

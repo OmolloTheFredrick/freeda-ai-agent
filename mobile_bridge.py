@@ -911,6 +911,12 @@ async def _broadcast(frame: dict) -> None:
 SERVER = None
 RESTARTING = False
 
+# A requested in-place restart waits for in-flight turns so a long answer is
+# never cut mid-stream. This cap is a safety valve for a genuinely stuck turn;
+# set it to 0 to wait indefinitely, or to another number of seconds to restart
+# anyway after that long. (The old 120s cap cut any turn that ran longer.)
+RESTART_MAX_WAIT = float(os.environ.get("FREEDA_BRIDGE_RESTART_MAX_WAIT") or 1800)
+
 
 def _write_pidfile() -> None:
     try:
@@ -961,10 +967,21 @@ async def _restart_soon(reason: str, delay: float) -> None:
     await _broadcast({"type": "event", "name": "bridge_restarting",
                       "data": {"reason": reason, "pid": os.getpid()}})
     # Let the reply that asked for this reach the phone, then wait out the turn.
+    # A long turn must finish first (it would otherwise be cut mid-stream); the
+    # cap only fires for a turn that is genuinely stuck.
     await asyncio.sleep(max(0.2, delay))
-    deadline = time.monotonic() + 120
-    while any_turn_active() and time.monotonic() < deadline:
+    deadline = None if RESTART_MAX_WAIT <= 0 else time.monotonic() + RESTART_MAX_WAIT
+    waited = 0.0
+    while any_turn_active() and (deadline is None or time.monotonic() < deadline):
         await asyncio.sleep(0.5)
+        waited += 0.5
+        if waited % 30 == 0:
+            log(f"Restart waiting: a turn has been active for {waited:.0f}s")
+    if any_turn_active():
+        log(f"Restart wait of {RESTART_MAX_WAIT:.0f}s elapsed with a turn still "
+            "active; restarting anyway")
+    else:
+        log("Restart proceeding: no turn in flight")
     if SERVER is not None:
         SERVER.close()
         try:
