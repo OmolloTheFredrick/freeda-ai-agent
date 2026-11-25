@@ -1,11 +1,12 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-25 (rev 22)
+Date: 2026-11-25 (rev 23)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
 Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
 session-scoped adopt (decision 0044) and the "live in another chat" badge
 (decision 0045) shipped; phone 3.4 (notice split) shipped; Phase 4 fold polish
-shipped (decision 0046); desktop narration fold shipped (decision 0047)
+shipped (decision 0046); desktop narration fold shipped (decision 0047); phone
+remote-turn narration fold shipped (decision 0048)
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -446,7 +447,7 @@ Step 5's on-device `cat` is the remaining manual check (Phase 3 makes the reader
   through `historyTool` (the live/history card); adopted notices/routes use
   `itemNode`. The phone already shared one `TurnProgress` renderer.
 
-### Phase 4 follow-up — narration folds, only the reply stays (rev 22, decision 0047)
+### Phase 4 follow-up — narration folds, only the reply stays (rev 22–23, decisions 0047–0048)
 
 The desktop used to keep every narration segment as its own reply bubble.
 In-between text now behaves like the phone's fold:
@@ -464,6 +465,15 @@ In-between text now behaves like the phone's fold:
 - `answerCard` is tagged `data-narration`, so `foldWorkCount` still counts
   thoughts, tools and notices -- folding reply text into the body does not
   inflate the step count.
+
+The phone carried the same rule for a turn it *watches* (rev 23, decision 0048).
+The adopted (remote) block rendered `TurnProgress` -- whose fold tail shows the
+in-flight text while the turn is active -- and then a reply bubble with the same
+text, because `adoptedText` fell back to the streaming `text` (`reply` is set
+only at `live_turn.finish`). The bubble is now gated on `adopted.status !==
+'active'`: while the turn streams, the fold is the only place its narration
+appears (the tail when collapsed, the body's Response block when open), and a
+completed turn arrives as history with its reply bubble and fold.
 
 ### Phase 5 — orbs (unchanged)
 
@@ -491,6 +501,8 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `workspace.py` (desktop fold, decision 0042) | `botTurn` builds a `.fold` per turn (dot, label, meta, chevron, tail) with work in `.fold-body`; `turnBody`/`turnFold`/`setFold`/`foldMetaText` helpers; `appendTurnItem`, `startTurn`/`finish`, `appendReasoning`, `toolStart`/`toolEnd`, `appendText`, compaction, live/adopt/history render all route through the fold; `adoptLiveTurn` paints the fold from `snapshot.blocks` (`adoptedBlockNode`/`foldActivity`); `loadOlderTranscript` merges one fold across a page boundary |
 | `tests/test_workspace_fold.py` | structural guard: collapsed-by-default rule, work routed to the body, history `Completed` fold, single fold after an older-page merge; Phase 4 guards (duration label, one reasoning renderer, one tool renderer); narration-fold guards (boundary folding, one bubble per part, live/history/merge folding, narration not counted as a step) |
 | `workspace.py` (narration fold, Phase 4 follow-up, decision 0047) | `answerCard` + `foldTextPart`; boundaries fold the text on screen instead of discarding it (own turn, watched transcript, history, older-page merge); `foldWorkCount` skips `data-narration` |
+| `freeda-mobile/.../src/app/index.tsx` (phone remote-turn fold, decision 0048) | the adopted block's reply bubble is gated on `adopted.status !== 'active'`, so while a watched turn streams its narration lives only in the fold (tail when collapsed, Response block when open); a completed turn arrives as history |
+| `tests/test_mobile_live_turn.py` | structural guard: the adopted reply bubble waits until the turn stops, and the fold keeps the live text in its tail while the turn runs |
 | `freeda-mobile/.../src/lib/gateway.ts` | `LiveTurnSnapshot.session`/`seq` |
 
 ---
@@ -545,6 +557,13 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
   merge folds the older page's reply so a merged turn still shows one answer.
   Folding reply text does not change the step count. Tests: six narration
   guards in `tests/test_workspace_fold.py`; full suite 724 passed.
+- Phone remote-turn fold (decision 0048): watching a turn started on another
+  device shows its narration once -- in the fold -- while it streams, replaced in
+  place; no reply bubble duplicates the fold tail. A completed turn then arrives
+  as history (fold + reply bubble); a stopped/errored turn keeps its partial text
+  as the bubble. Phone: `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10
+  pre-existing, none in the edited region). Tests: two guards in
+  `tests/test_mobile_live_turn.py`; full suite 726 passed.
 - Phone on device (needs a rebuild for `expo-clipboard`): send a code turn →
   the fold shows one white-`Freeda` header with `code mode`; while it runs the
   lead describes the step in flight (`Reasoning`, `Reading a file`, ...) and its
