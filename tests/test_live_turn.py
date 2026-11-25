@@ -9,6 +9,11 @@ ever reads the owner's file.
 from __future__ import annotations
 
 import asyncio
+import json
+import os
+import subprocess
+import sys
+import time
 from dataclasses import replace
 
 import pytest
@@ -508,3 +513,102 @@ def test_unclaimed_context_falls_back_to_the_process_surface():
     finally:
         surface.set_surface(None)
     assert surface.active().face == "desktop"
+
+
+# -- stale turns: a driver that goes away must not read as running -----------
+#
+# An in-place restart (or a crash) replaces the process without returning through
+# the stream's ``finally``, so a turn is left ``active`` in the snapshot with no
+# one left to finish it. A reconnecting window then adopts it and shows a turn
+# that never ends ("Live turn restored" forever). These pin the read-time
+# reconcile that closes such a turn.
+
+
+def test_driver_alive_tracks_a_reaped_process():
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    pid = dead.pid
+    dead.wait()
+    assert live_turn._driver_alive(pid) is False
+    assert live_turn._driver_alive(os.getpid()) is True
+    # A malformed/absent pid is never treated as gone.
+    assert live_turn._driver_alive(None) is True
+    assert live_turn._driver_alive("not-a-pid") is True
+
+
+def test_snapshot_reconciles_a_turn_whose_driver_exited(tmp_path, monkeypatch):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.setattr(live_turn, "_driver_alive", lambda pid: False)
+
+    live_turn.begin("still running?", "workspace", "code", session="conv")
+    turn = live_turn.snapshot()["id"]
+    live_turn.event(turn, "text", {"text": "half an answer"})
+
+    # Both the legacy document and the session journal read as stopped.
+    legacy = live_turn.snapshot()
+    assert legacy["status"] == "stopped" and legacy["stale"] is True
+    assert "interrupted" in legacy["error"]
+    scoped = live_turn.snapshot(session="conv")
+    assert scoped["status"] == "stopped" and scoped["stale"] is True
+
+
+def test_snapshot_leaves_a_live_driver_alone(tmp_path, monkeypatch):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    turn = live_turn.begin("working", "workspace", "code", session="conv")
+    live_turn.event(turn, "text", {"text": "on it"})
+
+    # The driving process here (pytest) is alive, so the turn stays active.
+    assert live_turn.snapshot()["status"] == "active"
+    assert live_turn.snapshot(session="conv")["status"] == "active"
+
+
+def test_legacy_turn_without_a_pid_is_reconciled_when_quiet(tmp_path, monkeypatch):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    # A turn written before ``driver_pid`` existed, long since abandoned.
+    live_turn._path().write_text(json.dumps({
+        "id": "legacy-1", "status": "active", "prompt": "old",
+        "started_at": time.time() - 10_000, "updated_at": time.time() - 10_000,
+    }))
+    snap = live_turn.snapshot()
+    assert snap["status"] == "stopped" and snap["stale"] is True
+
+
+def test_finish_all_local_closes_every_registered_turn(tmp_path, monkeypatch):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    first = live_turn.begin("a", "workspace", "code", session="conv-a")
+    second = live_turn.begin("b", "workspace", "code", session="conv-b")
+
+    # The registry is module-level and older tests may leave turns in it, so
+    # assert on our two turns and that the second pass is a clean no-op.
+    closed = live_turn.finish_all_local("stopped", "interrupted by a restart")
+    assert closed >= 2
+    assert first not in live_turn._TURN_PATHS and second not in live_turn._TURN_PATHS
+    assert live_turn.snapshot(session="conv-a")["status"] == "stopped"
+    assert live_turn.snapshot(session="conv-b")["status"] == "stopped"
+    assert live_turn.finish_all_local("stopped") == 0
+
+
+def test_workspace_closes_its_turns_before_a_restart(monkeypatch, tmp_path):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    import code_backend
+    import workspace
+
+    monkeypatch.setattr(code_backend, "conversation_for",
+                        lambda backend, session_id: "")
+    monkeypatch.setattr(workspace, "_warm_usage", lambda: None)
+
+    api = workspace.WorkspaceApi()
+    api._live_publish("ses-native-2", "session.execution.started", {"sessionID": "ses-native-2"})
+    api._live_publish("ses-native-2", "session.text.delta",
+                      {"sessionID": "ses-native-2", "delta": "mid-turn"})
+    assert live_turn.snapshot(session="ses-native-2")["status"] == "active"
+
+    api.finish_live_turns_for_restart()
+    snap = live_turn.snapshot(session="ses-native-2")
+    assert snap["status"] == "stopped"
+    assert "interrupted" in snap["error"]
