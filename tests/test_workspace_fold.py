@@ -227,3 +227,25 @@ def test_folded_narration_is_not_a_step():
     assert "det.dataset.narration = '1';" in script
     count = script.split("function foldWorkCount(turn)")[1].split("function foldMetaText")[0]
     assert "child.dataset.narration === '1'" in count
+
+
+def test_adopted_live_bubble_shows_the_current_part_not_the_whole_text():
+    # A watched turn's bubble is its current response: `stream` (the trailing
+    # part) while it runs, `reply` when it stops. The full `text` joins every
+    # part, so drawing it in one bubble appended each narration as it streamed.
+    script = _script()
+    assert "const text = String(snapshot.reply || snapshot.stream || '');" in script
+    upd = script.split("function updateAdoptedLive(snapshot)")[1].split("function adoptLiveTurn")[0]
+    assert "snapshot.text" not in upd
+
+
+def test_adopted_body_folds_narration_and_drops_the_trailing_part():
+    # Text parts are narration: they fold as `answerCard` rows, and the trailing
+    # text block (the bubble's content) is left out of the body so it is not
+    # shown twice.
+    script = _script()
+    node = script.split("function adoptedBlockNode(block)")[1].split("function paintAdoptedProgress")[0]
+    assert "if (kind === 'text') return answerCard(text);" in node
+    paint = script.split("function paintAdoptedProgress")[1].split("function updateAdoptedLive")[0]
+    assert "blocks[blocks.length - 1].kind === 'text'" in paint
+    assert "if (!(tailText && i === blocks.length - 1)) paint(b, i);" in paint
