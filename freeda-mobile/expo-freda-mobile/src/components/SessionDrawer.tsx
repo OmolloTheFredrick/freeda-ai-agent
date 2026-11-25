@@ -163,7 +163,7 @@ export function SessionDrawer({ gateway, visible, chatState, onClose, onView }: 
                 const expanded = openProject === p.path;
                 const rows = sessions[p.path];
                 return (
-                  <View key={p.path}>
+                  <View key={`${p.path}#${p.id}`}>
                     <Row
                       icon={expanded ? 'folder-open-outline' : 'folder-outline'}
                       title={p.name}
