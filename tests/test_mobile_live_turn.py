@@ -41,3 +41,16 @@ def test_remote_turn_narration_lives_in_the_fold_while_active():
     src = _src()
     assert "const liveText = active ? cleanStream(narration) : '';" in src
     assert "{!open && !!liveText && (" in src
+
+
+def test_narration_never_falls_back_to_the_joined_text():
+    # `text` joins every narration part, so falling back to it in the tail
+    # appended each part ("...path.This is"). The tail must use `stream` (the
+    # part in flight) and only fall back to `text` when the snapshot has no
+    # parts at all.
+    src = _src()
+    assert ("turn.stream || ((turn.blocks && turn.blocks.length) ? '' : turn.text) || ''"
+            in src)
+    # A blanket `stream || text` is the bug: it shows every part during a tool
+    # call, when the server sets `stream` to "".
+    assert "String(turn.stream || turn.text || '')" not in src
