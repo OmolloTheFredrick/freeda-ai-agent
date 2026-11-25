@@ -161,6 +161,8 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
                 data["reply"] = line["reply"]
             if line.get("error"):
                 data["error"] = line["error"]
+            if line.get("note"):
+                data["note"] = line["note"]
             data["finished_at"] = line.get("finished_at")
         elif kind == "claim":
             # A takeover record ("Work from here"): ownership only decides where
@@ -439,8 +441,13 @@ def event(turn_id: Optional[str], name: str, payload: Optional[dict] = None) -> 
 
 
 def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
-           error: str = "") -> None:
-    """Mark a turn complete while retaining its final streamed context."""
+           error: str = "", note: str = "") -> None:
+    """Mark a turn complete while retaining its final streamed context.
+
+    ``error`` is for a turn that failed or was cut unexpectedly. ``note`` is a
+    neutral, non-error closing line (for example a deliberate restart), so a
+    planned end is not shown to the owner as a failure.
+    """
     if not turn_id:
         return
     path = _turn_path(turn_id)
@@ -468,6 +475,8 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
                         data["text"] = data["reply"]
                 if error:
                     data["error"] = str(error)[:4000]
+                if note:
+                    data["note"] = str(note)[:4000]
                 data["finished_at"] = now
                 data["updated_at"] = now
                 _write(path, data)
@@ -475,13 +484,15 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
             records = _journal_lines(turn_id, now, (pending or {}).get("ops", []))
             records.append({"at": now, "turn": turn_id, "type": "finish",
                             "status": status, "reply": str(reply or ""),
-                            "error": str(error or ""), "finished_at": now})
+                            "error": str(error or ""), "note": str(note or ""),
+                            "finished_at": now})
             _append_records(journal[0], records)
     except OSError:
         return
 
 
-def finish_all_local(status: str = "stopped", error: str = "") -> int:
+def finish_all_local(status: str = "stopped", error: str = "",
+                     note: str = "") -> int:
     """Finish every turn this process still owns; return how many were closed.
 
     A surface calls this just before a re-exec or shutdown: an in-place restart
@@ -496,7 +507,7 @@ def finish_all_local(status: str = "stopped", error: str = "") -> int:
     for turn_id in turn_ids:
         if _TURN_PATHS.get(turn_id) is None:
             continue
-        finish(turn_id, status=status, error=error)
+        finish(turn_id, status=status, error=error, note=note)
         if turn_id not in _TURN_PATHS:
             closed += 1
     return closed
@@ -573,7 +584,8 @@ def _persist_finish(journal: Path, data: dict[str, Any]) -> None:
     _append_records(journal, [{
         "at": now, "turn": data.get("id"), "type": "finish",
         "status": data.get("status") or "stopped",
-        "error": data.get("error") or "", "finished_at": now,
+        "error": data.get("error") or "", "note": data.get("note") or "",
+        "finished_at": now,
     }])
 
 

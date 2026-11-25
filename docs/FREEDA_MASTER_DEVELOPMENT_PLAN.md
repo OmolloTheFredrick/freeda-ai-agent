@@ -137,7 +137,8 @@ Recognised today: `FREEDA_CODE_NATIVE` (`freeda_core/coding_agents/__init__.py`)
   `~/.freeda/mobile_bridge.18789.pid`. The PID stays the same across an
   in-place restart, so **compare `startedAt`, not the PID**.
 - Desktop workspace: an in-place restart closes any live turn this window still
-  owns (as `stopped`, "interrupted by a restart") so no window — or the phone —
+  owns (as `stopped` with a neutral "the workspace restarted" note, not an error)
+  so no window — or the phone —
   keeps showing a stale "Live turn restored" turn; `live_turn` also reconciles a
   turn whose driver process has exited (decision 0058).
 

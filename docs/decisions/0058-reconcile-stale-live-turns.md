@@ -41,19 +41,23 @@ is a turn left `active`, and how should it end?
 3. `finish_all_local(status, error)` finishes every turn **this** process still
    owns, and the workspace passes
    `before_restart=api.finish_live_turns_for_restart` to `inplace_restart.install`,
-   so a clean in-place restart closes a running turn as `stopped`
-   ("interrupted by a restart"). Together with (2) this covers both a clean
-   restart (the PID survives the exec) and a crash (the PID is gone).
+   so a clean in-place restart closes a running turn as `stopped` with a neutral
+   `note` ("the workspace restarted"). `finish` takes `error` for a failure and
+   `note` for a planned end, so a deliberate restart is not shown to the owner as
+   an error. Together with (2) this covers both a clean restart (the PID survives
+   the exec) and a crash (the PID is gone).
 4. The workspace UI clears the "Live turn restored" note and stops polling once
-   an adopted turn is no longer active, so a reconciled or finished turn cannot
-   read as still running.
+   an adopted turn is no longer active, and renders a finished turn's `note`
+   neutrally ("Turn ended · …") while a real `error` keeps its amber "Turn error:"
+   styling — so a reconciled or finished turn cannot read as still running, and a
+   restart cannot read as a failure.
 
 ## Consequence
 
 - Tests: `tests/test_live_turn.py` gains the liveness helper, the read-time
   reconcile (legacy and session views; dead driver and same-PID restart), the
   leave-a-live-driver-alone guard, the no-pid quiet rule, and the workspace
-  restart hook. Suite 774 → **781 passed**; evals 41/41 and 11/11; `ruff` clean.
+  restart hook. Suite 774 → **782 passed**; evals 41/41 and 11/11; `ruff` clean.
 - Scope is cross-surface: the phone reads the same snapshot, so it benefits too.
   There is no flag — this restores the intended meaning of `active` (a turn that
   is actually running), and changes nothing for a live driver.
