@@ -113,11 +113,13 @@ def test_streamed_text_rewrites_its_block_in_place(tmp_path, monkeypatch):
     assert blocks[0]["text"] == "Hello there"
 
 
-def test_session_snapshot_marks_the_current_text_part_as_stream(tmp_path, monkeypatch):
-    """`text` joins every part; `stream` is only the part still in flight.
+def test_session_snapshot_marks_the_latest_text_part_as_stream(tmp_path, monkeypatch):
+    """`text` joins every part; `stream` is the latest narration part.
 
-    A surface that drew `text` into one bubble appended every earlier part. The
-    trailing text block is the current narration, so it can be replaced in place.
+    A surface drew `text` into one bubble and appended every earlier part. The
+    latest text block is the narration on screen, so it is replaced in place --
+    and it must survive a tool or thought that follows it, or the bubble flashes
+    and vanishes.
     """
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
@@ -134,13 +136,18 @@ def test_session_snapshot_marks_the_current_text_part_as_stream(tmp_path, monkey
     snap = live_turn.snapshot(session="conv-s")
     # `text` is every part joined -- what used to fill one growing bubble.
     assert "first narration" in snap["text"] and "second narration" in snap["text"]
-    # `stream` is only the current (trailing) part.
+    # `stream` is the latest narration part.
     assert snap["stream"] == "second narration"
 
-    # A tool with no new text after it leaves nothing in flight: the part is
-    # finished and folds, so `stream` is empty.
+    # A tool that follows does not blank the narration: it stays until the next
+    # text part replaces it.
     live_turn.event(turn, "tool_start", {"name": "shell"})
-    assert live_turn.snapshot(session="conv-s")["stream"] == ""
+    assert live_turn.snapshot(session="conv-s")["stream"] == "second narration"
+
+    # The next part replaces it in place.
+    live_turn.event(turn, "text", {"text": "third narration"})
+    live_turn.event(turn, "state", {"name": "responding"})
+    assert live_turn.snapshot(session="conv-s")["stream"] == "third narration"
 
 
 def test_two_sessions_keep_their_own_turns(tmp_path, monkeypatch):

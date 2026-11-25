@@ -54,3 +54,17 @@ def test_narration_never_falls_back_to_the_joined_text():
     # A blanket `stream || text` is the bug: it shows every part during a tool
     # call, when the server sets `stream` to "".
     assert "String(turn.stream || turn.text || '')" not in src
+
+
+def test_local_narration_persists_through_a_step():
+    # A tool/thought step must not clear the phone's local narration: it stays in
+    # the fold tail until the next text part replaces it. `step()` therefore no
+    # longer resets `localStreamRef`, and the text event resets its merge base
+    # only when a new (non-text) block lands.
+    src = _src()
+    step = src.split("const step = () => {")[1].split("};", 1)[0]
+    assert "localStreamRef.current = '';" not in step
+    assert "localReasoningRef.current = '';" in step
+    assert ("const base = tail && tail.kind === 'text' ? localStreamRef.current : '';"
+            in src)
+    assert "mergeBlock('text', stream);" in src
