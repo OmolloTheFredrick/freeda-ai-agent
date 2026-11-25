@@ -35,8 +35,9 @@ is a turn left `active`, and how should it end?
    process's live registry (the in-place-restart case — the PID survives the
    exec, so liveness alone cannot see it), or when the driver process is **gone**;
    a legacy turn with no pid is closed only after `_STALE_AFTER_NO_PID` (900 s) of
-   quiet. Readers do not rewrite the stored record, so the writer keeps ownership
-   of it.
+   quiet. A definite reconcile is then **persisted** (`_persist_finish` appends a
+   `finish` to the journal; the legacy document is rewritten), so every reader —
+   the desktop window and the phone — agrees, and a live turn is never touched.
 3. `finish_all_local(status, error)` finishes every turn **this** process still
    owns, and the workspace passes
    `before_restart=api.finish_live_turns_for_restart` to `inplace_restart.install`,

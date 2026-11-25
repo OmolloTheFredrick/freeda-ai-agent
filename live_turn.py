@@ -534,8 +534,9 @@ def _reconcile(data: dict[str, Any]) -> dict[str, Any]:
     but is not in this process's live registry was stranded by an earlier image
     of the same PID -- an in-place restart (``os.execv``) keeps the PID -- so it
     is stale now. Second, a turn whose driver process is gone is stale; a legacy
-    turn with no pid is only abandoned after a long quiet period. This only
-    changes the returned view; the writer keeps ownership of the stored record.
+    turn with no pid is only abandoned after a long quiet period. A definite
+    reconcile is then persisted by :func:`snapshot`, so every reader -- the
+    desktop window and the phone -- sees the same end.
     """
     if str(data.get("status")) != "active" or not data.get("id"):
         return data
@@ -562,6 +563,20 @@ def _reconcile(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _persist_finish(journal: Path, data: dict[str, Any]) -> None:
+    """Record a reconciled turn's end in its journal, so every reader agrees.
+
+    Only called for a turn already judged stale (its driver is gone, or it was
+    stranded by a same-PID restart), so a live turn is never touched.
+    """
+    now = time.time()
+    _append_records(journal, [{
+        "at": now, "turn": data.get("id"), "type": "finish",
+        "status": data.get("status") or "stopped",
+        "error": data.get("error") or "", "finished_at": now,
+    }])
+
+
 def snapshot(principal: Any = None, session: Any = None) -> dict[str, Any]:
     """Return ``principal``'s latest turn snapshot, or an empty idle record.
 
@@ -571,15 +586,27 @@ def snapshot(principal: Any = None, session: Any = None) -> dict[str, Any]:
     two conversations no longer overwrite one another.
     """
     if session:
-        data = _fold_journal(_read_journal(_journal_path(principal, session)))
-        return _reconcile(data) if data else {"status": "idle", "events": []}
+        path = _journal_path(principal, session)
+        data = _fold_journal(_read_journal(path))
+        if not data:
+            return {"status": "idle", "events": []}
+        out = _reconcile(data)
+        if out.get("stale"):
+            _persist_finish(path, out)
+        return out
     path = _path(principal)
     try:
         with _locked(path):
             data = _read(path)
-        if not data:
-            return {"status": "idle", "events": []}
-        return _reconcile(data)
+            if not data:
+                return {"status": "idle", "events": []}
+            out = _reconcile(data)
+            if out.get("stale"):
+                data.update({"status": out["status"], "stale": True,
+                             "error": out.get("error") or data.get("error") or "",
+                             "finished_at": time.time()})
+                _write(path, data)
+            return out
     except OSError:
         return {"status": "idle", "events": []}
 
