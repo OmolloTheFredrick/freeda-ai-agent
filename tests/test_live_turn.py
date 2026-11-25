@@ -174,6 +174,29 @@ def test_claim_still_works_for_a_session_turn(tmp_path, monkeypatch):
     assert live_turn.snapshot()["owner"] == "phone"
 
 
+def test_claim_reads_the_named_session(tmp_path, monkeypatch):
+    """A turn that is not the newest across sessions can still be taken over.
+
+    The per-principal document only holds the latest ``begin``; without the
+    session a claim of an older, still-active turn reads "already finished".
+    """
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    old = live_turn.begin("old", "workspace", "code", session="conv-a")
+    new = live_turn.begin("new", "workspace", "code", session="conv-b")
+    # `conv-b` is newest, so the legacy document no longer holds `old`.
+    assert live_turn.claim(old, "phone") is None
+    # Naming the session wakes the journal instead of the legacy document.
+    claimed = live_turn.claim(old, "phone", session="conv-a")
+    assert claimed is not None and claimed["id"] == old
+    assert claimed["owner"] == "phone"
+    assert live_turn.snapshot(None, "conv-a")["owner"] == "phone"
+    assert live_turn.snapshot(None, "conv-b")["owner"] == "workspace"
+    live_turn.finish(old, "complete", reply="ok")
+    live_turn.finish(new, "complete", reply="ok")
+
+
 def test_claim_is_scoped_to_the_principal(tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
 

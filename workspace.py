@@ -7183,7 +7183,8 @@ class WorkspaceApi:
         try:
             import live_turn
 
-            claimed = live_turn.claim(str(turn_id or ""), "workspace")
+            claimed = live_turn.claim(str(turn_id or ""), "workspace",
+                                      None, self._live_view_session() or None)
             return {"claimed": bool(claimed),
                     "turn": claimed or live_turn.snapshot(
                         None, self._live_view_session() or None)}
