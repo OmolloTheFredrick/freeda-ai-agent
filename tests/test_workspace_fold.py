@@ -106,6 +106,38 @@ def test_assistant_status_line_is_an_attribution():
     assert "tok" in status[0]["label"]
 
 
+def test_a_finished_turn_reads_thought_for_its_duration():
+    # Phase 4: a finished fold leads with how long it took, from the journal's
+    # started_at/finished_at, instead of a flat `Completed`.
+    script = _script()
+    assert "function foldElapsedMs(snapshot)" in script
+    assert "function foldDuration(ms)" in script
+    assert "return { label: ms ? 'Thought for ' + foldDuration(ms) : 'Completed', tone: 'done' };" in script
+    # This window's own turn is timed from its start to its finish.
+    assert "curTurnStartedAt = Date.now();" in script
+    assert "'Thought for ' + foldDuration(ms) : 'Completed'" in script
+
+
+def test_reasoning_has_one_shared_renderer():
+    # Live, adopted and history all build the reasoning row the same way.
+    script = _script()
+    assert "function reasonCard(text, label)" in script
+    assert "reasonCard('', 'reasoning')" in script       # the desktop's own turn
+    assert "reasonCard(text, 'reasoning')" in script     # an adopted turn
+    assert "reasonCard(it.text, 'reasoning')" in script  # history
+    # The old inline duplicate is gone: the reasoning label is written once.
+    assert script.count('text-violet-200">reasoning') == 1
+
+
+def test_tool_rows_share_one_renderer():
+    # Adopted tool blocks are painted by historyTool -- the same live/history
+    # card -- so there is no second tool markup to drift.
+    script = _script()
+    assert "historyTool(a.turn, {" in script
+    adopted = script.split("function adoptedBlockNode(block)")[1].split("function paintAdoptedProgress")[0]
+    assert "arguments sent" not in adopted
+
+
 def test_a_real_outcome_status_still_labels_the_fold():
     # Only the backend/model lines are attribution; a genuine run outcome is the
     # step the fold should read.

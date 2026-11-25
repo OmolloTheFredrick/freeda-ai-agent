@@ -1653,6 +1653,23 @@ function liveRunningTool(events) {
   return names.length ? names[names.length - 1] : '';
 }
 
+/* How long a snapshot's turn took, in ms. The journal stamps started_at and
+   finished_at in epoch seconds; a turn still running is measured against now. */
+function foldElapsedMs(snapshot) {
+  const start = Number((snapshot && snapshot.started_at) || 0) * 1000;
+  if (!start) return 0;
+  const end = Number((snapshot && snapshot.finished_at) || 0) * 1000
+    || ((snapshot && snapshot.status === 'active') ? Date.now() : 0);
+  return end > start ? end - start : 0;
+}
+/* A short duration: `6s`, `1m 4s`, `2m`. Mirrors the phone's ``formatDuration``. */
+function foldDuration(ms) {
+  const total = Math.max(0, Math.round(ms / 1000));
+  if (total < 60) return total + 's';
+  const minutes = Math.floor(total / 60), seconds = total % 60;
+  return seconds ? minutes + 'm ' + seconds + 's' : minutes + 'm';
+}
+
 /* What an adopted turn's fold line reads: the specific step in flight, or
    `Completed` once it ends, with the tone that drives the status dot. Mirrors
    the phone's ``turnActivity``. */
@@ -1664,7 +1681,10 @@ function foldActivity(snapshot) {
     const err = String(data.error || (snapshot && snapshot.error) || '').trim();
     return { label: err ? 'Failed: ' + err.slice(0, 60) : 'Failed', tone: 'error' };
   }
-  if (!(snapshot && snapshot.status === 'active')) return { label: 'Completed', tone: 'done' };
+  if (!(snapshot && snapshot.status === 'active')) {
+    const ms = foldElapsedMs(snapshot);
+    return { label: ms ? 'Thought for ' + foldDuration(ms) : 'Completed', tone: 'done' };
+  }
   const running = liveRunningTool(events);
   if (running) return { label: 'Running ' + running, tone: 'active' };
   switch (last && last.type) {
@@ -1692,33 +1712,13 @@ function adoptedBlockNode(block) {
     node.innerHTML = fmt(text);
     return node;
   }
-  const node = document.createElement('details');
-  node.className = 'reason card rounded-xl';
-  if (kind === 'reasoning') {
-    const preview = text.replace(/\s+/g, ' ').slice(0, 70);
-    node.innerHTML =
-      '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
-      '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
-      '<i data-lucide="brain" class="w-3.5 h-3.5 text-violet-300"></i>' +
-      '<span class="text-violet-200">thought</span>' +
-      '<span class="text-slate-500 truncate">' + esc(preview) + '</span></summary>' +
-      '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(text) + '</div>';
-    return node;
-  }
-  const err = block && block.error === true;
+  if (kind === 'reasoning') return reasonCard(text, 'reasoning');
+  // Notices, routes and brain switches render as the same event rows the live
+  // stream and history use. Tool blocks are painted by historyTool, so every
+  // surface shares one tool renderer.
   const name = String((block && block.name) || kind || 'step');
-  const args = block && block.args != null ? JSON.stringify(block.args, null, 2) : '';
-  const out = String((block && block.result) || (block && block.detail) || '');
-  node.innerHTML =
-    '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono">' +
-    '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5 text-slate-400"></i>' +
-    '<i data-lucide="' + (err ? 'circle-x' : 'cog') + '" class="w-3.5 h-3.5 ' + (err ? 'text-rose-300' : 'text-cyan-300') + '"></i>' +
-    '<span class="' + (err ? 'text-rose-200' : 'text-cyan-200') + '">' + esc(err ? name + ' failed' : name) + '</span></summary>' +
-    '<div class="px-3.5 pb-3.5 space-y-2 text-[11px] font-mono">' +
-    (args ? '<div class="text-slate-500">arguments sent</div><pre class="args bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(args) + '</pre>' : '') +
-    (out ? '<div class="text-slate-500">output</div><pre class="res bg-[#030612] border rounded-lg p-2.5 ' + (err ? 'border-rose-500/40 text-rose-300' : 'border-slate-800 text-sky-200') + '">' + esc(out) + '</pre>' : '') +
-    '</div>';
-  return node;
+  if (kind === 'notice') return itemNode({ kind: 'notice', label: name, detail: text });
+  return itemNode({ kind: 'event', label: name, detail: text });
 }
 
 function paintAdoptedProgress(snapshot) {
@@ -1733,18 +1733,30 @@ function paintAdoptedProgress(snapshot) {
   if (!a.freezeProgress) {
     a.body.innerHTML = '';
     const blocks = Array.isArray(snapshot && snapshot.blocks) ? snapshot.blocks : [];
+    // One append path per block kind: tool blocks go through historyTool (the
+    // same renderer the live stream and history use), everything else through
+    // adoptedBlockNode.
+    const paint = (b, i) => {
+      if (b && b.kind === 'tool') {
+        historyTool(a.turn, { id: 'ab' + i + ':' + String(b.name || 'tool'), name: b.name || 'tool',
+          args: (b && b.args) || {}, result: b && b.result != null ? String(b.result) : '',
+          error: b && b.error === true });
+      } else {
+        a.body.appendChild(adoptedBlockNode(b));
+      }
+    };
     if (blocks.length) {
-      blocks.forEach((b) => a.body.appendChild(adoptedBlockNode(b)));
+      blocks.forEach(paint);
     } else {
       const reasoning = String((snapshot && snapshot.reasoning) || '').trim();
       if (reasoning) a.body.appendChild(adoptedBlockNode({ kind: 'reasoning', text: reasoning }));
-      liveProgressEvents(snapshot).forEach((item) => {
+      liveProgressEvents(snapshot).forEach((item, i) => {
         const data = (item && item.data) || {};
         if (item.type === 'reasoning') a.body.appendChild(adoptedBlockNode({ kind: 'reasoning', text: String(data.text || '') }));
         else if (item.type === 'text') a.body.appendChild(adoptedBlockNode({ kind: 'text', text: String(data.text || '') }));
-        else a.body.appendChild(adoptedBlockNode({ kind: 'tool', name: data.name || item.type, args: data.args,
+        else paint({ kind: 'tool', name: data.name || item.type, args: data.args,
           result: data.result == null ? '' : (typeof data.result === 'string' ? data.result : JSON.stringify(data.result)),
-          error: data.error === true }));
+          error: data.error === true }, i);
       });
       if (!a.body.children.length) {
         const line = document.createElement('div');
@@ -2095,8 +2107,10 @@ function newBotTurn() {
   stream.appendChild(t.row);
   return t.turn;
 }
+let curTurnStartedAt = 0;
 function startTurn() {
   curTurn = newBotTurn();
+  curTurnStartedAt = Date.now();
   curText = null; curRaw = ''; tools = {}; curReason = null; curReasonRaw = '';
   liveTurnMeta = null;
   setFold(curTurn, { label: 'Thinking', tone: 'active', meta: '' });
@@ -2200,20 +2214,27 @@ function toolBrief(args) {
   }
   return Object.keys(args).length ? JSON.stringify(args) : '';
 }
+/* One reasoning row for every surface: the desktop's own live turn, an adopted
+   turn, and history all render the same summary + body. */
+function reasonCard(text, label) {
+  const det = document.createElement('details');
+  det.className = 'reason card rounded-xl';
+  const preview = String(text || '').replace(/\s+/g, ' ').slice(0, 70);
+  det.innerHTML =
+    '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
+    '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
+    '<i data-lucide="brain" class="w-3.5 h-3.5 text-violet-300"></i>' +
+    '<span class="text-violet-200">' + esc(label || 'reasoning') + '</span>' +
+    '<span class="text-slate-500 truncate">' + esc(preview) + '</span></summary>' +
+    '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(String(text || '')) + '</div>';
+  return det;
+}
 function appendReasoning(t, seq) {
   if (!t) return;
   if (!curTurn) startTurn();
   if (!curReason) {
-    const det = document.createElement('details');
+    const det = reasonCard('', 'reasoning');
     det.dataset.seq = String(seq || '');
-    det.className = 'reason card rounded-xl';
-    det.innerHTML =
-      '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
-      '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
-      '<i data-lucide="brain" class="w-3.5 h-3.5 text-violet-300"></i>' +
-      '<span class="text-violet-200">reasoning</span>' +
-      '<span class="text-slate-500 truncate"></span></summary>' +
-      '<div class="reason-body prose-f prose-r px-3.5 pb-3.5"></div>';
     turnBody(curTurn).appendChild(det);
     curReason = { el: det, body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate') };
     curReasonRaw = ''; curText = null; curRaw = '';
@@ -3119,16 +3140,7 @@ function transcriptItemsFrag(items, opts) {
     } else if (it.kind === 'tool') {
       historyTool(turn, Object.assign({}, it, { id: it.id || ('h' + i) }));
     } else if (it.kind === 'reasoning') {
-      const det = document.createElement('details');
-      det.className = 'reason card rounded-xl';
-      const preview = String(it.text || '').replace(/\s+/g, ' ').slice(0, 70);
-      det.innerHTML =
-        '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
-        '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
-        '<i data-lucide="brain" class="w-3.5 h-3.5 text-violet-300"></i>' +
-        '<span class="text-violet-200">reasoning</span>' +
-        '<span class="text-slate-500 truncate">' + esc(preview) + '</span></summary>' +
-        '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(it.text) + '</div>';
+      const det = reasonCard(it.text, 'reasoning');
       turnBody(turn).appendChild(det);
       if (live && it.key) {
         liveParts[it.key] = { kind: 'reason', raw: it.text || '', el: det,
@@ -3577,12 +3589,14 @@ function finish(completed = false) {
   if (completed) appendTurnAttribution();
   if (curTurn) {
     const failed = !!turnBody(curTurn).querySelector('.err-card');
-    setFold(curTurn, { label: failed ? 'Failed' : 'Completed',
+    const ms = curTurnStartedAt ? Date.now() - curTurnStartedAt : 0;
+    setFold(curTurn, { label: failed ? 'Failed' : (ms ? 'Thought for ' + foldDuration(ms) : 'Completed'),
                        tone: failed ? 'error' : 'done',
                        meta: foldMetaText(curTurn) });
   }
   liveTurnMeta = null;
   curTurn = null; curText = null; Orb.setState('idle'); setBusy(false);
+  curTurnStartedAt = 0;
 }
 function setBusy(on) {
   busy = on;
