@@ -775,26 +775,42 @@ def list_projects() -> dict:
         error = ""
     except Exception as exc:
         rows, error = [], str(exc)
-    seen = {os.path.realpath(r.get("path") or "") for r in rows}
+    # One folder can map to more than one OpenCode project (a git project and a
+    # directory project share a canonical path). Fold those into a single row
+    # keyed by the real path and keep every id, so the drawer never renders two
+    # rows with the same key and no session is lost.
+    out: list[dict] = []
+    seen: set[str] = set()
+    for r in rows:
+        real = os.path.realpath(r.get("path") or "")
+        if real in seen:
+            continue
+        seen.add(real)
+        ids = [i for i in (r.get("ids") or []) if i]
+        pid = r.get("id") or ""
+        if pid and pid not in ids:
+            ids.insert(0, pid)
+        out.append({"id": pid, "ids": ids, "name": r.get("name") or "",
+                    "path": r.get("path") or "", "current": real == current})
     # Folders Freeda has run code turns in, even without an OpenCode project.
     for path in [current, *(code_backend.settings().get("conversations") or {})]:
         real = os.path.realpath(path)
         if real not in seen and os.path.isdir(real):
             seen.add(real)
-            rows.append({"id": "", "name": os.path.basename(real) or real, "path": real})
-    out = [{"id": r.get("id") or "", "name": r.get("name") or "", "path": r.get("path") or "",
-            "current": os.path.realpath(r.get("path") or "") == current} for r in rows]
+            out.append({"id": "", "ids": [], "name": os.path.basename(real) or real,
+                        "path": real, "current": real == current})
     out.sort(key=lambda r: (not r["current"], r["name"].lower()))
     return {"projects": out, "error": error}
 
 
-def project_sessions(project_id: str, path: str, limit: int = 40) -> dict:
+def project_sessions(project_id: str, path: str, limit: int = 40, ids: str = "") -> dict:
     import code_backend
     import workspace
+    wanted = str(ids or "").strip() or str(project_id or "").strip()
     data = {"sessions": []}
-    if project_id:
+    if wanted:
         try:
-            data = _project_service().list_sessions(project_id)
+            data = _project_service().list_sessions(wanted)
         except Exception as exc:
             log(f"project sessions: {exc}")
     workspace.weave_code_conversations(data, path)
@@ -1415,7 +1431,8 @@ async def handle_request(websocket, data: dict) -> None:
                 "chats.follow": follow_desktop,
                 "projects.list": list_projects,
                 "projects.sessions": lambda: project_sessions(str(params.get("id") or ""),
-                                                              str(params.get("path") or "")),
+                                                              str(params.get("path") or ""),
+                                                              ids=str(params.get("ids") or "")),
                 "projects.open": lambda: open_project_session(str(params.get("id") or ""),
                                                               str(params.get("path") or "")),
             }

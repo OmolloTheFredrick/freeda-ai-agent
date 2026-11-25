@@ -995,6 +995,7 @@ async function stageFiles(fileList) {
 // --- In-app file dialog. Python lists folders; this draws them. ---
 var projectRoots = [];
 var projectPaths = {};
+var projectIds = {};
 
 /* ---------- IDE overlay ---------- */
 // ide.PAGE runs in a same-origin srcdoc iframe; it reaches Python through
@@ -3016,7 +3017,12 @@ function renderProjects(data) {
     if (window.lucide) lucide.createIcons();
     return;
   }
-  list.forEach((p) => { projectPaths[p.id] = p.path || ''; });
+  list.forEach((p) => {
+    projectPaths[p.id] = p.path || '';
+    // One folder can map to several OpenCode project ids; ask for all of them
+    // so the folder's sessions are complete.
+    projectIds[p.id] = (p.ids && p.ids.length ? p.ids.join(',') : p.id);
+  });
   box.innerHTML = list.map((p) =>
     '<div role="button" tabindex="0" data-id="' + escAttr(p.id) + '" onclick="openProject(this.dataset.id)" ' +
       'onkeydown="if(event.key===\'Enter\'&&event.target===this)openProject(this.dataset.id)" ' +
@@ -3050,7 +3056,7 @@ function openProject(id) {
   useProjectFolder(projectPaths[id]);
   const box = $('recentProjects');
   if (box) box.innerHTML = '<p class="tag px-2 py-1">Loading sessions&hellip;</p>';
-  bridgeCall('list_project_sessions', id, projectPaths[id] || '').then(renderProjectSessions).catch((error) => {
+  bridgeCall('list_project_sessions', projectIds[id] || id, projectPaths[id] || '').then(renderProjectSessions).catch((error) => {
     renderProjectSessions({ ok: false, error: String(error || 'Could not load OpenCode sessions.') });
   });
 }
@@ -3642,7 +3648,7 @@ const FreedaBridge = {
     else if (kind === 'done') {
       finish(true); refreshModelInfo(); refreshSessions(); setTimeout(refreshSessions, 3000);
       if (mode === 'code' && curProject) {
-        bridgeCall('list_project_sessions', curProject, projectPaths[curProject] || '')
+        bridgeCall('list_project_sessions', projectIds[curProject] || curProject, projectPaths[curProject] || '')
           .then(renderProjectSessions).catch(() => {});
       }
     }
@@ -4726,7 +4732,12 @@ class _OpenCodeProjectService:
                 newest = stamp
                 active_id = str(item.get("id") or "")
 
+        # OpenCode can list the same folder more than once: a git project and a
+        # directory project share a canonical path but have different ids. The
+        # browser is folder-oriented, so fold those into one row and keep every
+        # id in ``ids`` so no session is lost when it loads that folder.
         rows: list[dict[str, Any]] = []
+        index: dict[str, dict[str, Any]] = {}
         for item in items:
             if not isinstance(item, dict):
                 continue
@@ -4739,14 +4750,26 @@ class _OpenCodeProjectService:
             vcs = item.get("vcs")
             if isinstance(vcs, dict):
                 vcs = vcs.get("type") or vcs.get("name")
-            rows.append({
-                "id": project_id,
-                "name": name or "OpenCode project",
-                "path": path,
-                "vcs": vcs if isinstance(vcs, str) else "",
-                "active": cls._timestamp(item),
-                "current": bool(active_id) and project_id == active_id,
-            })
+            key = os.path.realpath(path) if path else ""
+            row = index.get(key)
+            if row is None:
+                row = {
+                    "id": "", "ids": [], "name": "OpenCode project", "path": path,
+                    "vcs": "", "active": 0.0, "current": False,
+                }
+                index[key] = row
+                rows.append(row)
+            if project_id and project_id not in row["ids"]:
+                row["ids"].append(project_id)
+            if not row["id"]:
+                row["id"] = project_id
+            if row["name"] == "OpenCode project" and name:
+                row["name"] = name
+            if not row["vcs"] and isinstance(vcs, str) and vcs:
+                row["vcs"] = vcs
+            row["active"] = max(row["active"], cls._timestamp(item))
+            if bool(active_id) and project_id == active_id:
+                row["current"] = True
 
         rows.sort(key=lambda row: (
             not row["current"], -row["active"], row["name"].casefold(), row["path"].casefold(),
@@ -4781,13 +4804,17 @@ class _OpenCodeProjectService:
         else:
             items = []
 
-        wanted = str(project_id or "")
+        # ``project_id`` may hold one id or a comma-joined list of ids, because
+        # one folder can map to several OpenCode projects (see
+        # ``_normalise_projects``); a session belongs to the folder if it
+        # matches any of them.
+        wanted = {p for p in (str(project_id or "").split(",")) if p}
         rows: list[dict[str, Any]] = []
         for item in items:
             if not isinstance(item, dict):
                 continue
             pid = str(item.get("projectID") or item.get("project_id") or "")
-            if wanted and pid != wanted:
+            if wanted and pid not in wanted:
                 continue
             title = str(item.get("title") or "").strip() or "Untitled session"
             model = item.get("model")

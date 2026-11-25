@@ -86,7 +86,7 @@ export type ChatRow = {
   preview: string; turns: number; updated: number; active: boolean;
 };
 
-export type Project = { id: string; name: string; path: string; current: boolean };
+export type Project = { id: string; ids?: string[]; name: string; path: string; current: boolean };
 
 export type ProjectSession = {
   id: string; title: string; subtitle: string; age: string; active: boolean;
@@ -543,8 +543,11 @@ export class GatewayClient {
   }
 
   async projectSessions(project: Project): Promise<ProjectSession[]> {
+    // One folder can map to several OpenCode projects, so ask for all its ids.
+    const ids = (project.ids && project.ids.length ? project.ids : [project.id])
+      .filter(Boolean).join(',');
     const r = await this.request<{ sessions: ProjectSession[] }>(
-      'projects.sessions', { id: project.id, path: project.path });
+      'projects.sessions', { id: project.id, ids, path: project.path });
     return r.sessions || [];
   }
 
