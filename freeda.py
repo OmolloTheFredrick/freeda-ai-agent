@@ -55,6 +55,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+import prompts  # noqa: E402
 import cache  # noqa: E402
 import jira_client  # noqa: E402
 import recent_work  # noqa: E402
@@ -81,19 +82,9 @@ TRANSPARENT = True
 FALLBACK_BG = "#05070d"
 SCREEN_MARGIN = 14
 
-SYSTEM_PROMPT = (
-    "You are Freeda, a concise, friendly desktop assistant. Lead with the answer "
-    "and keep routine replies short. When the user asks for an explanation or a "
-    "task is complex, give enough detail to make the answer useful: include the "
-    "conclusion, relevant evidence, assumptions, and high-level steps where they "
-    "help. Do not provide private chain-of-thought; give a clear rationale instead."
-)
+SYSTEM_PROMPT = prompts.get("assistant.desktop")
 
-NEWS_SYSTEM_PROMPT = (
-    "You are a terse news editor. Summarize strictly from the given title and "
-    "excerpt. Do not invent facts. Output exactly two short sentences and "
-    "nothing else."
-)
+NEWS_SYSTEM_PROMPT = prompts.get("widget.news.terse")
 
 # Clock & weather ----------------------------------------------------------
 BAR_WIDTH = 560

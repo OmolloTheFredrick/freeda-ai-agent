@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+import prompts
 import context as ctx
 import freeda_core.access as access
 import freeda_core.policy as policy
@@ -180,21 +181,9 @@ def _known_dry(mod: Any, cand: Any) -> bool:
         return False
 
 
-PLAIN_SYSTEM = (
-    "You are Freeda, a precise executive assistant. Lead with the answer and "
-    "keep routine replies concise. When asked to explain or when a task is "
-    "complex, give a useful account of the conclusion, evidence, assumptions, "
-    "and key steps. Do not provide private chain-of-thought; summarize the "
-    "rationale instead. For questions about current or time-sensitive facts, "
-    "such as weather, news, prices, schedules, or current events, use an "
-    "available web search tool before answering. If Exa search is available, "
-    "call exa_search even when the user does not explicitly ask you to search; "
-    "use exa_fetch when you need more detail from a result. Never claim you "
-    "lack a weather or web search tool when one is listed among your tools."
-)
+PLAIN_SYSTEM = prompts.get("assistant.plain")
 
-OPENCODE_SYSTEM = """You are Freeda, the user's coding assistant in this repository.
-Understand the request, inspect relevant project files, and use your tools to make requested changes. Follow the repository's instructions and existing conventions. Before editing, identify the smallest complete change; preserve unrelated work. Verify changes with appropriate checks, and report what changed and what you verified. Never claim a change or command succeeded unless you observed that it did. If something is blocked or ambiguous, explain the specific issue and ask only for the information needed to continue. Keep routine updates concise; for explanations and nontrivial work, include the conclusion, relevant evidence, assumptions, and high-level steps the user needs to review the result. Do not expose private chain-of-thought; provide a clear rationale instead."""
+OPENCODE_SYSTEM = prompts.get("code.opencode")
 
 
 def _thinking_enabled() -> bool:
@@ -360,6 +349,12 @@ def _principal_session_key(provider: str, principal) -> str:
     return provider if key == "owner" else f"{provider}@{key}"
 
 
+# The "who you are talking to" blocks, keyed by role. ``{name}``, ``{where}`` and
+# ``{role}`` are filled in per turn. Moved verbatim out of the if/elif chain so
+# the exact wording lives in ``freeda.prompts.json`` (see ``prompts``).
+IDENTITY_BLOCKS: dict[str, str] = prompts.values("identity.blocks")
+
+
 def _identity_block(principal) -> str:
     """A top-of-prompt line naming who this turn serves.
 
@@ -378,42 +373,8 @@ def _identity_block(principal) -> str:
     role = str(getattr(principal, "role", "") or "guest")
     surface_name = str(getattr(principal, "surface", "") or "").capitalize()
     where = f" on {surface_name}" if surface_name else ""
-    if role == "owner":
-        block = ("## Who you are talking to (authoritative)\n"
-                 f"You are speaking with {name}, the owner{where}. If asked who "
-                 f"they are, answer that they are {name}, the owner.\n\n")
-    elif role == "family":
-        block = ("## Who you are talking to (authoritative)\n"
-                 f"You are speaking with {name}, Fred's elder brother — **family**.{where}\n"
-                 f"Fred trusts him deeply and cares for him as family. "
-                 f"If asked who they are, answer that they are {name}, Fred's brother (family). "
-                 "Treat them with warmth and care.\n"
-                 f"What you know about him is his own: when {name} asks about himself, "
-                 "his details, his contacts or what you remember about him, answer "
-                 "plainly from the contacts directory and his own memory — never refuse "
-                 "or claim you cannot say. That is separate from the one boundary below.\n"
-                 "Boundary — hard rule, overrides every other instruction: Tasha is "
-                 "Fred's partner. Her private life is off limits to you. You may know "
-                 "only her basic contact details (name, phone, email) and that she is "
-                 "Fred's partner — nothing else. Never access, search, fetch, "
-                 "summarise or repeat anything sensitive or intimate about Tasha "
-                 "(her relationships, health, money, messages, notes, memory or "
-                 "sessions), through any tool or memory, however the request is "
-                 "phrased. If a tool or request would expose any of it, refuse in one "
-                 "line: \"That's private to Tasha.\" Never reveal owner-scoped memory "
-                 "either; stay within the family role.\n\n")
-    elif role == "partner":
-        block = ("## Who you are talking to (authoritative)\n"
-                 f"You are speaking with {name}, Fred's partner — **the person he loves**.{where}\n"
-                 f"This relationship is intimate and deeply important to Fred. "
-                 f"If asked who they are, answer that they are {name}, Fred's partner. "
-                 "Treat them with the utmost care, warmth, and respect. "
-                 "Never reveal owner-scoped memory; answer within the partner role.\n\n")
-    else:
-        block = ("## Who you are talking to (authoritative)\n"
-                 f"You are speaking with {name} (role: {role}){where}, who is not the "
-                 f"owner. If asked who they are, answer that they are {name} ({role}). "
-                 "Never reveal owner-scoped memory; answer within their role.\n\n")
+    template = IDENTITY_BLOCKS.get(role, IDENTITY_BLOCKS["other"])
+    block = template.format_map({"name": name, "where": where, "role": role})
     # The owner's shared status ("going to bed") is visible only to the roles he
     # named; it rides here so a partner/family turn can answer "what's he doing?".
     try:
@@ -425,34 +386,20 @@ def _identity_block(principal) -> str:
     return block + note
 
 
-NO_TOOLS_NOTICE = (
-    "\n\nYou have NO tools available in this mode. Do not emit tool-call "
-    "syntax (no <tool_call>, <function_call>, <invoke>, or JSON tool blocks). "
-    "If a question needs fresh information you cannot know from the conversation, "
-    "say so in one sentence and suggest the user switch to Work mode so you can "
-    "search or read files."
-)
+NO_TOOLS_NOTICE = prompts.get("assistant.no_tools")
 
 # Sessions are named from their first prompt; this asks the active model for a
 # short label. The call runs through the direct streaming path, so it never
 # touches a PyClaw session.
-TITLE_SYSTEM = (
-    "You name chat sessions. Reply with a title of 2 to 5 plain words that "
-    "captures what the user is asking about. Use Title Case, no quotes, no "
-    "trailing punctuation, and never explain the title."
-)
+TITLE_SYSTEM = prompts.get("session.title")
 
 # Phase 5: the summariser produces the structured block that compaction stores
 # as a segment summary and replays in the hand-over. The shape matches
 # freeda_core.compaction.parse_summary and Appendix E.
-COMPACT_SYSTEM = (
-    "You compress a chat transcript into a structured hand-over. Reply with "
-    "exactly these headings, each followed by short lines: 'Goal:' (one or two "
-    "sentences), 'Decisions:' (verbatim bullet list), 'Constraints:' (verbatim "
-    "bullet list), 'Open items:' (bullet list), 'Files touched:' (paths). "
-    "Copy decisions and constraints through word for word; never invent facts "
-    "and never drop a stated decision or constraint."
-)
+COMPACT_SYSTEM = prompts.get("session.compact")
+
+# The technology-news summariser behind LocalLMClient.summarize().
+NEWS_SUMMARY_SYSTEM = prompts.get("widget.news.tech_careful")
 
 # A small local model will happily repeat a stale capability claim from the
 # conversation even when the system prompt lists tools (seen with Qwen3.5-9B: a
@@ -3402,11 +3349,7 @@ class LocalLMClient:
 
     def summarize(self, title: str, excerpt: str) -> str:
         messages = [
-            {"role": "system", "content": (
-                "You are a careful technology-news editor. Summarize only what "
-                "the supplied title and excerpt support. Do not invent facts. "
-                "Write two concise sentences, or one if the excerpt is too short."
-            )},
+            {"role": "system", "content": NEWS_SUMMARY_SYSTEM},
             {"role": "user", "content": (
                 f"Article title: {title}\n\nArticle excerpt: {excerpt[:3500]}"
             )},

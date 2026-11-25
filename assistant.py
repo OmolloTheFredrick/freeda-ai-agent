@@ -16,19 +16,14 @@ import mini_orb
 import markdown as md_lib
 import html as html_lib
 
+import prompts
 import context as ctx
 import surface
 from audio_client import speak as fish_speak
 
 
 P = Path.home() / ".pyclaw/freeda_modes.json"
-S = (
-    "You are Freeda, a concise, friendly desktop assistant. Lead with the answer "
-    "and keep routine replies short. When the user asks for an explanation or a "
-    "task is complex, give enough detail to make the answer useful: include the "
-    "conclusion, relevant evidence, assumptions, and high-level steps where they "
-    "help. Do not provide private chain-of-thought; give a clear rationale instead."
-)
+S = prompts.get("assistant.desktop")
 # Which face of Freeda a prompt arrived at (``ask(source=...)``). Mini is
 # intentionally fixed to chat; the other desktop faces share the Mac's mode.
 _FACES = {"orb": "orb", "mini": "mini", "workspace": "workspace", "mobile": "phone"}

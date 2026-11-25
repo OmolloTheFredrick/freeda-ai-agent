@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import webview
 
+import prompts
 import cache
 from local_qwen_client import APIError, LocalLMClient
 
@@ -43,11 +44,7 @@ MAX_PER_CATEGORY = 6
 SUMMARY_MAX_CHARS = 240
 SAVED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "saved.json")
 
-SYSTEM_PROMPT = (
-    "You are a terse news editor. Summarize strictly from the given title and "
-    "excerpt. Do not invent facts. Output exactly two short sentences and "
-    "nothing else."
-)
+SYSTEM_PROMPT = prompts.get("widget.news.terse")
 
 USER_AGENT = "Mozilla/5.0 (Macintosh) NewsWidget/1.0"
 

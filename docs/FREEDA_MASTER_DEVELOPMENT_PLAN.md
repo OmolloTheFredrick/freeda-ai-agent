@@ -56,7 +56,7 @@ starting point. Corrections, each grounded:
 | **live-turns doc** | `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 26) | Cross-surface live turns and Claude-style folds. |
 | **self-dev plan (SD)** | `docs/FREEDA_SELF_DEVELOPMENT_PLAN.md` (v1, `139887f`) | Track S design: scheduler, sessions, reflection, self model, user models, research, YouTube, tasks; phases S0–S8. Detailed source for W4/W5/W8–W13/W15. |
 | **atlas** | `PROJECT_ATLAS.md` (root, 2026-10-27) | Structural map. Stale on status. Do not cite for status. |
-| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0059**. |
+| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0060**. |
 
 The self-development design document exists (`docs/FREEDA_SELF_DEVELOPMENT_PLAN.md`,
 Track S, commit `139887f`). The W8–W13 tasks here are the same work at a coarser
@@ -216,6 +216,7 @@ Status by track:
 | Model tiers + router + cost cap + new modes | **Implemented**: `brains` tiers, `router.py`, `cost.py`, `utility` pinning, modes `research/review/guest/ambient/voice` (routing plan §4; tests `test_model_tiers.py`, `test_router.py`, `test_cost.py`, `test_background_tier.py`, `test_new_modes.py`). |
 | Model registry + roles + absolute cap | **Implemented** (`freeda_core/models.py`, decision `0032`; `FREEDA_COMPACT_ABS_TOKENS`). **Data policy not built.** |
 | Snapshot hardening | **Implemented** (`063ea81`: liveness on every hit, forget wipes cache, atomic writers). |
+| Prompt store | **Implemented** (`freeda.prompts.json` + `prompts.py`, decision `0060`): every Freeda-authored system prompt lives in one JSON, authoritative at runtime with a byte-identical fallback; the vendored `pyclaw` package and the per-turn harness notes are out of scope. |
 | Code mode C1–C5a | **Implemented**: adapters behind `FREEDA_CODE_NATIVE`; `code_task` family for OpenCode/Codex/Copilot; jail tools; `inplace`/`worktree` isolation; single approved re-run; archive ingestion of runs as hidden sessions. **C5b–C6 not built.** |
 | Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) and the desktop turn fold (Phase 3.1) shipped; phone session-scoped adopt (Phase 3.3), the "live in another chat" badge (Phase 3.3, decision 0045) and the notice split (Phase 3.4) shipped; Phase 4 fold polish shipped (decision 0046), the desktop narration fold shipped (decision 0047), the phone's remote-turn narration fold shipped (decision 0048), the watched-turn bubble fix shipped (decision 0049), the phone tail fix shipped (decision 0050) and the live-narration persistence shipped (decision 0051); Phase 5 orbs **not built** (live-turns doc rev 26). |
 | Daily self-reflection (digest) | **Implemented** (`freeda_core/reflection.py`, decision `0027`) — this is the *daily "what did I do" digest*, not the lessons engine (W8). |

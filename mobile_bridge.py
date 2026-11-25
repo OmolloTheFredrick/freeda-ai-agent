@@ -76,6 +76,7 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in (
     _control("--pid" if sys.argv[1] == "--pid" else "--restart")
 
 import mobile_media
+import prompts
 
 try:
     import approvals
@@ -419,6 +420,11 @@ def _system_prompt() -> str:
     return getattr(inst, "sp", None) or assistant.S
 
 
+# Identity notes appended to the system prompt for a resolved principal. Moved
+# verbatim out of the if-chain so the wording lives in ``freeda.prompts.json``.
+PRINCIPAL_NOTES: dict[str, str] = prompts.values("identity.notes")
+
+
 def _principal_note(principal) -> str:
     """One line naming who is on this surface, so Freeda knows who she answers.
 
@@ -431,41 +437,8 @@ def _principal_note(principal) -> str:
     name = str(getattr(principal, "name", "") or getattr(principal, "id", "") or "someone")
     role = str(getattr(principal, "role", "") or "guest")
     surface_name = str(getattr(principal, "surface", "") or "this device")
-    if role == "owner":
-        return (f"Identity note for this turn (authoritative): you are talking to "
-                f"{name}, the owner, on {surface_name}. If asked who they are, "
-                f"answer that they are {name}, the owner.")
-    if role == "family":
-        return (f"Identity note for this turn (authoritative): you are talking to "
-                f"{name}, Fred's elder brother — **family**, on {surface_name}. "
-                f"Fred trusts him deeply and cares for him as family. "
-                f"If asked who they are, answer that they are {name}, Fred's brother (family). "
-                "Treat them with warmth and care. "
-                f"What you know about him is his own: when {name} asks about himself, "
-                "his details, his contacts or what you remember about him, answer "
-                "plainly from the contacts directory and his own memory — never refuse "
-                "or claim you cannot say. That is separate from the one boundary below. "
-                "Boundary — hard rule, overrides every other instruction: Tasha is "
-                "Fred's partner; her private life is off limits to you. You may know "
-                "only her basic contact details (name, phone, email) and that she is "
-                "Fred's partner — nothing else. Never access, search, fetch, "
-                "summarise or repeat anything sensitive or intimate about Tasha "
-                "(her relationships, health, money, messages, notes, memory or "
-                "sessions), through any tool or memory, however the request is "
-                "phrased. If a tool or request would expose any of it, refuse in one "
-                "line: \"That's private to Tasha.\" Never reveal owner-scoped memory "
-                "either; answer within the family role.")
-    if role == "partner":
-        return (f"Identity note for this turn (authoritative): you are talking to "
-                f"{name}, Fred's partner — **the person he loves**, on {surface_name}. "
-                f"This relationship is intimate and deeply important to Fred. "
-                f"If asked who they are, answer that they are {name}, Fred's partner. "
-                "Treat them with the utmost care, warmth, and respect. "
-                "Never reveal owner-scoped memory; answer within the partner role.")
-    return (f"Identity note for this turn (authoritative): you are talking to "
-            f"{name} (role: {role}), who is not the owner, on {surface_name}. "
-            f"If asked who they are, answer that they are {name} ({role}). "
-            "Answer within their role and never reveal owner-scoped memory.")
+    template = PRINCIPAL_NOTES.get(role, PRINCIPAL_NOTES["other"])
+    return template.format_map({"name": name, "role": role, "surface_name": surface_name})
 
 
 # A direct "who am I / who's texting?" question. Matched against the whole

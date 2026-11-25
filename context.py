@@ -40,6 +40,8 @@ import os
 from pathlib import Path
 from typing import Any, List, Optional
 
+import prompts
+
 DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
     "chat": [
         "identity_get", "identity_add",
@@ -693,17 +695,7 @@ def memory_allowed(modes: set[str]) -> bool:
 
 # Short per-mode instruction appended to the system prompt. Only the P5 modes
 # have one, so existing turns are byte-identical.
-MODE_NOTES: dict[str, str] = {
-    "voice": "Keep replies short and speakable: one or two sentences unless "
-             "the user asks you to elaborate.",
-    "guest": "This is a guest turn: no tools and no memory. Answer from this "
-             "conversation only, and do not reveal the owner's private data.",
-    "research": "You are researching: read and fetch only. Report findings; "
-                "do not act on them this turn.",
-    "review": "You are reviewing: read-only. Suggest changes; never make them.",
-    "ambient": "Ambient turn: stay quiet unless something genuinely needs the "
-               "user's attention.",
-}
+MODE_NOTES: dict[str, str] = prompts.values("mode.notes")
 
 
 def mode_note(modes: set[str]) -> str:

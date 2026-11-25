@@ -40,6 +40,7 @@ from typing import Any, Optional
 
 import macos_app
 import inplace_restart
+import prompts
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -104,15 +105,7 @@ WRAPPER = (
     'exit $__freeda_rc\n'
 )
 
-TERMINAL_PROMPT = (
-    "You are Freeda, built into the user's terminal. They are in {root}. Answer "
-    "concisely in Markdown by default, and give a fuller explanation when asked "
-    "or when it helps clarify a nontrivial result. Summarize the conclusion, "
-    "evidence, assumptions, and key steps without exposing private chain-of-thought. "
-    "When a shell command helps, put it in a ```bash fenced "
-    "block, one command per line, so the user can run it with one click. Explain "
-    "errors from the terminal output plainly and give the fix."
-)
+TERMINAL_PROMPT = prompts.get("terminal")
 
 _ENV_DROP = ("__FREEDA_CMD", "__FREEDA_STATE", "_", "SHLVL", "OLDPWD")
 

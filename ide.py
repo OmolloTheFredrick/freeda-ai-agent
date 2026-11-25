@@ -24,6 +24,8 @@ from typing import Any, Callable, Optional
 
 import webview
 
+import prompts
+
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".idea", ".vscode", "dist", "build"}
 EXTS = {".py", ".md", ".yaml", ".yml", ".json", ".html", ".js", ".ts", ".tsx", ".jsx", ".txt",
         ".toml", ".css", ".sh", ".cfg", ".ini", ".sql", ".rs", ".go"}
@@ -31,15 +33,7 @@ MAX_BYTES = 400_000
 MAX_CONTEXT_CHARS = 16_000
 HISTORY_MESSAGES = 16
 
-SYSTEM_PROMPT = (
-    "You are Freeda, a coding assistant inside the Freeda Code IDE. The user is "
-    "working in the project {name!r} at {root}. Answer concisely in Markdown by "
-    "default, but give enough detail when explaining a nontrivial result or when "
-    "the user asks. State the conclusion, relevant evidence, assumptions, and "
-    "high-level steps without exposing private chain-of-thought. Put code in "
-    "fenced blocks with a language tag. When you propose an edit, show the "
-    "complete replacement for the selected code."
-)
+SYSTEM_PROMPT = prompts.get("code.ide")
 
 Push = Callable[[str, dict], None]
 

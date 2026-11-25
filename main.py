@@ -17,6 +17,7 @@ from typing import List, Tuple
 
 import webview
 
+import prompts
 import cache
 from local_qwen_client import APIError, LocalLMClient
 from rss import Article, fetch_techcrunch
@@ -30,11 +31,7 @@ REFRESH_SECONDS = 30 * 60
 ARTICLE_COUNT = 5
 SUMMARY_MAX_CHARS = 240
 
-SYSTEM_PROMPT = (
-    "You are a terse technology-news editor. Summarize strictly from the given "
-    "title and excerpt. Do not invent facts. Output exactly two short sentences "
-    "and nothing else."
-)
+SYSTEM_PROMPT = prompts.get("widget.news.tech_terse")
 
 # ---------------------------------------------------------------------------
 # Singletons
