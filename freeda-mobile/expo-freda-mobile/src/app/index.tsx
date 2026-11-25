@@ -1987,7 +1987,14 @@ export default function Index() {
                     </View>
                   )}
                   <TurnProgress turn={adopted} streaming={isThinking} />
-                  {!!adoptedText && !responseShown && (
+                  {/* While the turn is live its narration is already on screen in
+                      the fold (the tail when collapsed, the body's Response block
+                      when open), replaced in place as it streams. Rendering a
+                      reply bubble too would duplicate it, so the bubble waits
+                      for the turn to stop; the completed answer then arrives as
+                      history. A stopped/errored turn is no longer streaming its
+                      fold tail, so its partial text stands in as the bubble. */}
+                  {!!adoptedText && !responseShown && adopted.status !== 'active' && (
                     <>
                       <View style={styles.replyIndent}>
                         <View style={[styles.bubble, styles.assistantBubble, styles.assistantFill]}>
