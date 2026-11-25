@@ -30,11 +30,13 @@ is a turn left `active`, and how should it end?
 
 1. `live_turn.begin` records `driver_pid` (the process running the turn), in both
    the snapshot and the session journal's `turn` record.
-2. `snapshot()` reconciles at read time (`_reconcile`): an `active` turn whose
-   `driver_pid` is **gone** is returned as `stopped` (with `stale: true` and an
-   "interrupted" error); a legacy turn with no pid is closed only after
-   `_STALE_AFTER_NO_PID` (900 s) of quiet. Readers do not rewrite the stored
-   record, so the writer keeps ownership of it.
+2. `snapshot()` reconciles at read time (`_reconcile`): an `active` turn is
+   closed when its `driver_pid` names **this** process but the turn is not in this
+   process's live registry (the in-place-restart case — the PID survives the
+   exec, so liveness alone cannot see it), or when the driver process is **gone**;
+   a legacy turn with no pid is closed only after `_STALE_AFTER_NO_PID` (900 s) of
+   quiet. Readers do not rewrite the stored record, so the writer keeps ownership
+   of it.
 3. `finish_all_local(status, error)` finishes every turn **this** process still
    owns, and the workspace passes
    `before_restart=api.finish_live_turns_for_restart` to `inplace_restart.install`,
@@ -48,9 +50,9 @@ is a turn left `active`, and how should it end?
 ## Consequence
 
 - Tests: `tests/test_live_turn.py` gains the liveness helper, the read-time
-  reconcile (legacy and session views), the leave-a-live-driver-alone guard, the
-  no-pid quiet rule, and the workspace restart hook. Suite 774 → **780 passed**;
-  evals 41/41 and 11/11; `ruff` clean.
+  reconcile (legacy and session views; dead driver and same-PID restart), the
+  leave-a-live-driver-alone guard, the no-pid quiet rule, and the workspace
+  restart hook. Suite 774 → **781 passed**; evals 41/41 and 11/11; `ruff` clean.
 - Scope is cross-surface: the phone reads the same snapshot, so it benefits too.
   There is no flag — this restores the intended meaning of `active` (a turn that
   is actually running), and changes nothing for a live driver.
