@@ -32,6 +32,17 @@ def _amount(match: re.Match[str] | None) -> str | None:
         return None
 
 
+def dedupe_key(reference: str) -> str:
+    """Stable key for one transaction: its M-PESA reference.
+
+    A reference is unique per transaction, but the *same* event can arrive as two
+    SMS (for example a Safaricom confirmation and a KCB notice that both quote
+    the same M-PESA reference). Keying on the reference alone makes the second
+    one a duplicate, which the old reference+text key did not.
+    """
+    return hashlib.sha256(("ref:" + str(reference or "")).encode("utf-8")).hexdigest()
+
+
 def parse_mpesa_sms(sender: str, body: str, received_at_ms: int | None = None) -> dict[str, Any] | None:
     """Parse a likely Safaricom transaction, returning None for other SMS."""
     text = " ".join(str(body or "").split())
@@ -82,5 +93,5 @@ def parse_mpesa_sms(sender: str, body: str, received_at_ms: int | None = None) -
         "transaction_time": transaction_time,
         "received_at": datetime.fromtimestamp((received_at_ms or int(datetime.now().timestamp() * 1000)) / 1000, timezone.utc).isoformat(),
         "sender": str(sender or "")[:40],
-        "dedupe_key": hashlib.sha256((ref_match.group(1) + "\0" + text).encode("utf-8")).hexdigest(),
+        "dedupe_key": dedupe_key(ref_match.group(1)),
     }

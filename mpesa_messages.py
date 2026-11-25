@@ -3,9 +3,10 @@
 iOS gives no app the SMS inbox, so the shipped Android forwarder cannot help on
 an iPhone. The Messages app already receives the SMS, and with Text Message
 Forwarding the Mac keeps a copy in ``~/Library/Messages/chat.db``. This module
-reads that database **read-only**, copies matching transactions into the same
-local store the phone gateway writes (:mod:`mpesa_store`), and remembers how far
-it has read so a re-run does nothing.
+reads that database **read-only**, copies matching transactions and account
+balances into the same local stores the phone gateway writes
+(:mod:`mpesa_store`, :mod:`mpesa_balances`), and remembers how far it has read so
+a re-run does nothing.
 
 Nothing leaves the machine, and the Messages database is never written.
 """
@@ -18,6 +19,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+import mpesa_balances
 import mpesa_store
 from freeda_core import paths
 
@@ -31,10 +33,11 @@ _APPLE_EPOCH_MS = 978307200000
 
 # M-PESA arrives as an SMS. On a Mac the sender may be a short code rather than
 # the "MPESA" name the iPhone shows, so accept any SMS/MMS as a candidate and
-# let the body check and the parser in ``mpesa_parser`` decide.
+# let the parsers decide — both the transaction parser and the balance parser.
 _SENDER = re.compile(r"M-?PESA|SAFARICOM", re.I)
-_BODY = re.compile(r"\bM-?PESA\b", re.I)
 _SMS_SERVICES = frozenset({"SMS", "MMS"})
+# Only used to sanity-check the typedstream decode below.
+_ECOSYSTEM = re.compile(r"M-?PESA|M-?SHWARI|KCB|POCHI|ZIIDI|SAFARICOM", re.I)
 
 # ``attributedBody`` keeps the string behind an NSString class marker.
 _STRING_MARKERS = (b"\x01\x94\x84\x01\x2b", b"\x94\x84\x01\x2b")
@@ -140,7 +143,7 @@ def decode_attributed(blob: bytes | None) -> str:
         if at == -1:
             continue
         text = _length_prefixed(data, at + len(marker))
-        if text and _BODY.search(text):
+        if text and _ECOSYSTEM.search(text):
             return text
     return _printable(data)
 
@@ -175,7 +178,7 @@ def sync(limit: int = 500) -> dict[str, Any]:
     if not available():
         return {"ok": False, "reason": "Messages database is not readable",
                 "scanned": 0, "matched": 0, "accepted": 0, "duplicates": 0,
-                "cursor": cursor}
+                "balances": 0, "cursor": cursor}
 
     con = _connect(messages_db())
     try:
@@ -197,7 +200,7 @@ def sync(limit: int = 500) -> dict[str, Any]:
     finally:
         con.close()
 
-    scanned = matched = accepted = duplicates = 0
+    scanned = matched = accepted = duplicates = balances = 0
     highest = cursor
     for row in rows:
         highest = max(highest, int(row["rowid"]))
@@ -209,17 +212,22 @@ def sync(limit: int = 500) -> dict[str, Any]:
         if not _SENDER.search(sender) and service not in _SMS_SERVICES:
             continue
         body = _message_body(row)
-        if not body or not _BODY.search(body):
+        if not body:
             continue
-        matched += 1
-        result = mpesa_store.ingest(sender, body, _apple_ms(row["date"]))
+        received_at = _apple_ms(row["date"])
+        result = mpesa_store.ingest(sender, body, received_at)
+        balance = mpesa_balances.ingest(sender, body, received_at)
+        if result.get("accepted") or balance["matched"]:
+            matched += 1
         if result.get("accepted"):
             if result.get("duplicate"):
                 duplicates += 1
             else:
                 accepted += 1
+        balances += balance["stored"]
 
     if highest > cursor:
         _write_cursor(highest)
     return {"ok": True, "scanned": scanned, "matched": matched,
-            "accepted": accepted, "duplicates": duplicates, "cursor": highest}
+            "accepted": accepted, "duplicates": duplicates,
+            "balances": balances, "cursor": highest}

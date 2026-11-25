@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import mpesa_balances
 import mpesa_messages
 import mpesa_store
 
@@ -64,6 +65,7 @@ def wired(tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_MESSAGES_DB", str(db))
     monkeypatch.setenv("FREEDA_MPESA_MESSAGES_CURSOR", str(tmp_path / "cursor.json"))
     monkeypatch.setattr(mpesa_store, "DB_PATH", tmp_path / "mpesa.sqlite3")
+    monkeypatch.setattr(mpesa_balances, "DB_PATH", tmp_path / "mpesa.sqlite3")
     return db
 
 
@@ -183,3 +185,31 @@ def test_imessage_lookalike_is_skipped(wired):
     out = mpesa_messages.sync()
     assert out["matched"] == 0
     assert mpesa_store.stats()["count"] == 0
+
+
+def test_balance_only_message_is_recorded(wired):
+    # An M-Shwari balance note has no transaction and no "M-PESA" word.
+    ns = 1_795_600_000 * 10**9
+    mshwari = ("UKP2530DOO Confirmed . Your M-Shwari Deposit Account balance is "
+               "Ksh0.40 .Transaction cost Ksh 0.00.")
+    _build_db(wired, [(1, "MPESA", mshwari, 0, ns, None)])
+    out = mpesa_messages.sync()
+    assert out["accepted"] == 0
+    assert out["balances"] == 1
+    latest = {b["account"]: b["balance"] for b in mpesa_balances.latest()}
+    assert latest["M-Shwari Deposit"] == "0.40"
+
+
+def test_same_reference_counts_once(wired):
+    # Safaricom and KCB report the same event with one shared M-PESA reference.
+    ns = 1_795_600_000 * 10**9
+    safaricom = ("UKP2530DLM Confirmed. You have received Ksh650.00 from KCB 1 501901 "
+                 "on 25/11/26 at 9:49 PM New M-PESA balance is Ksh653.74.")
+    kcb = ("You have received KES 650.0 from FRED OCHIENG. M-PESA Ref UKP2530DLM. "
+           "Transaction Ref No DKP4HQY0E8")
+    _build_db(wired, [(1, "MPESA", safaricom, 0, ns, None),
+                      (2, "KCB", kcb, 0, ns, None)])
+    out = mpesa_messages.sync()
+    assert out["accepted"] == 1
+    assert out["duplicates"] == 1
+    assert mpesa_store.stats()["count"] == 1

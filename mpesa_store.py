@@ -32,11 +32,42 @@ def _connect() -> sqlite3.Connection:
         sender TEXT NOT NULL
     )""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_mpesa_tx_time ON transactions(transaction_time, received_at)")
+    _migrate_dedupe(conn)
     try:
         os.chmod(DB_PATH.with_name(DB_PATH.name + "-wal"), 0o600)
     except FileNotFoundError:
         pass
     return conn
+
+
+def _migrate_dedupe(conn: sqlite3.Connection) -> None:
+    """One-time move to reference-based dedupe keys, dropping duplicates.
+
+    Older rows keyed on reference+text, so one event reported by two senders
+    (a Safaricom confirmation and a KCB notice) was stored twice. Re-key every
+    row on its reference and delete the extras, so the duplicate cannot return.
+    """
+    conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
+    if conn.execute("SELECT 1 FROM meta WHERE key = 'dedupe_scheme'").fetchone():
+        return
+    from mpesa_parser import dedupe_key
+
+    rows = conn.execute("SELECT id, reference FROM transactions ORDER BY id").fetchall()
+    seen: set[str] = set()
+    keep: list[tuple[str, int]] = []
+    drop: list[int] = []
+    for rid, reference in rows:
+        key = dedupe_key(reference)
+        if key in seen:
+            drop.append(rid)
+        else:
+            seen.add(key)
+            keep.append((key, rid))
+    for rid in drop:                      # delete first: frees the UNIQUE slots
+        conn.execute("DELETE FROM transactions WHERE id = ?", (rid,))
+    for key, rid in keep:
+        conn.execute("UPDATE transactions SET dedupe_key = ? WHERE id = ?", (key, rid))
+    conn.execute("INSERT INTO meta (key, value) VALUES ('dedupe_scheme', 'ref')")
 
 
 @contextmanager
