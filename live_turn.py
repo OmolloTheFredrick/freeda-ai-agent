@@ -529,28 +529,36 @@ def _reconcile(data: dict[str, Any]) -> dict[str, Any]:
     A process that exits mid-turn (a crash, or an in-place restart that skips the
     stream's ``finally``) never calls ``finish``, so its turn would otherwise
     read ``active`` forever and a reconnecting window would keep adopting it.
-    A turn with a ``driver_pid`` is stale the moment that process is gone; a
-    legacy turn with no pid is only treated as abandoned once it has been quiet
-    for longer than any plausible tool call. This only changes the returned view;
-    the writer keeps ownership of the stored record.
+
+    Two signals close it. First, a turn whose ``driver_pid`` names *this* process
+    but is not in this process's live registry was stranded by an earlier image
+    of the same PID -- an in-place restart (``os.execv``) keeps the PID -- so it
+    is stale now. Second, a turn whose driver process is gone is stale; a legacy
+    turn with no pid is only abandoned after a long quiet period. This only
+    changes the returned view; the writer keeps ownership of the stored record.
     """
     if str(data.get("status")) != "active" or not data.get("id"):
         return data
+    stale = {"status": "stopped", "stale": True,
+             "error": data.get("error") or "interrupted (the process running it exited)"}
     pid = data.get("driver_pid")
     if pid is not None:
-        if not _driver_alive(pid):
-            return {**data, "status": "stopped", "stale": True,
-                    "error": data.get("error") or
-                    "interrupted (the process running it exited)"}
-        return data
+        try:
+            pid_int = int(pid)
+        except (TypeError, ValueError):
+            pid_int = None
+        if pid_int == os.getpid():
+            with _BUFFER_LOCK:
+                running = str(data.get("id")) in _TURN_PATHS
+            return data if running else {**data, **stale}
+        return data if _driver_alive(pid_int) else {**data, **stale}
     last = data.get("updated_at") or data.get("started_at")
     try:
         last = float(last)
     except (TypeError, ValueError):
         return data
     if last and (time.time() - last) > _STALE_AFTER_NO_PID:
-        return {**data, "status": "stopped", "stale": True,
-                "error": data.get("error") or "interrupted (no longer running)"}
+        return {**data, **stale}
     return data
 
 
