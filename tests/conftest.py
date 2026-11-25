@@ -3,10 +3,25 @@
 Phase 0 (decision C11): the first tests in the repo to use pytest. Any test
 that touches Freeda state must point ``FREEDA_HOME`` at a temp directory via
 the ``freeda_home`` fixture, so the real ``~/.freeda`` is never read or written.
+
+``FREEDA_HOME`` alone is not enough: several modules resolve their files from
+``Path.home() / ".freeda"`` *at import time* (``code_backend``, ``freeda_sessions``,
+``live_turn``, ``usage_metrics``, ...), so they ignore a fixture that runs later.
+A test that forgot the matching fixture therefore wrote the real ``~/.freeda``.
+This was not theoretical: a stray ``code_backend.new_conversation()`` (reached
+from ``workspace.new_session()`` via ``assistant.Z.c``) rewrote the real
+``~/.freeda/code_backend.json`` and moved the active conversation pointer while a
+code turn was in flight -- the next prompt then continued the wrong conversation
+as a brand-new session. Pointing every per-store env override at a throwaway
+root *before* the test modules import them keeps the real state untouched; see
+decision 0040.
 """
 from __future__ import annotations
 
+import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -14,6 +29,60 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+#: Every ``~/.freeda``-rooted store the suite may reach, and its file under the
+#: throwaway state root. Each name is a documented env override on its module.
+_ISOLATED_STATE_ENV = {
+    "FREEDA_CODE_BACKEND_SETTINGS": "code_backend.json",
+    "FREEDA_CODE_SESSIONS": "code_sessions.json",
+    "FREEDA_COPILOT_SESSIONS": "copilot_sessions.json",
+    "FREEDA_CONVERSATIONS_DIR": "conversations",
+    "FREEDA_LOCK_DIR": "locks",
+    "FREEDA_USAGE_LEDGER": "usage.jsonl",
+    "FREEDA_LIVE_TURN_FILE": "live_turn.json",
+    "FREEDA_LIVE_DIR": "live",
+    "FREEDA_SESSIONS_INDEX": "sessions.json",
+    # Deliberately *not* FREEDA_SHARED_CHAT: session_model.shared_chat_path()
+    # already honours FREEDA_HOME, and tests point it at ``freeda_home``.
+    "FREEDA_ATTACHMENTS_DIR": "attachments",
+    "FREEDA_THUMB_DIR": "thumbs",
+    "FREEDA_APPROVAL_DIR": "approvals",
+    "FREEDA_REASONING_DIR": "reasoning",
+}
+
+_STATE_ROOT = Path(tempfile.mkdtemp(prefix="freeda-tests-"))
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Redirect every per-store path before any test module imports it."""
+    for name, rel in _ISOLATED_STATE_ENV.items():
+        os.environ[name] = str(_STATE_ROOT / rel)
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    shutil.rmtree(_STATE_ROOT, ignore_errors=True)
+
+
+@pytest.fixture(scope="session")
+def isolated_state_root() -> Path:
+    """The temp root the suite's ``~/.freeda`` stores were redirected to."""
+    return _STATE_ROOT
+
+
+@pytest.fixture(autouse=True)
+def _isolate_shared_chat(monkeypatch):
+    """Keep a published shared chat off the real home.
+
+    ``local_qwen_client`` captures ``~/.freeda/shared_chat.json`` at import, so
+    the ``FREEDA_HOME`` fixture cannot move it. ``session_model`` resolves the
+    same file through ``FREEDA_HOME`` (``shared_chat_path``) and is deliberately
+    left alone, because tests point *it* at ``freeda_home``.
+    """
+    import local_qwen_client as lqc
+
+    monkeypatch.setattr(lqc, "SHARED_CHAT", _STATE_ROOT / "shared_chat.json")
+    monkeypatch.setattr(lqc, "SHARED_CHAT_LOCK",
+                        _STATE_ROOT / "locks" / "chat_turn.lock")
 
 
 @pytest.fixture
