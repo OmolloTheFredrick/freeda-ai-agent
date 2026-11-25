@@ -1541,9 +1541,10 @@ export default function Index() {
       setBlocks(blocks);
     };
     const step = () => {
-      // A new step: the narration/reasoning tail tracks the current step, and the
-      // next thought starts a fresh block.
-      localStreamRef.current = '';
+      // A step (tool/thought/notice) pauses the narration but must not clear it:
+      // the last narration stays in the fold tail until the next text part
+      // replaces it. The text branch resets its own merge base when a new part
+      // starts, so the displayed `stream` is left untouched here.
       localReasoningRef.current = '';
     };
 
@@ -1557,7 +1558,9 @@ export default function Index() {
           // The answer bubble only appears with the final reply below, so a
           // "Picking up the investigation…" line is never mistaken for the
           // response.
-          const stream = mergeLiveText(localStreamRef.current, ev.text);
+          const tail = localBlocksRef.current[localBlocksRef.current.length - 1];
+          const base = tail && tail.kind === 'text' ? localStreamRef.current : '';
+          const stream = mergeLiveText(base, ev.text);
           localStreamRef.current = stream;
           mergeBlock('text', stream);
           setLocalTurn(prev => (prev ? { ...prev, stream } : prev));

@@ -1584,6 +1584,9 @@ ta.addEventListener('paste', (e) => {
 /* ---------- Chat rendering ---------- */
 const stream = $('chatStream');
 let curTurn = null, curText = null, curRaw = '', tools = {};
+// A text part that a later step (tool/thought/notice) has moved past: it stays
+// on screen until the *next* text part replaces it, then folds.
+let curTextDone = false;
 let curReason = null, curReasonRaw = '';
 // Live OpenCode transcript state: `liveParts` maps a delta key to the bubble
 // it streams into, `histTools` remembers replayed tool cards so a later
@@ -1743,10 +1746,12 @@ function paintAdoptedProgress(snapshot) {
       }
     };
     if (blocks.length) {
-      // The trailing text block is the response the bubble already shows (the
-      // turn's current part); every earlier part is narration that folds.
-      const tailText = blocks[blocks.length - 1] && blocks[blocks.length - 1].kind === 'text';
-      blocks.forEach((b, i) => { if (!(tailText && i === blocks.length - 1)) paint(b, i); });
+      // The bubble holds the latest narration part (the snapshot's `stream`);
+      // every earlier text part folds. Skip the *last text* block however many
+      // tool/thought blocks follow it, so the running narration is not doubled.
+      let lastText = -1;
+      blocks.forEach((b, i) => { if (b.kind === 'text') lastText = i; });
+      blocks.forEach((b, i) => { if (i !== lastText) paint(b, i); });
     } else {
       const reasoning = String((snapshot && snapshot.reasoning) || '').trim();
       if (reasoning) a.body.appendChild(adoptedBlockNode({ kind: 'reasoning', text: reasoning }));
@@ -2132,6 +2137,7 @@ function startTurn() {
   curTurnStartedAt = Date.now();
   curText = null; curRaw = ''; tools = {}; curReason = null; curReasonRaw = '';
   liveTurnMeta = null;
+  curTextDone = false;
   setFold(curTurn, { label: 'Thinking', tone: 'active', meta: '' });
   lucide.createIcons(); scrollDown();
 }
@@ -2199,7 +2205,7 @@ function copyTranscriptText(value, button) {
 function codeCompaction(p = {}) {
   if (!curTurn) startTurn();
   if (p.phase === 'start') {
-    foldTextPart();
+    curTextDone = true;
     activeCodeCompaction = compactionCard({ meta: p.reason || '' });
     activeCodeCompaction.querySelector('.c-lbl').textContent = 'compacting context…';
     activeCodeCompactionRaw = '';
@@ -2275,12 +2281,13 @@ function foldTextPart() {
   }
   if (curText && curText.remove) curText.remove();
   curText = null; curRaw = '';
+  curTextDone = false;
 }
 function appendReasoning(t, seq) {
   if (!t) return;
   if (!curTurn) startTurn();
   if (!curReason) {
-    foldTextPart();
+    curTextDone = true;
     const det = reasonCard('', 'reasoning');
     det.dataset.seq = String(seq || '');
     turnBody(curTurn).appendChild(det);
@@ -2313,7 +2320,7 @@ function toolStart(p) {
     '<pre class="args bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(JSON.stringify(args || {}, null, 2)) + '</pre>' +
     '<div class="text-slate-500">output</div><pre class="res bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-slate-500">waiting for the tool to finish</pre></div>';
   if (p && p.seq) d.dataset.seq = String(p.seq);
-  foldTextPart();
+  curTextDone = true;
   turnBody(curTurn).appendChild(d); tools[id] = d;
   setFold(curTurn, { label: 'Running ' + (name || 'tool'), tone: 'active', meta: foldMetaText(curTurn) });
   lucide.createIcons(); scrollDown();
@@ -2346,6 +2353,9 @@ function toolEnd({ id, result, ms, error }) {
 }
 function appendText(t, seq) {
   endReasoning();
+  // The previous part was moved past by a step: fold it now so this part
+  // replaces it in place, rather than folding it the moment the step began.
+  if (curText && curTextDone) foldTextPart();
   if (!curText) {
     curText = document.createElement('div');
     if (seq) curText.dataset.seq = String(seq);
@@ -2362,9 +2372,11 @@ function liveEnsureTurn() {
   return liveTurn;
 }
 function liveStep() { liveEnsureTurn(); liveTouch(); lastRetry = ''; }
-/* Fold this live turn's visible narration into its body and drop the bubble, so
-   a finished part is replaced in place and only the turn's final response stays
-   a bubble -- the same shape the phone's fold gives intermediate text. */
+/* Fold every finished text part of this live turn into its body and drop its
+   bubble, so only the turn's *latest* narration stays a bubble. Called when a
+   new text part starts (the old one is replaced in place) -- not on a tool or
+   thought boundary, which only pauses the narration: it stays on screen until
+   the next part replaces it, then folds. */
 function liveFoldText() {
   Object.keys(liveParts).forEach((k) => {
     const s = liveParts[k];
@@ -2404,7 +2416,6 @@ function liveTextEnd(p) {
 function liveReasonStart(p) {
   const key = p && p.key; if (!key || liveParts[key]) return;
   liveEnsureTurn(); liveTouch();
-  liveFoldText();
   const det = document.createElement('details');
   det.className = 'reason card rounded-xl';
   det.innerHTML =
@@ -2438,7 +2449,6 @@ function liveReasonEnd(p) {
 }
 function liveToolStart(p) {
   liveEnsureTurn(); liveTouch();
-  liveFoldText();
   curTurn = liveTurn;  // toolStart appends to curTurn and registers tools[id]
   toolStart(p);
 }
@@ -2555,7 +2565,6 @@ function appendTurnItem(turn, node, item) {
 function liveItem(p) {
   if (!p) return;
   liveEnsureTurn();
-  liveFoldText();
   appendTurnItem(liveTurn, itemNode(p), p);
   lastLiveAt = Date.now();
   if (window.lucide) lucide.createIcons();
@@ -2566,7 +2575,6 @@ function liveCompaction(p) {
   p = p || {};
   if (p.phase === 'start') {
     liveEnsureTurn(); liveTouch('Compacting context');
-    liveFoldText();
     liveCompact = compactionCard({ meta: p.reason || '' }); liveCompactRaw = '';
     liveCompact.querySelector('.c-lbl').textContent = 'compacting context\u2026';
     turnBody(liveTurn).appendChild(liveCompact);
@@ -3621,7 +3629,7 @@ const FreedaBridge = {
     else if (kind === 'tool_end') toolEnd(p);
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || '', p.seq); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown'), p.seq); finish(); refreshModelInfo(); }
-    else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); foldTextPart(); appendTurnItem(curTurn, noticeChip(p), p); if (window.lucide) lucide.createIcons(); scrollDown(); }
+    else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); curTextDone = true; appendTurnItem(curTurn, noticeChip(p), p); if (window.lucide) lucide.createIcons(); scrollDown(); }
     else if (kind === 'model') {
       const agents = { opencode: 'OpenCode', copilot: 'Copilot', codex: 'Codex' };
       if (mode === 'code' && p.backend) liveTurnMeta = { agent: agents[p.backend] || p.backend, model: p.name || p.id || '' };

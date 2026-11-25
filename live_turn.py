@@ -176,12 +176,15 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
     data["seq"] = int(lines[-1].get("seq") or 0)
     data["events"] = data["events"][-500:]
     _apply_ops(data, ops)
-    # `text` is every text part joined; `stream` is the part still in flight --
-    # the trailing text block -- so a surface can show the current narration and
-    # replace it in place instead of appending every earlier part to one bubble.
+    # `text` is every text part joined; `stream` is the latest narration part --
+    # the last text block even after a tool or thought follows it -- so a surface
+    # keeps showing it and replaces it only when the next part arrives. Using the
+    # *trailing* block blanked the tail the moment a tool started (a flash).
     blocks = data.get("blocks") or []
-    if blocks and blocks[-1].get("kind") == "text":
-        data["stream"] = str(blocks[-1].get("text") or "")
+    for block in reversed(blocks):
+        if block.get("kind") == "text":
+            data["stream"] = str(block.get("text") or "")
+            break
     return data
 
 
