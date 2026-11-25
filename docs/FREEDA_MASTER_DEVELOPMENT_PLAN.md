@@ -142,6 +142,10 @@ Recognised today: `FREEDA_CODE_NATIVE` (`freeda_core/coding_agents/__init__.py`)
   workspace restarted" note, never an error. Refreshing the live turn no longer
   draws a second row while this window is already streaming it. `live_turn` also
   reconciles a turn whose driver process has exited (decisions 0058, 0059).
+  Because `before_restart` runs in the image being replaced, a change to that
+  wait takes effect on the restart **after** the one that loads it; to deploy
+  such a change without cutting the running turn, have the outgoing image finish
+  the turn first (for example queue the SIGHUP behind the turn).
 
 ### 0.7 Data migrations and rollback
 

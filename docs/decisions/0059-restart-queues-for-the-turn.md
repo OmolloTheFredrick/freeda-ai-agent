@@ -49,5 +49,9 @@ part.
   11/11; `ruff` clean.
 - §0.6's "queue the restart if it would cut a streaming turn" is now met by
   waiting, not by cutting.
+- `before_restart` runs in the outgoing image, so the wait applies to the restart
+  **after** the one that loads it. The loading restart still ran the old hook, so
+  it was performed by a detached waiter that let the running turn end and be
+  logged before sending the SIGHUP.
 - The double-render guard is UI-only (the workspace has no JS test harness); it
   is reviewed against `liveTurn`/`adoptLiveTurn` rather than unit-tested.
