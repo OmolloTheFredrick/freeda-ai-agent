@@ -118,6 +118,8 @@ one probe per interval is enough.
 
 ## 5. Git hygiene
 
+- **Never work directly on `main`.** Make your edits on a new branch, or an existing relevant
+  one, and merge only after the owner approves or the tests pass — never before.
 - Work on a branch named for the phase (for example `feat/code-native-c2`). Confirm the branch
   is based on the current `main` (`git merge-base`) before you start and before you commit.
 - Stage only the files that belong to your task. Never `git add -A` or `git add .`.
