@@ -202,7 +202,7 @@ Status by track:
 | Model registry + roles + absolute cap | **Implemented** (`freeda_core/models.py`, decision `0032`; `FREEDA_COMPACT_ABS_TOKENS`). **Data policy not built.** |
 | Snapshot hardening | **Implemented** (`063ea81`: liveness on every hit, forget wipes cache, atomic writers). |
 | Code mode C1–C5a | **Implemented**: adapters behind `FREEDA_CODE_NATIVE`; `code_task` family for OpenCode/Codex/Copilot; jail tools; `inplace`/`worktree` isolation; single approved re-run; archive ingestion of runs as hidden sessions. **C5b–C6 not built.** |
-| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) and the desktop turn fold (Phase 3.1) shipped; Phases 3.3–3.4, Phase 4 polish, Phase 5 orbs **not built** (live-turns doc rev 17). |
+| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) and the desktop turn fold (Phase 3.1) shipped; phone session-scoped adopt and the "live in another chat" badge (Phase 3.3) shipped; Phase 3.4, Phase 4 polish, Phase 5 orbs **not built** (live-turns doc rev 19). |
 | Daily self-reflection (digest) | **Implemented** (`freeda_core/reflection.py`, decision `0027`) — this is the *daily "what did I do" digest*, not the lessons engine (W8). |
 | Self model governance | **Only seeded**: `self_get`/`self_set` write `global/identity.md` via the approval queue (Phase 2, decision `0005`). No `self.db`, versions, ratification CLI, or digest. |
 | Not built | Scheduler/autonomy runtime; unified session store + activity ledger + presence + situation; agent 8b spawn; code C5b–C6; lessons reflection engine; governed self model; user models; research engine + knowledge graph; YouTube learning; tasks/planner/briefing; multi-user (Phase 9); model data policy; desktop live-turn fold. No `FREEDA_AUTONOMY` / `FREEDA_TASKS` / `FREEDA_SELF` / `FREEDA_RESEARCH` / `FREEDA_MULTIUSER` appears anywhere in the tree. |
@@ -909,7 +909,7 @@ the flag-off matrix is byte-identical.
 
 ## W16. Cross-surface live turns: desktop fold and polish
 
-Source: `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 18). Mobile is the shipped PoC;
+Source: `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 19). Mobile is the shipped PoC;
 the server half (session-scoped journal + workspace publishing + cross-surface
 stop) is shipped.
 
@@ -947,12 +947,16 @@ Done:
   running in another chat is no longer read or adopted as this one's; `live_turn.claim`
   takes an optional `session` and records the takeover in that conversation's journal
   (decision 0044). No phone rebuild.
+- **Phone "live in another chat" badge (Phase 3.3)**: `live_turn.elsewhere` reports
+  the newest active turn in a different session (from the per-principal,
+  cross-session document); the bridge folds it into the `chat.live` reply as
+  `elsewhere`, and the phone shows a "Live in another chat" pill (top-left) instead
+  of adopting a foreign turn, refreshed on connect/resume/jump-to-latest
+  (decision 0045).
 
 Open:
 
-1. **Phase 3.3 (badge) and 3.4** — the phone "live in another chat" badge (a
-   session-less read that detects a foreign active turn); split
-   `micNotice`/`statusNotice`.
+1. **Phase 3.4** — split `micNotice`/`statusNotice`.
 2. **Phase 4** — polish: duration ("Thought for Ns"), history-vs-live event-count
    reconcile, shared renderer; the desktop fold drops the phone's live narration
    tail (a deliberate deviation — the reply bubble already shows it), which the
