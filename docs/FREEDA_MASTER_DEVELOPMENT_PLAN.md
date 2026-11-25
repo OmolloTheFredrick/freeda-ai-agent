@@ -53,10 +53,10 @@ starting point. Corrections, each grounded:
 | **tiers plan** | `docs/MEMORY_TIERS_PLAN.md` (rev 1) | M0–M7 memory-tier build order. |
 | **tiers doc** | `docs/FREEDA_MEMORY_TIERS.md` | The memory-tier design rationale. |
 | **routing plan** | `docs/MODEL_ROUTING_PLAN.md` (rev 1) | Model tiers, per-turn router, cost cap, new modes. |
-| **live-turns doc** | `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 22) | Cross-surface live turns and Claude-style folds. |
+| **live-turns doc** | `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 23) | Cross-surface live turns and Claude-style folds. |
 | **self-dev plan (SD)** | `docs/FREEDA_SELF_DEVELOPMENT_PLAN.md` (v1, `139887f`) | Track S design: scheduler, sessions, reflection, self model, user models, research, YouTube, tasks; phases S0–S8. Detailed source for W4/W5/W8–W13/W15. |
 | **atlas** | `PROJECT_ATLAS.md` (root, 2026-10-27) | Structural map. Stale on status. Do not cite for status. |
-| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0047**. |
+| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0048**. |
 
 The self-development design document exists (`docs/FREEDA_SELF_DEVELOPMENT_PLAN.md`,
 Track S, commit `139887f`). The W8–W13 tasks here are the same work at a coarser
@@ -202,7 +202,7 @@ Status by track:
 | Model registry + roles + absolute cap | **Implemented** (`freeda_core/models.py`, decision `0032`; `FREEDA_COMPACT_ABS_TOKENS`). **Data policy not built.** |
 | Snapshot hardening | **Implemented** (`063ea81`: liveness on every hit, forget wipes cache, atomic writers). |
 | Code mode C1–C5a | **Implemented**: adapters behind `FREEDA_CODE_NATIVE`; `code_task` family for OpenCode/Codex/Copilot; jail tools; `inplace`/`worktree` isolation; single approved re-run; archive ingestion of runs as hidden sessions. **C5b–C6 not built.** |
-| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) and the desktop turn fold (Phase 3.1) shipped; phone session-scoped adopt (Phase 3.3), the "live in another chat" badge (Phase 3.3, decision 0045) and the notice split (Phase 3.4) shipped; Phase 4 fold polish shipped (decision 0046) and the desktop narration fold shipped (decision 0047); Phase 5 orbs **not built** (live-turns doc rev 22). |
+| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) and the desktop turn fold (Phase 3.1) shipped; phone session-scoped adopt (Phase 3.3), the "live in another chat" badge (Phase 3.3, decision 0045) and the notice split (Phase 3.4) shipped; Phase 4 fold polish shipped (decision 0046), the desktop narration fold shipped (decision 0047) and the phone's remote-turn narration fold shipped (decision 0048); Phase 5 orbs **not built** (live-turns doc rev 23). |
 | Daily self-reflection (digest) | **Implemented** (`freeda_core/reflection.py`, decision `0027`) — this is the *daily "what did I do" digest*, not the lessons engine (W8). |
 | Self model governance | **Only seeded**: `self_get`/`self_set` write `global/identity.md` via the approval queue (Phase 2, decision `0005`). No `self.db`, versions, ratification CLI, or digest. |
 | Not built | Scheduler/autonomy runtime; unified session store + activity ledger + presence + situation; agent 8b spawn; code C5b–C6; lessons reflection engine; governed self model; user models; research engine + knowledge graph; YouTube learning; tasks/planner/briefing; multi-user (Phase 9); model data policy; desktop live-turn fold. No `FREEDA_AUTONOMY` / `FREEDA_TASKS` / `FREEDA_SELF` / `FREEDA_RESEARCH` / `FREEDA_MULTIUSER` appears anywhere in the tree. |
@@ -909,7 +909,7 @@ the flag-off matrix is byte-identical.
 
 ## W16. Cross-surface live turns: desktop fold and polish
 
-Source: `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 22). Mobile is the shipped PoC;
+Source: `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 23). Mobile is the shipped PoC;
 the server half (session-scoped journal + workspace publishing + cross-surface
 stop) is shipped.
 
@@ -975,6 +975,13 @@ Done:
   older-page merge folds the older page's reply). Folding reply text does not
   change the step count (`answerCard` is tagged and skipped by `foldWorkCount`)
   (decision 0047).
+- **Phone remote-turn narration fold**: watching a turn started on another device
+  no longer shows its text twice. While the turn streams, its narration lives
+  only in the fold — the tail when collapsed, the body's Response block when
+  open — replaced in place; the reply bubble waits until the turn stops
+  (`adopted.status !== 'active'`), so a completed turn arrives as history with
+  its reply and fold, and a stopped/errored turn's partial text still stands as
+  the bubble (decision 0048).
 
 Open:
 
