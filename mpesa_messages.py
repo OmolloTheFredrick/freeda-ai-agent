@@ -167,6 +167,28 @@ def _write_cursor(rowid: int) -> None:
     paths.write_private(cursor_path(), json.dumps({"rowid": int(rowid)}))
 
 
+def ingest_message(sender: str, body: str, received_at_ms: int | None = None,
+                   is_from_me: bool = False) -> dict[str, int]:
+    """Feed one message through both parsers; return counts only.
+
+    Shared by this reader and the iOS backup reader (:mod:`mpesa_ios_backup`) so
+    the two routes store exactly the same way: the transaction parser
+    (:mod:`mpesa_store`) and the balance parser (:mod:`mpesa_balances`) each see
+    the body and decide. ``matched`` counts a body either parser recognised.
+    """
+    if is_from_me or not body:
+        return {"matched": 0, "accepted": 0, "duplicate": 0, "balances": 0}
+    result = mpesa_store.ingest(sender, body, received_at_ms)
+    balance = mpesa_balances.ingest(sender, body, received_at_ms)
+    duplicate = bool(result.get("accepted") and result.get("duplicate"))
+    return {
+        "matched": 1 if (result.get("accepted") or balance["matched"]) else 0,
+        "accepted": 1 if (result.get("accepted") and not duplicate) else 0,
+        "duplicate": 1 if duplicate else 0,
+        "balances": balance["stored"],
+    }
+
+
 def sync(limit: int = 500) -> dict[str, Any]:
     """Copy new M-PESA messages into the local store; return counts only.
 
@@ -214,17 +236,11 @@ def sync(limit: int = 500) -> dict[str, Any]:
         body = _message_body(row)
         if not body:
             continue
-        received_at = _apple_ms(row["date"])
-        result = mpesa_store.ingest(sender, body, received_at)
-        balance = mpesa_balances.ingest(sender, body, received_at)
-        if result.get("accepted") or balance["matched"]:
-            matched += 1
-        if result.get("accepted"):
-            if result.get("duplicate"):
-                duplicates += 1
-            else:
-                accepted += 1
-        balances += balance["stored"]
+        counts = ingest_message(sender, body, _apple_ms(row["date"]))
+        matched += counts["matched"]
+        accepted += counts["accepted"]
+        duplicates += counts["duplicate"]
+        balances += counts["balances"]
 
     if highest > cursor:
         _write_cursor(highest)

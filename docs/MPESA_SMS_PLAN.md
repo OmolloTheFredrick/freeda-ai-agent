@@ -1,12 +1,14 @@
 # M-PESA SMS on iPhone: implementation plan
 
-- Status: M1, tool-side M2 and balances (M3a) shipped and verified live; poller,
+- Status: M1, tool-side M2 and balances (M3a) shipped and verified live; M5 (iOS
+  backup history import) shipped and unit-tested, awaiting a real backup; poller,
   CLI and spending insights deferred
 - Owner: Fred
-- Related code: `mpesa_parser.py`, `mpesa_store.py`, `mpesa_tool.py`,
-  `mpesa_gateway.py`, `mobile_bridge.py`,
+- Related code: `mpesa_parser.py`, `mpesa_store.py`, `mpesa_balances.py`,
+  `mpesa_ios_backup.py`, `mpesa_tool.py`, `mpesa_gateway.py`, `mobile_bridge.py`,
   `freeda-mobile/expo-freda-mobile/modules/mpesa-gateway/`
-- Decision: `0055` (route choice + read-only, flag-off design)
+- Decision: `0055` (route choice + read-only, flag-off design), `0056` (balances +
+  reference dedupe), `0057` (iOS backup reader: format, decryption, security)
 
 ## 1. Goal
 
@@ -84,6 +86,34 @@ would keep the store warm for code mode and dashboards.
 
 - Document the EAS commands and verify the gateway; no code change expected.
 
+### M5 — iOS backup history import ✅ shipped (`mpesa_ios_backup.py`)
+
+Forwarding cannot backfill (§8), so the backlog is only in a Finder backup. This
+module reads `Library/SMS/sms.db` out of a backup and runs it through the same
+parsers as route A.
+
+- **Where.** Backups under `~/Library/Application Support/MobileSync/Backup/`
+  (override `FREEDA_IOS_BACKUP_DIR`); `list_backups()` reads `Info.plist` +
+  `Manifest.plist` and returns them newest-first.
+- **Encrypted backups.** `Manifest.plist` → `BackupKeyBag` (TLV). The class keys
+  are unwrapped with a key derived from the passphrase by **PBKDF2-SHA256**
+  (`DPSL`/`DPIC`) then **PBKDF2-SHA1** (`SALT`/`ITER`), guarded by iteration caps
+  (20M / 1M). `ManifestKey` and each file's `EncryptionKey` are unwrapped
+  (RFC 3394) with the class key, and files are AES-256-CBC with a **zero IV as one
+  continuous stream**, read in 1 MiB chunks with only the last chunk's padding
+  removed. `ManifestKey`'s first 4 bytes (LE) are the protection class.
+- **Unencrypted backups** copy `sms.db` as-is (no `EncryptionKey`).
+- **Flow.** `sync()` decrypts just that one file to a `0600` temp, opens it
+  read-only, pages `message`/`handle` rows past a cursor, and calls
+  `mpesa_messages.ingest_message` — so transactions, balances and reference
+  dedupe behave exactly as the live route. The temp directory is removed in a
+  `finally`.
+- **Cursor.** `<home>/mpesa_ios_backup.json` keyed by backup name + highest
+  `ROWID`; a different backup resets it, so a new phone re-reads from the start.
+- **CLI.** `python mpesa_ios_backup.py --list`, or a run with `--backup DIR`,
+  `--password-stdin`, `--limit N`. Off unless `FREEDA_MPESA_IOS_BACKUP` is set.
+- **Not yet run against a real backup** — see §8.
+
 ## 5. Flags and configuration
 
 Flags default **off**, so today's behaviour is unchanged until enabled (§7).
@@ -95,6 +125,10 @@ Flags default **off**, so today's behaviour is unchanged until enabled (§7).
 | `FREEDA_MPESA_SYNC_SECONDS` | `300` | Bridge poll interval (deferred; not read yet). |
 | `FREEDA_MPESA_DB` | `~/.freeda/mpesa.sqlite3` | The store the tool reads (existing). |
 | `FREEDA_MPESA_TOKEN` | unset | Route B gateway token (existing). |
+| `FREEDA_MPESA_IOS_BACKUP` | off | Gate for the iOS backup reader (route M5). |
+| `FREEDA_IOS_BACKUP_DIR` | `~/Library/Application Support/MobileSync/Backup` | Where to look for backups. |
+| `FREEDA_IOS_BACKUP_PASSWORD` | unset | Backup passphrase (env only; never logged/stored). |
+| `FREEDA_MPESA_IOS_BACKUP_CURSOR` | `<home>/mpesa_ios_backup.json` | Import cursor path. |
 
 ## 6. Owner setup
 
@@ -121,6 +155,12 @@ process then reloads from `.env`. Verify a flag through the reader
 - `tests/test_mpesa_balances.py`: every balance layout, plus `latest()`/`stats()`.
 - `tests/test_mpesa_store.py`: the reference-dedupe migration (drops a
   pre-existing double, is idempotent) and that distinct references are kept.
+- `tests/test_mpesa_ios_backup.py`: builds a small **encrypted** backup in a temp
+  folder (keybag, wrapped class/file keys, AES-CBC files) and checks the reader
+  recovers M-PESA rows, stores balances, is idempotent, refuses a wrong/absent
+  passphrase, reads an unencrypted backup, auto-picks the newest backup, resets
+  the cursor on a new phone, and round-trips a >1 MiB payload across the chunk
+  boundary (asserting the temp file is `0600`).
 
 ## 8. Risks and UNKNOWN
 
@@ -143,6 +183,16 @@ process then reloads from `.env`. Verify a flag through the reader
   personal one, and all iMessage rows are months old. The sender is a bare short
   code, so the reader now keys on `service` (SMS/MMS) rather than the sender
   name.
+- **iOS backup reader (M5) — built, not yet verified live.** `mpesa_ios_backup.py`
+  is unit-tested against a synthetic **encrypted** backup generated with the same
+  spec, but no real backup exists on this Mac
+  (`~/Library/Application Support/MobileSync/` is absent), so a first live run is
+  pending. The two-stage KDF and the continuous-CBC file stream follow the public
+  format (`iphone_backup_decrypt` / `iphone-dataprotection`); the keybag layout
+  must be confirmed against the owner's iOS version. **UNKNOWN:** the iOS version,
+  and whether the real `sms.db`'s decrypted size matches the manifest's `Size`
+  (the reference library warns they routinely differ for live databases; we
+  ignore `Size` and trust the decrypted bytes).
 - Full Disk Access is per-binary, so the code backend, the Mini app, the
   workspace and the bridge Python each need it. Confirmed granted for the code
   backend/workspace; Mini and bridge were restarted by the owner.
@@ -155,3 +205,6 @@ process then reloads from `.env`. Verify a flag through the reader
   flag default off.
 - `0056`: balances tracked beside transactions; the scan covers the M-PESA
   ecosystem (KCB, M-Shwari, ZIIDI); transactions dedupe on the reference.
+- `0057`: an iOS backup reader for SMS history; the encrypted-backup format and
+  decryption, the read-only/private-temp/env-passphrase security posture, and the
+  flag-off design.
