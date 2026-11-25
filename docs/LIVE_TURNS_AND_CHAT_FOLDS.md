@@ -1,11 +1,11 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-25 (rev 21)
+Date: 2026-11-25 (rev 22)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
 Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
 session-scoped adopt (decision 0044) and the "live in another chat" badge
 (decision 0045) shipped; phone 3.4 (notice split) shipped; Phase 4 fold polish
-shipped (decision 0046)
+shipped (decision 0046); desktop narration fold shipped (decision 0047)
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -446,6 +446,25 @@ Step 5's on-device `cat` is the remaining manual check (Phase 3 makes the reader
   through `historyTool` (the live/history card); adopted notices/routes use
   `itemNode`. The phone already shared one `TurnProgress` renderer.
 
+### Phase 4 follow-up — narration folds, only the reply stays (rev 22, decision 0047)
+
+The desktop used to keep every narration segment as its own reply bubble.
+In-between text now behaves like the phone's fold:
+
+- When the next part starts -- a new text part, a thought, a tool call, a
+  notice, or a context compaction -- the text on screen folds into the fold body
+  as a collapsed `response` row (`answerCard`) and its bubble is removed. So a
+  running turn replaces the current narration in place instead of stacking
+  bubbles, and a finished turn keeps one visible bubble: its final response.
+- Three paths get the same rule: the turn this window drives through `onEvent`
+  (`foldTextPart` at each structural boundary), the watched OpenCode transcript
+  (`liveFoldText`), and history (`transcriptItemsFrag` keeps only the last
+  assistant text per turn as a bubble; the older-page merge folds the older
+  page's reply before the newer content moves across).
+- `answerCard` is tagged `data-narration`, so `foldWorkCount` still counts
+  thoughts, tools and notices -- folding reply text into the body does not
+  inflate the step count.
+
 ### Phase 5 — orbs (unchanged)
 
 App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
@@ -470,7 +489,8 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `freeda-mobile/.../src/app/index.tsx` (notice split, rev 20) | `statusNotice` state + 4.5s auto-clear effect; chat/recovery messages (live-turn refresh, Work-from-here, mode switch, new chat) routed to it; `micNotice` keeps microphone/attachment problems only; both cleared on a fresh socket; neutral `statusNotice` style |
 | `workspace.py`, `index.tsx`, `gateway.ts` (fold polish, Phase 4, decision 0046) | duration `Thought for Ns` from `started_at`/`finished_at` (`foldElapsedMs`/`foldDuration` on desktop, `turnElapsedMs`/`formatDuration` on phone; the desktop's own turn timed start→finish); phone fold meta counts durable steps (tool + reasoning blocks) not raw events; one desktop `reasonCard` for live/adopted/history, adopted tools through `historyTool`, adopted notices/routes through `itemNode` |
 | `workspace.py` (desktop fold, decision 0042) | `botTurn` builds a `.fold` per turn (dot, label, meta, chevron, tail) with work in `.fold-body`; `turnBody`/`turnFold`/`setFold`/`foldMetaText` helpers; `appendTurnItem`, `startTurn`/`finish`, `appendReasoning`, `toolStart`/`toolEnd`, `appendText`, compaction, live/adopt/history render all route through the fold; `adoptLiveTurn` paints the fold from `snapshot.blocks` (`adoptedBlockNode`/`foldActivity`); `loadOlderTranscript` merges one fold across a page boundary |
-| `tests/test_workspace_fold.py` | structural guard: collapsed-by-default rule, work routed to the body, history `Completed` fold, single fold after an older-page merge; Phase 4 guards (duration label, one reasoning renderer, one tool renderer) |
+| `tests/test_workspace_fold.py` | structural guard: collapsed-by-default rule, work routed to the body, history `Completed` fold, single fold after an older-page merge; Phase 4 guards (duration label, one reasoning renderer, one tool renderer); narration-fold guards (boundary folding, one bubble per part, live/history/merge folding, narration not counted as a step) |
+| `workspace.py` (narration fold, Phase 4 follow-up, decision 0047) | `answerCard` + `foldTextPart`; boundaries fold the text on screen instead of discarding it (own turn, watched transcript, history, older-page merge); `foldWorkCount` skips `data-narration` |
 | `freeda-mobile/.../src/lib/gateway.ts` | `LiveTurnSnapshot.session`/`seq` |
 
 ---
@@ -516,6 +536,15 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
   adopted tools/notices through `historyTool`/`itemNode`, with no duplicate
   markup. Tests: the three structural guards in `tests/test_workspace_fold.py`.
   Mobile: `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10 pre-existing).
+- Narration fold (Phase 4 follow-up, decision 0047): while a turn runs its
+  narration replaces the text on screen in place; when the next part starts
+  (text, thought, tool, notice, compaction) the finished part moves into the fold
+  body as a collapsed `response` row and its bubble is dropped. A finished turn
+  keeps one visible bubble -- its final response -- on all three paths (the
+  desktop's own turn, the watched transcript, and history), and the older-page
+  merge folds the older page's reply so a merged turn still shows one answer.
+  Folding reply text does not change the step count. Tests: six narration
+  guards in `tests/test_workspace_fold.py`; full suite 724 passed.
 - Phone on device (needs a rebuild for `expo-clipboard`): send a code turn →
   the fold shows one white-`Freeda` header with `code mode`; while it runs the
   lead describes the step in flight (`Reasoning`, `Reading a file`, ...) and its
