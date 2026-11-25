@@ -397,9 +397,11 @@ Step 5's on-device `cat` is the remaining manual check (Phase 3 makes the reader
    `botTurn`, routes work into the fold body through `turnBody`/`setFold`, settles
    the line to `Completed`/`Failed`, rebuilds history folds in
    `transcriptItemsFrag`, keeps one fold across an older-page merge, and paints an
-   adopted turn from the snapshot's `blocks` (decision 0042). The phone's live
-   narration tail is dropped on the desktop: the reply bubble already shows the
-   stream, so a second copy would double it.
+   adopted turn from the snapshot's `blocks` (decision 0042). A backend/model
+   attribution line is kept off the fold label, so a reloaded code turn still
+   reads `Completed` rather than duplicating its chip (decision 0043). The phone's
+   live narration tail is dropped on the desktop: the reply bubble already shows
+   the stream, so a second copy would double it.
 2. **Session-scoped adopt.** Read the session's snapshot on entry; subscribe from
    the last `seq` instead of re-reading. **Shipped (decision 0041);** the desktop
    resolves the session the window shows and the poll stops when it changes.
@@ -442,8 +444,8 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 
 ## 9. Verification
 
-- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **708 passed** (703
-  baseline + 5 new desktop-fold guards).
+- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **712 passed** (703
+  baseline + 9 desktop-fold guards).
 - Desktop script: `node --check` on the page's main `<script>` body — exit 0.
 - Desktop fold (rev 17): each turn renders one fold line with the work behind it
   and the reply bubble below; live turns lead with the step in flight and a

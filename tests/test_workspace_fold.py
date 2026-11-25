@@ -69,3 +69,46 @@ def test_older_page_merge_keeps_a_single_fold():
     assert "dst.querySelector('.fold-body')" in script
     assert "src.querySelector('.fold-body')" in script
     assert "classList.contains('fold')" in script
+
+
+def test_status_branch_keeps_an_attribution_off_the_fold_label():
+    script = _script()
+    # A reloaded code conversation used to read `OpenCode · <model> · N tools`
+    # as its fold label: the woven turn's attribution line leaked into
+    # `dataset.foldLabel`. The line stays the chip below the turn, so the fold
+    # keeps reading `Completed` (or the stored outcome).
+    assert "if (it.label && !it.attribution) turn.dataset.foldLabel = it.label;" in script
+
+
+def _status_items(messages):
+    return [i for i in workspace._OpenCodeProjectService._transcript_items(messages)
+            if i.get("kind") == "status"]
+
+
+def test_woven_turn_attribution_is_flagged_not_treated_as_a_step():
+    msg = {"type": "woven", "role": "assistant", "id": "m1", "backend": "opencode",
+           "model": "tokenharbor/deepseek-v4.1-flash:free",
+           "blocks": [{"type": "tool", "name": "bash", "args": {}, "result": "ok"},
+                      {"type": "text", "text": "done"}],
+           "text": "done"}
+    status = _status_items([msg])
+    assert status, "the woven turn carries an attribution line"
+    label = status[-1]["label"]
+    assert "OpenCode" in label and "tokenharbor" in label and "1 tool" in label
+    assert status[-1].get("attribution") is True
+
+
+def test_assistant_status_line_is_an_attribution():
+    msg = {"type": "assistant", "id": "a1", "model": {"id": "opencode/big-pickle"},
+           "content": [{"type": "text", "text": "hi"}], "tokens": {"output": 12}}
+    status = _status_items([msg])
+    assert status and status[0].get("attribution") is True
+    assert "tok" in status[0]["label"]
+
+
+def test_a_real_outcome_status_still_labels_the_fold():
+    # Only the backend/model lines are attribution; a genuine run outcome is the
+    # step the fold should read.
+    status = _status_items([{"type": "idle", "outcome": "cancelled"}])
+    assert status and status[0]["label"] == "cancelled"
+    assert not status[0].get("attribution")

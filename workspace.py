@@ -3137,7 +3137,9 @@ function transcriptItemsFrag(items, opts) {
     } else if (it.kind === 'error' || it.kind === 'notice' || it.kind === 'compaction' || it.kind === 'event') {
       appendTurnItem(turn, itemNode(it), it);
     } else if (it.kind === 'status') {
-      if (it.label) turn.dataset.foldLabel = it.label;
+      // A backend/model attribution line is not a step status: it stays the chip
+      // below the turn, so the fold keeps reading `Completed`/`Failed`.
+      if (it.label && !it.attribution) turn.dataset.foldLabel = it.label;
       turn.appendChild(turnAttribution(turn, it.label, it.detail));
     }
     // Settle the fold after each part: history keeps its done/error tone and
@@ -4848,7 +4850,10 @@ class _OpenCodeProjectService:
                         items.append(cls._tool_item(part))
                 label = cls._assistant_status(msg)
                 if label:
-                    items.append({"kind": "status", "label": label})
+                    # The backend/model/token line, not a step status: it renders
+                    # as the attribution chip below the turn, so the fold keeps
+                    # reading `Completed`/`Failed` rather than this line.
+                    items.append({"kind": "status", "label": label, "attribution": True})
                 if msg.get("error"):
                     cls._push_unique(items, _oc_error_item(msg["error"], msg.get("retry")))
             elif mtype == "compaction":
@@ -4939,7 +4944,10 @@ class _OpenCodeProjectService:
             if text.strip():
                 items.append({"kind": "assistant", "text": text,
                               "key": f"text:{msg.get('id')}:0"})
-        items.append({"kind": "status", "label": " · ".join(b for b in bits if b)})
+        # `name · model · N tools` is the attribution line, not a step status;
+        # flagged so the fold still reads `Completed` for a history turn.
+        items.append({"kind": "status", "label": " · ".join(b for b in bits if b),
+                      "attribution": True})
         return items
 
     @staticmethod
