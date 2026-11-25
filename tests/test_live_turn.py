@@ -197,6 +197,32 @@ def test_claim_reads_the_named_session(tmp_path, monkeypatch):
     live_turn.finish(new, "complete", reply="ok")
 
 
+def test_elsewhere_reports_a_turn_in_another_session(tmp_path, monkeypatch):
+    """A reader idle in one chat sees the newest turn running in another."""
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    live_turn.begin("a", "workspace", "code", session="conv-a")
+    other = live_turn.begin("b", "phone", "code", session="conv-b")
+    # The newest turn is in conv-b, so for a reader in conv-a it is elsewhere.
+    seen = live_turn.elsewhere(None, "conv-a")
+    assert seen["id"] == other and seen["session"] == "conv-b"
+    # For a reader in conv-b it is its own turn, never elsewhere.
+    assert live_turn.elsewhere(None, "conv-b")["status"] == "idle"
+    # Once it finishes, nothing is running elsewhere.
+    live_turn.finish(other, "complete", reply="ok")
+    assert live_turn.elsewhere(None, "conv-a")["status"] == "idle"
+
+
+def test_elsewhere_ignores_a_session_less_turn(tmp_path, monkeypatch):
+    """A legacy (session-less) turn is not some other chat's to badge."""
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    live_turn.begin("legacy", "workspace", "chat")
+    assert live_turn.elsewhere(None, "conv-a")["status"] == "idle"
+
+
 def test_claim_is_scoped_to_the_principal(tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
 
