@@ -1,10 +1,11 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-25 (rev 20)
+Date: 2026-11-25 (rev 21)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
 Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
 session-scoped adopt (decision 0044) and the "live in another chat" badge
-(decision 0045) shipped; phone 3.4 (notice split) shipped
+(decision 0045) shipped; phone 3.4 (notice split) shipped; Phase 4 fold polish
+shipped (decision 0046)
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -429,10 +430,21 @@ Step 5's on-device `cat` is the remaining manual check (Phase 3 makes the reader
 
 ### Phase 4 — fold polish
 
-- Duration from `started_at`/`finished_at` ("Thought for 6s").
-- Reconcile history event counts with the live count (live includes `route` and
-  notices; history currently counts tool start/end only).
-- One shared reason/event renderer per platform.
+**Shipped (rev 21, decision 0046).**
+
+- Duration from `started_at`/`finished_at` ("Thought for 6s"): a finished fold
+  leads with the journal's elapsed time where the stamps exist (adopted turns on
+  both surfaces; the desktop's own turn is timed from start to finish), else
+  `Completed`. History rows carry only a finish time, so a stored turn still reads
+  `Completed`.
+- Reconcile history event counts with the live count: the phone now counts
+  durable **steps** (tool calls + reasoning segments) rather than raw events, so
+  route/notice rows and the answer text no longer inflate the live count and a
+  turn reads the same live and from history. The desktop already counted steps.
+- One shared reason/event renderer per platform: the desktop extracts
+  `reasonCard` for live, adopted and history reasoning; adopted tool blocks paint
+  through `historyTool` (the live/history card); adopted notices/routes use
+  `itemNode`. The phone already shared one `TurnProgress` renderer.
 
 ### Phase 5 — orbs (unchanged)
 
@@ -456,8 +468,9 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `live_turn.py`, `mobile_bridge.py`, `workspace.py` (phone/desktop session-scoped claim, decision 0044) | `_fold_journal` folds a `claim` row (`owner`/`taken_over_at`); `claim(turn_id, surface, principal, session)` records the claim in that conversation's journal and mirrors it into the legacy document (`_claim_legacy`); `mobile_bridge._live_session` resolves `live_turn.session_for(phone_mode(), client)` for `chat.live`/`chat.live.since`/`chat.stop`/`live_turn_claim`; the desktop claim passes `_live_view_session()` |
 | `live_turn.py`, `mobile_bridge.py`, `gateway.ts`, `index.tsx` (phone "live in another chat", decision 0045) | `live_turn.elsewhere` (newest active turn in a different session, from the per-principal document); `chat.live` reply gains `elsewhere`; `LiveTurnSnapshot.elsewhere?`; phone `elsewhereLive()` helper, `liveElsewhere` state set on connect/resume/refresh, and a "Live in another chat" pill (top-left) instead of adopting a foreign turn |
 | `freeda-mobile/.../src/app/index.tsx` (notice split, rev 20) | `statusNotice` state + 4.5s auto-clear effect; chat/recovery messages (live-turn refresh, Work-from-here, mode switch, new chat) routed to it; `micNotice` keeps microphone/attachment problems only; both cleared on a fresh socket; neutral `statusNotice` style |
+| `workspace.py`, `index.tsx`, `gateway.ts` (fold polish, Phase 4, decision 0046) | duration `Thought for Ns` from `started_at`/`finished_at` (`foldElapsedMs`/`foldDuration` on desktop, `turnElapsedMs`/`formatDuration` on phone; the desktop's own turn timed start→finish); phone fold meta counts durable steps (tool + reasoning blocks) not raw events; one desktop `reasonCard` for live/adopted/history, adopted tools through `historyTool`, adopted notices/routes through `itemNode` |
 | `workspace.py` (desktop fold, decision 0042) | `botTurn` builds a `.fold` per turn (dot, label, meta, chevron, tail) with work in `.fold-body`; `turnBody`/`turnFold`/`setFold`/`foldMetaText` helpers; `appendTurnItem`, `startTurn`/`finish`, `appendReasoning`, `toolStart`/`toolEnd`, `appendText`, compaction, live/adopt/history render all route through the fold; `adoptLiveTurn` paints the fold from `snapshot.blocks` (`adoptedBlockNode`/`foldActivity`); `loadOlderTranscript` merges one fold across a page boundary |
-| `tests/test_workspace_fold.py` | structural guard: collapsed-by-default rule, work routed to the body, history `Completed` fold, single fold after an older-page merge |
+| `tests/test_workspace_fold.py` | structural guard: collapsed-by-default rule, work routed to the body, history `Completed` fold, single fold after an older-page merge; Phase 4 guards (duration label, one reasoning renderer, one tool renderer) |
 | `freeda-mobile/.../src/lib/gateway.ts` | `LiveTurnSnapshot.session`/`seq` |
 
 ---
@@ -495,13 +508,22 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
   switch, new chat) go to `statusNotice`, which clears itself after 4.5s; both are
   cleared on a fresh socket. Mobile: `npx tsc --noEmit` exit 0; `npx expo lint`
   unchanged (10 pre-existing).
+- Fold polish (Phase 4, decision 0046): a finished fold reads `Thought for Ns`
+  from the journal's stamps (the desktop's own turn is timed start to finish),
+  falling back to `Completed` when the stamps are absent (history rows carry only
+  a finish time); the phone's meta counts durable steps so the live and history
+  counts agree; the desktop renders reasoning through one `reasonCard` and
+  adopted tools/notices through `historyTool`/`itemNode`, with no duplicate
+  markup. Tests: the three structural guards in `tests/test_workspace_fold.py`.
+  Mobile: `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10 pre-existing).
 - Phone on device (needs a rebuild for `expo-clipboard`): send a code turn →
   the fold shows one white-`Freeda` header with `code mode`; while it runs the
   lead describes the step in flight (`Reasoning`, `Reading a file`, ...) and its
   status dot pulses (red on error); the answer bubble appears full-width with the
-  final reply; the finished fold reads `Completed` with a steady green dot, and
-  `N events • mobile` at the far right by the chevron; the metadata row shows
-  `model • time • Copy` only once the reply exists.
+  final reply; the finished fold reads `Thought for Ns` (or `Completed` when the
+  duration is unknown) with a steady green dot, and `N steps • mobile` at the far
+  right by the chevron; the metadata row shows `model • time • Copy` only once
+  the reply exists.
 - Expanding the fold walks the turn's parts: a `Response` foldable wraps the
   `Thought` foldables before it, each tool/notice row sits between, and every one
   opens on tap. After the turn ends they are all still there in the turn's fold —
