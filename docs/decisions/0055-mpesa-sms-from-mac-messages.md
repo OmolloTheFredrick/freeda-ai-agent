@@ -47,9 +47,9 @@ backend, the Mini app, the workspace, the bridge Python) must be granted it; the
 owner granted it on 2026-11-25 and the database now opens. `attributedBody`
 decoding is **no longer UNKNOWN**: against the owner's real `chat.db`, all 18
 rows (text NULL, blob present) decoded to clean text — 15 by the strict NSString
-length path, 3 by the printable fallback. What remains to prove is the live body
-filter, because forwarding does **not** backfill: at verification time the
-database held only months-old iMessage rows plus one personal SMS, while the
-M-PESA thread on the phone predates forwarding. The stored sender is a bare
+length path, 3 by the printable fallback. The live body filter is **verified**:
+on 2026-11-25, 16 forwarded SMS yielded 8 M-PESA matches and 7 stored
+transactions (1 duplicate skipped). Forwarding does **not** backfill — only SMS
+received after it is enabled reach the Mac — and the stored sender is a bare
 short code (the iPhone's "MPESA" label is display-only), so the reader keys on
 `service` (SMS/MMS) rather than the sender name.

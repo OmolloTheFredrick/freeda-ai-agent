@@ -121,9 +121,9 @@ process then reloads from `.env`. Verify a flag through the reader
   decoder returned clean text for every one (15/18 through the strict
   NSString-length path, 3 through the printable fallback; mean printable ratio
   1.0). Re-check if a future macOS changes the typedstream layout.
-- No SMS rows yet: the same database held only `iMessage` rows at verification
-  time, so the reader correctly matched none M-PESA. Needs one real forwarded
-  SMS to prove the sender/body filters on live data.
+- **Live verified 2026-11-25:** once real M-PESA SMS arrived (16 SMS rows in
+  `chat.db`), the reader matched 8 M-PESA bodies and ingested 7 (1 duplicate
+  skipped, as designed). The store held 7 transactions totalling KES 2,610.74.
 - **Forwarding does not backfill.** Text Message Forwarding delivers only SMS
   received *after* it is enabled; the existing M-PESA thread on the phone will
   never appear on the Mac. The first SMS that did arrive (2026-11-25) was a
