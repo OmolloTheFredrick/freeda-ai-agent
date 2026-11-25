@@ -1037,9 +1037,20 @@ export default function Index() {
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [micNotice, setMicNotice] = useState('');
+  // Chat and recovery messages (a switch-mode failure, a takeover result) are
+  // not microphone status: they get their own line and clear themselves.
+  const [statusNotice, setStatusNotice] = useState('');
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopInFlightRef = useRef(false);
+
+  // A chat/recovery notice is a passing status line: drop it after a few seconds
+  // so it never lingers the way a microphone-permission hint may.
+  useEffect(() => {
+    if (!statusNotice) return;
+    const t = setTimeout(() => setStatusNotice(''), 4500);
+    return () => clearTimeout(t);
+  }, [statusNotice]);
 
   const webRef = useRef<WebView<object>>(null);
   const scrollViewRef = useRef<ScrollViewInstance>(null);
@@ -1107,7 +1118,7 @@ export default function Index() {
       // is not something the reader should see as a failure.
       const reason = String(e?.message || e);
       if (!/not connected|connection (lost|closed)|timed out/i.test(reason)) {
-        setMicNotice(`Could not refresh live turn: ${reason}`);
+        setStatusNotice(`Could not refresh live turn: ${reason}`);
       }
     } finally {
       setRefreshingLive(false);
@@ -1121,11 +1132,11 @@ export default function Index() {
     try {
       const result = await gateway.liveTurnClaim(liveRecovery.id);
       if (result.turn?.id) setLiveRecovery(result.turn);
-      setMicNotice(result.claimed
+      setStatusNotice(result.claimed
         ? 'Working from here: approvals for this turn now come to this phone.'
         : 'That turn already finished.');
     } catch (e: any) {
-      setMicNotice(`Could not work from here: ${e?.message || e}`);
+      setStatusNotice(`Could not work from here: ${e?.message || e}`);
     } finally {
       setTakingOver(false);
     }
@@ -1181,6 +1192,7 @@ export default function Index() {
         setGateway(c); setStatus('ready'); setErrMsg(''); setModes(c.modes); setChatState(c.chatState);
         // A new socket settles whatever the old one failed at; its notice is stale.
         setMicNotice('');
+        setStatusNotice('');
         // A fresh socket means any turn we were waiting on is settled one way
         // or another; history below is the source of truth.
         setIsThinking(false); setActivity(''); updateOrbState('idle');
@@ -1310,7 +1322,7 @@ export default function Index() {
       setModes(info);
       setHistory(await gateway.history(mode));
     } catch (e: any) {
-      setMicNotice(`Could not switch mode: ${e?.message || e}`);
+      setStatusNotice(`Could not switch mode: ${e?.message || e}`);
     }
   };
 
@@ -1337,7 +1349,7 @@ export default function Index() {
     try {
       applyView(await gateway.newChat());
     } catch (e: any) {
-      setMicNotice(`Could not start a new chat: ${e?.message || e}`);
+      setStatusNotice(`Could not start a new chat: ${e?.message || e}`);
     }
   };
 
@@ -1995,6 +2007,11 @@ export default function Index() {
                     : micNotice}
               </Text>
             )}
+            {statusNotice && (
+              <Text style={[styles.micStatus, styles.statusNotice]} numberOfLines={2}>
+                {statusNotice}
+              </Text>
+            )}
 
             {attachMenuOpen && (
               <View style={styles.attachMenu}>
@@ -2286,6 +2303,8 @@ const styles = StyleSheet.create({
     color: '#8f9be8', fontSize: 12, fontWeight: '600', textAlign: 'center', marginBottom: 8
   },
   micStatusActive: { color: '#35d6e8' },
+  // Chat/recovery notices share the mic line's geometry but stay neutral, not teal.
+  statusNotice: { color: '#cbd5e1' },
 
   inputContainer: { 
     flexDirection: 'row', alignItems: 'flex-end', 
