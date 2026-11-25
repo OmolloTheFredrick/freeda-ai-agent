@@ -30,9 +30,9 @@ owner's Mac: the file exists but the current process cannot open it
 Add a read-only Mac Messages reader as route A; keep the Android gateway as
 route B.
 
-- `mpesa_messages.py` opens `chat.db` `mode=ro`, keeps non-outgoing messages from
-  `M-?PESA|SAFARICOM` senders whose body contains `M-PESA`, decodes `text` or the
-  typedstream `attributedBody`, converts Apple Cocoa time, and calls the existing
+- `mpesa_messages.py` opens `chat.db` `mode=ro`, keeps non-outgoing SMS/MMS (or
+  messages whose sender names `M-?PESA|SAFARICOM`) whose body contains `M-PESA`,
+  decodes `text` or the typedstream `attributedBody`, converts Apple Cocoa time, and calls the existing
   `mpesa_store.ingest`. It writes only to Freeda's store and a `rowid` cursor in
   `<home>/mpesa_messages.json` (0600, atomic).
 - `FREEDA_MPESA_MESSAGES` (default **off**) gates it, so today's behaviour is
@@ -47,6 +47,9 @@ backend, the Mini app, the workspace, the bridge Python) must be granted it; the
 owner granted it on 2026-11-25 and the database now opens. `attributedBody`
 decoding is **no longer UNKNOWN**: against the owner's real `chat.db`, all 18
 rows (text NULL, blob present) decoded to clean text — 15 by the strict NSString
-length path, 3 by the printable fallback. What remains unproven is the live
-sender/body filter, because that database contained only iMessage rows and no
-SMS at verification time.
+length path, 3 by the printable fallback. What remains to prove is the live body
+filter, because forwarding does **not** backfill: at verification time the
+database held only months-old iMessage rows plus one personal SMS, while the
+M-PESA thread on the phone predates forwarding. The stored sender is a bare
+short code (the iPhone's "MPESA" label is display-only), so the reader keys on
+`service` (SMS/MMS) rather than the sender name.

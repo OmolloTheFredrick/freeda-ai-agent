@@ -43,8 +43,10 @@ without network access, so it cannot forward content. The shipped forwarder
 
 - DB path: `FREEDA_MESSAGES_DB`, else `~/Library/Messages/chat.db`; opened
   `file:...?mode=ro` (never written).
-- Rows from `message` joined `handle`; keep non-outgoing messages whose sender
-  matches `M-?PESA|SAFARICOM` and whose body contains `M-PESA`.
+- Rows from `message` joined `handle`; keep non-outgoing messages that are SMS or
+  MMS (or whose sender names `M-?PESA|SAFARICOM`) and whose body contains
+  `M-PESA`. The sender name is unreliable: the Mac stores M-PESA as a short code,
+  and the iPhone's "MPESA" label is display-only.
 - Body from `text`, else decoded from `attributedBody` (the typedstream
   `NSString`), with a printable-bytes fallback. Defensive because the layout
   varies by macOS version.
@@ -122,6 +124,12 @@ process then reloads from `.env`. Verify a flag through the reader
 - No SMS rows yet: the same database held only `iMessage` rows at verification
   time, so the reader correctly matched none M-PESA. Needs one real forwarded
   SMS to prove the sender/body filters on live data.
+- **Forwarding does not backfill.** Text Message Forwarding delivers only SMS
+  received *after* it is enabled; the existing M-PESA thread on the phone will
+  never appear on the Mac. The first SMS that did arrive (2026-11-25) was a
+  personal one, and all iMessage rows are months old. The sender is a bare short
+  code, so the reader now keys on `service` (SMS/MMS) rather than the sender
+  name.
 - Full Disk Access is per-binary, so the code backend, the Mini app, the
   workspace and the bridge Python each need it. Confirmed granted for the code
   backend/workspace; Mini and bridge were restarted by the owner.

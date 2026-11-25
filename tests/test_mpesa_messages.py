@@ -23,14 +23,15 @@ SHORT = ("QGH7ABCD14 Confirmed. Kshs250.00 sent to MARY 0700111222 on 25/11/26 "
          "at 1:00 PM. New M-PESA balance is Kshs984.00.")
 
 
-def _build_db(path: Path, rows) -> None:
+def _build_db(path: Path, rows, service: str = "SMS") -> None:
     """rows: (rowid, sender, text, is_from_me, date, attributedBody)."""
     con = sqlite3.connect(path)
     con.executescript(
         """
         CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT);
         CREATE TABLE message (rowid INTEGER PRIMARY KEY, text TEXT,
-            attributedBody BLOB, handle_id INTEGER, is_from_me INTEGER, date INTEGER);
+            attributedBody BLOB, handle_id INTEGER, is_from_me INTEGER, date INTEGER,
+            service TEXT);
         """
     )
     handles: dict[str, int] = {}
@@ -40,9 +41,9 @@ def _build_db(path: Path, rows) -> None:
             handles[sender] = hid
             con.execute("INSERT INTO handle (ROWID, id) VALUES (?, ?)", (hid, sender))
         con.execute(
-            "INSERT INTO message (rowid, text, attributedBody, handle_id, is_from_me, date) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (rowid, text, attributed, handles[sender], is_from_me, date),
+            "INSERT INTO message (rowid, text, attributedBody, handle_id, is_from_me, date, service) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (rowid, text, attributed, handles[sender], is_from_me, date, service),
         )
     con.commit()
     con.close()
@@ -162,3 +163,23 @@ def test_tool_syncs_only_when_enabled(wired, monkeypatch):
 
     out = asyncio.run(tool.execute("id", {"action": "sync"}))
     assert "3 new" in out.content[0]["text"]
+
+
+def test_shortcode_sender_is_accepted(wired):
+    # On a Mac the M-PESA sender is a short code, not the "MPESA" name the
+    # iPhone shows. The SMS service tag, not the sender name, is the signal.
+    ns = 1_795_600_000 * 10**9
+    _build_db(wired, [(1, "22006", SENT, 0, ns, None)])
+    out = mpesa_messages.sync()
+    assert out["matched"] == 1 and out["accepted"] == 1
+    assert mpesa_store.stats()["count"] == 1
+
+
+def test_imessage_lookalike_is_skipped(wired):
+    # An iMessage that merely talks about M-PESA must not be ingested.
+    ns = 1_795_600_000 * 10**9
+    lookalike = "Paid you Kshs500.00 by M-PESA, ref QGH7ABCD12, see you soon"
+    _build_db(wired, [(1, "+254700111222", lookalike, 0, ns, None)], service="iMessage")
+    out = mpesa_messages.sync()
+    assert out["matched"] == 0
+    assert mpesa_store.stats()["count"] == 0

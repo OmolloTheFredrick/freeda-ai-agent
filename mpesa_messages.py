@@ -29,10 +29,12 @@ DEFAULT_DB = Path.home() / "Library" / "Messages" / "chat.db"
 # Apple's Cocoa epoch is 2001-01-01 UTC; ``message.date`` counts from there.
 _APPLE_EPOCH_MS = 978307200000
 
-# Only Safaricom/M-PESA senders, and only bodies that are actually M-PESA. The
-# parser in ``mpesa_parser`` checks the body again before anything is stored.
+# M-PESA arrives as an SMS. On a Mac the sender may be a short code rather than
+# the "MPESA" name the iPhone shows, so accept any SMS/MMS as a candidate and
+# let the body check and the parser in ``mpesa_parser`` decide.
 _SENDER = re.compile(r"M-?PESA|SAFARICOM", re.I)
 _BODY = re.compile(r"\bM-?PESA\b", re.I)
+_SMS_SERVICES = frozenset({"SMS", "MMS"})
 
 # ``attributedBody`` keeps the string behind an NSString class marker.
 _STRING_MARKERS = (b"\x01\x94\x84\x01\x2b", b"\x94\x84\x01\x2b")
@@ -183,7 +185,8 @@ def sync(limit: int = 500) -> dict[str, Any]:
                       m.is_from_me AS is_from_me,
                       m.text AS text,
                       m.attributedBody AS attributed,
-                      m.date AS date
+                      m.date AS date,
+                      m.service AS service
                  FROM message m
                  LEFT JOIN handle h ON h.ROWID = m.handle_id
                 WHERE m.rowid > ?
@@ -202,7 +205,8 @@ def sync(limit: int = 500) -> dict[str, Any]:
         if row["is_from_me"]:
             continue
         sender = str(row["sender"] or "")
-        if not _SENDER.search(sender):
+        service = str(row["service"] or "").upper()
+        if not _SENDER.search(sender) and service not in _SMS_SERVICES:
             continue
         body = _message_body(row)
         if not body or not _BODY.search(body):
