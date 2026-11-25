@@ -626,10 +626,14 @@ def test_finish_all_local_closes_every_registered_turn(tmp_path, monkeypatch):
 
     # The registry is module-level and older tests may leave turns in it, so
     # assert on our two turns and that the second pass is a clean no-op.
-    closed = live_turn.finish_all_local("stopped", "interrupted by a restart")
+    closed = live_turn.finish_all_local("stopped", note="the workspace restarted")
     assert closed >= 2
     assert first not in live_turn._TURN_PATHS and second not in live_turn._TURN_PATHS
-    assert live_turn.snapshot(session="conv-a")["status"] == "stopped"
+    snap_a = live_turn.snapshot(session="conv-a")
+    assert snap_a["status"] == "stopped"
+    # A planned restart leaves a neutral note, never an error.
+    assert "workspace restarted" in snap_a.get("note", "")
+    assert not snap_a.get("error")
     assert live_turn.snapshot(session="conv-b")["status"] == "stopped"
     assert live_turn.finish_all_local("stopped") == 0
 
@@ -653,4 +657,20 @@ def test_workspace_closes_its_turns_before_a_restart(monkeypatch, tmp_path):
     api.finish_live_turns_for_restart()
     snap = live_turn.snapshot(session="ses-native-2")
     assert snap["status"] == "stopped"
-    assert "interrupted" in snap["error"]
+    # A restart is a planned end: a neutral note, not an error.
+    assert "restart" in snap.get("note", "")
+    assert not snap.get("error")
+
+
+def test_a_planned_finish_keeps_a_note_separate_from_an_error(tmp_path, monkeypatch):
+    """A neutral note closes a turn without reading to the owner as a failure."""
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    tid = live_turn.begin("hi", "workspace", "chat")
+    live_turn.finish(tid, "stopped", note="the workspace restarted")
+
+    snap = live_turn.snapshot()
+    assert snap["status"] == "stopped"
+    assert snap["note"] == "the workspace restarted"
+    assert not snap.get("error")

@@ -1810,13 +1810,25 @@ function updateAdoptedLive(snapshot) {
   // The fold line always tracks the turn; its body is only repainted when this
   // window is not streaming the same work into it.
   paintAdoptedProgress(snapshot);
-  if (snapshot.error) {
+  // Close the turn out: a genuine failure reads as an error, while a neutral
+  // `note` (for example a planned restart) reads as a plain end, so a restart
+  // is never shown to the owner as a failure.
+  const ended = snapshot.error
+    ? { text: 'Turn error: ' + snapshot.error, warn: true }
+    : (a.status !== 'active' && snapshot.note
+        ? { text: 'Turn ended \u00b7 ' + snapshot.note, warn: false } : null);
+  if (ended) {
     if (!a.errorEl) {
       a.errorEl = document.createElement('div');
-      a.errorEl.className = 'text-[12px] text-amber-200 border-t border-white/10 pt-2';
+      a.errorEl.className = 'text-[12px] border-t border-white/10 pt-2';
       a.turn.appendChild(a.errorEl);
     }
-    a.errorEl.textContent = 'Turn error: ' + snapshot.error;
+    a.errorEl.classList.toggle('text-amber-200', ended.warn);
+    a.errorEl.classList.toggle('text-slate-400', !ended.warn);
+    a.errorEl.textContent = ended.text;
+  } else if (a.errorEl) {
+    a.errorEl.remove();
+    a.errorEl = null;
   }
   if (window.lucide) lucide.createIcons();
   scrollDown();
@@ -6981,7 +6993,7 @@ class WorkspaceApi:
             pass
 
     def _live_turn_finish(self, status: str = "complete", reply: str = "",
-                          error: str = "") -> None:
+                          error: str = "", note: str = "") -> None:
         with self._live_lock:
             turn_id = self._live_turn_id
             self._live_turn_id = ""
@@ -6991,7 +7003,7 @@ class WorkspaceApi:
         try:
             import live_turn
 
-            live_turn.finish(turn_id, status, reply=reply, error=error)
+            live_turn.finish(turn_id, status, reply=reply, error=error, note=note)
         except Exception:
             pass
 
@@ -7001,15 +7013,17 @@ class WorkspaceApi:
         An in-place restart replaces the process without returning through the
         stream's ``finally``, so a running turn would be left ``active`` in the
         snapshot/journal and a reconnecting window would keep showing it as
-        running (the "Live turn restored" that never finishes). Close them as
-        interrupted so the fresh window starts clean; ``live_turn`` also
-        reconciles any turn whose driver has already gone.
+        running (the "Live turn restored" that never finishes). Close them with a
+        neutral note so the fresh window starts clean without reading a planned
+        restart as a failure; ``live_turn`` also reconciles any turn whose driver
+        has already gone.
         """
-        self._live_turn_finish("stopped", error="interrupted by a restart")
+        note = "the workspace restarted"
+        self._live_turn_finish("stopped", note=note)
         try:
             import live_turn
 
-            live_turn.finish_all_local("stopped", "interrupted by a restart")
+            live_turn.finish_all_local("stopped", note=note)
         except Exception:
             pass
 
