@@ -1730,6 +1730,7 @@ function adoptLiveTurn(snapshot) {
   t.turn.appendChild(textEl);
   stream.appendChild(t.row);
   adoptedLive = { id: snapshot.id, row: t.row, turn: t.turn, textEl, summary, body,
+                  session: String(snapshot.session || ''),
                   status: snapshot.status || 'active', errorEl: null, rawLen: 0,
                   freezeProgress: false };
   // A turn from this window still has events in flight: let them land in this
@@ -1756,11 +1757,19 @@ async function pollAdoptedLive() {
     if (!adoptedLive) { stopAdoptedPolling(); return; }
     try {
       const snapshot = await bridgeCall('live_turn_snapshot');
-      if (!snapshot || snapshot.id !== adoptedLive.id) {
+      const sameSession = String((snapshot && snapshot.session) || '') ===
+                          String(adoptedLive.session || '');
+      if (!snapshot || !sameSession) {
+        // The window moved to another chat, or the turn is gone. Never adopt a
+        // turn from a session this window is not showing.
+        stopAdoptedPolling();
+        return;
+      }
+      if (snapshot.id !== adoptedLive.id) {
         stopAdoptedPolling();
         // A newer turn replaced the one we were showing. Follow it only if
         // this window is not already rendering a turn of its own.
-        if (snapshot && snapshot.id && snapshot.status === 'active' && !curTurn) {
+        if (snapshot.status === 'active' && !curTurn) {
           liveTurnSnapshot = snapshot;
           adoptLiveTurn(snapshot);
           updateTakeoverButton(snapshot);
@@ -6909,16 +6918,49 @@ class WorkspaceApi:
         except Exception as exc:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
-    def live_turn_snapshot(self, session: str = "") -> dict[str, Any]:
-        """Read the shared live turn written by the desktop or phone bridge.
+    def _live_view_session(self) -> str:
+        """The journal session this window is showing, or ``""`` for the legacy doc.
 
-        With ``session`` it folds that session's journal instead of the legacy
-        per-principal document, so a turn in another conversation is not lost.
+        A turn is published under the session the next turn would join
+        (:func:`live_turn.session_for`): the resumed chat transcript, else the
+        open project conversation, else the code folder's conversation. Reading
+        with the same key is what keeps the desktop from adopting a turn running
+        in another chat.
+        """
+        client = self._client()
+        if self._chat_session_resumed():
+            try:
+                path = client.active_session_path() if client is not None else ""
+            except Exception:  # noqa: BLE001
+                path = ""
+            return Path(str(path)).stem if path else ""
+        if self._open_conv:
+            return str(self._open_conv)
+        if str(getattr(self, "_mode", "") or "") == "code":
+            try:
+                import code_backend
+
+                return str(code_backend.conversation())
+            except Exception:  # noqa: BLE001
+                return ""
+        try:
+            path = client.active_session_path() if client is not None else ""
+        except Exception:  # noqa: BLE001
+            path = ""
+        return Path(str(path)).stem if path else ""
+
+    def live_turn_snapshot(self, session: str = "") -> dict[str, Any]:
+        """Read the live turn for ``session`` (else the one this window shows).
+
+        With a session this folds that session's journal instead of the legacy
+        per-principal document, so a turn in another conversation is neither
+        lost nor mistaken for this window's.
         """
         try:
             import live_turn
 
-            return live_turn.snapshot(None, str(session or "") or None)
+            session = str(session or "") or self._live_view_session()
+            return live_turn.snapshot(None, session or None)
         except Exception as exc:
             return {"status": "idle", "events": [],
                     "error": f"{type(exc).__name__}: {exc}"}
@@ -6928,7 +6970,8 @@ class WorkspaceApi:
         try:
             import live_turn
 
-            records = live_turn.since(None, str(session or "") or None, seq)
+            session = str(session or "") or self._live_view_session()
+            records = live_turn.since(None, session or None, seq)
             return {"records": records}
         except Exception as exc:
             return {"records": [], "error": f"{type(exc).__name__}: {exc}"}
@@ -6940,7 +6983,8 @@ class WorkspaceApi:
 
             claimed = live_turn.claim(str(turn_id or ""), "workspace")
             return {"claimed": bool(claimed),
-                    "turn": claimed or live_turn.snapshot()}
+                    "turn": claimed or live_turn.snapshot(
+                        None, self._live_view_session() or None)}
         except Exception as exc:
             return {"claimed": False, "turn": {"status": "idle", "events": []},
                     "error": f"{type(exc).__name__}: {exc}"}

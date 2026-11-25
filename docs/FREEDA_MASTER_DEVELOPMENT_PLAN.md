@@ -202,7 +202,7 @@ Status by track:
 | Model registry + roles + absolute cap | **Implemented** (`freeda_core/models.py`, decision `0032`; `FREEDA_COMPACT_ABS_TOKENS`). **Data policy not built.** |
 | Snapshot hardening | **Implemented** (`063ea81`: liveness on every hit, forget wipes cache, atomic writers). |
 | Code mode C1–C5a | **Implemented**: adapters behind `FREEDA_CODE_NATIVE`; `code_task` family for OpenCode/Codex/Copilot; jail tools; `inplace`/`worktree` isolation; single approved re-run; archive ingestion of runs as hidden sessions. **C5b–C6 not built.** |
-| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop fold (Phase 3.1), 3.2–3.4, Phase 4 polish, Phase 5 orbs **not built** (live-turns doc rev 16). |
+| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) shipped; desktop fold (Phase 3.1), 3.3–3.4, Phase 4 polish, Phase 5 orbs **not built** (live-turns doc rev 16). |
 | Daily self-reflection (digest) | **Implemented** (`freeda_core/reflection.py`, decision `0027`) — this is the *daily "what did I do" digest*, not the lessons engine (W8). |
 | Self model governance | **Only seeded**: `self_get`/`self_set` write `global/identity.md` via the approval queue (Phase 2, decision `0005`). No `self.db`, versions, ratification CLI, or digest. |
 | Not built | Scheduler/autonomy runtime; unified session store + activity ledger + presence + situation; agent 8b spawn; code C5b–C6; lessons reflection engine; governed self model; user models; research engine + knowledge graph; YouTube learning; tasks/planner/briefing; multi-user (Phase 9); model data policy; desktop live-turn fold. No `FREEDA_AUTONOMY` / `FREEDA_TASKS` / `FREEDA_SELF` / `FREEDA_RESEARCH` / `FREEDA_MULTIUSER` appears anywhere in the tree. |
@@ -925,6 +925,12 @@ Done:
   `live_turn_snapshot(session)`/`live_turn_since`); cross-surface **stop** routed
   to the turn's owner (`request_stop`/`stop_requested`, a marker file;
   `chat.live`/`chat.live.stop` on the bridge).
+- **Desktop session-scoped adopt (Phase 3.2)**: `WorkspaceApi._live_view_session`
+  resolves the conversation the window shows (resumed chat → open project
+  conversation → code conversation → active transcript), and
+  `live_turn_snapshot`/`live_turn_since`/the claim fallback read that session's
+  journal, so the recover/adopt panel can no longer adopt another chat's turn
+  (decision 0041). The JS adopt loop stops when the polled session changes.
 
 Open:
 
@@ -934,8 +940,8 @@ Open:
    panel (`adoptLiveTurn` → a collapsed `<details>` dump plus the reply card) and
    the takeover button. Mirror the phone's `TurnProgress` (fold, step label,
    status dot, thought/response foldables, jump pill).
-2. **Phase 3.2–3.4** — session-scoped adopt on desktop; session-scoped adopt +
-   "live in another chat" badge on the phone; split `micNotice`/`statusNotice`.
+2. **Phases 3.3–3.4** — session-scoped adopt + "live in another chat" badge on
+   the phone; split `micNotice`/`statusNotice`.
 3. **Phase 4** — polish: duration ("Thought for Ns"), history-vs-live event-count
    reconcile, shared renderer.
 4. **Phase 5** — orbs.

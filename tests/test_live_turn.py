@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 
+import pytest
+
 import surface
 from freeda_core import access
 
@@ -234,6 +236,169 @@ def test_workspace_publisher_journals_a_watched_session(tmp_path, monkeypatch):
                                                 "tool_start", "tool_end", "finish"}
     # The compatibility document (no session) also carries the turn.
     assert live_turn.snapshot()["session"] == sid
+
+
+# -- desktop view scoping (Phase 3.2) ---------------------------------------
+#
+# The desktop reads the live turn for the conversation *it* is showing. Without
+# a session it read the legacy per-principal document and could adopt a turn
+# running in another chat. These pin the session the window resolves and the
+# scoped read that follows it.
+
+
+def _desktop_api(monkeypatch):
+    """A WorkspaceApi with no real model client and no usage warming."""
+    import workspace
+
+    monkeypatch.setattr(workspace, "_warm_usage", lambda: None)
+    return workspace.WorkspaceApi()
+
+
+class _ChatClient:
+    """A stub chat client: an active transcript and an optional resumed pin."""
+
+    def __init__(self, active="", resumed=False):
+        self._active = active
+        self._resumed = True if resumed else None
+
+    def has_resumed_session(self) -> bool:
+        return self._resumed is not None
+
+    def active_session_path(self) -> str:
+        return self._active
+
+
+def test_view_session_prefers_the_resumed_chat(monkeypatch, tmp_path):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    api = _desktop_api(monkeypatch)
+    api._open_conv = "conv-open"
+    monkeypatch.setattr(api, "_client",
+                        lambda: _ChatClient("/s/freeda-base.jsonl", resumed=True))
+
+    # The resumed transcript wins over the open project conversation, matching
+    # the session a chat turn is journaled under.
+    assert api._live_view_session() == "freeda-base"
+
+
+def test_view_session_falls_back_to_the_open_conversation(monkeypatch, tmp_path):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    api = _desktop_api(monkeypatch)
+    api._open_conv = "conv-open"
+    monkeypatch.setattr(api, "_client", lambda: _ChatClient("/s/freeda-base.jsonl"))
+
+    assert api._live_view_session() == "conv-open"
+
+
+def test_view_session_uses_the_code_conversation_in_code_mode(monkeypatch, tmp_path):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    import code_backend
+
+    api = _desktop_api(monkeypatch)
+    api._mode = "code"
+    monkeypatch.setattr(api, "_client", lambda: None)
+    monkeypatch.setattr(code_backend, "conversation", lambda: "conv-code")
+
+    assert api._live_view_session() == "conv-code"
+
+
+def test_view_session_uses_the_active_transcript_outside_code(monkeypatch, tmp_path):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    api = _desktop_api(monkeypatch)
+    api._mode = "chat"
+    monkeypatch.setattr(api, "_client",
+                        lambda: _ChatClient("/s/freeda-lmstudio.jsonl"))
+
+    assert api._live_view_session() == "freeda-lmstudio"
+
+
+def test_snapshot_does_not_adopt_another_chats_turn(monkeypatch, tmp_path):
+    """A turn in another conversation reads idle, not the legacy document."""
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    other = live_turn.begin("secret other chat", "phone", "code", session="conv-other")
+    live_turn.finish(other, "complete", reply="not here")
+    # The legacy per-principal document still carries the other chat's turn.
+    assert live_turn.snapshot()["prompt"] == "secret other chat"
+
+    api = _desktop_api(monkeypatch)
+    api._open_conv = "conv-mine"
+    monkeypatch.setattr(api, "_client", lambda: None)
+
+    assert api.live_turn_snapshot()["status"] == "idle"
+
+
+def test_snapshot_reads_back_this_windows_own_turn(monkeypatch, tmp_path):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    mine = live_turn.begin("my prompt", "desktop", "code", session="conv-mine")
+    live_turn.event(mine, "text", {"text": "on it"})
+    live_turn.finish(mine, "complete", reply="on it")
+
+    api = _desktop_api(monkeypatch)
+    api._open_conv = "conv-mine"
+    monkeypatch.setattr(api, "_client", lambda: None)
+
+    snap = api.live_turn_snapshot()
+    assert snap["session"] == "conv-mine"
+    assert snap["prompt"] == "my prompt"
+    assert snap["reply"] == "on it"
+
+
+def test_snapshot_honours_an_explicit_session(monkeypatch, tmp_path):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    turn = live_turn.begin("explicit", "phone", "code", session="conv-explicit")
+    live_turn.finish(turn, "complete", reply="ok")
+
+    api = _desktop_api(monkeypatch)
+    api._open_conv = "conv-mine"
+    monkeypatch.setattr(api, "_client", lambda: None)
+
+    # A named session bypasses the window's own view.
+    assert api.live_turn_snapshot("conv-explicit")["prompt"] == "explicit"
+
+
+def test_since_reads_the_view_sessions_journal(monkeypatch, tmp_path):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    turn = live_turn.begin("p", "workspace", "code", session="conv-mine")
+    live_turn.event(turn, "tool_start", {"name": "shell"})
+
+    api = _desktop_api(monkeypatch)
+    api._open_conv = "conv-mine"
+    monkeypatch.setattr(api, "_client", lambda: None)
+
+    records = api.live_turn_since()["records"]
+    assert records[0]["type"] == "turn"
+    assert records[-1]["type"] == "tool_start"
+
+
+def test_claim_failure_falls_back_to_the_view_session(monkeypatch, tmp_path):
+    """An unclaimable turn still returns this window's session, not another's."""
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    mine = live_turn.begin("p", "desktop", "code", session="conv-mine")
+    live_turn.event(mine, "text", {"text": "working"})
+
+    api = _desktop_api(monkeypatch)
+    api._open_conv = "conv-mine"
+    monkeypatch.setattr(api, "_client", lambda: None)
+
+    result = api.live_turn_claim("not-a-turn-id")
+    assert result["claimed"] is False
+    assert result["turn"]["session"] == "conv-mine"
 
 
 def test_concurrent_claims_keep_their_own_face():
