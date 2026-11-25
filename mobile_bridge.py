@@ -674,6 +674,25 @@ def _chat_state() -> dict:
     return {"following": bool(getattr(client, "follow_lead", True)), "active": active}
 
 
+def _live_session(params: dict | None = None) -> str | None:
+    """The journal session the phone is showing.
+
+    An explicit ``session`` wins; otherwise resolve the conversation this
+    bridge's own turns are journaled under for the current mode, so a turn
+    running in another chat is never read as this one's. The desktop resolves
+    the same key in ``WorkspaceApi._live_view_session`` (decision 0041).
+    """
+    try:
+        import live_turn
+
+        explicit = str((params or {}).get("session") or "").strip()
+        if explicit:
+            return explicit
+        return live_turn.session_for(phone_mode(), client) or None
+    except Exception:  # noqa: BLE001 - a bad lookup must not break the socket
+        return None
+
+
 def list_chats(limit: int = 60) -> dict:
     import freeda_sessions
     if client is not None:
@@ -1318,29 +1337,33 @@ async def handle_request(websocket, data: dict) -> None:
                 # The turn is owned by another process (the desktop). Drop a
                 # stop marker the owner notices at its next stream event.
                 import live_turn
-                snap = await asyncio.to_thread(live_turn.snapshot)
+                snap = await asyncio.to_thread(live_turn.snapshot, None,
+                                               _live_session(params))
                 turn_id = str(snap.get("id") or "")
                 if turn_id and str(snap.get("status")) == "active":
                     stopped = await asyncio.to_thread(live_turn.request_stop, turn_id)
             await _reply(websocket, req_id, result={"stopped": stopped})
         elif method == "chat.live":
             import live_turn
-            session = str(params.get("session") or "") or None
+            session = _live_session(params)
             await _reply(websocket, req_id, result=await asyncio.to_thread(
                 live_turn.snapshot, None, session))
         elif method == "chat.live.since":
             import live_turn
-            session = str(params.get("session") or "") or None
+            session = _live_session(params)
             records = await asyncio.to_thread(
                 live_turn.since, None, session, params.get("seq") or 0)
             await _reply(websocket, req_id, result={"records": records})
         elif method == "live_turn_claim":
             import live_turn
             turn_id = str(params.get("id") or "")
-            claimed = await asyncio.to_thread(live_turn.claim, turn_id, "phone")
+            session = _live_session(params)
+            claimed = await asyncio.to_thread(live_turn.claim, turn_id, "phone",
+                                             None, session)
             await _reply(websocket, req_id, result={
                 "claimed": bool(claimed),
-                "turn": claimed or await asyncio.to_thread(live_turn.snapshot),
+                "turn": claimed or await asyncio.to_thread(
+                    live_turn.snapshot, None, session),
             })
         elif method == "approvals.pending":
             import approval_relay

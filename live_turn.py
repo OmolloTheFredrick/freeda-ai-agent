@@ -158,6 +158,14 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
             if line.get("error"):
                 data["error"] = line["error"]
             data["finished_at"] = line.get("finished_at")
+        elif kind == "claim":
+            # A takeover record ("Work from here"): ownership only decides where
+            # approval cards show, so fold it into the snapshot rather than
+            # treating it as a progress event.
+            if line.get("owner"):
+                data["owner"] = str(line["owner"])
+            if line.get("taken_over_at"):
+                data["taken_over_at"] = line["taken_over_at"]
         elif kind in ("text", "reasoning"):
             chunk = str(payload.get("text") or "")
             data[kind] = (data[kind] + chunk)[-(100_000 if kind == "text" else 40_000):]
@@ -523,16 +531,37 @@ def owner(principal: Any = None) -> str:
 
 
 def claim(turn_id: str, surface: str,
-          principal: Any = None) -> Optional[dict[str, Any]]:
+          principal: Any = None, session: Any = None) -> Optional[dict[str, Any]]:
     """Give ``surface`` ownership of an active turn (the "Work from here" button).
 
     The origin device keeps streaming; ownership only decides where approval
     cards are shown. Returns the updated snapshot, or None when the turn is
     gone, finished, or ``surface`` is empty.
+
+    With ``session`` the claim is recorded in that conversation's journal, so a
+    turn that is not the newest across sessions (the per-principal document only
+    holds the latest) can still be taken over. Without it the legacy document is
+    claimed, as before.
     """
     surface = str(surface or "").strip()
     if not turn_id or not surface:
         return None
+    now = time.time()
+    session = str(session or "").strip()
+    if session:
+        journal = _journal_path(principal, session)
+        try:
+            current = _fold_journal(_read_journal(journal))
+            if current.get("id") != turn_id or current.get("status") != "active":
+                return None
+            _append_records(journal, [{
+                "at": now, "turn": turn_id, "type": "claim",
+                "owner": surface, "taken_over_at": now,
+            }])
+            _claim_legacy(turn_id, surface, principal, now)
+            return _fold_journal(_read_journal(journal))
+        except OSError:
+            return None
     path = _path(principal)
     try:
         with _locked(path):
@@ -540,12 +569,28 @@ def claim(turn_id: str, surface: str,
             if data.get("id") != turn_id or data.get("status") != "active":
                 return None
             data["owner"] = surface
-            data["taken_over_at"] = time.time()
-            data["updated_at"] = data["taken_over_at"]
+            data["taken_over_at"] = now
+            data["updated_at"] = now
             _write(path, data)
             return data
     except OSError:
         return None
+
+
+def _claim_legacy(turn_id: str, surface: str, principal: Any, now: float) -> None:
+    """Mirror a session claim into the per-principal document when it holds the
+    same turn, so approval routing that still reads it sees the new owner."""
+    path = _path(principal)
+    try:
+        with _locked(path):
+            data = _read(path)
+            if data.get("id") == turn_id and data.get("status") == "active":
+                data["owner"] = surface
+                data["taken_over_at"] = now
+                data["updated_at"] = now
+                _write(path, data)
+    except OSError:
+        pass
 
 
 def _stop_path(turn_id: str) -> Path:
