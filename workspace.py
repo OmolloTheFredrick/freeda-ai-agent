@@ -2094,7 +2094,15 @@ function setFold(turn, state) {
 }
 function foldWorkCount(turn) {
   const body = turnBody(turn);
-  return body ? body.children.length : 0;
+  if (!body) return 0;
+  // Folded narration (`answerCard`) is reply text, not a step: the count is the
+  // turn's thoughts, tools and notices, as before narration folded into the body.
+  let n = 0;
+  for (const child of body.children) {
+    if (child.dataset && child.dataset.narration === '1') continue;
+    n += 1;
+  }
+  return n;
 }
 function foldMetaText(turn, device) {
   const n = foldWorkCount(turn);
@@ -2180,6 +2188,7 @@ function copyTranscriptText(value, button) {
 function codeCompaction(p = {}) {
   if (!curTurn) startTurn();
   if (p.phase === 'start') {
+    foldTextPart();
     activeCodeCompaction = compactionCard({ meta: p.reason || '' });
     activeCodeCompaction.querySelector('.c-lbl').textContent = 'compacting context…';
     activeCodeCompactionRaw = '';
@@ -2229,15 +2238,43 @@ function reasonCard(text, label) {
     '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(String(text || '')) + '</div>';
   return det;
 }
+/* A folded narration/response row. A turn's in-between text lives here once the
+   next part starts, so only the final answer stays as the reply bubble -- the
+   same shape the phone's fold gives intermediate text blocks. */
+function answerCard(text) {
+  const det = document.createElement('details');
+  det.className = 'reason card rounded-xl';
+  det.dataset.narration = '1';  // folded reply text is not a "step"
+  const preview = String(text || '').replace(/\s+/g, ' ').slice(0, 70);
+  det.innerHTML =
+    '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
+    '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
+    '<i data-lucide="message-square" class="w-3.5 h-3.5 text-cyan-300"></i>' +
+    '<span class="text-cyan-200">response</span>' +
+    '<span class="text-slate-500 truncate">' + esc(preview) + '</span></summary>' +
+    '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(String(text || '')) + '</div>';
+  return det;
+}
+/* The text part now on screen is done: fold it into the body and drop the
+   bubble, so the next part replaces it in place. The last part is never folded
+   here -- `finish` leaves it as the visible answer. */
+function foldTextPart() {
+  if (curTurn && curText && curRaw.trim()) {
+    turnBody(curTurn).appendChild(answerCard(curRaw));
+  }
+  if (curText && curText.remove) curText.remove();
+  curText = null; curRaw = '';
+}
 function appendReasoning(t, seq) {
   if (!t) return;
   if (!curTurn) startTurn();
   if (!curReason) {
+    foldTextPart();
     const det = reasonCard('', 'reasoning');
     det.dataset.seq = String(seq || '');
     turnBody(curTurn).appendChild(det);
     curReason = { el: det, body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate') };
-    curReasonRaw = ''; curText = null; curRaw = '';
+    curReasonRaw = '';
     setFold(curTurn, { label: 'Reasoning', tone: 'active' });
     if (window.lucide) lucide.createIcons();
   }
@@ -2265,7 +2302,8 @@ function toolStart(p) {
     '<pre class="args bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(JSON.stringify(args || {}, null, 2)) + '</pre>' +
     '<div class="text-slate-500">output</div><pre class="res bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-slate-500">waiting for the tool to finish</pre></div>';
   if (p && p.seq) d.dataset.seq = String(p.seq);
-  turnBody(curTurn).appendChild(d); tools[id] = d; curText = null; curRaw = '';
+  foldTextPart();
+  turnBody(curTurn).appendChild(d); tools[id] = d;
   setFold(curTurn, { label: 'Running ' + (name || 'tool'), tone: 'active', meta: foldMetaText(curTurn) });
   lucide.createIcons(); scrollDown();
 }
@@ -2313,9 +2351,23 @@ function liveEnsureTurn() {
   return liveTurn;
 }
 function liveStep() { liveEnsureTurn(); liveTouch(); lastRetry = ''; }
+/* Fold this live turn's visible narration into its body and drop the bubble, so
+   a finished part is replaced in place and only the turn's final response stays
+   a bubble -- the same shape the phone's fold gives intermediate text. */
+function liveFoldText() {
+  Object.keys(liveParts).forEach((k) => {
+    const s = liveParts[k];
+    if (!s || s.kind !== 'text' || s.folded || !s.el) return;
+    if (!liveTurn || !liveTurn.contains(s.el)) return;  // only this turn's text
+    if (s.raw && String(s.raw).trim()) turnBody(liveTurn).appendChild(answerCard(s.raw));
+    if (s.el.remove) s.el.remove();
+    s.final = true; s.folded = true; s.el = null;
+  });
+}
 function liveTextStart(p) {
   const key = p && p.key; if (!key || liveParts[key]) return;
   liveEnsureTurn(); liveTouch();
+  liveFoldText();
   const el = document.createElement('div');
   el.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] caret';
   el.dataset.rawMarkdown = '';
@@ -2341,6 +2393,7 @@ function liveTextEnd(p) {
 function liveReasonStart(p) {
   const key = p && p.key; if (!key || liveParts[key]) return;
   liveEnsureTurn(); liveTouch();
+  liveFoldText();
   const det = document.createElement('details');
   det.className = 'reason card rounded-xl';
   det.innerHTML =
@@ -2374,6 +2427,7 @@ function liveReasonEnd(p) {
 }
 function liveToolStart(p) {
   liveEnsureTurn(); liveTouch();
+  liveFoldText();
   curTurn = liveTurn;  // toolStart appends to curTurn and registers tools[id]
   toolStart(p);
 }
@@ -2490,6 +2544,7 @@ function appendTurnItem(turn, node, item) {
 function liveItem(p) {
   if (!p) return;
   liveEnsureTurn();
+  liveFoldText();
   appendTurnItem(liveTurn, itemNode(p), p);
   lastLiveAt = Date.now();
   if (window.lucide) lucide.createIcons();
@@ -2500,6 +2555,7 @@ function liveCompaction(p) {
   p = p || {};
   if (p.phase === 'start') {
     liveEnsureTurn(); liveTouch('Compacting context');
+    liveFoldText();
     liveCompact = compactionCard({ meta: p.reason || '' }); liveCompactRaw = '';
     liveCompact.querySelector('.c-lbl').textContent = 'compacting context\u2026';
     turnBody(liveTurn).appendChild(liveCompact);
@@ -2867,6 +2923,9 @@ function liveIdle() {
   if (liveTurn) {
     liveTurn.querySelectorAll('.card-bot.caret').forEach((el) => el.classList.remove('caret'));
   }
+  // The turn is done: the last text part stays as the visible answer. Mark
+  // every part final so a stray delta cannot rewrite a finished bubble.
+  Object.values(liveParts).forEach((s) => { if (s && s.kind === 'text') s.final = true; });
   liveTurn = null; liveActive = false; loaderNote = ''; syncLoader();
   if (window.lucide) lucide.createIcons();
 }
@@ -3118,6 +3177,18 @@ function transcriptItemsFrag(items, opts) {
   opts = opts || {};
   const live = opts.live !== false;
   const frag = document.createDocumentFragment();
+  // Within a turn only the last assistant text is the answer. Every earlier
+  // assistant text is narration: it folds into the body the way the phone's
+  // fold drops its in-between text, so a reopened turn never stacks narration
+  // bubbles above its final reply.
+  const narrationOnly = new Set();
+  let assistantAt = -1;
+  (items || []).forEach((it, i) => {
+    if (it.kind === 'user') { assistantAt = -1; return; }
+    if (it.kind !== 'assistant') return;
+    if (assistantAt >= 0) narrationOnly.add(assistantAt);
+    assistantAt = i;
+  });
   let turn = null;
   (items || []).forEach((it, i) => {
     if (it.kind === 'user') { frag.appendChild(userRow(it.text, ocFiles(it))); turn = null; return; }
@@ -3129,14 +3200,18 @@ function transcriptItemsFrag(items, opts) {
       setFold(turn, { label: 'Completed', tone: 'done' });
     }
     if (it.kind === 'assistant') {
-      const box = document.createElement('div');
-      box.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px]';
-      box.dataset.rawMarkdown = it.text || '';
-      box.innerHTML = fmt(it.text);
-      turn.appendChild(box);
-      // Seed live correlation so deltas for an in-flight part append here
-      // instead of creating a duplicate bubble.
-      if (live && it.key) liveParts[it.key] = { kind: 'text', raw: it.text || '', el: box, final: false };
+      if (narrationOnly.has(i)) {
+        turnBody(turn).appendChild(answerCard(it.text));
+      } else {
+        const box = document.createElement('div');
+        box.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px]';
+        box.dataset.rawMarkdown = it.text || '';
+        box.innerHTML = fmt(it.text);
+        turn.appendChild(box);
+        // Seed live correlation so deltas for an in-flight part append here
+        // instead of creating a duplicate bubble.
+        if (live && it.key) liveParts[it.key] = { kind: 'text', raw: it.text || '', el: box, final: false };
+      }
     } else if (it.kind === 'tool') {
       historyTool(turn, Object.assign({}, it, { id: it.id || ('h' + i) }));
     } else if (it.kind === 'reasoning') {
@@ -3219,6 +3294,17 @@ async function loadOlderTranscript() {
     // (keeping only the fold itself out of the direct children).
     const dstBody = dst.querySelector('.fold-body');
     const srcBody = src.querySelector('.fold-body');
+    // The older page's visible reply is no longer this turn's answer once the
+    // newer page's parts follow it, so fold it into the body before the newer
+    // work moves across: only the turn's final response stays a bubble.
+    if (dstBody) {
+      for (const child of Array.from(dst.children)) {
+        if (!(child.classList && child.classList.contains('card-bot'))) continue;
+        const raw = child.dataset.rawMarkdown || child.textContent || '';
+        if (String(raw).trim()) dstBody.appendChild(answerCard(raw));
+        child.remove();
+      }
+    }
     if (dstBody && srcBody) {
       while (srcBody.firstChild) dstBody.appendChild(srcBody.firstChild);
     }
@@ -3524,7 +3610,7 @@ const FreedaBridge = {
     else if (kind === 'tool_end') toolEnd(p);
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || '', p.seq); }
     else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown'), p.seq); finish(); refreshModelInfo(); }
-    else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); appendTurnItem(curTurn, noticeChip(p), p); curText = null; curRaw = ''; if (window.lucide) lucide.createIcons(); scrollDown(); }
+    else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); foldTextPart(); appendTurnItem(curTurn, noticeChip(p), p); if (window.lucide) lucide.createIcons(); scrollDown(); }
     else if (kind === 'model') {
       const agents = { opencode: 'OpenCode', copilot: 'Copilot', codex: 'Codex' };
       if (mode === 'code' && p.backend) liveTurnMeta = { agent: agents[p.backend] || p.backend, model: p.name || p.id || '' };

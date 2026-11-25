@@ -144,3 +144,86 @@ def test_a_real_outcome_status_still_labels_the_fold():
     status = _status_items([{"type": "idle", "outcome": "cancelled"}])
     assert status and status[0]["label"] == "cancelled"
     assert not status[0].get("attribution")
+
+
+def test_narration_folds_on_each_boundary_into_the_body():
+    # Phase 4 follow-up: an in-between narration part is not left as its own
+    # bubble. When the next part starts (a thought, a tool, a notice, a
+    # compaction) the text on screen folds into the body as a `response`
+    # foldable and the bubble is dropped -- the phone's behaviour.
+    script = _script()
+    assert "function answerCard(text)" in script
+    fold = script.split("function foldTextPart()")[1].split("function appendReasoning")[0]
+    assert "turnBody(curTurn).appendChild(answerCard(curRaw))" in fold
+    assert "curText.remove" in fold
+    # Each structural boundary folds first, so the narration keeps its place
+    # before the row that ended it.
+    reasoning = script.split("function appendReasoning(t, seq)")[1].split("function endReasoning")[0]
+    assert "foldTextPart();" in reasoning
+    assert "curText = null" not in reasoning
+    tool = script.split("function toolStart(p)")[1].split("function toolEnd")[0]
+    assert "foldTextPart();" in tool
+    assert "curText = null" not in tool
+    assert "endReasoning(); foldTextPart(); appendTurnItem(curTurn, noticeChip(p), p);" in script
+    compaction = script.split("function codeCompaction(p = {})")[1].split("else if (p.phase === 'delta')")[0]
+    assert "foldTextPart();" in compaction
+
+
+def test_append_text_reuses_one_bubble_per_part():
+    # `appendText` grows the one bubble it owns; a new part only starts after a
+    # boundary handler folded the old one, so narration is replaced in place
+    # instead of stacking bubbles as the turn runs.
+    script = _script()
+    append = script.split("function appendText(t, seq)")[1].split("/* ---------- Live OpenCode transcript")[0]
+    assert "if (!curText) {" in append
+    assert "curTurn.appendChild(curText)" in append
+    assert "curRaw += t" in append
+
+
+def test_live_transcript_folds_intermediate_text():
+    # The watched OpenCode transcript gets the same treatment: a finished text
+    # part moves into the fold body, and only the turn's final response remains
+    # a visible bubble.
+    script = _script()
+    assert "function liveFoldText()" in script
+    fold = script.split("function liveFoldText()")[1].split("function liveTextStart")[0]
+    assert "turnBody(liveTurn).appendChild(answerCard(s.raw))" in fold
+    assert "s.el.remove" in fold
+    # A new part, a thought, a tool, a notice or a compaction ends the text
+    # part on screen.
+    for caller in ("liveTextStart", "liveReasonStart", "liveToolStart", "liveItem"):
+        body = script.split(f"function {caller}(p)")[1].split("function ", 1)[0]
+        assert "liveFoldText();" in body, caller
+    compaction = script.split("function liveCompaction(p)")[1].split("else if (p.phase === 'delta')")[0]
+    assert "liveFoldText();" in compaction
+
+
+def test_history_keeps_only_the_last_assistant_as_a_bubble():
+    # A reopened turn's earlier assistant text is narration, not a reply: it
+    # folds into the body, leaving one reply bubble -- the last assistant text.
+    script = _script()
+    assert "const narrationOnly = new Set();" in script
+    assert "if (assistantAt >= 0) narrationOnly.add(assistantAt);" in script
+    assert "if (narrationOnly.has(i)) {" in script
+    assert "turnBody(turn).appendChild(answerCard(it.text));" in script
+
+
+def test_older_page_merge_folds_the_older_answer():
+    # When a page boundary splits one turn, the older page's visible reply is no
+    # longer the turn's answer once the newer parts follow it: the merge folds
+    # it into the destination body before moving the newer work across.
+    script = _script()
+    merge = script.split("const frag = transcriptItemsFrag(d.items, { live: false })")[1]
+    merge = merge.split("stream.insertBefore(frag")[0]
+    assert "classList.contains('card-bot')" in merge
+    assert "dstBody.appendChild(answerCard(raw));" in merge
+
+
+def test_folded_narration_is_not_a_step():
+    # Folding reply text into the body must not inflate the fold's step count:
+    # `answerCard` is tagged and `foldWorkCount` skips it, so the count still
+    # reads thoughts/tools/notices only.
+    script = _script()
+    assert "det.dataset.narration = '1';" in script
+    count = script.split("function foldWorkCount(turn)")[1].split("function foldMetaText")[0]
+    assert "child.dataset.narration === '1'" in count
