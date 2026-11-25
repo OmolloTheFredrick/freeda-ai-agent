@@ -5,11 +5,12 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEvent } from 'expo';
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useVideoPlayer, VideoView, type SubtitleTrack } from 'expo-video';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { smallThumb, type GatewayClient, type GroupKind, type MediaAnswer, type MediaHit, type MediaItem, type MediaQueueKind } from '../lib/gateway';
+import { configureAudioMode } from '../lib/audio-mode';
 import type { RepeatMode } from '../hooks/use-media-queue';
 import { GlassSurface } from './GlassSurface';
 import { AskBar, SongInfoSheet } from './SongInfo';
@@ -219,8 +220,10 @@ export function MediaPlayer({ item, onClose, queue, remote, barTop, gateway, cur
   }, [isVideo, videoFullscreen]);
 
   useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' })
-      .catch(() => {});
+    // Shared session config: background playback + lock-screen controls.
+    configureAudioMode().catch((e) => {
+      console.warn('[media] failed to configure audio session', e);
+    });
     // Background video needs both the native config-plugin capability and
     // this per-player opt-in. Keep media controls available on the lock screen.
     video.staysActiveInBackground = true; // eslint-disable-line react-hooks/immutability

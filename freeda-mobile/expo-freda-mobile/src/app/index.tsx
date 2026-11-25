@@ -11,7 +11,6 @@ import * as Clipboard from 'expo-clipboard';
 import {
   AudioModule,
   RecordingPresets,
-  setAudioModeAsync,
   useAudioRecorder,
 } from 'expo-audio';
 import { File } from 'expo-file-system';
@@ -33,6 +32,7 @@ import {
   type TurnBlock,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
+import { configureAudioMode } from '../lib/audio-mode';
 
 const ASSISTANT_BUBBLE_BG = '#1e293b';
 /** Freeda's portrait, shown beside every answer as it is in the workspace. */
@@ -1665,7 +1665,7 @@ export default function Index() {
       await recorder.stop();
       const uri = recorder.uri;
       console.log('[trace] recorder stopped, uri:', uri);
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+      await configureAudioMode();
       if (!uri) throw new Error('No recording was captured.');
       if (!gateway) throw new Error('Not connected to Freeda.');
 
@@ -1716,7 +1716,7 @@ export default function Index() {
         return;
       }
 
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+      await configureAudioMode({ recording: true });
       console.log('[trace] preparing recorder');
       await recorder.prepareToRecordAsync();
       console.log('[trace] starting recorder');
@@ -1734,7 +1734,7 @@ export default function Index() {
       setIsRecording(false);
       updateOrbState('idle');
       setMicNotice(err?.message ? `Microphone unavailable: ${err.message}` : 'Microphone unavailable.');
-      try { await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }); } catch {}
+      try { await configureAudioMode(); } catch {}
     }
   };
 
