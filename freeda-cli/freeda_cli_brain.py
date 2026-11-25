@@ -88,12 +88,26 @@ def _load_module(name: str) -> Optional[Any]:
         if spec and spec.loader:
             module = importlib.util.module_from_spec(spec)
             sys.modules[name] = module
+            # The workspace modules import their neighbours (`import freeda_core`,
+            # `import brains`, ...). A console script's ``sys.path[0]`` is the
+            # venv's bin dir, not the checkout, so add this root while the module
+            # executes or those imports fail with ModuleNotFoundError.
+            root_str = str(root)
+            added = root_str not in sys.path
+            if added:
+                sys.path.insert(0, root_str)
             try:
                 spec.loader.exec_module(module)
                 return module
             except Exception as exc:  # noqa: BLE001
                 print(f"✗ Failed to load {candidate}: {exc}", file=sys.stderr)
                 sys.modules.pop(name, None)
+            finally:
+                if added:
+                    try:
+                        sys.path.remove(root_str)
+                    except ValueError:
+                        pass
     return None
 
 
