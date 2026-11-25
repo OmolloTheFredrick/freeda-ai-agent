@@ -1,0 +1,47 @@
+# 0055: M-PESA SMS from the Mac Messages app (iPhone)
+
+- Date: 2026-11-25
+- Status: accepted
+- Source: the owner's iPhone cannot use the Android SMS forwarder
+
+## Question
+
+How can Freeda read the owner's M-PESA SMS when the phone is an iPhone? The
+shipped forwarder cannot help there, so what route is actually available, and
+what must it cost in privacy and risk?
+
+## Finding
+
+iOS gives no third-party app the SMS inbox and no entitlement exists; a Message
+Filter extension can only classify a message and runs without network access.
+The shipped forwarder is Android-only by construction —
+`modules/mpesa-gateway/expo-module.config.json:2` lists `["android"]`, the config
+plugin (`plugins/withMpesaGateway.js`) only edits the Android manifest, and the
+receiver hooks `Telephony.Sms.Intents.SMS_RECEIVED_ACTION`. So **no iOS build
+can read SMS**.
+
+The Messages app already receives the SMS, and with iPhone → Mac Text Message
+Forwarding the Mac keeps a copy in `~/Library/Messages/chat.db`. Verified on the
+owner's Mac: the file exists but the current process cannot open it
+(`unable to open database file`) — reading it needs Full Disk Access.
+
+## Consequence
+
+Add a read-only Mac Messages reader as route A; keep the Android gateway as
+route B.
+
+- `mpesa_messages.py` opens `chat.db` `mode=ro`, keeps non-outgoing messages from
+  `M-?PESA|SAFARICOM` senders whose body contains `M-PESA`, decodes `text` or the
+  typedstream `attributedBody`, converts Apple Cocoa time, and calls the existing
+  `mpesa_store.ingest`. It writes only to Freeda's store and a `rowid` cursor in
+  `<home>/mpesa_messages.json` (0600, atomic).
+- `FREEDA_MPESA_MESSAGES` (default **off**) gates it, so today's behaviour is
+  unchanged. `FREEDA_MESSAGES_DB` overrides the database path.
+- The `mpesa_transactions` tool syncs first (best-effort) for `summary`/`search`
+  and gains a `sync` action; a missing database is reported, never raised.
+- `docs/MPESA_SMS_PLAN.md` holds the phases (M1 shipped; CLI/poller and insights
+  deferred).
+
+Full Disk Access is per-binary, so the process that runs the reader (the bridge,
+and the workspace app) must be granted it. `attributedBody` decoding is
+best-effort and **UNKNOWN** until run against a real database with access.
