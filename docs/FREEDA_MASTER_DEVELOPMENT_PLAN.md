@@ -202,7 +202,7 @@ Status by track:
 | Model registry + roles + absolute cap | **Implemented** (`freeda_core/models.py`, decision `0032`; `FREEDA_COMPACT_ABS_TOKENS`). **Data policy not built.** |
 | Snapshot hardening | **Implemented** (`063ea81`: liveness on every hit, forget wipes cache, atomic writers). |
 | Code mode C1–C5a | **Implemented**: adapters behind `FREEDA_CODE_NATIVE`; `code_task` family for OpenCode/Codex/Copilot; jail tools; `inplace`/`worktree` isolation; single approved re-run; archive ingestion of runs as hidden sessions. **C5b–C6 not built.** |
-| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) shipped; desktop fold (Phase 3.1), 3.3–3.4, Phase 4 polish, Phase 5 orbs **not built** (live-turns doc rev 16). |
+| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) and the desktop turn fold (Phase 3.1) shipped; Phases 3.3–3.4, Phase 4 polish, Phase 5 orbs **not built** (live-turns doc rev 17). |
 | Daily self-reflection (digest) | **Implemented** (`freeda_core/reflection.py`, decision `0027`) — this is the *daily "what did I do" digest*, not the lessons engine (W8). |
 | Self model governance | **Only seeded**: `self_get`/`self_set` write `global/identity.md` via the approval queue (Phase 2, decision `0005`). No `self.db`, versions, ratification CLI, or digest. |
 | Not built | Scheduler/autonomy runtime; unified session store + activity ledger + presence + situation; agent 8b spawn; code C5b–C6; lessons reflection engine; governed self model; user models; research engine + knowledge graph; YouTube learning; tasks/planner/briefing; multi-user (Phase 9); model data policy; desktop live-turn fold. No `FREEDA_AUTONOMY` / `FREEDA_TASKS` / `FREEDA_SELF` / `FREEDA_RESEARCH` / `FREEDA_MULTIUSER` appears anywhere in the tree. |
@@ -931,21 +931,26 @@ Done:
   `live_turn_snapshot`/`live_turn_since`/the claim fallback read that session's
   journal, so the recover/adopt panel can no longer adopt another chat's turn
   (decision 0041). The JS adopt loop stops when the polled session changes.
+- **Desktop turn fold (Phase 3.1)**: `botTurn()` now builds a per-turn fold — a
+  fold line (status dot, step label, step count and device, chevron) with the
+  turn's work (thoughts, tool calls, notices) behind it and the reply bubble kept
+  visible in `.turn`. The line reads the step in flight while a turn runs
+  (`Reasoning`, `Responding`, `Running <tool>`) and `Completed`/`Failed` when it
+  ends. History (`transcriptItemsFrag`) and the older-page merge rebuild the same
+  fold, so a page boundary never leaves two fold lines; the recover/adopt path
+  paints the fold from the snapshot's ordered `blocks` and a turn this window is
+  driving fills it from its own events (decision 0042).
 
 Open:
 
-1. **Phase 3.1 — desktop client fold.** `workspace.py` still renders turns as
-   plain bubbles: `botTurn()` has the `Freeda + mode` header and a `.turn`
-   container but no fold/blocks. Today the desktop has only the recover/adopt
-   panel (`adoptLiveTurn` → a collapsed `<details>` dump plus the reply card) and
-   the takeover button. Mirror the phone's `TurnProgress` (fold, step label,
-   status dot, thought/response foldables, jump pill).
-2. **Phases 3.3–3.4** — session-scoped adopt + "live in another chat" badge on
+1. **Phases 3.3–3.4** — session-scoped adopt + "live in another chat" badge on
    the phone; split `micNotice`/`statusNotice`.
-3. **Phase 4** — polish: duration ("Thought for Ns"), history-vs-live event-count
-   reconcile, shared renderer.
-4. **Phase 5** — orbs.
-5. One manual check remains from Phase 2: `cat` the journal on-device while a real
+2. **Phase 4** — polish: duration ("Thought for Ns"), history-vs-live event-count
+   reconcile, shared renderer; the desktop fold drops the phone's live narration
+   tail (a deliberate deviation — the reply bubble already shows it), which the
+   polish round can revisit.
+3. **Phase 5** — orbs.
+4. One manual check remains from Phase 2: `cat` the journal on-device while a real
    code turn runs (Phase 3 makes the reader that verifies it).
 
 Acceptance: any surface renders every turn as one foldable row, live while it

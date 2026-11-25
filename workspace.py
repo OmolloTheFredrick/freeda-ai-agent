@@ -350,6 +350,24 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
 #jumpLatest { position:absolute; left:50%; bottom:.9rem; transform:translateX(-50%); z-index:20; display:none; align-items:center; gap:.4rem; padding:5px 12px; font-size:12px; border-radius:9999px; color:#e7edff; background:rgba(12,22,48,.94); border:1px solid var(--line2); box-shadow:0 10px 30px -10px rgba(0,0,0,.8); cursor:pointer; }
 #jumpLatest.on { display:flex; } #jumpLatest:hover { border-color:rgba(106,150,255,.7); }
 #chatStream { overscroll-behavior:contain; overflow-anchor:none; }
+
+/* Per-turn fold: one status line per turn holding the work (thoughts, tool calls,
+   notices) behind a chevron, the way the phone's TurnProgress does. The reply
+   bubble stays visible below, so a collapsed fold still shows the answer. */
+.fold { display:flex; flex-direction:column; gap:.35rem; }
+.fold-line { display:flex; align-items:center; gap:.5rem; width:100%; padding:6px 10px; text-align:left; border-radius:.75rem; border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02); color:#b0bde0; font-size:12px; cursor:pointer; }
+.fold-line:hover { border-color:rgba(106,150,255,.35); background:rgba(106,150,255,.05); }
+.fold-dot { flex:none; width:6px; height:6px; border-radius:9999px; background:#35d6e8; }
+.fold[data-tone="error"] .fold-dot { background:#f87171; }
+.fold[data-tone="done"] .fold-dot { background:#4ade80; }
+.fold[data-tone="active"] .fold-dot { animation:foldpulse 1.7s ease-in-out infinite; }
+@keyframes foldpulse { 0%,100% { opacity:.35; } 50% { opacity:1; } }
+.fold-label { color:#dbe4ff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.fold-meta { margin-left:auto; color:#8a97b8; font-size:11px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.fold-chev { flex:none; width:14px; height:14px; color:#9aa6c4; }
+.fold-tail { color:#b9c6e6; font-size:13px; line-height:1.45; white-space:pre-wrap; padding:0 2px; }
+.turn:not(.fold-open) > .fold-body { display:none; }
+@media (prefers-reduced-motion: reduce) { .fold-dot { animation:none !important; } }
 @media (prefers-reduced-motion: reduce) { #loader .roll::after, #loader .lbl, #composer.code-mode, .spin, .caret > :last-child::after, .caret:empty::after, .dots::after, body[data-busy="1"] .wave i { animation:none; } }
 
 /* Reusable approval card: skill drafts today, any tool tomorrow. */
@@ -1604,19 +1622,9 @@ function liveDeviceName(face) {
   return 'Freeda Desktop';
 }
 
-let adoptedLive = null; // {id, turn, textEl, summary, body, status, errorEl}
+let adoptedLive = null; // {id, turn, body, textEl, status, errorEl}
 let adoptedTimer = null;
 const ADOPTED_POLL_MS = 1500;
-
-function liveEventDetail(item) {
-  const data = (item && item.data) || {};
-  let detail = data.name || data.label || data.error || data.detail || '';
-  if (item && item.type === 'tool_start' && data.args && Object.keys(data.args).length)
-    detail += ' ' + JSON.stringify(data.args);
-  if (item && item.type === 'tool_end' && data.result != null)
-    detail += ' \u2192 ' + (typeof data.result === 'string' ? data.result : JSON.stringify(data.result));
-  return detail ? ': ' + String(detail).slice(0, 500) : '';
-}
 
 function liveProgressEvents(snapshot) {
   return ((snapshot && Array.isArray(snapshot.events)) ? snapshot.events : [])
@@ -1631,34 +1639,123 @@ function updateTakeoverButton(snapshot) {
   take.classList.toggle('opacity-40', take.disabled);
 }
 
+/* Which tool, if any, is still running: the last `tool_start` without its
+   `tool_end`. Drives the fold lead while an adopted turn works. */
+function liveRunningTool(events) {
+  const open = {};
+  (events || []).forEach((e) => {
+    const name = String((e.data && e.data.name) || '');
+    if (!name) return;
+    if (e.type === 'tool_start') open[name] = (open[name] || 0) + 1;
+    else if (e.type === 'tool_end') open[name] = Math.max(0, (open[name] || 0) - 1);
+  });
+  const names = Object.keys(open).filter((n) => open[n] > 0);
+  return names.length ? names[names.length - 1] : '';
+}
+
+/* What an adopted turn's fold line reads: the specific step in flight, or
+   `Completed` once it ends, with the tone that drives the status dot. Mirrors
+   the phone's ``turnActivity``. */
+function foldActivity(snapshot) {
+  const events = liveProgressEvents(snapshot);
+  const last = events[events.length - 1];
+  const data = (last && last.data) || {};
+  if ((snapshot && snapshot.status === 'error') || (last && last.type === 'error')) {
+    const err = String(data.error || (snapshot && snapshot.error) || '').trim();
+    return { label: err ? 'Failed: ' + err.slice(0, 60) : 'Failed', tone: 'error' };
+  }
+  if (!(snapshot && snapshot.status === 'active')) return { label: 'Completed', tone: 'done' };
+  const running = liveRunningTool(events);
+  if (running) return { label: 'Running ' + running, tone: 'active' };
+  switch (last && last.type) {
+    case 'reasoning': return { label: 'Reasoning', tone: 'active' };
+    case 'text': return { label: 'Responding', tone: 'active' };
+    case 'tool_start': return { label: 'Running ' + String(data.name || 'tool'), tone: 'active' };
+    case 'notice': return { label: String(data.label || data.detail || 'Working'), tone: 'active' };
+    default: break;
+  }
+  if (String((snapshot && snapshot.reasoning) || '').trim()) return { label: 'Reasoning', tone: 'active' };
+  if (String((snapshot && (snapshot.text || snapshot.reply)) || '').trim()) return { label: 'Responding', tone: 'active' };
+  return { label: 'Thinking', tone: 'active' };
+}
+
+/* One row inside an adopted turn's fold body: a Thought, a Response, or a tool
+   row — the same shapes the phone's fold shows, so a recovered turn reads like
+   a locally-run one. */
+function adoptedBlockNode(block) {
+  const kind = String((block && block.kind) || '');
+  const text = String((block && block.text) || '');
+  if (kind === 'text') {
+    const node = document.createElement('div');
+    node.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px]';
+    node.dataset.rawMarkdown = text;
+    node.innerHTML = fmt(text);
+    return node;
+  }
+  const node = document.createElement('details');
+  node.className = 'reason card rounded-xl';
+  if (kind === 'reasoning') {
+    const preview = text.replace(/\s+/g, ' ').slice(0, 70);
+    node.innerHTML =
+      '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
+      '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
+      '<i data-lucide="brain" class="w-3.5 h-3.5 text-violet-300"></i>' +
+      '<span class="text-violet-200">thought</span>' +
+      '<span class="text-slate-500 truncate">' + esc(preview) + '</span></summary>' +
+      '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(text) + '</div>';
+    return node;
+  }
+  const err = block && block.error === true;
+  const name = String((block && block.name) || kind || 'step');
+  const args = block && block.args != null ? JSON.stringify(block.args, null, 2) : '';
+  const out = String((block && block.result) || (block && block.detail) || '');
+  node.innerHTML =
+    '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono">' +
+    '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5 text-slate-400"></i>' +
+    '<i data-lucide="' + (err ? 'circle-x' : 'cog') + '" class="w-3.5 h-3.5 ' + (err ? 'text-rose-300' : 'text-cyan-300') + '"></i>' +
+    '<span class="' + (err ? 'text-rose-200' : 'text-cyan-200') + '">' + esc(err ? name + ' failed' : name) + '</span></summary>' +
+    '<div class="px-3.5 pb-3.5 space-y-2 text-[11px] font-mono">' +
+    (args ? '<div class="text-slate-500">arguments sent</div><pre class="args bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(args) + '</pre>' : '') +
+    (out ? '<div class="text-slate-500">output</div><pre class="res bg-[#030612] border rounded-lg p-2.5 ' + (err ? 'border-rose-500/40 text-rose-300' : 'border-slate-800 text-sky-200') + '">' + esc(out) + '</pre>' : '') +
+    '</div>';
+  return node;
+}
+
 function paintAdoptedProgress(snapshot) {
   const a = adoptedLive;
   if (!a) return;
   const origin = (snapshot && snapshot.origin) || (snapshot && snapshot.source) || 'desktop';
   const owner = (snapshot && snapshot.owner) || origin;
-  const events = liveProgressEvents(snapshot);
-  const reasoning = String((snapshot && snapshot.reasoning) || '').trim();
-  a.summary.textContent = 'Progress \u00b7 ' + events.length + ' event' + (events.length === 1 ? '' : 's')
-    + ' \u00b7 ' + liveDeviceName(origin)
-    + (owner !== origin ? ' \u00b7 approvals on ' + liveDeviceName(owner) : '');
-  a.body.innerHTML = '';
-  if (reasoning) {
-    const line = document.createElement('div');
-    line.className = 'whitespace-pre-wrap text-slate-500';
-    line.textContent = reasoning;
-    a.body.appendChild(line);
+  const activity = foldActivity(snapshot);
+  const device = liveDeviceName(origin) + (owner !== origin ? ' \u00b7 approvals on ' + liveDeviceName(owner) : '');
+  // A turn this window is driving fills the fold from its own live events, so
+  // leave that body alone and only keep the line current.
+  if (!a.freezeProgress) {
+    a.body.innerHTML = '';
+    const blocks = Array.isArray(snapshot && snapshot.blocks) ? snapshot.blocks : [];
+    if (blocks.length) {
+      blocks.forEach((b) => a.body.appendChild(adoptedBlockNode(b)));
+    } else {
+      const reasoning = String((snapshot && snapshot.reasoning) || '').trim();
+      if (reasoning) a.body.appendChild(adoptedBlockNode({ kind: 'reasoning', text: reasoning }));
+      liveProgressEvents(snapshot).forEach((item) => {
+        const data = (item && item.data) || {};
+        if (item.type === 'reasoning') a.body.appendChild(adoptedBlockNode({ kind: 'reasoning', text: String(data.text || '') }));
+        else if (item.type === 'text') a.body.appendChild(adoptedBlockNode({ kind: 'text', text: String(data.text || '') }));
+        else a.body.appendChild(adoptedBlockNode({ kind: 'tool', name: data.name || item.type, args: data.args,
+          result: data.result == null ? '' : (typeof data.result === 'string' ? data.result : JSON.stringify(data.result)),
+          error: data.error === true }));
+      });
+      if (!a.body.children.length) {
+        const line = document.createElement('div');
+        line.className = 'text-slate-500';
+        line.textContent = 'Waiting for progress\u2026';
+        a.body.appendChild(line);
+      }
+    }
   }
-  if (!events.length && !reasoning) {
-    const line = document.createElement('div');
-    line.className = 'text-slate-500';
-    line.textContent = 'Waiting for progress\u2026';
-    a.body.appendChild(line);
-  }
-  events.forEach((item) => {
-    const line = document.createElement('div');
-    line.textContent = item.type + liveEventDetail(item);
-    a.body.appendChild(line);
-  });
+  setFold(a.turn, { label: activity.label, tone: activity.tone, meta: foldMetaText(a.turn, device) });
+  if (window.lucide) lucide.createIcons();
 }
 
 function updateAdoptedLive(snapshot) {
@@ -1679,9 +1776,9 @@ function updateAdoptedLive(snapshot) {
     liveTurnSnapshot = snapshot;
     updateTakeoverButton(snapshot);
   }
-  // When this window's own live events will render the new work as blocks,
-  // keep the panel for the past only, so nothing is shown twice.
-  if (!a.freezeProgress) paintAdoptedProgress(snapshot);
+  // The fold line always tracks the turn; its body is only repainted when this
+  // window is not streaming the same work into it.
+  paintAdoptedProgress(snapshot);
   if (snapshot.error) {
     if (!a.errorEl) {
       a.errorEl = document.createElement('div');
@@ -1717,35 +1814,26 @@ function adoptLiveTurn(snapshot) {
   t.row.dataset.liveTurn = snapshot.id;
   const tag = t.row.querySelector('.tag');
   if (tag) tag.textContent = String(snapshot.mode || mode) + ' mode';
-  const progress = document.createElement('details');
-  progress.className = 'rounded-xl border border-white/10 bg-white/[.02]';
-  const summary = document.createElement('summary');
-  summary.className = 'cursor-pointer select-none px-3 py-2 text-[11px] font-mono text-slate-400 hover:text-slate-200';
-  const body = document.createElement('div');
-  body.className = 'px-3 pb-2 text-[11px] leading-relaxed text-slate-400 space-y-1 max-h-40 overflow-y-auto';
-  progress.append(summary, body);
-  t.turn.appendChild(progress);
   const textEl = document.createElement('div');
   textEl.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] caret';
   t.turn.appendChild(textEl);
   stream.appendChild(t.row);
-  adoptedLive = { id: snapshot.id, row: t.row, turn: t.turn, textEl, summary, body,
+  adoptedLive = { id: snapshot.id, row: t.row, turn: t.turn, body: t.body, textEl,
                   session: String(snapshot.session || ''),
                   status: snapshot.status || 'active', errorEl: null, rawLen: 0,
                   freezeProgress: false };
-  // A turn from this window still has events in flight: let them land in this
-  // turn as normal blocks and leave the panel showing the past. A turn from
-  // another device has no event stream here, so polling keeps both current.
+  // A turn from this window still has events in flight: attach them to this
+  // turn and let them fill the fold, so nothing is shown twice. A turn from
+  // another device has no event stream here, so polling keeps the fold current.
   const ownTurn = String(snapshot.origin || snapshot.source || '') === 'workspace';
-  let attached = false;
-  if (ownTurn && !curTurn) {
+  const attached = ownTurn && !curTurn;
+  adoptedLive.freezeProgress = attached;
+  if (attached) {
     curTurn = t.turn;
     curText = textEl;
     curRaw = String(snapshot.text || '');
-    attached = true;
   }
   updateAdoptedLive(snapshot);
-  adoptedLive.freezeProgress = attached;
   pollAdoptedLive();
   scrollDown(true);
   return adoptedLive;
@@ -1942,14 +2030,63 @@ function freedaAvatar() {
 }
 function botTurn() {
   // Build (but do not attach) one Freeda row, so callers can place it in the
-  // live stream or in a fragment prepended above for older pages.
+  // live stream or in a fragment prepended above for older pages. Each turn
+  // carries a fold line: the step in flight while it runs, `Completed` when it
+  // ends, with the work (thoughts, tools, notices) behind the chevron and the
+  // reply bubble kept visible below.
   const w = $('welcome'); if (w) w.remove();
   const row = document.createElement('div');
   row.className = 'flex gap-3.5 max-w-4xl mx-auto';
   row.appendChild(freedaAvatar());
   row.insertAdjacentHTML('beforeend',
-    '<div class="flex-1 min-w-0 space-y-2"><div class="display text-[13px] font-semibold text-cyan-200 flex items-center gap-2">Freeda<span class="tag font-normal">' + MODES[mode].label.toLowerCase() + ' mode</span></div><div class="turn space-y-2"></div></div>');
-  return { row, turn: row.querySelector('.turn') };
+    '<div class="flex-1 min-w-0 space-y-2"><div class="display text-[13px] font-semibold text-cyan-200 flex items-center gap-2">Freeda<span class="tag font-normal">' + MODES[mode].label.toLowerCase() + ' mode</span></div>' +
+    '<div class="turn space-y-2">' +
+    '<div class="fold" data-tone="active" data-open="0">' +
+    '<button type="button" class="fold-line" aria-expanded="false" title="Show or hide this turn\u2019s work">' +
+    '<span class="fold-dot"></span><span class="fold-label">Thinking</span>' +
+    '<span class="fold-meta"></span>' +
+    '<i data-lucide="chevron-down" class="fold-chev"></i></button>' +
+    '<div class="fold-tail"></div></div>' +
+    '<div class="fold-body space-y-2"></div>' +
+    '</div></div>');
+  const turn = row.querySelector('.turn');
+  const fold = turn.querySelector('.fold');
+  const api = { row, turn, fold, body: turn.querySelector('.fold-body'),
+    line: fold.querySelector('.fold-line'), label: fold.querySelector('.fold-label'),
+    meta: fold.querySelector('.fold-meta'), tail: fold.querySelector('.fold-tail') };
+  api.line.addEventListener('click', () => {
+    const open = fold.dataset.open !== '1';
+    fold.dataset.open = open ? '1' : '0';
+    turn.classList.toggle('fold-open', open);
+    api.line.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (window.lucide) lucide.createIcons();
+  });
+  return api;
+}
+/* The work container inside a Freeda row: thoughts, tool calls and notices live
+   here, so collapsing the fold hides them without hiding the reply bubble. */
+function turnBody(turn) {
+  return (turn && turn.querySelector && turn.querySelector('.fold-body')) || turn;
+}
+function turnFold(turn) {
+  return (turn && turn.querySelector && turn.querySelector('.fold')) || null;
+}
+/* Set the fold line: the step label, the status tone (dot colour) and the
+   right-aligned meta (the work count, plus a device for an adopted turn). */
+function setFold(turn, state) {
+  const fold = turnFold(turn); if (!fold || !state) return;
+  if (state.label != null) fold.querySelector('.fold-label').textContent = String(state.label);
+  if (state.tone) fold.dataset.tone = String(state.tone);
+  if (state.meta != null) fold.querySelector('.fold-meta').textContent = String(state.meta);
+  if (state.tail != null) fold.querySelector('.fold-tail').textContent = String(state.tail || '');
+}
+function foldWorkCount(turn) {
+  const body = turnBody(turn);
+  return body ? body.children.length : 0;
+}
+function foldMetaText(turn, device) {
+  const n = foldWorkCount(turn);
+  return [n ? n + ' step' + (n === 1 ? '' : 's') : '', device || ''].filter(Boolean).join(' \u00b7 ');
 }
 function newBotTurn() {
   // Anchor to *this* row: querySelector('.turn:last-of-type') used to return
@@ -1962,6 +2099,7 @@ function startTurn() {
   curTurn = newBotTurn();
   curText = null; curRaw = ''; tools = {}; curReason = null; curReasonRaw = '';
   liveTurnMeta = null;
+  setFold(curTurn, { label: 'Thinking', tone: 'active', meta: '' });
   lucide.createIcons(); scrollDown();
 }
 let liveTurnMeta = null;
@@ -2031,7 +2169,7 @@ function codeCompaction(p = {}) {
     activeCodeCompaction = compactionCard({ meta: p.reason || '' });
     activeCodeCompaction.querySelector('.c-lbl').textContent = 'compacting context…';
     activeCodeCompactionRaw = '';
-    curTurn.appendChild(activeCodeCompaction);
+    turnBody(curTurn).appendChild(activeCodeCompaction);
   } else if (p.phase === 'delta') {
     if (!activeCodeCompaction) return;
     activeCodeCompactionRaw += p.delta || '';
@@ -2042,13 +2180,14 @@ function codeCompaction(p = {}) {
     card.querySelector('.c-lbl').textContent = 'context compacted';
     card.querySelector('.c-meta').textContent = item.meta || '';
     card.querySelector('.reason-body').innerHTML = fmt(item.summary || activeCodeCompactionRaw);
-    if (!activeCodeCompaction) curTurn.appendChild(card);
+    if (!activeCodeCompaction) turnBody(curTurn).appendChild(card);
     activeCodeCompaction = null; activeCodeCompactionRaw = '';
   } else {
     if (activeCodeCompaction) activeCodeCompaction.remove();
     activeCodeCompaction = null; activeCodeCompactionRaw = '';
-    if (p.item) curTurn.appendChild(itemNode(p.item));
+    if (p.item) appendTurnItem(curTurn, itemNode(p.item), p.item);
   }
+  setFold(curTurn, { meta: foldMetaText(curTurn) });
   if (window.lucide) lucide.createIcons();
   scrollDown();
 }
@@ -2075,14 +2214,16 @@ function appendReasoning(t, seq) {
       '<span class="text-violet-200">reasoning</span>' +
       '<span class="text-slate-500 truncate"></span></summary>' +
       '<div class="reason-body prose-f prose-r px-3.5 pb-3.5"></div>';
-    curTurn.appendChild(det);
+    turnBody(curTurn).appendChild(det);
     curReason = { el: det, body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate') };
     curReasonRaw = ''; curText = null; curRaw = '';
+    setFold(curTurn, { label: 'Reasoning', tone: 'active' });
     if (window.lucide) lucide.createIcons();
   }
   curReasonRaw += t;
   curReason.body.innerHTML = fmt(curReasonRaw);
   curReason.preview.textContent = curReasonRaw.replace(/\s+/g, ' ').slice(0, 70);
+  setFold(curTurn, { meta: foldMetaText(curTurn) });
   scrollDown();
 }
 function endReasoning() { curReason = null; curReasonRaw = ''; }
@@ -2103,7 +2244,8 @@ function toolStart(p) {
     '<pre class="args bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-cyan-100">' + esc(JSON.stringify(args || {}, null, 2)) + '</pre>' +
     '<div class="text-slate-500">output</div><pre class="res bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-slate-500">waiting for the tool to finish</pre></div>';
   if (p && p.seq) d.dataset.seq = String(p.seq);
-  curTurn.appendChild(d); tools[id] = d; curText = null; curRaw = '';
+  turnBody(curTurn).appendChild(d); tools[id] = d; curText = null; curRaw = '';
+  setFold(curTurn, { label: 'Running ' + (name || 'tool'), tone: 'active', meta: foldMetaText(curTurn) });
   lucide.createIcons(); scrollDown();
 }
 function toolEnd({ id, result, ms, error }) {
@@ -2121,6 +2263,15 @@ function toolEnd({ id, result, ms, error }) {
     (error ? 'border-rose-500/40 text-rose-300' : 'border-slate-800 text-sky-200');
   const out = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
   r.textContent = (out && out.trim()) ? out : (error ? '(no output)' : '(empty result)');
+  // The fold tracks the most recent still-running tool, else falls back to the
+  // answer. An errored tool flags the turn's status dot.
+  const owner = d.closest('.turn');
+  if (owner) {
+    const running = turnBody(owner).querySelector('details.tool[data-running="1"]');
+    if (error) setFold(owner, { label: 'Failed', tone: 'error', meta: foldMetaText(owner) });
+    else if (running) setFold(owner, { label: 'Running ' + (running.dataset.name || 'tool'), tone: 'active', meta: foldMetaText(owner) });
+    else setFold(owner, { meta: foldMetaText(owner) });
+  }
   lucide.createIcons(); scrollDown();
 }
 function appendText(t, seq) {
@@ -2131,6 +2282,7 @@ function appendText(t, seq) {
     curText.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px] caret';
     curTurn.appendChild(curText); curRaw = '';
   }
+  setFold(curTurn, { label: 'Responding', tone: 'active' });
   curRaw += t; curText.dataset.rawMarkdown = curRaw; curText.innerHTML = fmt(curRaw); scrollDown();
 }
 
@@ -2148,6 +2300,7 @@ function liveTextStart(p) {
   el.dataset.rawMarkdown = '';
   liveTurn.appendChild(el);
   liveParts[key] = { kind: 'text', raw: '', el, final: false };
+  setFold(liveTurn, { label: 'Responding', tone: 'active' });
   scrollDown();
 }
 function liveTextDelta(p) {
@@ -2176,9 +2329,10 @@ function liveReasonStart(p) {
     '<span class="text-violet-200">reasoning</span>' +
     '<span class="text-slate-500 truncate"></span></summary>' +
     '<div class="reason-body prose-f prose-r px-3.5 pb-3.5"></div>';
-  liveTurn.appendChild(det);
+  turnBody(liveTurn).appendChild(det);
   liveParts[key] = { kind: 'reason', raw: '', el: det,
     body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate'), final: false };
+  setFold(liveTurn, { label: 'Reasoning', tone: 'active', meta: foldMetaText(liveTurn) });
   if (window.lucide) lucide.createIcons();
   scrollDown();
 }
@@ -2227,7 +2381,8 @@ function liveStatus(p) {
   const s = document.createElement('div');
   s.className = 'status-chip tag text-slate-400';
   s.textContent = (p && p.label) || '';
-  liveTurn.appendChild(s);
+  turnBody(liveTurn).appendChild(s);
+  setFold(liveTurn, { meta: foldMetaText(liveTurn) });
   scrollDown();
 }
 /* Errors, notices and compaction: shared by history replay and the live stream. */
@@ -2283,26 +2438,33 @@ function itemNode(it) {
   return noticeChip(it);
 }
 function appendTurnItem(turn, node, item) {
+  const body = turnBody(turn);
   const label = String((item && item.label) || '');
   if (/^(Caught up from|Restored conversation context)\b/.test(label)) {
-    turn.insertBefore(node, turn.firstChild);
-    return;
-  }
-  const seq = Number(item && item.seq) || 0;
-  if (seq) {
-    node.dataset.seq = String(seq);
-    for (const child of turn.children) {
-      if (Number(child.dataset.seq || 0) > seq) { turn.insertBefore(node, child); return; }
+    body.insertBefore(node, body.firstChild);
+  } else {
+    const seq = Number(item && item.seq) || 0;
+    let placed = false;
+    if (seq) {
+      node.dataset.seq = String(seq);
+      for (const child of body.children) {
+        if (Number(child.dataset.seq || 0) > seq) { body.insertBefore(node, child); placed = true; break; }
+      }
     }
+    // Two waits can raise the same notice; keep one, at its first position.
+    if (!placed && item && node.classList.contains('notice')) {
+      const text = String((item.label || '') + (item.detail || ''));
+      node.dataset.notice = text;
+      const last = body.lastElementChild;
+      if (last && last.classList.contains('notice') && (last.dataset.notice || '') === text) placed = true;
+    }
+    if (!placed) body.appendChild(node);
   }
-  // Two waits can raise the same notice; keep one, at its first position.
-  if (item && node.classList.contains('notice')) {
-    const text = String((item.label || '') + (item.detail || ''));
-    node.dataset.notice = text;
-    const last = turn.lastElementChild;
-    if (last && last.classList.contains('notice') && (last.dataset.notice || '') === text) return;
+  if (node.classList && node.classList.contains('err-card')) {
+    setFold(turn, { tone: 'error', label: 'Failed', meta: foldMetaText(turn) });
+  } else {
+    setFold(turn, { meta: foldMetaText(turn) });
   }
-  turn.appendChild(node);
 }
 function liveItem(p) {
   if (!p) return;
@@ -2319,7 +2481,7 @@ function liveCompaction(p) {
     liveEnsureTurn(); liveTouch('Compacting context');
     liveCompact = compactionCard({ meta: p.reason || '' }); liveCompactRaw = '';
     liveCompact.querySelector('.c-lbl').textContent = 'compacting context\u2026';
-    liveTurn.appendChild(liveCompact);
+    turnBody(liveTurn).appendChild(liveCompact);
     if (window.lucide) lucide.createIcons();
     scrollDown();
   } else if (p.phase === 'delta') {
@@ -2376,7 +2538,8 @@ function liveConn(p) {
     b.addEventListener('click', () => openProjectSession(sid, title));
     n.appendChild(b);
   }
-  liveTurn.appendChild(n);
+  turnBody(liveTurn).appendChild(n);
+  setFold(liveTurn, { meta: foldMetaText(liveTurn) });
   if (window.lucide) lucide.createIcons();
   scrollDown();
 }
@@ -2937,7 +3100,13 @@ function transcriptItemsFrag(items, opts) {
   let turn = null;
   (items || []).forEach((it, i) => {
     if (it.kind === 'user') { frag.appendChild(userRow(it.text, ocFiles(it))); turn = null; return; }
-    if (!turn) { const t = botTurn(); frag.appendChild(t.row); turn = t.turn; }
+    if (!turn) {
+      const t = botTurn(); frag.appendChild(t.row); turn = t.turn;
+      // History is finished work: it reads `Completed` (or the stored status),
+      // with its thoughts/tools/notices behind the fold.
+      turn.dataset.foldLabel = 'Completed';
+      setFold(turn, { label: 'Completed', tone: 'done' });
+    }
     if (it.kind === 'assistant') {
       const box = document.createElement('div');
       box.className = 'card card-bot prose-f rounded-2xl rounded-tl-md px-4 py-3.5 text-[14px]';
@@ -2960,7 +3129,7 @@ function transcriptItemsFrag(items, opts) {
         '<span class="text-violet-200">reasoning</span>' +
         '<span class="text-slate-500 truncate">' + esc(preview) + '</span></summary>' +
         '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(it.text) + '</div>';
-      turn.appendChild(det);
+      turnBody(turn).appendChild(det);
       if (live && it.key) {
         liveParts[it.key] = { kind: 'reason', raw: it.text || '', el: det,
           body: det.querySelector('.reason-body'), preview: det.querySelector('.truncate'), final: false };
@@ -2968,8 +3137,15 @@ function transcriptItemsFrag(items, opts) {
     } else if (it.kind === 'error' || it.kind === 'notice' || it.kind === 'compaction' || it.kind === 'event') {
       appendTurnItem(turn, itemNode(it), it);
     } else if (it.kind === 'status') {
+      if (it.label) turn.dataset.foldLabel = it.label;
       turn.appendChild(turnAttribution(turn, it.label, it.detail));
     }
+    // Settle the fold after each part: history keeps its done/error tone and
+    // step count even though the live tool helpers flipped it while building.
+    const failed = !!turnBody(turn).querySelector('.err-card');
+    setFold(turn, { label: failed ? 'Failed' : (turn.dataset.foldLabel || 'Completed'),
+                    tone: failed ? 'error' : 'done',
+                    meta: foldMetaText(turn) });
   });
   return frag;
 }
@@ -3024,7 +3200,19 @@ async function loadOlderTranscript() {
       existing.querySelector && existing.querySelector('.turn')) {
     const dst = tailRow.querySelector('.turn');
     const src = existing.querySelector('.turn');
-    while (src.firstChild) dst.appendChild(src.firstChild);
+    // One turn, one fold: move the continuation's work into the destination's
+    // fold body, move its reply bubbles across, and drop the second fold line
+    // (keeping only the fold itself out of the direct children).
+    const dstBody = dst.querySelector('.fold-body');
+    const srcBody = src.querySelector('.fold-body');
+    if (dstBody && srcBody) {
+      while (srcBody.firstChild) dstBody.appendChild(srcBody.firstChild);
+    }
+    for (const child of Array.from(src.children)) {
+      if (child.classList && child.classList.contains('fold')) continue;
+      dst.appendChild(child);
+    }
+    setFold(dst, { meta: foldMetaText(dst) });
     existing.remove();
   }
   stream.insertBefore(frag, anchor ? anchor.nextSibling : stream.firstChild);
@@ -3385,6 +3573,12 @@ function finish(completed = false) {
   endReasoning();
   if (curText) curText.classList.remove('caret');
   if (completed) appendTurnAttribution();
+  if (curTurn) {
+    const failed = !!turnBody(curTurn).querySelector('.err-card');
+    setFold(curTurn, { label: failed ? 'Failed' : 'Completed',
+                       tone: failed ? 'error' : 'done',
+                       meta: foldMetaText(curTurn) });
+  }
   liveTurnMeta = null;
   curTurn = null; curText = null; Orb.setState('idle'); setBusy(false);
 }
