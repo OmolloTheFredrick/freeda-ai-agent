@@ -1,8 +1,9 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-25 (rev 17)
+Date: 2026-11-25 (rev 18)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
-Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped
+Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
+session-scoped adopt shipped server-side (decision 0044)
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -406,7 +407,12 @@ Step 5's on-device `cat` is the remaining manual check (Phase 3 makes the reader
    the last `seq` instead of re-reading. **Shipped (decision 0041);** the desktop
    resolves the session the window shows and the poll stops when it changes.
 3. **Phone:** session-scoped adopt with the id in `chatState`; show a "live in
-   another chat" badge instead of adopting a foreign turn.
+   another chat" badge instead of adopting a foreign turn. **Adopt shipped
+   server-side (decision 0044):** the bridge resolves the phone's journal session
+   with `live_turn.session_for(phone_mode(), client)` (the key turns are journaled
+   under) rather than reading `chatState.active` — which is a transcript name, not
+   the journal key — so `chat.live`/`chat.live.since`/`chat.stop` and the claim
+   are scoped to the shown session with no phone rebuild. The badge is still open.
 4. **Split notices:** `micNotice` for mic/attachments only; a `statusNotice` with
    a timeout for chat/recovery messages.
 
@@ -435,7 +441,8 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `tests/test_final_answer.py` | answer + history-fold tests |
 | `live_turn.py` | Phases 1–2: session journal + `seq`/`since()`/`sessions()`/`session_for`, cross-surface stop markers; `snapshot(session)` fold |
 | `assistant.py`, `mobile_bridge.py`, `workspace.py` | Phases 1–2: session wiring in `ask`, `chat.live`/`chat.live.since`/`chat.stop`, the workspace publisher (`_live_publish` et al.), `live_turn_snapshot(session)`/`live_turn_since`, routed stop |
-| `tests/test_live_turn.py` | session journal, `since`, legacy read, claim-on-session, workspace publisher |
+| `tests/test_live_turn.py` | session journal, `since`, legacy read, claim-on-session, workspace publisher; `claim(session)` reads the named journal (decision 0044) |
+| `live_turn.py`, `mobile_bridge.py`, `workspace.py` (phone/desktop session-scoped claim, decision 0044) | `_fold_journal` folds a `claim` row (`owner`/`taken_over_at`); `claim(turn_id, surface, principal, session)` records the claim in that conversation's journal and mirrors it into the legacy document (`_claim_legacy`); `mobile_bridge._live_session` resolves `live_turn.session_for(phone_mode(), client)` for `chat.live`/`chat.live.since`/`chat.stop`/`live_turn_claim`; the desktop claim passes `_live_view_session()` |
 | `workspace.py` (desktop fold, decision 0042) | `botTurn` builds a `.fold` per turn (dot, label, meta, chevron, tail) with work in `.fold-body`; `turnBody`/`turnFold`/`setFold`/`foldMetaText` helpers; `appendTurnItem`, `startTurn`/`finish`, `appendReasoning`, `toolStart`/`toolEnd`, `appendText`, compaction, live/adopt/history render all route through the fold; `adoptLiveTurn` paints the fold from `snapshot.blocks` (`adoptedBlockNode`/`foldActivity`); `loadOlderTranscript` merges one fold across a page boundary |
 | `tests/test_workspace_fold.py` | structural guard: collapsed-by-default rule, work routed to the body, history `Completed` fold, single fold after an older-page merge |
 | `freeda-mobile/.../src/lib/gateway.ts` | `LiveTurnSnapshot.session`/`seq` |
@@ -444,8 +451,8 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 
 ## 9. Verification
 
-- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **712 passed** (703
-  baseline + 9 desktop-fold guards).
+- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **713 passed** (703
+  baseline + 9 desktop-fold guards + `claim(session)`).
 - Desktop script: `node --check` on the page's main `<script>` body — exit 0.
 - Desktop fold (rev 17): each turn renders one fold line with the work behind it
   and the reply bubble below; live turns lead with the step in flight and a
@@ -457,6 +464,12 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
   `since(session, seq)` returns only the records after `seq` (test). A session
   turn is still readable from the legacy `snapshot()` (test). A watched OpenCode
   session is published to its journal and ends with a `finish` line (test).
+- Phone session-scoped read/claim (decision 0044): a claim of an older-but-active
+  session turn fails on the legacy document (newest `begin` wins) and succeeds
+  when the session is named, recording a `claim` row that folds into `owner`
+  (test `test_claim_reads_the_named_session`); the bridge resolves
+  `live_turn.session_for(phone_mode(), client)`, the same key `ask` journals
+  under, so no phone rebuild is needed.
 - Phone on device (needs a rebuild for `expo-clipboard`): send a code turn →
   the fold shows one white-`Freeda` header with `code mode`; while it runs the
   lead describes the step in flight (`Reasoning`, `Reading a file`, ...) and its

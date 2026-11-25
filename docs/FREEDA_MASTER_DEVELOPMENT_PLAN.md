@@ -909,7 +909,7 @@ the flag-off matrix is byte-identical.
 
 ## W16. Cross-surface live turns: desktop fold and polish
 
-Source: `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 16). Mobile is the shipped PoC;
+Source: `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 18). Mobile is the shipped PoC;
 the server half (session-scoped journal + workspace publishing + cross-surface
 stop) is shipped.
 
@@ -940,11 +940,19 @@ Done:
   fold, so a page boundary never leaves two fold lines; the recover/adopt path
   paints the fold from the snapshot's ordered `blocks` and a turn this window is
   driving fills it from its own events (decision 0042).
+- **Phone session-scoped adopt (Phase 3.3, server half)**: the bridge resolves the
+  phone's journal session with `live_turn.session_for(phone_mode(), client)` — the
+  key turns are journaled under, not `chatState.active`, which is only a transcript
+  name — for `chat.live`/`chat.live.since`/`chat.stop`/`live_turn_claim`, so a turn
+  running in another chat is no longer read or adopted as this one's; `live_turn.claim`
+  takes an optional `session` and records the takeover in that conversation's journal
+  (decision 0044). No phone rebuild.
 
 Open:
 
-1. **Phases 3.3–3.4** — session-scoped adopt + "live in another chat" badge on
-   the phone; split `micNotice`/`statusNotice`.
+1. **Phase 3.3 (badge) and 3.4** — the phone "live in another chat" badge (a
+   session-less read that detects a foreign active turn); split
+   `micNotice`/`statusNotice`.
 2. **Phase 4** — polish: duration ("Thought for Ns"), history-vs-live event-count
    reconcile, shared renderer; the desktop fold drops the phone's live narration
    tail (a deliberate deviation — the reply bubble already shows it), which the
