@@ -487,6 +487,23 @@ def snapshot(principal: Any = None, session: Any = None) -> dict[str, Any]:
         return {"status": "idle", "events": []}
 
 
+def elsewhere(principal: Any = None, session: Any = None) -> dict[str, Any]:
+    """The newest active turn that belongs to a *different* session than ``session``.
+
+    The per-principal document holds the latest ``begin`` across every
+    conversation, so it is the cross-session view a client needs to notice a turn
+    running in another chat while this one is idle. Returns an idle record when the
+    newest turn is this session's, is finished, or carries no session.
+    """
+    data = snapshot(principal)
+    mine = str(session or "").strip()
+    theirs = str(data.get("session") or "").strip()
+    if (str(data.get("status")) == "active" and data.get("id")
+            and theirs and theirs != mine):
+        return data
+    return {"status": "idle", "events": []}
+
+
 def since(principal: Any = None, session: Any = None,
           seq: Any = 0) -> list[dict[str, Any]]:
     """Journal records newer than ``seq`` for a reconnecting client.

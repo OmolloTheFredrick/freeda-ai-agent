@@ -74,6 +74,8 @@ export type LiveTurnSnapshot = {
   events: { type: string; data?: Record<string, any>; at?: number }[];
   /** The turn's ordered parts: thoughts, response streams, and tool calls. */
   blocks?: TurnBlock[];
+  /** The newest turn running in *another* session, if any (from `chat.live`). */
+  elsewhere?: LiveTurnSnapshot | null;
 };
 
 export type ChatRow = {

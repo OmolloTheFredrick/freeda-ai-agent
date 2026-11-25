@@ -534,6 +534,12 @@ function liveDeviceShort(face?: string): string {
   return liveDeviceName(face).replace(/^Freeda\s+/, '').toLowerCase();
 }
 
+/** The newest active turn running in *another* session, from a `chat.live` read. */
+function elsewhereLive(snapshot: LiveTurnSnapshot | null | undefined): LiveTurnSnapshot | null {
+  const other = snapshot?.elsewhere;
+  return other?.id && other.status === 'active' ? other : null;
+}
+
 /** A friendly phrase for a tool call, from its name. */
 function toolPhrase(name: string): string {
   switch (String(name || '').toLowerCase()) {
@@ -917,6 +923,9 @@ export default function Index() {
   const [inputText, setInputText] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [liveRecovery, setLiveRecovery] = useState<LiveTurnSnapshot | null>(null);
+  // A turn running in another chat/session, so this phone shows a badge rather
+  // than adopting a foreign turn as its own.
+  const [liveElsewhere, setLiveElsewhere] = useState<LiveTurnSnapshot | null>(null);
   const [refreshingLive, setRefreshingLive] = useState(false);
   const [takingOver, setTakingOver] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
@@ -1082,6 +1091,7 @@ export default function Index() {
       const live = snapshot.id && (snapshot.status === 'active'
         || snapshot.status === 'error' || snapshot.status === 'stopped');
       setLiveRecovery(live ? snapshot : null);
+      setLiveElsewhere(elsewhereLive(snapshot));
       if (snapshot.status === 'active') {
         setIsThinking(true);
         setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
@@ -1183,6 +1193,7 @@ export default function Index() {
         }
         try {
           const snapshot = await c.liveTurn();
+          if (alive) setLiveElsewhere(elsewhereLive(snapshot));
           if (alive && snapshot.id) {
             const live = snapshot.status === 'active'
               || snapshot.status === 'error' || snapshot.status === 'stopped';
@@ -1216,6 +1227,7 @@ export default function Index() {
       }
       try {
         const live = await gateway.liveTurn();
+        setLiveElsewhere(elsewhereLive(live));
         if (live.id && live.status === 'active') {
           setLiveRecovery(live);
           setIsThinking(true);
@@ -1961,6 +1973,16 @@ export default function Index() {
                   : <MaterialCommunityIcons name="laptop" size={18} color="#cbd5e1" />}
               </Pressable>
             )}
+            {/* A turn running in another chat: badge it here instead of adopting
+                a foreign turn as this phone chat's own. */}
+            {liveElsewhere && (
+              <View style={styles.liveElsewhere} pointerEvents="none"
+                    accessibilityRole="text"
+                    accessibilityLabel="Freeda is working in another chat">
+                <View style={styles.liveElsewhereDot} />
+                <Text style={styles.liveElsewhereText} numberOfLines={1}>Live in another chat</Text>
+              </View>
+            )}
             {showJump && <JumpPill glow={glowPill} busy={refreshingLive} onPress={() => void jumpToLatest()} />}
             </View>
   
@@ -2141,6 +2163,11 @@ const styles = StyleSheet.create({
   // The takeover control: an icon-only round button at the bottom-right, shown
   // only while a turn runs on another device.
   workHere: { position: 'absolute', right: 0, bottom: 6, width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
+  // A turn running in another chat: a calm pill so the reader knows it is not
+  // theirs to see here (and is not adopted).
+  liveElsewhere: { position: 'absolute', left: 0, top: 8, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
+  liveElsewhereDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#8f9be8' },
+  liveElsewhereText: { color: '#cbd5e1', fontSize: 12 },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },
   // One turn: the portrait and name sit on their own header line, and the fold
   // row below spans the full width so it lines up with the reply bubble.

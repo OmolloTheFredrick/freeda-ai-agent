@@ -1346,8 +1346,13 @@ async def handle_request(websocket, data: dict) -> None:
         elif method == "chat.live":
             import live_turn
             session = _live_session(params)
-            await _reply(websocket, req_id, result=await asyncio.to_thread(
-                live_turn.snapshot, None, session))
+            # This session's turn, plus the newest turn in *another* session (if
+            # any), so the phone can badge "live in another chat" instead of
+            # adopting a foreign turn.
+            turn = await asyncio.to_thread(live_turn.snapshot, None, session)
+            turn["elsewhere"] = await asyncio.to_thread(
+                live_turn.elsewhere, None, session)
+            await _reply(websocket, req_id, result=turn)
         elif method == "chat.live.since":
             import live_turn
             session = _live_session(params)
