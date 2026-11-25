@@ -41,7 +41,9 @@ rendering was missing.
 - History (`transcriptItemsFrag`) and the older-page merge (`loadOlderTranscript`)
   rebuild the same fold; the merge moves the continuation's `.fold-body` children
   into the destination and drops the second fold line, so a page boundary never
-  shows two folds.
+  shows two folds. A status item that is only the backend/model attribution line
+  (`OpenCode · <model> · N tools`) is flagged so it stays the chip below the turn
+  and never becomes the fold label (decision 0043).
 - The adopt path paints the fold from the snapshot's ordered `blocks`
   (`adoptedBlockNode`), and a turn this window is itself driving fills the fold
   from its own events instead, so nothing is shown twice. The phone's live
