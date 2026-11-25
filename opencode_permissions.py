@@ -37,7 +37,10 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
+
+if TYPE_CHECKING:
+    import approvals  # annotation-only, matching the lazy imports at call time
 
 # Reply routes, v2 (``/api/session/{sid}/permission/{rid}/reply``) and the v1
 # compatibility forms (``/session/{sid}/permissions/{rid}``,
