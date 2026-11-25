@@ -1,0 +1,9 @@
+# Freeda's Python app is macOS-targeted: requirements.txt pins mlx*/pyobjc* and
+# cannot be installed on Linux CI runners, so Python jobs run static checks only.
+# Start with the high-signal correctness rules that pass today and widen the
+# selection as the codebase is cleaned up.
+target-version = "py312"
+line-length = 120
+
+[lint]
+select = ["E9", "F63", "F7", "F82"]
