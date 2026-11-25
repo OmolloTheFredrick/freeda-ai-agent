@@ -715,10 +715,14 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
   const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
   const steps = turnStepCount(turn);
   const reasoning = String(turn.reasoning || '').trim();
-  // The response stream is the text between steps; a turn published by the
-  // server carries it in `text` (the local phone turn in `stream`). Reasoning is
-  // never shown in the strip — it lives in the fold's Thought blocks.
-  const narration = String(turn.stream || turn.text || '').trim();
+  // The narration is the one part still in flight: the local phone turn keeps it
+  // in `stream`, and a turn published by the server now does too. `text` joins
+  // every part, so it must not fill the tail (doing so appended each narration);
+  // only a snapshot with no parts at all falls back to it. Reasoning is never
+  // shown in the strip — it lives in the fold's Thought blocks.
+  const narration = String(
+    turn.stream || ((turn.blocks && turn.blocks.length) ? '' : turn.text) || ''
+  ).trim();
   const active = streaming || turn.status === 'active';
   // The lead names the step in flight (with a status dot); a finished turn
   // reads `Completed`. While the turn runs its response stream is shown whole
