@@ -524,11 +524,16 @@ def test_unclaimed_context_falls_back_to_the_process_surface():
 # reconcile that closes such a turn.
 
 
+def _dead_pid() -> int:
+    """A PID that has been reaped, so ``_driver_alive`` sees it as gone."""
+    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    pid = proc.pid
+    proc.wait()
+    return pid
+
+
 def test_driver_alive_tracks_a_reaped_process():
-    dead = subprocess.Popen([sys.executable, "-c", "pass"])
-    pid = dead.pid
-    dead.wait()
-    assert live_turn._driver_alive(pid) is False
+    assert live_turn._driver_alive(_dead_pid()) is False
     assert live_turn._driver_alive(os.getpid()) is True
     # A malformed/absent pid is never treated as gone.
     assert live_turn._driver_alive(None) is True
@@ -538,16 +543,20 @@ def test_driver_alive_tracks_a_reaped_process():
 def test_snapshot_reconciles_a_turn_whose_driver_exited(tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
-    monkeypatch.setattr(live_turn, "_driver_alive", lambda pid: False)
+    pid, now = _dead_pid(), time.time()
 
-    live_turn.begin("still running?", "workspace", "code", session="conv")
-    turn = live_turn.snapshot()["id"]
-    live_turn.event(turn, "text", {"text": "half an answer"})
-
-    # Both the legacy document and the session journal read as stopped.
+    live_turn._path().write_text(json.dumps({
+        "id": "t1", "status": "active", "prompt": "half", "driver_pid": pid,
+        "started_at": now, "updated_at": now,
+    }))
     legacy = live_turn.snapshot()
     assert legacy["status"] == "stopped" and legacy["stale"] is True
     assert "interrupted" in legacy["error"]
+
+    live_turn._append_records(live_turn._journal_path(None, "conv"), [{
+        "at": now, "turn": "t2", "type": "turn", "id": "t2", "session": "conv",
+        "status": "active", "started_at": now, "driver_pid": pid,
+    }])
     scoped = live_turn.snapshot(session="conv")
     assert scoped["status"] == "stopped" and scoped["stale"] is True
 
@@ -573,6 +582,29 @@ def test_legacy_turn_without_a_pid_is_reconciled_when_quiet(tmp_path, monkeypatc
     }))
     snap = live_turn.snapshot()
     assert snap["status"] == "stopped" and snap["stale"] is True
+
+
+def test_snapshot_reconciles_a_turn_stranded_by_a_same_pid_restart(tmp_path, monkeypatch):
+    """An in-place restart keeps the PID, so the dead image cannot be signalled.
+
+    What it leaves is an active turn that names this PID as its driver yet is not
+    in this process's live registry; a reader must treat that as finished.
+    """
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    now = time.time()
+    live_turn._path().write_text(json.dumps({
+        "id": "stranded-1", "status": "active", "prompt": "old",
+        "driver_pid": os.getpid(), "updated_at": now,
+    }))
+    assert live_turn.snapshot()["status"] == "stopped"
+
+    live_turn._append_records(live_turn._journal_path(None, "conv"), [{
+        "at": now, "turn": "stranded-2", "type": "turn", "id": "stranded-2",
+        "session": "conv", "status": "active", "started_at": now,
+        "driver_pid": os.getpid(),
+    }])
+    assert live_turn.snapshot(session="conv")["status"] == "stopped"
 
 
 def test_finish_all_local_closes_every_registered_turn(tmp_path, monkeypatch):
