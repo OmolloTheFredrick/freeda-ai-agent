@@ -1,13 +1,14 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-25 (rev 25)
+Date: 2026-11-25 (rev 26)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
 Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
 session-scoped adopt (decision 0044) and the "live in another chat" badge
 (decision 0045) shipped; phone 3.4 (notice split) shipped; Phase 4 fold polish
 shipped (decision 0046); desktop narration fold shipped (decision 0047); phone
 remote-turn narration fold shipped (decision 0048); watched-turn bubble fix
-shipped (decision 0049); phone tail no-text-fallback fix shipped (decision 0050)
+shipped (decision 0049); phone tail no-text-fallback fix shipped (decision 0050);
+live narration persists until replaced shipped (decision 0051)
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -493,6 +494,17 @@ the joined `text` and showed every part at once. `TurnProgress` now reads
 all (`blocks` empty); a snapshot with parts and no in-flight text shows nothing in
 the tail. A JS bundle reload is needed for the phone to pick this up.
 
+The narration then flashed for a moment and vanished (rev 26, decision 0051). When
+a tool or thought followed a text part, `stream` (the *trailing* block) became ""
+and both own-turn renderers folded the bubble into the collapsed body on the
+boundary, so the surface lost what it was showing. `stream` is now the *latest*
+text block -- persisted across a tool or thought -- and every surface keeps the
+narration on screen until the next text part replaces it, folding then. The
+desktop own live path folds only from `liveTextStart`, the pyclaw path marks the
+part done and folds on the next `appendText`, and the phone's local `step()` no
+longer clears its tail. A finished turn is unchanged: the last text is the answer,
+earlier parts fold, and the tail is hidden once the turn stops.
+
 ### Phase 5 — orbs (unchanged)
 
 App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
@@ -521,6 +533,7 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `workspace.py` (narration fold, Phase 4 follow-up, decision 0047) | `answerCard` + `foldTextPart`; boundaries fold the text on screen instead of discarding it (own turn, watched transcript, history, older-page merge); `foldWorkCount` skips `data-narration` |
 | `freeda-mobile/.../src/app/index.tsx` (phone remote-turn fold, decision 0048) | the adopted block's reply bubble is gated on `adopted.status !== 'active'`, so while a watched turn streams its narration lives only in the fold (tail when collapsed, Response block when open); a completed turn arrives as history |
 | `freeda-mobile/.../src/app/index.tsx` (phone tail, decision 0050) | `TurnProgress` narration reads `turn.stream` and falls back to `turn.text` only when the snapshot has no parts (`blocks` empty), so a finished part (server `stream` "") no longer reproduces the joined `text` in the tail |
+| `live_turn.py`, `workspace.py`, `freeda-mobile/.../src/app/index.tsx` (narration persists, decision 0051) | `_fold_journal` sets `stream` to the last text block (not the trailing one); `paintAdoptedProgress` drops the last text block; `liveFoldText` is called only from `liveTextStart`; the pyclaw path marks `curTextDone` and folds on the next `appendText`; the phone's `step()` keeps `localStreamRef` and the text branch resets its merge base when the trailing block is not text |
 | `live_turn.py`, `workspace.py` (watched-turn bubble, decision 0049) | `_fold_journal` sets `stream` to the trailing text part; `updateAdoptedLive` draws `stream`/`reply` (not joined `text`) and replaces on a new part; `adoptedBlockNode` folds text as `answerCard` and `paintAdoptedProgress` drops the trailing text block |
 | `tests/test_mobile_live_turn.py` | structural guard: the adopted reply bubble waits until the turn stops, and the fold keeps the live text in its tail while the turn runs |
 | `freeda-mobile/.../src/lib/gateway.ts` | `LiveTurnSnapshot.session`/`seq` |
@@ -599,6 +612,17 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
   `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10 pre-existing, none near
   the edit). Tests: a guard in `tests/test_mobile_live_turn.py`; full suite 730
   passed.
+- Narration persists (decision 0051): the in-place narration stays on screen
+  across a tool or thought and is replaced only when the next text part arrives.
+  `stream` is the latest text block; the adopted body drops that block; the
+  desktop live path folds only on the next `liveTextStart`; the pyclaw path marks
+  the part done and folds on the next `appendText`; the phone `step()` keeps its
+  tail. Phone: `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10
+  pre-existing, none near the edit). Desktop page `node --check` exit 0. Tests:
+  `tests/test_live_turn.py` (persists through a tool), `tests/test_workspace_fold.py`
+  (boundaries mark done; adopted drops the latest block; live transcript
+  persists), `tests/test_mobile_live_turn.py` (step keeps the local narration);
+  full suite 731 passed.
 - Phone on device (needs a rebuild for `expo-clipboard`): send a code turn →
   the fold shows one white-`Freeda` header with `code mode`; while it runs the
   lead describes the step in flight (`Reasoning`, `Reading a file`, ...) and its
