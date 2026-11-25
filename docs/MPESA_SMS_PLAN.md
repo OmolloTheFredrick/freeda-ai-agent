@@ -1,7 +1,7 @@
 # M-PESA SMS on iPhone: implementation plan
 
-- Status: M1 + tool-side M2 shipped (`mpesa_messages.py`) and verified against the
-  real database; poller and CLI deferred
+- Status: M1, tool-side M2 and balances (M3a) shipped and verified live; poller,
+  CLI and spending insights deferred
 - Owner: Fred
 - Related code: `mpesa_parser.py`, `mpesa_store.py`, `mpesa_tool.py`,
   `mpesa_gateway.py`, `mobile_bridge.py`,
@@ -43,10 +43,12 @@ without network access, so it cannot forward content. The shipped forwarder
 
 - DB path: `FREEDA_MESSAGES_DB`, else `~/Library/Messages/chat.db`; opened
   `file:...?mode=ro` (never written).
-- Rows from `message` joined `handle`; keep non-outgoing messages that are SMS or
-  MMS (or whose sender names `M-?PESA|SAFARICOM`) and whose body contains
-  `M-PESA`. The sender name is unreliable: the Mac stores M-PESA as a short code,
-  and the iPhone's "MPESA" label is display-only.
+- Rows from `message` joined `handle`; keep non-outgoing SMS/MMS rows (or a
+  sender naming `M-?PESA|SAFARICOM`). Every candidate goes to both parsers, which
+  decide between them: the transaction parser (`mpesa_parser`) and the balance
+  parser (`mpesa_balances`). The sender name is not used to gate — the Mac stores
+  M-PESA as a short code, and the iPhone's "MPESA" label is display-only — so
+  KCB, M-Shwari and ZIIDI messages are read too.
 - Body from `text`, else decoded from `attributedBody` (the typedstream
   `NSString`), with a printable-bytes fallback. Defensive because the layout
   varies by macOS version.
@@ -68,10 +70,15 @@ is on. A missing database is reported, never raised.
 (`FREEDA_MPESA_SYNC_SECONDS`). The tool-side sync covers chat modes; a poller
 would keep the store warm for code mode and dashboards.
 
-### M3 — Insights
+### M3 — Balances ✅ shipped (`mpesa_balances.py`)
 
-- Extend the tool with spending by day/week/month per type, a running balance
-  from stored `balance` snapshots, and top counterparties. Read-only.
+- Parse the M-PESA wallet, M-PESA Pochi, KCB M-PESA, M-Shwari deposit, M-Shwari
+  Lock Savings, ZIIDI and the KCB account balance out of confirmation SMS into a
+  `balances` table (account, balance, reference, as_of, sender, dedupe_key).
+- `latest()` returns one row per account; the `mpesa_transactions` tool gains an
+  `action=balances` and reports the tracked account count in `summary`.
+- **Deferred:** spending by day/week/month per type, a running balance and top
+  counterparties.
 
 ### M4 — Android path
 
@@ -105,14 +112,15 @@ env recorded at the *original* exec, so `ps eww` will not show a variable the
 process then reloads from `.env`. Verify a flag through the reader
 (`mpesa_messages.enabled()`), not through `ps`.
 
-## 7. Tests (`tests/test_mpesa_messages.py`)
+## 7. Tests
 
-- Fixture SQLite with `message`/`handle`; `text` and `attributedBody` paths.
-- Apple-epoch conversion (seconds, ms, ns).
-- Sender filter, body filter, own-message skip, duplicate idempotency.
-- Cursor advances and re-runs accept nothing new.
-- Unreadable/missing database returns `ok=False` without raising.
-- Flag off: the tool/wiring path makes no changes.
+- `tests/test_mpesa_messages.py`: the reader — fixture `message`/`handle`, `text`
+  and `attributedBody` paths, Apple-epoch conversion, sender/body filtering,
+  cursor idempotency, missing DB, the flag-off path, a short-code sender, a
+  balance-only SMS, and same-reference dedupe.
+- `tests/test_mpesa_balances.py`: every balance layout, plus `latest()`/`stats()`.
+- `tests/test_mpesa_store.py`: the reference-dedupe migration (drops a
+  pre-existing double, is idempotent) and that distinct references are kept.
 
 ## 8. Risks and UNKNOWN
 
@@ -121,9 +129,14 @@ process then reloads from `.env`. Verify a flag through the reader
   decoder returned clean text for every one (15/18 through the strict
   NSString-length path, 3 through the printable fallback; mean printable ratio
   1.0). Re-check if a future macOS changes the typedstream layout.
-- **Live verified 2026-11-25:** once real M-PESA SMS arrived (16 SMS rows in
-  `chat.db`), the reader matched 8 M-PESA bodies and ingested 7 (1 duplicate
-  skipped, as designed). The store held 7 transactions totalling KES 2,610.74.
+- **Live verified 2026-11-25:** real forwarded SMS were read end to end. Across 35
+  forwarded rows, 12 carried M-PESA-ecosystem content; the store now holds 6
+  transactions (KES 1,960.74) and 7 account balances (11 snapshots).
+- **Dedupe by reference.** `mpesa_parser.dedupe_key` now keys on the M-PESA
+  reference alone, so one event reported by two senders (Safaricom and KCB) is
+  stored once. `mpesa_store` migrates old rows once on open — deletes the extras,
+  re-keys the survivors, and records `dedupe_scheme=ref` in a `meta` table — so
+  the double count observed live was removed (7 → 6).
 - **Forwarding does not backfill.** Text Message Forwarding delivers only SMS
   received *after* it is enabled; the existing M-PESA thread on the phone will
   never appear on the Mac. The first SMS that did arrive (2026-11-25) was a
@@ -140,3 +153,5 @@ process then reloads from `.env`. Verify a flag through the reader
 
 - `0055`: route A over an iOS build, read-only access, cursor in Freeda's home,
   flag default off.
+- `0056`: balances tracked beside transactions; the scan covers the M-PESA
+  ecosystem (KCB, M-Shwari, ZIIDI); transactions dedupe on the reference.
