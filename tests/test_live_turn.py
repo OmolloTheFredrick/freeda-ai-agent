@@ -647,6 +647,9 @@ def test_workspace_closes_its_turns_before_a_restart(monkeypatch, tmp_path):
     monkeypatch.setattr(code_backend, "conversation_for",
                         lambda backend, session_id: "")
     monkeypatch.setattr(workspace, "_warm_usage", lambda: None)
+    # A turn that never ends: the wait is capped, then the turn is closed.
+    monkeypatch.setattr(workspace, "RESTART_MAX_WAIT", 0.15)
+    monkeypatch.setattr(workspace, "_RESTART_POLL", 0.05)
 
     api = workspace.WorkspaceApi()
     api._live_publish("ses-native-2", "session.execution.started", {"sessionID": "ses-native-2"})
@@ -660,6 +663,42 @@ def test_workspace_closes_its_turns_before_a_restart(monkeypatch, tmp_path):
     # A restart is a planned end: a neutral note, not an error.
     assert "restart" in snap.get("note", "")
     assert not snap.get("error")
+
+
+def test_workspace_restart_waits_for_a_running_turn(monkeypatch, tmp_path):
+    """A restart lets the running turn finish (so nothing is lost), then proceeds.
+
+    Cutting a turn mid-stream is what lost its reply and its reasoning/tool
+    events; the restart now waits for the turn to end and be logged, then re-execs.
+    """
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    import code_backend
+    import threading
+    import workspace
+
+    monkeypatch.setattr(code_backend, "conversation_for",
+                        lambda backend, session_id: "")
+    monkeypatch.setattr(workspace, "_warm_usage", lambda: None)
+    monkeypatch.setattr(workspace, "_RESTART_POLL", 0.02)
+    monkeypatch.setattr(workspace, "RESTART_MAX_WAIT", 30.0)
+
+    api = workspace.WorkspaceApi()
+    api._live_publish("ses-wait", "session.execution.started", {"sessionID": "ses-wait"})
+    assert api._live_turn_id
+
+    done = threading.Event()
+
+    def finish_turn():
+        time.sleep(0.12)
+        api._live_turn_finish("complete")
+        done.set()
+
+    threading.Thread(target=finish_turn, daemon=True).start()
+    api.finish_live_turns_for_restart()
+    assert done.is_set()
+    # The turn ended on its own; the restart did not rewrite it as stopped.
+    assert live_turn.snapshot(session="ses-wait")["status"] == "complete"
 
 
 def test_a_planned_finish_keeps_a_note_separate_from_an_error(tmp_path, monkeypatch):
