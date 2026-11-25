@@ -48,6 +48,10 @@ _TURN_JOURNAL: dict[str, tuple[Path, str]] = {}
 # Turn ids we have already seen a cross-surface stop request for.
 _STOPPED: set[str] = set()
 _FLUSH_INTERVAL = 0.35
+# A turn whose driver process is gone is stale at once; a legacy turn (one
+# written before ``driver_pid`` existed) is only treated as abandoned after this
+# long with no activity, to leave room for a long single tool call.
+_STALE_AFTER_NO_PID = 900.0
 
 
 def _base_path() -> Path:
@@ -144,7 +148,7 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
         "source": head.get("source"), "origin": head.get("origin"),
         "owner": head.get("owner"), "mode": head.get("mode"),
         "prompt": head.get("prompt"), "status": "active",
-        "started_at": head.get("started_at"),
+        "started_at": head.get("started_at"), "driver_pid": head.get("driver_pid"),
         "text": "", "stream": "", "reasoning": "", "events": [], "blocks": [],
     }
     ops: list[tuple[str, Any]] = []
@@ -174,6 +178,7 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
             data["events"].append({"type": kind, "data": payload, "at": line.get("at")})
             ops.append((kind, payload))
     data["seq"] = int(lines[-1].get("seq") or 0)
+    data["updated_at"] = lines[-1].get("at") or head.get("started_at")
     data["events"] = data["events"][-500:]
     _apply_ops(data, ops)
     # `text` is every text part joined; `stream` is the latest narration part --
@@ -361,6 +366,7 @@ def begin(prompt: str, source: str, mode: str = "chat",
         "origin": str(source or "desktop"), "owner": str(source or "desktop"),
         "mode": str(mode or "chat"), "prompt": str(prompt or "")[:100_000],
         "status": "active", "started_at": now, "updated_at": now,
+        "driver_pid": os.getpid(),
         "text": "", "reasoning": "", "events": [], "blocks": [],
     }
     if session:
@@ -379,6 +385,7 @@ def begin(prompt: str, source: str, mode: str = "chat",
                 "session": session, "prompt": data["prompt"], "source": data["source"],
                 "origin": data["origin"], "owner": data["owner"], "mode": data["mode"],
                 "status": "active", "started_at": now,
+                "driver_pid": data["driver_pid"],
             }])
         return turn_id
     except OSError:
@@ -474,6 +481,79 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
         return
 
 
+def finish_all_local(status: str = "stopped", error: str = "") -> int:
+    """Finish every turn this process still owns; return how many were closed.
+
+    A surface calls this just before a re-exec or shutdown: an in-place restart
+    replaces the process without returning through the callers' ``finally``, so
+    without it a turn would be left ``active`` in the snapshot and every window
+    (and the phone) would show it as still running forever. Only turns begun in
+    *this* process are touched, so another surface's turn is never disturbed.
+    """
+    with _BUFFER_LOCK:
+        turn_ids = list(_TURN_PATHS.keys())
+    closed = 0
+    for turn_id in turn_ids:
+        if _TURN_PATHS.get(turn_id) is None:
+            continue
+        finish(turn_id, status=status, error=error)
+        if turn_id not in _TURN_PATHS:
+            closed += 1
+    return closed
+
+
+def _driver_alive(pid: Any) -> bool:
+    """Whether the process that began a turn is still running.
+
+    Unknown or malformed pids read as alive, so a snapshot is never reconciled
+    on a bad value; only a definite ``ProcessLookupError`` counts as gone.
+    """
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return True
+    if pid <= 0:
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _reconcile(data: dict[str, Any]) -> dict[str, Any]:
+    """Return ``data`` with a turn left ``active`` by a dead driver closed.
+
+    A process that exits mid-turn (a crash, or an in-place restart that skips the
+    stream's ``finally``) never calls ``finish``, so its turn would otherwise
+    read ``active`` forever and a reconnecting window would keep adopting it.
+    A turn with a ``driver_pid`` is stale the moment that process is gone; a
+    legacy turn with no pid is only treated as abandoned once it has been quiet
+    for longer than any plausible tool call. This only changes the returned view;
+    the writer keeps ownership of the stored record.
+    """
+    if str(data.get("status")) != "active" or not data.get("id"):
+        return data
+    pid = data.get("driver_pid")
+    if pid is not None:
+        if not _driver_alive(pid):
+            return {**data, "status": "stopped", "stale": True,
+                    "error": data.get("error") or
+                    "interrupted (the process running it exited)"}
+        return data
+    last = data.get("updated_at") or data.get("started_at")
+    try:
+        last = float(last)
+    except (TypeError, ValueError):
+        return data
+    if last and (time.time() - last) > _STALE_AFTER_NO_PID:
+        return {**data, "status": "stopped", "stale": True,
+                "error": data.get("error") or "interrupted (no longer running)"}
+    return data
+
+
 def snapshot(principal: Any = None, session: Any = None) -> dict[str, Any]:
     """Return ``principal``'s latest turn snapshot, or an empty idle record.
 
@@ -484,14 +564,14 @@ def snapshot(principal: Any = None, session: Any = None) -> dict[str, Any]:
     """
     if session:
         data = _fold_journal(_read_journal(_journal_path(principal, session)))
-        return data or {"status": "idle", "events": []}
+        return _reconcile(data) if data else {"status": "idle", "events": []}
     path = _path(principal)
     try:
         with _locked(path):
             data = _read(path)
         if not data:
             return {"status": "idle", "events": []}
-        return data
+        return _reconcile(data)
     except OSError:
         return {"status": "idle", "events": []}
 

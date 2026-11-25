@@ -56,7 +56,7 @@ starting point. Corrections, each grounded:
 | **live-turns doc** | `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 26) | Cross-surface live turns and Claude-style folds. |
 | **self-dev plan (SD)** | `docs/FREEDA_SELF_DEVELOPMENT_PLAN.md` (v1, `139887f`) | Track S design: scheduler, sessions, reflection, self model, user models, research, YouTube, tasks; phases S0–S8. Detailed source for W4/W5/W8–W13/W15. |
 | **atlas** | `PROJECT_ATLAS.md` (root, 2026-10-27) | Structural map. Stale on status. Do not cite for status. |
-| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0057**. |
+| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0058**. |
 
 The self-development design document exists (`docs/FREEDA_SELF_DEVELOPMENT_PLAN.md`,
 Track S, commit `139887f`). The W8–W13 tasks here are the same work at a coarser
@@ -136,7 +136,10 @@ Recognised today: `FREEDA_CODE_NATIVE` (`freeda_core/coding_agents/__init__.py`)
   `PYTHONPATH=.`) and compare `startedAt`/`uptime`. PID file:
   `~/.freeda/mobile_bridge.18789.pid`. The PID stays the same across an
   in-place restart, so **compare `startedAt`, not the PID**.
-- Desktop workspace: queue the restart if it would cut a streaming turn.
+- Desktop workspace: an in-place restart closes any live turn this window still
+  owns (as `stopped`, "interrupted by a restart") so no window — or the phone —
+  keeps showing a stale "Live turn restored" turn; `live_turn` also reconciles a
+  turn whose driver process has exited (decision 0058).
 
 ### 0.7 Data migrations and rollback
 

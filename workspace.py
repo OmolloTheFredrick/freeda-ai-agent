@@ -1801,6 +1801,11 @@ function updateAdoptedLive(snapshot) {
     a.textEl.classList.remove('caret');
     liveTurnSnapshot = snapshot;
     updateTakeoverButton(snapshot);
+    // The turn is over. Drop the "Live turn restored" note and stop polling, so
+    // a finished (or reconciled) turn cannot read as still running.
+    const st = $('liveTurnRefreshStatus');
+    if (st && st.textContent === 'Live turn restored') st.textContent = '';
+    stopAdoptedPolling();
   }
   // The fold line always tracks the turn; its body is only repainted when this
   // window is not streaming the same work into it.
@@ -6990,6 +6995,24 @@ class WorkspaceApi:
         except Exception:
             pass
 
+    def finish_live_turns_for_restart(self) -> None:
+        """End every live turn this window still owns, before an in-place re-exec.
+
+        An in-place restart replaces the process without returning through the
+        stream's ``finally``, so a running turn would be left ``active`` in the
+        snapshot/journal and a reconnecting window would keep showing it as
+        running (the "Live turn restored" that never finishes). Close them as
+        interrupted so the fresh window starts clean; ``live_turn`` also
+        reconciles any turn whose driver has already gone.
+        """
+        self._live_turn_finish("stopped", error="interrupted by a restart")
+        try:
+            import live_turn
+
+            live_turn.finish_all_local("stopped", "interrupted by a restart")
+        except Exception:
+            pass
+
     def _live_abort_local(self) -> None:
         """Stop this window's own turn when the journal asks for it."""
         try:
@@ -8016,5 +8039,6 @@ if __name__ == "__main__":
     # An in-place restart (SIGHUP from `freeda restart workspace`) re-execs this
     # script and reopens the window where it was (see ``inplace_restart``).
     inplace_restart.track(lambda: (window.x, window.y, window.width, window.height))
-    inplace_restart.install("workspace")
+    inplace_restart.install("workspace",
+                            before_restart=api.finish_live_turns_for_restart)
     webview.start(IDENTITY.on_gui_ready, debug=False)
