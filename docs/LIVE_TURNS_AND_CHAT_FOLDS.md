@@ -1,10 +1,10 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-25 (rev 19)
+Date: 2026-11-25 (rev 20)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
 Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
 session-scoped adopt (decision 0044) and the "live in another chat" badge
-(decision 0045) shipped
+(decision 0045) shipped; phone 3.4 (notice split) shipped
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -421,7 +421,11 @@ Step 5's on-device `cat` is the remaining manual check (Phase 3 makes the reader
    turn. It is refreshed on connect/resume/jump-to-latest, matching the phone's
    no-idle-poll design.
 4. **Split notices:** `micNotice` for mic/attachments only; a `statusNotice` with
-   a timeout for chat/recovery messages.
+   a timeout for chat/recovery messages. **Shipped (rev 20).** `micNotice` now
+   carries only microphone and attachment problems (permission, transcription,
+   file size, picker errors); a failed live-turn refresh, a Work-from-here
+   result, a failed mode switch or new chat go to `statusNotice`, which clears
+   itself after 4.5s. Both clear on a fresh socket.
 
 ### Phase 4 — fold polish
 
@@ -451,6 +455,7 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `tests/test_live_turn.py` | session journal, `since`, legacy read, claim-on-session, workspace publisher; `claim(session)` reads the named journal (decision 0044) |
 | `live_turn.py`, `mobile_bridge.py`, `workspace.py` (phone/desktop session-scoped claim, decision 0044) | `_fold_journal` folds a `claim` row (`owner`/`taken_over_at`); `claim(turn_id, surface, principal, session)` records the claim in that conversation's journal and mirrors it into the legacy document (`_claim_legacy`); `mobile_bridge._live_session` resolves `live_turn.session_for(phone_mode(), client)` for `chat.live`/`chat.live.since`/`chat.stop`/`live_turn_claim`; the desktop claim passes `_live_view_session()` |
 | `live_turn.py`, `mobile_bridge.py`, `gateway.ts`, `index.tsx` (phone "live in another chat", decision 0045) | `live_turn.elsewhere` (newest active turn in a different session, from the per-principal document); `chat.live` reply gains `elsewhere`; `LiveTurnSnapshot.elsewhere?`; phone `elsewhereLive()` helper, `liveElsewhere` state set on connect/resume/refresh, and a "Live in another chat" pill (top-left) instead of adopting a foreign turn |
+| `freeda-mobile/.../src/app/index.tsx` (notice split, rev 20) | `statusNotice` state + 4.5s auto-clear effect; chat/recovery messages (live-turn refresh, Work-from-here, mode switch, new chat) routed to it; `micNotice` keeps microphone/attachment problems only; both cleared on a fresh socket; neutral `statusNotice` style |
 | `workspace.py` (desktop fold, decision 0042) | `botTurn` builds a `.fold` per turn (dot, label, meta, chevron, tail) with work in `.fold-body`; `turnBody`/`turnFold`/`setFold`/`foldMetaText` helpers; `appendTurnItem`, `startTurn`/`finish`, `appendReasoning`, `toolStart`/`toolEnd`, `appendText`, compaction, live/adopt/history render all route through the fold; `adoptLiveTurn` paints the fold from `snapshot.blocks` (`adoptedBlockNode`/`foldActivity`); `loadOlderTranscript` merges one fold across a page boundary |
 | `tests/test_workspace_fold.py` | structural guard: collapsed-by-default rule, work routed to the body, history `Completed` fold, single fold after an older-page merge |
 | `freeda-mobile/.../src/lib/gateway.ts` | `LiveTurnSnapshot.session`/`seq` |
@@ -485,6 +490,11 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
   `test_elsewhere_ignores_a_session_less_turn`); the bridge folds it into
   `chat.live` as `elsewhere`, and the phone renders the pill instead of adopting.
   Mobile: `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10 pre-existing).
+- Phone notice split (rev 20): `micNotice` carries only microphone/attachment
+  problems; chat/recovery messages (live-turn refresh, Work-from-here, mode
+  switch, new chat) go to `statusNotice`, which clears itself after 4.5s; both are
+  cleared on a fresh socket. Mobile: `npx tsc --noEmit` exit 0; `npx expo lint`
+  unchanged (10 pre-existing).
 - Phone on device (needs a rebuild for `expo-clipboard`): send a code turn →
   the fold shows one white-`Freeda` header with `code mode`; while it runs the
   lead describes the step in flight (`Reasoning`, `Reading a file`, ...) and its
