@@ -1,7 +1,8 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-24 (rev 16)
-Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped
+Date: 2026-11-25 (rev 17)
+Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
+Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -392,9 +393,16 @@ Step 5's on-device `cat` is the remaining manual check (Phase 3 makes the reader
 1. **Desktop fold for every chat.** Build it in `botTurn()` (`workspace.py:1924`)
    as the first child of `.turn`; mirror `appendTurnItem`, tool start/end and the
    reasoning path; build history folds from `transcriptItemsFrag`
-   (`workspace.py:2911`).
+   (`workspace.py:2911`). **Shipped (rev 17).** The desktop now builds the fold in
+   `botTurn`, routes work into the fold body through `turnBody`/`setFold`, settles
+   the line to `Completed`/`Failed`, rebuilds history folds in
+   `transcriptItemsFrag`, keeps one fold across an older-page merge, and paints an
+   adopted turn from the snapshot's `blocks` (decision 0042). The phone's live
+   narration tail is dropped on the desktop: the reply bubble already shows the
+   stream, so a second copy would double it.
 2. **Session-scoped adopt.** Read the session's snapshot on entry; subscribe from
-   the last `seq` instead of re-reading.
+   the last `seq` instead of re-reading. **Shipped (decision 0041);** the desktop
+   resolves the session the window shows and the poll stops when it changes.
 3. **Phone:** session-scoped adopt with the id in `chatState`; show a "live in
    another chat" badge instead of adopting a foreign turn.
 4. **Split notices:** `micNotice` for mic/attachments only; a `statusNotice` with
@@ -426,13 +434,22 @@ App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
 | `live_turn.py` | Phases 1–2: session journal + `seq`/`since()`/`sessions()`/`session_for`, cross-surface stop markers; `snapshot(session)` fold |
 | `assistant.py`, `mobile_bridge.py`, `workspace.py` | Phases 1–2: session wiring in `ask`, `chat.live`/`chat.live.since`/`chat.stop`, the workspace publisher (`_live_publish` et al.), `live_turn_snapshot(session)`/`live_turn_since`, routed stop |
 | `tests/test_live_turn.py` | session journal, `since`, legacy read, claim-on-session, workspace publisher |
+| `workspace.py` (desktop fold, decision 0042) | `botTurn` builds a `.fold` per turn (dot, label, meta, chevron, tail) with work in `.fold-body`; `turnBody`/`turnFold`/`setFold`/`foldMetaText` helpers; `appendTurnItem`, `startTurn`/`finish`, `appendReasoning`, `toolStart`/`toolEnd`, `appendText`, compaction, live/adopt/history render all route through the fold; `adoptLiveTurn` paints the fold from `snapshot.blocks` (`adoptedBlockNode`/`foldActivity`); `loadOlderTranscript` merges one fold across a page boundary |
+| `tests/test_workspace_fold.py` | structural guard: collapsed-by-default rule, work routed to the body, history `Completed` fold, single fold after an older-page merge |
 | `freeda-mobile/.../src/lib/gateway.ts` | `LiveTurnSnapshot.session`/`seq` |
 
 ---
 
 ## 9. Verification
 
-- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **465 passed**.
+- `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — **708 passed** (703
+  baseline + 5 new desktop-fold guards).
+- Desktop script: `node --check` on the page's main `<script>` body — exit 0.
+- Desktop fold (rev 17): each turn renders one fold line with the work behind it
+  and the reply bubble below; live turns lead with the step in flight and a
+  pulsing dot, finished turns read `Completed` with a steady green dot, errors
+  read `Failed` in red; history and recovered turns rebuild the same fold, and an
+  older-page merge never leaves two fold lines.
 - Mobile: `npx tsc --noEmit` exit 0; `npx expo lint` unchanged (10 pre-existing).
 - Two sessions on one principal: each keeps its own journal (test), and
   `since(session, seq)` returns only the records after `seq` (test). A session
