@@ -560,6 +560,11 @@ def test_snapshot_reconciles_a_turn_whose_driver_exited(tmp_path, monkeypatch):
     scoped = live_turn.snapshot(session="conv")
     assert scoped["status"] == "stopped" and scoped["stale"] is True
 
+    # The reconcile is persisted, so any other reader agrees and a live turn is
+    # never left active in the stored record.
+    assert json.loads(live_turn._path().read_text())["status"] == "stopped"
+    assert live_turn.snapshot(session="conv")["status"] == "stopped"
+
 
 def test_snapshot_leaves_a_live_driver_alone(tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
@@ -568,9 +573,11 @@ def test_snapshot_leaves_a_live_driver_alone(tmp_path, monkeypatch):
     turn = live_turn.begin("working", "workspace", "code", session="conv")
     live_turn.event(turn, "text", {"text": "on it"})
 
-    # The driving process here (pytest) is alive, so the turn stays active.
+    # The driving process here (pytest) is alive, so the turn stays active and is
+    # never rewritten by a read.
     assert live_turn.snapshot()["status"] == "active"
     assert live_turn.snapshot(session="conv")["status"] == "active"
+    assert json.loads(live_turn._path().read_text())["status"] == "active"
 
 
 def test_legacy_turn_without_a_pid_is_reconciled_when_quiet(tmp_path, monkeypatch):
@@ -605,6 +612,9 @@ def test_snapshot_reconciles_a_turn_stranded_by_a_same_pid_restart(tmp_path, mon
         "driver_pid": os.getpid(),
     }])
     assert live_turn.snapshot(session="conv")["status"] == "stopped"
+    assert json.loads(live_turn._path().read_text())["status"] == "stopped"
+    # The journal got a persisted finish, so the phone's fold agrees too.
+    assert '"type":"finish"' in live_turn._journal_path(None, "conv").read_text()
 
 
 def test_finish_all_local_closes_every_registered_turn(tmp_path, monkeypatch):
