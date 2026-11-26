@@ -59,6 +59,30 @@ the compaction request is over the cap too. Should this go behind a feature flag
   fresh-session recovery on both error surfacings, and the fail-loudly guard when
   the fresh attempt is also rejected).
 
+## Verification (live, 2026-11-27)
+
+After merging this branch into `feat/orb-smoother-fan` and restarting the
+mobile bridge and the desktop workspace:
+
+- A fresh live turn through `agent.stream_opencode` on
+  `tokenharbor/deepseek-v4.1-flash:free` returned `FREEDA_RECOVERY_OK` in 2.9 s
+  (session `ses_de63a734...`), so the key and route are healthy.
+- The recovery branch was driven through the real adapter with the stored
+  session answering with the provider's real 413 wording. The adapter emitted
+  "OpenCode session too large for the provider", then the *fresh* retry — a real
+  `opencode run` on the real model — answered `FREEDA_RECOVERY_OK` in 3.2 s, the
+  conversation pin moved to the fresh session, and no error event was surfaced.
+  Only the 413 response was scripted (independently reproduced as a real HTTP
+  413); the retry was a real model call.
+- The full 17.5 MB replay was **not** run live: OpenCode spends minutes
+  compacting before it reports the failure, so the adapter can only react late.
+  This is the reason the "size trigger beside the 25-turn trigger" item below is
+  worth doing — it would avoid the wait rather than only recover after it.
+- Verification gotcha: `code_backend` hard-codes `Path.home()/.freeda` and
+  ignores `FREEDA_HOME`, so a recovery test written to look "isolated" still
+  writes the live conversation/registry. The scratch entry this produced was
+  removed afterwards.
+
 ## Open
 
 - Which surfacing OpenCode 2.3.2 uses per case (`opencode error:` JSON event with
