@@ -109,3 +109,65 @@ def test_only_the_first_session_id_is_reported(tmp_path, monkeypatch):
     ])
     events = _collect(monkeypatch, _write_fake(tmp_path, stdout))
     assert [p for k, p in events if k == "session"] == ["ses_root"]
+
+
+# --------------------------------------------------------------------------- #
+# Final-step detection (incident 004)
+# --------------------------------------------------------------------------- #
+def test_final_step_helpers():
+    assert agent._final_step("step_finish", {"reason": "stop"}, {}) is True
+    assert agent._final_step("step_finish", {"reason": "tool-calls"}, {}) is False
+    assert agent._final_step("step_finish", {"reason": "tool_calls"}, {}) is False
+    assert agent._final_step("step_finish", {"reason": "unknown"}, {}) is False
+    # The reason may sit on the event, or be an object.
+    assert agent._final_step("step_finish", {}, {"finish": "stop"}) is True
+    assert agent._final_step("step_finish", {}, {"reason": {"normalized": "stop"}}) is True
+    assert agent._final_step("session.step.ended", {}, {"finish": "tool-calls"}) is False
+    # Session-idle markers end the turn.
+    assert agent._final_step("session.idle", {}, {}) is True
+    assert agent._final_step("idle", {}, {}) is True
+    assert agent._final_step("session.execution.succeeded", {}, {}) is True
+    # A per-step message completion is not a turn-end signal.
+    assert agent._final_step("message.completed", {}, {}) is False
+    # A plain text part is never terminal.
+    assert agent._final_step("text", {}, {}) is False
+    assert agent._step_reason({"reason": "Stop"}, {}) == "stop"
+
+
+def test_final_step_ends_the_run_early(tmp_path, monkeypatch):
+    """``step-finish`` (reason stop) closes the turn; later lines are ignored.
+
+    Incident 004: OpenCode reports its final step done, but a lingering tool
+    child can hold stdout open, so the turn used to stay busy until the idle
+    watchdog or the overall cap. The line after the final step must not be read.
+    """
+    stdout = "\n".join([
+        '{"type":"text","sessionID":"s","part":{"id":"t1","text":"answer"}}',
+        '{"type":"step-finish","sessionID":"s","part":{"id":"s1","reason":"stop"}}',
+        '{"type":"text","sessionID":"s","part":{"id":"t2","text":"TOO LATE"}}',
+    ])
+    events = _collect(monkeypatch, _write_fake(tmp_path, stdout))
+    assert [p for k, p in events if k == "text"] == ["answer"]
+    assert [k for k, _ in events].count("turn_done") == 1
+
+
+def test_tool_call_step_finish_does_not_end_the_run(tmp_path, monkeypatch):
+    """A step that stopped to call a tool is not the final step."""
+    stdout = "\n".join([
+        '{"type":"step-finish","sessionID":"s","part":{"id":"s1","reason":"tool-calls"}}',
+        '{"type":"text","sessionID":"s","part":{"id":"t1","text":"after tools"}}',
+        '{"type":"step-finish","sessionID":"s","part":{"id":"s2","reason":"stop"}}',
+    ])
+    events = _collect(monkeypatch, _write_fake(tmp_path, stdout))
+    assert [p for k, p in events if k == "text"] == ["after tools"]
+    assert [k for k, _ in events].count("turn_done") == 1
+
+
+def test_session_idle_markers_end_the_run(tmp_path, monkeypatch):
+    for marker in ('{"type":"session.idle","sessionID":"s"}',
+                   '{"type":"idle","sessionID":"s"}',
+                   '{"type":"session.execution.succeeded","sessionID":"s"}',
+                   '{"type":"session.step.ended","sessionID":"s","finish":"stop"}'):
+        events = _collect(monkeypatch, _write_fake(tmp_path, marker))
+        assert "turn_done" in [k for k, _ in events], marker
+

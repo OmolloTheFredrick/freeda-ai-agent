@@ -202,6 +202,7 @@ class OpenCodeAgent:
         for attempt, use_session in enumerate(attempts):
             # Text this attempt produced (the carry-over is not an answer).
             attempt_text: list[str] = []
+            host._code_final = False
             if attempt:
                 # The fresh session gets the whole request, so the text the
                 # vanished one streamed is dropped rather than duplicated.
@@ -289,6 +290,13 @@ class OpenCodeAgent:
                                 registered_session = session_id
                                 emit("opencode_session", conversation=conv,
                                      session_id=session_id, cwd=workdir)
+                        elif kind == "turn_done":
+                            # The backend said its final step ended: this is the
+                            # turn's answer, not a pause before more work. Stop
+                            # reading and finalise now instead of waiting for the
+                            # idle watchdog or the overall cap (incident 004).
+                            host._code_final = True
+                            break
                         elif kind == "error":
                             last_error = str(payload)
                             # Hold a resume failure back until we know whether

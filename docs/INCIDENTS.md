@@ -375,3 +375,126 @@ Documented in `docs/IMPLEMENTATION_PLAN.md` §22.13; recorded as decision 0063.
 3. Surface a tool timeout as a failed turn instead of silently continuing.
 4. Let the logged-in principal decide which device owns the turn, instead of
    `access.effective()` falling back to `OWNER_LOCAL`.
+
+---
+
+## 004 — A finished code turn stayed busy for 180 s, then auto-continued (2026-11-26)
+
+### Symptoms
+
+- In the workspace code window the assistant's answer was already readable, but
+  the turn stayed busy for about three minutes. Audio was off, so speech was not
+  the cause.
+- Four consecutive completed turns ended their final text row **180.0–181.0 s**
+  after the last reasoning row, with no tool running in between:
+
+  | Turn | last reasoning | final text | gap |
+  | --- | --- | --- | --- |
+  | `3c12d62` | 17:08:29 | 17:11:30 | 180.7 s |
+  | `734cd7` | 17:12:49 | 17:15:49 | 180.0 s |
+  | `acb6e91` | 17:25:00 | 17:28:01 | 181.0 s |
+  | `41ad8cc` | 16:57:02 | 17:00:03 | 180.7 s |
+
+- One turn (`5091abf4`) hit the 600 s overall cap at 17:44:56, showed
+  “Request timed out — continuing”, and a retry started at 17:45:00. That retry
+  produced a second answer at 17:48:38.
+
+### Evidence
+
+The conversation is `c-1795591061-5ea1b1`. Journal: `~/.freeda/live/owner/c-1795591061-5ea1b1.jsonl`.
+Freeda's journal only records merged text/reasoning blocks at block end, so it
+cannot say when a part arrived. OpenCode's own store can, and it is authoritative
+(`~/.local/share/opencode/opencode.db`, table `session_message`, session
+`ses_e8b4d0082ffeNO4a9aY7EXoo5X`). Each assistant row is one step and carries
+`time.firstToken`, `time.streamed`, `time.completed`, `finish` and `rawFinish`:
+
+- Turn `acb6e91`: the final step is
+  `created 17:24:45.949 · firstToken 17:24:50.175 · streamed 17:25:00.885 ·
+  completed 17:25:00.934 · finish=stop`, followed by a session `idle` row at
+  17:25:00.937. Freeda's journal did not write the final text and `finish` until
+  **17:28:01.565** — 180.7 s later.
+- Turn `5091abf4`: the final step is
+  `streamed 17:44:20.571 · completed 17:44:20.621 · finish=stop`, then `idle` at
+  17:44:20.624. The journal recorded the text and the 600 s timeout notice at
+  **17:44:56**, and a fresh `CODE_CONTINUE` CLI start at 17:45:00.802
+  (`~/.local/share/opencode/log/opencode.log`).
+
+Both turns had already finished in OpenCode: `finish=stop` and `idle` are
+OpenCode's own end-of-turn markers, and the stored step completion precedes
+Freeda's finalisation by 180.7 s and 36 s respectively.
+
+The two timers involved:
+
+- Idle stall: `OPENCODE_IDLE_TIMEOUT` default 180 (`agent.py:331`), checked in
+  `stalled()` (`agent.py:529-532`), raised as
+  `opencode timed out: no output for 180s` (`agent.py:678` before this fix).
+- Overall cap: `FREEDA_OPENCODE_TIMEOUT=600` (`.env`), read as `OPENCODE_TIMEOUT`
+  (`local_qwen_client.py:114`).
+
+### Causal chain
+
+1. OpenCode streams the final answer, then emits the step's `step-finish`
+   (`reason=stop`) and an `idle` marker, then has nothing more to send.
+2. `stream_opencode` only understood text, reasoning, tool and error events, so
+   it ignored both markers and kept waiting on `proc.stdout.readline()` for more
+   input.
+3. `opencode run` can leave stdout open: a tool subprocess it spawned can inherit
+   the write end, so the read does not return EOF even after the run itself is
+   done. The only thing that ended the wait was the 180 s idle watchdog, and for a
+   turn that had already used most of its budget, the 600 s overall cap.
+4. On the 600 s path, the outer retry guard saw a timeout and called
+   `_queue_resume`, which always queued a continuation — even though the answer
+   was complete — so the turn was restarted and its wall time doubled.
+
+### Root cause
+
+Freeda did not recognise OpenCode's own end-of-turn signal, and its timeout
+handler continued a turn whose answer already stood. The 180 s figure is
+`FREEDA_OPENCODE_IDLE_TIMEOUT`, not speech, not model thinking, and not the
+180 s TTS hold (which contributes only the ~12 s busy tail via `assistant.py`).
+
+### Fix
+
+1. **Recognise the final step.** `agent.py` adds `STEP_FINISH_KINDS`,
+   `STEP_DONE_KINDS`, `_step_reason()` and `_final_step()` (`agent.py:460-481`).
+   A `step-finish` whose reason is not `tool-calls`/`unknown`, and the
+   `session.idle` / `idle` / `session.completed` / `session.execution.succeeded`
+   markers, yield a new `turn_done` event (`agent.py:667`). The read loop then
+   stops and closes the child instead of waiting for the watchdog
+   (`agent.py:700-716`).
+2. **Finalise on `turn_done`.** The OpenCode adapter handles `turn_done`, sets
+   `host._code_final = True` and breaks out of the event loop
+   (`freeda_core/coding_agents/opencode.py:293-299`), resetting the flag per
+   attempt (`:205`).
+3. **Never continue a finished turn.** `LocalLMClient` tracks `_code_final`
+   (`local_qwen_client.py:1104`, reset in `_begin_code_turn` `:2751`). If the
+   outer timeout fires after the backend reported the final step, both `achat`
+   and `chat` return the already-streamed answer via `_streamed_code_result()`
+   (`:2792-2814`, guards at `:3216-3221` and `:3291-3296`) instead of calling
+   `_queue_resume`.
+
+This is a defect fix, not a feature, so it is not behind a new flag; the
+reasoning is recorded as decision 0064.
+
+### What is UNKNOWN (checked)
+
+- Whether `opencode run --format json` emits `step-finish`, `session.idle`, or a
+  bus event such as `session.step.ended` as the stdout line that carries the
+  marker. The fix accepts the documented `step-finish` part, the
+  `session.step.ended` bus event, and the `idle`/`session.completed`/
+  `session.execution.succeeded` markers, and ignores any it does not see. Checked
+  against the OpenCode 2.3.2 binary: `SessionV1.StepFinishPart` is
+  `type:"step-finish"` with `reason`, and the run command listens to
+  `session.step.ended`, skipping `finish` values `tool-calls` and `unknown`.
+  No live capture of the exact stdout envelope was available; the one live probe
+  attempted in a scratch directory produced no output and was not repeated.
+- The exact reason `opencode run` stayed alive (or kept stdout open) for 36–181 s
+  after `finish=stop`. The code's own note that a dry free key “goes quiet instead
+  of answering” (`local_qwen_client.py:144-148`) and the rotation events in
+  `~/.freeda/logs/workspace.log:13-21` point at the near-exhausted key, but the
+  pipe-lifetime explanation is inferred, not observed.
+
+### Planned follow-up
+
+- The ~12 s busy tail from the TTS hold (`assistant.py:572`) remains; it is real
+  but small. Decoupling speech from the busy flag is tracked separately.

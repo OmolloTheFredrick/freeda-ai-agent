@@ -1098,6 +1098,10 @@ class LocalLMClient:
         #: keep the text the user saw.
         self._code_session = ""
         self._code_streamed: list[str] = []
+        #: Set when the code backend reports its final step ended, so a late
+        #: outer timeout never continues a turn whose answer already stands
+        #: (incident 004).
+        self._code_final = False
         self._code_user_record = ""
         #: Whether this turn's request is already in the conversation log, so
         #: an automatic continuation does not record it twice.
@@ -2744,6 +2748,7 @@ class LocalLMClient:
         self._code_resume = None
         self._code_session = ""
         self._code_streamed = []
+        self._code_final = False
         self._code_user_record = ""
         self._code_user_recorded = False
         # Pin the conversation for the whole turn: the retry below re-enters the
@@ -2783,6 +2788,30 @@ class LocalLMClient:
             label="Request timed out — continuing",
             detail=f"carried on in the same session after {timeout:.0f}s",
         )
+
+    def _streamed_code_result(self) -> dict[str, Any]:
+        """The code turn's result, built from the answer already streamed.
+
+        Used when the backend reported its final step ended but the outer
+        timeout fired before the runner returned: the answer stands, so the
+        turn closes with it instead of being continued and doubled
+        (incident 004, ``docs/INCIDENTS.md``).
+        """
+        with self._timeout_stream_lock:
+            answer = "".join(self._code_streamed) or "".join(self._timeout_streamed)
+        provider = self._current_turn_provider
+        return {
+            "id": self._code_session or "",
+            "object": "chat.completion",
+            "model": getattr(provider, "model", "") or "",
+            "choices": [{"index": 0,
+                         "message": {"role": "assistant", "content": answer},
+                         "finish_reason": "stop"}],
+            "usage": {"total_tokens": 0},
+            "tools_used": [],
+            "route": "opencode",
+            "provider": "opencode",
+        }
 
     async def _run_chat(self, messages: list[dict[str, Any]], max_tokens: Optional[int],
                         modes: set[str], on_event,
@@ -3184,6 +3213,12 @@ class LocalLMClient:
                     if not self._is_timeout_failure(exc):
                         raise
                     failure = exc
+                if (not self._abort.is_set() and self._code_final
+                        and plan.name == "code"):
+                    # The backend already reported its final step ended, so the
+                    # answer is complete: close the turn with it instead of
+                    # continuing a finished turn (incident 004).
+                    return self._streamed_code_result()
                 if attempt >= retries or self._abort.is_set():
                     if isinstance(failure, APIError):
                         raise failure
@@ -3253,6 +3288,12 @@ class LocalLMClient:
                     if not self._is_timeout_failure(exc):
                         raise
                     failure = exc
+                if (not self._abort.is_set() and self._code_final
+                        and plan.name == "code"):
+                    # The backend already reported its final step ended, so the
+                    # answer is complete: close the turn with it instead of
+                    # continuing a finished turn (incident 004).
+                    return self._streamed_code_result()
                 if attempt >= retries or self._abort.is_set():
                     if isinstance(failure, APIError):
                         raise failure

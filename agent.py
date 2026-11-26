@@ -455,6 +455,32 @@ def _child_session_update(event: dict) -> bool:
     return False
 
 
+#: Normalized OpenCode events that mean the run's final step is done. A step
+#: that stopped only to call a tool is *not* final; its reason says so.
+STEP_FINISH_KINDS = {"step_finish", "step_finished", "session.step.ended"}
+STEP_DONE_KINDS = {"session.idle", "idle",
+                   "session.completed", "session.execution.succeeded"}
+#: Finish reasons that mean more work follows in the same run.
+STEP_CONTINUE_REASONS = {"tool-calls", "tool_calls", "unknown"}
+
+
+def _step_reason(part: dict, event: dict) -> str:
+    """The step's finish reason, from whichever slot OpenCode used."""
+    reason = part.get("reason", part.get("finish",
+                  event.get("reason", event.get("finish"))))
+    if isinstance(reason, dict):
+        reason = (reason.get("normalized") or reason.get("category")
+                  or reason.get("raw") or "")
+    return str(reason or "").lower().replace("_", "-")
+
+
+def _final_step(kind: str, part: dict, event: dict) -> bool:
+    """True when this OpenCode event ends the turn's final step."""
+    if kind in STEP_FINISH_KINDS:
+        return _step_reason(part, event) not in STEP_CONTINUE_REASONS
+    return kind in STEP_DONE_KINDS
+
+
 async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                           cwd: str | None = None, session: str | None = None,
                           principal: str = "", tier: str = ""):
@@ -545,9 +571,16 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
     # A later, different id is a subagent child and is ignored, so the
     # conversation's pointer can never land on a read-only run.
     root_session_id = ""
+    # The final step is the turn's answer, not a pause before more work. Once
+    # the backend reports the step ended, stop reading and close the turn
+    # instead of waiting for the idle watchdog or the overall cap: a lingering
+    # tool child can hold stdout open long after OpenCode has finished, so the
+    # process exit is not a reliable end-of-turn signal (incident 004,
+    # docs/INCIDENTS.md).
+    finished = False
 
     async def handle_line(raw: bytes):
-        nonlocal tool_index, provider_error, root_session_id
+        nonlocal tool_index, provider_error, root_session_id, finished
         line = raw.decode("utf-8", "replace").strip()
         if not line:
             return
@@ -625,6 +658,13 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                 error = error.get("message") or json.dumps(error, ensure_ascii=False)
             provider_error = f"opencode error: {error}"
             yield ("error", provider_error)
+        if not _child_session_update(event) and _final_step(kind, part, event):
+            # OpenCode finished its final step (or the session went idle): the
+            # turn's answer is complete. Stop reading now and let the caller
+            # close the turn, rather than waiting out the idle watchdog or the
+            # overall cap while a lingering child holds stdout open.
+            finished = True
+            yield ("turn_done", {})
 
     try:
         while True:
@@ -657,8 +697,22 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             paused_at_output = proxy.paused_seconds() if proxy is not None else 0.0
             async for event in handle_line(line):
                 yield event
-        rc = await proc.wait()
-        err = (await stderr_task).decode("utf-8", "replace")
+                if finished:
+                    break
+            if finished:
+                break
+        rc = proc.returncode
+        if rc is None:
+            if finished:
+                # The backend already said the turn is done; a lingering tool
+                # child can hold stdout open, so never block on the exit here.
+                try:
+                    rc = await asyncio.wait_for(proc.wait(), timeout=2.0)
+                except Exception:  # noqa: BLE001 - the finally block kills it
+                    rc = 0
+            else:
+                rc = await proc.wait()
+        err = (await stderr_task).decode("utf-8", "replace") if not finished else ""
         if rc != 0:
             detail = opencode_stderr_detail(err)[:300]
             if detail:

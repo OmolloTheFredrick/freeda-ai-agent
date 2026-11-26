@@ -435,3 +435,30 @@ persisted to disk and the explicit pull path reads only relay files
 Gate: the flag-off path (a phone turn today) is unchanged until the mobile-login
 work flips it; a regression test must prove the phone no longer acts as the owner
 once a principal is available.
+
+### 22.14 A finished code turn closes on the final step (incident 004)
+
+Status: done 2026-11-26. Written up in `docs/INCIDENTS.md` and recorded as
+decision 0064.
+
+A code turn whose answer was already streamed stayed busy for 180 s, and one
+turn hit the 600 s cap and auto-continued an answer that already stood. OpenCode
+had finished both turns well before Freeda did: its own store records the final
+step `finish=stop` plus an `idle` row at 17:25:00.9 and 17:44:20.6
+(`~/.local/share/opencode/opencode.db`, `session_message`), while Freeda
+finalised at 17:28:01.6 and 17:44:56.
+
+- `stream_opencode` now recognises the end-of-turn signal — `step-finish` with a
+  reason that is not `tool-calls`/`unknown`, and the `session.idle` / `idle` /
+  `session.completed` / `session.execution.succeeded` markers — yields
+  `turn_done`, and closes the child instead of waiting for the idle watchdog
+  (`agent.py:460-481`, `:667`, `:700-716`).
+- The OpenCode adapter sets `host._code_final` on `turn_done` and stops reading
+  (`freeda_core/coding_agents/opencode.py:205`, `:293-299`).
+- If the outer timeout fires after the backend finished, `achat`/`chat` return
+  the streamed answer instead of queuing a continuation
+  (`local_qwen_client.py:2792-2814`, `:3216-3221`, `:3291-3296`).
+
+No new flag: this is a defect fix, not a phase. Tests:
+`tests/test_opencode_part_delta.py` and `tests/test_coding_agents.py`. The ~12 s
+speech busy-tail (`assistant.py:572`) is separate work.

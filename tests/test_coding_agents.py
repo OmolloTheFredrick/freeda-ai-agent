@@ -216,6 +216,54 @@ def test_opencode_adapter_normalizes_events_and_result(tmp_path, monkeypatch,
     assert payload["usage"]["total_tokens"] > 0 and "_context" in payload
 
 
+def test_opencode_adapter_stops_on_the_final_step(tmp_path, monkeypatch,
+                                                  freeda_home, isolated_transcripts):
+    """``turn_done`` finalises the turn and stops reading (incident 004).
+
+    OpenCode's final step ends with ``reason=stop``; a later line must not be
+    folded in, and the host is told the answer is final so a late outer timeout
+    never continues the turn.
+    """
+    bindir = tmp_path / "bin"
+    _write_script(bindir, [
+        '{"type":"session","sessionID":"ses_root"}',
+        '{"type":"text","part":{"id":"t1","text":"the answer"}}',
+        '{"type":"step-finish","part":{"id":"s1","reason":"stop"}}',
+        '{"type":"text","part":{"id":"t2","text":"IGNORED"}}',
+    ])
+    _use_fake_opencode(monkeypatch, bindir)
+    monkeypatch.setattr(code_backend, "backend", lambda: "opencode")
+    monkeypatch.setattr(code_backend, "folder", lambda: "")
+
+    client = lqc.LocalLMClient()
+    adapter = coding_agents.adapter_for("opencode", client)
+    seen: list[tuple[str, dict]] = []
+    task = coding_agents.CodeTask(
+        messages=_messages("hi"), use_tools=True, provider=_provider(),
+        host=client, on_event=lambda k, p: seen.append((k, p)))
+
+    result = asyncio.run(adapter.run(task))
+
+    assert "".join(p["text"] for k, p in seen if k == "text") == "the answer"
+    assert client._code_final is True
+    assert result.payload["choices"][0]["message"]["content"] == "the answer"
+
+
+def test_streamed_code_result_closes_a_finished_turn():
+    """A complete streamed answer becomes the result instead of a continuation."""
+    client = lqc.LocalLMClient()
+    client._code_streamed = ["done: ", "all steps passed"]
+    client._code_session = "ses_x"
+    client._current_turn_provider = _provider()
+
+    result = client._streamed_code_result()
+
+    assert result["choices"][0]["message"]["content"] == "done: all steps passed"
+    assert result["id"] == "ses_x"
+    assert result["route"] == "opencode"
+    assert result["choices"][0]["finish_reason"] == "stop"
+
+
 def test_opencode_adapter_keeps_the_first_session_id(tmp_path, monkeypatch,
                                                      freeda_home, isolated_transcripts):
     """A later, different session id must not take the turn over.
