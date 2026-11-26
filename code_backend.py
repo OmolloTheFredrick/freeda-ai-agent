@@ -999,6 +999,7 @@ def conversations_in(folder_path: str) -> list[dict[str, Any]]:
         turn_backends = {str(t.get("backend") or "") for t in turns if t.get("backend")}
         turn_backends.update(b for b, slot in backends.items() if _native_session_ids(slot))
         out.append({"conversation": conv, "updated": updated,
+                    "title": str(entry.get("title") or "").strip(),
                     "backends": sorted(turn_backends),
                     "session_ids": {b: _native_session_ids(slot)
                                     for b, slot in backends.items()
@@ -1042,6 +1043,26 @@ def mark_internal(conv: Any) -> dict[str, Any]:
     unrelated OpenCode session.
     """
     return patch(conv, kind=session_model.KIND_INTERNAL)
+
+
+#: Longest stored project-session title, matching the first-prompt fallback.
+TITLE_MAX = 80
+
+
+def clean_title(title: str) -> str:
+    """Collapse whitespace and cap a project-session title."""
+    return " ".join(str(title or "").split())[:TITLE_MAX]
+
+
+def set_title(conv: Any, title: str) -> str:
+    """Name a project conversation; the sidebar prefers this over its first prompt.
+
+    An empty (or whitespace-only) title clears the stored name so the listing
+    falls back to the first user turn again. Returns the stored title.
+    """
+    cleaned = clean_title(title)
+    patch(conv, title=cleaned)
+    return cleaned
 
 
 def all_conversation_ids(*, include_hidden: bool = False,

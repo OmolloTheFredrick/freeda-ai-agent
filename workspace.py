@@ -5755,7 +5755,10 @@ def weave_code_conversations(data: dict[str, Any], folder: str) -> None:
     for conv in conversations[:1]:
         turns = code_backend.read_turns(conv["conversation"])
         first = next((t["content"] for t in turns if t.get("role") == "user"), "")
-        title = " ".join(str(first).split())[:80] or "Code conversation"
+        # A stored title (``code_backend.set_title``) is the owner's name for the
+        # session; only fall back to the first prompt when none was set.
+        title = (str(conv.get("title") or "").strip()
+                 or " ".join(str(first).split())[:80] or "Code conversation")
         names = [_OpenCodeProjectService._BACKEND_NAMES.get(b, b) for b in conv["backends"]]
         labels = " · ".join(names or ["Freeda"])
         extra.append({
@@ -7739,6 +7742,9 @@ class WorkspaceApi:
             rows = code_backend.read_turns(conv)
         except Exception:  # noqa: BLE001 - the card still renders without it
             return ""
+        stored = str(code_backend.record(conv).get("title") or "").strip()
+        if stored:
+            return stored
         first = next((str(r.get("content") or "") for r in rows
                       if r.get("role") == "user"), "")
         return " ".join(first.split())[:80]

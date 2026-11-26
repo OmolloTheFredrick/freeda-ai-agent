@@ -294,6 +294,32 @@ def test_one_project_session_per_folder(freeda_home, code_env):
     assert data["sessions"][0]["id"] == workspace.CONV_PREFIX + "c-2-bbb"
 
 
+def test_project_conversation_title_prefers_the_stored_name(freeda_home, code_env):
+    import code_backend
+    import workspace
+
+    folder = "/proj"
+    _seed_conversation(code_env, "c-1-aaa", folder, ts=100.0)
+
+    # No stored title: the listing falls back to the first user prompt.
+    data = {"sessions": []}
+    workspace.weave_code_conversations(data, folder)
+    assert data["sessions"][0]["title"] == "do a thing"
+
+    assert code_backend.set_title("c-1-aaa", "  Default   Session ") == "Default Session"
+    assert code_backend.record("c-1-aaa")["title"] == "Default Session"
+
+    data = {"sessions": []}
+    workspace.weave_code_conversations(data, folder)
+    assert data["sessions"][0]["title"] == "Default Session"
+
+    # Clearing the name falls back to the first prompt again.
+    code_backend.set_title("c-1-aaa", "   ")
+    data = {"sessions": []}
+    workspace.weave_code_conversations(data, folder)
+    assert data["sessions"][0]["title"] == "do a thing"
+
+
 # --------------------------------------------------------------------------- adopt/resume
 
 def test_adopting_an_unknown_session_joins_the_folder_conversation(
