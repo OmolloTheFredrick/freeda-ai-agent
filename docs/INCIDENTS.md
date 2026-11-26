@@ -498,3 +498,82 @@ reasoning is recorded as decision 0064.
 
 - The ~12 s busy tail from the TTS hold (`assistant.py:572`) remains; it is real
   but small. Decoupling speech from the busy flag is tracked separately.
+
+---
+
+## 005 — Code turns hung with no output, and the interrupted turns were lost on restart (2026-11-26)
+
+### Symptoms
+
+- While working on the smoother fan, the assistant's desktop code turns appeared
+  stuck: the fold showed `Reasoning… 848 s`, then `Thought for 14 m 11 s`, with no
+  answer and no tool activity.
+- The turn had to be stopped from the desktop, and the user restarted the
+  workspace, the bridge, and finally ran `freeda power down && freeda power up`.
+  On the first restart the UI showed `Turn error: interrupted (the process
+  running it exited)`.
+- After the restart the interrupted turns were no longer in the conversation
+  ("the last turns unto where I interrupted are not here after restart").
+
+### Evidence
+
+- Journal `~/.freeda/live/owner/c-1795591061-5ea1b1.jsonl` (the "Default Session"
+  conversation, 9,548 rows) has 94 `turn` rows but only 88 `finish` rows:
+  - turn `99af0764` (source `workspace`, mode `code`) has `started_at` **22:51:51**
+    and its `finish` row is `status=stopped` at **23:11:35** — 19 m 44 s later.
+  - the next workspace code turn `9969a166` (`started_at` **23:11:53**) has **no
+    `finish` row** — it was cut off before it could close and was never
+    reconciled.
+- The pre-restart UI screenshots show `Reasoning… 848 s`, `Thought for 14 m 11 s`
+  and the `Turn error: interrupted (the process running it exited)` row.
+- The interactive question card the assistant raised in that turn was aborted by
+  the restart; the tool call returned
+  `{"error":{"type":"aborted","message":"Interaction cancelled because the location shut down"}}`.
+- The workspace log is truncated on every start
+  (`freeda_cli_workspace.WORKSPACE_LOG_PATH`, "Truncated on every start"), so the
+  window before the 23:24:19 boot is not available.
+
+### Causal chain
+
+1. The turn streamed reasoning for 14+ minutes without producing an answer or a
+   tool call — a long silent generation on a free, heavily-used route (only key
+   1/10 was under the 7-day cap; the others were 89–100 %).
+2. In that same turn the assistant raised an interactive `question` card, so the
+   turn was also blocked on a UI prompt. A card has no timeout and no cancel
+   path other than killing the process, so the restart was the only escape.
+3. The restart closed the in-flight turn as `stopped` and dropped the following
+   turn (`9969a166`) entirely, so the interrupted work vanished from the
+   conversation.
+
+### Root cause
+
+Three gaps, one symptom:
+
+- **A code turn can block indefinitely on an interactive card.** Nothing closes
+  a `question`/approval card when the user does not answer, and the turn cannot
+  be ended from the UI while it waits.
+- **A stalled generation is indistinguishable from work.** With no streamed
+  output for many minutes the UI shows "reasoning", and no per-turn wall-clock
+  guard closes a turn that has produced nothing.
+- **An interrupted turn is not reconciled on restart.** `9969a166` is left with
+  no `finish` row and is not recovered, so the conversation loses it.
+
+### Status / planned fix
+
+Not fixed. Candidates, cheapest first:
+
+1. Never raise a blocking card from code mode; ask in the message stream so the
+   turn can always end. (The assistant did this to itself: the `question` card
+   was the tool it chose.)
+2. Give a card raised inside a turn a timeout that closes the card and finishes
+   the turn, instead of waiting forever.
+3. Reconcile orphan turns on the next start: any `turn` row without a `finish`
+   older than a few minutes is recorded `stopped` with a neutral note, so it
+   does not silently disappear.
+
+### What is UNKNOWN (checked)
+
+- Whether the 14-minute generation was a provider stall or a model loop. The
+  route/OpenCode logs for that window were not available (the workspace log is
+  truncated on start, and no per-turn OpenCode log was found), so it is UNKNOWN.
+  Checked the journal, `~/.freeda/logs/`, and the live-turn documents.
