@@ -430,6 +430,31 @@ def _part_delta(seen: dict[str, str], key: str, text: str) -> str:
     return new
 
 
+def _child_session_update(event: dict) -> bool:
+    """Whether a ``run`` event belongs to a subagent's *child* session.
+
+    ``opencode run --format json`` reports every line under the prompt's own
+    session id, but a build that forwards child-session updates tags them
+    ``opencode/child-session`` (the ACP marker) or carries the child's
+    ``parentID``. A child's id must never be mistaken for the conversation's own
+    session: resuming it drops the project's file and shell tools (incident 001,
+    ``docs/CODE_SESSION_SWAP_INCIDENTS.md``).
+    """
+    meta = event.get("_meta")
+    if isinstance(meta, dict) and "opencode/child-session" in meta:
+        return True
+    if event.get("parentID") or event.get("parent_id") or event.get("parentId"):
+        return True
+    part = event.get("part")
+    if isinstance(part, dict):
+        pmeta = part.get("_meta")
+        if isinstance(pmeta, dict) and "opencode/child-session" in pmeta:
+            return True
+        if part.get("parentID") or part.get("parent_id") or part.get("parentId"):
+            return True
+    return False
+
+
 async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                           cwd: str | None = None, session: str | None = None,
                           principal: str = "", tier: str = ""):
@@ -516,9 +541,13 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
     # re-send is reduced to its new suffix (see ``_part_delta``).
     text_seen: dict[str, str] = {}
     reason_seen: dict[str, str] = {}
+    # The prompt's own session id, taken from the first session the run reports.
+    # A later, different id is a subagent child and is ignored, so the
+    # conversation's pointer can never land on a read-only run.
+    root_session_id = ""
 
     async def handle_line(raw: bytes):
-        nonlocal tool_index, provider_error
+        nonlocal tool_index, provider_error, root_session_id
         line = raw.decode("utf-8", "replace").strip()
         if not line:
             return
@@ -535,8 +564,12 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         part = event.get("part") if isinstance(event.get("part"), dict) else {}
         state = part.get("state") if isinstance(part.get("state"), dict) else {}
         session_id = event.get("sessionID") or event.get("session_id")
-        if session_id:
-            yield ("session", str(session_id))
+        if session_id and not _child_session_update(event):
+            # First-wins: the run's own session is the first id it reports; any
+            # later id belongs to a subagent child (see ``_child_session_update``).
+            if not root_session_id:
+                root_session_id = str(session_id)
+                yield ("session", root_session_id)
 
         if kind in {"text", "text_delta", "message_delta", "content_delta"}:
             part_text = part.get("text")

@@ -80,3 +80,32 @@ def test_true_deltas_pass_through(tmp_path, monkeypatch):
     events = _collect(monkeypatch, _write_fake(tmp_path, stdout))
     assert [p for k, p in events if k == "text"] == ["one ", "two"]
     assert [p["text"] for k, p in events if k == "reasoning"] == ["why"]
+
+
+def test_child_session_update_detects_the_markers():
+    assert agent._child_session_update(
+        {"_meta": {"opencode/child-session": {"id": "c"}}}) is True
+    assert agent._child_session_update({"parentID": "p"}) is True
+    assert agent._child_session_update({"parent_id": "p"}) is True
+    assert agent._child_session_update(
+        {"part": {"_meta": {"opencode/child-session": {"id": "c"}}}}) is True
+    # A plain root event is not a child.
+    assert agent._child_session_update({"sessionID": "root"}) is False
+
+
+def test_only_the_first_session_id_is_reported(tmp_path, monkeypatch):
+    """The run's own session wins; a later child id never becomes the session.
+
+    ``opencode run`` reports every line under the prompt's session, but a build
+    that forwards child updates tags them ``opencode/child-session`` and carries
+    the child's id. Only the first (root) id may reach the conversation.
+    """
+    stdout = "\n".join([
+        '{"type":"step_start","sessionID":"ses_root","part":{"id":"s1"}}',
+        '{"type":"text","sessionID":"ses_root","part":{"id":"t1","text":"hi"}}',
+        '{"type":"text","sessionID":"ses_child",'
+        '"part":{"id":"t2","text":"child","_meta":{"opencode/child-session":{"id":"ses_child"}}}}',
+        '{"type":"text","sessionID":"ses_child","part":{"id":"t3","text":"child again"}}',
+    ])
+    events = _collect(monkeypatch, _write_fake(tmp_path, stdout))
+    assert [p for k, p in events if k == "session"] == ["ses_root"]

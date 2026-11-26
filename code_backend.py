@@ -434,9 +434,12 @@ def native_turns(conv: Any, backend: str) -> int:
 def link_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> None:
     """Remember ``backend``'s native session id for ``conv``.
 
-    A conversation pinned with :func:`set_backend_session` keeps the session the
-    reader chose: a turn that reports a *different* id (an in-flight turn, or a
-    stray session) is ignored here rather than moving the pointer back.
+    The **first** id a conversation's backend gets is pinned, so a later turn
+    that reports a *different* id (an in-flight turn, a stray subagent child, or
+    a session ``adopt`` joined) cannot move the pointer off the session this
+    conversation is on. Only a deliberate switch --
+    :func:`set_backend_session` (the reader opening another session), or the
+    OpenCode adapter's rotation / stale-session retry -- moves a pin.
     """
     if not session_id:
         return
@@ -446,6 +449,9 @@ def link_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> Non
         pinned = str(slot.get("pinned_session") or "")
         if pinned and pinned != str(session_id):
             return
+        if not pinned and not str(slot.get("session") or ""):
+            # First link: pin it (see the docstring).
+            slot["pinned_session"] = str(session_id)
         # Turns run in this native session, so long ones can be rotated.
         same = str(slot.get("session") or "") == str(session_id)
         slot["native_turns"] = (int(slot.get("native_turns") or 0) + 1) if same else 1
@@ -464,9 +470,9 @@ def link_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> Non
 def register_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> None:
     """Register a native session while its turn is running, without counting it.
 
-    Like :func:`link_session`, a pinned conversation ignores a *different*
-    session: an in-flight or stray turn must not move the pointer off the
-    session the reader chose.
+    Like :func:`link_session`, the first id is pinned and a *different* id (an
+    in-flight or stray turn) is ignored, so the pointer cannot drift off the
+    session the conversation is on.
     """
     if not session_id:
         return
@@ -476,6 +482,9 @@ def register_session(conv: Any, backend: str, session_id: str, cwd: str = "") ->
         pinned = str(slot.get("pinned_session") or "")
         if pinned and pinned != str(session_id):
             return
+        if not pinned and not str(slot.get("session") or ""):
+            # First link: pin it (see the docstring).
+            slot["pinned_session"] = str(session_id)
         if str(slot.get("session") or "") != str(session_id):
             slot["native_turns"] = 0
         session_ids = _native_session_ids(slot)
@@ -837,7 +846,9 @@ def adopt(backend: str, session_id: str, folder_path: str = "") -> tuple[str, bo
     created = not conv
     if created:
         conv = _fresh_conversation()
-    link_session(conv, backend, session_id, folder_path)
+    # A deliberate switch: the reader opened this session, so it also moves the
+    # pin (a plain link would be ignored once the conversation has one).
+    set_backend_session(conv, backend, session_id, folder_path)
     adopt_conversation(conv, folder_path)
     return conv, created
 

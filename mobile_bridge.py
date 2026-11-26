@@ -807,7 +807,11 @@ def open_project_session(session_id: str, path: str) -> dict:
         code_backend.adopt_conversation(session_id[len(workspace.CONV_PREFIX):], path)
     elif session_id:
         svc = _project_service()
-        svc.session_transcript(session_id)
+        page = svc.session_transcript(session_id)
+        if isinstance(page, dict) and str(page.get("parentID") or ""):
+            # A subagent child session is read-only; opening it would link the
+            # child and move the conversation's session pointer (incident 001).
+            raise ValueError("that is a subagent session; open its parent session instead")
         conv, _ = code_backend.adopt("opencode", session_id, path)
         code_backend.sync_native(conv, "opencode", svc.native_rows(svc.cached_messages(session_id)))
     elif path:

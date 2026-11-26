@@ -150,6 +150,10 @@ class OpenCodeAgent:
         prompt = build_prompt(full=not stored and not cont_latest)
         resumed = str(host._failover.get("opencode_session") or "")
         turns_in_session = code_backend.native_turns(conv, "opencode") if stored else 0
+        # A deliberate fresh session (rotation, or a retry after the stored one
+        # vanished) must move the conversation's pinned session; an ordinary
+        # turn only links, so the first turn pins and later turns never drift.
+        fresh_session = False
         if (stored and not resume and not resumed
                 and 0 < lqc.OPENCODE_SESSION_TURNS <= turns_in_session):
             # A long OpenCode session re-reads (and keeps re-compacting) its
@@ -159,6 +163,7 @@ class OpenCodeAgent:
                  detail=f"the last one ran {turns_in_session} turns; recent context carried over")
             stored = ""
             prompt = build_prompt(full=True)
+            fresh_session = True
         # Prepare a clean replay before recording this request. If resume fails,
         # the fallback session must not receive the current user message twice.
         fallback_prompt = build_prompt(full=True, notify=False)
@@ -267,8 +272,16 @@ class OpenCodeAgent:
                         elif kind == "notice":
                             emit("notice", **payload)
                         elif kind == "session":
-                            session_id = str(payload or "")
-                            if session_id:
+                            reported = str(payload or "")
+                            # First-wins: the turn's own session is the first id
+                            # OpenCode reports. A later, different id is a
+                            # subagent child and must not become the session the
+                            # conversation resumes (incident 001, docs/
+                            # CODE_SESSION_SWAP_INCIDENTS.md). `stream_opencode`
+                            # already filters child updates; this is a second
+                            # guard, and the reset before a fresh retry clears it.
+                            if reported and not session_id:
+                                session_id = reported
                                 # Kept outside the conversation log so a
                                 # timeout can hand the session to the retry.
                                 host._code_session = session_id
@@ -320,7 +333,13 @@ class OpenCodeAgent:
         # Keep one conversation for both agents: record the id OpenCode used and
         # append this turn so Copilot can pick it up after a switch.
         if session_id:
-            code_backend.link_session(conv, "opencode", session_id, workdir)
+            if fresh_session or attempt > 0:
+                # A deliberate switch (rotation, or the stored session vanished
+                # and a fresh retry succeeded) moves the pin; otherwise the
+                # first link pins the session and the pointer never drifts.
+                code_backend.set_backend_session(conv, "opencode", session_id, workdir)
+            else:
+                code_backend.link_session(conv, "opencode", session_id, workdir)
         code_backend.append_turn(conv, "opencode", "assistant", answer, tools=tools_used,
                                  model=provider.model, blocks=assistant_blocks)
         code_backend.mark_backend(conv, "opencode", workdir)

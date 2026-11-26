@@ -8,6 +8,8 @@ phone's session drawer with "Encountered two children with the same key".
 """
 from __future__ import annotations
 
+import pytest
+
 import workspace
 
 
@@ -56,6 +58,25 @@ def test_normalise_sessions_matches_any_id_in_the_list():
     assert [s["id"] for s in svc._normalise_sessions(raw, "")] == ["s3", "s2", "s1"]
 
 
+def test_normalise_sessions_hides_subagent_children():
+    """A child session (a subagent run) carries a ``parentID`` and is hidden.
+
+    Listing it invited the reader to open it, which linked the child and moved
+    the conversation's OpenCode session pointer onto a read-only run (see
+    ``docs/CODE_SESSION_SWAP_INCIDENTS.md`` 001).
+    """
+    svc = workspace._OpenCodeProjectService
+    raw = {"data": [
+        {"id": "root", "projectID": "aaa", "title": "Root", "time": {"updated": 3}},
+        {"id": "child", "projectID": "aaa", "title": "Explore", "agent": "explore",
+         "parentID": "root", "time": {"updated": 4}},
+        {"id": "snake", "project_id": "aaa", "parent_id": "root",
+         "title": "Snake", "time": {"updated": 5}},
+        {"id": "plain", "projectID": "aaa", "title": "Plain", "time": {"updated": 1}},
+    ]}
+    assert [s["id"] for s in svc._normalise_sessions(raw, "aaa")] == ["root", "plain"]
+
+
 class _FakeService:
     def __init__(self, rows: list[dict], sessions: list[dict] | None = None):
         self.rows = rows
@@ -101,3 +122,28 @@ def test_bridge_project_sessions_asks_every_id(monkeypatch):
     fake.asked.clear()
     mb.project_sessions("aaa", "/tmp/x/demo")
     assert fake.asked == ["aaa"]
+
+
+def test_open_project_session_refuses_a_child_session(monkeypatch):
+    """Opening a subagent session must not link it and move the pointer."""
+    import code_backend
+    import mobile_bridge as mb
+
+    class _Svc:
+        def session_transcript(self, session_id):
+            return {"ok": True, "parentID": "ses_parent", "items": []}
+
+        def native_rows(self, messages):
+            return []
+
+        def cached_messages(self, session_id):
+            return []
+
+    monkeypatch.setattr(mb, "_project_service", lambda: _Svc())
+    adopted: list = []
+    monkeypatch.setattr(code_backend, "adopt",
+                        lambda *a, **k: adopted.append(a) or ("c", False))
+
+    with pytest.raises(ValueError):
+        mb.open_project_session("ses_child", "/tmp/x/demo")
+    assert adopted == []

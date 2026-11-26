@@ -216,6 +216,76 @@ def test_opencode_adapter_normalizes_events_and_result(tmp_path, monkeypatch,
     assert payload["usage"]["total_tokens"] > 0 and "_context" in payload
 
 
+def test_opencode_adapter_keeps_the_first_session_id(tmp_path, monkeypatch,
+                                                     freeda_home, isolated_transcripts):
+    """A later, different session id must not take the turn over.
+
+    The first id OpenCode reports is the turn's own session; a later one is a
+    subagent child. Keeping the first is the incident-001 guard (see
+    ``docs/CODE_SESSION_SWAP_INCIDENTS.md``).
+    """
+    bindir = tmp_path / "bin"
+    _write_script(bindir, [
+        '{"type":"session","sessionID":"ses_root"}',
+        '{"type":"text","part":{"id":"t1","text":"hi"}}',
+        '{"type":"session","sessionID":"ses_child"}',
+        '{"type":"text","part":{"id":"t2","text":" there"}}',
+    ])
+    _use_fake_opencode(monkeypatch, bindir)
+    monkeypatch.setattr(code_backend, "backend", lambda: "opencode")
+    monkeypatch.setattr(code_backend, "folder", lambda: "")
+
+    client = lqc.LocalLMClient()
+    adapter = coding_agents.adapter_for("opencode", client)
+    seen: list[tuple[str, dict]] = []
+    task = coding_agents.CodeTask(
+        messages=_messages("hi"), use_tools=True, provider=_provider(),
+        host=client, on_event=lambda k, p: seen.append((k, p)))
+
+    result = asyncio.run(adapter.run(task))
+
+    reported = [p["session_id"] for k, p in seen if k == "opencode_session"]
+    assert reported == ["ses_root"]
+    assert result.payload["id"] == "ses_root"
+
+
+def test_opencode_rotation_moves_the_pin(tmp_path, monkeypatch,
+                                         freeda_home, isolated_transcripts):
+    """A deliberate rotation starts a fresh session and must move the pin.
+
+    Fix 2 pins the first session, so the rotation path switches the pin with
+    ``set_backend_session`` instead of a plain link (which a pin would ignore).
+    """
+    bindir = tmp_path / "bin"
+    _write_script(bindir, [
+        '{"type":"session","sessionID":"ses_new"}',
+        '{"type":"text","part":{"id":"t1","text":"fresh"}}',
+    ])
+    _use_fake_opencode(monkeypatch, bindir)
+    monkeypatch.setattr(code_backend, "backend", lambda: "opencode")
+
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    code_backend.set_folder(str(folder))
+    conv = code_backend.conversation()
+    # A long-lived session: enough turns that the adapter rotates it.
+    for _ in range(6):
+        code_backend.link_session(conv, "opencode", "ses_old", str(folder))
+    monkeypatch.setattr(lqc, "OPENCODE_SESSION_TURNS", 5)
+    assert code_backend.session_for(conv, "opencode", str(folder)) == "ses_old"
+
+    client = lqc.LocalLMClient()
+    adapter = coding_agents.adapter_for("opencode", client)
+    task = coding_agents.CodeTask(
+        messages=_messages("again"), use_tools=True, provider=_provider(),
+        host=client)
+
+    asyncio.run(adapter.run(task))
+
+    # The fresh session replaced the pinned one.
+    assert code_backend.session_for(conv, "opencode", str(folder)) == "ses_new"
+
+
 def test_opencode_child_env_carries_principal_and_tier(tmp_path, monkeypatch,
                                                        freeda_home, isolated_transcripts):
     bindir = tmp_path / "bin"

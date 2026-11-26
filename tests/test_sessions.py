@@ -419,6 +419,60 @@ def test_unlink_session_drops_a_stray_and_returns_to_the_pin(freeda_home, code_e
     assert code_backend.unlink_session(conv, "opencode", "ses-stray") is False
 
 
+def test_the_first_link_pins_and_a_later_stray_cannot_move_the_pointer(
+        freeda_home, code_env, tmp_path):
+    """The first session a conversation gets is pinned, so it never drifts.
+
+    This is the incident-001 guard: without it, the next reported id (a stray
+    or an in-flight turn) silently took the conversation over.
+    """
+    import code_backend
+
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    code_backend.set_folder(str(folder))
+    conv = code_backend.conversation()
+
+    code_backend.link_session(conv, "opencode", "ses-first", str(folder))
+    assert code_backend.session_for(conv, "opencode") == "ses-first"
+
+    # A later, different id (a child or in-flight session) is ignored.
+    code_backend.link_session(conv, "opencode", "ses-stray", str(folder))
+    code_backend.register_session(conv, "opencode", "ses-stray", str(folder))
+    assert code_backend.session_for(conv, "opencode") == "ses-first"
+    assert "ses-stray" not in code_backend.session_ids_for(conv, "opencode")
+
+
+def test_register_session_pins_on_its_first_link(freeda_home, code_env, tmp_path):
+    import code_backend
+
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    code_backend.set_folder(str(folder))
+    conv = code_backend.conversation()
+
+    code_backend.register_session(conv, "opencode", "ses-live", str(folder))
+    code_backend.link_session(conv, "opencode", "ses-other", str(folder))
+    assert code_backend.session_for(conv, "opencode") == "ses-live"
+
+
+def test_adopt_moves_the_pin_to_the_opened_session(freeda_home, code_env, tmp_path):
+    """A deliberate open (``adopt``) moves the pin; a stray does not."""
+    import code_backend
+
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    code_backend.set_folder(str(folder))
+    conv = code_backend.conversation()
+    code_backend.link_session(conv, "opencode", "ses-old", str(folder))
+
+    adopted, created = code_backend.adopt("opencode", "ses-opened", str(folder))
+
+    assert adopted == conv and created is False
+    assert code_backend.session_for(conv, "opencode") == "ses-opened"
+    assert "ses-opened" in code_backend.session_ids_for(conv, "opencode")
+
+
 def test_prune_turns_removes_rows_backs_up_and_renumbers(freeda_home, code_env, tmp_path):
     import code_backend
 

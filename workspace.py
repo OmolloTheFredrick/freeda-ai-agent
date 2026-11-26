@@ -4841,6 +4841,15 @@ class _OpenCodeProjectService:
             pid = str(item.get("projectID") or item.get("project_id") or "")
             if wanted and pid not in wanted:
                 continue
+            # A subagent runs in a child session (it carries a ``parentID``);
+            # it is not a conversation the reader can continue, so it is never
+            # listed. Showing it invited opening it, which linked the child and
+            # moved the conversation's OpenCode session pointer onto a
+            # read-only run (incident 001).
+            parent = str(item.get("parentID") or item.get("parent_id")
+                         or item.get("parentId") or "").strip()
+            if parent:
+                continue
             title = str(item.get("title") or "").strip() or "Untitled session"
             model = item.get("model")
             model_id = model.get("id") if isinstance(model, dict) else ""
@@ -5636,8 +5645,12 @@ class _OpenCodeProjectService:
             raise RuntimeError("A session id is required.")
         entry = self._transcript_entry(session_id, refresh=True)
         page = self._transcript_page(session_id, entry, 0)
-        page["model"] = self._model_summary(self._session_info(session_id, entry),
-                                            entry["messages"])
+        info = self._session_info(session_id, entry)
+        page["model"] = self._model_summary(info, entry["messages"])
+        # A subagent runs in a child session, which carries a ``parentID``; the
+        # caller must not open it as a project conversation (incident 001).
+        page["parentID"] = (str((info or {}).get("parentID") or "")
+                            if isinstance(info, dict) else "")
         try:
             page["server"] = self._ensure_server()
         except Exception:
@@ -6204,6 +6217,11 @@ class WorkspaceApi:
             message = f"Could not load OpenCode session: {type(exc).__name__}: {exc}"
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message, "items": []}
+        if isinstance(data, dict) and str(data.get("parentID") or ""):
+            # A subagent child session is read-only; opening it would link the
+            # child and move the conversation's session pointer (incident 001).
+            return {"ok": False, "conversation": "", "items": [],
+                    "error": "That is a subagent session; open its parent session instead."}
         try:
             import code_backend
 
