@@ -80,13 +80,24 @@ LINGER_SECONDS = 8.0
 # timer in PAGE (240 ms) and the panel collapse's own 0.24 s delay.
 RADIAL_CLOSE_SECONDS = 0.24
 # The launcher grows and shrinks its native window between the orb, panel and fan
-# sizes. Setting the frame instantly makes the window server paint the stale
-# old-size page for a frame before WebKit reflows, so the orb shows snapped to
-# the window's top-left for ~1 frame on every open and close. Apple documents
-# `setFrame:display:animate:` with animate=YES as a smooth resize, which gives
-# WebKit the frames it needs to reflow, so the orb holds its screen corner.
-# See decision 0069.
-RESIZE_ANIMATES = True
+# sizes, always anchored bottom-right. Two properties of the frame change decide
+# whether the orb holds its screen corner or jumps:
+#
+# * display: passing True forces the window server to paint immediately, before
+#   WebKit has reflowed the page to the new viewport, so the old-size page is
+#   drawn into the larger frame with its top-left at the window's top-left and the
+#   orb is shown at that corner for a frame. False leaves the paint to the normal
+#   display cycle, so the window server moves and rescales the surface it already
+#   has under the same bottom-right anchor until WebKit repaints.
+# * animate: passing True spreads the frame change over the window's resize
+#   animation, but the content stays pinned to the window's top-left for the whole
+#   animation, so the orb slides to the top-left and snaps back. The earlier
+#   attempt (decision 0069) turned this on and made the jump worse, not better.
+#
+# So the frame change is applied with display off and animation off. See decision
+# 0070.
+RESIZE_DISPLAYS = False
+RESIZE_ANIMATES = False
 _focus_timer: Optional[threading.Timer] = None
 _focus_generation = 0
 _panel_generation = 0
@@ -163,10 +174,10 @@ def _place() -> None:
         if rect == _last_place:
             return
         try:
-            # One native frame change, animated (RESIZE_ANIMATES): the launcher
-            # moves and resizes in a single step anchored bottom-right, and the
-            # animation lets WebKit reflow to the new size instead of the window
-            # server painting the stale page at the window's top-left.
+            # One native frame change, anchored bottom-right, with both the
+            # synchronous display and the resize animation off (RESIZE_DISPLAYS,
+            # RESIZE_ANIMATES) so the orb keeps its screen corner instead of being
+            # painted at the window's top-left or sliding there.
             try:
                 ns = _ns_window(window)
                 if ns is None:
@@ -175,7 +186,8 @@ def _place() -> None:
                 screen = NSScreen.screens()[0].frame()
                 cocoa_y = screen.origin.y + screen.size.height - (y + h)
                 ns.setFrame_display_animate_(
-                    NSMakeRect(screen.origin.x + x, cocoa_y, w, h), True, RESIZE_ANIMATES
+                    NSMakeRect(screen.origin.x + x, cocoa_y, w, h),
+                    RESIZE_DISPLAYS, RESIZE_ANIMATES,
                 )
             except Exception:
                 window.resize(w, h)

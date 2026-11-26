@@ -1,7 +1,7 @@
 # 0069: Animate the launcher window resize so the orb keeps its corner
 
 - Date: 2026-11-27
-- Status: accepted
+- Status: superseded by 0070
 - Source: plan Phase 5 "smoother fan" in `docs/LIVE_TURNS_AND_CHAT_FOLDS.md`;
   follow-up to decisions 0065 and 0068.
 

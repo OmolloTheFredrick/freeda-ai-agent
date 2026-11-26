@@ -9,7 +9,7 @@ shipped (decision 0046); desktop narration fold shipped (decision 0047); phone
 remote-turn narration fold shipped (decision 0048); watched-turn bubble fix
 shipped (decision 0049); phone tail no-text-fallback fix shipped (decision 0050);
 live narration persists until replaced shipped (decision 0051); the smoother app
-fan shipped (decisions 0065, 0068, 0069)
+fan shipped (decisions 0065, 0068, 0069, 0070)
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -511,9 +511,10 @@ earlier parts fold, and the tail is hidden once the turn stops.
 App/launch icon, show/hide the large orb, smoother fan (**shipped**, decisions
 0065, 0068 and 0069: reuse markers on resize; fast, unstaggered close; hold the
 window at fan size until the markers retract, and build them before the open
-class so the first open animates too; animate the native frame change so the orb
-holds its bottom-right corner instead of flashing to the window's top-left),
-unify large + mini.
+class so the first open animates too; and drop both the synchronous display and
+the resize animation on the native frame change so the orb holds its bottom-right
+corner instead of flashing to the window's top-left, decision 0069's animation
+having been superseded by decision 0070), unify large + mini.
 
 ---
 

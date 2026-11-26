@@ -70,10 +70,12 @@ def test_open_builds_the_markers_before_showing_the_fan():
     assert fn.index("renderRadialApps()") < fn.index("radial-open")
 
 
-def test_the_native_resize_is_animated(monkeypatch):
-    """An instant frame change paints the stale page at the window's top-left for
-    a frame on every open and close; the resize must animate so WebKit reflows
-    and the orb keeps its screen corner (decision 0069)."""
+def test_the_native_resize_does_not_force_display_or_animate(monkeypatch):
+    """The frame change must not force a synchronous paint (`display=False`) and
+    must not animate: a forced display paints the stale page at the window's
+    top-left for a frame, and an animated resize keeps the content pinned to that
+    corner for the whole animation, so the orb slides there and snaps back. Both
+    were the reported jump; see decision 0070."""
     import sys
     import types
 
@@ -100,9 +102,10 @@ def test_the_native_resize_is_animated(monkeypatch):
     monkeypatch.setattr(mini_orb, "_on_main", lambda fn: fn())
     monkeypatch.setattr(mini_orb, "_ns_window", lambda w: FakeNS())
 
-    assert mini_orb.RESIZE_ANIMATES is True
+    assert mini_orb.RESIZE_DISPLAYS is False
+    assert mini_orb.RESIZE_ANIMATES is False
     mini_orb._place()
-    assert calls == [(True, True)]
+    assert calls == [(False, False)]
 
 
 class _FakeTimer:
