@@ -87,6 +87,9 @@ def test_too_large_session_retries_fresh(tmp_path, monkeypatch, freeda_home,
     _use_fake_opencode(monkeypatch, bindir)
     monkeypatch.setattr(code_backend, "backend", lambda: "opencode")
     monkeypatch.setattr(code_backend, "folder", lambda: str(project))
+    # Keep the size pre-check off the real OpenCode store; this test is about
+    # the 413 recovery, and the session is unknown to that store anyway.
+    monkeypatch.setattr(code_backend, "native_session_bytes", lambda *a: -1)
 
     client = lqc.LocalLMClient()
     conv = client._code_conversation()
@@ -141,6 +144,7 @@ def test_too_large_fresh_attempt_no_more_attempts_raises(tmp_path, monkeypatch,
     _use_fake_opencode(monkeypatch, bindir)
     monkeypatch.setattr(code_backend, "backend", lambda: "opencode")
     monkeypatch.setattr(code_backend, "folder", lambda: str(project))
+    monkeypatch.setattr(code_backend, "native_session_bytes", lambda *a: -1)
 
     client = lqc.LocalLMClient()
     conv = client._code_conversation()

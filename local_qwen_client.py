@@ -130,6 +130,12 @@ CODE_CONTINUE = (
 )
 #: Turns before code mode starts a fresh OpenCode session (0 = never).
 OPENCODE_SESSION_TURNS = int(os.environ.get("FREEDA_OPENCODE_SESSION_TURNS", "25"))
+#: Stored bytes at which a saved OpenCode session is rotated before the provider
+#: rejects it as too large (0 = rotate only after a 413). OpenCode replays the
+#: whole session every turn, and TokenHarbor's free cap is 4 MB per request, so
+#: this leaves headroom for the system prompt and tools.
+OPENCODE_SESSION_MAX_BYTES = int(
+    os.environ.get("FREEDA_OPENCODE_SESSION_MAX_BYTES", "3500000"))
 #: Token budget for a resumed transcript's live context.  Older messages stay
 #: on disk; they are just not sent to the model (and would blow a local window).
 RESUME_TOKEN_BUDGET = int(os.environ.get("FREEDA_RESUME_TOKENS", "24000"))

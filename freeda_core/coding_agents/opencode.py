@@ -164,6 +164,22 @@ class OpenCodeAgent:
             stored = ""
             prompt = build_prompt(full=True)
             fresh_session = True
+        # A session the provider already rejected as too large can never be
+        # replayed, and one near the cap spends minutes compacting before it
+        # fails. Start fresh now, seeded with the compact hand-over, so the turn
+        # proceeds instead of stalling (incident 006). The known-rejected check
+        # is exact and cheap; the byte check is best-effort (-1 skips it).
+        if (stored and not resume and not resumed
+                and 0 < lqc.OPENCODE_SESSION_MAX_BYTES):
+            known = code_backend.is_oversized(conv, "opencode", stored)
+            size = 0 if known else code_backend.native_session_bytes("opencode", stored)
+            if known or (size > 0 and size >= lqc.OPENCODE_SESSION_MAX_BYTES):
+                emit("notice", tone="warn", icon="history",
+                     label="Saved OpenCode session is too large to resume",
+                     detail="continuing in a fresh session with the compact hand-over")
+                stored = ""
+                prompt = build_prompt(full=True)
+                fresh_session = True
         # Prepare a clean replay before recording this request. If resume fails,
         # the fallback session must not receive the current user message twice.
         fallback_prompt = build_prompt(full=True, notify=False)
@@ -337,6 +353,10 @@ class OpenCodeAgent:
             # shares the cap. A saved session that merely vanished reports
             # "session" in its error and is retried by the check below.
             if fa.opencode_request_too_large(last_error):
+                if use_session:
+                    # Never try this session again: the next turn rotates on
+                    # the remembered flag without replaying it.
+                    code_backend.mark_oversized(conv, "opencode", use_session)
                 fresh_label = "OpenCode session too large for the provider"
                 fresh_detail = ("the saved session is over the provider's "
                                 "request cap; carrying on in a fresh one")

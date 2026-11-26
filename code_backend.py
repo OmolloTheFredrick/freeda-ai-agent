@@ -600,6 +600,67 @@ def mark_backend(conv: Any, backend: str, cwd: str = "") -> None:
         _save_sessions(_load_sessions())
 
 
+#: How many rejected session ids to remember per conversation/backend.
+_OVERSIZED_KEEP = 5
+
+
+def mark_oversized(conv: Any, backend: str, session_id: str) -> None:
+    """Remember a native session the provider rejected as too large.
+
+    A rejected session can never be replayed -- every turn resends the whole
+    history -- so future turns must not try it again: they start fresh instead.
+    Kept per conversation/backend and bounded to the most recent few ids.
+    """
+    if not session_id:
+        return
+    with _sessions_lock:
+        entry = _entry(conv)
+        slot = entry["backends"].setdefault(backend, {})
+        ids = [str(x) for x in (slot.get("oversized") or [])
+               if str(x) != str(session_id)]
+        ids.append(str(session_id))
+        slot["oversized"] = ids[-_OVERSIZED_KEEP:]
+        slot["updated"] = time.time()
+        _save_sessions(_load_sessions())
+
+
+def is_oversized(conv: Any, backend: str, session_id: str) -> bool:
+    """True when ``session_id`` was rejected by the provider as too large."""
+    if not session_id:
+        return False
+    entry = _load_sessions().get(_conversation_id(conv)) or {}
+    slot = (entry.get("backends") or {}).get(backend) or {}
+    return str(session_id) in {str(x) for x in (slot.get("oversized") or [])}
+
+
+def native_session_bytes(backend: str, session_id: str) -> int:
+    """Best-effort stored size of a native session's messages (-1 = unknown).
+
+    Only OpenCode is measured, from its own SQLite store. Every other backend,
+    and every failure, returns -1 so the caller skips the size pre-check rather
+    than guess. Read-only: nothing here writes to the backend's database.
+    ``FREEDA_OPENCODE_DB`` overrides the path (used by tests).
+    """
+    if not session_id or backend != "opencode":
+        return -1
+    db = Path(os.environ.get("FREEDA_OPENCODE_DB")
+              or (Path.home() / ".local/share/opencode/opencode.db"))
+    try:
+        import sqlite3
+
+        uri = Path(db).expanduser().as_uri() + "?mode=ro"
+        con = sqlite3.connect(uri, uri=True, timeout=1.0)
+        try:
+            row = con.execute(
+                "select coalesce(sum(length(data)), 0) from session_message "
+                "where session_id = ?", (str(session_id),)).fetchone()
+        finally:
+            con.close()
+        return int(row[0] or 0) if row else 0
+    except Exception:  # noqa: BLE001 - sizing must never break a turn
+        return -1
+
+
 def may_continue_latest(conv: Any) -> bool:
     """Whether OpenCode may ``--continue`` its latest session for ``conv``.
 

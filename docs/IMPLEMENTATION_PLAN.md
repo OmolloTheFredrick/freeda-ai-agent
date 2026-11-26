@@ -488,3 +488,33 @@ request is larger than 4 MB …"` for the 17.5 MB session
 
 No new flag: a stored session the provider cannot accept is replaced the same way
 a vanished one already was. Tests: `tests/test_opencode_session_too_large.py`.
+
+### 22.16 A code session rotates before the provider rejects it as too large (incident 006)
+
+Status: done 2026-11-27. Recorded as decision 0067; follows 22.15.
+
+The 22.15 recovery reacts only after OpenCode has spent minutes compacting the
+oversized session and the provider has rejected the replay. This entry adds the
+pre-emptive half, so a turn proceeds instead of stalling first.
+
+- `code_backend.native_session_bytes(backend, session_id)` reads a stored
+  OpenCode session's size read-only from OpenCode's own store (best-effort; -1
+  when unknown, so the check is skipped rather than guessed). Measured on
+  2026-11-27: `ses_e8b4d0082ffeNO4a9aY7EXoo5X` is 669 messages / 18,630,677 bytes;
+  `ses_de668e54bffeYxQRzjgVF2dWWa` is 3 messages / 667 bytes.
+- `code_backend.mark_oversized` / `is_oversized` remember the most recent five
+  rejected session ids per conversation/backend. The adapter marks a session when
+  `agent.opencode_request_too_large` fires, so a rejection is never retried.
+- Before replaying a stored session, the adapter starts fresh (seeded with the
+  compact hand-over, as the existing rotation does) when the session is known
+  rejected or its stored bytes reach `FREEDA_OPENCODE_SESSION_MAX_BYTES`
+  (default 3,500,000; 0 disables the byte check). It shows a "too large to resume"
+  notice and moves the conversation pin to the fresh session.
+- No new feature flag; the recovery stays default on. Tests:
+  `tests/test_opencode_session_size_guard.py` (8 tests) plus the 14 in
+  `tests/test_opencode_session_too_large.py`. Full suite on 2026-11-27:
+  843 passed, up from the 835 baseline after the prompts commit.
+
+Open: the threshold's headroom over the 4 MB cap is not measured per provider;
+and the fresh session gets the compact hand-over plus the capped replay, not a
+model-written summary (structured compaction remains the on-demand path).
