@@ -652,6 +652,13 @@ body.fan-settled .radial-app {
   transition: transform .18s ease, opacity .18s ease, border-color .16s ease, box-shadow .16s ease;
   transition-delay: 0s;
 }
+/* Closing retracts fast and in step with the window shrinking: the entrance
+   stagger is dropped and one short uniform transition carries every marker
+   back to the orb (a class the page sets while it collapses). */
+body.fan-closing .radial-app {
+  transition: transform .2s ease-in, opacity .16s ease-in;
+  transition-delay: 0s;
+}
 body.radial-open .radial-app:hover {
   border-color: hsl(var(--h), 100%, 86%);
   box-shadow: 0 0 19px var(--app-glow), inset 0 0 12px hsla(var(--h), 100%, 72%, .24);
@@ -770,10 +777,43 @@ const RADIAL_APPS = [
 // there in CSS, so the fan needs no window measurements at all: it holds its
 // place while the native window grows or shrinks around it, and the radius
 // scales with the orb.
+// One marker, built once. The click wiring and the icon never change, so
+// renderRadialApps keeps the element and only refreshes its position.
+function radialButton(app) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'radial-app';
+  button.setAttribute('aria-label', app.name);
+  if (app.id) button.dataset.app = app.id;
+  button.style.setProperty('--app-color', 'hsl(' + app.hue + ', 100%, 77%)');
+  button.style.setProperty('--app-glow', app.glow);
+  button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + app.icon + '</svg>' +
+    '<span class="radial-app-label">' + app.name + '</span>';
+  if (app.id === 'ask') {
+    button.classList.add('radial-app-ask');
+    button.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      // Ask flips the prompt box and leaves the fan up: the panel and the fan
+      // share the window, so the apps stay in reach.
+      togglePrompt();
+    });
+  } else if (app.id) {
+    button.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      // Each app marker opens its app, or raises it when it is already up;
+      // the fan stays open so the rest are still in reach.
+      runApp(app.id);
+    });
+  } else {
+    button.disabled = true;
+    button.title = app.name + ' — coming soon';
+  }
+  return button;
+}
+
 function renderRadialApps() {
   const root = $('radial-apps'), track = $('radial-track'), box = $('orbbox');
   if (!root || !box) return;
-  root.textContent = '';
   const orb = box.offsetWidth || 131, half = orb / 2;
   const radius = orb * 1.40;                  // roomy gaps between the markers
   const fan = Math.ceil(radius * 2 + 80);   // square pinned bottom-right for the arc
@@ -783,45 +823,23 @@ function renderRadialApps() {
   // markers plus their labels to stay inside the window, with room for Ask.
   const step = 92 / (RADIAL_APPS.length - 1);
   const points = [[corner, corner]];
+  // Reuse the markers when the set is unchanged. A resize lands right after the
+  // fan opens (the native window grows around it), and rebuilding the buttons
+  // there would snap them onto the arc and restart the entrance; only the
+  // geometry is refreshed instead.
+  const reuse = root.children.length === RADIAL_APPS.length;
   RADIAL_APPS.forEach((app, i) => {
     const angle = (-170 + i * step) * Math.PI / 180;
     const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'radial-app';
-    button.setAttribute('aria-label', app.name);
-    if (app.id) button.dataset.app = app.id;
+    const button = reuse ? root.children[i] : radialButton(app);
     button.style.setProperty('--dx', x.toFixed(1) + 'px');
     button.style.setProperty('--dy', y.toFixed(1) + 'px');
-    button.style.setProperty('--app-color', 'hsl(' + app.hue + ', 100%, 77%)');
-    button.style.setProperty('--app-glow', app.glow);
     button.style.setProperty('--stagger', i);
     // Centred labels overhang the window's right edge for the markers at the
     // top of the arc, so those few hang theirs off their left side instead
     // (half the widest label, plus a little air).
-    if (half - x < 36) button.classList.add('radial-app-flip');
-    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + app.icon + '</svg>' +
-      '<span class="radial-app-label">' + app.name + '</span>';
-    if (app.id === 'ask') {
-      button.classList.add('radial-app-ask');
-      button.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        // Ask flips the prompt box and leaves the fan up: the panel and the fan
-        // share the window, so the apps stay in reach.
-        togglePrompt();
-      });
-    } else if (app.id) {
-      button.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        // Each app marker opens its app, or raises it when it is already up;
-        // the fan stays open so the rest are still in reach.
-        runApp(app.id);
-      });
-    } else {
-      button.disabled = true;
-      button.title = app.name + ' — coming soon';
-    }
-    root.appendChild(button);
+    button.classList.toggle('radial-app-flip', half - x < 36);
+    if (!reuse) root.appendChild(button);
     points.push([corner + x, corner + y]);
   });
   if (track) {
@@ -858,12 +876,14 @@ function startAppPolling() {
 function stopAppPolling() {
   if (appPollTimer !== null) { clearInterval(appPollTimer); appPollTimer = null; }
 }
-let radialOn = false, fanSettleTimer = null;
+let radialOn = false, fanSettleTimer = null, fanCloseTimer = null;
 function setRadial(on) {
   radialOn = !!on;
-  document.body.classList.toggle('radial-open', radialOn);
   clearTimeout(fanSettleTimer);
+  clearTimeout(fanCloseTimer);
   if (radialOn) {
+    document.body.classList.remove('fan-closing');
+    document.body.classList.toggle('radial-open', true);
     requestAnimationFrame(renderRadialApps);
     startAppPolling();
     // Drop the entrance stagger once the last marker has landed, so hover and
@@ -871,7 +891,13 @@ function setRadial(on) {
     fanSettleTimer = setTimeout(() => document.body.classList.add('fan-settled'),
                                 RADIAL_APPS.length * 32 + 520);
   } else {
+    // Retract fast and in step with the window shrinking: drop the entrance
+    // stagger, mark the close, then take radial-open away on the next frame so
+    // the short transition (not the entrance curve) carries every marker back.
     document.body.classList.remove('fan-settled');
+    document.body.classList.add('fan-closing');
+    requestAnimationFrame(() => document.body.classList.remove('radial-open'));
+    fanCloseTimer = setTimeout(() => document.body.classList.remove('fan-closing'), 240);
     stopAppPolling();
     requestAnimationFrame(() => { if (!panelOn) renderRadialApps(); });
   }
