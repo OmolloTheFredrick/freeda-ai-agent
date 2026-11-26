@@ -438,7 +438,7 @@ function VideoOverlay({
   const companion = useAudioPlayer(null, { updateInterval: 500 });
   const companionStatus = useAudioPlayerStatus(companion);
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
-  const { status } = useEvent(player, 'statusChange', { status: player.status });
+  const { status, error: statusError } = useEvent(player, 'statusChange', { status: player.status });
 
   const scheduleHide = useCallback(() => {
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
@@ -744,7 +744,7 @@ function VideoOverlay({
     : companionError
       ? `Audio error: ${companionError}`
       : status === 'error'
-        ? 'Playback error'
+        ? (statusError?.message ? `Playback error: ${statusError.message}` : 'Playback error')
       : offlineNote || notice || (stalledNow
         ? 'Still loading · press RETRY if the stream is stuck'
         : loading || !url
