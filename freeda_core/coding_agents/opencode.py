@@ -276,8 +276,8 @@ class OpenCodeAgent:
                             # First-wins: the turn's own session is the first id
                             # OpenCode reports. A later, different id is a
                             # subagent child and must not become the session the
-                            # conversation resumes (incident 001, docs/
-                            # CODE_SESSION_SWAP_INCIDENTS.md). `stream_opencode`
+                            # conversation resumes (incident 001,
+                            # docs/INCIDENTS.md). `stream_opencode`
                             # already filters child updates; this is a second
                             # guard, and the reset before a fresh retry clears it.
                             if reported and not session_id:

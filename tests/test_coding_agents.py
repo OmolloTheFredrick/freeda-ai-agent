@@ -222,7 +222,7 @@ def test_opencode_adapter_keeps_the_first_session_id(tmp_path, monkeypatch,
 
     The first id OpenCode reports is the turn's own session; a later one is a
     subagent child. Keeping the first is the incident-001 guard (see
-    ``docs/CODE_SESSION_SWAP_INCIDENTS.md``).
+    ``docs/INCIDENTS.md``).
     """
     bindir = tmp_path / "bin"
     _write_script(bindir, [

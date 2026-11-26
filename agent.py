@@ -438,7 +438,7 @@ def _child_session_update(event: dict) -> bool:
     ``opencode/child-session`` (the ACP marker) or carries the child's
     ``parentID``. A child's id must never be mistaken for the conversation's own
     session: resuming it drops the project's file and shell tools (incident 001,
-    ``docs/CODE_SESSION_SWAP_INCIDENTS.md``).
+    ``docs/INCIDENTS.md``).
     """
     meta = event.get("_meta")
     if isinstance(meta, dict) and "opencode/child-session" in meta:

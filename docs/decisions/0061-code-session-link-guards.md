@@ -2,7 +2,7 @@
 
 - Date: 2026-11-26
 - Status: accepted
-- Source: incident `docs/CODE_SESSION_SWAP_INCIDENTS.md` 001 — a code turn
+- Source: incident `docs/INCIDENTS.md` 001 — a code turn
   resumed a read-only `explore` child session.
 
 ## Question

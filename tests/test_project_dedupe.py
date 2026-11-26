@@ -63,7 +63,7 @@ def test_normalise_sessions_hides_subagent_children():
 
     Listing it invited the reader to open it, which linked the child and moved
     the conversation's OpenCode session pointer onto a read-only run (see
-    ``docs/CODE_SESSION_SWAP_INCIDENTS.md`` 001).
+    ``docs/INCIDENTS.md`` 001).
     """
     svc = workspace._OpenCodeProjectService
     raw = {"data": [

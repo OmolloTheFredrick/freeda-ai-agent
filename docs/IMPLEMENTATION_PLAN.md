@@ -384,3 +384,54 @@ Still open:
 ### 22.12 Tests
 
 Build a scripted fake for each backend: the existing scripted OpenCode executable pattern, a fake Codex app-server speaking JSON-RPC over stdio, and a fake Copilot SDK shim. Contract tests cover event normalization with parent_call_id, cancel killing or interrupting each backend, timeouts and retry carry-over, quota classification triggering rotation, permission denial returning needs_approval, Copilot default-deny for the seven unhandled kinds, the jail (symlink escape, `..`, .env, .git), principal and tier in the environment, audit entries, the taint flag, recall injection for all three backends, and an eval that runs a small code task end to end in a scratch repository. Baselines to keep green: pytest 551, eval_memory 41/41, eval_recall 11/11.
+
+### 22.13 Phone identity and the approval card (incidents 002 and 003)
+
+Status: planned. Two failures on the phone code surface on 2026-11-26 are written
+up in `docs/INCIDENTS.md` and recorded as decision 0063. Neither is built. They
+are the identity half of the mobile multi-user login the owner is adding.
+
+**1. The phone has no principal.** `mobile_bridge.run_chat` calls
+`run_turn(text, mode, source="phone", ...)` with no `principal`
+(`mobile_bridge.py:1283-1284`), and `run_turn` forwards one to the client only
+when it is not `None` (`mobile_bridge.py:1243-1244`), so the turn runs as
+`access.OWNER_LOCAL`. `resolve_principal("phone")` returns the owner with
+`auth="token"` (`freeda_core/access.py:336-340`). Code recall then injects owner
+memory into the turn (`freeda_core/coding_agents/opencode.py:81-91`,
+`freeda_core/retrieve.py:264,342`), and a memory line naming a person was read as
+the speaker's identity — the phone (the owner) was answered as “Tasha”.
+
+- Resolve the phone to a real principal from a device login/credential, mapped
+  the way `telegram_map` maps a Telegram uid (`freeda_core/access.py:342-351`);
+  an unmapped credential fails closed — never a silent owner fallback.
+- Until pairing exists, guard the unauthenticated phone/token path so it does not
+  load owner memory: gate `retrieve_for_turn` / `working.turn_block`
+  (`opencode.py:81-99`) and `_principal_note` behind a resolved principal.
+- Treat memory strictly as data. Never derive the speaker's name or role from a
+  retrieved record — no prompt wording, no summary, no sub-agent may launder it.
+
+**2. The question card never reached the phone and could not be answered.**
+`opencode_permissions.question_card` puts the answerable choices in `fields`
+(`opencode_permissions.py:173-216`). The phone's `ApprovalCard`
+(`freeda-mobile/expo-freda-mobile/src/app/index.tsx:796-829`) renders
+`title`/`message`/`meta`/`code`/`question`/`options` but never `fields`, and its
+approve sends no `answers`, so `_ask_question` skips the question
+(`opencode_permissions.py:419-424`). The card is broadcast live
+(`mobile_bridge._approval_sink:1031-1058`) and re-sent to a phone that connects
+while it is still pending (`mobile_bridge.py:1620-1623`), but it is not
+persisted to disk and the explicit pull path reads only relay files
+(`index.tsx:1261-1272`, `mobile_bridge.py:1383-1386`).
+
+- Render `fields` on the phone and send `answers` back through
+  `approval_relay.answer` (`approval_relay.py:176-194`).
+- Persist an in-process card for the owning surface, or always publish it to the
+  relay, so a reconnecting phone can pull it.
+- Decide the owning surface from the logged-in principal, not from
+  `access.effective()` defaulting to `OWNER_LOCAL`.
+- Surface a code-tool timeout (`agent.py:328,331,676-678`) as a failed turn
+  rather than silently continuing; the phone currently shows “responding” through
+  the whole retry chain (`~/.freeda/logs/workspace.log`).
+
+Gate: the flag-off path (a phone turn today) is unchanged until the mobile-login
+work flips it; a regression test must prove the phone no longer acts as the owner
+once a principal is available.
