@@ -34,3 +34,23 @@ smallest change that removes the visible jank?
   `tests/test_mini_orb_fan.py`.
 - Assumption: "smoother" meant the open/close motion, not the arc spacing or the
   markers' look. If the owner meant layout, that is separate work.
+
+## Restart path (for this surface)
+
+The visible fan is not drawn by the workspace: `workspace.py` imports `mini_orb`
+only indirectly and never renders `mini_orb.PAGE`. The fan is served by the
+standalone **"Freeda Mini"** launcher (`freeda.py --mini`), so the change is only
+live after that process is relaunched — restarting the workspace and the bridge
+does not reload it.
+
+Relaunch it under the project venv (`.venv/bin/python freeda.py --mini`); on
+startup `macos_app.Identity.adopt` re-execs into
+`~/Library/Application Support/Freeda/Freeda Mini.app` and carries the venv
+`site-packages` on `PYTHONPATH`.
+
+`freeda wake mini` is **not** a usable relaunch path right now: the `freeda` CLI
+runs from its own pipx venv (`~/.local/pipx/venvs/freeda-cli`) which does not
+have `pyttsx3`, so `freeda.py` dies at `import pyttsx3` (line 47) before it can
+adopt the bundle. Launching with the project venv avoids that. (The `freeda` CLI
+and the app venv diverging is a separate issue; recorded here only as the reason
+for the manual launch.)
