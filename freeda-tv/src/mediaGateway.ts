@@ -1,8 +1,11 @@
 /** Small authenticated client for the bridge's shared media search/resolver. */
 import { getResolved, getSnapshot, putResolved, putSnapshot } from './mediaCache';
 
-const BRIDGE_URL = 'ws://192.168.1.3:18789';
-const BRIDGE_TOKEN = 'freeda-dev-token-12345';
+// The bridge and its token are supplied at build time, the same way the phone
+// app does it (`freeda-mobile/.../src/lib/config.ts`). The bridge no longer
+// accepts the old dev literal, so a build without a token cannot connect.
+const BRIDGE_URL = process.env.EXPO_PUBLIC_GATEWAY_URL ?? 'ws://192.168.1.3:18789';
+const BRIDGE_TOKEN = process.env.EXPO_PUBLIC_GATEWAY_TOKEN ?? '';
 
 export type PlayerKind = 'video' | 'movie' | 'music';
 export type ResolveKind = PlayerKind | 'radio';
@@ -38,6 +41,11 @@ type BridgeFrame = {
 };
 
 function call<T>(method: string, params: Record<string, unknown>, timeoutMs: number): Promise<T> {
+  if (!BRIDGE_TOKEN) {
+    return Promise.reject(new Error(
+      'No Freeda bridge token in this build. Rebuild with EXPO_PUBLIC_GATEWAY_TOKEN set.',
+    ));
+  }
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(BRIDGE_URL);
     const handshakeId = `tv-hs-${Date.now()}`;
