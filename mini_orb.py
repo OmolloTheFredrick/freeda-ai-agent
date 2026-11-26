@@ -75,9 +75,14 @@ _linger_until = 0.0
 # or the next prompt.
 _panel_hidden = False
 LINGER_SECONDS = 8.0
+# How long the launcher holds the fan-sized window after the fan starts closing,
+# so the shrink cannot clip the markers mid-retract. Matches the `.fan-closing`
+# timer in PAGE (240 ms) and the panel collapse's own 0.24 s delay.
+RADIAL_CLOSE_SECONDS = 0.24
 _focus_timer: Optional[threading.Timer] = None
 _focus_generation = 0
 _panel_generation = 0
+_radial_generation = 0
 _log_lines: List[str] = []
 _reply: Tuple[str, bool, bool] = ("", False, False)
 _route = ""
@@ -187,6 +192,16 @@ def _finish_collapse(generation: int) -> None:
             _place()
 
 
+def _finish_radial_close(generation: int) -> None:
+    # The fan retracts over ~.2 s; only refit the window to the orb once the
+    # markers are home, so the shrink cannot clip them mid-flight. A reopen
+    # before the timer fires bumps the generation, so the stale shrink is
+    # dropped instead of racing the growing window.
+    with _panel_lock:
+        if not radial_open and generation == _radial_generation:
+            _place()
+
+
 def _collapse(generation: int) -> None:
     # The panel can close while the fan is still up, so the card has to be taken
     # down and the window refitted to the fan alone.
@@ -220,15 +235,25 @@ def refresh_panel() -> None:
 
 def set_radial(opened: bool) -> bool:
     """Show or hide the decorative app fan around the mini orb."""
-    global radial_open
+    global radial_open, _radial_generation
     opened = bool(opened)
     with _panel_lock:
         if opened == radial_open:
             return radial_open
         radial_open = opened
+        _radial_generation += 1
+        generation = _radial_generation
     _js(f"setRadial({json.dumps(opened)})")
     refresh_panel()
-    _place()
+    if opened:
+        _place()
+    else:
+        # Keep the window at fan size while the markers retract, then refit to
+        # the orb: resizing in the same tick clipped the outer markers (see
+        # decision 0065). The panel collapse defers its refit the same way.
+        timer = threading.Timer(RADIAL_CLOSE_SECONDS, _finish_radial_close, args=(generation,))
+        timer.daemon = True
+        timer.start()
     return radial_open
 
 
@@ -883,8 +908,15 @@ function setRadial(on) {
   clearTimeout(fanCloseTimer);
   if (radialOn) {
     document.body.classList.remove('fan-closing');
-    document.body.classList.toggle('radial-open', true);
-    requestAnimationFrame(renderRadialApps);
+    // Build the markers at their rest positions before the open class lands:
+    // nodes inserted already-open do not animate, so the first open after
+    // launch used to snap while later ones glided. Adding the class one frame
+    // later gives every open the same entrance to run from.
+    renderRadialApps();
+    requestAnimationFrame(() => {
+      if (!radialOn) return;
+      document.body.classList.toggle('radial-open', true);
+    });
     startAppPolling();
     // Drop the entrance stagger once the last marker has landed, so hover and
     // the front-marker step change straight away.

@@ -62,3 +62,66 @@ def test_marker_click_wiring_is_built_once():
     fn = _between(page, "function radialButton(app)", "\n}")
     assert "togglePrompt()" in fn   # Ask
     assert "runApp(app.id)" in fn   # the app markers
+
+
+def test_open_builds_the_markers_before_showing_the_fan():
+    """The rest state must exist first, or the first open after launch snaps."""
+    fn = _between(_page(), "function setRadial(on)", "\n}")
+    assert fn.index("renderRadialApps()") < fn.index("radial-open")
+
+
+class _FakeTimer:
+    """Capture the fan-close timer instead of running it on a real thread."""
+
+    instances: list = []
+
+    def __init__(self, interval, fn, args=()):
+        self.interval, self.fn, self.args = interval, fn, args
+        self.daemon = False
+        _FakeTimer.instances.append(self)
+
+    def start(self) -> None:
+        pass
+
+
+def _isolate_radial(monkeypatch, placed):
+    _FakeTimer.instances = []
+    monkeypatch.setattr(mini_orb, "radial_open", False)
+    monkeypatch.setattr(mini_orb, "_js", lambda *_a, **_k: None)
+    monkeypatch.setattr(mini_orb, "refresh_panel", lambda: None)
+    monkeypatch.setattr(mini_orb, "_place", lambda: placed.append(True))
+    monkeypatch.setattr(mini_orb.threading, "Timer", _FakeTimer)
+
+
+def test_fan_close_holds_the_window_then_refits_after_the_retract(monkeypatch):
+    placed: list = []
+    _isolate_radial(monkeypatch, placed)
+
+    mini_orb.set_radial(True)
+    assert placed == [True]                 # opening refits the window at once
+    assert mini_orb.radial_open is True
+
+    placed.clear()
+    mini_orb.set_radial(False)
+    assert placed == []                     # closing does not resize yet
+    assert len(_FakeTimer.instances) == 1
+    assert _FakeTimer.instances[0].interval == mini_orb.RADIAL_CLOSE_SECONDS
+
+    _FakeTimer.instances[0].fn(*_FakeTimer.instances[0].args)  # after the retract
+    assert placed == [True]                 # now the window refits to the orb
+
+
+def test_a_reopen_cancels_the_pending_fan_shrink(monkeypatch):
+    placed: list = []
+    _isolate_radial(monkeypatch, placed)
+
+    mini_orb.set_radial(True)
+    mini_orb.set_radial(False)              # a stale shrink is queued
+    stale = _FakeTimer.instances[-1]
+
+    placed.clear()
+    mini_orb.set_radial(True)               # reopen bumps the generation
+    assert placed == [True]                 # the reopen refits immediately
+
+    stale.fn(*stale.args)                   # the old timer fires late...
+    assert placed == [True]                 # ...and is dropped, not resized again
