@@ -218,7 +218,7 @@ Status by track:
 | Snapshot hardening | **Implemented** (`063ea81`: liveness on every hit, forget wipes cache, atomic writers). |
 | Prompt store | **Implemented** (`freeda.prompts.json` + `prompts.py`, decision `0060`): every Freeda-authored system prompt lives in one JSON, authoritative at runtime with a byte-identical fallback; the vendored `pyclaw` package and the per-turn harness notes are out of scope. |
 | Code mode C1–C5a | **Implemented**: adapters behind `FREEDA_CODE_NATIVE`; `code_task` family for OpenCode/Codex/Copilot; jail tools; `inplace`/`worktree` isolation; single approved re-run; archive ingestion of runs as hidden sessions. **C5b–C6 not built.** |
-| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) and the desktop turn fold (Phase 3.1) shipped; phone session-scoped adopt (Phase 3.3), the "live in another chat" badge (Phase 3.3, decision 0045) and the notice split (Phase 3.4) shipped; Phase 4 fold polish shipped (decision 0046), the desktop narration fold shipped (decision 0047), the phone's remote-turn narration fold shipped (decision 0048), the watched-turn bubble fix shipped (decision 0049), the phone tail fix shipped (decision 0050) and the live-narration persistence shipped (decision 0051); Phase 5 orbs: the **smoother fan shipped** (decisions 0065, 0068); the app/launch icon, show/hide the large orb, and unify large + mini are **not built** (live-turns doc rev 27). |
+| Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) and the desktop turn fold (Phase 3.1) shipped; phone session-scoped adopt (Phase 3.3), the "live in another chat" badge (Phase 3.3, decision 0045) and the notice split (Phase 3.4) shipped; Phase 4 fold polish shipped (decision 0046), the desktop narration fold shipped (decision 0047), the phone's remote-turn narration fold shipped (decision 0048), the watched-turn bubble fix shipped (decision 0049), the phone tail fix shipped (decision 0050) and the live-narration persistence shipped (decision 0051); Phase 5 orbs: the **smoother fan shipped** (decisions 0065, 0068, 0069, superseded by 0070); the app/launch icon, show/hide the large orb, and unify large + mini are **not built** (live-turns doc rev 27). |
 | Daily self-reflection (digest) | **Implemented** (`freeda_core/reflection.py`, decision `0027`) — this is the *daily "what did I do" digest*, not the lessons engine (W8). |
 | Self model governance | **Only seeded**: `self_get`/`self_set` write `global/identity.md` via the approval queue (Phase 2, decision `0005`). No `self.db`, versions, ratification CLI, or digest. |
 | Not built | Scheduler/autonomy runtime; unified session store + activity ledger + presence + situation; agent 8b spawn; code C5b–C6; lessons reflection engine; governed self model; user models; research engine + knowledge graph; YouTube learning; tasks/planner/briefing; multi-user (Phase 9); model data policy; desktop live-turn fold. No `FREEDA_AUTONOMY` / `FREEDA_TASKS` / `FREEDA_SELF` / `FREEDA_RESEARCH` / `FREEDA_MULTIUSER` appears anywhere in the tree. |
@@ -1021,8 +1021,9 @@ Done:
 
 Open:
 
-1. **Phase 5** — orbs (smoother fan shipped, decisions 0065 and 0068;
-   app/launch icon, show/hide the large orb, and unify large + mini remain).
+1. **Phase 5** — orbs (smoother fan shipped, decisions 0065, 0068, 0069,
+   superseded by 0070; app/launch icon, show/hide the large orb, and unify large
+   + mini remain).
 2. One manual check remains from Phase 2: `cat` the journal on-device while a real
    code turn runs (Phase 3 makes the reader that verifies it).
 
