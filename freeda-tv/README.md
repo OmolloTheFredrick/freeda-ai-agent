@@ -9,6 +9,23 @@ In addition to Expo SDK packages, this project uses
 
 ## 🚀 How to use
 
+#### Building against the Freeda bridge
+
+The player talks to `mobile_bridge.py` over WebSocket. Both values are baked in at
+build time, the same way the phone app does it:
+
+```sh
+export EXPO_PUBLIC_GATEWAY_URL=ws://<mac-lan-ip>:18789   # optional, this is the default
+export EXPO_PUBLIC_GATEWAY_TOKEN=$(.venv/bin/python -c \
+  'from freeda_core import bridge_token; print(bridge_token.resolve_token())')
+cd freeda-tv/android && JAVA_HOME=/opt/homebrew/opt/openjdk@17 \
+  ANDROID_HOME="$HOME/Library/Android/sdk" ./gradlew assembleRelease
+```
+
+Without a token the app starts but every bridge call fails with
+"No Freeda bridge token in this build." The bridge rejects the old
+`freeda-dev-token-12345` literal.
+
 #### Creating a new project
 
 - Create a project: `npx create-expo-app -e with-tv`
