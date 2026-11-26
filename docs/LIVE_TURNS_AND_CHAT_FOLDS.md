@@ -505,9 +505,11 @@ part done and folds on the next `appendText`, and the phone's local `step()` no
 longer clears its tail. A finished turn is unchanged: the last text is the answer,
 earlier parts fold, and the tail is hidden once the turn stops.
 
-### Phase 5 — orbs (unchanged)
+### Phase 5 — orbs
 
-App/launch icon, show/hide the large orb, smoother fan, unify large + mini.
+App/launch icon, show/hide the large orb, smoother fan (**first pass
+shipped**, decision 0065: reuse markers on resize; fast, unstaggered close),
+unify large + mini.
 
 ---
 
