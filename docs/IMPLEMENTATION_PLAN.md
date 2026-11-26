@@ -462,3 +462,29 @@ finalised at 17:28:01.6 and 17:44:56.
 No new flag: this is a defect fix, not a phase. Tests:
 `tests/test_opencode_part_delta.py` and `tests/test_coding_agents.py`. The ~12 s
 speech busy-tail (`assistant.py:572`) is separate work.
+
+### 22.15 A code session the provider rejects as too large recovers in a fresh one (incident 006)
+
+Status: done 2026-11-26. Written up in `docs/INCIDENTS.md` and recorded as
+decision 0066.
+
+A saved OpenCode session that outgrew TokenHarbor's 4 MB request cap could not be
+replayed or compacted, so every code turn failed. The key is healthy — a fresh
+session answers in seconds on key 1/10 — and rotation cannot help, because every
+key shares the per-account cap. A request just over 4 MB returns `HTTP 413` from
+TokenHarbor, and OpenCode's log shows `WARN "provider rejected the request as too
+long; compacting"` then `ERROR "Failed to drain Session" cause="AI.Error: This
+request is larger than 4 MB …"` for the 17.5 MB session
+`ses_e8b4d0082ffeNO4a9aY7EXoo5X`.
+
+- `agent.opencode_request_too_large(text)` recognises the size-cap wording, and
+  matches "Failed to drain Session" only beside a size hint (that wording also
+  fronts a rate limit) (`agent.py:400`).
+- The OpenCode adapter retries once in a fresh session seeded with the compact
+  hand-over when the stored session returns nothing and the error is a size
+  rejection — the recovery a vanished session already used — and moves the
+  conversation's pin to the fresh session (`freeda_core/coding_agents/opencode.py:339`,
+  `:340`, `:344`).
+
+No new flag: a stored session the provider cannot accept is replaced the same way
+a vanished one already was. Tests: `tests/test_opencode_session_too_large.py`.

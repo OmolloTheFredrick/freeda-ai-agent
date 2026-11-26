@@ -379,6 +379,42 @@ def opencode_stderr_detail(text: str) -> str:
              if ln.strip() and not OPENCODE_STDERR_NOISE.match(ln)]
     return "\n".join(lines).strip()
 
+# TokenHarbor's free tier rejects a single request over 4 MB (a topped-up
+# account gets 100 MB). OpenCode surfaces it as an ``AI.Error`` event or a
+# stderr line reading "This request is larger than 4 MB ...". Rotating the
+# provider key cannot help -- every key shares the cap and the whole session is
+# resent -- so the code adapter starts a fresh session instead. The markers are
+# deliberately size-specific: a bare "InvalidRequest" or "Failed to drain
+# Session" also fronts a rate limit, which is a rotation problem, not an
+# oversize one.
+OPENCODE_TOO_LARGE_MARKERS = (
+    "larger than 4 mb",
+    "larger than 100 mb",
+    "request is too large",
+    "request too large",
+    "request entity too large",
+    "payload too large",
+)
+
+
+def opencode_request_too_large(text: str) -> bool:
+    """True when an OpenCode error says the request exceeded the size cap.
+
+    Covers the provider's HTTP 413 wording ("larger than 4 MB") and the generic
+    "request too large" phrasing, whether it arrived as a JSON error event or on
+    stderr. "Failed to drain Session" is matched only next to a size hint, since
+    the same wording reports a rate limit.
+    """
+    lower = strip_ansi(str(text or "")).lower()
+    if not lower:
+        return False
+    if any(marker in lower for marker in OPENCODE_TOO_LARGE_MARKERS):
+        return True
+    return ("failed to drain session" in lower
+            and ("4 mb" in lower or "too large" in lower
+                 or "request entity" in lower))
+
+
 def _is_opencode(model: ModelConfig) -> bool:
     mid = (getattr(model, "model_id", "") or "").lower()
     base = (getattr(model, "base_url", "") or "").lower().strip()

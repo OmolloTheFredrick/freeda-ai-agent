@@ -577,3 +577,91 @@ Not fixed. Candidates, cheapest first:
   route/OpenCode logs for that window were not available (the workspace log is
   truncated on start, and no per-turn OpenCode log was found), so it is UNKNOWN.
   Checked the journal, `~/.freeda/logs/`, and the live-turn documents.
+
+## 006 — A code session outgrew TokenHarbor's 4 MB request cap and could not be replayed (2026-11-26)
+
+### Symptoms
+
+- A code turn in the Freeda workspace never produced an answer: OpenCode retried
+  compaction for minutes and then failed, and the fold stayed busy with no real
+  reason shown.
+- Reproduced on demand by driving a code turn in this repo with TokenHarbor
+  key 1/10, the key `freeda brain` marks active.
+
+### Evidence
+
+- A fresh session works on the same key: `opencode run --model
+  tokenharbor/deepseek-v4.1-flash:free --format json --thinking --auto "Reply
+  with exactly: FREEDA_PROBE_OK"` returned `FREEDA_PROBE_OK` in 6.5 s, and
+  Freeda's own path (`agent.stream_opencode`) returned `session`/`text`/
+  `turn_done` in 2.3 s. The key itself is healthy.
+- A request body just over 4 MB to TokenHarbor with key 1/10 is rejected:
+
+  ```
+  HTTP 413
+  This request is larger than 4 MB, the most a free account can send. This counts
+  the entire conversation history, tools, and base64-encoded attachments together,
+  not just the image file. ... top up at https://tokenharbor.ai/dashboard.
+  ```
+
+- OpenCode's own log (`~/.local/share/opencode/log/opencode.log`) shows the same
+  cap on the saved sessions, e.g. session `ses_e8b4d0082ffeNO4a9aY7EXoo5X`
+  (the repo conversation's OpenCode pointer):
+
+  ```
+  ... level=WARN  "provider rejected the request as too long; compacting"
+      sessionID=ses_e8b4d0082ffeNO4a9aY7EXoo5X model.providerID=tokenharbor
+      message="This request is larger than 4 MB ..."
+  ... level=ERROR "Failed to drain Session"
+      cause="AI.Error: This request is larger than 4 MB, ..."
+  ```
+
+- The stored sessions are far over the cap: `ses_e86222ef4ffezoy7zd2cMwBPsR`
+  112.8 MB, `ses_de8162245ffepiT9u4DKF1lATw` 34.5 MB, `ses_e8b4d0082ffe...`
+  17.5 MB (658 messages), plus roughly a dozen 5–15 MB more. Freeda's
+  conversation log for the repo (`~/.freeda/conversations/c-1795591061-5ea1b1.jsonl`)
+  is 4.7 MB on its own.
+
+### Causal chain
+
+1. OpenCode resends the whole session on every turn. A session that has grown
+   past 4 MB (screenshots, pasted logs, tool output) is rejected as an HTTP 413.
+2. OpenCode tries to auto-compact, but the compaction request is *also* over the
+   cap, so it cannot shrink the session and eventually fails with
+   `Failed to drain Session`.
+3. `agent.stream_opencode` surfaces this as an error event (`opencode error: ...`
+   or `opencode failed: ...`); `freeda_core/coding_agents/opencode.py` only
+   starts a fresh session when the stored one *vanished* (its error text contains
+   "session") or after `FREEDA_OPENCODE_SESSION_TURNS` (25) turns. The 4 MB
+   message contains neither, so the turn failed with no recovery.
+
+### Root cause
+
+A provider rejection of the request as too large was not treated as a reason to
+abandon the saved session. Since every key on the code chain shares TokenHarbor's
+per-account cap, rotation cannot help either; the only recovery is a fresh
+session seeded with the compact hand-over (the same path a vanished session
+takes).
+
+### Fix (this branch)
+
+- `agent.opencode_request_too_large(text)` recognizes the size-cap wording
+  ("larger than 4 MB"/"larger than 100 MB", "request too large", "request entity
+  too large", "payload too large"; and "Failed to drain Session" only next to a
+  size hint, so a rate-limit drain is not misread).
+- `freeda_core/coding_agents/opencode.py` retries once in a fresh session seeded
+  with the compact hand-over when the stored session reports this error, exactly
+  like a vanished session, and moves the conversation's pinned session to the
+  fresh one so later turns do not walk back into the oversized session.
+- Tests: `tests/test_opencode_session_too_large.py`.
+
+### What is UNKNOWN (checked)
+
+- Which of the two surfacings (`opencode error:` JSON event vs `opencode failed:`
+  stderr, exit 1) OpenCode 2.3.2 uses per case is not pinned. The predicate
+  matches either, and both are covered by the tests, so the fix does not depend
+  on the answer. Checked `agent.handle_line` and OpenCode's log.
+- Whether OpenCode can emit a `turn_done`/idle before the provider error on this
+  path. The adapter's existing "no output ⇒ retry" guard covers the case where it
+  does not; UNKNOWN if a 413 can arrive *after* partial text, which would leave
+  the partial answer in place rather than retrying.

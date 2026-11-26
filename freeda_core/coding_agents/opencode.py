@@ -199,6 +199,11 @@ class OpenCodeAgent:
         if not host._code_user_recorded:
             code_backend.append_turn(conv, "opencode", "user", user_text)
             host._code_user_recorded = True
+        # Why the fresh-session attempt is being made, for the notice it shows.
+        # A vanished session and a request the provider rejected as too large
+        # recover the same way but for different reasons.
+        fresh_label = "Could not resume OpenCode session"
+        fresh_detail = "starting a new one"
         for attempt, use_session in enumerate(attempts):
             # Text this attempt produced (the carry-over is not an answer).
             attempt_text: list[str] = []
@@ -212,8 +217,7 @@ class OpenCodeAgent:
                 registered_session = ""
                 prompt = fallback_prompt
                 emit("notice", tone="warn", icon="history",
-                     label="Could not resume OpenCode session",
-                     detail="starting a new one")
+                     label=fresh_label, detail=fresh_detail)
             cont = cont_latest if (attempt == 0 and not use_session) else False
             try:
                 code_backend.remember_prompt(conv, "opencode",
@@ -325,6 +329,18 @@ class OpenCodeAgent:
                 raise lqc.APIError(f"OpenCode request failed ({type(exc).__name__}): {exc}") from exc
             if attempt_text or not use_session:
                 break
+            # The stored session returned nothing. A provider rejection of the
+            # request as too large (HTTP 413 / "4 MB") means the session has
+            # outgrown the cap and can never be replayed, so recover in a fresh
+            # session seeded with the compact hand-over -- the same way a
+            # vanished session is handled. Rotation cannot help: every key
+            # shares the cap. A saved session that merely vanished reports
+            # "session" in its error and is retried by the check below.
+            if fa.opencode_request_too_large(last_error):
+                fresh_label = "OpenCode session too large for the provider"
+                fresh_detail = ("the saved session is over the provider's "
+                                "request cap; carrying on in a fresh one")
+                continue
             if "session" not in str(last_error or "").lower():
                 if last_error:
                     emit("error", error=last_error)
