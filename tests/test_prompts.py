@@ -40,6 +40,53 @@ EXPECTED_KEYS = {
     # Identity blocks / notes.
     "identity.blocks",
     "identity.notes",
+    # People (identity phase).
+    "people.guidance",
+    "people.roster",
+    # Self-development (S3).
+    "self.core",
+    "self.digest",
+    "self.propose",
+    "self.narrative",
+    "self.awareness",
+    # Reflection (S2).
+    "reflection.episode",
+    "reflection.correction",
+    "reflection.daily",
+    # Memory blocks and extraction.
+    "blocks.preamble",
+    "blocks.working",
+    "blocks.memory",
+    "blocks.lessons",
+    "blocks.situation",
+    "blocks.briefing",
+    "memory.extract",
+    "memory.consolidate",
+    "memory.contradiction",
+    "skill.draft",
+    "session.peek",
+    # User observation (S4).
+    "user.observe",
+    "user.ask",
+    "user.learned",
+    # Research (S5).
+    "research.wonder",
+    "research.plan",
+    "research.extract",
+    "research.verify",
+    "research.synthesize",
+    "research.discovery",
+    "subagent.researcher",
+    "subagent.autonomous",
+    # Media and planning.
+    "youtube.map",
+    "youtube.reduce",
+    "planner.daily",
+    "briefing.compose",
+    # Code orchestration.
+    "code.orchestrator",
+    "code.task_brief",
+    "code.review",
 }
 
 
@@ -70,7 +117,7 @@ def test_every_entry_has_a_description_and_content():
 # --------------------------------------------------------------------------- the loader
 
 def test_get_returns_the_prompt_text():
-    assert prompts.get("assistant.desktop").startswith("You are Freeda")
+    assert prompts.get("assistant.desktop").startswith("I am Freeda")
 
 
 def test_values_returns_a_string_mapping():

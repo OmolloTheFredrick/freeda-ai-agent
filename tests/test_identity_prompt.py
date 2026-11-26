@@ -31,15 +31,15 @@ def test_identity_block_skips_the_local_owner():
 
 def test_identity_block_leads_with_the_owner():
     block = _identity_block(OWNER)
-    assert block.startswith("## Who you are talking to (authoritative)")
-    assert "Fred, the owner" in block
+    assert block.startswith("## Who I am talking to (authoritative)")
+    assert "Fred, my owner" in block
     assert "on Telegram" in block
 
 
 def test_identity_block_warns_a_friend_off_owner_memory():
     block = _identity_block(FRIEND)
     assert "Bryan (role: friend)" in block
-    assert "Never reveal owner-scoped memory" in block
+    assert "reveal owner-scoped memory" in block
 
 
 def test_identity_block_guards_the_partner_from_family():
@@ -49,7 +49,7 @@ def test_identity_block_guards_the_partner_from_family():
     assert "Tasha" in block
     assert "off limits" in block
     assert "That's private to Tasha." in block
-    assert "Never reveal owner-scoped memory" in block
+    assert "reveal owner-scoped memory" in block
 
 
 def test_principal_note_guards_the_partner_from_family():
@@ -63,8 +63,8 @@ def test_family_is_told_their_own_information_is_their_own():
     # Bryan may ask what Freeda knows about him or his contacts and get an
     # answer; the positive instruction must survive next to the Tasha boundary.
     for text in (_identity_block(FAMILY), mb._principal_note(FAMILY)):
-        assert "about him is his own" in text
-        assert "never refuse" in text
+        assert "is theirs" in text
+        assert "answer plainly" in text
         assert "That's private to Tasha." in text
 
 
