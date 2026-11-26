@@ -7,7 +7,8 @@ the owner, a turn left "running" after it was stopped. One section per incident.
 Add a new section per incident. Keep it factual: symptoms, evidence (`file:line`,
 a command and its output, or a quoted signature), the causal chain, the root
 cause, and the fix or planned fix. Do not paste secrets, account emails or key
-material; refer to a key by its position, never by its value.
+material; refer to a key by its position, never by its value. Evidence
+screenshots, when kept, go under `docs/incident-evidence/<number>/`.
 
 ---
 
@@ -621,6 +622,30 @@ Not fixed. Candidates, cheapest first:
   17.5 MB (658 messages), plus roughly a dozen 5–15 MB more. Freeda's
   conversation log for the repo (`~/.freeda/conversations/c-1795591061-5ea1b1.jsonl`)
   is 4.7 MB on its own.
+
+- Owner evidence: two phone screenshots and one photo of the desktop screen,
+  taken while the turn was stuck (copied into `docs/incident-evidence/006/`; no
+  keys, key values or account emails are legible in any of them — the only
+  provider text is the truncated filter labels "tokenharb…" and "openrou…").
+
+  - `006-mobile-thread-2315.jpg` (phone, 23:15) and `006-mobile-thread-2319.jpg`
+    (phone, 23:19) show the same Freeda Mobile thread four minutes apart: "…the
+    work on the smoother fan work from where you left off" with two screenshot
+    chips, then "I had to stop you again … keys are clear. Proceed if you can."
+    with three chips. Both **end at the user bubble with no assistant reply**,
+    and the only change between the two frames is the clock — the turn stayed
+    busy across those minutes without producing anything.
+  - `006-desktop-thought-8m35s.jpg` is a photo of the desktop workspace: the same
+    "I had to stop you again…" message above **"Freeda · code mode — Thought for
+    8m 35s"** with the spinner still turning, the composer on "OpenCode ·
+    freeda-ai" and "0 tools · Code". The owner's Desktop PNGs from the same stall
+    (`Screenshot 2026-11-26 at 11.06.00 PM.png` / `11.06.08 PM.png`) read "848 s"
+    and "Thought for 14 m 11 s" before the owner stopped it. The photo is
+    downscaled to 1800 px for repo weight.
+
+  ![Freeda Mobile thread at 23:15, stuck with no reply](incident-evidence/006/006-mobile-thread-2315.jpg)
+  ![Freeda Mobile thread at 23:19, still stuck](incident-evidence/006/006-mobile-thread-2319.jpg)
+  ![Desktop workspace, "Freeda · code mode — Thought for 8m 35s"](incident-evidence/006/006-desktop-thought-8m35s.jpg)
 
 ### Causal chain
 
