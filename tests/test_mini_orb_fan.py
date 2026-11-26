@@ -70,6 +70,41 @@ def test_open_builds_the_markers_before_showing_the_fan():
     assert fn.index("renderRadialApps()") < fn.index("radial-open")
 
 
+def test_the_native_resize_is_animated(monkeypatch):
+    """An instant frame change paints the stale page at the window's top-left for
+    a frame on every open and close; the resize must animate so WebKit reflows
+    and the orb keeps its screen corner (decision 0069)."""
+    import sys
+    import types
+
+    calls: list = []
+
+    class FakeNS:
+        def setFrame_display_animate_(self, rect, display, animate):
+            calls.append((display, animate))
+
+    screen = types.SimpleNamespace(
+        origin=types.SimpleNamespace(x=0, y=0),
+        size=types.SimpleNamespace(width=1000, height=1000),
+    )
+    fake_appkit = types.ModuleType("AppKit")
+    fake_appkit.NSMakeRect = lambda x, y, w, h: (x, y, w, h)
+    fake_appkit.NSScreen = types.SimpleNamespace(
+        screens=lambda: [types.SimpleNamespace(frame=lambda: screen)]
+    )
+    monkeypatch.setitem(sys.modules, "AppKit", fake_appkit)
+
+    monkeypatch.setattr(mini_orb, "window", object())
+    monkeypatch.setattr(mini_orb, "_geometry", lambda p, r=False: (10, 20, 380, 380))
+    monkeypatch.setattr(mini_orb, "_last_place", None)
+    monkeypatch.setattr(mini_orb, "_on_main", lambda fn: fn())
+    monkeypatch.setattr(mini_orb, "_ns_window", lambda w: FakeNS())
+
+    assert mini_orb.RESIZE_ANIMATES is True
+    mini_orb._place()
+    assert calls == [(True, True)]
+
+
 class _FakeTimer:
     """Capture the fan-close timer instead of running it on a real thread."""
 

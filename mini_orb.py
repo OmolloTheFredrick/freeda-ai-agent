@@ -79,6 +79,14 @@ LINGER_SECONDS = 8.0
 # so the shrink cannot clip the markers mid-retract. Matches the `.fan-closing`
 # timer in PAGE (240 ms) and the panel collapse's own 0.24 s delay.
 RADIAL_CLOSE_SECONDS = 0.24
+# The launcher grows and shrinks its native window between the orb, panel and fan
+# sizes. Setting the frame instantly makes the window server paint the stale
+# old-size page for a frame before WebKit reflows, so the orb shows snapped to
+# the window's top-left for ~1 frame on every open and close. Apple documents
+# `setFrame:display:animate:` with animate=YES as a smooth resize, which gives
+# WebKit the frames it needs to reflow, so the orb holds its screen corner.
+# See decision 0069.
+RESIZE_ANIMATES = True
 _focus_timer: Optional[threading.Timer] = None
 _focus_generation = 0
 _panel_generation = 0
@@ -155,7 +163,10 @@ def _place() -> None:
         if rect == _last_place:
             return
         try:
-            # Simply resize. The JS handles the settling via a debounce timer.
+            # One native frame change, animated (RESIZE_ANIMATES): the launcher
+            # moves and resizes in a single step anchored bottom-right, and the
+            # animation lets WebKit reflow to the new size instead of the window
+            # server painting the stale page at the window's top-left.
             try:
                 ns = _ns_window(window)
                 if ns is None:
@@ -164,7 +175,7 @@ def _place() -> None:
                 screen = NSScreen.screens()[0].frame()
                 cocoa_y = screen.origin.y + screen.size.height - (y + h)
                 ns.setFrame_display_animate_(
-                    NSMakeRect(screen.origin.x + x, cocoa_y, w, h), True, False
+                    NSMakeRect(screen.origin.x + x, cocoa_y, w, h), True, RESIZE_ANIMATES
                 )
             except Exception:
                 window.resize(w, h)
