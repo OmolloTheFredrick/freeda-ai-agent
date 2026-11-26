@@ -1,6 +1,6 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-25 (rev 26)
+Date: 2026-11-27 (rev 27)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
 Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
 session-scoped adopt (decision 0044) and the "live in another chat" badge
@@ -8,7 +8,8 @@ session-scoped adopt (decision 0044) and the "live in another chat" badge
 shipped (decision 0046); desktop narration fold shipped (decision 0047); phone
 remote-turn narration fold shipped (decision 0048); watched-turn bubble fix
 shipped (decision 0049); phone tail no-text-fallback fix shipped (decision 0050);
-live narration persists until replaced shipped (decision 0051)
+live narration persists until replaced shipped (decision 0051); the smoother app
+fan shipped (decisions 0065, 0068)
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -507,9 +508,10 @@ earlier parts fold, and the tail is hidden once the turn stops.
 
 ### Phase 5 — orbs
 
-App/launch icon, show/hide the large orb, smoother fan (**first pass
-shipped**, decision 0065: reuse markers on resize; fast, unstaggered close),
-unify large + mini.
+App/launch icon, show/hide the large orb, smoother fan (**shipped**, decisions
+0065 and 0068: reuse markers on resize; fast, unstaggered close; hold the window
+at fan size until the markers retract, and build them before the open class so
+the first open animates too), unify large + mini.
 
 ---
 
