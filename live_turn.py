@@ -195,6 +195,132 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
     return data
 
 
+def _split_turns(lines: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Split a journal's raw lines into one slice per turn, oldest first."""
+    starts = [i for i, line in enumerate(lines) if line.get("type") == "turn"]
+    return [lines[start:(starts[pos + 1] if pos + 1 < len(starts) else len(lines))]
+            for pos, start in enumerate(starts)]
+
+
+def _block_from_journal(block: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """One journal block as the canonical log's own block shape.
+
+    The journal folds into ``kind`` (``text``/``reasoning``/``tool``/``notice``);
+    the conversation log stores ``type`` and is what the workspace renders, so a
+    recovered turn must be translated on the way back.
+    """
+    kind = str(block.get("kind") or "")
+    if kind == "text":
+        return {"type": "text", "text": str(block.get("text") or "")}
+    if kind == "reasoning":
+        return {"type": "reasoning", "text": str(block.get("text") or "")}
+    if kind == "tool":
+        name = str(block.get("name") or "tool")
+        return {"type": "tool", "id": str(block.get("id") or ""), "name": name,
+                "args": block.get("args") or {}, "result": block.get("result") or "",
+                "status": "error" if block.get("error") else "completed",
+                "error": bool(block.get("error"))}
+    if kind in ("notice", "route", "brain_switch"):
+        return {"type": "event", "label": str(block.get("name") or kind),
+                "detail": str(block.get("text") or ""), "icon": "activity",
+                "tone": "info"}
+    return None
+
+
+def _row_from_turn(turn: dict[str, Any], user_row: dict[str, Any]) -> dict[str, Any]:
+    """A canonical-log assistant row rebuilt from one journalled turn."""
+    blocks = [b for b in (_block_from_journal(x) for x in (turn.get("blocks") or [])
+                          if isinstance(x, dict)) if b is not None]
+    status = str(turn.get("status") or "complete")
+    error = str(turn.get("error") or "").strip()
+    if status != "complete":
+        blocks.append({"type": "event",
+                       "label": "Stopped" if status == "stopped" else "Failed",
+                       "detail": error or f"the turn was {status}",
+                       "icon": "alert-triangle" if status == "error" else "octagon",
+                       "tone": "error" if status == "error" else "warn"})
+    # A stopped or errored turn usually has no ``reply``: what streamed sits in
+    # its text blocks. The phone bubble shows ``content`` and the fold drops the
+    # last text block, so fall back to the last text block, else the whole stream.
+    answer = str(turn.get("reply") or "").strip()
+    if not answer:
+        texts = [b["text"] for b in blocks if b.get("type") == "text" and b.get("text")]
+        answer = texts[-1].strip() if texts else str(turn.get("text") or "").strip()
+    row: dict[str, Any] = {
+        "ts": float(turn.get("finished_at") or turn.get("updated_at")
+                    or turn.get("started_at") or 0) or time.time(),
+        "backend": str(user_row.get("backend") or "opencode"),
+        "role": "assistant",
+        "content": answer,
+        "blocks": blocks,
+        "recovered": True,
+    }
+    reasoning = "\n\n".join(b["text"] for b in blocks if b.get("type") == "reasoning")
+    if reasoning:
+        row["reasoning"] = reasoning
+    tools = [b["name"] for b in blocks if b.get("type") == "tool"]
+    if tools:
+        row["tools"] = tools
+    return row
+
+
+def recover_turns(principal: Any, session: Any,
+                  rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Add the assistant row for any journalled turn the conversation log missed.
+
+    A code turn writes its user row up front but its assistant row only when it
+    succeeds, so a turn that errored, was stopped, or was cut by a restart leaves
+    the prompt with nothing under it (incident 005). The session journal kept the
+    turn's blocks, its reply and its end, so re-apply them to the log here: for
+    every *finished* journalled turn whose segment has no assistant row, insert a
+    synthetic one. In-flight turns (still ``active``) are skipped, and a turn
+    whose driver has gone is reconciled first, so it reads ``stopped`` rather
+    than vanishing. Pure with respect to ``rows``; the journal is the only file
+    touched (a stale turn's end is recorded once, so every reader agrees).
+    """
+    session = str(session or "").strip()
+    if not session or not rows:
+        return list(rows)
+    journal = _journal_path(principal, session)
+    lines = _read_journal(journal)
+    if not lines:
+        return list(rows)
+    folded: list[dict[str, Any]] = []
+    for segment in _split_turns(lines):
+        turn = _fold_journal(segment)
+        if not turn or not turn.get("id"):
+            continue
+        end = _reconcile(turn)
+        if end.get("status") == "active":
+            continue
+        if end.get("stale"):
+            _persist_finish(journal, end)
+        folded.append(end)
+    if not folded:
+        return list(rows)
+    user_positions = [i for i, row in enumerate(rows)
+                      if str(row.get("role") or "") == "user"]
+    if not user_positions:
+        return list(rows)
+    take = min(len(folded), len(user_positions))
+    folded = folded[-take:]
+    positions = user_positions[-take:]
+    inserts: dict[int, list[dict[str, Any]]] = {}
+    for idx, (turn, pos) in enumerate(zip(folded, positions)):
+        seg_end = positions[idx + 1] if idx + 1 < take else len(rows)
+        if any(str(rows[j].get("role") or "") == "assistant"
+               for j in range(pos + 1, seg_end)):
+            continue       # the log already has this turn's assistant row
+        inserts.setdefault(seg_end, []).append(_row_from_turn(turn, rows[pos]))
+    if not inserts:
+        return list(rows)
+    out: list[dict[str, Any]] = []
+    for i, row in enumerate(rows):
+        out.append(row)
+        out.extend(inserts.get(i + 1, ()))
+    return out
+
+
 def session_for(mode: str, client: Any = None) -> str:
     """The session a turn belongs to.
 

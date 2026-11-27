@@ -6444,11 +6444,30 @@ class WorkspaceApi:
                 "cursor": total - start, "loaded_messages": len(page),
                 "has_more": start > 0, "unreachable": False}
 
+    @staticmethod
+    def _recover_lost_turn(conv: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Fold a code turn the log lost to an error, a stop or a restart back in.
+
+        A turn's user row is written before it runs and its assistant row only
+        when it succeeds, so an interrupted turn leaves the prompt with nothing
+        under it (incident 005). The live journal kept the turn's blocks, reply
+        and end, so recover it on read. Best effort: a recovery failure must
+        never break the history page.
+        """
+        try:
+            import live_turn
+
+            return live_turn.recover_turns(None, conv, rows)
+        except Exception as exc:  # noqa: BLE001 - history must still render
+            print(f"[workspace] recover {conv}: {exc}", flush=True)
+            return rows
+
     def _open_conversation(self, conv: str, folder: str) -> dict[str, Any]:
         """Open the canonical cross-backend conversation from its shared log."""
         import code_backend
 
         rows = code_backend.read_turns(conv)
+        rows = self._recover_lost_turn(conv, rows)
         if not rows:
             return {"ok": False, "error": "That conversation has no messages.", "items": []}
         page = self._conversation_page(rows, conversation=conv)
@@ -6472,8 +6491,8 @@ class WorkspaceApi:
             try:
                 import code_backend
                 conv = session_id[len(self._CONV_PREFIX):]
-                return self._conversation_page(code_backend.read_turns(conv), cursor,
-                                               conversation=conv)
+                rows = self._recover_lost_turn(conv, code_backend.read_turns(conv))
+                return self._conversation_page(rows, cursor, conversation=conv)
             except Exception as exc:
                 return {"ok": False, "error": f"Could not load previous conversation: {exc}",
                         "items": [], "has_more": False}

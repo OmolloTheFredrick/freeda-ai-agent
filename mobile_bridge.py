@@ -560,7 +560,15 @@ def chat_history(mode: str, limit: int = 30) -> list:
         for slot in ((code_backend._load_sessions().get(conv) or {}).get("backends") or {}).values():
             if isinstance(slot, dict):
                 sent.update(slot.get("prompts") or {})
-        for row in code_backend.read_turns(conv):
+        rows_turns = code_backend.read_turns(conv)
+        try:
+            import live_turn
+            # A turn stopped, errored or cut by a restart wrote no assistant row;
+            # refold it from the journal so the phone history keeps it too.
+            rows_turns = live_turn.recover_turns(None, conv, rows_turns)
+        except Exception:  # noqa: BLE001 - history must still render
+            rows_turns = code_backend.read_turns(conv)
+        for row in rows_turns:
             text = str(row.get("content") or "")
             files: list = []
             if row.get("role") == "user":
