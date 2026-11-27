@@ -168,24 +168,28 @@ def _write_cursor(rowid: int) -> None:
 
 
 def ingest_message(sender: str, body: str, received_at_ms: int | None = None,
-                   is_from_me: bool = False) -> dict[str, int]:
-    """Feed one message through both parsers; return counts only.
+                   is_from_me: bool = False) -> dict[str, Any]:
+    """Feed one message through both parsers; return counts and the reference.
 
     Shared by this reader and the iOS backup reader (:mod:`mpesa_ios_backup`) so
     the two routes store exactly the same way: the transaction parser
     (:mod:`mpesa_store`) and the balance parser (:mod:`mpesa_balances`) each see
-    the body and decide. ``matched`` counts a body either parser recognised.
+    the body and decide. ``matched`` counts a body either parser recognised;
+    ``reference`` names the newly stored transaction ("" when none was stored).
     """
     if is_from_me or not body:
-        return {"matched": 0, "accepted": 0, "duplicate": 0, "balances": 0}
+        return {"matched": 0, "accepted": 0, "duplicate": 0, "balances": 0,
+                "reference": ""}
     result = mpesa_store.ingest(sender, body, received_at_ms)
     balance = mpesa_balances.ingest(sender, body, received_at_ms)
     duplicate = bool(result.get("accepted") and result.get("duplicate"))
+    accepted = bool(result.get("accepted") and not duplicate)
     return {
         "matched": 1 if (result.get("accepted") or balance["matched"]) else 0,
-        "accepted": 1 if (result.get("accepted") and not duplicate) else 0,
+        "accepted": 1 if accepted else 0,
         "duplicate": 1 if duplicate else 0,
         "balances": balance["stored"],
+        "reference": str(result.get("reference") or "") if accepted else "",
     }
 
 
@@ -200,7 +204,7 @@ def sync(limit: int = 500) -> dict[str, Any]:
     if not available():
         return {"ok": False, "reason": "Messages database is not readable",
                 "scanned": 0, "matched": 0, "accepted": 0, "duplicates": 0,
-                "balances": 0, "cursor": cursor}
+                "balances": 0, "cursor": cursor, "new_references": []}
 
     con = _connect(messages_db())
     try:
@@ -223,6 +227,7 @@ def sync(limit: int = 500) -> dict[str, Any]:
         con.close()
 
     scanned = matched = accepted = duplicates = balances = 0
+    new_references: list[str] = []
     highest = cursor
     for row in rows:
         highest = max(highest, int(row["rowid"]))
@@ -241,9 +246,12 @@ def sync(limit: int = 500) -> dict[str, Any]:
         accepted += counts["accepted"]
         duplicates += counts["duplicate"]
         balances += counts["balances"]
+        if counts.get("reference"):
+            new_references.append(str(counts["reference"]))
 
     if highest > cursor:
         _write_cursor(highest)
     return {"ok": True, "scanned": scanned, "matched": matched,
             "accepted": accepted, "duplicates": duplicates,
-            "balances": balances, "cursor": highest}
+            "balances": balances, "cursor": highest,
+            "new_references": new_references}

@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import time
+from datetime import datetime, timedelta, timezone
 
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -137,6 +138,39 @@ def test_desktop_notify_honours_the_opt_out(monkeypatch):
     monkeypatch.setenv(rn.ENV_DESKTOP, "0")
     rn.desktop_notify({"label": "x"})
     assert calls == []
+
+
+# ---------------------------------------------------------------------------
+# The Messages reader path (forwarded SMS)
+# ---------------------------------------------------------------------------
+def _row(reference: str, when: str) -> dict:
+    return {"reference": reference, "type": "received", "amount": "100.00",
+            "counterparty": "X", "transaction_time": when}
+
+
+def test_transaction_notices_banner_fresh_and_quietly_skip_backlog(monkeypatch, tmp_path):
+    monkeypatch.setenv(rn.ENV_STATE, str(tmp_path / "n.json"))
+    now = datetime.now(timezone.utc)
+    rows = {
+        "fresh1": _row("fresh1", now.isoformat()),
+        "old1": _row("old1", (now - timedelta(hours=5)).isoformat()),
+    }
+    monkeypatch.setattr(mpesa_store, "notice_for_reference", lambda ref: rows.get(ref))
+
+    fresh = rn.transaction_notices(["fresh1", "old1"])
+    assert [n["key"] for n in fresh] == ["banking:fresh1"]
+    # Both are remembered now: the stale one stays quiet, the fresh one is not repeated.
+    assert rn.transaction_notices(["fresh1", "old1"]) == []
+    assert rn.transaction_notices(["missing"]) == []
+
+
+def test_transaction_notices_dedupe_across_calls(monkeypatch, tmp_path):
+    monkeypatch.setenv(rn.ENV_STATE, str(tmp_path / "n.json"))
+    row = _row("R9", datetime.now(timezone.utc).isoformat())
+    monkeypatch.setattr(mpesa_store, "notice_for_reference", lambda ref: row)
+
+    assert len(rn.transaction_notices(["R9"])) == 1
+    assert rn.transaction_notices(["R9"]) == []
 
 
 # ---------------------------------------------------------------------------

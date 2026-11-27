@@ -1023,12 +1023,36 @@ async def _on_mpesa_ingest(row) -> None:
                             notify=recent_notices.desktop_notify)
 
 
+def _poll_banking_notices() -> int:
+    """Sync forwarded M-PESA SMS, then banner genuinely new transactions.
+
+    Runs in a worker thread from the notices loop: read-only on the Messages
+    database, idempotent on the store. Returns how many banners were emitted.
+    """
+    import mpesa_messages
+    import recent_notices
+
+    if not mpesa_messages.enabled():
+        return 0
+    result = mpesa_messages.sync()
+    references = result.get("new_references") or []
+    if not references:
+        return 0
+    notices = recent_notices.transaction_notices(references)
+    if notices:
+        recent_notices.emit(notices, push=push_event,
+                            notify=recent_notices.desktop_notify)
+    return len(notices)
+
+
 async def _notices_loop() -> None:
     """Poll the recent-updates sources and banner whatever is new (R2).
 
     Off unless ``FREEDA_RECENT_UPDATES`` is on. Banking arrives event-driven
-    from the gateway; this loop covers mail and Jira. The first poll seeds the
-    state silently, so enabling the feature never replays the backlog.
+    from the phone gateway; the Messages reader is synced here (read-only) so
+    forwarded M-PESA SMS earn a banner too, and this loop covers mail and Jira.
+    The first poll seeds the state silently, so enabling the feature never
+    replays the backlog.
     """
     import recent_notices
 
@@ -1037,6 +1061,7 @@ async def _notices_loop() -> None:
     while True:
         try:
             if recent_notices.enabled():
+                await asyncio.to_thread(_poll_banking_notices)
                 await asyncio.to_thread(
                     recent_notices.poll_and_emit, None, push_event,
                     recent_notices.desktop_notify)

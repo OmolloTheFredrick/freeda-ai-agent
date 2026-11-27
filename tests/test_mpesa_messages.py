@@ -167,6 +167,16 @@ def test_tool_syncs_only_when_enabled(wired, monkeypatch):
     assert "3 new" in out.content[0]["text"]
 
 
+def test_sync_reports_new_references(wired):
+    ns = 1_795_600_000 * 10**9
+    _build_db(wired, [(1, "MPESA", RECEIVED, 0, ns, None)])
+    first = mpesa_messages.sync()
+    assert first["accepted"] == 1
+    assert first["new_references"] == [mpesa_store.query(limit=1)[0]["reference"]]
+    second = mpesa_messages.sync()
+    assert second["accepted"] == 0 and second["new_references"] == []
+
+
 def test_shortcode_sender_is_accepted(wired):
     # On a Mac the M-PESA sender is a short code, not the "MPESA" name the
     # iPhone shows. The SMS service tag, not the sender name, is the signal.

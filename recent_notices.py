@@ -147,6 +147,62 @@ def banking_notice(row: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
     return notice_for_item("banking", item)
 
 
+def _row_epoch(row: Optional[dict[str, Any]]) -> Optional[float]:
+    """Parse a stored row's ISO timestamp to epoch seconds, if it has one."""
+    when = str((row or {}).get("transaction_time")
+               or (row or {}).get("received_at") or "")
+    if not when:
+        return None
+    try:
+        from datetime import datetime, timezone
+
+        stamp = datetime.fromisoformat(when)
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        return stamp.timestamp()
+    except ValueError:
+        return None
+
+
+def transaction_notices(references: list[str],
+                        max_age: Optional[float] = None) -> list[dict[str, Any]]:
+    """Banners for transaction references a store sync just accepted.
+
+    A row older than ``max_age`` seconds (default: at least an hour, or four
+    poll intervals) is recorded as seen but kept quiet, so a first sync or a
+    wake-from-sleep does not replay history. Already-seen references are
+    skipped outright.
+    """
+    import mpesa_store
+
+    if max_age is None:
+        max_age = max(3600.0, float(interval()) * 4)
+    cutoff = time.time() - float(max_age)
+    seen = _load_seen()
+    notices: list[dict[str, Any]] = []
+    changed = False
+    for reference in references or []:
+        ref = str(reference or "")
+        if not ref:
+            continue
+        key = f"banking:{ref}"
+        if key in seen:
+            continue
+        row = mpesa_store.notice_for_reference(ref)
+        notice = banking_notice(row)
+        if not notice:
+            continue
+        seen[key] = {"at": time.time(), "sig": str(notice.get("detail") or "")}
+        changed = True
+        stamp = _row_epoch(row)
+        if stamp is not None and stamp < cutoff:
+            continue                       # backlog: remembered, not announced
+        notices.append(notice)
+    if changed:
+        _save_seen(seen)
+    return notices
+
+
 # ---------------------------------------------------------------------------
 # Detection
 # ---------------------------------------------------------------------------
