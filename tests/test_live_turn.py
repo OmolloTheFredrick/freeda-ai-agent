@@ -694,8 +694,14 @@ def test_workspace_restart_waits_for_a_running_turn(monkeypatch, tmp_path):
         api._live_turn_finish("complete")
         done.set()
 
-    threading.Thread(target=finish_turn, daemon=True).start()
+    finisher = threading.Thread(target=finish_turn, daemon=True)
+    finisher.start()
     api.finish_live_turns_for_restart()
+    # The restart unblocks the moment the turn's id clears, which is *before*
+    # ``live_turn.finish()`` and ``done.set()`` complete on the finishing thread.
+    # Join it so the assertion is deterministic under load; the status check below
+    # still proves the restart waited for the turn instead of rewriting it.
+    finisher.join(timeout=5)
     assert done.is_set()
     # The turn ended on its own; the restart did not rewrite it as stopped.
     assert live_turn.snapshot(session="ses-wait")["status"] == "complete"
