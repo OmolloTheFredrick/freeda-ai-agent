@@ -285,11 +285,28 @@ class B:
             return {"brain": 0, "work": 0, "code": 0,
                     "mode": ctx.current_mode()}
 
+    def _carried(s):
+        """The single mode the orb fan picked, when it has no toggle shape.
+
+        Base modes (chat / plan / work / code) are already implied by the
+        toggles. The P5 modes (research / review / voice / guest) are not, so
+        they ride in ``s.m['mode']`` and are folded back into the mode set.
+        Returns ``None`` when the mode is one the toggles already cover.
+        """
+        mode = str(s.m.get("mode") or "").strip().lower()
+        if (mode in ctx.MODE_TO_TOGGLES or mode == "terminal"
+                or mode not in ctx.VISIBLE_MODES):
+            return None
+        return mode
+
     def gm(s):
         modes = ctx.active_modes_from_toggles(
             s.m.get("brain"), s.m.get("work"), s.m.get("code"))
-        label = ctx.label_for_modes(modes)
-        return {**s.m, "modes": sorted(modes), "label": label}
+        carried = s._carried()
+        if carried:
+            modes = set(modes) | {carried}
+        return {**s.m, "mode": carried or ctx.winning_mode(modes),
+                "modes": sorted(modes), "label": ctx.label_for_modes(modes)}
 
     def sm(s, b, w, c=0):
         modes = ctx.active_modes_from_toggles(b, w, c)
@@ -303,6 +320,29 @@ class B:
             P.write_text(json.dumps(s.m))
         except OSError:
             pass
+        return s.gm()
+
+    def ssm(s, mode):
+        """Set a single user-facing mode by name (the orb fan, ``switch_mode``).
+
+        Base modes map onto the orb's (brain, work, code) toggles; a P5 mode
+        (research / review / voice / guest) has no toggle shape, so the toggles
+        fall back to chat and the name rides along in ``s.m['mode']`` for
+        ``ask`` to fold into the turn. A surface-only name (``terminal``) or an
+        unknown one is ignored, leaving the mode as it was.
+        """
+        mode = str(mode or "").strip().lower()
+        if mode not in ctx.VISIBLE_MODES or mode == "terminal":
+            return s.gm()
+        b, w, c = ctx.toggles_for_mode(mode)
+        s.m = {"brain": bool(b), "work": bool(w), "code": bool(c), "mode": mode}
+        ctx.set_mode(mode)
+        try:
+            P.parent.mkdir(parents=True, exist_ok=True)
+            P.write_text(json.dumps(s.m))
+        except OSError:
+            pass
+        s.pm()
         return s.gm()
 
     def pm(s):
@@ -380,9 +420,14 @@ class B:
                 return {"reply": "", "error": "Freeda is still working.", "busy": 1}
             s.b = 1; s.t += 1; t2 = s.t
 
-        modes = ({"chat"} if source == "mini" else
-                 ctx.active_modes_from_toggles(
-                     s.m.get("brain"), s.m.get("work"), s.m.get("code")))
+        if source == "mini":
+            modes = {"chat"}
+        else:
+            modes = ctx.active_modes_from_toggles(
+                s.m.get("brain"), s.m.get("work"), s.m.get("code"))
+            carried = s._carried()
+            if carried:
+                modes = set(modes) | {carried}
         import live_turn
         import freeda_core.access as access
         mode_name = ctx.winning_mode(modes)
@@ -585,6 +630,7 @@ ask = Z.ask
 stop = Z.stop
 get_modes = Z.gm
 set_modes = Z.sm
+set_single_mode = Z.ssm
 push_modes = Z.pm
 add_sink = Z.add_sink
 remove_sink = Z.remove_sink
@@ -624,6 +670,7 @@ class OrbApi:
 
     def get_modes(s): return Z.gm()
     def set_modes(s, b, w, c=0): return Z.sm(b, w, c)
+    def set_mode(s, mode): return Z.ssm(mode)
     def state_changed(s, n): mini_orb.set_state(n)
     def relayout(s): Z.rl()
     def close_all(s): Z.ca()

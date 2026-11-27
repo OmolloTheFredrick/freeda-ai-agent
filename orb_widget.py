@@ -9,8 +9,11 @@ The stage is a stack of five layers, back to front:
          with a bright comet head and a long fading tail — same vocabulary as the
          mini face's ORBITS, but scaled to the orb's particle rotation radius.
 
-Turn layers on/off with the Ring / Dots / Orb / Face / Orbit buttons in the top bar,
-the keys R D O F B, or cycle presets with V. Needs freeda-face.png and freeda-rings.png
+Clicking the orb fans the modes out radially around it (Chat, Plan, Work, Code,
+Research, Review, Voice, Guest); a tap switches the active mode through
+``assistant.OrbApi.set_mode`` and the backend highlights it. Turn layers on/off
+with the Ring / Dots / Orb / Face / Orbit buttons in the top bar, the keys
+R D O F B, or cycle presets with V. Needs freeda-face.png and freeda-rings.png
 next to this file.
 """
 from __future__ import annotations
@@ -33,7 +36,7 @@ html, body {
 }
 #wrap { display: flex; flex-direction: column; height: 100vh; padding: 0 14px 14px 14px; }
 #top {
-  position: absolute; top: 0; left: 0; right: 0; height: 32px; z-index: 5;
+  position: absolute; top: 0; left: 0; right: 0; height: 32px; z-index: 6;
   display: flex; align-items: center; justify-content: flex-end; gap: 8px;
   padding: 6px 12px; opacity: 0; transition: opacity .25s;
 }
@@ -73,42 +76,156 @@ body:hover #top { opacity: 1; }
   transition: color .5s;
 }
 #w1 { display: block; margin: 0 auto; width: calc(var(--R) * 1.05); height: calc(var(--R) * .2); }
+
+/* Radial mode fan: luminous icon tokens with readable labels around Freeda. */
+#mode-track, #mode-options { position: absolute; inset: 0; pointer-events: none; }
+#mode-track { z-index: 4; overflow: visible; opacity: 0; transition: opacity .24s ease; }
+#mode-track path { fill: none; stroke: rgba(113,190,255,.3); stroke-width: 1; stroke-dasharray: 2 7; }
+#mode-options { z-index: 5; }
+.mode-option {
+  --mode-hue: 210;
+  position: absolute; left: var(--cx); top: var(--cy); width: 48px; height: 48px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%; color: hsl(var(--mode-hue), 100%, 82%);
+  background: radial-gradient(circle at 34% 25%, rgba(205,239,255,.34), rgba(58,137,222,.34) 30%, rgba(12,43,86,.9) 68%, rgba(4,15,37,.96));
+  border: 1px solid rgba(151,216,255,.66);
+  box-shadow: 0 0 18px rgba(50,151,255,.32), inset 0 1px rgba(255,255,255,.32),
+              inset 0 -7px 13px rgba(16,90,170,.2);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  opacity: 0; pointer-events: none; cursor: default;
+  transform: translate(-50%, -50%) scale(.18);
+  transition: transform .42s cubic-bezier(.2,.86,.25,1.18), opacity .2s ease, border-color .18s ease, box-shadow .18s ease;
+  transition-delay: calc(var(--stagger) * 26ms);
+}
+.mode-option:disabled { opacity: 0; }
+.mode-option svg {
+  width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 5px rgba(112,205,255,.38));
+}
+.mode-copy {
+  position: absolute; top: calc(100% + 7px); left: 50%; min-width: 54px; padding: 4px 7px;
+  border: 1px solid rgba(129,192,255,.34); border-radius: 9px;
+  background: rgba(6,20,44,.74); color: #eef7ff; font-size: 9px; font-weight: 650;
+  line-height: 1.15; text-align: center; white-space: nowrap; opacity: 0; pointer-events: none;
+  transform: translate(-50%, -2px); transition: opacity .16s ease, border-color .16s ease, background .16s ease;
+  box-shadow: 0 5px 16px rgba(0,0,0,.2), inset 0 1px rgba(255,255,255,.08);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.mode-detail { display: none; color: #9eb0d0; font-size: 8px; font-weight: 450; }
+.mode-option:hover {
+  border-color: rgba(207,241,255,.98);
+  box-shadow: 0 0 27px rgba(54,164,255,.58), inset 0 0 16px rgba(126,208,255,.3),
+              inset 0 1px rgba(255,255,255,.5);
+}
+.mode-option:hover .mode-copy {
+  opacity: 1; transform: translate(-50%, 0); border-color: rgba(155,218,255,.72);
+  background: rgba(7,28,58,.9); box-shadow: 0 6px 18px rgba(0,0,0,.26), inset 0 1px rgba(255,255,255,.1);
+}
+.mode-option:hover .mode-detail { display: block; margin-top: 3px; }
+.mode-option.active {
+  border-color: rgba(214,246,255,.98); color: #fff;
+  box-shadow: 0 0 26px rgba(64,178,255,.62), inset 0 0 16px rgba(126,208,255,.34),
+              inset 0 1px rgba(255,255,255,.5);
+}
+.mode-option.active .mode-copy { opacity: 1; transform: translate(-50%, 0); }
+body.radial-open #mode-track { opacity: 1; }
+body.radial-open .mode-option {
+  opacity: 1; pointer-events: auto;
+  transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1);
+}
+body.radial-open .mode-option:disabled { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  #mode-track, .mode-option { transition-duration: .01ms; transition-delay: 0ms; }
+}
+
 #bar {
-  display: flex; align-items: center; gap: 10px;
-  height: 56px; padding: 0 10px 0 8px; border-radius: 18px;
+  position: relative; align-self: center; display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: min(100%, 680px); height: 56px; padding: 0 24px; border-radius: 18px; overflow: hidden;
   background: linear-gradient(180deg, rgba(14,32,72,.82), rgba(7,16,40,.86));
   border: 1px solid rgba(90,160,255,.5);
   box-shadow: 0 0 22px rgba(40,110,255,.22), inset 0 0 18px rgba(60,130,255,.1);
+  transition: width .46s cubic-bezier(.2,.8,.25,1), padding .3s ease, box-shadow .25s ease;
 }
+#bar.compact { width: 128px; padding: 0 20px; gap: 5px; }
+#bar.voice-open { width: min(100%, 520px); box-shadow: 0 0 26px rgba(55,160,255,.34), inset 0 0 20px rgba(60,150,255,.15); }
+#bar.text-open { width: 100%; }
 #dictate {
-  flex: none; width: 38px; height: 38px; border-radius: 50%; cursor: pointer;
+  flex: none; width: 36px; height: 36px; border-radius: 50%; cursor: pointer;
   background: rgba(20,60,130,.45); border: 1px solid rgba(110,175,255,.65);
   display: flex; align-items: center; justify-content: center; padding: 0;
   transition: all .2s;
 }
 #dictate:hover { background: rgba(40,100,200,.55); }
-#dictate.on { background: hsla(280,90%,50%,.35); border-color: hsl(280,95%,65%); box-shadow: 0 0 14px hsla(280,95%,60%,.6); }
-#dictate svg { width: 17px; height: 17px; fill: none; stroke: #bfe0ff; stroke-width: 1.8; stroke-linecap: round; }
+#dictate.on { background: rgba(36,142,228,.42); border-color: rgba(153,224,255,.95); box-shadow: 0 0 18px rgba(48,165,255,.62); }
+#dictate svg { width: 18px; height: 18px; fill: none; stroke: #bfe0ff; stroke-width: 1.8; stroke-linecap: round; }
 #q {
-  flex: 1; min-width: 0; background: transparent; border: none; outline: none;
+  flex: 1 1 0; min-width: 0; width: auto; padding: 0; background: transparent; border: none; outline: none;
   color: #eaf2ff; font-size: 14px; font-family: inherit;
   user-select: text; -webkit-user-select: text;
+  opacity: 1; transition: flex-basis .42s ease, width .42s ease, opacity .2s ease;
 }
 #q::placeholder { color: #8fa6cc; }
-#w2 { flex: none; width: 84px; height: 30px; }
+#bar.compact #q { flex: 0 0 0; width: 0; padding: 0; opacity: 0; pointer-events: none; }
+#w2 {
+  position: absolute; left: 50%; top: 50%; flex: none; width: 96px; height: 30px;
+  opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scaleX(.35);
+  transform-origin: center; transition: opacity .22s ease, transform .46s cubic-bezier(.2,.8,.25,1);
+}
+#bar.voice-open #w2 { opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
+#bar.compact #w2 { height: 0; }
 #send {
-  flex: none; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; padding: 0;
+  flex: none; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; padding: 0;
   background: rgba(30,70,150,.5); border: 1px solid rgba(110,175,255,.45);
   display: flex; align-items: center; justify-content: center; transition: all .2s;
 }
 #send:hover { background: rgba(60,120,230,.65); }
-#send svg { width: 16px; height: 16px; fill: #cfe6ff; }
-#chips {
-  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding: 11px 12px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(9,20,46,.8), rgba(6,13,32,.84));
-  border: 1px solid rgba(80,140,230,.28);
+#send svg { width: 18px; height: 18px; fill: none; stroke: #cfe6ff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#send .close-icon { display: none; }
+#bar:not(.compact):not(.has-prompt) #send .send-icon { display: none; }
+#bar:not(.compact):not(.has-prompt) #send .close-icon { display: block; }
+@media (max-width: 520px) {
+  #bar.voice-open { width: 100%; }
+  #bar.voice-open #w2 { width: 68px; }
 }
+#chips {
+  position: relative; align-self: stretch; display: grid; grid-template-areas: "stack";
+  width: 100%; height: 96px; min-height: 96px; max-height: 96px;
+  overflow: hidden; margin-top: 10px; opacity: 1;
+  transition: opacity .18s ease;
+}
+#chips.hidden {
+  opacity: 0; pointer-events: none;
+}
+#chips.collapsed {
+  opacity: 1; pointer-events: auto;
+}
+#chips-content {
+  grid-area: stack; justify-self: center; align-self: center; display: flex; flex-wrap: wrap;
+  align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 0; max-height: 90px; overflow: hidden;
+  padding: 11px 12px; border: 1px solid rgba(80,140,230,.34); border-radius: 16px;
+  background: linear-gradient(180deg, rgba(9,20,46,.86), rgba(6,13,32,.92));
+  box-shadow: 0 10px 28px rgba(0,0,0,.2), inset 0 1px rgba(255,255,255,.06);
+  clip-path: inset(0 0 0 0 round 16px); opacity: 1;
+  transition: clip-path .46s cubic-bezier(.2,.8,.25,1), opacity .18s ease;
+}
+#chips.collapsed #chips-content {
+  clip-path: inset(0 50% 0 50% round 16px); opacity: .82; pointer-events: none;
+}
+#chips.hidden #chips-content {
+  clip-path: inset(0 50% 0 50% round 16px); opacity: 0; pointer-events: none;
+}
+#chips-toggle {
+  grid-area: stack; place-self: center; z-index: 2; width: 40px; height: 40px; padding: 0;
+  display: grid; place-items: center; border: 1px solid rgba(143,211,255,.58); border-radius: 50%;
+  color: #c9edff; background: linear-gradient(155deg, rgba(27,83,151,.95), rgba(6,22,50,.98));
+  box-shadow: 0 0 18px rgba(50,151,255,.3), inset 0 1px rgba(255,255,255,.22);
+  opacity: 0; pointer-events: none; transform: scale(.96);
+  transition: opacity .28s ease, transform .46s cubic-bezier(.2,.8,.25,1),
+              color .18s ease, filter .18s ease, box-shadow .18s ease;
+}
+#chips.collapsed #chips-toggle { opacity: 1; pointer-events: auto; transform: scale(1); }
+#chips.hidden #chips-toggle { opacity: 0; pointer-events: none; transform: scale(.96); }
+#chips-toggle:hover { color: #fff; filter: drop-shadow(0 0 7px rgba(95,190,255,.8)); }
+#chips-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .chip {
   padding: 7px 13px; border-radius: 999px; cursor: pointer; font-size: 12.5px;
   color: #d3e5ff; font-family: inherit;
@@ -116,32 +233,14 @@ body:hover #top { opacity: 1; }
   transition: all .18s;
 }
 .chip:hover { background: rgba(50,110,220,.5); border-color: rgba(140,195,255,.7); color: #fff; }
+.suggest-close {
+  flex: none; width: 28px; height: 28px; margin-left: auto; display: grid; place-items: center;
+  border: 1px solid rgba(125,177,240,.28); border-radius: 50%; color: #a8c2e6;
+  background: rgba(20,48,94,.44); cursor: pointer; transition: color .18s, background .18s, border-color .18s;
+}
+.suggest-close:hover { color: #fff; background: rgba(56,117,198,.54); border-color: rgba(159,213,255,.72); }
+.suggest-close svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 
-#modes { display: flex; justify-content: center; gap: 14px; margin-top: 10px; }
-.modebtn {
-  display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 20px 0 5px;
-  border-radius: 999px; cursor: pointer; font-family: inherit; font-size: 12.5px; color: #d3e5ff;
-  background: linear-gradient(180deg, rgba(14,32,72,.78), rgba(7,16,40,.84));
-  border: 1px solid rgba(90,160,255,.45); box-shadow: 0 0 14px rgba(40,110,255,.16);
-  transition: all .2s;
-}
-.modebtn .mi {
-  width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  background: rgba(20,60,130,.45); border: 1px solid rgba(110,175,255,.55); transition: all .2s;
-}
-.modebtn .mi svg { width: 18px; height: 18px; fill: none; stroke: #cfe6ff; stroke-width: 1.7;
-                   stroke-linecap: round; stroke-linejoin: round; }
-.modebtn:hover { border-color: rgba(140,195,255,.75); color: #fff; }
-.modebtn.brain.on {
-  color: #fff; border-color: hsla(268,100%,72%,.85);
-  box-shadow: 0 0 18px hsla(268,100%,62%,.45), inset 0 0 14px hsla(268,100%,62%,.18);
-}
-.modebtn.brain.on .mi { background: hsla(268,90%,55%,.35); border-color: hsla(268,100%,78%,.9); box-shadow: 0 0 12px hsla(268,100%,65%,.55); }
-.modebtn.work.on {
-  color: #fff; border-color: hsla(200,100%,70%,.85);
-  box-shadow: 0 0 18px hsla(200,100%,58%,.40), inset 0 0 14px hsla(200,100%,58%,.16);
-}
-.modebtn.work.on .mi { background: hsla(200,90%,52%,.32); border-color: hsla(200,100%,76%,.9); box-shadow: 0 0 12px hsla(200,100%,62%,.5); }
 #route { margin-top: 7px; text-align: center; font-size: 10.5px; letter-spacing: .04em; color: #8fa6cc; min-height: 13px; }
 </style></head>
 <body>
@@ -168,43 +267,37 @@ body:hover #top { opacity: 1; }
       <div id="name">Freeda</div>
       <canvas id="w1"></canvas>
     </div>
+    <svg id="mode-track" aria-hidden="true"><path id="mode-path" d=""/></svg>
+    <div id="mode-options" aria-label="Freeda modes"></div>
   </div>
 
-  <div id="bar">
-    <button id="dictate" title="Dictate query (records 5s)" onclick="startDictation()">
+  <div id="bar" class="compact">
+    <button id="dictate" title="Speak a prompt" onclick="onMicClick()">
       <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
     </button>
     <input id="q" type="text" placeholder="Ask Freeda anything…" autocomplete="off" spellcheck="false">
     <canvas id="w2"></canvas>
-    <button id="send" onclick="submit($('q').value)" title="Send">
-      <svg viewBox="0 0 24 24"><path d="M4 6l7 6-7 6V6zm9 0l7 6-7 6V6z"/></svg>
+    <button id="send" onclick="onSendClick()" title="Open prompt">
+      <svg class="send-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      <svg class="close-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
     </button>
   </div>
 
-  <div id="modes">
-    <button id="mBrain" class="modebtn brain" onclick="toggleMode('brain')"
-      title="Brain: Freeda reasons through PyClaw (no tools). With Work too, she uses TokenHarbor.">
-      <span class="mi"><svg viewBox="0 0 24 24"><path d="M9.5 3A2.5 2.5 0 0 0 7 5.5v.2A3 3 0 0 0 5 8.5a3 3 0 0 0 .8 2A3 3 0 0 0 5 13a3 3 0 0 0 1.6 2.6A2.8 2.8 0 0 0 9.5 19 2.5 2.5 0 0 0 12 16.5v-12A2.5 2.5 0 0 0 9.5 3z"/><path d="M14.5 3A2.5 2.5 0 0 1 17 5.5v.2a3 3 0 0 1 2 2.8 3 3 0 0 1-.8 2A3 3 0 0 1 19 13a3 3 0 0 1-1.6 2.6 2.8 2.8 0 0 1-2.9 3.4 2.5 2.5 0 0 1-2.5-2.5"/><path d="M9 9h1.5M13.5 12H15"/></svg></span>
-      <span>Brain</span>
-    </button>
-    <button id="mWork" class="modebtn work" onclick="toggleMode('work')"
-      title="Work: Freeda can use tools (files, web, ...).">
-      <span class="mi"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span>
-      <span>Work</span>
-    </button>
-    <button id="mCode" class="modebtn code" onclick="toggleMode('code')"
-      title="Code: Freeda uses OpenCode for coding tasks.">
-      <span class="mi"><svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
-      <span>Code</span>
-    </button>
-  </div>
   <div id="route"></div>
 
-  <div id="chips">
-    <button class="chip">Summarize my inbox</button>
-    <button class="chip">What's on my calendar?</button>
-    <button class="chip">Check Jira updates</button>
-    <button class="chip">Draft a response</button>
+  <div id="chips" class="hidden" aria-hidden="true" inert>
+    <div id="chips-content" inert>
+      <button class="chip">Summarize my inbox</button>
+      <button class="chip">What's on my calendar?</button>
+      <button class="chip">Check Jira updates</button>
+      <button class="chip">Draft a response</button>
+      <button id="chips-close" class="suggest-close" type="button" aria-label="Collapse suggestions to the hints icon" title="Collapse hints">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+      </button>
+    </div>
+    <button id="chips-toggle" type="button" aria-label="Expand prompt hints" title="Show hints">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8.2 14.5A7 7 0 1 1 15.8 14.5C14.8 15.3 14.4 16.2 14.2 17h-4.4c-.2-.8-.6-1.7-1.6-2.5Z"/><path d="M12 4v2M4.9 7l1.4 1M19.1 7l-1.4 1"/></svg>
+    </button>
   </div>
 </div>
 
@@ -222,6 +315,123 @@ function mulberry32(a) {
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
 }
+// ---------------------------------------------------------------------------
+// Mode fan. Each token switches Freeda's active mode through the bridge; the
+// backend highlights the active one when it pushes ``renderModes``.
+// ---------------------------------------------------------------------------
+const MODE_OPTIONS = [
+  { id: 'chat', name: 'Chat', detail: 'Everyday conversation', hue: 204,
+    icon: '<path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8 8 0 0 1-3.5-.8L4 20l1.5-4A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8.5 10h7M8.5 13.5H13"/>' },
+  { id: 'plan', name: 'Plan', detail: 'Turn goals into steps', hue: 276,
+    icon: '<path d="M9 5h10M9 12h10M9 19h10"/><path d="m4 5 1.2 1.2L7.5 4M4 12l1.2 1.2L7.5 11M4 19l1.2 1.2L7.5 18"/>' },
+  { id: 'work', name: 'Work', detail: 'Use Freeda’s tools', hue: 194,
+    icon: '<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/>' },
+  { id: 'code', name: 'Code', detail: 'Build and edit projects', hue: 160,
+    icon: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>' },
+  { id: 'research', name: 'Research', detail: 'Explore a topic', hue: 218,
+    icon: '<circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2M8.5 10.8h4.6M10.8 8.5v4.6"/>' },
+  { id: 'review', name: 'Review', detail: 'Check and improve work', hue: 42,
+    icon: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M8.5 12l2.2 2.2 4.8-5M8.5 17h7"/>' },
+  { id: 'voice', name: 'Voice', detail: 'Talk with Freeda', hue: 326,
+    icon: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6M3 8v3M21 8v3"/>' },
+  { id: 'guest', name: 'Guest', detail: 'A lighter shared mode', hue: 188,
+    icon: '<circle cx="9" cy="8" r="3.5"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0M17 8v6M14 11h6"/>' }
+];
+
+function modeOptionButton(mode, index) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'mode-option';
+  button.dataset.mode = mode.id;
+  button.setAttribute('aria-label', mode.name + ': ' + mode.detail);
+  button.setAttribute('aria-pressed', 'false');
+  button.title = mode.name + ' — ' + mode.detail;
+  button.style.setProperty('--mode-hue', mode.hue);
+  button.style.setProperty('--stagger', index);
+  button.innerHTML =
+    '<span class="mode-icon"><svg viewBox="0 0 24 24" aria-hidden="true">' + mode.icon +
+    '</svg></span><span class="mode-copy"><span class="mode-name">' + mode.name +
+    '</span><span class="mode-detail">' + mode.detail + '</span></span>';
+  button.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    selectMode(mode.id);
+  });
+  return button;
+}
+
+function renderModeOptions() {
+  const root = $('mode-options'), track = $('mode-track');
+  if (!root || !W || !H) return;
+  const cx = GX || CX || W / 2;
+  const cy = GY || CY || H * 0.42;
+  const baseR = GR || R || 100;
+  const fanY = cy + baseR * 0.1;
+  const spreadX = 1.12;
+  const radius = Math.max(36, Math.min(baseR * 1.8, (cx - 32) / spreadX, (W - cx - 32) / spreadX, fanY - 24));
+  const startDeg = -166, endDeg = -14;
+  const step = (endDeg - startDeg) / (MODE_OPTIONS.length - 1);
+  const reuse = root.children.length === MODE_OPTIONS.length;
+  const points = [];
+
+  MODE_OPTIONS.forEach((mode, i) => {
+    const angle = (startDeg + i * step) * Math.PI / 180;
+    const dx = Math.cos(angle) * radius;
+    const dy = Math.sin(angle) * radius;
+    const fanX = cx + Math.cos(angle) * radius * spreadX;
+    const button = reuse ? root.children[i] : modeOptionButton(mode, i);
+    button.style.setProperty('--cx', cx.toFixed(1) + 'px');
+    button.style.setProperty('--cy', fanY.toFixed(1) + 'px');
+    button.style.setProperty('--dx', (dx * spreadX).toFixed(1) + 'px');
+    button.style.setProperty('--dy', dy.toFixed(1) + 'px');
+    button.style.setProperty('--stagger', i);
+    if (!reuse) root.appendChild(button);
+    points.push([fanX, fanY + dy]);
+  });
+
+  if (track) {
+    const path = $('mode-path');
+    path.setAttribute('d', points.map((p) =>
+      'M ' + cx.toFixed(1) + ' ' + fanY.toFixed(1) + ' L ' + p[0].toFixed(1) + ' ' + p[1].toFixed(1)
+    ).join(' '));
+  }
+}
+
+let radialOn = false;
+function setRadial(on) {
+  radialOn = !!on;
+  if (radialOn) {
+    renderModeOptions();
+    requestAnimationFrame(() => document.body.classList.add('radial-open'));
+  } else {
+    document.body.classList.remove('radial-open');
+  }
+}
+function toggleRadial() { setRadial(!radialOn); }
+
+// The active mode is the backend's: the fan highlights ``info.mode`` and a tap
+// asks the bridge to switch it. Optimistic highlight, then the pushed back
+// state confirms it (a denied switch reverts on the next ``renderModes``).
+let activeMode = 'chat';
+function setActiveMode(id) {
+  activeMode = id || 'chat';
+  document.querySelectorAll('.mode-option').forEach((b) => {
+    const on = b.dataset.mode === activeMode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+function renderModes(info) {
+  if (!info) return;
+  if (info.mode) setActiveMode(info.mode);
+  if (info.label) $('route').textContent = info.label;
+}
+function selectMode(id) {
+  setRadial(false);
+  if (id === 'voice') setPromptPresentation('voice');
+  setActiveMode(id);
+  try { pywebview.api.set_mode(id).then(renderModes).catch(() => {}); }
+  catch (e) { /* no bridge (e.g. a static preview) */ }
+}
 
 const stage = $('stage'), cv = $('c'), mainCtx = cv.getContext('2d');
 let ctx = mainCtx;
@@ -234,15 +444,8 @@ let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, R = 100;
 // ring is dimmed so it still reads as passing behind her.
 // ---------------------------------------------------------------------------
 const LKEYS = ['ring', 'dots', 'orb', 'face', 'orbit'];
-// The phone app supplies its own background, so it hides the glass globe
-// layer and keeps Freeda, the particles and the orbit belt.
 const MOBILE_ORB_HIDDEN = !!window.__freedaMobile;
-// The orb is hosted in a small view and upscaled by the compositor anyway, so a
-// 2x backing store buys little and costs every layer four times the pixel work.
-// That pixel work is the dominant frame cost on a TV-class GPU.
 const MAX_DPR = MOBILE_ORB_HIDDEN ? 1 : 2;
-// On the phone/TV build every layer is fully on, so the per-layer buffers only
-// exist to be composited straight away; see the layer loop in frame().
 const SINGLE_CANVAS = MOBILE_ORB_HIDDEN;
 const LAYERS = {};
 for (const k of LKEYS) {
@@ -299,6 +502,7 @@ function sizeCanvas(c) {
   c.width = Math.max(1, Math.floor(c.clientWidth * dpr));
   c.height = Math.max(1, Math.floor(c.clientHeight * dpr));
 }
+if ('ResizeObserver' in window) new ResizeObserver(() => sizeCanvas(w2)).observe(w2);
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
   if (!w || !h) return;
@@ -317,6 +521,8 @@ function resize() {
   $('core').style.top = CY + 'px';
   sizeCanvas(w1); sizeCanvas(w2);
   artMap();
+  updateGeo();
+  if (radialOn) renderModeOptions();
 }
 let resizeTries = 0;
 function ensureResize() {
@@ -328,6 +534,26 @@ window.addEventListener('resize', resize);
 window.addEventListener('load', ensureResize);
 if ('ResizeObserver' in window) new ResizeObserver(resize).observe(stage);
 requestAnimationFrame(ensureResize);
+
+// Distinguish quick click on the orb (toggles the mode fan) from window drag
+let stageDownPos = null;
+stage.addEventListener('pointerdown', (ev) => {
+  if (ev.target && ev.target.closest && ev.target.closest('.mode-option')) return;
+  stageDownPos = { x: ev.clientX, y: ev.clientY };
+});
+stage.addEventListener('pointerup', (ev) => {
+  if (!stageDownPos) return;
+  const moved = Math.hypot(ev.clientX - stageDownPos.x, ev.clientY - stageDownPos.y);
+  stageDownPos = null;
+  if (moved > 6) return;
+  if (ev.target && ev.target.closest && ev.target.closest('.mode-option')) return;
+  const cx = GX || CX || W / 2;
+  const cy = GY || CY || H * 0.42;
+  const hitR = (GR || R || 100) * 1.18;
+  if (Math.hypot(ev.clientX - cx, ev.clientY - cy) <= hitR) {
+    toggleRadial();
+  }
+});
 
 const faceImg = new Image(), ringImg = new Image();
 let faceReady = false, ringReady = false;
@@ -377,39 +603,22 @@ for (let i = 0; i < 38; i++) {
 const bx = new Float32Array(SEG + 2), by = new Float32Array(SEG + 2), bz = new Float32Array(SEG + 2);
 const ringPts = RINGS.map(() => BAND.map(() => ({ x: new Float32Array(RING_PTS + 1), y: new Float32Array(RING_PTS + 1), z: new Float32Array(RING_PTS + 1) })));
 
-// ---------------------------------------------------------------------------
-// ORBIT layer: tilted 3D belts around Freeda's head. Sized to the orb's
-// particle-rotation radius (GR * 1.30) and grown to frame her head when the
-// face/ring layers are on. Drawn ON TOP of everything, with the back arc
-// dimmed and the front arc + comet head blown out bright.
-// ---------------------------------------------------------------------------
 const ORBIT_CFG = [
-  // R is the *stacked* radius in art px; solo radius comes from GR. hueOff tints per ring.
   { R: 540, roll: -0.42, pitch: 0.30, a0: 0.40, sp:  0.55, len: 2.3, hueOff:   0 },
   { R: 500, roll:  0.34, pitch: 0.36, a0: 2.60, sp: -0.42, len: 2.0, hueOff:  30 },
   { R: 460, roll: -0.12, pitch: 0.52, a0: 4.40, sp:  0.33, len: 1.7, hueOff: -20 },
 ];
-const ORBIT_SEG = 56;                       // samples per ring arc
-const ORBIT_TAIL = 10;                      // tail particles behind each head
-// Drawing a tail segment per stroke means ~560 strokes a frame, which is the
-// single biggest cost on a TV-class GPU. Segments are instead grouped into this
-// many brightness/width levels and each level is stroked as one path.
-// Buckets are per ring as well as per level: each ring carries its own hueOff
-// tint, so rings cannot share a path.
+const ORBIT_SEG = 56;
+const ORBIT_TAIL = 10;
 const ORBIT_LEVELS = 12;
 const ORBIT_BUCKETS = ORBIT_CFG.map(() => Array.from({ length: ORBIT_LEVELS }, () => []));
-// Same trick for the particle web: one path per brightness level.
 const WEB_LEVELS = 16;
-const WEB_MAX_ALPHA = 0.52;                 // (1 - d/lim) * 0.4 * (0.3 + q) at d = 0, q = 1
+const WEB_MAX_ALPHA = 0.52;
 const WEB_BUCKETS = Array.from({ length: WEB_LEVELS }, () => []);
-// A stroked segment is the expensive primitive on TV-class GPUs: cost tracks the
-// number of segments (and their total length), not the number of stroke() calls.
-// An all-pairs radius test emits well over a thousand of them, so the web is a
-// k-nearest-neighbour graph instead — the shortest links carry the texture.
-const WEB_LINKS = 5;                        // neighbours kept per particle
-const ORBIT_HEAD = [535, 384];              // art px anchor (lifted 16px up to centre on her face)
-const ORBIT_Y_OFFSET = 0;                   // extra lift if you want to nudge further
-const SOLO_RADIUS_FACTOR = 1.30;            // solo orbit radius = GR * this (~= particle rotation radius)
+const WEB_LINKS = 5;
+const ORBIT_HEAD = [535, 384];
+const ORBIT_Y_OFFSET = 0;
+const SOLO_RADIUS_FACTOR = 1.30;
 const orbitPts = ORBIT_CFG.map(() => new Float32Array((ORBIT_SEG + 1) * 3));
 
 const spriteCache = new Map();
@@ -430,7 +639,6 @@ function getSprite(h) {
   spriteCache.set(key, c);
   return c;
 }
-// A hotter, tighter core sprite just for comet heads.
 const hotCache = new Map();
 function getHotSprite(h) {
   const key = Math.round(h / 2);
@@ -451,11 +659,6 @@ function getHotSprite(h) {
   return c;
 }
 
-// Soft additive glows: the particle halo and the mobile bloom stand-in are both
-// large radial gradients. Rebuilding and rasterising one of those every frame is
-// expensive on a TV-class GPU (together they were ~10 ms a frame), while a
-// stretched sprite blit is close to free. The falloff is cached as a small
-// sprite and stretched to whatever radius is needed.
 const glowCache = new Map();
 function getGlowSprite(h, light, inner) {
   const key = Math.round(h / 4) + '|' + Math.round(light) + '|' + Math.round(inner * 6);
@@ -475,7 +678,6 @@ function getGlowSprite(h, light, inner) {
   glowCache.set(key, c);
   return c;
 }
-// Additive blit of a cached glow, centred on (cx, cy) with the given radius.
 function drawGlow(cx, cy, radius, h, light, inner, alpha) {
   if (radius <= 1 || alpha <= 0.004) return;
   const prev = ctx.globalCompositeOperation, prevA = ctx.globalAlpha;
@@ -535,10 +737,15 @@ function strokeSide(xs, ys, zs, n, front) {
 
 let GX = 0, GY = 0, GR = 100, stackT = 0, faceA = 0, ringA = 0;
 let ringGain = 1, ringScale = 1;
+let lastModeCx = -1, lastModeCy = -1, lastModeR = -1;
 function updateGeo() {
   GX = lerp(W / 2, OX + ART_CX * S, stackT);
   GY = lerp(H * 0.42, OY + 440 * S, stackT);
   GR = lerp(R, 372 * S, stackT);
+  if (radialOn && (Math.abs(GX - lastModeCx) > 0.5 || Math.abs(GY - lastModeCy) > 0.5 || Math.abs(GR - lastModeR) > 0.5)) {
+    lastModeCx = GX; lastModeCy = GY; lastModeR = GR;
+    renderModeOptions();
+  }
 }
 
 function updatePending(nodes, t) {
@@ -626,11 +833,6 @@ function drawRingLayer(t, dt, h) {
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 }
 
-// Particle cloud ported from the workspace left panel (its `drawDots`): a sparse,
-// slowly turning spherical shell of points joined by proximity lines, instead of
-// the old gaussian-blob cluster. Motion and energy follow the orb state so it
-// stays in step with the rest of the widget; the signature matches the layer
-// contract draw(t, dt, h).
 const DOTS_STATE = { idle: [0.50, 0.15], listening: [0.80, 0.28], thinking: [1.50, 0.55], speaking: [0.90, 0.70] };
 const Dots = (function () {
   const P = Array.from({ length: 140 }, () => {
@@ -639,8 +841,6 @@ const Dots = (function () {
     return [Math.cos(th) * s * r, u * r, Math.sin(th) * s * r];
   });
   let rot = 0, spin = DOTS_STATE.idle[0], glow = DOTS_STATE.idle[1];
-  // Reusable scratch for the neighbour search: per-particle nearest indices and a
-  // pair "seen" matrix so a mutual choice is only stroked once.
   const NP = P.length;
   const NB = new Int16Array(NP * WEB_LINKS);
   const SEEN = new Uint8Array(NP * NP);
@@ -661,16 +861,10 @@ const Dots = (function () {
       pr.push([GX + x * Rr * grow, GY + y * Rr * grow, (z2 + 1) / 2]);
     }
     ctx.globalCompositeOperation = 'lighter';
-    // An additive radial glow whose radius reaches past the canvas edge is cut
-    // off by the rectangular canvas, which reads as a bright square around the
-    // orb. Clamp the radius so it fades out inside the view, and blit a cached
-    // falloff sprite rather than rasterising the gradient every frame.
     const haloR = Math.max(Rr * 0.4 + 1, Math.min(Rr * 2, Math.min(GX, GY, W - GX, H - GY) * 0.98));
     drawGlow(GX, GY, haloR, h, 55, (Rr * 0.4) / haloR, 0.20 + glow * 0.30);
     const lim = Rr * 0.42, lim2 = lim * lim;
     ctx.lineWidth = 0.8 * scale;
-    // Nearest WEB_LINKS neighbours per particle (O(n^2) in JS, which is far
-    // cheaper than the strokes it saves), then one link per unique pair.
     const np = pr.length;
     for (let i = 0; i < np; i++) {
       const ax = pr[i][0], ay = pr[i][1];
@@ -939,16 +1133,9 @@ function drawOrbLayer(t, rot) {
   CX = sCX; CY = sCY;
 }
 
-// ---------------------------------------------------------------------------
-// ORBIT layer: drawn last so it sits in front of everything. Radius glides
-// between the orb's particle-rotation radius (solo) and an art-anchored ring
-// that frames her head (stacked). Comet head + long bright tail per ring.
-// ---------------------------------------------------------------------------
 function computeOrbits(t) {
   for (let k = 0; k < ORBIT_CFG.length; k++) {
     const A = ORBIT_CFG[k];
-    // Solo: ring centered on the globe, radius ~= the cloud's particle shell.
-    // Stacked: ring centered on her face in art space, radius = A.R * S.
     const soloCx = GX, soloCy = GY;
     const soloR  = GR * SOLO_RADIUS_FACTOR;
     const faceCx = OX + ORBIT_HEAD[0] * S;
@@ -982,13 +1169,8 @@ function drawOrbitArcs(t, h, front) {
   const pulse = (0.90 + 0.10 * Math.sin(t * 2.0) + voice * 0.25) * cur.rim;
   const gain = clamp(0.65 + 0.35 * Math.min(1.4, cur.arc), 0, 1.6);
   const scale = clamp(S / 0.42, 0.75, 1.6);
-  // Back half is deliberately dim so it reads as "behind her" even though the
-  // whole orbit layer composites on top.
   const backDim = front ? 1.0 : 0.28;
   ctx.lineCap = 'round';
-  // Brightness, width and tint all vary along an arc. Segments are gathered into
-  // ORBIT_LEVELS bands and each band is stroked as one path, so an arc costs a
-  // handful of strokes instead of one per sample.
   for (let k = 0; k < ORBIT_BUCKETS.length; k++)
     for (let b = 0; b < ORBIT_LEVELS; b++) ORBIT_BUCKETS[k][b].length = 0;
   for (let k = 0; k < ORBIT_CFG.length; k++) {
@@ -997,7 +1179,7 @@ function drawOrbitArcs(t, h, front) {
     for (let i = 0; i <= ORBIT_SEG; i++) {
       const x = buf[i * 3], y = buf[i * 3 + 1], z = buf[i * 3 + 2];
       if ((z > 0) === front && i > 0) {
-        const u = 1 - i / ORBIT_SEG;                       // 1 at head, 0 at tail end
+        const u = 1 - i / ORBIT_SEG;
         ORBIT_BUCKETS[k][Math.min(ORBIT_LEVELS - 1, (u * ORBIT_LEVELS) | 0)].push(px, py, x, y);
       }
       px = x; py = y;
@@ -1009,7 +1191,6 @@ function drawOrbitArcs(t, h, front) {
       const bk = ORBIT_BUCKETS[k][b];
       if (!bk.length) continue;
       const u = (b + 0.5) / ORBIT_LEVELS;
-      // Extra kick near the head so the comet compression reads.
       const kick = 1 + 0.6 * Math.max(0, u - 0.7) / 0.3;
       ctx.strokeStyle = hsla(hh, 100, 66 + 26 * u, (0.10 + 0.85 * u * u) * gain * pulse * backDim * kick);
       ctx.lineWidth = (0.7 + 2.4 * u) * scale;
@@ -1017,25 +1198,19 @@ function drawOrbitArcs(t, h, front) {
       for (let i = 0; i < bk.length; i += 4) { ctx.moveTo(bk[i], bk[i + 1]); ctx.lineTo(bk[i + 2], bk[i + 3]); }
       ctx.stroke();
     }
-    // Comet head: bright hot core + outer glow halo. Only on the front half,
-    // and only when the layer is in front, so it never floats behind her.
     const headZ = buf[2];
     if ((headZ > 0) === front) {
       const hx = buf[0], hy = buf[1];
       const headAlpha = front ? 1.0 : 0.18;
-      // outer glow
       const glowSz = (26 + 14 * pulse) * scale;
       ctx.globalAlpha = clamp(headAlpha * (0.55 + 0.45 * pulse), 0, 1);
       ctx.drawImage(hot, hx - glowSz / 2, hy - glowSz / 2, glowSz, glowSz);
-      // hot core
       const coreSz = (10 + 6 * pulse) * scale;
       ctx.globalAlpha = headAlpha;
       ctx.drawImage(hot, hx - coreSz / 2, hy - coreSz / 2, coreSz, coreSz);
-      // standard sprite for a wider halo
       const wideSz = (18 + 10 * pulse) * scale;
       ctx.globalAlpha = clamp(headAlpha * 0.8, 0, 1);
       ctx.drawImage(sprite, hx - wideSz / 2, hy - wideSz / 2, wideSz, wideSz);
-      // tail: distributed evenly across the arc so it reads as a continuous trail
       const tailStep = ORBIT_SEG / (ORBIT_TAIL + 1);
       for (let j = 1; j <= ORBIT_TAIL; j++) {
         const idx = Math.min(ORBIT_SEG, Math.round(j * tailStep));
@@ -1054,8 +1229,8 @@ function drawOrbitArcs(t, h, front) {
 function drawOrbitLayer(t, dt, h) {
   computeOrbits(t);
   ctx.globalCompositeOperation = 'lighter';
-  drawOrbitArcs(t, h, false);     // dim back half
-  drawOrbitArcs(t, h, true);      // bright front half + comet head
+  drawOrbitArcs(t, h, false);
+  drawOrbitArcs(t, h, true);
   ctx.globalCompositeOperation = 'source-over';
 }
 
@@ -1140,8 +1315,6 @@ function drawFaceLayer(t, dt, h) {
   for (let i = 0; i < FN.length; i++) {
     const n = FN[i];
     n.sx = A(n.x); n.sy = B(n.y);
-    // Nearest-node distance without Math.hypot: it is very slow and the squared
-    // form gives the same value.
     let d2 = 1e18;
     for (let k = 0; k < O.length; k++) {
       const ox = n.x - O[k][0], oy = n.y - O[k][1], q = ox * ox + oy * oy;
@@ -1192,11 +1365,83 @@ function setSub(text, isErr, isHtml) {
 }
 
 let busy = false;
+let promptPresentation = 'compact';
+let dictationGeneration = 0;
+
+function setHintsOpen(open) {
+  hintsCollapsed = !open;
+  updateHintsVisibility();
+}
+
+let hintsCollapsed = false;
+function updateHintsVisibility() {
+  const hints = $('chips'), content = $('chips-content');
+  if (!hints || !content) return;
+  const promptOpen = promptPresentation !== 'compact';
+  hints.classList.toggle('hidden', !promptOpen);
+  hints.classList.toggle('collapsed', promptOpen && hintsCollapsed);
+  hints.inert = !promptOpen;
+  hints.setAttribute('aria-hidden', String(!promptOpen));
+  content.inert = !promptOpen || hintsCollapsed;
+  if (!promptOpen && hints.contains(document.activeElement)) document.activeElement.blur();
+}
+
+function syncSendAction() {
+  const hasPrompt = !!$('q').value.trim();
+  $('bar').classList.toggle('has-prompt', hasPrompt);
+  $('send').title = promptPresentation === 'compact'
+    ? 'Open prompt'
+    : (hasPrompt ? 'Send prompt' : 'Close prompt');
+}
+
+function setPromptPresentation(mode) {
+  promptPresentation = mode;
+  const bar = $('bar');
+  bar.classList.toggle('compact', mode === 'compact');
+  bar.classList.toggle('voice-open', mode === 'voice');
+  bar.classList.toggle('text-open', mode === 'text');
+  updateHintsVisibility();
+  if (mode === 'voice') $('q').placeholder = 'Voice mode — tap the mic to speak…';
+  else if (mode === 'text') $('q').placeholder = 'Ask Freeda anything…';
+  syncSendAction();
+}
+
+function collapsePrompt() {
+  setPromptPresentation('compact');
+  $('q').blur();
+  if (!$('q').value) $('q').placeholder = 'Ask Freeda anything…';
+  syncSendAction();
+}
+
+function onMicClick() {
+  if ($('dictate').classList.contains('on')) return;
+  setPromptPresentation('voice');
+  startDictation(++dictationGeneration);
+}
+
+function onSendClick() {
+  const q = $('q');
+  if (promptPresentation === 'compact') {
+    setPromptPresentation('text');
+    q.focus();
+    return;
+  }
+  if (!q.value.trim()) {
+    dictationGeneration += 1;
+    collapsePrompt();
+    return;
+  }
+  submit(q.value);
+}
+
 async function submit(text) {
   text = (text || '').trim();
   if (!text || busy) return;
+  if (promptPresentation === 'compact') setPromptPresentation('text');
+  setHintsOpen(false);
   busy = true; demo = false;
   $('q').value = '';
+  syncSendAction();
   let res;
   try { res = await pywebview.api.ask(text); }
   catch (e) { res = { reply: '', error: String(e) }; }
@@ -1204,11 +1449,14 @@ async function submit(text) {
   if (!res || res.error || !res.reply) {
     applyState('idle');
     busy = false;
+    collapsePrompt();
     return;
   }
+  busy = false;
+  collapsePrompt();
 }
 
-async function startDictation() {
+async function startDictation(generation) {
   const btn = $('dictate');
   const q = $('q');
   if (btn.classList.contains('on')) return;
@@ -1229,10 +1477,11 @@ async function startDictation() {
   let note = "";
   try {
     const text = await pywebview.api.transcribe_audio();
+    if (generation !== dictationGeneration) { applyState('idle'); return; }
     if (text) {
       q.placeholder = "Ask Freeda anything…";
       q.value = text;
-      submit(text);
+      await submit(text);
     } else {
       applyState('idle');
       note = "Didn't catch that. Try again.";
@@ -1244,6 +1493,7 @@ async function startDictation() {
   } finally {
     clearTimeout(transcribing);
     btn.classList.remove('on');
+    if (!busy && promptPresentation === 'voice') collapsePrompt();
     if (q.value === "") {
       q.placeholder = note || "Ask Freeda anything…";
       if (note) setTimeout(() => {
@@ -1253,31 +1503,24 @@ async function startDictation() {
   }
 }
 
-function remoteState(name) { demo = false; applyState(name); if (name === 'idle') busy = false; }
-function remoteBusy(on) { busy = !!on; }
+function remoteState(name) {
+  demo = false; applyState(name);
+  if (name === 'idle') { busy = false; collapsePrompt(); }
+}
+function remoteBusy(on) {
+  busy = !!on;
+  if (!busy && target === 'idle') collapsePrompt();
+}
 function remoteSub(text, isErr, isHtml) { setSub(text, isErr, isHtml); }
 function setActivity(text) { if (busy && target === 'thinking') setSub(text, false, false); }
 
-const MODES = { brain: false, work: false, code: false };
-function renderModes(info) {
-  if (!info) return;
-  MODES.brain = !!info.brain; MODES.work = !!info.work; MODES.code = !!info.code;
-  $('mBrain').classList.toggle('on', MODES.brain);
-  $('mWork').classList.toggle('on', MODES.work);
-  $('mCode').classList.toggle('on', MODES.code);
-  $('mBrain').setAttribute('aria-pressed', MODES.brain);
-  $('mWork').setAttribute('aria-pressed', MODES.work);
-  $('mCode').setAttribute('aria-pressed', MODES.code);
-  if (info.label) $('route').textContent = info.label;
-}
-async function toggleMode(which) {
-  MODES[which] = !MODES[which];
-  renderModes({ brain: MODES.brain, work: MODES.work, code: MODES.code });
-  try { renderModes(await pywebview.api.set_modes(MODES.brain, MODES.work, MODES.code)); } catch (e) {}
-}
 window.addEventListener('pywebviewready', async () => {
   try { renderModes(await pywebview.api.get_modes()); } catch (e) {}
 });
+$('chips-close').addEventListener('click', () => setHintsOpen(false));
+$('chips-toggle').addEventListener('click', () => setHintsOpen(true));
+$('q').addEventListener('input', syncSendAction);
+syncSendAction();
 $('q').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') submit($('q').value);
   if (e.key === 'Escape') $('q').blur();
@@ -1285,11 +1528,16 @@ $('q').addEventListener('keydown', (e) => {
 document.querySelectorAll('.chip').forEach(c =>
   c.addEventListener('click', () => submit(c.textContent)));
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && radialOn) {
+    setRadial(false);
+    return;
+  }
   if (document.activeElement === $('q')) return;
   const map = { '1': 'idle', '2': 'listening', '3': 'thinking', '4': 'speaking' };
   if (map[e.key]) pick(map[e.key]);
   if (e.key === '0') { demo = !demo; demoT = 0; }
   const k = e.key.toLowerCase();
+  if (k === 'a') toggleRadial();
   if (k === 'v') cycleView();
   if (k === 'r') toggleLayer('ring');
   if (k === 'd') toggleLayer('dots');
@@ -1348,14 +1596,6 @@ function frame(now) {
   for (const key of LKEYS) {
     const L = LAYERS[key];
     if (L.a < 0.01) continue;
-    // The additive layers draw straight into the visible canvas when they are
-    // fully faded in: ring/dots/orbit all composite with 'lighter', so adding
-    // them to one buffer and then to the canvas is the same as adding them
-    // directly, and it saves a full-canvas clear + composite (+ a whole buffer of
-    // memory traffic) per layer. The ring keeps its own buffer because its band
-    // tints are drawn with source-over inside the layer and only match when the
-    // layer is composited as a whole. A layer mid-fade also stays buffered so
-    // its alpha still applies.
     if (SINGLE_CANVAS && L.a === 1 && key !== 'ring') {
       ctx = mainCtx;
       mainCtx.globalCompositeOperation = 'source-over'; mainCtx.globalAlpha = 1;
@@ -1382,14 +1622,7 @@ function frame(now) {
   mainCtx.globalCompositeOperation = 'source-over'; mainCtx.globalAlpha = 1;
 
   if (MOBILE_ORB_HIDDEN) {
-    // Stand-in glow for the phone/TV build. The real bloom below re-reads the
-    // visible canvas mid-frame, which forces a full-surface flush and costs about
-    // 55 ms a frame on a TV-class GPU — it was 83% of the frame. A large additive
-    // radial gradient reads as the same haze without the flush, but rasterising
-    // it every frame still cost ~4 ms; it is blitted from a cached sprite instead.
     const gx = CX, gy = CY;
-    // Same edge rule as the particle halo: keep the glow inside the canvas so it
-    // never gets cut into a bright rectangle.
     const safe = Math.min(gx, gy, W - gx, H - gy) * 0.98;
     const gOut = Math.max(R * 0.2, Math.min(R * 1.85, safe));
     drawGlow(gx, gy, gOut, h, 72, (R * 0.15) / gOut, 0.22);
@@ -1400,7 +1633,6 @@ function frame(now) {
     bctx.imageSmoothingQuality = 'high';
     bctx.drawImage(cv, 0, 0, bloomCv.width, bloomCv.height);
     mainCtx.globalCompositeOperation = 'lighter'; mainCtx.globalAlpha = 0.45;
-    // Upscaling the glow back to full size does not need a high-quality resample.
     mainCtx.imageSmoothingQuality = 'low';
     mainCtx.drawImage(bloomCv, 0, 0, W, H);
     mainCtx.globalAlpha = 1; mainCtx.globalCompositeOperation = 'source-over';

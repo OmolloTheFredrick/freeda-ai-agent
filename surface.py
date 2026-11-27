@@ -230,12 +230,22 @@ def turn_note(mode: str, modes: Optional[set] = None) -> str:
 
 
 def _write_desktop_mode(mode: str) -> None:
-    """The Mac's writer: orb toggles plus the mode in ``pyclaw.json``."""
-    toggles = ctx.toggles_for_mode(mode)
+    """The Mac's writer: the orb's single mode plus ``pyclaw.json``.
+
+    ``set_single_mode`` maps a base mode onto the orb toggles and carries the
+    P5 modes (research / review / voice / guest) that have no toggle shape, so
+    a ``switch_mode`` from chat lands on every desktop surface the same way a
+    fan tap does. The toggles are the fallback when the assistant has no
+    single-mode writer (an older build).
+    """
     try:
         import assistant
 
-        assistant.set_modes(*toggles)
+        writer = getattr(assistant, "set_single_mode", None)
+        if callable(writer):
+            writer(mode)
+        else:
+            assistant.set_modes(*ctx.toggles_for_mode(mode))
         assistant.push_modes()
     except Exception:
         # No in-process UI (e.g. the standalone freeda-tui): write it directly.
