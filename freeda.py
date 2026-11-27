@@ -67,9 +67,12 @@ import assistant  # noqa: E402
 import workspace  # noqa: E402
 from local_qwen_client import APIError, LocalLMClient  # noqa: E402
 
-# Give the standalone mini launcher its own macOS Dock identity and icon.
-MINI_IDENTITY = macos_app.Identity(
-    name="Freeda Mini",
+# One macOS Dock identity for both orbs (decision 0076): the launcher and the
+# big orb adopt the same bundle, so the Dock holds a single Freeda tile with the
+# Freeda face instead of the launcher's face beside the big orb's generic Python
+# rocket. `mini-icon.png` is the built icon; the avatar is the committed one.
+FREEDA_IDENTITY = macos_app.Identity(
+    name="Freeda",
     bundle_id="ai.freeda.mini",
     icons=("mini-icon.png", "freeda-avatar.png"),
     script=__file__,
@@ -2425,9 +2428,43 @@ MINI_APP_SCRIPTS: Dict[str, str] = {
 }
 # Extra arguments an icon passes to its script (none for most of them).
 MINI_APP_ARGS: Dict[str, List[str]] = {"movie": ["--movies"]}
+# The fan's Freeda marker is the big orb, which is `freeda.py` itself. It is not
+# in MINI_APP_SCRIPTS, because it shares its script with this launcher: an orb is
+# a `freeda.py` that is *not* running as another launcher (decision 0076). The
+# other wake modes (`--full`, `--dashboard`) already contain the big orb, so
+# clicking the marker raises them rather than opening a second orb.
+ORB_APP = "orb"
+_ORB_SCRIPT = "freeda.py"
+_ORB_NOT_ORB_FLAGS = ("--mini",)
 
 _MINI_APP_ROOT = os.path.dirname(os.path.abspath(__file__))
 _mini_apps_lock = threading.RLock()
+
+
+def _orb_pids() -> List[int]:
+    """PIDs of a big orb on disk, from the same table the other markers use.
+
+    ``freeda.py --mini`` is this launcher, not an orb, so it is never counted;
+    any other ``freeda.py`` (the bare orb, ``--full``, ``--dashboard``) has a
+    big orb in it.
+    """
+    want = os.path.join(_MINI_APP_ROOT, _ORB_SCRIPT)
+    mine = os.getpid()
+    found: List[int] = []
+    for proc in psutil.process_iter(["pid", "cmdline"]):
+        try:
+            pid = int(proc.info["pid"])
+            cmdline = [part for part in (proc.info.get("cmdline") or []) if part]
+        except (psutil.Error, TypeError, ValueError):
+            continue
+        if pid == mine:
+            continue
+        if want not in {os.path.abspath(part) for part in cmdline}:
+            continue
+        if any(flag in cmdline for flag in _ORB_NOT_ORB_FLAGS):
+            continue
+        found.append(pid)
+    return found
 
 
 def _mini_app_pids_map() -> Dict[str, List[int]]:
@@ -2494,11 +2531,13 @@ def _frontmost_pid() -> int:
 def _owned_app_window(name: str) -> Any:
     """A window this process already has for ``name``, if any.
 
-    On the dashboard the workspace and the media players are windows here, so
-    they count as open even though no separate process is running.
+    On the dashboard the workspace, the media players and the big orb are
+    windows here, so they count as open even though no separate process runs.
     """
     if name == "workspace":
         return workspace_window
+    if name == ORB_APP:
+        return orb_window
     if name in ("music", "video"):
         hub = media_player.HUB
         return hub.music if name == "music" else hub.video
@@ -2516,24 +2555,31 @@ def _window_in_front(win: Any) -> bool:
         return False
 
 
+def _app_state(win: Any, pids: List[int], front_pid: int) -> Dict[str, bool]:
+    """One marker's ``open``/``front``, from a window here or pids on disk."""
+    return {
+        "open": win is not None or bool(pids),
+        "front": _window_in_front(win) if win is not None
+                 else bool(pids) and front_pid in pids,
+    }
+
+
 def mini_app_states() -> Dict[str, Dict[str, bool]]:
     """Open/front state for the markers, so the fan can show what is running.
 
-    ``open`` is an app this process owns (the dashboard's workspace and media
-    players) or a process of ours on disk; ``front`` is the one the user is
-    actually looking at, which the marker shows by standing a little taller.
+    ``open`` is an app this process owns (the dashboard's workspace, media
+    players and big orb) or a process of ours on disk; ``front`` is the one the
+    user is actually looking at, which the marker shows by standing a little
+    taller.
     """
     pids = _mini_app_pids_map()
     front_pid = _frontmost_pid()
     states: Dict[str, Dict[str, bool]] = {}
     for name, script in MINI_APP_SCRIPTS.items():
-        win = _owned_app_window(name)
-        running = pids.get(name, [])
-        states[name] = {
-            "open": win is not None or bool(running),
-            "front": _window_in_front(win) if win is not None
-                     else bool(running) and front_pid in running,
-        }
+        states[name] = _app_state(_owned_app_window(name), pids.get(name, []), front_pid)
+    # The Freeda marker: this process's own big orb (on the dashboard), else a
+    # `freeda.py` on disk that is not another launcher (decision 0076).
+    states[ORB_APP] = _app_state(_owned_app_window(ORB_APP), _orb_pids(), front_pid)
     return states
 
 
@@ -2590,6 +2636,18 @@ def _start_mini_app(name: str, script: str) -> subprocess.Popen:
     return proc
 
 
+def _present_orb() -> None:
+    """Show and raise this process's own big orb (the dashboard's)."""
+    win = orb_window
+    if win is None:
+        return
+    try:
+        win.show()
+        mini_orb.raise_window(win, mini_orb.LEVEL_ORB)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def open_mini_app(name: str) -> Dict[str, Any]:
     """Start the app behind a launcher fan icon, or raise it if it is already up.
 
@@ -2604,6 +2662,27 @@ def open_mini_app(name: str) -> Dict[str, Any]:
     if name in ("music", "video") and media_player.present(name):
         print(f"[apps] raised the dashboard's {name} player", flush=True)
         return {"app": name, "open": True, "raised": True}
+    if name == ORB_APP:
+        # The big orb, which is `freeda.py` itself: raise the one running (this
+        # process's own on the dashboard, or a standalone one on disk), or start
+        # a standalone orb when there is none.
+        win = _owned_app_window(name)
+        if win is not None:
+            print("[apps] raised this window's big orb", flush=True)
+            _present_orb()
+            return {"app": name, "open": True, "raised": True}
+        with _mini_apps_lock:
+            pids = _orb_pids()
+            if pids:
+                print(f"[apps] raising the big orb (pid {pids[0]})", flush=True)
+                _raise_mini_app(pids)
+                return {"app": name, "open": True, "raised": True, "pids": pids}
+            try:
+                _start_mini_app(name, _ORB_SCRIPT)
+            except OSError as exc:
+                print(f"[apps] could not open the big orb: {exc}", flush=True)
+                return {"app": name, "open": False, "error": str(exc)}
+        return {"app": name, "open": True}
     script = MINI_APP_SCRIPTS.get(name)
     if script is None:
         return {"app": name, "open": False, "error": "Unknown app."}
@@ -2707,12 +2786,46 @@ def _main_mini() -> None:
         stop_event.set()
 
 
+def _launcher_face_uri() -> str:
+    """The launcher's Dock icon as a data URI, for the fan's Freeda marker.
+
+    The same icon files the Dock identity uses, so the two cannot drift apart
+    (decision 0076). Downscaled for the 32 px marker: the committed avatar is
+    ~100 KB, which has no business inside the page text.
+    """
+    path = next((os.path.join(_MINI_APP_ROOT, name)
+                 for name in FREEDA_IDENTITY.icons
+                 if os.path.isfile(os.path.join(_MINI_APP_ROOT, name))), None)
+    if path is None:
+        return ""
+    try:
+        from PIL import Image  # type: ignore
+        import io
+
+        with Image.open(path) as image:
+            small = image.convert("RGBA")
+            small.thumbnail((128, 128))
+            buffer = io.BytesIO()
+            small.save(buffer, format="PNG", optimize=True)
+        data = buffer.getvalue()
+    except Exception:  # noqa: BLE001 - a missing Pillow must not break the fan
+        try:
+            with open(path, "rb") as fh:
+                data = fh.read()
+        except OSError:
+            return ""
+    return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+
+
 def main() -> None:
     global WINDOW_MODE
 
     mode = _wake_mode()
-    if mode == "mini":
-        MINI_IDENTITY.adopt(sys.argv[1:])
+    if mode in ("mini", "orb"):
+        # Both orbs run under the one Dock identity, so they share a tile.
+        FREEDA_IDENTITY.adopt(sys.argv[1:])
+    # The fan's Freeda marker wears that same face (no-op if it cannot be read).
+    mini_orb.configure_face(_launcher_face_uri())
     WINDOW_MODE = mode
     if mode == "mini":
         _main_mini()

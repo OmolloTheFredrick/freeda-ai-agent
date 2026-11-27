@@ -777,7 +777,14 @@ class Api:
 # ---------------------------------------------------------------------------
 _PAGE = r"""<!DOCTYPE html>
 <html><head><meta charset="utf-8">
-<script>window.MINI_ROLE = "__MINI_ROLE__";</script>
+<script>
+// Set by the host before the page loads (mini_orb.configure_face): the
+// launcher's own Dock icon as a data URI, so the fan's Freeda marker and the
+// Dock tile cannot drift apart (decision 0076). Empty means the marker falls
+// back to its drawn glyph.
+window.MINI_ROLE = "__MINI_ROLE__";
+window.FREEDA_FACE = "__FREEDA_FACE__";
+</script>
 <style>
 :root { --h: 214; --R: 28px; --orb: 131px; }
 * { box-sizing: border-box; }
@@ -882,6 +889,9 @@ body.has-reply #reply { display: block; }
 .radial-app:disabled { cursor: not-allowed; }
 .radial-app svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7;
                   stroke-linecap: round; stroke-linejoin: round; }
+/* The Freeda marker wears the launcher's Dock icon instead of a drawn glyph:
+   the same face, cropped to the marker's circle. */
+.radial-app-face { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .radial-app-label {
   position: absolute; left: 50%; top: calc(100% + 7px); transform: translate(-50%, -3px);
   padding: 3px 7px; border-radius: 8px; border: 1px solid rgba(150,190,245,.2);
@@ -1019,6 +1029,9 @@ const WHO = IS_SURFACE ? 'surface' : 'orb';
 document.body.classList.toggle('orb-only', ROLE === 'orb');
 document.body.classList.toggle('surface-only', IS_SURFACE);
 const $ = (id) => document.getElementById(id);
+// The launcher's Dock icon, injected by the host; empty when the host has none.
+const FREEDA_FACE = window.FREEDA_FACE && window.FREEDA_FACE !== '__FREEDA_FACE__'
+  ? window.FREEDA_FACE : '';
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hsla = (h, s, l, a) => 'hsla(' + h.toFixed(1) + ',' + s + '%,' + l + '%,' + clamp(a, 0, 1).toFixed(3) + ')';
@@ -1039,7 +1052,11 @@ const RADIAL_APPS = [
   { id: 'movie', name: 'Movie', hue: 342, glow: 'rgba(244,63,94,.34)',
     icon: '<rect x="3" y="5" width="18" height="14" rx="2.6"/><path d="M8 5v14M16 5v14"/><path d="M3 9h5M3 15h5M16 9h5M16 15h5"/>' },
   { id: 'workspace', name: 'Workspace', hue: 194, glow: 'rgba(56,189,248,.32)',
-    icon: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9.4h18M9.6 9.4v10.1"/>' }
+    icon: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9.4h18M9.6 9.4v10.1"/>' },
+  // The big orb (decision 0076): it wears the launcher's own Dock icon, so the
+  // fan, the Dock and the orb are one face. Clicking it raises the orb when it
+  // is up and starts it when it is not, like every other marker.
+  { id: 'orb', name: 'Freeda', hue: 214, glow: 'rgba(56,189,248,.42)', face: true }
 ];
 
 // The orb sits in the window's bottom-right corner and the markers are anchored
@@ -1056,8 +1073,15 @@ function radialButton(app) {
   if (app.id) button.dataset.app = app.id;
   button.style.setProperty('--app-color', 'hsl(' + app.hue + ', 100%, 77%)');
   button.style.setProperty('--app-glow', app.glow);
-  button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + app.icon + '</svg>' +
-    '<span class="radial-app-label">' + app.name + '</span>';
+  // A marker can carry the launcher's Dock icon (the Freeda face) instead of a
+  // drawn glyph; without one it keeps a small orb, so the marker is never
+  // blank (decision 0076).
+  const face = app.face && FREEDA_FACE && FREEDA_FACE !== '__FREEDA_FACE__' ? FREEDA_FACE : '';
+  const glyph = face
+    ? '<img class="radial-app-face" src="' + face + '" alt="">'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+      (app.icon || '<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.2"/>') + '</svg>';
+  button.innerHTML = glyph + '<span class="radial-app-label">' + app.name + '</span>';
   if (app.id === 'ask') {
     button.classList.add('radial-app-ask');
     button.addEventListener('click', (ev) => {
@@ -2197,7 +2221,36 @@ requestAnimationFrame(frame);
 
 
 def _role_page(role: str) -> str:
-    return _PAGE.replace("__MINI_ROLE__", role)
+    page = _PAGE.replace("__MINI_ROLE__", role)
+    # With no icon the placeholder stays, and the page's own guard falls back to
+    # the drawn glyph (decision 0076).
+    if _face_uri:
+        page = page.replace("__FREEDA_FACE__", _face_uri)
+    return page
+
+
+# The launcher's Dock icon as a data URI, for the fan's Freeda marker. Empty
+# until the host calls `configure_face` (decision 0076).
+_face_uri = ""
+
+
+def _rebuild_pages() -> None:
+    global SINGLE_PAGE, ORB_PAGE, SURFACE_PAGE, PAGE
+    SINGLE_PAGE = _role_page("single")
+    ORB_PAGE = _role_page("orb")
+    SURFACE_PAGE = _role_page("surface")
+    PAGE = SINGLE_PAGE
+
+
+def configure_face(data_uri: str) -> None:
+    """Give the fan's Freeda marker the launcher's own Dock icon.
+
+    The page is a template, so the icon is injected once, before any window is
+    created from it. An empty string leaves the marker's drawn fallback.
+    """
+    global _face_uri
+    _face_uri = data_uri or ""
+    _rebuild_pages()
 
 
 # The same document in its three roles (see the script's ROLE block). The
