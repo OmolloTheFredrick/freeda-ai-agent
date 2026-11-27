@@ -39,6 +39,35 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — The orb's mode fan sets a single mode (0086)
+
+- Status: shipped.
+- Why: the owner asked to port the improved orb page (`orb_widget_gemini.py`) into
+  the live `orb_widget.py` and wire its radial mode fan to the running UI.
+- What changed: `orb_widget.ORB_PAGE` now carries the improved design (radial mode
+  fan, compact prompt bar that expands to text or voice, collapsible hints),
+  replacing the old Brain/Work/Code toggle buttons; the canvas rendering is
+  unchanged. A tap calls `OrbApi.set_mode` → `assistant.B.ssm`, the single-mode
+  writer: base modes map onto the (brain, work, code) toggles, and the P5 modes
+  research / review / voice / guest ride in `s.m['mode']` with `_carried` folded
+  back by `ask`; `B.gm` reports the active mode so the fan highlights it.
+  `surface._write_desktop_mode` uses the same writer.
+- Flags: none.
+- Verification: 942 → 955 passed (`tests/test_orb_modes.py`, 13 tests); the offline
+  evals `scripts/eval_memory.py` 41/41 and `scripts/eval_recall.py` 11/11. The
+  ported page's inline JS passed `node --check`. Live: the big orb was launched
+  once with the project venv and its log showed `[layout] orb only (freeda wake)`
+  with no traceback (pid 45790); it was then stopped. Mobile bridge restarted in
+  place and verified (`startedAt` changed, PID 35214 unchanged); the workspace was
+  restarted in place (log line at 23:20:32). The `freeda` **pipx** launcher is a
+  separate venv without the GUI deps, so `freeda wake` cannot open an orb — that
+  gap is an environment issue, not this change; see the task report.
+- Flag-off behaviour: unchanged for chat / plan / work / code (the carried name is
+  already in the toggle set, so those turns run identically).
+- Reference: decision 0086; commit `b107832`.
+
+---
+
 ## 2026-11-27 — Banner bundles cover Mini, main and Terminal (0085)
 
 - Status: behind flags `FREEDA_RECENT_UPDATES` + `FREEDA_MPESA_MESSAGES`.
