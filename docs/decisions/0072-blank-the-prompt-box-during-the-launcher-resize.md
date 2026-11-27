@@ -1,7 +1,7 @@
 # 0072: Blank the prompt box for the launcher's native frame change
 
 - Date: 2026-11-27
-- Status: accepted
+- Status: accepted (implementation corrected by 0073)
 - Source: plan Phase 5 "smoother fan" in `docs/LIVE_TURNS_AND_CHAT_FOLDS.md`;
   follow-up to decision 0070.
 
