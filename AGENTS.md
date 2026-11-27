@@ -28,6 +28,13 @@ live until both have restarted.
 - **Desktop workspace.** Restart that process too and verify it. Follow the procedure in
   `docs/FREEDA_MASTER_DEVELOPMENT_PLAN.md` section 0.6. If a restart would cut a streaming
   turn, queue it.
+- **Live UI steps.** Restarting the launcher, killing an orb, opening a probe window or posting
+  synthetic clicks to the owner's screen is a live step, not a test. Do it once per verification,
+  say in the turn that it is about to happen, and stop the process you started afterwards.
+- **A timed-out turn can still be running.** A 600 s error in the UI does not prove the run has
+  stopped. Before starting a "Proceed" continuation, check for a live run of the same conversation
+  (`ps` for the `opencode run` child, and the last row of its session) so two turns never share
+  one working tree.
 - Say in your report which processes you restarted and how you verified each one.
 
 ## 3. Check the model route before and during work
@@ -174,6 +181,9 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
   app-server, the fake Copilot shim) instead of live calls.
 - Live backend calls: at most one trivial call per backend, on a free model, in a scratch git repo
   under a temp directory. Never run a live call that edits a real project.
+- A live desktop is not a test fixture. One deliberate pass per verification, no click or
+  relaunch loop, and no launcher, orb or probe window left running. Verify from logs and the
+  process table afterwards.
 
 ## 9. Vocabulary
 
@@ -198,14 +208,15 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Code mode | `freeda_core/coding_agents/`, `code_task_tools.py`, `freeda_core/codetools.py`, `code_backend.py` |
 | Approvals | `approvals.py`, `approval_relay.py` |
 | Resolved questions | `docs/decisions/` |
+| Change history | `docs/CHANGELOG.md` (what landed, linked to decisions and incidents) |
 
 `PROJECT_ATLAS.md` is a structural map only and is out of date on status. Do not cite it for status.
 
 ## 11. Definition of done and reporting
 
 A task is done when the code is committed, the tests and evals are green against your own
-baseline, the flag-off path is unchanged, the plan doc and a decision record are updated, and both
-processes are restarted and verified.
+baseline, the flag-off path is unchanged, the plan doc, a decision record and a
+`docs/CHANGELOG.md` entry are written, and both processes are restarted and verified.
 
 End every task with a report that has:
 

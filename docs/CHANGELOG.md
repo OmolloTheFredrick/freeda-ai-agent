@@ -1,0 +1,210 @@
+# Changelog
+
+What landed in Freeda, newest first, in enough detail to review a change without
+reading the diff. The four documents divide the work like this:
+
+| Question | Document |
+| --- | --- |
+| What is ordered, in which phase? | `docs/IMPLEMENTATION_PLAN.md`, `docs/FREEDA_MASTER_DEVELOPMENT_PLAN.md` |
+| Why this way, and what was rejected? | `docs/decisions/` |
+| What broke, with evidence and root cause? | `docs/INCIDENTS.md` |
+| What shipped, where, and how was it verified? | this file |
+
+An entry is written from the commit and its decision record, never from memory.
+If a later commit changes an earlier entry's behaviour, mark that entry
+`superseded` or `reverted` and link the new one; do not rewrite it.
+
+**Status:** `shipped` · `behind flag` (name the flag and its default) ·
+`reverted` · `superseded` (by the decision that replaced it).
+
+**Verification:** the suite is `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`.
+A count is only recorded when it was actually run. A live step is named as live,
+with the pid or log line that proves it; anything not observed is **UNKNOWN**.
+
+Never paste secrets, keys, tokens or account emails. Refer to a key by its
+position (for example "key 7/8").
+
+## Entry template
+
+```markdown
+## YYYY-MM-DD — <what changed> (<decision id>)
+
+- Status: shipped | behind flag `FLAG` (default off) | reverted | superseded by NNNN
+- Why: the report, incident or plan item that asked for it.
+- What changed: behaviour first, then the files and symbols that carry it.
+- Flags: the flag, its default, and what the flag-off path does.
+- Verification: tests (count), the live check and its evidence, or UNKNOWN.
+- References: decisions, incidents, plans, commits.
+```
+
+---
+
+## 2026-11-27 — Change log and the live-UI restart rule (0077)
+
+- Status: shipped (documentation only)
+- Why: two things from the owner. First, a request for a detailed change log
+  that sits beside the plans, the bug reports and the decision records. Second,
+  the diagnosis of incident 007: a code turn that had already reported a 600 s
+  timeout was still running, and a "Proceed" continuation started a second turn
+  on the same working tree while it was live. That turn also drove the owner's
+  desktop — seven launcher kill/relaunch cycles and repeated synthetic clicks —
+  which is what the owner saw as the orb "starting and restarting itself".
+- What changed:
+  - This file, `docs/CHANGELOG.md`, and its entry conventions.
+  - `AGENTS.md` §2 gains two rules: a live UI step is announced, done once, and
+    the started process is stopped; a timed-out turn may still be running, so a
+    continuation checks for a live run of the same conversation first.
+  - `AGENTS.md` §8 states that the live desktop is not a test fixture: one
+    deliberate pass, no click or relaunch loop, nothing left running.
+  - `AGENTS.md` §10 points at this file; §11 makes an entry part of done.
+  - `docs/INCIDENTS.md` gains incident 007, with the session timestamps and the
+    command evidence.
+  - Decision record `0077-changelog-and-live-ui-restarts.md`.
+- Flags: none. No runtime module changed.
+- Verification: `pytest tests/ -q` → **885 passed** (baseline 885, before the
+  edit). No tests were added because no behaviour changed. No bridge or
+  workspace restart was performed: neither process loads documentation, and a
+  workspace restart would have cut the streaming turn that wrote this.
+- References: decision 0077, incident 007, sessions `ses_de5bf2…` (the turn that
+  outlived its timeout) and `ses_de32299…` (the continuation).
+
+## 2026-11-27 — Fan Freeda marker and one Dock identity (0076)
+
+- Status: shipped (no flag)
+- Why: the owner asked for the mini orb and the big orb to share one Dock icon,
+  and for a fan marker that wears the same Freeda face: raise the big orb when
+  it is up, start it when it is not, like every other marker.
+- What changed:
+  - The fan gains a `Freeda` marker (last in the arc). Its click follows the same
+    route as every marker: `runApp` → `Api.run_app` → `open_mini_app`.
+  - `freeda.py` gains `ORB_APP`/`_orb_pids()`: a big orb is any `freeda.py` that
+    is not `--mini` and not this process. `open_mini_app("orb")` raises the
+    dashboard orb, raises a standalone one, or starts `freeda.py`; a second click
+    raises instead of opening a second copy. `mini_app_states()` publishes its
+    `open`/`front` so the marker grows like the others.
+  - `_launcher_face_uri()` reads the same icon file as the Dock identity, scales
+    it once (Pillow, 128 px) and injects the data URI, so the marker cannot drift
+    from the Dock tile. Without an icon the marker falls back to the drawn glyph.
+  - `MINI_IDENTITY` becomes `FREEDA_IDENTITY`, adopted by both the `mini` and
+    `orb` wake modes, so macOS groups both processes into one Dock tile.
+  - Bug found while verifying: `__FREEDA_FACE__` is substituted everywhere in the
+    page template, including the guard's own literal, so the guard compared the
+    icon with itself and always chose the fallback. The guard now matches by
+    shape (`/^data:image\//`), which the substitution cannot rewrite.
+- Verification:
+  - `pytest tests/ -q` → **884 → 885 passed**. New file
+    `tests/test_mini_orb_face_app.py`, including a regression that fails on the
+    pre-fix sentinel. The page tests prove the substitution rewrite and the shape
+    guard; they cannot prove rendered pixels.
+  - Live (2026-11-27, split launcher): the marker rendered a 30 px `<img>` from
+    the 128 px icon with no `__FREEDA_FACE__` left in the document; a posted click
+    started one orb (`[apps] opened orb (pid 13192)`), the next click raised it
+    (`[apps] raising the big orb (pid 13192)`); both processes reported `Freeda` /
+  `ai.freeda.mini` / `Freeda.app` through `NSRunningApplication`.
+  - **UNKNOWN:** whether the Dock actually merged the tiles — it was auto-hidden;
+    the shared identity was confirmed programmatically, not photographed.
+  - Known behaviour: the first click in the non-key surface window is swallowed
+    as window activation (usual macOS first-mouse), so the second click acts.
+- References: decision 0076; commits `cdaa6df`, `d4b90f4`, `817e91f`, docs
+  `1b98ecd`.
+
+## 2026-11-27 — Two-window launcher behind `FREEDA_MINI_SPLIT` (0075)
+
+- Status: behind flag `FREEDA_MINI_SPLIT` (default off)
+- Why: on the single-window launcher the orb still slid to the top-left and
+  jerked back on open, and slid off the bottom-right on close, after decisions
+  0069, 0070, 0072 and 0074. The resize itself was the cause.
+- What changed:
+  - The launcher can run as two native windows. The orb window is a fixed 131 px
+    box that never takes a frame change. A second "surface" window carries the
+    fan and the prompt box, is transparent at rest, and is ordered out when
+    neither is showing.
+  - One page serves three roles (`single`, `orb`, `surface`), so the orb's canvas
+    and animation are the same code in both layouts.
+  - Flag off, the single-window path is byte-identical: `_place_single` is the
+    old `_place` body, and the diff against the pre-change commit is empty for it.
+- Flags: `FREEDA_MINI_SPLIT=1` opts in; unset or `0` keeps the single window.
+- Verification: `pytest tests/ -q` → **866 passed** at the decision; new file
+  `tests/test_mini_orb_split.py` covers placement, ordering, and the flag-off
+  guarantee. Live: posted clicks opened the fan on the surface window while the
+  orb stayed in its fixed box.
+- References: decision 0075; commits `439cbe1`, docs `51afa1b`, `57b5ecf`.
+
+## 2026-11-27 — Prompt-box blanking: shipped, hung, reverted (0072 → 0074)
+
+- Status: reverted. 0072 and 0073 are superseded by 0074.
+- Why: after 0070 the owner still saw "a band that appears and disappears across
+  the middle" when the fan opened and closed. 0072 tried to hide it by blanking
+  the prompt box around the native frame change.
+- What changed and why it was undone:
+  - `99ad083` blanked the box before the frame change and revealed it after
+    (`mini_orb.py`, `tests/test_mini_orb_fan.py`).
+  - The launcher then froze on the first orb click: the blanking called
+    `evaluate_js` from inside `_place()`'s `work()`, which runs on the main
+    thread via `_on_main`. `evaluate_js` queues onto that same queue and waits
+    for its result, so it waited on itself. `6a563e0` moved the blanking to the
+    caller's thread and the reveal after the frame change (859 → 860 passed).
+  - The fix still added JavaScript round-trips immediately before and after the
+    resize, which delayed WebKit's repaint of the new viewport. The window server
+    kept the rescaled old surface visible for a frame, so the 0069 jump returned:
+    the orb slid to the top-left and snapped back. `afacbdc` reverted both; both
+    files were byte-identical to the 0070 state and the suite returned to 857.
+  - The band's real cause was the resize itself, fixed in 0075 by giving the orb
+    a window that never resizes.
+- Verification: reverting commit `afacbdc`; `git diff 89d48db` empty for the two
+  files; `pytest tests/ -q` → 857 passed after the revert.
+- References: decisions 0072, 0073, 0074; commits `99ad083`, `6a563e0`,
+  `afacbdc`; live symptom in incident 007's session.
+
+## 2026-11-27 — Stop forcing the launcher frame change; hold the fan window (0068–0070)
+
+- Status: shipped. 0069 is superseded by 0070.
+- Why: the first fan pass (0065) smoothed the markers, but the fan still jolted
+  on open and close, and the orb itself jumped.
+- What changed:
+  - `77119be` (0068) holds the window at fan size until the markers finish
+    retracting: `RADIAL_CLOSE_SECONDS = 0.24`, matched to the page's
+    `.fan-closing` 240 ms timer and the panel collapse. Without the hold the
+    shrink clipped the markers mid-retract.
+  - `7ba4304` (0069) animated the native resize so the orb would keep its
+    bottom-right corner. It made things worse: content stays pinned to the
+    window's top-left for the whole animation, so the orb slid to the top-left
+    and snapped back. Superseded.
+  - `89d48db` (0070) applies the frame change with `RESIZE_DISPLAYS = False` and
+    `RESIZE_ANIMATES = False`. `display=True` forces a paint before WebKit has
+    reflowed the new viewport (top-left orb for a frame); `animate=True` pins the
+    content to the top-left for the animation.
+- Verification: the reasoning is recorded in the `mini_orb.py` comment block that
+  now guards those two constants, and in decision 0070. The suite is green
+  (`tests/test_mini_orb_fan.py`); the decision does not record a count.
+- References: decisions 0068, 0069, 0070; commits `77119be`, `7ba4304`,
+  `89d48db`.
+
+## 2026-11-26 — Smoother fan, first pass (0065)
+
+- Status: shipped
+- Why: Phase 5 "smoother fan" in `docs/LIVE_TURNS_AND_CHAT_FOLDS.md`; the
+  launcher's app fan visibly janked on open and close.
+- What changed: `fd97a88` reuses the fan's marker elements instead of recreating
+  them on every open (so they keep their images and classes), retracts them fast
+  on close, and defers the window shrink until the retract is done. The new
+  `tests/test_mini_orb_fan.py` covers the marker reuse and the close timing.
+- Verification: the suite was green at the commit; the decision does not record a
+  count. The orb's own jump remained, which 0068–0075 then chased.
+- References: decision 0065; commit `fd97a88`.
+
+---
+
+## Not changed yet
+
+The changelog records what landed; these are open findings with no code change,
+kept here so the next entry can close them.
+
+- **Incident 007 — a timed-out turn kept running and a second turn ran in
+  parallel (2026-11-27).** No code fix yet. The rule is in `AGENTS.md` §2/§8,
+  and the decision is 0077. Proposed, not implemented: before a continuation
+  starts, the backend detects a live `opencode run` for the same conversation and
+  refuses or queues it; and the terminal 600 s path stops the child process
+  rather than leaving it running. **UNKNOWN:** why the UI's 600 s error did not
+  terminate the run — the timestamps prove it kept executing, the mechanism is
+  not logged.

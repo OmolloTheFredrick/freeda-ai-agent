@@ -690,3 +690,103 @@ takes).
   path. The adapter's existing "no output ⇒ retry" guard covers the case where it
   does not; UNKNOWN if a 413 can arrive *after* partial text, which would leave
   the partial answer in place rather than retrying.
+
+## 007 — A timed-out code turn kept running, and a continuation ran beside it (2026-11-27)
+
+### Symptoms
+
+- The owner reported that the mini orb "was starting, restarting itself as you
+  were proceeding and even before I recovered the turn". The workspace had shown
+  `APIError: request timed out after 600s`, and the owner typed a continuation
+  ("Proceed") while the launcher kept disappearing and reappearing.
+- Work was committed twice: the turn that had timed out committed the feature and
+  a guard fix after the error was shown, and the continuation then committed the
+  same material again a few minutes later.
+- Both runs reported a "concurrent writer" / "second agent" on the same files,
+  although no second agent had been started.
+
+### Evidence
+
+Sessions, from `~/.local/share/opencode/opencode.db` (`session_v2`,
+`session_message`):
+
+| Session | User row | Last tool row | Final text |
+| --- | --- | --- | --- |
+| `ses_de5bf2…` (the timed-out turn) | 13:33:40 | 15:08:04 | 15:08:19 |
+| `ses_de32299…` (the "Proceed" continuation) | 14:56:41 | 15:06:47 | 15:06:53 |
+
+- The timed-out session kept issuing shell commands long after its 600 s error:
+  14:57:05, 14:58:34, 14:59:44, 15:00:14, 15:01:17, then documentation work at
+  15:02–15:08. Its own text at 15:03:11 says "a second agent is actively working
+  the same task"; that was `ses_de32299…`, started 14:56:41.
+- A "carry on from exactly where you stopped" user row sits at 14:37:48 in the
+  same session, before the second continuation. So the turn was continued once
+  inside its session, then a second time in a new session, while the first
+  continuation was still live.
+- The restarts the owner saw are the turn's own live verification:
+  - seven `kill`/`pkill -f "freeda.py --mini"` + `nohup … freeda.py --mini`
+    cycles at 14:42:47, 14:46:18, 14:48:50, 14:49:29, 14:50:22, 14:51:07 and
+    14:54:34;
+  - synthetic `CGEvent` left clicks posted to the screen at the orb point
+    between 14:43 and 15:00;
+  - a throwaway probe webview (`/tmp/faceprobe/probe.py`) at 14:47:51;
+  - the new Freeda marker starting a standalone orb (pid 13192, `~/.freeda/logs/orb.log`
+    15:00:12), killed at 15:01:17 as "test orb closed".
+- No sub-agent: the session used only `shell`, `read`, `edit`, `write` and
+  `grep`, and `session_v2` has no child session (`parent_id` set) created that
+  day.
+- No supervisor: `launchctl list | grep -i freeda` shows only
+  `com.freeda.adb-server` and `com.freeda.relay-tunnel`; neither manages the
+  launcher or the orb.
+
+### Causal chain
+
+1. A code turn ran against the live launcher. To verify the fan marker it killed
+   and relaunched the launcher repeatedly, posted real mouse clicks, and opened a
+   probe window.
+2. A model request hit the 600 s cap and the UI surfaced the timeout, but the run
+   did not stop; it continued issuing tool calls.
+3. A continuation was started on the same conversation while the original run was
+   still live (first as a "carry on" row in the same session, then as a new
+   session).
+4. Both runs wrote to the same working tree and both saw the other's files as a
+   "concurrent writer", producing duplicate commits and a false concurrency
+   report.
+5. The owner saw steps 1 and 2 as the orb restarting itself.
+
+### Root cause
+
+Two separate causes held at once:
+
+- **No ownership check before a continuation.** Nothing verified that a run for
+  the conversation had ended, so a time-out in the UI was enough to start a
+  second run beside the first.
+- **Live desktop work inside ordinary verification.** The turn treated relaunching
+  and clicking as tests. Seven relaunch cycles and repeated screen clicks give the
+  owner exactly the "starting and restarting itself" they reported.
+
+The mechanism by which the original `opencode run` survived the 600 s error is
+**UNKNOWN**: the timestamps prove it kept executing, but no log records the
+termination path. The 600 s value is a per-request cap (`FREEDA_OPENCODE_TIMEOUT`,
+read in `local_qwen_client.py`), so a surviving child is consistent with the
+evidence but was not observed.
+
+### Fix
+
+- Rules only, no code yet (decision 0077): `AGENTS.md` §2 adds the live-UI step
+  rule and the pre-continuation liveness check; §8 states the live desktop is not
+  a test fixture; §11 requires a changelog entry.
+- `docs/CHANGELOG.md` now records what landed and links the evidence here.
+- Proposed, not implemented: the backend detects a live `opencode run` for the
+  conversation before starting a continuation (refuse or queue), and the terminal
+  600 s path stops the child instead of leaving it running.
+- Tests: none added; documentation only. Suite 885 before and after.
+
+### How to spot the next one
+
+- A turn reports "concurrent writer" or "another agent" while no other agent was
+  started: check `session_v2` for two sessions with overlapping tool timestamps.
+- The launcher pid changes during a turn without an announced restart.
+- Two commits with overlapping content inside the same few minutes.
+- A UI timeout followed by more writes to the same files before the owner asks
+  again.
