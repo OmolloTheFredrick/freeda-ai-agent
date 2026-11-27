@@ -61,6 +61,20 @@ def test_the_marker_falls_back_when_the_host_has_no_icon():
     assert "/^data:image\\//.test(window.FREEDA_FACE" in mini_orb.PAGE
 
 
+def test_an_injected_face_does_not_rewrite_the_guard_that_reads_it():
+    # The host substitutes __FREEDA_FACE__ everywhere in the template. A guard
+    # that compared against a literal sentinel would itself be rewritten to
+    # compare the icon with itself (always false), so the marker would fall back
+    # to the glyph even when a face was injected. The shape guard survives the
+    # substitution. This is the regression the fix exists for.
+    face = "data:image/png;base64,AAAB"
+    mini_orb.configure_face(face)
+    page = mini_orb.PAGE
+    assert face in page
+    assert "window.FREEDA_FACE !== '" + face + "'" not in page
+    assert "/^data:image\\//.test(window.FREEDA_FACE" in page
+
+
 # ---------------------------------------------------------------------------
 # The host side: which process is "the big orb"
 # ---------------------------------------------------------------------------
