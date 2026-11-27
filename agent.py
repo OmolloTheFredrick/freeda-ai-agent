@@ -31,6 +31,7 @@ from mode_tool import SwitchModeTool
 from media_control_tool import MediaControlTool
 from mpesa_tool import MpesaTransactionsTool
 import recent_updates
+import app_tools
 from working_tools import (  # M0: per-session working memory
     WorkingAddTool, WorkingGetTool, WorkingUpdateTool, WorkingDoneTool,
     WorkingClearTool,
@@ -206,6 +207,11 @@ def select_tools(found: dict, modules: dict, mode: str = None):
         from recent_updates_tool import RecentUpdatesTool
 
         ordered.append(RecentUpdatesTool())
+    # App control (FREEDA_APP_TOOL, default off): one tool to open, focus, close
+    # and inspect the desktop apps, starting with the Jira widget. When the flag
+    # is off it is not registered, so the toolset is unchanged.
+    if app_tools.enabled():
+        ordered.append(app_tools.AppTool())
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
     # M2 long-term memory store: the new surface beside the aliases above.

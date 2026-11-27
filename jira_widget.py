@@ -29,6 +29,8 @@ load_dotenv()
 
 import jira_client  # noqa: E402
 
+import apps  # noqa: E402 - the command mailbox this widget is driven through
+
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
@@ -179,6 +181,7 @@ html, body {
 }
 .issue:hover { border-color: var(--line-hi); }
 .issue.open { border-color: var(--line-hi); }
+.issue.flash { box-shadow: 0 0 0 2px rgba(138,180,255,.4), 0 0 18px rgba(90,150,255,.3); }
 .issue .row1 { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
 .issue .key {
   font-size: 10px; color: var(--accent);
@@ -410,6 +413,19 @@ function openCard(card, open) {
   else { expanded.delete(key); }
 }
 
+// Focus one ticket: expand it, scroll it into view and flash it. Called by the
+// Python command loop when the app tool asks for a ticket (decision 0090).
+function focusIssue(key) {
+  const wanted = String(key || '').replace(/"/g, '');
+  const card = document.querySelector('.issue[data-key="' + wanted + '"]');
+  if (!card) return false;
+  openCard(card, true);
+  card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  card.classList.add('flash');
+  setTimeout(() => card.classList.remove('flash'), 1800);
+  return true;
+}
+
 $('scroll').addEventListener('click', (ev) => {
   if (ev.target.closest('.details')) return;
   const card = ev.target.closest('.issue');
@@ -634,6 +650,35 @@ def poll_loop() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Commands from the app tool (the file mailbox in ``apps``)
+# ---------------------------------------------------------------------------
+def _run_command(cmd: Dict[str, Any]) -> None:
+    """Act on one command from the app tool (decision 0090)."""
+    win = window
+    if win is None:
+        return
+    action = str(cmd.get("action") or "").strip().lower()
+    if action == "focus":
+        win.evaluate_js(f"focusIssue({json.dumps(str(cmd.get('key') or ''))})")
+    elif action == "refresh":
+        refresh_event.set()
+    elif action == "close":
+        Api().close()
+
+
+def command_loop() -> None:
+    """Watch the ``jira`` command mailbox and run whatever the tool leaves."""
+    while not stop_event.is_set():
+        cmd = apps.take_command("jira")
+        if cmd:
+            try:
+                _run_command(cmd)
+            except Exception as exc:  # noqa: BLE001 - never let one bad command stop the loop
+                print(f"[jira] command failed: {type(exc).__name__}: {exc}", flush=True)
+        stop_event.wait(0.5)
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 def main() -> None:
@@ -659,6 +704,7 @@ def main() -> None:
             return
         started["done"] = True
         threading.Thread(target=poll_loop, daemon=True).start()
+        threading.Thread(target=command_loop, daemon=True).start()
 
     window.events.loaded += on_loaded
     window.events.closed += lambda: stop_event.set()
