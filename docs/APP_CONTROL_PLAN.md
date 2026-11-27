@@ -58,6 +58,10 @@ standalone widget, so the panel is left alone.
   and `agent.select_tools` does not add the tool, so the toolset is unchanged.
   The widget's command loop runs unconditionally; it is inert when nothing
   sends a command.
+- **Allowlist gate:** registering the tool is not enough. Each mode's allowlist
+  (`freeda_tools.json` `modes`, else `DEFAULT_MODE_TOOL_NAMES`) must name `app`
+  as well. It is in `chat`, `voice` (which inherits the chat list) and the `*`
+  modes; add it to a mode before promising the tool there (decision 0091).
 - **Rollout order:**
   1. Jira — landed 2026-11-28 (decision 0090; the `docs/CHANGELOG.md` entry of
      that date): registry row, mailbox command loop, `focusIssue`, `show`.

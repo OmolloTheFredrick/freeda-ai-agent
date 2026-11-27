@@ -39,6 +39,24 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — The app tool is offered in chat and voice (0091)
+
+- Status: behind flag `FREEDA_APP_TOOL` (default off; enabled in the owner's
+  `.env`).
+- Why: registering the tool was not enough. The per-mode allowlist is the real
+  gate, so with the flag on, `app` reached only the `*` modes (`work`,
+  `terminal`), not `chat` where the command runs.
+- What changed: add `app` to `freeda_tools.json` `modes.chat` and to
+  `DEFAULT_MODE_TOOL_NAMES["chat"]` (so `voice` inherits it). Inert when the flag
+  is off — the tool is not registered, so the allowlist entry matches nothing.
+- Verification: a fresh-process mode matrix with the flag on shows `app` in
+  `chat`, `voice`, `work`, `terminal` and not in `plan`, `research`, `review`,
+  `code`, `guest`, `ambient`; with the flag off it is absent everywhere. Suite
+  977 passed (2026-11-28).
+- Reference: decision 0091.
+
+---
+
 ## 2026-11-28 — One app tool opens, focuses and closes the desktop apps (0090)
 
 - Status: behind flag `FREEDA_APP_TOOL` (default off).
