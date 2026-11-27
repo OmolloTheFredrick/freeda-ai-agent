@@ -39,6 +39,24 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — The orb's mode fan spreads wider (0087)
+
+- Status: shipped.
+- Why: the owner asked for more spread on the mode icons; they were clustered.
+- What changed: `orb_widget.renderModeOptions` drops the extra side padding to
+  the icon half-width, raises the radius factor to `baseR * 2.4`, and makes the
+  fan a circle (`spreadX` 1.12 → 1.0) so every neighbour gap is even. On the
+  440-wide orb window the radius grows 168 → 194 and the visible gap between
+  icons 17 → 25px. The window is the cap; a wider fan needs a wider `ORB_WIDTH`.
+- Flags: none.
+- Verification: 955 passed (unchanged); the ported page's JS passed
+  `node --check`; geometry recomputed from the page's own formula. No live orb
+  pass this turn.
+- Flag-off behaviour: unchanged.
+- Reference: decision 0087; follows 0086.
+
+---
+
 ## 2026-11-27 — The orb's mode fan sets a single mode (0086)
 
 - Status: shipped.
