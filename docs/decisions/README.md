@@ -8,6 +8,7 @@ Format follows the spec: question, finding, consequence.
 - `0077-changelog-and-live-ui-restarts.md` — keep `docs/CHANGELOG.md` as the change ledger; announce and bound live UI steps; check for a live run before continuing a timed-out turn.
 - `0078-prompt-box-own-window.md` — run the launcher as three windows (orb, fan, prompt box) so opening the box never resizes or overlaps the fan; the multi-window launcher is the default, `FREEDA_MINI_SPLIT=0` opts out.
 - `0079-recent-updates-base.md` — one "what's new" digest (news, Jira, email, work, banking) behind a source registry, reusing each existing client layer; R1 ships behind `FREEDA_RECENT_UPDATES` (default off).
+- `0080-live-notices.md` — banner genuinely new mail, Jira changes and M-PESA transactions; banking is event-driven, mail/Jira polled, the first poll seeds silently; the phone still needs an outside-turn notice handler (R2.1).
 
 ## Template
 

@@ -65,14 +65,18 @@ Flag behaviour: with the flag off, `agent.select_tools` never constructs the
 tool (`agent.py:205`), so no mode can offer it. `agent.py:33` imports the base
 module, which only builds source objects — no I/O.
 
-### R2 — live notices (planned)
+### R2 — live notices (shipped, behind the flag)
 
-Reuse the existing `notice` event (`mobile_bridge.py:260` forwards it;
-`live_turn.py:330` renders it). The pull path (the tool reading the store)
-already covers "tell me when I ask"; R2 adds "tell me the moment it lands":
-after `mpesa_store.ingest` (`mpesa_gateway.py`), broadcast a short
-`notice`; the same for new mail and Jira transitions. Notices carry a short
-label, never the body. Behind the same flag.
+`recent_notices.py` reads the digest, remembers what it announced in
+`~/.freeda/recent_notices.json`, and banners only genuinely new items. Banking
+is event-driven from the M-PESA gateway; mail and Jira are polled by the
+bridge's `_notices_loop`. The first poll seeds silently. Delivery is injected:
+`push_event` for phones and a macOS banner for the desktop. Notices carry a
+short label and derived fields, never the body. See
+`docs/decisions/0080-live-notices.md`.
+
+**Named gap:** the phone app drops `notice` frames outside a turn, so the banner
+is desktop-only today; showing it on the phone is R2.1.
 
 ### R3 — more sources (planned)
 
@@ -96,5 +100,8 @@ Calendar, tasks, Telegram and others drop into the same registry via
 ## 5. Verification
 
 - Suite: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`.
-- New tests: `tests/test_recent_updates.py`, `tests/test_preferences.py`.
+- New tests: `tests/test_recent_updates.py`, `tests/test_preferences.py`,
+  `tests/test_recent_notices.py` (R2, including an aiohttp gateway test).
 - Flag-off regression: `test_agent_hides_the_tool_when_the_flag_is_off`.
+- R2 live banner is UNKNOWN without a real SMS or a live inbox; the gateway and
+  detection paths are covered by fakes.

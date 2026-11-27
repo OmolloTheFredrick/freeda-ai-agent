@@ -39,6 +39,33 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — Live notices for new mail, Jira and M-PESA (0080)
+
+- Status: behind flag `FREEDA_RECENT_UPDATES` (default off).
+- Why: R2 of the recent-updates track — the owner asked for "all notices", i.e.
+  a banner when something new arrives, not only on demand.
+- What changed: new `recent_notices.py` turns new digest items into short,
+  deduped notices and delivers them through injected sinks. Banking is
+  event-driven: `mpesa_gateway.create_app(token, on_ingest=...)` looks up the
+  new row via `mpesa_store.notice_for_reference` and calls the hook. Mail and
+  Jira are polled by a bridge background loop (`_notices_loop`) every 15 min by
+  default. The desktop gets a macOS banner; the same notice is pushed to phones.
+  The first poll seeds silently, so enabling the flag never replays the backlog.
+  Notices carry derived fields only, never raw email/SMS/news bodies.
+- Flags: `FREEDA_RECENT_UPDATES` (default off) gates everything; interval
+  `FREEDA_RECENT_NOTICES_SECONDS` (900), sources
+  `FREEDA_RECENT_NOTICES_SOURCES` (`email,jira`), desktop banner
+  `FREEDA_NOTIFY_DESKTOP` (on when the parent flag is on).
+- Verification: tests `919 → 931` passed (`pytest tests/ -q`), 12 new in
+  `tests/test_recent_notices.py`, including an aiohttp end-to-end gateway test
+  (new transaction notifies once; the duplicate does not). Flag-off path
+  unchanged. Live banner: UNKNOWN (would need a real SMS or a live inbox).
+- Known gap: the phone app still drops `notice` frames outside a turn; that is
+  R2.1, not claimed here.
+- References: decision 0080, `docs/RECENT_UPDATES_PLAN.md`.
+
+---
+
 ## 2026-11-27 — Recent-updates base: one digest across five sources (0079)
 
 - Status: behind flag `FREEDA_RECENT_UPDATES` (default off).
