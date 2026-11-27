@@ -1714,6 +1714,9 @@ news_window: Optional[webview.Window] = None
 orb_window: Optional[webview.Window] = None
 recent_window: Optional[webview.Window] = None
 mini_window: Optional[webview.Window] = None
+# The fan/prompt-box window when the launcher runs as two windows (decision
+# 0075); None on the single-window path.
+mini_surface_window: Optional[webview.Window] = None
 workspace_window: Optional[webview.Window] = None
 workspace_open = False
 workspace_destroying = False
@@ -1742,7 +1745,7 @@ def _close_all() -> None:
     weather_refresh_event.set()
     jira_refresh_event.set()
     news_refresh_event.set()
-    for w in (mini_window, orb_window, recent_window, news_window, jira_window,
+    for w in (mini_window, mini_surface_window, orb_window, recent_window, news_window, jira_window,
               sys_window, bar_window, workspace_window):
         if w is not None:
             try:
@@ -2389,9 +2392,16 @@ def _relayout_mini() -> None:
     if mini_window is None:
         return
     try:
-        x, y, w, h = mini_geometry(mini_orb.panel_open, mini_orb.radial_open)
-        mini_window.resize(w, h)
-        mini_window.move(x, y)
+        if mini_orb.SPLIT and mini_surface_window is not None:
+            # The orb's box is fixed; only the surface follows the screen.
+            x, y, w, h = mini_geometry(False)
+            mini_window.resize(w, h)
+            mini_window.move(x, y)
+            mini_orb._place()
+        else:
+            x, y, w, h = mini_geometry(mini_orb.panel_open, mini_orb.radial_open)
+            mini_window.resize(w, h)
+            mini_window.move(x, y)
     except Exception:  # noqa: BLE001
         traceback.print_exc()
 
@@ -2611,6 +2621,15 @@ def open_mini_app(name: str) -> Dict[str, Any]:
     return {"app": name, "open": True}
 
 
+def _mini_split_enabled() -> bool:
+    """Opt in to the two-window launcher.
+
+    Off unless FREEDA_MINI_SPLIT is set, so the default launcher is exactly the
+    single window it has always been (decision 0075).
+    """
+    return os.environ.get("FREEDA_MINI_SPLIT", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _main_mini() -> None:
     """Run just the launcher orb, with its full panel and quick input.
 
@@ -2620,7 +2639,7 @@ def _main_mini() -> None:
     controls the other widgets' layering -- clicking it keeps it in front
     (see ``mini_orb.standalone``).
     """
-    global mini_window, WINDOW_MODE
+    global mini_window, mini_surface_window, WINDOW_MODE
     WINDOW_MODE = "mini"
 
     kwargs: Dict[str, Any] = {}
@@ -2632,15 +2651,33 @@ def _main_mini() -> None:
     print(f"[layout] screen={get_screen_area()}", flush=True)
     print("[layout] launcher orb only (freeda wake mini)", flush=True)
 
+    split = _mini_split_enabled()
+    mini_orb.use_split(split)
+
+    # The surface carries the fan and the prompt box, so the orb window can stay
+    # one fixed size. It starts hidden: it is ordered in only while one of them
+    # is showing.
+    mini_surface_window = None
+    if split:
+        sx, sy, sw, sh = mini_geometry(False)
+        mini_surface_window = webview.create_window(
+            "Freeda Launcher Surface", html=mini_orb.SURFACE_PAGE, min_size=(40, 40),
+            frameless=True, easy_drag=False, on_top=True, resizable=False,
+            hidden=True, js_api=mini_orb.Api(), x=sx, y=sy, width=sw, height=sh, **kwargs,
+        )
+
     x, y, w, h = mini_geometry(False)
     mini_window = webview.create_window(
-        "Freeda Launcher", html=mini_orb.PAGE, min_size=(40, 40),
+        "Freeda Launcher", html=mini_orb.ORB_PAGE if split else mini_orb.PAGE, min_size=(40, 40),
         frameless=True, easy_drag=False, on_top=True, resizable=False,
         js_api=mini_orb.Api(), x=x, y=y, width=w, height=h, **kwargs,
     )
     # No stackable widgets: `apply()` only ever raises this orb.
     mini_orb.standalone = True
     mini_orb.attach(mini_window, lambda: [], geometry=mini_geometry, orb_size=MINI_SIZE)
+    if split and mini_surface_window is not None:
+        print("[layout] two-window launcher (FREEDA_MINI_SPLIT)", flush=True)
+        mini_orb.attach_surface(mini_surface_window, geometry=mini_geometry)
     mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
     mini_orb.on_app = open_mini_app
     mini_orb.on_app_states = mini_app_states
@@ -2655,6 +2692,9 @@ def _main_mini() -> None:
         mini_orb.apply(mini_orb.mode)
 
     mini_window.events.loaded += on_mini_loaded
+
+    if split and mini_surface_window is not None:
+        mini_surface_window.events.loaded += mini_orb.on_surface_loaded
 
     def _post_start() -> None:
         for _ in range(3):

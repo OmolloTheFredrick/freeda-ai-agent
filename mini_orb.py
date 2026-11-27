@@ -31,6 +31,10 @@ def _desktop_level() -> int:
 LEVEL_DESKTOP = _desktop_level()
 LEVEL_FRONT = 24
 LEVEL_ORB = 25
+# The fan/prompt-box window sits one level *below* the orb, so it can never be
+# raised over the orb by a click and swallow clicks meant for the orb. Both are
+# above the ordinary widget stack.
+LEVEL_SURFACE = LEVEL_FRONT
 
 _BEHAVIOR = (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8)
 
@@ -43,6 +47,14 @@ VISUALS = ("orb", "face")
 # State
 # ---------------------------------------------------------------------------
 window: Any = None
+# The fan and the prompt box live in their own window. The orb's window is a
+# fixed 131 px box that never resizes, so no panel/fan resize can carry the orb
+# off its corner (decision 0075).
+surface: Any = None
+# Two-window launcher (decision 0075). Off by default: with it off the launcher
+# is exactly the single window it was before, and `use_split` is called by the
+# host once it knows it built the surface window too.
+SPLIT = False
 mode: int = STACK_BACK
 visual: str = os.environ.get("FREEDA_VISUAL", "orb").strip().lower()
 if visual not in VISUALS:
@@ -63,11 +75,16 @@ on_app_states: Optional[Callable[[], Dict[str, Dict[str, bool]]]] = None
 on_layout: Optional[Callable[[], None]] = None
 _widgets: Callable[[], List[Tuple[str, Any]]] = lambda: []
 _geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
+_surface_geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
 _orb_size = 131
 _last_place: Optional[Tuple[int, int, int, int]] = None
+_surface_shown = False
 _state = "idle"
 _busy = False
 _mini_focused = False
+# Which mini windows are key right now (two-window launcher, decision 0075).
+# Moving between the orb window and the surface window is not a loss of focus.
+_key_windows: set = set()
 _external_prompt = False
 _linger_until = 0.0
 # Set when the user hides the prompt box themselves (Ask marker, right click).
@@ -117,6 +134,13 @@ def attach(win: Any, widgets: Callable[[], List[Tuple[str, Any]]],
     window, _widgets, _geometry, _orb_size = win, widgets, geometry, orb_size
 
 
+def attach_surface(win: Any,
+                   geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None) -> None:
+    """Attach the window that carries the app fan and the prompt box."""
+    global surface, _surface_geometry
+    surface, _surface_geometry = win, geometry
+
+
 def current_geometry() -> Optional[Tuple[int, int, int, int]]:
     with _panel_lock:
         if not _geometry:
@@ -127,13 +151,35 @@ def current_geometry() -> Optional[Tuple[int, int, int, int]]:
             return _geometry(panel_open)
 
 
-def _js(code: str) -> None:
-    if window is None:
+def _eval(win: Any, code: str) -> None:
+    if win is None:
         return
     try:
-        window.evaluate_js(code)
+        win.evaluate_js(code)
     except Exception:
         pass
+
+
+def _js(code: str) -> None:
+    """Run JS in the orb window."""
+    _eval(window, code)
+
+
+def _js_surface(code: str) -> None:
+    """Run JS in the fan/prompt-box window."""
+    if SPLIT:
+        _eval(surface, code)
+
+
+def _js_panel(code: str) -> None:
+    """Run the prompt-box/app-fan JS in whichever window owns it."""
+    _js_surface(code) if SPLIT else _js(code)
+
+
+def _js_all(code: str) -> None:
+    """Run JS in the orb window, and in the surface too when it is split out."""
+    _js(code)
+    _js_surface(code)
 
 
 # ---------------------------------------------------------------------------
@@ -153,7 +199,26 @@ def _want_panel() -> bool:
     )
 
 
+def _want_surface() -> bool:
+    """The fan/prompt-box window is only up while one of them is showing."""
+    return bool(panel_open or radial_open)
+
+
+def use_split(on: bool) -> None:
+    """Run the launcher as two windows: a fixed orb and a fan/panel surface."""
+    global SPLIT
+    SPLIT = bool(on)
+
+
 def _place() -> None:
+    """Fit the launcher to the current panel/fan state."""
+    if SPLIT and surface is not None:
+        _place_surface()
+    else:
+        _place_single()
+
+
+def _place_single() -> None:
     """Fit the launcher window to the current panel/fan state.
 
     Identical rects are skipped: the panel/fan toggles ask to settle more than
@@ -200,13 +265,85 @@ def _place() -> None:
     _on_main(work)
 
 
+def _place_surface() -> None:
+    """Fit the fan/prompt-box window to the current state.
+
+    The orb window never resizes (decision 0075); only this window grows and
+    shrinks, always anchored bottom-right. It is ordered out while neither the
+    fan nor the prompt box is showing, so it never blocks clicks at rest.
+    """
+    global _last_place, _surface_shown
+    if surface is None or _surface_geometry is None:
+        return
+    try:
+        x, y, w, h = _surface_geometry(panel_open, radial_open)
+    except TypeError:
+        x, y, w, h = _surface_geometry(panel_open)
+    rect = (int(x), int(y), int(w), int(h))
+    shown = _want_surface()
+
+    def work() -> None:
+        global _last_place, _surface_shown
+        ns = _ns_window(surface)
+        if not shown:
+            if ns is not None:
+                try:
+                    ns.orderOut_(None)
+                except Exception:
+                    pass
+            # An ordered-out window cannot hold key focus; dropping it here means
+            # a missing blur event cannot keep the prompt box "focused".
+            _key_windows.discard("surface")
+            _surface_shown = False
+            _last_place = None      # force a refit on the next show
+            return
+        if ns is not None:
+            try:
+                if rect != _last_place or not _surface_shown:
+                    from AppKit import NSMakeRect, NSScreen  # type: ignore
+                    screen = NSScreen.screens()[0].frame()
+                    cocoa_y = screen.origin.y + screen.size.height - (y + h)
+                    ns.setFrame_display_animate_(
+                        NSMakeRect(screen.origin.x + x, cocoa_y, w, h),
+                        RESIZE_DISPLAYS, RESIZE_ANIMATES,
+                    )
+                ns.setCollectionBehavior_(_BEHAVIOR)
+                ns.setLevel_(LEVEL_SURFACE)
+                ns.orderFrontRegardless()
+            except Exception as exc:
+                print(f"[panel] could not resize the launcher window: {type(exc).__name__}: {exc}", flush=True)
+                return
+        else:
+            try:
+                if rect != _last_place:
+                    surface.resize(w, h)
+                    surface.move(x, y)
+                surface.show()
+            except Exception as exc:
+                print(f"[panel] could not resize the launcher window: {type(exc).__name__}: {exc}", flush=True)
+                return
+        _last_place = rect
+        _surface_shown = True
+        # The orb shares the surface's bottom-right corner and must stay above
+        # it, so the card and the markers never paint over it.
+        orb = _ns_window(window)
+        if orb is not None:
+            try:
+                orb.setLevel_(LEVEL_ORB)
+                orb.orderFrontRegardless()
+            except Exception:
+                pass
+
+    _on_main(work)
+
+
 def _expand() -> None:
-    _js(f"setLog({json.dumps(_log_lines)})")
-    _js(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
-    _js(f"setBusy({json.dumps(_busy)})")
-    _js(f"setRoute({json.dumps(_route)})")
-    _js(f"setState({json.dumps(_state)})")
-    _js("setPanel(true)")
+    _js_panel(f"setLog({json.dumps(_log_lines)})")
+    _js_panel(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
+    _js_panel(f"setBusy({json.dumps(_busy)})")
+    _js_panel(f"setRoute({json.dumps(_route)})")
+    _js_panel(f"setState({json.dumps(_state)})")
+    _js_panel("setPanel(true)")
 
 
 def _finish_collapse(generation: int) -> None:
@@ -228,7 +365,7 @@ def _finish_radial_close(generation: int) -> None:
 def _collapse(generation: int) -> None:
     # The panel can close while the fan is still up, so the card has to be taken
     # down and the window refitted to the fan alone.
-    _js("setPanel(false)")
+    _js_panel("setPanel(false)")
     timer = threading.Timer(0.24, _finish_collapse, args=(generation,))
     timer.daemon = True
     timer.start()
@@ -266,7 +403,7 @@ def set_radial(opened: bool) -> bool:
         radial_open = opened
         _radial_generation += 1
         generation = _radial_generation
-    _js(f"setRadial({json.dumps(opened)})")
+    _js_panel(f"setRadial({json.dumps(opened)})")
     refresh_panel()
     if opened:
         _place()
@@ -297,6 +434,8 @@ def toggle_panel() -> bool:
         _panel_hidden = not opening
     if opening:
         set_mini_focus(True)
+        if SPLIT:
+            focus_input()
     else:
         refresh_panel()
     return opening
@@ -318,7 +457,7 @@ def set_state(name: str) -> None:
         timer = threading.Timer(LINGER_SECONDS, refresh_panel)
         timer.daemon = True
         timer.start()
-    _js(f"setState({json.dumps(name)})")
+    _js_all(f"setState({json.dumps(name)})")
     refresh_panel()
 
 
@@ -328,7 +467,7 @@ def set_visual(name: str) -> str:
     name = (name or "").strip().lower()
     if name in VISUALS:
         visual = name
-        _js(f"setVisual({json.dumps(visual)})")
+        _js_all(f"setVisual({json.dumps(visual)})")
     return visual
 
 
@@ -351,28 +490,28 @@ def set_log(lines: List[str]) -> None:
     global _log_lines
     _log_lines = list(lines)
     if panel_open:
-        _js(f"setLog({json.dumps(_log_lines)})")
+        _js_panel(f"setLog({json.dumps(_log_lines)})")
 
 
 def set_reply(text: str, error: bool = False, is_html: bool = False) -> None:
     global _reply
     _reply = (text or "", bool(error), bool(is_html))
     if panel_open:
-        _js(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
+        _js_panel(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
 
 
 def set_route(label: str) -> None:
     global _route
     _route = label or ""
     if panel_open:
-        _js(f"setRoute({json.dumps(_route)})")
+        _js_panel(f"setRoute({json.dumps(_route)})")
 
 
 def set_busy(on: bool) -> None:
     global _busy
     _busy = bool(on)
     if panel_open:
-        _js(f"setBusy({json.dumps(_busy)})")
+        _js_panel(f"setBusy({json.dumps(_busy)})")
 
 
 def set_mini_focus(on: bool) -> None:
@@ -392,6 +531,40 @@ def set_mini_focus(on: bool) -> None:
             _focus_timer.start()
 
 
+def activate(who: str = "orb") -> None:
+    """A press on the launcher: bring the prompt box up."""
+    _key_windows.add(who)
+    set_mini_focus(True)
+
+
+def report_focus(on: bool, who: str = "orb") -> None:
+    """Track which mini window holds key focus, without opening the box.
+
+    The box is opened by a press (``set_mini_focus``), not by focus itself, so
+    clicking the orb must not raise it. Moving between the orb window and the
+    surface window is not a loss of focus, so the box stays up while either one
+    is key (two-window launcher, decision 0075).
+    """
+    global _focus_timer, _focus_generation
+    with _panel_lock:
+        if on:
+            _key_windows.add(who)
+            if _focus_timer is not None:
+                _focus_timer.cancel()
+                _focus_timer = None
+            return
+        _key_windows.discard(who)
+        if _key_windows:
+            return
+        _focus_generation += 1
+        generation = _focus_generation
+        if _focus_timer is not None:
+            _focus_timer.cancel()
+        _focus_timer = threading.Timer(0.25, _finish_focus_loss, args=(generation,))
+        _focus_timer.daemon = True
+        _focus_timer.start()
+
+
 def _finish_focus_loss(generation: int) -> None:
     global _mini_focused, _focus_timer
     with _panel_lock:
@@ -403,9 +576,24 @@ def _finish_focus_loss(generation: int) -> None:
 
 
 def on_loaded() -> None:
+    """Wire the orb page after it loads."""
     _js(f"setOrbSize({int(_orb_size)})")
     _js(f"setVisual({json.dumps(visual)})")
     _js(f"setState({json.dumps(_state)})")
+
+
+def on_surface_loaded() -> None:
+    """Wire the fan/prompt-box page after it loads."""
+    _js_surface(f"setOrbSize({int(_orb_size)})")
+    _js_surface(f"setVisual({json.dumps(visual)})")
+    _js_surface(f"setState({json.dumps(_state)})")
+    _js_surface(f"setLog({json.dumps(_log_lines)})")
+    _js_surface(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
+    _js_surface(f"setBusy({json.dumps(_busy)})")
+    _js_surface(f"setRoute({json.dumps(_route)})")
+    _js_surface(f"setRadial({json.dumps(radial_open)})")
+    _js_surface(f"setPanel({json.dumps(panel_open)})")
+    _place()
 
 
 # ---------------------------------------------------------------------------
@@ -502,13 +690,21 @@ def cycle() -> int:
 
 
 def focus_input() -> None:
+    """Put the caret in the prompt box, raising the window that owns it."""
+    target = surface if (SPLIT and surface is not None) else window
+
+    if SPLIT:
+        # Focus the input before the window is raised, so the caret is already
+        # in place when the window becomes key.
+        _js_surface("var q = document.getElementById('q'); if (q) q.focus();")
+
     def work() -> None:
         try:
             from AppKit import NSApplication  # type: ignore
             NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
         except Exception:
             pass
-        ns = _ns_window(window)
+        ns = _ns_window(target)
         if ns is not None:
             try:
                 ns.makeKeyAndOrderFront_(None)
@@ -560,8 +756,14 @@ class Api:
     def focus_input(self) -> None:
         focus_input()
 
-    def focus_changed(self, on: bool) -> None:
-        set_mini_focus(on)
+    def focus_changed(self, on: bool, who: str = "orb") -> None:
+        if SPLIT:
+            report_focus(bool(on), who)
+        else:
+            set_mini_focus(bool(on))
+
+    def activate(self, who: str = "orb") -> None:
+        activate(who)
 
     def cycle_visual(self) -> str:
         return cycle_visual()
@@ -573,8 +775,9 @@ class Api:
 # ---------------------------------------------------------------------------
 # Page
 # ---------------------------------------------------------------------------
-PAGE = r"""<!DOCTYPE html>
+_PAGE = r"""<!DOCTYPE html>
 <html><head><meta charset="utf-8">
+<script>window.MINI_ROLE = "__MINI_ROLE__";</script>
 <style>
 :root { --h: 214; --R: 28px; --orb: 131px; }
 * { box-sizing: border-box; }
@@ -585,6 +788,14 @@ html, body {
   user-select: none; -webkit-user-select: none;
 }
 #wrap { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: flex-end; }
+
+/* Two-window launcher (decision 0075): the orb window paints only the orb; the
+   surface window paints only the app fan and the prompt box. Keeping the orb
+   out of every resizing window is what stops the resize from carrying it to the
+   window's top-left for a frame. */
+body.orb-only #panel, body.orb-only #radial-track, body.orb-only #radial-apps,
+body.orb-only #link { display: none; }
+body.surface-only #orbbox, body.surface-only #name { display: none; }
 
 /* Reasoning card + quick input (left of the globe) */
 #panel {
@@ -797,6 +1008,16 @@ body.card-hidden #link { opacity: 0; }
   <div id="orbbox"><canvas id="c"></canvas><div id="name">Freeda</div></div>
 </div>
 <script>
+// The same page runs in up to two windows (decision 0075):
+//   single  - one window holds the orb, the fan and the prompt box (default)
+//   orb     - the fixed-size orb window
+//   surface - the fan/prompt-box window that grows and shrinks
+const ROLE = window.MINI_ROLE || 'single';
+const IS_SURFACE = ROLE === 'surface';
+const IS_SPLIT = ROLE !== 'single';
+const WHO = IS_SURFACE ? 'surface' : 'orb';
+document.body.classList.toggle('orb-only', ROLE === 'orb');
+document.body.classList.toggle('surface-only', IS_SURFACE);
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -997,6 +1218,9 @@ const STATES = {
 const cur = Object.assign({}, STATES.idle);
 let target = 'idle';
 let visual = 'orb';
+// The surface window has no orb to drive the card's colour, so it smooths the
+// state hue itself with the same time constant; both windows stay in step.
+let curHue = 214;
 
 // Particle constellation, ported from the workspace left panel's drawDots: a
 // spherical shell of points joined by proximity lines, replacing the globe's
@@ -1760,9 +1984,17 @@ function setBusy(on) {
 function linkCircle() {
   return visual === 'face' ? Face.linkCircle() : [CX, CY, R * 1.06];
 }
+// The orb's box in this document's coordinates. When the orb is split into its
+// own window it sits at this window's bottom-right corner, so the link still
+// meets its rim (decision 0075).
+function orbRect() {
+  if (!IS_SURFACE) return cv.getBoundingClientRect();
+  const o = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--orb')) || 131;
+  return { left: window.innerWidth - o, top: window.innerHeight - o, width: o, height: o };
+}
 function drawLink() {
   if (!panelOn || document.body.classList.contains('card-hidden')) return;
-  const c = $('card').getBoundingClientRect(), o = cv.getBoundingClientRect();
+  const c = $('card').getBoundingClientRect(), o = orbRect();
   const dx = c.right + 3, dy = c.top + 3;
   const lc = linkCircle(), ox = o.left + lc[0], oy = o.top + lc[1], rr = lc[2];
   const ang = Math.atan2(dy - oy, dx - ox);
@@ -1800,7 +2032,8 @@ function drawMiniWave(t, level, hue) {
 
 // quick input
 function api() { return window.pywebview && window.pywebview.api ? window.pywebview.api : null; }
-function notifyFocus(focused) { const a = api(); if (a && a.focus_changed) a.focus_changed(!!focused); }
+function notifyFocus(focused) { const a = api(); if (a && a.focus_changed) a.focus_changed(!!focused, WHO); }
+function notifyActivate() { const a = api(); if (a && a.activate) a.activate(WHO); }
 let userActivated = false;
 window.addEventListener('pointerdown', (ev) => {
   userActivated = true;
@@ -1808,9 +2041,28 @@ window.addEventListener('pointerdown', (ev) => {
   // click owns the fan, each marker runs its own action, and right click (or
   // Ask) is the explicit way to flip the panel.
   const onMarker = ev.target && ev.target.closest ? ev.target.closest('.radial-app') : null;
+  if (IS_SURFACE) {
+    // This window only exists while the box or the fan is up; a press on it is
+    // engagement, except on a marker (that marker owns the press).
+    if (!onMarker) { notifyFocus(true); notifyActivate(); }
+    return;
+  }
+  if (IS_SPLIT) {
+    // The orb window becoming key is not a loss of focus for the surface, so
+    // report it even when the press is on the orb. Only a press beside the orb
+    // opens the box.
+    notifyFocus(true);
+    if (!inside(ev) && !onMarker) notifyActivate();
+    return;
+  }
   if (!radialOn && !inside(ev) && !onMarker) notifyFocus(true);
 }, true);
-window.addEventListener('focus', () => { if (userActivated && !radialOn) notifyFocus(true); });
+window.addEventListener('focus', () => {
+  // Two windows: keep the surface's claim on focus intact when the orb window
+  // takes the keyboard. One window: unchanged behaviour.
+  if (IS_SPLIT) notifyFocus(true);
+  else if (userActivated && !radialOn) notifyFocus(true);
+});
 window.addEventListener('blur', () => notifyFocus(false));
 $('hide-card').addEventListener('click', (ev) => {
   ev.stopPropagation();
@@ -1870,6 +2122,7 @@ function togglePrompt() {
 // The orb's left click swings the app fan open or shut and leaves the prompt
 // box alone; app entries stay decorative until their actions are wired up.
 function inside(ev) {
+  if (IS_SURFACE) return false;        // no orb in this window
   const r = cv.getBoundingClientRect();
   const rad = visual === 'face' ? Face.hitRadius() : R * 1.25;
   return Math.hypot(ev.clientX - (r.left + CX), ev.clientY - (r.top + CY)) <= rad;
@@ -1914,18 +2167,26 @@ function frame(now) {
 
   const k = 1 - Math.exp(-dt * 2.5);
   const S = STATES[target];
-  for (const key in S) cur[key] += (S[key] - cur[key]) * k;
-  updateVoice(t, dt, target);
-  kick *= Math.exp(-dt * 5);
-  voice = Math.max(voice, kick * 0.85);
-  hover += (hoverT - hover) * (1 - Math.exp(-dt * 8));
-  rot += dt * cur.spin;
-  // The constellation turns a touch faster than the globe, matching the feel
-  // of the workspace left panel that it is ported from.
-  cloudRot += dt * (0.45 + cur.spin * 0.9);
-  document.documentElement.style.setProperty('--h', cur.hue.toFixed(1));
-  draw(t, rot);
-  if (panelOn) drawMiniWave(t, clamp((WAVE_LEVEL[curState] || 0.2) * 0.6 + voice * 0.8, 0, 1), cur.hue);
+  let hue;
+  if (IS_SURFACE) {
+    // No orb in this window: only the card's hue and waveform follow the state.
+    curHue += (S.hue - curHue) * k;
+    hue = curHue;
+  } else {
+    for (const key in S) cur[key] += (S[key] - cur[key]) * k;
+    updateVoice(t, dt, target);
+    kick *= Math.exp(-dt * 5);
+    voice = Math.max(voice, kick * 0.85);
+    hover += (hoverT - hover) * (1 - Math.exp(-dt * 8));
+    rot += dt * cur.spin;
+    // The constellation turns a touch faster than the globe, matching the feel
+    // of the workspace left panel that it is ported from.
+    cloudRot += dt * (0.45 + cur.spin * 0.9);
+    hue = cur.hue;
+    draw(t, rot);
+  }
+  document.documentElement.style.setProperty('--h', hue.toFixed(1));
+  if (panelOn) drawMiniWave(t, clamp((WAVE_LEVEL[curState] || 0.2) * 0.6 + (IS_SURFACE ? 0 : voice * 0.8), 0, 1), hue);
 
   requestAnimationFrame(frame);
 }
@@ -1933,3 +2194,15 @@ requestAnimationFrame(frame);
 </script>
 </body></html>
 """
+
+
+def _role_page(role: str) -> str:
+    return _PAGE.replace("__MINI_ROLE__", role)
+
+
+# The same document in its three roles (see the script's ROLE block). The
+# default launcher is still the single window, unchanged (decision 0075).
+SINGLE_PAGE = _role_page("single")
+ORB_PAGE = _role_page("orb")
+SURFACE_PAGE = _role_page("surface")
+PAGE = SINGLE_PAGE
