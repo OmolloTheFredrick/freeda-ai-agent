@@ -366,8 +366,12 @@ function renderModeOptions() {
   const cy = GY || CY || H * 0.42;
   const baseR = GR || R || 100;
   const fanY = cy + baseR * 0.1;
-  const spreadX = 1.12;
-  const radius = Math.max(36, Math.min(baseR * 1.8, (cx - 32) / spreadX, (W - cx - 32) / spreadX, fanY - 24));
+  // Generous, circular fan: the window is the real cap (the orb is 440 wide),
+  // so push the radius to the widest the window allows and keep the icons off
+  // the clips. A 48px token needs 24px of half-width plus a small breathing
+  // gap, hence the 26px side pad; a circle keeps every neighbour gap even.
+  const spreadX = 1.0;
+  const radius = Math.max(36, Math.min(baseR * 2.4, (cx - 26) / spreadX, (W - cx - 26) / spreadX, fanY - 24));
   const startDeg = -166, endDeg = -14;
   const step = (endDeg - startDeg) / (MODE_OPTIONS.length - 1);
   const reuse = root.children.length === MODE_OPTIONS.length;
