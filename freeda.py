@@ -167,8 +167,12 @@ INTL_BBC_FEEDS = [
 FAV_TECHCRUNCH = ("TechCrunch", "https://techcrunch.com/feed/")
 
 # Orb ----------------------------------------------------------------------
-ORB_WIDTH = 440
-ORB_HEIGHT = 700
+# Roomier orb window: 440x700 clustered the radial mode fan (decision 0087);
+# a wider window lets the fan breathe. compute_layout still clamps the width to
+# the available centre column and the height to the screen, so small displays
+# shrink it.
+ORB_WIDTH = 560
+ORB_HEIGHT = 820
 
 # ---------------------------------------------------------------------------
 # Singletons
@@ -1758,6 +1762,24 @@ def _close_all() -> None:
                 pass
 
 
+def _close_all_soon() -> None:
+    """Close every window just after the current ``js_api`` call returns.
+
+    A pywebview ``js_api`` call runs on a worker thread and returns its result
+    with ``evaluate_js``, which queues the JS callback on the main loop and then
+    blocks on a semaphore until the main thread runs it (``webview.util
+    .js_bridge_call`` -> ``cocoa.evaluate_js``). If the handler destroys the
+    window first, ``windowWillClose_`` stops the run loop, the completion never
+    runs and the (non-daemon) worker blocks forever -- the process hangs with
+    the window already gone. That is the large orb's close button. Destroying
+    synchronously or from an immediate thread both lose that race (verified with
+    an off-screen pywebview probe); a short timer lets the ``js_api`` return and
+    the completion fire first. ``Window.destroy`` already marshals the native
+    close to the main thread, so tearing down from the timer thread is safe.
+    """
+    threading.Timer(0.3, _close_all).start()
+
+
 def _toggle_workspace() -> None:
     """Raise or lower the Freeda Workspace overlay (bar grid button / hotkey)."""
     global workspace_open
@@ -1819,12 +1841,12 @@ class BarApi:
     def toggle_workspace(self) -> None:
         _toggle_workspace()
     def close_all(self) -> None:
-        _close_all()
+        _close_all_soon()
 
 
 class SysApi:
     def close_all(self) -> None:
-        _close_all()
+        _close_all_soon()
 
 
 class JiraApi:
@@ -1838,7 +1860,7 @@ class JiraApi:
         jira_refresh_event.set()
 
     def close_all(self) -> None:
-        _close_all()
+        _close_all_soon()
 
 
 class NewsApi:
@@ -1907,7 +1929,7 @@ class NewsApi:
         _news_render(news_items_cache, news_status_cache)
 
     def close_all(self) -> None:
-        _close_all()
+        _close_all_soon()
 
 
 # The big orb's JS bridge lives in assistant.py: it routes a request by the Brain/Work modes,
@@ -2384,7 +2406,7 @@ def _main_orb() -> None:
     )
     assistant.configure(
         client=_client, orb_window=lambda: orb_window, system_prompt=SYSTEM_PROMPT,
-        close_all=_close_all, relayout=_relayout_orb,
+        close_all=_close_all_soon, relayout=_relayout_orb,
     )
     threading.Thread(target=lambda: assistant.Z._kokoro_model(), daemon=True).start()
 
@@ -2790,7 +2812,7 @@ def _main_mini() -> None:
     mini_orb.on_app_states = mini_app_states
     assistant.configure(
         client=_client, orb_window=lambda: mini_window, system_prompt=SYSTEM_PROMPT,
-        close_all=_close_all, relayout=_relayout_mini,
+        close_all=_close_all_soon, relayout=_relayout_mini,
     )
     threading.Thread(target=lambda: assistant.Z._kokoro_model(), daemon=True).start()
 
@@ -2923,7 +2945,7 @@ def _main_desktop(mode: str) -> None:
             frameless=True, easy_drag=False, resizable=True,
             js_api=recent_work.Api(), **geom("recent"), **kwargs,
         )
-        recent_work.attach(recent_window, stop_event, _close_all)
+        recent_work.attach(recent_window, stop_event, _close_all_soon)
 
     orb_window = webview.create_window(
         "Freeda", html=ORB_PAGE,
@@ -2965,7 +2987,7 @@ def _main_desktop(mode: str) -> None:
         mini_orb.on_layout = None
     assistant.configure(
         client=_client, orb_window=lambda: orb_window, system_prompt=SYSTEM_PROMPT,
-        close_all=_close_all, relayout=apply_layout,
+        close_all=_close_all_soon, relayout=apply_layout,
     )
     threading.Thread(target=lambda: assistant.Z._kokoro_model(), daemon=True).start()
 
