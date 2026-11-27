@@ -56,6 +56,7 @@
       "email",
       "media",
       "mpesa_transactions",
+      "recent_updates",
       "session_search",
       "session_recall",
       "session_read",
@@ -118,6 +119,7 @@
       "media",
       "mpesa_transactions",
       "email",
+      "recent_updates",
       "session_search",
       "session_recall",
       "session_read",
@@ -242,6 +244,11 @@
       "cmd": "/mpesa",
       "desc": "Search or summarize locally received M-PESA transactions",
       "source": "mpesa_tool"
+    },
+    "recent_updates": {
+      "cmd": "/recent",
+      "desc": "One digest of news, Jira, email, recent work and banking",
+      "source": "recent_updates_tool"
     },
     "memory_search": {
       "cmd": "/memory",

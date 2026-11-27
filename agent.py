@@ -30,6 +30,7 @@ from simple_web_search_tool import SimpleWebSearchTool
 from mode_tool import SwitchModeTool
 from media_control_tool import MediaControlTool
 from mpesa_tool import MpesaTransactionsTool
+import recent_updates
 from working_tools import (  # M0: per-session working memory
     WorkingAddTool, WorkingGetTool, WorkingUpdateTool, WorkingDoneTool,
     WorkingClearTool,
@@ -199,6 +200,12 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     ordered.insert(0, SwitchModeTool())
     ordered.extend([JiraSearchTool(), JiraGetTool(), JiraCreateTool(), EmailTool(), MediaControlTool(),
                     MpesaTransactionsTool()])
+    # R1 recent-updates digest. Inert unless FREEDA_RECENT_UPDATES is on: the
+    # tool is not registered at all, so no mode's allowlist can offer it.
+    if recent_updates.enabled():
+        from recent_updates_tool import RecentUpdatesTool
+
+        ordered.append(RecentUpdatesTool())
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
     # M2 long-term memory store: the new surface beside the aliases above.
