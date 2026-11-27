@@ -572,6 +572,14 @@ Not fixed. Candidates, cheapest first:
    older than a few minutes is recorded `stopped` with a neutral note, so it
    does not silently disappear.
 
+**Resolved (2026-11-28, decision 0092):** candidate 3 is fixed on the read side.
+`live_turn.recover_turns` refolds a *finished* journalled turn the conversation
+log missed onto the log when history is read — desktop (`WorkspaceApi._recover_lost_turn`)
+and phone (`mobile_bridge.chat_history`) — reconciling a turn whose driver is gone
+to `stopped` first, so an interrupted turn no longer disappears. Candidates 1 and
+2 (a code turn blocking on an interactive card; a stalled generation with no
+wall-clock guard) remain open.
+
 ### What is UNKNOWN (checked)
 
 - Whether the 14-minute generation was a provider stall or a model loop. The

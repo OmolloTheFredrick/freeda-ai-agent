@@ -164,6 +164,19 @@ last text block; the whole stream still lands in `blocks` for the fold.
 `live_turn.begin(t, source, mode_name)` without it (`:270`); `run_turn` passes it
 (`:1107`). Latent today, a cross-principal leak tomorrow. Pass it (§5, Phase 1).
 
+### 2.7 A restart-cut turn lost its assistant row (fixed)
+
+Status note, 2026-11-28: a code turn wrote its user row before it ran and its
+assistant row only after the stream completed, so a stop, an error or an
+in-place restart that skipped the append left the prompt with an empty fold — the
+reply, thoughts, tool calls and events gone (incident 005). The session journal
+kept them all along, so `live_turn.recover_turns` now refolds a finished turn the
+conversation log missed onto the log when history is read (desktop
+`WorkspaceApi._recover_lost_turn`, phone `mobile_bridge.chat_history`), an orphan
+first reconciled to `stopped`. Recorded as decision 0092 and
+`IMPLEMENTATION_PLAN.md` §22.17; this is the history half of the fold-continuity
+work, not a change to the live fold itself.
+
 ---
 
 ## 3. What is already true

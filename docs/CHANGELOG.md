@@ -39,6 +39,32 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — An interrupted code turn is recovered from the live journal (0092)
+
+- Status: shipped (defect fix, no flag).
+- Why: a code turn wrote its user row up front but its assistant row only on
+  success, so a stopped, errored or restart-cut turn left the prompt with nothing
+  under it — its reply, thoughts, tool calls and events vanished from the fold
+  after a restart (incident 005: "the last turns unto where I interrupted are not
+  here after restart").
+- What changed: `live_turn.recover_turns` refolds a *finished* journalled turn
+  the conversation log missed onto the log on read — its blocks translated to the
+  log's `type` shape, the reply as `content` (falling back to the last streamed
+  text block on a stop), and a `Stopped`/`Failed` event row for a turn that did
+  not complete. An orphan turn is reconciled to `stopped` and that end is
+  persisted first, so every reader agrees. `WorkspaceApi._recover_lost_turn`
+  routes the desktop's two history reads through it and `mobile_bridge.chat_history`
+  does the same for the phone, so already-lost turns are backfilled on the next
+  read and new turns are kept from now on.
+- Flags: none. A read-side defect fix, like 22.14–22.16; recovery is a no-op
+  wherever the journal is empty, so the legacy path is unchanged.
+- Verification: `pytest tests/ -q` → **986 passed** (baseline 977 on 2026-11-28,
+  before the edit); `tests/test_live_turn_recovery.py` adds 9 tests. Evals: memory
+  41/41 and recall 11/11.
+- Reference: decision 0092; incident 005.
+
+---
+
 ## 2026-11-28 — The app tool is offered in chat and voice (0091)
 
 - Status: behind flag `FREEDA_APP_TOOL` (default off; enabled in the owner's

@@ -518,3 +518,31 @@ pre-emptive half, so a turn proceeds instead of stalling first.
 Open: the threshold's headroom over the 4 MB cap is not measured per provider;
 and the fresh session gets the compact hand-over plus the capped replay, not a
 model-written summary (structured compaction remains the on-demand path).
+
+### 22.17 An interrupted code turn is recovered from the journal (incident 005)
+
+Status: done 2026-11-28. Written up in `docs/INCIDENTS.md` and recorded as
+decision 0092.
+
+Incident 005's third root cause: a code turn wrote its user row before it ran and
+its assistant row only after the stream completed (`freeda_core/coding_agents/opencode.py:216`,
+`:387`), so a stop, an error or an in-place restart that skipped `:387` left the
+prompt with an empty fold — its reply, thoughts, tool calls and events gone. The
+session live journal `~/.freeda/live/<principal>/<session>.jsonl` kept the turn
+throughout, because `WorkspaceApi.finish_live_turns_for_restart` and
+`live_turn.finish_all_local` close it before the re-exec.
+
+- `live_turn.recover_turns(principal, session, rows)` splits the session journal
+  per `turn` row, folds each, reconciles a turn whose driver has gone to `stopped`
+  and persists that end, then inserts a synthetic assistant row after any bare
+  user row: blocks translated to the log's `type` shape, the reply (or the last
+  streamed text block on a stop) as `content`, and a `Stopped`/`Failed` event for
+  a turn that did not complete.
+- `workspace.WorkspaceApi._recover_lost_turn` (`workspace.py:6448`) wraps it for
+  `_open_conversation` (`:6465`) and the previous-page read (`:6491`);
+  `mobile_bridge.chat_history` (`mobile_bridge.py:563`) uses it for the phone's
+  code history. Already-lost turns backfill on the next read.
+
+No new flag; a read-side defect fix, like 22.14–22.16. Tests:
+`tests/test_live_turn_recovery.py` (9). Full suite on 2026-11-28: 986 passed
+(baseline 977).
