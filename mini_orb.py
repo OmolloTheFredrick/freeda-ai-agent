@@ -1030,8 +1030,10 @@ document.body.classList.toggle('orb-only', ROLE === 'orb');
 document.body.classList.toggle('surface-only', IS_SURFACE);
 const $ = (id) => document.getElementById(id);
 // The launcher's Dock icon, injected by the host; empty when the host has none.
-const FREEDA_FACE = window.FREEDA_FACE && window.FREEDA_FACE !== '__FREEDA_FACE__'
-  ? window.FREEDA_FACE : '';
+// Matched by shape, not by a sentinel: the host replaces the placeholder
+// everywhere in the template, so a literal comparison would end up comparing
+// the icon with itself and always fall back to the glyph (decision 0076).
+const FREEDA_FACE = /^data:image\//.test(window.FREEDA_FACE || '') ? window.FREEDA_FACE : '';
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hsla = (h, s, l, a) => 'hsla(' + h.toFixed(1) + ',' + s + '%,' + l + '%,' + clamp(a, 0, 1).toFixed(3) + ')';
@@ -1076,7 +1078,7 @@ function radialButton(app) {
   // A marker can carry the launcher's Dock icon (the Freeda face) instead of a
   // drawn glyph; without one it keeps a small orb, so the marker is never
   // blank (decision 0076).
-  const face = app.face && FREEDA_FACE && FREEDA_FACE !== '__FREEDA_FACE__' ? FREEDA_FACE : '';
+  const face = app.face && FREEDA_FACE ? FREEDA_FACE : '';
   const glyph = face
     ? '<img class="radial-app-face" src="' + face + '" alt="">'
     : '<svg viewBox="0 0 24 24" aria-hidden="true">' +

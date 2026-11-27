@@ -2825,7 +2825,10 @@ def main() -> None:
         # Both orbs run under the one Dock identity, so they share a tile.
         FREEDA_IDENTITY.adopt(sys.argv[1:])
     # The fan's Freeda marker wears that same face (no-op if it cannot be read).
-    mini_orb.configure_face(_launcher_face_uri())
+    face = _launcher_face_uri()
+    mini_orb.configure_face(face)
+    print(f"[layout] fan marker face: {'dock icon' if face else 'drawn glyph'} ({len(face)} chars)",
+          flush=True)
     WINDOW_MODE = mode
     if mode == "mini":
         _main_mini()

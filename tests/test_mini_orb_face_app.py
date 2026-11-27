@@ -56,8 +56,9 @@ def test_the_face_marker_is_cropped_to_the_marker_circle():
 
 def test_the_marker_falls_back_when_the_host_has_no_icon():
     # The page's own guard, not just the Python one: an unresolved placeholder
-    # must not be used as an image source.
-    assert "FREEDA_FACE !== '__FREEDA_FACE__'" in mini_orb.PAGE
+    # must not be used as an image source. The guard matches by shape, because
+    # the host replaces the placeholder everywhere in the template.
+    assert "/^data:image\\//.test(window.FREEDA_FACE" in mini_orb.PAGE
 
 
 # ---------------------------------------------------------------------------
