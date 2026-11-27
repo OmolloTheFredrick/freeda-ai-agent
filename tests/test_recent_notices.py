@@ -140,6 +140,80 @@ def test_desktop_notify_honours_the_opt_out(monkeypatch):
     assert calls == []
 
 
+def test_desktop_notify_prefers_a_freeda_bundle_identity(monkeypatch, tmp_path):
+    """A banner posted through Freeda's bundle keeps Freeda's name and icon."""
+    import subprocess
+
+    fake_python = tmp_path / "Python"
+    fake_python.write_text("")
+    helper = tmp_path / "notify_helper.py"
+    helper.write_text("")
+    monkeypatch.setattr(rn, "_freeda_app_python", lambda: fake_python)
+    monkeypatch.setattr(rn, "_NOTIFY_HELPER", helper)
+    monkeypatch.delenv(rn.ENV_DESKTOP, raising=False)
+    calls = []
+    monkeypatch.setattr(
+        subprocess, "run",
+        lambda *a, **k: calls.append((a, k)) or subprocess.CompletedProcess(a, 0))
+
+    rn.desktop_notify({"label": "New mail: T", "detail": "from A"})
+
+    assert len(calls) == 1
+    argv = calls[0][0][0]
+    assert argv[0] == str(fake_python) and argv[1] == str(helper)
+    assert argv[2] == "Freeda"
+    assert "New mail: T" in argv[3] and "from A" in argv[3]
+
+
+def test_desktop_notify_falls_back_to_osascript_without_a_freeda_bundle(monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(rn, "_freeda_app_python", lambda: None)
+    monkeypatch.delenv(rn.ENV_DESKTOP, raising=False)
+    calls = []
+    monkeypatch.setattr(
+        subprocess, "run",
+        lambda *a, **k: calls.append(a) or subprocess.CompletedProcess(a, 0))
+
+    rn.desktop_notify({"label": "x"})
+
+    assert len(calls) == 1 and calls[0][0][0] == "osascript"
+
+
+def test_desktop_notify_falls_back_when_the_helper_fails(monkeypatch, tmp_path):
+    import subprocess
+
+    fake_python = tmp_path / "Python"
+    fake_python.write_text("")
+    helper = tmp_path / "notify_helper.py"
+    helper.write_text("")
+    monkeypatch.setattr(rn, "_freeda_app_python", lambda: fake_python)
+    monkeypatch.setattr(rn, "_NOTIFY_HELPER", helper)
+    monkeypatch.delenv(rn.ENV_DESKTOP, raising=False)
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 2 if argv[0] == str(fake_python) else 0)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    rn.desktop_notify({"label": "x"})
+
+    assert len(calls) == 2 and calls[1][0] == "osascript"
+
+
+def test_freeda_app_python_is_none_without_a_bundle(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert rn._freeda_app_python() is None
+
+
+def test_notify_helper_rejects_missing_arguments():
+    import notify_helper
+
+    assert notify_helper.main(["notify_helper.py"]) == 2
+
+
 # ---------------------------------------------------------------------------
 # The Messages reader path (forwarded SMS)
 # ---------------------------------------------------------------------------

@@ -29,6 +29,11 @@ ENV_SOURCES = "FREEDA_RECENT_NOTICES_SOURCES"
 ENV_INTERVAL = "FREEDA_RECENT_NOTICES_SECONDS"
 ENV_DESKTOP = "FREEDA_NOTIFY_DESKTOP"
 
+#: Bundles whose interpreter gives a banner Freeda's name and icon, best first.
+#: Without one, the banner falls back to ``osascript`` ("Script Editor", pencil).
+_NOTIFIER_BUNDLES = ("Freeda Terminal.app", "Freeda.app", "Freeda Workspace.app")
+_NOTIFY_HELPER = Path(__file__).with_name("notify_helper.py")
+
 #: Sources worth a live banner. News and work are pull-only: they have no
 #: stable "new event", so they stay in the digest and out of the banners.
 DEFAULT_SOURCES = ("email", "jira")
@@ -266,6 +271,49 @@ def emit(notices: list[dict[str, Any]],
     return sent
 
 
+def _freeda_app_python() -> Optional[Path]:
+    """The interpreter inside an installed Freeda app bundle, if there is one."""
+    root = Path.home() / "Library" / "Application Support" / "Freeda"
+    for name in _NOTIFIER_BUNDLES:
+        exe = root / name / "Contents" / "MacOS" / "Python"
+        if exe.is_file():
+            return exe
+    return None
+
+
+def _helper_env() -> dict[str, str]:
+    """Environment for the helper: this interpreter's site-packages first."""
+    import sys
+
+    env = dict(os.environ)
+    site = [p for p in sys.path if p.endswith("site-packages")]
+    if site:
+        parts = site + [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
+        env["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(parts))
+    return env
+
+
+def _post_freeda_banner(title: str, text: str) -> bool:
+    """Deliver through a Freeda bundle so the banner carries Freeda's icon.
+
+    Returns False when no bundle or helper is available, so the caller can fall
+    back to ``osascript`` (which shows the "Script Editor" pencil).
+    """
+    python = _freeda_app_python()
+    if python is None or not _NOTIFY_HELPER.is_file():
+        return False
+    try:
+        import subprocess
+
+        done = subprocess.run(
+            [str(python), str(_NOTIFY_HELPER), title, text],
+            timeout=5, check=False, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, env=_helper_env())
+    except Exception:  # noqa: BLE001 - a banner must never break a poll
+        return False
+    return getattr(done, "returncode", 1) == 0
+
+
 def desktop_notify(notice: dict[str, Any]) -> None:
     """A macOS Notification Center banner. Best-effort; never raises.
 
@@ -277,6 +325,8 @@ def desktop_notify(notice: dict[str, Any]) -> None:
     label = str(notice.get("label") or "Freeda")
     detail = str(notice.get("detail") or "")
     body = f"{label} — {detail}" if detail else label
+    if _post_freeda_banner("Freeda", body):
+        return
     try:
         import subprocess
 

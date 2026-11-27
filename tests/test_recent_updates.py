@@ -271,3 +271,11 @@ def test_agent_offers_the_tool_when_the_flag_is_on(monkeypatch):
 
     names = {t.name for t in agent.select_tools({}, {}, mode="chat")[0]}
     assert "recent_updates" in names
+
+
+def test_chat_mode_default_includes_the_tool_name():
+    """The in-code chat default matches the shipped ``freeda_tools.json``."""
+    import context
+
+    assert "recent_updates" in (context.DEFAULT_MODE_TOOL_NAMES.get("chat") or [])
+

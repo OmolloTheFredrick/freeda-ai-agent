@@ -59,6 +59,7 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
         "working_memory_add", "working_memory_clear", "working_memory_get",
         "session_search", "session_recall", "session_read", "session_list",
         "compact_now",
+        "recent_updates",
         "status_set", "status_get",
     ],
     "plan": [
