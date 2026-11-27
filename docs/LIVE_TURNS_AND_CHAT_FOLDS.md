@@ -508,8 +508,12 @@ earlier parts fold, and the tail is hidden once the turn stops.
 
 ### Phase 5 — orbs
 
-App/launch icon, show/hide the large orb, smoother fan (**shipped**, decisions
-0065, 0068 and 0069: reuse markers on resize; fast, unstaggered close; hold the
+App/launch icon and unify large + mini (**shipped**, decision 0076: the fan
+gains a Freeda marker that wears the launcher's own Dock face, raises the big
+orb when it is up and starts it when it is not; both orbs adopt one Dock
+identity, `FREEDA_IDENTITY`); show/hide a standalone orb (open); smoother fan
+(**shipped**, decisions 0065,
+0068 and 0069: reuse markers on resize; fast, unstaggered close; hold the
 window at fan size until the markers retract, and build them before the open
 class so the first open animates too; and drop both the synchronous display and
 the resize animation on the native frame change so the orb holds its bottom-right
@@ -518,7 +522,7 @@ having been superseded by decision 0070; a 0072 attempt to blank the prompt box
 for that frame change was reverted because it brought the jump back, decision
 0074; and the two-window launcher that removes the cause — a fixed orb window
 plus a separate fan/prompt-box window, **built behind `FREEDA_MINI_SPLIT` with
-the flag off by default**, decision 0075), unify large + mini.
+the flag off by default**, decision 0075).
 
 ---
 
