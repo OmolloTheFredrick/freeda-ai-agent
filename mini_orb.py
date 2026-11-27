@@ -168,17 +168,22 @@ def _place() -> None:
     except TypeError:
         x, y, w, h = _geometry(panel_open)
     rect = (int(x), int(y), int(w), int(h))
+    if rect == _last_place:
+        return
+
+    # Blank the prompt box for the frame change: the window server rescales the
+    # surface it already has (decision 0070), and a wide card rescaled mid-move
+    # reads as a band across the middle. The orb and the fan markers are not
+    # inside #panel, so they keep their place. This must run on the caller's
+    # thread: evaluate_js blocks until the page answers, and the frame change
+    # itself runs on the main thread, so calling it from there deadlocks.
+    _js("document.body.classList.add('resizing')")
 
     def work() -> None:
         global _last_place
         if rect == _last_place:
             return
         try:
-            # Blank the prompt box for the frame change: the window server
-            # rescales the surface it already has (decision 0070), and a wide
-            # card rescaled mid-move reads as a band across the middle. The orb
-            # and the fan markers are not inside #panel, so they keep their place.
-            _js("document.body.classList.add('resizing')")
             # One native frame change, anchored bottom-right, with both the
             # synchronous display and the resize animation off (RESIZE_DISPLAYS,
             # RESIZE_ANIMATES) so the orb keeps its screen corner instead of being
@@ -200,13 +205,12 @@ def _place() -> None:
             _last_place = rect
         except Exception as exc:
             print(f"[panel] could not resize the launcher window: {type(exc).__name__}: {exc}", flush=True)
-        finally:
-            # Reveal on the paint after the reflow, so the box never shows laid
-            # out for the old viewport.
-            _js("requestAnimationFrame(function(){requestAnimationFrame("
-                "function(){document.body.classList.remove('resizing')})})")
 
     _on_main(work)
+    # The main queue runs this after the frame change, and the two frames let
+    # WebKit reflow before the box reappears.
+    _js("requestAnimationFrame(function(){requestAnimationFrame("
+        "function(){document.body.classList.remove('resizing')})})")
 
 
 def _expand() -> None:

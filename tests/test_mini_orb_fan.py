@@ -207,3 +207,46 @@ def test_the_resize_blanks_the_prompt_box_around_the_frame_change(monkeypatch):
     assert order[1] == "frame"
     assert "classList.remove('resizing')" in order[-1]
     assert "requestAnimationFrame" in order[-1]
+
+
+def test_the_resize_blanks_the_box_before_posting_to_the_main_thread(monkeypatch):
+    """evaluate_js blocks until the page answers, so it must not run inside the
+    main-thread ``work``: the box is blanked while still on the caller's thread.
+    Calling it from the main thread hung the launcher on the first click."""
+    import sys
+    import types
+
+    order: list = []
+    dispatch: list = []
+    frames: list = []
+
+    class FakeNS:
+        def setFrame_display_animate_(self, rect, display, animate):
+            frames.append((display, animate))
+
+    screen = types.SimpleNamespace(
+        origin=types.SimpleNamespace(x=0, y=0),
+        size=types.SimpleNamespace(width=1000, height=1000),
+    )
+    fake_appkit = types.ModuleType("AppKit")
+    fake_appkit.NSMakeRect = lambda x, y, w, h: (x, y, w, h)
+    fake_appkit.NSScreen = types.SimpleNamespace(
+        screens=lambda: [types.SimpleNamespace(frame=lambda: screen)]
+    )
+    monkeypatch.setitem(sys.modules, "AppKit", fake_appkit)
+    monkeypatch.setattr(mini_orb, "window", object())
+    monkeypatch.setattr(mini_orb, "_geometry", lambda p, r=False: (10, 20, 380, 380))
+    monkeypatch.setattr(mini_orb, "_last_place", None)
+    monkeypatch.setattr(mini_orb, "_ns_window", lambda w: FakeNS())
+    monkeypatch.setattr(mini_orb, "_js", lambda code: order.append("js:" + code))
+
+    def fake_on_main(fn):
+        dispatch.append(list(order))   # what the caller had already run
+        fn()
+
+    monkeypatch.setattr(mini_orb, "_on_main", fake_on_main)
+
+    mini_orb._place()
+    assert "js:document.body.classList.add('resizing')" in dispatch[0]
+    assert "frame" not in dispatch[0]   # the main work had not run yet
+    assert frames == [(False, False)]
