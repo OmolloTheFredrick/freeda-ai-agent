@@ -13,6 +13,7 @@ Format follows the spec: question, finding, consequence.
 - `0082-bridge-needs-full-disk-access.md` — forwarded-SMS banners need Full Disk Access for the app hosting the bridge (Freeda Terminal), then a relaunch of that app; a bridge-only restart keeps the old grant.
 - `0083-banner-identity.md` — banners post through a Freeda bundle interpreter (PyObjC `NSUserNotification`) so they show Freeda's name and icon, with `osascript` as the fallback.
 - `0084-banner-portrait-icon.md` — `Freeda.app` (`ai.freeda.mini`) posts the banner first because its icon is Freeda's portrait; the Terminal and Workspace bundles stay as fallbacks.
+- `0085-banner-bundles-cover-mini-main-terminal.md` — the notifier covers `Freeda Mini.app` (portrait, `ai.freeda.mini`) and `Freeda.app` (main) before Terminal and Workspace, so all Freeda surfaces deliver and the portrait wins.
 
 ## Template
 

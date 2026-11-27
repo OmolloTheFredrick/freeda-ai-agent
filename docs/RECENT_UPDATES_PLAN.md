@@ -92,9 +92,11 @@ readable" and stays silent, which is by design.
 **Banner identity (decision 0083):** `desktop_notify` runs `notify_helper.py`
 under a Freeda bundle's interpreter, so the banner shows Freeda's name and icon
 rather than "Script Editor" and its pencil; `osascript` stays as the fallback.
-The bundle order is Freeda's call (decision 0084): `Freeda.app` carries the
-portrait and comes first, with the Terminal and Workspace bundles as fallbacks
-that show their own icons.
+The bundle order is Freeda's call (decisions 0084, 0085): `Freeda.app` (main)
+and `Freeda Mini.app` carry the portrait and come first, with the Terminal and
+Workspace bundles as fallbacks that show their own icons. All four Freeda
+surfaces are covered, and both portrait bundles share the `ai.freeda.mini`
+identity.
 
 ### R3 — more sources (planned)
 

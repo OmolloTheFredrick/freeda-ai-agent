@@ -39,6 +39,21 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — Banner bundles cover Mini, main and Terminal (0085)
+
+- Status: behind flags `FREEDA_RECENT_UPDATES` + `FREEDA_MPESA_MESSAGES`.
+- Why: the owner asked that notifications cover Freeda Mini and Freeda main as
+  well as Freeda Terminal.
+- What changed: `recent_notices._NOTIFIER_BUNDLES` adds `Freeda Mini.app`
+  (`ai.freeda.mini`, portrait) after `Freeda.app` (main) and before the Terminal
+  and Workspace bundles, so every Freeda surface delivers and the two portrait
+  bundles win.
+- Verification: 941 → 942 passed (one new test covers a Mini-only machine).
+- Flag-off behaviour: unchanged — no notices, no banner.
+- Reference: decision 0085.
+
+---
+
 ## 2026-11-27 — Banners wear Freeda's portrait (0084)
 
 - Status: behind flags `FREEDA_RECENT_UPDATES` + `FREEDA_MPESA_MESSAGES`.
