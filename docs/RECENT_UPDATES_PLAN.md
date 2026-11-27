@@ -78,6 +78,12 @@ short label and derived fields, never the body. See
 **Named gap:** the phone app drops `notice` frames outside a turn, so the banner
 is desktop-only today; showing it on the phone is R2.1.
 
+**Forwarded SMS (decision 0081):** the same loop syncs
+`mpesa_messages` (read-only on `chat.db`, idempotent) and banners the
+references it accepts, so iPhone-forwarded M-PESA SMS notice too. A row older
+than `max(1 h, 4 × interval)` is remembered but kept quiet, so a first sync or
+a wake-from-sleep does not replay history.
+
 ### R3 — more sources (planned)
 
 Calendar, tasks, Telegram and others drop into the same registry via

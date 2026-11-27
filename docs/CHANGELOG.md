@@ -39,6 +39,23 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — Forwarded M-PESA SMS earn live notices (0081)
+
+- Status: behind flags `FREEDA_RECENT_UPDATES` + `FREEDA_MPESA_MESSAGES`.
+- Why: M-PESA reaches the Mac two ways; R2 only bannered the phone gateway, so
+  SMS arriving through iPhone Text Message Forwarding were ingested silently.
+- What changed: `mpesa_messages.sync()` now returns `new_references`;
+  `recent_notices.transaction_notices()` shapes a deduped banner per reference.
+  `_notices_loop` syncs the Messages reader (read-only, idempotent) before the
+  mail/Jira poll. Rows older than `max(1 h, 4 × interval)` are remembered but
+  not announced, so a backlog stays quiet.
+- Verification: 931 → 934 passed. A manual sync of 14 transactions and 12
+  balances stayed silent by design (the backlog path). A live banner from a new
+  forwarded SMS is UNKNOWN until one arrives.
+- Reference: decision 0081.
+
+---
+
 ## 2026-11-27 — Live notices for new mail, Jira and M-PESA (0080)
 
 - Status: behind flag `FREEDA_RECENT_UPDATES` (default off).
