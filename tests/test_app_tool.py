@@ -26,15 +26,19 @@ def _text(result) -> str:
 def test_flag_off_offers_no_app_tool(monkeypatch):
     monkeypatch.delenv("FREEDA_APP_TOOL", raising=False)
     assert apps.enabled() is False
-    names = {t.name for t in agent.select_tools({}, {}, mode="work")[0]}
-    assert "app" not in names
+    for mode in ("chat", "work", "voice"):
+        names = {t.name for t in agent.select_tools({}, {}, mode=mode)[0]}
+        assert "app" not in names
 
 
 def test_flag_on_registers_the_app_tool(monkeypatch):
     monkeypatch.setenv("FREEDA_APP_TOOL", "1")
     assert apps.enabled() is True
-    names = {t.name for t in agent.select_tools({}, {}, mode="work")[0]}
-    assert "app" in names
+    # The per-mode allowlists are the real gate: chat is where the owner asks,
+    # work/terminal allow everything, and voice inherits the chat list.
+    for mode in ("chat", "work", "voice"):
+        names = {t.name for t in agent.select_tools({}, {}, mode=mode)[0]}
+        assert "app" in names, f"app missing in {mode}"
 
 
 # ---------------------------------------------------------------------------

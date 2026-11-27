@@ -60,6 +60,7 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
         "session_search", "session_recall", "session_read", "session_list",
         "compact_now",
         "recent_updates",
+        "app",
         "status_set", "status_get",
     ],
     "plan": [

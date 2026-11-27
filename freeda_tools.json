@@ -57,6 +57,7 @@
       "media",
       "mpesa_transactions",
       "recent_updates",
+      "app",
       "session_search",
       "session_recall",
       "session_read",
