@@ -2715,12 +2715,16 @@ def open_mini_app(name: str) -> Dict[str, Any]:
 
 
 def _mini_split_enabled() -> bool:
-    """Opt in to the multi-window launcher.
+    """Whether the launcher runs as several windows (the default).
 
-    Off unless FREEDA_MINI_SPLIT is set, so the default launcher is exactly the
-    single window it has always been (decisions 0075 and 0078).
+    The multi-window launcher is the default (decisions 0075 and 0078). Set
+    ``FREEDA_MINI_SPLIT=0`` (or ``false``/``off``/``no``) to fall back to the
+    single window.
     """
-    return os.environ.get("FREEDA_MINI_SPLIT", "").strip().lower() in ("1", "true", "yes", "on")
+    value = os.environ.get("FREEDA_MINI_SPLIT")
+    if value is None:
+        return True
+    return value.strip().lower() not in ("0", "false", "off", "no")
 
 
 def _main_mini() -> None:

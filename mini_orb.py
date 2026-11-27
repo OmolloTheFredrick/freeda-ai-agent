@@ -53,9 +53,9 @@ window: Any = None
 # too, so opening the box never resizes or overlaps the fan.
 surface: Any = None          # the app-fan window
 panelwin: Any = None         # the prompt-box (card + quick input) window
-# Three-window launcher (decisions 0075 and 0078). Off by default: with it off
-# the launcher is exactly the single window it was before, and `use_split` is
-# called by the host once it knows it built the extra windows too.
+# Multi-window launcher (decisions 0075 and 0078). On by default;
+# FREEDA_MINI_SPLIT=0 opts out to the single window. `use_split` is called by
+# the host once it knows it built the extra windows too.
 SPLIT = False
 mode: int = STACK_BACK
 visual: str = os.environ.get("FREEDA_VISUAL", "orb").strip().lower()
@@ -227,7 +227,7 @@ def _want_panel_window() -> bool:
 
 
 def use_split(on: bool) -> None:
-    """Run the launcher as two windows: a fixed orb and a fan/panel surface."""
+    """Run the launcher as several windows: a fixed orb, a fan and the box."""
     global SPLIT
     SPLIT = bool(on)
 
