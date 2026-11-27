@@ -208,6 +208,27 @@ def test_freeda_app_python_is_none_without_a_bundle(monkeypatch, tmp_path):
     assert rn._freeda_app_python() is None
 
 
+def test_banner_prefers_the_bundle_that_carries_freeda_portrait(monkeypatch, tmp_path):
+    """``Freeda.app`` (``ai.freeda.mini``) shows the portrait, so it wins.
+
+    The Terminal and Workspace bundles deliver too, but their banners wear the
+    terminal or workspace icon. The order is fixed, not first-found, so a machine
+    with every bundle installed still posts Freeda's face.
+    """
+    root = tmp_path / "Library" / "Application Support" / "Freeda"
+    for name in ("Freeda Terminal.app", "Freeda.app", "Freeda Workspace.app"):
+        exe = root / name / "Contents" / "MacOS" / "Python"
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_text("")
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    chosen = rn._freeda_app_python()
+
+    assert chosen is not None
+    assert chosen.parts[-4] == "Freeda.app"
+    assert rn._NOTIFIER_BUNDLES[0] == "Freeda.app"
+
+
 def test_notify_helper_rejects_missing_arguments():
     import notify_helper
 
