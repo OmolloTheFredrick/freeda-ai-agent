@@ -39,6 +39,30 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — One app tool opens, focuses and closes the desktop apps (0090)
+
+- Status: behind flag `FREEDA_APP_TOOL` (default off).
+- Why: the owner asked to open their Jira and be shown the most important ticket
+  with its latest comment, and to open/close/interact with the app precisely —
+  as a principle for all apps, starting with Jira.
+- What changed: new `apps.py` is the shared registry/controller (find an app by
+  script on the process table, raise a running copy, start one only when there is
+  none, close by `SIGTERM`; a surface with its own window registers a presenter).
+  A small file mailbox in `~/.freeda` carries commands across processes; the Jira
+  widget runs a `command_loop` that consumes `focus`/`refresh`/`close` and calls
+  the page's new `focusIssue(key)`. New tool `app_tools.AppTool` (`name="app"`)
+  offers `list`/`open`/`focus`/`close`/`status`/`show`; Jira's `show` opens the
+  widget, focuses the most important open ticket and returns a summary with
+  suggested next steps (`key` picks a specific ticket).
+- Flags: `FREEDA_APP_TOOL` (default off). Off: the tool is not registered, so the
+  toolset is unchanged; the widget's command loop is inert (nothing sends).
+- Verification: live probe opened the widget, it logged its poll loop, consumed a
+  `focus` command, stayed open, and exited via a `close` command — no leftovers.
+  `node --check` on the widget page JS: OK. Suite 962 -> 977 (2026-11-28).
+- Reference: decision 0090.
+
+---
+
 ## 2026-11-27 — The large orb's close button closes it (0089)
 
 - Status: shipped.
