@@ -1,7 +1,7 @@
 # 0073: Never run evaluate_js inside the launcher's main-thread frame work
 
 - Date: 2026-11-27
-- Status: accepted
+- Status: superseded by 0074
 - Source: report that the relaunched launcher "crashed/hang when I clicked on
   it", after decision 0072.
 
