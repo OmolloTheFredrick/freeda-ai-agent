@@ -10,6 +10,7 @@ Format follows the spec: question, finding, consequence.
 - `0079-recent-updates-base.md` — one "what's new" digest (news, Jira, email, work, banking) behind a source registry, reusing each existing client layer; R1 ships behind `FREEDA_RECENT_UPDATES` (default off).
 - `0080-live-notices.md` — banner genuinely new mail, Jira changes and M-PESA transactions; banking is event-driven, mail/Jira polled, the first poll seeds silently; the phone still needs an outside-turn notice handler (R2.1).
 - `0081-forwarded-mpesa-notices.md` — M-PESA SMS that arrive by iPhone forwarding also banner: the Messages reader is synced from the notices loop and returns the new references; stale backlog is remembered but kept quiet.
+- `0082-bridge-needs-full-disk-access.md` — forwarded-SMS banners need Full Disk Access for the app hosting the bridge (Freeda Terminal), then a relaunch of that app; a bridge-only restart keeps the old grant.
 
 ## Template
 

@@ -84,6 +84,11 @@ references it accepts, so iPhone-forwarded M-PESA SMS notice too. A row older
 than `max(1 h, 4 × interval)` is remembered but kept quiet, so a first sync or
 a wake-from-sleep does not replay history.
 
+**Prerequisite (decision 0082):** the app that hosts the bridge needs Full Disk
+Access to read `chat.db`. Grant it to Freeda Terminal and relaunch that app; a
+bridge-only restart keeps the old decision. Without it the reader reports "not
+readable" and stays silent, which is by design.
+
 ### R3 — more sources (planned)
 
 Calendar, tasks, Telegram and others drop into the same registry via

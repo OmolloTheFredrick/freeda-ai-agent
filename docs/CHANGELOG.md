@@ -56,6 +56,21 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — Documented: forwarded-SMS banners need Full Disk Access (0082)
+
+- Why: the loop looked broken while the code was correct; the bridge could not
+  open `~/Library/Messages/chat.db` because its host app lacked the grant.
+- What changed: documentation only. Decision 0082 records the prerequisite —
+  Full Disk Access for the app hosting the bridge, then relaunch that app, since
+  a bridge-only restart (`os.execv`) keeps the old decision.
+- Verification: in-bridge probe flipped from `OperationalError: unable to open
+  database file` to `read=ok ok=True cursor=79` after the owner granted access,
+  quit and relaunched the host, and restarted the bridge. Probe removed; 934
+  passed; no code change.
+- Reference: decision 0082.
+
+---
+
 ## 2026-11-27 — Live notices for new mail, Jira and M-PESA (0080)
 
 - Status: behind flag `FREEDA_RECENT_UPDATES` (default off).
