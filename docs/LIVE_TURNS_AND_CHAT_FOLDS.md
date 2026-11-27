@@ -1,6 +1,6 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-27 (rev 27)
+Date: 2026-11-27 (rev 28)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
 Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
 session-scoped adopt (decision 0044) and the "live in another chat" badge
@@ -9,7 +9,9 @@ shipped (decision 0046); desktop narration fold shipped (decision 0047); phone
 remote-turn narration fold shipped (decision 0048); watched-turn bubble fix
 shipped (decision 0049); phone tail no-text-fallback fix shipped (decision 0050);
 live narration persists until replaced shipped (decision 0051); the smoother app
-fan shipped (decisions 0065, 0068, 0069, 0070)
+fan shipped (decisions 0065, 0068, 0069, 0070); the launcher now runs as three
+windows — orb, app fan and prompt box — by default, `FREEDA_MINI_SPLIT=0` to opt
+out (decision 0078)
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -520,9 +522,10 @@ the resize animation on the native frame change so the orb holds its bottom-righ
 corner instead of flashing to the window's top-left, decision 0069's animation
 having been superseded by decision 0070; a 0072 attempt to blank the prompt box
 for that frame change was reverted because it brought the jump back, decision
-0074; and the two-window launcher that removes the cause — a fixed orb window
-plus a separate fan/prompt-box window, **built behind `FREEDA_MINI_SPLIT` with
-the flag off by default**, decision 0075).
+0074; and the multi-window launcher that removes the cause — a fixed orb window,
+an app-fan window and a prompt-box window, so opening the box never resizes or
+overlaps the fan — **now on by default, with `FREEDA_MINI_SPLIT=0` to opt out**,
+decisions 0075 and 0078).
 
 ---
 

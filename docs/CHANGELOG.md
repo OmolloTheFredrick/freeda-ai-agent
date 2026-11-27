@@ -39,6 +39,54 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — Three-window launcher: the prompt box gets its own window (0078)
+
+- Status: shipped. The multi-window launcher is the default; `FREEDA_MINI_SPLIT=0`
+  (or `false`/`off`/`no`) falls back to the single window.
+- Why: after the two-window split (0075) the orb sat in a fixed window, but the
+  launcher still jerked, and the owner found that opening and closing the prompt
+  box briefly restored smoothness. Opening the box resized the same "surface"
+  window the app fan uses, and the fan's markers and the card overlap on screen
+  (a webview does not pass clicks through transparent pixels), so the two cannot
+  share a window.
+- What changed:
+  - The launcher runs as three windows, each anchored bottom-right and ordered in
+    only while its layer is showing: the fixed 131 px orb window (0075), an
+    app-fan window that paints only `#radial-track`/`#radial-apps`, and a
+    prompt-box window that paints only `#panel` (the card and quick input).
+  - `mini_orb.py`: `panelwin`/`attach_panel`, `_place_panel`/`on_panel_loaded`, a
+    `panel` page role (`PANEL_PAGE`), a `panel-only` body class, and `_js_fan`
+    for calls that belong to the fan window when split but to the one window
+    otherwise. `_js_panel` now targets the box window; `_js_all` reaches all
+    three.
+  - `freeda.py`: `mini_panel_window`, `mini_panel_geometry()`, and wiring for the
+    fan and box windows (`attach_surface`/`attach_panel`, `events.loaded`).
+  - The fan and the box are mutually exclusive in the multi-window launcher
+    (`refresh_panel` retracts the fan when the box opens; `set_radial` hides the
+    box when the fan opens), so their windows never overlap. The single-window
+    path keeps today's "both can be up" behaviour.
+  - The card-to-orb link line is not drawn in the box window (no orb is in it);
+    it stays in the single-window launcher.
+  - The `panel-only` window needs no clear space for the orb, so its `#panel`
+    margin is reset; `mini_panel_geometry()` reproduces the card's exact
+    single-window screen position.
+  - Review caught a flag-off regression: `set_radial` went through `_js_surface`
+    (a no-op unless split), so `FREEDA_MINI_SPLIT=0` would never open or close
+    the fan. Fixed in `d7bfed9` via `_js_fan`, with a regression test.
+- Flags: `FREEDA_MINI_SPLIT` (now default on; `0`/`false`/`off`/`no` opts out).
+  The flag is kept, so the single-window path is one env var away and stays
+  exercised by `tests/test_mini_orb_split.py`.
+- Verification: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` → **885
+  passed** before, **890 passed** after (2026-11-27). Live: launcher restarted
+  (`freeda exit`, then `.venv/bin/freeda wake mini`); `wake-20261127-163505.log`
+  shows `[layout] three-window launcher (FREEDA_MINI_SPLIT)` (pid 22905), no
+  traceback. The on-screen look is the owner's check.
+- References: decision 0078; follows 0075 (two-window split) and 0076 (fan
+  marker); `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` Phase 5 "smoother fan"; commits
+  `9d0074e`, `33541d2`, `d7bfed9`.
+
+---
+
 ## 2026-11-27 — TokenHarbor DeepSeek paid fallback, and redacted route errors (0071)
 
 - Status: shipped (no flag; gated by secrets metadata, see below)
