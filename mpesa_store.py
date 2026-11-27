@@ -100,6 +100,23 @@ def ingest(sender: str, body: str, received_at_ms: int | None = None) -> dict[st
     return {"accepted": True, "duplicate": not inserted, "reference": row["reference"]}
 
 
+def notice_for_reference(reference: str) -> dict[str, Any] | None:
+    """The safe, derived fields of one stored transaction, for a notice.
+
+    Returns ``type``, ``amount``, ``counterparty``, ``phone`` and times — never
+    the raw SMS body. ``None`` when the reference is not stored.
+    """
+    if not reference:
+        return None
+    with _database() as conn:
+        row = conn.execute(
+            """SELECT reference, type, amount, counterparty, phone, transaction_time, received_at
+                 FROM transactions WHERE reference = ? LIMIT 1""",
+            (str(reference),),
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def query(start: str = "", end: str = "", kind: str = "", query_text: str = "", limit: int = 100) -> list[dict[str, Any]]:
     clauses, args = [], []
     if start:

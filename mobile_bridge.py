@@ -1009,6 +1009,44 @@ async def _reflection_loop() -> None:
         await asyncio.sleep(900)
 
 
+async def _on_mpesa_ingest(row) -> None:
+    """A live banner for a freshly stored M-PESA transaction (R2).
+
+    Runs from the M-PESA gateway after ingestion. The notice carries derived
+    fields only (type, amount, counterparty), never the SMS body.
+    """
+    import recent_notices
+
+    notice = recent_notices.banking_notice(row)
+    if notice:
+        recent_notices.emit([notice], push=push_event,
+                            notify=recent_notices.desktop_notify)
+
+
+async def _notices_loop() -> None:
+    """Poll the recent-updates sources and banner whatever is new (R2).
+
+    Off unless ``FREEDA_RECENT_UPDATES`` is on. Banking arrives event-driven
+    from the gateway; this loop covers mail and Jira. The first poll seeds the
+    state silently, so enabling the feature never replays the backlog.
+    """
+    import recent_notices
+
+    # Let startup settle (API, telegram, the phone socket) before the first ask.
+    await asyncio.sleep(45)
+    while True:
+        try:
+            if recent_notices.enabled():
+                await asyncio.to_thread(
+                    recent_notices.poll_and_emit, None, push_event,
+                    recent_notices.desktop_notify)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the loop must never die
+            log(f"Notices skipped: {type(exc).__name__}: {exc}")
+        await asyncio.sleep(recent_notices.interval())
+
+
 def request_restart(reason: str = "requested", delay: float = 1.0) -> bool:
     """Schedule an in-place restart. False if one is already on its way."""
     global RESTARTING
@@ -1675,11 +1713,14 @@ async def main():
     except Exception as exc:  # noqa: BLE001 - a warm-up must not block startup
         log(f"Movie relay warm-up skipped: {type(exc).__name__}: {exc}")
     from mpesa_gateway import create_app
-    api = create_app(MPESA_TOKEN)
+    import recent_notices
+    api = create_app(MPESA_TOKEN,
+                     on_ingest=_on_mpesa_ingest if recent_notices.enabled() else None)
     api_runner = web.AppRunner(api, access_log=None)
     api_started = False
     telegram_task = None
     reflection_task = None
+    notices_task = None
     try:
         await api_runner.setup()
         api_site = web.TCPSite(api_runner, "0.0.0.0", PORT + 1)
@@ -1693,6 +1734,8 @@ async def main():
         telegram_task = asyncio.create_task(telegram_bridge.serve())
         # The owner's daily self-reflection, written at its scheduled local hour.
         reflection_task = asyncio.create_task(_reflection_loop())
+        # R2: live banners for new mail, Jira and (event-driven) M-PESA.
+        notices_task = asyncio.create_task(_notices_loop())
         # Photos and documents arrive as base64 inside chat.send.
         async with websockets.serve(handle_client, "0.0.0.0", PORT,
                                     max_size=MAX_FRAME_BYTES) as server:
@@ -1713,6 +1756,10 @@ async def main():
             with contextlib.suppress(Exception):
                 reflection_task.cancel()
                 await reflection_task
+        if notices_task is not None:
+            with contextlib.suppress(Exception):
+                notices_task.cancel()
+                await notices_task
         if api_started:
             await api_runner.cleanup()
 

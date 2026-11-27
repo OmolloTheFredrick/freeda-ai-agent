@@ -199,6 +199,7 @@ class NewsSource(Source):
                     "when": "",
                     "kind": "news",
                     "url": link,
+                    "key": link,
                 })
         return SourceResult(self.name, items, error="; ".join(errors))
 
@@ -233,6 +234,8 @@ class JiraSource(Source):
                 "detail": " · ".join(parts),
                 "when": str(row.get("updated") or "")[:16],
                 "kind": "jira",
+                "key": str(row.get("key") or ""),
+                "status": str(row.get("status") or ""),
             })
         return SourceResult(self.name, items)
 
@@ -288,6 +291,7 @@ class EmailSource(Source):
                 "when": headers.get("date") or "",
                 "kind": "email",
                 "id": mid,
+                "key": mid,
             })
         return SourceResult(self.name, items)
 
@@ -317,6 +321,7 @@ class WorkSource(Source):
             "when": str(row.get("rel") or ""),
             "kind": "work",
             "path": str(row.get("path") or ""),
+            "key": str(row.get("path") or row.get("name") or ""),
         } for row in (rows or [])[: spec.limit]]
         return SourceResult(self.name, items)
 
@@ -350,6 +355,7 @@ class BankingSource(Source):
                 "detail": f"KES {bal.get('balance', '')}",
                 "when": str(bal.get("as_of") or "")[:16],
                 "kind": "balance",
+                "key": f"balance:{bal.get('account', '')}:{bal.get('as_of', '')}",
             })
         for row in query(limit=max(1, spec.limit)) or []:
             when = row.get("transaction_time") or row.get("received_at") or ""
@@ -360,6 +366,7 @@ class BankingSource(Source):
                 "when": str(when)[:16],
                 "kind": "transaction",
                 "ref": row.get("reference", ""),
+                "key": str(row.get("reference") or ""),
             })
         return SourceResult(self.name, items)
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import inspect
 import json
 import re
 import time
@@ -11,7 +12,7 @@ import time
 from aiohttp import web
 
 
-def create_app(token: str) -> web.Application:
+def create_app(token: str, on_ingest=None) -> web.Application:
     app = web.Application(client_max_size=16 * 1024)
     configured = len(token) >= 24
 
@@ -49,6 +50,17 @@ def create_app(token: str) -> web.Application:
             raise web.HTTPBadRequest(text="sender and body are required; body must be under 4096 characters")
         import mpesa_store
         result = await asyncio.to_thread(mpesa_store.ingest, sender, body, received_at_ms)
+        # A fresh transaction earns a live notice (R2). Duplicates and
+        # unparsed messages do not; the phone still gets the JSON result.
+        if on_ingest is not None and result.get("accepted") and not result.get("duplicate"):
+            row = await asyncio.to_thread(mpesa_store.notice_for_reference,
+                                          result.get("reference", ""))
+            try:
+                outcome = on_ingest(row)
+                if inspect.isawaitable(outcome):
+                    await outcome
+            except Exception:  # noqa: BLE001 - a notice must not fail ingestion
+                pass
         return web.json_response(result)
 
     app.router.add_get("/api/mpesa/health", health)
