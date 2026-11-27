@@ -514,7 +514,9 @@ window at fan size until the markers retract, and build them before the open
 class so the first open animates too; and drop both the synchronous display and
 the resize animation on the native frame change so the orb holds its bottom-right
 corner instead of flashing to the window's top-left, decision 0069's animation
-having been superseded by decision 0070), unify large + mini.
+having been superseded by decision 0070; and blank the prompt box for that frame
+change so a wide card cannot be rescaled into a band, decision 0072), unify
+large + mini.
 
 ---
 
