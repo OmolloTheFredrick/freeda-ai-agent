@@ -516,7 +516,9 @@ the resize animation on the native frame change so the orb holds its bottom-righ
 corner instead of flashing to the window's top-left, decision 0069's animation
 having been superseded by decision 0070; a 0072 attempt to blank the prompt box
 for that frame change was reverted because it brought the jump back, decision
-0074), unify large + mini.
+0074; and the two-window launcher that removes the cause — a fixed orb window
+plus a separate fan/prompt-box window, **built behind `FREEDA_MINI_SPLIT` with
+the flag off by default**, decision 0075), unify large + mini.
 
 ---
 
