@@ -39,6 +39,39 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — The large orb's close button closes it (0089)
+
+- Status: shipped.
+- Why: the owner reported the large orb's ✕ caused a hang or crash.
+- What changed: `freeda._close_all_soon` schedules `_close_all` with a short
+  timer so the pywebview `js_api` call returns (and its completion fires) before
+  the window is destroyed. Every `js_api` close path — `BarApi`, `SysApi`,
+  `JiraApi`, `NewsApi`, the orb/mini/dashboard callbacks and
+  `recent_work.attach` — now routes through it. `_close_all` is unchanged.
+- Flags: none.
+- Verification: an off-screen pywebview probe showed destroy-before-return and an
+  immediate worker thread both **hang**, while a short-timer teardown exits
+  rc=0. End-to-end: the live large orb exited cleanly (rc=0) after a synthetic ✕
+  click. Suite 955 passed (unchanged).
+- Reference: decision 0089.
+
+---
+
+## 2026-11-27 — The large orb is bigger (0088)
+
+- Status: shipped.
+- Why: the owner asked to increase the orb's width and height.
+- What changed: `freeda.ORB_WIDTH`/`ORB_HEIGHT` 440x700 -> 560x820.
+  `compute_layout` still clamps the width to the available centre column and the
+  height to the screen, so smaller displays shrink it. The wider window also lets
+  the 0087 fan spread further (radius 194 -> 254, visible gap 25 -> 48px).
+- Flags: none.
+- Verification: Quartz read the live orb window at 560x820; the fan geometry was
+  recomputed from the page's own formula. Suite 955 passed (unchanged).
+- Reference: decision 0088.
+
+---
+
 ## 2026-11-27 — The orb's mode fan spreads wider (0087)
 
 - Status: shipped.
