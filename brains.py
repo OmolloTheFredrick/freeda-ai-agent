@@ -103,6 +103,15 @@ DEFAULT_MODELS = {
     "opencode": "opencode/deepseek-v4.1-flash-free",
 }
 
+# The configured TokenHarbor free DeepSeek route can use a single designated
+# account and switch to its paid route before the shared free allowance runs
+# out. The key itself is marked in freeda.secrets.json metadata; never embed it
+# in code or expose it in a candidate label.
+TOKENHARBOR_DEEPSEEK_FREE_MODEL = "deepseek-v4.1-flash:free"
+TOKENHARBOR_DEEPSEEK_PAID_MODEL = "deepseek-v4.1-flash-1017"
+TOKENHARBOR_DEEPSEEK_FALLBACK_MARKER = "deepseekPaidFallback"
+TOKENHARBOR_FREE_SWITCH_PCT = 99.0
+
 # Which env var carries a provider's key, so a chain entry can inherit it.
 _PROVIDER_KEY_ENV = {
     "tokenharbor": "TOKENHARBOR_API_KEY",
@@ -562,11 +571,81 @@ def _expand(brain: str, entry: dict[str, Any],
     meta = _keysgeneral_meta(provider)
     out: list[Candidate] = []
     for i, key in enumerate(keys):
-        account = str((meta.get(key) or {}).get("email") or "").strip()
+        account = ("" if entry.get("_redactAccount") else
+                   str((meta.get(key) or {}).get("email") or "").strip())
         out.append(Candidate(brain=brain, provider=provider, model=model,
                              base_url=base_url, api_key=key, key_index=i,
                              key_count=total, account=account))
     return out
+
+
+def _keysgeneral_meta_for(pcfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Map provider ``keysgeneral`` records by key without exposing values."""
+    raw = pcfg.get("keysgeneral")
+    if not isinstance(raw, list):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("apiKey") or item.get("key") or "").strip()
+        if key:
+            out[key] = item
+    return out
+
+
+def _tokenharbor_deepseek_fallback_index(
+        provider_config: dict[str, Any]) -> Optional[int]:
+    """Index of the one key explicitly marked for DeepSeek's paid fallback."""
+    keys = _provider_keys("tokenharbor", provider_config)
+    metadata = _keysgeneral_meta_for(provider_config)
+    marked = [index for index, key in enumerate(keys)
+              if metadata.get(key, {}).get(TOKENHARBOR_DEEPSEEK_FALLBACK_MARKER)
+              is True]
+    return marked[0] if len(marked) == 1 else None
+
+
+def _tokenharbor_deepseek_route_choice(
+        provider_config: dict[str, Any]) -> Optional[tuple[int, str]]:
+    """Select one usable free key, or the marked paid key if all are ≥99%."""
+    keys = _provider_keys("tokenharbor", provider_config)
+    paid_index = _tokenharbor_deepseek_fallback_index(provider_config)
+    if paid_index is None or not keys:
+        return None
+    available: list[tuple[float, int]] = []
+    unknown: list[int] = []
+    for index, key in enumerate(keys):
+        reading = _usage_reading("tokenharbor", key, allow_reset=True)
+        used = _usage_used_pct(reading) if reading is not None else None
+        if used is None:
+            probe_cand = Candidate(
+                brain="think", provider="tokenharbor",
+                model=TOKENHARBOR_DEEPSEEK_FREE_MODEL,
+                base_url=str(provider_config.get("baseUrl") or "").rstrip("/"),
+                api_key=key, key_index=index, key_count=len(keys))
+            if _recorded_quota_blocked(probe_cand):
+                continue
+            # Unknown is not exhausted. Probe first, then let the free request
+            # be the fallback if the reading remains unavailable.
+            unknown.append(index)
+        elif not _usage_exhausted(reading, threshold=TOKENHARBOR_FREE_SWITCH_PCT):
+            available.append((used, index))
+    if available:
+        _used, index = min(available)
+        return index, TOKENHARBOR_DEEPSEEK_FREE_MODEL
+    if unknown:
+        return unknown[0], TOKENHARBOR_DEEPSEEK_FREE_MODEL
+    return paid_index, TOKENHARBOR_DEEPSEEK_PAID_MODEL
+
+
+def _is_deepseek_free_entry(entry: dict[str, Any],
+                            providers: dict[str, Any]) -> bool:
+    provider = str(entry.get("provider") or "").strip()
+    pcfg = providers.get(provider)
+    pcfg = pcfg if isinstance(pcfg, dict) else {}
+    model = str(entry.get("model") or pcfg.get("model")
+                or DEFAULT_MODELS.get(provider) or "")
+    return provider == "tokenharbor" and model == TOKENHARBOR_DEEPSEEK_FREE_MODEL
 
 
 def chain(brain: str) -> list[Candidate]:
@@ -581,12 +660,33 @@ def chain(brain: str) -> list[Candidate]:
     if not isinstance(raw, list):
         return []
     providers = _providers()
+    tokenharbor = providers.get("tokenharbor")
+    tokenharbor = tokenharbor if isinstance(tokenharbor, dict) else {}
+    paid_th_index = _tokenharbor_deepseek_fallback_index(tokenharbor)
+    route_enabled = (paid_th_index is not None and
+                     any(isinstance(item, dict) and
+                         _is_deepseek_free_entry(item, providers) and
+                         not item.get("apiKey") and item.get("keyIndex") is None
+                         for item in raw))
+    route_choice = (_tokenharbor_deepseek_route_choice(tokenharbor)
+                    if route_enabled else None)
     out: list[Candidate] = []
     seen: set[str] = set()
     for item in raw:
         if not isinstance(item, dict):
             continue
-        for cand in _expand(brain, item, providers):
+        selected_item = item
+        if (route_enabled and route_choice is not None and
+                str(item.get("provider") or "").strip() == "tokenharbor"):
+            # All TokenHarbor free-model candidates in this chain share one
+            # allowance. Keep them on the marked account instead of cycling
+            # through the full key pool.
+            selected_index, selected_model = route_choice
+            selected_item = {**item, "keyIndex": selected_index,
+                             "_redactAccount": True}
+            if _is_deepseek_free_entry(item, providers):
+                selected_item["model"] = selected_model
+        for cand in _expand(brain, selected_item, providers):
             if cand.id not in seen:
                 seen.add(cand.id)
                 out.append(cand)
@@ -595,6 +695,31 @@ def chain(brain: str) -> list[Candidate]:
 
 def all_brains() -> dict[str, list[Candidate]]:
     return {brain: chain(brain) for brain in BRAIN_NAMES}
+
+
+def tokenharbor_usage_candidates() -> list[Candidate]:
+    """Probe every key's shared free allowance when the DeepSeek route is on."""
+    providers = _providers()
+    pcfg = providers.get("tokenharbor")
+    if not isinstance(pcfg, dict):
+        return []
+    if _tokenharbor_deepseek_fallback_index(pcfg) is None:
+        return []
+    block = load_brains()
+    if not any(
+            isinstance(entry, dict) and isinstance(entry.get("chain"), list) and
+            any(isinstance(item, dict) and _is_deepseek_free_entry(item, providers)
+                and not item.get("apiKey") and item.get("keyIndex") is None
+                for item in entry["chain"])
+            for entry in block.values()):
+        return []
+    keys = _provider_keys("tokenharbor", pcfg)
+    base_url = str(pcfg.get("baseUrl") or "").rstrip("/")
+    return [Candidate(brain="think", provider="tokenharbor",
+                      model=TOKENHARBOR_DEEPSEEK_FREE_MODEL,
+                      base_url=base_url, api_key=key, key_index=index,
+                      key_count=len(keys))
+            for index, key in enumerate(keys) if key]
 
 
 def inherited_from(brain: str) -> Optional[str]:
@@ -680,6 +805,21 @@ def account_cap_reached(error: Any) -> bool:
     """
     text = str(error or "").lower()
     return any(marker in text for marker in _ACCOUNT_CAP_MARKERS)
+
+
+def tokenharbor_deepseek_free_quota_error(cand: Candidate, error: Any) -> bool:
+    """Recognize a free-allowance rejection for the designated DeepSeek route."""
+    if (cand.provider != "tokenharbor" or
+            cand.model != TOKENHARBOR_DEEPSEEK_FREE_MODEL):
+        return False
+    text = str(error or "").lower()
+    if account_cap_reached(text):
+        return True
+    free_markers = ("free allowance", "free quota", "free model", "quota",
+                    "free-model", "free tier", "x-th-free-used-pct")
+    exhausted_markers = ("exhaust", "used up", "limit", "100%", "quota")
+    return (any(marker in text for marker in free_markers) and
+            any(marker in text for marker in exhausted_markers))
 
 
 _MAX_RESET_WAIT_S = 8 * 24 * 3600.0
@@ -912,11 +1052,20 @@ def report_failure(brain: str, cand: Candidate, category: str,
     if category == "auth_permanent":
         cooldown = _COOLDOWN_S["auth_permanent"]
     now = time.time()
+    free_quota = (category == "rate_limit" and
+                  tokenharbor_deepseek_free_quota_error(cand, error))
+    safe_error = ("TokenHarbor DeepSeek free allowance exhausted"
+                  if free_quota else
+                  (f"TokenHarbor DeepSeek route failed ({category})"
+                   if cand.provider == "tokenharbor" and cand.model in
+                   (TOKENHARBOR_DEEPSEEK_FREE_MODEL,
+                    TOKENHARBOR_DEEPSEEK_PAID_MODEL)
+                   else str(error)[:200]))
     record: dict[str, Any] = {
         "until": now + cooldown,
         "failures": failures,
         "category": category,
-        "error": str(error)[:200],
+        "error": safe_error,
     }
     # A quota hit names its reset: sit the key out until then rather than
     # retrying it on a blind backoff (the same way Codex accounts cool down).
@@ -928,6 +1077,13 @@ def report_failure(brain: str, cand: Candidate, category: str,
         # spending a request to rediscover what the 429 already told us.
         try:
             _record_usage_reset(cand, resets)
+        except Exception:  # noqa: BLE001 - metadata never breaks a turn
+            pass
+    elif free_quota:
+        # Some quota responses omit the reset timestamp. Persist the dry
+        # reading briefly; refresh_usage will re-probe it after its normal TTL.
+        try:
+            _record_usage_reset(cand, 0.0)
         except Exception:  # noqa: BLE001 - metadata never breaks a turn
             pass
     brain_state[cand.id] = record
@@ -1275,6 +1431,11 @@ def _recorded_quota_blocked(cand: Candidate) -> bool:
     meta = _keysgeneral_meta(cand.provider).get(cand.api_key)
     if not meta or str(meta.get("status") or "") != "quota_exhausted":
         return False
+    if (cand.provider == "tokenharbor" and not cand.model.endswith(":free") and
+            str(meta.get("gate") or "") == "free_daily"):
+        # The recorded status describes the shared free-model allowance. It is
+        # not evidence that this account cannot call its paid model.
+        return False
     now = datetime.now(timezone.utc)
     until = _parse_dt(meta.get("quotaUntil"))
     if until is not None:
@@ -1378,7 +1539,8 @@ def _usage_reading(provider: str, key: str,
 
 
 def _usage_exhausted(reading: dict[str, Any],
-                     now: Optional[float] = None) -> bool:
+                     now: Optional[float] = None,
+                     threshold: float = 100.0) -> bool:
     """Whether a usage reading says the key's allowance is spent.
 
     Understands every shape ``freeda brain`` writes: TokenHarbor's ``used_pct``,
@@ -1389,7 +1551,7 @@ def _usage_exhausted(reading: dict[str, Any],
     """
     now = time.time() if now is None else now
     used_pct = _usage_used_pct(reading)
-    if used_pct is None or used_pct < 100.0:
+    if used_pct is None or used_pct < threshold:
         return False
     resets = _usage_reset_at(reading, now)
     return resets > now if resets else True
@@ -1401,8 +1563,14 @@ def _live_usage_blocked(cand: Candidate) -> bool:
     A reading whose named reset is still ahead keeps blocking past the freshness
     window, so rotation does not retry a key it already knows is dry.
     """
+    if cand.provider == "tokenharbor" and not cand.model.endswith(":free"):
+        # TokenHarbor's free allowance does not gate a paid model. A paid-route
+        # balance/budget gate is handled by recorded provider metadata/errors.
+        return False
     reading = _usage_reading(cand.provider, cand.api_key, allow_reset=True)
-    return reading is not None and _usage_exhausted(reading)
+    threshold = (TOKENHARBOR_FREE_SWITCH_PCT
+                 if cand.provider == "tokenharbor" else 100.0)
+    return reading is not None and _usage_exhausted(reading, threshold=threshold)
 
 
 def _usage_rank(cand: Candidate) -> tuple[int, float]:
@@ -1444,6 +1612,7 @@ def _record_usage_reset(cand: Candidate, resets: float) -> None:
 #: Turn-time usage refresh: re-probe a key only when its reading is older than
 #: this many seconds, so a burst of turns pays for one refresh, not one each.
 _USAGE_REFRESH_S = 300.0
+_TOKENHARBOR_NEAR_SWITCH_REFRESH_PCT = 95.0
 
 
 def _usage_refresh_enabled() -> bool:
@@ -1494,27 +1663,51 @@ def refresh_usage(cands: Iterable[Candidate],
     now = time.time()
     cache = _read_json(_usage_cache_path())
 
-    def fresh(cand: Candidate) -> bool:
-        reading = cache.get(_usage_ident(cand.provider, cand.api_key))
-        if not isinstance(reading, dict):
-            return False
-        try:
-            return now - float(reading.get("at") or 0) <= max_age
-        except (TypeError, ValueError):
-            return False
-
     pool = list(cands)
-    stale = [c for c in pool if not fresh(c)]
-    if not stale:
+    if any(c.provider == "tokenharbor" and c.model in
+           (TOKENHARBOR_DEEPSEEK_FREE_MODEL,
+            TOKENHARBOR_DEEPSEEK_PAID_MODEL) for c in pool):
+        pool.extend(tokenharbor_usage_candidates())
+    unique: dict[str, Candidate] = {}
+    for cand in pool:
+        ident = _usage_ident(cand.provider, cand.api_key)
+        if ident not in unique or cand.model == TOKENHARBOR_DEEPSEEK_FREE_MODEL:
+            unique[ident] = cand
+    pool = list(unique.values())
+    force: list[Candidate] = []
+    stale: list[Candidate] = []
+    for cand in pool:
+        reading = cache.get(_usage_ident(cand.provider, cand.api_key))
+        if (cand.provider == "tokenharbor" and
+                cand.model == TOKENHARBOR_DEEPSEEK_FREE_MODEL and
+                isinstance(reading, dict) and
+                (reading.get("error") or
+                 (_usage_used_pct(reading) or 0.0) >=
+                 _TOKENHARBOR_NEAR_SWITCH_REFRESH_PCT)):
+            # Retry failed readings and re-read near the switch point even
+            # inside the normal cache window, so a key can re-open promptly.
+            force.append(cand)
+            continue
+        try:
+            age = (now - float(reading.get("at") or 0)
+                   if isinstance(reading, dict) else float("inf"))
+        except (TypeError, ValueError):
+            age = float("inf")
+        if age > max_age:
+            stale.append(cand)
+    if not stale and not force:
         return 0
     reader = _usage_probe_module()
     if reader is None:
         return 0
     try:
-        reader.fetch_all(pool, refresh=False)
+        if force:
+            reader.fetch_all(force, refresh=True)
+        if stale:
+            reader.fetch_all(stale, refresh=False)
     except Exception:  # noqa: BLE001 - a refresh never breaks a turn
         return 0
-    return len(stale)
+    return len(stale) + len(force)
 
 
 def _iso_from_epoch(epoch: Any) -> str:

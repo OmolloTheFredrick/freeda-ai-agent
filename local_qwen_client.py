@@ -2871,6 +2871,16 @@ class LocalLMClient:
                 asyncio.to_thread(mod.refresh_usage, candidates), timeout=8)
         except Exception:  # noqa: BLE001 - a refresh never breaks a turn
             pass
+        # ``chain`` may select the designated paid DeepSeek candidate after a
+        # usage refresh crosses its 99% threshold. Re-resolve before ordering so
+        # this turn follows the refreshed reading instead of waiting for the
+        # next turn.
+        try:
+            refreshed_candidates = mod.chain(brain)
+            if refreshed_candidates:
+                candidates = refreshed_candidates
+        except Exception:  # noqa: BLE001 - routing refresh never breaks a turn
+            pass
 
         emit = _emitter(on_event)
         if not ephemeral:
@@ -2992,14 +3002,61 @@ class LocalLMClient:
                         category = mod.classify_error(exc)
                     except Exception:  # noqa: BLE001
                         category = "unknown"
-                    last_exc = exc
+                    is_deepseek_route = (
+                        cand.provider == "tokenharbor" and cand.model in {
+                            "deepseek-v4.1-flash:free",
+                            "deepseek-v4.1-flash-1017",
+                        }
+                    )
+                    last_exc = (APIError(
+                        "TokenHarbor DeepSeek route failed; check model access "
+                        "and account balance."
+                    ) if is_deepseek_route else exc)
                     if category == "local_backend":
                         # OpenCode failed before the request reached a model.
                         # Do not cool down this candidate or churn through the
                         # provider chain for an error keys cannot repair.
+                        detail = ("details redacted" if is_deepseek_route
+                                  else str(exc)[:200])
                         self._log(f"[freeda] local OpenCode failure; skipping "
-                                  f"provider rotation: {str(exc)[:200]}")
+                                  f"provider rotation: {detail}")
+                        if is_deepseek_route:
+                            raise last_exc
                         raise
+                    failure_reported = False
+                    free_quota_check = getattr(
+                        mod, "tokenharbor_deepseek_free_quota_error", None)
+                    try:
+                        is_deepseek_free_quota = (
+                            category == "rate_limit" and
+                            callable(free_quota_check) and
+                            free_quota_check(cand, exc)
+                        )
+                    except Exception:  # noqa: BLE001 - classification is best effort
+                        is_deepseek_free_quota = False
+                    if is_deepseek_free_quota:
+                        try:
+                            mod.report_failure(brain, cand, category, str(exc))
+                            failure_reported = True
+                        except Exception:  # noqa: BLE001
+                            pass
+                        try:
+                            nxt = mod.next_available(brain, exclude=tried)
+                        except Exception:  # noqa: BLE001
+                            nxt = None
+                        if (nxt is not None and
+                                nxt.provider == "tokenharbor" and
+                                nxt.model in {
+                                    "deepseek-v4.1-flash:free",
+                                    "deepseek-v4.1-flash-1017",
+                                }):
+                            pending = [nxt] + [c for c in pending
+                                               if c.id != nxt.id]
+                            self._log(
+                                "[freeda] DeepSeek free allowance key is exhausted; "
+                                "using the next available DeepSeek route."
+                            )
+                            continue
                     if category == "rate_limit" and _account_free_cap(mod, exc):
                         # The provider named an account-level free cap: every key
                         # in this provider's pool shares the allowance, so
@@ -3007,10 +3064,11 @@ class LocalLMClient:
                         # candidate, drop the rest of the provider from the turn,
                         # and fall through to a different provider when one is
                         # left instead of burning a timeout per key.
-                        try:
-                            mod.report_failure(brain, cand, category, str(exc))
-                        except Exception:  # noqa: BLE001
-                            pass
+                        if not failure_reported:
+                            try:
+                                mod.report_failure(brain, cand, category, str(exc))
+                            except Exception:  # noqa: BLE001
+                                pass
                         capped = cand.provider
                         for other in ordered:
                             if other.provider == capped and other.id not in tried:
@@ -3020,6 +3078,8 @@ class LocalLMClient:
                             f"[freeda] {cand.label}: account-level free cap; "
                             f"not rotating {capped}'s other keys this turn.")
                         if not pending:
+                            if is_deepseek_route:
+                                raise last_exc
                             raise
                         continue
                     if category == "timeout" and plan.name == "code" \
@@ -3028,20 +3088,30 @@ class LocalLMClient:
                         # the key. Leave this candidate's health alone and raise:
                         # the timeout guard in chat()/achat() resumes the same
                         # session, so the turn continues without switching keys.
-                        self._log("[freeda] code turn timed out; keeping "
-                                  f"{cand.label} and resuming: {str(exc)[:160]}")
+                        detail = ("request timed out; keeping the selected "
+                                  "candidate and resuming" if is_deepseek_route
+                                  else f"{str(exc)[:160]}")
+                        self._log(f"[freeda] code turn timed out; keeping "
+                                  f"{cand.label}: {detail}")
+                        if is_deepseek_route:
+                            raise last_exc
                         raise
                     if category == "timeout" and plan.name == "code":
                         # The idle watchdog: OpenCode went quiet before its first
                         # tool, so this key never answered. Cool it and walk on
                         # instead of resuming into the same silence.
+                        detail = ("details redacted" if is_deepseek_route
+                                  else str(exc)[:160])
                         self._log(f"[freeda] {cand.label} went silent before any "
-                                  f"output; rotating: {str(exc)[:160]}")
-                    try:
-                        mod.report_failure(brain, cand, category, str(exc))
-                    except Exception:  # noqa: BLE001
-                        pass
+                                  f"output; rotating: {detail}")
+                    if not failure_reported:
+                        try:
+                            mod.report_failure(brain, cand, category, str(exc))
+                        except Exception:  # noqa: BLE001
+                            pass
                     if not mod.should_rotate(category):
+                        if is_deepseek_route:
+                            raise last_exc
                         raise
                     # An idle stall is cheap (OPENCODE_IDLE_TIMEOUT, not the
                     # full cap) and means the key never answered, so walk the
@@ -3052,6 +3122,8 @@ class LocalLMClient:
                     if category == "timeout" and not _is_idle_stall(exc):
                         timeouts += 1
                         if timeouts > 1:
+                            if is_deepseek_route:
+                                raise last_exc
                             raise
                     # Promote the next healthy candidate when there is one; when
                     # none is healthy yet, keep walking ``ordered`` so an early
@@ -3066,8 +3138,10 @@ class LocalLMClient:
                         except Exception as persist_exc:  # noqa: BLE001
                             self._log(f"[freeda] could not persist {brain} brain "
                                       f"switch: {persist_exc}")
+                    detail = ("details redacted" if is_deepseek_route
+                              else str(exc)[:160])
                     self._log(f"[freeda] {cand.label} failed ({category}): "
-                              f"{str(exc)[:160]}")
+                              f"{detail}")
                     continue
                 else:
                     try:

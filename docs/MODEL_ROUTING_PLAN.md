@@ -3,6 +3,7 @@
 Date: 2026-11-23 (rev 1)
 Basis: an external design proposal ("the proposal") arguing that Freeda should separate *capability* (which tools a mode may use) from *routing* (which model serves the turn), via named model roles, per-turn escalation, a cost cap, and new modes.
 Companion: `docs/IMPLEMENTATION_PLAN.md`, `docs/MEMORY_TIERS_PLAN.md`. This plan is independent of, and composes with, both.
+Related routing policy: `docs/decisions/0071-tokenharbor-deepseek-paid-fallback.md` records the per-key threshold for switching DeepSeek between TokenHarbor's free and temporary paid routes.
 Authority: this document overrides the proposal where the code says otherwise. "Today" claims below carry `file:line` evidence.
 
 > Naming guard: the proposal calls the model-selection concept a **"role"**. In Freeda, **"role" already means a person's role** — `owner` / `partner` / `family` — in `freeda_core/access.py` and `freeda_core/status.py` (`for_role` `:136`, `block_for_role` `:166`). This plan therefore calls the model-selection concept a **tier**. Do not add a `roles.py`.

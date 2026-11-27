@@ -39,6 +39,48 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — TokenHarbor DeepSeek paid fallback, and redacted route errors (0071)
+
+- Status: shipped (no flag; gated by secrets metadata, see below)
+- Why: when every TokenHarbor key's shared free allowance reached its cap, the
+  code brain had nowhere left to go. One key can call the paid
+  `deepseek-v4.1-flash-1017` route, so Freeda can bridge on that route until a
+  free key reopens. The same work stops provider error text from carrying
+  credential fragments into logs, state and raised errors.
+- What changed:
+  - `brains.py`: the free/paid model names and the 99% switch point; the
+    `deepseekPaidFallback` secrets marker; `_tokenharbor_deepseek_route_choice`
+    picks the least-used free key below 99%, else the one marked paid key;
+    unknown readings are probed first and are not treated as exhausted.
+    `chain()` pins TokenHarbor candidates to that one route and hides the
+    account label when the route is active. `tokenharbor_usage_candidates()`
+    probes every key's shared allowance. Readings at or above 95% and failed
+    readings refresh inside the normal cache window, so a key can re-open before
+    the TTL. `_live_usage_blocked` and `_recorded_quota_blocked` stop the free
+    allowance from blocking a paid model; `_usage_exhausted` takes a threshold;
+    `report_failure` stores a generic message for the DeepSeek route.
+  - `local_qwen_client.py`: re-resolve `chain()` after the usage probe so the
+    same turn follows a threshold that was just crossed. An explicit
+    free-allowance rejection is reported once and the paid candidate is retried
+    in the same turn. DeepSeek route error text is redacted in log lines and in
+    the raised `APIError`.
+  - `freeda-cli/freeda_cli_brain.py`: `freeda brain` probes every TokenHarbor key,
+    not only the selected one.
+  - Tests: `tests/test_tokenharbor_deepseek_fallback.py` (10 tests, fake
+    credentials, no network). Documentation: decision 0071, its index line, and
+    the pointer in `docs/MODEL_ROUTING_PLAN.md`.
+- Flags: none. Without the `deepseekPaidFallback` marker in local secrets
+  metadata the route is not enabled, and `chain()` and candidate labels behave
+  exactly as before. The fallback also needs a key that can actually call the
+  paid model; authorization and balance are the provider's checks.
+- Verification: `pytest tests/test_tokenharbor_deepseek_fallback.py` → 10 passed;
+  `pytest tests/ -q` → **885 passed** (the file was already counted in that
+  total). The live check recorded in decision 0071 is one minimal request to the
+  paid route (HTTP 200, 8 prompt + 1 completion tokens).
+- **UNKNOWN:** a full turn on the paid route, and its ongoing spend. Only the
+  single minimal request was observed; no conversation ran end to end on it.
+- References: decision 0071; `docs/MODEL_ROUTING_PLAN.md`.
+
 ## 2026-11-27 — Change log and the live-UI restart rule (0077)
 
 - Status: shipped (documentation only)

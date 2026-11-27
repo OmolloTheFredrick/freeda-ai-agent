@@ -4,6 +4,8 @@ One file per decision that changes or grounds the plan. Keep them short.
 Format follows the spec: question, finding, consequence.
 
 - `0001-adopt-pytest.md` — C11: pytest + `tests/` becomes the test convention.
+- `0071-tokenharbor-deepseek-paid-fallback.md` — use the paid DeepSeek 1017 route only while every TokenHarbor free key is at ≥99%; return to free when any key reopens.
+- `0077-changelog-and-live-ui-restarts.md` — keep `docs/CHANGELOG.md` as the change ledger; announce and bound live UI steps; check for a live run before continuing a timed-out turn.
 
 ## Template
 

@@ -128,8 +128,10 @@ def _show(brains: Any, usage: bool = True, fresh: bool = False) -> int:
     if usage:
         try:
             import freeda_cli_usage as fmt
-            readings = fmt.fetch_all([c for b in brains.BRAIN_NAMES for c in brains.chain(b)],
-                                     refresh=fresh)
+            usage_candidates = [c for b in brains.BRAIN_NAMES
+                                for c in brains.chain(b)]
+            usage_candidates.extend(brains.tokenharbor_usage_candidates())
+            readings = fmt.fetch_all(usage_candidates, refresh=fresh)
         except Exception:  # noqa: BLE001 - never let display break
             fmt, readings = None, {}
     text = False

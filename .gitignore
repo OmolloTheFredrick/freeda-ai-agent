@@ -16,6 +16,9 @@ mcp.json
 # The glob also covers timestamped backups (freeda.secrets.json.bak-*).
 freeda.secrets.json*
 
+# Provider probe output: account emails and key prefixes. Never commit.
+probe_models.json
+
 # Gmail OAuth (client secret + saved token); keep them out of the repo.
 .secrets/
 gmail_client_secret.json
