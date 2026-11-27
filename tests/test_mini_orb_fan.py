@@ -163,3 +163,47 @@ def test_a_reopen_cancels_the_pending_fan_shrink(monkeypatch):
 
     stale.fn(*stale.args)                   # the old timer fires late...
     assert placed == [True]                 # ...and is dropped, not resized again
+
+
+def test_the_prompt_box_is_blanked_while_the_native_window_resizes():
+    """The wide card must not be painted from the stale, rescaled surface."""
+    page = _page()
+    assert "body.resizing #panel" in page
+    rule = _between(page, "body.resizing #panel", "}")
+    assert "visibility: hidden" in rule
+
+
+def test_the_resize_blanks_the_prompt_box_around_the_frame_change(monkeypatch):
+    """The card is blanked before the frame change and revealed after the reflow,
+    so the window server's rescale (decision 0070) cannot smear it into a band."""
+    import sys
+    import types
+
+    order: list = []
+
+    class FakeNS:
+        def setFrame_display_animate_(self, rect, display, animate):
+            order.append("frame")
+
+    screen = types.SimpleNamespace(
+        origin=types.SimpleNamespace(x=0, y=0),
+        size=types.SimpleNamespace(width=1000, height=1000),
+    )
+    fake_appkit = types.ModuleType("AppKit")
+    fake_appkit.NSMakeRect = lambda x, y, w, h: (x, y, w, h)
+    fake_appkit.NSScreen = types.SimpleNamespace(
+        screens=lambda: [types.SimpleNamespace(frame=lambda: screen)]
+    )
+    monkeypatch.setitem(sys.modules, "AppKit", fake_appkit)
+    monkeypatch.setattr(mini_orb, "window", object())
+    monkeypatch.setattr(mini_orb, "_geometry", lambda p, r=False: (10, 20, 380, 380))
+    monkeypatch.setattr(mini_orb, "_last_place", None)
+    monkeypatch.setattr(mini_orb, "_on_main", lambda fn: fn())
+    monkeypatch.setattr(mini_orb, "_ns_window", lambda w: FakeNS())
+    monkeypatch.setattr(mini_orb, "_js", lambda code: order.append("js:" + code))
+
+    mini_orb._place()
+    assert order[0] == "js:document.body.classList.add('resizing')"
+    assert order[1] == "frame"
+    assert "classList.remove('resizing')" in order[-1]
+    assert "requestAnimationFrame" in order[-1]
