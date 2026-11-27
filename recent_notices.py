@@ -30,10 +30,14 @@ ENV_INTERVAL = "FREEDA_RECENT_NOTICES_SECONDS"
 ENV_DESKTOP = "FREEDA_NOTIFY_DESKTOP"
 
 #: Bundles whose interpreter gives a banner Freeda's name and icon, best first.
-#: ``Freeda.app`` carries Freeda's portrait (``ai.freeda.mini``), so it comes
-#: before the Terminal and Workspace bundles, which post as those apps.
-#: Without any bundle the banner falls back to ``osascript`` (the pencil).
-_NOTIFIER_BUNDLES = ("Freeda.app", "Freeda Terminal.app", "Freeda Workspace.app")
+#: ``Freeda.app`` (main) and ``Freeda Mini.app`` both carry Freeda's portrait
+#: under the shared ``ai.freeda.mini`` identity, so they lead; ``Freeda
+#: Terminal.app`` and ``Freeda Workspace.app`` deliver too but their banners
+#: wear the terminal or workspace glyph. The order is fixed, not first-found,
+#: so any Freeda surface's banner shows the face. Without any bundle the
+#: banner falls back to ``osascript`` (the pencil).
+_NOTIFIER_BUNDLES = ("Freeda.app", "Freeda Mini.app",
+                     "Freeda Terminal.app", "Freeda Workspace.app")
 _NOTIFY_HELPER = Path(__file__).with_name("notify_helper.py")
 
 #: Sources worth a live banner. News and work are pull-only: they have no
