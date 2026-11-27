@@ -1717,9 +1717,10 @@ news_window: Optional[webview.Window] = None
 orb_window: Optional[webview.Window] = None
 recent_window: Optional[webview.Window] = None
 mini_window: Optional[webview.Window] = None
-# The fan/prompt-box window when the launcher runs as two windows (decision
-# 0075); None on the single-window path.
+# The fan and prompt-box windows when the launcher runs as several windows
+# (decisions 0075 and 0078); None on the single-window path.
 mini_surface_window: Optional[webview.Window] = None
+mini_panel_window: Optional[webview.Window] = None
 workspace_window: Optional[webview.Window] = None
 workspace_open = False
 workspace_destroying = False
@@ -1748,8 +1749,8 @@ def _close_all() -> None:
     weather_refresh_event.set()
     jira_refresh_event.set()
     news_refresh_event.set()
-    for w in (mini_window, mini_surface_window, orb_window, recent_window, news_window, jira_window,
-              sys_window, bar_window, workspace_window):
+    for w in (mini_window, mini_surface_window, mini_panel_window, orb_window, recent_window,
+              news_window, jira_window, sys_window, bar_window, workspace_window):
         if w is not None:
             try:
                 w.destroy()
@@ -2252,6 +2253,19 @@ def mini_geometry(expanded: bool, radial: bool = False) -> Tuple[int, int, int, 
     return (right - w, bottom - h, w, h)
 
 
+def mini_panel_geometry() -> Tuple[int, int, int, int]:
+    """Rect for the prompt-box window: card + quick input, left of the orb (0078)."""
+    a = get_screen_area()
+    right, bottom = a["ux"] + a["uw"], a["uy"] + a["uh"]
+    max_w = max(MINI_SIZE, a["uw"] - 2 * SCREEN_MARGIN)
+    # The same card width the single-window launcher gives the panel: the
+    # expanded window minus the clear space and the orb.
+    w = min(MINI_PANEL_W + MINI_SIZE - 4, max_w)
+    h = max(MINI_SIZE, MINI_PANEL_H)
+    gap = 19   # keeps the card just clear of the orb (orb left minus 19)
+    return (right - MINI_SIZE - gap - w, bottom - h, w, h)
+
+
 def media_dock_anchor() -> Tuple[int, int]:
     """Anchor the compact media controls beside the launcher orb or its panel."""
     x, y, _w, _h = mini_geometry(False)
@@ -2701,10 +2715,10 @@ def open_mini_app(name: str) -> Dict[str, Any]:
 
 
 def _mini_split_enabled() -> bool:
-    """Opt in to the two-window launcher.
+    """Opt in to the multi-window launcher.
 
     Off unless FREEDA_MINI_SPLIT is set, so the default launcher is exactly the
-    single window it has always been (decision 0075).
+    single window it has always been (decisions 0075 and 0078).
     """
     return os.environ.get("FREEDA_MINI_SPLIT", "").strip().lower() in ("1", "true", "yes", "on")
 
@@ -2718,7 +2732,7 @@ def _main_mini() -> None:
     controls the other widgets' layering -- clicking it keeps it in front
     (see ``mini_orb.standalone``).
     """
-    global mini_window, mini_surface_window, WINDOW_MODE
+    global mini_window, mini_surface_window, mini_panel_window, WINDOW_MODE
     WINDOW_MODE = "mini"
 
     kwargs: Dict[str, Any] = {}
@@ -2733,16 +2747,23 @@ def _main_mini() -> None:
     split = _mini_split_enabled()
     mini_orb.use_split(split)
 
-    # The surface carries the fan and the prompt box, so the orb window can stay
-    # one fixed size. It starts hidden: it is ordered in only while one of them
-    # is showing.
+    # The fan and the prompt box each get their own window, so the orb window
+    # can stay one fixed size and opening the box never moves the fan. All start
+    # hidden: each is ordered in only while it is showing (decisions 0075, 0078).
     mini_surface_window = None
+    mini_panel_window = None
     if split:
         sx, sy, sw, sh = mini_geometry(False)
         mini_surface_window = webview.create_window(
-            "Freeda Launcher Surface", html=mini_orb.SURFACE_PAGE, min_size=(40, 40),
+            "Freeda Launcher Fan", html=mini_orb.SURFACE_PAGE, min_size=(40, 40),
             frameless=True, easy_drag=False, on_top=True, resizable=False,
             hidden=True, js_api=mini_orb.Api(), x=sx, y=sy, width=sw, height=sh, **kwargs,
+        )
+        px, py, pw, ph = mini_panel_geometry()
+        mini_panel_window = webview.create_window(
+            "Freeda Launcher Prompt", html=mini_orb.PANEL_PAGE, min_size=(40, 40),
+            frameless=True, easy_drag=False, on_top=True, resizable=False,
+            hidden=True, js_api=mini_orb.Api(), x=px, y=py, width=pw, height=ph, **kwargs,
         )
 
     x, y, w, h = mini_geometry(False)
@@ -2755,8 +2776,10 @@ def _main_mini() -> None:
     mini_orb.standalone = True
     mini_orb.attach(mini_window, lambda: [], geometry=mini_geometry, orb_size=MINI_SIZE)
     if split and mini_surface_window is not None:
-        print("[layout] two-window launcher (FREEDA_MINI_SPLIT)", flush=True)
+        print("[layout] three-window launcher (FREEDA_MINI_SPLIT)", flush=True)
         mini_orb.attach_surface(mini_surface_window, geometry=mini_geometry)
+    if split and mini_panel_window is not None:
+        mini_orb.attach_panel(mini_panel_window, geometry=mini_panel_geometry)
     mini_orb.on_ask = lambda text: assistant.ask(text, source="mini")
     mini_orb.on_app = open_mini_app
     mini_orb.on_app_states = mini_app_states
@@ -2774,6 +2797,8 @@ def _main_mini() -> None:
 
     if split and mini_surface_window is not None:
         mini_surface_window.events.loaded += mini_orb.on_surface_loaded
+    if split and mini_panel_window is not None:
+        mini_panel_window.events.loaded += mini_orb.on_panel_loaded
 
     def _post_start() -> None:
         for _ in range(3):
