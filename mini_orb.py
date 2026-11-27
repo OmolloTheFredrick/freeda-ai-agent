@@ -191,6 +191,18 @@ def _js_panel(code: str) -> None:
         _js(code)
 
 
+def _js_fan(code: str) -> None:
+    """Run the app-fan JS in whichever window owns it.
+
+    Split out, the fan is painted by the `surface` page; on the single window the
+    one window paints it, so the flag-off path must still receive these calls.
+    """
+    if SPLIT:
+        _eval(surface, code)
+    else:
+        _js(code)
+
+
 def _js_all(code: str) -> None:
     """Run JS in every launcher window that exists."""
     _js(code)
@@ -506,7 +518,7 @@ def set_radial(opened: bool) -> bool:
             # The box and the fan are mutually exclusive (decision 0078): the
             # fan takes the screen alone, so the box stays down until asked.
             _panel_hidden = True
-    _js_surface(f"setRadial({json.dumps(opened)})")
+    _js_fan(f"setRadial({json.dumps(opened)})")
     refresh_panel()
     if opened:
         _place()

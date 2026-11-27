@@ -2410,7 +2410,8 @@ def _relayout_mini() -> None:
         return
     try:
         if mini_orb.SPLIT and mini_surface_window is not None:
-            # The orb's box is fixed; only the surface follows the screen.
+            # The orb's box is fixed; only the fan and prompt-box windows follow
+            # the screen (`_place` refits both).
             x, y, w, h = mini_geometry(False)
             mini_window.resize(w, h)
             mini_window.move(x, y)

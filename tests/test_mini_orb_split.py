@@ -95,10 +95,31 @@ def test_panel_js_follows_the_window_that_owns_each_layer(monkeypatch):
     calls.clear()
     mini_orb.use_split(True)
     mini_orb._js_panel("setPanel(true)")     # prompt box -> its window
-    mini_orb._js_surface("setRadial(true)")  # fan -> its window
+    mini_orb._js_fan("setRadial(true)")      # fan -> its window
     assert (panel_win, "setPanel(true)") in calls
     assert (fan_win, "setRadial(true)") in calls
     assert all(w is not orb_win for w, _ in calls)
+
+
+def test_flag_off_still_sends_setradial_to_the_single_window(monkeypatch):
+    """The fan is painted by the single window when the launcher is not split,
+    so `set_radial` must reach it there (the split path must not swallow it)."""
+    single: list = []
+    other: list = []
+    monkeypatch.setattr(mini_orb, "SPLIT", False)
+    monkeypatch.setattr(mini_orb, "surface", None)
+    monkeypatch.setattr(mini_orb, "panelwin", None)
+    monkeypatch.setattr(mini_orb, "window", object())
+    monkeypatch.setattr(mini_orb, "_js", lambda code: single.append(code))
+    monkeypatch.setattr(mini_orb, "_eval", lambda w, code: other.append((w, code)))
+    monkeypatch.setattr(mini_orb, "refresh_panel", lambda: None)
+    monkeypatch.setattr(mini_orb, "_place", lambda: None)
+    monkeypatch.setattr(mini_orb, "radial_open", False)
+
+    mini_orb.set_radial(True)
+
+    assert "setRadial(true)" in single
+    assert other == []
 
 
 def test_split_resizes_only_the_fan_and_box_never_the_orb(monkeypatch):
