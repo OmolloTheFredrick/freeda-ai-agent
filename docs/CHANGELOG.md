@@ -56,6 +56,25 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — Banners wear Freeda's name and icon; chat can call the digest (0083)
+
+- Flag: `FREEDA_RECENT_UPDATES` (unchanged, default off).
+- Why: live banners arrived under "Script Editor" with a pencil icon; the owner
+  asked for Freeda's icon, and for the digest tool in chat mode.
+- What changed: `recent_notices.desktop_notify` posts through the new
+  `notify_helper.py` run by a Freeda bundle's interpreter (PyObjC
+  `NSUserNotification`), falling back to `osascript` when no bundle or no PyObjC
+  is present. `context.DEFAULT_MODE_TOOL_NAMES["chat"]` now matches the shipped
+  `freeda_tools.json`, which already listed `recent_updates`.
+- Verification: 934 → 940 passed (5 banner-identity tests, 1 chat-default test).
+  Live: `_post_freeda_banner` returned True through `Freeda Terminal.app`, and
+  the system registered `ai.freeda.terminal` (the earlier `osascript` path had
+  registered `com.apple.ScriptEditor2`).
+- Flag-off behaviour: unchanged — no tool, no notices, no banner.
+- Reference: decision 0083.
+
+---
+
 ## 2026-11-27 — Documented: forwarded-SMS banners need Full Disk Access (0082)
 
 - Why: the loop looked broken while the code was correct; the bridge could not

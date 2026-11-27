@@ -89,6 +89,10 @@ Access to read `chat.db`. Grant it to Freeda Terminal and relaunch that app; a
 bridge-only restart keeps the old decision. Without it the reader reports "not
 readable" and stays silent, which is by design.
 
+**Banner identity (decision 0083):** `desktop_notify` runs `notify_helper.py`
+under a Freeda bundle's interpreter, so the banner shows Freeda's name and icon
+rather than "Script Editor" and its pencil; `osascript` stays as the fallback.
+
 ### R3 — more sources (planned)
 
 Calendar, tasks, Telegram and others drop into the same registry via
