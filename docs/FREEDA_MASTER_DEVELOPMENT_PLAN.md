@@ -54,9 +54,10 @@ starting point. Corrections, each grounded:
 | **tiers doc** | `docs/FREEDA_MEMORY_TIERS.md` | The memory-tier design rationale. |
 | **routing plan** | `docs/MODEL_ROUTING_PLAN.md` (rev 1) | Model tiers, per-turn router, cost cap, new modes. |
 | **live-turns doc** | `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 28) | Cross-surface live turns and Claude-style folds. |
+| **recent-updates plan** | `docs/RECENT_UPDATES_PLAN.md` | One "what's new" digest across news, Jira, email, work and banking; R1 registry behind `FREEDA_RECENT_UPDATES`, R2 live notices, R3 more sources. |
 | **self-dev plan (SD)** | `docs/FREEDA_SELF_DEVELOPMENT_PLAN.md` (v1, `139887f`) | Track S design: scheduler, sessions, reflection, self model, user models, research, YouTube, tasks; phases S0–S8. Detailed source for W4/W5/W8–W13/W15. |
 | **atlas** | `PROJECT_ATLAS.md` (root, 2026-10-27) | Structural map. Stale on status. Do not cite for status. |
-| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0078**. |
+| **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0079**. |
 
 The self-development design document exists (`docs/FREEDA_SELF_DEVELOPMENT_PLAN.md`,
 Track S, commit `139887f`). The W8–W13 tasks here are the same work at a coarser

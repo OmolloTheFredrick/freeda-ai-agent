@@ -39,6 +39,30 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — Recent-updates base: one digest across five sources (0079)
+
+- Status: behind flag `FREEDA_RECENT_UPDATES` (default off).
+- Why: the owner asked for a "recent updates" base tool — latest news near them,
+  their Jira tickets, unread mail that needs action, the files they worked on
+  lately, and recent M-PESA banking activity — with room to add more sources.
+- What changed: new `recent_updates.py` (a source registry, `digest()` that
+  isolates a failing source, and `render()`), `recent_updates_tool.py`
+  (`action=digest/source/sources`), and `preferences.py` over a git-ignored
+  `freeda.preferences.json`. The sources reuse the existing client layers
+  (`news_widget`, `jira_client`+`jira_widget`, `gmail_client`,
+  `recent_work_widget`, `mpesa_store`/`mpesa_balances`), and never import
+  `webview` at module scope. Registered in `agent.select_tools` and enrolled in
+  `chat`/`plan` (`freeda_tools.json`).
+- Flags: `FREEDA_RECENT_UPDATES` (default off). Off = the tool is never
+  constructed, so no mode offers it and today's behaviour is unchanged.
+- Verification: tests `890 → 919` passed (`pytest tests/ -q`), 29 new in
+  `tests/test_recent_updates.py` and `tests/test_preferences.py`, all with
+  scripted fakes (no live calls). Flag-off regression:
+  `test_agent_hides_the_tool_when_the_flag_is_off`. No live UI step.
+- References: decision 0079, `docs/RECENT_UPDATES_PLAN.md`.
+
+---
+
 ## 2026-11-27 — Three-window launcher: the prompt box gets its own window (0078)
 
 - Status: shipped. The multi-window launcher is the default; `FREEDA_MINI_SPLIT=0`

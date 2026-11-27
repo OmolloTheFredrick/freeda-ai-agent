@@ -7,6 +7,7 @@ Format follows the spec: question, finding, consequence.
 - `0071-tokenharbor-deepseek-paid-fallback.md` — use the paid DeepSeek 1017 route only while every TokenHarbor free key is at ≥99%; return to free when any key reopens.
 - `0077-changelog-and-live-ui-restarts.md` — keep `docs/CHANGELOG.md` as the change ledger; announce and bound live UI steps; check for a live run before continuing a timed-out turn.
 - `0078-prompt-box-own-window.md` — run the launcher as three windows (orb, fan, prompt box) so opening the box never resizes or overlaps the fan; the multi-window launcher is the default, `FREEDA_MINI_SPLIT=0` opts out.
+- `0079-recent-updates-base.md` — one "what's new" digest (news, Jira, email, work, banking) behind a source registry, reusing each existing client layer; R1 ships behind `FREEDA_RECENT_UPDATES` (default off).
 
 ## Template
 
