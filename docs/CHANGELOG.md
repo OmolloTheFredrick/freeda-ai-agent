@@ -39,6 +39,25 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-27 — Banners wear Freeda's portrait (0084)
+
+- Status: behind flags `FREEDA_RECENT_UPDATES` + `FREEDA_MPESA_MESSAGES`.
+- Why: 0083 moved banners off "Script Editor", but they landed on
+  `Freeda Terminal.app` and showed a terminal glyph; the owner asked for
+  Freeda's portrait.
+- What changed: `recent_notices._NOTIFIER_BUNDLES` now tries `Freeda.app`
+  (`ai.freeda.mini`, display name "Freeda", portrait icon) before the Terminal
+  and Workspace bundles. No new identity or permission: `ai.freeda.mini` was
+  already registered (`auth` 7).
+- Verification: 940 → 941 passed (one test pins the bundle order). Live:
+  `_post_freeda_banner` returned True through `Freeda.app`, and Notification
+  Center recorded the banner under `ai.freeda.mini` with `presented = 1`
+  (record 20743).
+- Flag-off behaviour: unchanged — no notices, no banner.
+- Reference: decision 0084.
+
+---
+
 ## 2026-11-27 — Forwarded M-PESA SMS earn live notices (0081)
 
 - Status: behind flags `FREEDA_RECENT_UPDATES` + `FREEDA_MPESA_MESSAGES`.

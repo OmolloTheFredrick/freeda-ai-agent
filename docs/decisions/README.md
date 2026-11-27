@@ -12,6 +12,7 @@ Format follows the spec: question, finding, consequence.
 - `0081-forwarded-mpesa-notices.md` — M-PESA SMS that arrive by iPhone forwarding also banner: the Messages reader is synced from the notices loop and returns the new references; stale backlog is remembered but kept quiet.
 - `0082-bridge-needs-full-disk-access.md` — forwarded-SMS banners need Full Disk Access for the app hosting the bridge (Freeda Terminal), then a relaunch of that app; a bridge-only restart keeps the old grant.
 - `0083-banner-identity.md` — banners post through a Freeda bundle interpreter (PyObjC `NSUserNotification`) so they show Freeda's name and icon, with `osascript` as the fallback.
+- `0084-banner-portrait-icon.md` — `Freeda.app` (`ai.freeda.mini`) posts the banner first because its icon is Freeda's portrait; the Terminal and Workspace bundles stay as fallbacks.
 
 ## Template
 
