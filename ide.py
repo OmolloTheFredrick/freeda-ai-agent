@@ -555,10 +555,18 @@ class Api(_GitMixin):
             self.win.minimize()
 
     def close(self) -> None:
-        self.close_terminals()
-        self.chat_stop()
-        if self.win:
-            self.win.destroy()
+        def teardown() -> None:
+            self.close_terminals()
+            self.chat_stop()
+            win = self.win
+            if win:
+                win.destroy()
+
+        # A pywebview ``js_api`` call runs on a worker thread and returns through the
+        # main run loop; destroying the window first stops that loop before the call
+        # can return and the process hangs with the window gone (the large orb's old
+        # bug). Let the call return, then tear down.
+        threading.Timer(0.3, teardown).start()
 
 
 def _clip(value: Any, limit: int = 1200) -> str:

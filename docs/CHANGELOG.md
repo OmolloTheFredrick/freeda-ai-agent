@@ -39,6 +39,24 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — the IDE and GitHub close buttons stop hanging (0095)
+
+- Status: shipped.
+- Why: the owner reported the standalone IDE and GitHub windows hanging on ✕,
+  like the large orb before it.
+- What changed: `ide.Api.close` and `github.Api.close` now schedule the destroy
+  on a short `threading.Timer` instead of destroying inside the `js_api` call,
+  so the call can return before the run loop stops. The IDE's terminal/chat
+  cleanup still runs, inside the scheduled teardown.
+- Flags: none.
+- Verification: suite **994 -> 996 passed** (2026-11-28). Live probe drove the
+  real page's `window.pywebview.api.close()`: pre-fix the process stayed alive
+  12 s after the window closed (watchdog exit 3), post-fix exit 0, for both
+  apps. `tests/test_app_close.py` (2 tests) guards the ordering.
+- References: decision 0095, decision 0089 (the orb's same bug).
+
+---
+
 ## 2026-11-28 — the GitHub app parses `gh` output defensively (0094)
 
 - Status: shipped.

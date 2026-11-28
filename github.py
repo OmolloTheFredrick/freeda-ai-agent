@@ -294,8 +294,13 @@ class Api(gitkit.GitApiMixin):
             self.win.minimize()
 
     def close(self) -> None:
-        if self.win:
-            self.win.destroy()
+        # A pywebview ``js_api`` call runs on a worker thread and returns through the
+        # main run loop; destroying the window first stops that loop before the call
+        # can return and the process hangs with the window gone (the large orb's old
+        # bug). Let the call return, then tear down.
+        win = self.win
+        if win:
+            threading.Timer(0.3, win.destroy).start()
 
 
 _PAGE_TEMPLATE = r"""<!DOCTYPE html>

@@ -280,6 +280,6 @@ Files attached on the desktop or the phone reach every mode:
 - **No local model response:** confirm the backend in `freeda.config.json` is running and `model` matches an ID exposed by its `/v1/models` endpoint.
 - **Jira authentication fails:** verify `JIRA_SITE`, `JIRA_EMAIL`, and `JIRA_TOKEN`; the token must be an Atlassian API token.
 - **Media search or playback fails:** check that `yt-dlp` is installed and the network is available.
-- **A standalone demo looks disconnected:** that is expected for the GitHub, IDE, Jira, and Notes prototype windows; they are UI-only at this stage.
+- **A standalone demo looks disconnected:** that is expected for the `jira.py` and `notes.py` prototype windows; they are UI-only. `ide.py` and `github.py` are connected (see "Other programs in this folder").
 
 There is no automated test suite or complete dependency lockfile in the repository. `test_jira.py` is a manual connectivity check, not an automated test suite.
