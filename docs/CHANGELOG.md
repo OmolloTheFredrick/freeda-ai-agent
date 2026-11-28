@@ -54,8 +54,10 @@ position (for example "key 7/8").
 - Verification: targeted recovery and live-turn tests (26 passed); full suite
   1067 passed with one existing subprocess-cleanup warning; memory eval 41/41;
   recall eval 11/11. The first restricted full-suite run had six unrelated
-  network/socket failures; the escalated run was green. Live service restarts
-  are checked after the code commit and recorded in the task report.
+  network/socket failures; the escalated run was green. No workspace or bridge
+  process was running at the post-commit check, so neither was restarted. The
+  bridge port was held by a non-bridge process, which was left untouched.
+- Commit: `baee779`.
 - References: decision 0118, decisions 0116–0117,
   `TURN_FAILURE_RECOVERY_PLAN.md`, incident 009.
 

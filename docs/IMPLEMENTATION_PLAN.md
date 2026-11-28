@@ -1001,7 +1001,7 @@ Status: first desktop status-only slice added 2026-11-29 behind
 
 - Shipped: separate importable PyWebView Extra actions component and synthetic
   preview (commit `12e7ec2`).
-- Shipped in this phase: sanitized common-error categories in canonical
+- Shipped in commit `baee779`: sanitized common-error categories in canonical
   `live_turn` snapshots and the desktop status-only card. The only enabled
   action refreshes the matching session's status. Retry and Continue are not
   offered because shared process cleanup acknowledgement is not yet available.
