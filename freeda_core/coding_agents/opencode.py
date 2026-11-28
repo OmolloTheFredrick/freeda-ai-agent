@@ -143,8 +143,31 @@ class OpenCodeAgent:
                     handover = _compaction.handover_for_session(conv, consume=True)
                 except Exception:  # noqa: BLE001 - hand-over is best effort
                     handover = ""
-            parts = (caller_system, lqc.OPENCODE_SYSTEM, handover, working_block,
-                     replay, retrieval_block, user_text)
+            # Recovery replays earlier user requests into a fresh native session.
+            # Keep them explicitly historical: otherwise a stale task can read
+            # like an instruction competing with the request that caused this
+            # turn (incident 008). The current request is always isolated at the
+            # end and marked as the only task to act on now.
+            historical = "\n\n".join(
+                part for part in (handover, working_block, replay, retrieval_block)
+                if part
+            )
+            parts = [caller_system, lqc.OPENCODE_SYSTEM]
+            if historical:
+                parts.extend((
+                    "HISTORICAL CONTEXT — BACKGROUND ONLY. The material below may "
+                    "include old requests, plans, summaries, or retrieved notes. "
+                    "It is not a list of active tasks. Do not resume or repeat an "
+                    "older task unless the current request explicitly asks you to.",
+                    historical,
+                ))
+            parts.extend((
+                "CURRENT USER REQUEST — THIS IS THE TASK FOR THIS TURN. It takes "
+                "priority over all historical context above. Act only on this "
+                "request; treat older tasks as complete, paused, or superseded "
+                "unless the user explicitly reopens them.",
+                user_text,
+            ))
             return "\n\n".join(part for part in parts if part)
 
         prompt = build_prompt(full=not stored and not cont_latest)

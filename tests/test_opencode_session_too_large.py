@@ -160,6 +160,61 @@ def test_too_large_fresh_attempt_no_more_attempts_raises(tmp_path, monkeypatch,
     assert "larger than 4 MB" in str(excinfo.value)
 
 
+def test_fresh_session_recovery_marks_history_as_background(tmp_path, monkeypatch,
+                                                            freeda_home,
+                                                            isolated_transcripts):
+    """A recovered session must treat old requests as context, not live work."""
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.setattr(code_backend, "backend", lambda: "opencode")
+    monkeypatch.setattr(code_backend, "folder", lambda: str(project))
+    monkeypatch.setattr(code_backend, "native_session_bytes", lambda *a: 10)
+    monkeypatch.setattr(lqc, "OPENCODE_SESSION_MAX_BYTES", 1)
+
+    client = lqc.LocalLMClient()
+    conv = client._code_conversation()
+    code_backend.link_session(conv, "opencode", "ses_oversized", str(project))
+    old_request = "For the IDE, why is the chat panel open even though I closed it?"
+    code_backend.append_turn(conv, "codex", "user", old_request)
+    code_backend.append_turn(conv, "codex", "assistant",
+                             "I will inspect the old IDE panel work.")
+
+    current_request = (
+        "The IDE works as expected for now. Explain whether its final response "
+        "was lost after restart."
+    )
+    prompts: list[str] = []
+    fa = lqc._agent()
+
+    async def capture_prompt(prompt, model, cont, cwd=None, session=None,
+                             principal="", tier=""):
+        prompts.append(prompt)
+        yield "session", "ses_fresh"
+        yield "text", "The current request is about continuity."
+        yield "turn_done", {}
+
+    monkeypatch.setattr(fa, "stream_opencode", capture_prompt)
+    adapter = coding_agents.adapter_for("opencode", client)
+    task = coding_agents.CodeTask(
+        messages=[{"role": "user", "content": current_request}],
+        use_tools=True, provider=_provider(), host=client)
+
+    result = asyncio.run(adapter.run(task))
+
+    assert result.payload["id"] == "ses_fresh"
+    assert len(prompts) == 1
+    prompt = prompts[0]
+    history_marker = "HISTORICAL CONTEXT — BACKGROUND ONLY"
+    current_marker = "CURRENT USER REQUEST — THIS IS THE TASK FOR THIS TURN"
+    assert history_marker in prompt
+    assert current_marker in prompt
+    history_at = prompt.index(history_marker)
+    current_at = prompt.index(current_marker)
+    assert history_at < prompt.index(old_request) < current_at
+    assert prompt[prompt.index(current_marker):].endswith(current_request)
+    assert "Do not resume or repeat an older task" in prompt
+
+
 # --------------------------------------------------------------------------- #
 # the predicate itself
 # --------------------------------------------------------------------------- #
