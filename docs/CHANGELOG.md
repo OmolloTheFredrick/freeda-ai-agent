@@ -53,6 +53,11 @@ position (for example "key 7/8").
   instead of stripping them. The phone reads `snapshot.activity` and handles
   `status`, rendering `label · detail` (for example "Running a command ·
   pytest -q"); it falls back to deriving the label for older turns.
+- Update (same day, owner request): the status bar shows the **process label
+  only**; args and results stay in the fold's tool rows, not the status line.
+  Follow-up verification: focused bridge/live-turn/keep-awake **51 passed**;
+  `tsc --noEmit` and `expo lint` exit 0; full suite **1033 passed** (my run
+  `1033 passed in 42.93s`).
 - Flags: none. The change is additive to the event contract; older clients
   ignore the new frame and fields.
 - Verification: focused live-turn/bridge tests **92 passed**; app `npx tsc

@@ -247,8 +247,10 @@ The fold renders exactly the folded turn. History replay uses the same journal
 `status` frame per phase change from `mobile_bridge.run_turn`, and a watched turn
 reads the same fields from `snapshot`/`chat.live`, so both surfaces name the same
 step. Tool args and results are forwarded (capped at 2000 characters) rather than
-reduced to the tool's name. This supersedes the "infer the label from the last
-chunk" wording above; the client keeps that path as a fallback for older turns.
+reduced to the tool's name. The **status bar shows the label only** ("Reading a
+file", "Running a command"); arguments and results stay in the fold's tool rows.
+This supersedes the "infer the label from the last chunk" wording above; the
+client keeps that path as a fallback for older turns.
 
 ---
 

@@ -47,3 +47,16 @@ and a turn watched from another surface show the same status?
   `::test_a_tool_file_detail_is_just_the_file_name`,
   `::test_a_finished_session_turn_keeps_the_end_phase`;
   `tests/test_bridge_events.py` (4) pins the wire shape.
+## Update (2026-11-28, owner request)
+
+The mobile status bar shows the **label only** — "Reading a file", "Running a
+command", "Searching the code", "Reasoning", "Responding". Tool arguments and
+results are not printed beside it. The bridge still carries them in the
+`tool_start`/`tool_end` payloads (the fold's tool rows) and in the snapshot's
+`activity.detail`, but a `status` frame now carries only `phase`/`label`/`tool`,
+and the phone renders only `activity.label`.
+
+Follow-up verification (2026-11-28): focused bridge/live-turn/keep-awake **51
+passed**; `npx tsc --noEmit` and `npx expo lint` exit 0; full suite **1033
+passed** (my run `1033 passed in 42.93s`). The pre-existing process-tree test
+flake is noted in the implementation plan.

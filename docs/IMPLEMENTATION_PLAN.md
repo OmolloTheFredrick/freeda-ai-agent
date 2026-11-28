@@ -725,10 +725,20 @@ same status.
   `snapshot.activity`/`snapshot.phase` for watched turns and handles `status` on
   its own, rendering `label · detail`; the old derivation remains a fallback for
   older journals.
+- Status bar update (same day, owner request): the line names only the process
+  ("Reading a file", "Running a command"); `status` frames carry no `detail`, and
+  the phone renders `activity.label` only. Tool args/results stay in the fold.
+  Follow-up verification: focused **51 passed**; full suite **1033 passed**
+  (my run `1033 passed in 42.93s`).
 - Verification on 2026-11-28: focused **92 passed** (live-turn, bridge, keep-awake,
   coding agents, recovery); app `npx tsc --noEmit` exit 0 and `npx expo lint`
   exit 0; full suite **1018 -> 1032 passed** (my run `1032 passed in 49.67s`).
 - Open items: no live phone pass; the UI was typechecked and linted, not driven.
+  Test robustness: `test_opencode_process_cleanup.py::test_turn_end_stops_the_whole_process_tree`
+  was timing-sensitive — its 0.5 s descendant could write before a loaded
+  teardown, and it failed intermittently in isolation on the pre-change tree. The
+  fake descendant now writes at 2 s and the check waits 2.5 s; the production
+  teardown is unchanged.
 - Decisions: 0105.
 
 How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`, then one phone
