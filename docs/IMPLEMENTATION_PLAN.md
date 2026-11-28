@@ -980,17 +980,15 @@ prepended that segment, which pushed the reply into the fold body.
 
 ### 22.32 The IDE's chat-panel pill reads "AI Chat"
 
-Status: done 2026-11-28.
+Status: reverted 2026-11-28 (commit `c311862`). The label was a test the owner
+ran on the IDE; he asked for it back the same day. `ide.PAGE`'s `#tf` button
+reads **Freeda** again, the `title` and the pinning test are gone, and the change
+is recorded as reverted in `docs/CHANGELOG.md`.
 
-The header pill that toggles the Freeda panel on the IDE's top left read
-"Freeda", which reads as a name badge rather than what it does.
-
-- Flag: none. Branch: `feat/recent-updates-r1`. Commit: `1d5a5ac`.
-- What shipped: `ide.PAGE`'s `#tf` button reads **AI Chat**, with a `title`
-  naming ⌘L. Click, the `nofp`/`on` state and the saved ui preference are
-  unchanged. The workspace embeds `ide.PAGE`, so a workspace restart reloads it
-  (the last restart was queued after this change).
-- Verification on 2026-11-28: `tests/test_ide_layout.py` (4 passed, one new);
-  full suite **1052 → 1053 passed**. A standalone `python ide.py` window shows
-  the new label on its next launch — it has no in-place restart, and it was left
-  open rather than killed, since the owner may have unsaved buffers.
+- Flag: none. Branch: `feat/recent-updates-r1`. Commits: `1d5a5ac` (change),
+  `c311862` (revert).
+- Verification on 2026-11-28: `tests/test_ide_layout.py` back to **3 passed**;
+  full suite **1053 → 1052 passed** after the revert.
+- Open items: a standalone `python ide.py` window was never relaunched for the
+  test label, so nothing needs undoing there; the workspace still needs one
+  restart to reload `ide.PAGE` with the reverted header.

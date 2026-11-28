@@ -41,7 +41,9 @@ position (for example "key 7/8").
 
 ## 2026-11-28 — the IDE's chat-panel pill reads "AI Chat" (1d5a5ac)
 
-- Status: shipped.
+- Status: reverted (commit `c311862`). The label was a test; the owner asked for
+  it back the same day. `ide.PAGE` reads **Freeda** again and the pinning test is
+  gone. Entry kept for the record rather than rewritten.
 - Why: the owner asked for the header pill on the IDE's top left. It read
   "Freeda", which reads as a name badge rather than what the pill does.
 - What changed: `ide.PAGE`'s `#tf` header button now reads **AI Chat** and has a
