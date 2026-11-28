@@ -887,3 +887,30 @@ the owner as "Fred".
 How to verify: `.venv/bin/python -m pytest tests/test_identity_prompt.py -q`;
 after the bridge reloads, text Freeda on Telegram and check the greeting calls
 you "sir", not "Fred".
+
+### 22.29 Telegram shows the live turn phase
+
+Status: done 2026-11-28. Recorded as decision 0110.
+
+Telegram only showed the "… typing" chat action; the owner asked for the mobile
+app's live turn status there too.
+
+- Flag: none. Branch: `feat/recent-updates-r1`.
+- What shipped: `telegram_bridge._run_turn` passes `emit=status.emit` to
+  `run_turn`, so the bridge's per-phase `status` frames reach Telegram. New
+  `_StatusMessage` sends one silent bubble and edits it through the same
+  `live_turn.phase_for` labels the phone uses (🧠 Thinking, ⚙️ Reading a file /
+  Running a command, 💬 Responding, …), then deletes it before the answer. The
+  first send waits 0.7 s (fast turns show nothing), edits are throttled to
+  1.3 s, and terminal phases are ignored. `_keep_typing` still runs.
+- Verification on 2026-11-28: `test_telegram_bridge.py` — bubble names the step,
+  is silent, is deleted, and a terminal phase shows none (`FAILURES: none`).
+  Full suite `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` **1034 passed**
+  (baseline 1034). Evals: memory **41/41**, recall **11/11**.
+- Open items: the bridge must reload; no app or flag change. Live Telegram pass:
+  **UNKNOWN** (not run).
+- Decisions: 0110.
+
+How to verify: `.venv/bin/python test_telegram_bridge.py`; after the bridge
+reloads, send a Telegram message that runs a tool and watch the bubble change
+("Reading a file…", "Running a command…") before the answer replaces it.

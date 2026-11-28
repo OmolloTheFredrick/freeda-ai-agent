@@ -39,6 +39,27 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — Telegram shows the live turn phase, not just "typing" (0110)
+
+- Status: shipped.
+- Why: the owner asked, from the phone, to bring the mobile app's live turn
+  status to Telegram, which only showed the "… typing" chat action.
+- What changed: `telegram_bridge._run_turn` now passes `emit=status.emit` to
+  `run_turn`. New `_StatusMessage` sends one silent bubble and edits it through
+  the same `live_turn.phase_for` labels the phone uses (`Reading a file`,
+  `Running a command`, `Reasoning`, `Responding`, …), then deletes it before the
+  answer. The first send waits 0.7 s so a fast turn shows nothing, edits are
+  throttled to 1.3 s, and terminal phases are ignored. `_keep_typing` still
+  gives immediate feedback.
+- Flags: none. Telegram only; a bridge restart is enough. No app change.
+- Verification: `test_telegram_bridge.py` — status bubble names the step, is
+  silent, is deleted, and a terminal phase shows none (`FAILURES: none`). Full
+  suite 2026-11-28 **1034 passed** (baseline 1034); evals memory **41/41**,
+  recall **11/11**. A live Telegram pass is **UNKNOWN** until the bridge reloads.
+- References: decision 0110, `telegram_bridge.py` (`_StatusMessage`,
+  `_run_turn`), `mobile_bridge.run_turn` (`status` frames),
+  `live_turn.phase_for`.
+
 ## 2026-11-28 — the owner is called "sir" in every Telegram reply (0109)
 
 - Status: shipped. Follows 0107, which added the instruction but the model
