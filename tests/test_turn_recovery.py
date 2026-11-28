@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import live_turn
 import turn_recovery
 
@@ -116,3 +118,27 @@ def test_recovery_page_injection_is_off_by_default(monkeypatch):
     assert ".freeda-extra-actions" in enabled
     assert "FREEDA_TURN_RECOVERY_ENABLED = true" in enabled
     assert "turn_recovery_action" in enabled
+
+
+def test_standalone_workspace_loads_the_env_file(tmp_path, monkeypatch):
+    """A standalone window reads ``.env`` itself, not a stale inherited env.
+
+    The workspace is spawned as a child of a long-lived parent, so ``apps.py``
+    hands it that parent's environment. Loading ``.env`` here is what makes
+    ``FREEDA_TURN_RECOVERY_UI`` in the file take effect without also exporting it.
+    """
+    import workspace
+
+    monkeypatch.delenv("FREEDA_TURN_RECOVERY_UI", raising=False)
+    env_file = tmp_path / ".env"
+
+    env_file.write_text("FREEDA_TURN_RECOVERY_UI=1\n", encoding="utf-8")
+    workspace.load_env(env_file)
+    try:
+        assert turn_recovery.enabled()
+    finally:
+        os.environ.pop("FREEDA_TURN_RECOVERY_UI", None)
+
+    env_file.write_text("# flag deliberately absent\n", encoding="utf-8")
+    workspace.load_env(env_file)
+    assert not turn_recovery.enabled()

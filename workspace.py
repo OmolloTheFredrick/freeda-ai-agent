@@ -32,6 +32,27 @@ import macos_app
 import inplace_restart
 import webview
 
+
+def load_env(path: Optional[Path] = None) -> None:
+    """Load the project ``.env`` into this process, with the file winning.
+
+    A standalone window (``python workspace.py``, including the spawn from
+    Freeda's app tool) inherits the environment of whatever launched it, and a
+    long-lived parent can hand it a stale environment. Reading ``.env`` here
+    keeps workspace config -- such as ``FREEDA_TURN_RECOVERY_UI`` -- in step with
+    the file, matching ``mobile_bridge.py``. ``freeda.py`` already loads ``.env``
+    before importing this module in-process, so that path is unchanged; tests
+    import the module (they never run it as ``__main__``), so they keep their
+    isolated environment.
+    """
+    from dotenv import load_dotenv
+
+    load_dotenv(path or Path(__file__).with_name(".env"), override=True)
+
+
+if __name__ == "__main__":
+    load_env()
+
 # Dock identity (macOS): re-exec into a real "Freeda Workspace.app" so the tile
 # is named and iconed instead of showing the generic Python rocket.
 IDENTITY = macos_app.Identity(
