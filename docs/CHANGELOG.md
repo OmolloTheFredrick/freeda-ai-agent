@@ -39,6 +39,25 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — a timed-out code turn keeps its block parts on the continuation (0103)
+
+- Status: shipped.
+- Why: incident 010 follow-up — after a desktop restart the completed turn showed
+  a run-on narration paragraph instead of its final answer (`IMG_0959`); the phone
+  showed the correct answer for the same turn (`IMG_0958`).
+- What changed: a code turn's structured blocks are mirrored on the client and
+  snapshotted into the timeout resume; the OpenCode adapter restores them in order
+  (a `running` tool becomes `stopped`) and opens a new part for the continuation's
+  first text, so the timed-out narration no longer collapses into one unseparated
+  text block. Resume state without blocks still uses the legacy joined partial.
+- Flags: none.
+- Verification: `tests/test_coding_agents.py` **30 passed**; full suite **1015 ->
+  1018 passed** (2026-11-28, my run `1018 passed in 52.97s`); evals **41/41** and
+  **11/11**. The diagnosed canonical row (`ts 1795866586`) had a 1675-character
+  run-on `blocks[0]`. Live desktop/phone pass: **UNKNOWN** (not run). Commit
+  `d317517`.
+- References: incident 010, decisions 0101, 0102, 0103.
+
 ## 2026-11-28 — a stale turn's end is journalled once, not on every read (0102)
 
 - Status: shipped.

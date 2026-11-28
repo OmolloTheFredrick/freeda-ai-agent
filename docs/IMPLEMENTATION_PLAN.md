@@ -670,3 +670,32 @@ Both came from folding a journal that interleaves turns as if it held one.
 How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` (1015 passed),
 then one desktop plus phone code turn to confirm the phone shows it running until
 it ends and the recovered reply sits under its own prompt.
+
+### 22.22 A timed-out turn keeps its block parts on the continuation (incident 010)
+
+Status: done 2026-11-28. Recorded as decision 0103.
+
+The completed fan turn showed a run-on narration paragraph on desktop after a
+restart instead of its final answer (`IMG_0959`); the phone was correct
+(`IMG_0958`). The canonical row's first block was the whole timed-out narration
+flat-joined into one text block.
+
+- Flag: none. Branch: `feat/recent-updates-r1`. Commit: `d317517`.
+- What shipped: `local_qwen_client` mirrors the code adapter's `assistant_blocks`
+  on `_code_blocks`; `_queue_code_resume` snapshots them into the resume. The
+  OpenCode adapter restores the blocks in order, neutralises a `running` tool, and
+  opens a new part for the continuation's first fresh text. Resume state without
+  blocks keeps the legacy joined-partial fallback.
+- Tests: `tests/test_coding_agents.py::test_code_resume_carries_the_structured_blocks`,
+  `::test_opencode_adapter_keeps_carried_blocks_apart`,
+  `::test_opencode_adapter_legacy_resume_partial_still_carried`.
+- Verification on 2026-11-28: focused file **30 passed**; full suite **1015 ->
+  1018 passed** (my run `1018 passed in 52.97s`); evals **41/41** and **11/11**.
+- Open items: `_opencode_history_rows.append_block` can still merge two adjacent
+  text parts with `+=` and no separator; `_hydrate_conversation_page` matches
+  native blocks by exact text, so it needs its own test. No live desktop/phone
+  pass.
+- Decisions: 0103.
+
+How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` (1018 passed),
+then one timeout-resumed code turn to confirm its narration keeps separate parts.

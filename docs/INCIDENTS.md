@@ -1157,3 +1157,29 @@ as a set of independent turns:
 - Verification on 2026-11-28: three `recover_turns` reads over a copy of the
   journal left its 388 `finish` records unchanged; full suite **1015 passed**;
   evals **41/41** and **11/11**.
+
+### Follow-up (2026-11-28, decision 0103)
+
+- The run-on attribution above is resolved. `IMG_0959`'s run-on is the
+  **timeout-resume carry**, not the history renderer. The canonical row for the
+  fan turn (`~/.freeda/conversations/c-1795591061-5ea1b1.jsonl`, `ts 1795866586`,
+  line 270) had `blocks[0]` as one `text` block of **1675** characters — the whole
+  fan-turn narration glued with no separators ("...laid out.Now let me look..."),
+  ending "...relaunch it once to load the new fan." The continued turn's
+  structured blocks followed (1-17) and the final answer was block 18.
+- `local_qwen_client._queue_code_resume` stored `"partial":
+  "".join(self._code_streamed)`, and `_code_streamed` is a flat list of `text`
+  deltas, so part boundaries were already gone. The OpenCode adapter then
+  prepended that string as one `{"type": "text"}` block on the continuation.
+- The native transcript for the same turn (OpenCode export of the fan session)
+  keeps those text parts separated by `reasoning`/`tool` records. That rules out
+  `_opencode_history_rows.append_block` as the source for this image; it can still
+  merge two adjacent text parts and stays a separate open item.
+- Fix (decision 0103, commit `d317517`): the client mirrors the adapter's
+  `assistant_blocks` on `_code_blocks`; the timeout resume snapshots them; the
+  adapter restores them in order (a `running` tool becomes `stopped`) and forces
+  the continuation's first fresh text to open a new part. Resume state without
+  blocks falls back to the joined partial.
+- Verification on 2026-11-28: `tests/test_coding_agents.py` **30 passed**; full
+  suite **1015 -> 1018 passed**; evals **41/41** and **11/11**. No live
+  desktop/phone pass.
