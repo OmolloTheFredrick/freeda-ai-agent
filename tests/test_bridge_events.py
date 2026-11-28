@@ -27,3 +27,38 @@ def test_a_tool_result_is_passed_through_when_small():
 def test_stream_events_pass_through_unchanged():
     payload = {"text": "hello"}
     assert mobile_bridge._wire_event("text", payload) is payload
+
+
+def test_run_turn_emits_one_status_per_phase(tmp_path, monkeypatch):
+    """A phone turn's status frames name each step, deduped per phase."""
+    import asyncio
+
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    class FakeClient:
+        def chat(self, messages, **kwargs):
+            on_event = kwargs["on_event"]
+            on_event("state", {"name": "thinking"})
+            on_event("reasoning", {"text": "one"})
+            on_event("reasoning", {"text": "two"})
+            on_event("tool_start", {"name": "shell", "args": {"cmd": "ls -la"}})
+            on_event("tool_end", {"name": "shell", "result": "ok"})
+            on_event("text", {"text": "done"})
+            return {"choices": [{"message": {"content": "done"}}], "route": "fake"}
+
+    monkeypatch.setattr(mobile_bridge, "_client_for", lambda principal: FakeClient())
+    frames: list[tuple[str, dict]] = []
+
+    result = asyncio.run(mobile_bridge.run_turn(
+        "hi", "chat", emit=lambda kind, payload: frames.append((kind, payload)),
+        write=lambda mode: mode))
+
+    assert result["reply"] == "done"
+    phases = [payload["phase"] for kind, payload in frames if kind == "status"]
+    assert phases == ["thinking", "routing", "thinking", "reasoning", "tool",
+                      "responding", "complete"]
+    # The bar names the process only; args and results stay in the tool rows.
+    assert all("detail" not in payload for kind, payload in frames if kind == "status")
+    tool = next(payload for kind, payload in frames if kind == "tool_start")
+    assert tool == {"name": "shell", "args": {"cmd": "ls -la"}}

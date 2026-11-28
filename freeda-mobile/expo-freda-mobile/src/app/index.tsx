@@ -215,20 +215,13 @@ function mergeLiveText(prev: string, chunk: string): string {
 
 function liveProgressLabel(turn: LiveTurnSnapshot): string {
   const activity = turn.activity;
-  if (activity?.label) {
-    const detail = String(activity.detail || '').trim();
-    return detail ? `${activity.label} · ${detail}` : activity.label;
-  }
+  if (activity?.label) return activity.label;
   const item = turn.events?.[turn.events.length - 1];
   if (!item) return 'Resuming live turn';
   const data = item.data || {};
   const detail = data.name || data.label || data.detail || data.error ||
     (item.type === 'text' ? String(data.text || '').slice(-100) : '');
-  const args = item.type === 'tool_start' && data.args
-    ? ` ${JSON.stringify(data.args).slice(0, 240)}` : '';
-  const result = item.type === 'tool_end' && data.result != null
-    ? ` → ${typeof data.result === 'string' ? data.result : JSON.stringify(data.result)}` : '';
-  return item.type + (detail ? `: ${detail}` : '') + args + result;
+  return item.type + (detail ? `: ${detail}` : '');
 }
 
 // One folded block per runnable step, the way Claude groups a turn: a tool call
@@ -570,15 +563,11 @@ function turnActivity(turn: LiveTurnSnapshot, streaming?: boolean): {
     const elapsed = turnElapsedMs(turn);
     return { label: elapsed ? `Thought for ${formatDuration(elapsed)}` : 'Completed', tone: 'done' };
   }
-  // The bridge publishes the explicit step, so every surface reads the same
-  // status instead of re-deriving it from whichever chunk arrived last.
+  // The bridge publishes the explicit step; the status bar names only the
+  // process ("Reading a file", "Running a command"), not its arguments.
   const activity = turn.activity;
   if (activity?.label) {
-    const detail = String(activity.detail || '').trim();
-    return {
-      label: detail ? `${activity.label} · ${detail}` : activity.label,
-      tone: 'active',
-    };
+    return { label: activity.label, tone: 'active' };
   }
   const tool = pendingTool(events);
   if (tool) return { label: toolPhrase(tool.name), tone: 'active' };
@@ -1524,13 +1513,11 @@ export default function Index() {
           // line names the step (tool, reasoning, responding, notice) without
           // waiting for the next chunk to infer it.
           const label = String(ev.label || '').trim();
-          const detail = String(ev.detail || '').trim();
-          setActivity(detail ? `${label || ev.phase || 'Working'} · ${detail}`
-            : (label || ev.phase || ''));
+          setActivity(label || ev.phase || '');
           setLocalTurn(prev => (prev ? {
             ...prev,
             phase: ev.phase,
-            activity: { phase: ev.phase, label: ev.label, detail: ev.detail, tool: ev.tool },
+            activity: { phase: ev.phase, label: ev.label, tool: ev.tool },
           } : prev));
         } else if (ev.type === 'state') {
           updateOrbState(ev.name);

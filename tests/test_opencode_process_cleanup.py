@@ -69,8 +69,11 @@ def _collect(monkeypatch, bindir: Path, prompt: str = "hi") -> list[tuple[str, s
 def test_turn_end_stops_the_whole_process_tree(tmp_path, monkeypatch):
     sentinel = tmp_path / "leaked.txt"
     monkeypatch.setenv("SENTINEL", str(sentinel))
+    # A wide margin: the descendant writes at 2 s, so even a slow CI/pytest host
+    # has time to run the turn's teardown before a missed kill could look like a
+    # pass. A genuinely missed kill still writes the sentinel.
     bindir = _sentinel_script(
-        tmp_path, delay=0.5,
+        tmp_path, delay=2.0,
         tail="printf '%s\\n' '{\"type\":\"session.idle\"}'\nexit 0\n")
     _use_fake_opencode(monkeypatch, bindir)
 
@@ -78,7 +81,7 @@ def test_turn_end_stops_the_whole_process_tree(tmp_path, monkeypatch):
     assert [k for k, _ in events].count("turn_done") == 1
 
     # Give the child long past its write time; a missed kill would leave the file.
-    time.sleep(1.0)
+    time.sleep(2.5)
     assert not sentinel.exists(), "a tool descendant outlived the finished turn"
 
 

@@ -1366,7 +1366,9 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
                 status = live_turn.phase_for(kind, payload)
                 if status and status["phase"] != last_phase["value"]:
                     last_phase["value"] = status["phase"]
-                    emit("status", status)
+                    # Label only: the bar names the process, not its arguments.
+                    emit("status", {key: value for key, value in status.items()
+                                    if key != "detail"})
 
         try:
             forward("state", {"name": "thinking"})
@@ -1391,13 +1393,12 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
         except Exception as exc:
             live_turn.finish(turn_id, "error", error=f"{type(exc).__name__}: {exc}")
             if emit is not None:
-                emit("status", {"phase": "error", "label": "Failed",
-                                "detail": f"{type(exc).__name__}: {exc}"[:120]})
+                emit("status", {"phase": "error", "label": "Failed"})
             raise
         log(f"=== TURN END source={source} reply_len={len(reply)} ===")
         live_turn.finish(turn_id, "complete", reply=reply)
         if emit is not None:
-            emit("status", {"phase": "complete", "label": "Completed", "detail": ""})
+            emit("status", {"phase": "complete", "label": "Completed"})
         return {"reply": reply, "mode": landed["mode"], "route": res.get("route"),
                 "provider": res.get("provider"), "model": res.get("model")}
 
