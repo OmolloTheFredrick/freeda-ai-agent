@@ -6,6 +6,7 @@ music player for ``play``.
 """
 from __future__ import annotations
 
+import os
 import time
 from datetime import datetime
 from typing import Any, Dict
@@ -20,6 +21,16 @@ import surface
 SHARED = ("queue", "add", "remove", "clear", "save", "unsave", "create_playlist",
           "delete_playlist", "playlists")
 PHONE_ONLY = ("pause", "resume", "next", "previous", "stop", "like", "shuffle", "repeat")
+# Desktop radio player controls (open/close/tune). Ships behind FREEDA_RADIO,
+# default off, so the flag-off toolset and messages are unchanged.
+RADIO = ("open_radio", "close_radio")
+RADIO_FLAG = "FREEDA_RADIO"
+_RADIO_TRUE = {"1", "true", "yes", "on"}
+
+
+def radio_enabled() -> bool:
+    """True when the radio player controls are on (``FREEDA_RADIO``)."""
+    return str(os.environ.get(RADIO_FLAG) or "").strip().lower() in _RADIO_TRUE
 
 
 def _mmss(seconds: float) -> str:
@@ -62,50 +73,99 @@ def _hours_text(hours: float) -> str:
     return f"{hours:g} hour{'' if hours == 1 else 's'}"
 
 
+def _stations() -> list:
+    """The saved radio stations (id + label), in table order."""
+    return mobile_media.radio_stations()["stations"]
+
+
+def _not_saved(key: str, stations) -> str:
+    """A clear "not saved" reply that lists what is, instead of a raw error."""
+    saved = ", ".join(f"{s['label']} ({s['id']})" for s in stations)
+    return f"There's no saved station called {key!r}. Saved stations: {saved}."
+
+
+def _station_label(key: str, stations) -> str:
+    return next((s["label"] for s in stations if s["id"] == key), key)
+
+
+def _open_desktop_radio(station: str = "") -> str:
+    """Open or raise the desktop Freeda Radio window, tuning a saved station."""
+    import apps
+    opened = apps.open_app("radio")
+    if not opened.get("open"):
+        return f"I couldn't open the radio player ({opened.get('error') or 'unknown error'})."
+    where = "raised" if opened.get("raised") else "opened"
+    if not station:
+        return f"Radio player {where}."
+    apps.send_command("radio", {"action": "tune", "station": station})
+    return f"Radio player {where} — tuning to {_station_label(station, _stations())}."
+
+
+_DESCRIPTION_BASE = (
+    "Control music, radio and video on the device the user is talking from. "
+    "action=play with kind music|radio|video and a query (song, artist, station id, "
+    "or video); or playlist=<name> (e.g. 'Liked') to play a saved playlist, "
+    "or genre=<value> to play the user's saved songs in a group: a genre by default (e.g. 'R&B'), "
+    "or with group=mood|artist|album|label|producer|decade|year|country|language (e.g. group=decade genre='2010s'). "
+    "Shared with the Freeda Desktop music player and the phone: queue (show what is queued and what each device is playing), "
+    "add (append the top match for query to the queue), remove (drop the queued song matching query), "
+    "clear (empty the queue), save (add the top match for query, or the song playing, to playlist), "
+    "unsave (remove the song matching query from playlist), create_playlist, delete_playlist, "
+    "playlists (list them). "
+    "info: detailed notes on the song playing (or the top match for query): artist, album, year, "
+    "label, producers, writers, story, charts and facts (cached, works on any device). "
+    "genres: how the user's saved songs group (by genre, or by another group=...), or with genre=<value> the songs in it. "
+    "history: what the user played recently and where each item was left off (the resume point), newest first; "
+    "narrow it with hours=<N> for the last N hours (e.g. 4) and/or kind=music|video|movie to tell listening from watching. "
+    "link: the playable URL for a title (kind music|radio|video|movie), ready to copy and open in a browser, "
+    "with the stable page URL; nothing is played or queued. Add all=true to list several matches with their links "
+    "(use when the user asks for other options). "
+    "Other actions (phone only): pause, resume, next, previous, stop, like (add the "
+    "current song to Liked), shuffle, repeat."
+)
+
+
 class MediaControlTool(BaseTool):
     name = "media"
-    description = (
-        "Control music, radio and video on the device the user is talking from. "
-        "action=play with kind music|radio|video and a query (song, artist, station id, "
-        "or video); or playlist=<name> (e.g. 'Liked') to play a saved playlist, "
-        "or genre=<value> to play the user's saved songs in a group: a genre by default (e.g. 'R&B'), "
-        "or with group=mood|artist|album|label|producer|decade|year|country|language (e.g. group=decade genre='2010s'). "
-        "Shared with the Freeda Desktop music player and the phone: queue (show what is queued and what each device is playing), "
-        "add (append the top match for query to the queue), remove (drop the queued song matching query), "
-        "clear (empty the queue), save (add the top match for query, or the song playing, to playlist), "
-        "unsave (remove the song matching query from playlist), create_playlist, delete_playlist, "
-        "playlists (list them). "
-        "info: detailed notes on the song playing (or the top match for query): artist, album, year, "
-        "label, producers, writers, story, charts and facts (cached, works on any device). "
-        "genres: how the user's saved songs group (by genre, or by another group=...), or with genre=<value> the songs in it. "
-        "history: what the user played recently and where each item was left off (the resume point), newest first; "
-        "narrow it with hours=<N> for the last N hours (e.g. 4) and/or kind=music|video|movie to tell listening from watching. "
-        "link: the playable URL for a title (kind music|radio|video|movie), ready to copy and open in a browser, "
-        "with the stable page URL; nothing is played or queued. Add all=true to list several matches with their links "
-        "(use when the user asks for other options). "
-        "Other actions (phone only): pause, resume, next, previous, stop, like (add the "
-        "current song to Liked), shuffle, repeat."
-    )
-    parameters: Dict[str, Any] = {
-        "type": "object",
-        "properties": {
-            "action": {"type": "string", "enum": ["play", "info", "genres", "history", "link", *SHARED, *PHONE_ONLY]},
-            "kind": {"type": "string", "enum": ["music", "radio", "video", "movie"],
-                     "description": "What to play, or for history the kind to keep "
-                                    "(video covers movies too). Default music."},
-            "query": {"type": "string", "description": "Search terms, URL, or radio station id."},
-            "playlist": {"type": "string", "description": "Saved playlist to play or edit (save, unsave, create_playlist, delete_playlist)."},
-            "genre": {"type": "string", "description": "Group value for play/genres, e.g. 'Soul' (also covers 'Neo Soul'), "
-                                                       "'Chill', '2010s', 'Nigeria', 'RCA'."},
-            "group": {"type": "string", "enum": ["genre", "mood", "artist", "album", "label", "producer", "decade",
-                                                 "year", "country", "language"],
-                      "description": "What genre= names (default genre)."},
-            "hours": {"type": "number", "description": "history: only items played in the last N hours (e.g. 4); "
-                                                       "omit for the newest 20 regardless of age."},
-            "all": {"type": "boolean", "description": "link: list several matches with their links instead of just the best one."},
-        },
-        "required": ["action"],
-    }
+
+    BASE_ACTIONS = ("play", "info", "genres", "history", "link", *SHARED, *PHONE_ONLY)
+
+    @property
+    def description(self) -> str:
+        if not radio_enabled():
+            return _DESCRIPTION_BASE
+        return _DESCRIPTION_BASE + (
+            " Radio player (desktop): open_radio opens or raises the Freeda Radio window, "
+            "optionally tuning a saved station named in query, and close_radio quits it. "
+            "On desktop, action=play kind=radio query=<station> opens the player tuned to it. "
+            "A station id that is not saved is reported with the saved list, never played."
+        )
+
+    @property
+    def parameters(self) -> Dict[str, Any]:
+        actions = list(self.BASE_ACTIONS)
+        if radio_enabled():
+            actions += list(RADIO)
+        return {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": actions},
+                "kind": {"type": "string", "enum": ["music", "radio", "video", "movie"],
+                         "description": "What to play, or for history the kind to keep "
+                                        "(video covers movies too). Default music."},
+                "query": {"type": "string", "description": "Search terms, URL, or radio station id."},
+                "playlist": {"type": "string", "description": "Saved playlist to play or edit (save, unsave, create_playlist, delete_playlist)."},
+                "genre": {"type": "string", "description": "Group value for play/genres, e.g. 'Soul' (also covers 'Neo Soul'), "
+                                                           "'Chill', '2010s', 'Nigeria', 'RCA'."},
+                "group": {"type": "string", "enum": ["genre", "mood", "artist", "album", "label", "producer", "decade",
+                                                     "year", "country", "language"],
+                          "description": "What genre= names (default genre)."},
+                "hours": {"type": "number", "description": "history: only items played in the last N hours (e.g. 4); "
+                                                           "omit for the newest 20 regardless of age."},
+                "all": {"type": "boolean", "description": "link: list several matches with their links instead of just the best one."},
+            },
+            "required": ["action"],
+        }
 
     async def execute(self, call_id: str, args: Dict[str, Any]) -> ToolResult:
         import asyncio
@@ -195,7 +255,29 @@ class MediaControlTool(BaseTool):
             here.emit("media", {"action": "sync"})
             return said
 
+        if action in RADIO:
+            if not radio_enabled():
+                return "The radio player controls are off (set FREEDA_RADIO=1 to enable them)."
+            if here.face == "phone":
+                return "The Freeda Radio window is on Freeda Desktop; on the phone, play a station instead."
+            if action == "open_radio":
+                key = query.lower()
+                if key:
+                    stations = _stations()
+                    if key not in {s["id"] for s in stations}:
+                        return _not_saved(key, stations)
+                return _open_desktop_radio(key)
+            import apps
+            closed = apps.close_app("radio")
+            return "Closed the radio player." if closed.get("closed") else "The radio player wasn't running."
+
         if here.face != "phone":
+            if kind == "radio" and action == "play" and radio_enabled():
+                key = query.lower()
+                stations = _stations()
+                if key and key not in {s["id"] for s in stations}:
+                    return _not_saved(key, stations)
+                return _open_desktop_radio(key)
             if action != "play" or kind == "radio" or playlist or genre:
                 return f"On {here.label} I can only play music or video by search; {action} isn't available here."
             import media_player
@@ -227,6 +309,11 @@ class MediaControlTool(BaseTool):
                            "source": "shared"}
                 said = f"Playing {hits[0]['title']} on the phone; it's in the shared queue too."
             else:
+                if kind == "radio" and radio_enabled() and query:
+                    stations = _stations()
+                    key = query.lower()
+                    if key not in {s["id"] for s in stations}:
+                        return _not_saved(key, stations)
                 item = mobile_media.play(kind, query)
                 command = {"action": "play", "item": item}
                 said = f"Playing {item['title']} on the phone."
