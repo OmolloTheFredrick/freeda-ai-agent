@@ -1183,3 +1183,75 @@ as a set of independent turns:
 - Verification on 2026-11-28: `tests/test_coding_agents.py` **30 passed**; full
   suite **1015 -> 1018 passed**; evals **41/41** and **11/11**. No live
   desktop/phone pass.
+
+## 011 — The final reply stops being the last thing shown after a restart (2026-11-28)
+
+### Symptoms
+
+- After a code turn finishes and the desktop workspace restarts, the completed
+  turn ends on a narration line instead of its final reply. The user reported it
+  three times in a row ("is your last turn done? Is this your last message?",
+  "the same issue still" after a restart).
+- Screenshots on 2026-11-28 at 19:13:22 and 19:16:31 show the C5b turn's card
+  ending with *"Code verified. Now the docs — decision 0111, changelog, and plan
+  §22.30."* while its actual report ("C5b is done, committed...") is nowhere on
+  the page. The phone showed the correct reply, so this is desktop history only.
+
+### Evidence
+
+- The canonical row is correct. In `~/.freeda/conversations/c-1795591061-5ea1b1.jsonl`
+  the C5b assistant row (0-based line 302, `ts` 1795882342 = 19:12:22, written
+  when the turn finished at 19:12:22) carries `content` = the 3678-character
+  report and 185 `blocks` whose text order ends with that report.
+- The turn's native history is split. `_opencode_history_rows` returns 346 rows
+  for the conversation; row 343 has 8 text parts ending "Now the docs — decision
+  `0111`…", and row 344 has 3 text parts starting "Committed. Now restarting the
+  bridge…" and ending with the report. OpenCode wrote one canonical turn as two
+  native assistant messages (the turn ran 18:59:21 → 19:12:22, crossing the
+  600 s timeout and its auto-continue).
+- `_hydrate_conversation_page` matched the canonical row to native row 344 and
+  **prepended** that row's 38 blocks to the canonical blocks. Before the fix the
+  merged list held the reply at index 37 and the remaining 147 canonical blocks
+  after it, so the last text block was "Code verified…" at index 180.
+- `_OpenCodeProjectService._woven_items` emits one assistant item per text block
+  and the desktop folds every assistant item but the last. The page therefore
+  ended the turn with the narration item; a probe of `_conversation_page` on the
+  live log reproduced it (`turn's last assistant item` = "Code verified…").
+
+### Causal chain
+
+1. A 600 s timeout ends the first native segment mid-turn; the auto-continue is
+   a second native assistant message.
+2. Hydration treats the best-matching native row as the whole turn and puts its
+   blocks first, so the continuation's blocks land above the earlier half.
+3. The recorded reply is no longer the last text block, so the fold takes the
+   continuation's last narration line as the answer and hides the report.
+
+### Root cause
+
+`WorkspaceApi._hydrate_conversation_page` merged `detailed + existing` instead of
+preserving the canonical order. The canonical log is the authority for order and
+for which text part is the reply; hydration exists only to add detail the log
+lacks.
+
+### Status / fix (2026-11-28)
+
+- `workspace.WorkspaceApi._merge_native_blocks` keeps the canonical block order
+  and inserts only blocks the canonical log lacks, after the native block they
+  followed. Blocks before the first anchor are kept at the start. The canonical
+  turn's final text block is never moved, so the reply stays the answer bubble
+  even when a native continuation carries trailing detail.
+- `_block_key` was hoisted from a nested function to a method so the merge and
+  its tests share one identity rule.
+- Repro on the live log after the fix: the C5b row's merged blocks keep the
+  report last, and `_conversation_page` ends the turn with the report.
+- Tests: `tests/test_hydrate_native_blocks.py` (6) — continuation segment, order
+  preservation, pre-anchor detail, trailing detail above the answer, idempotence,
+  and the page invariant.
+- Verification on 2026-11-28: full suite **1046 → 1052 passed**; evals memory
+  **41/41**, recall **11/11**. Commit `2cb5694`; decision 0112.
+- Not covered: the 231 assistant rows whose `content` is not in their `blocks`
+  at all (mostly Codex turns, where `content` is the opening narration and the
+  report is the last block). That shape renders correctly today; it is recorded
+  so a future answer-selection change does not assume `content` is always the
+  reply.

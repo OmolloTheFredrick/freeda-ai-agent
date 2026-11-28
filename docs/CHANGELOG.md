@@ -39,6 +39,30 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — a hydrated turn keeps its order and its reply last (0112)
+
+- Status: shipped.
+- Why: incident 011. After a restart the desktop ended a finished code turn on a
+  narration line ("Code verified…") instead of its report; the phone was right.
+- What changed: hydration now keeps the canonical log's block order and adds only
+  the blocks it lacks, anchored after the native block they followed. A native
+  *continuation* (a 600 s timeout plus auto-continue) can therefore no longer
+  push the first half of the turn below the recorded reply, and the canonical
+  turn's final text block is never moved. `_block_key` is a shared method;
+  `WorkspaceApi._merge_native_blocks` carries the rule and
+  `_hydrate_conversation_page` calls it.
+- Flags: none.
+- Verification: `tests/test_hydrate_native_blocks.py` (6) — continuation
+  segment, order preservation, pre-anchor detail, trailing detail above the
+  answer, idempotence, and the page invariant. Reproduced against the live log
+  before and after: the C5b turn's page item now ends with the report. Full
+  suite 2026-11-28 **1046 → 1052 passed**; evals memory **41/41**, recall
+  **11/11**.
+- References: decision 0112, incident 011,
+  `workspace.WorkspaceApi._hydrate_conversation_page`,
+  `workspace.WorkspaceApi._merge_native_blocks`,
+  `_OpenCodeProjectService._woven_items`.
+
 ## 2026-11-28 — a code task's sub-agent steps nest under its card (0111)
 
 - Status: behind flag `FREEDA_CODE_NATIVE` (default 0; native code mode is the

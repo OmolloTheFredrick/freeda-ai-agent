@@ -950,3 +950,30 @@ How to verify: `.venv/bin/python -m pytest tests/test_code_native_c5b.py -q`;
 with `FREEDA_CODE_NATIVE=1`, run a `code_task` in the workspace and open the
 `code_task:<backend>` card — its sub-agent steps appear in the indented
 timeline and the parent card keeps the fold line.
+
+### 22.31 A hydrated turn keeps its order and its reply last (incident 011)
+
+Status: done 2026-11-28. Recorded as decision 0112.
+
+After a restart the desktop ended the finished C5b turn on "Code verified…"
+instead of its report. The canonical row was correct; hydration matched it to
+the turn's native *continuation* (a 600 s timeout plus auto-continue) and
+prepended that segment, which pushed the reply into the fold body.
+
+- Flag: none. Branch: `feat/recent-updates-r1`. Commit: `2cb5694`.
+- What shipped: `WorkspaceApi._merge_native_blocks` keeps the canonical block
+  order and inserts only the blocks the log lacks, after the native block they
+  followed; blocks before the first anchor stay at the start; the canonical
+  turn's final text block is never moved. `_hydrate_conversation_page` calls it
+  and `_block_key` is now a shared method.
+- Answer selection is unchanged (the last text block is the reply): 231 rows,
+  mostly Codex, store opening narration in `content`, so `content` cannot be the
+  answer source.
+- Verification on 2026-11-28: `tests/test_hydrate_native_blocks.py` (6); a probe
+  of `_conversation_page` against the live log ends the C5b turn with the report
+  before and after the change. Full suite **1046 → 1052 passed**; evals memory
+  **41/41**, recall **11/11**.
+- Open items: no live desktop pass in this turn beyond the page probe; the
+  `_opencode_history_rows.append_block` `+=` run-on from decision 0102 stays
+  open.
+- Decisions: 0112.
