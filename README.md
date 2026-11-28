@@ -232,10 +232,12 @@ Env overrides: `FREEDA_BASE_PROVIDER` / `FREEDA_BASE_MODEL` / `FREEDA_BASE_API_K
 | `python radio_player.py` | Launch the standalone radio mini player (`--full` for the saved-station list). Also available as `freeda radio` (`restart` reloads it in place). |
 | `python video_player.py` | Launch the standalone video player (`mini` for the compact bar; a URL or search opens it there). Full screen is F, and mini mode keeps playing in the thumbnail. Also available as `freeda video` (`restart` reloads it in place), and as a movie player with built-in search via `freeda movie` (run it with no title to browse movies and shows; series play too; `restart` reloads it in place). |
 | `python workspace.py` | Launch Freeda's full desktop workspace on its own: the chat UI with sessions, modes, the orb dock, and the diagnostics panel. Also available as `freeda wake workspace` (`off` closes it, `restart` reloads it, `status` reports it). The workspace opens without a backend; start one with `freeda power up` for local replies. |
+| `python ide.py` | Open Freeda Code, the standalone IDE (also embedded in the workspace as an overlay). It edits `FREEDA_PROJECT` or the current folder, with a file tree, editor, terminal, Freeda chat and a git panel (status, graph, branches, worktrees, stage, commit, switch, fetch, AI commit messages and reviews). |
+| `python github.py` | Open Freeda GitHub: pull requests, issues, Actions runs and the local repository graph, with Freeda reviews and triage. Everything on GitHub goes through your `gh` login; the Local tab works without it. Also available to Freeda through the `app` tool (`app open github`). |
 | `python test_jira.py` | Manually check Jira connectivity; requires valid Jira credentials. |
 | `python mobile_bridge.py` | Serve the Freeda phone app (`freeda-mobile/expo-freda-mobile`) on `ws://0.0.0.0:18789` (token `FREEDA_MOBILE_TOKEN`). See below. |
 
-`github.py`, `ide.py`, `jira.py`, and `notes.py` launch standalone interface prototypes. They are not integrated into `freeda.py`, and their mock controls do not connect to GitHub, an editor backend, Jira, or note storage. The actual Jira integrations are `jira_client.py`, `jira_tools.py`, and the Jira panel embedded in `freeda.py`.
+`jira.py` and `notes.py` launch standalone interface prototypes. Their mock controls do not connect to Jira or note storage; the actual Jira integrations are `jira_client.py`, `jira_tools.py`, and the Jira panel embedded in `freeda.py`. `ide.py` and `github.py` are connected: they share `gitkit.py` for real git and `gh` data, and the workspace embeds the IDE page directly.
 
 ### Freeda on your phone
 

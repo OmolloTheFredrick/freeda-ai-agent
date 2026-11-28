@@ -39,7 +39,32 @@ position (for example "key 7/8").
 
 ---
 
-## 2026-11-28 — An interrupted code turn is recovered from the live journal (0092)
+## 2026-11-28 — One git surface behind the IDE and the GitHub app (0093)
+
+- Status: shipped; the `app` tool stays behind `FREEDA_APP_TOOL` (default off).
+- Why: the owner added a connected IDE git panel and a real GitHub app and asked
+  for the workspace patch to be applied and both to work with Freeda's code. The
+  IDE page runs in the workspace iframe and can only call names the workspace
+  allowlists, so a missing name would be a dead button rather than an error.
+- What changed: `gitkit.py` is the one git/GitHub layer, with
+  `GitApiMixin` shared by `ide.Api` and `github.Api` (status, history, branches,
+  worktrees, show, diff, stage, unstage, commit, switch, fetch, AI one-shots;
+  no push, pull, reset, clean or rebase). `WorkspaceApi._IDE_METHODS` now names
+  every `git_*` method plus `new_file` and `set_root`, so the embedded page's
+  calls reach the IDE (`workspace.py`). `apps.APPS` gains `github`, so the `app`
+  tool can open, focus, close and report the GitHub window like Jira.
+- Flags: `FREEDA_APP_TOOL` still gates the tool; with it off the toolset and the
+  registry-driven tool listing are unchanged. The GitHub window itself is
+  standalone and needs no flag.
+- Verification: suite **986 -> 994 passed**. `tests/test_git_apps.py` builds a
+  temp repository and checks the workspace allowlist covers every mixin method,
+  every `call('…')` in both pages resolves, both apps read the same branch/oid/
+  history, and `ide_call` routes and rejects by name. `tests/test_app_tool.py`
+  checks the `github` registry row and that its script exists. No live desktop
+  window was opened for this change (the windows need a display); the pages were
+  rendered to strings and their API names resolved against the classes.
+- References: decision 0093, `docs/APP_CONTROL_PLAN.md`, `README.md`,
+  `workspace_ide_methods.patch`.
 
 - Status: shipped (defect fix, no flag).
 - Why: a code turn wrote its user row up front but its assistant row only on

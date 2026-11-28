@@ -70,6 +70,9 @@ standalone widget, so the panel is left alone.
      copies.
   3. Terminal, workspace, orb — mostly `open`/`focus`/`close`; add a `show` only
      where there is a useful view.
+  4. GitHub — registry row `github` landed with the shared git surface
+     (decision 0093). `open`/`focus`/`close`/`status` work; `show` is not added
+     yet, so it falls through to `open`.
 - **Flip the default off→on** in a separate commit, after acceptance, with the
   owner's approval and a flag-off regression test (root `AGENTS.md` §7).
 
@@ -94,7 +97,8 @@ closed it. Live desktop steps stay one deliberate pass per verification.
 
 - Presenters for the media players and the workspace (rollout step 2) so `app`
   never starts a duplicate of a window a surface already owns.
-- Whether `show` should exist for apps other than Jira.
+- Whether `show` should exist for apps other than Jira (GitHub's overview has
+  the facts for a useful one; the app's mailbox handler does not exist yet).
 - `freeda restart <surface>` reloads a surface in place; the app-control tool
   runs in the surface's process, so a surface must be restarted to pick up a
   change to `apps.py` / `app_tools.py`.
