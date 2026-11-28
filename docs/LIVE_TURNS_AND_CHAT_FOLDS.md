@@ -240,6 +240,16 @@ keep the 1.5 s poll as a fallback for the pywebview channel for one release.
 The fold renders exactly the folded turn. History replay uses the same journal
 (linked by session); `reasoning_store` stays only for old turns until backfilled.
 
+**Shipped 2026-11-28 (decision 0105):** the journal now folds an explicit
+`phase`/`activity` (`live_turn.phase_for`) — `thinking`, `routing`, `reasoning`,
+`responding`, `tool` (with a tool label and a one-line detail), `notice`,
+`brain_switch`, `error`, `complete` or `stopped`. The phone's own turn gets one
+`status` frame per phase change from `mobile_bridge.run_turn`, and a watched turn
+reads the same fields from `snapshot`/`chat.live`, so both surfaces name the same
+step. Tool args and results are forwarded (capped at 2000 characters) rather than
+reduced to the tool's name. This supersedes the "infer the label from the last
+chunk" wording above; the client keeps that path as a fallback for older turns.
+
 ---
 
 ## 5. The fold UX (Claude-style)

@@ -39,6 +39,48 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — one explicit turn status for every surface (0105)
+
+- Status: shipped.
+- Why: on mobile a running turn showed only a limited status; it did not name
+  the step in flight (a tool call with its arguments, reasoning, responding, or a
+  notice), and a watched turn could disagree with the phone's own turn.
+- What changed: `live_turn.phase_for` derives one explicit
+  `{phase, label, detail, tool}` per journal record and `_apply_ops` stores
+  `phase`/`activity` on the snapshot; `finish` and the journal fold force the end
+  phase after the progress records. The bridge emits a `status` frame once per
+  phase change and forwards bounded tool args/results through `_wire_event`
+  instead of stripping them. The phone reads `snapshot.activity` and handles
+  `status`, rendering `label · detail` (for example "Running a command ·
+  pytest -q"); it falls back to deriving the label for older turns.
+- Flags: none. The change is additive to the event contract; older clients
+  ignore the new frame and fields.
+- Verification: focused live-turn/bridge tests **92 passed**; app `npx tsc
+  --noEmit` exit 0 and `npx expo lint` exit 0 (2026-11-28). Full suite is recorded
+  with 0104 below, since both landed in the same run.
+- References: decision 0105, `live_turn.phase_for`, `mobile_bridge._wire_event`,
+  `index.tsx` `turnActivity`/`status` handler.
+
+## 2026-11-28 — the Mac stays awake for the bridge and Metro (0104)
+
+- Status: shipped.
+- Why: the phone could not reach the bridge, and Metro could not be reached for a
+  reconnect, once the Mac went to idle sleep.
+- What changed: `freeda_core/keep_awake.py` holds `caffeinate -ims -w <pid>`
+  (display allowed to sleep), reuses the watcher across the bridge's `os.execv`
+  restart, and is a no-op off macOS or with `FREEDA_KEEP_AWAKE=0`. The bridge
+  starts it after writing its pidfile; the Expo app's `start`/`android`/`ios`/
+  `web` scripts run through `scripts/start-awake.js`, which adds `caffeinate
+  -ims` on macOS only.
+- Flags: `FREEDA_KEEP_AWAKE` (default on; `0` disables). Off macOS the script and
+  helper are unchanged no-ops.
+- Verification: `tests/test_keep_awake.py` **7 passed**; focused set **92
+  passed**; app typecheck and lint exit 0; full suite **1018 -> 1032 passed**
+  (2026-11-28, my run `1032 passed in 49.67s`). Live `pmset` check and bridge
+  restart are recorded with the commit.
+- References: decision 0104, `freeda_core/keep_awake.py`,
+  `expo-freda-mobile/scripts/start-awake.js`.
+
 ## 2026-11-28 — a timed-out code turn keeps its block parts on the continuation (0103)
 
 - Status: shipped.

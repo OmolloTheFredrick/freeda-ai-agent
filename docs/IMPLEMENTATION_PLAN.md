@@ -706,3 +706,55 @@ flat-joined into one text block.
 
 How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` (1018 passed),
 then one timeout-resumed code turn to confirm its narration keeps separate parts.
+
+### 22.23 One explicit turn status for every surface
+
+Status: done 2026-11-28. Recorded as decision 0105.
+
+Mobile turns named only a rough step because the bridge stripped tool detail and
+the app inferred the phase from the last chunk it received. The journal already
+held the full record, so the derivation moved there and every reader now sees the
+same status.
+
+- Flag: none (additive to the event contract). Branch: `feat/recent-updates-r1`.
+- What shipped: `live_turn.phase_for` derives `{phase, label, detail, tool}` from
+  one record; `_apply_ops` stores `phase`/`activity` on the snapshot; `finish`
+  and the journal fold force the end phase after the progress records. The bridge
+  emits a `status` frame once per phase change and forwards bounded tool
+  args/results (`_wire_event`, 2000 characters). The phone reads
+  `snapshot.activity`/`snapshot.phase` for watched turns and handles `status` on
+  its own, rendering `label · detail`; the old derivation remains a fallback for
+  older journals.
+- Verification on 2026-11-28: focused **92 passed** (live-turn, bridge, keep-awake,
+  coding agents, recovery); app `npx tsc --noEmit` exit 0 and `npx expo lint`
+  exit 0; full suite **1018 -> 1032 passed** (my run `1032 passed in 49.67s`).
+- Open items: no live phone pass; the UI was typechecked and linted, not driven.
+- Decisions: 0105.
+
+How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`, then one phone
+turn to see "Running a command · <cmd>" while the bridge streams, and one desktop
+turn watched from the phone to confirm the same phase.
+
+### 22.24 The Mac stays awake for the bridge and Metro
+
+Status: done 2026-11-28. Recorded as decision 0104.
+
+The bridge and the Expo dev server are the phone's only route to the Mac; an idle
+sleep made both unreachable.
+
+- Flag: `FREEDA_KEEP_AWAKE` (default on; `0` disables). Branch:
+  `feat/recent-updates-r1`.
+- What shipped: `freeda_core/keep_awake.py` holds `caffeinate -ims -w <pid>`
+  (display allowed to sleep) and reuses the watcher across the bridge's
+  `os.execv` restart; the bridge starts it after the pidfile. The Expo app's
+  `start`/`android`/`ios`/`web` scripts run through `scripts/start-awake.js`,
+  which adds `caffeinate -ims` on macOS only. Off macOS both are no-ops.
+- Verification on 2026-11-28: `tests/test_keep_awake.py` **7 passed**; full suite
+  **1018 -> 1032 passed**. Live `pmset` assertion check and bridge restart:
+  recorded with the commit.
+- Open items: no reboot/login persistence (a LaunchAgent); the bridge must still
+  be started once.
+- Decisions: 0104.
+
+How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`, then
+`pmset -g assertions | grep -i caffeinate` while the bridge runs.
