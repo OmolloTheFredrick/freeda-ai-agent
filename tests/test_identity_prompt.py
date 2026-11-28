@@ -36,6 +36,13 @@ def test_identity_block_leads_with_the_owner():
     assert "on Telegram" in block
 
 
+def test_owner_is_addressed_as_sir():
+    # The owner asked to be addressed as "sir" when texting on Telegram. Both
+    # the leading identity block and the end-of-prompt note must carry it.
+    assert 'I always address Fred as "sir"' in _identity_block(OWNER)
+    assert 'I always address Fred as "sir"' in mb._principal_note(OWNER)
+
+
 def test_identity_block_warns_a_friend_off_owner_memory():
     block = _identity_block(FRIEND)
     assert "Bryan (role: friend)" in block
