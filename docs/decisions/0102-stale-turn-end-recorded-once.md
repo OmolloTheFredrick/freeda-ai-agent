@@ -48,5 +48,6 @@ assistant text parts into one run-on block?
   changing the merge also changes how `_hydrate_conversation_page` matches native
   blocks to the canonical log by exact text, so it needs its own test.
 
-Verification on 2026-11-28: focused file **53 passed**; full suite **1015 passed**
+Verification on 2026-11-28: `tests/test_live_turn_recovery.py` **13 passed** (53
+across the three live-turn test files); full suite **1015 passed**
 (1014 + the new test); evals **41/41** and **11/11**. Commit `3da3519`.

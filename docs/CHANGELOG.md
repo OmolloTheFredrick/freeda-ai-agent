@@ -52,7 +52,8 @@ position (for example "key 7/8").
   in it, so each end is recorded once. The 0101 per-turn fold filter remains the
   guard that keeps a foreign `finish` off a running turn.
 - Flags: none.
-- Verification: `tests/test_live_turn_recovery.py` **53 passed**; full suite
+- Verification: `tests/test_live_turn_recovery.py` **13 passed** (53 across the
+  three live-turn test files); full suite
   **1015 passed** (2026-11-28, my run `1015 passed in 54.13s`); evals **41/41**
   and **11/11**. Three `recover_turns` reads left a journal copy's 388 `finish`
   records unchanged. Live desktop/phone pass: **UNKNOWN** (not run). Commit

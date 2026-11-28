@@ -652,13 +652,18 @@ Both came from folding a journal that interleaves turns as if it held one.
   `::test_an_extra_user_row_does_not_shift_the_recovered_turn`,
   `::test_aligns_each_lost_turn_to_its_own_prompt`, and
   `::test_a_stale_turns_end_is_recorded_once_not_once_per_read`.
-- Verification on 2026-11-28: focused file **53 passed**; full suite **1011 ->
+- Verification on 2026-11-28: focused file **13 passed** (53 across the live-turn
+  test files); full suite **1011 ->
   1014 passed** for 0101, then **1015 passed** after 0102 (my run `1015 passed in
   54.13s`); evals **41/41** and **11/11**. No live UI pass.
-- Open items: the desktop run-on narration bubble is
-  `_opencode_history_rows.append_block` concatenating consecutive text parts with
-  `+=`, not `_apply_ops` (verified by fold: 26 distinct blocks, `stream` = the
-  final answer; decision 0102). Left open because a separator change also affects
+- Open items: the source of `IMG_0959`'s run-on narration bubble is **UNKNOWN**.
+  `live_turn._fold_journal` is ruled out: folding the fan turn `e186228a` keeps 26
+  distinct `text` blocks and sets `reply`/`stream` to the final answer, and the
+  desktop live panel shows `snapshot.reply || snapshot.stream`
+  (`updateAdoptedLive`), so the current code shows the answer, not the narration. A
+  confirmed *separate* run-on source is the desktop history renderer
+  (`_opencode_history_rows.append_block` concatenating consecutive text parts with
+  `+=`), left open because a separator change also affects
   `_hydrate_conversation_page` block matching. No live desktop/phone pass.
 - Decisions: 0101, 0102.
 
