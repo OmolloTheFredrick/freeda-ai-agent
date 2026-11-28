@@ -39,6 +39,27 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — hosted Freeda plan recorded (proposed, nothing shipped)
+
+- Status: proposed plan only. `docs/HOSTED_FREEDA_PLAN.md` is a design record;
+  no feature, flag, module or config exists yet.
+- Why: the owner asked to (1) run the bridge through a server so it is always on
+  and reachable off-LAN, (2) run as much of Freeda as possible on a server so any
+  OS can reach it, (3) add user login/authentication for different machines and
+  people, and (4) explore a shared instance versus a separate instance per house.
+- What changed: one new document. It grounds the current state (headless
+  `mobile_bridge.run_turn`, per-principal roots in `freeda_core/paths.py:24` and
+  `freeda_core/archive.py:112`, roles in `~/.freeda/config/access.toml`, token
+  surfaces still collapsing to the owner at `freeda_core/access.py:337`), names
+  the gaps (plain `ws://` on `0.0.0.0:18789`, no bridge launchd job, build-time
+  phone URL), and lays out proposed phases H0–H5 with a `tenancy` switch.
+- Flags: none. Every phase in the plan is proposed behind a default-off flag; no
+  flag was added.
+- Verification: none needed for a document. Every claim in the plan was checked
+  against the files named in it on 2026-11-28; line numbers drift and must be
+  re-verified before use. No tests were run and no code changed this turn.
+- References: `docs/HOSTED_FREEDA_PLAN.md`; overlaps Spec phase 9 / W14.
+
 ## 2026-11-28 — the IDE's chat-panel pill reads "AI Chat" (1d5a5ac)
 
 - Status: reverted (commit `c311862`). The label was a test; the owner asked for
