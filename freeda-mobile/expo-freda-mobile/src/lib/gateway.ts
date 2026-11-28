@@ -60,6 +60,16 @@ export type TurnActivity = {
   tool?: string;
   at?: number;
 };
+export type TurnRecovery = {
+  schema: number;
+  category: string;
+  title: string;
+  message: string;
+  cleanup: 'unknown' | 'pending' | 'confirmed_stopped';
+  cleanup_ack?: { scope: 'local_request_handler'; state: 'exited' };
+  actions: { id: string; label: string; disabled?: boolean }[];
+  details?: Record<string, string>;
+};
 export type LiveTurnSnapshot = {
   id?: string;
   /** The session (Freeda conversation) this turn belongs to. */
@@ -85,6 +95,7 @@ export type LiveTurnSnapshot = {
   reply?: string;
   reasoning?: string;
   error?: string;
+  recovery?: TurnRecovery;
   events: { type: string; data?: Record<string, any>; at?: number }[];
   /** The turn's ordered parts: thoughts, response streams, and tool calls. */
   blocks?: TurnBlock[];

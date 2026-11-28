@@ -1,8 +1,9 @@
 """Conservative, sanitized recovery guidance for terminal turn failures.
 
-This first rollout is display-only. It deliberately never offers a retry or
-continuation: the current turn journal does not yet prove that every backend's
-work tree has been reaped. Enable the PyWebView presentation with
+This rollout is display-only. It deliberately never offers a retry or
+continuation: a local request-handler acknowledgement does not prove that every
+backend's work tree or remote request has stopped. Enable the shared desktop and
+mobile presentation with
 ``FREEDA_TURN_RECOVERY_UI=1`` after reviewing the safe-status flow.
 """
 from __future__ import annotations
@@ -12,7 +13,7 @@ from typing import Any
 
 
 def enabled() -> bool:
-    """Whether the optional desktop recovery block is enabled (default off)."""
+    """Whether the optional desktop/mobile recovery block is enabled (default off)."""
     return os.environ.get("FREEDA_TURN_RECOVERY_UI", "0").strip() == "1"
 
 
@@ -63,7 +64,7 @@ def classify_failure(error: Any, mode: str = "chat") -> dict[str, Any]:
     # `mode` is included only as a safe category hint; action eligibility does
     # not depend on it until cleanup acknowledgement exists across all drivers.
     safe_mode = str(mode or "chat").strip().lower()
-    if safe_mode not in {"chat", "plan", "work", "code", "research", "review"}:
+    if safe_mode not in {"chat", "plan", "work", "code", "research", "review", "voice", "guest"}:
         safe_mode = "chat"
     return {
         "schema": 1,
@@ -71,8 +72,10 @@ def classify_failure(error: Any, mode: str = "chat") -> dict[str, Any]:
         "title": title,
         "message": message,
         "cleanup": "unknown",
+        "cleanup_ack": {"scope": "local_request_handler", "state": "exited"},
         "actions": [{"id": "check_status", "label": "Refresh status"}],
         "details": {"Category": category.replace("_", " ").title(),
                     "Mode": safe_mode.title(),
+                    "Local handler": "Exited",
                     "Previous work": "Not confirmed stopped"},
     }

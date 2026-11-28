@@ -176,6 +176,8 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
                 data["note"] = line["note"]
             if isinstance(line.get("recovery"), dict):
                 data["recovery"] = line["recovery"]
+            if isinstance(line.get("cleanup_ack"), dict) and isinstance(data.get("recovery"), dict):
+                data["recovery"]["cleanup_ack"] = line["cleanup_ack"]
             data["finished_at"] = line.get("finished_at")
         elif kind == "claim":
             # A takeover record ("Work from here"): ownership only decides where
@@ -799,6 +801,8 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
                             "status": status, "reply": str(reply or ""),
                             "error": str(error or ""), "note": str(note or ""),
                             "recovery": data.get("recovery") if error and status == "error" else None,
+                            "cleanup_ack": (data.get("recovery") or {}).get("cleanup_ack")
+                                if error and status == "error" else None,
                             "finished_at": now})
             _append_records(journal[0], records)
     except OSError:

@@ -61,6 +61,26 @@ position (for example "key 7/8").
 - References: decision 0118, decisions 0116–0117,
   `TURN_FAILURE_RECOVERY_PLAN.md`, incident 009.
 
+## 2026-11-29 — show status-only turn recovery on mobile across modes (0119)
+
+- Status: behind flag `FREEDA_TURN_RECOVERY_UI` (default off).
+- Why: apply the planned Extra actions block to every chat mode and mobile UI,
+  and make the cleanup acknowledgement precise enough to avoid unsafe retries.
+- What changed: mobile now renders the sanitized recovery card from the shared
+  live-turn snapshot for chat, plan, work, research, review, voice, guest and
+  code. Failed local turns keep `error` status rather than being frozen as
+  complete. Recovery metadata records that the local request handler exited;
+  it still says full cleanup is unknown and offers only Refresh status.
+- Flags: no behavior or card appears while the flag is off; no default changed.
+- Verification: focused recovery tests 27 passed; full suite 1068 passed;
+  mobile `npx expo lint` and `npx tsc --noEmit` passed; memory eval 41/41;
+  recall eval 11/11. The first restricted full-suite run had six unrelated
+  socket/network failures; the approved rerun passed. No live model call was
+  made. The route check reported the code route as OpenCode active; its CLI also
+  printed a pre-existing `code_backend.py` import warning.
+- References: decision 0119, decisions 0116–0118,
+  `TURN_FAILURE_RECOVERY_PLAN.md`, incident 009.
+
 ---
 
 ## 2026-11-29 — add standalone turn recovery actions component (0116)

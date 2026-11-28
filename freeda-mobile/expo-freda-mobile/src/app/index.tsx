@@ -638,7 +638,7 @@ function StatusDot({ tone }: { tone: 'active' | 'error' | 'done' }) {
 // right, next to the chevron, so they read apart from the lead. The full
 // narration and reasoning stay behind the chevron as Thought/Response
 // foldables.
-function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?: boolean }) {
+function TurnProgress({ turn, streaming, onRefresh }: { turn: LiveTurnSnapshot; streaming?: boolean; onRefresh?: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const origin = turn.origin || turn.source;
   const owner = turn.owner || origin;
@@ -727,6 +727,49 @@ function TurnProgress({ turn, streaming }: { turn: LiveTurnSnapshot; streaming?:
             !!detail && <Text style={styles.foldDetail}>{detail}</Text>
           )}
         </View>
+      )}
+      {!!turn.recovery && <MobileRecoveryCard recovery={turn.recovery} onRefresh={onRefresh} />}
+    </View>
+  );
+}
+
+/** Shared, conservative recovery notice. Retry/Continue remain unavailable
+ * until a backend can confirm all relevant work has stopped. */
+function MobileRecoveryCard({ recovery, onRefresh }: {
+  recovery: NonNullable<LiveTurnSnapshot['recovery']>;
+  onRefresh?: () => Promise<void>;
+}) {
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    if (!onRefresh || refreshing) return;
+    setRefreshing(true);
+    try { await onRefresh(); } finally { setRefreshing(false); }
+  };
+  return (
+    <View accessibilityRole="summary" style={{
+      marginTop: 10, padding: 14, borderRadius: 15,
+      borderWidth: 1, borderColor: 'rgba(111,157,255,.28)',
+      backgroundColor: 'rgba(15,31,66,.82)', gap: 7,
+    }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+        <Ionicons name="alert-circle-outline" size={17} color="#8ccfff" />
+        <Text style={{ color: '#e6efff', fontWeight: '700', flex: 1 }}>{recovery.title}</Text>
+      </View>
+      <Text style={{ color: '#adbbd9', fontSize: 13, lineHeight: 19 }}>{recovery.message}</Text>
+      <Text accessibilityRole="text" style={{ color: '#90a6d0', fontSize: 11, lineHeight: 16 }}>
+        {recovery.cleanup_ack?.state === 'exited'
+          ? 'Freeda’s local request handler has exited. The remote result or any tool side effects are not confirmed stopped.'
+          : 'Freeda has not confirmed that all previous work has stopped.'}
+      </Text>
+      {!!onRefresh && (
+        <Pressable onPress={refresh} disabled={refreshing} accessibilityRole="button"
+          accessibilityLabel="Refresh previous turn status"
+          style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7,
+            marginTop: 2, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10,
+            borderWidth: 1, borderColor: 'rgba(140,175,255,.28)', backgroundColor: 'rgba(38,64,115,.5)' }}>
+          <Ionicons name="refresh-outline" size={14} color="#bfd5ff" />
+          <Text style={{ color: '#d8e5ff', fontSize: 12, fontWeight: '600' }}>{refreshing ? 'Checking…' : 'Refresh status'}</Text>
+        </Pressable>
       )}
     </View>
   );
@@ -1082,6 +1125,11 @@ export default function Index() {
       const live = snapshot.id && (snapshot.status === 'active'
         || snapshot.status === 'error' || snapshot.status === 'stopped');
       setLiveRecovery(live ? snapshot : null);
+      if (snapshot.status === 'error' && snapshot.recovery) {
+        setLocalTurn((prev) => prev?.status === 'error'
+          ? { ...prev, recovery: snapshot.recovery, error: snapshot.error || prev.error }
+          : prev);
+      }
       setLiveElsewhere(elsewhereLive(snapshot));
       if (snapshot.status === 'active') {
         setIsThinking(true);
@@ -1427,6 +1475,8 @@ export default function Index() {
     updateOrbState('thinking');
 
     let currentAssistantText = '';
+    let terminalError = '';
+    let errorBubbleShown = false;
     let eventCount = 0;
     // The in-flight turn's fold: it collects the reasoning and the tool/notice
     // events so the phone shows the same Progress line a refreshed turn does.
@@ -1557,8 +1607,10 @@ export default function Index() {
           addEvent('brain_switch', { label: ev.label, provider: ev.provider, model: ev.model });
           setActivity(`Switched to ${ev.label || `${ev.provider}/${ev.model}`}`);
         } else if (ev.type === 'error') {
+          terminalError = String(ev.error || 'Freeda could not finish this turn.');
           addEvent('error', { error: ev.error });
-          writeAssistant('Error: ' + ev.error);
+          writeAssistant('Error: ' + terminalError);
+          errorBubbleShown = true;
         } else if (ev.type === 'meta') {
           setLocalMeta({ mode: ev.mode, model: ev.model, provider: ev.provider, route: ev.route });
         } else if (ev.type === 'reply') {
@@ -1577,6 +1629,10 @@ export default function Index() {
     } catch (err: any) {
       // The error event has already put the message in the chat.
       console.log('[trace] chat error:', err);
+      terminalError = terminalError || String(err?.message || err || 'Freeda could not finish this turn.');
+      if (!errorBubbleShown && !currentAssistantText) {
+        writeAssistant('Error: ' + terminalError);
+      }
     } finally {
       console.log('[trace] chat cleanup: setting idle');
       setIsThinking(false);
@@ -1584,7 +1640,11 @@ export default function Index() {
       updateOrbState('idle');
       setLocalFinishedAt(Date.now());
       // The turn is done: freeze the fold from "Progress" to "Done".
-      setLocalTurn((prev) => (prev ? { ...prev, status: 'complete', finished_at: Date.now() / 1000 } : prev));
+      setLocalTurn((prev) => (prev ? {
+        ...prev, status: terminalError ? 'error' : 'complete',
+        ...(terminalError ? { error: terminalError } : {}),
+        finished_at: Date.now() / 1000,
+      } : prev));
       void refreshLiveTurn();
     }
   };
@@ -1916,7 +1976,7 @@ export default function Index() {
                         )
                       : bubble}
                     {i === foldIndex && localTurn && !messages[foldIndex + 1]?.turn && (
-                      <TurnProgress turn={localTurn} streaming={isThinking} />
+                      <TurnProgress turn={localTurn} streaming={isThinking} onRefresh={() => refreshLiveTurn()} />
                     )}
                     {/* Model, time and copy under a finished reply. */}
                     {i === foldIndex + 1 && msg.role === 'assistant' && localTurn && !msg.turn && !isThinking && (
@@ -1938,7 +1998,7 @@ export default function Index() {
                       <Text style={styles.bubbleText}>{adoptedPrompt}</Text>
                     </View>
                   )}
-                  <TurnProgress turn={adopted} streaming={isThinking} />
+                  <TurnProgress turn={adopted} streaming={isThinking} onRefresh={() => refreshLiveTurn()} />
                   {/* While the turn is live its narration is already on screen in
                       the fold (the tail when collapsed, the body's Response block
                       when open), replaced in place as it streams. Rendering a

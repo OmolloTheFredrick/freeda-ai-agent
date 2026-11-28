@@ -995,9 +995,9 @@ is recorded as reverted in `docs/CHANGELOG.md`.
 
 ### 22.33 Turn failure recovery and next-step UX — in progress
 
-Status: first desktop status-only slice added 2026-11-29 behind
+Status: desktop and mobile status-only slices added 2026-11-29 behind
 `FREEDA_TURN_RECOVERY_UI` (default off). See
-`docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0118.
+`docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0119.
 
 - Shipped: separate importable PyWebView Extra actions component and synthetic
   preview (commit `12e7ec2`).
@@ -1005,14 +1005,21 @@ Status: first desktop status-only slice added 2026-11-29 behind
   `live_turn` snapshots and the desktop status-only card. The only enabled
   action refreshes the matching session's status. Retry and Continue are not
   offered because shared process cleanup acknowledgement is not yet available.
+- Added shared mobile card and distinct local-request-handler exit metadata.
+  All eight mobile modes use the same canonical recovery object; full process
+  cleanup and remote outcome remain unknown, so no retry/continue action is
+  enabled.
 - Rollback: unset or set `FREEDA_TURN_RECOVERY_UI=0`, then restart the workspace;
   no data migration or new turn mutation is required. The additive `recovery`
   snapshot field is ignored when the flag is off.
-- Verification: 1067 tests passed with one subprocess cleanup warning; memory
-  eval 41/41; recall eval 11/11. See decision 0118 and the changelog for detail.
-- Remaining: complete typed backend classification, cleanup/reconciliation
-  acknowledgement, idempotent Retry/Continue API, failure-specific options,
-  cross-device mobile UI, and safe fake-backend desktop/mobile UX coverage.
+- Verification: focused recovery tests **27 passed**; full suite **1068 passed**;
+  mobile `npx expo lint` and `npx tsc --noEmit` passed; memory eval **41/41**;
+  recall eval **11/11**. The restricted full-suite run had six socket/network
+  failures in unrelated media/gateway tests; rerunning with approved network
+  access passed. See decision 0119 and the changelog.
+- Remaining: complete typed backend cleanup/reconciliation, idempotent
+  Retry/Continue API, failure-specific options, and safe fake-backend
+  desktop/mobile UX coverage.
 
 - Inventory terminal-error paths across providers, desktop, mobile, and restart.
 - Also distinguish terminal errors from non-terminal connection loss, approval

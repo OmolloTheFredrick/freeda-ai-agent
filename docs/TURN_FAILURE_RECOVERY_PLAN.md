@@ -1,9 +1,9 @@
 # Turn failure recovery and next-step UX
 
 - Date: 2026-11-29 (expanded from the 2026-11-28 draft)
-- Status: phased implementation; desktop status-only slice shipped behind
-  `FREEDA_TURN_RECOVERY_UI` (default off). Retry/Continue and mobile recovery
-  remain proposed.
+- Status: phased implementation; desktop and mobile status-only slices shipped
+  behind `FREEDA_TURN_RECOVERY_UI` (default off). Retry/Continue remain
+  unavailable until backend-wide cleanup can be confirmed.
 - Scope: desktop workspace, mobile app/bridge, chat and code turns
 - Related: incident 009 (turn activity outlives its finished UI state), incident 005
   (interrupted turns), decisions 0092, 0105, 0115, 0116, and proposed decision
@@ -35,9 +35,18 @@ The first live slice is intentionally smaller than the full plan:
   Its only enabled action refreshes that turn's status; Retry and Continue are
   not offered because the live journal does not provide a cleanup acknowledgement
   covering every driver and side effect.
-- The flag defaults off, so existing desktop behavior is unchanged. The phone
-  receives no recovery controls yet. Backend retry/continue, idempotency,
-  failure-specific actions, and shared mobile UI remain future phases.
+- The flag defaults off, so existing desktop and phone behavior is unchanged.
+  When enabled, the same sanitized card appears on desktop and mobile for chat,
+  plan, work, research, review, voice, guest and code turns. It acknowledges
+  that Freeda's local request handler exited, but explicitly leaves process
+  cleanup and remote outcomes unknown. Only status refresh is available.
+  Backend retry/continue, idempotency, and failure-specific actions remain
+  future phases.
+- Cleanup acknowledgement is deliberately scoped: a terminal error records
+  that the local request handler returned. `cleanup` stays `unknown` because
+  that does not prove a provider request, subprocess tree, or external side
+  effect has stopped. The UI states this distinction and does not enable
+  Retry/Continue.
 
 This is a reversible UI/metadata slice, not completion of the recovery plan.
 

@@ -17,6 +17,8 @@ def test_classifier_maps_failure_to_sanitized_status_only_actions():
     assert result["category"] == "timeout"
     assert result["cleanup"] == "unknown"
     assert result["actions"] == [{"id": "check_status", "label": "Refresh status"}]
+    assert result["cleanup_ack"] == {"scope": "local_request_handler", "state": "exited"}
+    assert result["details"]["Previous work"] == "Not confirmed stopped"
     assert "secret-value" not in repr(result)
     assert raw_error not in repr(result)
 
@@ -33,6 +35,15 @@ def test_classifier_covers_common_terminal_categories():
     }
     for error, category in cases.items():
         assert turn_recovery.classify_failure(error)["category"] == category
+
+
+def test_classifier_keeps_every_mobile_mode_and_never_claims_process_cleanup():
+    for mode in ("chat", "plan", "work", "research", "review", "voice", "guest", "code"):
+        result = turn_recovery.classify_failure("request timed out", mode)
+        assert result["details"]["Mode"].lower() == mode
+        assert result["cleanup"] == "unknown"
+        assert result["cleanup_ack"]["state"] == "exited"
+        assert [action["id"] for action in result["actions"]] == ["check_status"]
 
 
 def test_terminal_error_snapshot_contains_recovery_only_when_enabled(tmp_path, monkeypatch):
@@ -53,6 +64,8 @@ def test_terminal_error_snapshot_contains_recovery_only_when_enabled(tmp_path, m
     assert snapshot["recovery"]["cleanup"] == "unknown"
     assert snapshot["recovery"]["actions"] == [
         {"id": "check_status", "label": "Refresh status"}]
+    assert snapshot["recovery"]["cleanup_ack"] == {
+        "scope": "local_request_handler", "state": "exited"}
 
 
 def test_recovery_is_not_attached_to_stopped_or_successful_turns(tmp_path, monkeypatch):
