@@ -39,6 +39,29 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — the owner is addressed as "sir" on Telegram (0107)
+
+- Status: shipped.
+- Why: the owner asked, from the phone, that Freeda always address him as "sir"
+  when he texts through Telegram.
+- What changed: both owner-only prompt strings in `freeda.prompts.json` now
+  carry `I always address {name} as "sir"` — the leading `identity.blocks.owner`
+  block and the end-of-prompt `identity.notes.owner` note. Only the owner
+  entries change; the `family`/`partner`/`other` entries are untouched. The
+  deterministic "who am I" reply is unchanged (it states who the person is, not
+  how they are addressed).
+- Flags: none. The owner's other surfaces (phone, desktop) pass no principal, so
+  their prompts are unchanged; Telegram is the only surface that renders the
+  owner strings.
+- Verification: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — my run
+  2026-11-28 **1034 passed** (baseline 1033, plus the new
+  `tests/test_identity_prompt.py::test_owner_is_addressed_as_sir`). A live
+  Telegram pass is **UNKNOWN** (not run); the strings are bound at import, so it
+  needs the bridge to reload them (restart).
+- References: decision 0107, `freeda.prompts.json`, `mobile_bridge.py`
+  (`_principal_note`, `PRINCIPAL_NOTES`), `local_qwen_client.py`
+  (`_identity_block`, `IDENTITY_BLOCKS`).
+
 ## 2026-11-28 — the phone's orb draws no controls and does not zoom (0106)
 
 - Status: shipped.

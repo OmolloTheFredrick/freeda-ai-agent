@@ -806,3 +806,32 @@ pinched or double-tapped, which scaled the page and could leave the face shifted
 How to verify: reload the Expo app, then confirm the orb has no mode dots, layer
 toggles or close button and that a pinch does not scale it. `npx tsc --noEmit`
 and `npx expo lint` in `freeda-mobile/expo-freda-mobile`.
+
+### 22.26 The owner is addressed as "sir" on Telegram
+
+Status: done 2026-11-28. Recorded as decision 0107.
+
+When the owner texts Freeda through Telegram, both owner-only prompt strings
+should address him as "sir".
+
+- Flag: none. Branch: `feat/recent-updates-r1`.
+- What shipped: `freeda.prompts.json` `identity.blocks.owner` and
+  `identity.notes.owner` each gain `I always address {name} as "sir"`. Only the
+  `owner` entries change; `family`/`partner`/`other` are untouched. The
+  deterministic "who am I" reply is unchanged.
+- Why scoped to Telegram: `local_qwen_client._identity_block` is skipped for
+  `auth="local"`, and the phone passes `principal=None`, so only a resolved
+  non-local owner turn (today, Telegram) renders the owner strings.
+- Verification on 2026-11-28: new
+  `tests/test_identity_prompt.py::test_owner_is_addressed_as_sir` asserts the
+  phrase in both the block and the note; full suite
+  `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` **1034 passed** (baseline
+  1033).
+- Open items: the strings are bound at import (`IDENTITY_BLOCKS`,
+  `PRINCIPAL_NOTES`), so the bridge must reload for a live Telegram turn to use
+  them. Live Telegram pass: **UNKNOWN** (not run).
+- Decisions: 0107.
+
+How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_identity_prompt.py -q`;
+after the bridge reloads, text Freeda on Telegram as the owner and check the
+reply addresses you as "sir".
