@@ -85,6 +85,31 @@ export function OrbView({ webRef, onChangeState, pose }: Props) {
       // to keep the glass globe layer off while preserving the other layers.
       window.__freedaMobile = true;
 
+      // The orb is a fixed background: pinch, pan and double-tap zoom would
+      // slide the face off-screen and leave it there. Pin the viewport and
+      // swallow the gestures that zoom it. The page's own viewport meta is
+      // parsed later, so onLoadEnd re-asserts this once it exists.
+      (function () {
+        var content = 'width=device-width, initial-scale=1, maximum-scale=1, '
+          + 'minimum-scale=1, user-scalable=no, viewport-fit=cover';
+        var meta = document.querySelector('meta[name=viewport]');
+        if (meta) meta.setAttribute('content', content);
+        else {
+          var m = document.createElement('meta');
+          m.name = 'viewport';
+          m.content = content;
+          (document.head || document.documentElement).appendChild(m);
+        }
+        var stop = function (e) { if (e.cancelable) e.preventDefault(); };
+        document.addEventListener('gesturestart', stop, { passive: false });
+        document.addEventListener('gesturechange', stop, { passive: false });
+        document.addEventListener('gestureend', stop, { passive: false });
+        document.addEventListener('touchmove', function (e) {
+          if (e.touches && e.touches.length > 1) stop(e);
+        }, { passive: false });
+        document.addEventListener('dblclick', stop, { passive: false });
+      })();
+
       // Inject CSS to hide the HTML UI
       var style = document.createElement('style');
       style.innerHTML = ${JSON.stringify(ORB_OVERRIDE_CSS)};
@@ -145,6 +170,13 @@ export function OrbView({ webRef, onChangeState, pose }: Props) {
         domStorageEnabled
         allowsInlineMediaPlayback
         mixedContentMode="always"
+        // The orb never scrolls. Pin the WebView's own zoom/scroll machinery so
+        // a pinch cannot scale the page behind the native UI.
+        scrollEnabled={false}
+        bounces={false}
+        scalesPageToFit={false}
+        setBuiltInZoomControls={false}
+        setDisplayZoomControls={false}
         injectedJavaScriptBeforeContentLoaded={injected}
         onLoadStart={() => phoneLog(`orb load start (gen ${generation})`)}
         onError={(e) => phoneLog(`orb error ${e.nativeEvent.description}`)}
@@ -154,11 +186,15 @@ export function OrbView({ webRef, onChangeState, pose }: Props) {
           loaded.current = true;
           webRef.current?.injectJavaScript(`
             window.__freedaResize && window.__freedaResize();
-            if (typeof LAYERS !== 'undefined') {
-              LAYERS.orb.on = false;
-              LAYERS.orb.a = 0;
-              if (typeof applyLayers === 'function') applyLayers();
-            }
+            (function () {
+              var v = document.querySelector('meta[name=viewport]');
+              if (v) v.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover');
+              if (typeof LAYERS !== 'undefined') {
+                LAYERS.orb.on = false;
+                LAYERS.orb.a = 0;
+                if (typeof applyLayers === 'function') applyLayers();
+              }
+            })();
             true;
           `);
           webRef.current?.injectJavaScript(poseScript(poseRef.current));
