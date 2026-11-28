@@ -94,6 +94,62 @@ def test_restart_waits_indefinitely_when_the_cap_is_zero(freeda_home, monkeypatc
     assert not any("restarting anyway" in line for line in logs)
 
 
+def test_restart_closes_in_flight_turns_with_a_neutral_note(freeda_home, monkeypatch):
+    """An in-place restart must never read as a failure.
+
+    The bridge re-execs with the same PID, so the fresh image's same-PID
+    reconcile would otherwise close the cut turn as ``stopped`` with
+    "interrupted (the process running it exited)" -- a *Turn error* in every
+    window. The bridge closes its own turn first, with a neutral note, exactly
+    as the desktop does (incident 005).
+    """
+    import mobile_bridge as mb
+    import live_turn
+
+    calls: list[tuple[str, str, str]] = []
+    real = live_turn.finish_all_local
+
+    def spy(status="stopped", error="", note=""):
+        calls.append((status, error, note))
+        return real(status=status, error=error, note=note)
+
+    monkeypatch.setattr(live_turn, "finish_all_local", spy)
+
+    turn = live_turn.begin("hello from the phone", "phone", "chat")
+    assert turn
+
+    execed, _logs = _run_restart(
+        monkeypatch, mb, active=lambda: False, max_wait=3600)
+
+    assert execed == [1]
+    assert calls == [("stopped", "", "the bridge restarted")]
+    snap = live_turn.snapshot()
+    assert snap.get("status") == "stopped"
+    assert snap.get("note") == "the bridge restarted"
+    assert not snap.get("error")            # neutral: no *Turn error* row
+
+
+def test_restart_closes_the_turn_even_after_the_cap_aborts_it(freeda_home, monkeypatch):
+    """A turn cut at the safety cap is still closed neutrally, not as an error."""
+    import mobile_bridge as mb
+    import live_turn
+
+    monkeypatch.setattr(mb, "client", None)
+    monkeypatch.setattr(mb, "_PRINCIPAL_CLIENTS", {})
+    turn = live_turn.begin("a long one", "phone", "code")
+    assert turn
+
+    execed, logs = _run_restart(
+        monkeypatch, mb, active=lambda: True, max_wait=0.2)
+
+    assert execed == [1]
+    assert any("stopping it before restart" in line for line in logs)
+    snap = live_turn.snapshot()
+    assert snap.get("status") == "stopped"
+    assert snap.get("note") == "the bridge restarted"
+    assert not snap.get("error")
+
+
 def test_request_restart_needs_a_running_loop(freeda_home, monkeypatch):
     import mobile_bridge as mb
 

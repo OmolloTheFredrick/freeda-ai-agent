@@ -1062,6 +1062,19 @@ async def _restart_soon(reason: str, delay: float) -> None:
             log("Restart proceeding with a turn still active; restarting anyway")
     else:
         log("Restart proceeding: no turn in flight")
+    # Close this bridge's own in-flight turn(s) with a neutral note before the
+    # re-exec. Without it the turn is left ``active`` and the fresh image's
+    # same-PID reconcile marks it ``stopped`` with "interrupted (the process
+    # running it exited)", which every window shows as a *Turn error*. An
+    # in-place restart must never read as a failure (incident 005). The desktop
+    # already does this in ``WorkspaceApi.finish_live_turns_for_restart``; a
+    # phone or orb turn cut by a *bridge* restart can only be closed here.
+    try:
+        import live_turn
+
+        live_turn.finish_all_local("stopped", note="the bridge restarted")
+    except Exception:  # noqa: BLE001 - a close must not stop the restart
+        pass
     if SERVER is not None:
         SERVER.close()
         try:
