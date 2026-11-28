@@ -1104,6 +1104,10 @@ class LocalLMClient:
         #: keep the text the user saw.
         self._code_session = ""
         self._code_streamed: list[str] = []
+        #: The in-flight code turn's structured blocks (text/reasoning/tool), so
+        #: a timeout continuation keeps its narration parts apart instead of
+        #: flat-joining every streamed delta into one run-on text block.
+        self._code_blocks: list[dict[str, Any]] = []
         #: Set when the code backend reports its final step ended, so a late
         #: outer timeout never continues a turn whose answer already stands
         #: (incident 004).
@@ -2754,6 +2758,7 @@ class LocalLMClient:
         self._code_resume = None
         self._code_session = ""
         self._code_streamed = []
+        self._code_blocks = []
         self._code_final = False
         self._code_user_record = ""
         self._code_user_recorded = False
@@ -2787,6 +2792,8 @@ class LocalLMClient:
         self._code_resume = {
             "session": self._code_session,
             "partial": "".join(self._code_streamed),
+            "blocks": [dict(block) for block in list(self._code_blocks or [])
+                       if isinstance(block, dict)],
             "record": self._code_user_record,
         }
         _emitter(on_event)(

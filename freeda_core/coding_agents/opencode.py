@@ -113,6 +113,9 @@ class OpenCodeAgent:
         cont_latest = bool(fa.OPENCODE_CONTINUE) and code_backend.may_continue_latest(conv)
         raw_emit = lqc._emitter(on_event)
         assistant_blocks: list[dict[str, Any]] = []
+        # Share the live list with the host so a timeout continuation can keep
+        # this attempt's block structure (incident 010's run-on narration).
+        host._code_blocks = assistant_blocks
 
         def emit(kind: str, **payload: Any) -> None:
             if kind == "notice":
@@ -219,9 +222,27 @@ class OpenCodeAgent:
             stored = str(resume.get("session") or "")
             cont_latest = False
             prompt = lqc.CODE_CONTINUE if stored else fallback_prompt
-        answer_parts: list[str] = [carry] if carry else []
-        if carry:
-            assistant_blocks.append({"type": "text", "text": carry})
+        answer_parts: list[str]
+        carried_blocks = [dict(block) for block in ((resume or {}).get("blocks") or [])
+                          if isinstance(block, dict)]
+        for block in carried_blocks:
+            if block.get("type") == "tool" and block.get("status") == "running":
+                block["status"] = "stopped"
+        if carried_blocks:
+            # Keep the timed-out attempt's own blocks, so its narration stays in
+            # separate text parts instead of one flat run-on block. Legacy resume
+            # state (no blocks) still falls back to the joined partial.
+            assistant_blocks.extend(carried_blocks)
+            answer_parts = [str(block.get("text") or "") for block in carried_blocks
+                            if block.get("type") == "text"
+                            and str(block.get("text") or "").strip()]
+        else:
+            answer_parts = [carry] if carry else []
+            if carry:
+                assistant_blocks.append({"type": "text", "text": carry})
+        # The first text the resumed attempt emits opens a new part even when the
+        # carried-over attempt ended on text, so the two never run together.
+        fresh_text_pending = bool(carried_blocks) or bool(carry)
         tools_used: list[str] = []
         session_id = ""
         registered_session = ""
@@ -253,7 +274,9 @@ class OpenCodeAgent:
                 # vanished one streamed is dropped rather than duplicated.
                 answer_parts, tools_used, session_id, last_error = [], [], "", None
                 assistant_blocks = []
+                host._code_blocks = assistant_blocks
                 host._code_streamed = []
+                fresh_text_pending = False
                 registered_session = ""
                 prompt = fallback_prompt
                 emit("notice", tone="warn", icon="history",
@@ -280,10 +303,12 @@ class OpenCodeAgent:
                                 answer_parts.append(payload)
                                 attempt_text.append(payload)
                                 host._code_streamed.append(payload)
-                                if assistant_blocks and assistant_blocks[-1].get("type") == "text":
+                                if (assistant_blocks and assistant_blocks[-1].get("type") == "text"
+                                        and not fresh_text_pending):
                                     assistant_blocks[-1]["text"] += payload
                                 else:
                                     assistant_blocks.append({"type": "text", "text": payload})
+                                fresh_text_pending = False
                                 emit("text", text=payload)
                             elif kind == "reasoning":
                                 reasoning_text = str(payload.get("text") or "")

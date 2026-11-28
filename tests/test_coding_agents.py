@@ -249,6 +249,107 @@ def test_opencode_adapter_stops_on_the_final_step(tmp_path, monkeypatch,
     assert result.payload["choices"][0]["message"]["content"] == "the answer"
 
 
+def test_code_resume_carries_the_structured_blocks():
+    """A timed-out code turn's text parts stay apart, not one flat run-on."""
+    client = lqc.LocalLMClient()
+    client._code_session = "ses_carry"
+    client._code_streamed = ["first part", "second part"]
+    client._code_blocks = [
+        {"type": "text", "text": "first part"},
+        {"type": "reasoning", "text": "thinking"},
+        {"type": "text", "text": "second part"},
+    ]
+
+    client._queue_code_resume(600.0)
+
+    assert client._code_resume["partial"] == "first partsecond part"  # legacy field
+    assert client._code_resume["blocks"][1]["type"] == "reasoning"
+    assert [b["text"] for b in client._code_resume["blocks"]
+            if b["type"] == "text"] == ["first part", "second part"]
+
+
+def test_opencode_adapter_keeps_carried_blocks_apart(tmp_path, monkeypatch,
+                                                     freeda_home, isolated_transcripts):
+    """A resume must not glue a timed-out attempt's narration into one block."""
+    bindir = tmp_path / "bin"
+    _write_script(bindir, [
+        '{"type":"session","sessionID":"ses_carry"}',
+        '{"type":"text","part":{"id":"t9","text":"final answer"}}',
+        '{"type":"step-finish","part":{"id":"s9","reason":"stop"}}',
+    ])
+    _use_fake_opencode(monkeypatch, bindir)
+    monkeypatch.setattr(code_backend, "backend", lambda: "opencode")
+    monkeypatch.setattr(code_backend, "folder", lambda: "")
+
+    captured: dict[str, object] = {}
+    real_append = code_backend.append_turn
+
+    def spy(conv, backend, role, content, **kwargs):
+        if role == "assistant":
+            captured.update(content=content, blocks=kwargs.get("blocks"))
+        return real_append(conv, backend, role, content, **kwargs)
+
+    monkeypatch.setattr(code_backend, "append_turn", spy)
+
+    client = lqc.LocalLMClient()
+    client._code_resume = {
+        "session": "ses_carry",
+        "partial": "first partsecond part",
+        "record": "the original request",
+        "blocks": [
+            {"type": "text", "text": "first part"},
+            {"type": "reasoning", "text": "thinking"},
+            {"type": "text", "text": "second part"},
+        ],
+    }
+    adapter = coding_agents.adapter_for("opencode", client)
+    task = coding_agents.CodeTask(messages=_messages(), provider=_provider(),
+                                  host=client)
+
+    result = asyncio.run(adapter.run(task))
+
+    assert result.payload["choices"][0]["message"]["content"] == "final answer"
+    assert captured["content"] == "final answer"
+    text_blocks = [b["text"] for b in captured["blocks"] if b["type"] == "text"]
+    assert text_blocks == ["first part", "second part", "final answer"]
+
+
+def test_opencode_adapter_legacy_resume_partial_still_carried(tmp_path, monkeypatch,
+                                                              freeda_home, isolated_transcripts):
+    """Resume state without blocks keeps the old flat-partial fallback."""
+    bindir = tmp_path / "bin"
+    _write_script(bindir, [
+        '{"type":"session","sessionID":"ses_legacy"}',
+        '{"type":"text","part":{"id":"t1","text":"final answer"}}',
+        '{"type":"step-finish","part":{"id":"s1","reason":"stop"}}',
+    ])
+    _use_fake_opencode(monkeypatch, bindir)
+    monkeypatch.setattr(code_backend, "backend", lambda: "opencode")
+    monkeypatch.setattr(code_backend, "folder", lambda: "")
+
+    captured: dict[str, object] = {}
+    real_append = code_backend.append_turn
+
+    def spy(conv, backend, role, content, **kwargs):
+        if role == "assistant":
+            captured.update(content=content, blocks=kwargs.get("blocks"))
+        return real_append(conv, backend, role, content, **kwargs)
+
+    monkeypatch.setattr(code_backend, "append_turn", spy)
+
+    client = lqc.LocalLMClient()
+    client._code_resume = {"session": "ses_legacy", "partial": "half an answer ",
+                           "record": "the original request"}
+    adapter = coding_agents.adapter_for("opencode", client)
+    task = coding_agents.CodeTask(messages=_messages(), provider=_provider(),
+                                  host=client)
+
+    asyncio.run(adapter.run(task))
+
+    text_blocks = [b["text"] for b in captured["blocks"] if b["type"] == "text"]
+    assert text_blocks == ["half an answer ", "final answer"]
+
+
 def test_streamed_code_result_closes_a_finished_turn():
     """A complete streamed answer becomes the result instead of a continuation."""
     client = lqc.LocalLMClient()
