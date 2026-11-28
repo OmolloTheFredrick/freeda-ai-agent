@@ -39,6 +39,24 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-29 — add standalone turn recovery actions component (0116)
+
+- Status: shipped (standalone component; not wired to live turns).
+- Why: the owner asked for a unified PyWebView **Extra actions** block and a
+  preview before integrating turn recovery into desktop and mobile flows.
+- What changed: added an importable, allowlisted HTML/CSS renderer with safe
+  disabled states for unconfirmed cleanup and retry delays, a delegated browser
+  event hook, a synthetic local preview, and tests for escaping, action gating,
+  and event payloads. The component does not call Freeda APIs or start turns.
+- Flags: none; this commit changes no runtime UI or turn behavior.
+- Verification: `tests/test_turn_recovery_component.py` (5 passed) and
+  `git diff --check`. No workspace or bridge restart; the component is not
+  imported by either runtime.
+- References: decision 0116, decision 0117, `TURN_FAILURE_RECOVERY_PLAN.md`,
+  `TURN_RECOVERY_COMPONENT.md`.
+
+---
+
 ## 2026-11-29 — expanded turn recovery scenario inventory (0117)
 
 - Status: shipped (proposal update only; no runtime behavior changed).
