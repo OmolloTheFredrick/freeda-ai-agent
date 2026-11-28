@@ -39,6 +39,31 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-29 — the workspace reads `.env` itself at startup (0120)
+
+- Status: behind flag `FREEDA_TURN_RECOVERY_UI` (default off).
+- Why: the owner set the flag only in `.env` and asked that it stay there, but a
+  restarted desktop workspace still showed recovery off.
+- What changed: a standalone workspace window (`python workspace.py`, started by
+  the CLI or by Freeda's app tool) now loads the project `.env` before it builds
+  `PAGE` (`workspace.load_env`, guarded by `__name__ == "__main__"`), so
+  `FREEDA_TURN_RECOVERY_UI` — and other config — take effect from the file alone.
+  It mirrors `mobile_bridge.py` and uses `override=True`, so the file wins over a
+  stale inherited value. `freeda.py`'s in-process import is unchanged.
+- Flags: the flag still defaults off; with the value absent from `.env`, `PAGE`
+  and the recovery card are unchanged. `.env.example` now documents the flag.
+- Verification: `tests/test_turn_recovery.py`, `tests/test_turn_recovery_component.py`
+  and `tests/test_live_turn_recovery.py` 28 passed. Full suite 21 failed /
+  1048 passed, the 21 failures identical to the pre-change baseline (all
+  fold-rendering tests, unrelated). Deterministic check: a fresh `import
+  workspace` with no exported flag leaves `PAGE` recovery off, while loading
+  `.env` first and then importing turns `FREEDA_TURN_RECOVERY_ENABLED` on. Live
+  desktop: the workspace restart is **queued** — a restart now would cut the
+  in-flight turn that leaves this record — so the recovery card is not yet
+  observed on an error turn (UNKNOWN until then).
+- Commit: `550bd26`.
+- References: decision 0120, decisions 0116–0119.
+
 ## 2026-11-29 — connect status-only turn recovery in the desktop workspace (0118)
 
 - Status: behind flag `FREEDA_TURN_RECOVERY_UI` (default off).
