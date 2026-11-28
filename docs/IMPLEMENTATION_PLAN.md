@@ -861,3 +861,29 @@ pipes and backticks, because the old path wrapped the table in a `<pre>` block.
 How to verify: `.venv/bin/python test_telegram_bridge.py`; after the bridge
 reloads, ask Freeda on Telegram for a table and check it arrives as a bold
 header with bullets, not raw pipes.
+
+### 22.28 The owner is called "sir" in every Telegram reply
+
+Status: done 2026-11-28. Recorded as decision 0109; follows 22.26.
+
+The 22.26 sentence was descriptive, so the model reported it as a fact instead
+of following it: a reply said "I always address you as 'sir'" and then greeted
+the owner as "Fred".
+
+- Flag: none. Branch: `feat/recent-updates-r1`.
+- What shipped: `freeda.prompts.json` `identity.blocks.owner` and
+  `identity.notes.owner` now give an imperative with an example — "I address him
+  as 'sir' in every reply (for example, 'Yes, sir.' or 'Right away, sir.'). When
+  I greet him or speak to him I use 'sir', not his name." The who-am-I statement
+  is unchanged. Only the `owner` entries change.
+- Verification on 2026-11-28: `test_owner_is_addressed_as_sir` asserts the
+  imperative and "not his name" in both strings; full suite
+  `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` **1034 passed** (baseline
+  1034). Evals: memory **41/41**, recall **11/11**.
+- Open items: the bridge must reload for a live Telegram turn. Live pass:
+  **UNKNOWN** (not run).
+- Decisions: 0109 (with 0107).
+
+How to verify: `.venv/bin/python -m pytest tests/test_identity_prompt.py -q`;
+after the bridge reloads, text Freeda on Telegram and check the greeting calls
+you "sir", not "Fred".

@@ -39,6 +39,25 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — the owner is called "sir" in every Telegram reply (0109)
+
+- Status: shipped. Follows 0107, which added the instruction but the model
+  reported it instead of following it.
+- Why: an owner screenshot showed Freeda saying "I always address you as 'sir'"
+  and then greeting him as "Fred".
+- What changed: both owner strings in `freeda.prompts.json` are now imperative
+  and give an example — *"I address him as 'sir' in every reply (for example,
+  'Yes, sir.' or 'Right away, sir.'). When I greet him or speak to him I use
+  'sir', not his name."* The who-am-I statement is kept, so identity answers
+  still say he is Fred, the owner. Only the `owner` entries change.
+- Flags: none. Telegram only.
+- Verification: `tests/test_identity_prompt.py::test_owner_is_addressed_as_sir`
+  asserts the imperative and "not his name" in both the block and the note. Full
+  suite 2026-11-28 **1034 passed** (baseline 1034); evals memory **41/41**,
+  recall **11/11**. A live Telegram pass is **UNKNOWN** until the bridge reloads.
+- References: decisions 0107, 0109, `freeda.prompts.json`,
+  `mobile_bridge._principal_note`, `local_qwen_client._identity_block`.
+
 ## 2026-11-28 — Telegram tables render as a header and bullets (0108)
 
 - Status: shipped.
