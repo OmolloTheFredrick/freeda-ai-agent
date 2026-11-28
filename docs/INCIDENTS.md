@@ -1018,3 +1018,113 @@ investigation. No tests were run.
   record, so it cannot be tied to a specific leaked process. This closes the
   mechanism (a descendant can no longer outlive its turn or a restart), not the
   occurrence attribution.
+
+## 010 — A running code turn read as complete on the phone, and a recovered reply landed under the wrong prompt (2026-11-28)
+
+### Symptoms
+
+- The owner, working from the phone, reported two things about a desktop code
+  turn:
+  1. the phone showed the turn **complete** while the desktop was still running;
+  2. after the desktop restarted, the desktop's **final response was not the last
+     message** at the end of the completed turn, though it was correct on the
+     phone.
+- The turn that picked this up was itself cut: the next thing the window saw was
+  `Turn error: interrupted (the process running it exited)`.
+
+### Evidence
+
+- Screenshots (owner, 2026-11-28):
+  - phone `IMG_0956` (14:40) — the previous turn reads `Completed · 38 steps ·
+    desktop`, and its last visible line is the mid-turn narration "Let me find the
+    tests that keep the two app registries in step…";
+  - desktop `IMG_0957` — the **same** turn is still in flight: `Running read`,
+    `56 steps`, that narration streaming, `Reasoning… 141 s`;
+  - desktop `IMG_0959` — the turn is `Completed`, but its body is a single run-on
+    paragraph of the mid-turn narration, and the real final answer ("Done. Both
+    new apps are…") is not the message;
+  - phone `IMG_0958` (14:54) — the **same** turn, correctly completed, shows the
+    clean final answer ("Done. Both new apps are in the mini launcher's fan…").
+- Conversation log `~/.freeda/conversations/c-1795591061-5ea1b1.jsonl` (the
+  `Default Session` conversation): the phone's report is a `user` row at `ts
+  1795867163`; the next row is the injected `user` row `You got this: Turn error:
+  interrupted (the process running it exited)` / `Proceed` at `ts 1795867784`.
+  **There is no assistant row between them** — the interrupted turn produced
+  nothing, and `git status` on `feat/recent-updates-r1` was clean (only the
+  pre-existing untracked paths).
+- `~/.freeda/logs/workspace.log`: the workspace re-execs at `14:17:48`,
+  `14:34:11` and `14:49:47`; the WebKit line `Task policy set failed` that follows
+  each `Starting Freeda Workspace…` appears again at `15:05:45` and `15:08:25`
+  with no new `Starting` line in the tail, consistent with further in-place
+  restarts just before the `Proceed` turn (15:10:27).
+- One live window only: `ps` showed a single `opencode run` child (pid `87419`,
+  started `15:10:27`) whose argv is this turn's prompt, parent `workspace.py`
+  (pid `82105`); `~/.freeda/live_turn.json` had `driver_pid 82105`, `status
+  active`, `source workspace`, so no second run shared the tree.
+- Code: `live_turn._fold_journal` folded **every** record after the newest `turn`
+  row without checking which turn it named. One journal file interleaves every
+  turn of a conversation, and `recover_turns`/`snapshot` append a `finish` for an
+  *old* turn when its driver is found dead (`_persist_finish`). Applying that
+  `finish` to the running turn set `status` to `complete` and hid its reply.
+- Code: `live_turn.recover_turns` paired the folded turns with the log's user rows
+  from the *end* of both lists (`folded[-take:]`, `user_positions[-take:]`),
+  assuming the counts matched. An extra user row the journal never saw (another
+  surface, an interrupted upload, an older release) shifted the pairing.
+
+### Causal chain
+
+1. **The phone read a running turn as complete.** `live_turn.snapshot` (the
+   `chat.live` path) folds the whole journal. A stale-turn reconcile appended a
+   `finish` for an older turn while the current one streamed; `_fold_journal` did
+   not filter by turn id, so the running turn took that `finish` and read
+   `complete` with its reply suppressed — while the desktop kept working.
+2. **A recovered reply landed under the wrong prompt.** After a restart the
+   window/phone rebuild a lost assistant row with `recover_turns`. End-alignment
+   assumed equal counts; with one extra user row, a finished turn's answer was
+   attached to the next prompt, so it read as a finished turn in the middle of the
+   conversation rather than the last message of its own completed turn. The phone
+   took a different path and looked right.
+3. **The picking-up turn was cut.** A workspace restart during the turn (incident
+   005's mechanism: an in-place restart mid-turn) left the generic `interrupted`
+   line and no assistant row.
+
+### Root cause
+
+Two bookkeeping defects, one shared cause — the live-turn journal was not treated
+as a set of independent turns:
+
+- `live_turn._fold_journal` applied any record after the newest `turn` row, so a
+  `finish` for one turn could end another.
+- `live_turn.recover_turns` aligned turns to user rows by position from the end
+  rather than by the prompt each turn answers.
+
+### Status / fix (implemented 2026-11-28)
+
+- `live_turn._fold_journal` reads the segment's turn id and skips any record whose
+  `turn` names a different turn; records with no `turn` (legacy) still apply.
+- `live_turn.recover_turns` walks the folded turns in order and pairs each with
+  the next unclaimed user row whose text contains that turn's prompt. No match →
+  the turn is skipped (never attached to a stranger's prompt), and `seg_end`
+  follows the matched cursor.
+- Tests (`tests/test_live_turn_recovery.py`):
+  `test_another_turns_finish_does_not_end_a_running_turn`,
+  `test_another_turns_finish_does_not_hide_a_finished_turns_reply`,
+  `test_an_extra_user_row_does_not_shift_the_recovered_turn`, and the renamed
+  `test_aligns_each_lost_turn_to_its_own_prompt`.
+- Verification on 2026-11-28: focused file **12 passed**; full suite **1011 ->
+  1014 passed** (`1014 passed in 55.36s`, my run). Commit `2e39117`. No live UI
+  pass was made; the desktop and phone were not driven for this fix (a live step,
+  see below).
+
+### What is UNKNOWN (checked)
+
+- Whether the desktop's run-on narration bubble (`IMG_0959`) is fully explained by
+  these two defects, or also by `_apply_ops` merging distinct assistant text parts
+  into one block (the OpenCode desktop path pushes `text` deltas with no part
+  key). A recovered row rebuilds from those merged `blocks`, so a separate
+  part-boundary change may still be needed. Not established; needs a live pass.
+- Which process drove the interrupted turn, and whether it was an in-place restart
+  or a full relaunch: the window log timestamps are consistent with in-place
+  restarts but carry no turn id; checked `workspace.log`, the journal and
+  `live_turn.json` (the pre-`Proceed` snapshot is overwritten).
+- The live UI confirmation of the fix (desktop plus phone) — not run.

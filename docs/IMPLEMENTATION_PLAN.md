@@ -625,3 +625,34 @@ but had no marker, and the eight-marker fan was crowded.
   at pid `86642` as the three-window launcher
   (`~/.freeda/logs/wake-20261128-144810.log`); the fan's drawn output was not
   captured.
+
+### 22.21 A live turn is not ended by another turn's finish (incident 010)
+
+Status: done 2026-11-28. Recorded as decision 0101.
+
+The phone showed a desktop code turn as complete while the desktop was still
+running, and after a restart a recovered final reply appeared under the wrong
+(newest) prompt instead of at the end of its own completed turn (incident 010).
+Both came from folding a journal that interleaves turns as if it held one.
+
+- Flag: none. Branch: `feat/recent-updates-r1`. Commit: `2e39117`.
+- What shipped: `live_turn._fold_journal` keeps a segment's turn id and ignores
+  records whose `turn` names a different turn (legacy records with no `turn` still
+  apply), so a stale-turn `finish` can no longer end a running turn or hide its
+  reply. `live_turn.recover_turns` pairs each folded turn with the next unclaimed
+  user row whose text contains its prompt, skipping rather than attaching to a
+  stranger's prompt, instead of aligning both lists from the end.
+- Tests: `tests/test_live_turn_recovery.py::test_another_turns_finish_does_not_end_a_running_turn`,
+  `::test_another_turns_finish_does_not_hide_a_finished_turns_reply`,
+  `::test_an_extra_user_row_does_not_shift_the_recovered_turn`, and the renamed
+  `::test_aligns_each_lost_turn_to_its_own_prompt`.
+- Verification on 2026-11-28: focused file **12 passed**; full suite **1011 ->
+  1014 passed** (my run `1014 passed in 55.36s`). No live UI pass.
+- Open items: the desktop run-on narration bubble (distinct `text` parts merged by
+  `_apply_ops`) remains UNKNOWN — incident 010 records it; no live desktop/phone
+  pass was made.
+- Decisions: 0101.
+
+How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` (1014 passed),
+then one desktop plus phone code turn to confirm the phone shows it running until
+it ends and the recovered reply sits under its own prompt.

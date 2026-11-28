@@ -39,6 +39,24 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — a live turn folds only its own records, and a recovered reply pairs to its prompt (0101)
+
+- Status: shipped.
+- Why: incident 010 — the phone showed a running desktop code turn as complete,
+  and after a restart a recovered final reply showed under the wrong (newest)
+  prompt instead of at the end of its own completed turn.
+- What changed: `live_turn._fold_journal` keeps the segment's turn id and skips
+  records whose `turn` names another turn (legacy records without `turn` still
+  apply), so a stale-turn `finish` no longer ends a running turn or hides its
+  reply. `live_turn.recover_turns` pairs each folded turn with the next unclaimed
+  user row whose text contains its prompt, skipping when none matches, instead of
+  aligning both lists from the end.
+- Flags: none.
+- Verification: `tests/test_live_turn_recovery.py` **12 passed**; full suite
+  **1011 -> 1014 passed** (2026-11-28, my run `1014 passed in 55.36s`). Live
+  desktop/phone pass: **UNKNOWN** (not run). Commit `2e39117`.
+- References: incident 010, decision 0101.
+
 ## 2026-11-28 — the launcher fan carries the IDE and GitHub, spread wider (0100)
 
 - Status: shipped.
