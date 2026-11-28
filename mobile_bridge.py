@@ -889,6 +889,26 @@ def any_turn_active() -> bool:
     return any(lock.locked() for lock in _PRINCIPAL_LOCKS.values())
 
 
+def _abort_active_turns() -> None:
+    """Ask every in-flight turn to stop so its backend tears down its work.
+
+    Closing the live journal is not the same as stopping the work, so before a
+    restart re-execs it cancels the active client; a code turn then stops its
+    OpenCode process tree (incident 009, docs/INCIDENTS.md). Best-effort.
+    """
+    clients = []
+    if client is not None:
+        clients.append(client)
+    clients.extend(_PRINCIPAL_CLIENTS.values())
+    for active in clients:
+        abort = getattr(active, "abort", None)
+        if callable(abort):
+            try:
+                abort()
+            except Exception:  # noqa: BLE001 - a stop must not break the restart
+                pass
+
+
 def _dumps(obj) -> str:
     return json.dumps(obj, default=str)
 
@@ -917,6 +937,11 @@ RESTARTING = False
 # set it to 0 to wait indefinitely, or to another number of seconds to restart
 # anyway after that long. (The old 120s cap cut any turn that ran longer.)
 RESTART_MAX_WAIT = float(os.environ.get("FREEDA_BRIDGE_RESTART_MAX_WAIT") or 1800)
+# If the wait cap elapses with a turn still running, the bridge stops the active
+# turn and gives its backend this long to tear down the process tree before it
+# re-execs (incident 009, docs/INCIDENTS.md).
+RESTART_CLEANUP_WAIT = float(
+    os.environ.get("FREEDA_BRIDGE_RESTART_CLEANUP_WAIT") or 10)
 
 
 def _write_pidfile() -> None:
@@ -979,8 +1004,17 @@ async def _restart_soon(reason: str, delay: float) -> None:
         if waited % 30 == 0:
             log(f"Restart waiting: a turn has been active for {waited:.0f}s")
     if any_turn_active():
+        # The cap elapsed with work still running: stop the active turn so its
+        # backend tears down its process tree, then give cleanup a bounded
+        # interval before re-exec (incident 009, docs/INCIDENTS.md).
         log(f"Restart wait of {RESTART_MAX_WAIT:.0f}s elapsed with a turn still "
-            "active; restarting anyway")
+            "active; stopping it before restart")
+        _abort_active_turns()
+        cleanup_deadline = time.monotonic() + RESTART_CLEANUP_WAIT
+        while any_turn_active() and time.monotonic() < cleanup_deadline:
+            await asyncio.sleep(0.5)
+        if any_turn_active():
+            log("Restart proceeding with a turn still active; restarting anyway")
     else:
         log("Restart proceeding: no turn in flight")
     if SERVER is not None:

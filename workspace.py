@@ -5732,6 +5732,11 @@ CONV_PREFIX = "conv:"
 # ``WorkspaceApi.finish_live_turns_for_restart``.
 _RESTART_POLL = 0.5
 RESTART_MAX_WAIT = float(os.environ.get("FREEDA_WORKSPACE_RESTART_MAX_WAIT") or 1800)
+# If the wait cap elapses with the turn still running, the restart asks this
+# window's own turn to stop and gives its backend this long to tear down the
+# process tree before the turn is closed (incident 009, docs/INCIDENTS.md).
+_RESTART_CLEANUP_WAIT = float(
+    os.environ.get("FREEDA_WORKSPACE_RESTART_CLEANUP_WAIT") or 10)
 
 
 def weave_code_conversations(data: dict[str, Any], folder: str) -> None:
@@ -7089,6 +7094,18 @@ class WorkspaceApi:
             waited += _RESTART_POLL
             if waited % 30 < _RESTART_POLL:
                 self._log(f"restart waiting: a turn has been active for {waited:.0f}s")
+        if self._live_turn_busy():
+            # The cap elapsed with work still running. Closing the turn journal
+            # is not the same as stopping the work, so ask this window's own
+            # turn to stop first, then give its backend a bounded interval to
+            # tear down the process tree before re-exec (incident 009).
+            self._log("restart deadline: stopping the active turn before restart")
+            self._live_abort_local()
+            cleanup_deadline = time.monotonic() + _RESTART_CLEANUP_WAIT
+            while self._live_turn_busy() and time.monotonic() < cleanup_deadline:
+                time.sleep(_RESTART_POLL)
+            if self._live_turn_busy():
+                self._log("restart proceeding with a turn still active after cleanup wait")
         note = "the workspace restarted"
         self._live_turn_finish("stopped", note=note)
         try:

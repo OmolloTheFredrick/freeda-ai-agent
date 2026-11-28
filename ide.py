@@ -319,29 +319,36 @@ class Api(_GitMixin):
 
         async def stream() -> None:
             seen_session = False
-            async for kind, value in agent.stream_opencode(
-                    prompt, types.SimpleNamespace(model_id=model), False,
-                    cwd=self.root, session=self._oc_session or None):
-                if not self._live(turn):
-                    break
-                if kind == "session":
-                    if not seen_session:
-                        seen_session = True
-                        self._oc_session = str(value)
-                        self._chat_event(turn, "session", id=self._oc_session)
-                elif kind == "text":
-                    self._chat_event(turn, "text", text=str(value))
-                elif kind == "reasoning":
-                    self._chat_event(turn, "reasoning", text=str((value or {}).get("text", "")))
-                elif kind in ("tool_start", "tool_end"):
-                    v = value if isinstance(value, dict) else {}
-                    self._chat_event(turn, kind, name=str(v.get("name") or "tool"),
-                                     id=str(v.get("call_id") or ""),
-                                     args=v.get("args") if kind == "tool_start" else None,
-                                     result=_clip(v.get("result")) if kind == "tool_end" else None,
-                                     error=bool(v.get("error")))
-                elif kind == "error":
-                    self._chat_event(turn, "error", error=str(value))
+            run = agent.stream_opencode(
+                prompt, types.SimpleNamespace(model_id=model), False,
+                cwd=self.root, session=self._oc_session or None)
+            try:
+                async for kind, value in run:
+                    if not self._live(turn):
+                        break
+                    if kind == "session":
+                        if not seen_session:
+                            seen_session = True
+                            self._oc_session = str(value)
+                            self._chat_event(turn, "session", id=self._oc_session)
+                    elif kind == "text":
+                        self._chat_event(turn, "text", text=str(value))
+                    elif kind == "reasoning":
+                        self._chat_event(turn, "reasoning", text=str((value or {}).get("text", "")))
+                    elif kind in ("tool_start", "tool_end"):
+                        v = value if isinstance(value, dict) else {}
+                        self._chat_event(turn, kind, name=str(v.get("name") or "tool"),
+                                         id=str(v.get("call_id") or ""),
+                                         args=v.get("args") if kind == "tool_start" else None,
+                                         result=_clip(v.get("result")) if kind == "tool_end" else None,
+                                         error=bool(v.get("error")))
+                    elif kind == "error":
+                        self._chat_event(turn, "error", error=str(value))
+            finally:
+                # Close the run (even on an early break) so its process tree is
+                # stopped before the folder lock is released (incident 009,
+                # docs/INCIDENTS.md).
+                await run.aclose()
 
         loop = asyncio.new_event_loop()
         task = loop.create_task(pump())

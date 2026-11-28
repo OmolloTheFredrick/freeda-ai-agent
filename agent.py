@@ -7,6 +7,7 @@ import json
 import os
 import pkgutil
 import re
+import signal
 import sys
 from pathlib import Path
 
@@ -358,6 +359,11 @@ OPENCODE_CONTINUE = os.environ.get("FREEDA_OPENCODE_CONTINUE", "1") != "0"
 # rule in opencode.json is always enforced by OpenCode.
 OPENCODE_AUTO = os.environ.get("FREEDA_OPENCODE_AUTO", "1") != "0"
 OPENCODE_PERMISSIONS = os.environ.get("FREEDA_OPENCODE_PERMISSIONS", "ask").strip().lower()
+# A finished or stopped turn must not leave work behind. The whole process group
+# is signalled, not just the opencode CLI: a shell/tool child it spawned can
+# outlive the CLI and keep editing the folder after the UI closed the turn
+# (incident 009, docs/INCIDENTS.md). SIGTERM is given this long before SIGKILL.
+OPENCODE_STOP_GRACE = float(os.environ.get("FREEDA_OPENCODE_STOP_GRACE", "3"))
 
 def _permission_proxy(on_notice=None):
     """A proxy that asks the user about OpenCode permissions, or None."""
@@ -530,6 +536,42 @@ def _final_step(kind: str, part: dict, event: dict) -> bool:
     return kind in STEP_DONE_KINDS
 
 
+def _signal_process_group(pid: int, sig: int) -> None:
+    """Signal a run's process group, ignoring a group that has already exited."""
+    try:
+        os.killpg(int(pid), sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+    except (OSError, ValueError):
+        pass
+
+
+async def _stop_process_tree(proc, grace: float = OPENCODE_STOP_GRACE) -> bool:
+    """Stop a run and every process it spawned; True once its group is gone.
+
+    ``opencode`` spawns shell/tool children. Killing only the direct CLI child
+    left a descendant running after the UI had closed the turn (incident 009),
+    so the run is started as its own session/process-group leader (``pid`` is
+    the group id) and the whole group is signalled here: SIGTERM, a bounded
+    grace, then SIGKILL for anything that ignored the polite stop. Cancellation
+    is caught so the kill still happens while the enclosing turn is unwinding.
+    """
+    pid = getattr(proc, "pid", None)
+    if not pid:
+        return True
+    _signal_process_group(pid, signal.SIGTERM)
+    try:
+        await asyncio.wait_for(proc.wait(), grace)
+    except BaseException:  # noqa: BLE001 - timeout or this task being cancelled
+        pass
+    _signal_process_group(pid, signal.SIGKILL)
+    try:
+        await proc.wait()
+    except BaseException:  # noqa: BLE001
+        pass
+    return proc.returncode is not None
+
+
 async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                           cwd: str | None = None, session: str | None = None,
                           principal: str = "", tier: str = ""):
@@ -581,6 +623,9 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdin=asyncio.subprocess.DEVNULL, env=env, cwd=cwd or None,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            # Own session/process group so the whole tree (CLI plus any shell or
+            # tool child it spawns) can be stopped as a unit (incident 009).
+            start_new_session=True,
             limit=OPENCODE_STREAM_LIMIT,
         )
     except FileNotFoundError:
@@ -787,15 +832,9 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             stderr_task.cancel()
         if proxy is not None:
             proxy.close()
-        if proc.returncode is None:
-            try:
-                proc.kill()
-            except Exception:
-                pass
-            try:
-                await proc.wait()
-            except BaseException:
-                pass
+        # Stop the run's whole process group, not just the CLI child: a shell or
+        # tool descendant must not survive the turn (incident 009).
+        await _stop_process_tree(proc)
 
 WORKING_TOOL_NAMES = {
     "working_add", "working_get", "working_update", "working_done",

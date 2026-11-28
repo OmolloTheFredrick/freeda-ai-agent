@@ -24,6 +24,7 @@ def _run_restart(monkeypatch, mb, *, active, max_wait, delay=0.2):
     monkeypatch.setattr(mb, "_broadcast", _async_noop)
     monkeypatch.setattr(mb, "log", logs.append)
     monkeypatch.setattr(mb, "RESTART_MAX_WAIT", max_wait)
+    monkeypatch.setattr(mb, "RESTART_CLEANUP_WAIT", 0.05)
     monkeypatch.setattr(mb, "SERVER", None)
     asyncio.run(mb._restart_soon("test", delay))
     return execed, logs
@@ -57,6 +58,26 @@ def test_restart_forces_after_the_cap_for_a_stuck_turn(freeda_home, monkeypatch)
         monkeypatch, mb, active=lambda: True, max_wait=0.3)
     assert execed == [1]
     assert any("restarting anyway" in line for line in logs)
+
+
+def test_restart_stops_the_active_turn_at_the_cap(freeda_home, monkeypatch):
+    """Closing the journal is not stopping the work: the turn is aborted too."""
+    import mobile_bridge as mb
+
+    aborted: list[str] = []
+
+    class FakeClient:
+        def abort(self):
+            aborted.append("owner")
+            return True
+
+    monkeypatch.setattr(mb, "client", FakeClient())
+    monkeypatch.setattr(mb, "_PRINCIPAL_CLIENTS", {})
+    execed, logs = _run_restart(
+        monkeypatch, mb, active=lambda: True, max_wait=0.2)
+    assert execed == [1]
+    assert aborted == ["owner"]
+    assert any("stopping it before restart" in line for line in logs)
 
 
 def test_restart_waits_indefinitely_when_the_cap_is_zero(freeda_home, monkeypatch):

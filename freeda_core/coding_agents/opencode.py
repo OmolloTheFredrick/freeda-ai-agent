@@ -9,6 +9,7 @@ usage recording, hand-off, event normalization) is unchanged. The host
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import time
@@ -266,86 +267,90 @@ class OpenCodeAgent:
             try:
                 async with code_backend.hold(workdir, lqc._lock_owner("OpenCode"),
                                              lqc._waiting_notice(emit)):
-                    async for kind, payload in fa.stream_opencode(
+                    # ``aclosing`` closes the stream on ``break`` too, so the
+                    # backend's process-tree cleanup runs before the folder lock
+                    # is released (incident 009, docs/INCIDENTS.md).
+                    async with contextlib.aclosing(fa.stream_opencode(
                         prompt, model_config, cont=cont,
                         cwd=folder, session=use_session,
                         principal=_principal_id(host), tier=_tier_name(),
-                    ):
-                        if kind == "text":
-                            answer_parts.append(payload)
-                            attempt_text.append(payload)
-                            host._code_streamed.append(payload)
-                            if assistant_blocks and assistant_blocks[-1].get("type") == "text":
-                                assistant_blocks[-1]["text"] += payload
-                            else:
-                                assistant_blocks.append({"type": "text", "text": payload})
-                            emit("text", text=payload)
-                        elif kind == "reasoning":
-                            reasoning_text = str(payload.get("text") or "")
-                            if reasoning_text:
-                                if assistant_blocks and assistant_blocks[-1].get("type") == "reasoning":
-                                    assistant_blocks[-1]["text"] += reasoning_text
+                    )) as stream:
+                        async for kind, payload in stream:
+                            if kind == "text":
+                                answer_parts.append(payload)
+                                attempt_text.append(payload)
+                                host._code_streamed.append(payload)
+                                if assistant_blocks and assistant_blocks[-1].get("type") == "text":
+                                    assistant_blocks[-1]["text"] += payload
                                 else:
-                                    assistant_blocks.append({"type": "reasoning", "text": reasoning_text})
-                            emit("reasoning", **payload)
-                        elif kind == "tool_start":
-                            name = str(payload.get("name") or "tool")
-                            if name not in tools_used:
-                                tools_used.append(name)
-                            assistant_blocks.append({
-                                "type": "tool", "id": str(payload.get("call_id") or ""),
-                                "name": name, "args": payload.get("args") or {},
-                                "result": "", "status": "running", "error": False,
-                            })
-                            emit("tool_start", **payload)
-                        elif kind == "tool_end":
-                            call_id = str(payload.get("call_id") or "")
-                            block = next((b for b in reversed(assistant_blocks)
-                                          if b.get("type") == "tool" and
-                                          ((call_id and b.get("id") == call_id) or
-                                           (not call_id and b.get("name") == payload.get("name") and
-                                            b.get("status") == "running"))), None)
-                            if block is not None:
-                                result = payload.get("result")
-                                block["result"] = (result if isinstance(result, str) else
-                                                    json.dumps(result, ensure_ascii=False, default=str)
-                                                    if result is not None else "")
-                                block["error"] = bool(payload.get("error"))
-                                block["status"] = "error" if block["error"] else "completed"
-                            emit("tool_end", **payload)
-                        elif kind == "notice":
-                            emit("notice", **payload)
-                        elif kind == "session":
-                            reported = str(payload or "")
-                            # First-wins: the turn's own session is the first id
-                            # OpenCode reports. A later, different id is a
-                            # subagent child and must not become the session the
-                            # conversation resumes (incident 001,
-                            # docs/INCIDENTS.md). `stream_opencode`
-                            # already filters child updates; this is a second
-                            # guard, and the reset before a fresh retry clears it.
-                            if reported and not session_id:
-                                session_id = reported
-                                # Kept outside the conversation log so a
-                                # timeout can hand the session to the retry.
-                                host._code_session = session_id
-                            if session_id and session_id != registered_session:
-                                registered_session = session_id
-                                emit("opencode_session", conversation=conv,
-                                     session_id=session_id, cwd=workdir)
-                        elif kind == "turn_done":
-                            # The backend said its final step ended: this is the
-                            # turn's answer, not a pause before more work. Stop
-                            # reading and finalise now instead of waiting for the
-                            # idle watchdog or the overall cap (incident 004).
-                            host._code_final = True
-                            break
-                        elif kind == "error":
-                            last_error = str(payload)
-                            # Hold a resume failure back until we know whether
-                            # the fallback turn succeeds.
-                            if not use_session:
-                                emit("error", error=last_error)
+                                    assistant_blocks.append({"type": "text", "text": payload})
+                                emit("text", text=payload)
+                            elif kind == "reasoning":
+                                reasoning_text = str(payload.get("text") or "")
+                                if reasoning_text:
+                                    if assistant_blocks and assistant_blocks[-1].get("type") == "reasoning":
+                                        assistant_blocks[-1]["text"] += reasoning_text
+                                    else:
+                                        assistant_blocks.append({"type": "reasoning", "text": reasoning_text})
+                                emit("reasoning", **payload)
+                            elif kind == "tool_start":
+                                name = str(payload.get("name") or "tool")
+                                if name not in tools_used:
+                                    tools_used.append(name)
+                                assistant_blocks.append({
+                                    "type": "tool", "id": str(payload.get("call_id") or ""),
+                                    "name": name, "args": payload.get("args") or {},
+                                    "result": "", "status": "running", "error": False,
+                                })
+                                emit("tool_start", **payload)
+                            elif kind == "tool_end":
+                                call_id = str(payload.get("call_id") or "")
+                                block = next((b for b in reversed(assistant_blocks)
+                                              if b.get("type") == "tool" and
+                                              ((call_id and b.get("id") == call_id) or
+                                               (not call_id and b.get("name") == payload.get("name") and
+                                                b.get("status") == "running"))), None)
+                                if block is not None:
+                                    result = payload.get("result")
+                                    block["result"] = (result if isinstance(result, str) else
+                                                        json.dumps(result, ensure_ascii=False, default=str)
+                                                        if result is not None else "")
+                                    block["error"] = bool(payload.get("error"))
+                                    block["status"] = "error" if block["error"] else "completed"
+                                emit("tool_end", **payload)
+                            elif kind == "notice":
+                                emit("notice", **payload)
+                            elif kind == "session":
+                                reported = str(payload or "")
+                                # First-wins: the turn's own session is the first id
+                                # OpenCode reports. A later, different id is a
+                                # subagent child and must not become the session the
+                                # conversation resumes (incident 001,
+                                # docs/INCIDENTS.md). `stream_opencode`
+                                # already filters child updates; this is a second
+                                # guard, and the reset before a fresh retry clears it.
+                                if reported and not session_id:
+                                    session_id = reported
+                                    # Kept outside the conversation log so a
+                                    # timeout can hand the session to the retry.
+                                    host._code_session = session_id
+                                if session_id and session_id != registered_session:
+                                    registered_session = session_id
+                                    emit("opencode_session", conversation=conv,
+                                         session_id=session_id, cwd=workdir)
+                            elif kind == "turn_done":
+                                # The backend said its final step ended: this is the
+                                # turn's answer, not a pause before more work. Stop
+                                # reading and finalise now instead of waiting for the
+                                # idle watchdog or the overall cap (incident 004).
+                                host._code_final = True
+                                break
+                            elif kind == "error":
+                                last_error = str(payload)
+                                # Hold a resume failure back until we know whether
+                                # the fallback turn succeeds.
+                                if not use_session:
+                                    emit("error", error=last_error)
             except asyncio.CancelledError:
                 raise
             except fa.OpenCodeProcessError as exc:

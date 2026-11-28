@@ -647,8 +647,10 @@ def test_workspace_closes_its_turns_before_a_restart(monkeypatch, tmp_path):
     monkeypatch.setattr(code_backend, "conversation_for",
                         lambda backend, session_id: "")
     monkeypatch.setattr(workspace, "_warm_usage", lambda: None)
-    # A turn that never ends: the wait is capped, then the turn is closed.
+    # A turn that never ends: the wait is capped, then the turn is closed after
+    # a bounded cleanup interval that asks the turn to stop first (incident 009).
     monkeypatch.setattr(workspace, "RESTART_MAX_WAIT", 0.15)
+    monkeypatch.setattr(workspace, "_RESTART_CLEANUP_WAIT", 0.05)
     monkeypatch.setattr(workspace, "_RESTART_POLL", 0.05)
 
     api = workspace.WorkspaceApi()
