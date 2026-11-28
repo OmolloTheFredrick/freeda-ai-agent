@@ -6434,30 +6434,76 @@ class WorkspaceApi:
                 detailed = native_rows[match].get("blocks") or []
                 existing = row.get("blocks") or []
                 if detailed:
-                    combined = [dict(block) for block in detailed if isinstance(block, dict)]
-                    seen = set()
-
-                    def block_key(block: dict[str, Any]) -> tuple[Any, ...]:
-                        kind = str(block.get("type") or "")
-                        if kind in {"text", "reasoning"}:
-                            return kind, str(block.get("text") or "")
-                        if kind == "tool":
-                            return kind, str(block.get("id") or ""), str(block.get("name") or ""), \
-                                json.dumps(block.get("args") or {}, sort_keys=True, default=str)
-                        if kind == "compaction":
-                            return kind, str(block.get("summary") or "")
-                        return kind, str(block.get("label") or ""), str(block.get("detail") or "")
-
-                    seen.update(block_key(block) for block in combined)
-                    for block in existing:
-                        if isinstance(block, dict) and block_key(block) not in seen:
-                            combined.append(block)
-                            seen.add(block_key(block))
-                    row["blocks"] = combined
+                    row["blocks"] = self._merge_native_blocks(existing, detailed)
                     if not row.get("reasoning"):
                         row["reasoning"] = "\n\n".join(
                             str(block.get("text") or "") for block in detailed
                             if block.get("type") == "reasoning")
+
+    @staticmethod
+    def _block_key(block: dict[str, Any]) -> tuple[Any, ...]:
+        """Identity of a transcript block, used to dedupe native against canonical."""
+        kind = str(block.get("type") or "")
+        if kind in {"text", "reasoning"}:
+            return kind, str(block.get("text") or "")
+        if kind == "tool":
+            return kind, str(block.get("id") or ""), str(block.get("name") or ""), \
+                json.dumps(block.get("args") or {}, sort_keys=True, default=str)
+        if kind == "compaction":
+            return kind, str(block.get("summary") or "")
+        return kind, str(block.get("label") or ""), str(block.get("detail") or "")
+
+    @classmethod
+    def _merge_native_blocks(cls, canonical: Any, detailed: Any) -> list[dict[str, Any]]:
+        """Add a native row's extra blocks without reordering the canonical turn.
+
+        The canonical log records a turn in stream order and its last text block
+        is the reply. A backend can split one turn into several native messages
+        (a timeout followed by an auto-continue), so the matched native row may
+        begin mid-turn: its blocks are the continuation, not the whole turn.
+        Prepending them moved the reply into the fold body and left a narration
+        line as the visible answer (incident 012, decision 0112).
+
+        Keep the canonical order and insert only the blocks the canonical log
+        lacks, after the native block they followed. The canonical turn's final
+        text block always stays last, so the reply stays the answer bubble.
+        """
+        base = [dict(b) for b in canonical if isinstance(b, dict)] \
+            if isinstance(canonical, list) else []
+        extra_blocks = [dict(b) for b in detailed if isinstance(b, dict)] \
+            if isinstance(detailed, list) else []
+        if not extra_blocks:
+            return base
+        index_of: dict[tuple[Any, ...], int] = {}
+        for i, block in enumerate(base):
+            index_of.setdefault(cls._block_key(block), i)
+        before: list[dict[str, Any]] = []
+        after: dict[int, list[dict[str, Any]]] = {}
+        anchor = -1
+        for block in extra_blocks:
+            key = cls._block_key(block)
+            if key in index_of:
+                anchor = index_of[key]
+                continue
+            if anchor < 0:
+                before.append(block)
+            else:
+                after.setdefault(anchor, []).append(block)
+        if not before and not after:
+            return base
+        last = len(base) - 1
+        keep_final_text = last >= 0 and str(base[last].get("type") or "") == "text"
+        merged: list[dict[str, Any]] = list(before)
+        for i, block in enumerate(base):
+            if i == last and keep_final_text:
+                # The canonical reply is the turn's answer; new detail belongs
+                # in the fold above it, never after it.
+                merged.extend(after.get(i, []))
+                merged.append(block)
+            else:
+                merged.append(block)
+                merged.extend(after.get(i, []))
+        return merged
 
     def _conversation_page(self, rows: list[dict[str, Any]], cursor: int = 0,
                            turns_per_page: int = 2, conversation: str = "") -> dict[str, Any]:
