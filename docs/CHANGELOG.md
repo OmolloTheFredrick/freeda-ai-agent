@@ -80,9 +80,13 @@ position (for example "key 7/8").
 - Flags: `FREEDA_KEEP_AWAKE` (default on; `0` disables). Off macOS the script and
   helper are unchanged no-ops.
 - Verification: `tests/test_keep_awake.py` **7 passed**; focused set **92
-  passed**; app typecheck and lint exit 0; full suite **1018 -> 1032 passed**
-  (2026-11-28, my run `1032 passed in 49.67s`). Live `pmset` check and bridge
-  restart are recorded with the commit.
+  passed**; app typecheck and lint exit 0; full suite **1018 -> 1033 passed**
+  (2026-11-28, my final run `1033 passed in 50.86s`, HEAD `e6a09cd`). Live:
+  `caffeinate -i -m -s -w 35214` is a child of the bridge and `pmset` shows it
+  asserting `PreventUserIdleSystemSleep`/`PreventSystemSleep` (no display
+  assertion). The bridge re-execs on turn return (`restarting: True`); the
+  workspace was restarted in place (pid 89963, re-initialised 16:52:51).
+  Post-restart `startedAt`: **UNKNOWN** from inside the triggering turn.
 - References: decision 0104, `freeda_core/keep_awake.py`,
   `expo-freda-mobile/scripts/start-awake.js`.
 

@@ -742,8 +742,9 @@ same status.
 - Decisions: 0105.
 
 How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`, then one phone
-turn to see "Running a command · <cmd>" while the bridge streams, and one desktop
-turn watched from the phone to confirm the same phase.
+turn to see a process-only label ("Reading a file", "Running a command") while
+the bridge streams, and one desktop turn watched from the phone to confirm the
+same phase.
 
 ### 22.24 The Mac stays awake for the bridge and Metro
 
@@ -760,8 +761,16 @@ sleep made both unreachable.
   `start`/`android`/`ios`/`web` scripts run through `scripts/start-awake.js`,
   which adds `caffeinate -ims` on macOS only. Off macOS both are no-ops.
 - Verification on 2026-11-28: `tests/test_keep_awake.py` **7 passed**; full suite
-  **1018 -> 1032 passed**. Live `pmset` assertion check and bridge restart:
-  recorded with the commit.
+  **1018 -> 1033 passed** (my run `1033 passed in 50.86s`, HEAD `e6a09cd`).
+  Live: `ps` shows `caffeinate -i -m -s -w 35214` (watcher pid 1451, child of the
+  bridge) and `pmset -g assertions` reports `PreventUserIdleSystemSleep` and
+  `PreventSystemSleep` "asserting on behalf of Process ID 35214"; no `-d`, so the
+  display may sleep. The bridge restart is queued (`bridge.info` `restarting:
+  True`) and re-execs when the turn that requested it returns; the watcher, named
+  by PID, survives it. The desktop workspace was restarted in place
+  (`freeda wake workspace restart`, pid 89963 kept, `workspace.log` re-initialised
+  16:52:51). Post-restart `startedAt` reset: **UNKNOWN** from inside the turn that
+  triggers it; verify with `bridge.info` after the turn.
 - Open items: no reboot/login persistence (a LaunchAgent); the bridge must still
   be started once.
 - Decisions: 0104.
