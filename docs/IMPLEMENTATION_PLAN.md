@@ -914,3 +914,39 @@ app's live turn status there too.
 How to verify: `.venv/bin/python test_telegram_bridge.py`; after the bridge
 reloads, send a Telegram message that runs a tool and watch the bubble change
 ("Reading a file…", "Running a command…") before the answer replaces it.
+
+### 22.30 A code task's sub-agent steps nest under its card (C5b)
+
+Status: done 2026-11-28. Recorded as decision 0111. First slice of §22 C5b
+(nested timeline); C5c and C5d remain.
+
+A native `code_task` emitted its sub-agent's steps with `parent_call_id`,
+`agent` and `child_session`, but every surface dropped the fields, so the
+workspace showed the steps as siblings of the parent card.
+
+- Flag: `FREEDA_CODE_NATIVE` (default 0). Branch: `feat/recent-updates-r1`.
+- What shipped: provenance is carried only when present.
+  `mobile_bridge._wire_event` keeps the three keys on `tool_start`/`tool_end`;
+  `workspace.WorkspaceApi._on_client_event` keeps them on the frames it emits;
+  `live_turn._apply_ops` keeps them on tool blocks so adopted and reopened turns
+  nest too. The desktop page holds `nestedHosts[parent_call_id]`; a `code_task:`
+  card owns a `.substeps` container and later tool events with the same call id
+  append there. A nested step (`data-subtool`) does not drive the fold line, so
+  the parent card stays the turn's step and the count does not double.
+- Flag-off behaviour: unchanged. With the flag off no event carries the fields,
+  so the frame and block shapes are byte-identical (regression tests pin both).
+- Verification on 2026-11-28: `tests/test_code_native_c5b.py` (12) — bridge
+  frame, live-turn block, desktop dispatch, page structure, and end-to-end
+  `code_task` → `_wire_event`. Full suite
+  `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` **1034 → 1046 passed**;
+  evals memory **41/41**, recall **11/11**.
+- Open items: the phone app receives the fields but does not draw the nesting
+  yet; live Codex/Copilot mobile parity is **UNKNOWN** (flag off; Copilot
+  account out of quota). C5c (listing from the session model) and C5d (retire
+  the log and handoff) remain.
+- Decisions: 0111.
+
+How to verify: `.venv/bin/python -m pytest tests/test_code_native_c5b.py -q`;
+with `FREEDA_CODE_NATIVE=1`, run a `code_task` in the workspace and open the
+`code_task:<backend>` card — its sub-agent steps appear in the indented
+timeline and the parent card keeps the fold line.

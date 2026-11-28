@@ -218,11 +218,11 @@ Status by track:
 | Model registry + roles + absolute cap | **Implemented** (`freeda_core/models.py`, decision `0032`; `FREEDA_COMPACT_ABS_TOKENS`). **Data policy not built.** |
 | Snapshot hardening | **Implemented** (`063ea81`: liveness on every hit, forget wipes cache, atomic writers). |
 | Prompt store | **Implemented** (`freeda.prompts.json` + `prompts.py`, decision `0060`): every Freeda-authored system prompt lives in one JSON, authoritative at runtime with a byte-identical fallback; the vendored `pyclaw` package and the per-turn harness notes are out of scope. |
-| Code mode C1–C5a | **Implemented**: adapters behind `FREEDA_CODE_NATIVE`; `code_task` family for OpenCode/Codex/Copilot; jail tools; `inplace`/`worktree` isolation; single approved re-run; archive ingestion of runs as hidden sessions. **C5b–C6 not built.** |
+| Code mode C1–C5b | **Implemented**: adapters behind `FREEDA_CODE_NATIVE`; `code_task` family for OpenCode/Codex/Copilot; jail tools; `inplace`/`worktree` isolation; single approved re-run; archive ingestion of runs as hidden sessions; nested sub-agent timeline carried to the desktop and the phone frame. **C5c–C6 not built.** |
 | Cross-surface live turns | **Mobile PoC + server Phases 1–2 shipped**; desktop session-scoped adopt (Phase 3.2) and the desktop turn fold (Phase 3.1) shipped; phone session-scoped adopt (Phase 3.3), the "live in another chat" badge (Phase 3.3, decision 0045) and the notice split (Phase 3.4) shipped; Phase 4 fold polish shipped (decision 0046), the desktop narration fold shipped (decision 0047), the phone's remote-turn narration fold shipped (decision 0048), the watched-turn bubble fix shipped (decision 0049), the phone tail fix shipped (decision 0050) and the live-narration persistence shipped (decision 0051); Phase 5 orbs: the **smoother fan shipped** (decisions 0065, 0068, 0069, superseded by 0070; a 0072 attempt to blank the prompt box for the frame change was reverted, 0074; the cause was then removed by giving the layers their own windows — first two behind `FREEDA_MINI_SPLIT` off by default, 0075, now three: a fixed orb window, an app-fan window and a prompt-box window, **on by default with `FREEDA_MINI_SPLIT=0` to opt out**, 0078); the launch icon for the large orb (a fan marker that wears the launcher's Dock face and raises or starts the big orb) and one Dock identity for both orbs **shipped** (decision 0076); a hide toggle for a standalone orb remains open (live-turns doc rev 28, status note 2026-11-27). |
 | Daily self-reflection (digest) | **Implemented** (`freeda_core/reflection.py`, decision `0027`) — this is the *daily "what did I do" digest*, not the lessons engine (W8). |
 | Self model governance | **Only seeded**: `self_get`/`self_set` write `global/identity.md` via the approval queue (Phase 2, decision `0005`). No `self.db`, versions, ratification CLI, or digest. |
-| Not built | Scheduler/autonomy runtime; unified session store + activity ledger + presence + situation; agent 8b spawn; code C5b–C6; lessons reflection engine; governed self model; user models; research engine + knowledge graph; YouTube learning; tasks/planner/briefing; multi-user (Phase 9); model data policy; desktop live-turn fold. No `FREEDA_AUTONOMY` / `FREEDA_TASKS` / `FREEDA_SELF` / `FREEDA_RESEARCH` / `FREEDA_MULTIUSER` appears anywhere in the tree. |
+| Not built | Scheduler/autonomy runtime; unified session store + activity ledger + presence + situation; agent 8b spawn; code C5c–C6; lessons reflection engine; governed self model; user models; research engine + knowledge graph; YouTube learning; tasks/planner/briefing; multi-user (Phase 9); model data policy; desktop live-turn fold. No `FREEDA_AUTONOMY` / `FREEDA_TASKS` / `FREEDA_SELF` / `FREEDA_RESEARCH` / `FREEDA_MULTIUSER` appears anywhere in the tree. |
 
 ### 1.3 Eval harnesses
 
@@ -573,8 +573,8 @@ Acceptance: as above; flag off leaves `code_task` unchanged.
 ## W7. Code mode completion (C5b → C6)
 
 Goal: finish code mode on PyClaw so native mode can become the default. C5a
-(archive ingestion) is done (decision `0038`). Still open: nested timeline,
-listing from the session model, retiring the conversation log and handoff.
+(archive ingestion) and C5b (nested timeline, decision `0111`) are done. Still
+open: listing from the session model, retiring the conversation log and handoff.
 
 Pre-checks (record decisions): OpenCode 2.3.x shared-server behaviour (does
 `opencode run` attach to a background server that owns sessions/config/

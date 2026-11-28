@@ -39,6 +39,33 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — a code task's sub-agent steps nest under its card (0111)
+
+- Status: behind flag `FREEDA_CODE_NATIVE` (default 0; native code mode is the
+  only producer).
+- Why: spec §22 C5 / master plan W7 task 1 (C5b). A native `code_task` streamed
+  its sub-agent's steps as siblings of the parent card, so the turn read as many
+  unrelated tools instead of one job with its own steps.
+- What changed: provenance (`parent_call_id`, `agent`, `child_session`) is now
+  carried to both surfaces, only when present. `mobile_bridge._wire_event` keeps
+  the three keys on `tool_start`/`tool_end`; `workspace._on_client_event` keeps
+  them on the frames it emits; `live_turn._apply_ops` keeps them on tool blocks
+  so an adopted or reopened turn nests too. The desktop page holds
+  `nestedHosts[parent_call_id]`: a `code_task:` card owns a `.substeps`
+  container, and later tool events with the same call id append there. A nested
+  step (`data-subtool`) does not drive the fold line, so the parent card stays
+  the turn's step and the step count does not double.
+- Flags: `FREEDA_CODE_NATIVE` (default 0). With it off no event carries the
+  fields, so frames and blocks are byte-identical (regression tests).
+- Verification: `tests/test_code_native_c5b.py` (12) — bridge frame, live-turn
+  block, desktop dispatch, page structure, and end-to-end `code_task` →
+  `_wire_event`. Full suite 2026-11-28 **1034 → 1046 passed**; evals memory
+  **41/41**, recall **11/11**. Live Codex/Copilot mobile parity is **UNKNOWN**
+  (flag off; Copilot account out of quota).
+- References: decision 0111, `mobile_bridge._wire_event`,
+  `workspace.WorkspaceApi._on_client_event`, `live_turn._apply_ops`,
+  `workspace.PAGE` (`toolStart`, `toolEnd`, `historyTool`, `nestedHosts`).
+
 ## 2026-11-28 — Telegram shows the live turn phase, not just "typing" (0110)
 
 - Status: shipped.
