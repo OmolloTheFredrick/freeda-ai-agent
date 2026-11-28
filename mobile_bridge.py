@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 from freeda_core import access as _access
 from freeda_core import bridge_token as _bridge_token
 from freeda_core import inject as _inject
+from freeda_core import keep_awake as _keep_awake
 
 load_dotenv(Path(__file__).with_name(".env"), override=True)
 PORT = int(os.environ.get("FREEDA_MOBILE_PORT") or 18789)
@@ -259,6 +260,32 @@ MODE_FILE = Path(os.environ.get("FREEDA_MOBILE_MODE_FILE")
 PHONE_MODES = ("chat", "plan", "work", "research", "review", "voice", "guest", "code")
 FORWARDED_EVENTS = {"text", "reasoning", "tool_start", "tool_end", "route", "notice",
                     "brain_switch", "error", "state"}
+
+
+def _wire_event(kind: str, payload) -> dict:
+    """The event as the phone receives it: tool detail kept, but capped.
+
+    The phone used to receive only a tool's name, so its fold could not show
+    what a command actually was or what it returned. Args and results stay
+    bounded so a large file read cannot flood the socket.
+    """
+    info = payload if isinstance(payload, dict) else {}
+    if kind == "tool_start":
+        args = info.get("args")
+        try:
+            text = json.dumps(args, ensure_ascii=False, default=str)
+        except (TypeError, ValueError):
+            text = str(args)
+        if len(text) > 2000:
+            args = text[:2000] + "…"
+        return {"name": str(info.get("name") or "a tool"), "args": args}
+    if kind == "tool_end":
+        result = info.get("result")
+        if isinstance(result, str) and len(result) > 2000:
+            result = result[:2000] + "…"
+        return {"name": str(info.get("name") or "a tool"),
+                "result": result, "error": info.get("error") is True}
+    return info
 
 
 def _desktop_mode() -> str:
@@ -1320,6 +1347,8 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
         def apply_mode(new_mode: str) -> None:
             landed["mode"] = (write or _keep_mode)(new_mode)
 
+        last_phase = {"value": ""}
+
         def forward(kind, payload):
             if kind not in FORWARDED_EVENTS:
                 return
@@ -1330,10 +1359,14 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
                 if callable(abort):
                     threading.Thread(target=abort, daemon=True).start()
             if emit is not None:
-                shown = payload
-                if kind in ("tool_start", "tool_end"):
-                    shown = {"name": (payload or {}).get("name") or "a tool"}
-                emit(kind, shown)
+                emit(kind, _wire_event(kind, payload))
+                # One explicit status per phase change, so the phone does not
+                # have to infer "tool vs reasoning vs responding" from the last
+                # chunk it happened to receive.
+                status = live_turn.phase_for(kind, payload)
+                if status and status["phase"] != last_phase["value"]:
+                    last_phase["value"] = status["phase"]
+                    emit("status", status)
 
         try:
             forward("state", {"name": "thinking"})
@@ -1357,9 +1390,14 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
                 raise RuntimeError("The model returned an empty reply")
         except Exception as exc:
             live_turn.finish(turn_id, "error", error=f"{type(exc).__name__}: {exc}")
+            if emit is not None:
+                emit("status", {"phase": "error", "label": "Failed",
+                                "detail": f"{type(exc).__name__}: {exc}"[:120]})
             raise
         log(f"=== TURN END source={source} reply_len={len(reply)} ===")
         live_turn.finish(turn_id, "complete", reply=reply)
+        if emit is not None:
+            emit("status", {"phase": "complete", "label": "Completed", "detail": ""})
         return {"reply": reply, "mode": landed["mode"], "route": res.get("route"),
                 "provider": res.get("provider"), "model": res.get("model")}
 
@@ -1764,6 +1802,11 @@ async def main():
     claim_port(PORT)
     claim_port(PORT + 1)
     _write_pidfile()
+    # The phone must be able to reach the bridge while the Mac sits idle; the
+    # display is allowed to sleep (no -d). Reused across an os.execv restart.
+    awake_pid = _keep_awake.start()
+    if awake_pid:
+        log(f"☕ Keeping macOS awake (caffeinate pid {awake_pid}; display may sleep)")
     try:
         BRIDGE_LOOP.add_signal_handler(
             signal.SIGHUP, lambda: request_restart("SIGHUP", 0.2))

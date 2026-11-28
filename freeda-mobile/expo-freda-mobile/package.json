@@ -46,12 +46,12 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start",
+    "start": "node ./scripts/start-awake.js",
     "reset-project": "node ./scripts/reset-project.js",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "node ./scripts/start-awake.js --android",
+    "ios": "node ./scripts/start-awake.js --ios",
     "ios:device": "expo run:ios --device",
-    "web": "expo start --web",
+    "web": "node ./scripts/start-awake.js --web",
     "lint": "expo lint"
   },
   "private": true

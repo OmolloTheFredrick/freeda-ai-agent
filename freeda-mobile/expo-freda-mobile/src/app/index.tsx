@@ -213,7 +213,13 @@ function mergeLiveText(prev: string, chunk: string): string {
   return prev + next;
 }
 
-function liveProgressLabel(item: LiveTurnSnapshot['events'][number] | undefined): string {
+function liveProgressLabel(turn: LiveTurnSnapshot): string {
+  const activity = turn.activity;
+  if (activity?.label) {
+    const detail = String(activity.detail || '').trim();
+    return detail ? `${activity.label} · ${detail}` : activity.label;
+  }
+  const item = turn.events?.[turn.events.length - 1];
   if (!item) return 'Resuming live turn';
   const data = item.data || {};
   const detail = data.name || data.label || data.detail || data.error ||
@@ -555,13 +561,24 @@ function turnActivity(turn: LiveTurnSnapshot, streaming?: boolean): {
   const active = streaming || turn.status === 'active';
   const reasoning = String(turn.reasoning || '').trim();
   const narration = String(turn.stream || '').trim();
-  if (turn.status === 'error' || last?.type === 'error') {
+  if (turn.status === 'error' || last?.type === 'error'
+      || turn.activity?.phase === 'error') {
     const err = String(data.error || '').trim();
     return { label: err ? `Failed: ${err.slice(0, 60)}` : 'Failed', tone: 'error' };
   }
   if (!active) {
     const elapsed = turnElapsedMs(turn);
     return { label: elapsed ? `Thought for ${formatDuration(elapsed)}` : 'Completed', tone: 'done' };
+  }
+  // The bridge publishes the explicit step, so every surface reads the same
+  // status instead of re-deriving it from whichever chunk arrived last.
+  const activity = turn.activity;
+  if (activity?.label) {
+    const detail = String(activity.detail || '').trim();
+    return {
+      label: detail ? `${activity.label} · ${detail}` : activity.label,
+      tone: 'active',
+    };
   }
   const tool = pendingTool(events);
   if (tool) return { label: toolPhrase(tool.name), tone: 'active' };
@@ -1079,7 +1096,7 @@ export default function Index() {
       setLiveElsewhere(elsewhereLive(snapshot));
       if (snapshot.status === 'active') {
         setIsThinking(true);
-        setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
+        setActivity(liveProgressLabel(snapshot));
         updateOrbState('thinking');
       } else {
         setIsThinking(false);
@@ -1184,7 +1201,7 @@ export default function Index() {
             setLiveRecovery(live ? snapshot : null);
             if (snapshot.status === 'active') {
               setIsThinking(true);
-              setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
+              setActivity(liveProgressLabel(snapshot));
               updateOrbState('thinking');
             }
           }
@@ -1215,7 +1232,7 @@ export default function Index() {
         if (live.id && live.status === 'active') {
           setLiveRecovery(live);
           setIsThinking(true);
-          setActivity(liveProgressLabel(live.events[live.events.length - 1]));
+          setActivity(liveProgressLabel(live));
           updateOrbState('thinking');
           return;
         }
@@ -1247,7 +1264,7 @@ export default function Index() {
             try { setHistory(await gateway.history(modes?.mode)); } catch {}
             setLiveRecovery(snapshot);
             setIsThinking(true);
-            setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
+            setActivity(liveProgressLabel(snapshot));
           } else {
             setLiveRecovery(null);
           }
@@ -1255,7 +1272,7 @@ export default function Index() {
         }
         if (snapshot.status === 'active') {
           setLiveRecovery(snapshot);
-          setActivity(liveProgressLabel(snapshot.events[snapshot.events.length - 1]));
+          setActivity(liveProgressLabel(snapshot));
           // This phone owns the turn (the turn started here, or we chose to
           // work from here): show any approval cards another process handed us.
           if ((snapshot.owner || snapshot.source) === 'phone') {
@@ -1502,6 +1519,19 @@ export default function Index() {
           setLocalTurn(prev => (prev ? { ...prev, reasoning } : prev));
           // The rotating line keeps rolling too, showing the newest reasoning.
           setActivity(reasoning.slice(-120));
+        } else if (ev.type === 'status') {
+          // The bridge sends one explicit status per phase change, so this
+          // line names the step (tool, reasoning, responding, notice) without
+          // waiting for the next chunk to infer it.
+          const label = String(ev.label || '').trim();
+          const detail = String(ev.detail || '').trim();
+          setActivity(detail ? `${label || ev.phase || 'Working'} · ${detail}`
+            : (label || ev.phase || ''));
+          setLocalTurn(prev => (prev ? {
+            ...prev,
+            phase: ev.phase,
+            activity: { phase: ev.phase, label: ev.label, detail: ev.detail, tool: ev.tool },
+          } : prev));
         } else if (ev.type === 'state') {
           updateOrbState(ev.name);
         } else if (ev.type === 'route') {

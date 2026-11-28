@@ -151,6 +151,8 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
         "prompt": head.get("prompt"), "status": "active",
         "started_at": head.get("started_at"), "driver_pid": head.get("driver_pid"),
         "text": "", "stream": "", "reasoning": "", "events": [], "blocks": [],
+        "phase": "thinking",
+        "activity": {"phase": "thinking", "label": PHASE_LABELS["thinking"], "detail": ""},
     }
     ops: list[tuple[str, Any]] = []
     for line in lines[start + 1:]:
@@ -192,6 +194,16 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
     data["updated_at"] = lines[-1].get("at") or head.get("started_at")
     data["events"] = data["events"][-500:]
     _apply_ops(data, ops)
+    # The end wins over the last progress record: a finished turn reads
+    # "Completed" (or the failure), never the tool it happened to stop after.
+    if str(data.get("status")) != "active":
+        data["phase"] = data["status"]
+        data["activity"] = {
+            "phase": data["status"],
+            "label": PHASE_LABELS.get(data["status"], str(data["status"]).title()),
+            "detail": str(data.get("error") or "")[:120],
+            "at": data.get("finished_at") or time.time(),
+        }
     # `text` is every text part joined; `stream` is the latest narration part --
     # the last text block even after a tool or thought follows it -- so a surface
     # keeps showing it and replaces it only when the next part arrives. Using the
@@ -447,6 +459,112 @@ def _merge_stream(prev: str, chunk: str) -> str:
     return prev + nxt
 
 
+# The explicit status a surface shows while a turn runs. Deriving it here, from
+# the same records every producer already journals, keeps the live socket, the
+# phone's poll and history in step instead of each surface guessing.
+PHASE_LABELS = {
+    "thinking": "Thinking",
+    "routing": "Routing",
+    "reasoning": "Reasoning",
+    "responding": "Responding",
+    "tool": "Running a tool",
+    "notice": "Notice",
+    "brain_switch": "Switching brain",
+    "complete": "Completed",
+    "error": "Failed",
+    "stopped": "Stopped",
+}
+
+_TOOL_LABELS = {
+    "read": "Reading a file",
+    "edit": "Editing a file",
+    "write": "Editing a file",
+    "patch": "Editing a file",
+    "multiedit": "Editing a file",
+    "shell": "Running a command",
+    "bash": "Running a command",
+    "exec": "Running a command",
+    "terminal": "Running a command",
+    "grep": "Searching the code",
+    "search": "Searching the code",
+    "glob": "Listing files",
+    "list": "Listing files",
+    "ls": "Listing files",
+    "task": "Working on a task",
+    "webfetch": "Fetching a page",
+    "fetch": "Fetching a page",
+    "websearch": "Fetching a page",
+    "todo": "Updating the plan",
+    "todowrite": "Updating the plan",
+}
+
+
+def _tool_label(name: str) -> str:
+    return _TOOL_LABELS.get(str(name or "").lower()) or (
+        f"Calling {name}" if name else "Calling a tool")
+
+
+def _short_detail(value: Any, limit: int = 80) -> str:
+    """A one-line hint for the status row: a command, a file name, an argument."""
+    if value in (None, ""):
+        return ""
+    if isinstance(value, dict):
+        for key in ("cmd", "command", "path", "file", "pattern", "query", "url", "target"):
+            item = value.get(key)
+            if item:
+                text = str(item)
+                if key in ("path", "file"):
+                    text = os.path.basename(text)
+                return text[:limit]
+        try:
+            return json.dumps(value, ensure_ascii=False, default=str)[:limit]
+        except (TypeError, ValueError):
+            return ""
+    return str(value)[:limit].replace("\n", " ")
+
+
+def phase_for(name: str, payload: Any = None) -> Optional[dict[str, Any]]:
+    """The turn status one record puts the surface in, or None to keep the last.
+
+    ``text``/``reasoning`` deltas arrive per chunk; returning the same phase is
+    intentional -- callers dedupe on ``phase`` so a status is sent once per
+    transition, while every delta still streams.
+    """
+    info = payload if isinstance(payload, dict) else {}
+    if name == "text":
+        return {"phase": "responding", "label": PHASE_LABELS["responding"]}
+    if name == "reasoning":
+        return {"phase": "reasoning", "label": PHASE_LABELS["reasoning"]}
+    if name == "tool_start":
+        tool = str(info.get("name") or "tool")
+        return {"phase": "tool", "label": _tool_label(tool), "tool": tool,
+                "detail": _short_detail(info.get("args"))}
+    if name == "tool_end":
+        tool = str(info.get("name") or "tool")
+        return {"phase": "tool", "label": f"{tool} finished", "tool": tool,
+                "detail": _short_detail(info.get("result"))}
+    if name == "route":
+        label = str(info.get("label") or "").strip()
+        return {"phase": "routing",
+                "label": f"Routing to {label}" if label else PHASE_LABELS["routing"]}
+    if name == "notice":
+        return {"phase": "notice",
+                "label": str(info.get("label") or info.get("detail") or "Notice"),
+                "detail": str(info.get("detail") or "")}
+    if name == "brain_switch":
+        label = str(info.get("label") or "").strip()
+        return {"phase": "brain_switch",
+                "label": f"Switching to {label}" if label else PHASE_LABELS["brain_switch"]}
+    if name == "state":
+        state = str(info.get("name") or "thinking").strip().lower()
+        phase = state if state in PHASE_LABELS else "thinking"
+        return {"phase": phase, "label": PHASE_LABELS[phase]}
+    if name == "error":
+        return {"phase": "error", "label": PHASE_LABELS["error"],
+                "detail": str(info.get("error") or "")[:120]}
+    return None
+
+
 def _apply_ops(data: dict[str, Any], ops: list[tuple[str, Any]]) -> None:
     """Fold buffered stream events into ``data['blocks']``, in arrival order.
 
@@ -457,6 +575,10 @@ def _apply_ops(data: dict[str, Any], ops: list[tuple[str, Any]]) -> None:
     """
     blocks = data.setdefault("blocks", [])
     for name, value in ops:
+        status = phase_for(name, value)
+        if status:
+            data["phase"] = status["phase"]
+            data["activity"] = {**status, "at": time.time()}
         if name == "text":
             last = blocks[-1] if blocks else None
             if last and last.get("kind") == "text":
@@ -530,6 +652,8 @@ def begin(prompt: str, source: str, mode: str = "chat",
         "status": "active", "started_at": now, "updated_at": now,
         "driver_pid": os.getpid(),
         "text": "", "reasoning": "", "events": [], "blocks": [],
+        "phase": "thinking",
+        "activity": {"phase": "thinking", "label": PHASE_LABELS["thinking"], "detail": ""},
     }
     if session:
         data["session"] = session
@@ -629,6 +753,13 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
                     data["events"] = data["events"][-500:]
                     _apply_ops(data, pending.get("ops", []))
                 data["status"] = status
+                data["phase"] = status
+                data["activity"] = {
+                    "phase": status,
+                    "label": PHASE_LABELS.get(status, str(status).title()),
+                    "detail": str(error or "")[:120],
+                    "at": now,
+                }
                 if reply:
                     data["reply"] = str(reply)[-100_000:]
                     if not data.get("text"):

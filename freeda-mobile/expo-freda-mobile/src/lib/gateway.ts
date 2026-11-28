@@ -52,6 +52,14 @@ export type HistoryMessage = {
 export type OutgoingFile = { name: string; mime: string; data: string };
 
 export type ChatState = { following: boolean; active: string };
+/** The explicit step a running turn is in, derived by the bridge. */
+export type TurnActivity = {
+  phase?: string;
+  label?: string;
+  detail?: string;
+  tool?: string;
+  at?: number;
+};
 export type LiveTurnSnapshot = {
   id?: string;
   /** The session (Freeda conversation) this turn belongs to. */
@@ -65,6 +73,9 @@ export type LiveTurnSnapshot = {
   mode?: string;
   prompt?: string;
   status: 'idle' | 'active' | 'complete' | 'error' | 'stopped';
+  /** The explicit step in flight (thinking, reasoning, tool, responding, ...). */
+  phase?: string;
+  activity?: TurnActivity;
   /** Epoch seconds the turn started and finished (from the journal). */
   started_at?: number;
   finished_at?: number;
@@ -171,6 +182,7 @@ export type ChatView = ChatState & { messages: HistoryMessage[]; modes: ModesInf
 
 export type GatewayEvent =
   | { type: 'state'; name: 'idle' | 'listening' | 'thinking' | 'speaking' }
+  | { type: 'status'; phase?: string; label?: string; detail?: string; tool?: string }
   | { type: 'reasoning'; text: string }
   | { type: 'text'; text: string }
   | { type: 'tool_start'; name: string; args?: unknown }

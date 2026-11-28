@@ -721,3 +721,57 @@ def test_a_planned_finish_keeps_a_note_separate_from_an_error(tmp_path, monkeypa
     assert snap["status"] == "stopped"
     assert snap["note"] == "the workspace restarted"
     assert not snap.get("error")
+
+
+def test_snapshot_publishes_an_explicit_phase(tmp_path, monkeypatch):
+    """Every reader gets the same status, derived from the journal records."""
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+
+    tid = live_turn.begin("go", "phone", "code")
+    assert live_turn.snapshot()["phase"] == "thinking"
+
+    live_turn.event(tid, "reasoning", {"text": "weighing it"})
+    snap = live_turn.snapshot()
+    assert snap["phase"] == "reasoning"
+    assert snap["activity"]["label"] == "Reasoning"
+
+    live_turn.event(tid, "tool_start",
+                    {"name": "shell", "args": {"cmd": "pytest -q"}})
+    snap = live_turn.snapshot()
+    assert snap["phase"] == "tool"
+    assert snap["activity"]["label"] == "Running a command"
+    assert snap["activity"]["detail"] == "pytest -q"
+
+    live_turn.event(tid, "text", {"text": "done"})
+    live_turn.event(tid, "state", {"name": "responding"})
+    assert live_turn.snapshot()["phase"] == "responding"
+
+    live_turn.finish(tid, "complete", reply="done")
+    snap = live_turn.snapshot()
+    assert snap["phase"] == "complete"
+    assert snap["activity"]["label"] == "Completed"
+
+
+def test_a_tool_file_detail_is_just_the_file_name(tmp_path, monkeypatch):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    tid = live_turn.begin("go", "phone", "code")
+    live_turn.event(tid, "tool_start",
+                    {"name": "read", "args": {"path": "/repo/docs/plan.md"}})
+    snap = live_turn.snapshot()
+    assert snap["activity"]["label"] == "Reading a file"
+    assert snap["activity"]["detail"] == "plan.md"
+
+
+def test_a_finished_session_turn_keeps_the_end_phase(tmp_path, monkeypatch):
+    """The fold must not leave the last tool's phase on a finished turn."""
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+
+    tid = live_turn.begin("go", "phone", "code", session="conv-phase")
+    live_turn.event(tid, "tool_start", {"name": "shell", "args": {"cmd": "ls"}})
+    live_turn.finish(tid, "complete", reply="ok")
+
+    snap = live_turn.snapshot(session="conv-phase")
+    assert snap["status"] == "complete"
+    assert snap["phase"] == "complete"
+    assert snap["activity"]["label"] == "Completed"
