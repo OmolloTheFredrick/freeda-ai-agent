@@ -992,3 +992,27 @@ is recorded as reverted in `docs/CHANGELOG.md`.
 - Open items: a standalone `python ide.py` window was never relaunched for the
   test label, so nothing needs undoing there; the workspace still needs one
   restart to reload `ide.PAGE` with the reverted header.
+
+### 22.33 Turn failure recovery and next-step UX — proposed
+
+Status: proposal drafted 2026-11-28; no runtime implementation in this commit.
+See `docs/TURN_FAILURE_RECOVERY_PLAN.md` and decision 0116.
+
+- Inventory terminal-error paths across providers, desktop, mobile, and restart.
+- Normalize exceptions into a stable, sanitized recovery recommendation and
+  persist it with the canonical turn, partial output, and linked attempt IDs.
+- Add a backend-validated, idempotent recovery action for Retry or Continue;
+  reject actions until the prior driver process tree is confirmed stopped.
+- Render a shared turn-level recovery card on desktop and mobile with plain
+  explanation, optional safe details, and only the actions permitted for that
+  error category.
+- Preserve explicit stop and planned restart as neutral outcomes. Keep existing
+  automatic retry and model/key fallback behavior unchanged.
+- Verification proposal: scripted fake-provider/process tests for 600-second
+  timeout, transport/server/rate-limit/quota/context/auth/config failures,
+  interrupted/restart outcomes, process cleanup, partial output, duplicate
+  clicks, cross-device hydration, and successful retry/continue; then one fake
+  desktop and mobile UI pass.
+- Open: resolve the four interaction questions in the plan and complete the
+  process-tree lifecycle fix or verification tracked by incident 009 before
+  enabling Retry for code turns.

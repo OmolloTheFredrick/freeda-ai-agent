@@ -39,6 +39,20 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — drafted turn failure recovery design (0116)
+
+- Status: shipped (proposal only; no runtime behavior changed).
+- Why: the owner asked for helpful Retry/Continue choices and clearer guidance
+  when timeouts, quota exhaustion, or other terminal errors end a turn.
+- What changed: added a detailed desktop/mobile plan covering error categories,
+  safe action rules, process cleanup, partial output, privacy, API shape,
+  implementation phases, tests, acceptance criteria, and open questions.
+- Flags: none.
+- Verification: documentation cross-references and `git diff --check`.
+- References: decision 0116, implementation plan §22.33, incident 009.
+
+---
+
 ## 2026-11-28 — a bridge restart closes its own turn neutrally (0115)
 
 - Status: shipped.
