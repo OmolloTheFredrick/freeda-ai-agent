@@ -159,10 +159,14 @@ check("underscore italics",
 check("snake_case is not italic",
       tb.to_html("run snake_case_name") == "run snake_case_name",
       tb.to_html("run snake_case_name"))
-check("a table is fenced so it stays aligned",
+check("a table becomes a bold header and bullets",
       tb.to_html("| a | b |\n|---|---|\n| 1 | 2 |") ==
-      "<pre>\n| a | b |\n|---|---|\n| 1 | 2 |\n</pre>",
+      "<b>a · b</b>\n• 1 — 2",
       tb.to_html("| a | b |\n|---|---|\n| 1 | 2 |"))
+check("a table cell's inline code is rendered, not left raw",
+      tb.to_html("| c | d |\n|---|---|\n| `x` | y |") ==
+      "<b>c · d</b>\n• <code>x</code> — y",
+      tb.to_html("| c | d |\n|---|---|\n| `x` | y |"))
 check("an hr is not mistaken for a table",
       tb.to_html("a\n\n---\n\nb") == "a\n\n---\n\nb",
       tb.to_html("a\n\n---\n\nb"))

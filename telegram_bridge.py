@@ -198,74 +198,74 @@ def _is_table_separator(line: str) -> bool:
     return "|" in s and "-" in s and set(s) <= set("|-: ")
 
 
-def _fence_tables(markdown: str) -> str:
-    """Wrap a GFM table in a code fence so Telegram shows it monospaced.
-
-    Telegram has no table markup, so rendered as prose the columns and pipes
-    collapse. A ``<pre>`` block keeps the alignment readable.
-    """
-    lines = (markdown or "").split("\n")
-    out: list[str] = []
-    in_code = False
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        if _FENCE.match(line):
-            in_code = not in_code
-            out.append(line)
-            i += 1
-            continue
-        if in_code:
-            out.append(line)
-            i += 1
-            continue
-        if "|" in line and i + 1 < len(lines) and _is_table_separator(lines[i + 1]):
-            out.append("```")
-            while i < len(lines) and lines[i].strip() and "|" in lines[i]:
-                out.append(lines[i])
-                i += 1
-            out.append("```")
-            continue
-        out.append(line)
-        i += 1
-    return "\n".join(out)
+def _split_row(line: str) -> list[str]:
+    """The cells of one GFM table row (the outer pipes are optional)."""
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        s = s[:-1]
+    return [cell.strip() for cell in s.split("|")]
 
 
 def to_html(markdown: str) -> str:
     """Render a Markdown reply as the HTML subset Telegram renders.
 
+    Telegram has no table markup, so a GFM table becomes a bold header line and
+    one bullet per row rather than a wall of literal ``|`` and backticks.
     Unknown structures degrade to readable text rather than raising, so a
     malformed reply never blocks sending.
     """
     lines: list[str] = []
     in_code = False
     quote: list[str] = []
+    raw = (markdown or "").split("\n")
+    i = 0
 
     def flush_quote() -> None:
         if quote:
             lines.append("<blockquote>" + "\n".join(quote) + "</blockquote>")
             quote.clear()
 
-    for raw in _fence_tables(markdown).split("\n"):
-        line = raw.rstrip()
+    while i < len(raw):
+        line = raw[i].rstrip()
         if _FENCE.match(line):
             flush_quote()
             lines.append("</pre>" if in_code else "<pre>")
             in_code = not in_code
+            i += 1
             continue
         if in_code:
             lines.append(html.escape(line))
+            i += 1
+            continue
+        # A GFM table: a header row followed by a |---|---| separator.
+        if "|" in line and i + 1 < len(raw) and _is_table_separator(raw[i + 1]):
+            flush_quote()
+            header = _split_row(line)
+            i += 2
+            body: list[list[str]] = []
+            while i < len(raw) and raw[i].strip() and "|" in raw[i]:
+                body.append(_split_row(raw[i]))
+                i += 1
+            if any(cell for cell in header):
+                lines.append("<b>" + " · ".join(_inline(c) for c in header) + "</b>")
+            for row in body:
+                lines.append("• " + " — ".join(_inline(c) for c in row))
             continue
         blockquote = _BLOCKQUOTE.match(line)
         if blockquote:
             quote.append(_inline(blockquote.group(1)))
+            i += 1
             continue
         flush_quote()
         heading = _HEADING.match(line)
         if heading:
             lines.append("<b>" + _inline(heading.group(1)) + "</b>")
+            i += 1
             continue
         lines.append(_BULLET.sub(r"\1• ", _inline(line)))
+        i += 1
     flush_quote()
     if in_code:
         lines.append("</pre>")
