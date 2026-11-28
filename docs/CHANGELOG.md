@@ -56,6 +56,11 @@ position (for example "key 7/8").
   **11/11**. The diagnosed canonical row (`ts 1795866586`) had a 1675-character
   run-on `blocks[0]`. Live desktop/phone pass: **UNKNOWN** (not run). Commit
   `d317517`.
+- Deployed 2026-11-28: mobile bridge re-exec'd in place, pid `35214`; `bridge.info`
+  `startedAt` advanced `1795870322` -> `1795871008` and `uptime` read 9.8 s after
+  the restart. Desktop workspace re-exec'd in place at 15:59:25, same pid
+  `89963` (`~/.freeda/logs/workspace.log`), after commit `d317517`. A live UI
+  pass on a new timeout-resumed turn is still UNKNOWN.
 - References: incident 010, decisions 0101, 0102, 0103.
 
 ## 2026-11-28 — a stale turn's end is journalled once, not on every read (0102)

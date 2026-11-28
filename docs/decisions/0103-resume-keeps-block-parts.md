@@ -45,5 +45,10 @@ OpenCode turn's text reach the canonical log?
   `::test_opencode_adapter_keeps_carried_blocks_apart`, and
   `::test_opencode_adapter_legacy_resume_partial_still_carried`.
 - Verification on 2026-11-28: focused file **30 passed**; full suite **1015 ->
-  1018 passed** (my run `1018 passed in 52.97s`); evals **41/41** and **11/11**.
-  No live desktop/phone pass. Commit `d317517`.
+  1018 passed** (my run `1018 passed in 52.97s`, repeated on the committed tree
+  as `1018 passed in 59.90s`); evals **41/41** and **11/11**. No live
+  desktop/phone pass. Commit `d317517`.
+- Deployed 2026-11-28: mobile bridge re-exec'd in place (pid `35214`;
+  `bridge.info` `startedAt` `1795870322` -> `1795871008`, `uptime` 9.8 s);
+  desktop workspace re-exec'd in place at 15:59:25 (pid `89963`,
+  `~/.freeda/logs/workspace.log`), after `d317517`.

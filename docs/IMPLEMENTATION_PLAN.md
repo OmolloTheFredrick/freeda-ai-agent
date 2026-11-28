@@ -695,6 +695,13 @@ flat-joined into one text block.
   text parts with `+=` and no separator; `_hydrate_conversation_page` matches
   native blocks by exact text, so it needs its own test. No live desktop/phone
   pass.
+- Suite isolation: `tests/test_snapshot.py::test_the_tools_render_a_snapshot_and_chronicle`
+  drives `MemorySnapshotTool`, which passes `snapshot.default_summariser()` (the
+  `utility` role), so that test makes a live OpenRouter call. On 2026-11-28 one
+  full run stalled there for over nine minutes on an OpenRouter socket (killed;
+  1018 tests collected, test 944 in collection order); the file alone passed in
+  2.34 s and the next full run passed in 59.90 s. Pre-existing, not a 0103
+  regression; the test should script the summariser.
 - Decisions: 0103.
 
 How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` (1018 passed),
