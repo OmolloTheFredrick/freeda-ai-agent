@@ -567,5 +567,9 @@ work was complete for now.
 - Verification on 2026-11-28: full suite **1003 -> 1004 passed**; memory eval
   **41/41** and recall eval **11/11** before and after. These evals were run
   unchanged; this prompt-boundary fix does not affect their memory behavior.
+- Runtime check after commit: the mobile bridge had no running pidfile/process,
+  and `freeda wake workspace status` reported the desktop workspace closed, so
+  neither service was restarted. The `Default Session` pointer remained on the
+  recovered OpenCode session.
 - Limitation: the regression checks the prompt sent to OpenCode, not whether a
   live model will obey the boundary in every situation.
