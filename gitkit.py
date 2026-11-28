@@ -470,10 +470,14 @@ class GitHub:
 
     def _json(self, *args: str, timeout: int = 30) -> Any:
         out = self._gh(*args, timeout=timeout)
+        # `gh` can prefix a UTF-8 BOM or emit only whitespace; strip both before parsing.
+        text = (out or "").lstrip("\ufeff").strip()
+        if not text:
+            return None
         try:
-            return json.loads(out or "null")
-        except ValueError:
-            raise GitError("gh returned something unreadable") from None
+            return json.loads(text)
+        except ValueError as exc:
+            raise GitError(f"gh returned something unreadable ({exc}); first bytes: {text[:120]!r}") from None
 
     @staticmethod
     def slug_for(root: str) -> str:

@@ -39,6 +39,25 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — the GitHub app parses `gh` output defensively (0094)
+
+- Status: shipped.
+- Why: the owner reported `github.py` failing with "gh returned something
+  unreadable". The shared layer was healthy on this machine (gh 2.97.0, signed
+  in; every read parsed), so the failure was not reproduced.
+- What changed: `gitkit.GitHub._json` now strips a leading UTF-8 BOM and
+  whitespace, reads blank output as empty, and reports the parser error plus the
+  first 120 bytes when output is still not JSON. No signatures or return values
+  change; the IDE and GitHub app share it.
+- Flags: none; `FREEDA_APP_TOOL` still gates only the `app` tool.
+- Verification: suite **994 passed** (2026-11-28). `tests/test_git_apps.py`
+  7/7. Live: `python github.py` started and stayed up once, then closed; the
+  reads (`repo`, `repos`, `prs`, `issues`, `runs`, `pr`, `issue`, `pr_diff`)
+  parsed for `OmolloTheFredrick/freeda-ai-agent` and `cli/cli`.
+- References: decision 0094.
+
+---
+
 ## 2026-11-28 — One git surface behind the IDE and the GitHub app (0093)
 
 - Status: shipped; the `app` tool stays behind `FREEDA_APP_TOOL` (default off).
