@@ -42,3 +42,10 @@ def test_hiding_a_panel_collapses_its_track_not_its_neighbours():
     assert "body.nog #body{--gw:0px}" in page
     # and the Freeda panel is collapsed by its own track, never by display:none
     assert "body.nop #body{--pw:0px}" in page
+
+
+def test_the_chat_panel_pill_is_labelled_ai_chat():
+    """The header pill that toggles the Freeda panel reads "AI Chat"."""
+    m = re.search(r'<button[^>]*id="tf"[^>]*>([^<]*)</button>', ide.PAGE)
+    assert m, "the chat-panel pill (#tf) is missing from the header"
+    assert m.group(1).strip() == "AI Chat"

@@ -797,7 +797,7 @@ footer .sp{flex:1}footer i{display:inline-block;width:6px;height:6px;border-radi
 <div id="win">
   <header>
     <div id="tabs"></div><div id="drag" class="pywebview-drag-region"></div>
-    <button class="hb" id="run">▶ Run</button><button class="hb on" id="tg" title="Git panel (⌘G)">⎇ git</button><button class="hb on" id="tf">Freeda</button><button id="cl" title="Close">✕</button>
+    <button class="hb" id="run">▶ Run</button><button class="hb on" id="tg" title="Git panel (⌘G)">⎇ git</button><button class="hb on" id="tf" title="AI chat panel (⌘L)">AI Chat</button><button id="cl" title="Close">✕</button>
   </header>
   <div id="body">
     <aside id="side" data-s="files">
