@@ -1,955 +1,617 @@
-"""Standalone pywebview launcher for the Freeda GitHub Manager page.
+#!/usr/bin/env python3
+"""Freeda GitHub: pull requests, issues, CI and the local repository graph, with Freeda alongside.
 
-Purpose: verify the HTML/JS (tabs, filters, modal, kanban moves, toasts) renders
-correctly inside pywebview before wiring it to real data and to Freeda's window
-stack. No backend, no PyClaw, no JS API. Run it, click through the page, then
-close it. When everything looks right, we add a `GitHubApi` class and a real
-layout slot in `freeda.py`.
+A frameless glass window in the same theme as Freeda Code. Everything on GitHub goes through the
+``gh`` CLI (see gitkit.GitHub), so Freeda never stores a token. The Local tab works without ``gh``.
 
-Run:
-    python github_manager_widget.py
+What it does
+  Overview       repo facts, what needs attention (failing checks, stale or unreviewed PRs, red CI),
+                 and a one-click brief from Freeda
+  Pull requests  list, checks, review state, files, commits, diff, a Freeda review you can post
+  Issues         list, labels, a Freeda triage with a drafted reply you can post, new issue
+  Actions        runs, failed log, a Freeda explanation of the failure
+  This project   commit graph, branches, worktrees, changes, and a pull request form with a
+                 Freeda-written description
+
+Safety: reads are free. The only writes are comment, create pull request and create issue, and each
+needs an explicit click. There is no merge, push, close or delete here, by design.
+
+Run it:   python github.py          (uses FREEDA_PROJECT, else the current folder, as "this project")
+Keys:     1-5 tabs · / filter · R refresh · ↑↓ move in a list · Esc closes pop-ups
 """
 from __future__ import annotations
 
+import os
 import sys
+import threading
+import time
+import webbrowser
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from typing import Any, Callable, Optional
 
 import webview
 
+import gitkit
 
-"""The Freeda GitHub Manager page as a Python string.
+CACHE_TTL = 45.0
 
-This file is a thin wrapper so `github_manager_widget.py` can pass the page to
-pywebview without a filesystem path. Replace the content of PAGE with the
-contents of your HTML file if you keep editing it in an editor; keeping it
-verbatim ensures the pywebview test reflects exactly the page you pasted.
+
+def _days_since(iso: str) -> int:
+    try:
+        dt = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+        return max(0, int((datetime.now(timezone.utc) - dt).total_seconds() // 86400))
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+class Api(gitkit.GitApiMixin):
+    """JS-facing API. Every public method returns ``{"ok": bool, ...}`` and never raises."""
+
+    def __init__(self, root: Optional[str] = None) -> None:
+        self.root = os.path.realpath(root or os.environ.get("FREEDA_PROJECT") or os.getcwd())
+        self.gh = gitkit.GitHub()
+        self.win: Any = None
+        self._cache: dict = {}
+        self._cache_lock = threading.Lock()
+
+    # -- plumbing ---------------------------------------------------------------------------
+    def _cached(self, key: tuple, fn: Callable[[], Any], fresh: bool = False, ttl: float = CACHE_TTL) -> Any:
+        now = time.time()
+        with self._cache_lock:
+            hit = self._cache.get(key)
+            if hit and not fresh and now - hit[0] < ttl:
+                return hit[1]
+        val = fn()
+        with self._cache_lock:
+            self._cache[key] = (time.time(), val)
+        return val
+
+    def _forget(self, slug: str) -> None:
+        with self._cache_lock:
+            for k in [k for k in self._cache if len(k) > 1 and k[1] == slug]:
+                self._cache.pop(k, None)
+
+    def _need_gh(self) -> None:
+        if not self.gh.available():
+            raise gitkit.GitError("The GitHub CLI (gh) is not installed. Install it from cli.github.com, "
+                                  "then run: gh auth login")
+
+    def _call(self, fn: Callable[[], Any]) -> dict:
+        try:
+            res = fn()
+        except gitkit.GitError as exc:
+            return {"ok": False, "error": str(exc)}
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:300]}
+        return res if isinstance(res, dict) else {"ok": True, "data": res}
+
+    # -- boot -------------------------------------------------------------------------------
+    def boot(self) -> dict:
+        def run() -> dict:
+            auth = self.gh.auth()
+            repo = self._repo_obj()
+            st = repo.status()
+            slug = ""
+            try:
+                slug = gitkit.GitHub.slug_for(self.root) if st.get("repo") else ""
+            except Exception:  # noqa: BLE001
+                slug = ""
+            return {"ok": True, "gh": auth,
+                    "local": {"path": self.root, "name": os.path.basename(self.root), "repo": bool(st.get("repo")),
+                              "branch": st.get("branch", ""), "slug": slug}}
+        return self._call(run)
+
+    def set_root(self, path: str) -> dict:
+        p = os.path.realpath(os.path.expanduser(str(path or "")))
+        if not os.path.isdir(p):
+            return {"ok": False, "error": "That folder does not exist"}
+        self.root = p
+        self._gk_repo = None
+        return self.boot()
+
+    def repos(self, fresh: bool = False) -> dict:
+        def run() -> dict:
+            self._need_gh()
+            return {"ok": True, "items": self._cached(("repos",), lambda: self.gh.repos(60), fresh, 300)}
+        return self._call(run)
+
+    # -- GitHub reads -------------------------------------------------------------------------
+    def overview(self, slug: str, fresh: bool = False) -> dict:
+        def run() -> dict:
+            self._need_gh()
+
+            def build() -> dict:
+                with ThreadPoolExecutor(max_workers=4) as ex:
+                    f_repo = ex.submit(self.gh.repo, slug)
+                    f_prs = ex.submit(self.gh.prs, slug, "open", 30)
+                    f_iss = ex.submit(self.gh.issues, slug, "open", 60)
+                    f_runs = ex.submit(self.gh.runs, slug, 12)
+                    return {"repo": f_repo.result(), "prs": f_prs.result(), "issues": f_iss.result(),
+                            "runs": f_runs.result()}
+            data = self._cached(("overview", slug), build, fresh)
+            return {"ok": True, **data}
+        return self._call(run)
+
+    def prs(self, slug: str, state: str = "open", fresh: bool = False) -> dict:
+        def run() -> dict:
+            self._need_gh()
+            return {"ok": True, "items": self._cached(("prs", slug, state), lambda: self.gh.prs(slug, state, 50), fresh)}
+        return self._call(run)
+
+    def pr(self, slug: str, n: int, fresh: bool = False) -> dict:
+        def run() -> dict:
+            self._need_gh()
+            return {"ok": True, "pr": self._cached(("pr", slug, int(n)), lambda: self.gh.pr(slug, n), fresh)}
+        return self._call(run)
+
+    def pr_diff(self, slug: str, n: int) -> dict:
+        def run() -> dict:
+            self._need_gh()
+            return self._cached(("prdiff", slug, int(n)), lambda: self.gh.pr_diff(slug, n), False, 120)
+        return self._call(run)
+
+    def issues(self, slug: str, state: str = "open", fresh: bool = False) -> dict:
+        def run() -> dict:
+            self._need_gh()
+            return {"ok": True, "items": self._cached(("issues", slug, state), lambda: self.gh.issues(slug, state, 50), fresh)}
+        return self._call(run)
+
+    def issue(self, slug: str, n: int, fresh: bool = False) -> dict:
+        def run() -> dict:
+            self._need_gh()
+            return {"ok": True, "issue": self._cached(("issue", slug, int(n)), lambda: self.gh.issue(slug, n), fresh)}
+        return self._call(run)
+
+    def runs(self, slug: str, fresh: bool = False) -> dict:
+        def run() -> dict:
+            self._need_gh()
+            return {"ok": True, "items": self._cached(("runs", slug), lambda: self.gh.runs(slug, 30), fresh, 20)}
+        return self._call(run)
+
+    def run_log(self, slug: str, run_id: int) -> dict:
+        def run() -> dict:
+            self._need_gh()
+            return self._cached(("runlog", slug, int(run_id)), lambda: self.gh.run_failed_log(slug, run_id), False, 120)
+        return self._call(run)
+
+    # -- local project in one call -------------------------------------------------------------
+    def local_summary(self, limit: int = 150, branch: str = "") -> dict:
+        def run() -> dict:
+            repo = self._repo_obj()
+            st = repo.status()
+            if not st.get("repo"):
+                return {"ok": True, "repo": False}
+            with ThreadPoolExecutor(max_workers=3) as ex:
+                f_log = ex.submit(repo.log, limit, branch)
+                f_br = ex.submit(repo.branches)
+                f_wt = ex.submit(repo.worktrees)
+                log, br, wt = f_log.result(), f_br.result(), f_wt.result()
+            return {"ok": True, "repo": True, "status": st, "commits": log.get("commits", []),
+                    "branches": br, "worktrees": wt.get("worktrees", [])}
+        return self._call(run)
+
+    # -- Freeda ------------------------------------------------------------------------------
+    def ai(self, kind: str, slug: str, n: int = 0) -> dict:
+        """Run a Freeda action over GitHub data. Everything quoted into the prompt is untrusted data."""
+        def run() -> dict:
+            self._need_gh()
+            if kind == "repo_brief":
+                ov = self.overview(slug)
+                if not ov.get("ok"):
+                    raise gitkit.GitError(ov.get("error", "Could not read the repository"))
+                return gitkit.ai_run("git.repo_brief", self._brief_facts(ov), "utility")
+            if kind == "pr_review":
+                p = self.gh.pr(slug, n)
+                diff = self.gh.pr_diff(slug, n, 14000)
+                files = "\n".join(f"- {f.get('path')} (+{f.get('additions', 0)} -{f.get('deletions', 0)})" for f in (p.get("files") or [])[:40])
+                ck = p.get("checks") or {}
+                ctx = (f"Pull request #{p.get('number')}: {p.get('title')}\nAuthor: {p.get('author')}; "
+                       f"{p.get('headRefName')} into {p.get('baseRefName')}; checks: {ck.get('pass', 0)} passing, "
+                       f"{ck.get('fail', 0)} failing, {ck.get('pending', 0)} pending\n\nDescription:\n"
+                       f"{(p.get('body') or '')[:3000]}\n\nFiles:\n{files}\n\nDiff:\n{diff.get('text', '')}")
+                return {**gitkit.ai_run("git.pr_review", ctx, "main"), "truncated": bool(diff.get("truncated"))}
+            if kind == "issue_triage":
+                i = self.gh.issue(slug, n)
+                thread = "\n\n".join(f"{c.get('author')}: {c.get('body', '')[:1200]}" for c in (i.get("comments") or [])[-6:])
+                ctx = (f"Issue #{i.get('number')}: {i.get('title')}\nAuthor: {i.get('author')}; labels: "
+                       f"{', '.join(i.get('labels') or []) or 'none'}; assignees: {', '.join(i.get('assignees') or []) or 'none'}\n\n"
+                       f"{(i.get('body') or '')[:4000]}\n\nRecent comments:\n{thread or '(none)'}")
+                return gitkit.ai_run("git.issue_triage", ctx, "utility")
+            if kind == "ci_failure":
+                log = self.gh.run_failed_log(slug, n)
+                row = next((r for r in self.gh.runs(slug, 30) if r.get("databaseId") == n), {})
+                ctx = (f"Workflow: {row.get('workflowName', '')}; run: {row.get('displayTitle', '')}; branch: "
+                       f"{row.get('headBranch', '')}; event: {row.get('event', '')}\n\nFailed log (tail):\n{log.get('text', '')}")
+                return {**gitkit.ai_run("git.ci_failure", ctx, "main"), "truncated": bool(log.get("truncated"))}
+            raise gitkit.GitError(f"Unknown action {kind}")
+        return self._call(run)
+
+    @staticmethod
+    def _brief_facts(ov: dict) -> str:
+        repo = ov.get("repo") or {}
+        lines = [f"Repository {repo.get('slug')}: {'private' if repo.get('private') else 'public'}, default branch "
+                 f"{repo.get('default_branch')}, language {repo.get('language') or 'unknown'}, {repo.get('stars', 0)} stars, "
+                 f"last push {_days_since(repo.get('pushed', ''))} days ago."]
+        prs = ov.get("prs") or []
+        lines.append(f"{len(prs)} open pull requests:")
+        for p in prs[:15]:
+            ck = p.get("checks") or {}
+            lines.append(f"- #{p.get('number')} {p.get('title')!r} by {p.get('author')}"
+                         f"{' (draft)' if p.get('isDraft') else ''}; checks {ck.get('pass', 0)} passing/{ck.get('fail', 0)} failing/"
+                         f"{ck.get('pending', 0)} pending; review {p.get('reviewDecision') or 'none'}; "
+                         f"updated {_days_since(p.get('updatedAt', ''))} days ago")
+        iss = ov.get("issues") or []
+        lines.append(f"{len(iss)} open issues; unassigned: {sum(1 for i in iss if not i.get('assignees'))}.")
+        for i in iss[:8]:
+            lines.append(f"- #{i.get('number')} {i.get('title')!r}; {i.get('comments', 0)} comments; "
+                         f"updated {_days_since(i.get('updatedAt', ''))} days ago")
+        runs = ov.get("runs") or []
+        bad = [r for r in runs if str(r.get("conclusion")) == "failure"]
+        lines.append(f"Recent CI: {len(runs)} runs, {len(bad)} failed.")
+        for r in bad[:5]:
+            lines.append(f"- failed: {r.get('workflowName')} on {r.get('headBranch')} ({_days_since(r.get('createdAt', ''))} days ago)")
+        return "\n".join(lines)
+
+    # -- explicit writes ---------------------------------------------------------------------------
+    def post_comment(self, slug: str, kind: str, n: int, body: str) -> dict:
+        def run() -> dict:
+            self._need_gh()
+            res = self.gh.comment(slug, "pr" if kind == "pr" else "issue", n, body)
+            self._forget(slug)
+            return res
+        return self._call(run)
+
+    def create_pr(self, slug: str, title: str, body: str, base: str, head: str, draft: bool = False) -> dict:
+        def run() -> dict:
+            self._need_gh()
+            res = self.gh.create_pr(slug, title, body, base, head, bool(draft))
+            self._forget(slug)
+            return res
+        return self._call(run)
+
+    def create_issue(self, slug: str, title: str, body: str, labels: Optional[list] = None) -> dict:
+        def run() -> dict:
+            self._need_gh()
+            res = self.gh.create_issue(slug, title, body, list(labels or []))
+            self._forget(slug)
+            return res
+        return self._call(run)
+
+    def open_url(self, url: str) -> dict:
+        u = str(url or "")
+        if not (u.startswith("https://github.com/") or u.startswith("https://cli.github.com")):
+            return {"ok": False, "error": "Only github.com links open from here"}
+        try:
+            webbrowser.open(u)
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True}
+
+    # -- window -----------------------------------------------------------------------------------
+    def minimize(self) -> None:
+        if self.win:
+            self.win.minimize()
+
+    def close(self) -> None:
+        if self.win:
+            self.win.destroy()
+
+
+_PAGE_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Freeda GitHub</title>
+<style>
+*{box-sizing:border-box}
+:root{--h:214;--text:#eaf1ff;--dim:#8ea0c4;--faint:#55658a;--acc:#8ab4ff;--ah:hsl(var(--h),100%,78%);--line:rgba(90,140,230,.2);--hi:rgba(120,180,255,.5);--card:rgba(255,255,255,.04);--mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+html,body{margin:0;height:100%;background:transparent;color:var(--text);font:12.5px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input,textarea,select{font:inherit;color:var(--text)}
+::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-thumb{background:#2a3146;border-radius:3px}
+#win{position:absolute;inset:0;display:grid;grid-template-rows:46px minmax(0,1fr) 24px;border-radius:18px;overflow:hidden;background:radial-gradient(120% 90% at 15% 0%,rgba(16,28,60,.8),rgba(6,10,22,.82) 62%);border:1px solid rgba(80,130,220,.3);box-shadow:0 0 30px rgba(30,90,200,.2),inset 0 0 0 1px rgba(255,255,255,.02);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+header{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line);padding:0 10px 0 12px}
+#rp{display:flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);color:var(--text);max-width:280px;min-width:0}
+#rp:hover{border-color:var(--hi);background:rgba(138,180,255,.08)}
+#rp b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rp i{font-style:normal;color:var(--acc)}#rp small{color:var(--faint);font-size:10px}
+#tabs{display:flex;gap:2px;margin-left:8px}
+.hb{padding:4px 12px;border-radius:999px;color:var(--dim);font-size:11.5px;border:1px solid transparent;white-space:nowrap}
+.hb:hover{color:var(--text);border-color:var(--line)}.hb.on{color:var(--text);border-color:rgba(138,180,255,.35);background:rgba(138,180,255,.1)}
+.hb em{font:10px var(--mono);font-style:normal;color:var(--acc);margin-left:6px}.hb em.bad{color:#f87171}
+#drag{flex:1;align-self:stretch;min-width:30px}
+.tb{min-width:26px;height:26px;padding:0 6px;border-radius:7px;color:var(--dim);font-size:13px}.tb:hover{color:var(--text);background:rgba(138,180,255,.1)}
+.tb.spin{animation:sp .9s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+#who{font-size:11px;color:var(--faint);margin-right:4px}
+footer{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding:0 14px;color:var(--faint);font-size:10.5px}footer .sp{flex:1}footer b{font-weight:400;color:var(--dim)}
+#main{min-height:0;overflow:hidden;position:relative}
+.ms{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);height:100%}
+.pane{min-width:0;min-height:0;display:flex;flex-direction:column}
+.pane+.pane{border-left:1px solid var(--line)}
+.scr{overflow:auto;min-height:0;flex:1}
+.bar{display:flex;align-items:center;gap:6px;padding:10px 12px 8px;flex-wrap:wrap}
+.bar .sp{flex:1}
+.chip{padding:3px 11px;border-radius:999px;color:var(--dim);font-size:11.5px;border:1px solid transparent}.chip:hover{color:var(--text)}.chip.on{color:var(--text);border-color:rgba(138,180,255,.3);background:rgba(138,180,255,.1)}
+.fi{flex:1;min-width:110px;background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font:11.5px var(--mono);outline:0;-webkit-user-select:text;user-select:text}.fi:focus{border-color:var(--hi)}.fi::placeholder{color:var(--faint)}
+.gb.sm{padding:3px 11px}
+.row{display:flex;align-items:flex-start;gap:10px;margin:1px 6px;padding:9px 10px;border-radius:10px;cursor:pointer;min-width:0}
+.row:hover{background:rgba(138,180,255,.07)}.row.on{background:rgba(138,180,255,.13);box-shadow:inset 0 0 0 1px rgba(138,180,255,.25)}
+.sd{flex:none;width:9px;height:9px;border-radius:50%;margin-top:5px;border:1.5px solid var(--dim)}
+.sd.open,.sd.success{background:#86efac;border-color:#86efac}.sd.draft,.sd.queued,.sd.skipped,.sd.neutral{background:transparent;border-color:#8ea0c4}
+.sd.merged{background:#c4b5fd;border-color:#c4b5fd}.sd.closed,.sd.failure,.sd.timed_out,.sd.cancelled,.sd.startup_failure{background:#f87171;border-color:#f87171}
+.sd.in_progress,.sd.pending{background:#fcd34d;border-color:#fcd34d;animation:pu 1.4s ease-in-out infinite}@keyframes pu{50%{opacity:.35}}
+.rt{min-width:0;flex:1}.rt b{display:block;font-weight:500;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt small{display:block;color:var(--faint);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.rt small code,.mt code{font:10.5px var(--mono);color:var(--dim)}
+.rs{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:3px;font:10.5px var(--mono);color:var(--faint)}
+.lb{display:inline-block;margin-right:4px;padding:0 7px;border-radius:999px;border:1px solid var(--line);font-size:10px;line-height:16px;color:var(--dim)}
+.empty{padding:28px 18px;color:var(--faint);line-height:1.65;font-size:12px}.empty b{color:var(--dim);font-weight:500}
+.dh{padding:16px 20px 10px}.dh h2{margin:0 0 6px;font-size:17px;font-weight:500;line-height:1.3;-webkit-user-select:text;user-select:text}
+.mt{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--dim);font-size:11.5px;align-items:center}
+.st{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);font-size:11px}
+.st.open{color:#86efac;border-color:rgba(134,239,172,.35)}.st.merged{color:#c4b5fd;border-color:rgba(196,181,253,.35)}.st.closed{color:#fca5a5;border-color:rgba(248,113,113,.35)}.st.draft{color:var(--dim)}
+.sec{padding:6px 20px 2px;margin-top:10px;font-size:11px;color:var(--faint);display:flex;align-items:center;gap:8px}.sec b{font-weight:500;color:var(--dim)}.sec .sp{flex:1}
+.body{padding:4px 20px 8px;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:#cfdcff;-webkit-user-select:text;user-select:text}
+.body code{font:11px var(--mono);background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:5px;padding:0 4px;color:#9fd3ff}
+.acts{display:flex;gap:6px;flex-wrap:wrap;padding:8px 20px}
+.tl{position:relative;margin:2px 20px 6px 24px}.tl::before{content:'';position:absolute;left:3px;top:9px;bottom:9px;width:1px;background:linear-gradient(rgba(90,140,230,.4),rgba(90,140,230,.06))}
+.tl div{position:relative;display:flex;gap:10px;align-items:center;height:24px;padding-left:18px;white-space:nowrap}
+.tl div::before{content:'';position:absolute;left:0;top:8px;width:8px;height:8px;border-radius:50%;border:1.5px solid #6a80b8;background:#08101f}
+.tl code{font:10.5px var(--mono);color:var(--acc)}.tl span{overflow:hidden;text-overflow:ellipsis}
+.fl{margin:0 14px}.fl div{display:flex;align-items:center;gap:8px;height:24px;padding:0 6px;border-radius:7px;font-size:12px;min-width:0}.fl div:hover{background:rgba(138,180,255,.07)}
+.fl .p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;color:var(--text)}.fl .bars{font:9px var(--mono);letter-spacing:1px;flex:none}.bars .a{color:#86efac}.bars .d{color:#f87171}.bars .z{color:#2a3558}
+.cm{margin:0 20px 8px;padding:8px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+.cm .who{font-size:11px;color:var(--dim);margin-bottom:3px}.cm .who b{color:var(--text);font-weight:500}.cm .tx{white-space:pre-wrap;word-break:break-word;line-height:1.55;-webkit-user-select:text;user-select:text}
+.cmt{margin:6px 20px 16px}.cmt textarea{width:100%;min-height:78px;resize:vertical;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:10px;padding:8px 11px;outline:0;line-height:1.5;-webkit-user-select:text;user-select:text}.cmt textarea:focus{border-color:var(--hi)}
+.cmt .gca{display:flex;gap:6px;margin-top:7px;justify-content:flex-end}
+.aic.big{margin:8px 20px}.aic.big .aib{max-height:360px}
+.gdf.big{margin:0 20px 10px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.2);max-height:420px;padding:6px 0}
+.ov{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0;height:100%}
+.ovh{padding:20px 22px 6px}.ovh h1{margin:0;font-size:21px;font-weight:400;letter-spacing:.2px;-webkit-user-select:text;user-select:text}.ovh p{margin:6px 0 10px;color:var(--dim);line-height:1.55;max-width:60ch}
+.ovh .mt{margin-top:4px}.num{font:11.5px var(--mono);color:var(--text)}
+.att{margin:4px 14px}.att div{display:flex;gap:10px;align-items:flex-start;padding:7px 8px;border-radius:9px;cursor:pointer;min-width:0}.att div:hover{background:rgba(138,180,255,.07)}
+.att i{flex:none;width:7px;height:7px;border-radius:50%;margin-top:6px}.att i.r{background:#f87171}.att i.a{background:#fcd34d}.att i.b{background:var(--acc)}
+.att span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.att small{display:block;color:var(--faint);font-size:11px}
+.loc{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,360px);height:100%}
+.gkw{margin:0 6px}
+.card{margin:6px 12px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px}
+.card h3{margin:0 0 6px;font-size:12px;font-weight:500;color:var(--dim)}
+.card .fi,.card textarea,.card select{width:100%;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:9px;padding:6px 10px;outline:0;font-size:12px;-webkit-user-select:text;user-select:text;margin-bottom:6px;display:block}
+.card textarea{min-height:110px;resize:vertical;line-height:1.5}.card .fi:focus,.card textarea:focus,.card select:focus{border-color:var(--hi)}
+.card label{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:11.5px;margin:2px 0 8px}
+.warn{color:#fcd34d;font-size:11.5px;line-height:1.5;margin-bottom:8px}
+.fr{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#pop{position:absolute;left:12px;top:48px;width:360px;max-height:70%;display:none;flex-direction:column;border:1px solid var(--line);border-radius:14px;background:rgba(8,14,32,.97);box-shadow:0 12px 40px rgba(0,0,0,.5);z-index:20;overflow:hidden}
+#pop .fi{margin:10px;flex:none;border-radius:10px}
+#pop .pi{display:flex;gap:10px;align-items:baseline;padding:7px 14px;cursor:pointer;min-width:0}.pi:hover,.pi.on{background:rgba(138,180,255,.1)}.pi b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pi small{color:var(--faint);font-size:10.5px;margin-left:auto;white-space:nowrap}
+#modal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,16,.6);z-index:30}
+#modal .card{width:min(520px,92%);margin:0;background:rgba(8,14,32,.98);padding:16px 18px}
+#toast{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(10,16,38,.97);border:1px solid var(--line);font-size:11.5px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:40;max-width:80%;text-align:center}
+#toast.bad{color:#fca5a5;border-color:rgba(248,113,113,.4)}
+/*GITKIT_CSS*/
+</style></head><body>
+<div id="win">
+ <header>
+  <button id="rp" title="Switch repository"><i>⎇</i><b id="rpn">…</b><small>▾</small></button>
+  <div id="tabs"></div>
+  <div id="drag" class="pywebview-drag-region"></div>
+  <span id="who"></span><button class="tb" id="rf" title="Refresh (R)">↻</button><button class="tb" id="mn" title="Minimize">–</button><button class="tb" id="cl" title="Close">✕</button>
+ </header>
+ <div id="main"></div>
+ <footer><span id="fl">Starting…</span><span class="sp"></span><span id="fr"></span></footer>
+</div>
+<div id="pop"><input class="fi" id="pq" placeholder="Find a repository…" spellcheck="false" autocomplete="off"><div class="scr" id="pl"></div></div>
+<div id="modal"><div class="card" id="mc"></div></div>
+<div id="toast"></div>
+<script>
+/*GITKIT_JS*/
+const $=s=>document.getElementById(s),esc=gkE;
+const api=()=>window.pywebview&&window.pywebview.api;
+const call=async(n,...a)=>{const x=api();if(!x||!x[n])return{ok:false,error:'This page needs the Freeda backend'};try{return await x[n](...a)}catch(e){return{ok:false,error:String(e&&e.message||e)}}};
+const relIso=s=>{const t=Date.parse(s);return t?gkRel(Math.floor(t/1000)):''};
+const S={gh:null,local:null,slug:'',repos:[],tab:'overview',ov:null,
+ prs:{state:'open',items:null,q:'',sel:0,d:null,diff:null},iss:{state:'open',items:null,q:'',sel:0,d:null},
+ runs:{items:null,sel:0,log:null},loc:{data:null,sel:'',detail:null,diff:null,filter:''},ai:{},busy:{},pf:{title:'',body:'',base:'',draft:false}};
+let tt=0;
+function toast(t,bad){const e=$('toast');e.textContent=bad?gkNice(t):t;e.className=bad?'bad':'';e.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>e.style.opacity=0,bad?6500:2400)}
+const hasGH=()=>S.gh&&S.gh.available&&S.gh.authed;
+function needGH(){if(!S.gh||!S.gh.available)return'<div class="empty"><b>The GitHub CLI is not installed.</b><br>Install <code>gh</code> from cli.github.com, then run <code>gh auth login</code> in a terminal. “This project” works without it.</div>';
+ if(!S.gh.authed)return'<div class="empty"><b>Not signed in to GitHub.</b><br>Run <code>gh auth login</code> in a terminal, then press R. Freeda uses your <code>gh</code> sign-in and never stores a token.</div>';
+ if(!S.slug)return'<div class="empty"><b>No repository selected.</b><br>Pick one from the menu at the top left.</div>';return''}
+const bar=(a,d)=>{const t=a+d;if(!t)return'';const g=Math.round(5*a/t);return'<span class="bars"><span class="a">'+'■'.repeat(g)+'</span><span class="d">'+'■'.repeat(5-g)+'</span></span>'};
+const lbls=l=>(l||[]).slice(0,4).map(x=>'<span class="lb">'+esc(x)+'</span>').join('');
+const prState=p=>p.state==='MERGED'?'merged':p.state==='CLOSED'?'closed':p.isDraft?'draft':'open';
+const rv=d=>({APPROVED:'Approved',CHANGES_REQUESTED:'Changes requested',REVIEW_REQUIRED:'Review required'})[d]||'';
+const mergeText=s=>({CLEAN:'Ready to merge',DIRTY:'Has merge conflicts',BEHIND:'Behind the base branch',BLOCKED:'Blocked by required checks or reviews',UNSTABLE:'Some checks are failing',HAS_HOOKS:'Ready to merge',DRAFT:'Draft'})[s]||'';
+const body=t=>'<div class="body">'+(t&&t.trim()?gkAIHTML((t.length>2500?t.slice(0,2500)+'…':t)):'<span style="color:var(--faint)">No description.</span>')+'</div>';
+const aiBox=(k,title,use)=>{const a=S.ai[k];return a?'<div class="aic big"><div class="aih"><span>✦ '+esc(title)+(a.truncated?' (long input, partly read)':'')+'</span><button data-a="copy" data-k="'+k+'">Copy</button>'+(use?'<button data-a="useai" data-k="'+k+'">Use as comment</button>':'')+'</div><div class="aib">'+gkAIHTML(a.text)+'</div></div>':''};
+const aiBtn=(a,label,k,extra)=>'<button class="gb ai" data-a="'+a+'" '+(extra||'')+(S.busy[k]?' disabled':'')+'>'+(S.busy[k]?'✦ Thinking…':label)+'</button>';
+/* ---------- header ---------- */
+const TABS=[['overview','Overview'],['prs','Pull requests'],['issues','Issues'],['runs','Actions'],['local','This project']];
+function renderHead(){const cnt={prs:S.ov&&S.ov.prs?S.ov.prs.length:null,issues:S.ov&&S.ov.issues?S.ov.issues.length:null};
+ const failing=S.ov&&S.ov.runs?S.ov.runs.filter(r=>r.conclusion==='failure').length:0;
+ $('tabs').innerHTML=TABS.map(([k,l],i)=>'<button class="hb'+(S.tab===k?' on':'')+'" data-t="'+k+'" title="'+(i+1)+'">'+l+(cnt[k]!=null?'<em>'+cnt[k]+'</em>':'')+(k==='runs'&&failing?'<em class="bad">'+failing+'</em>':'')+'</button>').join('');
+ $('rpn').textContent=S.slug||(S.local&&S.local.name)||'No repository';
+ $('who').textContent=S.gh&&S.gh.user?'@'+S.gh.user:'';
+ $('fl').innerHTML=S.gh&&S.gh.available?(S.gh.authed?'Signed in as <b>'+esc(S.gh.user||'?')+'</b>':'<b>Not signed in</b>, run gh auth login'):'<b>GitHub CLI not found</b>, local features only'}
+/* ---------- views ---------- */
+function viewOverview(){const g=needGH();if(g)return g;if(!S.ov)return'<div class="empty">Loading the repository…</div>';
+ const o=S.ov,r=o.repo||{},prs=o.prs||[],iss=o.issues||[],runs=o.runs||[],items=[];
+ prs.forEach(p=>{const c=p.checks||{},age=Math.floor((Date.now()-Date.parse(p.updatedAt))/864e5);
+  if(c.fail>0)items.push(['r','#'+p.number+' '+p.title,'Checks are failing ('+c.fail+')','prs',p.number]);
+  else if(p.reviewDecision==='CHANGES_REQUESTED')items.push(['a','#'+p.number+' '+p.title,'Changes were requested','prs',p.number]);
+  else if(!p.isDraft&&p.reviewDecision==='REVIEW_REQUIRED')items.push(['b','#'+p.number+' '+p.title,'Waiting for a review','prs',p.number]);
+  if(age>=14&&!p.isDraft)items.push(['a','#'+p.number+' '+p.title,'No activity for '+age+' days','prs',p.number])});
+ runs.filter(x=>x.conclusion==='failure'&&x.headBranch===r.default_branch).slice(0,3).forEach(x=>items.push(['r',x.workflowName+' failed on '+x.headBranch,relIso(x.createdAt)+' ago','runs',x.databaseId]));
+ const un=iss.filter(i=>!(i.assignees||[]).length).length;if(un)items.push(['b',un+' open issue'+(un>1?'s have':' has')+' no assignee','Triage them in Issues','issues',0]);
+ const ai=S.ai['brief'];
+ return'<div class="ov"><div class="pane"><div class="scr"><div class="ovh"><h1>'+esc(r.slug||S.slug)+'</h1><p>'+esc(r.description||'No description.')+'</p><div class="mt"><span>'+(r.private?'Private':'Public')+'</span>'+(r.language?'<span>'+esc(r.language)+'</span>':'')+'<span>default <code>'+esc(r.default_branch||'')+'</code></span><span>★ <span class="num">'+(r.stars||0)+'</span></span><span>⑂ <span class="num">'+(r.forks||0)+'</span></span><span>pushed '+relIso(r.pushed)+' ago</span></div></div>'
+  +'<div class="acts">'+aiBtn('brief','✦ Brief me','brief')+'<button class="gb" data-a="openrepo">Open on GitHub</button></div>'
+  +(ai?'<div class="aic big"><div class="aih"><span>✦ Where things stand</span><button data-a="copy" data-k="brief">Copy</button></div><div class="aib">'+gkAIHTML(ai.text)+'</div></div>':'')
+  +'<div class="sec"><b>Needs attention</b><span>'+items.length+'</span></div><div class="att">'+(items.map(x=>'<div data-a="goto" data-tab="'+x[3]+'" data-n="'+x[4]+'"><i class="'+x[0]+'"></i><span>'+esc(x[1])+'<small>'+esc(x[2])+'</small></span></div>').join('')||'<div style="cursor:default;color:var(--faint)">Nothing needs you right now.</div>')+'</div></div></div>'
+  +'<div class="pane"><div class="sec" style="margin-top:14px"><b>Recent runs</b></div><div class="scr">'+(runs.slice(0,8).map(x=>runRow(x,false)).join('')||'<div class="empty">No workflow runs.</div>')
+  +'<div class="sec"><b>Open pull requests</b><span>'+prs.length+'</span></div>'+(prs.slice(0,6).map(p=>prRow(p,false)).join('')||'<div class="empty">None open.</div>')+'</div></div></div>'}
+function prRow(p,sel){const c=p.checks||{};return'<div class="row'+(sel&&S.prs.sel===p.number?' on':'')+'" data-a="selpr" data-n="'+p.number+'"><i class="sd '+prState(p)+'"></i><div class="rt"><b>'+esc(p.title)+'</b><small>#'+p.number+' '+esc(p.author)+' · <code>'+esc(p.headRefName)+'</code> → <code>'+esc(p.baseRefName)+'</code> · '+relIso(p.updatedAt)+' ago</small></div><div class="rs"><span>'+gkChecks(c)+'</span><span class="fs"><span class="a">+'+(p.additions||0)+'</span><span class="d">−'+(p.deletions||0)+'</span></span></div></div>'}
+function runRow(x,sel){const st=x.status!=='completed'?x.status:x.conclusion||'neutral';return'<div class="row'+(sel&&S.runs.sel===x.databaseId?' on':'')+'" data-a="selrun" data-n="'+x.databaseId+'"><i class="sd '+esc(st)+'"></i><div class="rt"><b>'+esc(x.workflowName)+'</b><small>'+esc(x.displayTitle)+' · <code>'+esc(x.headBranch)+'</code> · '+esc(x.event)+'</small></div><div class="rs"><span>'+relIso(x.createdAt)+'</span></div></div>'}
+function listPane(kind,st,states,rows,extra){return'<div class="pane"><div class="bar">'+states.map(s=>'<button class="chip'+(st.state===s?' on':'')+'" data-a="state" data-k="'+kind+'" data-s="'+s+'">'+s[0].toUpperCase()+s.slice(1)+'</button>').join('')+'<span class="sp"></span>'+(extra||'')+'</div><div class="bar" style="padding-top:0"><input class="fi" id="flt" placeholder="Filter… ( / )" value="'+esc(st.q)+'" spellcheck="false" autocomplete="off"></div><div class="scr" id="ml">'+rows+'</div></div>'}
+const fq=(items,q,fields)=>q?items.filter(i=>fields.some(f=>String(i[f]||'').toLowerCase().includes(q.toLowerCase()))):items;
+function viewPRs(){const g=needGH();if(g)return g;const s=S.prs;if(!s.items)return'<div class="empty">Loading pull requests…</div>';
+ const list=fq(s.items,s.q,['title','author','headRefName','number']);
+ return'<div class="ms">'+listPane('prs',s,['open','merged','closed','all'],list.map(p=>prRow(p,true)).join('')||'<div class="empty">No pull requests here.</div>')+'<div class="pane"><div class="scr" id="md">'+detailPR()+'</div></div></div>'}
+function detailPR(){const s=S.prs;if(!s.sel)return'<div class="empty"><b>Pick a pull request.</b><br>You will see its checks, files and commits, and Freeda can review it for you.</div>';
+ const p=s.d;if(!p)return'<div class="empty">Loading #'+s.sel+'…</div>';const st=prState(p),c=p.checks||{};
+ const files=(p.files||[]).map(f=>'<div title="'+esc(f.path)+'"><span class="p">'+esc(f.path)+'</span><span class="fs"><span class="a">+'+(f.additions||0)+'</span><span class="d">−'+(f.deletions||0)+'</span></span>'+bar(f.additions||0,f.deletions||0)+'</div>').join('');
+ const rvs=(p.reviews||[]).filter(r=>r.state!=='COMMENTED'||r.body).map(r=>'<div class="cm"><div class="who"><b>'+esc(r.author)+'</b> '+esc((r.state||'').toLowerCase().replace('_',' '))+'</div><div class="tx">'+gkAIHTML((r.body||'').slice(0,1500))+'</div></div>').join('');
+ const cms=(p.comments||[]).map(r=>'<div class="cm"><div class="who"><b>'+esc(r.author)+'</b> '+relIso(r.at)+' ago</div><div class="tx">'+gkAIHTML((r.body||'').slice(0,1500))+'</div></div>').join('');
+ return'<div class="dh"><h2>'+esc(p.title)+' <span style="color:var(--faint);font-weight:400">#'+p.number+'</span></h2><div class="mt"><span class="st '+st+'">'+st[0].toUpperCase()+st.slice(1)+'</span><span>'+esc(p.author)+'</span><span><code>'+esc(p.headRefName)+'</code> → <code>'+esc(p.baseRefName)+'</code></span>'
+  +(c.total?'<span>'+gkChecks(c)+' '+c.pass+'/'+c.total+' checks</span>':'')+(rv(p.reviewDecision)?'<span>'+rv(p.reviewDecision)+'</span>':'')+(mergeText(p.mergeStateStatus)?'<span>'+mergeText(p.mergeStateStatus)+'</span>':'')+'</div><div class="mt" style="margin-top:6px">'+lbls(p.labels)+'</div></div>'
+  +'<div class="acts">'+aiBtn('review','✦ Review this pull request','review:'+p.number)+'<button class="gb" data-a="diff">'+(s.diff?'Hide diff':'View diff')+'</button><button class="gb" data-a="open" data-u="'+esc(p.url)+'">Open on GitHub</button></div>'
+  +aiBox('review:'+p.number,'Review',1)+(s.diff?'<pre class="gdf big">'+gkDiffHTML(s.diff.text)+(s.diff.truncated?'<span class="m">… diff truncated</span>':'')+'</pre>':'')
+  +'<div class="sec"><b>Description</b></div>'+body(p.body)
+  +'<div class="sec"><b>Commits</b><span>'+(p.commits||[]).length+'</span></div><div class="tl">'+(p.commits||[]).map(x=>'<div><code>'+esc(x.sha)+'</code><span>'+esc(x.title)+'</span></div>').join('')+'</div>'
+  +'<div class="sec"><b>Files</b><span>'+(p.files||[]).length+'</span></div><div class="fl">'+files+'</div>'
+  +(rvs?'<div class="sec"><b>Reviews</b></div>'+rvs:'')+(cms?'<div class="sec"><b>Conversation</b></div>'+cms:'')
+  +'<div class="cmt"><textarea id="cmt" placeholder="Leave a comment… (nothing is posted until you press Send)"></textarea><div class="gca"><button class="gb pri" data-a="comment" data-kind="pr">Send comment</button></div></div>'}
+function viewIssues(){const g=needGH();if(g)return g;const s=S.iss;if(!s.items)return'<div class="empty">Loading issues…</div>';
+ const list=fq(s.items,s.q,['title','author','number']);
+ return'<div class="ms">'+listPane('issues',s,['open','closed','all'],list.map(i=>'<div class="row'+(s.sel===i.number?' on':'')+'" data-a="seliss" data-n="'+i.number+'"><i class="sd '+(i.state==='CLOSED'?'closed':'open')+'"></i><div class="rt"><b>'+esc(i.title)+'</b><small>#'+i.number+' '+esc(i.author)+' · '+relIso(i.updatedAt)+' ago'+(i.comments?' · '+i.comments+' comment'+(i.comments>1?'s':''):'')+'</small>'+(i.labels.length?'<small style="margin-top:3px">'+lbls(i.labels)+'</small>':'')+'</div></div>').join('')||'<div class="empty">No issues here.</div>','<button class="gb pri sm" data-a="newissue">New issue</button>')+'<div class="pane"><div class="scr" id="md">'+detailIssue()+'</div></div></div>'}
+function detailIssue(){const s=S.iss;if(!s.sel)return'<div class="empty"><b>Pick an issue.</b><br>Freeda can triage it: what is asked, suggested labels and priority, and a reply you can edit and post.</div>';
+ const i=s.d;if(!i)return'<div class="empty">Loading #'+s.sel+'…</div>';
+ const cms=(i.comments||[]).map(r=>'<div class="cm"><div class="who"><b>'+esc(r.author)+'</b> '+relIso(r.at)+' ago</div><div class="tx">'+gkAIHTML((r.body||'').slice(0,1500))+'</div></div>').join('');
+ return'<div class="dh"><h2>'+esc(i.title)+' <span style="color:var(--faint);font-weight:400">#'+i.number+'</span></h2><div class="mt"><span class="st '+(i.state==='CLOSED'?'closed':'open')+'">'+(i.state==='CLOSED'?'Closed':'Open')+'</span><span>'+esc(i.author)+'</span><span>opened '+relIso(i.createdAt)+' ago</span>'+((i.assignees||[]).length?'<span>assigned to '+esc(i.assignees.join(', '))+'</span>':'<span>unassigned</span>')+'</div><div class="mt" style="margin-top:6px">'+lbls(i.labels)+'</div></div>'
+  +'<div class="acts">'+aiBtn('triage','✦ Triage this issue','triage:'+i.number)+'<button class="gb" data-a="open" data-u="'+esc(i.url)+'">Open on GitHub</button></div>'+aiBox('triage:'+i.number,'Triage',1)
+  +'<div class="sec"><b>Description</b></div>'+body(i.body)+(cms?'<div class="sec"><b>Conversation</b><span>'+(i.comments||[]).length+'</span></div>'+cms:'')
+  +'<div class="cmt"><textarea id="cmt" placeholder="Write a reply… (nothing is posted until you press Send)"></textarea><div class="gca"><button class="gb pri" data-a="comment" data-kind="issue">Send reply</button></div></div>'}
+function viewRuns(){const g=needGH();if(g)return g;const s=S.runs;if(!s.items)return'<div class="empty">Loading workflow runs…</div>';
+ const x=s.items.find(r=>r.databaseId===s.sel);
+ return'<div class="ms"><div class="pane"><div class="bar"><b style="font-weight:500">Workflow runs</b><span class="sp"></span></div><div class="scr" id="ml">'+(s.items.map(r=>runRow(r,true)).join('')||'<div class="empty">No workflow runs yet.</div>')+'</div></div><div class="pane"><div class="scr" id="md">'+
+  (!x?'<div class="empty"><b>Pick a run.</b><br>For a failed run, Freeda can find the first real error and say what to fix.</div>':
+  '<div class="dh"><h2>'+esc(x.workflowName)+'</h2><div class="mt"><span class="st '+(x.conclusion==='failure'?'closed':x.conclusion==='success'?'open':'draft')+'">'+esc(x.status!=='completed'?x.status.replace('_',' '):x.conclusion||'done')+'</span><span>'+esc(x.displayTitle)+'</span><span><code>'+esc(x.headBranch)+'</code></span><span>'+esc(x.event)+'</span><span>'+relIso(x.createdAt)+' ago</span></div></div>'
+  +'<div class="acts">'+(x.conclusion==='failure'?'<button class="gb" data-a="runlog">'+(s.log?'Hide failed log':'Show failed log')+'</button>'+aiBtn('ci','✦ Explain the failure','ci:'+x.databaseId):'')+'<button class="gb" data-a="open" data-u="'+esc(x.url)+'">Open on GitHub</button></div>'+aiBox('ci:'+x.databaseId,'Why it failed')
+  +(s.log?'<pre class="gdf big" style="color:#c9cfdf">'+esc(s.log.text||'(no failed-step log)').split('\n').map(l=>'<span>'+(l||' ')+'</span>').join('')+'</pre>':''))+'</div></div></div>'}
+function viewLocal(){const L=S.loc.data;if(!L)return'<div class="empty">Loading this project…</div>';
+ if(!L.repo)return'<div class="empty"><b>This folder is not a git repository.</b><br>'+esc(S.local?S.local.path:'')+'</div>';
+ const st=L.status,c=S.loc.detail,pf=S.pf;if(!pf.base)pf.base=(S.ov&&S.ov.repo&&S.ov.repo.default_branch)||'main';
+ const changes=(st.files||[]).slice(0,40).map(f=>'<div class="gf"><span class="gs '+gkLetter(f)+'">'+gkLetter(f)+'</span><span class="gn">'+esc(f.path.split('/').pop())+'</span><span class="gp">'+esc(f.path.includes('/')?f.path.slice(0,f.path.lastIndexOf('/')+1):'')+'</span></div>').join('');
+ const cd=c?'<div class="gcd" style="margin:0 12px 8px"><div class="gch"><b>'+c.short+'</b><span>'+esc(c.author)+' · '+gkRel(c.ts)+' ago</span><button class="tb" data-a="closecommit">✕</button></div><div class="gcm">'+esc(c.message)+'</div>'+c.files.slice(0,50).map(f=>'<div class="gf" data-a="cdiff" data-p="'+esc(f.path)+'" data-sha="'+c.sha+'"><span class="gs '+f.status+'">'+f.status+'</span><span class="gn">'+esc(f.path.split('/').pop())+'</span><span class="gp">'+esc(f.path.includes('/')?f.path.slice(0,f.path.lastIndexOf('/')+1):'')+'</span>'+(f.add==null?'':'<span class="fs"><span class="a">+'+f.add+'</span><span class="d">−'+f.del+'</span></span>')+'</div>').join('')+'<div class="gca" style="padding:6px 8px"><button class="gb ai" data-a="explain" data-sha="'+c.sha+'"'+(S.busy['explain']?' disabled':'')+'>'+(S.busy['explain']?'✦ Thinking…':'✦ Explain this commit')+'</button></div></div>'
+  +(S.ai['commit:'+c.sha]?'<div class="aic big" style="margin:0 12px 8px"><div class="aih"><span>✦ About '+c.short+'</span><button data-a="copy" data-k="commit:'+c.sha+'">Copy</button></div><div class="aib">'+gkAIHTML(S.ai['commit:'+c.sha].text)+'</div></div>':'')
+  +(S.loc.diff?'<pre class="gdf big" style="margin:0 12px 10px">'+gkDiffHTML(S.loc.diff)+'</pre>':''):'';
+ const noUp=!st.upstream;
+ return'<div class="loc"><div class="pane"><div class="bar"><b style="font-weight:500">History</b><span class="sp"></span><button class="chip'+(S.loc.filter===''?' on':'')+'" data-a="lfilter" data-v="">All branches</button><button class="chip'+(S.loc.filter==='HEAD'?' on':'')+'" data-a="lfilter" data-v="HEAD">This branch</button></div><div class="scr" id="ml">'+cd+gkGraphHTML(L.commits,gkE,{author:true,maxRefs:3})+'</div></div>'
+  +'<div class="pane"><div class="scr"><div class="card"><h3>'+esc(st.detached?'Detached HEAD':st.branch)+(st.ahead?'  <span style="color:#86efac">↑'+st.ahead+'</span>':'')+(st.behind?'  <span style="color:#fcd34d">↓'+st.behind+'</span>':'')+'</h3><div style="font-size:11.5px;color:var(--faint)">'+(st.upstream?'tracking '+esc(st.upstream):'not pushed yet')+(st.changed?' · '+st.changed+' uncommitted':' · clean')+'</div>'+(changes?'<div style="margin-top:6px">'+changes+'</div>':'')+'</div>'
+  +'<div class="card"><h3>Open a pull request</h3>'+(!S.slug?'<div class="warn">This project has no GitHub remote, so there is nowhere to open a pull request.</div>':(noUp?'<div class="warn">Push this branch first: <code>git push -u origin '+esc(st.branch)+'</code>. Freeda never pushes for you.</div>':'')
+   +'<input class="fi" id="pt" placeholder="Title" value="'+esc(pf.title)+'" spellcheck="false"><textarea id="pb" placeholder="Description" spellcheck="false">'+esc(pf.body)+'</textarea><input class="fi" id="pbase" value="'+esc(pf.base)+'" placeholder="Base branch" spellcheck="false"><label><input type="checkbox" id="pd"'+(pf.draft?' checked':'')+'> Open as draft</label><div class="fr">'+aiBtn('prdraft','✦ Write with Freeda','prdraft')+'<span style="flex:1"></span><button class="gb pri" data-a="createpr">Create pull request</button></div>')+'</div>'
+  +'<div class="card"><h3>Branches</h3>'+gkBranchesHTML(L.branches,{max:12})+'</div><div class="card"><h3>Worktrees</h3>'+gkWorktreesHTML({worktrees:L.worktrees})+'</div></div></div></div>'}
+/* ---------- render + data ---------- */
+function render(){renderHead();const keep={};['ml','md'].forEach(i=>{const e=$(i);if(e)keep[i]=e.scrollTop});const fv=document.activeElement;const ff=fv&&fv.id==='flt'?[fv.selectionStart,fv.selectionEnd]:null;
+ $('main').innerHTML=({overview:viewOverview,prs:viewPRs,issues:viewIssues,runs:viewRuns,local:viewLocal})[S.tab]();
+ Object.keys(keep).forEach(i=>{const e=$(i);if(e)e.scrollTop=keep[i]});if(ff){const f=$('flt');if(f){f.focus();f.setSelectionRange(ff[0],ff[1])}}
+ $('fr').textContent=S.stamp?'updated '+S.stamp:''}
+function stamp(){const d=new Date();S.stamp=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')}
+async function load(tab,fresh){if(tab!=='local'&&!hasGH()){render();return}const sl=S.slug;let r;
+ if(tab==='overview'){r=await call('overview',sl,!!fresh);if(sl!==S.slug)return;if(r.ok)S.ov=r;else toast(r.error,1)}
+ else if(tab==='prs'){r=await call('prs',sl,S.prs.state,!!fresh);if(sl!==S.slug)return;if(r.ok)S.prs.items=r.items;else{S.prs.items=[];toast(r.error,1)}}
+ else if(tab==='issues'){r=await call('issues',sl,S.iss.state,!!fresh);if(sl!==S.slug)return;if(r.ok)S.iss.items=r.items;else{S.iss.items=[];toast(r.error,1)}}
+ else if(tab==='runs'){r=await call('runs',sl,!!fresh);if(sl!==S.slug)return;if(r.ok)S.runs.items=r.items;else{S.runs.items=[];toast(r.error,1)}}
+ else if(tab==='local'){r=await call('local_summary',150,S.loc.filter);if(r.ok)S.loc.data=r;else toast(r.error,1)}
+ stamp();render()}
+function setTab(t){S.tab=t;render();load(t,false)}
+function resetRepo(){S.ov=null;S.prs={state:'open',items:null,q:'',sel:0,d:null,diff:null};S.iss={state:'open',items:null,q:'',sel:0,d:null};S.runs={items:null,sel:0,log:null};S.ai={};S.pf.base=''}
+async function pickRepo(slug){S.slug=slug;resetRepo();$('pop').style.display='none';render();load(S.tab==='local'?'overview':S.tab,false);if(S.tab!=='overview')load('overview',false)}
+async function selPR(n){S.prs.sel=n;S.prs.d=null;S.prs.diff=null;render();const r=await call('pr',S.slug,n);if(S.prs.sel!==n)return;if(r.ok)S.prs.d=r.pr;else toast(r.error,1);render()}
+async function selIssue(n){S.iss.sel=n;S.iss.d=null;render();const r=await call('issue',S.slug,n);if(S.iss.sel!==n)return;if(r.ok)S.iss.d=r.issue;else toast(r.error,1);render()}
+async function runAI(kind,key,slug,n){S.busy[key]=1;render();const r=await call('ai',kind,slug,n);delete S.busy[key];if(!r.ok)toast(r.error||'Freeda could not answer that',1);else S.ai[key]={text:r.text,truncated:r.truncated};render()}
+async function act(a,el){const d=el.dataset;
+ if(a==='selpr')return selPR(+d.n);if(a==='seliss')return selIssue(+d.n);
+ if(a==='selrun'){S.runs.sel=+d.n;S.runs.log=null;return render()}
+ if(a==='state'){const t=d.k==='prs'?S.prs:S.iss;t.state=d.s;t.items=null;t.sel=0;t.d=null;render();return load(d.k==='prs'?'prs':'issues',true)}
+ if(a==='goto'){const t=d.tab,n=+d.n;S.tab=t;render();await load(t,false);if(t==='prs'&&n)selPR(n);if(t==='runs'&&n){S.runs.sel=n;render()}return}
+ if(a==='brief')return runAI('repo_brief','brief',S.slug,0);
+ if(a==='review')return runAI('pr_review','review:'+S.prs.sel,S.slug,S.prs.sel);
+ if(a==='triage')return runAI('issue_triage','triage:'+S.iss.sel,S.slug,S.iss.sel);
+ if(a==='ci')return runAI('ci_failure','ci:'+S.runs.sel,S.slug,S.runs.sel);
+ if(a==='diff'){if(S.prs.diff){S.prs.diff=null;return render()}const r=await call('pr_diff',S.slug,S.prs.sel);if(!r.ok)return toast(r.error,1);S.prs.diff=r;return render()}
+ if(a==='runlog'){if(S.runs.log){S.runs.log=null;return render()}const r=await call('run_log',S.slug,S.runs.sel);if(!r.ok)return toast(r.error,1);S.runs.log=r;return render()}
+ if(a==='open'){const r=await call('open_url',d.u);if(!r.ok)toast(r.error,1);return}
+ if(a==='openrepo'){const r=await call('open_url','https://github.com/'+S.slug);if(!r.ok)toast(r.error,1);return}
+ if(a==='copy'){const t=S.ai[d.k];if(t){copyText(t.text);toast('Copied')}return}
+ if(a==='useai'){const t=S.ai[d.k],box=$('cmt');if(t&&box){box.value=t.text;box.focus();toast('Edit it if you like, then press Send')}return}
+ if(a==='comment'){const box=$('cmt'),b=box&&box.value.trim();if(!b)return toast('Write something first',1);const kind=d.kind,n=kind==='pr'?S.prs.sel:S.iss.sel;
+  const r=await call('post_comment',S.slug,kind,n,b);if(!r.ok)return toast(r.error,1);toast('Posted');if(kind==='pr')selPR(n);else selIssue(n);return}
+ if(a==='newissue')return modalIssue();
+ if(a==='lfilter'){S.loc.filter=d.v;return load('local')}
+ if(a==='closecommit'){S.loc.detail=null;S.loc.diff=null;S.loc.sel='';return render()}
+ if(a==='cdiff'){const r=await call('git_diff',d.p,false,d.sha);if(!r.ok)return toast(r.error,1);S.loc.diff=r.text||'(no differences)';return render()}
+ if(a==='explain'){const sha=d.sha;S.busy['explain']=1;render();const r=await call('git_ai','explain_commit',sha);delete S.busy['explain'];if(!r.ok)toast(r.error||'Freeda could not answer that',1);else S.ai['commit:'+sha]={text:r.text};return render()}
+ if(a==='prdraft'){S.busy['prdraft']=1;syncPF();render();const r=await call('git_ai','pr_description',S.pf.base);delete S.busy['prdraft'];if(!r.ok){toast(r.error||'Freeda could not write that',1);return render()}
+  const lines=r.text.trim().split('\n');S.pf.title=lines[0].replace(/^#+\s*|^title:\s*/i,'').replace(/\*\*/g,'').trim().slice(0,120);S.pf.body=lines.slice(1).join('\n').trim();if(r.base)S.pf.base=r.base;return render()}
+ if(a==='createpr'){syncPF();if(!S.pf.title.trim())return toast('Give the pull request a title',1);const L=S.loc.data;
+  const r=await call('create_pr',S.slug,S.pf.title,S.pf.body,S.pf.base,L.status.branch,S.pf.draft);if(!r.ok)return toast(r.error,1);toast('Pull request created');S.pf={title:'',body:'',base:S.pf.base,draft:false};if(r.url)call('open_url',r.url);load('overview',true);return render()}}
+function syncPF(){const t=$('pt');if(t){S.pf.title=t.value;S.pf.body=$('pb').value;S.pf.base=$('pbase').value.trim()||S.pf.base;S.pf.draft=$('pd').checked}}
+function copyText(t){try{navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}}
+function modalIssue(){const m=$('modal'),c=$('mc');c.innerHTML='<h3 style="margin:0 0 10px;font-size:14px;font-weight:500;color:var(--text)">New issue in '+esc(S.slug)+'</h3><input class="fi" id="nt" placeholder="Title" spellcheck="false"><textarea id="nb" placeholder="What is going on?" spellcheck="false"></textarea><input class="fi" id="nl" placeholder="Labels, comma separated (optional)" spellcheck="false"><div class="fr"><span style="flex:1"></span><button class="gb" id="nc">Cancel</button><button class="gb pri" id="ns">Create issue</button></div>';
+ m.style.display='flex';$('nt').focus();$('nc').onclick=()=>m.style.display='none';
+ $('ns').onclick=async()=>{const t=$('nt').value.trim();if(!t)return toast('Give the issue a title',1);const labels=$('nl').value.split(',').map(x=>x.trim()).filter(Boolean);
+  const r=await call('create_issue',S.slug,t,$('nb').value,labels);if(!r.ok)return toast(r.error,1);m.style.display='none';toast('Issue created');S.iss.items=null;load('issues',true);load('overview',true)}}
+/* ---------- events ---------- */
+$('main').addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el){act(el.dataset.a,el);return}
+ const gk=e.target.closest('.gkr');if(gk&&S.tab==='local'){(async()=>{const r=await call('git_show',gk.dataset.sha);if(!r.ok)return toast(r.error,1);S.loc.detail=r;S.loc.sel=gk.dataset.sha;S.loc.diff=null;render()})();return}
+ const bi=e.target.closest('.gbi');if(bi&&S.tab==='local'){(async()=>{if(bi.classList.contains('cur'))return;const r=await call('git_switch',bi.dataset.b,false);if(!r.ok)return toast(r.error,1);toast('Switched to '+r.branch);load('local')})();return}
+ const wt=e.target.closest('.gwt');if(wt&&S.tab==='local'&&!wt.classList.contains('cur')){(async()=>{const r=await call('set_root',wt.dataset.path);if(!r.ok)return toast(r.error,1);S.local=r.local;S.loc={data:null,sel:'',detail:null,diff:null,filter:S.loc.filter};if(r.local.slug&&r.local.slug!==S.slug){S.slug=r.local.slug;resetRepo()}render();load('local')})()}});
+$('main').addEventListener('input',e=>{if(e.target.id==='flt'){const t=S.tab==='prs'?S.prs:S.iss;t.q=e.target.value;render()}});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)setTab(b.dataset.t)});
+$('rf').onclick=async()=>{const b=$('rf');b.classList.add('spin');await load(S.tab,true);b.classList.remove('spin')};
+$('mn').onclick=()=>call('minimize');$('cl').onclick=()=>call('close');
+function popRender(){const q=$('pq').value.toLowerCase(),L=S.local,items=[];
+ if(L)items.push({slug:L.slug||'',name:L.name+' (this project)',sub:L.branch?'⎇ '+L.branch:'',local:1});
+ S.repos.forEach(r=>{if(!(L&&r.slug===L.slug))items.push({slug:r.slug,name:r.slug,sub:(r.private?'private':'public')+(r.language?' · '+r.language:'')})});
+ const f=items.filter(i=>!q||(i.name+i.slug).toLowerCase().includes(q));
+ $('pl').innerHTML=f.map((i,k)=>'<div class="pi'+(i.slug===S.slug&&S.slug?' on':'')+'" data-s="'+esc(i.slug)+'" data-l="'+(i.local?1:0)+'"><b>'+esc(i.name)+'</b><small>'+esc(i.sub)+'</small></div>').join('')||'<div class="empty">No matches.</div>'}
+$('rp').onclick=()=>{const p=$('pop');if(p.style.display==='flex'){p.style.display='none';return}p.style.display='flex';$('pq').value='';popRender();$('pq').focus()};
+$('pq').addEventListener('input',popRender);
+$('pl').addEventListener('click',e=>{const i=e.target.closest('.pi');if(!i)return;if(i.dataset.s)pickRepo(i.dataset.s);else{$('pop').style.display='none';setTab('local')}});
+document.addEventListener('mousedown',e=>{if(!e.target.closest('#pop')&&!e.target.closest('#rp'))$('pop').style.display='none'});
+document.addEventListener('keydown',e=>{const tag=(e.target.tagName||'').toLowerCase(),typing=tag==='input'||tag==='textarea';
+ if(e.key==='Escape'){$('pop').style.display='none';$('modal').style.display='none';return}
+ if(typing||e.metaKey||e.ctrlKey||e.altKey)return;
+ if(e.key>='1'&&e.key<='5'){setTab(TABS[+e.key-1][0]);return}
+ if(e.key==='r'||e.key==='R'){$('rf').click();return}
+ if(e.key==='/'){const f=$('flt');if(f){e.preventDefault();f.focus()}return}
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){const dir=e.key==='ArrowDown'?1:-1;
+  if(S.tab==='prs'&&S.prs.items){const l=fq(S.prs.items,S.prs.q,['title','author','headRefName','number']),i=l.findIndex(p=>p.number===S.prs.sel),n=l[Math.max(0,Math.min(l.length-1,(i<0?(dir>0?0:l.length-1):i+dir)))];if(n){e.preventDefault();selPR(n.number)}}
+  else if(S.tab==='issues'&&S.iss.items){const l=fq(S.iss.items,S.iss.q,['title','author','number']),i=l.findIndex(p=>p.number===S.iss.sel),n=l[Math.max(0,Math.min(l.length-1,(i<0?(dir>0?0:l.length-1):i+dir)))];if(n){e.preventDefault();selIssue(n.number)}}
+  else if(S.tab==='runs'&&S.runs.items){const l=S.runs.items,i=l.findIndex(p=>p.databaseId===S.runs.sel),n=l[Math.max(0,Math.min(l.length-1,(i<0?(dir>0?0:l.length-1):i+dir)))];if(n){e.preventDefault();S.runs.sel=n.databaseId;S.runs.log=null;render()}}}});
+/* ---------- boot ---------- */
+async function start(){renderHead();$('main').innerHTML='<div class="empty">Starting…</div>';
+ const r=await call('boot');if(!r.ok){$('main').innerHTML='<div class="empty"><b>Could not start.</b><br>'+esc(r.error||'')+'</div>';return}
+ S.gh=r.gh;S.local=r.local;S.slug=r.local.slug||'';
+ if(S.gh.authed){call('repos').then(x=>{if(x.ok){S.repos=x.items;if(!S.slug&&x.items.length){S.slug=x.items[0].slug;renderHead();load(S.tab)}}})}
+ renderHead();if(!S.slug&&!hasGH())S.tab='local';render();load(S.tab);
+ setInterval(()=>{if(!document.hidden&&document.hasFocus()&&!['INPUT','TEXTAREA'].includes((document.activeElement||{}).tagName||''))load(S.tab,false)},60000)}
+window.addEventListener('pywebviewready',start);setTimeout(()=>{if(!window.pywebview)start()},500);
+</script></body></html>
 """
 
+PAGE = (_PAGE_TEMPLATE
+        .replace("/*GITKIT_CSS*/", gitkit.GRAPH_CSS + gitkit.PANEL_CSS)
+        .replace("/*GITKIT_JS*/", gitkit.GRAPH_JS + gitkit.PANEL_JS))
 
-PAGE = r"""<!DOCTYPE html>
-<html lang="en" class="dark">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Freeda GitHub Manager</title>
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    colors: {
-                        glass: {
-                            bg: 'rgba(10, 16, 32, 0.65)',
-                            card: 'rgba(15, 23, 42, 0.60)',
-                            border: 'rgba(56, 189, 248, 0.2)',
-                            hover: 'rgba(30, 41, 59, 0.8)',
-                        },
-                        neon: {
-                            cyan: '#00f3ff',
-                            blue: '#3b82f6',
-                            purple: '#a855f7',
-                            pink: '#ec4899',
-                            green: '#10b981',
-                        }
-                    },
-                    boxShadow: {
-                        'neon-cyan': '0 0 15px rgba(0, 243, 255, 0.25)',
-                        'neon-purple': '0 0 15px rgba(168, 85, 247, 0.25)',
-                        'neon-green': '0 0 15px rgba(16, 185, 129, 0.25)',
-                        'glass': '0 8px 32px 0 rgba(0, 0, 0, 0.37)',
-                    },
-                    animation: {
-                        'pulse-glow': 'pulseGlow 2s infinite alternate',
-                        'spin-slow': 'spin 8s linear infinite',
-                        'scanline': 'scanline 8s linear infinite',
-                    },
-                    keyframes: {
-                        pulseGlow: {
-                            '0%': { boxShadow: '0 0 8px rgba(0, 243, 255, 0.3)' },
-                            '100%': { boxShadow: '0 0 20px rgba(168, 85, 247, 0.6)' },
-                        },
-                        scanline: {
-                            '0%': { transform: 'translateY(-100%)' },
-                            '100%': { transform: 'translateY(1000%)' }
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-    <style>
-        /* Custom Scrollbar for sleek dark vibe */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: rgba(10, 15, 30, 0.5);
-        }
-        ::-webkit-scrollbar-thumb {
-            background: rgba(56, 189, 248, 0.3);
-            border-radius: 9999px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: rgba(0, 243, 255, 0.6);
-        }
-        
-        .glass-panel {
-            background: rgba(13, 22, 45, 0.55);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(56, 189, 248, 0.18);
-        }
-
-        .glass-panel-interactive {
-            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-        .glass-panel-interactive:hover {
-            border-color: rgba(0, 243, 255, 0.4);
-            box-shadow: 0 0 20px rgba(0, 243, 255, 0.15);
-            background: rgba(18, 30, 58, 0.7);
-        }
-
-        .glow-text-cyan {
-            text-shadow: 0 0 8px rgba(0, 243, 255, 0.5);
-        }
-        .glow-text-purple {
-            text-shadow: 0 0 8px rgba(168, 85, 247, 0.5);
-        }
-
-        /* Desktop Wallpaper Simulation Background */
-        body {
-            background: radial-gradient(circle at 50% 20%, #111836 0%, #070a14 70%, #020408 100%);
-            background-attachment: fixed;
-            min-height: 100vh;
-            color: #e2e8f0;
-            font-family: 'Inter', system-ui, -apple-system, sans-serif;
-            overflow-x: hidden;
-        }
-    </style>
-</head>
-<body class="p-3 sm:p-6 text-slate-200">
-
-    <!-- Ambient Grid Effect -->
-    <div class="fixed inset-0 pointer-events-none opacity-20 bg-[linear-gradient(to_right,#1f293d_1px,transparent_1px),linear-gradient(to_bottom,#1f293d_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)]"></div>
-
-    <!-- MAIN APP CONTAINER / WRAPPER -->
-    <div id="appContainer" class="max-w-7xl mx-auto transition-all duration-500 ease-in-out">
-        
-        <!-- HEADER SECTION -->
-        <header class="glass-panel rounded-2xl p-4 sm:p-5 mb-6 relative overflow-hidden border border-cyan-500/20 shadow-glass">
-            <!-- Background Glow Orbs -->
-            <div class="absolute -top-12 -left-12 w-40 h-40 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
-            <div class="absolute -bottom-12 -right-12 w-40 h-40 bg-purple-500/15 rounded-full blur-3xl pointer-events-none"></div>
-
-            <div class="flex flex-col lg:flex-row items-center justify-between gap-4 relative z-10">
-                
-                <!-- Title & Status -->
-                <div class="flex items-center gap-4 w-full lg:w-auto justify-between lg:justify-start">
-                    <div class="flex items-center gap-3">
-                        <div class="relative flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500/20 to-purple-600/20 border border-cyan-400/40 shadow-neon-cyan">
-                            <i data-lucide="github" class="w-7 h-7 text-cyan-300"></i>
-                            <span class="absolute -bottom-1 -right-1 flex h-3.5 w-3.5">
-                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                <span class="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-slate-900"></span>
-                            </span>
-                        </div>
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <h1 class="text-xl sm:text-2xl font-bold bg-gradient-to-r from-cyan-300 via-sky-100 to-purple-300 bg-clip-text text-transparent tracking-wide">
-                                    Freeda GitHub Manager
-                                </h1>
-                                <span class="px-2 py-0.5 text-xs font-mono rounded-full bg-cyan-950/80 border border-cyan-500/30 text-cyan-300">v2.4</span>
-                            </div>
-                            <p class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
-                                <span class="inline-block w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-                                Connected to <span class="text-slate-300 font-mono">github.com/freeda-ecosystem</span>
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Toggle Mode (Widget View) for small mobile view -->
-                    <button id="toggleWidgetBtnMobile" class="lg:hidden p-2 rounded-xl bg-slate-800/80 border border-cyan-500/30 text-cyan-300 hover:bg-slate-700">
-                        <i data-lucide="layout-grid" class="w-5 h-5"></i>
-                    </button>
-                </div>
-
-                <!-- Quick Stats Row -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full lg:w-auto">
-                    <!-- Stat 1 -->
-                    <div class="glass-panel rounded-xl p-2.5 px-3.5 flex items-center gap-3 border-cyan-500/15">
-                        <div class="p-2 rounded-lg bg-cyan-500/10 text-cyan-400">
-                            <i data-lucide="folder-git-2" class="w-4 h-4"></i>
-                        </div>
-                        <div>
-                            <div class="text-xs text-slate-400 font-medium">Active Repos</div>
-                            <div class="text-lg font-bold text-slate-100 font-mono">14</div>
-                        </div>
-                    </div>
-
-                    <!-- Stat 2 -->
-                    <div class="glass-panel rounded-xl p-2.5 px-3.5 flex items-center gap-3 border-purple-500/15">
-                        <div class="p-2 rounded-lg bg-purple-500/10 text-purple-400">
-                            <i data-lucide="git-pull-request" class="w-4 h-4"></i>
-                        </div>
-                        <div>
-                            <div class="text-xs text-slate-400 font-medium">Open PRs</div>
-                            <div class="text-lg font-bold text-slate-100 font-mono" id="statOpenPRs">5</div>
-                        </div>
-                    </div>
-
-                    <!-- Stat 3 -->
-                    <div class="glass-panel rounded-xl p-2.5 px-3.5 flex items-center gap-3 border-amber-500/15">
-                        <div class="p-2 rounded-lg bg-amber-500/10 text-amber-400">
-                            <i data-lucide="eye" class="w-4 h-4"></i>
-                        </div>
-                        <div>
-                            <div class="text-xs text-slate-400 font-medium">Reviews Due</div>
-                            <div class="text-lg font-bold text-slate-100 font-mono">2</div>
-                        </div>
-                    </div>
-
-                    <!-- Stat 4 -->
-                    <div class="glass-panel rounded-xl p-2.5 px-3.5 flex items-center gap-3 border-emerald-500/15">
-                        <div class="p-2 rounded-lg bg-emerald-500/10 text-emerald-400">
-                            <i data-lucide="activity" class="w-4 h-4"></i>
-                        </div>
-                        <div>
-                            <div class="text-xs text-slate-400 font-medium">CI Build</div>
-                            <div class="text-xs font-bold text-emerald-400 flex items-center gap-1 mt-0.5">
-                                <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Passing
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Profile & Controls -->
-                <div class="flex items-center gap-3 w-full lg:w-auto justify-end border-t lg:border-t-0 border-slate-800/80 pt-3 lg:pt-0">
-                    <button id="syncBtn" onclick="triggerLiveSync()" class="px-3.5 py-2 rounded-xl glass-panel text-xs font-medium text-cyan-300 hover:text-white border-cyan-500/30 hover:border-cyan-400 flex items-center gap-2 transition-all">
-                        <i data-lucide="refresh-cw" id="syncIcon" class="w-3.5 h-3.5"></i>
-                        <span id="syncText">Sync Data</span>
-                    </button>
-
-                    <button id="toggleWidgetBtn" onclick="toggleWidgetMode()" class="hidden lg:flex px-3.5 py-2 rounded-xl glass-panel text-xs font-medium text-purple-300 hover:text-white border-purple-500/30 hover:border-purple-400 items-center gap-2 transition-all">
-                        <i data-lucide="maximize-2" id="widgetIcon" class="w-3.5 h-3.5"></i>
-                        <span id="widgetText">Compact Mode</span>
-                    </button>
-
-                    <div class="flex items-center gap-2 pl-2 border-l border-slate-700/50">
-                        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80" alt="Avatar" class="w-9 h-9 rounded-full ring-2 ring-cyan-400/50 object-cover">
-                        <div class="hidden sm:block text-left text-xs">
-                            <div class="font-semibold text-slate-200">Alex Freeda</div>
-                            <div class="text-slate-400 text-[10px]">Lead Arch</div>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-        </header>
-
-        <!-- TOP INTERACTIVE CONTROL BAR -->
-        <div class="glass-panel rounded-2xl p-3 sm:p-4 mb-6 flex flex-col sm:flex-row gap-3 items-center justify-between border-cyan-500/15">
-            <!-- Search Input -->
-            <div class="relative w-full sm:w-80">
-                <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                <input type="text" id="searchInput" onkeyup="filterItems()" placeholder="Search repos, PRs, issues..." class="w-full bg-slate-900/60 border border-slate-700/60 rounded-xl pl-10 pr-4 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-all placeholder:text-slate-500">
-            </div>
-
-            <!-- Tab Navigation Switches -->
-            <div class="flex items-center p-1 bg-slate-900/80 rounded-xl border border-slate-800/80 w-full sm:w-auto overflow-x-auto">
-                <button id="tab-repos" onclick="switchTab('repos')" class="tab-btn flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs font-medium text-cyan-300 bg-slate-800 border border-cyan-500/30 transition-all flex items-center justify-center gap-2 shadow-sm">
-                    <i data-lucide="folder-git-2" class="w-3.5 h-3.5"></i>
-                    Repositories
-                </button>
-                <button id="tab-prs" onclick="switchTab('prs')" class="tab-btn flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition-all flex items-center justify-center gap-2">
-                    <i data-lucide="git-pull-request" class="w-3.5 h-3.5"></i>
-                    Pull Requests
-                    <span class="ml-1 px-1.5 py-0.2 text-[10px] bg-purple-500/20 text-purple-300 rounded-full font-mono">5</span>
-                </button>
-                <button id="tab-issues" onclick="switchTab('issues')" class="tab-btn flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition-all flex items-center justify-center gap-2">
-                    <i data-lucide="circle-dot" class="w-3.5 h-3.5"></i>
-                    Issues & Board
-                </button>
-            </div>
-
-            <!-- Create Action Trigger -->
-            <button onclick="openCreatePRModal()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 shadow-neon-cyan transition-all transform hover:-translate-y-0.5 active:translate-y-0">
-                <i data-lucide="plus" class="w-4 h-4 stroke-[3]"></i>
-                New Pull Request
-            </button>
-        </div>
-
-        <!-- TAB CONTENT SECTION 1: REPOSITORIES -->
-        <div id="content-repos" class="tab-content space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="repoGrid">
-                
-                <!-- Repo Card 1 -->
-                <div class="glass-panel glass-panel-interactive rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between group">
-                    <div class="absolute top-0 right-0 w-24 h-24 bg-cyan-500/5 rounded-bl-full pointer-events-none group-hover:bg-cyan-500/10 transition-all"></div>
-                    <div>
-                        <div class="flex items-start justify-between mb-3">
-                            <div class="flex items-center gap-2.5">
-                                <div class="p-2 rounded-lg bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
-                                    <i data-lucide="cpu" class="w-4 h-4"></i>
-                                </div>
-                                <div>
-                                    <h3 class="font-bold text-slate-100 group-hover:text-cyan-300 transition-colors">freeda-core-agent</h3>
-                                    <span class="text-[10px] text-slate-400 font-mono">Public • Python</span>
-                                </div>
-                            </div>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> CI Passed
-                            </span>
-                        </div>
-                        <p class="text-xs text-slate-400 line-clamp-2 mb-4">
-                            Autonomous agent framework with local LLM integration and real-time desktop control.
-                        </p>
-                    </div>
-
-                    <div>
-                        <div class="flex items-center justify-between text-xs text-slate-400 font-mono border-t border-slate-800/80 pt-3 mb-3">
-                            <span class="flex items-center gap-1 text-slate-300">
-                                <i data-lucide="git-branch" class="w-3.5 h-3.5 text-purple-400"></i> main
-                            </span>
-                            <span class="flex items-center gap-3">
-                                <span class="flex items-center gap-1 hover:text-amber-300 cursor-pointer"><i data-lucide="star" class="w-3.5 h-3.5 text-amber-400"></i> 142</span>
-                                <span class="flex items-center gap-1 hover:text-cyan-300 cursor-pointer"><i data-lucide="git-fork" class="w-3.5 h-3.5 text-cyan-400"></i> 38</span>
-                            </span>
-                        </div>
-
-                        <div class="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px] text-slate-300 flex items-center justify-between">
-                            <div class="truncate mr-2">
-                                <span class="text-slate-500 font-mono">feat:</span> add streaming response handler
-                            </div>
-                            <span class="text-[10px] text-slate-500 whitespace-nowrap">2h ago</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Repo Card 2 -->
-                <div class="glass-panel glass-panel-interactive rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between group">
-                    <div class="absolute top-0 right-0 w-24 h-24 bg-purple-500/5 rounded-bl-full pointer-events-none group-hover:bg-purple-500/10 transition-all"></div>
-                    <div>
-                        <div class="flex items-start justify-between mb-3">
-                            <div class="flex items-center gap-2.5">
-                                <div class="p-2 rounded-lg bg-purple-500/10 text-purple-300 border border-purple-500/20">
-                                    <i data-lucide="layout" class="w-4 h-4"></i>
-                                </div>
-                                <div>
-                                    <h3 class="font-bold text-slate-100 group-hover:text-purple-300 transition-colors">freeda-ui-widgets</h3>
-                                    <span class="text-[10px] text-slate-400 font-mono">Public • TypeScript</span>
-                                </div>
-                            </div>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 flex items-center gap-1">
-                                <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span> Building
-                            </span>
-                        </div>
-                        <p class="text-xs text-slate-400 line-clamp-2 mb-4">
-                            Futuristic desktop widgets & UI components tailored for Freeda OS glassmorphism look.
-                        </p>
-                    </div>
-
-                    <div>
-                        <div class="flex items-center justify-between text-xs text-slate-400 font-mono border-t border-slate-800/80 pt-3 mb-3">
-                            <span class="flex items-center gap-1 text-slate-300">
-                                <i data-lucide="git-branch" class="w-3.5 h-3.5 text-purple-400"></i> feature/github-widget
-                            </span>
-                            <span class="flex items-center gap-3">
-                                <span class="flex items-center gap-1 hover:text-amber-300 cursor-pointer"><i data-lucide="star" class="w-3.5 h-3.5 text-amber-400"></i> 89</span>
-                                <span class="flex items-center gap-1 hover:text-cyan-300 cursor-pointer"><i data-lucide="git-fork" class="w-3.5 h-3.5 text-cyan-400"></i> 12</span>
-                            </span>
-                        </div>
-
-                        <div class="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px] text-slate-300 flex items-center justify-between">
-                            <div class="truncate mr-2">
-                                <span class="text-slate-500 font-mono">style:</span> glow borders & glass panels
-                            </div>
-                            <span class="text-[10px] text-slate-500 whitespace-nowrap">45m ago</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Repo Card 3 -->
-                <div class="glass-panel glass-panel-interactive rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between group">
-                    <div class="absolute top-0 right-0 w-24 h-24 bg-rose-500/5 rounded-bl-full pointer-events-none group-hover:bg-rose-500/10 transition-all"></div>
-                    <div>
-                        <div class="flex items-start justify-between mb-3">
-                            <div class="flex items-center gap-2.5">
-                                <div class="p-2 rounded-lg bg-blue-500/10 text-blue-300 border border-blue-500/20">
-                                    <i data-lucide="server" class="w-4 h-4"></i>
-                                </div>
-                                <div>
-                                    <h3 class="font-bold text-slate-100 group-hover:text-blue-300 transition-colors">freeda-ollama-bridge</h3>
-                                    <span class="text-[10px] text-slate-400 font-mono">Private • Go</span>
-                                </div>
-                            </div>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-rose-500/10 text-rose-400 border border-rose-500/30 flex items-center gap-1">
-                                <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> CI Failed
-                            </span>
-                        </div>
-                        <p class="text-xs text-slate-400 line-clamp-2 mb-4">
-                            High-throughput local LLM inference proxy and token streaming adapter.
-                        </p>
-                    </div>
-
-                    <div>
-                        <div class="flex items-center justify-between text-xs text-slate-400 font-mono border-t border-slate-800/80 pt-3 mb-3">
-                            <span class="flex items-center gap-1 text-slate-300">
-                                <i data-lucide="git-branch" class="w-3.5 h-3.5 text-purple-400"></i> main
-                            </span>
-                            <span class="flex items-center gap-3">
-                                <span class="flex items-center gap-1 hover:text-amber-300 cursor-pointer"><i data-lucide="star" class="w-3.5 h-3.5 text-amber-400"></i> 210</span>
-                                <span class="flex items-center gap-1 hover:text-cyan-300 cursor-pointer"><i data-lucide="git-fork" class="w-3.5 h-3.5 text-cyan-400"></i> 64</span>
-                            </span>
-                        </div>
-
-                        <div class="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px] text-slate-300 flex items-center justify-between">
-                            <div class="truncate mr-2">
-                                <span class="text-slate-500 font-mono">fix:</span> handle socket timeout gracefully
-                            </div>
-                            <span class="text-[10px] text-slate-500 whitespace-nowrap">1d ago</span>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-        </div>
-
-        <!-- TAB CONTENT SECTION 2: PULL REQUESTS -->
-        <div id="content-prs" class="tab-content hidden space-y-4">
-            
-            <!-- PR Filter Toolbar -->
-            <div class="flex items-center justify-between bg-slate-900/40 p-3 rounded-xl border border-slate-800/80">
-                <div class="flex items-center gap-2">
-                    <span class="text-xs text-slate-400 font-medium">Filter:</span>
-                    <button onclick="filterPRCategory('all')" class="pr-filter-btn px-2.5 py-1 rounded-lg text-xs bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">All (5)</button>
-                    <button onclick="filterPRCategory('open')" class="pr-filter-btn px-2.5 py-1 rounded-lg text-xs text-slate-400 hover:bg-slate-800">Open (3)</button>
-                    <button onclick="filterPRCategory('review')" class="pr-filter-btn px-2.5 py-1 rounded-lg text-xs text-slate-400 hover:bg-slate-800">Needs Review (2)</button>
-                </div>
-                <div class="text-xs text-slate-400 font-mono hidden sm:block">
-                    Showing 5 Active Pull Requests
-                </div>
-            </div>
-
-            <div class="space-y-3" id="prList">
-                
-                <!-- PR Item 1 -->
-                <div class="pr-card glass-panel glass-panel-interactive rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4" data-status="review">
-                    <div class="flex items-start gap-3.5">
-                        <div class="p-2.5 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/20 mt-1 sm:mt-0">
-                            <i data-lucide="git-pull-request" class="w-5 h-5"></i>
-                        </div>
-                        <div>
-                            <div class="flex flex-wrap items-center gap-2 mb-1">
-                                <span class="font-mono text-xs text-purple-400 font-semibold">#148</span>
-                                <h4 class="font-bold text-slate-100 hover:text-cyan-300 cursor-pointer transition-colors">
-                                    Pin toolchain and migrate Dev deployment to OIDC
-                                </h4>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-purple-500/10 text-purple-300 border border-purple-500/30">Review Requested</span>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-mono">
-                                <span class="text-slate-300 flex items-center gap-1">
-                                    <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=50" class="w-4 h-4 rounded-full"> Fred Omondi
-                                </span>
-                                <span>• Repo: <span class="text-cyan-400">freeda-core-agent</span></span>
-                                <span>• +142 / -18 lines</span>
-                                <span>• 2h ago</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Actions -->
-                    <div class="flex items-center gap-2 w-full md:w-auto justify-end border-t md:border-t-0 border-slate-800/80 pt-3 md:pt-0">
-                        <button onclick="reviewAction(148, 'Approved')" class="px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-medium flex items-center gap-1.5 transition-all">
-                            <i data-lucide="check" class="w-3.5 h-3.5"></i> Approve
-                        </button>
-                        <button onclick="reviewAction(148, 'Changes Requested')" class="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-medium flex items-center gap-1.5 transition-all">
-                            <i data-lucide="message-square" class="w-3.5 h-3.5"></i> Request Changes
-                        </button>
-                        <button onclick="mergePR(148)" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white text-xs font-medium flex items-center gap-1.5 shadow-neon-purple transition-all">
-                            <i data-lucide="git-merge" class="w-3.5 h-3.5"></i> Merge
-                        </button>
-                    </div>
-                </div>
-
-                <!-- PR Item 2 -->
-                <div class="pr-card glass-panel glass-panel-interactive rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4" data-status="open">
-                    <div class="flex items-start gap-3.5">
-                        <div class="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 mt-1 sm:mt-0">
-                            <i data-lucide="git-pull-request" class="w-5 h-5"></i>
-                        </div>
-                        <div>
-                            <div class="flex flex-wrap items-center gap-2 mb-1">
-                                <span class="font-mono text-xs text-cyan-400 font-semibold">#142</span>
-                                <h4 class="font-bold text-slate-100 hover:text-cyan-300 cursor-pointer transition-colors">
-                                    Rename grabtv-deployments to legacy/ layout
-                                </h4>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">In Progress</span>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-mono">
-                                <span class="text-slate-300 flex items-center gap-1">
-                                    <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=50" class="w-4 h-4 rounded-full"> Sarah Jenkins
-                                </span>
-                                <span>• Repo: <span class="text-cyan-400">freeda-ui-widgets</span></span>
-                                <span>• +88 / -92 lines</span>
-                                <span>• 5h ago</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Actions -->
-                    <div class="flex items-center gap-2 w-full md:w-auto justify-end border-t md:border-t-0 border-slate-800/80 pt-3 md:pt-0">
-                        <button onclick="reviewAction(142, 'Approved')" class="px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-medium flex items-center gap-1.5 transition-all">
-                            <i data-lucide="check" class="w-3.5 h-3.5"></i> Approve
-                        </button>
-                        <button onclick="mergePR(142)" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 text-white text-xs font-medium flex items-center gap-1.5 shadow-neon-purple transition-all">
-                            <i data-lucide="git-merge" class="w-3.5 h-3.5"></i> Merge
-                        </button>
-                    </div>
-                </div>
-
-                <!-- PR Item 3 -->
-                <div class="pr-card glass-panel glass-panel-interactive rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4" data-status="review">
-                    <div class="flex items-start gap-3.5">
-                        <div class="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 mt-1 sm:mt-0">
-                            <i data-lucide="git-pull-request" class="w-5 h-5"></i>
-                        </div>
-                        <div>
-                            <div class="flex flex-wrap items-center gap-2 mb-1">
-                                <span class="font-mono text-xs text-amber-400 font-semibold">#139</span>
-                                <h4 class="font-bold text-slate-100 hover:text-cyan-300 cursor-pointer transition-colors">
-                                    Configure GitHub environments and rulesets for OIDC
-                                </h4>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/30">Draft</span>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-mono">
-                                <span class="text-slate-300 flex items-center gap-1">
-                                    <img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=50" class="w-4 h-4 rounded-full"> David K.
-                                </span>
-                                <span>• Repo: <span class="text-cyan-400">freeda-ollama-bridge</span></span>
-                                <span>• +310 / -4 lines</span>
-                                <span>• 1d ago</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Actions -->
-                    <div class="flex items-center gap-2 w-full md:w-auto justify-end border-t md:border-t-0 border-slate-800/80 pt-3 md:pt-0">
-                        <button onclick="reviewAction(139, 'Commented')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition-all">
-                            <i data-lucide="message-square" class="w-3.5 h-3.5"></i> Comment
-                        </button>
-                    </div>
-                </div>
-
-            </div>
-        </div>
-
-        <!-- TAB CONTENT SECTION 3: ISSUES & KANBAN BOARD -->
-        <div id="content-issues" class="tab-content hidden space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                
-                <!-- Column 1: TODO -->
-                <div class="glass-panel rounded-2xl p-4 border-slate-800 flex flex-col h-full">
-                    <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-800/80">
-                        <div class="flex items-center gap-2">
-                            <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-                            <h3 class="font-bold text-xs uppercase tracking-wider text-slate-300">To Do</h3>
-                        </div>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-800 text-slate-400 font-mono">2</span>
-                    </div>
-
-                    <div class="space-y-3 flex-1" id="col-todo">
-                        <!-- Issue Card -->
-                        <div class="glass-panel glass-panel-interactive rounded-xl p-3.5 border-slate-800 relative group cursor-grab">
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/30">HIGH</span>
-                                <span class="text-[10px] font-mono text-slate-500">GTV-88</span>
-                            </div>
-                            <h4 class="text-xs font-semibold text-slate-200 mb-2">Implement token rate limiting for Ollama API proxy</h4>
-                            <div class="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-800/60">
-                                <span class="flex items-center gap-1"><i data-lucide="user" class="w-3 h-3 text-slate-500"></i> Alex Freeda</span>
-                                <button onclick="moveIssue(this, 'in-progress')" class="hover:text-cyan-300 flex items-center gap-1">Start <i data-lucide="arrow-right" class="w-3 h-3"></i></button>
-                            </div>
-                        </div>
-
-                        <!-- Issue Card -->
-                        <div class="glass-panel glass-panel-interactive rounded-xl p-3.5 border-slate-800 relative group cursor-grab">
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">MEDIUM</span>
-                                <span class="text-[10px] font-mono text-slate-500">GTV-91</span>
-                            </div>
-                            <h4 class="text-xs font-semibold text-slate-200 mb-2">Add dark mode contrast adjustments for widgets</h4>
-                            <div class="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-800/60">
-                                <span class="flex items-center gap-1"><i data-lucide="user" class="w-3 h-3 text-slate-500"></i> Sarah J.</span>
-                                <button onclick="moveIssue(this, 'in-progress')" class="hover:text-cyan-300 flex items-center gap-1">Start <i data-lucide="arrow-right" class="w-3 h-3"></i></button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Column 2: IN PROGRESS -->
-                <div class="glass-panel rounded-2xl p-4 border-cyan-500/20 flex flex-col h-full">
-                    <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-800/80">
-                        <div class="flex items-center gap-2">
-                            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
-                            <h3 class="font-bold text-xs uppercase tracking-wider text-cyan-300">In Progress</h3>
-                        </div>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] bg-cyan-950/80 text-cyan-300 font-mono">1</span>
-                    </div>
-
-                    <div class="space-y-3 flex-1" id="col-in-progress">
-                        <!-- Issue Card -->
-                        <div class="glass-panel glass-panel-interactive rounded-xl p-3.5 border-cyan-500/30 relative group cursor-grab shadow-sm">
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">IN PROGRESS</span>
-                                <span class="text-[10px] font-mono text-cyan-400">GTV-20</span>
-                            </div>
-                            <h4 class="text-xs font-semibold text-slate-100 mb-2">GitHub Manager Widget redesign with neon glowing UI</h4>
-                            <div class="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-800/60">
-                                <span class="flex items-center gap-1 text-slate-300"><i data-lucide="user" class="w-3 h-3 text-cyan-400"></i> Alex Freeda</span>
-                                <button onclick="moveIssue(this, 'done')" class="hover:text-emerald-400 flex items-center gap-1">Complete <i data-lucide="check-circle" class="w-3 h-3"></i></button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Column 3: DONE -->
-                <div class="glass-panel rounded-2xl p-4 border-emerald-500/20 flex flex-col h-full">
-                    <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-800/80">
-                        <div class="flex items-center gap-2">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-                            <h3 class="font-bold text-xs uppercase tracking-wider text-emerald-400">Done</h3>
-                        </div>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-950/80 text-emerald-300 font-mono">2</span>
-                    </div>
-
-                    <div class="space-y-3 flex-1" id="col-done">
-                        <!-- Issue Card -->
-                        <div class="glass-panel rounded-xl p-3.5 border-emerald-500/20 opacity-75 relative group">
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">COMPLETED</span>
-                                <span class="text-[10px] font-mono text-slate-500">GTV-18</span>
-                            </div>
-                            <h4 class="text-xs font-semibold text-slate-300 line-through mb-2">Setup GitHub OAuth authentication scope</h4>
-                            <div class="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-800/60">
-                                <span class="flex items-center gap-1"><i data-lucide="check-circle-2" class="w-3 h-3 text-emerald-400"></i> Closed</span>
-                                <span class="text-[10px] text-slate-500">Yesterday</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-        </div>
-
-    </div>
-
-    <!-- CREATE PULL REQUEST MODAL -->
-    <div id="createPrModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden transition-opacity duration-300 opacity-0">
-        <div class="glass-panel max-w-lg w-full rounded-2xl p-6 border-cyan-500/30 shadow-neon-cyan relative transform transition-transform duration-300 scale-95" id="modalCard">
-            <!-- Modal Header -->
-            <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-800">
-                <div class="flex items-center gap-2">
-                    <div class="p-2 rounded-lg bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
-                        <i data-lucide="git-pull-request" class="w-5 h-5"></i>
-                    </div>
-                    <h3 class="text-lg font-bold text-slate-100">Create New Pull Request</h3>
-                </div>
-                <button onclick="closeCreatePRModal()" class="text-slate-400 hover:text-slate-200 p-1 rounded-lg hover:bg-slate-800">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
-            </div>
-
-            <!-- Form -->
-            <form id="prForm" onsubmit="handlePRSubmit(event)" class="space-y-4">
-                <div>
-                    <label class="block text-xs font-medium text-slate-300 mb-1">Target Repository</label>
-                    <select id="prRepo" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-200 focus:border-cyan-400 focus:outline-none">
-                        <option value="freeda-core-agent">freeda-core-agent</option>
-                        <option value="freeda-ui-widgets">freeda-ui-widgets</option>
-                        <option value="freeda-ollama-bridge">freeda-ollama-bridge</option>
-                    </select>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-medium text-slate-300 mb-1">PR Title</label>
-                    <input type="text" id="prTitle" required placeholder="e.g. feat: add glassy toast notifications" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-200 focus:border-cyan-400 focus:outline-none">
-                </div>
-
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-medium text-slate-300 mb-1">Base Branch</label>
-                        <input type="text" value="main" readonly class="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-400 font-mono">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-300 mb-1">Compare Branch</label>
-                        <input type="text" id="prBranch" required placeholder="feature/new-widget" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-200 font-mono focus:border-cyan-400 focus:outline-none">
-                    </div>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-medium text-slate-300 mb-1">Description</label>
-                    <textarea id="prDesc" rows="3" placeholder="Summary of changes and tests..." class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-200 focus:border-cyan-400 focus:outline-none resize-none"></textarea>
-                </div>
-
-                <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
-                    <button type="button" onclick="closeCreatePRModal()" class="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-slate-200">Cancel</button>
-                    <button type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-xs shadow-neon-cyan transition-all">
-                        Submit Pull Request
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- NOTIFICATION TOAST CONTAINER -->
-    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none"></div>
-
-    <script>
-        // Initialize Lucide Icons
-        lucide.createIcons();
-
-        // TAB SWITCHING LOGIC
-        function switchTab(tabName) {
-            // Hide all tab contents
-            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-            
-            // Remove active styles from all buttons
-            document.querySelectorAll('.tab-btn').forEach(btn => {
-                btn.className = 'tab-btn flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition-all flex items-center justify-center gap-2';
-            });
-
-            // Show target content
-            const targetContent = document.getElementById(`content-${tabName}`);
-            if (targetContent) targetContent.classList.remove('hidden');
-
-            // Highlight active button
-            const activeBtn = document.getElementById(`tab-${tabName}`);
-            if (activeBtn) {
-                activeBtn.className = 'tab-btn flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs font-medium text-cyan-300 bg-slate-800 border border-cyan-500/30 transition-all flex items-center justify-center gap-2 shadow-sm';
-            }
-        }
-
-        // FLOATING COMPACT WIDGET MODE TOGGLE
-        let isWidgetMode = false;
-        function toggleWidgetMode() {
-            const container = document.getElementById('appContainer');
-            const widgetText = document.getElementById('widgetText');
-            const widgetIcon = document.getElementById('widgetIcon');
-
-            isWidgetMode = !isWidgetMode;
-
-            if (isWidgetMode) {
-                container.classList.add('max-w-xl', 'scale-95');
-                container.classList.remove('max-w-7xl');
-                widgetText.innerText = "Expand View";
-                showToast("Switched to Compact Desktop Overlay Mode", "info");
-            } else {
-                container.classList.remove('max-w-xl', 'scale-95');
-                container.classList.add('max-w-7xl');
-                widgetText.innerText = "Compact Mode";
-                showToast("Restored Full Dashboard View", "info");
-            }
-        }
-
-        // LIVE SYNC ANIMATION SIMULATION
-        function triggerLiveSync() {
-            const syncIcon = document.getElementById('syncIcon');
-            const syncText = document.getElementById('syncText');
-
-            syncIcon.classList.add('animate-spin', 'text-cyan-400');
-            syncText.innerText = "Syncing...";
-
-            setTimeout(() => {
-                syncIcon.classList.remove('animate-spin', 'text-cyan-400');
-                syncText.innerText = "Sync Data";
-                showToast("GitHub sync complete. All repositories up to date.", "success");
-            }, 1200);
-        }
-
-        // REVIEW ACTION (Approve / Request Changes)
-        function reviewAction(prNumber, actionType) {
-            showToast(`PR #${prNumber} marked as ${actionType}`, "purple");
-        }
-
-        // MERGE PR ACTION
-        function mergePR(prNumber) {
-            const prList = document.getElementById('prList');
-            showToast(`Pull Request #${prNumber} successfully merged into main!`, "success");
-            
-            // Update Stat Count
-            const statPRs = document.getElementById('statOpenPRs');
-            if (statPRs) {
-                let count = parseInt(statPRs.innerText) || 5;
-                if (count > 0) statPRs.innerText = count - 1;
-            }
-        }
-
-        // PR FILTER CATEGORY TOGGLE
-        function filterPRCategory(category) {
-            const prCards = document.querySelectorAll('.pr-card');
-            prCards.forEach(card => {
-                if (category === 'all') {
-                    card.classList.remove('hidden');
-                } else if (category === 'open' && card.dataset.status === 'open') {
-                    card.classList.remove('hidden');
-                } else if (category === 'review' && card.dataset.status === 'review') {
-                    card.classList.remove('hidden');
-                } else {
-                    card.classList.add('hidden');
-                }
-            });
-        }
-
-        // KANBAN MOVE ISSUE LOGIC
-        function moveIssue(btnElement, targetCol) {
-            const card = btnElement.closest('.glass-panel');
-            if (targetCol === 'in-progress') {
-                document.getElementById('col-in-progress').appendChild(card);
-                btnElement.outerHTML = `<button onclick="moveIssue(this, 'done')" class="hover:text-emerald-400 flex items-center gap-1">Complete <i data-lucide="check-circle" class="w-3 h-3"></i></button>`;
-                showToast("Issue moved to In Progress", "info");
-            } else if (targetCol === 'done') {
-                document.getElementById('col-done').appendChild(card);
-                card.classList.add('opacity-75');
-                btnElement.outerHTML = `<span class="text-[10px] text-emerald-400 font-semibold">Done</span>`;
-                showToast("Issue marked as Complete", "success");
-            }
-            lucide.createIcons();
-        }
-
-        // CREATE PR MODAL LOGIC
-        function openCreatePRModal() {
-            const modal = document.getElementById('createPrModal');
-            const modalCard = document.getElementById('modalCard');
-            modal.classList.remove('hidden');
-            setTimeout(() => {
-                modal.classList.remove('opacity-0');
-                modalCard.classList.remove('scale-95');
-                modalCard.classList.add('scale-100');
-            }, 10);
-        }
-
-        function closeCreatePRModal() {
-            const modal = document.getElementById('createPrModal');
-            const modalCard = document.getElementById('modalCard');
-            modal.classList.add('opacity-0');
-            modalCard.classList.remove('scale-100');
-            modalCard.classList.add('scale-95');
-            setTimeout(() => {
-                modal.classList.add('hidden');
-            }, 300);
-        }
-
-        function handlePRSubmit(e) {
-            e.preventDefault();
-            const title = document.getElementById('prTitle').value;
-            const repo = document.getElementById('prRepo').value;
-            
-            closeCreatePRModal();
-            showToast(`Created PR: "${title}" in ${repo}`, "success");
-            
-            // Increment stat
-            const statPRs = document.getElementById('statOpenPRs');
-            if (statPRs) {
-                let count = parseInt(statPRs.innerText) || 5;
-                statPRs.innerText = count + 1;
-            }
-
-            // Reset form
-            document.getElementById('prForm').reset();
-        }
-
-        // SEARCH FILTER FUNCTION
-        function filterItems() {
-            const query = document.getElementById('searchInput').value.toLowerCase();
-            
-            // Filter Repos
-            document.querySelectorAll('#repoGrid > div').forEach(card => {
-                const text = card.innerText.toLowerCase();
-                if (text.includes(query)) {
-                    card.classList.remove('hidden');
-                } else {
-                    card.classList.add('hidden');
-                }
-            });
-
-            // Filter PRs
-            document.querySelectorAll('.pr-card').forEach(card => {
-                const text = card.innerText.toLowerCase();
-                if (text.includes(query)) {
-                    card.classList.remove('hidden');
-                } else {
-                    card.classList.add('hidden');
-                }
-            });
-        }
-
-        // TOAST NOTIFICATION UTILITY
-        function showToast(message, type = "info") {
-            const toastContainer = document.getElementById('toastContainer');
-            const toast = document.createElement('div');
-            toast.className = `glass-panel pointer-events-auto px-4 py-3 rounded-xl border text-xs font-medium flex items-center gap-2.5 shadow-lg transform transition-all duration-300 translate-y-4 opacity-0`;
-            
-            let borderColor = "border-cyan-500/40";
-            let icon = "info";
-            let iconColor = "text-cyan-400";
-
-            if (type === "success") {
-                borderColor = "border-emerald-500/40";
-                icon = "check-circle-2";
-                iconColor = "text-emerald-400";
-            } else if (type === "purple") {
-                borderColor = "border-purple-500/40";
-                icon = "sparkles";
-                iconColor = "text-purple-400";
-            }
-
-            toast.classList.add(borderColor);
-            toast.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4 ${iconColor}"></i> <span class="text-slate-100">${message}</span>`;
-            
-            toastContainer.appendChild(toast);
-            lucide.createIcons();
-
-            setTimeout(() => {
-                toast.classList.remove('translate-y-4', 'opacity-0');
-            }, 10);
-
-            setTimeout(() => {
-                toast.classList.add('translate-y-4', 'opacity-0');
-                setTimeout(() => toast.remove(), 300);
-            }, 3500);
-        }
-    </script>
-</body>
-</html>
-"""
 
 def main() -> None:
-    # The page already has its own dark radial-gradient body; keep the window
-    # transparent so the native title bar (if any) doesn't fight it.
+    api = Api()
     window = webview.create_window(
-        "Freeda GitHub Manager",
+        "Freeda GitHub",
         html=PAGE,
-        width=1400,
-        height=900,
-        min_size=(900, 600),
+        width=1380,
+        height=860,
+        min_size=(980, 600),
+        frameless=True,
+        easy_drag=False,
+        transparent=True,
         resizable=True,
-        background_color="#070a14",
+        js_api=api,
     )
-
-    def on_loaded() -> None:
-        print("[github] page loaded", flush=True)
-        # The compact/full toggle is driven by a CSS class on #appContainer.
-        # We keep the default (full) so the widget looks like the screenshot.
-        # Toggling it from the page's own button still works.
-
-    window.events.loaded += on_loaded
-
+    api.win = window
     try:
-        webview.start(debug=True)
+        webview.start(debug=False)
     except KeyboardInterrupt:
         sys.exit(0)
 

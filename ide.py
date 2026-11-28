@@ -6,7 +6,7 @@ Run:  python ide.py            (edits the current folder)
 The same page is embedded by the workspace (``workspace.py``) as an overlay;
 it then talks to ``WorkspaceApi.ide_call`` instead of its own window bridge.
 
-Keys: Cmd/Ctrl+K palette · S save · R run · B files · J panel · L Freeda panel ·
+Keys: Cmd/Ctrl+K palette · S save · R run · B files · G git · J panel · L Freeda panel ·
       Ctrl+` new terminal
 """
 from __future__ import annotations
@@ -25,6 +25,17 @@ from typing import Any, Callable, Optional
 import webview
 
 import prompts
+
+try:  # shared git helpers; without them the git panel hides itself and the tree stays plain
+    import gitkit
+
+    _GitMixin = gitkit.GitApiMixin
+except Exception as _gk_exc:  # noqa: BLE001 - the IDE must still open
+    gitkit = None  # type: ignore[assignment]
+    print(f"[ide] git panel unavailable: {_gk_exc}", flush=True)
+
+    class _GitMixin:  # type: ignore[no-redef]
+        pass
 
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".idea", ".vscode", "dist", "build"}
 EXTS = {".py", ".md", ".yaml", ".yml", ".json", ".html", ".js", ".ts", ".tsx", ".jsx", ".txt",
@@ -52,7 +63,7 @@ def _opencode_model() -> str:
         return ""
 
 
-class Api:
+class Api(_GitMixin):
     def __init__(self, root: Optional[str] = None, push: Optional[Push] = None) -> None:
         self.root = os.path.realpath(root or os.environ.get("FREEDA_PROJECT") or os.getcwd())
         self.win = None
@@ -111,17 +122,24 @@ class Api:
         return {"ok": True, **self.info()}
 
     def list_files(self) -> dict:
+        """Every project file for the tree (git's own list when this is a repo, so .gitignore is respected)."""
+        if gitkit is not None:
+            try:
+                data = self._repo_obj().files(cap=5000)
+                return {**self.info(), "files": data["files"], "git": data["git"], "truncated": data["truncated"]}
+            except Exception as exc:  # noqa: BLE001 - fall back to the plain walk below
+                print(f"[ide] file list via git failed: {exc}", flush=True)
         out = []
         for dp, dn, fn in os.walk(self.root):
             dn[:] = sorted(d for d in dn if d not in SKIP_DIRS and not d.startswith("."))
-            if dp[len(self.root):].count(os.sep) > 3:
+            if dp[len(self.root):].count(os.sep) > 5:
                 dn[:] = []
             for f in sorted(fn):
                 if os.path.splitext(f)[1].lower() in EXTS:
                     out.append(os.path.relpath(os.path.join(dp, f), self.root))
-            if len(out) > 300:
+            if len(out) > 2000:
                 break
-        return {**self.info(), "files": out}
+        return {**self.info(), "files": out, "git": False, "truncated": len(out) > 2000}
 
     def read(self, rel: str) -> dict:
         try:
@@ -137,6 +155,24 @@ class Api:
         try:
             with open(self._safe(rel), "w", encoding="utf-8") as fh:
                 fh.write(text)
+            return {"ok": True}
+        except Exception as exc:  # noqa: BLE001
+            return {"error": f"{type(exc).__name__}: {exc}"}
+
+    def new_file(self, rel: str) -> dict:
+        """Create an empty file (and any missing folders) inside the project. Never overwrites."""
+        try:
+            rel = str(rel or "").strip().replace("\\", "/").lstrip("/")
+            if not rel or rel.endswith("/"):
+                return {"error": "Give the file a name"}
+            if ".git" in rel.split("/"):
+                return {"error": "Files inside .git cannot be created here"}
+            p = self._safe(rel)
+            if os.path.exists(p):
+                return {"error": "That file already exists"}
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "x", encoding="utf-8"):
+                pass
             return {"ok": True}
         except Exception as exc:  # noqa: BLE001
             return {"error": f"{type(exc).__name__}: {exc}"}
@@ -532,7 +568,7 @@ def _clip(value: Any, limit: int = 1200) -> str:
     return text if len(text) <= limit else text[:limit] + "…"
 
 
-PAGE = r"""<!DOCTYPE html>
+_PAGE_TEMPLATE = r"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Freeda Code</title>
 <style>
 :root{--h:214;--text:#eaf1ff;--dim:#8ea0c4;--faint:#55658a;--acc:#8ab4ff;--ah:hsl(var(--h),100%,78%);--line:rgba(90,140,230,.2);--hi:rgba(120,180,255,.5);--card:rgba(255,255,255,.04);--mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
@@ -552,11 +588,11 @@ header{display:flex;align-items:center;border-bottom:1px solid var(--line);paddi
 .hb:hover{color:var(--text);border-color:var(--line)}.hb.on{color:var(--text);border-color:rgba(138,180,255,.35);background:rgba(138,180,255,.1)}
 #run{color:var(--acc);border-color:rgba(138,180,255,.35)}#run:hover{background:rgba(138,180,255,.16)}
 #cl{width:24px;height:24px;border-radius:50%;color:var(--faint);font-size:11px;margin-left:4px}#cl:hover{color:#fff;background:rgba(248,113,113,.35)}
-#body{display:grid;grid-template-columns:var(--sw,210px) minmax(0,1fr) var(--pw,310px);min-height:0}
-body.nos #body{--sw:0px}body.nop #body{--pw:0px}
-#side,#fp{min-width:0;overflow:hidden;display:flex;flex-direction:column}
+#body{display:grid;grid-template-columns:var(--sw,236px) var(--gw,296px) minmax(0,1fr) var(--pw,310px);min-height:0}
+body.nos #body{--sw:0px}body.nog #body{--gw:0px}body.nop #body{--pw:0px}
+#side,#fp,#gp{min-width:0;overflow:hidden;display:flex;flex-direction:column}
 #side{border-right:1px solid var(--line)}#fp{border-left:1px solid var(--line)}
-body.nos #side,body.nop #fp{border:0}
+body.nos #side,body.nog #gp,body.nop #fp{border:0}
 #stabs{display:flex;gap:4px;padding:10px 10px 6px}
 #stabs button{padding:3px 11px;border-radius:999px;color:var(--dim);font-size:11px;border:1px solid transparent}
 #stabs button.on{color:var(--text);background:rgba(138,180,255,.1);border-color:rgba(138,180,255,.3)}
@@ -607,6 +643,51 @@ body.multi #tlist{display:block}
 .tfb pre{flex:1;margin:0;overflow:auto;font:11.5px/1.5 var(--mono);color:#d5def5;white-space:pre-wrap}
 .tfb input{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:7px;color:var(--text);font:11.5px var(--mono);padding:4px 8px;outline:0}
 #tout .ok{color:var(--ah)}#tout .er{color:#fca5a5}
+/* file tree */
+#side,#gp{position:relative}
+#sh{display:flex;align-items:center;padding-right:8px}#sh #stabs{flex:1;min-width:0}
+#stools{display:flex;gap:1px}
+#sfw{padding:0 10px 6px}
+#sfil{width:100%;background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:8px;color:var(--text);font:11.5px var(--mono);padding:4px 9px;outline:0;-webkit-user-select:text;user-select:text}
+#sfil:focus{border-color:var(--hi)}#sfil::placeholder{color:var(--faint)}
+#snw{display:none;padding:0 10px 6px}#snf{width:100%;background:rgba(138,180,255,.07);border:1px solid rgba(138,180,255,.35);border-radius:8px;color:var(--text);font:11.5px var(--mono);padding:4px 9px;outline:0;-webkit-user-select:text;user-select:text}
+#side[data-s=sym] #sfw,#side[data-s=sym] #snw,#side[data-s=sym] #stools{display:none}
+#slist{outline:0;padding:2px 6px 10px}
+.tr{display:flex;align-items:center;height:22px;padding:0 6px 0 6px;border-radius:6px;color:var(--dim);cursor:pointer;white-space:nowrap;min-width:0}
+.tr:hover{color:var(--text);background:rgba(138,180,255,.07)}.tr.on{color:var(--text);background:rgba(138,180,255,.13)}
+#slist:focus .tr.cur{box-shadow:inset 0 0 0 1px rgba(138,180,255,.4)}
+.tr .gd{font:11px var(--mono);color:rgba(110,130,180,.55);white-space:pre;flex:none}
+.tr .ch{font:11px var(--mono);width:2ch;flex:none;color:var(--faint);text-align:left}
+.tr.d{color:#b9c8e8}.tr.d:hover{color:var(--text)}
+.tr .nm{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;font-size:12px}
+.tr .ct{font:10px var(--mono);color:var(--faint);margin-left:6px}
+.tr .gs,.tr .gdot{margin-left:6px}
+.tr .od{width:6px;height:6px;border-radius:50%;background:var(--ah);margin-left:6px;flex:none}
+/* edge grips */
+.grip{position:absolute;top:0;bottom:0;right:0;width:6px;cursor:ew-resize;z-index:3}.grip:hover{background:rgba(138,180,255,.18)}
+/* git panel */
+#gp{background:rgba(4,9,22,.22);border-right:1px solid var(--line)}
+body.nog #gp,body.nogit #gp,body.nogit #tg{display:none}
+#gh{display:flex;align-items:center;gap:6px;padding:10px 8px 4px 14px;min-height:42px}
+#gbr{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden}
+#gbr b{font-weight:500;overflow:hidden;text-overflow:ellipsis}#gbr .ab{font:11px var(--mono);color:var(--dim)}#gbr .up{color:#86efac}#gbr .dn{color:#fcd34d}
+#gtabs{display:flex;gap:2px;padding:2px 8px 7px;border-bottom:1px solid var(--line)}
+#gtabs button{padding:3px 9px;border-radius:999px;color:var(--dim);font-size:11.5px;border:1px solid transparent;white-space:nowrap}
+#gtabs button:hover{color:var(--text)}#gtabs button.on{color:var(--text);background:rgba(138,180,255,.1);border-color:rgba(138,180,255,.3)}
+#gtabs i{font:10px var(--mono);font-style:normal;color:var(--acc);margin-left:5px}
+#gai{flex:none}
+#gbody{flex:1;overflow:auto;min-height:0;padding:4px 4px 12px}
+#gcommit{border-top:1px solid var(--line);padding:8px 10px 10px;display:none}
+body[data-g=changes] #gcommit{display:block}
+#gmsg{width:100%;resize:none;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:9px;color:var(--text);font:12px/1.5 var(--mono);padding:7px 9px;outline:0;-webkit-user-select:text;user-select:text;display:block}
+#gmsg:focus{border-color:var(--hi)}#gmsg::placeholder{color:var(--faint)}
+#gnb{flex:1;min-width:0;background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:999px;color:var(--text);font:11.5px var(--mono);padding:4px 11px;outline:0;-webkit-user-select:text;user-select:text}#gnb:focus{border-color:var(--hi)}
+#gnote{position:absolute;left:10px;right:10px;bottom:10px;padding:6px 10px;border-radius:9px;background:rgba(10,16,38,.96);border:1px solid var(--line);font-size:11.5px;color:var(--text);opacity:0;pointer-events:none;transition:opacity .2s;z-index:4}
+#gnote.bad{color:#fca5a5;border-color:rgba(248,113,113,.4)}
+#gfetch.spin{animation:gspin .9s linear infinite}@keyframes gspin{to{transform:rotate(360deg)}}
+.da{color:#86efac}.dd{color:#fca5a5}.dh{color:#c4b5fd}.dm{color:var(--faint)}
+.fbr{color:var(--acc);font-family:var(--mono);font-size:10.5px}
+/*GITKIT_CSS*/
 /* Freeda panel */
 #fh{display:flex;align-items:center;gap:10px;padding:10px 12px 8px 14px}
 #fh canvas{width:52px;height:52px;flex:none}
@@ -663,10 +744,24 @@ footer .sp{flex:1}footer i{display:inline-block;width:6px;height:6px;border-radi
 <div id="win">
   <header>
     <div id="tabs"></div><div id="drag" class="pywebview-drag-region"></div>
-    <button class="hb" id="run">▶ Run</button><button class="hb on" id="tf">Freeda</button><button id="cl" title="Close">✕</button>
+    <button class="hb" id="run">▶ Run</button><button class="hb on" id="tg" title="Git panel (⌘G)">⎇ git</button><button class="hb on" id="tf">Freeda</button><button id="cl" title="Close">✕</button>
   </header>
   <div id="body">
-    <aside id="side"><div id="stabs"><button class="on" data-s="files">Files</button><button data-s="sym">Symbols</button></div><div id="slist"></div></aside>
+    <aside id="side" data-s="files">
+      <div id="sh"><div id="stabs"><button class="on" data-s="files">Files</button><button data-s="sym">Symbols</button></div>
+        <div id="stools"><button class="tb" id="snew" title="New file">＋</button><button class="tb" id="scoll" title="Collapse all folders">⊟</button><button class="tb" id="sexp" title="Expand all folders">⊞</button></div></div>
+      <div id="snw"><input id="snf" placeholder="path/to/new_file.py, then Enter" spellcheck="false" autocomplete="off"></div>
+      <div id="sfw"><input id="sfil" placeholder="Filter files…" spellcheck="false" autocomplete="off"></div>
+      <div id="slist" tabindex="0"></div><div class="grip" id="sgrip"></div>
+    </aside>
+    <aside id="gp">
+      <div id="gh"><div id="gbr"><b>Git</b></div><button class="tb" id="gfetch" title="Fetch all remotes">⇣</button><button class="tb" id="grefresh" title="Refresh">↻</button></div>
+      <div id="gtabs"><button data-g="changes" class="on">Changes</button><button data-g="graph">Graph</button><button data-g="branches">Branches</button><button data-g="trees">Worktrees</button></div>
+      <div id="gai"></div><div id="gbody"></div>
+      <div id="gcommit"><textarea id="gmsg" rows="3" placeholder="Commit message (⌘↵ to commit)" spellcheck="false"></textarea>
+        <div class="gca"><button class="gb ai" id="gai1" title="Write a message from the changes">✦ Write message</button><button class="gb ai" id="gai2" title="Review the changes before you commit">✦ Review</button></div><button class="gb pri wide" id="gcom">Commit</button></div>
+      <div id="gnote"></div><div class="grip" id="ggrip"></div>
+    </aside>
     <main id="ed">
       <div id="code"><div id="ln"></div><div id="ec"><pre id="hl"></pre><textarea id="ta" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea></div></div>
       <section id="term"><div id="tgrip"></div>
@@ -686,7 +781,7 @@ footer .sp{flex:1}footer i{display:inline-block;width:6px;height:6px;border-radi
       <div id="dock"><input id="q" placeholder="Ask about this code, or tell it what to change…" autocomplete="off" spellcheck="false"><button id="go">➜</button></div>
     </aside>
   </div>
-  <footer><span id="sf">–</span><span class="sp"></span><span id="sp">Ln 1, Col 1</span><span id="sl">Python</span><span>Spaces: 4</span><span id="fm"><i></i>–</span></footer>
+  <footer><span id="sf">–</span><span id="fbr" class="fbr"></span><span class="sp"></span><span id="sp">Ln 1, Col 1</span><span id="sl">Python</span><span>Spaces: 4</span><span id="fm"><i></i>–</span></footer>
 </div>
 <div id="cp"><div id="cpb"><input id="cpi" placeholder="Open a file or run a command…"><div id="cpl"></div></div></div>
 
@@ -697,20 +792,37 @@ const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const EMBED=(()=>{try{return window.parent!==window}catch(e){return true}})();
 const HOST=(()=>{try{return EMBED&&window.parent.FreedaIDEHost||null}catch(e){return null}})();
 const api=()=>HOST||(window.pywebview&&window.pywebview.api?window.pywebview.api:null);
-const LANG={py:'python',md:'markdown',yaml:'yaml',yml:'yaml'};
+const LANG={py:'python',md:'markdown',yaml:'yaml',yml:'yaml',js:'js',mjs:'js',cjs:'js',ts:'js',tsx:'js',jsx:'js',go:'js',rs:'js',java:'js',c:'js',h:'js',cpp:'js',swift:'js',kt:'js',json:'json',sh:'hash',bash:'hash',zsh:'hash',toml:'hash',ini:'hash',cfg:'hash',conf:'hash',rb:'hash',diff:'diff',patch:'diff'};
+const LNAME={py:'Python',md:'Markdown',yaml:'YAML',yml:'YAML',js:'JavaScript',mjs:'JavaScript',ts:'TypeScript',tsx:'TSX',jsx:'JSX',go:'Go',rs:'Rust',java:'Java',c:'C',h:'C',cpp:'C++',swift:'Swift',kt:'Kotlin',json:'JSON',sh:'Shell',bash:'Shell',zsh:'Shell',toml:'TOML',ini:'INI',cfg:'Config',css:'CSS',html:'HTML',sql:'SQL',txt:'Text'};
 const langOf=p=>LANG[p.split('.').pop()]||'text';
+const langName=(p,f)=>f&&f.virtual?'Diff':LNAME[p.split('.').pop()]||'Text';
+const tabTitle=p=>files[p]&&files[p].title?files[p].title:p.split('/').pop();
+/*GITKIT_JS*/
 let files={},tabs=[],cur='',list=[],root='project',stab='files',started=false;
 
 /* ---------- highlighting (blue-tone, no dependencies) ---------- */
 const KW=/^(def|class|import|from|return|if|elif|else|for|while|in|not|and|or|is|try|except|finally|with|as|async|await|lambda|yield|pass|raise|break|continue|global|None|True|False|self)$/;
+const KWJ=/^(function|const|let|var|return|if|else|for|while|do|switch|case|break|continue|new|delete|typeof|instanceof|in|of|import|export|from|default|class|extends|super|this|async|await|yield|try|catch|finally|throw|null|undefined|true|false|interface|type|enum|public|private|protected|static|readonly|func|package|struct|impl|fn|pub|mut|use|mod|trait|match|go|defer|chan|range|void)$/;
+const KWS=/^(if|then|else|elif|fi|for|while|do|done|case|esac|function|in|echo|export|local|return|exit|source|set|unset)$/;
 const RE={python:/(#[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)\b/g,
  yaml:/(#[^\n]*)|("(?:\\.|[^"\\])*"|'[^'\n]*')|\b(\d+(?:\.\d+)?)\b|(\b[\w-]+(?=:))/g,
- markdown:/(^#{1,6} [^\n]*)|(\*\*[^*\n]+\*\*|`[^`\n]+`)|(?!)()|(?!)()/gm};
-function hl(code,lang){const re=RE[lang];if(!re)return esc(code)+'\n';re.lastIndex=0;
+ markdown:/(^#{1,6} [^\n]*)|(\*\*[^*\n]+\*\*|`[^`\n]+`)|(?!)()|(?!)()/gm,
+ js:/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_$][\w$]*)\b/g,
+ hash:/(#[^\n]*)|("(?:\\.|[^"\\\n])*"|'[^'\n]*')|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_][\w-]*)\b/g,
+ json:/()("(?:\\.|[^"\\\n])*")|\b(-?\d+(?:\.\d+)?)\b|\b(true|false|null)\b/g};
+function hl(code,lang){
+ if(lang==='diff')return code.split('\n').map(l=>{const c=l.startsWith('@@')?'dh':/^(diff |index |new file|deleted file|---|\+\+\+)/.test(l)?'dm':l[0]==='+'?'da':l[0]==='-'?'dd':'';return c?'<i class="'+c+'">'+esc(l)+'</i>':esc(l)}).join('\n')+'\n';
+ const re=RE[lang];if(!re)return esc(code)+'\n';re.lastIndex=0;
  let out='',last=0,m,prev='';
  while((m=re.exec(code))){out+=esc(code.slice(last,m.index));let c='';
-  if(m[1])c=lang==='markdown'?'k':'c';else if(m[2])c='s';else if(m[3])c='n';
-  else if(m[4]){c=lang==='python'&&KW.test(m[4])?'k':(lang==='yaml'||code[re.lastIndex]==='('||prev==='def'||prev==='class')?'f':'';prev=m[4]}
+  if(m[1])c=lang==='markdown'?'k':'c';else if(m[2])c=(lang==='json'&&code[re.lastIndex]===':')?'f':'s';else if(m[3])c='n';
+  else if(m[4]){const w=m[4];
+   if(lang==='python')c=KW.test(w)?'k':(code[re.lastIndex]==='('||prev==='def'||prev==='class')?'f':'';
+   else if(lang==='yaml')c='f';
+   else if(lang==='js')c=KWJ.test(w)?'k':(code[re.lastIndex]==='('||prev==='function')?'f':'';
+   else if(lang==='hash')c=KWS.test(w)?'k':'';
+   else if(lang==='json')c='k';
+   prev=w}
   out+=c?'<i class="'+c+'">'+esc(m[0])+'</i>':esc(m[0]);last=re.lastIndex}
  return out+esc(code.slice(last))+'\n'}
 
@@ -727,24 +839,69 @@ ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();const s=t
 function open(p){if(!files[p]){const a=api();
   if(a)return a.read(p).then(r=>{files[p]={text:r.text||('# '+(r.error||'unreadable')),lang:langOf(p),dirty:false};open(p)});
   return}
- if(!tabs.includes(p))tabs.push(p);cur=p;const f=files[p];ta.value=f.text;$('sl').textContent={python:'Python',yaml:'YAML',markdown:'Markdown'}[f.lang]||'Text';
- $('sf').textContent=root+' / '+p;ta.scrollTop=0;paint();renderTabs();renderSide();ta.focus()}
-function closeTab(p){tabs=tabs.filter(t=>t!==p);if(cur===p){cur='';if(tabs.length)open(tabs[tabs.length-1]);else{ta.value='';hlEl.innerHTML='';ln.textContent='';renderTabs()}}else renderTabs()}
-function renderTabs(){$('tabs').innerHTML=tabs.map(p=>'<button class="tab'+(p===cur?' on':'')+(files[p]&&files[p].dirty?' dirty':'')+'" data-p="'+esc(p)+'"><i class="d"></i>'+esc(p.split('/').pop())+'<span class="x" data-x="'+esc(p)+'">✕</span></button>').join('');
+ if(!tabs.includes(p))tabs.push(p);cur=p;const f=files[p];ta.value=f.text;ta.readOnly=!!f.virtual;$('sl').textContent=langName(p,f);
+ $('sf').textContent=root+' / '+(f.virtual?(f.title||p):p);ta.scrollTop=0;paint();renderTabs();if(!f.virtual)revealFile(p);renderSide();ta.focus()}
+function closeTab(p){if(files[p]&&files[p].virtual)delete files[p];tabs=tabs.filter(t=>t!==p);if(cur===p){cur='';if(tabs.length)open(tabs[tabs.length-1]);else{ta.value='';hlEl.innerHTML='';ln.textContent='';renderTabs()}}else renderTabs()}
+function renderTabs(){$('tabs').innerHTML=tabs.map(p=>'<button class="tab'+(p===cur?' on':'')+(files[p]&&files[p].dirty?' dirty':'')+'" data-p="'+esc(p)+'"><i class="d"></i>'+esc(tabTitle(p))+'<span class="x" data-x="'+esc(p)+'">✕</span></button>').join('');
  $('tabs').querySelectorAll('.tab').forEach(b=>b.onclick=e=>{if(e.target.dataset.x)closeTab(e.target.dataset.x);else open(b.dataset.p)})}
-function save(){const f=files[cur];if(!f)return;const a=api();
- const ok=()=>{f.dirty=false;renderTabs();log('Saved '+cur,'ok')};a?a.write(cur,f.text).then(r=>r.error?log(r.error,'er'):ok()):ok()}
+function save(){const f=files[cur];if(!f||f.virtual)return;const a=api();
+ const ok=()=>{f.dirty=false;renderTabs();gSoon();log('Saved '+cur,'ok')};a?a.write(cur,f.text).then(r=>r.error?log(r.error,'er'):ok()):ok()}
 
-/* ---------- sidebar: files + symbols ---------- */
-function renderSide(){const box=$('slist');
- if(stab==='files'){const g={};list.forEach(p=>{const d=p.includes('/')?p.slice(0,p.lastIndexOf('/')):root;(g[d]=g[d]||[]).push(p)});
-  box.innerHTML=Object.keys(g).map(d=>'<div class="dir">'+esc(d)+'</div>'+g[d].map(p=>'<div class="it'+(p===cur?' on':'')+'" data-p="'+esc(p)+'">'+esc(p.split('/').pop())+'</div>').join('')).join('');
-  box.querySelectorAll('.it').forEach(i=>i.onclick=()=>open(i.dataset.p))}
- else syms()}
+/* ---------- sidebar: folding file tree + symbols ---------- */
+let openDirs=new Set(),tfil='',curRow='',gmap={},gdirs=new Set(),rowsFlat=[],openLoaded=false,truncated=false;
+const baseName=p=>p.slice(p.lastIndexOf('/')+1);
+function loadOpen(){const raw=lsGet('ide.open.'+rootPath);openLoaded=raw!=null;try{openDirs=new Set(raw?JSON.parse(raw):[])}catch(e){openDirs=new Set()}}
+function saveOpen(){lsSet('ide.open.'+rootPath,JSON.stringify([...openDirs]))}
+function buildTree(paths){const root={n:'',p:'',d:new Map(),f:[],c:0};
+ for(const p of paths){const parts=p.split('/');let n=root;n.c++;
+  for(let i=0;i<parts.length-1;i++){const k=parts[i];let ch=n.d.get(k);if(!ch){ch={n:k,p:(n.p?n.p+'/':'')+k,d:new Map(),f:[],c:0};n.d.set(k,ch)}n=ch;n.c++}
+  n.f.push(parts[parts.length-1])}
+ return root}
+const byName=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
+function flat(n,depth,anc,out,force){const kids=[];
+ [...n.d.values()].sort((a,b)=>byName(a.n,b.n)).forEach(d=>{let m=d,name=d.n;while(!m.f.length&&m.d.size===1){m=[...m.d.values()][0];name+='/'+m.n}kids.push({t:'d',name,m})});
+ n.f.slice().sort(byName).forEach(f=>kids.push({t:'f',name:f,p:(n.p?n.p+'/':'')+f}));
+ kids.forEach((k,i)=>{const last=i===kids.length-1;
+  if(k.t==='d'){const open=force||openDirs.has(k.m.p)||(!openLoaded&&depth===0);
+   out.push({t:'d',p:k.m.p,name:k.name,depth,anc:anc.slice(),last,open,c:k.m.c});if(open)flat(k.m,depth+1,anc.concat(last),out,force)}
+  else out.push({t:'f',p:k.p,name:k.name,depth,anc:anc.slice(),last})})}
+function rowHTML(r){const guide=r.depth?r.anc.slice(1).map(a=>a?'  ':'│ ').join('')+(r.last?'└─':'├─'):'';
+ const key=r.t+':'+r.p,on=r.t==='f'&&r.p===cur;
+ let tail='';
+ if(r.t==='f'){const f=files[r.p];if(f&&f.dirty)tail+='<i class="od" title="Unsaved"></i>';const g=gmap[r.p];if(g)tail+='<span class="gs '+g+'" title="'+(g==='U'?'Untracked':g==='M'?'Modified':g==='A'?'Added':g==='D'?'Deleted':g==='R'?'Renamed':'Changed')+'">'+g+'</span>'}
+ else{if(!r.open)tail+='<span class="ct">'+r.c+'</span>';if(gdirs.has(r.p))tail+='<i class="gdot" title="Contains changes"></i>'}
+ return'<div class="tr '+r.t+(on?' on':'')+(key===curRow?' cur':'')+'" data-k="'+esc(key)+'" data-t="'+r.t+'" data-p="'+esc(r.p)+'" title="'+esc(r.p)+'" style="padding-left:6px">'
+  +(guide?'<span class="gd">'+guide+'</span>':'')+'<span class="ch">'+(r.t==='d'?(r.open?'▾':'▸'):'')+'</span><span class="nm">'+esc(r.name)+'</span>'+tail+'</div>'}
+function renderTree(){const box=$('slist'),top=box.scrollTop,q=tfil.trim().toLowerCase();
+ const paths=q?list.filter(p=>p.toLowerCase().includes(q)):list,out=[];flat(buildTree(paths),0,[],out,!!q);rowsFlat=out;
+ box.innerHTML=(out.map(rowHTML).join('')||'<div class="gempty">'+(q?'No file matches “'+esc(tfil)+'”':'This folder has no files yet.')+'</div>')
+  +(truncated&&!q?'<div class="gempty">Showing the first 5,000 files. Use the filter to find the rest.</div>':'');
+ box.scrollTop=top}
+function seedOpen(){if(openLoaded)return;rowsFlat.filter(r=>r.t==='d'&&r.depth===0).forEach(r=>openDirs.add(r.p));openLoaded=true}
+function toggleDir(p){seedOpen();if(openDirs.has(p))openDirs.delete(p);else openDirs.add(p);saveOpen();renderTree()}
+function allDirs(){const s=new Set();list.forEach(p=>{const parts=p.split('/');for(let i=1;i<parts.length;i++)s.add(parts.slice(0,i).join('/'))});return s}
+function revealFile(p){const parts=p.split('/');if(parts.length<2){curRow='f:'+p;return}seedOpen();for(let i=1;i<parts.length;i++)openDirs.add(parts.slice(0,i).join('/'));saveOpen();curRow='f:'+p}
+function scrollRow(){const el=$('slist').querySelector('.tr.cur,.tr.on');if(el)el.scrollIntoView({block:'nearest'})}
+function renderSide(){$('side').dataset.s=stab;if(stab==='files'){renderTree();scrollRow()}else syms()}
+$('slist').addEventListener('click',e=>{const r=e.target.closest('.tr');if(!r)return;curRow=r.dataset.k;if(r.dataset.t==='d')toggleDir(r.dataset.p);else open(r.dataset.p)});
+$('slist').addEventListener('keydown',e=>{if(stab!=='files')return;const i=rowsFlat.findIndex(r=>r.t+':'+r.p===curRow),r=rowsFlat[i];
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=clamp((i<0?0:i)+(e.key==='ArrowDown'?1:-1),0,rowsFlat.length-1);if(rowsFlat[n]){curRow=rowsFlat[n].t+':'+rowsFlat[n].p;renderTree();scrollRow()}}
+ else if(e.key==='ArrowRight'&&r&&r.t==='d'&&!r.open){e.preventDefault();toggleDir(r.p)}
+ else if(e.key==='ArrowLeft'&&r){e.preventDefault();if(r.t==='d'&&r.open)toggleDir(r.p);else for(let j=i-1;j>=0;j--)if(rowsFlat[j].t==='d'&&rowsFlat[j].depth<r.depth){curRow='d:'+rowsFlat[j].p;renderTree();scrollRow();break}}
+ else if(e.key==='Enter'&&r){e.preventDefault();r.t==='d'?toggleDir(r.p):open(r.p)}});
+$('sfil').addEventListener('input',()=>{tfil=$('sfil').value;renderTree()});
+$('sfil').addEventListener('keydown',e=>{if(e.key==='Escape'){$('sfil').value='';tfil='';renderTree();$('slist').focus()}else if(e.key==='Enter'||e.key==='ArrowDown'){const r=rowsFlat.find(x=>x.t==='f');if(r){e.preventDefault();open(r.p)}}});
+$('scoll').onclick=()=>{openDirs.clear();openLoaded=true;saveOpen();renderTree()};
+$('sexp').onclick=()=>{allDirs().forEach(d=>openDirs.add(d));openLoaded=true;saveOpen();renderTree()};
+$('snew').onclick=()=>{const w=$('snw');w.style.display=w.style.display==='block'?'none':'block';if(w.style.display==='block'){const inp=$('snf');inp.value=cur&&!files[cur].virtual&&cur.includes('/')?cur.slice(0,cur.lastIndexOf('/')+1):'';inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}};
+$('snf').addEventListener('keydown',async e=>{if(e.key==='Escape'){$('snw').style.display='none';return}if(e.key!=='Enter')return;const rel=$('snf').value.trim();if(!rel)return;const a=api();
+ if(!a||!a.new_file){gnote('Creating files needs the Freeda backend',1);return}const r=await a.new_file(rel);if(r&&r.error){gnote(r.error,1);return}
+ $('snw').style.display='none';await reloadList();files[rel]={text:'',lang:langOf(rel),dirty:false};open(rel)});
+async function reloadList(){const a=api();if(!a)return;const r=await a.list_files();if(r&&r.files){list=r.files;truncated=!!r.truncated;renderSide()}}
 function syms(){if(stab!=='sym')return;const f=files[cur];if(!f){$('slist').innerHTML='';return}
- const re=f.lang==='python'?/^(\s*)(class|def|async def)\s+(\w+)/gm:f.lang==='yaml'?/^()()([\w-]+):/gm:/^()(#{1,6}) (.+)$/gm;
- const out=[];let m;while((m=re.exec(f.text))){const line=f.text.slice(0,m.index).split('\n').length;out.push({n:m[3],k:m[2]==='class'?'◆':'·',i:m[1].length,l:line})}
- $('slist').innerHTML=out.map(s=>'<div class="it" style="padding-left:'+(9+s.i*3)+'px" data-l="'+s.l+'"><span class="g">'+s.k+'</span>'+esc(s.n)+'<small>'+s.l+'</small></div>').join('')||'<div class="dir">No symbols</div>';
+ const re=f.lang==='python'?/^(\s*)(class|def|async def)\s+(\w+)/gm:f.lang==='yaml'?/^()()([\w-]+):/gm:f.lang==='js'?/^(\s*)(?:export\s+(?:default\s+)?)?(?:async\s+)?(class|function|func|fn|interface|struct|type|enum)\s+(\w+)/gm:f.lang==='markdown'?/^()(#{1,6}) (.+)$/gm:null;
+ const out=[];if(re){let m;while((m=re.exec(f.text))){const line=f.text.slice(0,m.index).split('\n').length;out.push({n:m[3],k:m[2]==='class'?'◆':'·',i:m[1].length,l:line})}}
+ $('slist').innerHTML=out.map(s=>'<div class="it" style="padding-left:'+(9+s.i*3)+'px" data-l="'+s.l+'"><span class="g">'+s.k+'</span>'+esc(s.n)+'<small>'+s.l+'</small></div>').join('')||'<div class="gempty">No symbols in this file</div>';
  $('slist').querySelectorAll('.it').forEach(i=>i.onclick=()=>goLine(+i.dataset.l))}
 function goLine(l){const lines=ta.value.split('\n');let o=0;for(let i=0;i<l-1;i++)o+=lines[i].length+1;ta.focus();ta.setSelectionRange(o,o);ta.scrollTop=Math.max(0,(l-4)*20.6);pos()}
 document.querySelectorAll('#stabs button').forEach(b=>b.onclick=()=>{stab=b.dataset.s;document.querySelectorAll('#stabs button').forEach(x=>x.classList.toggle('on',x===b));renderSide()});
@@ -754,7 +911,7 @@ function log(t,c){$('tout').insertAdjacentHTML('beforeend','<div class="'+(c||''
 function show(cls,on){document.body.classList.toggle(cls,!on);if(on)setTimeout(fitAll,30)}
 function setPanel(p){document.body.dataset.panel=p;document.querySelectorAll('#ptabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
  show('not',true);if(p==='term'){if(!Object.keys(T).length&&api())newTerm(false);else setTimeout(()=>{fitAll();at&&at.xt&&at.xt.focus()},30)}}
-function run(){const f=files[cur];if(!f)return;setPanel('out');log('› '+cur,'ok');const a=api();
+function run(){const f=files[cur];if(!f||f.virtual)return;setPanel('out');log('› '+cur,'ok');const a=api();
  if(!a){setTimeout(()=>log('Process finished with exit code 0 (demo)','ok'),500);return}
  const go=()=>a.run(cur).then(r=>{if(r.out)log(r.out,r.code?'er':'');log('exit '+r.code,r.code?'er':'ok')});
  f.dirty?a.write(cur,f.text).then(()=>{f.dirty=false;renderTabs();go()}):go()}
@@ -869,21 +1026,21 @@ function chatEvent(p){if(p.turn<turnId)return;turnId=p.turn;if(!turn)newTurn();c
  else if(p.type==='tool_start'){const n=document.createElement('div');n.className='tc';const arg=p.args?(typeof p.args==='string'?p.args:(p.args.filePath||p.args.path||p.args.command||p.args.pattern||p.args.url||JSON.stringify(p.args))):'';
   n.innerHTML='<i class="st"></i><b>'+esc(p.name||'tool')+'</b><span class="ar">'+esc(String(arg).replace(/^\/.*?\/([^/]+\/[^/]+)$/,'…/$1'))+'</span>';const o=document.createElement('pre');o.className='tco';
   addNode(n);t.el.insertBefore(o,t.dots);t.tools[p.id||p.name]={n,o};t.rs=null;t.dots.textContent='working'}
- else if(p.type==='tool_end'){const x=t.tools[p.id||p.name];if(x){x.n.classList.add(p.error?'er':'ok');x.o.textContent=p.result||'(no output)'}if(/^(edit|write|patch|multiedit)/i.test(p.name||''))reloadOpen()}
+ else if(p.type==='tool_end'){const x=t.tools[p.id||p.name];if(x){x.n.classList.add(p.error?'er':'ok');x.o.textContent=p.result||'(no output)'}if(/^(edit|write|patch|multiedit)/i.test(p.name||'')){reloadOpen();reloadList();gSoon()}}
  else if(p.type==='session'){ocSession=p.id||'';ctx()}
  else if(p.type==='notice'){const n=document.createElement('div');n.className='note';n.textContent='↻ '+(p.error||'')+' — trying the next model';addNode(n)}
  else if(p.type==='error'){const n=document.createElement('div');n.className=p.stopped?'stopped':'err';n.textContent=p.stopped?'Stopped.':'⚠ '+(p.error||'error');addNode(n)}
  else if(p.type==='done'){if(t.raf){cancelAnimationFrame(t.raf);paintSeg()}t.dots.remove();if(!t.el.textContent.trim()&&!t.el.querySelector('.cb'))t.el.innerHTML='<span class="stopped">(no reply)</span>';
-  turn=null;setBusy(false);setF('speaking','Done');setTimeout(()=>{if(!cbusy)setF('idle',BE().label+' · ready')},1200)}
+  turn=null;setBusy(false);gSoon();setF('speaking','Done');setTimeout(()=>{if(!cbusy)setF('idle',BE().label+' · ready')},1200)}
  stick(was)}
-function reloadOpen(){const a=api();if(!a)return;Object.keys(files).forEach(p=>{if(files[p].dirty)return;a.read(p).then(r=>{if(r&&r.text!=null&&r.text!==files[p].text){files[p].text=r.text;if(p===cur){const s0=ta.selectionStart;ta.value=r.text;ta.setSelectionRange(s0,s0);paint()}}})})}
+function reloadOpen(){const a=api();if(!a)return;Object.keys(files).forEach(p=>{if(files[p].dirty||files[p].virtual)return;a.read(p).then(r=>{if(r&&r.text!=null&&r.text!==files[p].text){files[p].text=r.text;if(p===cur){const s0=ta.selectionStart;ta.value=r.text;ta.setSelectionRange(s0,s0);paint()}}})})}
 function demo(text,c){const f=files[c.file]||{text:''},sy=[...f.text.matchAll(/^\s*(?:class|def)\s+(\w+)/gm)].map(m=>m[1]);const t=text.toLowerCase();
  if(/test/.test(t)){const cls=sy[0]||'module';return'Here’s a starting test for `'+cls+'`:\n\n```python\ndef test_'+cls.toLowerCase()+'_smoke():\n    assert True  # TODO: assert real behaviour\n```'}
  if(/doc/.test(t))return'`'+(sy[1]||'your functions')+'` has no docstring. I’d describe inputs, return value and side effects in one line each.';
  if(/bug|fix/.test(t))return'No syntax problems found in **'+c.file+'**. One thing to check: unused names and missing return values in `'+(sy[sy.length-1]||'the last function')+'`.';
  return'**'+c.file+'** is '+f.text.split('\n').length+' lines and defines '+(sy.length?sy.slice(0,5).map(s=>'`'+s+'`').join(', '):'no classes or functions')+'. (Demo mode — open the IDE from Freeda to talk to a real model.)'}
 async function ask(text){text=text.trim();if(!text)return;const s0=ta.selectionStart,sel=ta.value.slice(s0,ta.selectionEnd);
- const c={file:cur,selection:sel,lang:files[cur]?files[cur].lang:'',line:sel?ta.value.slice(0,s0).split('\n').length:0};
+ const c={file:(files[cur]&&files[cur].virtual)?'':cur,selection:sel,lang:files[cur]?files[cur].lang:'',line:sel?ta.value.slice(0,s0).split('\n').length:0};
  msg(esc(text)+(sel?'<div class="uctx">↳ '+sel.split('\n').length+' selected lines of '+esc(cur.split('/').pop())+'</div>':''),'u');$('q').value='';
  const a=api();if(turn){turn.dots.remove();turn=null}
  if(!a){setF('thinking','Reasoning…');setTimeout(()=>{msg('<div>'+md(demo(text,c))+'</div>','a');setF('idle','Demo · ready')},700);return}
@@ -919,7 +1076,7 @@ function orb(t){const s=60,R=24;oc.setTransform(2,0,0,2,0,0);oc.clearRect(0,0,s,
 requestAnimationFrame(orb);
 
 /* ---------- palette + shortcuts ---------- */
-const CMD=[['Run file','run'],['Save','save'],['New terminal','term'],['Split terminal','split'],['Kill terminal','kill'],['Toggle files','B'],['Toggle panel','J'],['Toggle Freeda panel','L'],['New chat','chat'],['Close IDE','close']];
+const CMD=[['Run file','run'],['Save','save'],['New terminal','term'],['Split terminal','split'],['Kill terminal','kill'],['Toggle files','B'],['Toggle git panel','G'],['New file','newfile'],['Git: refresh','gitref'],['Git: fetch','gitfetch'],['Git: write commit message','gitmsg'],['Toggle panel','J'],['Toggle Freeda panel','L'],['New chat','chat'],['Close IDE','close']];
 let pi=0,pm=[];
 function palette(){const q=$('cpi').value.toLowerCase();pm=[...list.filter(p=>p.toLowerCase().includes(q)).map(p=>({t:p,s:'file',f:()=>open(p)})),
  ...CMD.filter(c=>c[0].toLowerCase().includes(q)).map(c=>({t:c[0],s:c[1],f:()=>act(c[1])}))].slice(0,40);pi=clamp(pi,0,Math.max(0,pm.length-1));
@@ -928,7 +1085,7 @@ function palette(){const q=$('cpi').value.toLowerCase();pm=[...list.filter(p=>p.
 function openPal(){$('cp').style.display='flex';$('cpi').value='';pi=0;palette();$('cpi').focus()}
 function closePal(){$('cp').style.display='none';ta.focus()}
 function act(k){if(k==='run')run();else if(k==='save')save();else if(k==='term')newTerm(false);else if(k==='split')newTerm(true);else if(k==='kill')killTerm(at);else if(k==='chat')$('cnew').click();else if(k==='close')closeIDE();
- else if(k==='B'){document.body.classList.toggle('nos')}else if(k==='J'){const hid=document.body.classList.contains('not');if(hid)setPanel(document.body.dataset.panel||'term');else show('not',false)}else if(k==='L'){document.body.classList.toggle('nop');$('tf').classList.toggle('on',!document.body.classList.contains('nop'))}setTimeout(fitAll,40)}
+ else if(k==='B'){document.body.classList.toggle('nos')}else if(k==='G'){toggleGit()}else if(k==='newfile'){document.body.classList.remove('nos');$('snew').click()}else if(k==='gitref'){gRefresh()}else if(k==='gitfetch'){$('gfetch').click()}else if(k==='gitmsg'){if(HASGIT){document.body.classList.remove('nog');gTab('changes');aiMessage()}}else if(k==='J'){const hid=document.body.classList.contains('not');if(hid)setPanel(document.body.dataset.panel||'term');else show('not',false)}else if(k==='L'){document.body.classList.toggle('nop');$('tf').classList.toggle('on',!document.body.classList.contains('nop'))}setTimeout(fitAll,40)}
 $('cpi').addEventListener('input',()=>{pi=0;palette()});
 $('cpi').addEventListener('keydown',e=>{if(e.key==='ArrowDown'){pi=(pi+1)%pm.length;palette();e.preventDefault()}else if(e.key==='ArrowUp'){pi=(pi-1+pm.length)%pm.length;palette();e.preventDefault()}
  else if(e.key==='Enter'&&pm[pi]){closePal();pm[pi].f()}else if(e.key==='Escape')closePal()});
@@ -938,19 +1095,129 @@ document.addEventListener('keydown',e=>{if(e.ctrlKey&&(e.key==='`'||e.code==='Ba
  if(e.target.closest&&e.target.closest('.xterm,.tfb')&&!e.metaKey)return;
  if(!(e.metaKey||e.ctrlKey))return;const k=e.key.toLowerCase();
  if(k==='k'){e.preventDefault();openPal()}else if(k==='s'){e.preventDefault();save()}else if(k==='r'){e.preventDefault();run()}
- else if(['b','j','l'].includes(k)){e.preventDefault();act(k.toUpperCase())}});
+ else if(['b','j','l','g'].includes(k)){e.preventDefault();act(k.toUpperCase())}});
 $('tf').onclick=()=>act('L');
 function closeIDE(){if(EMBED){try{window.parent.closeIDE()}catch(e){}return}const a=api();if(a)a.close()}
 $('cl').onclick=closeIDE;
 
+/* ---------- git panel ---------- */
+const HASGIT=typeof GKON!=='undefined';
+const G={st:null,log:null,br:null,wt:null,tab:lsGet('ide.gtab')||'changes',limit:120,sel:'',detail:null,ai:null,busy:0,t:0,err:'',aibusy:''};
+async function gcall(n,...a){const x=api();if(!x||!x[n])return{ok:false,error:'Git needs the Freeda backend'};try{return await x[n](...a)}catch(e){return{ok:false,error:String(e&&e.message||e)}}}
+let gtimer=0;
+function gnote(t,bad){const e=$('gnote');if(!e)return;e.textContent=bad?gkNice(t):t;e.className=bad?'bad':'';e.style.opacity=1;clearTimeout(gtimer);gtimer=setTimeout(()=>{e.style.opacity=0},bad?6000:2600)}
+function gSoon(){if(!HASGIT)return;clearTimeout(G.t);G.t=setTimeout(()=>gRefresh(),350)}
+function gReset(){G.st=G.log=G.br=G.wt=null;G.sel='';G.detail=null;G.ai=null;gmap={};gdirs=new Set();if(HASGIT){$('gmsg').value='';renderGit()}}
+function applyStatus(){gmap={};gdirs=new Set();const st=G.st;
+ if(st&&st.repo){st.files.forEach(f=>{const l=gkLetter(f);gmap[f.path]=l;const parts=f.path.split('/');for(let i=1;i<parts.length;i++)gdirs.add(parts.slice(0,i).join('/'))})}
+ const ab=st&&st.repo?(st.ahead?' ↑'+st.ahead:'')+(st.behind?' ↓'+st.behind:''):'';
+ $('tg').textContent=st&&st.repo?'⎇ '+(st.detached?(st.oid||'').slice(0,7):st.branch):'⎇ git';
+ $('fbr').textContent=st&&st.repo?'⎇ '+(st.detached?'detached':st.branch)+ab+(st.changed?' · '+st.changed+' change'+(st.changed>1?'s':''):''):'';
+ if(stab==='files')renderTree()}
+async function gRefresh(){if(!HASGIT||G.busy)return;G.busy=1;
+ try{const st=await gcall('git_status');G.st=st&&st.ok?st:null;G.err=st&&!st.ok?(st.error||''):'';applyStatus();
+  if(G.st&&G.st.repo){if(G.tab==='graph')await gLoadLog();else if(G.tab==='branches')await gLoadBr();else if(G.tab==='trees')await gLoadWt()}}
+ finally{G.busy=0}renderGit()}
+async function gLoadLog(){const r=await gcall('git_log',G.limit,'');G.log=r.ok?r.commits:[];if(!r.ok)gnote(r.error||'Could not read history',1)}
+async function gLoadBr(){const r=await gcall('git_branches');G.br=r.ok?r:{local:[],remote:[]}}
+async function gLoadWt(){const r=await gcall('git_worktrees');G.wt=r.ok?r:{worktrees:[]}}
+function gTab(t){G.tab=t;lsSet('ide.gtab',t);document.body.dataset.g=t;document.querySelectorAll('#gtabs button').forEach(b=>b.classList.toggle('on',b.dataset.g===t));gRefresh()}
+const gDir=p=>p.includes('/')?p.slice(0,p.lastIndexOf('/')+1):'';
+function fileRow(f,staged){const l=staged?(f.x&&f.x!=='.'?f.x:'M'):(f.conflict?'X':f.untracked?'U':f.y);
+ return'<div class="gf" data-a="diff" data-p="'+gkE(f.path)+'" data-staged="'+(staged?1:0)+'" title="'+gkE(f.path)+'"><span class="gs '+l+'">'+l+'</span><span class="gn">'+gkE(baseName(f.path))+'</span><span class="gp">'+gkE(gDir(f.path))+'</span>'
+  +'<span class="ga"><button data-a="'+(staged?'unstage':'stage')+'" data-p="'+gkE(f.path)+'" title="'+(staged?'Unstage':'Stage')+'">'+(staged?'−':'+')+'</button></span></div>'}
+function renderChanges(){const st=G.st,staged=st.files.filter(f=>f.x&&f.x!=='.'&&f.x!=='?'),open_=st.files.filter(f=>f.untracked||(f.y&&f.y!=='.'));
+ let h='';
+ if(!st.files.length)h+='<div class="gempty">Everything is committed. Edit a file and it shows up here.</div>';
+ if(staged.length)h+='<div class="gsec"><b>Staged</b><span>'+staged.length+'</span><span class="sp"></span><button data-a="unstage-all">Unstage all</button></div>'+staged.map(f=>fileRow(f,true)).join('');
+ if(open_.length)h+='<div class="gsec"><b>Changes</b><span>'+open_.length+'</span><span class="sp"></span><button data-a="stage-all">Stage all</button></div>'+open_.map(f=>fileRow(f,false)).join('');
+ const b=$('gcom');b.textContent=st.staged?'Commit '+st.staged+' staged':st.changed?'Stage all & commit':'Commit';b.disabled=!st.changed;
+ $('gai2').disabled=!st.changed;$('gai1').disabled=!st.changed;
+ return h}
+function renderGraph(){let h='';
+ if(G.detail){const d=G.detail;h+='<div class="gcd"><div class="gch"><b>'+d.short+'</b><span>'+gkE(d.author)+' · '+gkRel(d.ts)+' ago</span><button class="tb" data-a="close-detail" title="Close">✕</button></div><div class="gcm">'+gkE(d.message)+'</div>'
+  +d.files.slice(0,60).map(f=>'<div class="gf" data-a="cdiff" data-p="'+gkE(f.path)+'" data-sha="'+d.sha+'"><span class="gs '+f.status+'">'+f.status+'</span><span class="gn">'+gkE(baseName(f.path))+'</span><span class="gp">'+gkE(gDir(f.path))+'</span>'+(f.add==null?'':'<span class="fs"><span class="a">+'+f.add+'</span><span class="d">−'+f.del+'</span></span>')+'</div>').join('')
+  +'<div class="gca"><button class="gb ai" data-a="explain" data-sha="'+d.sha+'"'+(G.aibusy==='explain'?' disabled':'')+'>✦ Explain this commit</button></div></div>'}
+ const c=G.log||[];
+ h+=c.length?gkGraphHTML(c,gkE,{author:false,maxRefs:1,sha:false})+(c.length>=G.limit?'<div class="gca" style="padding:8px 10px"><button class="gb" data-a="more">Show more history</button></div>':''):'<div class="gempty">No commits yet. Stage your files and make the first one in the Changes tab.</div>';
+ return h}
+function renderBranches(){const b=G.br||{local:[],remote:[]};
+ return'<div class="gca" style="padding:6px 8px 0"><input id="gnb" placeholder="New branch from here…" spellcheck="false" autocomplete="off"><button class="gb ai" data-a="prdesc"'+(G.aibusy==='prdesc'?' disabled':'')+' title="Describe this branch for a pull request">✦ Describe</button></div>'+gkBranchesHTML(b,{max:40})}
+function renderTrees(){return'<div style="padding:6px 6px 0">'+gkWorktreesHTML(G.wt||{worktrees:[]})+'</div><div class="gempty">Click a worktree to open it here. Freeda’s own coding tasks live under <code>freeda-code/</code>.</div>'}
+function renderGit(){if(!HASGIT)return;const st=G.st;document.body.dataset.g=G.tab;
+ const head=$('gbr'),body=$('gbody');
+ if(!st||!st.repo){head.innerHTML='<b>Git</b>';body.innerHTML='<div class="gempty">'+(G.err?gkE(G.err):'This folder is not a git repository, so there is nothing to track here yet.')+'</div>';$('gcommit').style.display='none';$('gai').innerHTML='';
+  document.querySelectorAll('#gtabs i').forEach(i=>i.remove());return}
+ $('gcommit').style.display='';
+ head.innerHTML='<b title="'+gkE(st.upstream||'No upstream')+'">'+gkE(st.detached?'detached @ '+(st.oid||'').slice(0,7):st.branch)+'</b>'+(st.ahead||st.behind?'<span class="ab">'+(st.ahead?'<span class="up">↑'+st.ahead+'</span>':'')+(st.behind?' <span class="dn">↓'+st.behind+'</span>':'')+'</span>':'');
+ const cb=document.querySelector('#gtabs [data-g=changes]');cb.innerHTML='Changes'+(st.changed?'<i>'+st.changed+'</i>':'');
+ const top=body.scrollTop;
+ body.innerHTML=G.tab==='changes'?renderChanges():G.tab==='graph'?renderGraph():G.tab==='branches'?renderBranches():renderTrees();body.scrollTop=top;
+ if(G.tab==='graph'&&G.sel)document.querySelectorAll('#gbody .gkr').forEach(x=>x.classList.toggle('on',x.dataset.sha===G.sel));
+ $('gai').innerHTML=G.ai?'<div class="aic"><div class="aih"><span>✦ '+gkE(G.ai.title)+'</span><button data-a="copy-ai">Copy</button><button data-a="close-ai">✕</button></div><div class="aib">'+gkAIHTML(G.ai.text)+'</div></div>':''}
+async function openDiff(path,staged,sha){const r=await gcall('git_diff',path,!!staged,sha||'');if(!r.ok){gnote(r.error||'Could not read that diff',1);return}
+ const key='git:'+(sha?sha.slice(0,7):staged?'staged':'wt')+':'+path;
+ files[key]={text:(r.text||'(no differences)')+(r.truncated?'\n… (truncated)':''),lang:'diff',dirty:false,virtual:true,title:'± '+baseName(path)+(sha?' @'+sha.slice(0,7):staged?' (staged)':'')};
+ if(cur===key){ta.value=files[key].text;paint()}else open(key)}
+async function gAct(a,el){const p=el.dataset.p,sha=el.dataset.sha;
+ if(a==='diff')return openDiff(p,el.dataset.staged==='1','');
+ if(a==='cdiff')return openDiff(p,false,sha);
+ if(a==='stage'||a==='unstage'){const r=await gcall(a==='stage'?'git_stage':'git_unstage',[p]);if(!r.ok)gnote(r.error,1);return gRefresh()}
+ if(a==='stage-all'||a==='unstage-all'){const r=await gcall(a==='stage-all'?'git_stage':'git_unstage',null);if(!r.ok)gnote(r.error,1);return gRefresh()}
+ if(a==='close-detail'){G.detail=null;G.sel='';return renderGit()}
+ if(a==='close-ai'){G.ai=null;return renderGit()}
+ if(a==='copy-ai'){if(G.ai){copyText(G.ai.text);gnote('Copied')}return}
+ if(a==='more'){G.limit+=120;return gRefresh()}
+ if(a==='explain'||a==='prdesc'){G.aibusy=a;renderGit();const r=await gcall('git_ai',a==='explain'?'explain_commit':'pr_description',a==='explain'?sha:'');G.aibusy='';
+  if(!r.ok){gnote(r.error||'Freeda could not answer that',1);return renderGit()}
+  G.ai={title:a==='explain'?'About '+sha.slice(0,7):'Pull request description'+(r.base?' (against '+r.base+')':''),text:r.text};return renderGit()}}
+async function pickCommit(sha){G.sel=sha;const r=await gcall('git_show',sha);if(!r.ok){gnote(r.error||'Could not read that commit',1);return}G.detail=r;renderGit();
+ document.querySelectorAll('#gbody .gkr').forEach(x=>x.classList.toggle('on',x.dataset.sha===sha))}
+async function pickBranch(name,remote){if(!remote&&G.br&&G.br.current===name)return;const r=await gcall('git_switch',name,false);
+ if(!r.ok){gnote(r.error||'Could not switch branch',1);return}gnote('Switched to '+r.branch);await gRefresh();await reloadList();reloadOpen()}
+async function openRoot(path){const a=api();if(!a||!a.set_root){gnote('Opening another folder needs the Freeda backend',1);return}const r=await a.set_root(path);
+ if(!r||!r.ok){gnote((r&&r.error)||'Could not open that folder',1);return}window.ideReload(r)}
+$('gbody').addEventListener('click',e=>{
+ const act=e.target.closest('[data-a]');if(act){e.stopPropagation();gAct(act.dataset.a,act);return}
+ const gk=e.target.closest('.gkr');if(gk){pickCommit(gk.dataset.sha);return}
+ const bi=e.target.closest('.gbi');if(bi){pickBranch(bi.dataset.b,bi.dataset.remote==='1');return}
+ const wt=e.target.closest('.gwt');if(wt&&!wt.classList.contains('cur'))openRoot(wt.dataset.path)});
+$('gbody').addEventListener('keydown',async e=>{if(e.target.id!=='gnb'||e.key!=='Enter')return;const n=e.target.value.trim();if(!n)return;
+ const r=await gcall('git_switch',n,true);if(!r.ok){gnote(r.error||'Could not create that branch',1);return}gnote('Created and switched to '+r.branch);await gRefresh()});
+document.querySelectorAll('#gtabs button').forEach(b=>b.onclick=()=>gTab(b.dataset.g));
+$('grefresh').onclick=()=>gRefresh();
+$('gfetch').onclick=async()=>{const b=$('gfetch');b.classList.add('spin');const r=await gcall('git_fetch');b.classList.remove('spin');gnote(r.ok?'Fetched all remotes':(r.error||'Fetch failed'),!r.ok);gRefresh()};
+async function aiMessage(){const b=$('gai1');b.disabled=true;b.textContent='✦ Writing…';const r=await gcall('git_ai','commit_message');b.textContent='✦ Write message';b.disabled=false;
+ if(!r.ok){gnote(r.error||'Freeda could not write a message',1);return}$('gmsg').value=r.text;$('gmsg').focus();if(r.fallback)gnote('The model did not answer, so this is a basic draft',1)}
+async function aiReview(){const b=$('gai2');b.disabled=true;b.textContent='✦ Reviewing…';const r=await gcall('git_ai','review_changes');b.textContent='✦ Review';b.disabled=false;
+ if(!r.ok){gnote(r.error||'Freeda could not review these changes',1);return}G.ai={title:'Review of '+(r.scope||'your')+' changes'+(r.truncated?' (long diff, partly reviewed)':''),text:r.text};renderGit()}
+async function doCommit(){const msg=$('gmsg').value.trim(),st=G.st;if(!msg){gnote('Write a commit message first',1);$('gmsg').focus();return}
+ if(st&&!st.staged){if(!st.changed){gnote('There is nothing to commit',1);return}const s=await gcall('git_stage',null);if(!s.ok){gnote(s.error,1);return}}
+ const r=await gcall('git_commit',msg);if(!r.ok){gnote(r.error||'Commit failed',1);return}$('gmsg').value='';G.ai=null;gnote('Committed '+r.sha);await gRefresh();reloadOpen()}
+$('gai1').onclick=aiMessage;$('gai2').onclick=aiReview;$('gcom').onclick=doCommit;
+$('gmsg').addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();doCommit()}});
+/* drag the panel edges */
+function grip(id,varName,min,max,key,side){const g=$(id);g.onmousedown=e=>{e.preventDefault();const x0=e.clientX,w0=g.parentElement.offsetWidth;
+ const mv=ev=>{const w=clamp(w0+(ev.clientX-x0),min,max);$('body').style.setProperty(varName,w+'px')};
+ const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);lsSet(key,$('body').style.getPropertyValue(varName));fitAll()};addEventListener('mousemove',mv);addEventListener('mouseup',up)}}
+grip('sgrip','--sw',150,420,'ide.sw');grip('ggrip','--gw',230,520,'ide.gw');
+['--sw','--gw'].forEach((v,i)=>{const s=lsGet(i?'ide.gw':'ide.sw');if(s)$('body').style.setProperty(v,s)});
+if(HASGIT){if(lsGet('ide.git')==='0'||(lsGet('ide.git')==null&&innerWidth<1180))document.body.classList.add('nog');
+ $('tg').classList.toggle('on',!document.body.classList.contains('nog'));
+ document.querySelectorAll('#gtabs button').forEach(b=>b.classList.toggle('on',b.dataset.g===G.tab));document.body.dataset.g=G.tab;
+ setInterval(()=>{if(!document.hidden&&document.hasFocus())gRefresh()},10000);addEventListener('focus',gSoon)}
+else document.body.classList.add('nogit','nog');
+function toggleGit(){if(!HASGIT)return;document.body.classList.toggle('nog');const on=!document.body.classList.contains('nog');lsSet('ide.git',on?'1':'0');$('tg').classList.toggle('on',on);if(on)gRefresh();setTimeout(fitAll,40)}
+$('tg').onclick=toggleGit;
+
 /* ---------- boot ---------- */
 const DEMO={'freeda.py':'class FreedaAgent:\n    def __init__(self, config=None):\n        self.config = config or {}\n        self.ready = False\n\n    def process_query(self, query):\n        # Route through the active mode\n        if not self.ready:\n            return "Freeda is starting"\n        return self.run_pipeline(query)\n\n    def run_pipeline(self, query):\n        return {"answer": query.strip(), "tokens": 128}\n\n\nif __name__ == "__main__":\n    agent = FreedaAgent()\n    agent.ready = True\n    print(agent.process_query("hello"))\n',
  'config.yaml':'server:\n  host: "127.0.0.1"\n  port: 8000\nmodels:\n  default: "qwen3.5-9b"\n  fallback: "tokenharbor"\n','README.md':'# Freeda\n\nLocal desktop assistant with **chat**, **plan**, **work** and **code** modes.\n'};
-function reset(){killAllTerms();files={};tabs=[];cur='';list=[];ta.value='';hlEl.innerHTML='';ln.textContent='';renderTabs();$('slist').innerHTML='';
+function reset(){killAllTerms();gReset();files={};tabs=[];cur='';list=[];ta.value='';hlEl.innerHTML='';ln.textContent='';renderTabs();$('slist').innerHTML='';
  $('tout').innerHTML='';$('msgs').innerHTML='';turn=null;setBusy(false);ocSession=''}
 function load(info,opts){opts=opts||{};const a=api();
- const go=(r,demoMode)=>{root=r.root;rootPath=r.path||'';list=r.files||[];if(demoMode)Object.keys(DEMO).forEach(k=>files[k]={text:DEMO[k],lang:langOf(k),dirty:false});
-  document.title='Freeda Code — '+root;renderSide();const first=list.find(p=>p==='README.md')||list.find(p=>p.endsWith('.py'))||list[0];if(first)open(first);ctx()};
+ const go=(r,demoMode)=>{root=r.root;rootPath=r.path||'';list=r.files||[];truncated=!!r.truncated;loadOpen();if(demoMode)Object.keys(DEMO).forEach(k=>files[k]={text:DEMO[k],lang:langOf(k),dirty:false});
+  document.title='Freeda Code — '+root;renderSide();gRefresh();const first=list.find(p=>p==='README.md')||list.find(p=>p.endsWith('.py'))||list[0];if(first)open(first);ctx()};
  if(info&&info.session)ocSession=info.session;
  loadBackends(opts.session||(info&&info.session));
  if(a)a.list_files().then(r=>{go(r,false);greet();if(document.body.dataset.panel==='term'&&!document.body.classList.contains('not'))newTerm(false)});
@@ -963,6 +1230,10 @@ function start(){if(started)return;started=true;let boot=null;try{boot=EMBED&&wi
 if(EMBED)start();else{window.addEventListener('pywebviewready',start);setTimeout(()=>{if(!window.pywebview)start()},400)}
 </script></body></html>
 """
+
+PAGE = (_PAGE_TEMPLATE
+        .replace("/*GITKIT_CSS*/", (gitkit.GRAPH_CSS + gitkit.PANEL_CSS) if gitkit else "")
+        .replace("/*GITKIT_JS*/", (gitkit.GRAPH_JS + gitkit.PANEL_JS) if gitkit else ""))
 
 
 def main() -> None:

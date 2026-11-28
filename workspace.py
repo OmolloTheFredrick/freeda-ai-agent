@@ -7333,9 +7333,12 @@ class WorkspaceApi:
     # The IDE page (ide.PAGE) runs in an iframe above the workspace and calls
     # ide_call(); its terminal output and chat stream come back as "ide" events.
     _IDE_METHODS = frozenset({
-        "info", "list_files", "read", "write", "run",
+        "info", "list_files", "read", "write", "run", "new_file", "set_root",
         "chat", "chat_stop", "chat_new", "chat_backends",
         "term_create", "term_write", "term_resize", "term_kill",
+        # git panel (gitkit.GitApiMixin): read-only views, stage/commit/switch/fetch, AI helpers
+        "git_status", "git_log", "git_branches", "git_worktrees", "git_show", "git_diff",
+        "git_stage", "git_unstage", "git_commit", "git_switch", "git_fetch", "git_ai",
     })
 
     def _ide_api(self) -> Any:

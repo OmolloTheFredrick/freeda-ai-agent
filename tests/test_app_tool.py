@@ -46,8 +46,15 @@ def test_flag_on_registers_the_app_tool(monkeypatch):
 # ---------------------------------------------------------------------------
 def test_jira_is_a_registered_app():
     assert apps.APPS["jira"]["script"] == "jira_widget.py"
-    for name in ("terminal", "radio", "music", "video", "movie", "workspace", "orb"):
+    for name in ("github", "terminal", "radio", "music", "video", "movie", "workspace", "orb"):
         assert name in apps.APPS
+
+
+def test_github_is_a_registered_app():
+    from pathlib import Path
+
+    assert apps.APPS["github"]["script"] == "github.py"
+    assert (Path(apps._ROOT) / "github.py").is_file()
 
 
 def test_shared_apps_match_the_fan_registry():

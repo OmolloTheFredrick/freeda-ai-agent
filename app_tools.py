@@ -245,8 +245,8 @@ class AppTool(BaseTool):
                 },
                 "app": {
                     "type": "string",
-                    "description": "App id (e.g. jira, terminal, radio, music, video, movie, workspace, orb). "
-                                   "Required for every action except list.",
+                    "description": "App id (e.g. jira, github, terminal, radio, music, video, movie, "
+                                   "workspace, orb). Required for every action except list.",
                 },
                 "key": {
                     "type": "string",

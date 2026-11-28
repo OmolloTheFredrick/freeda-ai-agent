@@ -50,6 +50,7 @@ def enabled() -> bool:
 #: them in step.
 APPS: Dict[str, Dict[str, Any]] = {
     "jira": {"label": "Jira", "script": "jira_widget.py"},
+    "github": {"label": "GitHub", "script": "github.py"},
     "terminal": {"label": "Terminal", "script": "terminal.py"},
     "radio": {"label": "Radio", "script": "radio_player.py"},
     "music": {"label": "Music", "script": "music_player.py"},
