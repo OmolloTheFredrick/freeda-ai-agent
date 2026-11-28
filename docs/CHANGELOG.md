@@ -39,6 +39,25 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — the IDE remembers that the Freeda panel is closed (0096)
+
+- Status: shipped.
+- Why: the owner closed the IDE's chat panel and found it open again on the
+  next load.
+- What changed: the panel state is persisted instead of only toggled. Added
+  `ide.Api.ui_get`/`ui_set` writing `~/.freeda/ide_ui.json`, saved on toggle and
+  applied at boot; allowlisted for the embedded page in
+  `WorkspaceApi._IDE_METHODS`. Needed because pywebview's `html=` window has a
+  null origin, so `localStorage` raises SecurityError and the old store never
+  persisted.
+- Flags: none.
+- Verification: suite **996 -> 1000 passed** (2026-11-28). Live probe of the
+  real page: a saved `freeda=0` restored the closed panel (`nop` set, toggle
+  off); toggling open wrote `freeda=1`.
+- References: decision 0096.
+
+---
+
 ## 2026-11-28 — the IDE and GitHub close buttons stop hanging (0095)
 
 - Status: shipped.

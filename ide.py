@@ -549,6 +549,39 @@ class Api(_GitMixin):
         except Exception as exc:  # noqa: BLE001 - metrics never break chat
             print(f"[ide] could not record usage: {type(exc).__name__}: {exc}", flush=True)
 
+    # -- small UI preferences -----------------------------------------------------
+    # localStorage is unavailable in pywebview's html window (origin is null), so the
+    # view state is saved beside the other Freeda state instead of in the browser.
+    _UI_PATH = os.path.join(os.path.expanduser("~"), ".freeda", "ide_ui.json")
+    _ui_lock = threading.Lock()
+
+    def ui_get(self) -> dict:
+        """The saved view preferences (which panels are open)."""
+        try:
+            with open(self._UI_PATH, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def ui_set(self, key: str, value: Any) -> dict:
+        """Remember one view preference. Returns ``{"ok": bool}`` and never raises."""
+        key = str(key or "").strip()[:40]
+        if not key:
+            return {"ok": False, "error": "empty key"}
+        with self._ui_lock:
+            data = self.ui_get()
+            data[key] = value
+            try:
+                os.makedirs(os.path.dirname(self._UI_PATH), exist_ok=True)
+                tmp = self._UI_PATH + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump(data, fh)
+                os.replace(tmp, self._UI_PATH)
+            except OSError as exc:
+                return {"ok": False, "error": str(exc)[:120]}
+        return {"ok": True}
+
     # -- window ------------------------------------------------------------------
     def minimize(self) -> None:
         if self.win:
@@ -1092,8 +1125,10 @@ function palette(){const q=$('cpi').value.toLowerCase();pm=[...list.filter(p=>p.
  $('cpl').querySelectorAll('div').forEach(d=>d.onclick=()=>{closePal();pm[d.dataset.i].f()})}
 function openPal(){$('cp').style.display='flex';$('cpi').value='';pi=0;palette();$('cpi').focus()}
 function closePal(){$('cp').style.display='none';ta.focus()}
+function setFreeda(on,save){document.body.classList.toggle('nop',!on);$('tf').classList.toggle('on',on);if(save){const a=api();if(a&&a.ui_set)a.ui_set('freeda',on?'1':'0')}setTimeout(fitAll,40)}
+function toggleFreeda(){setFreeda(document.body.classList.contains('nop'),true)}
 function act(k){if(k==='run')run();else if(k==='save')save();else if(k==='term')newTerm(false);else if(k==='split')newTerm(true);else if(k==='kill')killTerm(at);else if(k==='chat')$('cnew').click();else if(k==='close')closeIDE();
- else if(k==='B'){document.body.classList.toggle('nos')}else if(k==='G'){toggleGit()}else if(k==='newfile'){document.body.classList.remove('nos');$('snew').click()}else if(k==='gitref'){gRefresh()}else if(k==='gitfetch'){$('gfetch').click()}else if(k==='gitmsg'){if(HASGIT){document.body.classList.remove('nog');gTab('changes');aiMessage()}}else if(k==='J'){const hid=document.body.classList.contains('not');if(hid)setPanel(document.body.dataset.panel||'term');else show('not',false)}else if(k==='L'){document.body.classList.toggle('nop');$('tf').classList.toggle('on',!document.body.classList.contains('nop'))}setTimeout(fitAll,40)}
+ else if(k==='B'){document.body.classList.toggle('nos')}else if(k==='G'){toggleGit()}else if(k==='newfile'){document.body.classList.remove('nos');$('snew').click()}else if(k==='gitref'){gRefresh()}else if(k==='gitfetch'){$('gfetch').click()}else if(k==='gitmsg'){if(HASGIT){document.body.classList.remove('nog');gTab('changes');aiMessage()}}else if(k==='J'){const hid=document.body.classList.contains('not');if(hid)setPanel(document.body.dataset.panel||'term');else show('not',false)}else if(k==='L'){toggleFreeda()}setTimeout(fitAll,40)}
 $('cpi').addEventListener('input',()=>{pi=0;palette()});
 $('cpi').addEventListener('keydown',e=>{if(e.key==='ArrowDown'){pi=(pi+1)%pm.length;palette();e.preventDefault()}else if(e.key==='ArrowUp'){pi=(pi-1+pm.length)%pm.length;palette();e.preventDefault()}
  else if(e.key==='Enter'&&pm[pi]){closePal();pm[pi].f()}else if(e.key==='Escape')closePal()});
@@ -1223,7 +1258,7 @@ const DEMO={'freeda.py':'class FreedaAgent:\n    def __init__(self, config=None)
  'config.yaml':'server:\n  host: "127.0.0.1"\n  port: 8000\nmodels:\n  default: "qwen3.5-9b"\n  fallback: "tokenharbor"\n','README.md':'# Freeda\n\nLocal desktop assistant with **chat**, **plan**, **work** and **code** modes.\n'};
 function reset(){killAllTerms();gReset();files={};tabs=[];cur='';list=[];ta.value='';hlEl.innerHTML='';ln.textContent='';renderTabs();$('slist').innerHTML='';
  $('tout').innerHTML='';$('msgs').innerHTML='';turn=null;setBusy(false);ocSession=''}
-function load(info,opts){opts=opts||{};const a=api();
+function load(info,opts){opts=opts||{};const a=api();if(a&&a.ui_get)a.ui_get().then(u=>{if(u&&u.freeda==='0')setFreeda(false,false)});
  const go=(r,demoMode)=>{root=r.root;rootPath=r.path||'';list=r.files||[];truncated=!!r.truncated;loadOpen();if(demoMode)Object.keys(DEMO).forEach(k=>files[k]={text:DEMO[k],lang:langOf(k),dirty:false});
   document.title='Freeda Code — '+root;renderSide();gRefresh();const first=list.find(p=>p==='README.md')||list.find(p=>p.endsWith('.py'))||list[0];if(first)open(first);ctx()};
  if(info&&info.session)ocSession=info.session;
