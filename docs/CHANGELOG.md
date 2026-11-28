@@ -39,6 +39,24 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — recovered code turns follow the current request (0098)
+
+- Status: shipped.
+- Why: in incident 008, oversized-session recovery replayed an earlier IDE task
+  alongside the owner's newer continuity request, and Freeda resumed the old
+  work.
+- What changed: `OpenCodeAgent.run.build_prompt()` labels replayed hand-over,
+  working notes, transcript and retrieval as historical background. The latest
+  user request is placed in its own final section and takes priority over that
+  history.
+- Flags: none.
+- Verification: the full suite passed **1003 -> 1004**; memory eval **41/41**
+  and recall eval **11/11**. No live model-compliance test was run.
+- References: decision 0098, incident 008, implementation plan §22.18, commit
+  `87b09c8`.
+
+---
+
 ## 2026-11-28 — the IDE's pills match the panels they control (0097)
 
 - Status: shipped.

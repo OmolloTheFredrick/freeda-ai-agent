@@ -546,3 +546,26 @@ throughout, because `WorkspaceApi.finish_live_turns_for_restart` and
 No new flag; a read-side defect fix, like 22.14–22.16. Tests:
 `tests/test_live_turn_recovery.py` (9). Full suite on 2026-11-28: 986 passed
 (baseline 977).
+
+### 22.18 Fresh-session recovery keeps old requests historical (incident 008)
+
+Status: done 2026-11-28. Recorded as decision 0098; source commit `87b09c8`.
+
+When OpenCode could not resume its oversized native session, the new session got
+a flat prompt containing both earlier tasks and the latest user request. In
+incident 008, Freeda resumed an earlier IDE task even though the user said that
+work was complete for now.
+
+- `OpenCodeAgent.run.build_prompt()` now wraps hand-over, working notes, replay
+  and retrieval under an explicit historical-context boundary. It places the
+  latest user request in a separate final section and states that this request
+  is authoritative (`freeda_core/coding_agents/opencode.py`).
+- Regression: `tests/test_opencode_session_too_large.py::test_fresh_session_recovery_marks_history_as_background`
+  runs the pre-emptive oversized-session fresh-session path with an older IDE
+  task and checks that the current continuity request is last and distinguished
+  from background history.
+- Verification on 2026-11-28: full suite **1003 -> 1004 passed**; memory eval
+  **41/41** and recall eval **11/11** before and after. These evals were run
+  unchanged; this prompt-boundary fix does not affect their memory behavior.
+- Limitation: the regression checks the prompt sent to OpenCode, not whether a
+  live model will obey the boundary in every situation.

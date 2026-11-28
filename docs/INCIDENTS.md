@@ -798,3 +798,196 @@ evidence but was not observed.
 - Two commits with overlapping content inside the same few minutes.
 - A UI timeout followed by more writes to the same files before the owner asks
   again.
+
+## 008 — Code mode resumed stale IDE work after a continuity prompt (2026-11-28)
+
+### Symptoms
+
+- In the workspace's `Default Session`, the owner asked whether the prior IDE
+  turn's final response was lost after restart, said the IDE was working for now,
+  and asked Freeda to inspect the screenshot.
+- Freeda instead resumed an earlier IDE chat-panel investigation, inspected
+  `ide.py`, ran shell steps, and described/fixed the panel layout again.
+- The owner stopped the turn and explicitly asked whether the session had
+  changed or irrelevant context had been fed in.
+
+### Evidence
+
+- Screenshots from 2026-11-28 show `Default Session` in OpenCode code mode
+  (`tokenharbor/deepseek-v4.1-flash:free`), with 116 turns. The context card
+  showed 97,961 / 1,048,576 tokens (9%); this was not a near-full context window.
+- Before the off-topic shell work, the timeline showed both `Caught up from
+  Codex · 262 messages replayed` and `Saved OpenCode session is too large to
+  resume · continuing in a fresh session with the compact hand-over`.
+- The reasoning card then quoted an older task about why the IDE chat panel
+  remained open and proposed investigating `ide.py`, despite the latest user
+  message saying the IDE worked for now.
+- In `freeda_core/coding_agents/opencode.py`, `build_prompt()` joins the caller
+  prompt, compact hand-over, working notes, replayed conversation, retrieval,
+  and current user text into one string (`:130–148`). The oversized-session
+  branch makes a fresh session and rebuilds that prompt (`:167–182`).
+- `code_backend.handoff()` formats past user and assistant turns as labelled
+  transcript text, capped at 6,000 characters, and reports the total row count
+  (`code_backend.py:811–854`, `:862–868`). The replay count is not the number of
+  turns that fit in the capped text.
+
+### Causal chain
+
+1. The saved OpenCode session crossed the configured size threshold, so code
+   mode started a fresh native session and supplied a hand-over/replay.
+2. The replay can contain earlier tasks as plain text. The current prompt is
+   appended after that history, but the assembled request has no explicit task
+   boundary saying the current request supersedes older work or that a user
+   marking a task complete closes it.
+3. In this instance Freeda selected the older IDE panel task and acted on it,
+   overriding the current message's “works as expected for now” boundary.
+
+The screenshots support stale task context being replayed and selected; they do
+not establish whether the underlying OpenCode session id changed, whether a
+restart itself caused the recovery, or which replay row first pulled the model
+off-task. Those details remain UNKNOWN without the native session and request
+records. The screenshots do rule out a nearly exhausted context window as the
+trigger (9% shown).
+
+### Root cause
+
+**Confirmed behavioral failure:** after recovery, code mode did not keep the
+latest user request authoritative over an older, apparently unfinished IDE
+task.
+
+**Likely contributing design flaw:** recovery gives OpenCode a flat, transcript-
+like prompt containing historical task text and the current request together.
+The old task can therefore compete with the new request. The screenshots alone
+cannot prove this is the sole cause; inspect captured request/session records in
+the fix phase before finalizing the technical root cause.
+
+### Planned fix
+
+1. Capture a redacted diagnostic record for a recovered turn: logical
+   conversation id, old/new native session ids (or stable hashes), recovery
+   reason, replay row count and byte/character count, and whether a hand-over was
+   consumed. Do not record prompts, transcript text, keys, or raw provider data.
+2. Change fresh-session recovery to pass the current user request as the active
+   turn, distinct from historical context. Prefer structured role-separated
+   history or a compact “current task / completed work / open items” hand-over;
+   do not present old user instructions as if they were live instructions.
+3. Add a clear precedence rule to the code-mode prompt: the latest user request
+   controls this turn, and prior tasks explicitly marked complete or “for now”
+   are closed unless the user reopens them.
+4. Add a scripted regression for this sequence: an earlier IDE-panel task,
+   followed by the user saying the IDE is working and asking about a missing
+   final response, then an oversized-session fresh-session recovery. Assert that
+   Freeda diagnoses continuity and does not inspect or modify IDE panel code.
+5. Verify normal resume, cross-agent hand-off, oversize recovery, and restart
+   recovery with the scripted OpenCode backend before considering the fix ready.
+
+At initial diagnosis, no runtime code or session state was changed and no tests
+were run.
+
+### Resolution (2026-11-28)
+
+- `OpenCodeAgent.run.build_prompt()` now labels hand-over, working notes,
+  replayed turns and retrieval as historical background. It places the latest
+  user request in a separate final section and explicitly gives it priority
+  (`freeda_core/coding_agents/opencode.py`).
+- Added `tests/test_opencode_session_too_large.py::test_fresh_session_recovery_marks_history_as_background`, which drives the
+  pre-emptive oversized-session recovery path with an old IDE task and a newer
+  continuity request, then checks their separation and order in the prompt.
+- Verification on 2026-11-28: full suite **1003 -> 1004 passed**; memory eval
+  **41/41** and recall eval **11/11**. The test proves prompt construction, not
+  live-model compliance in every case.
+- Source commit: `87b09c8`; decision 0098.
+
+## 009 — Turn activity may outlive its finished UI state (2026-11-28)
+
+### Symptoms
+
+- The owner reports intermittent turns that appear unfinished after restart or
+  error, and cases where desktop/mobile says a turn is complete but activity
+  from that turn (including orb/window movement) continues after a new prompt is
+  sent.
+- This resembles incident 007, where a timed-out code turn continued issuing
+  commands while a continuation ran beside it. The current report does not
+  include timestamps, turn ids, process ids, or logs for a specific occurrence.
+
+### Evidence
+
+- `live_turn.finish()` changes the journal/snapshot status and removes its
+  in-memory turn registration; it does not stop or verify any subprocess
+  (`live_turn.py:569–615`). `finish_all_local()` likewise closes turn records
+  only (`:620–639`).
+- OpenCode is started with `asyncio.create_subprocess_exec()` without creating a
+  separately managed process group (`agent.py:581–585`). On normal final-step
+  completion, timeout, or cancellation, its `finally` block kills and waits for
+  the direct `opencode` process only (`agent.py:753–799`). There is no recorded
+  descendant-process cleanup or termination acknowledgement in that path.
+- The code-mode adapter emits `turn_done` on a final-step event and ends the
+  stream (`agent.py:710–716`); it intentionally does not rely on the CLI's exit
+  as the answer-completion signal. This can make the response ready before the
+  entire process tree has been verified stopped.
+- Desktop restart waits up to `FREEDA_WORKSPACE_RESTART_MAX_WAIT` (default 1,800
+  seconds), then marks the visible turn stopped and returns to restart flow; it
+  does not call `client.abort()` at the deadline (`workspace.py:7073–7098`). The
+  mobile bridge similarly proceeds with re-exec if its wait expires, without an
+  explicit abort of the active client (`mobile_bridge.py:965–992`).
+- A regular assistant reply starts TTS on a daemon thread and marks the live
+  turn complete immediately afterward (`assistant.py:494–506`). Speech and its
+  speaking animation can therefore continue after the model reply is complete;
+  this is a separate expected activity and must be distinguished from an old
+  coding/tool process.
+- `code_backend.hold()` serializes code turns by folder while its adapter is
+  running (`code_backend.py:1231–1271`). It cannot guard against a descendant
+  process that survives after the adapter releases the lock.
+
+### Causal chain
+
+1. A UI status is written when Freeda considers the response complete, errored,
+   stopped, or interrupted. The status record is a conversation/journal state,
+   not proof that every process spawned during the turn has exited.
+2. OpenCode may launch shell/tool descendants. Current cleanup controls the
+   direct CLI child, not a tracked process tree; if a descendant survives, it
+   can continue the prior turn's side effects after the UI closes the turn and
+   releases the folder lock.
+3. At a restart wait limit, the desktop/mobile path can close/re-exec without
+   first obtaining confirmation that the turn's child work was cancelled.
+4. Separately, TTS intentionally outlives the model response for a short period,
+   so some post-completion orb activity is expected and is not evidence by
+   itself of a leaked model/tool process.
+
+### Root cause
+
+**Confirmed design gap:** turn completion and restart bookkeeping are not tied to
+a verified shutdown of the turn's full subprocess tree. The OpenCode adapter
+cleans up only its direct CLI process, and restart timeout paths do not explicitly
+abort the active turn before proceeding.
+
+**Occurrence attribution remains UNKNOWN:** no affected turn id or process
+records were supplied, so the observed orb/window movement cannot yet be tied to
+an OpenCode descendant, TTS, a restart hook, or a different background process.
+The code establishes a credible mechanism, not proof that it caused every
+reported instance.
+
+### Planned fix (not implemented)
+
+1. Add per-turn child-process ownership: start managed commands in a process
+   group/session, record only turn id and process identifiers (never command
+   text), and terminate/reap the full group on completion, error, stop, timeout,
+   and restart.
+2. Make the turn lifecycle wait for backend cleanup acknowledgement before
+   releasing the code-folder lock or publishing a terminal `complete`/`error`/
+   `stopped` state. Keep response-ready, speech-playing, and tool-process states
+   distinct so expected TTS does not look like an active model turn.
+3. On restart deadline, request cancellation, wait a bounded cleanup interval,
+   and report which tracked turn/process remains before re-exec. Do not silently
+   equate closing the UI journal with stopping the work.
+4. Add isolated scripted tests where a fake OpenCode CLI spawns a child that
+   writes a sentinel after the parent exits. Verify completion, failure,
+   cancellation and restart leave no child running, and a second turn cannot
+   start in the same folder before cleanup completes.
+5. Reproduce one real occurrence only from existing redacted turn/process logs
+   or with the owner's approval for a controlled live verification; correlate
+   turn id, backend, restart/error event and process lifetime without logging
+   prompts, command arguments, tokens or secrets.
+
+No runtime code, process, or session state was changed or restarted during this
+investigation. No tests were run.
