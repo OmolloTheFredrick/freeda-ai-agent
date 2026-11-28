@@ -39,6 +39,35 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — a bridge restart closes its own turn neutrally (0115)
+
+- Status: shipped.
+- Why: the owner's Desktop screenshots showed `Turn error: interrupted (the
+  process running it exited)` in the "Default Session" fold after a restart
+  ("I thought this was fixed?"). That is incident 005 symptom 2 in the bridge: a
+  *phone* turn cut by a bridge in-place restart was reconciled as a failure.
+- What changed: `_restart_soon` (`mobile_bridge.py`) now closes this process's own
+  turns before the re-exec with
+  `live_turn.finish_all_local("stopped", note="the bridge restarted")`, exactly as
+  the desktop does in `WorkspaceApi.finish_live_turns_for_restart`
+  (`workspace.py:7157`). A planned restart now renders `Turn ended · the bridge
+  restarted` (`workspace.py:1827`) instead of `Turn error` (`:1825`).
+  `finish_all_local` touches only turns begun in this process (`live_turn.py:792`),
+  so a bridge restart never disturbs a desktop turn.
+- Flags: none; the restart path is unconditional. A restart with no turn in flight
+  is unchanged and still logs `Restart proceeding: no turn in flight`.
+- Verification: `tests/test_bridge_restart.py` 5 -> 7 passed; full suite
+  `1052 -> 1054 passed` on 2026-11-28 (baseline 1052 is this branch's base,
+  `feat/recent-updates-r1`). The two new tests cover the normal path and the
+  safety-cap path that `_abort_active_turns` exercises; both assert the snapshot is
+  `stopped` with a note and no error. The bridge was restarted and verified live
+  (see the task report). The separate `reasoning` block visible in the same
+  screenshots is by design (`reasoning_store.py`, `workspace.py:1765`), not a
+  defect.
+- References: decision 0115; incident 005; commit `0c64638`.
+
+---
+
 ## 2026-11-28 — hosted Freeda plan recorded (proposed, nothing shipped)
 
 - Status: proposed plan only. `docs/HOSTED_FREEDA_PLAN.md` is a design record;
