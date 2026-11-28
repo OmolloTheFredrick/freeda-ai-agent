@@ -39,6 +39,32 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — the launcher fan carries the IDE and GitHub, spread wider (0100)
+
+- Status: shipped.
+- Why: owner request — the IDE and GitHub apps had no marker in the mini
+  launcher's app fan, and the fan read as crowded.
+- What changed: the fan's `RADIAL_APPS` (`mini_orb.PAGE`) gains `ide` and
+  `github` markers with their own hue, glow and glyph. `freeda.MINI_APP_SCRIPTS`
+  and `apps.APPS` gain the same two apps, so a click opens `ide.py` or
+  `github.py` (and the `app` tool can open them too). The arc is spread from
+  `-170°…-78°` at `radius = orb * 1.40` to `-174°…-86°` (88° span) at
+  `radius = orb * 2.05`, keeping a clear ~46 px neighbour gap across the whole
+  set inside the 380 px fan window.
+- Flags: none. The resting orb and the fan window size (`MINI_RADIAL_SIZE`) are
+  unchanged.
+- Verification: the full suite passed **1008 -> 1011**; memory eval **41/41** and
+  recall eval **11/11**. New tests in `tests/test_mini_orb_fan.py` pin the two
+  markers, that the live markers equal the shared apps plus Ask and the orb (no
+  dead button), and that the arc and radius keep a clear neighbour gap. Live
+  (2026-11-28): the launcher (`freeda.py --mini`) was closed and relaunched
+  (`.venv/bin/freeda wake mini`); it re-adopted the `Freeda.app` bundle at pid
+  `86642`, running the three-window launcher (`wake-20261128-144810.log`). The
+  fan's drawn output was not captured; its markers are covered by the tests.
+- References: decision 0100, implementation plan §22.20.
+
+---
+
 ## 2026-11-28 — a code turn can no longer outlive its UI state (0099)
 
 - Status: shipped.

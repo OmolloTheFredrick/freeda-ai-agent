@@ -599,3 +599,29 @@ restart paths re-exec'd at their wait cap without aborting the active turn.
 - Verification on 2026-11-28: full suite **1004 -> 1008 passed**; memory eval
   **41/41** and recall eval **11/11**. No live occurrence was reproduced; the
   reported orb/window movement remains UNKNOWN as to which process caused it.
+
+### 22.20 The launcher fan carries the IDE and GitHub, spread wider
+
+Status: done 2026-11-28. Recorded as decision 0100.
+
+The mini launcher's orb fans out one marker per app. The IDE (`ide.py`) and the
+GitHub app (`github.py`) were already registered standalone apps (`apps.APPS`)
+but had no marker, and the eight-marker fan was crowded.
+
+- `freeda.MINI_APP_SCRIPTS` and `apps.APPS` gain `ide` (`ide.py`) and `github`
+  (`github.py`), so a fan click opens them and the `app` tool can open them too.
+- `mini_orb.PAGE`'s `RADIAL_APPS` gains `ide` and `github` markers with their own
+  hue, glow and glyph.
+- `mini_orb.renderRadialApps` spreads the fan on a wider arc at a longer radius:
+  `-174°…-86°` (88° span) at `radius = orb * 2.05`, off the old
+  `-170°…-78°` at `radius = orb * 1.40`. The clear neighbour gap stays near 46 px
+  and the arc stays inside the 380 px fan window's upper-left quadrant.
+- Tests: `tests/test_mini_orb_fan.py::test_the_fan_carries_the_ide_and_github_apps`,
+  `::test_fan_markers_match_the_registered_apps` (live markers equal the shared
+  apps plus Ask and the orb) and `::test_the_fan_spreads_the_markers_over_a_wide_arc`.
+- Verification on 2026-11-28: full suite **1008 -> 1011 passed**; memory eval
+  **41/41** and recall eval **11/11**. Live: the launcher was closed and
+  relaunched (`.venv/bin/freeda wake mini`), re-adopting the `Freeda.app` bundle
+  at pid `86642` as the three-window launcher
+  (`~/.freeda/logs/wake-20261128-144810.log`); the fan's drawn output was not
+  captured.
