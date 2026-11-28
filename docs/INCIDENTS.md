@@ -1132,12 +1132,20 @@ as a set of independent turns:
 ### Follow-up (2026-11-28, decision 0102)
 
 - The `_apply_ops` part-merging UNKNOWN above is resolved and **not** the source.
-  Folding the fan turn `e186228a` keeps 26 distinct `text` blocks and sets `stream`
-  to the final answer; parts are separated by `reasoning`/`tool` records. The
-  run-on narration is instead a desktop **history** renderer artifact:
-  `WorkspaceApi._opencode_history_rows` concatenates consecutive text parts with
-  `+=` (`append_block`) and no separator. Recorded as an open item in decision
-  0102, not fixed here.
+  Folding the fan turn `e186228a` keeps 26 distinct `text` blocks, sets `reply` and
+  `stream` to the final answer ("Done. Both new apps..."), and parts are separated
+  by `reasoning`/`tool` records (fold re-run 2026-11-28, commit `3da3519`). The
+  desktop live panel shows that reply in the turn's bubble (`updateAdoptedLive`,
+  `workspace.py`: `const text = String(snapshot.reply || snapshot.stream || '')`),
+  so with the current code the completed fan turn reads with its final answer, not
+  the narration.
+- `IMG_0959` is that live panel (`Refresh live turn`), and the exact source of its
+  run-on narration is **UNKNOWN**. A confirmed *separate* run-on source is the
+  desktop history renderer: `WorkspaceApi._opencode_history_rows` concatenates
+  consecutive text parts with `+=` (`append_block`) and no separator. Whether the
+  image's run-on came from that history path or from the live text path
+  (`session.text.delta`, keyed by `_part_key`) was not established. Recorded as an
+  open item in decision 0102, not fixed here.
 - A third bookkeeping defect was found and fixed. `_persist_finish` writes a stale
   turn's `finish` at the journal's tail, but `_split_turns` groups records by
   position, so that record never lands in the turn's own segment. `recover_turns`
