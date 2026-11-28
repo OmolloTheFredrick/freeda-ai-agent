@@ -39,6 +39,26 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — a stale turn's end is journalled once, not on every read (0102)
+
+- Status: shipped.
+- Why: incident 010 follow-up — `_persist_finish` appended a stale turn's `finish`
+  at the journal's tail, which `_split_turns` never attaches to that turn, so
+  `recover_turns` re-persisted the same end on every history read (41 copies for
+  each of six abandoned turns on 2026-11-28). Those were the foreign `finish`
+  records that could end a running turn.
+- What changed: `live_turn.recover_turns` collects the ids that already have a
+  `finish` anywhere in the journal and only persists a stale turn whose id is not
+  in it, so each end is recorded once. The 0101 per-turn fold filter remains the
+  guard that keeps a foreign `finish` off a running turn.
+- Flags: none.
+- Verification: `tests/test_live_turn_recovery.py` **53 passed**; full suite
+  **1015 passed** (2026-11-28, my run `1015 passed in 54.13s`); evals **41/41**
+  and **11/11**. Three `recover_turns` reads left a journal copy's 388 `finish`
+  records unchanged. Live desktop/phone pass: **UNKNOWN** (not run). Commit
+  `3da3519`.
+- References: incident 010, decisions 0101 and 0102.
+
 ## 2026-11-28 — a live turn folds only its own records, and a recovered reply pairs to its prompt (0101)
 
 - Status: shipped.

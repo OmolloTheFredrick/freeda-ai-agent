@@ -1128,3 +1128,24 @@ as a set of independent turns:
   restarts but carry no turn id; checked `workspace.log`, the journal and
   `live_turn.json` (the pre-`Proceed` snapshot is overwritten).
 - The live UI confirmation of the fix (desktop plus phone) — not run.
+
+### Follow-up (2026-11-28, decision 0102)
+
+- The `_apply_ops` part-merging UNKNOWN above is resolved and **not** the source.
+  Folding the fan turn `e186228a` keeps 26 distinct `text` blocks and sets `stream`
+  to the final answer; parts are separated by `reasoning`/`tool` records. The
+  run-on narration is instead a desktop **history** renderer artifact:
+  `WorkspaceApi._opencode_history_rows` concatenates consecutive text parts with
+  `+=` (`append_block`) and no separator. Recorded as an open item in decision
+  0102, not fixed here.
+- A third bookkeeping defect was found and fixed. `_persist_finish` writes a stale
+  turn's `finish` at the journal's tail, but `_split_turns` groups records by
+  position, so that record never lands in the turn's own segment. `recover_turns`
+  therefore judged the turn stale again and appended another `finish` on every
+  read: on 2026-11-28 six abandoned turns held **41** `finish` records each, all
+  other turns one. `recover_turns` now records each end once (decision 0102,
+  commit `3da3519`). This removes the source of the foreign `finish` records that
+  symptom 1 folded onto the running turn.
+- Verification on 2026-11-28: three `recover_turns` reads over a copy of the
+  journal left its 388 `finish` records unchanged; full suite **1015 passed**;
+  evals **41/41** and **11/11**.

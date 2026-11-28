@@ -635,24 +635,33 @@ running, and after a restart a recovered final reply appeared under the wrong
 (newest) prompt instead of at the end of its own completed turn (incident 010).
 Both came from folding a journal that interleaves turns as if it held one.
 
-- Flag: none. Branch: `feat/recent-updates-r1`. Commit: `2e39117`.
+- Flag: none. Branch: `feat/recent-updates-r1`. Commits: `2e39117` (0101),
+  `3da3519` (0102).
 - What shipped: `live_turn._fold_journal` keeps a segment's turn id and ignores
   records whose `turn` names a different turn (legacy records with no `turn` still
   apply), so a stale-turn `finish` can no longer end a running turn or hide its
   reply. `live_turn.recover_turns` pairs each folded turn with the next unclaimed
   user row whose text contains its prompt, skipping rather than attaching to a
-  stranger's prompt, instead of aligning both lists from the end.
+  stranger's prompt, instead of aligning both lists from the end. Follow-up (0102):
+  `recover_turns` now records a stale turn's end **once** — it checks the journal
+  for an existing `finish` naming that turn before persisting — because a
+  tail-appended `finish` never lands in its own segment and was re-appended on
+  every read (41 copies for each of six abandoned turns before the fix).
 - Tests: `tests/test_live_turn_recovery.py::test_another_turns_finish_does_not_end_a_running_turn`,
   `::test_another_turns_finish_does_not_hide_a_finished_turns_reply`,
-  `::test_an_extra_user_row_does_not_shift_the_recovered_turn`, and the renamed
-  `::test_aligns_each_lost_turn_to_its_own_prompt`.
-- Verification on 2026-11-28: focused file **12 passed**; full suite **1011 ->
-  1014 passed** (my run `1014 passed in 55.36s`). No live UI pass.
-- Open items: the desktop run-on narration bubble (distinct `text` parts merged by
-  `_apply_ops`) remains UNKNOWN — incident 010 records it; no live desktop/phone
-  pass was made.
-- Decisions: 0101.
+  `::test_an_extra_user_row_does_not_shift_the_recovered_turn`,
+  `::test_aligns_each_lost_turn_to_its_own_prompt`, and
+  `::test_a_stale_turns_end_is_recorded_once_not_once_per_read`.
+- Verification on 2026-11-28: focused file **53 passed**; full suite **1011 ->
+  1014 passed** for 0101, then **1015 passed** after 0102 (my run `1015 passed in
+  54.13s`); evals **41/41** and **11/11**. No live UI pass.
+- Open items: the desktop run-on narration bubble is
+  `_opencode_history_rows.append_block` concatenating consecutive text parts with
+  `+=`, not `_apply_ops` (verified by fold: 26 distinct blocks, `stream` = the
+  final answer; decision 0102). Left open because a separator change also affects
+  `_hydrate_conversation_page` block matching. No live desktop/phone pass.
+- Decisions: 0101, 0102.
 
-How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` (1014 passed),
+How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` (1015 passed),
 then one desktop plus phone code turn to confirm the phone shows it running until
 it ends and the recovered reply sits under its own prompt.
