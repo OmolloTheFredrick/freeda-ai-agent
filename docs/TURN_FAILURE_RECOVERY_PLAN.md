@@ -1,7 +1,9 @@
 # Turn failure recovery and next-step UX
 
 - Date: 2026-11-29 (expanded from the 2026-11-28 draft)
-- Status: proposed; documentation only, no runtime behavior changed
+- Status: phased implementation; desktop status-only slice shipped behind
+  `FREEDA_TURN_RECOVERY_UI` (default off). Retry/Continue and mobile recovery
+  remain proposed.
 - Scope: desktop workspace, mobile app/bridge, chat and code turns
 - Related: incident 009 (turn activity outlives its finished UI state), incident 005
   (interrupted turns), decisions 0092, 0105, 0115, 0116, and proposed decision
@@ -20,11 +22,31 @@ The same turn status and recovery choices should appear on desktop and mobile.
 The user must be able to read any partial answer and progress before choosing
 what to do next.
 
+## Implementation status
+
+The first live slice is intentionally smaller than the full plan:
+
+- `turn_recovery.py` maps common failure text to stable categories and
+  sanitized user guidance. It does not copy raw provider text into recovery
+  details.
+- The canonical `live_turn` snapshot carries this metadata only for terminal
+  `error` turns when `FREEDA_TURN_RECOVERY_UI=1`.
+- The PyWebView workspace can show the Extra actions block on a failed turn.
+  Its only enabled action refreshes that turn's status; Retry and Continue are
+  not offered because the live journal does not provide a cleanup acknowledgement
+  covering every driver and side effect.
+- The flag defaults off, so existing desktop behavior is unchanged. The phone
+  receives no recovery controls yet. Backend retry/continue, idempotency,
+  failure-specific actions, and shared mobile UI remain future phases.
+
+This is a reversible UI/metadata slice, not completion of the recovery plan.
+
 ## Current behavior and seams
 
 - `live_turn.py` records terminal `complete`, `error`, and `stopped` states,
-  partial streamed text, blocks, and an error string. It does not currently
-  provide a typed recovery recommendation or track recovery attempts.
+  partial streamed text, blocks, and an error string. With the opt-in UI flag it
+  now carries a sanitized recovery category; it still does not track recovery
+  attempts or provide a retry/continue API.
 - The desktop workspace has a generic error card (`workspace.py:errorCard`) and
   adopted turns can show `Turn error: <error>`. A streamed `error` event is
   appended to the turn and `finish()` closes the composer state. There are no

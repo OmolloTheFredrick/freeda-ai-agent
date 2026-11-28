@@ -53,6 +53,7 @@ def extra_actions_css() -> str:
     .freeda-extra-actions__spark { width:7px; height:7px; border-radius:50%; background:var(--rea-cyan);
       box-shadow:0 0 12px rgba(99,217,245,.8); }
     .freeda-extra-actions__message { margin:0; color:rgba(221,232,255,.77); }
+    .freeda-extra-actions__title { margin:0 0 4px; color:#e8f0ff; font-size:14px; font-weight:650; }
     .freeda-extra-actions__state { display:flex; align-items:center; gap:7px; margin-top:10px;
       color:#f4d998; font-size:12px; }
     .freeda-extra-actions__state--ready { color:#9fdce9; }
@@ -134,7 +135,8 @@ def render_extra_actions(recovery: Mapping[str, Any]) -> str:
         retry_after = max(0, int(recovery.get("retry_after_seconds") or 0))
     except (TypeError, ValueError):
         retry_after = 0
-    message = escape(str(recovery.get("message") or "Choose what Freeda should do next."))
+    title = escape(str(recovery.get("title") or "Choose what Freeda should do next."))
+    message = escape(str(recovery.get("message") or ""))
     turn_id = escape(str(recovery.get("turn_id") or ""), quote=True)
     actions = recovery.get("actions")
     if not isinstance(actions, (list, tuple)):
@@ -151,6 +153,12 @@ def render_extra_actions(recovery: Mapping[str, Any]) -> str:
         state_html = ('<div class="freeda-extra-actions__state freeda-extra-actions__state--ready" '
                       'role="status"><span class="freeda-extra-actions__spark"></span>'
                       'Previous work is stopped</div>')
+    elif cleanup not in {"pending", "confirmed_stopped"} and any(
+            isinstance(a, Mapping) and str(a.get("id") or "") == "check_status"
+            for a in actions):
+        state_html = ('<div class="freeda-extra-actions__state" role="status">'
+                      '<span class="freeda-extra-actions__spark"></span>'
+                      'Previous work is not confirmed stopped; retry and continue are paused</div>')
     elif any(str(a.get("id") or "") in _REQUIRES_STOPPED for a in actions
              if isinstance(a, Mapping)):
         state_html = ('<div class="freeda-extra-actions__state" role="status">'
@@ -177,6 +185,7 @@ def render_extra_actions(recovery: Mapping[str, Any]) -> str:
     return (f'<section class="freeda-extra-actions" aria-label="Extra actions" '
             f'data-turn-id="{turn_id}"><div class="freeda-extra-actions__head">'
             '<span class="freeda-extra-actions__spark"></span>Next steps</div>'
+            f'<h3 class="freeda-extra-actions__title">{title}</h3>'
             f'<p class="freeda-extra-actions__message">{message}</p>'
             f'{state_html}{("<div class=\"freeda-extra-actions__buttons\">" + buttons + "</div>") if buttons else ""}'
             f'{details_html}</section>')

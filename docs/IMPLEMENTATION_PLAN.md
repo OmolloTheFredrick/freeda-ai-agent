@@ -993,10 +993,26 @@ is recorded as reverted in `docs/CHANGELOG.md`.
   test label, so nothing needs undoing there; the workspace still needs one
   restart to reload `ide.PAGE` with the reverted header.
 
-### 22.33 Turn failure recovery and next-step UX — proposed
+### 22.33 Turn failure recovery and next-step UX — in progress
 
-Status: proposal expanded 2026-11-29; no runtime implementation in this commit.
-See `docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0117.
+Status: first desktop status-only slice added 2026-11-29 behind
+`FREEDA_TURN_RECOVERY_UI` (default off). See
+`docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0118.
+
+- Shipped: separate importable PyWebView Extra actions component and synthetic
+  preview (commit `12e7ec2`).
+- Shipped in this phase: sanitized common-error categories in canonical
+  `live_turn` snapshots and the desktop status-only card. The only enabled
+  action refreshes the matching session's status. Retry and Continue are not
+  offered because shared process cleanup acknowledgement is not yet available.
+- Rollback: unset or set `FREEDA_TURN_RECOVERY_UI=0`, then restart the workspace;
+  no data migration or new turn mutation is required. The additive `recovery`
+  snapshot field is ignored when the flag is off.
+- Verification: 1067 tests passed with one subprocess cleanup warning; memory
+  eval 41/41; recall eval 11/11. See decision 0118 and the changelog for detail.
+- Remaining: complete typed backend classification, cleanup/reconciliation
+  acknowledgement, idempotent Retry/Continue API, failure-specific options,
+  cross-device mobile UI, and safe fake-backend desktop/mobile UX coverage.
 
 - Inventory terminal-error paths across providers, desktop, mobile, and restart.
 - Also distinguish terminal errors from non-terminal connection loss, approval

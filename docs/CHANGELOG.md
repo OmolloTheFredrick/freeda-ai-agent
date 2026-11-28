@@ -39,6 +39,28 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-29 — connect status-only turn recovery in the desktop workspace (0118)
+
+- Status: behind flag `FREEDA_TURN_RECOVERY_UI` (default off).
+- Why: continue from the standalone Extra actions component with a safe live
+  PyWebView flow before implementing automatic recovery actions.
+- What changed: terminal error turns can carry a stable, sanitized category in
+  the canonical live-turn snapshot. The desktop adds the component to failed
+  turns and exposes **Refresh status** only. Retry and Continue remain absent
+  because cleanup acknowledgement is not yet shared across every backend.
+  Successful and stopped turns receive no recovery metadata.
+- Flags: when off, page markup and live-turn snapshots keep their previous
+  behavior; enabling the flag adds only the desktop status panel and metadata.
+- Verification: targeted recovery and live-turn tests (26 passed); full suite
+  1067 passed with one existing subprocess-cleanup warning; memory eval 41/41;
+  recall eval 11/11. The first restricted full-suite run had six unrelated
+  network/socket failures; the escalated run was green. Live service restarts
+  are checked after the code commit and recorded in the task report.
+- References: decision 0118, decisions 0116–0117,
+  `TURN_FAILURE_RECOVERY_PLAN.md`, incident 009.
+
+---
+
 ## 2026-11-29 — add standalone turn recovery actions component (0116)
 
 - Status: shipped (standalone component; not wired to live turns).

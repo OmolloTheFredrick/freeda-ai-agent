@@ -72,3 +72,17 @@ def test_host_event_payload_is_scoped_to_action_and_turn_id():
     assert "button.dataset.recoveryAction" in script
     assert "button.dataset.turnId" in script
     assert "if (!button || button.disabled) return" in script
+
+
+def test_unknown_cleanup_keeps_retry_disabled_and_explains_status_only_flow():
+    html = render_extra_actions({
+        "turn_id": "t-unknown",
+        "cleanup": "unknown",
+        "title": "Freeda stopped unexpectedly",
+        "actions": [{"id": "check_status"}, {"id": "retry"}],
+    })
+
+    retry = html.split('data-recovery-action="retry"', 1)[1].split(">", 1)[0]
+    assert "disabled" in retry
+    assert "Previous work is not confirmed stopped" in html
+    assert "Freeda stopped unexpectedly" in html

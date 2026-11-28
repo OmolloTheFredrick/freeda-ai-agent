@@ -1788,6 +1788,19 @@ function paintAdoptedProgress(snapshot) {
   if (window.lucide) lucide.createIcons();
 }
 
+async function attachTurnRecovery(turn, turnId) {
+  if (!window.FREEDA_TURN_RECOVERY_ENABLED || !turn) return;
+  if (turn.querySelector('.freeda-extra-actions') || turn.dataset.recoveryRequested) return;
+  turn.dataset.recoveryRequested = '1';
+  try {
+    const result = await bridgeCall('turn_recovery_html', String(turnId || ''));
+    if (!result || !result.html || !turn.isConnected) { delete turn.dataset.recoveryRequested; return; }
+    const host = document.createElement('div');
+    host.innerHTML = result.html;
+    turn.appendChild(host);
+  } catch (_) { delete turn.dataset.recoveryRequested; /* Optional UI cannot disturb the transcript. */ }
+}
+
 function updateAdoptedLive(snapshot) {
   const a = adoptedLive;
   if (!a || !snapshot || snapshot.id !== a.id) return;
@@ -1835,6 +1848,7 @@ function updateAdoptedLive(snapshot) {
     a.errorEl.classList.toggle('text-amber-200', ended.warn);
     a.errorEl.classList.toggle('text-slate-400', !ended.warn);
     a.errorEl.textContent = ended.text;
+    if (snapshot.error && a.status === 'error') attachTurnRecovery(a.turn, a.id);
   } else if (a.errorEl) {
     a.errorEl.remove();
     a.errorEl = null;
@@ -3692,7 +3706,14 @@ const FreedaBridge = {
     else if (kind === 'tool_start') toolStart(p);
     else if (kind === 'tool_end') toolEnd(p);
     else if (kind === 'text') { if (!curTurn) startTurn(); Orb.setState('speaking'); appendText(p.text || '', p.seq); }
-    else if (kind === 'error') { if (!curTurn) startTurn(); appendText('\n[error] ' + (p.error || 'unknown'), p.seq); finish(); refreshModelInfo(); }
+    else if (kind === 'error') {
+      if (!curTurn) startTurn();
+      const failedTurn = curTurn;
+      appendText('\n[error] ' + (p.error || 'unknown'), p.seq);
+      finish();
+      attachTurnRecovery(failedTurn, '');
+      refreshModelInfo();
+    }
     else if (kind === 'notice') { if (!curTurn) startTurn(); endReasoning(); curTextDone = true; appendTurnItem(curTurn, noticeChip(p), p); if (window.lucide) lucide.createIcons(); scrollDown(); }
     else if (kind === 'model') {
       const agents = { opencode: 'OpenCode', copilot: 'Copilot', codex: 'Codex' };
@@ -4405,6 +4426,45 @@ def _embed_ide(html: str) -> str:
 
 
 PAGE = _embed_ide(_inject_tools(_embed_avatar(_embed_face(PAGE))))
+
+
+def _enable_turn_recovery_page(html: str) -> str:
+    """Install the optional, status-only recovery block (default remains off)."""
+    try:
+        import turn_recovery
+
+        if not turn_recovery.enabled():
+            return html
+        from turn_recovery_component import extra_actions_css, recovery_action_script
+
+        html = html.replace("</style>", extra_actions_css() + "\n</style>", 1)
+        host = "window.FREEDA_TURN_RECOVERY_ENABLED = true;\n" + recovery_action_script() + r"""
+        window.addEventListener('freeda:recovery-action', async function (event) {
+          const detail = event.detail || {};
+          if (detail.action !== 'check_status' || !detail.turnId) return;
+          const button = Array.from(document.querySelectorAll('[data-recovery-action="check_status"]'))
+            .find((item) => item.dataset.turnId === detail.turnId);
+          if (!button || button.disabled) return;
+          button.disabled = true;
+          const status = button.closest('.freeda-extra-actions')?.querySelector('.freeda-extra-actions__state');
+          if (status) status.textContent = 'Checking the saved turn status…';
+          try {
+            const result = await bridgeCall('turn_recovery_action', detail.turnId, detail.action);
+            if (status) status.textContent = (result && result.message) || 'Could not refresh this turn status.';
+          } catch (_) {
+            if (status) status.textContent = 'Could not refresh this turn status.';
+          } finally {
+            button.disabled = false;
+          }
+        });
+        """
+        return html.replace("</body>", "<script>" + host + "</script>\n</body>", 1)
+    except Exception as exc:  # pragma: no cover - optional UI must never block startup
+        print(f"[workspace] recovery UI unavailable: {type(exc).__name__}", flush=True)
+        return html
+
+
+PAGE = _enable_turn_recovery_page(PAGE)
 
 
 # ---------------------------------------------------------------------------
@@ -7519,6 +7579,52 @@ class WorkspaceApi:
         except Exception as exc:
             return {"status": "idle", "events": [],
                     "error": f"{type(exc).__name__}: {exc}"}
+
+    def turn_recovery_html(self, turn_id: str = "") -> dict[str, Any]:
+        """Render the opt-in status-only Extra actions block for this session."""
+        try:
+            import turn_recovery
+
+            if not turn_recovery.enabled():
+                return {"html": ""}
+            import live_turn
+            from turn_recovery_component import render_extra_actions
+
+            snapshot = live_turn.snapshot(None, self._live_view_session() or None)
+            expected = str(turn_id or "")
+            if expected and str(snapshot.get("id") or "") != expected:
+                return {"html": ""}
+            if snapshot.get("status") != "error" or not snapshot.get("error"):
+                return {"html": ""}
+            recovery = snapshot.get("recovery")
+            if not isinstance(recovery, dict):
+                recovery = turn_recovery.classify_failure(
+                    snapshot.get("error"), str(snapshot.get("mode") or "chat"))
+            recovery = {**recovery, "turn_id": str(snapshot.get("id") or "")}
+            return {"html": render_extra_actions(recovery)}
+        except Exception:
+            return {"html": ""}
+
+    def turn_recovery_action(self, turn_id: str, action: str) -> dict[str, Any]:
+        """Refresh status only; recovery execution is intentionally not enabled yet."""
+        if str(action or "") != "check_status":
+            return {"ok": False, "message": "That action is not available."}
+        try:
+            import turn_recovery
+            import live_turn
+
+            if not turn_recovery.enabled():
+                return {"ok": False, "message": "Turn recovery is currently off."}
+            snapshot = live_turn.snapshot(None, self._live_view_session() or None)
+            if str(snapshot.get("id") or "") != str(turn_id or ""):
+                return {"ok": False, "message": "This turn is no longer the current saved turn."}
+            if snapshot.get("status") == "active":
+                return {"ok": True, "message": "Freeda still has an active turn. No new request was started."}
+            if snapshot.get("status") != "error":
+                return {"ok": False, "message": "This turn is no longer in a failed state."}
+            return {"ok": True, "message": "Status refreshed. Partial progress is preserved; Retry and Continue are not enabled in this rollout."}
+        except Exception:
+            return {"ok": False, "message": "Could not refresh this turn status."}
 
     def live_turn_since(self, session: str = "", seq: int = 0) -> dict[str, Any]:
         """Journal records newer than ``seq`` for a reconnecting client."""

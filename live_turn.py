@@ -174,6 +174,8 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
                 data["error"] = line["error"]
             if line.get("note"):
                 data["note"] = line["note"]
+            if isinstance(line.get("recovery"), dict):
+                data["recovery"] = line["recovery"]
             data["finished_at"] = line.get("finished_at")
         elif kind == "claim":
             # A takeover record ("Work from here"): ownership only decides where
@@ -773,6 +775,19 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
                         data["text"] = data["reply"]
                 if error:
                     data["error"] = str(error)[:4000]
+                    # Recovery guidance is opt-in and status-only until every
+                    # backend can prove its entire work tree has stopped.
+                    try:
+                        import turn_recovery
+
+                        if turn_recovery.enabled() and status == "error":
+                            data["recovery"] = turn_recovery.classify_failure(
+                                error, str(data.get("mode") or "chat"))
+                        else:
+                            data.pop("recovery", None)
+                    except Exception:
+                        # A guidance renderer must never prevent a turn ending.
+                        data.pop("recovery", None)
                 if note:
                     data["note"] = str(note)[:4000]
                 data["finished_at"] = now
@@ -783,6 +798,7 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
             records.append({"at": now, "turn": turn_id, "type": "finish",
                             "status": status, "reply": str(reply or ""),
                             "error": str(error or ""), "note": str(note or ""),
+                            "recovery": data.get("recovery") if error and status == "error" else None,
                             "finished_at": now})
             _append_records(journal[0], records)
     except OSError:
