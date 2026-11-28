@@ -240,6 +240,31 @@ async def drive(server: FakeTelegram) -> None:
               "talking to" in mb.client.seen[-1][0][0]["content"],
               mb.client.seen[-1][0][0]["content"][-200:])
 
+        print("\n=== live status names the step, not just typing ===")
+        server.reset()
+        status = tb._StatusMessage(session, CHAT)
+        status.emit("status", {"phase": "tool", "label": "Reading a file"})
+        for _ in range(40):
+            await asyncio.sleep(0.05)
+            if server.sent():
+                break
+        sent = server.sent()
+        check("a status bubble names the step",
+              bool(sent) and "Reading a file" in sent[0]["text"], sent)
+        check("the status bubble is silent",
+              bool(sent) and sent[0].get("disable_notification") is True, sent)
+        await status.finish()
+        check("the status bubble is removed",
+              bool(server.call("deleteMessage")), server.calls)
+
+        print("\n=== a terminal phase shows no status bubble ===")
+        server.reset()
+        done = tb._StatusMessage(session, CHAT)
+        done.emit("status", {"phase": "complete", "label": "Completed"})
+        await asyncio.sleep(0.8)
+        check("a completed phase shows no bubble", server.sent() == [], server.sent())
+        await done.finish()
+
         print("\n=== a direct identity question is answered exactly ===")
         server.reset()
         before = len(mb.client.seen)

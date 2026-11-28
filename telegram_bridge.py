@@ -379,6 +379,99 @@ async def _keep_typing(session: aiohttp.ClientSession, chat_id, stop: asyncio.Ev
             continue
 
 
+# Telegram's chat action can only say "typing...", so the live phase is shown in
+# one editable message instead. Telegram rate-limits edits, so updates are
+# throttled; a fast turn never flashes the bubble because the first send waits.
+_STATUS_DELAY = 0.7
+_STATUS_INTERVAL = 1.3
+_STATUS_EMOJI = {"thinking": "🧠", "routing": "🧭", "reasoning": "🧠",
+                 "responding": "💬", "tool": "⚙️", "notice": "🔔",
+                 "brain_switch": "🔀"}
+
+
+class _StatusMessage:
+    """One editable Telegram message that names the step a turn is on.
+
+    The phone shows the same labels from ``live_turn.phase_for``; Telegram's
+    chat action cannot carry custom text, so this edits a message in place.
+    ``emit`` is called from the turn's worker thread and only schedules work on
+    the bridge loop; the API calls run there.
+    """
+
+    def __init__(self, session: aiohttp.ClientSession, chat_id) -> None:
+        self.session = session
+        self.chat_id = chat_id
+        self.loop = asyncio.get_running_loop()
+        self.latest = ""
+        self.shown = ""
+        self.message_id = None
+        self.last = 0.0
+        self.dead = False
+        self.lock = asyncio.Lock()
+
+    def emit(self, kind: str, payload) -> None:
+        if kind != "status" or self.dead:
+            return
+        info = payload if isinstance(payload, dict) else {}
+        if info.get("phase") in ("complete", "error", "stopped"):
+            return
+        label = str(info.get("label") or "").strip()
+        if not label:
+            return
+        emoji = _STATUS_EMOJI.get(str(info.get("phase") or ""), "⏳")
+        self.latest = f"{emoji} {label}…"
+        if not self.loop.is_closed():
+            try:
+                asyncio.run_coroutine_threadsafe(self._update(), self.loop)
+            except RuntimeError:  # the bridge loop stopped mid-turn
+                pass
+
+    async def _update(self) -> None:
+        async with self.lock:
+            if self.dead or self.latest == self.shown:
+                return
+            if self.message_id is None:
+                # Let a quick reply land first: a fast turn shows no bubble.
+                await asyncio.sleep(_STATUS_DELAY)
+                if self.dead or self.latest == self.shown:
+                    return
+                text = self.latest
+                try:
+                    sent = await _api(self.session, "sendMessage",
+                                      chat_id=self.chat_id, text=text,
+                                      disable_notification=True,
+                                      disable_web_page_preview=True)
+                except TelegramError:
+                    return
+                self.message_id = (sent or {}).get("message_id")
+                self.shown = text
+                self.last = time.monotonic()
+                return
+            wait = _STATUS_INTERVAL - (time.monotonic() - self.last)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            if self.dead or self.latest == self.shown:
+                return
+            text = self.latest
+            try:
+                await _api(self.session, "editMessageText",
+                           chat_id=self.chat_id, message_id=self.message_id,
+                           text=text)
+            except TelegramError:
+                return
+            self.shown = text
+            self.last = time.monotonic()
+
+    async def finish(self) -> None:
+        """Remove the bubble; the answer follows on its own."""
+        self.dead = True
+        if self.message_id is None:
+            return
+        with contextlib.suppress(TelegramError):
+            await _api(self.session, "deleteMessage", chat_id=self.chat_id,
+                       message_id=self.message_id)
+
+
 async def _run_turn(session: aiohttp.ClientSession, chat_id, text: str,
                     principal=None) -> None:
     import mobile_bridge as mb
@@ -389,20 +482,25 @@ async def _run_turn(session: aiohttp.ClientSession, chat_id, text: str,
     # earlier turn, never behind the owner's or another person's.
     stop = asyncio.Event()
     typing = asyncio.create_task(_keep_typing(session, chat_id, stop))
+    status = _StatusMessage(session, chat_id)
+    error = None
     try:
         chat = str(chat_id)
         result = await mb.run_turn(text, telegram_mode(chat), source="telegram",
                                    write=lambda m: apply_telegram_mode(m, chat),
-                                   principal=principal)
+                                   principal=principal, emit=status.emit)
     except Exception as exc:  # noqa: BLE001 - report, never crash the poller
-        log(f"turn failed: {type(exc).__name__}: {exc}")
-        await _send(session, chat_id, f"⚠️ {type(exc).__name__}: {exc}")
-        return
+        error = exc
     finally:
         stop.set()
         typing.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await typing
+    await status.finish()
+    if error is not None:
+        log(f"turn failed: {type(error).__name__}: {error}")
+        await _send(session, chat_id, f"⚠️ {type(error).__name__}: {error}")
+        return
     await _send_reply(session, chat_id, result.get("reply") or "")
 
 
