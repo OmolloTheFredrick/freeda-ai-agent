@@ -9,6 +9,8 @@ rules this phase adds:
 """
 from __future__ import annotations
 
+import re
+
 import mini_orb
 
 
@@ -20,6 +22,12 @@ def _between(src: str, start: str, end: str) -> str:
     i = src.index(start)
     j = src.index(end, i)
     return src[i:j]
+
+
+def _radial_ids() -> list[str]:
+    """The app ids in the fan's ``RADIAL_APPS``, in order."""
+    block = _between(_page(), "const RADIAL_APPS", "];")
+    return re.findall(r"id: '([a-z]+)'", block)
 
 
 def test_fan_closing_transition_is_fast_and_unstaggered():
@@ -163,3 +171,42 @@ def test_a_reopen_cancels_the_pending_fan_shrink(monkeypatch):
 
     stale.fn(*stale.args)                   # the old timer fires late...
     assert placed == [True]                 # ...and is dropped, not resized again
+
+
+# ---------------------------------------------------------------------------
+# The app set and its spread (decision 0100)
+# ---------------------------------------------------------------------------
+def test_the_fan_carries_the_ide_and_github_apps():
+    ids = _radial_ids()
+    assert "ide" in ids
+    assert "github" in ids
+
+
+def test_fan_markers_match_the_registered_apps():
+    """Every shared app has a marker, and no marker is a dead button: the fan's
+    live ids are Ask, the launchable apps and the Freeda orb."""
+    import freeda
+
+    ids = _radial_ids()
+    live = [i for i in ids if i != "ask"]
+    assert set(live) == set(freeda.MINI_APP_SCRIPTS) | {"orb"}
+
+
+def test_the_fan_spreads_the_markers_over_a_wide_arc():
+    """The fan gained two apps, so it is spread over a wider arc at a longer
+    radius: neighbours keep a clear gap instead of bunching up."""
+    import math
+
+    page = _page()
+    span = float(re.search(r"const step = ([0-9.]+) /", page).group(1))
+    radius_factor = float(re.search(r"const radius = orb \* ([0-9.]+)", page).group(1))
+    start = float(re.search(r"const angle = \((-?[0-9.]+) \+ i \* step\)", page).group(1))
+
+    assert span >= 88 and radius_factor >= 1.9
+
+    n = len(_radial_ids())
+    radius = 131 * radius_factor              # the orb's default size
+    gap = radius * math.radians(span / (n - 1))
+    assert gap >= 40, f"neighbour gap {gap:.1f}px is too tight for {n} markers"
+    # Keep the arc inside the fan window's upper-left quadrant.
+    assert -180 <= start < -90 and start + span <= -80

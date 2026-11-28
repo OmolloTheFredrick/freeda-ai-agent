@@ -2462,6 +2462,8 @@ MINI_APP_SCRIPTS: Dict[str, str] = {
     # told apart by the flag the icon passes (the same one `freeda movie` uses).
     "movie": "video_player.py",
     "workspace": "workspace.py",
+    "ide": "ide.py",
+    "github": "github.py",
 }
 # Extra arguments an icon passes to its script (none for most of them).
 MINI_APP_ARGS: Dict[str, List[str]] = {"movie": ["--movies"]}

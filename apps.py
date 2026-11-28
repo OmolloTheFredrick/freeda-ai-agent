@@ -57,6 +57,8 @@ APPS: Dict[str, Dict[str, Any]] = {
     "video": {"label": "Video", "script": "video_player.py"},
     "movie": {"label": "Movie", "script": "video_player.py", "args": ["--movies"]},
     "workspace": {"label": "Workspace", "script": "workspace.py"},
+    "ide": {"label": "IDE", "script": "ide.py"},
+    "github": {"label": "GitHub", "script": "github.py"},
     "orb": {"label": "Freeda", "script": _FREEDA_SCRIPT, "exclude": ["--mini"]},
 }
 

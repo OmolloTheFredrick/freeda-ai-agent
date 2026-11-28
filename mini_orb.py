@@ -1188,6 +1188,10 @@ const RADIAL_APPS = [
     icon: '<rect x="3" y="5" width="18" height="14" rx="2.6"/><path d="M8 5v14M16 5v14"/><path d="M3 9h5M3 15h5M16 9h5M16 15h5"/>' },
   { id: 'workspace', name: 'Workspace', hue: 194, glow: 'rgba(56,189,248,.32)',
     icon: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9.4h18M9.6 9.4v10.1"/>' },
+  { id: 'ide', name: 'IDE', hue: 250, glow: 'rgba(129,140,248,.34)',
+    icon: '<path d="m9 8-4.5 4L9 16"/><path d="m15 8 4.5 4L15 16"/><path d="m13 6.5-2 11"/>' },
+  { id: 'github', name: 'GitHub', hue: 138, glow: 'rgba(52,211,153,.32)',
+    icon: '<circle cx="6.5" cy="6" r="2.4"/><circle cx="6.5" cy="18" r="2.4"/><circle cx="17.5" cy="9" r="2.4"/><path d="M6.5 8.4v7.2"/><path d="M17.5 11.4c0 3.2-3.4 4.1-6.6 4.4"/>' },
   // The big orb (decision 0076): it wears the launcher's own Dock icon, so the
   // fan, the Dock and the orb are one face. Clicking it raises the orb when it
   // is up and starts it when it is not, like every other marker.
@@ -1244,13 +1248,15 @@ function renderRadialApps() {
   const root = $('radial-apps'), track = $('radial-track'), box = $('orbbox');
   if (!root || !box) return;
   const orb = box.offsetWidth || 131, half = orb / 2;
-  const radius = orb * 1.40;                  // roomy gaps between the markers
+  const radius = orb * 2.05;                  // roomy gaps between the markers
   const fan = Math.ceil(radius * 2 + 80);   // square pinned bottom-right for the arc
   if (track) { track.style.width = fan + 'px'; track.style.height = fan + 'px'; }
   const corner = fan - half;                // orb centre in the track's coordinates
-  // Arc runs -170° to -78°: far enough clear of horizontal and vertical for the
-  // markers plus their labels to stay inside the window, with room for Ask.
-  const step = 92 / (RADIAL_APPS.length - 1);
+  // Arc runs -174° to -86°: near the full upper-left quadrant, spread wide so
+  // the markers keep clear gaps across the whole app set (the fan gained the IDE
+  // and GitHub, decision 0100). The inset from horizontal and vertical leaves
+  // room for the markers and their labels.
+  const step = 88 / (RADIAL_APPS.length - 1);
   const points = [[corner, corner]];
   // Reuse the markers when the set is unchanged. A resize lands right after the
   // fan opens (the native window grows around it), and rebuilding the buttons
@@ -1258,7 +1264,7 @@ function renderRadialApps() {
   // geometry is refreshed instead.
   const reuse = root.children.length === RADIAL_APPS.length;
   RADIAL_APPS.forEach((app, i) => {
-    const angle = (-170 + i * step) * Math.PI / 180;
+    const angle = (-174 + i * step) * Math.PI / 180;
     const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
     const button = reuse ? root.children[i] : radialButton(app);
     button.style.setProperty('--dx', x.toFixed(1) + 'px');

@@ -46,7 +46,7 @@ def test_flag_on_registers_the_app_tool(monkeypatch):
 # ---------------------------------------------------------------------------
 def test_jira_is_a_registered_app():
     assert apps.APPS["jira"]["script"] == "jira_widget.py"
-    for name in ("github", "terminal", "radio", "music", "video", "movie", "workspace", "orb"):
+    for name in ("github", "ide", "terminal", "radio", "music", "video", "movie", "workspace", "orb"):
         assert name in apps.APPS
 
 
