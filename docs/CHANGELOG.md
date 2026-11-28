@@ -39,6 +39,22 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — the IDE's chat-panel pill reads "AI Chat" (1d5a5ac)
+
+- Status: shipped.
+- Why: the owner asked for the header pill on the IDE's top left. It read
+  "Freeda", which reads as a name badge rather than what the pill does.
+- What changed: `ide.PAGE`'s `#tf` header button now reads **AI Chat** and has a
+  `title` naming the ⌘L shortcut. The click target, the `nofp`/`on` state and
+  the saved `freeda` ui preference are unchanged.
+- Flags: none.
+- Verification: `tests/test_ide_layout.py::test_the_chat_panel_pill_is_labelled_ai_chat`
+  (new); full suite 2026-11-28 **1052 → 1053 passed**. The workspace embeds
+  `ide.PAGE` (`workspace.py:4400`), so its restart reloads the label with the
+  embedded IDE; a standalone `python ide.py` window shows it on its next launch
+  (it has no in-place restart).
+- References: commit `1d5a5ac`.
+
 ## 2026-11-28 — a hydrated turn keeps its order and its reply last (0112)
 
 - Status: shipped.

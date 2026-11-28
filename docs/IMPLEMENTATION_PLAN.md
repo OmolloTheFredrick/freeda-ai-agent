@@ -977,3 +977,20 @@ prepended that segment, which pushed the reply into the fold body.
   `_opencode_history_rows.append_block` `+=` run-on from decision 0102 stays
   open.
 - Decisions: 0112.
+
+### 22.32 The IDE's chat-panel pill reads "AI Chat"
+
+Status: done 2026-11-28.
+
+The header pill that toggles the Freeda panel on the IDE's top left read
+"Freeda", which reads as a name badge rather than what it does.
+
+- Flag: none. Branch: `feat/recent-updates-r1`. Commit: `1d5a5ac`.
+- What shipped: `ide.PAGE`'s `#tf` button reads **AI Chat**, with a `title`
+  naming ⌘L. Click, the `nofp`/`on` state and the saved ui preference are
+  unchanged. The workspace embeds `ide.PAGE`, so a workspace restart reloads it
+  (the last restart was queued after this change).
+- Verification on 2026-11-28: `tests/test_ide_layout.py` (4 passed, one new);
+  full suite **1052 → 1053 passed**. A standalone `python ide.py` window shows
+  the new label on its next launch — it has no in-place restart, and it was left
+  open rather than killed, since the owner may have unsaved buffers.
