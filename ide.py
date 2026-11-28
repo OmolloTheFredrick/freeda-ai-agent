@@ -630,6 +630,11 @@ header{display:flex;align-items:center;border-bottom:1px solid var(--line);paddi
 #run{color:var(--acc);border-color:rgba(138,180,255,.35)}#run:hover{background:rgba(138,180,255,.16)}
 #cl{width:24px;height:24px;border-radius:50%;color:var(--faint);font-size:11px;margin-left:4px}#cl:hover{color:#fff;background:rgba(248,113,113,.35)}
 #body{display:grid;grid-template-columns:var(--sw,236px) var(--gw,296px) minmax(0,1fr) var(--pw,310px);min-height:0}
+/* Pin each panel to its own track. Hiding the git panel (display:none when the
+   repo has none, or when the ⎇ pill closes it) must not let the editor and the
+   Freeda panel auto-place one column left: they would land in the 0px and 1fr
+   tracks, so the editor vanished and the Freeda panel ignored its own pill. */
+#side{grid-column:1}#gp{grid-column:2}#ed{grid-column:3}#fp{grid-column:4}
 body.nos #body{--sw:0px}body.nog #body{--gw:0px}body.nop #body{--pw:0px}
 #side,#fp,#gp{min-width:0;overflow:hidden;display:flex;flex-direction:column}
 #side{border-right:1px solid var(--line)}#fp{border-left:1px solid var(--line)}

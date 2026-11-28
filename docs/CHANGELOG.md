@@ -39,6 +39,28 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — the IDE's pills match the panels they control (0097)
+
+- Status: shipped.
+- Why: the owner reported the IDE's Freeda chat panel staying visible whatever
+  the Freeda pill said, and an empty column appearing to the right of the chat
+  panel once the git pill was off.
+- What changed: the four IDE panels are pinned to their own grid tracks
+  (`#side` 1, `#gp` 2, `#ed` 3, `#fp` 4). Closing the git panel sets `#gp` to
+  `display:none`, which used to drop it from the grid so the editor auto-placed
+  into the 0px git track and the Freeda panel into the wide `1fr` track, leaving
+  the `--pw` track empty. Pinning stops the shift: the git pill now only
+  collapses its own column, and the Freeda pill's `--pw:0px` hides the panel.
+- Flags: none.
+- Verification: suite **1000 -> 1003 passed** (2026-11-28). A hidden pywebview
+  probe of the real page measured git-off → editor `w=852`, chat `w=310`; Freeda
+  pill off → chat `w=0` (before the fix the editor was `w=0` and the chat stayed
+  `w=852` with the pill off). `tests/test_ide_layout.py` (3 tests) guards the
+  pins.
+- References: decision 0097, decision 0096.
+
+---
+
 ## 2026-11-28 — the IDE remembers that the Freeda panel is closed (0096)
 
 - Status: shipped.
