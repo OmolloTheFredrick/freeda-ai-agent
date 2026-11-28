@@ -39,6 +39,26 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — the phone's orb draws no controls and does not zoom (0106)
+
+- Status: shipped.
+- Why: the background orb still showed its desktop control bar (mode dots, layer
+  toggles, close) on the phone, and a pinch or double-tap zoomed the page and
+  could leave the face shifted or enlarged.
+- What changed: `ORB_OVERRIDE_CSS` hides the orb page's `#top` bar and makes the
+  page a non-gesture surface (`touch-action: none`, no selection/callout).
+  `OrbView` pins the WebView viewport (`user-scalable=no`, `maximum-scale=1`,
+  re-asserted in `onLoadEnd`), swallows `gesturestart`/`gesturechange`/
+  `gestureend`, multi-touch `touchmove` and `dblclick`, and sets
+  `scrollEnabled={false}`, `bounces={false}`, `scalesPageToFit={false}`,
+  `setBuiltInZoomControls={false}`, `setDisplayZoomControls={false}`.
+- Flags: none. Mobile only; the desktop orb keeps its controls.
+- Verification: `npx tsc --noEmit` exit 0 and `npx expo lint` exit 0
+  (2026-11-28). Live device pass: **UNKNOWN** (not run). The orb is a WebView, so
+  it takes the change on the next app/WebView load.
+- References: decision 0106, `expo-freda-mobile/src/components/OrbView.tsx`,
+  `expo-freda-mobile/src/lib/orbCss.ts`.
+
 ## 2026-11-28 — one explicit turn status for every surface (0105)
 
 - Status: shipped.

@@ -777,3 +777,32 @@ sleep made both unreachable.
 
 How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`, then
 `pmset -g assertions | grep -i caffeinate` while the bridge runs.
+
+### 22.25 The phone's orb draws no controls and does not zoom
+
+Status: done 2026-11-28. Recorded as decision 0106.
+
+The phone's background orb still carried the desktop control bar and could be
+pinched or double-tapped, which scaled the page and could leave the face shifted.
+
+- Flag: none. Branch: `feat/recent-updates-r1`.
+- What shipped: `ORB_OVERRIDE_CSS` hides the orb page's `#top` bar (mode dots,
+  layer toggles, close) and makes the page a non-gesture surface (`touch-action:
+  none`, no selection/callout). `OrbView` pins the WebView viewport
+  (`user-scalable=no`, `maximum-scale=1`, re-asserted in `onLoadEnd`), swallows
+  `gesturestart`/`gesturechange`/`gestureend`, multi-touch `touchmove` and
+  `dblclick`, and sets `scrollEnabled={false}`, `bounces={false}`,
+  `scalesPageToFit={false}`, `setBuiltInZoomControls={false}` and
+  `setDisplayZoomControls={false}`.
+- Verification on 2026-11-28: `npx tsc --noEmit` exit 0; `npx expo lint` exit 0.
+  There is no mobile unit-test runner, so no automated test covers the WebView
+  props. Live device pass: **UNKNOWN** (not run); the orb is a WebView, so it
+  takes the change on the next app/WebView load, not a fast-refresh of the
+  native screen.
+- Open items: no automated check for the injected CSS/JS; verify on the phone
+  after an app reload.
+- Decisions: 0106.
+
+How to verify: reload the Expo app, then confirm the orb has no mode dots, layer
+toggles or close button and that a pinch does not scale it. `npx tsc --noEmit`
+and `npx expo lint` in `freeda-mobile/expo-freda-mobile`.
