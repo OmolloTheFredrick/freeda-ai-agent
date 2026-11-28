@@ -593,8 +593,15 @@ def _apply_ops(data: dict[str, Any], ops: list[tuple[str, Any]]) -> None:
                 blocks.append({"kind": "reasoning", "text": str(value)})
         elif name == "tool_start":
             info = value if isinstance(value, dict) else {}
-            blocks.append({"kind": "tool", "name": str(info.get("name") or "tool"),
-                           "args": info.get("args")})
+            block: dict[str, Any] = {
+                "kind": "tool", "name": str(info.get("name") or "tool"),
+                "args": info.get("args")}
+            # C5b: keep a sub-agent step's provenance on the block so an adopted
+            # or reopened turn can nest it under its parent code_task card.
+            for key in ("parent_call_id", "agent", "child_session"):
+                if info.get(key):
+                    block[key] = info[key]
+            blocks.append(block)
         elif name == "tool_end":
             info = value if isinstance(value, dict) else {}
             tool = str(info.get("name") or "tool")

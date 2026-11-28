@@ -262,6 +262,22 @@ FORWARDED_EVENTS = {"text", "reasoning", "tool_start", "tool_end", "route", "not
                     "brain_switch", "error", "state"}
 
 
+#: C5b: a native code_task's sub-agent events name their parent, agent and child
+#: session. They are present only in native code mode, so a flag-0 frame is
+#: unchanged; the phone can nest the steps under the parent card when it reads
+#: them, and every surface receives the same provenance.
+PROVENANCE_KEYS = ("parent_call_id", "agent", "child_session")
+
+
+def _carry_provenance(frame: dict, info: dict) -> dict:
+    """Copy a sub-agent event's provenance onto the surface frame when present."""
+    for key in PROVENANCE_KEYS:
+        value = info.get(key)
+        if value:
+            frame[key] = value
+    return frame
+
+
 def _wire_event(kind: str, payload) -> dict:
     """The event as the phone receives it: tool detail kept, but capped.
 
@@ -278,13 +294,15 @@ def _wire_event(kind: str, payload) -> dict:
             text = str(args)
         if len(text) > 2000:
             args = text[:2000] + "…"
-        return {"name": str(info.get("name") or "a tool"), "args": args}
+        return _carry_provenance(
+            {"name": str(info.get("name") or "a tool"), "args": args}, info)
     if kind == "tool_end":
         result = info.get("result")
         if isinstance(result, str) and len(result) > 2000:
             result = result[:2000] + "…"
-        return {"name": str(info.get("name") or "a tool"),
-                "result": result, "error": info.get("error") is True}
+        return _carry_provenance(
+            {"name": str(info.get("name") or "a tool"),
+             "result": result, "error": info.get("error") is True}, info)
     return info
 
 

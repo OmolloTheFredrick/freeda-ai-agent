@@ -122,6 +122,11 @@ body[data-busy="1"] .wave i { animation:eq 1s ease-in-out infinite; } body[data-
 details.tool > summary { list-style:none; cursor:pointer; } details.tool > summary::-webkit-details-marker { display:none; }
 details.tool[open] .chev { transform:rotate(90deg); } .chev { transition:transform .15s; }
 details.tool pre { white-space:pre-wrap; word-break:break-word; max-height:14rem; overflow:auto; }
+/* C5b: a code_task's sub-agent steps nest under its card as a collapsible
+   timeline, so the parent card reads as one job with its own steps inside. */
+.substeps { margin:8px 0 0 6px; padding-left:10px; border-left:1px solid var(--line2); display:flex; flex-direction:column; gap:6px; }
+.substeps > details.tool { background:rgba(3,6,18,.45); border-color:var(--line); }
+.substeps > details.tool > summary { font-size:11px; }
 
 /* Replayed OpenCode transcripts: reasoning blocks + per-message status chips. */
 details.reason > summary { list-style:none; cursor:pointer; } details.reason > summary::-webkit-details-marker { display:none; }
@@ -1585,6 +1590,8 @@ ta.addEventListener('paste', (e) => {
 /* ---------- Chat rendering ---------- */
 const stream = $('chatStream');
 let curTurn = null, curText = null, curRaw = '', tools = {};
+/* C5b: parent call id -> the container its sub-agent steps append to. */
+let nestedHosts = {};
 // A text part that a later step (tool/thought/notice) has moved past: it stays
 // on screen until the *next* text part replaces it, then folds.
 let curTextDone = false;
@@ -1741,7 +1748,8 @@ function paintAdoptedProgress(snapshot) {
       if (b && b.kind === 'tool') {
         historyTool(a.turn, { id: 'ab' + i + ':' + String(b.name || 'tool'), name: b.name || 'tool',
           args: (b && b.args) || {}, result: b && b.result != null ? String(b.result) : '',
-          error: b && b.error === true });
+          error: b && b.error === true, parent_call_id: b && b.parent_call_id,
+          agent: b && b.agent, child_session: b && b.child_session });
       } else {
         a.body.appendChild(adoptedBlockNode(b));
       }
@@ -1765,7 +1773,8 @@ function paintAdoptedProgress(snapshot) {
         else if (item.type === 'text') a.body.appendChild(answerCard(String(data.text || '')));
         else paint({ kind: 'tool', name: data.name || item.type, args: data.args,
           result: data.result == null ? '' : (typeof data.result === 'string' ? data.result : JSON.stringify(data.result)),
-          error: data.error === true }, i);
+          error: data.error === true, parent_call_id: data.parent_call_id,
+          agent: data.agent, child_session: data.child_session }, i);
       });
       if (!a.body.children.length) {
         const line = document.createElement('div');
@@ -2161,7 +2170,7 @@ let curTurnStartedAt = 0;
 function startTurn() {
   curTurn = newBotTurn();
   curTurnStartedAt = Date.now();
-  curText = null; curRaw = ''; tools = {}; curReason = null; curReasonRaw = '';
+  curText = null; curRaw = ''; tools = {}; nestedHosts = {}; curReason = null; curReasonRaw = '';
   liveTurnMeta = null;
   curTextDone = false;
   setFold(curTurn, { label: 'Thinking', tone: 'active', meta: '' });
@@ -2347,8 +2356,27 @@ function toolStart(p) {
     '<div class="text-slate-500">output</div><pre class="res bg-[#030612] border border-slate-800 rounded-lg p-2.5 text-slate-500">waiting for the tool to finish</pre></div>';
   if (p && p.seq) d.dataset.seq = String(p.seq);
   curTextDone = true;
-  turnBody(curTurn).appendChild(d); tools[id] = d;
-  setFold(curTurn, { label: 'Running ' + (name || 'tool'), tone: 'active', meta: foldMetaText(curTurn) });
+  // C5b: a sub-agent step nests under the card of the code_task that spawned
+  // it; the parent card itself sits in the turn body and owns the host.
+  const pcid = String((p && p.parent_call_id) || '');
+  const isParent = /^code_task:/.test(String(name || ''));
+  const parentHost = (!isParent && pcid) ? nestedHosts[pcid] : null;
+  if (parentHost) {
+    d.dataset.subtool = '1'; d.classList.add('sub');
+    parentHost.appendChild(d);
+  } else {
+    turnBody(curTurn).appendChild(d);
+  }
+  tools[id] = d;
+  if (isParent && pcid) {
+    const box = document.createElement('div');
+    box.className = 'substeps';
+    d.appendChild(box);
+    nestedHosts[pcid] = box;
+  }
+  if (!parentHost) {
+    setFold(curTurn, { label: 'Running ' + (name || 'tool'), tone: 'active', meta: foldMetaText(curTurn) });
+  }
   lucide.createIcons(); scrollDown();
 }
 function toolEnd({ id, result, ms, error }) {
@@ -2367,13 +2395,16 @@ function toolEnd({ id, result, ms, error }) {
   const out = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
   r.textContent = (out && out.trim()) ? out : (error ? '(no output)' : '(empty result)');
   // The fold tracks the most recent still-running tool, else falls back to the
-  // answer. An errored tool flags the turn's status dot.
-  const owner = d.closest('.turn');
-  if (owner) {
-    const running = turnBody(owner).querySelector('details.tool[data-running="1"]');
-    if (error) setFold(owner, { label: 'Failed', tone: 'error', meta: foldMetaText(owner) });
-    else if (running) setFold(owner, { label: 'Running ' + (running.dataset.name || 'tool'), tone: 'active', meta: foldMetaText(owner) });
-    else setFold(owner, { meta: foldMetaText(owner) });
+  // answer. An errored tool flags the turn's status dot. A nested sub-agent step
+  // does not drive the line: its parent code_task card owns it.
+  if (d.dataset.subtool !== '1') {
+    const owner = d.closest('.turn');
+    if (owner) {
+      const running = turnBody(owner).querySelector('details.tool[data-running="1"]');
+      if (error) setFold(owner, { label: 'Failed', tone: 'error', meta: foldMetaText(owner) });
+      else if (running) setFold(owner, { label: 'Running ' + (running.dataset.name || 'tool'), tone: 'active', meta: foldMetaText(owner) });
+      else setFold(owner, { meta: foldMetaText(owner) });
+    }
   }
   lucide.createIcons(); scrollDown();
 }
@@ -3204,7 +3235,9 @@ function showOpenError(id, title, msg) {
 function historyTool(turnEl, tool) {
   const savedTurn = curTurn, savedText = curText, savedRaw = curRaw, savedTools = tools, savedReason = curReason, savedReasonRaw = curReasonRaw;
   curTurn = turnEl; curText = null; curRaw = ''; tools = {};
-  toolStart({ id: tool.id, name: tool.name, args: tool.args || {} });
+  toolStart({ id: tool.id, name: tool.name, args: tool.args || {},
+              parent_call_id: tool.parent_call_id, agent: tool.agent,
+              child_session: tool.child_session });
   const node = tools[tool.id];
   if (node && tool.id) histTools[tool.id] = node;
   toolEnd({ id: tool.id, name: tool.name, result: tool.result || '',
@@ -7629,8 +7662,12 @@ class WorkspaceApi:
                     self._tool_calls[call] = entry
                 else:
                     self._tool_ids.setdefault(name, []).append(entry)
-            self._emit("tool_start", {"id": tid, "name": name,
-                                      "args": p.get("args") or {}})
+            frame: dict[str, Any] = {"id": tid, "name": name,
+                                     "args": p.get("args") or {}}
+            for key in ("parent_call_id", "agent", "child_session"):
+                if p.get(key):
+                    frame[key] = p[key]
+            self._emit("tool_start", frame)
         elif kind == "tool_end":
             name = str(p.get("name", "tool"))
             call = str(p.get("call_id") or "")
@@ -7643,10 +7680,14 @@ class WorkspaceApi:
                         stack.pop(0) if stack else (f"t{self._tool_seq}", time.monotonic())
                     )
             ms = int((time.monotonic() - started) * 1000)
-            self._emit("tool_end", {"id": tid, "name": name,
-                                    "result": p.get("result") or "",
-                                    "error": bool(p.get("error")),
-                                    "ms": ms})
+            frame = {"id": tid, "name": name,
+                     "result": p.get("result") or "",
+                     "error": bool(p.get("error")),
+                     "ms": ms}
+            for key in ("parent_call_id", "agent", "child_session"):
+                if p.get(key):
+                    frame[key] = p[key]
+            self._emit("tool_end", frame)
         elif kind == "text":
             text = str(p.get("text", ""))
             if text:
