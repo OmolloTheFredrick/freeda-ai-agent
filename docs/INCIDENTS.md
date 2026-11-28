@@ -991,3 +991,30 @@ reported instance.
 
 No runtime code, process, or session state was changed or restarted during this
 investigation. No tests were run.
+
+### Resolution (2026-11-28)
+
+- `agent.stream_opencode` now starts `opencode` as its own session/process-group
+  leader (`start_new_session=True`) and its `finally` stops the whole group via
+  `agent._stop_process_tree` — SIGTERM, a bounded grace
+  (`FREEDA_OPENCODE_STOP_GRACE`, default 3 s), then SIGKILL — instead of killing
+  only the direct CLI child.
+- The OpenCode adapter (`freeda_core/coding_agents/opencode.py`) wraps the stream
+  in `contextlib.aclosing` and the IDE (`ide.py`) closes it in a `finally`, so
+  the process-tree cleanup runs before `code_backend.hold` releases the folder
+  lock (`break` on `turn_done`/liveness no longer leaves the generator suspended).
+- `WorkspaceApi.finish_live_turns_for_restart` and `mobile_bridge._restart_soon`
+  abort the active turn at their wait cap and wait a bounded cleanup interval
+  (`FREEDA_WORKSPACE_RESTART_CLEANUP_WAIT` /
+  `FREEDA_BRIDGE_RESTART_CLEANUP_WAIT`, default 10 s) before proceeding.
+- Tests: `tests/test_opencode_process_cleanup.py` (a scripted `opencode` leaves a
+  delayed child; it must not survive a normal end or a Stop, and the adapter must
+  close the stream before `run()` returns) and
+  `tests/test_bridge_restart.py::test_restart_stops_the_active_turn_at_the_cap`.
+- Verification on 2026-11-28: full suite **1004 -> 1008 passed**; memory eval
+  **41/41** and recall eval **11/11**. Source commit and decision 0099 are
+  recorded in the changelog.
+- Still UNKNOWN: the reported orb/window movement has no turn id or process
+  record, so it cannot be tied to a specific leaked process. This closes the
+  mechanism (a descendant can no longer outlive its turn or a restart), not the
+  occurrence attribution.

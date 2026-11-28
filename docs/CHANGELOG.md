@@ -39,6 +39,33 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — a code turn can no longer outlive its UI state (0099)
+
+- Status: shipped.
+- Why: incident 009 — a code turn's process tree was not stopped when the turn
+  ended, and the restart paths re-exec'd without cancelling the active turn, so
+  work (including orb/window movement) could continue after the UI said it was
+  finished.
+- What changed: `agent.stream_opencode` runs `opencode` in its own process group
+  (`start_new_session=True`) and stops the whole group in its `finally`
+  (`agent._stop_process_tree`: SIGTERM, a bounded grace, then SIGKILL) instead of
+  killing only the CLI child. The OpenCode adapter uses `contextlib.aclosing` and
+  the IDE closes its stream explicitly, so cleanup runs before `code_backend.hold`
+  releases the folder lock. `WorkspaceApi.finish_live_turns_for_restart` and
+  `mobile_bridge._restart_soon` now abort the active turn at their wait cap and
+  wait a bounded cleanup interval before re-exec.
+- Flags: none. New tunables (all with defaults): `FREEDA_OPENCODE_STOP_GRACE`
+  (3 s), `FREEDA_WORKSPACE_RESTART_CLEANUP_WAIT` (10 s),
+  `FREEDA_BRIDGE_RESTART_CLEANUP_WAIT` (10 s).
+- Verification: the full suite passed **1004 -> 1008**; memory eval **41/41** and
+  recall eval **11/11**. The new tests use a scripted `opencode` that leaves a
+  delayed child and assert it does not survive a normal end or a Stop. No live
+  occurrence was reproduced; the reported orb/window movement remains UNKNOWN as
+  to which process caused it.
+- References: decision 0099, incident 009, implementation plan §22.19.
+
+---
+
 ## 2026-11-28 — recovered code turns follow the current request (0098)
 
 - Status: shipped.

@@ -573,3 +573,29 @@ work was complete for now.
   recovered OpenCode session.
 - Limitation: the regression checks the prompt sent to OpenCode, not whether a
   live model will obey the boundary in every situation.
+
+### 22.19 A code turn stops its whole process tree (incident 009)
+
+Status: done 2026-11-28. Recorded as decision 0099.
+
+Turn completion and restart bookkeeping were not tied to a verified shutdown of
+the turn's subprocess tree: `opencode` was started without its own process group
+and only the direct CLI child was killed, the code adapter and IDE left their
+stream suspended (deferring the cleanup `finally`) when they `break`, and the two
+restart paths re-exec'd at their wait cap without aborting the active turn.
+
+- `agent.stream_opencode` starts the run with `start_new_session=True` and stops
+  the whole group in `agent._stop_process_tree` (SIGTERM, bounded grace,
+  SIGKILL) from its `finally`, on completion, error, timeout and Stop.
+- The OpenCode adapter wraps the stream in `contextlib.aclosing` (and the IDE
+  closes it explicitly), so cleanup completes before `code_backend.hold` releases
+  the folder lock.
+- `finish_live_turns_for_restart` and `mobile_bridge._restart_soon` abort the
+  active turn at their cap and wait a bounded cleanup interval before proceeding.
+- Tests: `tests/test_opencode_process_cleanup.py` (delayed-child must not survive
+  a normal end or a Stop; the adapter must close the stream before `run()`
+  returns) and
+  `tests/test_bridge_restart.py::test_restart_stops_the_active_turn_at_the_cap`.
+- Verification on 2026-11-28: full suite **1004 -> 1008 passed**; memory eval
+  **41/41** and recall eval **11/11**. No live occurrence was reproduced; the
+  reported orb/window movement remains UNKNOWN as to which process caused it.
