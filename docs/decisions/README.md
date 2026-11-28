@@ -15,6 +15,7 @@ Format follows the spec: question, finding, consequence.
 - `0084-banner-portrait-icon.md` — `Freeda.app` (`ai.freeda.mini`) posts the banner first because its icon is Freeda's portrait; the Terminal and Workspace bundles stay as fallbacks.
 - `0085-banner-bundles-cover-mini-main-terminal.md` — the notifier covers `Freeda Mini.app` (portrait, `ai.freeda.mini`) and `Freeda.app` (main) before Terminal and Workspace, so all Freeda surfaces deliver and the portrait wins.
 - `0116-turn-failure-recovery-actions.md` — proposed shared desktop/mobile recovery UI, with Retry and Continue gated by error type and confirmed process cleanup.
+- `0117-turn-ending-scenarios.md` — expands recovery planning to distinguish terminal failures from disconnects, approval/tool waits, persistence/attachment errors, duplicate sends, and post-turn playback.
 
 ## Template
 

@@ -1,10 +1,11 @@
 # Turn failure recovery and next-step UX
 
-- Date: 2026-11-28
+- Date: 2026-11-29 (expanded from the 2026-11-28 draft)
 - Status: proposed; documentation only, no runtime behavior changed
 - Scope: desktop workspace, mobile app/bridge, chat and code turns
 - Related: incident 009 (turn activity outlives its finished UI state), incident 005
-  (interrupted turns), decisions 0092, 0105, 0115, and proposed decision 0116
+  (interrupted turns), decisions 0092, 0105, 0115, 0116, and proposed decision
+  0117
 
 ## Goal
 
@@ -44,6 +45,45 @@ These are code-level seams, not evidence that every failure is currently
 misreported. The implementation should preserve the existing successful,
 internal-retry, fallback, stop, and restart behavior.
 
+## Broader turn-ending and interruption inventory
+
+“The turn ended” is not one failure type. The backend should classify the
+observable event and how certain it is that the work stopped before deciding
+what the UI should offer. In particular, loss of a screen or socket must not be
+mistaken for completion or cancellation.
+
+| Scenario | What may actually be happening | Correct UI treatment |
+| --- | --- | --- |
+| User presses Stop / Cancel | The request was intentionally cancelled, but a tool child may still be cleaning up. | Show **Stopping…** until cancellation is acknowledged. Then close neutrally as **Stopped by you**, preserving partial work. No Retry prompt unless the user chooses it later. |
+| User submits from another device or changes session while a turn is active | Existing turn may still belong to the old conversation/session; another device may be watching it. | Keep the turn attached to its original session. Prevent overlapping turns in the same locked workspace; explain which turn is active. Never silently transfer or duplicate it. |
+| Desktop window closes, reloads, or loses its bridge connection | The backend may still be running and streaming; only the UI connection is gone. | Show **Reconnecting** and re-adopt the canonical turn. Do not mark the turn failed or offer Retry until the backend confirms a terminal state and cleanup. |
+| Phone app backgrounds, sleeps, loses network, or WebSocket drops | Bridge-owned work may continue, finish, or fail while the app is unavailable. | Reconnect to the same logical session and hydrate the existing turn. Keep progress state; do not create a new turn just because the app resumed. |
+| Bridge or desktop service restarts gracefully | The service may finish the active turn before restarting, or stop it at a documented deadline. | If it finishes, show the answer. If it stops, use a neutral restart note. Continue only after the old process tree has been reaped and a saved handover is available. |
+| App/bridge/worker crashes, OS kills process, machine sleeps/reboots, or power is lost | The remote provider/tool outcome may be unknown; local subprocesses may have died or orphaned children may remain. | Show **Checking what finished…** and reconcile journal plus process ownership first. State clearly when completion is unknown. Do not auto-retry code or external side effects. |
+| User approval is pending, denied, or expires | Pending approval is a waiting state, not a failed model turn. A denial is a deliberate authorization decision. | While pending, show **Waiting for approval** and the existing approval controls. On denial/expiry, explain that the action was not approved/was not approved in time; do not show Retry for the same privileged action. A revised request may be sent explicitly. |
+| Individual tool returns an error, times out, is denied, or produces malformed output | The agent may recover and finish the answer; a failed tool step does not by itself mean the whole turn failed. | Keep tool failure in the timeline. Offer turn-level recovery only if the agent itself terminates without a completed answer. For retry/continue, inspect side effects and approval state first. |
+| Provider connect/read/overall timeout, including the 600-second API timeout | The request may have failed locally, or the remote model may have completed without the client receiving the result. | Distinguish definite failure from unknown remote outcome. Wait for local cleanup; for code/tools, inspect resulting state before Continue and avoid repeating work automatically. |
+| Provider 429/rate limit with `Retry-After` | This is a temporary pacing limit; other model candidates may already have been tried. | Show the delay only after built-in fallback is exhausted. Enable Retry after the deadline and route through the existing selection logic again. |
+| Free allowance exhausted, paid allowance/balance exhausted, or all configured candidates exhausted | No candidate may currently serve the request. A cached quota reading can also be stale. | Show which kind of allowance is blocked without exposing account identity. Offer **Check availability** to refresh, show a known reset, and offer another model only where the surface supports it. Do not run rapid repeat requests against an exhausted pool. |
+| Authentication, permission, disabled account, invalid API key, or missing provider setup | Retrying unchanged will usually fail again. | Explain the required account/settings action in plain language. Show **Open settings** only if a real settings route exists; enable Retry after config changes or explicit user intent. Never show secret values or raw headers. |
+| Model missing, retired, unavailable for the plan, or malformed request/options | The selected model or request configuration cannot be served. | Name the safe model/config category, not private provider details. Offer model/settings correction where available. Retry unchanged only if the failure is transient. |
+| Context limit, compaction failure, session too large/corrupt, or handover failure | The prompt/history cannot be resumed as constructed; some earlier turns may still be readable. | Keep the old session and transcript. Offer **Continue in a fresh session** only if a compact, validated handover can be made; otherwise explain how to start a fresh session manually. Do not loop the same oversized request. |
+| Output-token cap or provider `finish_reason=length` | The model produced a valid but incomplete answer, not necessarily a transport failure. | Mark the answer **Incomplete**. Offer **Continue answer** using the partial text and remaining context; offer **Retry with a shorter request** only when appropriate. Avoid presenting the truncated answer as complete. |
+| Safety/content refusal or policy rejection | The model deliberately declined some or all of the request. | Show the refusal as the answer, not a retryable infrastructure error. A new prompt can be sent if the user changes the request. |
+| Attachment missing, too large, unsupported, unreadable, or upload failed | The model may never have received one or more files. | Identify the attachment by its visible filename and explain the issue. Offer **Remove attachment** or **Try attachment again**; do not retry the entire turn with a missing file silently omitted. |
+| Local model server stopped, wrong endpoint, model not loaded, or local runtime unavailable | No response may have reached the model. | Explain that the local model service is unavailable and show the endpoint/service status without exposing credentials. Offer **Check connection** or a configured alternative model if the user has one. |
+| Cost/budget cap, turn limit, or local resource limit reached | The request was stopped by Freeda's own guard or host resource limits. | State which limit was reached and whether any work already ran. Do not retry automatically; offer a settings action only if one exists and is safe. |
+| Empty/malformed provider response or stream ends before a final marker | Some partial output may exist; the response may have completed upstream. | Treat as incomplete/unknown rather than success. Preserve the partial stream and reconcile backend state before offering actions. |
+| Transcript/journal write or hydration failure after model response | The model may have answered, but the UI may not be able to save or display it reliably. | Distinguish persistence/display failure from model failure. Do not re-run the model immediately; first recover the recorded response or report that it could not be saved. A history-page fetch failure should offer **Reload history**, not Retry turn. |
+| Duplicate send, lost acknowledgement, or reconnect resubmits the same request | The original request may already exist and be running or complete. | Use a client request id/idempotency key to find/adopt the original turn. Never create a second turn just because the send acknowledgement was lost. |
+| TTS/audio playback, orb animation, or a completion sound continues after the model turn | Speech or presentation can outlive response generation by design; it is not proof that a previous model/tool turn is active. | Report model-turn and speech/playback states separately. Let the user stop playback independently; do not offer Retry or Continue for presentation-only activity. |
+| Error cannot be classified or cleanup cannot be confirmed | The cause and/or whether work remains is unknown. | Show **Checking previous work…** if reconciliation is still possible. Otherwise state that Freeda cannot confirm what finished and require explicit user choice; do not offer a one-click retry in code mode. |
+
+Only the **turn-level terminal failure** should create the recovery card. Tool,
+approval, socket, audio, history-loading, and UI errors remain their own status
+unless they actually cause the turn to end. This prevents misleading error cards
+and duplicate turn actions.
+
 ## User-facing behavior
 
 Render a recovery card inline with the affected turn. Keep the original prompt,
@@ -61,7 +101,7 @@ contains:
    exception text.
 4. Contextual buttons. Do not render a generic Retry button for every error.
 
-### Proposed action matrix
+### Proposed terminal-failure action matrix
 
 | Terminal condition | User explanation | Appropriate next options |
 | --- | --- | --- |
@@ -151,18 +191,26 @@ terminal status, cleanup state, and deduplication before starting work.
 
 Candidate categories: `timeout`, `network`, `server`, `rate_limited`,
 `quota_exhausted`, `context_limit`, `authentication`, `permission`,
-`configuration`, `tool_failure`, `cancelled`, `interrupted`, `unknown`.
-Keep the public category stable even if provider wording changes.
+`configuration`, `model_unavailable`, `tool_failure`, `approval_denied`,
+`attachment_failure`, `local_runtime_unavailable`, `budget_exhausted`,
+`incomplete_output`, `persistence_failure`, `cancelled`, `interrupted`,
+`unknown`. Non-terminal UI states should be modeled separately (for example
+`reconnecting`, `waiting_approval`, `stopping`, `cleanup_pending`,
+`hydrating_history`, `playing_audio`). Keep public categories stable even if
+provider wording changes.
 
 ## Implementation sequence
 
 ### Phase A — inventory and error taxonomy
 
-- Enumerate actual terminal paths for assistant, OpenCode, Copilot, Codex,
-  desktop, mobile, restart, timeout, cancel, and route exhaustion.
+- Enumerate terminal and non-terminal paths for assistant, OpenCode, Copilot,
+  Codex, desktop, mobile, bridge restarts, app disconnects, cancel, approval,
+  tool failures, route exhaustion, context/output limits, attachment and storage
+  errors, and audio playback after completion.
 - Map typed exceptions, HTTP status, retry-after/reset values, stop reasons,
-  cleanup acknowledgements, and partial output into a sanitized backend
-  classifier.
+  approval outcomes, stream finish reasons, local runtime state, persistence
+  acknowledgements, cleanup state, duplicate-send identity, and partial output
+  into a sanitized backend state/classifier.
 - Decide how to represent “remote outcome unknown” separately from a definite
   failure. Add no UI actions until cleanup ownership from incident 009 is
   implemented or verified sufficient.
@@ -171,9 +219,11 @@ Keep the public category stable even if provider wording changes.
 
 - Add versioned recovery metadata and linked attempt IDs to the canonical turn
   journal/snapshot.
-- Add one idempotent recovery endpoint for `retry`, `continue`, and where
-  supported `refresh_quota`; validate that the referenced turn belongs to the
-  caller's current logical session and is terminal.
+- Add one idempotent recovery endpoint for supported actions (`retry`,
+  `continue`, `refresh_quota`, `retry_attachment`) and validate that the
+  referenced turn belongs to the caller's session, is terminal, and is safe to
+  act on. Do not put history reload, approval responses, playback controls, or
+  connection recovery through this endpoint.
 - Retry the original request only after the old process is stopped; refresh
   quotas and use existing route selection, never a new key cycle.
 - Build Continue from retained structured turn blocks and tool outcomes, then
@@ -190,8 +240,10 @@ Keep the public category stable even if provider wording changes.
 
 ### Phase D — validation and rollout
 
-- Add scripted tests before wiring live UI actions. Test all error categories,
-  partial responses, cleanup pending/confirmed, quota reset, deduplication,
+- Add scripted tests before wiring live UI actions. Test all listed terminal
+  categories and non-terminal states, partial responses, cleanup
+  pending/confirmed, quota reset, attachment retry, duplicate-send idempotency,
+  approval expiry/denial, history recovery, audio/model-state separation,
   cross-device visibility, and restart/reconnect hydration.
 - Use fake provider and process executables; tests must not call paid routes or
   require real credentials.
@@ -216,20 +268,27 @@ Keep the public category stable even if provider wording changes.
 - No credentials, raw authorization-bearing responses, or unredacted exception
   payloads appear in UI, logs, or persisted recovery metadata.
 - Scripted tests cover timeout (including 600 seconds), provider/network errors,
-  context exhaustion, quota exhaustion, auth/config errors, stop, restart,
-  unknown outcome, process cleanup, duplicate actions, and a successful retry
-  and continue attempt.
+  server errors, rate limits, free/paid quota exhaustion, context and output
+  limits, auth/permission/config errors, model/local-runtime unavailability,
+  tool errors, approval denial/expiry, attachments, storage/hydration errors,
+  user stop, planned restart, crash, app/socket disconnect, duplicate send,
+  unknown outcome, TTS after completion, process cleanup, duplicate recovery
+  actions, and successful retry/continue flows.
 
 ## Open questions for implementation
 
 1. Should Retry be available for `unknown/interrupted` after the old process is
    confirmed dead, or should that state offer only **Inspect and continue** for
    code mode to reduce duplicate side effects?
-2. Which desktop and mobile settings screens can be linked for auth/config
+2. Which disconnect/crash cases can reliably distinguish an active turn from an
+   orphaned turn on each surface, and what reconciliation timeout is acceptable?
+3. Which desktop and mobile settings screens can be linked for auth/config
    errors without inventing a new settings route?
-3. Should `refresh_quota` be an explicit button action or happen automatically
+4. Should `refresh_quota` be an explicit button action or happen automatically
    when the user clicks Retry on a quota error?
-4. What retention period should linked failed attempts and recovery metadata
+5. Should attachment repair retry just the affected attachment upload or create
+   a new user turn, and how should missing/expired temporary files be explained?
+6. What retention period should linked failed attempts and recovery metadata
    have? Existing conversation retention should remain authoritative unless a
    separate decision changes it.
 

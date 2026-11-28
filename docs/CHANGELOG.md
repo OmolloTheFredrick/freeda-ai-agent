@@ -39,6 +39,22 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-29 — expanded turn recovery scenario inventory (0117)
+
+- Status: shipped (proposal update only; no runtime behavior changed).
+- Why: the owner asked to include other turn-ending and interruption scenarios.
+- What changed: added app/device disconnects, restart/crash, approvals, tool
+  failures, model/runtime/config errors, token/output and budget limits,
+  attachments, storage/history, duplicate sends, and speech/playback after
+  model completion. Each is distinguished from a terminal model failure and
+  paired with safe UI behavior.
+- Flags: none.
+- Verification: documentation cross-references and `git diff --check`.
+- References: decision 0117, decision 0116, implementation plan §22.33, incident
+  009.
+
+---
+
 ## 2026-11-28 — drafted turn failure recovery design (0116)
 
 - Status: shipped (proposal only; no runtime behavior changed).

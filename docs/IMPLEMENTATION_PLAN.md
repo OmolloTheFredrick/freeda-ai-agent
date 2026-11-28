@@ -995,10 +995,14 @@ is recorded as reverted in `docs/CHANGELOG.md`.
 
 ### 22.33 Turn failure recovery and next-step UX — proposed
 
-Status: proposal drafted 2026-11-28; no runtime implementation in this commit.
-See `docs/TURN_FAILURE_RECOVERY_PLAN.md` and decision 0116.
+Status: proposal expanded 2026-11-29; no runtime implementation in this commit.
+See `docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0117.
 
 - Inventory terminal-error paths across providers, desktop, mobile, and restart.
+- Also distinguish terminal errors from non-terminal connection loss, approval
+  waits, recoverable tool errors, attachment/history/storage failures, duplicate
+  send acknowledgements, and speech/presentation activity after model completion
+  (decision 0117).
 - Normalize exceptions into a stable, sanitized recovery recommendation and
   persist it with the canonical turn, partial output, and linked attempt IDs.
 - Add a backend-validated, idempotent recovery action for Retry or Continue;
@@ -1013,6 +1017,6 @@ See `docs/TURN_FAILURE_RECOVERY_PLAN.md` and decision 0116.
   interrupted/restart outcomes, process cleanup, partial output, duplicate
   clicks, cross-device hydration, and successful retry/continue; then one fake
   desktop and mobile UI pass.
-- Open: resolve the four interaction questions in the plan and complete the
+- Open: resolve the six interaction questions in the plan and complete the
   process-tree lifecycle fix or verification tracked by incident 009 before
   enabling Retry for code turns.
