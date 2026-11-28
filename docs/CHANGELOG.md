@@ -39,6 +39,30 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — voice-fingerprint plan recorded (proposed, nothing shipped) (0113)
+
+- Status: proposed plan only. `docs/VOICE_FINGERPRINT_PLAN.md` is a design record;
+  no feature, flag, model, module or config exists yet.
+- Why: the owner asked whether incoming audio could be voice-fingerprinted so
+  Freeda can tell the owner's voice from background noise and other speakers.
+- What changed: two new documents plus two table rows. The plan grounds the
+  current state (Whisper with `vad_filter=True` at `transcribe_mobile.py:20`; the
+  single audio funnel `transcribe_mobile_audio` at `mobile_bridge.py:1270`, run in
+  the ASR worker interpreter via `_find_asr_python`, `mobile_bridge.py:1236`; the
+  audio deps `torch`/`librosa`/`soundfile` already present; identity resolved from
+  the transport at `freeda_core/access.py:316`), names the gaps (no speaker model,
+  no enrolment, no gate), and lays out proposed phases VF0–VF4 behind
+  `FREEDA_VOICE_FINGERPRINT` (default off). Decision `0113` records the mechanism
+  choice: VAD for speech-vs-noise, a speaker embedding (SpeechBrain ECAPA-TDNN
+  default) for whose-speech.
+- Flags: none added. The plan proposes `FREEDA_VOICE_FINGERPRINT`, default off;
+  `FREEDA_VOICE_INDEX` (`assistant.py:578`) is an unrelated TTS index.
+- Verification: none needed for a document. Every claim was checked against the
+  files named in it on 2026-11-28; line numbers drift and must be re-verified
+  before use. No tests were run and no code changed this turn.
+
+---
+
 ## 2026-11-28 — hosted Freeda plan recorded (proposed, nothing shipped)
 
 - Status: proposed plan only. `docs/HOSTED_FREEDA_PLAN.md` is a design record;

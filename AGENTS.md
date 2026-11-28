@@ -206,6 +206,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Live turns and folds | `docs/LIVE_TURNS_AND_CHAT_FOLDS.md`; `live_turn.py` |
 | Self-development track | `docs/FREEDA_SELF_DEVELOPMENT_PLAN.md` |
 | Desktop app control | `docs/APP_CONTROL_PLAN.md`; `apps.py`, `app_tools.py` |
+| Voice fingerprinting (proposed) | `docs/VOICE_FINGERPRINT_PLAN.md`; `transcribe_mobile.py`, `mobile_bridge.py` (`transcribe_mobile_audio`) |
 | Code mode | `freeda_core/coding_agents/`, `code_task_tools.py`, `freeda_core/codetools.py`, `code_backend.py` |
 | Approvals | `approvals.py`, `approval_relay.py` |
 | Resolved questions | `docs/decisions/` |
