@@ -39,6 +39,28 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — Telegram tables render as a header and bullets (0108)
+
+- Status: shipped.
+- Why: the owner, from the phone, saw replies arrive on Telegram as a raw wall
+  of `|` pipes and backticks instead of formatted text.
+- What changed: `telegram_bridge.to_html` no longer wraps a GFM table in a
+  `<pre>` code block. `_split_row` parses a row and the table becomes a bold
+  header line (`a · b · c`) plus one bullet per row (`• v1 — v2 — v3`), with
+  each cell run through `_inline` so its code spans, bold and links render.
+  Tables inside a ```` ``` ```` fence stay verbatim; the phone's
+  `assistant._to_html` (real `<table>`) is unchanged.
+- Flags: none. Telegram only; behaviour for every other surface is unchanged.
+- Verification: `test_telegram_bridge.py` — the table check now expects the
+  header/bullet output and a new check asserts a cell's inline code renders
+  (`FAILURES: none`). Full suite
+  `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` — my run 2026-11-28
+  **1034 passed** (baseline 1034). Evals: memory **41/41**, recall **11/11**.
+  A live Telegram pass is **UNKNOWN** (not run); the bridge imports the module
+  at start, so it needs a restart to take effect.
+- References: decision 0108, `telegram_bridge.py` (`to_html`, `_split_row`,
+  `_is_table_separator`), `test_telegram_bridge.py`.
+
 ## 2026-11-28 — the owner is addressed as "sir" on Telegram (0107)
 
 - Status: shipped.

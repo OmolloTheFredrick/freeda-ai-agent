@@ -835,3 +835,29 @@ should address him as "sir".
 How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_identity_prompt.py -q`;
 after the bridge reloads, text Freeda on Telegram as the owner and check the
 reply addresses you as "sir".
+
+### 22.27 Telegram tables render as a header and bullets
+
+Status: done 2026-11-28. Recorded as decision 0108.
+
+A model reply containing a markdown table reached Telegram as literal `|`
+pipes and backticks, because the old path wrapped the table in a `<pre>` block.
+
+- Flag: none. Branch: `feat/recent-updates-r1`.
+- What shipped: `telegram_bridge.to_html` detects a GFM table (`header` then
+  `|---|---|`), renders the header as a bold `a · b · c` line and each row as
+  `• v1 — v2 — v3`, running every cell through `_inline` so code spans, bold and
+  links render. New helper `_split_row`; `_fence_tables` removed. Tables inside a
+  code fence stay verbatim; the phone's `assistant._to_html` is unchanged.
+- Verification on 2026-11-28: `test_telegram_bridge.py` — table check updated and
+  an inline-code-in-cell check added (`FAILURES: none`). Full suite
+  `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` **1034 passed** (baseline
+  1034). Evals: memory **41/41**, recall **11/11**.
+- Open items: the bridge imports `telegram_bridge` at start, so it needs a
+  restart for a live Telegram turn to format tables. Live Telegram pass:
+  **UNKNOWN** (not run).
+- Decisions: 0108.
+
+How to verify: `.venv/bin/python test_telegram_bridge.py`; after the bridge
+reloads, ask Freeda on Telegram for a table and check it arrives as a bold
+header with bullets, not raw pipes.
