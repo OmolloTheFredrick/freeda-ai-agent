@@ -8,6 +8,8 @@ streamed vanish from history. The session journal kept the turn, so
 """
 from __future__ import annotations
 
+import os
+
 import pytest
 
 import live_turn
@@ -186,6 +188,32 @@ def test_another_turns_finish_does_not_hide_a_finished_turns_reply():
 def test_no_journal_leaves_the_rows_untouched():
     rows = [_user()]
     assert live_turn.recover_turns(None, "does-not-exist", rows) == rows
+
+
+def test_a_stale_turns_end_is_recorded_once_not_once_per_read():
+    """A stale turn's ``finish`` is appended once, not on every history read.
+
+    ``_persist_finish`` writes the end at the journal's tail, but ``_split_turns``
+    groups records by position, so the record never lands in the segment of the
+    turn it names. Folding that turn read ``active`` again and re-persisted its
+    end on every ``recover_turns`` call -- 41 copies of one record by 2026-11-28.
+    """
+    journal = live_turn._journal_path(None, "c-6")
+    live_turn._append_records(journal, [{
+        "at": 1.0, "turn": "abandoned", "type": "turn", "id": "abandoned",
+        "session": "c-6", "prompt": "abandoned", "source": "workspace",
+        "origin": "workspace", "owner": "workspace", "mode": "code",
+        "status": "active", "started_at": 1.0, "driver_pid": os.getpid(),
+    }])
+    rows = [{"backend": "opencode", "role": "user", "content": "abandoned"}]
+
+    for _ in range(3):
+        live_turn.recover_turns(None, "c-6", rows)
+
+    finishes = [line for line in live_turn._read_journal(journal)
+                if line.get("type") == "finish"
+                and str(line.get("turn")) == "abandoned"]
+    assert len(finishes) == 1
 
 
 def test_workspace_routes_history_through_the_recovery():

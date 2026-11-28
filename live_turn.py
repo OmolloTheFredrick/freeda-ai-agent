@@ -294,6 +294,14 @@ def recover_turns(principal: Any, session: Any,
     lines = _read_journal(journal)
     if not lines:
         return list(rows)
+    # A turn's ``finish`` is appended at the journal's tail (``_persist_finish``
+    # writes there), but ``_split_turns`` groups records by position, so that
+    # record never lands in the segment of the turn it names. Folding that turn
+    # read ``active`` again, reconciled it stale, and appended another ``finish``
+    # on every read -- 41 copies of one record by 2026-11-28. Record each end
+    # once, however the records are ordered.
+    ended = {str(line.get("turn")) for line in lines
+             if line.get("type") == "finish" and line.get("turn")}
     folded: list[dict[str, Any]] = []
     for segment in _split_turns(lines):
         turn = _fold_journal(segment)
@@ -302,7 +310,7 @@ def recover_turns(principal: Any, session: Any,
         end = _reconcile(turn)
         if end.get("status") == "active":
             continue
-        if end.get("stale"):
+        if end.get("stale") and str(end.get("id")) not in ended:
             _persist_finish(journal, end)
         folded.append(end)
     if not folded:
