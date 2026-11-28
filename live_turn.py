@@ -143,6 +143,7 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
     if start is None:
         return {}
     head = lines[start]
+    turn_id = str(head.get("id") or "")
     data: dict[str, Any] = {
         "id": head.get("id"), "session": head.get("session"),
         "source": head.get("source"), "origin": head.get("origin"),
@@ -153,6 +154,14 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
     }
     ops: list[tuple[str, Any]] = []
     for line in lines[start + 1:]:
+        # One journal file holds every turn of a conversation, in the order their
+        # records land: a stale-turn reconcile can append a ``finish`` for an old
+        # turn while this one is still streaming. Applying that record to the turn
+        # being folded marked a running turn finished (and hid its reply), so a
+        # record that names a different turn is ignored here.
+        owner = line.get("turn")
+        if owner and turn_id and str(owner) != turn_id:
+            continue
         kind = str(line.get("type") or "")
         payload = line.get("data") if isinstance(line.get("data"), dict) else {}
         if kind == "finish":
@@ -302,12 +311,29 @@ def recover_turns(principal: Any, session: Any,
                       if str(row.get("role") or "") == "user"]
     if not user_positions:
         return list(rows)
-    take = min(len(folded), len(user_positions))
-    folded = folded[-take:]
-    positions = user_positions[-take:]
     inserts: dict[int, list[dict[str, Any]]] = {}
-    for idx, (turn, pos) in enumerate(zip(folded, positions)):
-        seg_end = positions[idx + 1] if idx + 1 < take else len(rows)
+    # Pair a folded turn with the user row that repeats its prompt. The journal
+    # stores the prompt with the turn, and both files are append-only, so the
+    # next unclaimed row carrying that text is the one the turn answers. Aligning
+    # from the end of each list instead drifts whenever the counts differ -- the
+    # newest turn is still running, or the log has a prompt the journal never saw
+    # -- and attached a recovered answer to the next prompt, where it read as a
+    # finished turn in the middle of the conversation.
+    cursor = 0
+    for turn in folded:
+        prompt = " ".join(str(turn.get("prompt") or "").split())[:200]
+        pos = None
+        if prompt:
+            for idx in range(cursor, len(user_positions)):
+                row = rows[user_positions[idx]]
+                if prompt in " ".join(str(row.get("content") or "").split()):
+                    pos = user_positions[idx]
+                    cursor = idx + 1
+                    break
+        if pos is None:
+            continue        # no prompt match: never attach it to a stranger's turn
+        seg_end = (user_positions[cursor] if cursor < len(user_positions)
+                   else len(rows))
         if any(str(rows[j].get("role") or "") == "assistant"
                for j in range(pos + 1, seg_end)):
             continue       # the log already has this turn's assistant row

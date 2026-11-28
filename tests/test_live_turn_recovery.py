@@ -24,8 +24,8 @@ def _user(backend: str = "opencode") -> dict:
     return {"backend": backend, "role": "user", "content": "do the thing"}
 
 
-def _begin(session: str = "c-1") -> str:
-    return str(live_turn.begin("do the thing", "desktop", "code", session=session))
+def _begin(session: str = "c-1", prompt: str = "do the thing") -> str:
+    return str(live_turn.begin(prompt, "desktop", "code", session=session))
 
 
 def test_recovers_a_finished_turn_missing_from_the_log():
@@ -91,11 +91,11 @@ def test_skips_a_turn_still_in_flight():
     live_turn.finish(turn, "complete", reply="still working")
 
 
-def test_aligns_the_lost_turn_to_the_last_user_row():
-    first = _begin(session="c-2")
+def test_aligns_each_lost_turn_to_its_own_prompt():
+    first = _begin(session="c-2", prompt="one")
     live_turn.event(first, "text", {"text": "one done"})
     live_turn.finish(first, "complete", reply="one done")
-    second = _begin(session="c-2")
+    second = _begin(session="c-2", prompt="two")
     live_turn.event(second, "text", {"text": "two done"})
     live_turn.finish(second, "complete", reply="two done")
 
@@ -106,6 +106,81 @@ def test_aligns_the_lost_turn_to_the_last_user_row():
 
     assert [r["role"] for r in out] == ["user", "assistant", "user", "assistant"]
     assert out[-1]["content"] == "two done"
+
+
+def test_an_extra_user_row_does_not_shift_the_recovered_turn():
+    """A prompt the journal never saw must not move a recovered answer to it.
+
+    The log can hold user rows with no journalled turn (another surface, an
+    interrupted upload, an older release). Aligning from the end of both lists
+    used to pair a finished turn with the wrong prompt, so the phone showed a
+    completed answer under the newest prompt while that turn was still running.
+    """
+    first = _begin(session="c-3", prompt="one")
+    live_turn.event(first, "text", {"text": "one done"})
+    live_turn.finish(first, "complete", reply="one done")
+    second = _begin(session="c-3", prompt="two")
+    live_turn.event(second, "text", {"text": "two done"})
+    live_turn.finish(second, "complete", reply="two done")
+
+    rows = [{"backend": "opencode", "role": "user", "content": "older prompt"},
+            {"backend": "opencode", "role": "user", "content": "one"},
+            {"backend": "opencode", "role": "assistant", "content": "one done"},
+            {"backend": "opencode", "role": "user", "content": "two"}]
+    out = live_turn.recover_turns(None, "c-3", rows)
+
+    # The recovered answer stays under "two"; the extra first prompt gets nothing.
+    assert [r["role"] for r in out] == [
+        "user", "user", "assistant", "user", "assistant"]
+    assert out[1]["content"] == "one"
+    assert out[-1]["content"] == "two done"
+    assert not out[0].get("recovered")
+
+
+def test_another_turns_finish_does_not_end_a_running_turn():
+    """The stale-turn reaper's finish for an old turn must not stop this one.
+
+    One journal file interleaves every turn's records. A reconcile appends a
+    ``finish`` for an old turn while a new turn streams; folding applied it to
+    the newest turn, so history synthesized a "completed" answer mid-run.
+    """
+    turn = _begin(session="c-4", prompt="still running")
+    live_turn.event(turn, "text", {"text": "half way"})
+    journal = live_turn._journal_path(None, "c-4")
+    live_turn._append_records(journal, [{
+        "at": 1.0, "turn": "an-older-turn", "type": "finish",
+        "status": "stopped", "finished_at": 1.0,
+    }])
+
+    snap = live_turn.snapshot(None, "c-4")
+    assert snap["status"] == "active"
+    assert not snap.get("reply")
+    # Recovery leaves the in-flight turn's prompt alone.
+    rows = [{"backend": "opencode", "role": "user", "content": "still running"}]
+    assert live_turn.recover_turns(None, "c-4", rows) == rows
+
+    live_turn.finish(turn, "complete", reply="the real answer")
+    snap = live_turn.snapshot(None, "c-4")
+    assert snap["status"] == "complete"
+
+
+def test_another_turns_finish_does_not_hide_a_finished_turns_reply():
+    """A completed turn keeps its reply even when old turns finish after it."""
+    turn = _begin(session="c-5", prompt="asked")
+    live_turn.event(turn, "text", {"text": "narration, not the answer"})
+    live_turn.finish(turn, "complete", reply="the real answer")
+    journal = live_turn._journal_path(None, "c-5")
+    live_turn._append_records(journal, [{
+        "at": 2.0, "turn": "an-older-turn", "type": "finish",
+        "status": "stopped", "finished_at": 2.0,
+    }])
+
+    snap = live_turn.snapshot(None, "c-5")
+    assert snap["status"] == "complete"
+    assert snap["reply"] == "the real answer"
+    rows = live_turn.recover_turns(
+        None, "c-5", [{"backend": "opencode", "role": "user", "content": "asked"}])
+    assert rows[1]["content"] == "the real answer"
 
 
 def test_no_journal_leaves_the_rows_untouched():
