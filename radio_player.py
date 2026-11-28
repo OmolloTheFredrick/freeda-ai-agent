@@ -28,11 +28,13 @@ import importlib.util
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import webview
 
+import apps
 import macos_app
 import inplace_restart
 from media_core import _page, destroy_soon
@@ -379,11 +381,13 @@ async function setMini(on) {
   renderTransport();
 }
 window.setMini = setMini; window.toggleMini = () => setMini(!isMini);
-window.remoteControl = (cmd) => {
+window.remoteControl = (cmd, arg) => {
   if (cmd === 'pause') a.pause();
   else if (cmd === 'play') { if (a.paused) a.play().catch(() => {}); }
   else if (cmd === 'next') next();
   else if (cmd === 'prev') prev();
+  // The media tool tunes an already-open player to a saved station by key.
+  else if (cmd === 'tune' && arg) { const i = STATIONS.findIndex(s => s.key === arg); if (i >= 0) tune(i); }
 };
 
 function mediaMeta(s) {
@@ -426,6 +430,7 @@ document.addEventListener('keydown', (e) => {
 
 async function init() {
   if (inited) return; inited = true;
+  try { api().ready(); } catch (e) {}
   bindIcons();
   isMini = document.body.classList.contains('mini');  // the page is injected already in mini
   applyVolume();
@@ -451,6 +456,12 @@ class RadioApi:
         self.mini = True
         self._full: Optional[tuple] = None
         self.playing = False
+        self.loaded = False
+
+    def ready(self) -> bool:
+        """The page has initialised; the command loop may act on the window."""
+        self.loaded = True
+        return True
 
     @staticmethod
     def _area() -> tuple:
@@ -522,6 +533,34 @@ class RadioApi:
 
 
 # ---------------------------------------------------------------------------
+# Commands from the app tool (the media tool tunes an open window)
+# ---------------------------------------------------------------------------
+def _run_command(cmd: Dict[str, Any], win: Any) -> None:
+    """Act on one command from the ``radio`` mailbox (the Jira widget's pattern)."""
+    action = str(cmd.get("action") or "").strip().lower()
+    if action == "tune":
+        key = str(cmd.get("station") or "").strip()
+        if key:
+            win.evaluate_js(f"window.remoteControl('tune', {json.dumps(key)})")
+    elif action == "close":
+        win.destroy()
+
+
+def command_loop(api: "RadioApi", win: Any, stop: threading.Event) -> None:
+    """Watch the ``radio`` command mailbox and act on whatever the tool leaves."""
+    while not stop.wait(0.5):
+        if not api.loaded:
+            continue  # hold any command until the page is ready to act on it
+        cmd = apps.take_command("radio")
+        if not cmd:
+            continue
+        try:
+            _run_command(cmd, win)
+        except Exception as exc:  # noqa: BLE001 - never let one bad command stop the loop
+            print(f"[radio] command failed: {type(exc).__name__}: {exc}", flush=True)
+
+
+# ---------------------------------------------------------------------------
 # macOS Dock identity
 # ---------------------------------------------------------------------------
 # A plain ``python`` script inherits the shared Homebrew ``Python.app``, so the
@@ -589,6 +628,8 @@ def main(argv: Optional[List[str]] = None) -> None:
         api._full = (x, y, w, h)
     inplace_restart.track(lambda: (win.x, win.y, win.width, win.height))
     inplace_restart.install("radio")
+    stop = threading.Event()
+    threading.Thread(target=command_loop, args=(api, win, stop), daemon=True).start()
     webview.start(_IDENTITY.on_gui_ready, debug=args.debug)
 
 

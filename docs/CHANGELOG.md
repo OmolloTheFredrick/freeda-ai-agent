@@ -1140,6 +1140,33 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-28 — Radio control in the media tool (0114)
+
+- Status: behind flag `FREEDA_RADIO` (default off).
+- Why: the owner asked to open and close the radio player, play a named station,
+  and be told when a station is not saved.
+- What changed: the `media` tool gained `open_radio` / `close_radio` and, on
+  desktop, `action=play kind=radio query=<station>` opens or raises the Freeda
+  Radio window and tunes it; an unsaved station is reported with the saved list
+  instead of being played. `radio_player.py` now reads the `radio` command
+  mailbox (`window.remoteControl('tune', key)` / destroy) once the page is ready,
+  so an open player retunes instead of opening a second copy. Files:
+  `media_control_tool.py` (new `RADIO`, `radio_enabled`, `_stations`,
+  `_not_saved`, `_open_desktop_radio`; description/parameters became properties),
+  `radio_player.py` (`_run_command`, `command_loop`, `RadioApi.ready`, the JS
+  `tune` branch).
+- Flags: `FREEDA_RADIO`, default off. Off: the radio actions are absent from the
+  enum and description, the desktop "radio isn't available here" refusal is
+  unchanged, and a phone call to an unsaved station still raises as before.
+- Verification: `tests/test_media_radio.py` (16) alongside the full suite,
+  **1052 → 1068 passed** on 2026-11-28. Both surfaces were restarted: the
+  workspace re-execed in place at 22:26:08 (`~/.freeda/logs/workspace.log`,
+  same pid 15015, fresh `media` tool load), and the bridge received the SIGHUP
+  (`bridge.info` reported `restarting: true`, `busy: true`; it re-execs as this
+  turn returns, same pid). Tuning a real window is unverified while the flag is
+  off.
+- References: decision 0114.
+
 ## 2026-11-28 — hosted Freeda plan recorded (proposed, nothing shipped)
 
 - Status: proposed plan only. `docs/HOSTED_FREEDA_PLAN.md` is a design record;
