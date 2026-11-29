@@ -309,3 +309,29 @@ def test_standalone_workspace_loads_the_env_file(tmp_path, monkeypatch):
     env_file.write_text("# flag deliberately absent\n", encoding="utf-8")
     workspace.load_env(env_file)
     assert not turn_recovery.enabled()
+
+
+def test_restart_wait_includes_an_in_process_assistant_turn(monkeypatch):
+    """A restart must wait for any assistant turn, not only this window's own.
+
+    The orb and other in-process surfaces use ``assistant``'s busy flag without
+    setting ``WorkspaceApi._active``. Waiting on ``_active`` alone let a restart
+    cut one of those turns and reopen the chat on its narration.
+    """
+    import threading
+
+    import workspace
+
+    api = object.__new__(workspace.WorkspaceApi)
+    api._lock = threading.Lock()
+    api._live_lock = threading.Lock()
+    api._active = False
+    api._live_turn_id = ""
+
+    monkeypatch.setattr(workspace.WorkspaceApi, "_assistant_busy",
+                        staticmethod(lambda: True))
+    assert api._restart_busy() is True
+
+    monkeypatch.setattr(workspace.WorkspaceApi, "_assistant_busy",
+                        staticmethod(lambda: False))
+    assert api._restart_busy() is False

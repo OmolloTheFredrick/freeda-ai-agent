@@ -1828,8 +1828,10 @@ function updateAdoptedLive(snapshot) {
   // The bubble is the turn's current response: while it runs that is the part
   // still streaming (`stream`, the trailing text block), and once it ends the
   // final `reply`. The full `text` joins every part, so it must never fill the
-  // bubble -- earlier parts live folded in the body.
-  const text = String(snapshot.reply || snapshot.stream || '');
+  // bubble -- earlier parts live folded in the body. A turn that errored or was
+  // stopped has no answer: its narration stays in the fold, never in the bubble.
+  const failed = snapshot.status === 'error' || snapshot.status === 'stopped';
+  const text = String(snapshot.reply || (failed ? '' : (snapshot.stream || '')) || '');
   const prev = String(a.textEl.dataset.rawMarkdown || '');
   // A poll can trail the live event stream: a continuing part only grows, while
   // a new part (one that does not extend what we hold) replaces it in place.
@@ -7268,6 +7270,24 @@ class WorkspaceApi:
         with self._live_lock:
             return bool(self._live_turn_id)
 
+    @staticmethod
+    def _assistant_busy() -> bool:
+        """True while any in-process assistant turn (including an orb turn) runs.
+
+        ``assistant`` owns one busy flag for the process; the orb and any other
+        in-process surface use it without touching this window's ``_active``.
+        A restart that only waited on ``_active`` could cut one of those turns.
+        """
+        try:
+            import assistant
+
+            return bool(getattr(assistant.Z, "b", False))
+        except Exception:  # noqa: BLE001 - a missing assistant is not busy
+            return False
+
+    def _restart_busy(self) -> bool:
+        return self._live_turn_busy() or self._assistant_busy()
+
     def finish_live_turns_for_restart(self) -> None:
         """Wait for the running turn, then close any that remain, before re-exec.
 
@@ -7282,12 +7302,12 @@ class WorkspaceApi:
         """
         deadline = time.monotonic() + RESTART_MAX_WAIT if RESTART_MAX_WAIT > 0 else None
         waited = 0.0
-        while self._live_turn_busy() and (deadline is None or time.monotonic() < deadline):
+        while self._restart_busy() and (deadline is None or time.monotonic() < deadline):
             time.sleep(_RESTART_POLL)
             waited += _RESTART_POLL
             if waited % 30 < _RESTART_POLL:
                 self._log(f"restart waiting: a turn has been active for {waited:.0f}s")
-        if self._live_turn_busy():
+        if self._restart_busy():
             # The cap elapsed with work still running. Closing the turn journal
             # is not the same as stopping the work, so ask this window's own
             # turn to stop first, then give its backend a bounded interval to
@@ -7295,9 +7315,9 @@ class WorkspaceApi:
             self._log("restart deadline: stopping the active turn before restart")
             self._live_abort_local()
             cleanup_deadline = time.monotonic() + _RESTART_CLEANUP_WAIT
-            while self._live_turn_busy() and time.monotonic() < cleanup_deadline:
+            while self._restart_busy() and time.monotonic() < cleanup_deadline:
                 time.sleep(_RESTART_POLL)
-            if self._live_turn_busy():
+            if self._restart_busy():
                 self._log("restart proceeding with a turn still active after cleanup wait")
         note = "the workspace restarted"
         self._live_turn_finish("stopped", note=note)

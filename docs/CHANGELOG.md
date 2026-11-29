@@ -39,6 +39,33 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-29 — a failed turn no longer reopens on its narration (0123)
+
+- Status: shipped.
+- Why: after a 600 s timeout/restart the last turn reopened showing the last
+  streamed line ("The bridge needs its token...", "Now I'll edit...") as if it
+  were the reply. The owner asked for this to be fixed once, not again.
+- What changed: `live_turn.turn_answer` defines the one answer (recorded
+  `reply`, or the last text block for a completed turn only).
+  `_row_from_turn` drops narration from a failed/stopped row and shows the
+  error/`Failed` event instead. A completed turn records its last text as
+  `reply` when the caller passed none. `updateAdoptedLive` no longer draws
+  `stream` for an `error`/`stopped` snapshot. The phone keeps a failure row
+  that has a fold. A desktop restart waits on `_restart_busy()`, which includes
+  `assistant.Z.b`, so an orb/in-process turn finishes first.
+- Flags: none added. Recovery UI is still behind `FREEDA_TURN_RECOVERY_UI`
+  (default off); with it off nothing in the recovery card changes.
+- Verification: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` →
+  **1083 passed, 0 failed**. New regressions:
+  `test_a_failed_turn_shows_the_failure_not_its_last_narration`,
+  `test_a_completed_turn_records_its_final_text_as_the_reply`,
+  `test_a_stopped_turn_never_promotes_narration_to_the_answer`,
+  `test_restart_wait_includes_an_in_process_assistant_turn`. Live restart
+  verification is recorded in the task report.
+- References: decision 0123; incident 005; decisions 0118, 0122.
+
+---
+
 ## 2026-11-29 — desktop recovery can continue or retry a stopped failed turn (0122)
 
 - Status: behind flag `FREEDA_TURN_RECOVERY_UI` (default off).

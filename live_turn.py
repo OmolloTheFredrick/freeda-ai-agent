@@ -252,6 +252,35 @@ def _block_from_journal(block: dict[str, Any]) -> Optional[dict[str, Any]]:
     return None
 
 
+def _last_text_block(blocks: list[Any]) -> str:
+    """The newest text block's text, which is the turn's answer (not narration)."""
+    for block in reversed(blocks):
+        if isinstance(block, dict) and block.get("kind") == "text":
+            text = str(block.get("text") or "").strip()
+            if text:
+                return text
+    return ""
+
+
+def turn_answer(turn: dict[str, Any]) -> str:
+    """The user-facing answer for a journalled turn, never its narration.
+
+    A *completed* turn's answer is its recorded ``reply``. An older journal may
+    lack one, so its last text block stands in (OpenCode streams narration
+    between tools and the final text is the answer). A turn that errored or was
+    stopped has no answer at all: what streamed is narration, so it stays in
+    ``blocks`` for the fold and must never fill the reply bubble. That was the
+    repeated bug where a cut turn came back showing "Now I'll edit..." -- the
+    last narration line -- as if it were Freeda's response.
+    """
+    answer = str(turn.get("reply") or "").strip()
+    if answer:
+        return answer
+    if str(turn.get("status") or "complete") != "complete":
+        return ""
+    return _last_text_block(turn.get("blocks") or []) or str(turn.get("text") or "").strip()
+
+
 def _row_from_turn(turn: dict[str, Any], user_row: dict[str, Any]) -> dict[str, Any]:
     """A canonical-log assistant row rebuilt from one journalled turn."""
     blocks = [b for b in (_block_from_journal(x) for x in (turn.get("blocks") or [])
@@ -259,18 +288,22 @@ def _row_from_turn(turn: dict[str, Any], user_row: dict[str, Any]) -> dict[str, 
     status = str(turn.get("status") or "complete")
     error = str(turn.get("error") or "").strip()
     if status != "complete":
+        # Narration is not an answer. Keep it out of the reply position (and out
+        # of this row's text blocks, which the transcript would promote to the
+        # answer bubble); the fold still shows the tool/reasoning work and the
+        # failure, and the error becomes the turn's last word.
+        blocks = [b for b in blocks if b.get("type") != "text"]
         blocks.append({"type": "event",
                        "label": "Stopped" if status == "stopped" else "Failed",
                        "detail": error or f"the turn was {status}",
                        "icon": "alert-triangle" if status == "error" else "octagon",
                        "tone": "error" if status == "error" else "warn"})
-    # A stopped or errored turn usually has no ``reply``: what streamed sits in
-    # its text blocks. The phone bubble shows ``content`` and the fold drops the
-    # last text block, so fall back to the last text block, else the whole stream.
-    answer = str(turn.get("reply") or "").strip()
-    if not answer:
-        texts = [b["text"] for b in blocks if b.get("type") == "text" and b.get("text")]
-        answer = texts[-1].strip() if texts else str(turn.get("text") or "").strip()
+    # Only a completed turn has an answer. A stopped or errored turn has its
+    # narration removed above, so the failure (not the last "Now I'll..." line)
+    # is what the transcript and the phone show.
+    answer = turn_answer(turn)
+    if not answer and status != "complete":
+        answer = error or ("Turn stopped" if status == "stopped" else "The turn failed")
     row: dict[str, Any] = {
         "ts": float(turn.get("finished_at") or turn.get("updated_at")
                     or turn.get("started_at") or 0) or time.time(),
@@ -775,6 +808,14 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
                     data["reply"] = str(reply)[-100_000:]
                     if not data.get("text"):
                         data["text"] = data["reply"]
+                elif status == "complete":
+                    # A completed turn always has an answer: the last text block
+                    # is the response (earlier text is narration). Recording it
+                    # here keeps a surface that folds the journal from having to
+                    # guess, and keeps narration out of the reply after a restart.
+                    answer = _last_text_block(data.get("blocks") or [])
+                    if answer:
+                        data["reply"] = answer[-100_000:]
                 if error:
                     data["error"] = str(error)[:4000]
                     # Recovery guidance is opt-in and status-only until every
@@ -795,6 +836,9 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
                 data["finished_at"] = now
                 data["updated_at"] = now
                 _write(path, data)
+                # Carry the derived answer into the journal too, so a surface
+                # that folds the journal sees the reply a completed turn got.
+                reply = str(data.get("reply") or reply)
         if journal is not None:
             records = _journal_lines(turn_id, now, (pending or {}).get("ops", []))
             records.append({"at": now, "turn": turn_id, "type": "finish",

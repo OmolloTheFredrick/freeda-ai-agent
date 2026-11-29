@@ -237,8 +237,12 @@ def test_adopted_live_bubble_shows_the_current_part_not_the_whole_text():
     # A watched turn's bubble is its current response: `stream` (the trailing
     # part) while it runs, `reply` when it stops. The full `text` joins every
     # part, so drawing it in one bubble appended each narration as it streamed.
+    # A turn that errored or was stopped has no answer: its narration must stay
+    # in the fold instead of filling the bubble (the recurring "reopened showing
+    # Now I'll edit..." bug).
     script = _script()
-    assert "const text = String(snapshot.reply || snapshot.stream || '');" in script
+    assert "const failed = snapshot.status === 'error' || snapshot.status === 'stopped';" in script
+    assert "const text = String(snapshot.reply || (failed ? '' : (snapshot.stream || '')) || '');" in script
     upd = script.split("function updateAdoptedLive(snapshot)")[1].split("function adoptLiveTurn")[0]
     assert "snapshot.text" not in upd
 

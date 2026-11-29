@@ -75,15 +75,20 @@ def test_recovers_and_reconciles_an_orphan_turn():
     assert finishes and finishes[-1]["status"] == "stopped"
 
 
-def test_a_stopped_turn_falls_back_to_its_streamed_text():
+def test_a_stopped_turn_never_promotes_narration_to_the_answer():
     turn = _begin()
     live_turn.event(turn, "text", {"text": "half an answer"})
     live_turn.finish(turn, "stopped")
 
     rows = live_turn.recover_turns(None, "c-1", [_user()])
 
-    # ``reply`` is empty on a stop; the bubble must still show what streamed.
-    assert rows[1]["content"] == "half an answer"
+    # ``reply`` is empty on a stop; what streamed is narration, not an answer.
+    # It stays out of the bubble (and out of the text blocks the transcript would
+    # promote) so a cut turn can never come back showing "Now I'll edit...".
+    assert rows[1]["content"] == "Turn stopped"
+    assert not [b for b in rows[1]["blocks"] if b.get("type") == "text"]
+    assert [b["label"] for b in rows[1]["blocks"]
+            if b.get("type") == "event"] == ["Stopped"]
 
 
 def test_skips_a_turn_still_in_flight():
@@ -247,5 +252,43 @@ def test_phone_history_recovers_a_stopped_turn(monkeypatch):
     rows = mb.chat_history("code")
 
     assert [r["role"] for r in rows] == ["user", "assistant"]
-    assert rows[1]["text"] == "half an answer"
+    assert rows[1]["text"] == "Turn stopped"
+    assert "half an answer" not in rows[1]["text"]
     assert rows[1]["turn"]["tools"] == ["shell"]
+
+
+def test_a_failed_turn_shows_the_failure_not_its_last_narration():
+    """The recurring bug: a timed-out turn reopened showing "Now I'll edit...".
+
+    Narration is folded work, never an answer, so a failed turn's row carries
+    the error and only its tool/reasoning/failure blocks.
+    """
+    turn = _begin()
+    live_turn.event(turn, "tool_start", {"name": "read", "args": {"path": "workspace.py"}})
+    live_turn.event(turn, "text", {"text": "Now I'll edit the file."})
+    live_turn.finish(turn, "error", error="APIError: request timed out after 600s")
+
+    rows = live_turn.recover_turns(None, "c-1", [_user()])
+
+    assert "Now I'll edit" not in rows[1]["content"]
+    assert "request timed out" in rows[1]["content"]
+    assert not [b for b in rows[1]["blocks"] if b.get("type") == "text"]
+    assert [b["label"] for b in rows[1]["blocks"]
+            if b.get("type") == "event"] == ["Failed"]
+
+
+def test_a_completed_turn_records_its_final_text_as_the_reply():
+    """A finished turn ends with its last text block, not its narration."""
+    turn = _begin()
+    live_turn.event(turn, "text", {"text": "Let me read it first."})
+    live_turn.event(turn, "tool_start", {"name": "read", "args": {"path": "x"}})
+    live_turn.event(turn, "tool_end", {"name": "read", "result": "ok"})
+    live_turn.event(turn, "text", {"text": "Done - it is fixed."})
+    live_turn.finish(turn, "complete")
+
+    snap = live_turn.snapshot(None, "c-1")
+    assert snap["status"] == "complete"
+    assert snap["reply"] == "Done - it is fixed."
+
+    rows = live_turn.recover_turns(None, "c-1", [_user()])
+    assert rows[1]["content"] == "Done - it is fixed."

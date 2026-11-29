@@ -622,7 +622,10 @@ def chat_history(mode: str, limit: int = 30) -> list:
                 # block; the owner's words and their thumbnails are what a
                 # phone bubble shows.
                 text, files = attachments.split(text)
-            if (text or files) and row.get("role") in ("user", "assistant"):
+            # A failed turn has no answer text, but its fold (blocks) still holds
+            # the narration and the failure, so keep it rather than dropping it.
+            has_fold = row.get("role") == "assistant" and bool(row.get("blocks"))
+            if (text or files or has_fold) and row.get("role") in ("user", "assistant"):
                 out = {"role": row["role"], "text": text}
                 if files:
                     out["files"] = [_file_chip(f) for f in files]
