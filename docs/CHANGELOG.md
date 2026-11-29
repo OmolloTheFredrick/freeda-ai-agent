@@ -76,6 +76,15 @@ position (for example "key 7/8").
   desktop workspace restart is **queued**: this turn runs inside it
   (`opencode run` child of PID 46283), so restarting now would cut the reply; it
   still runs the previous `workspace.py` until restarted.
+- Desktop workspace restart — done and verified (2026-11-29 19:23:02, after
+  `8fc0f3f`): the workspace log gained a new `Starting Freeda Workspace...` line
+  with no traceback after it; PID 46283 is unchanged as an in-place restart
+  requires; and the running process's environment carries
+  `FREEDA_TURN_RECOVERY_UI=1`, which `.env` only holds because
+  `workspace.load_env` ran before `_enable_turn_recovery_page(PAGE)` at module
+  level, so the card is live in this window. The newest entry in
+  `~/.freeda/live_turn.json` is still the failed `code` turn (`status: error`,
+  driver 46283) — the turn the card should offer to continue.
 - Commit: `8fc0f3f`.
 - References: decision 0122, supersedes 0118, decisions 0116–0119,
   `tests/test_turn_recovery.py`, `tests/test_turn_recovery_component.py`.

@@ -1023,9 +1023,13 @@ See `docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0122.
 - Restarts 2026-11-29 (decision 0122): the mobile bridge restarted in place
   (`mobile_bridge.py --restart`, SIGHUP) and verified through `bridge.info`:
   same PID 47055 as designed, `startedAt` reset, `uptime` 164 s,
-  `restarting: false`, `busy: false`. The desktop workspace restart is
-  **queued** because this turn runs inside it (`opencode run` child of PID
-  46283); it still runs the previous `workspace.py` until restarted.
+  `restarting: false`, `busy: false`. The desktop workspace restarted in place
+  at 19:23:02 after `8fc0f3f` and is verified: new `Starting Freeda Workspace...`
+  log line, no traceback after it, PID 46283 unchanged, and the process
+  environment shows `FREEDA_TURN_RECOVERY_UI=1` (loaded by `workspace.load_env`
+  before `_enable_turn_recovery_page(PAGE)`), so the card is live. The newest
+  `~/.freeda/live_turn.json` entry is still the failed `code` turn
+  (`status: error`).
 - Rollback: unset or set `FREEDA_TURN_RECOVERY_UI=0`, then restart the workspace;
   no data migration or new turn mutation is required. The additive `recovery`
   snapshot field is ignored when the flag is off.
