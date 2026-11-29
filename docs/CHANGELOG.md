@@ -70,6 +70,12 @@ position (for example "key 7/8").
   id, `check_status` returning `confirmed_stopped`, and `continue` starting one
   `code`-mode turn with the resume prompt. The improved preview builds with the
   recovery block injected and its 5 inline scripts pass `node --check`.
+- Restarts: the mobile bridge restarted in place (`mobile_bridge.py --restart`,
+  SIGHUP) and was verified through `bridge.info`: same PID 47055 as designed,
+  `startedAt` reset, `uptime` 164 s, `restarting: false`, `busy: false`. The
+  desktop workspace restart is **queued**: this turn runs inside it
+  (`opencode run` child of PID 46283), so restarting now would cut the reply; it
+  still runs the previous `workspace.py` until restarted.
 - Commit: `8fc0f3f`.
 - References: decision 0122, supersedes 0118, decisions 0116–0119,
   `tests/test_turn_recovery.py`, `tests/test_turn_recovery_component.py`.

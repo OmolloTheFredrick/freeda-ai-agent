@@ -995,9 +995,9 @@ is recorded as reverted in `docs/CHANGELOG.md`.
 
 ### 22.33 Turn failure recovery and next-step UX — in progress
 
-Status: desktop and mobile status-only slices added 2026-11-29 behind
-`FREEDA_TURN_RECOVERY_UI` (default off). See
-`docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0119.
+Status: the desktop card can continue or retry a stopped failed turn; the mobile
+card is status-only. Both are behind `FREEDA_TURN_RECOVERY_UI` (default off).
+See `docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0122.
 
 - Shipped: separate importable PyWebView Extra actions component and synthetic
   preview (commit `12e7ec2`).
@@ -1020,6 +1020,12 @@ Status: desktop and mobile status-only slices added 2026-11-29 behind
   memory eval **41/41**; recall eval **11/11**. The before-count for the full
   suite was not captured separately this session; the 1068 figure is the older
   recorded run.
+- Restarts 2026-11-29 (decision 0122): the mobile bridge restarted in place
+  (`mobile_bridge.py --restart`, SIGHUP) and verified through `bridge.info`:
+  same PID 47055 as designed, `startedAt` reset, `uptime` 164 s,
+  `restarting: false`, `busy: false`. The desktop workspace restart is
+  **queued** because this turn runs inside it (`opencode run` child of PID
+  46283); it still runs the previous `workspace.py` until restarted.
 - Rollback: unset or set `FREEDA_TURN_RECOVERY_UI=0`, then restart the workspace;
   no data migration or new turn mutation is required. The additive `recovery`
   snapshot field is ignored when the flag is off.
