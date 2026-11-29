@@ -557,6 +557,11 @@ def _expand(brain: str, entry: dict[str, Any],
         or ""
     ).rstrip("/")
     model = str(entry.get("model") or pcfg.get("model") or DEFAULT_MODELS.get(provider) or "")
+    # A provider-only entry with no configured/default model is malformed.
+    # Keeping it in the chain lets code mode turn it into ``provider/`` and
+    # send that invalid reference to OpenCode (for example, ``check/``).
+    if not model.strip():
+        return []
 
     if entry.get("apiKey"):
         keys = [str(entry["apiKey"])]

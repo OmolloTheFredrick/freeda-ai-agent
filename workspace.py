@@ -4479,6 +4479,13 @@ def _enable_turn_recovery_page(html: str) -> str:
           }
         });
         """
+        # Put the optional handler before the page's main inline script. The
+        # main script remains the last block (used by diagnostics and tests),
+        # and its later bridge definitions are ready before a user can click.
+        main_script = html.rfind("<script>")
+        if main_script >= 0:
+            return (html[:main_script] + "<script>" + host + "</script>\n"
+                    + html[main_script:])
         return html.replace("</body>", "<script>" + host + "</script>\n</body>", 1)
     except Exception as exc:  # pragma: no cover - optional UI must never block startup
         print(f"[workspace] recovery UI unavailable: {type(exc).__name__}", flush=True)

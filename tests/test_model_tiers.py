@@ -58,6 +58,25 @@ def test_inheritance(monkeypatch):
     assert [c.model for c in brains.chain("deep")] == ["gpt-5.6-sol"]
 
 
+def test_chain_skips_provider_entry_without_a_model(monkeypatch):
+    """Malformed chain heads must not become invalid OpenCode refs like check/."""
+    block = {"code": {"chain": [
+        {"provider": "check"},
+        {"provider": "tokenharbor", "model": "deepseek-v4.1-flash:free",
+         "apiKey": "test-key"},
+    ]}}
+    monkeypatch.setattr(brains, "load_brains", lambda: block)
+    monkeypatch.setattr(brains, "_providers", lambda: {
+        "check": {"baseUrl": ""},
+        "tokenharbor": {"baseUrl": "https://example.invalid/v1"},
+    })
+
+    candidates = brains.chain("code")
+
+    assert [(candidate.provider, candidate.model) for candidate in candidates] == [
+        ("tokenharbor", "deepseek-v4.1-flash:free")]
+
+
 def test_default_mode_map_is_unchanged(tools_config):
     tools_config({})
     cases = [({"code"}, "code"), ({"terminal"}, "terminal"), ({"work"}, "think"),

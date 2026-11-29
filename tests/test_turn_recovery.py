@@ -120,6 +120,21 @@ def test_recovery_page_injection_is_off_by_default(monkeypatch):
     assert "turn_recovery_action" in enabled
 
 
+def test_recovery_handler_keeps_workspace_app_script_last(monkeypatch):
+    import re
+    import workspace
+
+    monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
+    source = "<body><script>function appMain() {}</script></body>"
+
+    enabled = workspace._enable_turn_recovery_page(source)
+    scripts = re.findall(r"<script>(.*?)</script>", enabled, re.S)
+
+    assert len(scripts) == 2
+    assert "freeda:recovery-action" in scripts[0]
+    assert "function appMain()" in scripts[-1]
+
+
 def test_standalone_workspace_loads_the_env_file(tmp_path, monkeypatch):
     """A standalone window reads ``.env`` itself, not a stale inherited env.
 

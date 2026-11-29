@@ -19,6 +19,7 @@ Format follows the spec: question, finding, consequence.
 - `0118-desktop-turn-recovery-status-first.md` — first live PyWebView recovery slice is status-only and opt-in until cleanup is verifiable across backends.
 - `0119-shared-mobile-turn-recovery-status.md` — reuse the opt-in recovery snapshot on every desktop/mobile conversation mode and record request-handler exit without claiming process-tree cleanup.
 - `0120-workspace-loads-env-at-startup.md` — the standalone workspace window loads the project `.env` itself, so `FREEDA_TURN_RECOVERY_UI` (and other config) need live only in `.env`.
+- `0121-ignore-model-less-brain-candidates.md` — skip provider entries that resolve to no model so code mode cannot send invalid references such as `check/` to OpenCode.
 
 ## Template
 

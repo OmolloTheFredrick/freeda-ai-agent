@@ -64,6 +64,20 @@ position (for example "key 7/8").
 - Commit: `550bd26`.
 - References: decision 0120, decisions 0116–0119.
 
+## 2026-11-29 — skip brain candidates without a model (0121)
+
+- Status: shipped.
+- Why: incident 012 showed code turns building the invalid OpenCode model id
+  `check/` from a provider-only candidate.
+- What changed: `brains._expand` now drops candidates whose model remains empty
+  after checking the chain entry, provider config and provider defaults. Later
+  valid candidates remain available. The user's persisted chain is not rewritten.
+  Also adjusted optional recovery handler placement so it does not become the
+  desktop page's final inline script when the flag is enabled.
+- Verification: routing tests 18 passed; recovery/fold tests 42 passed; full
+  suite 1071 passed; memory 41/41; recall 11/11. No live model call was made.
+- References: incident 012, decision 0121, `tests/test_model_tiers.py`.
+
 ## 2026-11-29 — connect status-only turn recovery in the desktop workspace (0118)
 
 - Status: behind flag `FREEDA_TURN_RECOVERY_UI` (default off).

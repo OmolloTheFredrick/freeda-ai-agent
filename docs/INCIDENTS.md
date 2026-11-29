@@ -1255,3 +1255,46 @@ lacks.
   report is the last block). That shape renders correctly today; it is recorded
   so a future answer-selection change does not assume `content` is always the
   reply.
+
+## 012 — Code turns sent an invalid `check/` model reference (2026-11-29)
+
+### Symptoms
+
+- The user reported repeated `[error] opencode error: Invalid model reference:
+  check/` messages in turns after restarting the workspace and mobile bridge.
+
+### Evidence
+
+- The workspace log records `check/ failed (unknown)` followed by a successful
+  code-brain switch to the configured TokenHarbor DeepSeek route.
+- The effective code chain in `~/.freeda/config.json` starts with a candidate
+  whose provider is `check` and has no model. No account or key data is needed
+  to reproduce this shape.
+- `brains._expand` previously allowed a provider-only entry with no configured
+  or default model and returned a candidate with `model == ""`.
+- For code mode, `local_qwen_client._candidate_provider` prefixes the provider
+  to an unqualified candidate model. An empty model therefore became `check/`,
+  which OpenCode rejects before the intended fallback ran.
+
+### Root cause
+
+The brain-chain reader trusted incomplete provider entries. The code-mode
+adapter assumed every candidate already had a model id and built an invalid
+OpenCode reference from the empty value.
+
+### Status / fix (2026-11-29)
+
+- `brains._expand` now ignores any candidate with no model after resolving its
+  explicit, provider-configured, or provider-default model.
+- The regression test puts a provider-only `check` entry before a valid
+  TokenHarbor entry and verifies the chain returns only the usable candidate.
+- With the recovery flag enabled, the first full-suite run also exposed that
+  its injected script became the last inline block. The recovery handler now
+  injects before the workspace app script; flag-on fold tests pass again.
+- This is a runtime guard; it does not rewrite the owner's external
+  `~/.freeda/config.json`. The malformed entry remains harmless and can be
+  removed from the configured chain separately if desired.
+- Verification: focused routing tests **18 passed**; recovery/fold tests
+  **42 passed**; full suite **1071 passed**; memory eval **41/41** and recall
+  eval **11/11**. The route check still reports OpenCode active and emits a
+  CLI import warning for `code_backend.py`; no live model call was made.

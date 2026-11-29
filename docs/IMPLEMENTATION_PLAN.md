@@ -1043,3 +1043,15 @@ Status: desktop and mobile status-only slices added 2026-11-29 behind
 - Open: resolve the six interaction questions in the plan and complete the
   process-tree lifecycle fix or verification tracked by incident 009 before
   enabling Retry for code turns.
+
+### 22.34 Ignore model-less brain candidates — complete
+
+- Incident 012 traced `Invalid model reference: check/` to a code-chain entry
+  with provider `check` but no model. `brains._expand` now omits any entry with
+  no explicit, provider-configured, or default model, allowing the chain to
+  proceed to its next usable candidate.
+- The fix does not rewrite `~/.freeda/config.json`; it is a runtime safety guard.
+- Regression coverage: `tests/test_model_tiers.py::test_chain_skips_provider_entry_without_a_model`.
+- Verification: focused routing tests **18 passed**; recovery/fold tests
+  **42 passed**; full suite **1071 passed**; memory eval **41/41** and recall
+  eval **11/11**. See decision 0121 and incident 012.
