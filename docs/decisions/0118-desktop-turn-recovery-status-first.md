@@ -1,7 +1,7 @@
 # 0118: desktop turn recovery starts with status only
 
 - Date: 2026-11-29
-- Status: accepted
+- Status: superseded by 0122
 - Source: turn failure recovery plan, decisions 0116–0117, incident 009
 
 ## Question

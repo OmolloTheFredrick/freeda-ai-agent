@@ -20,6 +20,7 @@ Format follows the spec: question, finding, consequence.
 - `0119-shared-mobile-turn-recovery-status.md` — reuse the opt-in recovery snapshot on every desktop/mobile conversation mode and record request-handler exit without claiming process-tree cleanup.
 - `0120-workspace-loads-env-at-startup.md` — the standalone workspace window loads the project `.env` itself, so `FREEDA_TURN_RECOVERY_UI` (and other config) need live only in `.env`.
 - `0121-ignore-model-less-brain-candidates.md` — skip provider entries that resolve to no model so code mode cannot send invalid references such as `check/` to OpenCode.
+- `0122-desktop-turn-recovery-enabled-actions.md` — after a status check confirms the previous desktop turn stopped, the recovery card enables Continue (resume prompt) and Retry (saved prompt) once per turn id; still behind `FREEDA_TURN_RECOVERY_UI`.
 
 ## Template
 

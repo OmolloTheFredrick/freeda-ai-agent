@@ -1009,6 +1009,17 @@ Status: desktop and mobile status-only slices added 2026-11-29 behind
   All eight mobile modes use the same canonical recovery object; full process
   cleanup and remote outcome remain unknown, so no retry/continue action is
   enabled.
+- Shipped 2026-11-29 (decision 0122): the desktop card enables **Continue**
+  (resume prompt) and **Retry** (the saved prompt) once `check_status` confirms
+  the previous turn stopped and nothing is running here; each action starts at
+  most one turn per turn id and re-checks the turn, session and busy state.
+  Mobile stays status-only (0119). Still behind `FREEDA_TURN_RECOVERY_UI`.
+- Verification 2026-11-29 (decision 0122): focused recovery tests **25 passed**
+  (`tests/test_turn_recovery.py tests/test_turn_recovery_component.py`); full
+  suite **1080 passed** (up from the 1068 recorded for the earlier slice);
+  memory eval **41/41**; recall eval **11/11**. The before-count for the full
+  suite was not captured separately this session; the 1068 figure is the older
+  recorded run.
 - Rollback: unset or set `FREEDA_TURN_RECOVERY_UI=0`, then restart the workspace;
   no data migration or new turn mutation is required. The additive `recovery`
   snapshot field is ignored when the flag is off.
@@ -1017,9 +1028,9 @@ Status: desktop and mobile status-only slices added 2026-11-29 behind
   recall eval **11/11**. The restricted full-suite run had six socket/network
   failures in unrelated media/gateway tests; rerunning with approved network
   access passed. See decision 0119 and the changelog.
-- Remaining: complete typed backend cleanup/reconciliation, idempotent
-  Retry/Continue API, failure-specific options, and safe fake-backend
-  desktop/mobile UX coverage.
+- Remaining: complete typed backend cleanup/reconciliation so Retry/Continue
+  can leave the flag, extend the enabled actions from the desktop to mobile,
+  failure-specific options, and safe fake-backend desktop/mobile UX coverage.
 
 - Inventory terminal-error paths across providers, desktop, mobile, and restart.
 - Also distinguish terminal errors from non-terminal connection loss, approval

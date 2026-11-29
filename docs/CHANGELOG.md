@@ -39,6 +39,41 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-29 — desktop recovery can continue or retry a stopped failed turn (0122)
+
+- Status: behind flag `FREEDA_TURN_RECOVERY_UI` (default off).
+- Why: a timed-out turn could only be resumed by typing "Proceed"; the recovery
+  card's only enabled action was Refresh status, which was a dead end.
+- What changed: on a failed desktop turn the card now shows the failure
+  category's planned actions with Continue and Retry greyed. **Refresh status**
+  re-reads the canonical `live_turn` snapshot and, when the newest turn is not
+  `active` and `WorkspaceApi._turn_running()` is false, re-renders the same
+  block with `cleanup=confirmed_stopped` and the buttons enabled. **Continue**
+  starts a normal turn in the failed turn's mode with
+  `local_qwen_client.CODE_CONTINUE` (fixed fallback); **Retry** reuses the saved
+  prompt; **Continue in a fresh session** starts a new session. Each starter
+  re-validates the turn id, status, session and busy state and runs at most once
+  per turn id. Refusals change nothing. Mobile stays status-only (0119).
+- Root cause fixed here: `planned_actions()` emits only `id`/`label`, so every
+  rendered button had `data-turn-id=""`, and the host click gate
+  (`if (!action || !turnId) return`) silently dropped every click — Refresh
+  status included. `render_extra_actions` now stamps each button with the
+  block's turn id when the action has none.
+- Also: `ideReload`/`load` honour `opts.panel='git'` so "Open in Git" lands on
+  the Git panel on the first open as well as later ones.
+- Flags: `FREEDA_TURN_RECOVERY_UI` still defaults off; with it off the page
+  injection, the card and every action are absent and unchanged.
+- Verification (continuation run, this turn): focused recovery tests **25
+  passed**(`tests/test_turn_recovery.py tests/test_turn_recovery_component.py`);
+  full suite **1080 passed**; memory eval **41/41**; recall eval **11/11**. An
+  end-to-end probe with a real failed turn showed all buttons carrying the turn
+  id, `check_status` returning `confirmed_stopped`, and `continue` starting one
+  `code`-mode turn with the resume prompt. The improved preview builds with the
+  recovery block injected and its 5 inline scripts pass `node --check`.
+- Commit: `8fc0f3f`.
+- References: decision 0122, supersedes 0118, decisions 0116–0119,
+  `tests/test_turn_recovery.py`, `tests/test_turn_recovery_component.py`.
+
 ## 2026-11-29 — the workspace reads `.env` itself at startup (0120)
 
 - Status: behind flag `FREEDA_TURN_RECOVERY_UI` (default off).
