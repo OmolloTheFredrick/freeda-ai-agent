@@ -39,6 +39,43 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-29 — the improved preview gets real projects, sessions, modes and approvals (0124)
+
+- Status: shipped (preview only; `workspace.py` unchanged, no flag moved).
+- Why: the owner asked for the redesigned window to open a project's
+  "Default Session", remember the mode each session was last used in, feed the
+  Session Log from the real bridge, add a "+ New Project" button, and use the
+  live workspace's mode gate and approval card before switching over.
+- What changed: `workspace-improved.py` now
+  - remembers a mode per session in `~/.freeda/workspace_session_modes.json`
+    (keyed `chat:<transcript>` / `code:<conversation>` / `default`, newest 200
+    kept) and restores it when a session opens or the window restarts
+    (`ImprovedApi._mode_key`, `ask`, `set_mode`, `open_session`,
+    `open_project_session`, `sync_state`);
+  - lists a project's sessions on click and opens the row titled
+    "Default Session" when there is one (`openProject`);
+  - adds a full-width "+ New Project" button under the project cards
+    (`newProjectButton`, `ImprovedApi.new_project` -> folder picker ->
+    `set_code_folder` -> fresh session -> Code mode through the gate);
+  - drives the Session Log fold from the real bridge log (`window.log` is
+    `logLine`, 60 rows, timestamps; mock demo rows stripped at page build);
+  - sends a mode change through `set_mode` before painting the selector, so a
+    refused or unconfirmed switch never moves it (`requestMode`, `paintMode`);
+  - renders approvals with the broker's full payload (code, meta, question,
+    options, fields) and answers with option and answers
+    (`approvalCard`, `resolveApprovalCard`).
+- Flags: none added. `FREEDA_TURN_RECOVERY_UI` still gates the recovery card.
+- Verification: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` →
+  **1102 passed, 0 failed** (baseline 1083 + 19 new in
+  `tests/test_workspace_improved.py`). `node --check` on the built bridge script
+  passes; `build_page()` emits `id="sessionLogList"`, the new-project CSS and the
+  new bridge entry points, with no mock log rows left. The preview window was
+  **not** relaunched in this turn, so the rendered behaviour is UNKNOWN until it
+  is opened once.
+- References: decision 0124; decisions 0062 (session titles), 0122/0123.
+
+---
+
 ## 2026-11-29 — a failed turn no longer reopens on its narration (0123)
 
 - Status: shipped.

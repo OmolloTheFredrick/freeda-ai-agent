@@ -20,18 +20,29 @@ What the adapter wires
 ----------------------
 - composer ``submit`` -> ``ask(text, mode, null)`` and streamed ``text`` /
   ``done`` / ``error`` events into the thread
-- the left sidebar -> ``list_sessions`` and ``open_session``
+- the left sidebar -> ``list_sessions`` and ``open_session``; the Projects tab ->
+  ``list_projects``, then ``list_project_sessions`` per project, opening the
+  project's **Default Session** when it has one, and ``+ New Project`` ->
+  ``new_project`` (folder picker -> ``set_code_folder`` -> fresh session)
+- the Session Log fold -> the live bridge log (``window.log``), capped at 60 rows
 - the speech toggle -> ``toggle_voice``
-- the mode dropdown -> the mode passed with the next turn
+- the mode dropdown -> ``set_mode`` (the live workspace's gate, including its
+  approval card) and the mode passed with the next turn
 - window close / minimise -> ``close_window`` / ``minimize_window``
-- a minimal approval card so an approval never blocks unseen
+- approvals -> the broker's full payload (title, message, code, meta, question,
+  options, fields) answered through ``resolve_approval``
+
+The mode of a session's last turn is remembered per session in
+``~/.freeda/workspace_session_modes.json`` and restored when that session is
+reopened or the window restarts, so the selector shows the mode the session was
+actually used in.
 
 What it deliberately does not do (yet)
 --------------------------------------
-- tool-call cards, reasoning folds, the recovery card, attachments, the IDE
-  overlay and the full right-panel diagnostics are still the mockup's static
-  placeholders. They are visual only in this preview.
-- mode changes apply on the next turn (they do not move a live session).
+- tool-call cards and reasoning folds are still collapsed rows: work goes to the
+  Session Log, not into a per-turn fold in the thread
+- attachments, the PDF modal, the Workspace card art and the file list are still
+  the mockup's static placeholders
 
 Icon set and transparency
 -------------------------
@@ -43,10 +54,13 @@ shows through the gaps exactly as the current workspace does.
 from __future__ import annotations
 
 import base64
+import json
+import os
 import re
 import sys
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import inplace_restart
 import macos_app
@@ -70,6 +84,82 @@ IDENTITY = macos_app.Identity(
     icons=("workspace-icon.png", "freeda-avatar.png"),
     script=__file__,
 )
+
+
+# ---------------------------------------------------------------------------
+# Per-session mode memory
+# ---------------------------------------------------------------------------
+# The live workspace keeps one mode for the whole window (``assistant.get_modes``
+# in ``~/.pyclaw/freeda_modes.json``). The redesign remembers the mode of the
+# last turn *per session*, so reopening "Default Session" comes back in Code
+# even when another session was last used in Chat. The record is a small sidecar
+# keyed by the session the turn will be recorded in:
+#
+#   chat:<transcript name>   a chat transcript (freeda_sessions)
+#   code:<conversation id>   a project/code conversation (code_backend)
+#   default                  no session open yet
+#
+# It is UI state only: nothing here changes policy, grants or provider config.
+MODE_STORE = Path.home() / ".freeda" / "workspace_session_modes.json"
+MODE_STORE_MAX = 200
+VALID_MODES = ("chat", "plan", "work", "code")
+
+
+def _modes_path() -> Path:
+    """Where the per-session modes live (a temp dir in tests)."""
+    override = os.environ.get("FREEDA_SESSION_MODES_PATH", "").strip()
+    return Path(override) if override else MODE_STORE
+
+
+def read_session_modes() -> dict[str, str]:
+    """Every remembered session mode, ignoring anything malformed."""
+    try:
+        data = json.loads(_modes_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    clean: dict[str, str] = {}
+    for key, value in data.items():
+        mode = str(value or "").strip().lower()
+        if key and mode in VALID_MODES:
+            clean[str(key)] = mode
+    return clean
+
+
+def write_session_modes(modes: dict[str, str]) -> None:
+    """Persist the map atomically, keeping the newest ``MODE_STORE_MAX`` keys."""
+    kept = list(modes.items())[-MODE_STORE_MAX:]
+    path = _modes_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(dict(kept), indent=2), encoding="utf-8")
+        tmp.replace(path)
+    except OSError as exc:  # a widget never fails the window
+        print(f"[workspace-improved] session modes: {exc}", flush=True)
+
+
+def remember_session_mode(key: str, mode: str) -> None:
+    """Record ``mode`` as the mode of ``key``, moving it to the newest slot."""
+    key, mode = str(key or "").strip(), str(mode or "").strip().lower()
+    if not key or mode not in VALID_MODES:
+        return
+    modes = read_session_modes()
+    modes.pop(key, None)
+    modes[key] = mode
+    write_session_modes(modes)
+
+
+def stored_session_mode(key: str, default: str = "") -> str:
+    """The remembered mode for ``key``, or ``default`` when none is stored."""
+    return read_session_modes().get(str(key or "").strip(), default)
+
+
+def _session_key(kind: str, ident: str) -> str:
+    """The store key for a session, so the same session always maps to one."""
+    ident = str(ident or "").strip()
+    return f"{kind}:{ident}" if ident else "default"
 
 
 # ---------------------------------------------------------------------------
@@ -156,14 +246,52 @@ def _lucide_icons(html: str) -> str:
 _BRIDGE_JS = r"""
 <script>
 (function () {
-  window.log = window.log || function () {};
+  // -- bridge log ----------------------------------------------------------
+  // workspace.py writes this panel through ``_log`` (a global ``log`` call) and
+  // through its own event stream. The mockup's five demo lines are replaced by
+  // live ones on first use; the panel keeps at most LOG_MAX rows and pins itself
+  // to the bottom, exactly like the live workspace's "Bridge log".
+  const LOG_MAX = 60;
+  function logStamp() {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    return '[' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + ']';
+  }
+  function logLine(msg, color) {
+    const text = String(msg == null ? '' : msg);
+    try { console.log('[freeda]', text); } catch (e) {}
+    const box = document.getElementById('sessionLogList');
+    if (!box) return;
+    if (!box.dataset.live) { box.innerHTML = ''; box.dataset.live = '1'; }
+    const row = document.createElement('div');
+    row.className = 'session-log-entry' + (color ? ' text-' + color + '-300' : '');
+    const stamp = document.createElement('span');
+    stamp.className = 'session-log-time';
+    stamp.textContent = logStamp();
+    const body = document.createElement('span');
+    body.className = 'session-log-text';
+    body.textContent = ' ' + text;
+    row.appendChild(stamp);
+    row.appendChild(body);
+    box.appendChild(row);
+    while (box.children.length > LOG_MAX) box.firstChild.remove();
+    box.scrollTop = box.scrollHeight;
+  }
+  window.log = logLine;
+  window.FreedaLog = logLine;
   window.refreshProjects = window.refreshProjects || function () {};
 
   const HAS_PY = () => !!(window.pywebview && window.pywebview.api);
   function bridgeCall(method, ...args) {
     if (HAS_PY() && typeof window.pywebview.api[method] === 'function') {
-      try { return Promise.resolve(window.pywebview.api[method](...args)); }
-      catch (e) { console.error('[improved] bridge', method, e); return Promise.resolve(null); }
+      try {
+        return Promise.resolve(window.pywebview.api[method](...args)).catch(err => {
+          logLine('bridge error: ' + method + ': ' + ((err && err.message) || err), 'rose');
+          return null;
+        });
+      } catch (e) {
+        logLine('bridge error: ' + method + ': ' + e, 'rose');
+        return Promise.resolve(null);
+      }
     }
     return Promise.resolve(null);
   }
@@ -264,18 +392,53 @@ _BRIDGE_JS = r"""
   }
   window.renderCtx = renderCtx;
 
+  // -- projects ------------------------------------------------------------
+  // A project card carries OpenCode's project id; its sessions are fetched on
+  // click (``list_project_sessions``) and the card opens the project's
+  // "Default Session" when it has one, so one click lands in the conversation
+  // the project is actually continuing.
+  const PROJECTS = {};
+  let curProject = '';
+  function projectById(id) { return PROJECTS[String(id || '')] || { name: String(id || ''), path: '', ids: String(id || '') }; }
+  function setHeadings(title) {
+    if (!title) return;
+    const main = document.getElementById('mainSessionTitle');
+    if (main) main.textContent = title;
+    const right = document.getElementById('rightSessionTitle');
+    if (right) right.textContent = title;
+  }
+  function newProjectButton() {
+    return '<button type="button" id="newProjectBtn" class="new-proj-btn cursor-pointer" ' +
+      'title="Start a session in another folder">' +
+      '<i data-lucide="folder-plus" class="ui-ico ui-ico-sm"></i><span>New Project</span></button>';
+  }
+
   async function refreshProjects() {
     const data = await bridgeCall('list_projects');
     const box = document.getElementById('projectsList');
     if (!box) return;
+    curProject = '';
     const list = (data && data.projects) || [];
+    for (const key of Object.keys(PROJECTS)) delete PROJECTS[key];
+    list.forEach(p => {
+      const id = String(p.id || p.name || '');
+      if (!id) return;
+      PROJECTS[id] = {
+        name: p.name || id,
+        path: p.path || '',
+        ids: (p.ids && p.ids.length ? p.ids.join(',') : String(p.id || '')),
+      };
+    });
     if (!data || !data.ok || !list.length) {
       box.innerHTML = '<div class="text-[12px] text-[#7d98c7] px-2 py-3">' +
-        esc((data && data.error) || 'No projects found.') + '</div>';
-      icons(); return;
+        esc((data && data.error) || 'No projects found.') + '</div>' + newProjectButton();
+      icons();
+      logLine('projects: ' + ((data && data.error) || 'none'), 'amber');
+      return;
     }
     box.innerHTML = list.map(p => {
-      const name = p.name || p.id || 'project';
+      const id = String(p.id || p.name || '');
+      const name = p.name || id || 'project';
       const path = p.path || '';
       const repo = p.vcs || '';
       const badge = p.current ? '' : ' hidden';
@@ -290,7 +453,7 @@ _BRIDGE_JS = r"""
         '<button type="button" class="proj-pill-btn cursor-pointer" data-browse="' + escAttr(path) + '" title="Reveal this folder on disk">' +
         '<i data-lucide="folder" class="ui-ico ui-ico-xs text-[#9cb2db]"></i><span>Files</span></button>' +
         '</div>';
-      return '<div data-project="' + escAttr(name) + '" data-path="' + escAttr(path) + '" ' +
+      return '<div data-project="' + escAttr(id) + '" data-path="' + escAttr(path) + '" ' +
         'class="sidebar-entry proj-card' + (p.current ? ' is-current' : '') + ' cursor-pointer space-y-2">' +
         '<div class="flex items-center justify-between gap-2">' +
         '<span class="text-[14.5px] font-medium text-[#dce8ff] truncate">' + esc(name) + '</span>' +
@@ -299,16 +462,144 @@ _BRIDGE_JS = r"""
         '<p class="text-[12px] text-[#8a9ec2] leading-snug break-all font-normal">' + esc(path) + '</p>' +
         (repo ? '<div class="text-[12px] text-[#8a9ec2]">' + esc(repo) + '</div>' : '') +
         acts + '</div>';
-    }).join('<div class="glass-line mx-1 my-1"></div>');
+    }).join('<div class="glass-line mx-1 my-1"></div>') + newProjectButton();
     icons();
+    // Coming back from a project's session list: restore the tab's own heading.
+    try {
+      if (typeof activeSidebarTab !== 'undefined' && activeSidebarTab === 'projects') {
+        const heading = document.getElementById('sidebarListHeading');
+        if (heading) heading.textContent = 'Projects';
+      }
+    } catch (e) { /* the design's tab state is optional */ }
+    logLine('projects: ' + list.length + ' loaded');
   }
   window.refreshProjects = refreshProjects;
+
+  function projectSessionRow(row) {
+    const id = String(row.id || '');
+    const title = String(row.title || row.name || id);
+    const sub = String(row.subtitle || row.outcome || row.directory || '');
+    const age = String(row.age || '');
+    const conv = String(row.kind || '') === 'conversation';
+    return '<div data-psession="' + escAttr(id) + '" data-title="' + escAttr(title) + '" ' +
+      'class="sidebar-entry rounded-xl px-2.5 py-2.5 flex items-start gap-2.5 cursor-pointer">' +
+      '<div class="w-8 h-8 rounded-lg bg-sky-500/15 flex items-center justify-center shrink-0 mt-0.5">' +
+      '<i data-lucide="' + (conv ? 'message-square' : 'terminal') + '" class="w-4 h-4 text-sky-300"></i></div>' +
+      '<div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-1.5">' +
+      '<span class="text-[12.5px] font-medium text-slate-200 truncate">' + esc(title) + '</span>' +
+      '<span class="text-[11px] text-[#7d98c7] shrink-0">' + esc(age) + '</span></div>' +
+      (sub ? '<p class="text-[11px] text-[#8fa8d6] truncate mt-0.5">' + esc(sub) + '</p>' : '') +
+      '</div></div>';
+  }
+
+  async function openProject(id) {
+    if (busy) { logLine('project click ignored: a turn is still running', 'amber'); return; }
+    const p = projectById(id);
+    curProject = String(id || '');
+    const box = document.getElementById('projectsList');
+    if (!box) return;
+    box.innerHTML = '<div class="text-[12px] text-[#7d98c7] px-2 py-3">Loading sessions\u2026</div>';
+    const heading = document.getElementById('sidebarListHeading');
+    if (heading) heading.textContent = p.name + ' \u00b7 sessions';
+    const data = await bridgeCall('list_project_sessions', p.ids || String(id || ''), p.path || '');
+    const rows = (data && data.sessions) || [];
+    const back = '<button type="button" id="projectsBack" class="proj-pill-btn cursor-pointer mb-1" ' +
+      'title="All projects"><i data-lucide="arrow-left" class="ui-ico ui-ico-xs"></i>' +
+      '<span>All projects</span></button>';
+    if (!rows.length) {
+      box.innerHTML = back + '<div class="text-[12px] text-[#7d98c7] px-2 py-3">' +
+        'No sessions in this project yet. Send a message in Code mode to start one.</div>';
+      icons();
+      logLine('project ' + p.name + ': no sessions', 'amber');
+      return;
+    }
+    box.innerHTML = back + rows.map(projectSessionRow).join('<div class="glass-line mx-2 my-0.5"></div>');
+    icons();
+    logLine('project ' + p.name + ': ' + rows.length + ' session' + (rows.length === 1 ? '' : 's'));
+    // The project's Default Session is what its card opens.
+    const def = rows.find(r => /^default\s+session$/i.test(String(r.title || '').trim()));
+    if (def) await openProjectSession(def.id, def.title || 'Default Session');
+  }
+  window.openProject = openProject;
+
+  function markActiveSession(id) {
+    document.querySelectorAll('[data-psession]').forEach(row => {
+      row.classList.toggle('conv-item-active', String(row.dataset.psession || '') === String(id || ''));
+    });
+    document.querySelectorAll('#conversationList [data-session]').forEach(row => {
+      row.classList.toggle('conv-item-active', String(row.dataset.session || '') === String(id || ''));
+    });
+  }
+
+  async function openProjectSession(id, title) {
+    if (busy || !id) return;
+    const p = projectById(curProject);
+    logLine('open session: ' + (title || id));
+    const data = await bridgeCall('open_project_session', String(id), p.path || '');
+    if (!data || !data.ok) {
+      const why = (data && data.error) || 'Could not open that session.';
+      if (typeof showToast === 'function') showToast(why);
+      logLine('open failed: ' + why, 'rose');
+      return;
+    }
+    renderItems(data.items || []);
+    setHeadings(title || (data.session && data.session.title) || String(id));
+    markActiveSession(id);
+    refreshModelInfo();
+  }
+  window.openProjectSession = openProjectSession;
+
+  // The transcript of a project session, in the mockup's bubble style. The
+  // work rows (tools, notices, compaction) go to the log, like the live fold.
+  function renderItems(items) {
+    clearDemo();
+    const host = live();
+    if (host) host.innerHTML = '';
+    cur = null;
+    for (const item of items) {
+      const kind = String((item && item.kind) || '');
+      if (kind === 'user') appendUser(item.text || '');
+      else if (kind === 'assistant') {
+        if (!item.text) continue;
+        startAssistant();
+        appendText(item.text);
+        endAssistant(true);
+      } else if (kind === 'reasoning') { /* visual only in this preview */ }
+      else if (kind === 'tool') logLine('tool: ' + (item.name || item.label || item.title || 'call'));
+      else if (kind === 'error') { startAssistant(); appendText('[error] ' + (item.message || item.title || '')); endAssistant(false); }
+      else if (kind === 'compaction') logLine('session: context compacted');
+      else if (item.label || kind) logLine('session: ' + (item.label || kind));
+    }
+    icons();
+    scroll();
+  }
+
+  async function newProject() {
+    logLine('new project: choosing a folder');
+    const res = await bridgeCall('new_project');
+    if (!res || !res.ok) {
+      const why = (res && res.error) || '';
+      if (why && typeof showToast === 'function') showToast(why);
+      logLine('new project cancelled' + (why ? ': ' + why : ''), 'amber');
+      return;
+    }
+    logLine('new project: ' + (res.path || ''));
+    if (typeof showToast === 'function') showToast('New project: ' + (res.name || res.path || ''));
+    await refreshProjects();
+    await refreshSessions();
+    await requestMode('code');
+  }
+  window.newProject = newProject;
 
   function wireLists() {
     const projects = document.getElementById('projectsList');
     if (projects && !projects.dataset.wired) {
       projects.dataset.wired = '1';
       projects.addEventListener('click', (e) => {
+        const nw = e.target.closest('#newProjectBtn');
+        if (nw) { e.stopPropagation(); newProject(); return; }
+        const back = e.target.closest('#projectsBack');
+        if (back) { e.stopPropagation(); refreshProjects(); return; }
         const browse = e.target.closest('[data-browse]');
         if (browse) {
           e.stopPropagation();
@@ -319,10 +610,10 @@ _BRIDGE_JS = r"""
         if (ide) { e.stopPropagation(); openIDE(ide.dataset.ide, {}); return; }
         const git = e.target.closest('[data-git]');
         if (git) { e.stopPropagation(); openIDE(git.dataset.git, { panel: 'git' }); return; }
+        const row = e.target.closest('[data-psession]');
+        if (row) { e.stopPropagation(); openProjectSession(row.dataset.psession, row.dataset.title); return; }
         const card = e.target.closest('[data-project]');
-        if (card && typeof window.selectProjectCard === 'function') {
-          window.selectProjectCard(card, card.dataset.project, card.dataset.path);
-        }
+        if (card) { openProject(card.dataset.project); return; }
       });
     }
     const conv = document.getElementById('conversationList');
@@ -407,20 +698,68 @@ _BRIDGE_JS = r"""
   }
   window.sendUserMessage = sendUserMessage;
 
-  function setModeUI(mode) {
-    currentMode = titleCase(mode || 'Chat');
+  // -- mode ---------------------------------------------------------------
+  // The selector is the same one workspace.py has (Chat/Plan/Work/Code). A
+  // change goes through ``set_mode``, which runs the live workspace's gates and
+  // can raise an approval card; the design's own pickMode then paints the
+  // dropdown, the round header button, the right panel and the composer from
+  // that one mode.
+  const MODE_BY_KEY = { chat: 'Chat', plan: 'Plan', work: 'Work', code: 'Code' };
+  function modeLabel(mode) { return MODE_BY_KEY[String(mode || '').toLowerCase()] || 'Chat'; }
+
+  function paintMode(mode, quiet) {
+    const label = modeLabel(mode);
+    currentMode = label;
+    const pick = window.__origPickMode;
+    const btn = Array.from(document.querySelectorAll('.mode-dropdown-item'))
+      .find(b => String(b.dataset.mode || '') === label);
+    if (pick && btn) {
+      // The design's pickMode ends with a "Switched to ..." toast; a restore
+      // (startup, or reopening a session in its own mode) is not a switch.
+      const prevToast = window.showToast;
+      if (quiet) window.showToast = function () {};
+      try { pick(btn); } catch (e) { console.error('[improved] pickMode', e); }
+      finally { if (prevToast) window.showToast = prevToast; }
+    }
     const value = document.getElementById('rightModeValue');
-    if (value) value.textContent = currentMode;
+    if (value) value.textContent = label;
     icons();
     refreshModelInfo();
   }
+  function setModeUI(mode) { paintMode(mode, true); }
   window.setModeUI = setModeUI;
+  window.paintMode = paintMode;
+
+  async function requestMode(mode) {
+    const key = String(mode || '').toLowerCase();
+    if (!MODE_BY_KEY[key]) {
+      // Terminal and the P5 modes are not in this workspace's toggles, so the
+      // selector offers them but the bridge refuses them (the live gate).
+      const why = String(mode || key) + ' is not available in this workspace';
+      if (typeof showToast === 'function') showToast(why);
+      logLine('mode not available: ' + key, 'amber');
+      return false;
+    }
+    if (busy) { logLine('mode change ignored: a turn is still running', 'amber'); return false; }
+    if (key === modeKey()) { paintMode(key); return true; }
+    const res = await bridgeCall('set_mode', key);
+    if (!res || res.ok === false) {
+      logLine('mode change cancelled, still ' + modeKey(), 'amber');
+      return false;
+    }
+    logLine('mode -> ' + key);
+    paintMode(res.mode || key);
+    return true;
+  }
+  window.requestMode = requestMode;
 
   if (typeof window.pickMode === 'function') {
-    const origPickMode = window.pickMode;
+    window.__origPickMode = window.pickMode;
+    // The dropdown item only paints once the bridge has allowed the switch, so
+    // a refused or unconfirmed change never moves the selector.
     window.pickMode = function (btn) {
-      try { origPickMode(btn); } catch (e) { console.error('[improved] pickMode', e); }
-      setModeUI(btn && btn.dataset ? btn.dataset.mode : 'Chat');
+      const mode = btn && btn.dataset ? btn.dataset.mode : 'Chat';
+      requestMode(mode);
     };
   }
 
@@ -434,7 +773,7 @@ _BRIDGE_JS = r"""
       return;
     }
     list.innerHTML = rows.slice(0, 30).map(row => `
-      <div data-session="${esc(row.name || '')}"
+      <div data-session="${escAttr(row.name || '')}"
            class="sidebar-entry ${row.active ? 'conv-item-active' : 'hover:bg-sky-400/10'} rounded-xl px-2.5 py-2.5 flex items-start gap-2.5 cursor-pointer transition-all">
         <div class="w-8 h-8 rounded-lg bg-sky-500/15 flex items-center justify-center shrink-0 mt-0.5">
           <i data-lucide="message-square" class="w-4 h-4 text-sky-300"></i>
@@ -449,32 +788,25 @@ _BRIDGE_JS = r"""
       </div>`).join('');
     icons();
     const active = rows.find(r => r.active);
-    if (active) {
-      const title = active.title || active.name || '';
-      const main = document.getElementById('mainSessionTitle');
-      if (main && title) main.textContent = title;
-      const right = document.getElementById('rightSessionTitle');
-      if (right && title) right.textContent = title;
-    }
+    if (active) setHeadings(active.title || active.name || '');
+    logLine('conversations: ' + rows.length + ' loaded' + (active ? ' (active)' : ''));
   }
   window.refreshSessions = refreshSessions;
 
   async function openSession(name) {
     if (busy || !name) return;
     const data = await bridgeCall('open_session', name);
-    if (!data || !data.ok) return;
-    clearDemo();
-    const host = live();
-    if (host) host.innerHTML = '';
-    (data.items || []).forEach(item => {
-      if (item.kind === 'user') appendUser(item.text || '');
-      else if (item.kind === 'assistant') { startAssistant(); appendText(item.text || ''); endAssistant(true); }
-    });
-    const title = data.title || name;
-    const main = document.getElementById('mainSessionTitle');
-    if (main) main.textContent = title;
-    const right = document.getElementById('rightSessionTitle');
-    if (right) right.textContent = title;
+    if (!data || !data.ok) {
+      const why = (data && data.error) || 'Could not open that conversation.';
+      if (typeof showToast === 'function') showToast(why);
+      logLine('open failed: ' + why, 'rose');
+      return;
+    }
+    logLine('open chat: ' + (data.title || name));
+    renderItems(data.items || []);
+    if (data.warning) logLine(data.warning, 'amber');
+    setHeadings(data.title || name);
+    markActiveSession(name);
     renderCtx();
     refreshSessions();
   }
@@ -546,19 +878,79 @@ _BRIDGE_JS = r"""
 
   function approvalCard(p) {
     const host = live();
-    if (!host) return;
+    if (!host) { logLine('approval requested, but the chat is not mounted', 'amber'); return; }
     const id = String(p.id || '');
-    host.insertAdjacentHTML('beforeend', `
-      <div class="neon-panel rounded-2xl p-4 space-y-2" data-approval="${esc(id)}">
-        <div class="text-[13px] font-semibold text-amber-200">Approval needed</div>
-        <div class="text-[12.5px] text-slate-200 whitespace-pre-wrap">${esc(p.title || p.summary || p.kind || 'A tool needs your approval.')}</div>
-        <div class="flex gap-2 pt-1">
-          <button type="button" onclick="bridgeCall('resolve_approval', '${esc(id)}', true, '', null)" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-200 text-[12px]">Approve</button>
-          <button type="button" onclick="bridgeCall('resolve_approval', '${esc(id)}', false, '', null)" class="px-3 py-1.5 rounded-lg bg-rose-500/20 text-rose-200 text-[12px]">Deny</button>
-        </div>
-      </div>`);
+    const meta = Array.isArray(p.meta) ? p.meta : [];
+    const options = Array.isArray(p.options) ? p.options : [];
+    const fields = Array.isArray(p.fields) ? p.fields : [];
+    const metaHtml = meta.length
+      ? '<div class="text-[11.5px] text-[#8fa8d6] space-y-0.5">' + meta.map(m =>
+          '<div><span class="text-[#7d98c7]">' + esc(m.label || '') + ':</span> ' +
+          esc(m.value || '') + '</div>').join('') + '</div>'
+      : '';
+    const fieldsHtml = fields.map(f => {
+      const key = String(f.key || f.id || '');
+      const type = String(f.type || 'text');
+      const title = esc(f.title || key);
+      if (type === 'choice' || type === 'select' || type === 'multi') {
+        const opts = Array.isArray(f.options) ? f.options : [];
+        return '<label class="block text-[12px] text-slate-300 pt-1">' + title + '</label>' +
+          '<select data-approval-field="' + escAttr(key) + '" class="w-full rounded-lg ' +
+          'bg-[#06112c]/70 border border-sky-400/20 px-2 py-1.5 text-[12px] text-slate-100">' +
+          opts.map(o => '<option value="' + escAttr(o.value || o.id || '') + '">' +
+            esc(o.label || o.value || '') + '</option>').join('') + '</select>';
+      }
+      return '<label class="block text-[12px] text-slate-300 pt-1">' + title + '</label>' +
+        '<input data-approval-field="' + escAttr(key) + '" type="text" class="w-full rounded-lg ' +
+        'bg-[#06112c]/70 border border-sky-400/20 px-2 py-1.5 text-[12px] text-slate-100">';
+    }).join('');
+    const optionsHtml = options.length
+      ? '<div class="flex flex-wrap gap-2 pt-1">' + options.map(o =>
+          '<button type="button" data-approval-option="' + escAttr(o.id || o.value || '') + '" ' +
+          'class="px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-200 text-[12px]">' +
+          esc(o.label || o.id || '') + '</button>').join('') + '</div>'
+      : '';
+    host.insertAdjacentHTML('beforeend',
+      '<div class="neon-panel rounded-2xl p-4 space-y-2" data-approval="' + escAttr(id) + '">' +
+      '<div class="text-[13px] font-semibold text-amber-200">' + esc(p.title || 'Approval needed') + '</div>' +
+      (p.message ? '<div class="text-[12.5px] text-slate-200 whitespace-pre-wrap">' + esc(p.message) + '</div>' : '') +
+      (p.code ? '<pre class="text-[11.5px] font-mono text-sky-200 bg-[#06112c]/60 rounded-lg p-2 ' +
+        'overflow-x-auto whitespace-pre-wrap">' + esc(p.code) + '</pre>' : '') +
+      metaHtml +
+      (p.question ? '<div class="text-[12.5px] text-slate-100">' + esc(p.question) + '</div>' : '') +
+      fieldsHtml + optionsHtml +
+      '<div class="flex gap-2 pt-1">' +
+      '<button type="button" data-approval-answer="1" class="px-3 py-1.5 rounded-lg ' +
+      'bg-emerald-500/20 text-emerald-200 text-[12px]">' + esc(p.approve_label || 'Approve') + '</button>' +
+      '<button type="button" data-approval-answer="0" class="px-3 py-1.5 rounded-lg ' +
+      'bg-rose-500/20 text-rose-200 text-[12px]">' + esc(p.deny_label || 'Deny') + '</button>' +
+      '</div></div>');
+    logLine('approval requested' + (p.kind ? ' (' + p.kind + ')' : ''));
     scroll();
   }
+
+  // One resolver for every button on a card: the option buttons approve with
+  // that option, the footer buttons approve or deny, and any filled fields travel
+  // with the answer (the broker's ``answers`` argument).
+  function resolveApprovalCard(card, approved, option) {
+    if (!card) return;
+    const id = String(card.dataset.approval || '');
+    const answers = {};
+    card.querySelectorAll('[data-approval-field]').forEach(el => {
+      answers[el.dataset.approvalField] = el.value || '';
+    });
+    const payload = Object.keys(answers).length ? answers : null;
+    bridgeCall('resolve_approval', id, !!approved, option || '', payload);
+    logLine((approved ? 'approved' : 'denied') + (option ? ' ' + option : '') + ' ' + id,
+      approved ? 'emerald' : 'amber');
+    card.remove();
+  }
+  document.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-approval-option]');
+    if (opt) { resolveApprovalCard(opt.closest('[data-approval]'), true, opt.dataset.approvalOption); return; }
+    const ans = e.target.closest('[data-approval-answer]');
+    if (ans) { resolveApprovalCard(ans.closest('[data-approval]'), ans.dataset.approvalAnswer === '1', ''); }
+  });
 
   async function attachRecovery(root) {
     if (!root || !window.FREEDA_TURN_RECOVERY_ENABLED) return;
@@ -575,7 +967,10 @@ _BRIDGE_JS = r"""
   window.FreedaBridge = {
     onEvent(kind, p) {
       p = p || {};
-      if (kind === 'turn_start') { busy = true; renderSend(); startAssistant(); this.setState('thinking'); }
+      if (kind === 'turn_start') {
+        busy = true; renderSend(); startAssistant(); this.setState('thinking');
+        logLine('turn started in ' + currentMode);
+      }
       else if (kind === 'text') { this.setState('speaking'); appendText(p.text || ''); }
       else if (kind === 'reasoning') { /* visual only in this preview */ }
       else if (kind === 'error') {
@@ -584,15 +979,23 @@ _BRIDGE_JS = r"""
         const root = cur && cur.root;
         appendText('\n[error] ' + (p.error || 'unknown'));
         endAssistant(false);
+        logLine('turn error: ' + (p.error || 'unknown'), 'rose');
         attachRecovery(root);
       }
-      else if (kind === 'done') { this.setState('idle'); endAssistant(true); refreshSessions(); refreshModelInfo(); }
+      else if (kind === 'done') {
+        this.setState('idle'); endAssistant(true); refreshSessions(); refreshModelInfo();
+        logLine('turn finished');
+      }
       else if (kind === 'mode') { if (p.mode) setModeUI(p.mode); }
       else if (kind === 'model') { refreshModelInfo(); }
+      else if (kind === 'route' || kind === 'brain_switch') {
+        logLine(kind.replace('_', ' ') + ': ' + (p.label || p.brain || ''));
+      }
       else if (kind === 'approval_request') { approvalCard(p); }
       else if (kind === 'approval_closed') {
         const card = document.querySelector('[data-approval="' + CSS.escape(String(p.id || '')) + '"]');
         if (card) card.remove();
+        logLine('approval withdrawn: ' + (p.reason || p.id || ''));
       }
     },
     setState(state) {
@@ -605,13 +1008,22 @@ _BRIDGE_JS = r"""
     setMode(mode) { setModeUI(mode); },
     refreshSessions() { refreshSessions(); },
     refreshProjects() { refreshProjects(); },
-    newSession() { bridgeCall('new_session').then(refreshSessions); },
+    newSession() {
+      bridgeCall('new_session').then(() => {
+        logLine('new session');
+        renderItems([]);
+        setHeadings('New session');
+        refreshSessions();
+      });
+    },
+    log(msg, color) { logLine(msg, color); },
     setContext() {}, setUsageSession() {}, usageChanged() {}, setTps() {},
     setVoice() {}, pushOrbData(d) { try { Orb.feed(d || {}); } catch (e) {} },
   };
 
   wireLists();
   window.addEventListener('pywebviewready', () => {
+    logLine('bridge ready');
     icons(); wireLists(); refreshSessions(); refreshProjects(); refreshModelInfo();
   });
   window.addEventListener('load', () => {
@@ -683,6 +1095,16 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .neon-card { box-shadow: 0 10px 28px -12px rgba(0, 0, 0, .65), 0 0 10px -8px rgba(106, 150, 255, .06), inset 0 1px 0 rgba(186, 230, 253, .05); }
 .timeline-step::before { box-shadow: 0 0 5px rgba(106, 150, 255, .55); }
 .timeline-list::before { box-shadow: 0 0 3px rgba(106, 150, 255, .3); }
+/* "+ New Project" sits below the project cards, in the same pill language as
+   each card's own actions, but full width so it reads as a new row. */
+.new-proj-btn { width: 100%; margin-top: 10px; padding: 9px 12px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 12.5px; font-weight: 500; color: #9cc0ff;
+  border: 1px dashed rgba(106, 150, 255, .38); background: rgba(10, 24, 56, .55);
+  transition: background .15s, border-color .15s, color .15s; }
+.new-proj-btn:hover { background: rgba(30, 64, 140, .45); border-color: rgba(140, 178, 255, .7);
+  color: #dce8ff; }
+#projectsBack { margin-bottom: 6px; }
 </style>
 """
 
@@ -939,6 +1361,27 @@ def _session_info_icons(html: str) -> str:
     return html
 
 
+def _session_log_hook(html: str) -> str:
+    """Give the "Session Log" fold's list an id so the bridge can fill it.
+
+    The mockup ships five demo lines inside an anonymous div. They are dropped
+    here rather than in the browser, so the panel can never show invented
+    history; a muted "waiting" line fills the space until the first real row.
+    """
+    # The four timestamped demo rows, then the stray plain line above them.
+    html = re.sub(
+        r'<div class="session-log-entry">\s*<span class="session-log-time">[^<]*</span>'
+        r'\s*<span class="session-log-text">[^<]*</span>\s*</div>',
+        "", html)
+    html = re.sub(r'<p class="session-log-entry[^"]*">[^<]*</p>', "", html)
+    return html.replace(
+        '<div class="rounded-xl px-2.5 py-2 space-y-1 overflow-y-auto max-h-[120px] bg-sky-950/20">',
+        '<div id="sessionLogList" class="rounded-xl px-2.5 py-2 space-y-1 '
+        'overflow-y-auto max-h-[120px] bg-sky-950/20">'
+        '<p class="session-log-entry text-[11px] text-[#6e86b3] leading-snug">'
+        'Waiting for the bridge\u2026</p>', 1)
+
+
 def _embed_ide(html: str) -> str:
     """Append the live IDE overlay and its source, exactly as workspace.py does.
 
@@ -975,6 +1418,7 @@ def build_page() -> str:
     html = _replace_hologram(html)
     html = _freeda_avatars(html)
     html = _session_info_icons(html)
+    html = _session_log_hook(html)
     html = _embed_ide(html)
     # Frameless window: the close/minimise controls must show at every width.
     html = html.replace(
@@ -1032,6 +1476,115 @@ class ImprovedApi(WorkspaceApi):
         if win is not None:
             win.minimize()
         return True
+
+    # -- per-session mode ---------------------------------------------------
+    def _mode_key(self) -> str:
+        """The store key of the session the next turn will be recorded in.
+
+        Same precedence as ``WorkspaceApi._open_session``: a resumed chat
+        transcript first, then the open project conversation, then the chat file
+        the client is still holding (a restart resumes it before any click).
+        """
+        title = str(getattr(self, "_chat_title", "") or "")
+        if title:
+            return _session_key("chat", title)
+        conv = str(getattr(self, "_open_conv", "") or "")
+        if conv:
+            return _session_key("code", conv)
+        try:
+            client = self._client()
+            path = client.active_session_path() if client is not None else ""
+        except Exception:
+            path = ""
+        return _session_key("chat", Path(path).name if path else "")
+
+    def _remember_mode(self, mode: str) -> None:
+        remember_session_mode(self._mode_key(), mode)
+
+    def _restore_mode(self, key: str) -> None:
+        """Tell the page the mode this session was last used in.
+
+        A restore never re-runs ``set_mode``: the gate exists to warn before a
+        *switch* rewrites a live session, and coming back to a session's own mode
+        is not a switch.
+        """
+        stored = stored_session_mode(key, "")
+        if stored:
+            self._emit("mode", {"mode": stored})
+
+    def ask(self, text: str, mode: str, files: Optional[list] = None) -> None:
+        """Remember the turn's mode for its session, then run the turn."""
+        self._remember_mode(mode)
+        return super().ask(text, mode, files)
+
+    def set_mode(self, mode: str) -> dict[str, Any]:
+        """The live workspace's mode gate, plus remembering a successful switch."""
+        result = super().set_mode(mode)
+        if isinstance(result, dict) and result.get("ok"):
+            self._remember_mode(str(result.get("mode") or mode))
+        return result
+
+    def open_session(self, name: str) -> dict[str, Any]:
+        data = super().open_session(name)
+        if isinstance(data, dict) and data.get("ok", True):
+            self._restore_mode(_session_key("chat", name))
+        return data
+
+    def open_project_session(self, session_id: str, folder: str = "") -> dict[str, Any]:
+        data = super().open_project_session(session_id, folder)
+        if isinstance(data, dict) and data.get("ok"):
+            conv = str(data.get("conversation") or "")
+            if not conv:
+                conv = str(session_id or "")
+                prefix = getattr(WorkspaceApi, "_CONV_PREFIX", "conv:")
+                if conv.startswith(prefix):
+                    conv = conv[len(prefix):]
+            self._restore_mode(_session_key("code", conv))
+        return data
+
+    def sync_state(self) -> None:
+        """Populate the page and bring back the active session's own mode."""
+        super().sync_state()
+        self._restore_mode(self._mode_key())
+
+    # -- new project --------------------------------------------------------
+    def new_project(self, path: str = "") -> dict[str, Any]:
+        """Choose a folder and start a fresh session in it.
+
+        The button below the project cards is the only caller. A folder picked
+        here becomes the code folder, exactly as ``set_code_folder`` does it; the
+        conversation list then shows the new session once its first turn runs.
+        """
+        folder = str(path or "").strip()
+        if not folder:
+            win = getattr(self, "_window", None)
+            if win is None:
+                return {"ok": False, "error": "No window is open to choose a folder."}
+            try:
+                dialog = getattr(webview, "FileDialog", None)
+                kind = getattr(dialog, "FOLDER", None) or webview.FOLDER_DIALOG
+                picked = win.create_file_dialog(kind)
+            except Exception as exc:  # noqa: BLE001 - a cancel is not a crash
+                return {"ok": False, "error": f"Could not open the folder picker: {exc}"}
+            if isinstance(picked, (list, tuple)):
+                picked = picked[0] if picked else ""
+            folder = str(picked or "").strip()
+            if not folder:
+                return {"ok": False, "error": ""}
+        try:
+            expanded = Path(folder).expanduser()
+            if not expanded.is_dir():
+                return {"ok": False, "error": f"{folder} is not a folder."}
+            folder = str(expanded)
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+        result = self.set_code_folder(folder)
+        if isinstance(result, dict) and result.get("error"):
+            return {"ok": False, "error": str(result.get("error"))}
+        self.new_session()
+        self._remember_mode("code")
+        self._log(f"new project: {folder}")
+        return {"ok": True, "path": folder, "name": Path(folder).name}
 
     def context_info(self, mode: str = "") -> dict[str, Any]:
         """Real context-window gauge for the right panel.
