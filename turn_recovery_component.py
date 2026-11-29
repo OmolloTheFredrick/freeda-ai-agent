@@ -98,7 +98,7 @@ def _icon(name: str) -> str:
 
 
 def _action_button(action: Mapping[str, Any], *, cleanup: str,
-                   retry_after: int) -> str:
+                   retry_after: int, default_turn_id: str = "") -> str:
     key = str(action.get("id") or "")
     meta = _ACTIONS.get(key)
     if not meta:
@@ -113,7 +113,9 @@ def _action_button(action: Mapping[str, Any], *, cleanup: str,
     title = escape(str(action.get("hint") or ""), quote=True)
     attrs = f' title="{title}"' if title else ""
     disabled_attr = " disabled aria-disabled=\"true\"" if disabled else ""
-    turn_id = escape(str(action.get("turn_id") or ""), quote=True)
+    # A planned action often carries only id/label; fall back to the block's turn
+    # id so the host's click gate, which requires a turn id, still accepts it.
+    turn_id = escape(str(action.get("turn_id") or default_turn_id), quote=True)
     return (f'<button type="button" class="freeda-extra-actions__button '
             f'freeda-extra-actions__button--{variant}" data-recovery-action="{key}" '
             f'data-turn-id="{turn_id}"{attrs}{disabled_attr}>'
@@ -137,12 +139,15 @@ def render_extra_actions(recovery: Mapping[str, Any]) -> str:
         retry_after = 0
     title = escape(str(recovery.get("title") or "Choose what Freeda should do next."))
     message = escape(str(recovery.get("message") or ""))
-    turn_id = escape(str(recovery.get("turn_id") or ""), quote=True)
+    raw_turn_id = str(recovery.get("turn_id") or "")
+    turn_id = escape(raw_turn_id, quote=True)
     actions = recovery.get("actions")
     if not isinstance(actions, (list, tuple)):
         actions = []
-    buttons = "".join(_action_button(a, cleanup=cleanup, retry_after=retry_after)
-                      for a in actions if isinstance(a, Mapping))
+    buttons = "".join(
+        _action_button(a, cleanup=cleanup, retry_after=retry_after,
+                       default_turn_id=raw_turn_id)
+        for a in actions if isinstance(a, Mapping))
 
     state_html = ""
     if cleanup == "pending":

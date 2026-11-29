@@ -48,6 +48,33 @@ def test_classifier_keeps_every_mobile_mode_and_never_claims_process_cleanup():
         assert [action["id"] for action in result["actions"]] == ["check_status"]
 
 
+def test_after_status_enables_starters_only_for_a_stopped_turn():
+    base = turn_recovery.classify_failure("request timed out", "code")
+
+    stopped = turn_recovery.after_status(base, stopped=True)
+    assert stopped["cleanup"] == "confirmed_stopped"
+    assert [a["id"] for a in stopped["actions"]] == ["check_status", "continue", "retry"]
+    assert stopped["details"]["Previous work"] == "Stopped"
+
+    unknown = turn_recovery.after_status(base, stopped=False)
+    assert unknown["cleanup"] == "unknown"
+    assert [a["id"] for a in unknown["actions"]] == ["check_status"]
+
+    active = turn_recovery.after_status(base, stopped=True, active=True)
+    assert active["cleanup"] == "pending"
+    assert [a["id"] for a in active["actions"]] == ["check_status"]
+    assert active["details"]["Previous work"] == "Still running"
+
+
+def test_planned_actions_match_the_category():
+    assert [a["id"] for a in turn_recovery.planned_actions("timeout")] == [
+        "check_status", "continue", "retry"]
+    assert [a["id"] for a in turn_recovery.planned_actions("context_limit")] == [
+        "fresh_session", "retry"]
+    assert [a["id"] for a in turn_recovery.planned_actions("authentication")] == [
+        "choose_model", "open_settings"]
+
+
 def test_terminal_error_snapshot_contains_recovery_only_when_enabled(tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
@@ -82,9 +109,26 @@ def test_recovery_is_not_attached_to_stopped_or_successful_turns(tmp_path, monke
     assert "recovery" not in live_turn.snapshot(None, "session-b")
 
 
-def test_workspace_exposes_only_sanitized_status_panel_and_read_only_action(
-        tmp_path, monkeypatch):
+def _api_for(session: str = "session-c"):
+    """A WorkspaceApi with only the state recovery touches, and no live turn."""
+    import threading
+
     import workspace
+
+    api = object.__new__(workspace.WorkspaceApi)
+    api._live_view_session = lambda: session
+    api._lock = threading.Lock()
+    api._active = False
+    api._recovered = set()
+    api._turn_running = lambda: False
+    api.asked = []
+    api.ask = lambda text, mode: api.asked.append((text, mode))
+    return api
+
+
+def test_workspace_exposes_only_sanitized_status_panel_and_planned_actions(
+        tmp_path, monkeypatch):
+    import live_turn
 
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
@@ -92,18 +136,126 @@ def test_workspace_exposes_only_sanitized_status_panel_and_read_only_action(
     turn_id = live_turn.begin("private prompt", "desktop", "code", session="session-c")
     live_turn.finish(turn_id, "error", error="APIError: request timed out; token=do-not-display")
 
-    api = object.__new__(workspace.WorkspaceApi)
-    api._live_view_session = lambda: "session-c"
+    api = _api_for()
     card = api.turn_recovery_html(turn_id)
 
     assert "freeda-extra-actions" in card["html"]
     assert "do-not-display" not in card["html"]
-    assert 'data-recovery-action="retry"' not in card["html"]
+    # Continue is offered but greyed until a status check confirms the turn.
+    assert 'data-recovery-action="continue"' in card["html"]
+    assert "disabled aria-disabled=\"true\"" in card["html"]
     assert "Refresh status" in card["html"]
-    assert api.turn_recovery_action(turn_id, "retry")["ok"] is False
+
+
+def test_status_check_enables_continue_after_a_finished_turn(tmp_path, monkeypatch):
+    import live_turn
+
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
+    turn_id = live_turn.begin("request", "desktop", "code", session="session-c")
+    live_turn.finish(turn_id, "error", error="APIError: request timed out after 600s")
+
+    api = _api_for()
     refreshed = api.turn_recovery_action(turn_id, "check_status")
+
     assert refreshed["ok"] is True
-    assert "not enabled" in refreshed["message"]
+    assert refreshed["cleanup"] == "confirmed_stopped"
+    assert "Previous work is stopped" in refreshed["html"]
+    continue_btn = refreshed["html"].split('data-recovery-action="continue"', 1)[1].split(">", 1)[0]
+    assert "disabled" not in continue_btn
+    assert api.asked == []
+
+
+def test_continue_starts_the_turn_once_in_the_failed_turns_mode(tmp_path, monkeypatch):
+    import live_turn
+
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
+    turn_id = live_turn.begin("request", "desktop", "code", session="session-c")
+    live_turn.finish(turn_id, "error", error="request timed out")
+
+    api = _api_for()
+    started = api.turn_recovery_action(turn_id, "continue")
+
+    assert started["ok"] is True and started["started"] is True
+    assert started["mode"] == "code"
+    assert len(api.asked) == 1
+    text, mode = api.asked[0]
+    assert mode == "code"
+    assert "Continue from where you stopped" in text or "carry on" in text.lower()
+
+    again = api.turn_recovery_action(turn_id, "continue")
+    assert again["ok"] is False
+    assert "already" in again["message"]
+    assert len(api.asked) == 1
+
+
+def test_continue_refuses_while_a_turn_is_active(tmp_path, monkeypatch):
+    import live_turn
+
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
+    turn_id = live_turn.begin("request", "desktop", "code", session="session-c")
+    live_turn.finish(turn_id, "error", error="request timed out")
+
+    api = _api_for()
+    api._turn_running = lambda: True
+    refused = api.turn_recovery_action(turn_id, "continue")
+
+    assert refused["ok"] is False
+    assert "still finishing" in refused["message"]
+    assert api.asked == []
+
+
+def test_retry_reuses_the_saved_prompt_and_needs_one(tmp_path, monkeypatch):
+    import live_turn
+
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
+    turn_id = live_turn.begin("draw the plan", "desktop", "plan", session="session-d")
+    live_turn.finish(turn_id, "error", error="connection error")
+
+    api = _api_for("session-d")
+    started = api.turn_recovery_action(turn_id, "retry")
+
+    assert started["ok"] is True
+    assert api.asked == [("draw the plan", "plan")]
+
+
+def test_status_check_reports_a_running_turn_without_enabling_anything(
+        tmp_path, monkeypatch):
+    import live_turn
+
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
+    turn_id = live_turn.begin("request", "desktop", "code", session="session-e")
+
+    api = _api_for("session-e")
+    refreshed = api.turn_recovery_action(turn_id, "check_status")
+
+    assert refreshed["ok"] is True
+    assert refreshed["cleanup"] == "pending"
+    assert "Still running" in refreshed["html"]
+    assert 'data-recovery-action="continue"' not in refreshed["html"]
+
+
+def test_recovery_actions_are_refused_when_the_ui_is_off(tmp_path, monkeypatch):
+    import live_turn
+
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.delenv("FREEDA_TURN_RECOVERY_UI", raising=False)
+    turn_id = live_turn.begin("request", "desktop", "code", session="session-f")
+    live_turn.finish(turn_id, "error", error="request timed out")
+
+    api = _api_for("session-f")
+    assert api.turn_recovery_action(turn_id, "continue")["ok"] is False
+    assert api.asked == []
 
 
 def test_recovery_page_injection_is_off_by_default(monkeypatch):

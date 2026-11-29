@@ -1270,16 +1270,21 @@ const DEMO={'freeda.py':'class FreedaAgent:\n    def __init__(self, config=None)
  'config.yaml':'server:\n  host: "127.0.0.1"\n  port: 8000\nmodels:\n  default: "qwen3.5-9b"\n  fallback: "tokenharbor"\n','README.md':'# Freeda\n\nLocal desktop assistant with **chat**, **plan**, **work** and **code** modes.\n'};
 function reset(){killAllTerms();gReset();files={};tabs=[];cur='';list=[];ta.value='';hlEl.innerHTML='';ln.textContent='';renderTabs();$('slist').innerHTML='';
  $('tout').innerHTML='';$('msgs').innerHTML='';turn=null;setBusy(false);ocSession=''}
+function showIDEPanel(opts){opts=opts||{};const wanted=opts.panel||'';
+  // A host can deep-link a panel ("Open in Git"). Only switch once the folder
+  // and Git state are ready, so the panel is not reset by the first refresh.
+  if(wanted==='git'&&HASGIT){document.body.classList.remove('nog');gTab('changes');setTimeout(fitAll,40)}}
 function load(info,opts){opts=opts||{};const a=api();if(a&&a.ui_get)a.ui_get().then(u=>{if(u&&u.freeda==='0')setFreeda(false,false)});
- const go=(r,demoMode)=>{root=r.root;rootPath=r.path||'';list=r.files||[];truncated=!!r.truncated;loadOpen();if(demoMode)Object.keys(DEMO).forEach(k=>files[k]={text:DEMO[k],lang:langOf(k),dirty:false});
-  document.title='Freeda Code — '+root;renderSide();gRefresh();const first=list.find(p=>p==='README.md')||list.find(p=>p.endsWith('.py'))||list[0];if(first)open(first);ctx()};
- if(info&&info.session)ocSession=info.session;
- loadBackends(opts.session||(info&&info.session));
- if(a)a.list_files().then(r=>{go(r,false);greet();if(document.body.dataset.panel==='term'&&!document.body.classList.contains('not'))newTerm(false)});
- else{go({root:'freeda-ai',files:Object.keys(DEMO)},true);greet()}}
+  const go=(r,demoMode)=>{root=r.root;rootPath=r.path||'';list=r.files||[];truncated=!!r.truncated;loadOpen();if(demoMode)Object.keys(DEMO).forEach(k=>files[k]={text:DEMO[k],lang:langOf(k),dirty:false});
+   document.title='Freeda Code — '+root;renderSide();gRefresh();const first=list.find(p=>p==='README.md')||list.find(p=>p.endsWith('.py'))||list[0];if(first)open(first);ctx();showIDEPanel(opts)};
+  if(info&&info.session)ocSession=info.session;
+  loadBackends(opts.session||(info&&info.session));
+  if(a)a.list_files().then(r=>{go(r,false);greet();if(document.body.dataset.panel==='term'&&!document.body.classList.contains('not'))newTerm(false)});
+  else{go({root:'freeda-ai',files:Object.keys(DEMO)},true);greet()}}
 let rootPath='';
-window.ideReload=(info,opts)=>{opts=opts||{};if(info&&info.path&&info.path===rootPath){if(opts.session){ocSession=opts.session;backend='opencode';fillBackends();$('msgs').innerHTML='';greet()}return}
- reset();load(info,opts)};
+window.ideReload=(info,opts)=>{opts=opts||{};
+  if(info&&info.path&&info.path===rootPath){if(opts.session){ocSession=opts.session;backend='opencode';fillBackends();$('msgs').innerHTML='';greet()}showIDEPanel(opts);return}
+  reset();load(info,opts)};
 function start(){if(started)return;started=true;let boot=null;try{boot=EMBED&&window.parent.FreedaIDEBoot}catch(e){}
  load(boot&&boot.info,boot&&boot.opts)}
 if(EMBED)start();else{window.addEventListener('pywebviewready',start);setTimeout(()=>{if(!window.pywebview)start()},400)}

@@ -941,6 +941,17 @@ def snapshot(principal: Any = None, session: Any = None) -> dict[str, Any]:
         return {"status": "idle", "events": []}
 
 
+def work_stopped(principal: Any = None, session: Any = None) -> tuple[bool, dict[str, Any]]:
+    """Whether the newest turn's work is finished, with the snapshot it read.
+
+    ``snapshot`` already reconciles a turn whose driver exited, so a status of
+    ``complete``, ``error`` or ``stopped`` means the stream's caller returned and
+    no local work is left to overlap. Only ``active`` still has work running.
+    """
+    snap = snapshot(principal, session)
+    return (str(snap.get("status")) != "active"), snap
+
+
 def elsewhere(principal: Any = None, session: Any = None) -> dict[str, Any]:
     """The newest active turn that belongs to a *different* session than ``session``.
 

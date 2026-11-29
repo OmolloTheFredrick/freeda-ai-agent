@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full antialiased">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Freeda – Kenya Tech Summit Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+  :root {
+    --bg-deep: #020612;
+    --bg-panel: rgba(7, 17, 42, 0.76);
+    --bg-card: rgba(9, 21, 52, 0.72);
+    --border-glow: rgba(56, 189, 248, 0.34);
+    --border-bright: rgba(56, 189, 248, 0.65);
+    --border-subtle: rgba(59, 130, 246, 0.22);
+    --cyan: #38bdf8;
+    --blue-neon: #2563eb;
+    --text-main: #f1f5f9;
+    --text-muted: #8fa8d6;
+    --emerald: #6a96ff;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: radial-gradient(120% 90% at 50% 0%, #091a42 0%, #040b1e 48%, #020510 100%);
+    color: var(--text-main);
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 13.5px;
+    letter-spacing: -0.015em;
+    font-feature-settings: "ss01", "ss02", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Faint cosmic ambient streaks at bottom */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(600px 260px at 14% 84%, rgba(14, 165, 233, 0.16), transparent 70%),
+      radial-gradient(750px 220px at 74% 98%, rgba(37, 99, 235, 0.22), transparent 70%),
+      linear-gradient(180deg, transparent 78%, rgba(56, 189, 248, 0.06) 95%, rgba(59, 130, 246, 0.14) 100%);
+    z-index: 0;
+  }
+
+  /* Custom thin cosmic scrollbars */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.22); border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.45); }
+
+  /* Frosted Neon Glass Panels – softer, less border emphasis, more glass + subtle lines */
+  .neon-panel {
+    background: linear-gradient(165deg, rgba(12, 28, 68, 0.48) 0%, rgba(6, 14, 36, 0.62) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.06);
+    box-shadow:
+      0 16px 40px -14px rgba(0, 0, 0, 0.65),
+      0 0 28px -10px rgba(14, 165, 233, 0.08),
+      inset 0 1px 0 rgba(186, 230, 253, 0.06);
+    backdrop-filter: blur(24px) saturate(1.4);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  }
+  /* Fully borderless glass block variant for right panel */
+  .neon-panel-flat {
+    background: linear-gradient(165deg, rgba(12, 28, 68, 0.42) 0%, rgba(6, 14, 36, 0.55) 100%);
+    border: none;
+    box-shadow:
+      0 12px 32px -14px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(186, 230, 253, 0.05);
+    backdrop-filter: blur(24px) saturate(1.4);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  }
+
+  .neon-card {
+    background: linear-gradient(165deg, rgba(11, 26, 62, 0.48) 0%, rgba(6, 15, 38, 0.62) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.10);
+    box-shadow:
+      0 10px 28px -12px rgba(0, 0, 0, 0.65),
+      0 0 20px -8px rgba(56, 189, 248, 0.10),
+      inset 0 1px 0 rgba(186, 230, 253, 0.06);
+    backdrop-filter: blur(16px) saturate(1.25);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  }
+
+  .neon-card:hover {
+    border-color: rgba(56, 189, 248, 0.22);
+    background: linear-gradient(165deg, rgba(14, 32, 74, 0.55) 0%, rgba(8, 18, 46, 0.68) 100%);
+  }
+
+
+
+  nav .nav-btn {
+  padding-top: 15px;
+  padding-bottom: 15px;
+  border-radius: 0px !important;
+}
+
+.sidebar-entry {
+  border-radius: 0px !important;
+
+  padding: 20px 15px !important;
+
+  margin: 0 5px;
+
+}
+
+#sidebarListHeading {
+  margin-bottom: 18px;
+  margin-top: 12px;
+}
+#sidebarSeeAllBtn{
+  display: none;
+}
+
+.proj-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 15px 4px 15px;
+  border-radius: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #b7c8e8;
+  background: rgba(15, 26, 56, 0.45);
+  border: 1px solid #ffffff1a;
+  transition: all 0.15s ease;
+}
+
+    nav .glass-line {
+      margin-top: 0 !important;
+    }
+
+
+  /* Subtle hairline dividers instead of heavy borders */
+  .glass-line {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.22), transparent);
+  }
+  .glass-line-v {
+    width: 1px;
+    background: linear-gradient(180deg, transparent, rgba(56, 189, 248, 0.18), transparent);
+  }
+
+  /* Active Navigation Pill (Chats) – borderless, soft fill */
+  .nav-pill-active {
+  background: rgba(14, 116, 230, 0.08);
+  border: none;
+  box-shadow: none;
+  color: #ffffff;
+  border-radius: 0px !important;
+
+}
+
+  /* Active Conversation Item – borderless soft highlight */
+  .conv-item-active {
+    background: rgba(14, 116, 230, 0.14);
+    border: none;
+    box-shadow: none;
+  }
+
+  /* Glowing Circular Icon Badges */
+  .avatar-glow {
+    background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.35), rgba(15, 39, 92, 0.9));
+    border: 1.5px solid rgba(56, 189, 248, 0.75);
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.45), inset 0 0 10px rgba(56, 189, 248, 0.25);
+  }
+
+  .freeda-star-badge {
+    background: radial-gradient(circle at 35% 30%, rgba(14, 165, 233, 0.42), rgba(10, 28, 72, 0.95));
+    border: 1.5px solid #38bdf8;
+    box-shadow: 0 0 20px rgba(56, 189, 248, 0.55), inset 0 0 10px rgba(56, 189, 248, 0.35);
+  }
+
+  /* Header Pill Buttons */
+  .header-pill {
+    background: rgba(8, 22, 54, 0.55);
+    border: 1px solid rgba(56, 189, 248, 0.14);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(186, 230, 253, 0.06);
+    transition: all 0.16s ease;
+  }
+  .header-pill:hover {
+    border-color: rgba(56, 189, 248, 0.32);
+    background: rgba(14, 36, 84, 0.72);
+    color: #fff;
+  }
+
+  .header-pill-active {
+    background: linear-gradient(180deg, rgba(14, 90, 190, 0.42) 0%, rgba(10, 42, 105, 0.62) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.38);
+    box-shadow: 0 0 18px -4px rgba(56, 189, 248, 0.35), inset 0 1px 0 rgba(186, 230, 253, 0.2);
+  }
+
+  /* Precision 1.75px Vector Icons */
+  svg.ui-ico {
+    width: 15px;
+    height: 15px;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    flex-shrink: 0;
+  }
+  svg.ui-ico-sm {
+    width: 13px;
+    height: 13px;
+  }
+  svg.ui-ico-xs {
+    width: 11px;
+    height: 11px;
+  }
+
+  /* Mode Dropdown Overlay */
+  .mode-dropdown {
+    background: linear-gradient(180deg, rgba(7, 20, 52, 0.96) 0%, rgba(4, 12, 34, 0.98) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    box-shadow:
+      0 22px 50px -10px rgba(0, 0, 0, 0.92),
+      0 0 28px -6px rgba(14, 165, 233, 0.4),
+      inset 0 1px 0 rgba(186, 230, 253, 0.16);
+    backdrop-filter: blur(20px);
+  }
+
+  .mode-dropdown-item.selected {
+    background: linear-gradient(90deg, rgba(14, 116, 230, 0.55) 0%, rgba(29, 78, 216, 0.42) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.72);
+    box-shadow: 0 0 16px -3px rgba(56, 189, 248, 0.5);
+    color: #ffffff;
+  }
+
+  /* Thinking Badge & Spinner */
+  .thinking-pill {
+    background: linear-gradient(90deg, rgba(88, 28, 135, 0.55), rgba(67, 56, 202, 0.45));
+    border: 1px solid rgba(168, 85, 247, 0.52);
+    box-shadow: 0 0 14px -3px rgba(168, 85, 247, 0.45);
+    color: #e9d5ff;
+  }
+
+  @keyframes spinSlow {
+    to { transform: rotate(360deg); }
+  }
+  .spin-dots {
+    animation: spinSlow 3.6s linear infinite;
+  }
+
+  /* Thought Process Timeline */
+  .timeline-list {
+    position: relative;
+    padding-left: 22px;
+  }
+  .timeline-list::before {
+    content: '';
+    position: absolute;
+    left: 5px;
+    top: 8px;
+    bottom: 8px;
+    width: 1.5px;
+    background: linear-gradient(180deg, #38bdf8 0%, rgba(56, 189, 248, 0.45) 100%);
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+  }
+  .timeline-step {
+    position: relative;
+  }
+  .timeline-step::before {
+    content: '';
+    position: absolute;
+    left: -20px;
+    top: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #38bdf8;
+    box-shadow: 0 0 10px #38bdf8, 0 0 4px #ffffff;
+  }
+
+  /* Freeda-blue success badge */
+  .success-pill {
+    background: rgba(74, 120, 245, 0.18);
+    border: 1px solid rgba(106, 150, 255, 0.45);
+    color: #9cc0ff;
+  }
+
+  /* Send Button Glow */
+  .send-btn {
+    background: linear-gradient(135deg, #2563eb 0%, #38bdf8 100%);
+    box-shadow: 0 0 24px -2px rgba(56, 189, 248, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    transition: all 0.16s ease;
+  }
+  .send-btn:hover {
+    filter: brightness(1.1);
+    box-shadow: 0 0 30px 0px rgba(56, 189, 248, 0.88);
+  }
+
+  /* Composer Box */
+  .composer-box {
+    background: linear-gradient(180deg, rgba(8, 20, 48, 0.88) 0%, rgba(5, 13, 34, 0.94) 100%);
+    border: 1.5px solid rgba(56, 189, 248, 0.42);
+    box-shadow:
+      0 14px 40px -10px rgba(0, 0, 0, 0.9),
+      0 0 26px -6px rgba(56, 189, 248, 0.3),
+      inset 0 1px 0 rgba(186, 230, 253, 0.14);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .composer-box:focus-within {
+    border-color: rgba(56, 189, 248, 0.8);
+    box-shadow:
+      0 14px 40px -10px rgba(0, 0, 0, 0.9),
+      0 0 32px -4px rgba(56, 189, 248, 0.48),
+      inset 0 1px 0 rgba(186, 230, 253, 0.2);
+  }
+
+  /* Collapsible Accordion transitions */
+  .fold-body {
+    overflow: hidden;
+    transition: max-height 0.25s ease, opacity 0.2s ease, margin 0.2s ease;
+  }
+  .fold-section.collapsed .fold-body {
+    max-height: 0 !important;
+    opacity: 0;
+    margin-top: 0 !important;
+  }
+  .fold-section.collapsed .fold-chevron {
+    transform: rotate(-90deg);
+  }
+  .fold-chevron {
+    transition: transform 0.2s ease;
+  }
+
+  /* Borderless sleek text-based trace sections */
+  .trace-section {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+  }
+
+  /* Project Card Styling – flat, no borders, glass lines between */
+  .proj-card {
+    background: transparent;
+    border: none;
+    border-radius: 12px;
+    padding: 12px 10px;
+    transition: background 0.18s ease;
+  }
+  .proj-card:hover {
+    background: rgba(56, 189, 248, 0.05);
+  }
+  .proj-card.is-current {
+    background: rgba(14, 116, 230, 0.12);
+  }
+  .proj-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 18px 4px 0px;
+  border-radius: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #b7c8e8;
+  background: rgba(15, 26, 56, 0.45);
+  border: none;
+  transition: all 0.15s ease;
+}
+  .proj-pill-btn:hover {
+    color: #ffffff;
+    background: rgba(28, 48, 98, 0.65);
+  }
+
+  /* Bottom-Left Hologram Stage & Equalizer Pill */
+  .holo-stage-box {
+    background: radial-gradient(85% 75% at 50% 42%, rgba(76, 42, 148, 0.18) 0%, rgba(12, 24, 62, 0.28) 55%, transparent 100%);
+    border-top: 1px solid rgba(56, 189, 248, 0.08);
+  }
+
+  /* Session / Bridge log styles */
+  .session-log-entry {
+    font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+  }
+  .session-log-time {
+    color: #7aa2f7;
+    font-weight: 500;
+  }
+  .session-log-text {
+    color: #b9cdef;
+  }
+  .speech-circle-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    background: rgba(18, 28, 58, 0.72);
+    border: 1px solid rgba(118, 152, 218, 0.38);
+    color: #c7d7f5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.16s ease;
+  }
+  .speech-circle-btn:hover {
+    border-color: rgba(147, 197, 253, 0.75);
+    color: #ffffff;
+    background: rgba(30, 48, 96, 0.88);
+  }
+  .speech-circle-btn.active {
+    border-color: rgba(56, 189, 248, 0.8);
+    color: #38bdf8;
+    box-shadow: 0 0 16px -2px rgba(56, 189, 248, 0.55);
+  }
+  .eq-pill-bar {
+    background: rgba(7, 13, 30, 0.88);
+    border: 1px solid rgba(59, 98, 178, 0.18);
+    border-radius: 9999px;
+    padding: 9px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3.5px;
+    width: 100%;
+  }
+  .eq-pill-bar i {
+    display: block;
+    width: 2px;
+    border-radius: 9999px;
+    background: #5b78b8;
+    transition: height 0.2s ease, background 0.2s ease;
+  }
+  .eq-pill-bar.speaking i {
+    background: #7aa2f7;
+    animation: eqBarPulse 0.9s ease-in-out infinite;
+  }
+  .eq-pill-bar.speaking i:nth-child(2n) { animation-delay: -0.25s; }
+  .eq-pill-bar.speaking i:nth-child(3n) { animation-delay: -0.5s; }
+  .eq-pill-bar.speaking i:nth-child(5n) { animation-delay: -0.7s; }
+  @keyframes eqBarPulse {
+    0%, 100% { transform: scaleY(0.65); }
+    50% { transform: scaleY(1.35); }
+  }
+</style>
+</head>
+<body class="h-full overflow-hidden flex flex-col select-none">
+
+  <!-- Main 3-Column Desktop Shell -->
+  <div class="relative z-10 flex-1 min-h-0 flex w-full h-full">
+
+    <!-- ======================================================================
+         LEFT SIDEBAR (~270px)
+         ====================================================================== -->
+    <aside id="leftSidebar" style="width: 304px;" class="w-[272px] shrink-0 flex flex-col justify-between border-r border-sky-400/[0.06] bg-[#03091a]/65 backdrop-blur-2xl px-3.5 py-3.5 transition-all duration-200">
+      <!-- Top Section: Profile + Search + Nav + Recent Conversations -->
+      <div class="flex flex-col min-h-0 flex-1">
+        <!-- User Profile Row -->
+        <div class="flex items-center gap-2.5 px-1.5 mb-3.5 cursor-pointer group">
+          <div class="w-9 h-9 rounded-full avatar-glow flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="8" r="4"/>
+              <path d="M5 20a7 7 0 0 1 14 0"/>
+            </svg>
+          </div>
+          <div class="flex items-center gap-1.5 text-[14px] font-medium text-slate-100 group-hover:text-white">
+            <span>Fred</span>
+            <svg class="ui-ico ui-ico-sm text-slate-400" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+        </div>
+
+        <!-- Search Input -->
+        <div class="relative mb-4">
+          <svg class="ui-ico ui-ico-sm text-sky-300/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+          </svg>
+          <input style="border-radius: 0px !important;" id="sidebarSearch" type="text" placeholder="Search chats, files, projects..." class="w-full bg-[#06112c]/40 border border-sky-400/[0.08] rounded-full pl-9 pr-3.5 py-2 text-[12.5px] text-slate-200 placeholder-[#6e89ba] focus:outline-none focus:border-sky-400/25 focus:bg-[#06112c]/55 transition-all select-text backdrop-blur-md">
+        </div>
+
+        <!-- Primary Sidebar Navigation (Chats, Projects, Files) -->
+        <nav class="space-y-1.5 mb-4">
+          <button type="button" onclick="selectNav(this, 'chats')" class="nav-btn nav-pill-active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-all cursor-pointer">
+            <svg class="ui-ico text-sky-300" viewBox="0 0 24 24">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              <path d="M8 9h8"/>
+              <path d="M8 13h5"/>
+            </svg>
+            <span>Chats</span>
+          </button>
+          <div class="glass-line" style=""></div>
+
+          <button type="button" onclick="selectNav(this, 'projects')" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium text-[#b5c7ea] hover:text-white hover:bg-sky-400/10 transition-all cursor-pointer">
+            <svg class="ui-ico text-sky-300/80" viewBox="0 0 24 24">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+            </svg>
+            <span>Projects</span>
+          </button>
+          <div class="glass-line" style=""></div>
+
+          <button id="filesNavBtn" type="button" onclick="selectNav(this, 'files')" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium text-[#b5c7ea] hover:text-white hover:bg-sky-400/10 transition-all cursor-pointer">
+            <svg class="ui-ico text-sky-300/80" viewBox="0 0 24 24">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <path d="M14 2v6h6"/>
+              <path d="M9 13h6"/>
+              <path d="M9 17h4"/>
+            </svg>
+            <span>Files</span>
+          </button>
+          <div class="glass-line" style=""></div>
+        </nav>
+
+        <!-- Section Heading -->
+        <div id="sidebarListHeader" class="flex items-center justify-between px-1.5 mb-2">
+          <span id="sidebarListHeading" style="margin-bottom: 18px;margin-top: 12px;" class="text-[12px] font-semibold text-sky-300">Recent conversations</span>
+          <button id="sidebarSeeAllBtn" type="button" onclick="showToast('Showing all items')" class="text-[11.5px] text-sky-300/85 hover:text-white flex items-center gap-1 cursor-pointer">
+            <span>See all</span>
+            <svg class="ui-ico ui-ico-xs" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+        </div>
+
+        <!-- Recent Conversations List (sleek lines, minimal borders) -->
+        <div id="conversationList" class="overflow-y-auto pr-0.5 flex-1 min-h-0">
+          <div onclick="selectSidebarItem(this, 'Kenya Tech Summit Plan')" class="sidebar-entry conv-item-active rounded-xl px-2.5 py-2.5 flex items-start gap-2.5 cursor-pointer transition-all">
+            <div class="w-8 h-8 rounded-lg bg-sky-500/15 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="ui-ico ui-ico-sm text-sky-300" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-[12.5px] font-medium text-white truncate">Kenya Tech Summit Plan</span>
+                <span class="text-[11px] text-sky-300 shrink-0">2m</span>
+              </div>
+              <p class="text-[11px] text-[#8fa8d6] truncate mt-0.5">Planning the event agenda...</p>
+            </div>
+          </div>
+
+          <div class="glass-line mx-2 my-0.5"></div>
+
+          <div onclick="selectSidebarItem(this, 'Q3 Product Roadmap')" class="sidebar-entry hover:bg-sky-400/10 rounded-xl px-2.5 py-2.5 flex items-start gap-2.5 cursor-pointer transition-all">
+            <div class="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="ui-ico ui-ico-sm text-sky-300/80" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-[12.5px] font-medium text-slate-200 truncate">Q3 Product Roadmap</span>
+                <span class="text-[11px] text-[#7d98c7] shrink-0">28m</span>
+              </div>
+              <p class="text-[11px] text-[#7d98c7] truncate mt-0.5">Summarizing key insights...</p>
+            </div>
+          </div>
+
+          <div class="glass-line mx-2 my-0.5"></div>
+
+          <div onclick="selectSidebarItem(this, 'Python Data Analysis')" class="sidebar-entry hover:bg-sky-400/10 rounded-xl px-2.5 py-2.5 flex items-start gap-2.5 cursor-pointer transition-all">
+            <div class="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="ui-ico ui-ico-sm text-sky-300/80" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-[12.5px] font-medium text-slate-200 truncate">Python Data Analysis</span>
+                <span class="text-[11px] text-[#7d98c7] shrink-0">1h</span>
+              </div>
+              <p class="text-[11px] text-[#7d98c7] truncate mt-0.5">Analyzing the dataset...</p>
+            </div>
+          </div>
+
+          <div class="glass-line mx-2 my-0.5"></div>
+
+          <div onclick="selectSidebarItem(this, 'Workspace patch for github.p...')" class="sidebar-entry hover:bg-sky-400/10 rounded-xl px-2.5 py-2.5 flex items-start gap-2.5 cursor-pointer transition-all">
+            <div class="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="ui-ico ui-ico-sm text-sky-300/80" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-[12.5px] font-medium text-slate-200 truncate">Workspace patch for github.p...</span>
+                <span class="text-[11px] text-[#7d98c7] shrink-0">9h</span>
+              </div>
+              <p class="text-[11px] text-[#7d98c7] truncate mt-0.5">Preparing the update...</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Current Session Files List (Shown only when Files tab is selected) -->
+        <div id="sessionFilesList" class="hidden space-y-1.5 overflow-y-auto pr-0.5 flex-1 min-h-0">
+          <div onclick="openPdfModal()" class="sidebar-entry hover:bg-sky-400/10 rounded-xl p-2.5 flex items-start gap-2.5 cursor-pointer transition-all">
+            <div class="w-8 h-8 rounded-lg bg-rose-500/15 flex items-center justify-center shrink-0 mt-0.5">
+              <span class="text-[9px] font-bold text-rose-200">PDF</span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-[12.5px] font-medium text-white truncate">Kenya_Tech_Summit_Plan.pdf</span>
+                <span class="text-[10.5px] text-sky-300 shrink-0">1.2 MB</span>
+              </div>
+              <p class="text-[11px] text-[#8fa8d6] truncate mt-0.5">Generated in this session</p>
+            </div>
+          </div>
+
+          <div onclick="openPdfModal()" class="sidebar-entry hover:bg-sky-400/10 rounded-xl p-2.5 flex items-start gap-2.5 cursor-pointer transition-all">
+            <div class="w-8 h-8 rounded-lg bg-sky-500/10 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="ui-ico ui-ico-sm text-sky-300" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-[12.5px] font-medium text-slate-200 truncate">Summit-Brief.pdf</span>
+                <span class="text-[10.5px] text-[#7d98c7] shrink-0">420 KB</span>
+              </div>
+              <p class="text-[11px] text-[#7d98c7] truncate mt-0.5">Attached to session</p>
+            </div>
+          </div>
+
+          <div onclick="showToast('Previewing Nairobi-Venue.jpg')" class="sidebar-entry hover:bg-sky-400/10 rounded-xl p-2.5 flex items-start gap-2.5 cursor-pointer transition-all">
+            <div class="w-8 h-8 rounded-lg bg-sky-500/10 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="ui-ico ui-ico-sm text-sky-300" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-[12.5px] font-medium text-slate-200 truncate">Nairobi-Venue.jpg</span>
+                <span class="text-[10.5px] text-[#7d98c7] shrink-0">2.4 MB</span>
+              </div>
+              <p class="text-[11px] text-[#7d98c7] truncate mt-0.5">Attached to session</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Projects List (Replaces Recent Conversations when Projects tab is clicked - Matches Screenshot 1) -->
+        <div id="projectsList" class="hidden overflow-y-auto pr-0.5 flex-1 min-h-0">
+          <!-- Project 1: freeda-ai (Current) -->
+          <div onclick="selectProjectCard(this, 'freeda-ai', '/Users/fredomollo/Documents/Agentic Work/freeda-ai')" class="sidebar-entry proj-card is-current cursor-pointer space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[14.5px] font-medium text-[#dce8ff] truncate">freeda-ai</span>
+              <span class="proj-status text-[12px] font-medium text-[#6aa6ff] shrink-0">Current</span>
+            </div>
+            <p class="text-[12px] text-[#8a9ec2] leading-snug break-all font-normal">/Users/fredomollo/Documents/Agentic Work/freeda-ai</p>
+            <div class="text-[12px] text-[#8a9ec2]">git</div>
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <button type="button" onclick="event.stopPropagation(); showToast('Opening freeda-ai in IDE…')" class="proj-pill-btn cursor-pointer">
+                <svg class="ui-ico ui-ico-xs text-[#9cb2db]" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                <span>Open in IDE</span>
+              </button>
+              <button type="button" onclick="event.stopPropagation(); showToast('Opening freeda-ai in Git…')" class="proj-pill-btn cursor-pointer">
+                <svg class="ui-ico ui-ico-xs text-[#9cb2db]" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+                <span>Open in Git</span>
+              </button>
+              <button type="button" onclick="event.stopPropagation(); showToast('Browsing files in /Users/fredomollo/Documents/Agentic Work/freeda-ai')" class="proj-pill-btn cursor-pointer">
+                <svg class="ui-ico ui-ico-xs text-[#9cb2db]" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <span>Files</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="glass-line mx-1 my-1"></div>
+
+          <!-- Project 2: fredomollo -->
+          <div onclick="selectProjectCard(this, 'fredomollo', '/Users/fredomollo')" class="sidebar-entry proj-card cursor-pointer space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[14.5px] font-medium text-[#dce8ff] truncate">fredomollo</span>
+              <span class="proj-status hidden text-[12px] font-medium text-[#6aa6ff] shrink-0">Current</span>
+            </div>
+            <p class="text-[12px] text-[#8a9ec2] leading-snug break-all font-normal">/Users/fredomollo</p>
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <button type="button" onclick="event.stopPropagation(); showToast('Opening fredomollo in IDE…')" class="proj-pill-btn cursor-pointer">
+                <svg class="ui-ico ui-ico-xs text-[#9cb2db]" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                <span>Open in IDE</span>
+              </button>
+              <button type="button" onclick="event.stopPropagation(); showToast('Browsing files in /Users/fredomollo')" class="proj-pill-btn cursor-pointer">
+                <svg class="ui-ico ui-ico-xs text-[#9cb2db]" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <span>Files</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="glass-line mx-1 my-1"></div>
+
+          <!-- Project 3: demo -->
+          <div onclick="selectProjectCard(this, 'demo', '/Users/fredomollo/Documents/ThreeJs/demo')" class="sidebar-entry proj-card cursor-pointer space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[14.5px] font-medium text-[#dce8ff] truncate">demo</span>
+              <span class="proj-status hidden text-[12px] font-medium text-[#6aa6ff] shrink-0">Current</span>
+            </div>
+            <p class="text-[12px] text-[#8a9ec2] leading-snug break-all font-normal">/Users/fredomollo/Documents/ThreeJs/demo</p>
+            <div class="text-[12px] text-[#8a9ec2]">git</div>
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <button type="button" onclick="event.stopPropagation(); showToast('Opening demo in IDE…')" class="proj-pill-btn cursor-pointer">
+                <svg class="ui-ico ui-ico-xs text-[#9cb2db]" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                <span>Open in IDE</span>
+              </button>
+              <button type="button" onclick="event.stopPropagation(); showToast('Opening demo in Git…')" class="proj-pill-btn cursor-pointer">
+                <svg class="ui-ico ui-ico-xs text-[#9cb2db]" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+                <span>Open in Git</span>
+              </button>
+              <button type="button" onclick="event.stopPropagation(); showToast('Browsing files in /Users/fredomollo/Documents/ThreeJs/demo')" class="proj-pill-btn cursor-pointer">
+                <svg class="ui-ico ui-ico-xs text-[#9cb2db]" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <span>Files</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Left: AI Hologram Portrait + Equalizer Pill + Centered Connected Status (Matches Screenshot 2) -->
+      <div class="holo-stage-box pt-2.5 mt-2 shrink-0 flex flex-col items-center">
+        <!-- Top Overlay Row: Idle (Left) + Speech off & Speaker Button (Right) -->
+        <div class="w-full flex items-center justify-between px-1 mb-0.5">
+          <span id="holoStateLabel" class="text-[12.5px] font-medium text-[#7ea8ff]">Idle</span>
+          <div class="flex items-center gap-2">
+            <span id="speechStatusLabel" class="text-[12px] text-[#7c8eb2]">Speech off</span>
+            <button id="speechToggleBtn" type="button" onclick="toggleSpeechState()" class="speech-circle-btn cursor-pointer" title="Toggle speech" aria-label="Toggle speech">
+              <svg id="speechSpeakerIcon" class="ui-ico ui-ico-sm" viewBox="0 0 24 24">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <line x1="22" y1="9" x2="16" y2="15"/>
+                <line x1="16" y1="9" x2="22" y2="15"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Luminous Wireframe Neural Portrait with Violet Halo & Magenta Particle Arc -->
+        <div class="relative w-full h-[186px] flex items-center justify-center hologram-wrap">
+          <canvas id="holoParticles" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+          <svg viewBox="0 0 260 222" class="w-[244px] h-[186px] relative z-10" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="holoGlow" cx="50%" cy="44%" r="52%">
+                <stop offset="0%" stop-color="#2563eb" stop-opacity="0.52"/>
+                <stop offset="52%" stop-color="#6d28d9" stop-opacity="0.28"/>
+                <stop offset="100%" stop-color="#020612" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="baseDiscGrad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.65"/>
+                <stop offset="55%" stop-color="#1d4ed8" stop-opacity="0.35"/>
+                <stop offset="100%" stop-color="#091536" stop-opacity="0.1"/>
+              </radialGradient>
+              <linearGradient id="faceGrad" x1="130" y1="54" x2="130" y2="188" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#93c5fd"/>
+                <stop offset="48%" stop-color="#2563eb"/>
+                <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.45"/>
+              </linearGradient>
+              <linearGradient id="magentaArc" x1="66" y1="92" x2="176" y2="132" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#e879f9" stop-opacity="0.25"/>
+                <stop offset="38%" stop-color="#f5d0fe" stop-opacity="0.98"/>
+                <stop offset="72%" stop-color="#c084fc" stop-opacity="0.7"/>
+                <stop offset="100%" stop-color="#a855f7" stop-opacity="0.1"/>
+              </linearGradient>
+              <filter id="neonBlur" x="-25%" y="-25%" width="150%" height="150%">
+                <feGaussianBlur stdDeviation="2.4" result="blur"/>
+                <feMerge>
+                  <feMergeNode in="blur"/>
+                  <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+              </filter>
+            </defs>
+
+            <!-- Ambient Cosmic Violet/Blue Aura -->
+            <ellipse cx="130" cy="102" rx="102" ry="88" fill="url(#holoGlow)"/>
+
+            <!-- Outer Violet Circular Halo Ring behind Head (Matches Screenshot 2) -->
+            <circle cx="130" cy="84" r="68" stroke="#8b5cf6" stroke-opacity="0.48" stroke-width="1.3"/>
+            <circle cx="130" cy="84" r="61" stroke="#a78bfa" stroke-opacity="0.18" stroke-width="0.9" stroke-dasharray="3 3"/>
+
+            <!-- Concentric Holographic Base Perspective Rings -->
+            <ellipse cx="130" cy="188" rx="112" ry="22" stroke="#7c3aed" stroke-opacity="0.42" stroke-width="1.15"/>
+            <ellipse cx="130" cy="188" rx="92" ry="17" stroke="#6366f1" stroke-opacity="0.35" stroke-width="1"/>
+            <ellipse cx="130" cy="193" rx="76" ry="12" fill="url(#baseDiscGrad)" stroke="#38bdf8" stroke-opacity="0.82" stroke-width="1.3"/>
+            <ellipse cx="130" cy="193" rx="56" ry="8.5" stroke="#60a5fa" stroke-opacity="0.65" stroke-width="1"/>
+            <ellipse cx="130" cy="193" rx="36" ry="5.5" stroke="#93c5fd" stroke-opacity="0.75" stroke-width="1"/>
+            <ellipse cx="130" cy="193" rx="18" ry="2.8" stroke="#bae6fd" stroke-opacity="0.9" stroke-width="1.1"/>
+            <!-- Bright Cyan Center Spark at Base -->
+            <circle cx="130" cy="193" r="2.6" fill="#e0f2fe" filter="url(#neonBlur)"/>
+            <line x1="130" y1="184" x2="130" y2="202" stroke="#38bdf8" stroke-opacity="0.65" stroke-width="1"/>
+
+            <!-- Electric-Blue Wireframe Afro / Neural Crown -->
+            <g filter="url(#neonBlur)" stroke="#3b82f6" stroke-opacity="0.72" stroke-width="0.85">
+              <path d="M78 114 C54 96, 54 54, 80 32 C104 12, 156 12, 180 32 C206 54, 206 96, 182 114" stroke="#60a5fa" stroke-width="1.2"/>
+              <path d="M68 106 C44 84, 48 42, 76 24 C104 6, 156 6, 184 24 C212 42, 216 84, 192 106" stroke="#2563eb" stroke-opacity="0.55"/>
+              <!-- Dense Triangulated Neural Mesh -->
+              <path d="M88 38 L110 22 L130 16 L150 22 L172 38 L188 62 L188 88 L174 108"/>
+              <path d="M88 38 L72 62 L72 88 L86 108"/>
+              <path d="M110 22 L100 44 L118 36 L130 16 L142 36 L160 44 L150 22"/>
+              <path d="M72 62 L92 58 L100 44 M188 62 L168 58 L160 44"/>
+              <path d="M72 88 L90 80 L92 58 M188 88 L170 80 L168 58"/>
+              <path d="M100 44 L115 54 L130 48 L145 54 L160 44"/>
+              <path d="M82 48 L92 58 L80 74 M178 48 L168 58 L180 74"/>
+              <path d="M118 36 L130 48 L142 36"/>
+            </g>
+
+            <!-- Luminous Cyan/White Constellation Nodes in Hair -->
+            <g fill="#bae6fd">
+              <circle cx="130" cy="16" r="2.1"/><circle cx="110" cy="22" r="1.7"/><circle cx="150" cy="22" r="1.7"/>
+              <circle cx="88" cy="38" r="1.9"/><circle cx="172" cy="38" r="1.9"/><circle cx="100" cy="44" r="1.5"/>
+              <circle cx="160" cy="44" r="1.5"/><circle cx="72" cy="62" r="2"/><circle cx="188" cy="62" r="2"/>
+              <circle cx="92" cy="58" r="1.5"/><circle cx="168" cy="58" r="1.5"/><circle cx="72" cy="88" r="1.7"/>
+              <circle cx="188" cy="88" r="1.7"/><circle cx="62" cy="74" r="1.4"/><circle cx="198" cy="74" r="1.4"/>
+              <circle cx="82" cy="24" r="1.4"/><circle cx="178" cy="24" r="1.4"/><circle cx="130" cy="32" r="1.5"/>
+              <circle cx="96" cy="30" r="1.3"/><circle cx="164" cy="30" r="1.3"/><circle cx="80" cy="74" r="1.4"/><circle cx="180" cy="74" r="1.4"/>
+            </g>
+
+            <!-- Sculpted Holographic Face, Earrings, Neck & Shoulders -->
+            <g filter="url(#neonBlur)">
+              <!-- Shoulders & Collarbone Mesh -->
+              <path d="M58 190 C68 164, 92 154, 113 148 L117 130" stroke="url(#faceGrad)" stroke-width="1.5" stroke-linecap="round"/>
+              <path d="M202 190 C192 164, 168 154, 147 148 L143 130" stroke="url(#faceGrad)" stroke-width="1.5" stroke-linecap="round"/>
+              <path d="M80 190 C92 172, 110 164, 130 164 C150 164, 168 172, 180 190" stroke="#3b82f6" stroke-opacity="0.55" stroke-width="1"/>
+              <path d="M102 156 Q130 170 158 156" stroke="#60a5fa" stroke-opacity="0.65" stroke-width="1"/>
+
+              <!-- Hoop Earrings -->
+              <ellipse cx="97" cy="112" rx="5.5" ry="11" stroke="#60a5fa" stroke-opacity="0.7" stroke-width="1.1"/>
+              <ellipse cx="163" cy="112" rx="5.5" ry="11" stroke="#60a5fa" stroke-opacity="0.7" stroke-width="1.1"/>
+
+              <!-- Jawline & Face Contour -->
+              <path d="M101 80 C100 104, 108 123, 130 132 C152 123, 160 104, 159 80 C158 62, 146 54, 130 54 C114 54, 102 62, 101 80 Z" fill="rgba(29, 78, 216, 0.22)" stroke="#60a5fa" stroke-width="1.4"/>
+
+              <!-- Facial Wireframe Contours -->
+              <path d="M130 56 L130 131" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="0.8"/>
+              <path d="M104 86 Q130 92 156 86" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="0.8"/>
+              <path d="M107 105 Q130 112 153 105" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="0.8"/>
+
+              <!-- Eyes & Brows -->
+              <path d="M111 79 Q118 75 124 79" stroke="#93c5fd" stroke-width="1.2" stroke-linecap="round"/>
+              <path d="M136 79 Q142 75 149 79" stroke="#93c5fd" stroke-width="1.2" stroke-linecap="round"/>
+              <ellipse cx="118" cy="83" rx="4.5" ry="2.2" stroke="#bae6fd" stroke-width="1.1" fill="rgba(56,189,248,0.35)"/>
+              <circle cx="118" cy="83" r="1.2" fill="#ffffff"/>
+              <ellipse cx="142" cy="83" rx="4.5" ry="2.2" stroke="#bae6fd" stroke-width="1.1" fill="rgba(56,189,248,0.35)"/>
+              <circle cx="142" cy="83" r="1.2" fill="#ffffff"/>
+
+              <!-- Nose & Lips -->
+              <path d="M130 82 L128 97 L132 98" stroke="#93c5fd" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M122 109 Q130 106 138 109 Q130 114 122 109 Z" stroke="#93c5fd" stroke-width="1.1" fill="rgba(56,189,248,0.28)"/>
+            </g>
+
+            <!-- Sweeping Luminous Magenta/Pink Particle Orbit Arc across Lower Face (Matches Screenshot 2) -->
+            <g filter="url(#neonBlur)">
+              <path d="M68 88 C66 116, 98 134, 144 124 C174 117, 192 96, 186 76" stroke="url(#magentaArc)" stroke-width="3.2" stroke-linecap="round"/>
+              <circle cx="68" cy="88" r="2.8" fill="#f5d0fe"/>
+              <circle cx="96" cy="123" r="3.4" fill="#ffffff"/>
+              <circle cx="104" cy="125" r="2.6" fill="#f0abfc"/>
+              <circle cx="112" cy="126" r="2.2" fill="#e879f9"/>
+              <circle cx="186" cy="76" r="2.5" fill="#f5d0fe"/>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Dark Rounded Equalizer Waveform Pill Bar (Matches Screenshot 2) -->
+        <div id="holoEqPill" class="eq-pill-bar mt-1.5" aria-hidden="true">
+          <i style="height: 9px;"></i>
+          <i style="height: 13px;"></i>
+          <i style="height: 7px;"></i>
+          <i style="height: 11px;"></i>
+          <i style="height: 15px;"></i>
+          <i style="height: 10px;"></i>
+          <i style="height: 17px;"></i>
+          <i style="height: 12px;"></i>
+          <i style="height: 8px;"></i>
+          <i style="height: 14px;"></i>
+          <i style="height: 18px;"></i>
+          <i style="height: 11px;"></i>
+          <i style="height: 15px;"></i>
+          <i style="height: 9px;"></i>
+          <i style="height: 13px;"></i>
+          <i style="height: 17px;"></i>
+          <i style="height: 10px;"></i>
+          <i style="height: 14px;"></i>
+          <i style="height: 8px;"></i>
+          <i style="height: 16px;"></i>
+          <i style="height: 11px;"></i>
+          <i style="height: 13px;"></i>
+          <i style="height: 8px;"></i>
+        </div>
+
+        <!-- Centered Connected Status -->
+        <div class="w-full flex items-center justify-center gap-2 pt-2.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
+          <span class="text-[12.5px] font-medium text-emerald-400 text-center">Connected</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ======================================================================
+         CENTER MAIN WORKSPACE
+         ====================================================================== -->
+    <main class="flex-1 min-w-0 flex flex-col relative">
+
+      <!-- Top Header Bar -->
+      <header class="h-16 px-6 flex items-center justify-between gap-4 border-b border-sky-400/15 bg-[#040c22]/65 backdrop-blur-md shrink-0 relative z-30">
+        <!-- Left: Toggle Left Sidebar + Circular Chat Badge + Session Title + Pencil -->
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="toggleLeftBtn" type="button" onclick="togglePanel('left')" class="header-pill-active w-8 h-8 rounded-lg flex items-center justify-center text-sky-200 hover:text-white shrink-0 cursor-pointer" title="Toggle left sidebar" aria-label="Toggle left sidebar">
+            <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+          </button>
+          <div class="w-9 h-9 rounded-full avatar-glow flex items-center justify-center shrink-0">
+            <svg class="ui-ico text-sky-300" viewBox="0 0 24 24">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              <path d="M8 9h8"/>
+              <path d="M8 13h5"/>
+            </svg>
+          </div>
+          <div class="flex items-center gap-2 min-w-0">
+            <h1 id="mainSessionTitle" class="text-[15.5px] font-semibold text-white truncate">Kenya Tech Summit Plan</h1>
+            <button type="button" onclick="renameSession()" class="text-sky-300/80 hover:text-white p-1 rounded-lg hover:bg-sky-400/10 transition-colors" title="Rename session">
+              <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Header Controls: Share, Export ..., Combined Mode Icon Button, Toggle Right Panel, Window Controls -->
+        <div class="flex items-center gap-2.5">
+          <button type="button" onclick="showToast('Share link copied to clipboard')" class="header-pill px-3.5 py-2 rounded-full flex items-center gap-2 text-[13px] text-slate-200">
+            <svg class="ui-ico ui-ico-sm text-sky-300" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+            <span>Share</span>
+          </button>
+
+          <button type="button" onclick="showToast('Exporting session transcript…')" class="header-pill px-3.5 py-2 rounded-full flex items-center gap-2.5 text-[13px] text-slate-200">
+            <span>Export</span>
+            <span class="w-px h-3.5 bg-sky-400/25"></span>
+            <svg class="ui-ico ui-ico-sm text-sky-300" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+          </button>
+
+          <!-- Combined Circular Mode Selector Button (starts with Code icon, swaps to selected mode icon) -->
+          <div class="relative ml-1">
+            <button id="modeDropdownBtn" type="button" onclick="toggleModeMenu(event)" class="header-pill-active w-9 h-9 rounded-full flex items-center justify-center text-sky-200 hover:text-white cursor-pointer transition-all" title="Switch Mode (Current: Chat)" aria-haspopup="true" aria-expanded="false">
+              <span id="modeBtnIconWrap" class="flex items-center justify-center">
+                <svg class="ui-ico text-sky-200" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              </span>
+            </button>
+
+            <!-- Dropdown Menu (Expands from the circular mode button) -->
+            <div id="modeDropdownMenu" class="hidden mode-dropdown absolute right-0 top-full mt-2 w-44 rounded-2xl p-1.5 space-y-1 z-50">
+              <button type="button" data-mode="Chat" onclick="pickMode(this)" class="mode-dropdown-item selected w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-medium transition-all">
+                <span class="flex items-center gap-2.5">
+                  <svg class="ui-ico text-sky-300" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>
+                  <span>Chat</span>
+                </span>
+                <svg class="ui-ico ui-ico-sm text-sky-300 check-mark" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" data-mode="Plan" onclick="pickMode(this)" class="mode-dropdown-item w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] text-slate-200 hover:bg-sky-500/15 transition-all">
+                <span class="flex items-center gap-2.5">
+                  <svg class="ui-ico text-sky-300/85" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01"/><path d="M12 14h4"/><path d="M8 18h.01"/><path d="M12 18h4"/></svg>
+                  <span>Plan</span>
+                </span>
+                <svg class="ui-ico ui-ico-sm text-sky-300 check-mark hidden" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" data-mode="Work" onclick="pickMode(this)" class="mode-dropdown-item w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] text-slate-200 hover:bg-sky-500/15 transition-all">
+                <span class="flex items-center gap-2.5">
+                  <svg class="ui-ico text-sky-300/85" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M2 12h20"/></svg>
+                  <span>Work</span>
+                </span>
+                <svg class="ui-ico ui-ico-sm text-sky-300 check-mark hidden" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" data-mode="Terminal" onclick="pickMode(this)" class="mode-dropdown-item w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] text-slate-200 hover:bg-sky-500/15 transition-all">
+                <span class="flex items-center gap-2.5">
+                  <svg class="ui-ico text-sky-300/85" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                  <span>Terminal</span>
+                </span>
+                <svg class="ui-ico ui-ico-sm text-sky-300 check-mark hidden" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button type="button" data-mode="Code" onclick="pickMode(this)" class="mode-dropdown-item w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] text-slate-200 hover:bg-sky-500/15 transition-all">
+                <span class="flex items-center gap-2.5">
+                  <svg class="ui-ico text-sky-300/85" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                  <span>Code</span>
+                </span>
+                <svg class="ui-ico ui-ico-sm text-sky-300 check-mark hidden" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Toggle Right Context Panel Button -->
+          <button id="toggleRightBtn" type="button" onclick="togglePanel('right')" class="header-pill-active w-8 h-8 rounded-lg flex items-center justify-center text-sky-200 hover:text-white cursor-pointer" title="Toggle right sidebar" aria-label="Toggle right sidebar">
+            <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+          </button>
+
+          <!-- Desktop Window Controls -->
+          <div class="hidden xl:flex items-center gap-1 ml-1 text-slate-400">
+            <button type="button" class="w-7 h-7 rounded-lg hover:bg-white/5 hover:text-white flex items-center justify-center" title="Minimize">
+              <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <button type="button" class="w-7 h-7 rounded-lg hover:bg-white/5 hover:text-white flex items-center justify-center" title="Activity">
+              <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </button>
+            <button type="button" class="w-7 h-7 rounded-lg hover:bg-rose-500/20 hover:text-rose-300 flex items-center justify-center" title="Close">
+              <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Scrollable Chat Thread -->
+      <div id="chatScroll" class="flex-1 overflow-y-auto px-7 py-5 space-y-5 select-text">
+        <div class="max-w-4xl mx-auto space-y-6">
+
+          <!-- User Prompt Row (avatar on right) -->
+          <div class="flex items-start gap-3.5 flex-row-reverse">
+            <div class="w-9 h-9 rounded-full avatar-glow flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M5 20a7 7 0 0 1 14 0"/>
+              </svg>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="neon-card rounded-2xl px-4 py-3 text-[13.5px] text-slate-100">
+                Create a detailed plan for the Kenya Tech Summit, including agenda, speakers, venue logistics, and sponsorship tiers.
+              </div>
+              <div class="flex items-center justify-end gap-1 mt-1.5 pr-0.5">
+                <button type="button" onclick="showToast('Prompt copied')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10 transition-colors" title="Copy prompt">
+                  <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+                <button type="button" onclick="showToast('Edit prompt')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10 transition-colors" title="Edit prompt">
+                  <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Assistant Response ("Freeda") -->
+          <div class="flex items-start gap-3.5">
+            <!-- Circular Glowing Star Avatar -->
+            <div class="w-9 h-9 rounded-full freeda-star-badge flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="ui-ico text-sky-200" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </div>
+
+            <div class="flex-1 min-w-0 space-y-4">
+              <!-- Freeda Header + Thinking Pill + Spinning Dots -->
+              <div class="flex items-center gap-2.5">
+                <span class="text-[14px] font-semibold text-white">Freeda</span>
+                <span class="thinking-pill px-2.5 py-0.5 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1.5">
+                  <svg class="ui-ico ui-ico-xs text-purple-300" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+                  <span>Thinking...</span>
+                </span>
+                <!-- Dotted Cyan Spinner -->
+                <svg class="w-4 h-4 text-sky-300 spin-dots" viewBox="0 0 24 24" fill="currentColor">
+                  <circle cx="12" cy="3" r="1.8"/>
+                  <circle cx="18.36" cy="5.64" r="1.6" opacity="0.85"/>
+                  <circle cx="21" cy="12" r="1.5" opacity="0.7"/>
+                  <circle cx="18.36" cy="18.36" r="1.4" opacity="0.55"/>
+                  <circle cx="12" cy="21" r="1.3" opacity="0.4"/>
+                  <circle cx="5.64" cy="18.36" r="1.2" opacity="0.3"/>
+                  <circle cx="3" cy="12" r="1.1" opacity="0.2"/>
+                  <circle cx="5.64" cy="5.64" r="1.5" opacity="0.9"/>
+                </svg>
+              </div>
+
+              <!-- SECTION 1: Thought process (Sleek Borderless Text-Based Block) -->
+              <div class="fold-section trace-section">
+                <button type="button" onclick="toggleFold(this)" class="py-1 inline-flex items-center gap-2 text-left group cursor-pointer">
+                  <svg class="ui-ico ui-ico-sm text-sky-300" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                  <span class="text-[13px] font-medium text-slate-100 group-hover:text-white">Thought process</span>
+                  <span class="text-[12px] text-[#7d98c7] font-mono">• 5 steps • 18s</span>
+                  <svg class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="fold-body mt-2.5 pl-1" style="max-height: 260px;">
+                  <div class="timeline-list space-y-2 text-[12.5px] text-[#b9cdef]">
+                    <div class="timeline-step">Researching Kenya Tech Summit best practices and past events...</div>
+                    <div class="timeline-step">Collecting information on speakers, topics, and industry trends...</div>
+                    <div class="timeline-step">Drafting a detailed agenda and speaker list...</div>
+                    <div class="timeline-step">Planning logistics: venue, catering, and outreach...</div>
+                    <div class="timeline-step">Finalizing recommendations and next steps...</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- SECTION 2: Tool calls (Sleek Borderless Text-Based Block) -->
+              <div class="fold-section trace-section">
+                <button type="button" onclick="toggleFold(this)" class="py-1 inline-flex items-center gap-2 text-left group cursor-pointer">
+                  <span class="w-4 h-4 rounded-full bg-emerald-400/20 border border-emerald-400/60 flex items-center justify-center text-emerald-300">
+                    <svg class="ui-ico ui-ico-xs" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                  </span>
+                  <span class="text-[13px] font-medium text-slate-100 group-hover:text-white">Tool calls</span>
+                  <span class="text-[12px] text-[#7d98c7] font-mono">• 3</span>
+                  <svg class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="fold-body mt-2 pl-6 space-y-2" style="max-height: 220px;">
+                  <!-- Tool Row 1 -->
+                  <div class="flex items-center justify-between gap-3 text-[12.5px] py-0.5">
+                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                      <svg class="ui-ico ui-ico-sm text-sky-300/80" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                      <span class="font-mono text-sky-200 font-medium w-28 shrink-0">exa_search</span>
+                      <span class="text-[#9cb4df] truncate">Kenya Tech Summit 2025</span>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                      <span class="text-[11.5px] font-medium text-emerald-400">Success</span>
+                      <span class="font-mono text-[11.5px] text-[#7d98c7] w-8 text-right">1.2s</span>
+                    </div>
+                  </div>
+
+                  <!-- Tool Row 2 -->
+                  <div class="flex items-center justify-between gap-3 text-[12.5px] py-0.5">
+                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                      <svg class="ui-ico ui-ico-sm text-sky-300/80" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
+                      <span class="font-mono text-sky-200 font-medium w-28 shrink-0">web_fetch</span>
+                      <span class="text-[#9cb4df] truncate">https://kenyatechsummit.co.ke</span>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                      <span class="text-[11.5px] font-medium text-emerald-400">Success</span>
+                      <span class="font-mono text-[11.5px] text-[#7d98c7] w-8 text-right">0.8s</span>
+                    </div>
+                  </div>
+
+                  <!-- Tool Row 3 -->
+                  <div class="flex items-center justify-between gap-3 text-[12.5px] py-0.5">
+                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                      <svg class="ui-ico ui-ico-sm text-sky-300/80" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg>
+                      <span class="font-mono text-sky-200 font-medium w-28 shrink-0">memory_add</span>
+                      <span class="text-[#9cb4df] truncate">Summit planning highlights</span>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                      <span class="text-[11.5px] font-medium text-emerald-400">Success</span>
+                      <span class="font-mono text-[11.5px] text-[#7d98c7] w-8 text-right">0.3s</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- SECTION 3: Final response (Borderless Text-Based Section + Bordered Generated File Card) -->
+              <div class="fold-section trace-section">
+                <button type="button" onclick="toggleFold(this)" class="py-1 inline-flex items-center gap-2 text-left group cursor-pointer">
+                  <svg class="ui-ico ui-ico-sm text-sky-300" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                  <span class="text-[13px] font-medium text-slate-100 group-hover:text-white">Final response</span>
+                  <svg class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="fold-body mt-2 space-y-3" style="max-height: 260px;">
+                  <p class="text-[13.5px] text-slate-100 leading-relaxed">Here's a comprehensive plan for the Kenya Tech Summit:</p>
+
+                  <!-- ONLY the Generated File retains its Sleek Bordered Card -->
+                  <div class="neon-card rounded-2xl p-3 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <!-- Crisp Red PDF Document Badge -->
+                      <div class="w-9 h-10 rounded-lg bg-gradient-to-b from-rose-500 to-red-600 flex flex-col items-center justify-center shrink-0 shadow-[0_0_14px_rgba(244,63,94,0.45)]">
+                        <span class="text-[9.5px] font-bold tracking-wider text-white">PDF</span>
+                      </div>
+                      <div class="min-w-0">
+                        <div class="text-[13px] font-medium text-white truncate">Kenya_Tech_Summit_Plan.pdf</div>
+                        <div class="text-[11.5px] text-[#8fa8d6]">1.2 MB • PDF</div>
+                      </div>
+                    </div>
+                    <button type="button" onclick="openPdfModal()" class="header-pill px-3.5 py-1.5 rounded-full flex items-center gap-1.5 text-[12.5px] font-medium text-sky-100 shrink-0 cursor-pointer">
+                      <span>View plan</span>
+                      <svg class="ui-ico ui-ico-sm text-sky-300" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Message Action Row (borderless) + model & tokens/s -->
+              <div class="flex items-center justify-between gap-3 pt-0.5">
+                <div class="flex items-center gap-0.5">
+                  <button type="button" onclick="showToast('Feedback recorded')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10 transition-colors" title="Helpful">
+                    <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>
+                  </button>
+                  <button type="button" onclick="showToast('Feedback recorded')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10 transition-colors" title="Needs improvement">
+                    <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>
+                  </button>
+                  <button type="button" onclick="showToast('Response copied')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10 transition-colors" title="Copy response">
+                    <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  </button>
+                  <button type="button" onclick="openPdfModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10 transition-colors" title="Open artifact">
+                    <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  </button>
+                </div>
+                <div class="flex items-center gap-2.5 text-[11.5px] text-[#8fa8d6] font-medium">
+                  <span class="text-sky-300/90">Freeda Think</span>
+                  <span class="text-[#5b78b8]">·</span>
+                  <span class="inline-flex items-center gap-1">
+                    <svg class="ui-ico ui-ico-xs text-sky-400/80" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                    3.3 tok/s
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Dynamic Live Messages Container -->
+          <div id="liveMessages" class="space-y-5"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Composer Bar -->
+      <div class="px-7 pb-5 pt-2 shrink-0">
+        <form onsubmit="sendUserMessage(event)" class="max-w-4xl mx-auto composer-box rounded-2xl p-3">
+          <textarea id="composerInput" rows="1" placeholder="Message Freeda, or type / to see tools..." class="w-full bg-transparent text-[13.5px] text-white placeholder-[#7d98c7] resize-none focus:outline-none px-1.5 pt-0.5 pb-2.5 select-text"></textarea>
+          <div class="flex items-center justify-between pt-1.5 border-t border-sky-400/15">
+            <!-- Left Composer Icons + Tools Pill -->
+            <div class="flex items-center gap-2 text-sky-300/85">
+              <button type="button" onclick="showToast('Attach files')" class="p-1.5 rounded-lg hover:bg-sky-400/15 hover:text-white transition-colors" title="Attach file">
+                <svg class="ui-ico" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+              </button>
+              <button type="button" onclick="insertSlash()" class="p-1.5 rounded-lg hover:bg-sky-400/15 hover:text-white font-mono text-[14px] leading-none transition-colors" title="Slash commands">/</button>
+              <button type="button" onclick="showToast('Web search enabled')" class="p-1.5 rounded-lg hover:bg-sky-400/15 hover:text-white transition-colors" title="Web search">
+                <svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
+              </button>
+
+              <button type="button" onclick="toggleModeMenu(event)" class="header-pill px-3 py-1 rounded-full flex items-center gap-1.5 text-[12px] text-slate-200 ml-1">
+                <span id="composerToolsLabel">0 tools • Chat</span>
+                <svg class="ui-ico ui-ico-xs text-sky-300" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </div>
+
+            <!-- Right Mic + Glowing Send Button -->
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="showToast('Voice input listening…')" class="header-pill w-8 h-8 rounded-full flex items-center justify-center text-sky-300 hover:text-white" title="Voice input">
+                <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+              </button>
+              <button type="submit" class="send-btn px-4 py-1.5 rounded-xl flex items-center gap-2 text-[13px] font-semibold text-white cursor-pointer">
+                <span>Send</span>
+                <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </main>
+
+    <!-- ======================================================================
+         RIGHT CONTEXT SIDEBAR (~285px)
+         ====================================================================== -->
+         <aside id="rightSidebar" class="w-[286px] shrink-0 flex flex-col gap-3.5 p-3.5 border-l border-sky-400/[0.06] bg-[#03091a]/60 backdrop-blur-2xl overflow-y-auto transition-all duration-200" style="padding-top: 0;">
+
+          <!-- CARD 1: Session info (foldable + session log inside) -->
+          <section class="neon-panel-flat rounded-2xl p-4 space-y-3 fold-section">
+            <button type="button" onclick="toggleFold(this)" class="w-full flex items-center justify-between gap-2 text-left group cursor-pointer">
+              <div class="flex items-center gap-2">
+                <svg class="ui-ico text-sky-300" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"></path></svg>
+                <h2 class="text-[13.5px] font-semibold text-white group-hover:text-sky-100">Session info</h2>
+              </div>
+              <svg class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg>
+            </button>
+    
+            <div class="fold-body space-y-3" style="max-height: 520px;">
+            <div>
+              <div id="rightSessionTitle" class="text-[13.5px] font-medium text-white" style="color: rgb(143 168 214 / var(--tw-text-opacity, 1));">Kenya Tech Summit Plan</div>
+              <div class="text-[11.5px] text-[#7d98c7] mt-0.5">Last active: 9:42 PM</div>
+            </div>
+    
+            
+    
+            <div class="text-[12.5px] space-y-0">
+              <!-- Mode Row -->
+              <div class="py-2.5 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <span id="rightModeIconWrap" class="text-sky-300 flex items-center justify-center">
+                    <svg class="ui-ico text-sky-300" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><path d="M8 9h8"></path><path d="M8 13h5"></path></svg>
+                  </span>
+                  <div>
+                    <div class="text-[#8fa8d6] text-[11px]" style="font-weight: 600;font-size: 12.5px;">Chat Mode</div>
+                    
+                  </div>
+                </div>
+                <span class="success-pill px-2.5 py-0.5 rounded-full text-[11px] font-medium">Active</span>
+              </div>
+    
+              
+    
+              <!-- Model Row (no chevron) -->
+              <div class="py-2.5 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <svg class="ui-ico text-sky-300" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><path d="M9 1v3"></path><path d="M15 1v3"></path><path d="M9 20v3"></path><path d="M15 20v3"></path><path d="M20 9h3"></path><path d="M20 14h3"></path><path d="M1 9h3"></path><path d="M1 14h3"></path></svg>
+                  <div>
+                    <div class="text-[#8fa8d6] text-[11px]">tokenharbour/deepseek-v4-flash:free</div>
+                    
+                  </div>
+                </div>
+              </div>
+    
+              <div class="glass-line" style="margin-top: 12px;"></div>
+    
+              <!-- Tools in use – expandable -->
+              <div class="fold-section collapsed">
+                <button type="button" onclick="toggleFold(this)" class="w-full py-2.5 flex items-center justify-between cursor-pointer group">
+                  <div class="flex items-center gap-2.5">
+                    <svg class="ui-ico text-sky-300" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>
+                    <span class="text-slate-200 text-[#8fa8d6] text-[11px]" style="color: rgb(143 168 214 / var(--tw-text-opacity, 1));font-size: 12.5px;font-weight: 600;">Tools Use</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 text-[#8fa8d6]">
+                    <span class="text-[12px]">3 active</span>
+                    <svg class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg>
+                  </div>
+                </button>
+                <div class="fold-body pb-2" style="max-height: 160px;">
+                  <div class="pl-7 space-y-1.5 text-[12px]">
+                    <div class="flex items-center gap-2 text-[#b9cdef]">
+                      <span class="font-mono text-sky-300/90 text-[11px]">exa_search</span>
+                      <span class="text-[#7d98c7]">Semantic web search</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-[#b9cdef]">
+                      <span class="font-mono text-sky-300/90 text-[11px]">web_fetch</span>
+                      <span class="text-[#7d98c7]">Fetch URL as text</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-[#b9cdef]">
+                      <span class="font-mono text-sky-300/90 text-[11px]">memory_add</span>
+                      <span class="text-[#7d98c7]">Save to memory</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+    
+              <div class="glass-line"></div>
+    
+              <!-- Context foldable (no "12 items" text) -->
+              <div class="fold-section collapsed">
+                <button type="button" onclick="toggleFold(this)" class="w-full py-2.5 flex items-center justify-between cursor-pointer group">
+                  <div class="flex items-center gap-2.5">
+                    <svg class="ui-ico text-sky-300" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                    <span class="text-slate-200" style="color: rgb(143 168 214 / var(--tw-text-opacity, 1));font-weight: 600;">Context</span>
+                  </div>
+                  <svg class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg>
+                </button>
+                <div class="fold-body mt-0.5 space-y-2.5" style="max-height: 180px;">
+                  <div class="rounded-xl px-3 py-2.5 bg-sky-950/25 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-1.5">
+                        <svg class="ui-ico ui-ico-sm text-sky-300" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 3"></path></svg>
+                        <span class="text-[12.5px] font-medium text-slate-100">Context window</span>
+                      </div>
+                      <span class="text-[11.5px] font-mono text-sky-300/90">2,771 / 1,048,576</span>
+                    </div>
+                    <div class="h-[3px] rounded-full bg-sky-950/60 overflow-hidden">
+                      <div class="h-full rounded-full bg-gradient-to-r from-sky-500/80 to-sky-400/60" style="width: 0.26%"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px]">
+                      <span class="text-[#7d98c7]">0% used</span>
+                      <span class="inline-flex items-center gap-1 text-[#9cb4df]">
+                        <svg class="ui-ico ui-ico-xs text-sky-400/80" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"></path></svg>
+                        3.3 tokens/second
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+    
+            <div class="glass-line"></div>
+    
+            <!-- Session log inside Session info (right) – foldable -->
+            <div class="fold-section collapsed">
+              <button type="button" onclick="toggleFold(this)" class="w-full flex items-center justify-between gap-2 py-1 text-left group cursor-pointer">
+                <div class="flex items-center gap-2">
+                  <svg class="ui-ico ui-ico-sm text-sky-300/90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <path d="M14 2v6h6"></path>
+                    <path d="M9 13h6"></path>
+                    <path d="M9 17h4"></path>
+                  </svg>
+                  <span class="text-[12px] font-semibold text-slate-200 group-hover:text-white" style="color: rgb(143 168 214 / var(--tw-text-opacity, 1));font-size: 12.5px;">Session Log</span>
+                </div>
+                <svg class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg>
+              </button>
+              <div class="fold-body mt-1.5" style="max-height: 140px;">
+                <div class="rounded-xl px-2.5 py-2 space-y-1 overflow-y-auto max-h-[120px] bg-sky-950/20">
+                  <p class="session-log-entry text-[11px] text-[#9cb4df] leading-snug">tests pass (29 passed). The deterministic check confirms: – Without</p>
+                  <div class="session-log-entry">
+                    <span class="session-log-time">[12:52:54]</span>
+                    <span class="session-log-text"> loaded 3 earlier messages</span>
+                  </div>
+                  <div class="session-log-entry">
+                    <span class="session-log-time">[12:53:49]</span>
+                    <span class="session-log-text"> thinking: Full suite: 1071 passed, 0 failed.</span>
+                  </div>
+                  <div class="session-log-entry">
+                    <span class="session-log-time">[13:01:43]</span>
+                    <span class="session-log-text"> loaded 3 earlier messages</span>
+                  </div>
+                  <div class="session-log-entry">
+                    <span class="session-log-time">[13:01:49]</span>
+                    <span class="session-log-text"> loaded 4 earlier messages</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            </div><!-- /fold-body -->
+          </section>
+    
+          <!-- CARD 2: Workspace (Nairobi Night Skyline Art) – foldable -->
+          <section class="neon-panel-flat rounded-2xl p-4 space-y-2.5 fold-section collapsed">
+            <button type="button" onclick="toggleFold(this)" class="w-full flex items-center justify-between gap-2 text-left group cursor-pointer">
+              <div class="flex items-center gap-2">
+                <svg class="ui-ico text-sky-300" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                <h2 class="text-[13.5px] font-semibold text-white group-hover:text-sky-100">Workspace</h2>
+              </div>
+              <svg class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg>
+            </button>
+            <div class="fold-body space-y-2.5" style="max-height: 220px;">
+    
+            <!-- Nairobi Skyline Night Illustration -->
+            <div class="relative w-full h-[84px] rounded-xl overflow-hidden border border-sky-400/18 shadow-[0_0_20px_-6px_rgba(56,189,248,0.25)]">
+              <svg viewBox="0 0 320 110" class="w-full h-full object-cover" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="nightSky" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#050d28"></stop>
+                    <stop offset="50%" stop-color="#1e1b4b"></stop>
+                    <stop offset="100%" stop-color="#0c4a6e"></stop>
+                  </linearGradient>
+                  <linearGradient id="waterRef" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#091536"></stop>
+                    <stop offset="100%" stop-color="#030714"></stop>
+                  </linearGradient>
+                </defs>
+                <rect width="320" height="76" fill="url(#nightSky)"></rect>
+                <rect y="76" width="320" height="34" fill="url(#waterRef)"></rect>
+                <!-- Horizon Glow -->
+                <ellipse cx="165" cy="76" rx="140" ry="18" fill="#38bdf8" opacity="0.22"></ellipse>
+                <ellipse cx="110" cy="76" rx="90" ry="14" fill="#a855f7" opacity="0.24"></ellipse>
+    
+                <!-- Skyscrapers Silhouette + Illuminated Windows -->
+                <g fill="#060e24">
+                  <rect x="12" y="38" width="22" height="38"></rect>
+                  <rect x="38" y="26" width="26" height="50"></rect>
+                  <rect x="70" y="18" width="20" height="58"></rect>
+                  <rect x="96" y="30" width="28" height="46"></rect>
+                  <!-- KICC / Tall Spire Tower -->
+                  <rect x="132" y="12" width="24" height="64"></rect>
+                  <polygon points="144,2 140,12 148,12" fill="#38bdf8"></polygon>
+                  <rect x="162" y="22" width="30" height="54"></rect>
+                  <rect x="198" y="15" width="22" height="61"></rect>
+                  <rect x="226" y="28" width="28" height="48"></rect>
+                  <rect x="260" y="34" width="24" height="42"></rect>
+                  <rect x="288" y="42" width="22" height="34"></rect>
+                </g>
+    
+                <!-- Neon Window Lights -->
+                <g fill="#38bdf8" opacity="0.85">
+                  <rect x="43" y="32" width="3" height="38"></rect><rect x="52" y="32" width="3" height="38"></rect>
+                  <rect x="75" y="24" width="2" height="46"></rect><rect x="82" y="24" width="2" height="46"></rect>
+                  <rect x="137" y="18" width="14" height="2"></rect><rect x="137" y="24" width="14" height="2"></rect>
+                  <rect x="137" y="30" width="14" height="2"></rect><rect x="137" y="36" width="14" height="2"></rect>
+                  <rect x="203" y="20" width="3" height="50"></rect><rect x="211" y="20" width="3" height="50"></rect>
+                </g>
+                <g fill="#f59e0b" opacity="0.9">
+                  <rect x="18" y="44" width="10" height="2"></rect><rect x="18" y="50" width="10" height="2"></rect>
+                  <rect x="102" y="36" width="16" height="2"></rect><rect x="102" y="42" width="16" height="2"></rect>
+                  <rect x="168" y="28" width="18" height="2"></rect><rect x="168" y="34" width="18" height="2"></rect>
+                  <rect x="232" y="34" width="16" height="2"></rect><rect x="265" y="40" width="14" height="2"></rect>
+                </g>
+    
+                <!-- Water Reflections -->
+                <g opacity="0.55">
+                  <rect x="44" y="79" width="12" height="2" fill="#38bdf8"></rect>
+                  <rect x="74" y="82" width="14" height="2" fill="#a855f7"></rect>
+                  <rect x="136" y="79" width="16" height="2" fill="#38bdf8"></rect>
+                  <rect x="138" y="85" width="12" height="2" fill="#f59e0b"></rect>
+                  <rect x="168" y="81" width="18" height="2" fill="#f59e0b"></rect>
+                  <rect x="202" y="79" width="14" height="2" fill="#38bdf8"></rect>
+                  <rect x="230" y="84" width="16" height="2" fill="#c084fc"></rect>
+                </g>
+              </svg>
+            </div>
+    
+            <div>
+              <div class="text-[13px] font-medium text-white">Kenya Tech Summit Plan</div>
+              <div class="text-[11.5px] text-sky-300/80 mt-0.5">In this chat</div>
+            </div>
+            </div><!-- /fold-body Workspace -->
+          </section>
+    
+          <!-- CARD 3: Related resources – foldable -->
+          <section class="neon-panel-flat rounded-2xl p-4 space-y-2.5 fold-section collapsed">
+            <button type="button" onclick="toggleFold(this)" class="w-full flex items-center justify-between gap-2 text-left group cursor-pointer">
+              <div class="flex items-center gap-2">
+                <svg class="ui-ico text-sky-300" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+                <h2 class="text-[13.5px] font-semibold text-white group-hover:text-sky-100">Related resources</h2>
+              </div>
+              <svg class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg>
+            </button>
+            <div class="fold-body space-y-2.5" style="max-height: 200px;">
+            <div class="text-[11.5px] text-[#7d98c7]">3 files • 2 links</div>
+    
+            <div class="space-y-2 pt-0.5 text-[12.5px]">
+              <button type="button" onclick="openPdfModal()" class="w-full flex items-center gap-2.5 text-left text-slate-200 hover:text-white py-1 px-1.5 -mx-1.5 rounded-lg hover:bg-sky-400/10 transition-colors">
+                <svg class="ui-ico text-sky-300" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M9 13h6"></path><path d="M9 17h4"></path></svg>
+                <span class="truncate">Summit-Brief.pdf</span>
+              </button>
+              <button type="button" onclick="showToast('Previewing Nairobi-Venue.jpg')" class="w-full flex items-center gap-2.5 text-left text-slate-200 hover:text-white py-1 px-1.5 -mx-1.5 rounded-lg hover:bg-sky-400/10 transition-colors">
+                <svg class="ui-ico text-sky-300" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg>
+                <span class="truncate">Nairobi-Venue.jpg</span>
+              </button>
+              <button type="button" onclick="showToast('Opening https://kenyatechsummit.co.ke')" class="w-full flex items-center gap-2.5 text-left text-slate-200 hover:text-white py-1 px-1.5 -mx-1.5 rounded-lg hover:bg-sky-400/10 transition-colors">
+                <svg class="ui-ico text-sky-300" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M3.6 9h16.8"></path><path d="M3.6 15h16.8"></path><path d="M12 3a14 14 0 0 1 0 18"></path><path d="M12 3a14 14 0 0 0 0 18"></path></svg>
+                <span class="truncate">kenyatechsummit.co.ke</span>
+              </button>
+            </div>
+            </div><!-- /fold-body Related -->
+          </section>
+    
+        </aside>
+  </div>
+
+  <!-- ========================================================================
+       MODAL: Kenya Tech Summit Plan PDF Preview
+       ======================================================================== -->
+  <div id="pdfModal" class="hidden fixed inset-0 z-50 bg-[#020612]/80 backdrop-blur-md flex items-center justify-center p-6" onclick="if(event.target===this)closePdfModal()">
+    <div class="neon-panel rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-[0_25px_70px_rgba(0,0,0,0.9)]">
+      <div class="flex items-center justify-between border-b border-sky-400/20 pb-3.5">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-9 rounded-lg bg-gradient-to-b from-rose-500 to-red-600 flex items-center justify-center text-[9px] font-bold text-white">PDF</div>
+          <div>
+            <h3 class="text-[15px] font-semibold text-white">Kenya_Tech_Summit_Plan.pdf</h3>
+            <p class="text-[11.5px] text-[#8fa8d6]">1.2 MB • PDF</p>
+          </div>
+        </div>
+        <button type="button" onclick="closePdfModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" title="Close preview">
+          <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="space-y-3 text-[13px] text-slate-200 leading-relaxed max-h-[60vh] overflow-y-auto pr-1">
+        <div class="p-3.5 rounded-xl bg-sky-950/40 border border-sky-400/20">
+          <div class="text-sky-300 font-semibold text-[12px] uppercase tracking-wider mb-1">1. Venue & Logistics – Nairobi</div>
+          <p class="text-[#b9cdef]">Kenyatta International Convention Centre (KICC), Nairobi. Expected capacity: 1,500 delegates across 3 main tracks (AI & Cloud, FinTech, Clean Energy).</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-sky-950/40 border border-sky-400/20">
+          <div class="text-sky-300 font-semibold text-[12px] uppercase tracking-wider mb-1">2. Two-Day Summit Agenda</div>
+          <p class="text-[#b9cdef]">Day 1: Keynote on East African AI Infrastructure, Sovereign Cloud Panels, Startup Pitch Arena. Day 2: Developer Workshops, FinTech Regulatory Roundtable & Closing Gala.</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-sky-950/40 border border-sky-400/20">
+          <div class="text-sky-300 font-semibold text-[12px] uppercase tracking-wider mb-1">3. Sponsorship Tiers</div>
+          <p class="text-[#b9cdef]">Platinum ($25,000), Gold ($12,000), Silver ($6,000), and Ecosystem Startup Booths ($1,500).</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2.5 pt-2 border-t border-sky-400/15">
+        <button type="button" onclick="closePdfModal()" class="header-pill px-4 py-1.5 rounded-full text-[12.5px] text-slate-200 cursor-pointer">Close</button>
+        <button type="button" onclick="showToast('Downloading Kenya_Tech_Summit_Plan.pdf…'); closePdfModal();" class="send-btn px-4 py-1.5 rounded-full text-[12.5px] font-medium text-white cursor-pointer">Download PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#071536]/95 border border-sky-400/50 text-[12.5px] text-sky-100 shadow-[0_10px_30px_rgba(0,0,0,0.85)] pointer-events-none opacity-0 transition-opacity duration-200"></div>
+
+<script>
+  // Mode Icon Map for the Combined Top-Right Circular Mode Button & Right Info Panel
+  const MODE_ICONS = {
+    Chat: '<svg class="ui-ico text-sky-200" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>',
+    Plan: '<svg class="ui-ico text-sky-200" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01"/><path d="M12 14h4"/><path d="M8 18h.01"/><path d="M12 18h4"/></svg>',
+    Work: '<svg class="ui-ico text-sky-200" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M2 12h20"/></svg>',
+    Terminal: '<svg class="ui-ico text-sky-200" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>',
+    Code: '<svg class="ui-ico text-sky-200" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>'
+  };
+
+  // Collapsible Trace Sections (Thought process, Tool calls, Final response)
+  function toggleFold(btn) {
+    const section = btn.closest('.fold-section');
+    if (section) {
+      section.classList.toggle('collapsed');
+    }
+  }
+
+  // Toggle Left and Right Sidebars
+  function togglePanel(side) {
+    const isLeft = side === 'left';
+    const panel = document.getElementById(isLeft ? 'leftSidebar' : 'rightSidebar');
+    const btn = document.getElementById(isLeft ? 'toggleLeftBtn' : 'toggleRightBtn');
+    if (!panel || !btn) return;
+    const isHidden = panel.classList.toggle('hidden');
+    btn.classList.toggle('header-pill-active', !isHidden);
+    btn.classList.toggle('header-pill', isHidden);
+  }
+
+  // Project Card Selection (Updates 'Current' badge & active workspace)
+  function selectProjectCard(el, name, path) {
+    document.querySelectorAll('#projectsList .proj-card').forEach(card => {
+      card.classList.remove('is-current');
+      const badge = card.querySelector('.proj-status');
+      if (badge) badge.classList.add('hidden');
+    });
+    el.classList.add('is-current');
+    const activeBadge = el.querySelector('.proj-status');
+    if (activeBadge) activeBadge.classList.remove('hidden');
+    document.getElementById('mainSessionTitle').textContent = name;
+    document.getElementById('rightSessionTitle').textContent = name;
+    showToast('Active project: ' + name + ' (' + path + ')');
+  }
+
+  // Toggle Speech State on Bottom-Left Hologram Widget
+  let speechEnabled = false;
+  function toggleSpeechState() {
+    speechEnabled = !speechEnabled;
+    const btn = document.getElementById('speechToggleBtn');
+    const statusLbl = document.getElementById('speechStatusLabel');
+    const eqPill = document.getElementById('holoEqPill');
+    const icon = document.getElementById('speechSpeakerIcon');
+
+    btn.classList.toggle('active', speechEnabled);
+    eqPill.classList.toggle('speaking', speechEnabled);
+    statusLbl.textContent = speechEnabled ? 'Speech on' : 'Speech off';
+    statusLbl.className = speechEnabled ? 'text-[12px] text-sky-300' : 'text-[12px] text-[#7c8eb2]';
+    // The orb owns #orbLabel/#orbDots; ask it for the matching state.
+    try { Orb.setState(speechEnabled ? 'listening' : 'idle'); }
+    catch (_) { const lbl = document.getElementById('orbLabel'); if (lbl) lbl.textContent = speechEnabled ? 'Listening' : 'Idle'; }
+
+    icon.innerHTML = speechEnabled
+      ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'
+      : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>';
+  }
+
+  // Toggle Combined Circular Mode Dropdown Menu
+  function toggleModeMenu(e) {
+    if (e) e.stopPropagation();
+    const menu = document.getElementById('modeDropdownMenu');
+    const btn = document.getElementById('modeDropdownBtn');
+    const isHidden = menu.classList.toggle('hidden');
+    btn.setAttribute('aria-expanded', String(!isHidden));
+  }
+
+  function pickMode(btn) {
+    const mode = btn.dataset.mode;
+    document.querySelectorAll('.mode-dropdown-item').forEach(item => {
+      item.classList.remove('selected', 'text-white');
+      item.classList.add('text-slate-200');
+      const chk = item.querySelector('.check-mark');
+      if (chk) chk.classList.add('hidden');
+    });
+    btn.classList.add('selected', 'text-white');
+    btn.classList.remove('text-slate-200');
+    const chk = btn.querySelector('.check-mark');
+    if (chk) chk.classList.remove('hidden');
+
+    // Update top-right circular button icon & tooltip
+    const modeBtn = document.getElementById('modeDropdownBtn');
+    const iconSvg = MODE_ICONS[mode] || MODE_ICONS.Code;
+    document.getElementById('modeBtnIconWrap').innerHTML = iconSvg;
+    modeBtn.title = 'Switch Mode (Current: ' + mode + ')';
+
+    // Update right sidebar & composer mode indicators
+    document.getElementById('rightModeValue').textContent = mode;
+    document.getElementById('rightModeIconWrap').innerHTML = iconSvg;
+    const toolsCount = mode === 'Chat' ? '0 tools' : mode === 'Plan' ? '3 tools' : '8 tools';
+    document.getElementById('composerToolsLabel').textContent = toolsCount + ' • ' + mode;
+
+    // Close dropdown back into the circular icon
+    document.getElementById('modeDropdownMenu').classList.add('hidden');
+    modeBtn.setAttribute('aria-expanded', 'false');
+    showToast('Switched to ' + mode + ' mode');
+  }
+
+  // Close dropdown when clicking outside
+  document.addEventListener('click', (e) => {
+    const menu = document.getElementById('modeDropdownMenu');
+    const btn = document.getElementById('modeDropdownBtn');
+    if (!menu.classList.contains('hidden') && !menu.contains(e.target) && !btn.contains(e.target)) {
+      menu.classList.add('hidden');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  // Left Sidebar Navigation Selection (Chats vs Projects vs Files)
+  let activeSidebarTab = 'chats';
+  function selectNav(btn, tab) {
+    activeSidebarTab = tab || 'chats';
+    document.querySelectorAll('.nav-btn').forEach(b => {
+      b.classList.remove('nav-pill-active');
+      b.classList.add('text-[#b5c7ea]');
+    });
+    btn.classList.add('nav-pill-active');
+    btn.classList.remove('text-[#b5c7ea]');
+
+    const convList = document.getElementById('conversationList');
+    const projList = document.getElementById('projectsList');
+    const filesList = document.getElementById('sessionFilesList');
+    const filesNavBtn = document.getElementById('filesNavBtn');
+    const heading = document.getElementById('sidebarListHeading');
+    const seeAllBtn = document.getElementById('sidebarSeeAllBtn');
+
+    if (activeSidebarTab === 'projects') {
+      heading.textContent = 'Projects';
+      convList.classList.add('hidden');
+      filesList.classList.add('hidden');
+      filesNavBtn.classList.add('hidden');
+      seeAllBtn.classList.remove('hidden');
+      projList.classList.remove('hidden');
+    } else if (activeSidebarTab === 'files') {
+      heading.textContent = 'Session files';
+      convList.classList.add('hidden');
+      projList.classList.add('hidden');
+      filesNavBtn.classList.remove('hidden');
+      seeAllBtn.classList.add('hidden');
+      filesList.classList.remove('hidden');
+    } else {
+      heading.textContent = 'Recent conversations';
+      projList.classList.add('hidden');
+      filesList.classList.add('hidden');
+      filesNavBtn.classList.remove('hidden');
+      seeAllBtn.classList.remove('hidden');
+      convList.classList.remove('hidden');
+    }
+    filterSidebarList();
+  }
+
+  // Sidebar Conversation / Project Selection
+  function selectSidebarItem(el, title) {
+    const container = el.parentElement;
+    container.querySelectorAll('.sidebar-entry').forEach(item => {
+      item.classList.remove('conv-item-active');
+    });
+    el.classList.add('conv-item-active');
+    document.getElementById('mainSessionTitle').textContent = title;
+    document.getElementById('rightSessionTitle').textContent = title;
+  }
+
+  // Live Sidebar Search Filter
+  function filterSidebarList() {
+    const q = document.getElementById('sidebarSearch').value.trim().toLowerCase();
+    const activeContainer = activeSidebarTab === 'projects'
+      ? document.getElementById('projectsList')
+      : activeSidebarTab === 'files'
+        ? document.getElementById('sessionFilesList')
+        : document.getElementById('conversationList');
+    activeContainer.querySelectorAll('.sidebar-entry').forEach(card => {
+      card.style.display = !q || card.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+  }
+  document.getElementById('sidebarSearch').addEventListener('input', filterSidebarList);
+
+  // Composer Send Interaction
+  const composerInput = document.getElementById('composerInput');
+  composerInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendUserMessage(e);
+    }
+  });
+
+  function insertSlash() {
+    composerInput.value = '/' + composerInput.value;
+    composerInput.focus();
+  }
+
+  function sendUserMessage(e) {
+    e.preventDefault();
+    const text = composerInput.value.trim();
+    if (!text) return;
+    composerInput.value = '';
+    const container = document.getElementById('liveMessages');
+
+    const userHtml = `
+      <div class="flex items-start gap-3.5 flex-row-reverse">
+        <div class="w-9 h-9 rounded-full avatar-glow flex items-center justify-center shrink-0 mt-0.5">
+          <svg class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="8" r="4"/>
+            <path d="M5 20a7 7 0 0 1 14 0"/>
+          </svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="neon-card rounded-2xl px-4 py-3 text-[13.5px] text-slate-100">${escapeHtml(text)}</div>
+          <div class="flex items-center justify-end gap-1 mt-1.5 pr-0.5">
+            <button type="button" onclick="showToast('Prompt copied')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10 transition-colors" title="Copy prompt">
+              <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+            <button type="button" onclick="showToast('Edit prompt')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10 transition-colors" title="Edit prompt">
+              <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>`;
+    container.insertAdjacentHTML('beforeend', userHtml);
+
+    const scroll = document.getElementById('chatScroll');
+    scroll.scrollTop = scroll.scrollHeight;
+
+    setTimeout(() => {
+      const botHtml = `
+        <div class="flex items-start gap-3.5">
+          <div class="w-9 h-9 rounded-full freeda-star-badge flex items-center justify-center shrink-0 mt-0.5">
+            <svg class="ui-ico text-sky-200" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </div>
+          <div class="flex-1 min-w-0 space-y-2">
+            <div class="flex items-center gap-2">
+              <span class="text-[14px] font-semibold text-white">Freeda</span>
+              <span class="text-[11.5px] font-mono text-emerald-400">• Completed in 1.4s</span>
+            </div>
+            <p class="text-[13.5px] text-slate-100 leading-relaxed">
+              Updated the <strong>Kenya Tech Summit Plan</strong> with your note: <span class="text-sky-300">"${escapeHtml(text)}"</span>.
+            </p>
+          </div>
+        </div>`;
+      container.insertAdjacentHTML('beforeend', botHtml);
+      scroll.scrollTop = scroll.scrollHeight;
+    }, 450);
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  // Modal & Toast helpers
+  function openPdfModal() {
+    document.getElementById('pdfModal').classList.remove('hidden');
+  }
+  function closePdfModal() {
+    document.getElementById('pdfModal').classList.add('hidden');
+  }
+  function renameSession() {
+    const cur = document.getElementById('mainSessionTitle').textContent;
+    showToast('Editing "' + cur + '"');
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2000);
+  }
+
+  // Subtle Floating Sparkle Particles around Left Hologram
+  (() => {
+    const canvas = document.getElementById('holoParticles');
+    const ctx = canvas.getContext('2d');
+    const dots = Array.from({ length: 28 }, () => ({
+      x: Math.random() * 240,
+      y: Math.random() * 190,
+      r: 0.7 + Math.random() * 1.4,
+      vy: -0.15 - Math.random() * 0.25,
+      a: 0.2 + Math.random() * 0.7
+    }));
+    function tick() {
+      canvas.width = canvas.offsetWidth || 240;
+      canvas.height = canvas.offsetHeight || 196;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const d of dots) {
+        d.y += d.vy;
+        if (d.y < 10) { d.y = canvas.height - 15; d.x = 30 + Math.random() * (canvas.width - 60); }
+        ctx.fillStyle = `rgba(125, 211, 252, ${d.a})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      requestAnimationFrame(tick);
+    }
+    tick();
+  })();
+</script>
+</body>
+</html>

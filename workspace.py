@@ -4450,7 +4450,12 @@ PAGE = _embed_ide(_inject_tools(_embed_avatar(_embed_face(PAGE))))
 
 
 def _enable_turn_recovery_page(html: str) -> str:
-    """Install the optional, status-only recovery block (default remains off)."""
+    """Install the recovery block (default off, behind FREEDA_TURN_RECOVERY_UI).
+
+    The card starts with Continue and Retry greyed out; a status check swaps in
+    the same block with them enabled once the host confirms the previous turn
+    stopped.
+    """
     try:
         import turn_recovery
 
@@ -4462,18 +4467,36 @@ def _enable_turn_recovery_page(html: str) -> str:
         host = "window.FREEDA_TURN_RECOVERY_ENABLED = true;\n" + recovery_action_script() + r"""
         window.addEventListener('freeda:recovery-action', async function (event) {
           const detail = event.detail || {};
-          if (detail.action !== 'check_status' || !detail.turnId) return;
-          const button = Array.from(document.querySelectorAll('[data-recovery-action="check_status"]'))
-            .find((item) => item.dataset.turnId === detail.turnId);
+          const action = detail.action;
+          const turnId = detail.turnId;
+          if (!action || !turnId) return;
+          const button = Array.from(document.querySelectorAll('[data-recovery-action="' + action + '"]'))
+            .find((item) => item.dataset.turnId === turnId);
           if (!button || button.disabled) return;
+          const block = button.closest('.freeda-extra-actions');
+          const status = block && block.querySelector('.freeda-extra-actions__state');
           button.disabled = true;
-          const status = button.closest('.freeda-extra-actions')?.querySelector('.freeda-extra-actions__state');
-          if (status) status.textContent = 'Checking the saved turn status…';
+          if (status) {
+            status.textContent = action === 'check_status'
+              ? 'Checking the saved turn status...'
+              : 'Starting the next turn...';
+          }
           try {
-            const result = await bridgeCall('turn_recovery_action', detail.turnId, detail.action);
-            if (status) status.textContent = (result && result.message) || 'Could not refresh this turn status.';
+            const result = await bridgeCall('turn_recovery_action', turnId, action);
+            // A status check swaps the whole block so the newly allowed
+            // buttons arrive enabled, carrying the state line the host chose.
+            if (action === 'check_status' && result && result.html && block) {
+              block.outerHTML = result.html;
+              return;
+            }
+            if (result && result.started) {
+              // The new turn's own events take over from here.
+              if (block) block.remove();
+              return;
+            }
+            if (status) status.textContent = (result && result.message) || 'That action could not run.';
           } catch (_) {
-            if (status) status.textContent = 'Could not refresh this turn status.';
+            if (status) status.textContent = 'That action could not run.';
           } finally {
             button.disabled = false;
           }
@@ -5942,6 +5965,9 @@ class WorkspaceApi:
         self._last_reason = 0.0
         self._opencode_projects = _OpenCodeProjectService()
         self._native_history_cache: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        # Turn ids whose recovery block already started a new turn, so a double
+        # click cannot run the continuation twice.
+        self._recovered: set[str] = set()
         # Approval requests arrive on the agent thread; the card is only usable
         # if this window is actually on screen, so a presenter callback raises it.
         self._approval_sink = self._on_approval_request
@@ -7609,7 +7635,12 @@ class WorkspaceApi:
                     "error": f"{type(exc).__name__}: {exc}"}
 
     def turn_recovery_html(self, turn_id: str = "") -> dict[str, Any]:
-        """Render the opt-in status-only Extra actions block for this session."""
+        """Render the Extra actions block for this session's failed turn.
+
+        The planned actions render at once, with Continue and Retry disabled by
+        the component because ``cleanup`` starts as ``unknown``. A status check
+        is what later enables them.
+        """
         try:
             import turn_recovery
 
@@ -7628,31 +7659,113 @@ class WorkspaceApi:
             if not isinstance(recovery, dict):
                 recovery = turn_recovery.classify_failure(
                     snapshot.get("error"), str(snapshot.get("mode") or "chat"))
-            recovery = {**recovery, "turn_id": str(snapshot.get("id") or "")}
+            recovery = {
+                **recovery,
+                "actions": turn_recovery.planned_actions(str(recovery.get("category") or "")),
+                "turn_id": str(snapshot.get("id") or ""),
+            }
             return {"html": render_extra_actions(recovery)}
         except Exception:
             return {"html": ""}
 
-    def turn_recovery_action(self, turn_id: str, action: str) -> dict[str, Any]:
-        """Refresh status only; recovery execution is intentionally not enabled yet."""
-        if str(action or "") != "check_status":
-            return {"ok": False, "message": "That action is not available."}
+    def _turn_running(self) -> bool:
+        """Whether a turn is running in this window right now."""
+        with self._lock:
+            if getattr(self, "_active", False):
+                return True
         try:
-            import turn_recovery
+            import assistant
+
+            return bool(getattr(assistant.Z, "b", False))
+        except Exception:  # noqa: BLE001 - a missing client cannot be busy
+            return False
+
+    @staticmethod
+    def _continue_prompt() -> str:
+        """The prompt that asks a resumable session to carry on where it stopped."""
+        try:
+            from local_qwen_client import CODE_CONTINUE
+
+            return str(CODE_CONTINUE)
+        except Exception:  # noqa: BLE001
+            return ("Continue from where you stopped; carry on with my last request "
+                    "using the work already done, and don't repeat finished steps.")
+
+    def turn_recovery_action(self, turn_id: str, action: str) -> dict[str, Any]:
+        """Refresh the turn status, or start its approved recovery action.
+
+        ``check_status`` re-reads the journal and returns the re-rendered block,
+        with Continue and Retry enabled only when the turn is finished and
+        nothing is running here. ``continue``, ``retry`` and ``fresh_session``
+        start a new turn only after the same validation, and only once per turn
+        id. Every refusal changes nothing.
+        """
+        action = str(action or "").strip()
+        try:
             import live_turn
+            import turn_recovery
 
             if not turn_recovery.enabled():
                 return {"ok": False, "message": "Turn recovery is currently off."}
-            snapshot = live_turn.snapshot(None, self._live_view_session() or None)
-            if str(snapshot.get("id") or "") != str(turn_id or ""):
-                return {"ok": False, "message": "This turn is no longer the current saved turn."}
-            if snapshot.get("status") == "active":
-                return {"ok": True, "message": "Freeda still has an active turn. No new request was started."}
-            if snapshot.get("status") != "error":
-                return {"ok": False, "message": "This turn is no longer in a failed state."}
-            return {"ok": True, "message": "Status refreshed. Partial progress is preserved; Retry and Continue are not enabled in this rollout."}
-        except Exception:
-            return {"ok": False, "message": "Could not refresh this turn status."}
+            if action != "check_status" and action not in turn_recovery.STARTERS:
+                return {"ok": False, "message": "That action is not available."}
+            from turn_recovery_component import render_extra_actions
+
+            session = self._live_view_session() or ""
+            stopped, snapshot = live_turn.work_stopped(None, session or None)
+        except Exception:  # noqa: BLE001 - a guidance renderer never raises
+            return {"ok": False, "message": "Could not read this turn's status."}
+        turn_id = str(turn_id or "")
+        if str(snapshot.get("id") or "") != turn_id:
+            return {"ok": False, "message": "This turn is no longer the current saved turn."}
+        recovery = snapshot.get("recovery")
+        if not isinstance(recovery, dict):
+            recovery = turn_recovery.classify_failure(
+                snapshot.get("error"), str(snapshot.get("mode") or "chat"))
+        recovery = {**recovery, "turn_id": turn_id}
+        active = str(snapshot.get("status") or "") == "active"
+        if action == "check_status":
+            busy = self._turn_running()
+            updated = turn_recovery.after_status(
+                recovery, stopped=stopped, active=active or busy)
+            message = ("Freeda is still finishing the previous turn."
+                       if (active or busy)
+                       else "No work is running. Continue or retry when you are ready.")
+            return {"ok": True, "cleanup": updated.get("cleanup"),
+                    "html": render_extra_actions(updated), "message": message}
+
+        # Everything below starts a new turn, so re-validate the whole gate.
+        if active or self._turn_running():
+            return {"ok": False,
+                    "message": "Freeda is still finishing the previous turn, so nothing was started."}
+        if str(snapshot.get("status") or "") != "error":
+            return {"ok": False, "message": "This turn is no longer in a failed state."}
+        if turn_id in self._recovered:
+            return {"ok": False, "message": "This turn was already recovered."}
+        if session and session != (self._live_view_session() or ""):
+            return {"ok": False, "message": "Open the conversation this turn belongs to first."}
+        mode = str(snapshot.get("mode") or "chat").lower()
+        if mode not in self._TOGGLES:
+            mode = "chat"
+        if action == "fresh_session":
+            self._recovered.add(turn_id)
+            self.new_session()
+            return {"ok": True, "started": True, "message": "Started a fresh session."}
+        if action == "retry":
+            text = str(snapshot.get("prompt") or "").strip()
+            if not text:
+                return {"ok": False,
+                        "message": "The original request was not saved, so there is nothing to retry."}
+        else:
+            text = self._continue_prompt()
+        with self._lock:
+            if self._active:
+                return {"ok": False,
+                        "message": "Freeda is still working, so nothing was started."}
+            self._recovered.add(turn_id)
+        self.ask(text, mode)
+        return {"ok": True, "started": True, "mode": mode,
+                "message": "Continuing this conversation."}
 
     def live_turn_since(self, session: str = "", seq: int = 0) -> dict[str, Any]:
         """Journal records newer than ``seq`` for a reconnecting client."""

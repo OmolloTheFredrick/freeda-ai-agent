@@ -86,3 +86,22 @@ def test_unknown_cleanup_keeps_retry_disabled_and_explains_status_only_flow():
     assert "disabled" in retry
     assert "Previous work is not confirmed stopped" in html
     assert "Freeda stopped unexpectedly" in html
+
+
+def test_planned_actions_inherit_the_block_turn_id():
+    # planned_actions() sends only id/label. Every button must still carry the
+    # block's turn id, or the host's click gate drops the request as turn-less.
+    html = render_extra_actions({
+        "turn_id": "t-inherit",
+        "cleanup": "confirmed_stopped",
+        "actions": [
+            {"id": "check_status", "label": "Refresh status"},
+            {"id": "continue", "label": "Continue from here"},
+            {"id": "retry", "label": "Retry"},
+        ],
+    })
+
+    buttons = html.split("data-recovery-action=")[1:]
+    assert buttons, "expected action buttons"
+    for chunk in buttons:
+        assert 'data-turn-id="t-inherit"' in chunk.split(">", 1)[0]
