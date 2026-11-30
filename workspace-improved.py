@@ -726,7 +726,7 @@ _BRIDGE_JS = r"""
       // The live card's three actions: open the folder in Freeda Code, open it
       // on the Git panel, or reveal it in the OS file manager.
       const acts = !path ? '' :
-        '<div class="flex flex-wrap items-center gap-1.5 pt-0.5">' +
+        '<div class="flex flex-wrap items-center gap-2 pt-1">' +
         '<button type="button" class="proj-pill-btn cursor-pointer" data-ide="' + escAttr(path) + '" title="Open in Freeda Code">' +
         '<i data-lucide="code-2" class="ui-ico ui-ico-xs text-[#9cb2db]"></i><span>IDE</span></button>' +
         gitAction +
@@ -734,7 +734,7 @@ _BRIDGE_JS = r"""
         '<i data-lucide="folder" class="ui-ico ui-ico-xs text-[#9cb2db]"></i><span>Files</span></button>' +
         '</div>';
       return '<div data-project="' + escAttr(id) + '" data-path="' + escAttr(path) + '" ' +
-        'class="sidebar-entry proj-card' + (p.current ? ' is-current' : '') + ' cursor-pointer space-y-2">' +
+        'class="sidebar-entry proj-card' + (p.current ? ' is-current' : '') + ' cursor-pointer space-y-3">' +
         '<div class="flex items-center justify-between gap-2">' +
         '<span class="flex items-center gap-2 min-w-0"><i data-lucide="' + (repo ? 'folder-git-2' : 'folder') + '" class="ui-ico ui-ico-sm text-sky-300 shrink-0"></i>' +
         '<span class="text-[14.5px] font-medium text-[#dce8ff] truncate">' + esc(name) + '</span></span>' +
