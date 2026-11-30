@@ -698,7 +698,8 @@ def _log_path(conv: Any) -> Path:
 def append_turn(conv: Any, backend: str, role: str, content: str,
                 *, tools: Optional[list[str]] = None, model: str = "",
                 ts: Optional[float] = None, reasoning: str = "",
-                blocks: Optional[list[dict[str, Any]]] = None) -> int:
+                blocks: Optional[list[dict[str, Any]]] = None,
+                prompt_details: Optional[dict[str, Any]] = None) -> int:
     """Append one message to the conversation's canonical log; return its index."""
     text = str(content or "").strip()
     if role == "user":
@@ -724,6 +725,13 @@ def append_turn(conv: Any, backend: str, role: str, content: str,
                 record["reasoning"] = str(reasoning).strip()
             if blocks:
                 record["blocks"] = blocks
+            if role == "user" and isinstance(prompt_details, dict):
+                record["prompt_details"] = {
+                    "system_prompt": str(prompt_details.get("system_prompt") or ""),
+                    "system_label": str(prompt_details.get("system_label") or "Effective system prompt"),
+                    "system_note": str(prompt_details.get("system_note") or ""),
+                    "injected_prompt": str(prompt_details.get("injected_prompt") or ""),
+                }
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
         except OSError as exc:
@@ -759,6 +767,34 @@ def read_turns(conv: Any) -> list[dict[str, Any]]:
                     continue
             rows.append(row)
     return rows
+
+
+def set_prompt_details(conv: Any, backend: str, content: str,
+                       details: dict[str, Any]) -> bool:
+    """Attach captured prompt text to the newest matching user row."""
+    path = _log_path(conv)
+    with _sessions_lock:
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            rows = [json.loads(line) for line in lines if line.strip()]
+            target = next((i for i in range(len(rows) - 1, -1, -1)
+                           if rows[i].get("role") == "user"
+                           and rows[i].get("backend") == backend
+                           and rows[i].get("content") == inject.request(str(content or "").strip())), None)
+            if target is None:
+                return False
+            rows[target]["prompt_details"] = {
+                "system_prompt": str(details.get("system_prompt") or ""),
+                "system_label": str(details.get("system_label") or "Effective system prompt"),
+                "system_note": str(details.get("system_note") or ""),
+                "injected_prompt": str(details.get("injected_prompt") or ""),
+            }
+            tmp = path.with_suffix(path.suffix + ".tmp")
+            tmp.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+            tmp.replace(path)
+            return True
+        except (OSError, ValueError, TypeError):
+            return False
 
 
 def prune_turns(conv: Any, indices: Iterable[int], *,

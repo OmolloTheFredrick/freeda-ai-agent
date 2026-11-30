@@ -1834,12 +1834,13 @@ async def handle_request(websocket, data: dict) -> None:
             approved = bool(params.get("approved"))
             reason = str(params.get("reason") or "")
             option = str(params.get("option") or "")
-            ok = approvals.BROKER.resolve(request_id, approved, reason, option)
+            answers = params.get("answers") if isinstance(params.get("answers"), dict) else {}
+            ok = approvals.BROKER.resolve(request_id, approved, reason, option, answers)
             if not ok:
                 # A card handed over by the desktop: answer it in the relay.
                 import approval_relay
                 ok = await asyncio.to_thread(
-                    approval_relay.answer, request_id, approved, option, reason, "phone")
+                    approval_relay.answer, request_id, approved, option, reason, "phone", answers)
             PENDING_APPROVALS.pop(request_id, None)
             if ok:
                 await _broadcast({"type": "event", "name": "approval_closed",

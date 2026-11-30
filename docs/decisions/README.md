@@ -26,6 +26,7 @@ Format follows the spec: question, finding, consequence.
 - `0125-improved-workspace-recovery-handover.md` — restyle turn recovery for the improved workspace, restore it on reopened failed sessions, and continue with a handover that checks state before repeating effects after timeouts.
 - `0126-mobile-response-actions-and-page-rendering.md` — render mobile assistant answers as formatted page content, add persistent response actions, and show model/time/throughput metadata from history.
 - `0127-mobile-user-prompt-actions.md` — add copy and edit controls under mobile user prompts, including recovered live-turn prompts.
+- `0128-mobile-chat-recovery-and-question-cards.md` — keep OpenCode prompt persistence compatible with older bridge signatures, refresh the exact live session with visible feedback, and support structured question answers in the mobile approval card.
 
 ## Template
 

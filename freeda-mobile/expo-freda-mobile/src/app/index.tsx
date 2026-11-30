@@ -639,7 +639,7 @@ function StatusDot({ tone }: { tone: 'active' | 'error' | 'done' }) {
 // right, next to the chevron, so they read apart from the lead. The full
 // narration and reasoning stay behind the chevron as Thought/Response
 // foldables.
-function TurnProgress({ turn, streaming, onRefresh }: { turn: LiveTurnSnapshot; streaming?: boolean; onRefresh?: () => Promise<void> }) {
+function TurnProgress({ turn, streaming, onRefresh }: { turn: LiveTurnSnapshot; streaming?: boolean; onRefresh?: () => Promise<string | void> }) {
   const [open, setOpen] = useState(false);
   const origin = turn.origin || turn.source;
   const owner = turn.owner || origin;
@@ -738,13 +738,21 @@ function TurnProgress({ turn, streaming, onRefresh }: { turn: LiveTurnSnapshot; 
  * until a backend can confirm all relevant work has stopped. */
 function MobileRecoveryCard({ recovery, onRefresh }: {
   recovery: NonNullable<LiveTurnSnapshot['recovery']>;
-  onRefresh?: () => Promise<void>;
+  onRefresh?: () => Promise<string | void>;
 }) {
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshMessage, setRefreshMessage] = useState('');
   const refresh = async () => {
     if (!onRefresh || refreshing) return;
     setRefreshing(true);
-    try { await onRefresh(); } finally { setRefreshing(false); }
+    setRefreshMessage('');
+    try {
+      const message = await onRefresh();
+      if (message) setRefreshMessage(message);
+      else setRefreshMessage('Turn status updated.');
+    } catch (error: any) {
+      setRefreshMessage(`Could not refresh status: ${error?.message || error}`);
+    } finally { setRefreshing(false); }
   };
   return (
     <View accessibilityRole="summary" style={{
@@ -772,6 +780,7 @@ function MobileRecoveryCard({ recovery, onRefresh }: {
           <Text style={{ color: '#d8e5ff', fontSize: 12, fontWeight: '600' }}>{refreshing ? 'Checking…' : 'Refresh status'}</Text>
         </Pressable>
       )}
+      {!!refreshMessage && <Text accessibilityRole="text" style={{ color: '#9fb7e8', fontSize: 11, lineHeight: 16 }}>{refreshMessage}</Text>}
     </View>
   );
 }
@@ -900,13 +909,44 @@ function JumpPill({ glow, onPress, busy }: { glow: boolean; onPress: () => void;
 
 function ApprovalCard({ approval, onAnswer }: {
   approval: Approval;
-  onAnswer: (approved: boolean, option?: string) => void;
+  onAnswer: (approved: boolean, option?: string, answers?: Record<string, unknown>) => Promise<unknown>;
 }) {
+  const fields = approval.fields || [];
+  const isQuestion = fields.length > 0;
+  const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [answerError, setAnswerError] = useState('');
+  const requiredComplete = fields.every((field) => {
+    if (!field.required) return true;
+    const value = answers[field.key];
+    return Array.isArray(value) ? value.length > 0 : String(value || '').trim().length > 0;
+  });
+  const submit = async (approved: boolean, option = '', values: Record<string, unknown> = {}) => {
+    if (submitting || (approved && isQuestion && !requiredComplete)) return;
+    setSubmitting(true);
+    setAnswerError('');
+    try { await onAnswer(approved, option, values); }
+    catch (error: any) { setAnswerError(error?.message || 'Could not send your answer. Please try again.'); }
+    finally { setSubmitting(false); }
+  };
+  const setFieldValue = (key: string, value: unknown, multiple: boolean) => {
+    setAnswers((current) => {
+      if (!multiple) return { ...current, [key]: value };
+      const existing = Array.isArray(current[key]) ? current[key] as string[] : [];
+      const next = existing.includes(String(value))
+        ? existing.filter((entry) => entry !== String(value))
+        : [...existing, String(value)];
+      return { ...current, [key]: next };
+    });
+  };
   return (
     <View style={styles.approvalBackdrop}>
       <View style={styles.approvalCard}>
-        <Text style={styles.approvalTitle}>{approval.title}</Text>
-        <ScrollView style={{ maxHeight: 320 }}>
+        <View style={styles.approvalHeading}>
+          <Ionicons name={isQuestion ? 'help-circle-outline' : 'shield-checkmark-outline'} size={20} color="#69cfff" />
+          <Text style={styles.approvalTitle}>{approval.title}</Text>
+        </View>
+        <ScrollView style={styles.approvalContent} contentContainerStyle={styles.approvalContentInner} keyboardShouldPersistTaps="handled">
           {!!approval.message && <Text style={styles.approvalText}>{approval.message}</Text>}
           {approval.meta?.map((m, i) => (
             <Text key={i} style={styles.approvalMeta}>
@@ -914,21 +954,60 @@ function ApprovalCard({ approval, onAnswer }: {
             </Text>
           ))}
           {!!approval.code && <Text style={styles.approvalCode}>{approval.code}</Text>}
+          {!!approval.question && <Text style={styles.approvalQuestion}>{approval.question}</Text>}
+          {fields.map((field) => {
+            const selected = answers[field.key];
+            const selectedValues = Array.isArray(selected) ? selected.map(String) : [String(selected || '')];
+            const options = field.options || [];
+            return (
+              <View key={field.key} style={styles.approvalField}>
+                <Text style={styles.approvalFieldTitle}>{field.title || field.key}{field.required ? ' *' : ''}</Text>
+                {!!field.description && <Text style={styles.approvalMeta}>{field.description}</Text>}
+                {options.length > 0 && (
+                  <View style={styles.approvalChoices}>
+                    {options.map((option) => {
+                      const value = String(option.value);
+                      const active = selectedValues.includes(value);
+                      return (
+                        <Pressable key={value} onPress={() => setFieldValue(field.key, value, !!field.multiple)}
+                          accessibilityRole="button" accessibilityState={{ selected: active }}
+                          style={[styles.approvalChoice, active && styles.approvalChoiceActive]}>
+                          <Text style={[styles.approvalChoiceText, active && styles.approvalChoiceTextActive]}>{option.label || value}</Text>
+                          {!!option.description && <Text style={styles.approvalMeta}>{option.description}</Text>}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
+                {(options.length === 0 || field.custom) && (
+                  <TextInput
+                    value={typeof selected === 'string' ? selected : ''}
+                    onChangeText={(value) => setFieldValue(field.key, value, false)}
+                    placeholder={field.custom && options.length ? 'Other answer' : 'Type your answer'}
+                    placeholderTextColor="#8294b7"
+                    multiline
+                    style={styles.approvalInput}
+                    accessibilityLabel={`${field.title || field.key} answer`}
+                  />
+                )}
+              </View>
+            );
+          })}
         </ScrollView>
-        {!!approval.question && <Text style={styles.approvalText}>{approval.question}</Text>}
         <View style={styles.approvalButtons}>
-          <Pressable style={[styles.approvalButton, styles.denyButton]} onPress={() => onAnswer(false)}>
+          <Pressable disabled={submitting} style={[styles.approvalButton, styles.denyButton, submitting && styles.approvalDisabled]} onPress={() => void submit(false)}>
             <Text style={styles.approvalButtonText}>{approval.deny_label || 'Deny'}</Text>
           </Pressable>
           {approval.options?.map((o) => (
-            <Pressable key={o.id} style={styles.approvalButton} onPress={() => onAnswer(true, o.id)}>
+            <Pressable key={o.id} disabled={submitting} style={[styles.approvalButton, submitting && styles.approvalDisabled]} onPress={() => void submit(true, o.id)}>
               <Text style={styles.approvalButtonText}>{o.label}</Text>
             </Pressable>
           ))}
-          <Pressable style={[styles.approvalButton, styles.approveButton]} onPress={() => onAnswer(true)}>
-            <Text style={[styles.approvalButtonText, { color: '#0f172a' }]}>{approval.approve_label || 'Approve'}</Text>
+          <Pressable disabled={submitting || (isQuestion && !requiredComplete)} style={[styles.approvalButton, styles.approveButton, (submitting || (isQuestion && !requiredComplete)) && styles.approvalDisabled]} onPress={() => void submit(true, '', isQuestion ? answers : {})}>
+            <Text style={[styles.approvalButtonText, { color: '#061329' }]}>{submitting ? 'Sending…' : isQuestion ? 'Submit answers' : approval.approve_label || 'Approve'}</Text>
           </Pressable>
         </View>
+        {!!answerError && <Text accessibilityRole="alert" style={styles.approvalError}>{answerError}</Text>}
       </View>
     </View>
   );
@@ -1189,19 +1268,20 @@ export default function Index() {
     setTimeout(() => scrollToLatest(true), 80);
   };
 
-  const refreshLiveTurn = async (target: GatewayClient | null = gatewayRef.current) => {
-    if (!target) return;
+  const refreshLiveTurn = async (
+    target: GatewayClient | null = gatewayRef.current,
+    session?: string,
+  ): Promise<string | void> => {
+    if (!target) return 'Connect to Freeda before refreshing turn status.';
     setRefreshingLive(true);
     try {
-      const snapshot = await target.liveTurn();
+      const snapshot = await target.liveTurn(session);
       const live = snapshot.id && (snapshot.status === 'active'
         || snapshot.status === 'error' || snapshot.status === 'stopped');
       setLiveRecovery(live ? snapshot : null);
-      if (snapshot.status === 'error' && snapshot.recovery) {
-        setLocalTurn((prev) => prev?.status === 'error'
-          ? { ...prev, recovery: snapshot.recovery, error: snapshot.error || prev.error }
-          : prev);
-      }
+      setLocalTurn((prev) => prev && snapshot.id === prev.id
+        ? { ...prev, ...snapshot }
+        : prev);
       setLiveElsewhere(elsewhereLive(snapshot));
       if (snapshot.status === 'active') {
         setIsThinking(true);
@@ -1212,6 +1292,7 @@ export default function Index() {
         setActivity(snapshot.status === 'error' ? snapshot.error || 'Turn failed' : '');
         updateOrbState('idle');
       }
+      if (!snapshot.id) return 'No live turn is recorded for this chat right now.';
     } catch (e: any) {
       // A turn that outlived a reconnect tries to read through the socket it
       // was started on. The fresh socket adopts the turn on its own, so this
@@ -1220,6 +1301,7 @@ export default function Index() {
       if (!/not connected|connection (lost|closed)|timed out/i.test(reason)) {
         setStatusNotice(`Could not refresh live turn: ${reason}`);
       }
+      return `Could not refresh status: ${reason}`;
     } finally {
       setRefreshingLive(false);
     }
@@ -1451,11 +1533,10 @@ export default function Index() {
     }
   };
 
-  const answerApproval = (approval: Approval, approved: boolean, option = '') => {
+  const answerApproval = async (approval: Approval, approved: boolean, option = '', answers: Record<string, unknown> = {}) => {
+    if (!gateway) throw new Error('Freeda is disconnected. Reconnect before answering.');
+    await gateway.resolveApproval(approval.id, approved, option, answers);
     setApprovals((prev) => prev.filter((a) => a.id !== approval.id));
-    gateway?.resolveApproval(approval.id, approved, option).catch((e) => {
-      console.log('[trace] approval answer failed:', e?.message || e);
-    });
   };
 
   const addFiles = (files: PendingFile[]) => {
@@ -2040,7 +2121,7 @@ export default function Index() {
                   <Fragment key={i}>
                     {/* Every finished turn keeps its fold at the top, even history. */}
                     {msg.role === 'assistant' && msg.turn && (
-                      <TurnProgress turn={historySnapshot(msg.turn)} />
+                  <TurnProgress turn={historySnapshot(msg.turn)} />
                     )}
                     {/* Freeda's turn keeps one portrait, in the fold above; the
                         reply sits in the same column, without a second one. */}
@@ -2056,7 +2137,7 @@ export default function Index() {
                           {!!body.trim() && <PromptActions text={body} onEdit={editPrompt} />}
                         </>}
                     {i === foldIndex && localTurn && !messages[foldIndex + 1]?.turn && (
-                      <TurnProgress turn={localTurn} streaming={isThinking} onRefresh={() => refreshLiveTurn()} />
+                      <TurnProgress turn={localTurn} streaming={isThinking} onRefresh={() => refreshLiveTurn(gatewayRef.current, localTurn.session)} />
                     )}
                     {/* Model, time and copy under a finished reply. */}
                     {i === foldIndex + 1 && msg.role === 'assistant' && localTurn && !msg.turn && !isThinking && (
@@ -2088,7 +2169,7 @@ export default function Index() {
                       <PromptActions text={adoptedPrompt} onEdit={editPrompt} />
                     </>
                   )}
-                  <TurnProgress turn={adopted} streaming={isThinking} onRefresh={() => refreshLiveTurn()} />
+                  <TurnProgress turn={adopted} streaming={isThinking} onRefresh={() => refreshLiveTurn(gatewayRef.current, adopted.session)} />
                   {/* While the turn is live its narration is already on screen in
                       the fold (the tail when collapsed, the body's Response block
                       when open), replaced in place as it streams. Rendering a
@@ -2287,7 +2368,7 @@ export default function Index() {
         {approvals.length > 0 && (
           <ApprovalCard
             approval={approvals[0]}
-            onAnswer={(approved, option) => answerApproval(approvals[0], approved, option)}
+            onAnswer={(approved, option, answers) => answerApproval(approvals[0], approved, option, answers)}
           />
         )}
       </View>
@@ -2337,18 +2418,19 @@ const styles = StyleSheet.create({
   liveElsewhere: { position: 'absolute', left: 0, top: 8, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: 'rgba(12, 22, 48, 0.94)', borderWidth: 1, borderColor: 'rgba(106, 150, 255, 0.55)' },
   liveElsewhereDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#8f9be8' },
   liveElsewhereText: { color: '#cbd5e1', fontSize: 12 },
-  bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: '85%' },
+  bubble: { paddingHorizontal: 15, paddingVertical: 13, borderRadius: 18, marginBottom: 8, maxWidth: '88%' },
   // One turn: the portrait and name sit on their own header line, and the fold
   // row below spans the full width so it lines up with the reply bubble.
-  turnRow: { alignSelf: 'stretch', marginTop: 12 },
-  turnHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 },
+  turnRow: { alignSelf: 'stretch', marginTop: 14, marginBottom: 3 },
+  turnHead: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 7 },
   // Matches the desktop workspace row: white semibold name, muted 11px mode tag.
   turnName: { color: '#ffffff', fontSize: 13, fontWeight: '600', letterSpacing: -0.2 },
   turnMode: { color: '#8a97b8', fontSize: 11, fontWeight: '400', letterSpacing: 0.1 },
   // Assistant replies read as formatted page content rather than message bubbles.
   assistantResponse: { alignSelf: 'stretch', marginTop: 14, marginBottom: 2, width: '100%' },
   assistantResponseText: { color: '#e2e8f0', fontSize: 15, lineHeight: 23 },
-  userBubble: { backgroundColor: '#4f5fa8', alignSelf: 'flex-end', borderBottomRightRadius: 4 },
+  userBubble: { backgroundColor: 'rgba(39, 83, 155, 0.78)', alignSelf: 'flex-end', borderBottomRightRadius: 5,
+    borderWidth: 1, borderColor: 'rgba(106, 174, 255, 0.36)', shadowColor: '#228dff', shadowOpacity: 0.12, shadowRadius: 12, elevation: 2 },
   assistantBubble: { backgroundColor: ASSISTANT_BUBBLE_BG, alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
   bubbleText: { color: '#e2e8f0', fontSize: 15, lineHeight: 22 },
   // Response actions and provenance sit below the page-style reply.
@@ -2368,7 +2450,8 @@ const styles = StyleSheet.create({
   // readable narration tail. Deliberately brighter and larger than the old
   // muted 11px line, so the live work is legible at a glance.
   foldAvatar: { width: 18, height: 18, borderRadius: 6 },
-  foldLine: { paddingVertical: 5 },
+  foldLine: { paddingVertical: 8, paddingHorizontal: 10, borderRadius: 12,
+    backgroundColor: 'rgba(11, 27, 58, 0.5)', borderWidth: 1, borderColor: 'rgba(71, 129, 214, 0.18)' },
   foldRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   // The lead (`Reasoning`, `Reading a file`, `Completed`) with its status dot.
   foldLead: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
@@ -2380,8 +2463,9 @@ const styles = StyleSheet.create({
   foldDot: { color: '#6b7ba3', fontSize: 11 },
   foldChevron: { marginLeft: 4 },
   foldActive: { color: '#93a1c4', fontSize: 12, fontWeight: '600', marginTop: 3 },
-  foldTail: { color: '#b9c6e6', fontSize: 13, lineHeight: 19, marginTop: 6 },
-  foldExpand: { paddingTop: 6, gap: 1 },
+  foldTail: { color: '#c2d4f5', fontSize: 13, lineHeight: 19, marginTop: 7, paddingLeft: 11, paddingRight: 4 },
+  foldExpand: { paddingTop: 8, paddingLeft: 10, paddingRight: 3, borderLeftWidth: 1,
+    borderLeftColor: 'rgba(63, 164, 255, 0.45)', marginLeft: 6, gap: 2 },
   foldDetail: { color: '#aab6d6', fontSize: 12.5, lineHeight: 18, marginBottom: 6 },
   // One collapsible block per step, hidden until tapped, like Claude's groups.
   eventBlock: { paddingVertical: 1 },
@@ -2428,28 +2512,49 @@ const styles = StyleSheet.create({
   modeTextActive: { color: '#0f172a' },
 
   approvalBackdrop: {
-    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(2, 6, 23, 0.7)',
-    justifyContent: 'center', padding: 20,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 50,
+    backgroundColor: 'rgba(2, 9, 28, 0.82)', justifyContent: 'center', paddingHorizontal: 16,
+    paddingVertical: 18,
   },
   approvalCard: {
-    backgroundColor: '#0f172a', borderRadius: 18, padding: 18,
-    borderWidth: 1, borderColor: '#334155',
+    width: '100%', maxHeight: '92%', alignSelf: 'center',
+    backgroundColor: 'rgba(9, 24, 55, 0.98)', borderRadius: 22, padding: 17,
+    borderWidth: 1, borderColor: 'rgba(74, 144, 255, 0.48)',
+    shadowColor: '#168bff', shadowOpacity: 0.2, shadowRadius: 20, elevation: 12,
   },
-  approvalTitle: { color: '#f8fafc', fontSize: 18, fontWeight: '700', marginBottom: 10 },
-  approvalText: { color: '#e2e8f0', fontSize: 14, lineHeight: 20, marginBottom: 8 },
-  approvalMeta: { color: '#cbd5e1', fontSize: 13, marginBottom: 4 },
+  approvalHeading: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 9 },
+  approvalTitle: { color: '#f1f7ff', fontSize: 17, lineHeight: 23, fontWeight: '700', flex: 1 },
+  approvalContent: { flexShrink: 1, maxHeight: '68%' },
+  approvalContentInner: { paddingBottom: 8, gap: 3 },
+  approvalText: { color: '#c4d3ee', fontSize: 14, lineHeight: 21, marginBottom: 8 },
+  approvalQuestion: { color: '#e3eeff', fontSize: 14, lineHeight: 21, fontWeight: '600', marginTop: 4, marginBottom: 8 },
+  approvalMeta: { color: '#9db2d9', fontSize: 12, lineHeight: 18, marginBottom: 5 },
+  approvalField: { gap: 6, paddingTop: 9, paddingBottom: 8, borderTopWidth: 1, borderTopColor: 'rgba(86, 137, 219, 0.2)' },
+  approvalFieldTitle: { color: '#e6f1ff', fontSize: 14, fontWeight: '700' },
+  approvalChoices: { gap: 7, paddingTop: 2 },
+  approvalChoice: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(111, 158, 235, 0.3)', backgroundColor: 'rgba(19, 42, 83, 0.72)' },
+  approvalChoiceActive: { borderColor: '#47b9ff', backgroundColor: 'rgba(28, 93, 165, 0.46)' },
+  approvalChoiceText: { color: '#c8d8f4', fontSize: 13, lineHeight: 18 },
+  approvalChoiceTextActive: { color: '#f2f8ff', fontWeight: '700' },
+  approvalInput: { minHeight: 44, maxHeight: 110, color: '#edf5ff', fontSize: 14, lineHeight: 20,
+    paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1,
+    borderColor: 'rgba(111, 158, 235, 0.32)', backgroundColor: 'rgba(3, 14, 36, 0.72)' },
   approvalCode: {
-    color: '#e2e8f0', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 12,
-    backgroundColor: '#020617', borderRadius: 8, padding: 10, marginVertical: 8,
+    color: '#d5e5ff', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 12,
+    backgroundColor: 'rgba(2, 11, 29, 0.9)', borderRadius: 10, padding: 10, marginVertical: 8,
   },
-  approvalButtons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
+  approvalButtons: { flexDirection: 'column-reverse', gap: 8, marginTop: 10, paddingTop: 10,
+    borderTopWidth: 1, borderTopColor: 'rgba(86, 137, 219, 0.25)' },
   approvalButton: {
-    paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12,
-    borderWidth: 1, borderColor: '#334155',
+    minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10,
+    borderRadius: 13, borderWidth: 1, borderColor: 'rgba(121, 161, 224, 0.35)',
+    backgroundColor: 'rgba(24, 48, 91, 0.8)',
   },
-  denyButton: { borderColor: '#f87171' },
-  approveButton: { backgroundColor: '#8f9be8', borderColor: '#8f9be8' },
-  approvalButtonText: { color: '#e2e8f0', fontWeight: '700', fontSize: 14 },
+  approvalDisabled: { opacity: 0.45 },
+  denyButton: { borderColor: 'rgba(248, 113, 113, 0.55)' },
+  approveButton: { backgroundColor: '#55baff', borderColor: '#55baff' },
+  approvalButtonText: { color: '#dceaff', fontWeight: '700', fontSize: 14 },
+  approvalError: { color: '#ff9b9b', fontSize: 12, lineHeight: 17, marginTop: 8 },
 
   micStatus: {
     color: '#8f9be8', fontSize: 12, fontWeight: '600', textAlign: 'center', marginBottom: 8

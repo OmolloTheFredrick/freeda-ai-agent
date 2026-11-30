@@ -757,3 +757,27 @@ restarted and the updated mobile bundle is opened.
 - Static regression checks cover the copy handler, composer edit/focus path,
   and both prompt rendering paths. Device spacing and touch behavior remain
   UNKNOWN until the mobile app is reloaded on a device.
+
+## 13. Mobile recovery and question cards (0128)
+
+- Keep the mobile transcript aligned with the improved workspace: a blue glass
+  user prompt, a clearly outlined turn fold, a bright progress tail, and nested
+  event/thought/response folds above the page-style final answer.
+- Refresh the exact session carried by a recovered turn. A locally started
+  turn without a session id asks the bridge to resolve the current mode's
+  session; do not substitute the chat-list filename, which is not a reliable
+  live-journal key for code mode.
+- Show refresh failure or an empty status result inside the recovery card so a
+  tap has a visible outcome. Refresh updates the matching local snapshot, and
+  Retry/Continue remain gated by the existing recovery policy.
+- Keep the OpenCode user turn append call compatible with older
+  `code_backend.append_turn` signatures. Newer backends attach captured system
+  and injected prompt details through `set_prompt_details` after appending.
+- Mobile approval cards render structured fields from `ApprovalRequest.fields`
+  in a scrollable blue glass card. Required fields gate submission; text,
+  single-choice and multi-choice answers pass through `approval.resolve` and
+  the relay to `ApprovalDecision.answers`. A failed answer leaves the card open
+  and displays the error so it can be retried.
+- Verification is pending: check TypeScript and Expo lint, then validate on a
+  phone that code-mode failure recovery refreshes, and that approval and
+  question cards can be answered with a short keyboard-visible viewport.

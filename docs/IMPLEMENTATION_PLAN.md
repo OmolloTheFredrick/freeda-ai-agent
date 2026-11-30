@@ -1086,3 +1086,23 @@ See `docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0122.
 - Verification: focused routing tests **18 passed**; recovery/fold tests
   **42 passed**; full suite **1071 passed**; memory eval **41/41** and recall
   eval **11/11**. See decision 0121 and incident 012.
+
+### 22.35 Mobile chat recovery and question cards — implementation pending verification (0128)
+
+- The mobile turn error `append_turn() got an unexpected keyword argument
+  'prompt_details'` came from the OpenCode adapter passing prompt metadata to an
+  older committed `append_turn` signature. The adapter now appends first and
+  uses the optional metadata setter when present, preserving turn execution on
+  older bridge versions.
+- The recovery card now reports refresh errors and empty status results inline;
+  adopted turns query their journal session, while local turns let the bridge
+  resolve the mode's current session.
+- Mobile approval cards support `ApprovalRequest.fields`, required-value
+  checks, single and multiple option selection, typed answers, and answer
+  delivery through both the local broker and approval relay. Failed submissions
+  leave the card visible.
+- Chat styling is adjusted toward the improved workspace's blue glass surface
+  and nested fold hierarchy.
+- Decision 0128 records the verified call-signature mismatch and the mobile
+  behavior choices. Typecheck, Expo lint, device rendering, and live process
+  restart verification are pending.

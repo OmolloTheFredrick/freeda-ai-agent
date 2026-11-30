@@ -19,6 +19,16 @@ export type Approval = {
   approve_label: string;
   deny_label: string;
   options: { id: string; label: string }[];
+  fields?: {
+    key: string;
+    title?: string;
+    description?: string;
+    type?: string;
+    multiple?: boolean;
+    required?: boolean;
+    custom?: boolean;
+    options?: { value: string; label?: string; description?: string }[];
+  }[];
 };
 
 export type FileChip = { name: string; mime: string; uri?: string };
@@ -516,8 +526,8 @@ export class GatewayClient {
     return this.request('chat.stop', {});
   }
 
-  liveTurn(): Promise<LiveTurnSnapshot> {
-    return this.request('chat.live', {});
+  liveTurn(session?: string): Promise<LiveTurnSnapshot> {
+    return this.request('chat.live', session ? { session } : {});
   }
 
   /** Continue a turn started on another device, so approvals arrive here. */
@@ -754,8 +764,8 @@ export class GatewayClient {
     return this.request('bridge.restart', { reason });
   }
 
-  resolveApproval(id: string, approved: boolean, option = ''): Promise<unknown> {
-    return this.request('approval.resolve', { id, approved, option });
+  resolveApproval(id: string, approved: boolean, option = '', answers: Record<string, unknown> = {}): Promise<unknown> {
+    return this.request('approval.resolve', { id, approved, option, answers });
   }
 
   async transcribe(audioBase64: string, format: string): Promise<string> {

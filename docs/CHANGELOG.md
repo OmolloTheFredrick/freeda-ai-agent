@@ -39,6 +39,30 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-30 — mobile recovery and approval questions work across bridge versions (0128)
+
+- Status: implemented in source; runtime and device rendering pending.
+- Why: mobile code turns failed while saving prompt details, recovery status had
+  no clear refresh result, and structured approval questions were not rendered
+  or answerable on mobile.
+- What changed: the OpenCode adapter no longer passes `prompt_details` to
+  `append_turn`; it uses `set_prompt_details` when available, so an older
+  backend signature cannot abort the turn. Recovery refresh queries a carried
+  journal session when available, refreshes the matching local snapshot, and
+  reports empty/error outcomes in the card. Mobile approval cards now render
+  required text and choice fields, submit answers through the bridge and relay,
+  and remain open with an inline error if submission fails. The mobile turn
+  fold and user prompt use clearer blue glass surfaces consistent with the
+  improved workspace.
+- Flags: none; existing mobile flows are updated in place.
+- Verification: baseline full suite **1098 passed, 11 failed** before these
+  edits; the same pre-existing failures were present in that run. No post-edit
+  test suite was run. Mobile TypeScript check, Expo lint, and `git diff --check`
+  passed. Device rendering and bridge/workspace restart verification are
+  **UNKNOWN**.
+- References: decision 0128; `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` §13;
+  `docs/IMPLEMENTATION_PLAN.md` §22.35.
+
 ## 2026-11-30 — mobile user prompts gain Copy and Edit actions (0127)
 
 - Status: shipped in source; device rendering is pending.

@@ -222,6 +222,19 @@ class OpenCodeAgent:
             stored = str(resume.get("session") or "")
             cont_latest = False
             prompt = lqc.CODE_CONTINUE if stored else fallback_prompt
+        system_text = "\n\n".join(p for p in (caller_system, lqc.OPENCODE_SYSTEM) if p)
+        prompt_body = str(prompt or "")
+        if system_text and prompt_body.startswith(system_text):
+            prompt_body = prompt_body[len(system_text):].lstrip()
+        current_marker = "CURRENT USER REQUEST — THIS IS THE TASK FOR THIS TURN."
+        injected_text = prompt_body.rsplit(current_marker, 1)[0].strip() if current_marker in prompt_body else prompt_body
+        prompt_details = {
+            "system_prompt": system_text,
+            "system_label": "Effective system instructions for OpenCode",
+            "system_note": f"OpenCode · {provider.model}",
+            "injected_prompt": injected_text,
+        }
+        emit("prompt_details", **prompt_details)
         answer_parts: list[str]
         carried_blocks = [dict(block) for block in ((resume or {}).get("blocks") or [])
                           if isinstance(block, dict)]
@@ -258,7 +271,14 @@ class OpenCodeAgent:
         # canonical log preserves the actual order of the conversation. A
         # continuation must not record it a second time.
         if not host._code_user_recorded:
+            # Keep this call compatible with bridges that still have the older
+            # append_turn signature. Prompt metadata is attached separately by
+            # newer code_backend versions, so an older bridge never fails the
+            # whole user turn just because it cannot persist the disclosure yet.
             code_backend.append_turn(conv, "opencode", "user", user_text)
+            save_prompt_details = getattr(code_backend, "set_prompt_details", None)
+            if callable(save_prompt_details):
+                save_prompt_details(conv, "opencode", user_text, prompt_details)
             host._code_user_recorded = True
         # Why the fresh-session attempt is being made, for the notice it shows.
         # A vanished session and a request the provider rejected as too large
