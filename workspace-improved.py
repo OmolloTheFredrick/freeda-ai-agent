@@ -2496,7 +2496,7 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .new-proj-btn:hover { background: rgba(30, 64, 140, .45); border-color: rgba(140, 178, 255, .7);
   color: #dce8ff; }
 .project-last-worked { color:#8199c2; font-size:11px; line-height:1.35; padding-left:24px; }
-.project-card-actions .proj-pill-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:6px 13px; border-radius:999px; }
+.project-card-actions .proj-pill-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:6px 13px; border-radius:0; }
 .proj-pill-btn.is-active { color:#a9d8ff; background:rgba(38,126,225,.16); border:1px solid rgba(83,177,255,.42); box-shadow:inset 0 0 10px rgba(45,136,235,.12); }
 .proj-pill-btn.is-active:hover { color:#e1f3ff; background:rgba(42,142,247,.25); border-color:rgba(105,201,255,.65); }
 .proj-pill-btn:disabled { opacity:.36; cursor:not-allowed; }
