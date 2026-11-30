@@ -39,6 +39,27 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-30 — the improved workspace continues failed turns with a state-aware handover (0125)
+
+- Status: shipped (improved workspace preview; still behind
+  `FREEDA_TURN_RECOVERY_UI`, default off).
+- Why: the owner asked to continue or resume turns after terminal errors, with
+  special care for `APIError: request timed out after 600s`, and requested a
+  recovery surface that fits the improved workspace.
+- What changed: the improved workspace styles the existing validated recovery
+  actions in its blue glass theme, restores the card when reopening a failed
+  chat or project session, and labels Continue and Retry distinctly. Continue
+  injects a handover containing the original request, visible partial response,
+  and safe tool/event activity names. It asks Freeda to inspect current state
+  before repeating uncertain side effects. A fresh-session continuation now
+  starts this handover instead of opening an empty session.
+- Flags: `FREEDA_TURN_RECOVERY_UI` (default off); disabling it removes the card
+  and actions. Existing status and stopped-work checks remain required.
+- Verification: tests were not run. Source syntax and `git diff --check` were
+  reviewed; the improved window was not restarted, so live UI behavior remains
+  UNKNOWN until opened.
+- References: decision 0125; `docs/TURN_FAILURE_RECOVERY_PLAN.md`.
+
 ## 2026-11-29 — the improved preview gets real projects, sessions, modes and approvals (0124)
 
 - Status: shipped (preview only; `workspace.py` unchanged, no flag moved).

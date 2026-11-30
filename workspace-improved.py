@@ -943,6 +943,7 @@ _BRIDGE_JS = r"""
     }
     configureTranscript(data);
     renderItems(data.items || []);
+    attachRecoveryToLatestTurn();
     setHeadings(title || (data.session && data.session.title) || String(id));
     markActiveSession(id);
     refreshModelInfo();
@@ -1856,6 +1857,7 @@ _BRIDGE_JS = r"""
     logLine('open chat: ' + (data.title || name));
     configureTranscript(data);
     renderItems(data.items || []);
+    attachRecoveryToLatestTurn();
     if (data.warning) logLine(data.warning, 'amber');
     setHeadings(data.title || name);
     markActiveSession(name);
@@ -2114,16 +2116,59 @@ _BRIDGE_JS = r"""
   });
 
   async function attachRecovery(root) {
-    if (!root || !window.FREEDA_TURN_RECOVERY_ENABLED) return;
+    if (!root || root.querySelector('.freeda-extra-actions') || !window.FREEDA_TURN_RECOVERY_ENABLED) return;
     try {
       const result = await bridgeCall('turn_recovery_html', '');
       if (!result || !result.html || !root.isConnected) return;
       const host = document.createElement('div');
       host.innerHTML = result.html;
+      decorateRecovery(host);
       root.appendChild(host);
       icons(); scroll();
     } catch (e) { console.error('[improved] recovery', e); }
   }
+
+  function attachRecoveryToLatestTurn() {
+    const host = live();
+    const turns = host ? host.querySelectorAll(':scope > [data-assistant-turn]') : [];
+    if (turns.length) attachRecovery(turns[turns.length - 1]);
+  }
+
+  function decorateRecovery(container) {
+    const card = container && container.matches('.freeda-extra-actions')
+      ? container : container && container.querySelector('.freeda-extra-actions');
+    if (!card || card.dataset.improvedRecovery === '1') return;
+    card.dataset.improvedRecovery = '1';
+    card.classList.add('improved-recovery');
+    const head = card.querySelector('.freeda-extra-actions__head');
+    if (head) head.lastChild.textContent = 'Turn Recovery';
+    const title = card.querySelector('.freeda-extra-actions__title');
+    const isTimeout = /response|timed out|timeout/i.test((title && title.textContent) || '');
+    const message = card.querySelector('.freeda-extra-actions__message');
+    if (isTimeout && message && !message.dataset.timeoutNote) {
+      message.dataset.timeoutNote = '1';
+      message.textContent = 'The request timed out after a long wait. It may still have completed remotely, so Freeda will check what actually finished before continuing. Retrying the original request can repeat its actions.';
+    }
+    card.querySelectorAll('[data-recovery-action]').forEach((button) => {
+      const labels = { check_status: 'Check Previous Work', continue: 'Continue With Handover',
+        retry: 'Retry Original Request', fresh_session: 'Continue In A New Session',
+        check_availability: 'Check Availability', choose_model: 'Choose Another Model',
+        open_settings: 'Open Settings', retry_attachment: 'Try Attachment Again',
+        remove_attachment: 'Remove Attachment', reload_history: 'Reload History' };
+      const label = button.querySelector('span');
+      if (label && labels[button.dataset.recoveryAction]) label.textContent = labels[button.dataset.recoveryAction];
+    });
+    if (card.querySelector('[data-recovery-action="continue"]')) {
+      const handover = document.createElement('details');
+      handover.className = 'improved-recovery__handover';
+      handover.innerHTML = '<summary><i data-lucide="git-branch" class="ui-ico ui-ico-sm"></i><span>What Freeda Will Carry Forward</span><i data-lucide="chevron-down" class="ui-ico ui-ico-sm improved-recovery__chevron"></i></summary>' +
+        '<p>The original request, visible partial response, and recorded activity. Freeda will inspect the current state first and avoid repeating actions that already completed.</p>';
+      const messageNode = card.querySelector('.freeda-extra-actions__message');
+      if (messageNode) messageNode.insertAdjacentElement('afterend', handover);
+    }
+    icons();
+  }
+  window.FreedaRecoveryDecorate = decorateRecovery;
 
   window.FreedaBridge = {
     onEvent(kind, p) {
@@ -3018,6 +3063,41 @@ def build_page() -> str:
     # delegated click listener and the validated host handler. It must run after
     # the bridge is present, and it no-ops when FREEDA_TURN_RECOVERY_UI is off.
     html = workspace._enable_turn_recovery_page(html)
+    html = html.replace("</head>", r"""<style>
+.freeda-extra-actions.improved-recovery {
+  margin:12px 0 3px 38px; padding:15px 17px 16px; position:relative; overflow:hidden;
+  border:1px solid rgba(77,157,255,.25); border-left:2px solid rgba(67,184,255,.82);
+  border-radius:14px; color:#dceaff;
+  background:linear-gradient(118deg,rgba(17,51,107,.42),rgba(6,17,42,.73));
+  box-shadow:inset 0 1px rgba(190,222,255,.035),0 8px 26px rgba(0,6,22,.2);
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.improved-recovery .freeda-extra-actions__head { color:#79cfff; font-size:10px; letter-spacing:.15em; }
+.improved-recovery .freeda-extra-actions__spark { background:#57c9ff; box-shadow:0 0 11px rgba(70,185,255,.72); }
+.improved-recovery .freeda-extra-actions__title { color:#e7f1ff; font-size:14px; letter-spacing:.01em; }
+.improved-recovery .freeda-extra-actions__message { color:#a9bfdf; font-size:12px; line-height:1.62; }
+.improved-recovery .freeda-extra-actions__state { color:#8db8eb; font-size:11px; }
+.improved-recovery .freeda-extra-actions__state--ready { color:#7ee0ed; }
+.improved-recovery .freeda-extra-actions__buttons { gap:8px; margin-top:12px; }
+.improved-recovery .freeda-extra-actions__button { min-height:35px; padding:0 12px; border-radius:9px;
+  border-color:rgba(95,162,239,.25); color:#cfe5ff; background:rgba(14,39,82,.66);
+  font:600 11.5px Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+.improved-recovery .freeda-extra-actions__button:hover:not(:disabled) { border-color:rgba(82,193,255,.68);
+  background:rgba(24,67,127,.76); box-shadow:0 0 16px rgba(44,149,255,.14); }
+.improved-recovery .freeda-extra-actions__button--primary { border-color:rgba(66,180,255,.58);
+  color:#f4faff; background:linear-gradient(110deg,rgba(38,122,235,.86),rgba(35,155,214,.78));
+  box-shadow:0 0 17px rgba(42,144,255,.16); }
+.improved-recovery__handover { margin-top:10px; color:#9fb8dd; }
+.improved-recovery__handover summary { list-style:none; display:flex; align-items:center; gap:7px; width:max-content;
+  max-width:100%; cursor:pointer; color:#88baf0; font-size:11px; }
+.improved-recovery__handover summary::-webkit-details-marker { display:none; }
+.improved-recovery__handover .ui-ico { color:#69cfff; }
+.improved-recovery__chevron { margin-left:2px; transition:transform .18s ease; }
+.improved-recovery__handover:not([open]) .improved-recovery__chevron { transform:rotate(-90deg); }
+.improved-recovery__handover p { max-width:620px; margin:7px 0 0 23px; color:#91a9cf; font-size:11px; line-height:1.55; }
+@media (max-width:640px) { .freeda-extra-actions.improved-recovery { margin-left:0; } }
+@media (prefers-reduced-motion:reduce) { .improved-recovery__chevron { transition:none; } }
+</style></head>""", 1)
     return html
 
 

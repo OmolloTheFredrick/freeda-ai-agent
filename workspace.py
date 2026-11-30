@@ -4484,7 +4484,10 @@ def _enable_turn_recovery_page(html: str) -> str:
             // A status check swaps the whole block so the newly allowed
             // buttons arrive enabled, carrying the state line the host chose.
             if (action === 'check_status' && result && result.html && block) {
+              const parent = block.parentElement;
               block.outerHTML = result.html;
+              if (window.FreedaRecoveryDecorate && parent)
+                window.FreedaRecoveryDecorate(parent);
               return;
             }
             if (result && result.started) {
@@ -7786,15 +7789,61 @@ class WorkspaceApi:
             return False
 
     @staticmethod
-    def _continue_prompt() -> str:
-        """The prompt that asks a resumable session to carry on where it stopped."""
-        try:
-            from local_qwen_client import CODE_CONTINUE
+    def _continue_prompt(snapshot: Optional[dict[str, Any]] = None) -> str:
+        """Build a compact handover for a user-approved continuation.
 
-            return str(CODE_CONTINUE)
-        except Exception:  # noqa: BLE001
-            return ("Continue from where you stopped; carry on with my last request "
-                    "using the work already done, and don't repeat finished steps.")
+        The live journal keeps the original request, visible partial response,
+        and a structured activity timeline. Use those as handover material, but
+        never include hidden reasoning or raw tool arguments/results. A timeout
+        can happen after a remote provider accepted the request, so the next
+        turn is explicitly asked to inspect current state before repeating any
+        side effect.
+        """
+        snap = snapshot if isinstance(snapshot, dict) else {}
+        original = " ".join(str(snap.get("prompt") or "").split())
+        if len(original) > 12_000:
+            original = original[:8_000] + "\n[Middle of the original request omitted]\n" + original[-4_000:]
+        partial = str(snap.get("text") or "").strip()[-6_000:]
+        blocks = snap.get("blocks") if isinstance(snap.get("blocks"), list) else []
+        activity: list[str] = []
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            kind = str(block.get("kind") or "")
+            if kind == "tool":
+                name = " ".join(str(block.get("name") or "tool").split())[:80]
+                state = "failed" if block.get("error") else "ran"
+                item = f"{name} ({state})"
+            elif kind == "event":
+                item = " ".join(str(block.get("name") or "event").split())[:80]
+            else:
+                continue
+            if item and item not in activity:
+                activity.append(item)
+        activity_text = "; ".join(activity[-20:])
+        recovery = snap.get("recovery") if isinstance(snap.get("recovery"), dict) else {}
+        category = str(recovery.get("category") or "").replace("_", " ")
+        timeout_note = (
+            "The previous request may have completed remotely even though its "
+            "response timed out. Verify the current state before repeating work.\n\n"
+            if category == "timeout" else ""
+        )
+        handover = [
+            "Continue the interrupted turn from the saved conversation and current workspace state.",
+            timeout_note.rstrip(),
+            "First inspect what actually completed. Treat the saved timeline and partial response as clues, "
+            "not proof that a side effect succeeded. Do not repeat completed edits, commands, commits, "
+            "messages, or other external actions. If an action's outcome is uncertain, check its current "
+            "state before doing it again. Then complete the remaining parts of the original request and "
+            "report what is done and anything still blocked.",
+        ]
+        if original:
+            handover.extend(["Original user request:", original])
+        if activity_text:
+            handover.extend(["Recorded activity (tool names/status only):", activity_text])
+        if partial:
+            handover.extend(["Partial visible response (may be incomplete):", partial])
+        return "\n\n".join(part for part in handover if part)
 
     def turn_recovery_action(self, turn_id: str, action: str) -> dict[str, Any]:
         """Refresh the turn status, or start its approved recovery action.
@@ -7853,20 +7902,31 @@ class WorkspaceApi:
         if mode not in self._TOGGLES:
             mode = "chat"
         if action == "fresh_session":
-            self._recovered.add(turn_id)
+            text = self._continue_prompt(snapshot)
+            with self._lock:
+                if self._active:
+                    return {"ok": False,
+                            "message": "Freeda is still working, so nothing was started."}
+                if turn_id in self._recovered:
+                    return {"ok": False, "message": "This turn was already recovered."}
+                self._recovered.add(turn_id)
             self.new_session()
-            return {"ok": True, "started": True, "message": "Started a fresh session."}
+            self.ask(text, mode)
+            return {"ok": True, "started": True, "mode": mode,
+                    "message": "Continuing with a handover in a fresh session."}
         if action == "retry":
             text = str(snapshot.get("prompt") or "").strip()
             if not text:
                 return {"ok": False,
                         "message": "The original request was not saved, so there is nothing to retry."}
         else:
-            text = self._continue_prompt()
+            text = self._continue_prompt(snapshot)
         with self._lock:
             if self._active:
                 return {"ok": False,
                         "message": "Freeda is still working, so nothing was started."}
+            if turn_id in self._recovered:
+                return {"ok": False, "message": "This turn was already recovered."}
             self._recovered.add(turn_id)
         self.ask(text, mode)
         return {"ok": True, "started": True, "mode": mode,

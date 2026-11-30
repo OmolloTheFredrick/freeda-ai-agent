@@ -23,6 +23,7 @@ Format follows the spec: question, finding, consequence.
 - `0122-desktop-turn-recovery-enabled-actions.md` — after a status check confirms the previous desktop turn stopped, the recovery card enables Continue (resume prompt) and Retry (saved prompt) once per turn id; still behind `FREEDA_TURN_RECOVERY_UI`.
 - `0123-failed-turn-never-shows-narration.md` — a failed or stopped turn's reply is empty and its narration stays in the fold; a completed turn records its last text as the reply, and a restart waits for any in-process assistant turn.
 - `0124-improved-workspace-session-modes.md` — the improved preview remembers a mode per session (`~/.freeda/workspace_session_modes.json`), opens a project's "Default Session" on click, feeds its Session Log from the real bridge log, and answers approvals with the broker's full payload; `workspace.py` is unchanged.
+- `0125-improved-workspace-recovery-handover.md` — restyle turn recovery for the improved workspace, restore it on reopened failed sessions, and continue with a handover that checks state before repeating effects after timeouts.
 
 ## Template
 

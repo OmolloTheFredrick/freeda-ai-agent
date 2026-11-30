@@ -1014,6 +1014,16 @@ See `docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0122.
   the previous turn stopped and nothing is running here; each action starts at
   most one turn per turn id and re-checks the turn, session and busy state.
   Mobile stays status-only (0119). Still behind `FREEDA_TURN_RECOVERY_UI`.
+- Improved-workspace follow-up: the failed-turn card now uses the improved
+  workspace's blue glass styling and plain-language actions. Continue injects a
+  compact handover with the original request, visible partial response, and
+  tool/event names (not hidden reasoning, raw arguments, or results). It tells
+  Freeda to inspect current state before repeating side effects, especially
+  after a provider timeout whose remote outcome may be unknown. “Continue in a
+  fresh session” now actually starts that handover in the fresh session instead
+  of leaving the user at an empty chat. Recovery cards are also restored when
+  reopening a failed chat/project session. The status-check and stopped-work
+  gates remain in place; Retry stays an explicit user choice.
 - Verification 2026-11-29 (decision 0122): focused recovery tests **25 passed**
   (`tests/test_turn_recovery.py tests/test_turn_recovery_component.py`); full
   suite **1080 passed** (up from the 1068 recorded for the earlier slice);
