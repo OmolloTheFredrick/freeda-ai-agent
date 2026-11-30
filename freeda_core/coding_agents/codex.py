@@ -87,6 +87,15 @@ class CodexAgent:
         emit = lqc._emitter(on_event)
         preamble = "\n\n".join(p for p in (host._noted(caller_system, "Codex",
                                                       model or "default"), lqc.OPENCODE_SYSTEM) if p)
+        try:
+            injected = code_backend.handoff(host._code_conversation(), "codex")[0]
+        except Exception:
+            injected = ""
+        prompt_details = {"system_prompt": preamble,
+                          "system_label": "Effective system instructions for Codex",
+                          "system_note": f"Codex · {model or 'default'}",
+                          "injected_prompt": injected}
+        emit("prompt_details", **prompt_details)
         cx = codex_agent.agent()
         started = time.monotonic()
         # C3: map the narrowed grant to Codex's sandbox/approval. With no grant
@@ -106,11 +115,16 @@ class CodexAgent:
                 result = await asyncio.wrap_future(future)
             except asyncio.CancelledError:
                 future.cancel()
+                code_backend.append_turn(host._code_conversation(), "codex", "user", record_text,
+                                        prompt_details=prompt_details)
                 raise
             except Exception as exc:
+                code_backend.append_turn(host._code_conversation(), "codex", "user", record_text,
+                                        prompt_details=prompt_details)
                 raise lqc.APIError(f"Codex request failed: {exc}") from exc
             finally:
                 self._future = None
+        code_backend.set_prompt_details(host._code_conversation(), "codex", record_text, prompt_details)
         continued_text = str(result.get("text") or "").strip()
         answer = lqc._strip_fake_tool_calls((carry + ("\n\n" if carry and continued_text else "") +
                                          continued_text).strip())

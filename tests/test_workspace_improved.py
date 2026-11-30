@@ -57,6 +57,15 @@ def test_a_bridge_failure_is_written_to_the_log(improved):
     assert "logLine('bridge error: ' + method" in js
 
 
+def test_turn_errors_render_before_recovery_without_entering_the_response(improved):
+    js = improved._BRIDGE_JS
+    assert "function addTurnErrorFold(root, message)" in js
+    error = js.index("addTurnErrorFold(root, p.error")
+    assert error < js.index("attachRecovery(root)", error)
+    assert "appendText('\\n[error] '" not in js
+    assert ".improved-turn-error__body" in improved._TRANSPARENCY_CSS
+
+
 def test_the_session_log_hook_drops_the_mockups_demo_rows(improved):
     html = (
         '<div class="rounded-xl px-2.5 py-2 space-y-1 overflow-y-auto '

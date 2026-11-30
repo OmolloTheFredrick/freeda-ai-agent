@@ -5152,6 +5152,12 @@ class _OpenCodeProjectService:
                 files = cls._user_files(msg)
                 if (isinstance(text, str) and text.strip()) or files:
                     item = {"kind": "user", "text": text if isinstance(text, str) else ""}
+                    if isinstance(msg.get("prompt_details"), dict):
+                        item["prompt_details"] = msg["prompt_details"]
+                    elif isinstance(text, str):
+                        recovered = cls._recover_opencode_prompt_details(text)
+                        if recovered:
+                            item["prompt_details"] = recovered
                     if files:
                         item.update(id=str(msg.get("id") or ""), files=files)
                     items.append(item)
@@ -5270,12 +5276,31 @@ class _OpenCodeProjectService:
                 items.append({"kind": "event", "label": mtype, "payload": msg})
         return items
 
+    @staticmethod
+    def _recover_opencode_prompt_details(text: str) -> dict[str, str]:
+        """Recover legacy details only when the saved native prompt has our markers."""
+        current = "CURRENT USER REQUEST — THIS IS THE TASK FOR THIS TURN."
+        background = "HISTORICAL CONTEXT — BACKGROUND ONLY."
+        if current not in text or background not in text:
+            return {}
+        before_current, _, _request = text.partition(current)
+        system, _, injected = before_current.partition(background)
+        if not system.strip():
+            return {}
+        return {
+            "system_prompt": system.strip(),
+            "system_label": "Recovered from the saved OpenCode prompt",
+            "system_note": "Recovered from this turn's stored OpenCode request.",
+            "injected_prompt": injected.strip(),
+        }
+
     @classmethod
     def _woven_items(cls, msg: dict[str, Any]) -> list[dict[str, Any]]:
         """Render a canonical code turn, retaining its reasoning and tools."""
         text = str(msg.get("text") or "")
         if msg.get("role") == "user":
-            return [{"kind": "user", "text": text}] if text.strip() else []
+            return [{"kind": "user", "text": text,
+                     "prompt_details": msg.get("prompt_details") or {}}] if text.strip() else []
         name = cls._BACKEND_NAMES.get(str(msg.get("backend") or ""),
                                       str(msg.get("backend") or "another agent").title())
         blocks = msg.get("blocks") if isinstance(msg.get("blocks"), list) else []
@@ -5740,7 +5765,8 @@ class _OpenCodeProjectService:
                             "tools": list(row.get("tools") or []),
                             "blocks": list(row.get("blocks") or []),
                             "reasoning": str(row.get("reasoning") or ""),
-                            "model": str(row.get("model") or "")})
+                            "model": str(row.get("model") or ""),
+                            "prompt_details": row.get("prompt_details") or {}})
         return out
 
     def _weave(self, session_id: str, entry: dict[str, Any]) -> None:
@@ -5751,13 +5777,31 @@ class _OpenCodeProjectService:
 
             conv = code_backend.conversation_for("opencode", session_id)
             woven = self.woven_messages(conv) if conv else []
+            all_rows = self.woven_messages(conv, include_opencode=True) if conv else []
         except Exception as exc:
             print(f"[workspace] weave {session_id}: {exc}", flush=True)
             return
         if not woven:
-            return
+            woven = []
+        # OpenCode's native transcript is shown instead of a duplicate woven
+        # user row. Copy saved prompt details onto that native row by exact
+        # authored text so capture survives refresh and older-message paging.
+        prompt_rows: dict[str, dict[str, Any]] = {}
+        for row in all_rows:
+            if row.get("type") == "woven" and row.get("role") == "user" and row.get("prompt_details"):
+                prompt_rows[str(row.get("text") or "").strip()] = row["prompt_details"]
         merged: list[Any] = []
         native = [m for m in entry["messages"] if not (isinstance(m, dict) and m.get("type") == "woven")]
+        for msg in native:
+            if not isinstance(msg, dict) or str(msg.get("type") or "").lower() != "user":
+                continue
+            text = msg.get("text")
+            if not isinstance(text, str) or not text.strip():
+                meta = msg.get("metadata")
+                text = meta.get("displayText") if isinstance(meta, dict) else ""
+            detail = prompt_rows.get(str(text or "").strip())
+            if detail:
+                msg["prompt_details"] = detail
         j = 0
         last = 0.0
         for msg in native:

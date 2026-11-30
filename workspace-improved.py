@@ -844,7 +844,21 @@ _BRIDGE_JS = r"""
     try { await navigator.clipboard.writeText(text); showToast('Conversation copied'); }
     catch (_) { showToast('Could not copy the conversation.'); }
   }
-  async function copyUiText(text, label) {
+  function setCopyFeedback(button, label) {
+    if (!button) return;
+    clearTimeout(button._copyResetTimer);
+    button.classList.add('is-copied');
+    button.setAttribute('aria-label', 'Copied ' + label.toLowerCase());
+    button.title = 'Copied';
+    button.innerHTML = '<svg class="ui-ico ui-ico-sm copy-feedback-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
+    button._copyResetTimer = setTimeout(() => {
+      button.classList.remove('is-copied');
+      button.setAttribute('aria-label', 'Copy ' + label.toLowerCase());
+      button.title = 'Copy ' + label.toLowerCase();
+      button.innerHTML = '<svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+    }, 1500);
+  }
+  async function copyUiText(text, label, button) {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
       else {
@@ -852,6 +866,7 @@ _BRIDGE_JS = r"""
         document.body.appendChild(area); area.select(); const copied = document.execCommand('copy'); area.remove();
         if (!copied) throw new Error('copy failed');
       }
+      setCopyFeedback(button, label);
       showToast(label + ' copied');
     } catch (_) { showToast('Could not copy ' + label.toLowerCase() + '.'); }
   }
@@ -911,15 +926,9 @@ _BRIDGE_JS = r"""
       } else {
         await copyRichFallback();
       }
-      button.classList.add('is-copied'); button.setAttribute('aria-label', 'Copied response'); button.title = 'Copied';
-      button.innerHTML = '<i data-lucide="check" class="ui-ico ui-ico-sm"></i>'; icons();
-      clearTimeout(button._copyResetTimer);
-      button._copyResetTimer = setTimeout(() => {
-        button.classList.remove('is-copied'); button.setAttribute('aria-label', 'Copy response'); button.title = 'Copy response';
-        button.innerHTML = '<i data-lucide="copy" class="ui-ico ui-ico-sm"></i>'; icons();
-      }, 1600);
+      setCopyFeedback(button, 'response');
     } catch (_) {
-      await copyUiText(plain, 'Response');
+      await copyUiText(plain, 'Response', button);
     }
   }
   function exportTranscript() {
@@ -967,6 +976,7 @@ _BRIDGE_JS = r"""
     const current = cur && cur.root ? cur.root.previousElementSibling : null;
     const cards = Array.from(document.querySelectorAll('#liveMessages > [data-prompt-disclosure]'));
     const card = current && current.matches('[data-prompt-disclosure]') ? current : cards[cards.length - 1];
+    pendingPromptDetails = Object.assign({}, pendingPromptDetails || {}, detail || {});
     if (!card) return;
     detail = detail || {};
     card.querySelector('.prompt-system-note').textContent = String(detail.system_note || detail.system_label || '');
@@ -1020,7 +1030,8 @@ _BRIDGE_JS = r"""
     cur = { root, thoughts: thoughtBody.firstElementChild, tools: root.querySelector('[data-chat-body="tools"]'),
       response: root.querySelector('[data-chat-body="response"]'), thoughtSteps: 0, toolCount: 0, thoughtCount: root.querySelector('[data-chat-section="thoughts"] .section-count'),
       toolCountLabel: root.querySelector('[data-chat-section="tools"] .section-count'),
-      status: root.querySelector('.turn-status'), spinner: root.querySelector('.turn-spinner'), finalText: null };
+      status: root.querySelector('.turn-status'), spinner: root.querySelector('.turn-spinner'), finalText: null,
+      replaceResponseOnNextText: false };
     icons(); scroll();
     return cur;
   }
@@ -1061,6 +1072,22 @@ _BRIDGE_JS = r"""
     const turn = activityTurn(); if (!turn) return null;
     turn.thoughts.appendChild(detail); incrementThoughtCount(turn);
     icons(); scroll(); return detail;
+  }
+  function addTurnErrorFold(root, message) {
+    if (!root) return null;
+    const prior = root.querySelector('.improved-turn-error');
+    if (prior) prior.remove();
+    const fold = document.createElement('details');
+    fold.className = 'improved-turn-error';
+    const summary = document.createElement('summary');
+    summary.innerHTML = '<i data-lucide="circle-alert" class="ui-ico ui-ico-sm"></i><span>Error Details</span><i data-lucide="chevron-down" class="ui-ico ui-ico-xs fold-chevron"></i>';
+    const body = document.createElement('pre');
+    body.className = 'improved-turn-error__body';
+    body.textContent = String(message || 'Freeda could not finish this turn.');
+    fold.append(summary, body);
+    root.appendChild(fold);
+    icons(); scroll();
+    return fold;
   }
   function incrementThoughtCount(turn) {
     const count = turn.thoughts ? turn.thoughts.children.length : 0;
@@ -1129,14 +1156,15 @@ _BRIDGE_JS = r"""
       const kind = String((item && item.kind) || '');
       if (kind === 'user') {
         if (cur) endAssistant(true);
-        appendUser(item.text || '', item.files || [], false, item.id || ''); cur = null; continue;
+        appendUser(item.text || '', item.files || [], false, item.id || '', item.prompt_details); cur = null; continue;
       }
       if (kind === 'assistant') {
         let narration = false;
         for (let next = index + 1; next < rows.length && String((rows[next] && rows[next].kind) || '') !== 'user'; next++) {
           if (['assistant', 'reasoning', 'tool'].includes(String((rows[next] && rows[next].kind) || ''))) { narration = true; break; }
         }
-        if (narration) { addThoughtBlock(item.text || '', 'Narration', 'message-square-text'); continue; }
+        // Narration is transient; only the final response is retained in history.
+        if (narration) continue;
         const turn = ensureTurn(); if (!turn) continue;
         appendText(item.text || '');
         if (item.turn_meta) setTurnMetrics(turn, item.turn_meta);
@@ -1276,7 +1304,6 @@ _BRIDGE_JS = r"""
     const kind = String((block && block.kind) || '');
     if (kind === 'text') {
       if (block._index === lastTextIndex) appendText(String(block.text || ''));
-      else if (block.text) addThoughtBlock(String(block.text), 'Narration', 'message-square-text');
     } else if (kind === 'reasoning') addThoughtBlock(String(block.text || ''), 'Reasoning', 'brain');
     else if (kind === 'tool') toolCard({ id: 'snapshot-' + Math.random().toString(36).slice(2),
       name: block.name, args: block.args || {}, result: block.result || '', error: !!block.error }, false);
@@ -1434,7 +1461,7 @@ _BRIDGE_JS = r"""
     };
   }
 
-  function appendUser(text, files, record, messageId) {
+  function appendUser(text, files, record, messageId, savedPromptDetails) {
     const host = mount();
     if (!host) return;
     const parsedFiles = splitPromptAttachments(text);
@@ -1446,8 +1473,9 @@ _BRIDGE_JS = r"""
     });
     const promptParts = splitPromptText(text);
     text = promptParts.authored;
-    pendingPromptDetails = { injected_prompt: promptParts.injected,
-      system_prompt: '', system_note: 'System prompt details were not saved for this earlier turn.' };
+    pendingPromptDetails = Object.assign({ injected_prompt: promptParts.injected,
+      system_prompt: '', system_note: 'System prompt details were not saved for this earlier turn.' },
+      savedPromptDetails || {});
     host.insertAdjacentHTML('beforeend', `
       <div class="flex items-start gap-3.5 flex-row-reverse">
         <div class="w-9 h-9 rounded-full avatar-glow flex items-center justify-center shrink-0 mt-0.5">
@@ -1455,7 +1483,7 @@ _BRIDGE_JS = r"""
         </div>
         <div class="flex-1 min-w-0">
           <div class="neon-card rounded-2xl px-4 py-3 text-[13.5px] text-slate-100 whitespace-pre-wrap">${esc(text)}</div>
-          <div class="flex items-center justify-end gap-1 mt-1.5 pr-0.5"><button type="button" data-copy-prompt="${escAttr(text)}" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10" title="Copy prompt"><i data-lucide="copy" class="ui-ico ui-ico-sm"></i></button><button type="button" data-edit-prompt="${escAttr(text)}" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10" title="Edit prompt"><i data-lucide="pencil" class="ui-ico ui-ico-sm"></i></button></div>
+          <div class="flex items-center justify-end gap-1 mt-1.5 pr-0.5"><button type="button" data-copy-prompt="${escAttr(text)}" class="response-action prompt-copy-action" aria-label="Copy prompt" title="Copy prompt"><i data-lucide="copy" class="ui-ico ui-ico-sm"></i></button><button type="button" data-edit-prompt="${escAttr(text)}" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10" title="Edit prompt"><i data-lucide="pencil" class="ui-ico ui-ico-sm"></i></button></div>
         </div>
       </div>`);
     const promptCard = host.lastElementChild && host.lastElementChild.querySelector('.neon-card');
@@ -1473,6 +1501,12 @@ _BRIDGE_JS = r"""
 
   function appendText(text) {
     const turn = ensureTurn(); if (!turn) return;
+    if (turn.replaceResponseOnNextText) {
+      if (turn.finalText) turn.finalText.remove();
+      turn.finalText = null;
+      turn.response.classList.add('hidden');
+      turn.replaceResponseOnNextText = false;
+    }
     if (!turn.finalText) {
       turn.finalText = document.createElement('div');
       turn.finalText.className = 'chat-markdown text-[13.5px] text-slate-100 leading-relaxed';
@@ -1505,9 +1539,9 @@ _BRIDGE_JS = r"""
   }
   function foldResponseAsNarration() {
     if (!cur || !cur.finalText || !cur.finalText.dataset.rawMarkdown) return;
-    addThoughtBlock(cur.finalText.dataset.rawMarkdown, 'Narration', 'message-square-text');
-    cur.finalText.remove(); cur.finalText = null;
-    cur.response.classList.add('hidden');
+    // Keep the latest narration visible while tools or reasoning run. The next
+    // text segment replaces it in place.
+    cur.replaceResponseOnNextText = true;
   }
 
   function endAssistant(ok) {
@@ -1543,7 +1577,7 @@ _BRIDGE_JS = r"""
       const result = await window.pywebview.api.ask(text, currentMode.toLowerCase(), sendFiles);
       if (result && result.ok === false) throw new Error(result.error || 'Freeda could not start the turn.');
     }
-    catch (err) { appendText('\n[error] ' + err); window.FreedaBridge.setState('idle'); endAssistant(false); }
+    catch (err) { if (cur) window.FreedaBridge.onEvent('error', { error: String(err && err.message || err || 'Freeda could not finish this turn.') }); }
   }
   window.sendUserMessage = sendUserMessage;
 
@@ -1987,76 +2021,120 @@ _BRIDGE_JS = r"""
     bridgeCall('close_window');
   });
 
+  let approvalCurrent = null, approvalFields = [];
   function approvalCard(p) {
-    const host = live();
-    if (!host) { logLine('approval requested, but the chat is not mounted', 'amber'); return; }
-    const id = String(p.id || '');
-    const meta = Array.isArray(p.meta) ? p.meta : [];
-    const options = Array.isArray(p.options) ? p.options : [];
-    const fields = Array.isArray(p.fields) ? p.fields : [];
-    const metaHtml = meta.length
-      ? '<div class="text-[11.5px] text-[#8fa8d6] space-y-0.5">' + meta.map(m =>
-          '<div><span class="text-[#7d98c7]">' + esc(m.label || '') + ':</span> ' +
-          esc(m.value || '') + '</div>').join('') + '</div>'
-      : '';
-    const fieldsHtml = fields.map(f => {
-      const key = String(f.key || f.id || '');
-      const type = String(f.type || 'text');
-      const title = esc(f.title || key);
-      if (type === 'choice' || type === 'select' || type === 'multi') {
-        const opts = Array.isArray(f.options) ? f.options : [];
-        return '<label class="block text-[12px] text-slate-300 pt-1">' + title + '</label>' +
-          '<select data-approval-field="' + escAttr(key) + '" class="w-full rounded-lg ' +
-          'bg-[#06112c]/70 border border-sky-400/20 px-2 py-1.5 text-[12px] text-slate-100">' +
-          opts.map(o => '<option value="' + escAttr(o.value || o.id || '') + '">' +
-            esc(o.label || o.value || '') + '</option>').join('') + '</select>';
+    p = p || {};
+    const layer = document.getElementById('approvalLayer');
+    if (!layer) { logLine('approval requested, but its dialog is unavailable', 'amber'); return; }
+    approvalCurrent = String(p.id || '');
+    layer.dataset.approval = approvalCurrent;
+    approvalFields = Array.isArray(p.fields) ? p.fields.filter(f => f && (f.key || f.id)) : [];
+    const byId = id => document.getElementById(id);
+    byId('approvalTitle').textContent = p.title || 'Freeda needs your approval';
+    byId('approvalMessage').textContent = p.message || '';
+    byId('approvalMessage').classList.toggle('hidden', !p.message);
+    byId('approvalCode').textContent = String(p.code || '');
+    byId('approvalCodeBox').classList.toggle('hidden', !p.code);
+    byId('approvalQuestion').textContent = p.question || 'Do you want me to proceed?';
+    byId('approvalApproveLabel').textContent = p.approve_label || 'Approve';
+    byId('approvalDenyLabel').textContent = p.deny_label || 'Deny';
+    const meta = byId('approvalMeta');
+    const rows = Array.isArray(p.meta) ? p.meta.filter(r => r && (r.label || r.value)) : [];
+    meta.innerHTML = rows.map(r => '<div class="fap-meta-item"><span class="fap-meta-icon"><i data-lucide="' +
+      escAttr(r.icon || 'circle-dot') + '" class="w-4 h-4"></i></span><div class="min-w-0"><span class="fap-meta-label">' +
+      esc(r.label || '') + '</span><span class="fap-meta-value" title="' + escAttr(r.value || '') + '">' + esc(r.value || '') +
+      '</span></div></div>').join('');
+    meta.classList.toggle('hidden', !rows.length);
+    const fields = byId('approvalFields'); fields.innerHTML = '';
+    approvalFields.forEach(f => {
+      const key = String(f.key || f.id), wrap = document.createElement('section');
+      wrap.className = 'fap-field'; wrap.dataset.key = key;
+      if (f.title) { const title = document.createElement('div'); title.className = 'fap-field-title'; title.textContent = f.title; wrap.appendChild(title); }
+      if (f.description) { const desc = document.createElement('div'); desc.className = 'fap-field-desc'; desc.textContent = f.description; wrap.appendChild(desc); }
+      const multiple = !!f.multiple || f.type === 'multiselect' || f.type === 'multi';
+      const opts = Array.isArray(f.options) ? f.options.filter(o => o && o.value != null) : [];
+      if (opts.length) {
+        const optionList = document.createElement('div'); optionList.className = 'fap-field-opts';
+        opts.forEach(o => {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'fap-opt';
+          b.dataset.value = String(o.value); b.textContent = o.label || String(o.value);
+          if (o.description) { const d = document.createElement('span'); d.className = 'fap-opt-desc'; d.textContent = o.description; b.appendChild(d); }
+          b.addEventListener('click', () => {
+            if (!multiple) { wrap.querySelectorAll('.fap-opt').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); const input = wrap.querySelector('.fap-input'); if (input) input.value = ''; }
+            else b.classList.toggle('sel');
+          });
+          optionList.appendChild(b);
+        });
+        wrap.appendChild(optionList);
       }
-      return '<label class="block text-[12px] text-slate-300 pt-1">' + title + '</label>' +
-        '<input data-approval-field="' + escAttr(key) + '" type="text" class="w-full rounded-lg ' +
-        'bg-[#06112c]/70 border border-sky-400/20 px-2 py-1.5 text-[12px] text-slate-100">';
-    }).join('');
-    const optionsHtml = options.length
-      ? '<div class="flex flex-wrap gap-2 pt-1">' + options.map(o =>
-          '<button type="button" data-approval-option="' + escAttr(o.id || o.value || '') + '" ' +
-          'class="px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-200 text-[12px]">' +
-          esc(o.label || o.id || '') + '</button>').join('') + '</div>'
-      : '';
-    host.insertAdjacentHTML('beforeend',
-      '<div class="neon-panel rounded-2xl p-4 space-y-2" data-approval="' + escAttr(id) + '">' +
-      '<details class="improved-block event-block"><summary><i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
-      '<i data-lucide="shield-check" class="w-3.5 h-3.5 text-amber-200"></i><span class="block-label">' + esc(p.title || 'Approval needed') + '</span></summary>' +
-      '<div class="improved-block-body">' +
-      (p.message ? '<div class="text-[12.5px] text-slate-200 whitespace-pre-wrap">' + esc(p.message) + '</div>' : '') +
-      (p.code ? '<details class="improved-block nested-block"><summary><i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i><span class="block-label">Review details</span></summary>' +
-        '<div class="improved-block-body"><pre class="improved-text">' + esc(p.code) + '</pre></div></details>' : '') +
-      metaHtml + (p.question ? '<div class="text-[12.5px] text-slate-100">' + esc(p.question) + '</div>' : '') +
-      fieldsHtml + optionsHtml +
-      '<div class="flex gap-2 pt-1">' +
-      '<button type="button" data-approval-answer="1" class="px-3 py-1.5 rounded-lg ' +
-      'bg-emerald-500/20 text-emerald-200 text-[12px]">' + esc(p.approve_label || 'Approve') + '</button>' +
-      '<button type="button" data-approval-answer="0" class="px-3 py-1.5 rounded-lg ' +
-      'bg-rose-500/20 text-rose-200 text-[12px]">' + esc(p.deny_label || 'Deny') + '</button>' +
-      '</div></div></details></div>');
-    logLine('approval requested' + (p.kind ? ' (' + p.kind + ')' : ''));
-    scroll();
-  }
-
-  // One resolver for every button on a card: the option buttons approve with
-  // that option, the footer buttons approve or deny, and any filled fields travel
-  // with the answer (the broker's ``answers`` argument).
-  function resolveApprovalCard(card, approved, option) {
-    if (!card) return;
-    const id = String(card.dataset.approval || '');
-    const answers = {};
-    card.querySelectorAll('[data-approval-field]').forEach(el => {
-      answers[el.dataset.approvalField] = el.value || '';
+      if (f.custom || !opts.length) {
+        const input = document.createElement('input'); input.type = 'text'; input.className = 'fap-input';
+        input.placeholder = opts.length ? 'Or type your own answer' : 'Type your answer';
+        input.addEventListener('input', () => { if (!multiple) wrap.querySelectorAll('.fap-opt').forEach(x => x.classList.remove('sel')); });
+        if (approvalFields.length === 1) input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); resolveApproval(true); } });
+        wrap.appendChild(input);
+      }
+      fields.appendChild(wrap);
     });
-    const payload = Object.keys(answers).length ? answers : null;
-    bridgeCall('resolve_approval', id, !!approved, option || '', payload);
-    logLine((approved ? 'approved' : 'denied') + (option ? ' ' + option : '') + ' ' + id,
-      approved ? 'emerald' : 'amber');
-    card.remove();
+    fields.classList.toggle('hidden', !approvalFields.length);
+    const optionBox = byId('approvalOptions'); optionBox.innerHTML = '';
+    const options = Array.isArray(p.options) ? p.options.filter(o => o && (o.id || o.value) && o.label) : [];
+    options.forEach(o => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'fap-btn fap-alt';
+      b.textContent = o.label; b.addEventListener('click', () => resolveApproval(true, o.id || o.value)); optionBox.appendChild(b);
+    });
+    optionBox.classList.toggle('hidden', !options.length);
+    layer.classList.remove('hidden'); layer.setAttribute('aria-hidden', 'false');
+    if (window.lucide) lucide.createIcons();
+    const firstInput = fields.querySelector('.fap-input');
+    if (firstInput) setTimeout(() => firstInput.focus(), 70);
+    else { const first = options.length ? optionBox.querySelector('button') : byId('approvalApproveLabel').closest('button'); if (first) first.focus(); }
+    logLine('approval requested' + (p.kind ? ' (' + p.kind + ')' : ''));
   }
+  function hideApproval() {
+    const layer = document.getElementById('approvalLayer');
+    if (layer) { layer.classList.add('hidden'); layer.setAttribute('aria-hidden', 'true'); delete layer.dataset.approval; }
+    const fields = document.getElementById('approvalFields'); if (fields) { fields.innerHTML = ''; fields.classList.add('hidden'); }
+    approvalFields = []; approvalCurrent = null;
+  }
+  function collectApprovalAnswers() {
+    const out = {}, box = document.getElementById('approvalFields');
+    if (!box) return out;
+    approvalFields.forEach(f => {
+      const key = String(f.key || f.id), wrap = Array.from(box.children).find(el => el.dataset.key === key);
+      if (!wrap) return;
+      const selected = Array.from(wrap.querySelectorAll('.fap-opt.sel')).map(b => b.dataset.value);
+      const input = wrap.querySelector('.fap-input'), custom = input ? input.value.trim() : '';
+      if (f.multiple || f.type === 'multiselect' || f.type === 'multi') { if (custom) selected.push(custom); if (selected.length) out[key] = selected; }
+      else { const value = custom || selected[0]; if (value) out[key] = value; }
+    });
+    return out;
+  }
+  function resolveApproval(approved, option) {
+    const id = approvalCurrent;
+    if (!id) { hideApproval(); return; }
+    const answers = approved && approvalFields.length ? collectApprovalAnswers() : {};
+    bridgeCall('resolve_approval', id, !!approved, option || '', Object.keys(answers).length ? answers : null);
+    logLine((approved ? 'approved' : 'denied') + (option ? ' ' + option : '') + ' ' + id, approved ? 'emerald' : 'amber');
+    hideApproval();
+  }
+  async function copyApprovalCode() {
+    const text = document.getElementById('approvalCode')?.textContent || '';
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); showToast('Approval details copied'); }
+    catch (_) { showToast('Could not copy approval details'); }
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-approval-dismiss]')) { resolveApproval(false); return; }
+    if (e.target.closest('[data-approval-copy]')) { copyApprovalCode(); return; }
+    const answer = e.target.closest('[data-approval-answer]');
+    if (answer && answer.closest('#approvalLayer')) { resolveApproval(answer.dataset.approvalAnswer === '1'); return; }
+    if (e.target && e.target.id === 'approvalLayer') resolveApproval(false);
+  });
+  document.addEventListener('keydown', e => {
+    const layer = document.getElementById('approvalLayer');
+    if (e.key === 'Escape' && layer && !layer.classList.contains('hidden')) { e.preventDefault(); resolveApproval(false); }
+  });
   document.addEventListener('click', (e) => {
     const copyResponse = e.target.closest('[data-copy-response]');
     if (copyResponse) {
@@ -2092,7 +2170,7 @@ _BRIDGE_JS = r"""
       return;
     }
     const copyPrompt = e.target.closest('[data-copy-prompt]');
-    if (copyPrompt) { copyUiText(copyPrompt.dataset.copyPrompt || '', 'Prompt'); return; }
+    if (copyPrompt) { copyUiText(copyPrompt.dataset.copyPrompt || '', 'Prompt', copyPrompt); return; }
     const editPrompt = e.target.closest('[data-edit-prompt]');
     if (editPrompt) { const input = document.getElementById('composerInput'); if (input) { input.value = editPrompt.dataset.editPrompt || ''; input.focus(); input.dispatchEvent(new Event('input', { bubbles: true })); } return; }
     const attachmentPreview = e.target.closest('[data-attachment-preview]');
@@ -2109,10 +2187,6 @@ _BRIDGE_JS = r"""
     if (fsOpen) { bridgeCall('open_attachment', fsOpen.dataset.fsOpen); return; }
     const fsReveal = e.target.closest('[data-fs-reveal]');
     if (fsReveal) { bridgeCall('reveal_path', fsReveal.dataset.fsReveal); return; }
-    const opt = e.target.closest('[data-approval-option]');
-    if (opt) { resolveApprovalCard(opt.closest('[data-approval]'), true, opt.dataset.approvalOption); return; }
-    const ans = e.target.closest('[data-approval-answer]');
-    if (ans) { resolveApprovalCard(ans.closest('[data-approval]'), ans.dataset.approvalAnswer === '1', ''); }
   });
 
   async function attachRecovery(root) {
@@ -2220,8 +2294,7 @@ _BRIDGE_JS = r"""
     this.setState('idle');
         if (!cur) startAssistant();
         const root = cur && cur.root;
-        addEventBlock('turn error', { error: p.error || 'unknown' });
-        appendText('\n[error] ' + (p.error || 'unknown'));
+        addTurnErrorFold(root, p.error || 'Freeda could not finish this turn.');
         endAssistant(false);
         logLine('turn error: ' + (p.error || 'unknown'), 'rose');
         attachRecovery(root);
@@ -2242,8 +2315,7 @@ _BRIDGE_JS = r"""
       else if (kind === 'approval_request') { addEventBlock('approval requested', p); approvalCard(p); }
       else if (kind === 'approval_closed') {
         addEventBlock('approval closed', p);
-        const card = document.querySelector('[data-approval="' + CSS.escape(String(p.id || '')) + '"]');
-        if (card) card.remove();
+        if (approvalCurrent && approvalCurrent === String(p.id || '')) hideApproval();
         logLine('approval withdrawn: ' + (p.reason || p.id || ''));
       }
       else if (!['text', 'prompt_details'].includes(kind)) addEventBlock(kind || 'event', p);
@@ -2580,6 +2652,16 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .nested-block { border-radius:10px; background:rgba(2,8,22,.44); }
 .improved-subtools { display:grid; gap:7px; margin-left:14px; border-left:1px solid rgba(106,150,255,.24); padding-left:10px; }
 .error-block { border-color:rgba(248,113,113,.28); background:rgba(80,24,36,.2); }
+.improved-turn-error { margin:10px 0 0 39px; border:1px solid rgba(248,113,113,.24); border-radius:11px;
+  background:rgba(49,20,38,.18); overflow:visible; }
+.improved-turn-error > summary { list-style:none; display:flex; align-items:center; gap:8px; min-height:34px;
+  padding:7px 10px; cursor:pointer; color:#f0b1bb; font-size:12px; }
+.improved-turn-error > summary::-webkit-details-marker { display:none; }
+.improved-turn-error > summary [data-lucide="circle-alert"] { color:#fb929e; }
+.improved-turn-error .fold-chevron { margin-left:auto; transition:transform .16s ease; }
+.improved-turn-error[open] .fold-chevron { transform:rotate(180deg); }
+.improved-turn-error__body { margin:0; padding:0 11px 11px 34px; color:#e2c0c9; font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;
+  white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
 .event-block { background:rgba(10,24,55,.4); }
 .improved-user-block { background:rgba(36,65,133,.27); border-color:rgba(106,150,255,.24); }
 .improved-file-list { color:#98b7f0; font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; padding-top:7px; border-top:1px solid rgba(106,150,255,.12); }
@@ -2599,26 +2681,27 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .trace-thought-body { padding:7px 10px 9px; margin:3px 0 6px; border-left:1px solid rgba(106,150,255,.16); color:#b9cdef; font-size:12px; line-height:1.6; }
 .turn-response-body { padding-top:2px; }
 .response-action { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px;
-  border:1px solid transparent; border-radius:8px; color:#91a6c8; transition:color .15s,background .15s,border-color .15s; }
+  border:1px solid transparent; border-radius:8px; color:#91a6c8; transition:color .18s ease,background-color .18s ease,border-color .18s ease,transform .18s cubic-bezier(.2,.8,.2,1); }
 .response-action:hover { color:#dce8ff; background:rgba(106,150,255,.1); }
-.response-action.is-copied { color:#83d5ff; border-color:rgba(81,184,255,.42); background:rgba(42,126,255,.2); box-shadow:0 0 0 3px rgba(66,160,255,.1),0 0 18px rgba(49,144,255,.35); animation:response-copy-pop .32s cubic-bezier(.2,.8,.2,1); }
-.response-action.is-copied .ui-ico { animation:response-copy-check .32s cubic-bezier(.2,.8,.2,1); }
-@keyframes response-copy-pop { 0% { transform:scale(.82); } 65% { transform:scale(1.12); } 100% { transform:scale(1); } }
-@keyframes response-copy-check { from { opacity:0; transform:scale(.55) rotate(-18deg); } to { opacity:1; transform:scale(1) rotate(0); } }
-@media (prefers-reduced-motion:reduce) { .response-action.is-copied,.response-action.is-copied .ui-ico { animation:none; } }
+.response-action.is-copied { color:#9ce6ff; border-color:rgba(81,184,255,.42); background-color:rgba(42,126,255,.2); transform:translateY(-1px); }
+.response-action.is-copied .copy-feedback-icon { animation:copy-feedback-check .2s cubic-bezier(.2,.8,.2,1) both; }
+.copy-feedback-icon { transform-origin:center; }
+@keyframes copy-feedback-check { from { opacity:.35; transform:scale(.86); } to { opacity:1; transform:scale(1); } }
+@media (prefers-reduced-motion:reduce) { .response-action { transition:none; } .response-action.is-copied .copy-feedback-icon { animation:none; } }
 .response-action[aria-pressed="true"] { color:#75d5ff; border-color:rgba(75,190,255,.24); background:rgba(56,150,255,.12); }
 .turn-model { max-width:min(34vw,280px); color:#65c8ef; }
 .turn-response-time { color:#7f96bd; font-variant-numeric:tabular-nums; }
-.prompt-disclosure { margin:1px 0 10px 38px; color:#9cb4df; }
+.prompt-disclosure { margin:1px 0 10px 38px; color:#9cb4df; overflow:visible; }
 .prompt-disclosure > summary { list-style:none; display:flex; align-items:center; gap:8px; width:max-content; max-width:100%; cursor:pointer; padding:3px 0; border:0; border-radius:0; background:transparent; font-size:13px; font-weight:500; color:#dbe7ff; }
 .prompt-disclosure > summary::-webkit-details-marker { display:none; }
 .prompt-disclosure .fold-chevron { transition:transform .2s ease; }
 .prompt-disclosure:not([open]) .fold-chevron { transform:rotate(-90deg); }
 .prompt-disclosure[open] .fold-chevron { transform:rotate(0); }
-.prompt-disclosure-body { display:grid; gap:9px; padding:3px 0 4px 22px; margin:2px 0 0; border:0; border-radius:0; background:transparent; }
+.prompt-disclosure-body { display:grid; gap:9px; padding:3px 0 4px 22px; margin:2px 0 0; border:0; border-radius:0; background:transparent; overflow:visible; }
+.prompt-disclosure-body section { min-width:0; overflow:visible; }
 .prompt-disclosure-body h4 { margin:0 0 3px; color:#9dc8f7; font-size:12px; font-weight:600; }
 .prompt-disclosure-body p { margin:0 0 4px; color:#8fa8d6; font-size:11.5px; }
-.prompt-disclosure-body pre { max-height:260px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; color:#b9cdef; font:12px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
+.prompt-disclosure-body pre { max-height:none; overflow:visible; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; color:#b9cdef; font:12px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
 .chat-markdown { color:#dbe7ff; overflow-wrap:anywhere; }
 .chat-markdown p { margin:0 0 .75em; }.chat-markdown p:last-child { margin-bottom:0; }
 .chat-markdown h1,.chat-markdown h2,.chat-markdown h3,.chat-markdown h4 { margin:.8em 0 .35em; color:#eef5ff; font-weight:600; line-height:1.3; }
@@ -3003,6 +3086,82 @@ def _embed_ide(html: str) -> str:
     return html.replace("</body>", layer + "\n</body>", 1)
 
 
+_APPROVAL_CSS = r"""<style>
+#approvalLayer { position:fixed; inset:0; z-index:320; display:flex; align-items:center; justify-content:center;
+  padding:22px; background:rgba(1,7,22,.76); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); }
+#approvalLayer.hidden { display:none; }
+.fap-card { width:min(100%,620px); max-height:min(86vh,820px); overflow:auto; position:relative;
+  padding:24px; color:#e7f1ff; background:linear-gradient(145deg,rgba(8,24,58,.98),rgba(4,13,35,.985));
+  border:1px solid rgba(76,165,255,.38); border-radius:22px;
+  box-shadow:0 28px 90px rgba(0,5,22,.7),0 0 0 1px rgba(79,170,255,.08),0 0 38px rgba(23,119,255,.16),inset 0 1px rgba(218,239,255,.08); }
+.fap-card:before { content:""; position:absolute; inset:0 18px auto; height:1px; pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(91,205,255,.78),transparent); }
+.fap-head { display:flex; align-items:center; justify-content:space-between; gap:14px; padding-bottom:17px; }
+.fap-head-left { display:flex; align-items:center; gap:12px; min-width:0; }
+.fap-icon { width:38px; height:38px; display:grid; place-items:center; flex:none; border-radius:12px;
+  border:1px solid rgba(88,188,255,.44); background:linear-gradient(145deg,rgba(25,114,230,.28),rgba(15,45,103,.38));
+  color:#72d7ff; box-shadow:0 0 20px rgba(38,151,255,.18); }
+.fap-title { margin:0; color:#f1f7ff; font:600 17px/1.3 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+.fap-x { width:32px; height:32px; display:grid; place-items:center; border:1px solid rgba(100,159,225,.18); border-radius:10px; color:#9eb8dc; transition:.18s ease; }
+.fap-x:hover { color:#fff; border-color:rgba(90,192,255,.46); background:rgba(42,125,221,.16); }
+.fap-message { margin:0 0 17px; color:#c1d4ee; white-space:pre-wrap; font-size:13px; line-height:1.65; }
+.fap-message.hidden,.fap-code.hidden,.fap-meta.hidden,.fap-fields.hidden,.fap-options.hidden { display:none; }
+.fap-code { margin:0 0 17px; padding:14px; border:1px solid rgba(68,136,221,.25); border-radius:14px;
+  background:rgba(2,10,29,.62); }
+.fap-code-row,.fap-code-left { display:flex; align-items:flex-start; gap:11px; min-width:0; }
+.fap-code-row { justify-content:space-between; }
+.fap-prompt { color:#5ccaff; font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace; }
+.fap-pre { margin:0; max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; color:#afd2ff; font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; }
+.fap-copy { flex:none; padding:6px; color:#90afd6; border-radius:8px; }
+.fap-copy:hover { color:#bcecff; background:rgba(51,145,240,.15); }
+.fap-meta { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 18px; padding:3px 0 17px; margin-bottom:16px; border-bottom:1px solid rgba(67,132,219,.2); }
+.fap-meta-item { display:flex; gap:9px; align-items:center; min-width:0; }
+.fap-meta-icon { color:#62cfff; flex:none; }
+.fap-meta-label { display:block; color:#7698c5; font-size:10px; }
+.fap-meta-value { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#c6dcf7; font:11px ui-monospace,SFMono-Regular,Menlo,monospace; }
+.fap-fields { display:flex; flex-direction:column; gap:16px; max-height:45vh; overflow:auto; padding:2px 2px 17px; margin-bottom:16px; border-bottom:1px solid rgba(67,132,219,.2); }
+.fap-field { display:flex; flex-direction:column; gap:7px; }
+.fap-field-title { color:#e4f0ff; font-size:13px; font-weight:600; }
+.fap-field-desc { color:#91aacb; white-space:pre-wrap; font-size:11.5px; line-height:1.5; }
+.fap-field-opts { display:flex; flex-wrap:wrap; gap:7px; }
+.fap-opt { padding:8px 11px; text-align:left; color:#b9d4f3; background:rgba(14,44,91,.52); border:1px solid rgba(79,143,222,.26); border-radius:10px; font-size:11.5px; transition:.16s ease; }
+.fap-opt:hover { border-color:rgba(84,192,255,.58); background:rgba(25,81,151,.44); }
+.fap-opt.sel { color:#eafaff; border-color:rgba(79,201,255,.78); background:rgba(30,125,205,.28); box-shadow:0 0 0 1px rgba(72,185,255,.22),0 0 15px rgba(25,137,255,.12); }
+.fap-opt-desc { display:block; margin-top:3px; color:#829fC6; font-size:10px; line-height:1.4; }
+.fap-input { box-sizing:border-box; width:100%; padding:10px 12px; color:#e4f1ff; background:rgba(2,10,29,.66); border:1px solid rgba(71,142,225,.3); border-radius:10px; outline:none; font-size:12px; }
+.fap-input:focus { border-color:rgba(80,191,255,.7); box-shadow:0 0 0 3px rgba(36,143,255,.13); }
+.fap-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; padding-top:2px; }
+.fap-question { color:#afc8e8; font-size:12px; font-weight:550; }
+.fap-actions,.fap-options { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.fap-btn { min-height:36px; padding:0 14px; border-radius:10px; font-size:11.5px; font-weight:600; transition:.18s ease; }
+.fap-deny { color:#bfd0e7; background:rgba(12,34,72,.52); border:1px solid rgba(88,143,213,.25); }
+.fap-deny:hover { color:#fff; border-color:rgba(110,174,240,.5); background:rgba(28,63,116,.55); }
+.fap-approve { display:flex; align-items:center; gap:7px; color:#f2fbff; background:linear-gradient(110deg,#1978e7,#158bc8); border:1px solid rgba(109,213,255,.44); box-shadow:0 5px 18px rgba(16,113,228,.24); }
+.fap-approve:hover { filter:brightness(1.13); box-shadow:0 0 22px rgba(52,165,255,.34); }
+.fap-alt { color:#bceeff; background:rgba(17,74,123,.46); border:1px solid rgba(75,183,236,.3); }
+.fap-alt:hover { border-color:rgba(88,210,255,.65); background:rgba(24,104,153,.52); }
+@media (max-width:640px) { #approvalLayer { padding:12px; } .fap-card { padding:18px; border-radius:18px; } .fap-meta { grid-template-columns:1fr; } .fap-foot { align-items:flex-start; flex-direction:column; } .fap-actions { width:100%; } }
+@media (prefers-reduced-motion:reduce) { .fap-card,.fap-btn,.fap-opt,.fap-x { transition:none; } }
+</style>"""
+
+
+def _approval_dialog_markup() -> str:
+    """Reusable modal for permission approvals and multi-field questions."""
+    return r'''<div id="approvalLayer" class="hidden" role="dialog" aria-modal="true" aria-labelledby="approvalTitle" aria-hidden="true">
+  <div class="fap-card" role="document">
+    <div class="fap-head"><div class="fap-head-left"><div class="fap-icon"><i data-lucide="shield-check" class="w-5 h-5"></i></div><h3 id="approvalTitle" class="fap-title">Freeda needs your approval</h3></div>
+      <button type="button" class="fap-x" data-approval-dismiss title="Deny and close" aria-label="Deny and close"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+    <p id="approvalMessage" class="fap-message hidden"></p>
+    <div id="approvalCodeBox" class="fap-code hidden"><div class="fap-code-row"><div class="fap-code-left"><span class="fap-prompt">&gt;_</span><pre id="approvalCode" class="fap-pre"></pre></div>
+      <button type="button" class="fap-copy" data-approval-copy title="Copy details" aria-label="Copy details"><i data-lucide="copy" class="w-4 h-4"></i></button></div></div>
+    <div id="approvalMeta" class="fap-meta hidden"></div><div id="approvalFields" class="fap-fields hidden"></div>
+    <div class="fap-foot"><span id="approvalQuestion" class="fap-question">Do you want me to proceed?</span>
+      <div class="fap-actions"><button type="button" class="fap-btn fap-deny" data-approval-answer="0"><span id="approvalDenyLabel">Deny</span></button>
+        <span id="approvalOptions" class="fap-options hidden"></span>
+        <button type="button" class="fap-btn fap-approve" data-approval-answer="1"><span id="approvalApproveLabel">Approve</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i></button></div></div>
+  </div></div>'''
+
+
 def build_page() -> str:
     """Read the mockup, then swap icons, assets, header, orb and bridge."""
     html = SOURCE.read_text(encoding="utf-8")
@@ -3022,6 +3181,7 @@ def build_page() -> str:
     html = _session_info_icons(html)
     html = _session_log_hook(html)
     html = _embed_ide(html)
+    html = html.replace("</body>", _approval_dialog_markup() + "\n</body>", 1)
     # Frameless window: the close/minimise controls must show at every width.
     html = html.replace(
         'class="hidden xl:flex items-center gap-1 ml-1 text-slate-400"',
@@ -3057,7 +3217,7 @@ def build_page() -> str:
         r"// Subtle Floating Sparkle Particles around Left Hologram\s*\(\(\) => \{.*?\}\)\(\);",
         "", html, count=1, flags=re.S)
     orb_js = _ORB_JS.replace("__AVATAR__", _data_uri("freeda-avatar.jpg") or "freeda-avatar.jpg")
-    html = html.replace("</head>", _LUCIDE + _TRANSPARENCY_CSS + _ORB_CSS + "</head>", 1)
+    html = html.replace("</head>", _LUCIDE + _TRANSPARENCY_CSS + _ORB_CSS + _APPROVAL_CSS + "</head>", 1)
     html = html.replace("</body>", orb_js + _BRIDGE_JS + "</body>", 1)
     # The same opt-in recovery block the live workspace uses: its CSS, the
     # delegated click listener and the validated host handler. It must run after

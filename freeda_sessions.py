@@ -599,6 +599,22 @@ def _with_reasoning(order: list[dict[str, Any]], path: Path) -> list[dict[str, A
     return out
 
 
+def _with_prompt_details(order: list[dict[str, Any]], path: Path) -> list[dict[str, Any]]:
+    """Attach saved prompt details to their user turns; retain safe legacy recovery."""
+    try:
+        import prompt_store
+        saved = prompt_store.load(path.stem)
+    except Exception:
+        saved = {}
+    for item in order:
+        if item.get("kind") != "user":
+            continue
+        detail = saved.get(str(item.get("_anchor") or ""))
+        if detail:
+            item["prompt_details"] = detail
+    return order
+
+
 def read_transcript(path: Path, max_items: int = MAX_ITEMS, *,
                     cursor: int = 0, turns_per_page: int = 8) -> dict[str, Any]:
     """Group a transcript into display items for the workspace chat area.
@@ -660,6 +676,7 @@ def read_transcript(path: Path, max_items: int = MAX_ITEMS, *,
                 if _timeline_error(message):
                     item["error"] = True
 
+    order = _with_prompt_details(order, path)
     order = _with_reasoning(order, path)
     info = describe(path, entries)
     _attach_turn_metrics(order, info["id"])

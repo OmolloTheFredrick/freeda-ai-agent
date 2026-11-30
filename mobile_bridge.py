@@ -32,6 +32,8 @@ MPESA_TOKEN = os.environ.get("FREEDA_MPESA_TOKEN", "")
 MAX_PHONE_FILES = 10
 PID_FILE = Path.home() / ".freeda" / f"mobile_bridge.{PORT}.pid"
 STARTED_AT = time.time()
+_RECOVERY_LOCK = threading.Lock()
+_RECOVERED_TURN_IDS: set[str] = set()
 
 
 def _ts():
@@ -259,7 +261,7 @@ MODE_FILE = Path(os.environ.get("FREEDA_MOBILE_MODE_FILE")
 # is here; ``ambient`` stays hidden and ``terminal`` is its own surface.
 PHONE_MODES = ("chat", "plan", "work", "research", "review", "voice", "guest", "code")
 FORWARDED_EVENTS = {"text", "reasoning", "tool_start", "tool_end", "route", "notice",
-                    "brain_switch", "error", "state"}
+                    "brain_switch", "error", "state", "prompt_details"}
 
 
 #: C5b: a native code_task's sub-agent events name their parent, agent and child
@@ -607,6 +609,9 @@ def _history_turn(row: dict, mode: str) -> dict:
         turn["response_at"] = float(meta.get("response_at") or row.get("ts") or 0)
         turn["tps"] = float(meta.get("tps") or 0)
         turn["tps_estimated"] = bool(meta.get("tps_estimated"))
+    if row.get("error"):
+        turn["error"] = str(row.get("error"))
+        turn["status"] = "error"
     return turn
 
 
@@ -771,6 +776,8 @@ def chat_history(mode: str, limit: int = 30) -> list:
             has_fold = row.get("role") == "assistant" and bool(row.get("blocks"))
             if (text or files or has_fold) and row.get("role") in ("user", "assistant"):
                 out = {"role": row["role"], "text": text}
+                if row.get("role") == "user" and isinstance(row.get("prompt_details"), dict):
+                    out["prompt_details"] = row["prompt_details"]
                 if files:
                     out["files"] = [_file_chip(f) for f in files]
                 if row.get("role") == "assistant":
@@ -790,6 +797,11 @@ def chat_history(mode: str, limit: int = 30) -> list:
             lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
         except (OSError, TypeError):
             lines = []
+        try:
+            import prompt_store
+            prompt_details_by_anchor = prompt_store.load(Path(path).stem) if path else {}
+        except Exception:  # noqa: BLE001 - prompt details are optional history metadata
+            prompt_details_by_anchor = {}
         for line in lines:
             try:
                 entry = json.loads(line) or {}
@@ -803,6 +815,10 @@ def chat_history(mode: str, limit: int = 30) -> list:
                 if text:
                     out = {"role": msg["role"], "text": text,
                            "_ts": _history_timestamp(entry.get("ts") or entry.get("timestamp"))}
+                    if msg.get("role") == "user":
+                        detail = prompt_details_by_anchor.get(str(entry.get("id") or ""))
+                        if isinstance(detail, dict):
+                            out["prompt_details"] = detail
                     if msg.get("model") or entry.get("model"):
                         out["_model"] = msg.get("model") or entry.get("model")
                     # Every finished turn keeps its fold, chat modes included, so
@@ -1552,6 +1568,12 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
         def forward(kind, payload):
             if kind not in FORWARDED_EVENTS:
                 return
+            # Prompt text is persisted in the dedicated prompt store, not the
+            # live event journal; forward it to the active phone UI only.
+            if kind == "prompt_details":
+                if emit is not None:
+                    emit(kind, _wire_event(kind, payload))
+                return
             live_turn.event(turn_id, kind, payload)
             # A stop requested from another surface aborts this turn.
             if live_turn.stop_requested(turn_id):
@@ -1704,6 +1726,21 @@ async def handle_request(websocket, data: dict) -> None:
             # any), so the phone can badge "live in another chat" instead of
             # adopting a foreign turn.
             turn = await asyncio.to_thread(live_turn.snapshot, None, session)
+            if str(turn.get("status") or "") == "error":
+                try:
+                    import turn_recovery
+                    if turn_recovery.enabled():
+                        recovery = turn.get("recovery")
+                        if not isinstance(recovery, dict):
+                            recovery = turn_recovery.classify_failure(
+                                turn.get("error"), str(turn.get("mode") or "chat"))
+                        turn["recovery"] = {
+                            **recovery,
+                            "actions": turn_recovery.planned_actions(
+                                str(recovery.get("category") or "unknown")),
+                        }
+                except Exception:  # noqa: BLE001 - recovery UI is optional
+                    pass
             turn["elsewhere"] = await asyncio.to_thread(
                 live_turn.elsewhere, None, session)
             await _reply(websocket, req_id, result=turn)
@@ -1713,6 +1750,71 @@ async def handle_request(websocket, data: dict) -> None:
             records = await asyncio.to_thread(
                 live_turn.since, None, session, params.get("seq") or 0)
             await _reply(websocket, req_id, result={"records": records})
+        elif method == "turn.recovery.action":
+            import live_turn
+            import turn_recovery
+
+            action = str(params.get("action") or "").strip()
+            turn_id = str(params.get("id") or "").strip()
+            session = _live_session(params)
+            if not turn_recovery.enabled():
+                await _reply(websocket, req_id, result={"ok": False, "message": "Turn recovery is currently off."})
+                return
+            if not turn_id or (action != "check_status" and action not in turn_recovery.STARTERS) or action == "fresh_session":
+                await _reply(websocket, req_id, result={"ok": False, "message": "That recovery action is not available."})
+                return
+            stopped, snapshot = await asyncio.to_thread(live_turn.work_stopped, None, session)
+            if str(snapshot.get("id") or "") != turn_id:
+                await _reply(websocket, req_id, result={"ok": False, "message": "This is no longer the current saved turn."})
+                return
+            recovery = snapshot.get("recovery")
+            if not isinstance(recovery, dict):
+                recovery = turn_recovery.classify_failure(snapshot.get("error"), str(snapshot.get("mode") or "chat"))
+            if action == "check_status":
+                recovery = turn_recovery.after_status(recovery, stopped=stopped,
+                    active=str(snapshot.get("status") or "") == "active" or any_turn_active())
+                snapshot["recovery"] = recovery
+                await _reply(websocket, req_id, result={"ok": True, "turn": snapshot,
+                    "message": "Turn status updated."})
+                return
+            if not stopped or str(snapshot.get("status") or "") != "error" or any_turn_active():
+                await _reply(websocket, req_id, result={"ok": False,
+                    "message": "Previous work is not confirmed stopped, so nothing was started.", "turn": snapshot})
+                return
+            category = str(recovery.get("category") or "unknown")
+            available = {item.get("id") for item in turn_recovery.planned_actions(category)}
+            if action not in available:
+                await _reply(websocket, req_id, result={"ok": False, "message": "That action is not recommended for this error."})
+                return
+            if action == "retry":
+                prompt = str(snapshot.get("prompt") or "").strip()
+                if not prompt:
+                    await _reply(websocket, req_id, result={"ok": False, "message": "The original request was not saved, so it cannot be retried."})
+                    return
+            else:
+                original = str(snapshot.get("prompt") or "").strip()
+                partial = str(snapshot.get("stream") or snapshot.get("text") or "").strip()
+                activity = []
+                for event in snapshot.get("events") or []:
+                    if not isinstance(event, dict):
+                        return
+                    data = event.get("data") if isinstance(event.get("data"), dict) else {}
+                    label = data.get("name") or data.get("label") or event.get("type")
+                    if label and str(label) not in activity:
+                        activity.append(str(label))
+                prompt = ("Continue the interrupted request. First inspect the current state and recorded activity. "
+                    "Avoid repeating actions with side effects unless you verify they are still needed.\n\n"
+                    f"Original request:\n{original or '(not recorded)'}\n\n"
+                    f"Visible partial response:\n{partial or '(none)'}\n\n"
+                    f"Recorded activity:\n{', '.join(activity) if activity else '(none recorded)'}")
+            with _RECOVERY_LOCK:
+                if turn_id in _RECOVERED_TURN_IDS:
+                    await _reply(websocket, req_id, result={"ok": False, "message": "This turn already has a recovery attempt."})
+                    return
+                _RECOVERED_TURN_IDS.add(turn_id)
+            await _reply(websocket, req_id, result={"ok": True, "started": True,
+                "prompt": prompt, "mode": snapshot.get("mode") or phone_mode(),
+                "message": "Recovery prompt prepared. Starting it now."})
         elif method == "live_turn_claim":
             import live_turn
             turn_id = str(params.get("id") or "")

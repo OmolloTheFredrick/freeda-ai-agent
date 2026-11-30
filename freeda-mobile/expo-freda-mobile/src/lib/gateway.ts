@@ -43,6 +43,13 @@ export type TurnBlock = {
   error?: boolean;
   data?: Record<string, any>;
 };
+/** Effective system and injected context attached to one user turn. */
+export type PromptDetails = {
+  system_prompt?: string;
+  system_label?: string;
+  system_note?: string;
+  injected_prompt?: string;
+};
 /** The fold and metadata a finished code turn keeps, rebuilt from the log. */
 export type HistoryTurn = {
   events?: { type: string; data?: Record<string, any>; at?: number }[];
@@ -61,10 +68,12 @@ export type HistoryTurn = {
   error?: string;
   started_at?: number;
   finished_at?: number;
+  prompt_details?: PromptDetails;
 };
 export type HistoryMessage = {
   role: 'user' | 'assistant'; text: string; html?: string; files?: FileChip[];
   turn?: HistoryTurn;
+  prompt_details?: PromptDetails;
 };
 /** A file going out with a prompt; ``data`` is base64. */
 export type OutgoingFile = { name: string; mime: string; data: string };
@@ -88,6 +97,14 @@ export type TurnRecovery = {
   actions: { id: string; label: string; disabled?: boolean }[];
   details?: Record<string, string>;
 };
+export type TurnRecoveryActionResult = {
+  ok: boolean;
+  message?: string;
+  turn?: LiveTurnSnapshot;
+  started?: boolean;
+  prompt?: string;
+  mode?: ModeId;
+};
 export type LiveTurnSnapshot = {
   id?: string;
   /** The session (Freeda conversation) this turn belongs to. */
@@ -100,6 +117,7 @@ export type LiveTurnSnapshot = {
   owner?: string;
   mode?: string;
   prompt?: string;
+  prompt_details?: PromptDetails;
   status: 'idle' | 'active' | 'complete' | 'error' | 'stopped';
   /** The explicit step in flight (thinking, reasoning, tool, responding, ...). */
   phase?: string;
@@ -221,6 +239,7 @@ export type GatewayEvent =
   | { type: 'brain_switch'; label?: string; provider?: string; model?: string }
   | { type: 'reply'; text: string; isHtml?: boolean }
   | { type: 'meta'; mode?: string; route?: string; provider?: string; model?: string }
+  | ({ type: 'prompt_details' } & PromptDetails)
   | { type: 'error'; error: string };
 
 // Events the bridge pushes outside any request (approval cards).
@@ -533,6 +552,10 @@ export class GatewayClient {
 
   liveTurn(session?: string): Promise<LiveTurnSnapshot> {
     return this.request('chat.live', session ? { session } : {});
+  }
+
+  turnRecoveryAction(id: string, action: string, session?: string): Promise<TurnRecoveryActionResult> {
+    return this.request('turn.recovery.action', { id, action, ...(session ? { session } : {}) });
   }
 
   /** Continue a turn started on another device, so approvals arrive here. */

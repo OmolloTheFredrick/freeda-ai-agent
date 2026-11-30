@@ -88,6 +88,15 @@ class CopilotAgent:
         emit = lqc._emitter(on_event)
         preamble = "\n\n".join(p for p in (host._noted(caller_system, "GitHub Copilot",
                                                       model or "auto"), lqc.OPENCODE_SYSTEM) if p)
+        try:
+            injected = code_backend.handoff(host._code_conversation(), "copilot")[0]
+        except Exception:
+            injected = ""
+        prompt_details = {"system_prompt": preamble,
+                          "system_label": "Effective system instructions for Copilot",
+                          "system_note": f"Copilot · {model or 'auto'}",
+                          "injected_prompt": injected}
+        emit("prompt_details", **prompt_details)
         cp = copilot_agent.agent()
         started = time.monotonic()
         # C3: the narrowed grant and the per-task cost cap. `grant=None` keeps
@@ -104,11 +113,16 @@ class CopilotAgent:
                 result = await asyncio.wrap_future(future)
             except asyncio.CancelledError:
                 future.cancel()
+                code_backend.append_turn(host._code_conversation(), "copilot", "user", record_text,
+                                        prompt_details=prompt_details)
                 raise
             except Exception as exc:
+                code_backend.append_turn(host._code_conversation(), "copilot", "user", record_text,
+                                        prompt_details=prompt_details)
                 raise lqc.APIError(f"Copilot request failed: {exc}") from exc
             finally:
                 self._future = None
+        code_backend.set_prompt_details(host._code_conversation(), "copilot", record_text, prompt_details)
         continued_text = str(result.get("text") or "").strip()
         answer = lqc._strip_fake_tool_calls((carry + ("\n\n" if carry and continued_text else "") +
                                          continued_text).strip())

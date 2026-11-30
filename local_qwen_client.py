@@ -2094,6 +2094,7 @@ class LocalLMClient:
                 prompt = self._timeout_continuation(resume)
             else:
                 prompt = str(resume.get("prompt") or user_text)
+        prompt_detail: dict[str, Any] = {}
         if callable(on_event):
             try:
                 from freeda_core import inject as _prompt_inject
@@ -2104,12 +2105,13 @@ class LocalLMClient:
                 injected_prompt = ((visible_prompt[:prompt_at] +
                                     visible_prompt[prompt_at + len(authored_prompt):]).strip()
                                    if prompt_at >= 0 else "")
-                on_event("prompt_details", {
+                prompt_detail = {
                     "system_prompt": str(system or ""),
                     "system_label": "Effective system prompt for this model call",
                     "system_note": f"Provider: {prov.name} · Model: {prov.model}",
                     "injected_prompt": injected_prompt,
-                })
+                }
+                on_event("prompt_details", prompt_detail)
             except Exception:  # noqa: BLE001 - prompt inspection must never break a turn
                 pass
         max_turns = 1 if plan.lean else None
@@ -2148,6 +2150,8 @@ class LocalLMClient:
                     # Nothing ran: take the prompt back out of the transcript so
                     # the next key gets the turn once, not twice.
                     _transcript_rewind(session, mark)
+            if persistent and self.persist and progress.get("tools"):
+                self._save_prompt_details(session, prompt_detail)
             raise
         if resume and resume.get("session") is not None:
             carry = str(resume.get("partial") or "")
@@ -2169,6 +2173,7 @@ class LocalLMClient:
                       "without a tool call.")
         self._reasoning_tip(result["reasoning_seen"])
         if persistent and self.persist:
+            self._save_prompt_details(session, prompt_detail)
             self._save_reasoning(session, result.get("reasoning") or [])
 
         # Context-window usage. The provider reports real tokens when it can;
@@ -2535,6 +2540,26 @@ class LocalLMClient:
             "The model returned no assistant text. Run agent.py with "
             "FREEDA_DEBUG=1 to inspect the event payloads."
         )
+
+    @staticmethod
+    def _save_prompt_details(session: Any, detail: dict[str, Any]) -> None:
+        """Persist the effective prompt beside the transcript, anchored to its user turn."""
+        path = getattr(session, "path", None)
+        if not path or not detail:
+            return
+        try:
+            import freeda_sessions
+            import prompt_store
+
+            anchor = ""
+            for entry in freeda_sessions._entries(Path(path)):
+                message = entry.get("message") or {}
+                if entry.get("type") == "message" and message.get("role") == "user":
+                    anchor = str(entry.get("id") or "")
+            if anchor:
+                prompt_store.append(Path(path).stem, anchor, detail)
+        except Exception as exc:  # noqa: BLE001 - prompt capture cannot break a turn
+            print(f"[freeda] could not save prompt details: {type(exc).__name__}", flush=True)
 
     @staticmethod
     def _save_reasoning(session: Any, segments: list[dict[str, Any]]) -> None:

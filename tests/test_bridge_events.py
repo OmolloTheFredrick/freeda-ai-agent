@@ -29,6 +29,13 @@ def test_stream_events_pass_through_unchanged():
     assert mobile_bridge._wire_event("text", payload) is payload
 
 
+def test_prompt_details_are_forwardable_without_changing_the_payload():
+    payload = {"system_prompt": "system", "system_label": "Effective prompt",
+               "system_note": "note", "injected_prompt": "context"}
+    assert "prompt_details" in mobile_bridge.FORWARDED_EVENTS
+    assert mobile_bridge._wire_event("prompt_details", payload) is payload
+
+
 def test_run_turn_emits_one_status_per_phase(tmp_path, monkeypatch):
     """A phone turn's status frames name each step, deduped per phase."""
     import asyncio
@@ -39,6 +46,7 @@ def test_run_turn_emits_one_status_per_phase(tmp_path, monkeypatch):
     class FakeClient:
         def chat(self, messages, **kwargs):
             on_event = kwargs["on_event"]
+            on_event("prompt_details", {"system_prompt": "system", "injected_prompt": "context"})
             on_event("state", {"name": "thinking"})
             on_event("reasoning", {"text": "one"})
             on_event("reasoning", {"text": "two"})
@@ -55,6 +63,8 @@ def test_run_turn_emits_one_status_per_phase(tmp_path, monkeypatch):
         write=lambda mode: mode))
 
     assert result["reply"] == "done"
+    prompt = next(payload for kind, payload in frames if kind == "prompt_details")
+    assert prompt == {"system_prompt": "system", "injected_prompt": "context"}
     phases = [payload["phase"] for kind, payload in frames if kind == "status"]
     assert phases == ["thinking", "routing", "thinking", "reasoning", "tool",
                       "responding", "complete"]

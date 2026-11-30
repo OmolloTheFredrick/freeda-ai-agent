@@ -29,7 +29,7 @@ import { MediaPlayer } from '../components/MediaPlayer';
 import { useMediaQueue } from '../hooks/use-media-queue';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage, type HistoryTurn,
-  type LiveTurnSnapshot, type MediaAnswer, type MediaCommand, type MediaHit, type MediaQueueKind, type ModeId, type ModesInfo, type OutgoingFile,
+  type LiveTurnSnapshot, type MediaAnswer, type MediaCommand, type MediaHit, type MediaQueueKind, type ModeId, type ModesInfo, type OutgoingFile, type PromptDetails,
   type TurnBlock,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
@@ -98,6 +98,7 @@ type Attachment = FileChip & { uri?: string };
 type PendingFile = OutgoingFile & { uri: string; key: string };
 type ChatMessage = {
   role: 'user' | 'assistant'; text: string; isHtml?: boolean; files?: Attachment[];
+  promptDetails?: PromptDetails;
   /** The plain text under an HTML answer, so the copy button copies prose. */
   plain?: string;
   /** The fold and metadata a finished code turn keeps, rebuilt from the log. */
@@ -138,7 +139,7 @@ const MODE_NAMES: Record<ModeId, string> = {
 function fromHistory(rows: HistoryMessage[]): ChatMessage[] {
   return rows.map((r) => (r.role === 'assistant' && r.html
     ? { role: 'assistant', text: r.html, isHtml: true, plain: r.text, turn: r.turn }
-    : { role: r.role, text: r.text, files: r.files, turn: r.turn }));
+    : { role: r.role, text: r.text, files: r.files, turn: r.turn, promptDetails: r.prompt_details }));
 }
 
 /**
@@ -173,6 +174,7 @@ function historySnapshot(turn: HistoryTurn): LiveTurnSnapshot {
     // Carry the ordered parts too: without them a finished turn collapses to
     // bare event rows and its Thought/Response foldables disappear.
     blocks: turn.blocks,
+    prompt_details: turn.prompt_details,
   };
 }
 
@@ -290,7 +292,7 @@ function eventBlockIcon(b: EventBlockData): keyof typeof Ionicons.glyphMap {
   }
 }
 
-/** A collapsed event row that opens to show its arguments and output. */
+/** A compact timeline event that opens to show its captured payload. */
 function EventBlock({ block }: { block: EventBlockData }) {
   const [open, setOpen] = useState(false);
   const body = [
@@ -309,8 +311,9 @@ function EventBlock({ block }: { block: EventBlockData }) {
         accessibilityState={{ expanded: open }}
         accessibilityLabel={`${title}, ${open ? 'collapse' : 'expand'}`}
       >
-        <Ionicons name={eventBlockIcon(block)} size={13} color={block.error ? '#eda0a0' : '#8fa0c8'} />
+        <Ionicons name={eventBlockIcon(block)} size={15} color={block.error ? '#fca5a5' : '#68d6ff'} />
         <Text style={styles.eventName} numberOfLines={1}>{title}</Text>
+        <Text style={styles.timelineKind} numberOfLines={1}>{block.kind}</Text>
         {!!body && (
           <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={12} color="#7c88a6" style={{ marginLeft: 'auto' }} />
         )}
@@ -322,7 +325,7 @@ function EventBlock({ block }: { block: EventBlockData }) {
 
 // A "Thought" foldable: one reasoning block, kept inside the turn so it is still
 // there in the Progress/Done fold after the turn ends, like Claude's.
-function ThoughtBlock({ text, nested }: { text: string; nested?: boolean }) {
+function ThoughtBlock({ text, label = 'Reasoning', nested }: { text: string; label?: string; nested?: boolean }) {
   const [open, setOpen] = useState(false);
   const preview = summarize(text, 70);
   return (
@@ -334,8 +337,8 @@ function ThoughtBlock({ text, nested }: { text: string; nested?: boolean }) {
         accessibilityState={{ expanded: open }}
         accessibilityLabel={`Thought, ${open ? 'collapse' : 'expand'}`}
       >
-        <Ionicons name="sparkles-outline" size={13} color="#b7a7ff" />
-        <Text style={styles.thoughtTitle}>Thought</Text>
+        <Ionicons name={label === 'Narration' ? 'chatbubble-ellipses-outline' : 'bulb-outline'} size={15} color="#68d6ff" />
+        <Text style={styles.thoughtTitle}>{label}</Text>
         {!open && !!preview && (
           <Text style={styles.thoughtPreview} numberOfLines={1}>{preview}</Text>
         )}
@@ -350,52 +353,6 @@ function ThoughtBlock({ text, nested }: { text: string; nested?: boolean }) {
     </View>
   );
 }
-
-// A "Response" foldable: the text the turn streamed, with the thoughts that came
-// before it folded inside. Keeping both in the fold means the whole turn is still
-// inspectable after it finishes.
-function ResponseBlock({ reasons, text }: { reasons: string[]; text: string }) {
-  const [open, setOpen] = useState(false);
-  // A thought with no following response renders on its own.
-  if (!text) {
-    return <>{reasons.map((reason, i) => <ThoughtBlock key={i} text={reason} />)}</>;
-  }
-  const preview = summarize(text, 80);
-  return (
-    <View style={styles.responseBlock}>
-      <Pressable
-        onPress={() => setOpen((value) => !value)}
-        style={styles.eventRow}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={`Response, ${open ? 'collapse' : 'expand'}`}
-      >
-        <Ionicons name="chatbox-ellipses-outline" size={13} color="#8fb7ff" />
-        <Text style={styles.responseTitle}>Response</Text>
-        {!open && !!preview && (
-          <Text style={styles.responsePreview} numberOfLines={1}>{preview}</Text>
-        )}
-        <Ionicons
-          name={open ? 'chevron-down' : 'chevron-forward'}
-          size={12}
-          color="#7c88a6"
-          style={styles.eventChevron}
-        />
-      </Pressable>
-      {open && (
-        <View style={styles.responseBody}>
-          {reasons.map((reason, i) => <ThoughtBlock key={i} text={reason} nested />)}
-          <Text style={styles.responseText}>{text.trim()}</Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-/** One row of the fold body: a response section or an event row. */
-type FoldNode =
-  | { type: 'section'; key: string; reasons: string[]; text: string }
-  | { type: 'row'; key: string; block: EventBlockData };
 
 /** Map a stored turn block onto the event row the fold already renders. */
 function toEventBlock(block: TurnBlock, key: string): EventBlockData {
@@ -423,30 +380,59 @@ function blocksFromEvents(events: LiveTurnSnapshot['events']): TurnBlock[] {
   }));
 }
 
-/**
- * Group a turn's parts for the fold body: each response stream is one foldable
- * section holding the thoughts that came before it, and tool/notice rows sit
- * between. A trailing thought with no following response stands alone.
- */
-function foldNodes(blocks: TurnBlock[]): FoldNode[] {
-  const nodes: FoldNode[] = [];
-  let reasons: string[] = [];
-  blocks.forEach((block, i) => {
+type ProcessNode = { key: string; kind: 'reasoning' | 'narration' | 'event'; block: TurnBlock };
+
+/** Split the activity journal into the same two independent sections as desktop. */
+function splitTurnBlocks(blocks: TurnBlock[], streamingText: string): { process: ProcessNode[]; tools: EventBlockData[] } {
+  const process: ProcessNode[] = [];
+  const tools: EventBlockData[] = [];
+  blocks.forEach((block, index) => {
+    if (block.kind === 'tool') {
+      tools.push(toEventBlock(block, `tool-${index}`));
+      return;
+    }
     if (block.kind === 'reasoning') {
-      const text = String(block.text || '').trim();
-      if (text) reasons.push(text);
+      if (String(block.text || '').trim()) process.push({ key: `reason-${index}`, kind: 'reasoning', block });
       return;
     }
     if (block.kind === 'text') {
-      const text = String(block.text || '').trim();
-      if (text || reasons.length) nodes.push({ type: 'section', key: `s${i}`, reasons, text });
-      reasons = [];
+      // The current narration is shown as the page text while live. Historical
+      // narration remains available as a foldable timeline entry.
+      if (String(block.text || '').trim() && (!streamingText || block.text !== streamingText)) {
+        process.push({ key: `narration-${index}`, kind: 'narration', block });
+      }
       return;
     }
-    nodes.push({ type: 'row', key: `b${i}`, block: toEventBlock(block, `b${i}`) });
+    process.push({ key: `event-${index}`, kind: 'event', block });
   });
-  if (reasons.length) nodes.push({ type: 'section', key: 's-tail', reasons, text: '' });
-  return nodes;
+  return { process, tools };
+}
+
+function ToolCallBlock({ block, running = false }: { block: EventBlockData; running?: boolean }) {
+  const [argsOpen, setArgsOpen] = useState(false);
+  const [outputOpen, setOutputOpen] = useState(false);
+  const hasArgs = block.args !== undefined && block.args !== null;
+  const hasOutput = !!block.result || !!block.detail || block.error;
+  const state = running ? 'Running' : block.error ? 'Failed' : 'Success';
+  const serializedArgs = typeof block.args === 'string' ? block.args : JSON.stringify(block.args ?? {}, null, 2);
+  return (
+    <View style={styles.toolCall}>
+      <View style={styles.toolCallRow}>
+        <Ionicons name="construct-outline" size={15} color="#68d6ff" />
+        <Text style={styles.toolCallName} numberOfLines={1}>{block.name}</Text>
+        <Text style={styles.toolCallSummary} numberOfLines={1}>{summarize(typeof block.args === 'string' ? block.args : block.args ? JSON.stringify(block.args) : String(block.result || ''), 72)}</Text>
+        <Text style={[styles.toolCallState, running && styles.toolCallRunning, block.error && styles.toolCallError]}>{state}</Text>
+      </View>
+      {hasArgs && <Pressable onPress={() => setArgsOpen((v) => !v)} style={styles.toolNestedToggle} accessibilityRole="button" accessibilityState={{ expanded: argsOpen }}>
+        <Ionicons name={argsOpen ? 'chevron-down' : 'chevron-forward'} size={12} color="#74cfff" /><Text style={styles.toolNestedLabel}>Arguments</Text>
+      </Pressable>}
+      {argsOpen && <Text selectable style={styles.eventBody}>{serializedArgs}</Text>}
+      {hasOutput && <Pressable onPress={() => setOutputOpen((v) => !v)} style={styles.toolNestedToggle} accessibilityRole="button" accessibilityState={{ expanded: outputOpen }}>
+        <Ionicons name={outputOpen ? 'chevron-down' : 'chevron-forward'} size={12} color="#74cfff" /><Text style={styles.toolNestedLabel}>Output</Text>
+      </Pressable>}
+      {outputOpen && <Text selectable style={styles.eventBody}>{block.result || block.detail || (block.error ? 'Tool failed.' : '(empty result)')}</Text>}
+    </View>
+  );
 }
 
 function liveDeviceName(face?: string): string {
@@ -494,16 +480,6 @@ function turnElapsedMs(turn: LiveTurnSnapshot): number {
  * history: its tool calls and reasoning segments. Ephemeral route/notice rows
  * and the answer text are not steps, so the live and stored counts agree.
  */
-function turnStepCount(turn: LiveTurnSnapshot): number {
-  const blocks = turn.blocks || [];
-  if (blocks.length) {
-    const steps = blocks.filter((b) => b.kind === 'tool' || b.kind === 'reasoning').length;
-    if (steps) return steps;
-  }
-  // A very early live snapshot has events before blocks land; count tool starts.
-  return (turn.events || []).filter((e) => e.type === 'tool_start').length;
-}
-
 /** A friendly phrase for a tool call, from its name. */
 function toolPhrase(name: string): string {
   switch (String(name || '').toLowerCase()) {
@@ -632,23 +608,14 @@ function StatusDot({ tone }: { tone: 'active' | 'error' | 'done' }) {
   );
 }
 
-// The fold a turn shows: Freeda's portrait and name (with the turn's mode, as
-// the desktop row reads) on one line, then a full-width fold row that lines up
-// with the reply bubble below. While the turn runs the row leads with the kind
-// of step in flight (`Thinking`, `Calling a tool`, ...) and a status dot, with
-// the narration shown whole underneath; a finished turn reads `Completed` and
-// drops that narration to the fold. The step count and device sit at the far
-// right, next to the chevron, so they read apart from the lead. The full
-// narration and reasoning stay behind the chevron as Thought/Response
-// foldables.
-function TurnProgress({ turn, streaming, onRefresh }: { turn: LiveTurnSnapshot; streaming?: boolean; onRefresh?: () => Promise<string | void> }) {
-  const [open, setOpen] = useState(false);
+// Mirrors the improved workspace's chat turn: a live status beside Freeda,
+// independent Thought process and Tool calls folds, then page-style response.
+function TurnProgress({ turn, streaming, onRefresh, onRecoveryAction }: { turn: LiveTurnSnapshot; streaming?: boolean; onRefresh?: () => Promise<string | void>; onRecoveryAction?: (action: string) => Promise<string | void> }) {
+  const [thoughtsOpen, setThoughtsOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const origin = turn.origin || turn.source;
   const owner = turn.owner || origin;
-  const mode = turn.mode;
-  const modeName = mode ? (MODE_NAMES[mode as ModeId] || mode) : '';
   const events = [...(turn.events || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
-  const steps = turnStepCount(turn);
   const reasoning = String(turn.reasoning || '').trim();
   // The narration is the one part still in flight: the local phone turn keeps it
   // in `stream`, and a turn published by the server now does too. `text` joins
@@ -663,125 +630,159 @@ function TurnProgress({ turn, streaming, onRefresh }: { turn: LiveTurnSnapshot; 
   // reads `Completed`. While the turn runs its response stream is shown whole
   // below — it is replaced in place, so clipping it would lose the text — and
   // once the turn ends it lives only inside the fold body.
-  const { label, tone } = turnActivity(turn, streaming);
+  const { label } = turnActivity(turn, streaming);
   const liveText = active ? cleanStream(narration) : '';
   const detail = summarize(reasoning || narration, 700);
-  const meta = [
-    steps ? `${steps} step${steps === 1 ? '' : 's'}` : '',
-    liveDeviceShort(origin),
-  ].filter(Boolean);
-  // The ordered body: a Thought foldable per reasoning segment, each Response
-  // foldable wrapping the thoughts that preceded it, tool/notice rows between.
-  // A turn that predates stored blocks rebuilds one reasoning block from its
-  // `reasoning` field so the fold still reads the same.
-  const nodes = foldNodes(
+  // Keep every journalled item in order, but separate the two desktop sections:
+  // reasoning/narration/events under Thought process and tool cards under Tool calls.
+  const blocks = (
     turn.blocks && turn.blocks.length
       ? turn.blocks
       : [
           ...(reasoning ? [{ kind: 'reasoning' as const, text: reasoning }] : []),
           ...blocksFromEvents(events),
-        ],
+        ]
   );
+  const { process, tools } = splitTurnBlocks(blocks, active ? narration : '');
+  const pendingName = active ? pendingTool(events)?.name : undefined;
+  const pendingKey = pendingName ? [...tools].reverse().find((tool) => tool.name === pendingName)?.key : undefined;
   return (
     <View style={styles.turnRow}>
       <View style={styles.turnHead}>
-        <Image source={FREEDA_AVATAR} style={styles.foldAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
+        <View style={styles.foldAvatarFrame}>
+          <Image source={FREEDA_AVATAR} style={styles.foldAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
+        </View>
         <Text style={styles.turnName}>Freeda</Text>
-        {!!modeName && <Text style={styles.turnMode}>{modeName.toLowerCase()} mode</Text>}
+        {active ? (
+          <View style={styles.turnStatusPill}><StatusDot tone="active" /><Text style={styles.turnStatusText}>{label}</Text></View>
+        ) : <Text style={styles.turnDone}>{turn.status === 'error' ? 'Failed' : turn.status === 'stopped' ? 'Stopped' : 'Done'}</Text>}
       </View>
-      <Pressable
-        onPress={() => setOpen((value) => !value)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${open ? 'Collapse' : 'Expand'} progress, ${steps} ${steps === 1 ? 'step' : 'steps'}`}
-        style={styles.foldLine}
-      >
-        <View style={styles.foldRow}>
-          <View style={styles.foldLead}>
-            <StatusDot tone={tone} />
-            <Text style={styles.foldTitle} numberOfLines={1}>{label}</Text>
-          </View>
-          <View style={styles.foldMetaGroup}>
-            {meta.map((segment, i) => (
-              <Fragment key={segment}>
-                {i > 0 && <Text style={styles.foldDot}> • </Text>}
-                <Text style={styles.foldMeta}>{segment}</Text>
-              </Fragment>
-            ))}
-            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color="#9aa6c4" style={styles.foldChevron} />
-          </View>
-        </View>
-        {owner !== origin && (
-          <Text style={styles.foldActive}>Active on {liveDeviceShort(owner)}</Text>
-        )}
-      </Pressable>
-      {!open && !!liveText && (
-        <Text style={styles.foldTail}>{liveText}</Text>
-      )}
-      {open && (
-        <View style={styles.foldExpand}>
-          {nodes.length ? (
-            nodes.map((node) => (
-              node.type === 'section'
-                ? <ResponseBlock key={node.key} reasons={node.reasons} text={node.text} />
-                : <EventBlock key={node.key} block={node.block} />
-            ))
-          ) : (
-            !!detail && <Text style={styles.foldDetail}>{detail}</Text>
-          )}
-        </View>
-      )}
-      {!!turn.recovery && <MobileRecoveryCard recovery={turn.recovery} onRefresh={onRefresh} />}
+      {!!process.length && <View style={styles.activitySection}>
+        <Pressable onPress={() => setThoughtsOpen((v) => !v)} style={styles.sectionToggle}
+          accessibilityRole="button" accessibilityState={{ expanded: thoughtsOpen }}
+          accessibilityLabel={`${thoughtsOpen ? 'Collapse' : 'Expand'} thought process, ${process.length} steps`}>
+          <Ionicons name="sparkles-outline" size={17} color="#67d5ff" style={styles.blueGlow} />
+          <Text style={styles.sectionTitle}>Thought process</Text>
+          <Text style={styles.sectionCount}>• {process.length} {process.length === 1 ? 'step' : 'steps'}</Text>
+          <Ionicons name={thoughtsOpen ? 'chevron-down' : 'chevron-forward'} size={16} color="#8398bf" style={styles.sectionChevron} />
+        </Pressable>
+        {thoughtsOpen && <View style={styles.timelineList}>
+          {process.map((node) => node.kind === 'reasoning' || node.kind === 'narration'
+            ? <ThoughtBlock key={node.key} text={String(node.block.text || '')} label={node.kind === 'narration' ? 'Narration' : 'Reasoning'} />
+            : <EventBlock key={node.key} block={toEventBlock(node.block, node.key)} />)}
+        </View>}
+      </View>}
+      {!!tools.length && <View style={styles.activitySection}>
+        <Pressable onPress={() => setToolsOpen((v) => !v)} style={styles.sectionToggle}
+          accessibilityRole="button" accessibilityState={{ expanded: toolsOpen }}
+          accessibilityLabel={`${toolsOpen ? 'Collapse' : 'Expand'} tool calls, ${tools.length} calls`}>
+          <View style={styles.toolSectionIcon}><Ionicons name="checkmark" size={13} color="#31d6a2" /></View>
+          <Text style={styles.sectionTitle}>Tool calls</Text>
+          <Text style={styles.sectionCount}>• {tools.length}</Text>
+          <Ionicons name={toolsOpen ? 'chevron-down' : 'chevron-forward'} size={16} color="#8398bf" style={styles.sectionChevron} />
+        </Pressable>
+        {toolsOpen && <View style={styles.toolList}>{tools.map((block) => <ToolCallBlock key={block.key} block={block} running={block.key === pendingKey} />)}</View>}
+      </View>}
+      {!!liveText && <Text style={styles.liveNarration}>{liveText}</Text>}
+      {owner !== origin && <Text style={styles.foldActive}>Active on {liveDeviceShort(owner)}</Text>}
+      {!process.length && !tools.length && !!detail && <Text style={styles.foldDetail}>{detail}</Text>}
+      {!!turn.error && <TurnErrorDisclosure message={turn.error} />}
+      {!!turn.recovery && <MobileRecoveryCard recovery={turn.recovery} onRefresh={onRefresh} onAction={onRecoveryAction} />}
     </View>
   );
 }
 
 /** Shared, conservative recovery notice. Retry/Continue remain unavailable
  * until a backend can confirm all relevant work has stopped. */
-function MobileRecoveryCard({ recovery, onRefresh }: {
+function MobileRecoveryCard({ recovery, onRefresh, onAction }: {
   recovery: NonNullable<LiveTurnSnapshot['recovery']>;
   onRefresh?: () => Promise<string | void>;
+  onAction?: (action: string) => Promise<string | void>;
 }) {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState('');
-  const refresh = async () => {
-    if (!onRefresh || refreshing) return;
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const runAction = async (action: string) => {
+    if (refreshing) return;
     setRefreshing(true);
     setRefreshMessage('');
     try {
-      const message = await onRefresh();
-      if (message) setRefreshMessage(message);
-      else setRefreshMessage('Turn status updated.');
+      const message = await (onAction ? onAction(action) : onRefresh?.());
+      setRefreshMessage(message || (action === 'check_status' ? 'Turn status updated.' : 'Recovery started.'));
     } catch (error: any) {
-      setRefreshMessage(`Could not refresh status: ${error?.message || error}`);
+      setRefreshMessage(error?.message || String(error));
     } finally { setRefreshing(false); }
   };
+  const actions = recovery.actions || [];
+  const actionIds = new Set(actions.map((item) => item.id));
+  const shownActions = [
+    { id: 'check_status', label: 'Check Previous Work' },
+    { id: 'continue', label: 'Continue With Handover' },
+    { id: 'retry', label: 'Retry Original Request' },
+  ];
+  const canStart = recovery.cleanup === 'confirmed_stopped';
   return (
     <View accessibilityRole="summary" style={{
       marginTop: 10, padding: 14, borderRadius: 15,
-      borderWidth: 1, borderColor: 'rgba(111,157,255,.28)',
-      backgroundColor: 'rgba(15,31,66,.82)', gap: 7,
+      borderWidth: 1, borderColor: 'rgba(77,157,255,.28)', borderLeftWidth: 2,
+      borderLeftColor: 'rgba(67,184,255,.82)', backgroundColor: 'rgba(11,29,68,.8)', gap: 8,
     }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-        <Ionicons name="alert-circle-outline" size={17} color="#8ccfff" />
-        <Text style={{ color: '#e6efff', fontWeight: '700', flex: 1 }}>{recovery.title}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: -2 }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#56caff', shadowColor: '#56caff', shadowOpacity: .8, shadowRadius: 7 }} />
+        <Text style={{ color: '#78cfff', fontSize: 10, letterSpacing: 1.5, fontWeight: '700' }}>TURN RECOVERY</Text>
       </View>
+      <Text style={{ color: '#e6efff', fontSize: 15, lineHeight: 21, fontWeight: '700' }}>{recovery.title}</Text>
       <Text style={{ color: '#adbbd9', fontSize: 13, lineHeight: 19 }}>{recovery.message}</Text>
-      <Text accessibilityRole="text" style={{ color: '#90a6d0', fontSize: 11, lineHeight: 16 }}>
-        {recovery.cleanup_ack?.state === 'exited'
-          ? 'Freeda’s local request handler has exited. The remote result or any tool side effects are not confirmed stopped.'
-          : 'Freeda has not confirmed that all previous work has stopped.'}
-      </Text>
-      {!!onRefresh && (
-        <Pressable onPress={refresh} disabled={refreshing} accessibilityRole="button"
-          accessibilityLabel="Refresh previous turn status"
-          style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7,
-            marginTop: 2, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10,
-            borderWidth: 1, borderColor: 'rgba(140,175,255,.28)', backgroundColor: 'rgba(38,64,115,.5)' }}>
-          <Ionicons name="refresh-outline" size={14} color="#bfd5ff" />
-          <Text style={{ color: '#d8e5ff', fontSize: 12, fontWeight: '600' }}>{refreshing ? 'Checking…' : 'Refresh status'}</Text>
+      <View>
+        <Pressable onPress={() => setHandoverOpen((open) => !open)} accessibilityRole="button"
+          accessibilityState={{ expanded: handoverOpen }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 3 }}>
+          <Ionicons name="git-branch-outline" size={15} color="#69cfff" />
+          <Text style={{ color: '#88baf0', fontSize: 11.5 }}>What Freeda Will Carry Forward</Text>
+          <Ionicons name={handoverOpen ? 'chevron-down' : 'chevron-forward'} size={14} color="#69cfff" />
         </Pressable>
-      )}
+        {handoverOpen && <Text style={{ color: '#91a9cf', fontSize: 11, lineHeight: 16, marginLeft: 22 }}>
+          The original request, visible partial response, and recorded activity. Freeda will inspect the current state first and avoid repeating actions that already completed.
+        </Text>}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 1 }}>
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#56caff' }} />
+        <Text accessibilityRole="text" style={{ color: '#8dbce9', fontSize: 11.5, lineHeight: 17, flex: 1 }}>
+          {canStart
+            ? 'Previous work is stopped.'
+            : 'Previous work is not confirmed stopped; retry and continue are paused.'}
+        </Text>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 7, marginTop: 2 }}>
+        {shownActions.map((item) => {
+          const check = item.id === 'check_status';
+          const supported = actionIds.has(item.id);
+          const unavailable = (!check && (!canStart || !supported)) || !onAction;
+          return <Pressable key={item.id} onPress={() => void runAction(item.id)} disabled={refreshing || unavailable}
+            accessibilityRole="button" accessibilityLabel={item.label}
+            style={{ minHeight: 36, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 7,
+              borderRadius: 9, borderWidth: 1, borderColor: check ? 'rgba(95,162,239,.42)' : 'rgba(66,180,255,.3)',
+              backgroundColor: check ? 'rgba(20,49,94,.75)' : 'rgba(18,40,78,.52)', opacity: unavailable ? .48 : 1 }}>
+            <Ionicons name={check ? 'sync-outline' : item.id === 'retry' ? 'refresh-outline' : 'arrow-forward'} size={14} color="#cfe5ff" />
+            <Text style={{ color: unavailable && !check ? '#8da0bf' : '#dceaff', fontSize: 11.5, fontWeight: '600' }}>{refreshing && check ? 'Checking…' : item.label}</Text>
+          </Pressable>;
+        })}
+      </View>
+      <View>
+        <Pressable onPress={() => setDetailsOpen((open) => !open)} accessibilityRole="button"
+          accessibilityState={{ expanded: detailsOpen }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 3 }}>
+          <Ionicons name={detailsOpen ? 'chevron-down' : 'chevron-forward'} size={13} color="#86a7d4" />
+          <Text style={{ color: '#91a9cf', fontSize: 11 }}>More details</Text>
+        </Pressable>
+        {detailsOpen && <View>
+          {Object.entries(recovery.details || {}).map(([label, value]) =>
+            <Text key={label} style={{ color: '#91a9cf', fontSize: 11, lineHeight: 16, marginLeft: 19 }}>{label}: {value}</Text>)}
+          {recovery.cleanup_ack?.state === 'exited' && <Text style={{ color: '#91a9cf', fontSize: 11, lineHeight: 16, marginLeft: 19 }}>
+            Freeda’s local request handler has exited. Remote work and tool side effects are not confirmed stopped.
+          </Text>}
+        </View>}
+      </View>
       {!!refreshMessage && <Text accessibilityRole="text" style={{ color: '#9fb7e8', fontSize: 11, lineHeight: 16 }}>{refreshMessage}</Text>}
     </View>
   );
@@ -880,6 +881,50 @@ function PromptActions({ text, onEdit }: { text: string; onEdit: (text: string) 
   );
 }
 
+/** Text-first prompt provenance fold, aligned with the workspace turn folds. */
+function PromptDisclosure({ details }: { details?: PromptDetails }) {
+  const [open, setOpen] = useState(false);
+  const info = details || {};
+  return (
+    <View style={styles.promptDisclosure}>
+      <Pressable onPress={() => setOpen((value) => !value)} style={styles.promptDisclosureToggle}
+        accessibilityRole="button" accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${open ? 'Collapse' : 'Expand'} system and injected prompts`}>
+        <Ionicons name="shield-checkmark-outline" size={16} color="#77d9ff" />
+        <Text style={styles.promptDisclosureTitle}>System &amp; injected prompts</Text>
+        <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={15} color="#8398bf" />
+      </Pressable>
+      {open && <View style={styles.promptDisclosureBody}>
+        <Text style={styles.promptDisclosureSection}>{info.system_label || 'System prompt'}</Text>
+        {info.system_note ? <Text style={styles.promptDisclosureNote}>{info.system_note}</Text> : null}
+        <Text selectable style={styles.promptDisclosureText}>
+          {info.system_prompt?.trim() || 'Not recorded for this earlier turn.'}
+        </Text>
+        <Text style={styles.promptDisclosureSection}>Injected context</Text>
+        <Text selectable style={styles.promptDisclosureText}>
+          {info.injected_prompt?.trim() || 'No additional context was recorded.'}
+        </Text>
+      </View>}
+    </View>
+  );
+}
+
+function TurnErrorDisclosure({ message }: { message: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={styles.turnErrorDisclosure}>
+      <Pressable onPress={() => setOpen((value) => !value)} style={styles.turnErrorToggle}
+        accessibilityRole="button" accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${open ? 'Collapse' : 'Expand'} turn error details`}>
+        <Ionicons name="alert-circle-outline" size={16} color="#fb929e" />
+        <Text style={styles.turnErrorTitle}>Error Details</Text>
+        <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={15} color="#b98191" />
+      </Pressable>
+      {open && <Text selectable style={styles.turnErrorText}>{message}</Text>}
+    </View>
+  );
+}
+
 // The "Jump to latest" pill, folded in from the old "Refresh live turn": a
 // round icon that floats over the transcript. It shows when the reader has
 // scrolled up or a live turn is unseen, and its ring pulses only while a turn
@@ -918,6 +963,7 @@ function ApprovalCard({ approval, onAnswer }: {
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [submitting, setSubmitting] = useState(false);
   const [answerError, setAnswerError] = useState('');
+  const [codeCopied, setCodeCopied] = useState(false);
   const requiredComplete = fields.every((field) => {
     if (!field.required) return true;
     const value = answers[field.key];
@@ -947,6 +993,10 @@ function ApprovalCard({ approval, onAnswer }: {
         <View style={styles.approvalHeading}>
           <Ionicons name={isQuestion ? 'help-circle-outline' : 'shield-checkmark-outline'} size={20} color="#69cfff" />
           <Text style={styles.approvalTitle}>{approval.title}</Text>
+          <Pressable onPress={() => void submit(false)} disabled={submitting} hitSlop={10}
+            accessibilityRole="button" accessibilityLabel="Close approval or question">
+            <Ionicons name="close" size={21} color="#9fb9df" />
+          </Pressable>
         </View>
         <ScrollView style={styles.approvalContent} contentContainerStyle={styles.approvalContentInner} keyboardShouldPersistTaps="handled">
           {!!approval.message && <Text style={styles.approvalText}>{approval.message}</Text>}
@@ -955,7 +1005,16 @@ function ApprovalCard({ approval, onAnswer }: {
               <Text style={{ fontWeight: '700' }}>{m.label}: </Text>{m.value}
             </Text>
           ))}
-          {!!approval.code && <Text style={styles.approvalCode}>{approval.code}</Text>}
+          {!!approval.code && <View>
+            <View style={{ alignSelf: 'flex-end', marginBottom: -5, zIndex: 1 }}>
+              <Pressable onPress={async () => { await Clipboard.setStringAsync(approval.code); setCodeCopied(true); setTimeout(() => setCodeCopied(false), 1300); }}
+                accessibilityRole="button" accessibilityLabel="Copy approval details" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, padding: 5 }}>
+                <Ionicons name={codeCopied ? 'checkmark' : 'copy-outline'} size={13} color={codeCopied ? '#69d8ff' : '#93b8e8'} />
+                <Text style={{ color: '#93b8e8', fontSize: 10 }}>{codeCopied ? 'Copied' : 'Copy'}</Text>
+              </Pressable>
+            </View>
+            <Text selectable style={styles.approvalCode}>{approval.code}</Text>
+          </View>}
           {!!approval.question && <Text style={styles.approvalQuestion}>{approval.question}</Text>}
           {fields.map((field) => {
             const selected = answers[field.key];
@@ -1277,12 +1336,20 @@ export default function Index() {
     if (!target) return 'Connect to Freeda before refreshing turn status.';
     setRefreshingLive(true);
     try {
-      const snapshot = await target.liveTurn(session);
+      let snapshot = await target.liveTurn(session);
+      if (snapshot.id && snapshot.status === 'error' && snapshot.recovery) {
+        try {
+          const checked = await target.turnRecoveryAction(snapshot.id, 'check_status', session);
+          if (checked.turn) snapshot = checked.turn;
+        } catch { /* keep the readable snapshot if recovery status is unavailable */ }
+      }
       const live = snapshot.id && (snapshot.status === 'active'
         || snapshot.status === 'error' || snapshot.status === 'stopped');
       setLiveRecovery(live ? snapshot : null);
-      setLocalTurn((prev) => prev && snapshot.id === prev.id
-        ? { ...prev, ...snapshot }
+      setLocalTurn((prev) => prev && (snapshot.id === prev.id
+        || (!!snapshot.prompt && stripAttachments(snapshot.prompt).trim() === stripAttachments(prev.prompt || '').trim()))
+        ? { ...prev, ...snapshot, id: snapshot.id || prev.id,
+            blocks: prev.blocks?.length ? prev.blocks : snapshot.blocks }
         : prev);
       setLiveElsewhere(elsewhereLive(snapshot));
       if (snapshot.status === 'active') {
@@ -1631,7 +1698,6 @@ export default function Index() {
 
     let currentAssistantText = '';
     let terminalError = '';
-    let errorBubbleShown = false;
     let eventCount = 0;
     // The in-flight turn's fold: it collects the reasoning and the tool/notice
     // events so the phone shows the same Progress line a refreshed turn does.
@@ -1690,7 +1756,10 @@ export default function Index() {
     try {
       await gateway.chat(text, modes?.mode, (ev) => {
         eventCount++;
-        console.log(`[trace] chat event #${eventCount}:`, ev.type, JSON.stringify(ev).slice(0, 150));
+        // Prompt details can contain private system and user context; never put
+        // their contents in the device log.
+        console.log(`[trace] chat event #${eventCount}:`, ev.type,
+          ev.type === 'prompt_details' ? '[content hidden]' : JSON.stringify(ev).slice(0, 150));
         if (ev.type === 'text') {
           // Narration rewrites the fold line in place: a cumulative OpenCode
           // part replaces what we hold, a delta appends, a repeat is ignored.
@@ -1763,9 +1832,10 @@ export default function Index() {
           setActivity(`Switched to ${ev.label || `${ev.provider}/${ev.model}`}`);
         } else if (ev.type === 'error') {
           terminalError = String(ev.error || 'Freeda could not finish this turn.');
-          addEvent('error', { error: ev.error });
-          writeAssistant('Error: ' + terminalError);
-          errorBubbleShown = true;
+          setLocalTurn(prev => prev ? { ...prev, error: terminalError } : prev);
+        } else if (ev.type === 'prompt_details') {
+          const { type: _type, ...details } = ev;
+          setLocalTurn(prev => (prev ? { ...prev, prompt_details: details } : prev));
         } else if (ev.type === 'meta') {
           setLocalMeta({ mode: ev.mode, model: ev.model, provider: ev.provider, route: ev.route });
         } else if (ev.type === 'reply') {
@@ -1782,12 +1852,9 @@ export default function Index() {
       }, files.map(({ name, mime, data }) => ({ name, mime, data })));
       console.log('[trace] chat finished. reply len:', currentAssistantText.length, 'events:', eventCount);
     } catch (err: any) {
-      // The error event has already put the message in the chat.
       console.log('[trace] chat error:', err);
       terminalError = terminalError || String(err?.message || err || 'Freeda could not finish this turn.');
-      if (!errorBubbleShown && !currentAssistantText) {
-        writeAssistant('Error: ' + terminalError);
-      }
+      setLocalTurn(prev => prev ? { ...prev, error: terminalError } : prev);
     } finally {
       console.log('[trace] chat cleanup: setting idle');
       setIsThinking(false);
@@ -1806,6 +1873,23 @@ export default function Index() {
         if (rows.some((row) => row.role === 'assistant' && row.text.trim())) setHistory(rows);
       }).catch(() => {});
     }
+  };
+
+  const handleRecoveryAction = async (turnId: string, action: string): Promise<string> => {
+    const target = gatewayRef.current;
+    if (!target) throw new Error('Connect to Freeda before recovering this turn.');
+    const result = await target.turnRecoveryAction(turnId, action, chatState?.active);
+    if (!result.ok) throw new Error(result.message || 'That recovery action could not be completed.');
+    if (result.turn) {
+      const updatedTurn = result.turn;
+      setLiveRecovery(updatedTurn.status === 'error' || updatedTurn.status === 'stopped' ? updatedTurn : null);
+      setLocalTurn((current) => current?.id === updatedTurn.id ? { ...current, ...updatedTurn, status: updatedTurn.status } : current);
+    }
+    if (result.started && result.prompt) {
+      void handleSend(result.prompt);
+      return result.message || 'Recovery started.';
+    }
+    return result.message || 'Turn status updated.';
   };
 
   const clearRecordTimer = () => {
@@ -2092,7 +2176,7 @@ export default function Index() {
             <ScrollView 
               ref={scrollViewRef}
               style={styles.chatArea}
-              contentContainerStyle={{ paddingBottom: 20 }}
+              contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 20 }}
               onScroll={onChatScroll}
               scrollEventThrottle={16}
               onContentSizeChange={onChatContentChange}
@@ -2123,7 +2207,10 @@ export default function Index() {
                   <Fragment key={i}>
                     {/* Every finished turn keeps its fold at the top, even history. */}
                     {msg.role === 'assistant' && msg.turn && (
-                  <TurnProgress turn={historySnapshot(msg.turn)} />
+                      <>
+                        <PromptDisclosure details={msg.turn.prompt_details || messages[i - 1]?.promptDetails} />
+                        <TurnProgress turn={historySnapshot(msg.turn)} onRecoveryAction={(action) => handleRecoveryAction(`history:${msg.turn?.ts ?? ''}`, action)} />
+                      </>
                     )}
                     {/* Freeda's turn keeps one portrait, in the fold above; the
                         reply sits in the same column, without a second one. */}
@@ -2139,7 +2226,10 @@ export default function Index() {
                           {!!body.trim() && <PromptActions text={body} onEdit={editPrompt} />}
                         </>}
                     {i === foldIndex && localTurn && !messages[foldIndex + 1]?.turn && (
-                      <TurnProgress turn={localTurn} streaming={isThinking} onRefresh={() => refreshLiveTurn(gatewayRef.current, localTurn.session)} />
+                      <>
+                        <PromptDisclosure details={localTurn.prompt_details || msg.promptDetails} />
+                        <TurnProgress turn={localTurn} streaming={isThinking} onRefresh={() => refreshLiveTurn(gatewayRef.current, localTurn.session)} onRecoveryAction={(action) => handleRecoveryAction(localTurn.id || '', action)} />
+                      </>
                     )}
                     {/* Model, time and copy under a finished reply. */}
                     {i === foldIndex + 1 && msg.role === 'assistant' && localTurn && !msg.turn && !isThinking && (
@@ -2171,7 +2261,8 @@ export default function Index() {
                       <PromptActions text={adoptedPrompt} onEdit={editPrompt} />
                     </>
                   )}
-                  <TurnProgress turn={adopted} streaming={isThinking} onRefresh={() => refreshLiveTurn(gatewayRef.current, adopted.session)} />
+                  <PromptDisclosure details={adopted.prompt_details} />
+                  <TurnProgress turn={adopted} streaming={isThinking} onRefresh={() => refreshLiveTurn(gatewayRef.current, adopted.session)} onRecoveryAction={(action) => handleRecoveryAction(adopted.id || '', action)} />
                   {/* While the turn is live its narration is already on screen in
                       the fold (the tail when collapsed, the body's Response block
                       when open), replaced in place as it streams. Rendering a
@@ -2188,11 +2279,6 @@ export default function Index() {
                         session={chatState?.active || ''} mode={modes?.mode}
                         onRatingSaved={(id, value) => setFeedbackRatings((current) => ({ ...current, [id]: value }))} />
                     </>
-                  )}
-                  {!!adopted.error && (
-                    <View style={[styles.bubble, styles.assistantBubble]}>
-                      <Text style={styles.bubbleText}>Error: {adopted.error}</Text>
-                    </View>
                   )}
                 </>
               )}
@@ -2421,13 +2507,55 @@ const styles = StyleSheet.create({
   liveElsewhereDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#8f9be8' },
   liveElsewhereText: { color: '#cbd5e1', fontSize: 12 },
   bubble: { paddingHorizontal: 15, paddingVertical: 13, borderRadius: 18, marginBottom: 8, maxWidth: '88%' },
-  // One turn: the portrait and name sit on their own header line, and the fold
-  // row below spans the full width so it lines up with the reply bubble.
-  turnRow: { alignSelf: 'stretch', marginTop: 14, marginBottom: 3 },
-  turnHead: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 7 },
-  // Matches the desktop workspace row: white semibold name, muted 11px mode tag.
-  turnName: { color: '#ffffff', fontSize: 13, fontWeight: '600', letterSpacing: -0.2 },
-  turnMode: { color: '#8a97b8', fontSize: 11, fontWeight: '400', letterSpacing: 0.1 },
+  // Workspace-style assistant turn: avatar/name/status, then text-first folds.
+  turnRow: { alignSelf: 'stretch', marginHorizontal: 4, marginTop: 18, marginBottom: 4, gap: 5 },
+  turnHead: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 5 },
+  turnName: { color: '#f5f8ff', fontSize: 15, fontWeight: '600', letterSpacing: -0.25 },
+  turnStatusPill: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 1, paddingHorizontal: 10, paddingVertical: 4,
+    borderRadius: 16, borderWidth: 1, borderColor: 'rgba(156,91,255,.58)', backgroundColor: 'rgba(83,38,155,.36)',
+    shadowColor: '#8b5cf6', shadowOpacity: 0.42, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
+  turnStatusText: { color: '#e4d6ff', fontSize: 11.5, fontWeight: '600' },
+  turnDone: { color: '#8db7ff', fontSize: 12, fontWeight: '500', marginLeft: 1 },
+  foldAvatarFrame: { width: 38, height: 38, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(5, 18, 44, 0.94)', borderWidth: 1, borderColor: 'rgba(85, 183, 255, 0.82)',
+    shadowColor: '#218dff', shadowOpacity: 0.58, shadowRadius: 11, shadowOffset: { width: 0, height: 0 },
+    elevation: 5 },
+  foldAvatar: { width: 30, height: 30, borderRadius: 11 },
+  turnErrorDisclosure: { alignSelf: 'stretch', marginTop: 7, marginBottom: 2, borderLeftWidth: 2,
+    borderLeftColor: 'rgba(251,146,158,.72)', backgroundColor: 'rgba(49,20,38,.18)' },
+  turnErrorToggle: { minHeight: 33, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 7, paddingVertical: 5 },
+  turnErrorTitle: { color: '#f0b1bb', fontSize: 12, fontWeight: '600', flex: 1 },
+  turnErrorText: { color: '#e2c0c9', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 11,
+    lineHeight: 16, paddingLeft: 30, paddingRight: 8, paddingBottom: 9, flexShrink: 1 },
+  promptDisclosure: { alignSelf: 'stretch', marginLeft: 0, marginTop: 2, marginBottom: 4, minWidth: 0 },
+  promptDisclosureToggle: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4, paddingHorizontal: 2 },
+  promptDisclosureTitle: { color: '#a9c8f5', fontSize: 13, fontWeight: '500', flex: 1 },
+  promptDisclosureBody: { paddingLeft: 24, paddingRight: 4, paddingBottom: 8 },
+  promptDisclosureSection: { color: '#8fc4ff', fontSize: 13, fontWeight: '600', marginTop: 7, marginBottom: 3 },
+  promptDisclosureNote: { color: '#93a9ce', fontSize: 12.5, lineHeight: 18, marginBottom: 3 },
+  promptDisclosureText: { color: '#c2d2ec', fontSize: 12.5, lineHeight: 19, flexShrink: 1 },
+  activitySection: { alignSelf: 'stretch' },
+  sectionToggle: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingRight: 3 },
+  blueGlow: { textShadowColor: 'rgba(65,190,255,.7)', textShadowRadius: 8 },
+  sectionTitle: { color: '#e5efff', fontSize: 14, fontWeight: '500', letterSpacing: -0.1 },
+  sectionCount: { color: '#829dcc', fontSize: 12, fontVariant: ['tabular-nums'] },
+  sectionChevron: { marginLeft: 1 },
+  timelineList: { marginLeft: 9, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: 'rgba(47,190,255,.75)', gap: 1,
+    shadowColor: '#2abfff', shadowOpacity: 0.28, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
+  toolSectionIcon: { width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: 'rgba(46,214,162,.75)', backgroundColor: 'rgba(46,214,162,.12)' },
+  toolList: { marginLeft: 24, paddingLeft: 10, borderLeftWidth: 1, borderLeftColor: 'rgba(106,150,255,.22)', gap: 5 },
+  toolCall: { paddingVertical: 3 },
+  toolCallRow: { minHeight: 27, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  toolCallName: { width: 88, color: '#aee5ff', fontSize: 12, fontWeight: '600', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
+  toolCallSummary: { flex: 1, minWidth: 0, color: '#9cb4df', fontSize: 11.5 },
+  toolCallState: { color: '#34d399', fontSize: 11, fontWeight: '500' },
+  toolCallRunning: { color: '#67d5ff' },
+  toolCallError: { color: '#fca5a5' },
+  toolNestedToggle: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 3, marginLeft: 21 },
+  toolNestedLabel: { color: '#829dcc', fontSize: 11 },
+  timelineKind: { color: '#849cc3', fontSize: 11.5, marginLeft: 2, flexShrink: 0 },
+  liveNarration: { color: '#cbdcf7', fontSize: 14, lineHeight: 21, marginTop: 7, marginLeft: 1 },
   // Assistant replies read as formatted page content rather than message bubbles.
   assistantResponse: { alignSelf: 'stretch', marginTop: 14, marginBottom: 2, width: '100%' },
   assistantResponseText: { color: '#e2e8f0', fontSize: 15, lineHeight: 23 },
@@ -2451,7 +2579,7 @@ const styles = StyleSheet.create({
   // The fold a turn shows: portrait, then the Progress/Done line and its
   // readable narration tail. Deliberately brighter and larger than the old
   // muted 11px line, so the live work is legible at a glance.
-  foldAvatar: { width: 18, height: 18, borderRadius: 6 },
+  /* turn avatar is defined with the workspace-matching header styles above */
   foldLine: { paddingVertical: 8, paddingHorizontal: 10, borderRadius: 12,
     backgroundColor: 'rgba(11, 27, 58, 0.5)', borderWidth: 1, borderColor: 'rgba(71, 129, 214, 0.18)' },
   foldRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -2472,7 +2600,7 @@ const styles = StyleSheet.create({
   // One collapsible block per step, hidden until tapped, like Claude's groups.
   eventBlock: { paddingVertical: 1 },
   eventRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5 },
-  eventName: { color: '#c3cde8', fontSize: 12.5, fontWeight: '600', flexShrink: 1 },
+  eventName: { color: '#b9d3f4', fontSize: 13, fontWeight: '400', flexShrink: 1 },
   eventBody: {
     color: '#8f9ec0', fontSize: 11.5, lineHeight: 16, marginLeft: 19, marginTop: 2,
     paddingLeft: 8, borderLeftWidth: 1, borderLeftColor: 'rgba(148, 163, 184, 0.22)',
@@ -2482,7 +2610,7 @@ const styles = StyleSheet.create({
   // into the Progress/Done fold. Nested ones sit inside a Response section.
   thoughtBlock: { paddingVertical: 1 },
   thoughtNested: { paddingVertical: 1, marginLeft: 10 },
-  thoughtTitle: { color: '#c9c0ff', fontSize: 12.5, fontWeight: '600' },
+  thoughtTitle: { color: '#a8d6ff', fontSize: 13, fontWeight: '400' },
   thoughtPreview: { color: '#7c88a6', fontSize: 11.5, flexShrink: 1 },
   thoughtBody: {
     color: '#9aa3c0', fontSize: 11.5, lineHeight: 16, marginLeft: 19, marginTop: 2,

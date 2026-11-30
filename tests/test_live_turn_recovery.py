@@ -349,6 +349,38 @@ def test_phone_chat_mode_also_backfills_turn_events(tmp_path, monkeypatch):
     ]
 
 
+def test_phone_chat_history_attaches_saved_prompts_to_the_user_turn(tmp_path, monkeypatch):
+    import json
+    import mobile_bridge as mb
+    import prompt_store
+
+    session_path = tmp_path / "session-with-prompts.jsonl"
+    session_path.write_text(json.dumps({
+        "id": "user-entry-1", "ts": 100,
+        "message": {"role": "user", "content": "hello"},
+    }), encoding="utf-8")
+    expected = {
+        "system_prompt": "Use the connected workspace tools.",
+        "system_label": "Effective system prompt",
+        "system_note": "Applies to chat mode.",
+        "injected_prompt": "Relevant user context.",
+    }
+
+    class _Client:
+        def sync_shared_chat(self):
+            pass
+
+        def active_session_path(self):
+            return str(session_path)
+
+    monkeypatch.setattr(mb, "client", _Client())
+    monkeypatch.setattr(prompt_store, "load", lambda _sid: {"user-entry-1": expected})
+
+    rows = mb.chat_history("chat")
+
+    assert rows == [{"role": "user", "text": "hello", "prompt_details": expected}]
+
+
 def test_a_failed_turn_shows_the_failure_not_its_last_narration():
     """The recurring bug: a timed-out turn reopened showing "Now I'll edit...".
 
