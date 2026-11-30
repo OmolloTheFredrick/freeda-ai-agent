@@ -840,6 +840,73 @@ _BRIDGE_JS = r"""
       showToast(label + ' copied');
     } catch (_) { showToast('Could not copy ' + label.toLowerCase() + '.'); }
   }
+  function styledResponseHtml(source) {
+    const clone = source.cloneNode(true);
+    clone.querySelectorAll('script,style,iframe,object,embed,form,button,[contenteditable]').forEach(node => node.remove());
+    const styles = [
+      ['p', 'margin:0 0 12px'], ['h1', 'margin:18px 0 8px;font-size:1.55em;font-weight:700;color:#eef5ff'],
+      ['h2', 'margin:16px 0 7px;font-size:1.35em;font-weight:700;color:#eef5ff'],
+      ['h3,h4', 'margin:14px 0 6px;font-size:1.15em;font-weight:650;color:#eef5ff'],
+      ['ul,ol', 'margin:6px 0 12px;padding-left:24px'], ['li', 'margin:3px 0'],
+      ['blockquote', 'margin:10px 0;padding:2px 12px;border-left:3px solid #5798ff;color:#a9c4ee'],
+      ['a', 'color:#78baff;text-decoration:underline'],
+      ['code', 'padding:2px 5px;border-radius:4px;background:#17294b;color:#c5ddff;font-family:ui-monospace,SFMono-Regular,Menlo,monospace'],
+      ['pre', 'margin:10px 0;padding:12px;border:1px solid #263d67;border-radius:8px;background:#071226;color:#dbe7ff;white-space:pre-wrap;overflow-wrap:anywhere'],
+      ['pre code', 'padding:0;background:transparent;color:inherit'],
+      ['table', 'border-collapse:collapse;width:100%;margin:10px 0'],
+      ['th,td', 'border:1px solid #38517c;padding:6px 9px;text-align:left'],
+      ['hr', 'border:0;border-top:1px solid #38517c;margin:14px 0']
+    ];
+    styles.forEach(([selector, style]) => clone.querySelectorAll(selector).forEach(node => {
+      node.style.cssText += ';' + style;
+    }));
+    clone.querySelectorAll('*').forEach(node => {
+      Array.from(node.attributes).forEach(attr => {
+        if (/^on/i.test(attr.name) || ((attr.name === 'href' || attr.name === 'src') && /^\s*javascript:/i.test(attr.value))) node.removeAttribute(attr.name);
+      });
+    });
+    return '<div style="font:15px/1.65 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#dbe7ff;overflow-wrap:anywhere">' + clone.innerHTML + '</div>';
+  }
+  async function copyResponseMarkup(button, source) {
+    const plain = source.innerText.trim();
+    if (!plain) return;
+    const html = styledResponseHtml(source);
+    async function copyRichFallback() {
+      const holder = document.createElement('div');
+      holder.contentEditable = 'true'; holder.setAttribute('aria-hidden', 'true'); holder.innerHTML = html;
+      holder.style.cssText = 'position:fixed;left:-10000px;top:0;opacity:0;pointer-events:none';
+      document.body.appendChild(holder);
+      const selection = window.getSelection(), previous = [];
+      if (selection) for (let i = 0; i < selection.rangeCount; i++) previous.push(selection.getRangeAt(i).cloneRange());
+      const range = document.createRange(); range.selectNodeContents(holder);
+      if (selection) { selection.removeAllRanges(); selection.addRange(range); }
+      const copied = document.execCommand('copy');
+      holder.remove();
+      if (selection) { selection.removeAllRanges(); previous.forEach(oldRange => selection.addRange(oldRange)); }
+      if (!copied) throw new Error('Rich clipboard unavailable');
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({
+            'text/html': new Blob([html], { type: 'text/html' }),
+            'text/plain': new Blob([plain], { type: 'text/plain' })
+          })]);
+        } catch (_) { await copyRichFallback(); }
+      } else {
+        await copyRichFallback();
+      }
+      button.classList.add('is-copied'); button.setAttribute('aria-label', 'Copied response'); button.title = 'Copied';
+      button.innerHTML = '<i data-lucide="check" class="ui-ico ui-ico-sm"></i>'; icons();
+      clearTimeout(button._copyResetTimer);
+      button._copyResetTimer = setTimeout(() => {
+        button.classList.remove('is-copied'); button.setAttribute('aria-label', 'Copy response'); button.title = 'Copy response';
+        button.innerHTML = '<i data-lucide="copy" class="ui-ico ui-ico-sm"></i>'; icons();
+      }, 1600);
+    } catch (_) {
+      await copyUiText(plain, 'Response');
+    }
+  }
   function exportTranscript() {
     const text = transcriptText(); if (!text) { showToast('This conversation is empty.'); return; }
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
@@ -1964,8 +2031,8 @@ _BRIDGE_JS = r"""
     const copyResponse = e.target.closest('[data-copy-response]');
     if (copyResponse) {
       const turn = copyResponse.closest('[data-assistant-turn]');
-      const text = turn && turn.querySelector('[data-chat-body="response"]');
-      if (text && text.innerText.trim()) copyUiText(text.innerText.trim(), 'Response');
+      const text = turn && turn.querySelector('[data-chat-body="response"] > .chat-markdown');
+      if (text) copyResponseMarkup(copyResponse, text);
       return;
     }
     const feedback = e.target.closest('[data-response-feedback]');
@@ -2455,6 +2522,11 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .response-action { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px;
   border:1px solid transparent; border-radius:8px; color:#91a6c8; transition:color .15s,background .15s,border-color .15s; }
 .response-action:hover { color:#dce8ff; background:rgba(106,150,255,.1); }
+.response-action.is-copied { color:#83d5ff; border-color:rgba(81,184,255,.42); background:rgba(42,126,255,.2); box-shadow:0 0 0 3px rgba(66,160,255,.1),0 0 18px rgba(49,144,255,.35); animation:response-copy-pop .32s cubic-bezier(.2,.8,.2,1); }
+.response-action.is-copied .ui-ico { animation:response-copy-check .32s cubic-bezier(.2,.8,.2,1); }
+@keyframes response-copy-pop { 0% { transform:scale(.82); } 65% { transform:scale(1.12); } 100% { transform:scale(1); } }
+@keyframes response-copy-check { from { opacity:0; transform:scale(.55) rotate(-18deg); } to { opacity:1; transform:scale(1) rotate(0); } }
+@media (prefers-reduced-motion:reduce) { .response-action.is-copied,.response-action.is-copied .ui-ico { animation:none; } }
 .response-action[aria-pressed="true"] { color:#75d5ff; border-color:rgba(75,190,255,.24); background:rgba(56,150,255,.12); }
 .turn-model { max-width:min(34vw,280px); color:#65c8ef; }
 .turn-response-time { color:#7f96bd; font-variant-numeric:tabular-nums; }
