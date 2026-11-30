@@ -39,6 +39,23 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-30 — mobile user prompts gain Copy and Edit actions (0127)
+
+- Status: shipped in source; device rendering is pending.
+- Why: the owner asked for the improved workspace's prompt actions in the
+  mobile app.
+- What changed: mobile user prompts now have Copy and Edit controls, including
+  prompts restored from an active turn. Copy uses the shared clipboard module
+  and confirms with a checkmark. Edit fills and focuses the composer without
+  sending or modifying history. Attachments and assistant response actions are
+  unchanged.
+- Flags: none; all mobile modes show prompt actions.
+- Verification: source-level prompt action tests **3 passed**; full suite
+  baseline **1095 passed, 11 failed**, after change **1098 passed, 11 failed**
+  with the same existing 11 failures. `npx tsc --noEmit` and `npx expo lint`
+  passed. A live device preview was not opened.
+- References: decision 0127; `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` §12.
+
 ## 2026-11-30 — mobile replies show provenance and response actions (0126)
 
 - Status: shipped in source; mobile bridge and on-device rendering remain

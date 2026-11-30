@@ -1,6 +1,6 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-30 (rev 29)
+Date: 2026-11-30 (rev 30)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
 Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
 session-scoped adopt (decision 0044) and the "live in another chat" badge
@@ -745,3 +745,15 @@ serialization, and feedback privacy. TypeScript and Expo lint are run for the
 mobile package. The app has not been restarted or rendered on a device as part
 of this source change; live behavior remains UNKNOWN until the bridge is
 restarted and the updated mobile bundle is opened.
+
+## 12. Mobile user-prompt actions (0127)
+
+- Each user prompt has Copy and Edit controls below its bubble. Copy writes the
+  visible authored text to the clipboard and briefly displays a checkmark.
+- Edit loads that prompt into the composer and focuses the input. It does not
+  submit the prompt or rewrite history.
+- The actions are present for transcript history and the separately recovered
+  live-turn prompt. Attachment chips retain their existing behavior.
+- Static regression checks cover the copy handler, composer edit/focus path,
+  and both prompt rendering paths. Device spacing and touch behavior remain
+  UNKNOWN until the mobile app is reloaded on a device.
