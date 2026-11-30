@@ -208,6 +208,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Desktop app control | `docs/APP_CONTROL_PLAN.md`; `apps.py`, `app_tools.py` |
 | Code mode | `freeda_core/coding_agents/`, `code_task_tools.py`, `freeda_core/codetools.py`, `code_backend.py` |
 | Approvals | `approvals.py`, `approval_relay.py` |
+| New tools and tool changes | `docs/TOOLS.md` (registry and per-tool implementation plan) |
 | Resolved questions | `docs/decisions/` |
 | Change history | `docs/CHANGELOG.md` (what landed, linked to decisions and incidents) |
 
