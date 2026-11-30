@@ -726,7 +726,7 @@ _BRIDGE_JS = r"""
       // The live card's three actions: open the folder in Freeda Code, open it
       // on the Git panel, or reveal it in the OS file manager.
       const acts = !path ? '' :
-        '<div class="flex flex-wrap items-center gap-2 pt-1">' +
+        '<div class="project-card-actions flex flex-wrap items-center gap-3 pt-1">' +
         '<button type="button" class="proj-pill-btn cursor-pointer" data-ide="' + escAttr(path) + '" title="Open in Freeda Code">' +
         '<i data-lucide="code-2" class="ui-ico ui-ico-xs text-[#9cb2db]"></i><span>IDE</span></button>' +
         gitAction +
@@ -2496,6 +2496,7 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .new-proj-btn:hover { background: rgba(30, 64, 140, .45); border-color: rgba(140, 178, 255, .7);
   color: #dce8ff; }
 .project-last-worked { color:#8199c2; font-size:11px; line-height:1.35; padding-left:24px; }
+.project-card-actions .proj-pill-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:6px 13px; border-radius:999px; }
 .proj-pill-btn.is-active { color:#a9d8ff; background:rgba(38,126,225,.16); border:1px solid rgba(83,177,255,.42); box-shadow:inset 0 0 10px rgba(45,136,235,.12); }
 .proj-pill-btn.is-active:hover { color:#e1f3ff; background:rgba(42,142,247,.25); border-color:rgba(105,201,255,.65); }
 .proj-pill-btn:disabled { opacity:.36; cursor:not-allowed; }
