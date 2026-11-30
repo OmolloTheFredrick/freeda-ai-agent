@@ -39,6 +39,29 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-30 — mobile replies show provenance and response actions (0126)
+
+- Status: shipped in source; updated mobile bundle and bridge restart are still
+  pending live verification.
+- Why: the owner asked for Helpful/Not helpful/Copy/Share controls, model,
+  tokens per second, and final-response time on mobile, with final answer content
+  rendered directly on the page instead of inside assistant bubbles.
+- What changed: assistant HTML and plain-text responses now render as
+  page-style content; user prompts and error notices keep their distinct
+  surfaces. Each completed response gets the four actions and model/time/rate
+  metadata. Ratings use the shared content-free feedback store through new
+  mobile bridge methods. History attaches measured rates by session and
+  response timestamp, or an explicitly marked estimate when sufficient timing
+  data exists. Local completion refreshes history to pick up stored metadata.
+- Flags: none. Existing mobile response rendering changes for all modes; older
+  history without timing/usage data omits the unavailable values.
+- Verification: full suite baseline **1091 passed, 11 failed**; after change
+  **1095 passed, 11 failed**, the same 11 pre-existing failures. Focused
+  mobile/bridge tests: **11 passed**. `npx tsc --noEmit`, `npx expo lint`, and
+  `git diff --check` passed. Device rendering and live bridge restart remain
+  UNKNOWN.
+- References: decision 0126; `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` §11.
+
 ## 2026-11-30 — the improved workspace continues failed turns with a state-aware handover (0125)
 
 - Status: shipped (improved workspace preview; still behind

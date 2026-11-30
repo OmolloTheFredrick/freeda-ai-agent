@@ -1,6 +1,6 @@
 # Live turns, folds, and cross-surface continuity
 
-Date: 2026-11-27 (rev 28)
+Date: 2026-11-30 (rev 29)
 Status: plan — mobile PoC shipped; server-side Phases 1–2 shipped; desktop
 Phases 3.1 (turn fold) and 3.2 (session-scoped adopt) shipped; phone 3.3
 session-scoped adopt (decision 0044) and the "live in another chat" badge
@@ -11,7 +11,8 @@ shipped (decision 0049); phone tail no-text-fallback fix shipped (decision 0050)
 live narration persists until replaced shipped (decision 0051); the smoother app
 fan shipped (decisions 0065, 0068, 0069, 0070); the launcher now runs as three
 windows — orb, app fan and prompt box — by default, `FREEDA_MINI_SPLIT=0` to opt
-out (decision 0078)
+out (decision 0078); mobile response actions, page-style replies and turn
+provenance (decision 0126)
 Basis: first-hand reading of `live_turn.py`, `assistant.py`, `mobile_bridge.py`,
 `code_backend.py`, `local_qwen_client.py`, `workspace.py`, `reasoning_store.py`,
 and the phone's `src/app/index.tsx`. File:line evidence is attached.
@@ -706,3 +707,41 @@ decisions 0075 and 0078).
    Recommendation: read both, backfill offline.
 4. Cross-surface stop: route to the owner process (authoritative) or a shared
    cancel token the owner polls? Recommendation: an IPC to the owner.
+
+## 11. Mobile completed responses: page rendering, provenance and actions (0126)
+
+Implemented on 2026-11-30 in the mobile app and bridge:
+
+- Assistant final responses render as formatted page content after the turn
+  fold. They no longer use the chat bubble surface. User prompts and error
+  notices retain their separate styles. HTML response markup continues through
+  the existing WebView formatter, now with a transparent surface; plain text
+  uses a readable response style.
+- The response footer displays the model, response completion time, and output
+  tokens per second when available. A rate derived from the displayed response
+  and the user/assistant timestamps is explicitly labeled `est.`. Missing
+  timestamps do not produce a made-up time or speed.
+- Each completed reply has Helpful, Not helpful, Copy, and Share actions. Copy
+  changes to a checkmark confirmation. Share opens the native platform share
+  sheet with the response text. Ratings load from and save to the shared
+  content-free feedback store, so the selection survives a history reload.
+- `mobile_bridge.chat_history()` joins `usage_metrics.turns()` to assistant
+  responses by the current mode's session id and nearest response timestamp,
+  consuming a ledger row at most once. The response time comes from the
+  transcript event timestamp. Code mode keeps its canonical turn timestamp;
+  regular chat history now forwards its event timestamp too.
+- `response.feedback.save` and `response.feedback.get` expose the existing
+  `response_feedback` store to the phone. The feedback identifier contains a
+  session and mode, response timestamp, and digest of the answer. Feedback rows
+  contain no response, prompt, or attachment text.
+- A local completed turn refreshes history to prefer stored model/rate metadata
+  over temporary UI state. Older turns without usage records show an estimated
+  rate only when the response timestamp and previous prompt timestamp support
+  the calculation.
+
+Verification record: decision 0126 and the 2026-11-30 entry in
+`docs/CHANGELOG.md`. Focused Python tests cover ledger matching, estimation,
+serialization, and feedback privacy. TypeScript and Expo lint are run for the
+mobile package. The app has not been restarted or rendered on a device as part
+of this source change; live behavior remains UNKNOWN until the bridge is
+restarted and the updated mobile bundle is opened.
