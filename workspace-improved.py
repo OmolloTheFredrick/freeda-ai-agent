@@ -985,7 +985,7 @@ _BRIDGE_JS = r"""
       '<span class="w-4 h-4 rounded-full bg-emerald-400/20 border border-emerald-400/60 flex items-center justify-center text-emerald-300"><i data-lucide="check" class="ui-ico ui-ico-xs"></i></span>' +
       '<span class="text-[13px] font-medium text-slate-100 group-hover:text-white">Tool calls</span><span class="section-count text-[12px] text-[#7d98c7] font-mono"></span>' +
       '<i data-lucide="chevron-down" class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron"></i></button><div class="fold-body mt-2 pl-6 space-y-2" data-chat-body="tools"></div></section>' +
-      sectionMarkup('response', 'Final response', 'sparkles', false) +
+      '<div class="turn-response-body hidden" data-chat-body="response"></div>' +
       '<div class="flex items-center justify-between gap-3 pt-0.5 chat-turn-footer"><div class="flex items-center gap-0.5 response-actions">' +
       '<button type="button" data-response-feedback="up" aria-label="Helpful response" aria-pressed="false" class="response-action" title="Helpful"><i data-lucide="thumbs-up" class="ui-ico ui-ico-sm"></i></button>' +
       '<button type="button" data-response-feedback="down" aria-label="Unhelpful response" aria-pressed="false" class="response-action" title="Not helpful"><i data-lucide="thumbs-down" class="ui-ico ui-ico-sm"></i></button>' +
@@ -1003,7 +1003,7 @@ _BRIDGE_JS = r"""
     thoughtBody.innerHTML = '<div class="timeline-list space-y-2 text-[12.5px] text-[#b9cdef]"></div>';
     cur = { root, thoughts: thoughtBody.firstElementChild, tools: root.querySelector('[data-chat-body="tools"]'),
       response: root.querySelector('[data-chat-body="response"]'), thoughtSteps: 0, toolCount: 0, thoughtCount: root.querySelector('[data-chat-section="thoughts"] .section-count'),
-      toolCountLabel: root.querySelector('[data-chat-section="tools"] .section-count'), responseCount: root.querySelector('[data-chat-section="response"] .section-count'),
+      toolCountLabel: root.querySelector('[data-chat-section="tools"] .section-count'),
       status: root.querySelector('.turn-status'), spinner: root.querySelector('.turn-spinner'), finalText: null };
     icons(); scroll();
     return cur;
@@ -1455,6 +1455,7 @@ _BRIDGE_JS = r"""
       turn.finalText = document.createElement('div');
       turn.finalText.className = 'chat-markdown text-[13.5px] text-slate-100 leading-relaxed';
       turn.response.appendChild(turn.finalText);
+      turn.response.classList.remove('hidden');
     }
     turn.finalText.dataset.rawMarkdown = (turn.finalText.dataset.rawMarkdown || '') + String(text || '');
     turn.finalText.innerHTML = mdRender(turn.finalText.dataset.rawMarkdown);
@@ -1484,6 +1485,7 @@ _BRIDGE_JS = r"""
     if (!cur || !cur.finalText || !cur.finalText.dataset.rawMarkdown) return;
     addThoughtBlock(cur.finalText.dataset.rawMarkdown, 'Narration', 'message-square-text');
     cur.finalText.remove(); cur.finalText = null;
+    cur.response.classList.add('hidden');
   }
 
   function endAssistant(ok) {
@@ -1955,7 +1957,12 @@ _BRIDGE_JS = r"""
 
   // Window controls (frameless window) + approval fallback.
   document.querySelectorAll('button[title="Minimize"]').forEach(b => { b.onclick = () => bridgeCall('minimize_window'); });
-  document.querySelectorAll('button[title="Close"]').forEach(b => { b.onclick = () => bridgeCall('close_window'); });
+  document.addEventListener('click', e => {
+    const closeButton = e.target.closest('button[title="Close"]');
+    if (!closeButton) return;
+    e.preventDefault();
+    bridgeCall('close_window');
+  });
 
   function approvalCard(p) {
     const host = live();
@@ -2519,6 +2526,7 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .trace-thought > summary > span:nth-of-type(1) { color:#9dc8f7; white-space:nowrap; }
 .trace-thought-preview { color:#8fa8d6; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; flex:1; }
 .trace-thought-body { padding:7px 10px 9px; margin:3px 0 6px; border-left:1px solid rgba(106,150,255,.16); color:#b9cdef; font-size:12px; line-height:1.6; }
+.turn-response-body { padding-top:2px; }
 .response-action { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px;
   border:1px solid transparent; border-radius:8px; color:#91a6c8; transition:color .15s,background .15s,border-color .15s; }
 .response-action:hover { color:#dce8ff; background:rgba(106,150,255,.1); }
