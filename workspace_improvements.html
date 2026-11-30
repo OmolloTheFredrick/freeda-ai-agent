@@ -480,7 +480,7 @@
           <input style="border-radius: 0px !important;" id="sidebarSearch" type="text" placeholder="Search chats, files, projects..." class="w-full bg-[#06112c]/40 border border-sky-400/[0.08] rounded-full pl-9 pr-3.5 py-2 text-[12.5px] text-slate-200 placeholder-[#6e89ba] focus:outline-none focus:border-sky-400/25 focus:bg-[#06112c]/55 transition-all select-text backdrop-blur-md">
         </div>
 
-        <!-- Primary Sidebar Navigation (Chats, Projects, Files) -->
+        <!-- Primary Sidebar Navigation (Chats, Projects) -->
         <nav class="space-y-1.5 mb-4">
           <button type="button" onclick="selectNav(this, 'chats')" class="nav-btn nav-pill-active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-all cursor-pointer">
             <svg class="ui-ico text-sky-300" viewBox="0 0 24 24">
@@ -500,16 +500,6 @@
           </button>
           <div class="glass-line" style=""></div>
 
-          <button id="filesNavBtn" type="button" onclick="selectNav(this, 'files')" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium text-[#b5c7ea] hover:text-white hover:bg-sky-400/10 transition-all cursor-pointer">
-            <svg class="ui-ico text-sky-300/80" viewBox="0 0 24 24">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <path d="M14 2v6h6"/>
-              <path d="M9 13h6"/>
-              <path d="M9 17h4"/>
-            </svg>
-            <span>Files</span>
-          </button>
-          <div class="glass-line" style=""></div>
         </nav>
 
         <!-- Section Heading -->
@@ -1663,21 +1653,21 @@
       heading.textContent = 'Projects';
       convList.classList.add('hidden');
       filesList.classList.add('hidden');
-      filesNavBtn.classList.add('hidden');
+      if (filesNavBtn) filesNavBtn.classList.add('hidden');
       seeAllBtn.classList.remove('hidden');
       projList.classList.remove('hidden');
     } else if (activeSidebarTab === 'files') {
       heading.textContent = 'Session files';
       convList.classList.add('hidden');
       projList.classList.add('hidden');
-      filesNavBtn.classList.remove('hidden');
+      if (filesNavBtn) filesNavBtn.classList.remove('hidden');
       seeAllBtn.classList.add('hidden');
       filesList.classList.remove('hidden');
     } else {
       heading.textContent = 'Recent conversations';
       projList.classList.add('hidden');
       filesList.classList.add('hidden');
-      filesNavBtn.classList.remove('hidden');
+      if (filesNavBtn) filesNavBtn.classList.remove('hidden');
       seeAllBtn.classList.remove('hidden');
       convList.classList.remove('hidden');
     }
