@@ -1397,7 +1397,13 @@ _BRIDGE_JS = r"""
         const ide = e.target.closest('[data-ide]');
         if (ide) { e.stopPropagation(); openIDE(ide.dataset.ide, {}); return; }
         const git = e.target.closest('[data-git]');
-        if (git) { e.stopPropagation(); openIDE(git.dataset.git, { panel: 'git' }); return; }
+        if (git) {
+          e.stopPropagation();
+          bridgeCall('open_git_app', git.dataset.git).then(result => {
+            if (!result || !result.ok) showToast((result && result.error) || 'Could not open Freeda Git.');
+          });
+          return;
+        }
         const remove = e.target.closest('[data-delete-project-session]');
         if (remove) return;
         const row = e.target.closest('[data-psession]');
@@ -3048,6 +3054,30 @@ class ImprovedApi(WorkspaceApi):
         if win is not None:
             win.destroy()
         return True
+
+    def open_git_app(self, path: str) -> dict[str, Any]:
+        """Open Freeda's GitHub app with the selected project as its repository."""
+        try:
+            project = Path(os.path.expanduser(str(path or ""))).resolve()
+            if not project.is_dir():
+                return {"ok": False, "error": "That project folder is no longer available."}
+            script = HERE / "github.py"
+            if not script.is_file():
+                return {"ok": False, "error": "Freeda Git could not be found."}
+            log_dir = Path.home() / ".freeda" / "logs"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            env = os.environ.copy()
+            env["FREEDA_PROJECT"] = str(project)
+            with (log_dir / "github.log").open("ab") as log:
+                process = subprocess.Popen(
+                    [sys.executable, str(script)], cwd=str(HERE), env=env,
+                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            threading.Thread(target=process.wait, daemon=True).start()
+            return {"ok": True, "project": str(project)}
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": f"Could not open Freeda Git: {type(exc).__name__}: {exc}"}
 
     def minimize_window(self) -> bool:
         win = getattr(self, "_window", None)
