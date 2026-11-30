@@ -48,6 +48,10 @@ def _env(extra: Optional[dict] = None) -> dict:
     env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_PAGER": "cat", "PAGER": "cat", "LC_ALL": "C",
                 "GCM_INTERACTIVE": "never", "NO_COLOR": "1", "GH_PROMPT_DISABLED": "1", "GH_PAGER": "cat",
                 "GH_NO_UPDATE_NOTIFIER": "1", "CLICOLOR": "0"})
+    # A desktop process can inherit terminal-only color forcing from its shell.
+    # gh then writes ANSI escapes into captured JSON despite NO_COLOR.
+    for key in ("GH_FORCE_TTY", "CLICOLOR_FORCE", "FORCE_COLOR"):
+        env.pop(key, None)
     env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
     if extra:
         env.update(extra)
@@ -470,8 +474,9 @@ class GitHub:
 
     def _json(self, *args: str, timeout: int = 30) -> Any:
         out = self._gh(*args, timeout=timeout)
-        # `gh` can prefix a UTF-8 BOM or emit only whitespace; strip both before parsing.
-        text = (out or "").lstrip("\ufeff").strip()
+        # `gh` can prefix a UTF-8 BOM or inherit forced ANSI colors from the
+        # launching shell. Strip both before parsing captured API JSON.
+        text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", out or "").lstrip("\ufeff").strip()
         if not text:
             return None
         try:
