@@ -2430,7 +2430,7 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .improved-turn > summary, .improved-user-block > summary, .improved-block > summary { background:linear-gradient(90deg,rgba(15,52,112,.22),transparent 75%); }
 .improved-turn[open] > summary, .improved-user-block[open] > summary, .improved-block[open] > summary { border-image:linear-gradient(90deg,rgba(67,184,255,.42),rgba(67,184,255,.04)) 1; }
 .trace-thought, .improved-subtools { border-color:rgba(61,176,255,.42); }
-.header-pill, .new-session-btn, .older-turns-btn, .prompt-disclosure > summary { border-color:rgba(64,158,255,.28); background-color:rgba(7,30,76,.55); }
+.header-pill, .new-session-btn, .older-turns-btn { border-color:rgba(64,158,255,.28); background-color:rgba(7,30,76,.55); }
 .header-pill-active { border-color:rgba(91,205,255,.58); background:linear-gradient(135deg,rgba(26,103,204,.38),rgba(12,47,112,.5)); box-shadow:0 0 18px -5px rgba(49,168,255,.55),inset 0 1px 0 rgba(174,231,255,.22); }
 .session-delete:hover { color:#d8edff; border-color:rgba(100,182,255,.4); background:rgba(29,86,158,.28); }
 .latest-turn-button { border-color:rgba(82,191,255,.66); background:linear-gradient(145deg,rgba(22,93,184,.98),rgba(7,32,84,.98)); box-shadow:0 8px 24px rgba(0,0,0,.4),0 0 18px rgba(50,163,255,.3); }
@@ -2538,14 +2538,13 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .response-action[aria-pressed="true"] { color:#75d5ff; border-color:rgba(75,190,255,.24); background:rgba(56,150,255,.12); }
 .turn-model { max-width:min(34vw,280px); color:#65c8ef; }
 .turn-response-time { color:#7f96bd; font-variant-numeric:tabular-nums; }
-.prompt-disclosure { margin:1px 0 10px 48px; color:#9cb4df; }
-.prompt-disclosure > summary { list-style:none; display:flex; align-items:center; gap:8px; width:max-content; max-width:100%; cursor:pointer; padding:5px 10px; border:1px solid rgba(106,150,255,.18); border-radius:999px; background:rgba(8,18,42,.48); font-size:11.5px; color:#aac4f4; }
+.prompt-disclosure { margin:1px 0 10px 38px; color:#9cb4df; }
+.prompt-disclosure > summary { list-style:none; display:flex; align-items:center; gap:8px; width:max-content; max-width:100%; cursor:pointer; padding:3px 0; border:0; border-radius:0; background:transparent; font-size:13px; font-weight:500; color:#dbe7ff; }
 .prompt-disclosure > summary::-webkit-details-marker { display:none; }
-.prompt-disclosure[open] > summary { border-color:rgba(106,150,255,.38); }
-.prompt-disclosure-body { display:grid; gap:10px; padding:10px 12px; margin-top:6px; border:1px solid rgba(106,150,255,.16); border-radius:12px; background:rgba(7,16,38,.5); }
-.prompt-disclosure-body h4 { margin:0 0 4px; color:#9cc0ff; font-size:11.5px; font-weight:600; }
-.prompt-disclosure-body p { margin:0 0 6px; color:#8097bf; font-size:10.5px; }
-.prompt-disclosure-body pre { max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; color:#b9cdef; font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
+.prompt-disclosure-body { display:grid; gap:9px; padding:3px 0 4px 22px; margin:2px 0 0; border:0; border-radius:0; background:transparent; }
+.prompt-disclosure-body h4 { margin:0 0 3px; color:#9dc8f7; font-size:12px; font-weight:600; }
+.prompt-disclosure-body p { margin:0 0 4px; color:#8fa8d6; font-size:11.5px; }
+.prompt-disclosure-body pre { max-height:260px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; color:#b9cdef; font:12px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
 .chat-markdown { color:#dbe7ff; overflow-wrap:anywhere; }
 .chat-markdown p { margin:0 0 .75em; }.chat-markdown p:last-child { margin-bottom:0; }
 .chat-markdown h1,.chat-markdown h2,.chat-markdown h3,.chat-markdown h4 { margin:.8em 0 .35em; color:#eef5ff; font-weight:600; line-height:1.3; }
