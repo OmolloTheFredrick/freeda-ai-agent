@@ -663,6 +663,16 @@ _BRIDGE_JS = r"""
   const PROJECTS = {};
   let curProject = '';
   function projectById(id) { return PROJECTS[String(id || '')] || { name: String(id || ''), path: '', ids: String(id || '') }; }
+  function projectLastWorked(value) {
+    const stamp = Number(value) || 0;
+    if (!stamp) return 'Last worked · unknown';
+    const seconds = Math.max(0, Math.floor((Date.now() - stamp) / 1000));
+    if (seconds < 60) return 'Last worked just now';
+    if (seconds < 3600) return 'Last worked ' + Math.floor(seconds / 60) + 'm ago';
+    if (seconds < 86400) return 'Last worked ' + Math.floor(seconds / 3600) + 'h ago';
+    if (seconds < 604800) return 'Last worked ' + Math.floor(seconds / 86400) + 'd ago';
+    return 'Last worked ' + new Date(stamp).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
   function setHeadings(title) {
     if (!title) return;
     const main = document.getElementById('mainSessionTitle');
@@ -708,25 +718,29 @@ _BRIDGE_JS = r"""
       const path = p.path || '';
       const repo = p.vcs || '';
       const badge = p.current ? '' : ' hidden';
+      const gitAction = repo
+        ? '<button type="button" class="proj-pill-btn is-active cursor-pointer" data-git="' + escAttr(path) + '" title="Open on the Git panel">' +
+          '<i data-lucide="git-branch" class="ui-ico ui-ico-xs"></i><span>Git</span></button>'
+        : '<button type="button" class="proj-pill-btn" disabled title="This project has no Git repository">' +
+          '<i data-lucide="git-branch" class="ui-ico ui-ico-xs"></i><span>Git</span></button>';
       // The live card's three actions: open the folder in Freeda Code, open it
       // on the Git panel, or reveal it in the OS file manager.
       const acts = !path ? '' :
         '<div class="flex flex-wrap items-center gap-1.5 pt-0.5">' +
         '<button type="button" class="proj-pill-btn cursor-pointer" data-ide="' + escAttr(path) + '" title="Open in Freeda Code">' +
-        '<i data-lucide="code-2" class="ui-ico ui-ico-xs text-[#9cb2db]"></i><span>Open in IDE</span></button>' +
-        '<button type="button" class="proj-pill-btn cursor-pointer" data-git="' + escAttr(path) + '" title="Open on the Git panel">' +
-        '<i data-lucide="git-branch" class="ui-ico ui-ico-xs text-[#9cb2db]"></i><span>Open in Git</span></button>' +
+        '<i data-lucide="code-2" class="ui-ico ui-ico-xs text-[#9cb2db]"></i><span>IDE</span></button>' +
+        gitAction +
         '<button type="button" class="proj-pill-btn cursor-pointer" data-browse="' + escAttr(path) + '" title="Reveal this folder on disk">' +
         '<i data-lucide="folder" class="ui-ico ui-ico-xs text-[#9cb2db]"></i><span>Files</span></button>' +
         '</div>';
       return '<div data-project="' + escAttr(id) + '" data-path="' + escAttr(path) + '" ' +
         'class="sidebar-entry proj-card' + (p.current ? ' is-current' : '') + ' cursor-pointer space-y-2">' +
         '<div class="flex items-center justify-between gap-2">' +
-        '<span class="text-[14.5px] font-medium text-[#dce8ff] truncate">' + esc(name) + '</span>' +
+        '<span class="flex items-center gap-2 min-w-0"><i data-lucide="' + (repo ? 'folder-git-2' : 'folder') + '" class="ui-ico ui-ico-sm text-sky-300 shrink-0"></i>' +
+        '<span class="text-[14.5px] font-medium text-[#dce8ff] truncate">' + esc(name) + '</span></span>' +
         '<span class="proj-status' + badge + ' text-[12px] font-medium text-[#6aa6ff] shrink-0">Current</span>' +
         '</div>' +
-        '<p class="text-[12px] text-[#8a9ec2] leading-snug break-all font-normal">' + esc(path) + '</p>' +
-        (repo ? '<div class="text-[12px] text-[#8a9ec2]">' + esc(repo) + '</div>' : '') +
+        '<div class="project-last-worked">' + esc(projectLastWorked(p.last_active)) + '</div>' +
         acts + '</div>';
     }).join('<div class="glass-line mx-1 my-1"></div>') + newProjectButton();
     icons();
@@ -2481,6 +2495,10 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
   transition: background .15s, border-color .15s, color .15s; }
 .new-proj-btn:hover { background: rgba(30, 64, 140, .45); border-color: rgba(140, 178, 255, .7);
   color: #dce8ff; }
+.project-last-worked { color:#8199c2; font-size:11px; line-height:1.35; padding-left:24px; }
+.proj-pill-btn.is-active { color:#a9d8ff; background:rgba(38,126,225,.16); border:1px solid rgba(83,177,255,.42); box-shadow:inset 0 0 10px rgba(45,136,235,.12); }
+.proj-pill-btn.is-active:hover { color:#e1f3ff; background:rgba(42,142,247,.25); border-color:rgba(105,201,255,.65); }
+.proj-pill-btn:disabled { opacity:.36; cursor:not-allowed; }
 #projectsBack { margin-bottom: 6px; }
 /* Text-first conversation folds: each turn contains independently foldable
    responses, thoughts, events and tool cards; tool arguments/output fold again. */
@@ -2541,6 +2559,9 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .prompt-disclosure { margin:1px 0 10px 38px; color:#9cb4df; }
 .prompt-disclosure > summary { list-style:none; display:flex; align-items:center; gap:8px; width:max-content; max-width:100%; cursor:pointer; padding:3px 0; border:0; border-radius:0; background:transparent; font-size:13px; font-weight:500; color:#dbe7ff; }
 .prompt-disclosure > summary::-webkit-details-marker { display:none; }
+.prompt-disclosure .fold-chevron { transition:transform .2s ease; }
+.prompt-disclosure:not([open]) .fold-chevron { transform:rotate(-90deg); }
+.prompt-disclosure[open] .fold-chevron { transform:rotate(0); }
 .prompt-disclosure-body { display:grid; gap:9px; padding:3px 0 4px 22px; margin:2px 0 0; border:0; border-radius:0; background:transparent; }
 .prompt-disclosure-body h4 { margin:0 0 3px; color:#9dc8f7; font-size:12px; font-weight:600; }
 .prompt-disclosure-body p { margin:0 0 4px; color:#8fa8d6; font-size:11.5px; }

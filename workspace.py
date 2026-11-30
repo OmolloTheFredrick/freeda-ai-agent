@@ -4942,7 +4942,10 @@ class _OpenCodeProjectService:
             not row["current"], -row["active"], row["name"].casefold(), row["path"].casefold(),
         ))
         for row in rows:
-            row.pop("active", None)
+            # Keep the OpenCode activity timestamp so project browsers can
+            # display when each folder was last used. The value is Unix ms,
+            # matching OpenCode's project time fields.
+            row["last_active"] = row.pop("active", 0.0)
         return rows
 
     # -- shaping: sessions + transcripts ----------------------------------
