@@ -2448,7 +2448,7 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .bridge-connection-dot { width:6px; height:6px; border-radius:50%; background:#64748b; }
 .bridge-connection.is-on .bridge-connection-dot { background:#64b8ff; box-shadow:0 0 8px rgba(82,177,255,.72); }
 .bridge-connection.is-off .bridge-connection-dot { background:#7888a7; }
-.latest-turn-button { position:absolute; z-index:20; top:-13px; right:max(36px,calc((100% - 896px)/2 + 10px));
+.latest-turn-button { position:absolute; z-index:20; top:-64px; right:max(36px,calc((100% - 896px)/2 + 10px));
   display:grid; place-items:center; width:40px; height:40px; border-radius:999px; color:#cfe8ff;
   border:1px solid rgba(111,187,255,.48); background:linear-gradient(145deg,rgba(20,52,105,.96),rgba(7,19,48,.98));
   box-shadow:0 8px 24px rgba(0,0,0,.42),0 0 14px rgba(70,160,255,.18); opacity:0; transform:translateY(8px) scale(.86);
