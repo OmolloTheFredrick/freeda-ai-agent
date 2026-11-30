@@ -84,6 +84,9 @@ speed without storing response text in feedback records?
 - Expo SDK is major 58 and the installed React Native version is 0.88.1. The
   SDK 58 Clipboard documentation was checked; no package was added. Sharing
   uses React Native's built-in platform share module.
-- Live bridge restart and device rendering were not performed; runtime behavior
-  remains UNKNOWN until the bridge is restarted and the updated mobile bundle is
-  opened on a device.
+- Live state check: `mobile_bridge.py --restart` reported that no bridge was
+  running (stale or missing pidfile), so the mobile bridge was not started.
+  `freeda wake workspace restart` found no open workspace and opened one
+  (reported PID 90729); it did not restart an existing workspace. The code-mode
+  turn snapshot was idle before this live step. No device bundle was opened.
+  Mobile bridge behavior and on-device rendering therefore remain UNKNOWN.

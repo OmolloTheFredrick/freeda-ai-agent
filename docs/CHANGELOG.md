@@ -41,7 +41,7 @@ position (for example "key 7/8").
 
 ## 2026-11-30 — mobile replies show provenance and response actions (0126)
 
-- Status: shipped in source; updated mobile bundle and bridge restart are still
+- Status: shipped in source; mobile bridge and on-device rendering remain
   pending live verification.
 - Why: the owner asked for Helpful/Not helpful/Copy/Share controls, model,
   tokens per second, and final-response time on mobile, with final answer content
@@ -59,7 +59,9 @@ position (for example "key 7/8").
   **1095 passed, 11 failed**, the same 11 pre-existing failures. Focused
   mobile/bridge tests: **11 passed**. `npx tsc --noEmit`, `npx expo lint`, and
   `git diff --check` passed. Device rendering and live bridge restart remain
-  UNKNOWN.
+  UNKNOWN. The bridge restart command found no running bridge. The workspace
+  was not open, so its restart command opened a new workspace process (PID
+  90729); no existing desktop window was restarted.
 - References: decision 0126; `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` §11.
 
 ## 2026-11-30 — the improved workspace continues failed turns with a state-aware handover (0125)
