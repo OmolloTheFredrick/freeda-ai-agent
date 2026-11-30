@@ -167,7 +167,8 @@ function historySnapshot(turn: HistoryTurn): LiveTurnSnapshot {
   const origin = turn.backend || 'desktop';
   return {
     id: `history:${turn.ts ?? ''}`, source: origin, origin, owner: origin,
-    mode: turn.mode, status: 'complete', reasoning: turn.reasoning,
+    mode: turn.mode, status: turn.status || 'complete', reasoning: turn.reasoning,
+    error: turn.error, started_at: turn.started_at, finished_at: turn.finished_at,
     events: turn.events || [],
     // Carry the ordered parts too: without them a finished turn collapses to
     // bare event rows and its Thought/Response foldables disappear.
@@ -404,7 +405,8 @@ function toEventBlock(block: TurnBlock, key: string): EventBlockData {
     name: block.name || (block.kind === 'tool' ? 'tool' : block.kind),
     args: block.args,
     result: block.result,
-    detail: block.kind === 'notice' ? (block.text || '') : undefined,
+    detail: block.kind === 'notice' ? (block.text || '')
+      : block.kind === 'event' ? JSON.stringify(block.data || {}) : undefined,
     error: block.error === true,
   };
 }

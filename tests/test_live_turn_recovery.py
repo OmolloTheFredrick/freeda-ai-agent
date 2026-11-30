@@ -257,6 +257,98 @@ def test_phone_history_recovers_a_stopped_turn(monkeypatch):
     assert rows[1]["turn"]["tools"] == ["shell"]
 
 
+def test_session_history_keeps_every_turn_and_delayed_finish():
+    first = _begin(prompt="first")
+    live_turn.event(first, "reasoning", {"text": "thinking through it"})
+    live_turn.event(first, "tool_start", {"name": "read", "args": {"path": "a.py"}})
+    second = _begin(prompt="second")
+    live_turn.event(second, "route", {"label": "main model"})
+    # The older turn's finish may arrive after a newer turn has started.
+    live_turn.finish(first, "complete", reply="first done")
+    live_turn.finish(second, "complete", reply="second done")
+
+    turns = live_turn.session_history(None, "c-1")
+
+    assert [turn["prompt"] for turn in turns] == ["first", "second"]
+    assert [turn["status"] for turn in turns] == ["complete", "complete"]
+    assert turns[0]["blocks"][0] == {"kind": "reasoning", "text": "thinking through it"}
+    assert turns[0]["blocks"][1]["kind"] == "tool"
+    assert turns[1]["blocks"][0]["kind"] == "route"
+    assert not [event for event in turns[0]["events"] if event["type"] == "turn"]
+
+
+def test_phone_history_backfills_full_turn_timeline(monkeypatch):
+    import code_backend
+    import mobile_bridge as mb
+
+    turn = _begin()
+    live_turn.event(turn, "route", {"label": "code model"})
+    live_turn.event(turn, "model_selected", {"model": "provider/model"})
+    live_turn.event(turn, "reasoning", {"text": "I should inspect the file."})
+    live_turn.event(turn, "text", {"text": "Reading the file first."})
+    live_turn.event(turn, "tool_start", {"name": "read", "args": {"path": "a.py"}})
+    live_turn.event(turn, "tool_end", {"name": "read", "result": "file contents"})
+    live_turn.event(turn, "text", {"text": "The fix is complete."})
+    live_turn.finish(turn, "complete", reply="The fix is complete.")
+
+    class _Client:
+        def _code_conversation(self):
+            return "c-1"
+
+    monkeypatch.setattr(mb, "client", _Client())
+    monkeypatch.setattr(code_backend, "_load_sessions", lambda: {})
+    monkeypatch.setattr(code_backend, "read_turns", lambda _conv: [
+        _user(), {"backend": "opencode", "role": "assistant", "content": "The fix is complete."},
+    ])
+
+    rows = mb.chat_history("code")
+    history_turn = rows[1]["turn"]
+
+    assert [block["kind"] for block in history_turn["blocks"]] == [
+        "route", "event", "reasoning", "text", "tool",
+    ]
+    assert [event["type"] for event in history_turn["events"]] == [
+        "route", "model_selected", "tool_start", "tool_end",
+    ]
+    assert history_turn["blocks"][3]["text"] == "Reading the file first."
+    assert history_turn["blocks"][4]["result"] == "file contents"
+
+
+def test_phone_chat_mode_also_backfills_turn_events(tmp_path, monkeypatch):
+    import json
+    import mobile_bridge as mb
+
+    session_path = tmp_path / "session-1.jsonl"
+    session_path.write_text("\n".join(json.dumps(row) for row in (
+        {"ts": 100, "message": {"role": "user", "content": "do the thing"}},
+        {"ts": 105, "message": {"role": "assistant", "content": "finished"}},
+    )), encoding="utf-8")
+    turn = str(live_turn.begin("do the thing", "desktop", "chat", session="session-1"))
+    live_turn.event(turn, "reasoning", {"text": "Thinking."})
+    live_turn.event(turn, "notice", {"label": "Saved context", "detail": "Loaded notes."})
+    live_turn.event(turn, "tool_start", {"name": "memory_search", "args": {"query": "x"}})
+    live_turn.event(turn, "tool_end", {"name": "memory_search", "result": ["one", "two"]})
+    live_turn.finish(turn, "complete", reply="finished")
+
+    class _Client:
+        def sync_shared_chat(self):
+            pass
+
+        def active_session_path(self):
+            return str(session_path)
+
+    monkeypatch.setattr(mb, "client", _Client())
+
+    rows = mb.chat_history("chat")
+
+    assert rows[1]["turn"]["blocks"][0]["kind"] == "reasoning"
+    assert rows[1]["turn"]["blocks"][1]["kind"] == "notice"
+    assert rows[1]["turn"]["blocks"][2]["name"] == "memory_search"
+    assert [event["type"] for event in rows[1]["turn"]["events"]] == [
+        "notice", "tool_start", "tool_end",
+    ]
+
+
 def test_a_failed_turn_shows_the_failure_not_its_last_narration():
     """The recurring bug: a timed-out turn reopened showing "Now I'll edit...".
 

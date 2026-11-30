@@ -781,3 +781,21 @@ restarted and the updated mobile bundle is opened.
 - Verification is pending: check TypeScript and Expo lint, then validate on a
   phone that code-mode failure recovery refreshes, and that approval and
   question cards can be answered with a short keyboard-visible viewport.
+
+## 14. Mobile history uses the complete turn journal (0129)
+
+- Rebuild the mobile turn fold from the per-session journal for every mode, not
+  only from the canonical transcript row. Pair a journal entry with a user and
+  assistant transcript pair using the authored prompt after removing injected
+  context and attachment markup.
+- Preserve the original journal order for narration, each reasoning segment,
+  tool start/result, route/model changes, notices, and all other non-response
+  events. Each entry remains its own collapsed row or Response/Thought fold.
+- Keep the final completed response in the formatted page below the turn fold;
+  retain earlier narration in the fold. For failed/stopped turns, keep streamed
+  text inside the fold and keep the failure in the response/error presentation.
+- The history reader must not mutate the journal. It must scope finish records
+  by turn id and ignore later turn-start headers while rebuilding older turns.
+- Tests cover both code mode and regular chat mode, including a delayed finish
+  that lands after a later turn begins. Device visual verification remains
+  pending.

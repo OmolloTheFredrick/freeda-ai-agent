@@ -133,11 +133,12 @@ def _append_records(path: Path, records: list[dict[str, Any]]) -> None:
         return
 
 
-def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
+def _fold_journal(lines: list[dict[str, Any]], turn_id: Optional[str] = None) -> dict[str, Any]:
     """Fold a session journal's newest turn into the snapshot dict clients use."""
     start = None
     for i in range(len(lines) - 1, -1, -1):
-        if lines[i].get("type") == "turn":
+        if (lines[i].get("type") == "turn"
+                and (not turn_id or str(lines[i].get("id") or "") == str(turn_id))):
             start = i
             break
     if start is None:
@@ -155,6 +156,8 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
         "activity": {"phase": "thinking", "label": PHASE_LABELS["thinking"], "detail": ""},
     }
     ops: list[tuple[str, Any]] = []
+    last_seq = int(head.get("seq") or 0)
+    last_at = head.get("at") or head.get("started_at")
     for line in lines[start + 1:]:
         # One journal file holds every turn of a conversation, in the order their
         # records land: a stale-turn reconcile can append a ``finish`` for an old
@@ -165,6 +168,12 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
         if owner and turn_id and str(owner) != turn_id:
             continue
         kind = str(line.get("type") or "")
+        # History folds scan past the entire journal so a delayed finish can
+        # attach to its original turn. A later turn header is not an event.
+        if kind == "turn":
+            continue
+        last_seq = max(last_seq, int(line.get("seq") or 0))
+        last_at = line.get("at") or last_at
         payload = line.get("data") if isinstance(line.get("data"), dict) else {}
         if kind == "finish":
             data["status"] = line.get("status") or "complete"
@@ -194,8 +203,8 @@ def _fold_journal(lines: list[dict[str, Any]]) -> dict[str, Any]:
         elif kind:
             data["events"].append({"type": kind, "data": payload, "at": line.get("at")})
             ops.append((kind, payload))
-    data["seq"] = int(lines[-1].get("seq") or 0)
-    data["updated_at"] = lines[-1].get("at") or head.get("started_at")
+    data["seq"] = last_seq
+    data["updated_at"] = last_at
     data["events"] = data["events"][-500:]
     _apply_ops(data, ops)
     # The end wins over the last progress record: a finished turn reads
@@ -225,6 +234,30 @@ def _split_turns(lines: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     starts = [i for i, line in enumerate(lines) if line.get("type") == "turn"]
     return [lines[start:(starts[pos + 1] if pos + 1 < len(starts) else len(lines))]
             for pos, start in enumerate(starts)]
+
+
+def session_history(principal: Any = None, session: Any = None) -> list[dict[str, Any]]:
+    """Return every journalled turn for one session, oldest first.
+
+    Unlike :func:`snapshot`, this folds each turn against the full append-only
+    journal. That matters when a delayed finish record was written after a later
+    turn began: it still belongs to the older turn and must remain in history.
+    The function is read-only; callers can use it to enrich transcript rows.
+    """
+    session = str(session or "").strip()
+    if not session:
+        return []
+    lines = _read_journal(_journal_path(principal, session))
+    starts = [i for i, line in enumerate(lines) if line.get("type") == "turn"]
+    turns: list[dict[str, Any]] = []
+    for start in starts:
+        turn_id = str(lines[start].get("id") or "")
+        if not turn_id:
+            continue
+        turn = _fold_journal(lines, turn_id)
+        if turn:
+            turns.append(turn)
+    return turns
 
 
 def _block_from_journal(block: dict[str, Any]) -> Optional[dict[str, Any]]:

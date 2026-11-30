@@ -34,13 +34,14 @@ export type Approval = {
 export type FileChip = { name: string; mime: string; uri?: string };
 /** One part of a turn's body: a thought, a response stream, or a tool call. */
 export type TurnBlock = {
-  kind: 'reasoning' | 'text' | 'tool' | 'notice' | 'route' | 'brain_switch';
+  kind: 'reasoning' | 'text' | 'tool' | 'notice' | 'route' | 'brain_switch' | 'event';
   /** The body for `reasoning`/`text`, or extra detail for a `notice`. */
   text?: string;
   name?: string;
   args?: unknown;
   result?: string;
   error?: boolean;
+  data?: Record<string, any>;
 };
 /** The fold and metadata a finished code turn keeps, rebuilt from the log. */
 export type HistoryTurn = {
@@ -56,6 +57,10 @@ export type HistoryTurn = {
   tps?: number;
   response_at?: number;
   tps_estimated?: boolean;
+  status?: 'active' | 'complete' | 'error' | 'stopped';
+  error?: string;
+  started_at?: number;
+  finished_at?: number;
 };
 export type HistoryMessage = {
   role: 'user' | 'assistant'; text: string; html?: string; files?: FileChip[];

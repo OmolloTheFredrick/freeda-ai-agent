@@ -1106,3 +1106,22 @@ See `docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0122.
 - Decision 0128 records the verified call-signature mismatch and the mobile
   behavior choices. Typecheck, Expo lint, device rendering, and live process
   restart verification are pending.
+
+### 22.36 Mobile history backfills the full turn timeline — source complete (0129)
+
+- `live_turn.session_history()` now exposes a read-only ordered history of the
+  selected conversation's journals, including delayed finish records matched by
+  turn id. Later turn headers are skipped while older entries are folded.
+- `mobile_bridge.chat_history()` matches transcript user/assistant pairs to
+  journal entries by the authored prompt and backfills ordered reasoning,
+  narration, tool, route, notice, and non-response events for code and regular
+  chat modes.
+- Mobile `TurnProgress` consumes those ordered history blocks, leaving a
+  completed final response in the formatted answer area while keeping earlier
+  narration and the rest of the turn in collapsed event/Thought/Response rows.
+- Added regression coverage for both modes and a delayed finish. Decision 0129
+  records the design. Focused history tests: **26 passed**; full suite:
+  **1,101 passed, 11 failed**, the same 11 failures as the recorded baseline.
+  Expo TypeScript, lint, and `git diff --check` passed. Live bridge restart
+  could not run because no bridge process/pidfile was present; device rendering
+  remains pending.

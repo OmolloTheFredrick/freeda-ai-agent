@@ -39,6 +39,26 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-11-30 — mobile history backfills full turn timelines (0129)
+
+- Status: implemented in source; device rendering and live bridge restart pending.
+- Why: the owner clarified that mobile history should mirror the improved
+  workspace and backfill tool calls, events, narration, and thought processes.
+- What changed: `live_turn.session_history()` reads every turn in one session
+  without mutating the journal and correctly attaches delayed finishes by turn
+  id. `mobile_bridge.chat_history()` pairs these snapshots with transcript
+  prompts for code and regular chat modes, backfilling ordered text/reasoning
+  blocks and all non-response events. Mobile `TurnProgress` renders those
+  blocks in the same expandable timeline; completed final answers remain in
+  the formatted response area, while earlier narration remains foldable.
+- Flags: none; history rendering improves for all mobile modes.
+- Verification: focused journal/history tests **26 passed**; full suite
+  **1,101 passed, 11 failed**, the same 11 known baseline failures; mobile
+  TypeScript, Expo lint, and `git diff --check` passed. On-device visual
+  verification and live bridge restart are pending.
+- References: decision 0129; `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` §14;
+  `docs/IMPLEMENTATION_PLAN.md` §22.36.
+
 ## 2026-11-30 — mobile recovery and approval questions work across bridge versions (0128)
 
 - Status: implemented in source; runtime and device rendering pending.

@@ -27,6 +27,7 @@ Format follows the spec: question, finding, consequence.
 - `0126-mobile-response-actions-and-page-rendering.md` — render mobile assistant answers as formatted page content, add persistent response actions, and show model/time/throughput metadata from history.
 - `0127-mobile-user-prompt-actions.md` — add copy and edit controls under mobile user prompts, including recovered live-turn prompts.
 - `0128-mobile-chat-recovery-and-question-cards.md` — keep OpenCode prompt persistence compatible with older bridge signatures, refresh the exact live session with visible feedback, and support structured question answers in the mobile approval card.
+- `0129-mobile-history-rebuilds-the-full-turn-timeline.md` — rebuild mobile's expandable history from the per-session turn journal so saved reasoning, narration, tool calls, and non-response events match the improved workspace.
 
 ## Template
 

@@ -576,6 +576,11 @@ def _history_turn(row: dict, mode: str) -> dict:
                            "data": {"name": name, "result": result[:240]}})
             blocks.append({"kind": "tool", "name": name, "args": block.get("args"),
                            "result": result[:240], "error": bool(block.get("error"))})
+        elif kind in {"event", "notice", "route", "brain_switch"}:
+            blocks.append({"kind": kind, "name": str(block.get("label") or kind),
+                           "text": str(block.get("detail") or ""),
+                           "data": block.get("payload") if isinstance(block.get("payload"), dict) else {},
+                           "error": str(block.get("tone") or "") == "error"})
     # The last text block is the answer the reply bubble already shows; the fold
     # keeps the thoughts and narration that came before it.
     for i in range(len(blocks) - 1, -1, -1):
@@ -603,6 +608,83 @@ def _history_turn(row: dict, mode: str) -> dict:
         turn["tps"] = float(meta.get("tps") or 0)
         turn["tps_estimated"] = bool(meta.get("tps_estimated"))
     return turn
+
+
+def _turn_prompt_key(text: str) -> str:
+    """Normalize a journal prompt and transcript prompt for exact turn pairing."""
+    try:
+        from freeda_core import inject
+        authored = inject.request(str(text or ""))
+    except Exception:  # noqa: BLE001 - transcript should still load without optional parsing
+        authored = str(text or "")
+    try:
+        authored, _files = attachments.split(authored)
+    except Exception:  # noqa: BLE001 - malformed legacy attachment markup
+        pass
+    return " ".join(str(authored or "").split()).casefold()
+
+
+def _merge_journal_turn(turn: dict, snapshot: dict) -> dict:
+    """Backfill the ordered live journal timeline into a transcript turn."""
+    if not isinstance(snapshot, dict):
+        return turn
+    blocks = []
+    for block in snapshot.get("blocks") or []:
+        if not isinstance(block, dict):
+            continue
+        kind = str(block.get("kind") or "")
+        if kind not in {"reasoning", "text", "tool", "notice", "route", "brain_switch", "event"}:
+            continue
+        blocks.append({key: block[key] for key in
+                       ("kind", "text", "name", "args", "result", "error", "data")
+                       if key in block})
+    # A completed final answer already appears as formatted page text after the
+    # fold; keep earlier narration here without duplicating that response.
+    if str(snapshot.get("status") or "complete") == "complete":
+        for index in range(len(blocks) - 1, -1, -1):
+            if blocks[index].get("kind") == "text":
+                del blocks[index]
+                break
+    if blocks:
+        turn["blocks"] = blocks
+    events = snapshot.get("events")
+    if isinstance(events, list) and events:
+        turn["events"] = events
+    turn["status"] = str(snapshot.get("status") or "complete")
+    turn["started_at"] = snapshot.get("started_at")
+    turn["finished_at"] = snapshot.get("finished_at")
+    turn["reasoning"] = snapshot.get("reasoning") or turn.get("reasoning") or ""
+    if snapshot.get("error"):
+        turn["error"] = str(snapshot["error"])
+    return turn
+
+
+def _backfill_journal_turns(rows: list[dict], mode: str, session: str) -> None:
+    """Join transcript rows with saved live-turn timelines by their user prompt."""
+    if not session:
+        return
+    try:
+        import live_turn
+        snapshots = live_turn.session_history(None, session)
+    except Exception:  # noqa: BLE001 - a missing journal must not hide chat history
+        return
+    by_prompt: dict[str, list[dict]] = {}
+    for snapshot in snapshots:
+        key = _turn_prompt_key(str(snapshot.get("prompt") or ""))
+        if key:
+            by_prompt.setdefault(key, []).append(snapshot)
+    current_prompt = ""
+    for row in rows:
+        if row.get("role") == "user":
+            current_prompt = _turn_prompt_key(str(row.get("text") or ""))
+            continue
+        if row.get("role") != "assistant" or not current_prompt:
+            continue
+        matches = by_prompt.get(current_prompt) or []
+        if matches:
+            snapshot = matches.pop(0)
+            row["turn"] = _merge_journal_turn(row.get("turn") or _history_turn({}, mode), snapshot)
+        current_prompt = ""
 
 
 def _attach_mobile_turn_metrics(rows: list[dict], mode: str) -> None:
@@ -656,11 +738,13 @@ def _attach_mobile_turn_metrics(rows: list[dict], mode: str) -> None:
 def chat_history(mode: str, limit: int = 30) -> list:
     """Recent user/assistant messages of the shared conversation, oldest first."""
     rows: list = []
+    journal_session = ""
     if client is None:
         return rows
     if mode == "code":
         import code_backend
         conv = client._code_conversation()
+        journal_session = str(conv)
         sent = {}
         for slot in ((code_backend._load_sessions().get(conv) or {}).get("backends") or {}).values():
             if isinstance(slot, dict):
@@ -698,6 +782,11 @@ def chat_history(mode: str, limit: int = 30) -> list:
         client.sync_shared_chat()
         path = client.active_session_path()
         try:
+            import live_turn
+            journal_session = live_turn.session_for(mode, client)
+        except Exception:  # noqa: BLE001 - journal enrichment is optional
+            journal_session = ""
+        try:
             lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
         except (OSError, TypeError):
             lines = []
@@ -721,6 +810,7 @@ def chat_history(mode: str, limit: int = 30) -> list:
                     if msg.get("role") == "assistant":
                         out["turn"] = _history_turn(msg, mode)
                     rows.append(out)
+    _backfill_journal_turns(rows, mode, journal_session)
     rows = rows[-limit:]
     _attach_mobile_turn_metrics(rows, mode)
     for row in rows:
