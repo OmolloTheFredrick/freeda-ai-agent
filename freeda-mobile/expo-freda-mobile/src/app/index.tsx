@@ -845,6 +845,30 @@ function TurnMeta({ model, ts, tps, tpsEstimated, text, gateway, feedbackId, ses
   );
 }
 
+function PromptActions({ text, onEdit }: { text: string; onEdit: (text: string) => void }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await Clipboard.setStringAsync(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+    } catch {}
+  };
+  return (
+    <View style={styles.promptActions}>
+      <Pressable onPress={() => void copy()} hitSlop={8} accessibilityRole="button"
+        accessibilityLabel={copied ? 'Prompt copied' : 'Copy prompt'} style={styles.promptAction}>
+        <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={16}
+          color={copied ? '#35d6e8' : '#8da4c7'} />
+      </Pressable>
+      <Pressable onPress={() => onEdit(text)} hitSlop={8} accessibilityRole="button"
+        accessibilityLabel="Edit prompt" style={styles.promptAction}>
+        <Ionicons name="pencil-outline" size={16} color="#8da4c7" />
+      </Pressable>
+    </View>
+  );
+}
+
 // The "Jump to latest" pill, folded in from the old "Refresh live turn": a
 // round icon that floats over the transcript. It shows when the reader has
 // scrolled up or a live turn is unseen, and its ring pulses only while a turn
@@ -972,6 +996,7 @@ export default function Index() {
   const [gateway, setGateway] = useState<GatewayClient | null>(null);
   
   const [inputText, setInputText] = useState('');
+  const composerInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [liveRecovery, setLiveRecovery] = useState<LiveTurnSnapshot | null>(null);
   // A turn running in another chat/session, so this phone shows a badge rather
@@ -1016,6 +1041,10 @@ export default function Index() {
   const [mediaOpen, setMediaOpen] = useState(false);
   const [mediaTab, setMediaTab] = useState<'music' | 'video' | 'movie'>('music');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const editPrompt = (text: string) => {
+    setInputText(text);
+    requestAnimationFrame(() => composerInputRef.current?.focus());
+  };
   useEffect(() => {
     if (!gateway || isThinking) return;
     const ids = messages.filter((message) => message.role === 'assistant').map((message) => {
@@ -2022,7 +2051,10 @@ export default function Index() {
                             {msg.files && msg.files.length > 0 && <FileChips files={msg.files} />}
                           </View>
                         )
-                      : bubble}
+                      : <>
+                          {bubble}
+                          {!!body.trim() && <PromptActions text={body} onEdit={editPrompt} />}
+                        </>}
                     {i === foldIndex && localTurn && !messages[foldIndex + 1]?.turn && (
                       <TurnProgress turn={localTurn} streaming={isThinking} onRefresh={() => refreshLiveTurn()} />
                     )}
@@ -2049,9 +2081,12 @@ export default function Index() {
               {adopted && (
                 <>
                   {!!adoptedPrompt && !promptShown && (
-                    <View style={[styles.bubble, styles.userBubble]}>
-                      <Text style={styles.bubbleText}>{adoptedPrompt}</Text>
-                    </View>
+                    <>
+                      <View style={[styles.bubble, styles.userBubble]}>
+                        <Text style={styles.bubbleText}>{adoptedPrompt}</Text>
+                      </View>
+                      <PromptActions text={adoptedPrompt} onEdit={editPrompt} />
+                    </>
                   )}
                   <TurnProgress turn={adopted} streaming={isThinking} onRefresh={() => refreshLiveTurn()} />
                   {/* While the turn is live its narration is already on screen in
@@ -2190,6 +2225,7 @@ export default function Index() {
               </Pressable>
 
               <TextInput
+                ref={composerInputRef}
                 style={styles.input}
                 placeholder="Ask Freeda anything..."
                 placeholderTextColor="#6c7194"
@@ -2322,6 +2358,8 @@ const styles = StyleSheet.create({
   turnMetaDot: { color: '#475569', fontSize: 11 },
   responseActions: { flexDirection: 'row', alignItems: 'center', gap: 18, minHeight: 30 },
   responseAction: { width: 26, height: 28, alignItems: 'center', justifyContent: 'center' },
+  promptActions: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 3, marginBottom: 5, paddingHorizontal: 4 },
+  promptAction: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   
   thinkingBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   thinkingText: { color: '#8f9be8', fontStyle: 'italic', fontSize: 13, flexShrink: 1 },
