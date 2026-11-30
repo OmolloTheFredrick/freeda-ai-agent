@@ -541,6 +541,13 @@ def _file_chip(meta: dict) -> dict:
     return chip
 
 
+def _history_timestamp(value) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _history_turn(row: dict, mode: str) -> dict:
     """The fold/meta a finished code turn keeps, rebuilt from its log row.
 
@@ -588,9 +595,62 @@ def _history_turn(row: dict, mode: str) -> dict:
         turn["model"] = str(row["model"])
     if row.get("backend"):
         turn["backend"] = str(row["backend"])
-    if row.get("ts"):
-        turn["ts"] = float(row["ts"])
+    if _history_timestamp(row.get("ts")):
+        turn["ts"] = _history_timestamp(row["ts"])
+    meta = row.get("_mobile_turn_meta")
+    if isinstance(meta, dict):
+        turn["response_at"] = float(meta.get("response_at") or row.get("ts") or 0)
+        turn["tps"] = float(meta.get("tps") or 0)
+        turn["tps_estimated"] = bool(meta.get("tps_estimated"))
     return turn
+
+
+def _attach_mobile_turn_metrics(rows: list[dict], mode: str) -> None:
+    """Attach saved throughput and response times to matching mobile history turns."""
+    try:
+        import live_turn
+        import usage_metrics
+
+        sid = live_turn.session_for(mode, client)
+        metrics = [item for item in usage_metrics.turns()
+                   if str(item.get("sid") or "") == str(sid or "")]
+    except Exception:  # noqa: BLE001 - a missing metrics ledger must not hide history
+        metrics = []
+    used: set[int] = set()
+    previous_user_at = 0.0
+    for row in rows:
+        if row.get("role") == "user":
+            previous_user_at = _history_timestamp(row.get("_ts") or row.get("ts"))
+            continue
+        if row.get("role") != "assistant":
+            continue
+        response_at = _history_timestamp(row.get("_ts") or row.get("ts"))
+        if not response_at:
+            continue
+        matches = sorted((abs(float(item.get("ts") or 0) - response_at), i, item)
+                         for i, item in enumerate(metrics) if i not in used)
+        metric = {}
+        if matches and matches[0][0] < 3600:
+            _, index, metric = matches[0]
+            used.add(index)
+        tps = float(metric.get("tps") or 0)
+        estimated = False
+        if tps <= 0 and previous_user_at > 0 and response_at > previous_user_at:
+            try:
+                import context_utils
+
+                output_tokens = context_utils.estimate_tokens(row.get("text") or "")
+                tps = context_utils.tokens_per_second(output_tokens, response_at - previous_user_at)
+                estimated = tps > 0
+            except Exception:  # noqa: BLE001 - throughput is optional presentation metadata
+                pass
+        row["_mobile_turn_meta"] = {
+            "response_at": response_at,
+            "tps": tps,
+            "tps_estimated": bool(metric.get("est")) or estimated,
+            "model": "/".join(str(metric.get(key) or "") for key in ("prov", "model")
+                               if metric.get(key)),
+        }
 
 
 def chat_history(mode: str, limit: int = 30) -> list:
@@ -643,7 +703,8 @@ def chat_history(mode: str, limit: int = 30) -> list:
             lines = []
         for line in lines:
             try:
-                msg = (json.loads(line) or {}).get("message") or {}
+                entry = json.loads(line) or {}
+                msg = entry.get("message") or {}
             except (ValueError, AttributeError):
                 continue
             text = _plain(msg.get("content")).strip()
@@ -651,20 +712,35 @@ def chat_history(mode: str, limit: int = 30) -> list:
                 if msg.get("role") == "user":
                     text = _inject.request(text)
                 if text:
-                    out = {"role": msg["role"], "text": text}
+                    out = {"role": msg["role"], "text": text,
+                           "_ts": _history_timestamp(entry.get("ts") or entry.get("timestamp"))}
+                    if msg.get("model") or entry.get("model"):
+                        out["_model"] = msg.get("model") or entry.get("model")
                     # Every finished turn keeps its fold, chat modes included, so
                     # the portrait and mode read at the start of each turn.
                     if msg.get("role") == "assistant":
                         out["turn"] = _history_turn(msg, mode)
                     rows.append(out)
     rows = rows[-limit:]
+    _attach_mobile_turn_metrics(rows, mode)
     for row in rows:
         if row["role"] == "assistant":
             row["html"] = assistant._to_html(row["text"])
+            turn = row.get("turn")
+            if isinstance(turn, dict):
+                meta = row.get("_mobile_turn_meta") or {}
+                if (row.get("_model") or meta.get("model")) and not turn.get("model"):
+                    turn["model"] = str(row.get("_model") or meta.get("model"))
+                turn["response_at"] = meta.get("response_at") or row.get("_ts") or turn.get("ts")
+                turn["tps"] = meta.get("tps", 0)
+                turn["tps_estimated"] = bool(meta.get("tps_estimated"))
         else:
             row["text"], files = attachments.split(row["text"])
             if files:
                 row["files"] = [_file_chip(f) for f in files]
+        row.pop("_ts", None)
+        row.pop("_model", None)
+        row.pop("_mobile_turn_meta", None)
     return rows
 
 
@@ -1566,6 +1642,24 @@ async def handle_request(websocket, data: dict) -> None:
             mode = params.get("mode") or phone_mode()
             rows = await asyncio.to_thread(chat_history, mode, int(params.get("limit") or 30))
             await _reply(websocket, req_id, result={"messages": rows, "mode": mode})
+        elif method == "response.feedback.save":
+            import response_feedback
+            result = await asyncio.to_thread(
+                response_feedback.save,
+                str(params.get("feedback_id") or ""),
+                str(params.get("rating") or ""),
+                session=str(params.get("session") or ""),
+                mode=str(params.get("mode") or ""),
+                model=str(params.get("model") or ""),
+            )
+            await _reply(websocket, req_id, result=result)
+        elif method == "response.feedback.get":
+            import response_feedback
+            ids = params.get("feedback_ids")
+            if not isinstance(ids, list):
+                ids = []
+            ratings = await asyncio.to_thread(response_feedback.get_many, ids[:1000])
+            await _reply(websocket, req_id, result={"ratings": ratings})
         elif method == "modes.get":
             await _reply(websocket, req_id, result=modes_info())
         elif method == "modes.set":

@@ -43,6 +43,9 @@ export type HistoryTurn = {
   mode?: string;
   backend?: string;
   ts?: number;
+  tps?: number;
+  response_at?: number;
+  tps_estimated?: boolean;
 };
 export type HistoryMessage = {
   role: 'user' | 'assistant'; text: string; html?: string; files?: FileChip[];
@@ -541,6 +544,19 @@ export class GatewayClient {
   async history(mode?: ModeId, limit = 30): Promise<HistoryMessage[]> {
     const r = await this.request<{ messages: HistoryMessage[] }>('chat.history', { mode, limit });
     return r.messages || [];
+  }
+
+  saveResponseFeedback(feedbackId: string, rating: 'up' | 'down', session: string,
+                       mode: string, model: string): Promise<{ feedback_id: string; rating: string }> {
+    return this.request('response.feedback.save', {
+      feedback_id: feedbackId, rating, session, mode, model,
+    });
+  }
+
+  async responseFeedback(feedbackIds: string[]): Promise<Record<string, 'up' | 'down'>> {
+    const r = await this.request<{ ratings?: Record<string, 'up' | 'down'> }>(
+      'response.feedback.get', { feedback_ids: feedbackIds.slice(0, 1000) });
+    return r.ratings ?? {};
   }
 
   listChats(): Promise<ChatState & { chats: ChatRow[] }> {

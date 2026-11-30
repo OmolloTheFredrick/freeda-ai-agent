@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AppState, StyleSheet, Text, View, TextInput, Pressable, Animated,
-  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, useWindowDimensions,
+  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
+  Share,
   type ScrollViewInstance, type NativeSyntheticEvent, type NativeScrollEvent,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -775,40 +776,71 @@ function MobileRecoveryCard({ recovery, onRefresh }: {
   );
 }
 
-// The metadata a finished turn keeps under its reply: `model • time` and a copy
-// action, left aligned, with a dot between each part. It renders only once the
-// turn has ended and the reply is on screen. The mode reads at the top, in the
-// fold header, so it is not repeated here.
-function TurnMeta({ model, ts, text }: { model?: string; ts?: number; text: string }) {
+// Response provenance and actions sit below the completed page-style answer.
+function responseFeedbackId(session: string, mode: string, ts: number | undefined, text: string): string {
+  // Stable, content-free response key: session/time plus a short FNV-1a digest.
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return `${session || 'active'}:${mode || 'chat'}:${Math.round(ts || 0)}:${(hash >>> 0).toString(16)}`;
+}
+
+function TurnMeta({ model, ts, tps, tpsEstimated, text, gateway, feedbackId, session, mode, savedRating, onRatingSaved }: {
+  model?: string; ts?: number; tps?: number; tpsEstimated?: boolean; text: string;
+  gateway: GatewayClient | null; feedbackId: string; session: string; mode?: string;
+  savedRating?: 'up' | 'down';
+  onRatingSaved: (id: string, rating: 'up' | 'down') => void;
+}) {
   const [copied, setCopied] = useState(false);
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const rating = savedRating || '';
   const at = ts ? new Date(ts * 1000) : null;
   const clock = at
-    ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
+    ? at.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
     : '';
-  const bits = [model || '', clock].filter(Boolean);
+  const rate = tps && tps > 0 ? `${tps.toFixed(1)} tok/s${tpsEstimated ? ' est.' : ''}` : '';
+  const bits = [model || '', rate, clock].filter(Boolean);
   const copy = async () => {
     if (!text) return;
     try { await Clipboard.setStringAsync(text); setCopied(true); setTimeout(() => setCopied(false), 1500); }
     catch {}
   };
+  const rateResponse = async (next: 'up' | 'down') => {
+    if (!gateway || feedbackBusy) return;
+    if (rating === next) return;
+    setFeedbackBusy(true);
+    try {
+      await gateway.saveResponseFeedback(feedbackId, next, session, mode || '', model || '');
+      onRatingSaved(feedbackId, next);
+    } catch { /* Feedback is optional; don't interrupt reading the answer. */ }
+    finally { setFeedbackBusy(false); }
+  };
+  const share = async () => {
+    if (!text) return;
+    try { await Share.share({ message: text, ...(model ? { title: model } : {}) }); } catch {}
+  };
   if (!bits.length && !text) return null;
   return (
-    <View style={styles.turnMeta}>
-      {bits.map((b, i) => (
-        <Fragment key={b}>
-          {i > 0 && <Text style={styles.turnMetaDot}>•</Text>}
+    <View style={styles.turnFooter}>
+      <View style={styles.turnMeta}>
+        {bits.map((b, i) => <Fragment key={`${b}-${i}`}>
+          {i > 0 && <Text style={styles.turnMetaDot}>·</Text>}
           <Text style={styles.turnMetaText}>{b}</Text>
-        </Fragment>
-      ))}
-      {!!text && (
-        <Fragment>
-          {bits.length > 0 && <Text style={styles.turnMetaDot}>•</Text>}
-          <Pressable onPress={copy} hitSlop={8} style={styles.turnMetaCopy} accessibilityRole="button" accessibilityLabel="Copy response">
-            <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={12} color={copied ? '#35d6e8' : '#64748b'} />
-            <Text style={[styles.turnMetaText, copied && { color: '#35d6e8' }]}>{copied ? 'Copied' : 'Copy'}</Text>
-          </Pressable>
-        </Fragment>
-      )}
+        </Fragment>)}
+      </View>
+      {!!text && <View style={styles.responseActions}>
+        <Pressable onPress={() => void rateResponse('up')} disabled={!gateway || feedbackBusy} hitSlop={8} accessibilityRole="button" accessibilityLabel="Helpful response" accessibilityState={{ selected: rating === 'up' }} style={styles.responseAction}>
+          <Ionicons name={rating === 'up' ? 'thumbs-up' : 'thumbs-up-outline'} size={17} color={rating === 'up' ? '#60a5fa' : '#8da4c7'} />
+        </Pressable>
+        <Pressable onPress={() => void rateResponse('down')} disabled={!gateway || feedbackBusy} hitSlop={8} accessibilityRole="button" accessibilityLabel="Unhelpful response" accessibilityState={{ selected: rating === 'down' }} style={styles.responseAction}>
+          <Ionicons name={rating === 'down' ? 'thumbs-down' : 'thumbs-down-outline'} size={17} color={rating === 'down' ? '#60a5fa' : '#8da4c7'} />
+        </Pressable>
+        <Pressable onPress={() => void copy()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Copy response" style={styles.responseAction}>
+          <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={17} color={copied ? '#35d6e8' : '#8da4c7'} />
+        </Pressable>
+        <Pressable onPress={() => void share()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Share response" style={styles.responseAction}>
+          <Ionicons name="share-outline" size={17} color="#8da4c7" />
+        </Pressable>
+      </View>}
     </View>
   );
 }
@@ -917,8 +949,8 @@ function HtmlBubble({ html }: { html: string }) {
     <WebView<object>
       originWhitelist={['*']}
       source={source}
-      style={{ height, width: '100%', backgroundColor: ASSISTANT_BUBBLE_BG }}
-      containerStyle={{ backgroundColor: ASSISTANT_BUBBLE_BG }}
+      style={{ height, width: '100%', backgroundColor: 'transparent' }}
+      containerStyle={{ backgroundColor: 'transparent' }}
       scrollEnabled={false}
       showsVerticalScrollIndicator={false}
       showsHorizontalScrollIndicator={false}
@@ -961,7 +993,7 @@ export default function Index() {
   // fold's Thought/Response foldables still read the same once it becomes history.
   const localBlocksRef = useRef<TurnBlock[]>([]);
   // What the model reported for the phone's own turn, for the metadata row.
-  const [localMeta, setLocalMeta] = useState<{ model?: string; mode?: string; route?: string; provider?: string }>({});
+  const [localMeta, setLocalMeta] = useState<{ model?: string; mode?: string; route?: string; provider?: string; tps?: number }>({});
   const [localFinishedAt, setLocalFinishedAt] = useState<number | null>(null);
   // Auto-scroll follows the tail until the reader scrolls up; `historyTick`
   // makes entering a chat land on the latest turn instead of the top.
@@ -978,11 +1010,27 @@ export default function Index() {
   };
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [chatState, setChatState] = useState<ChatState | null>(null);
+  const [feedbackRatings, setFeedbackRatings] = useState<Record<string, 'up' | 'down'>>({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [launched, setLaunched] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
   const [mediaTab, setMediaTab] = useState<'music' | 'video' | 'movie'>('music');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    if (!gateway || isThinking) return;
+    const ids = messages.filter((message) => message.role === 'assistant').map((message) => {
+      const text = message.isHtml ? (message.plain || plainFrom(message.text)) : message.text;
+      const at = message.turn?.response_at || message.turn?.ts
+        || (message === messages[messages.length - 1] && localFinishedAt ? localFinishedAt / 1000 : undefined);
+      return responseFeedbackId(chatState?.active || 'active', modes?.mode || message.turn?.mode || 'chat', at, text);
+    });
+    if (!ids.length) return;
+    let active = true;
+    gateway.responseFeedback(ids).then((rows) => {
+      if (active) setFeedbackRatings((current) => ({ ...current, ...rows }));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [gateway, isThinking, messages, localFinishedAt, chatState?.active, modes?.mode]);
   const media = useMediaQueue(gateway);
   /** Play the shared video or movie queue (or one of its playlists) from a row. */
   const playMediaQueue = async (kind: MediaQueueKind, hits: MediaHit[], start: number, from?: string | null) => {
@@ -1052,11 +1100,6 @@ export default function Index() {
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [, setOrbState] = useState<'idle' | 'thinking' | 'speaking' | 'listening'>('idle');
-  const { width: screenWidth } = useWindowDimensions();
-  // The reply now fills its column (no left indent), so the HTML bubble can use
-  // the full width inside the 16px screen padding.
-  const htmlBubbleWidth = Math.min(screenWidth - 32, 560);
-
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [micNotice, setMicNotice] = useState('');
@@ -1646,6 +1689,10 @@ export default function Index() {
         finished_at: Date.now() / 1000,
       } : prev));
       void refreshLiveTurn();
+      const finishedMode = modes?.mode;
+      if (gateway) void gateway.history(finishedMode, 60).then((rows) => {
+        if (rows.some((row) => row.role === 'assistant' && row.text.trim())) setHistory(rows);
+      }).catch(() => {});
     }
   };
 
@@ -1948,20 +1995,18 @@ export default function Index() {
                 const hasBody = isHtml || !!body.trim() || (msg.files?.length ?? 0) > 0;
                 // The plain text a copy button should put on the clipboard.
                 const copyText = isHtml ? (msg.plain || plainFrom(msg.text)) : msg.text;
-                const bubble = hasBody ? (
+                const bubble = msg.role === 'user' && hasBody ? (
                   <View
-                    style={[
-                      styles.bubble,
-                      msg.role === 'user' ? styles.userBubble : [styles.assistantBubble, styles.assistantFill],
-                      isHtml && [styles.htmlBubble, { width: htmlBubbleWidth }],
-                    ]}
+                    style={[styles.bubble, styles.userBubble]}
                   >
-                    {isHtml
-                      ? <HtmlBubble html={body} />
-                      : body ? <Text style={styles.bubbleText}>{body}</Text> : null}
+                    {body ? <Text style={styles.bubbleText}>{body}</Text> : null}
                     {msg.files && msg.files.length > 0 && <FileChips files={msg.files} />}
                   </View>
                 ) : null;
+                const responseAt = msg.turn?.response_at || msg.turn?.ts
+                  || (msg.role === 'assistant' && i === foldIndex + 1 && localFinishedAt
+                    ? localFinishedAt / 1000 : undefined);
+                const feedbackId = responseFeedbackId(chatState?.active || 'active', modes?.mode || msg.turn?.mode || 'chat', responseAt, copyText);
                 return (
                   <Fragment key={i}>
                     {/* Every finished turn keeps its fold at the top, even history. */}
@@ -1972,7 +2017,10 @@ export default function Index() {
                         reply sits in the same column, without a second one. */}
                     {msg.role === 'assistant'
                       ? hasBody && (
-                          <View style={styles.replyIndent}>{bubble}</View>
+                          <View style={styles.assistantResponse}>
+                            {isHtml ? <HtmlBubble html={body} /> : body ? <Text style={styles.assistantResponseText}>{body}</Text> : null}
+                            {msg.files && msg.files.length > 0 && <FileChips files={msg.files} />}
+                          </View>
                         )
                       : bubble}
                     {i === foldIndex && localTurn && !messages[foldIndex + 1]?.turn && (
@@ -1982,11 +2030,18 @@ export default function Index() {
                     {i === foldIndex + 1 && msg.role === 'assistant' && localTurn && !msg.turn && !isThinking && (
                       <TurnMeta model={localMeta.model}
                                 ts={localFinishedAt ? localFinishedAt / 1000 : undefined}
-                                text={copyText} />
+                                tps={localMeta.tps} text={copyText} gateway={gateway}
+                                feedbackId={feedbackId} session={chatState?.active || ''} mode={modes?.mode}
+                                savedRating={feedbackRatings[feedbackId]}
+                                onRatingSaved={(id, value) => setFeedbackRatings((current) => ({ ...current, [id]: value }))} />
                     )}
                     {msg.role === 'assistant' && msg.turn && (
                       <TurnMeta model={msg.turn.model}
-                                ts={msg.turn.ts} text={copyText} />
+                                ts={msg.turn.response_at || msg.turn.ts} tps={msg.turn.tps}
+                                tpsEstimated={msg.turn.tps_estimated} text={copyText} gateway={gateway}
+                                feedbackId={feedbackId} session={chatState?.active || ''} mode={msg.turn.mode || modes?.mode}
+                                savedRating={feedbackRatings[feedbackId]}
+                                onRatingSaved={(id, value) => setFeedbackRatings((current) => ({ ...current, [id]: value }))} />
                     )}
                   </Fragment>
                 );
@@ -2008,12 +2063,12 @@ export default function Index() {
                       fold tail, so its partial text stands in as the bubble. */}
                   {!!adoptedText && !responseShown && adopted.status !== 'active' && (
                     <>
-                      <View style={styles.replyIndent}>
-                        <View style={[styles.bubble, styles.assistantBubble, styles.assistantFill]}>
-                          <Text style={styles.bubbleText}>{adoptedText}</Text>
-                        </View>
-                      </View>
-                      <TurnMeta text={adoptedText} />
+                      <View style={styles.assistantResponse}><Text style={styles.assistantResponseText}>{adoptedText}</Text></View>
+                      <TurnMeta text={adoptedText} model={localMeta.model} ts={adopted.finished_at}
+                        tps={localMeta.tps} gateway={gateway}
+                        feedbackId={responseFeedbackId(chatState?.active || 'active', modes?.mode || 'chat', adopted.finished_at, adoptedText)}
+                        session={chatState?.active || ''} mode={modes?.mode}
+                        onRatingSaved={(id, value) => setFeedbackRatings((current) => ({ ...current, [id]: value }))} />
                     </>
                   )}
                   {!!adopted.error && (
@@ -2254,21 +2309,19 @@ const styles = StyleSheet.create({
   // Matches the desktop workspace row: white semibold name, muted 11px mode tag.
   turnName: { color: '#ffffff', fontSize: 13, fontWeight: '600', letterSpacing: -0.2 },
   turnMode: { color: '#8a97b8', fontSize: 11, fontWeight: '400', letterSpacing: 0.1 },
-  // The reply sits in the same column as the fold, with no extra indent, and
-  // enough top margin that the fold row reads as separate from the answer.
-  replyIndent: { alignSelf: 'stretch', marginTop: 16 },
-  // Beside the portrait the answer uses its whole column, so the avatar does
-  // not squeeze it narrower than the transcript used to be.
-  assistantFill: { maxWidth: '100%' },
+  // Assistant replies read as formatted page content rather than message bubbles.
+  assistantResponse: { alignSelf: 'stretch', marginTop: 14, marginBottom: 2, width: '100%' },
+  assistantResponseText: { color: '#e2e8f0', fontSize: 15, lineHeight: 23 },
   userBubble: { backgroundColor: '#4f5fa8', alignSelf: 'flex-end', borderBottomRightRadius: 4 },
   assistantBubble: { backgroundColor: ASSISTANT_BUBBLE_BG, alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
-  htmlBubble: { padding: 10, overflow: 'hidden' },
   bubbleText: { color: '#e2e8f0', fontSize: 15, lineHeight: 22 },
-  // `model • time • Copy`, left aligned, only once the turn has a reply.
-  turnMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6, marginBottom: 10, paddingHorizontal: 2 },
+  // Response actions and provenance sit below the page-style reply.
+  turnFooter: { marginTop: 8, marginBottom: 14, paddingHorizontal: 1 },
+  turnMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 7 },
   turnMetaText: { color: '#64748b', fontSize: 11 },
   turnMetaDot: { color: '#475569', fontSize: 11 },
-  turnMetaCopy: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  responseActions: { flexDirection: 'row', alignItems: 'center', gap: 18, minHeight: 30 },
+  responseAction: { width: 26, height: 28, alignItems: 'center', justifyContent: 'center' },
   
   thinkingBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   thinkingText: { color: '#8f9be8', fontStyle: 'italic', fontSize: 13, flexShrink: 1 },
