@@ -37,12 +37,9 @@ The mode of a session's last turn is remembered per session in
 reopened or the window restarts, so the selector shows the mode the session was
 actually used in.
 
-What it deliberately does not do (yet)
---------------------------------------
-- tool-call cards and reasoning folds are still collapsed rows: work goes to the
-  Session Log, not into a per-turn fold in the thread
-- attachments, the PDF modal, the Workspace card art and the file list are still
-  the mockup's static placeholders
+The page is still separate from ``workspace.py`` while it is being evaluated.
+It uses the same WorkspaceApi backend and renders prompts, responses, thoughts,
+tool calls, notices and approvals as nested, text-first disclosure cards.
 
 Icon set and transparency
 -------------------------
@@ -57,7 +54,9 @@ import base64
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -67,6 +66,7 @@ import macos_app
 import webview
 
 import workspace
+import response_feedback
 from workspace import WorkspaceApi
 
 
@@ -284,15 +284,20 @@ _BRIDGE_JS = r"""
   function bridgeCall(method, ...args) {
     if (HAS_PY() && typeof window.pywebview.api[method] === 'function') {
       try {
-        return Promise.resolve(window.pywebview.api[method](...args)).catch(err => {
+        return Promise.resolve(window.pywebview.api[method](...args)).then(result => {
+          setBridgeConnection(true); return result;
+        }).catch(err => {
+          setBridgeConnection(false);
           logLine('bridge error: ' + method + ': ' + ((err && err.message) || err), 'rose');
           return null;
         });
       } catch (e) {
+        setBridgeConnection(false);
         logLine('bridge error: ' + method + ': ' + e, 'rose');
         return Promise.resolve(null);
       }
     }
+    setBridgeConnection(false);
     return Promise.resolve(null);
   }
   window.bridgeCall = bridgeCall;
@@ -300,17 +305,136 @@ _BRIDGE_JS = r"""
   let currentMode = 'Chat';
   let busy = false;
   let cur = null;
+  let currentTurnModel = '';
+  let transcriptTarget = null;
+  let batchRendering = false;
+  let stickToBottom = true;
+  let scrollFrame = 0;
+  let latestTurnUnseen = false;
+  let restoredLiveTurnId = '';
+  let restoredLiveSeq = 0;
+  let restoredPrompt = '';
+  let lastUiProgressAt = Date.now();
 
-  const live = () => document.getElementById('liveMessages');
+  const live = () => transcriptTarget || document.getElementById('liveMessages');
   const scroller = () => document.getElementById('chatScroll');
-  const scroll = () => { const s = scroller(); if (s) s.scrollTop = s.scrollHeight; };
-  const icons = () => { if (window.lucide) { try { lucide.createIcons(); } catch (_) {} } };
+  function paintLatestButton() {
+    const button = document.getElementById('latestTurnButton');
+    const s = scroller();
+    const away = !!s && (s.scrollHeight - s.clientHeight - s.scrollTop > 100);
+    const visible = away || latestTurnUnseen;
+    if (button) {
+      button.hidden = !visible;
+      button.classList.toggle('is-visible', visible);
+      button.classList.toggle('has-unseen-turn', latestTurnUnseen);
+      button.title = latestTurnUnseen ? 'Refresh live turn and go to latest' : 'Scroll to latest message';
+      button.setAttribute('aria-label', button.title);
+    }
+  }
+  function scroll(force) {
+    if (batchRendering || (!force && !stickToBottom)) { paintLatestButton(); return; }
+    if (scrollFrame) cancelAnimationFrame(scrollFrame);
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      const s = scroller();
+      if (s && (force || stickToBottom)) s.scrollTop = s.scrollHeight;
+      paintLatestButton();
+    });
+  }
+  function scrollToLatest() {
+    stickToBottom = true;
+    scroll(true);
+  }
+  function alignNodeToTop(node) {
+    if (!node) return;
+    requestAnimationFrame(() => {
+      const s = scroller(); if (!s || !node.isConnected) return;
+      s.scrollTop += node.getBoundingClientRect().top - s.getBoundingClientRect().top - 8;
+      stickToBottom = false;
+      paintLatestButton();
+    });
+  }
+  function observeChatScroll() {
+    const s = scroller(); if (!s || s.dataset.latestObserver) return;
+    s.dataset.latestObserver = '1';
+    s.addEventListener('scroll', () => {
+      stickToBottom = s.scrollHeight - s.clientHeight - s.scrollTop <= 100;
+      paintLatestButton();
+    }, { passive: true });
+    paintLatestButton();
+  }
+  const icons = () => { if (batchRendering) return; if (window.lucide) { try { lucide.createIcons(); } catch (_) {} } };
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>]/g,
       c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   }
   function escAttr(s) {
     return esc(s).replace(/["']/g, c => (c === '"' ? '&quot;' : '&#39;'));
+  }
+  const mdInline = (s) => s.replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+    .replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  function mdRender(source) {
+    const codes = [];
+    const body = String(source == null ? '' : source).replace(/```[\w+-]*\n?([\s\S]*?)(?:```|$)/g, (_, code) => {
+      codes.push(code.replace(/\n$/, '')); return '\u0000' + (codes.length - 1) + '\u0000';
+    });
+    const lines = body.split('\n'), out = [];
+    const rule = s => /^\s*([-*_])(\s*\1){2,}\s*$/.test(s);
+    const li = s => /^\s*[-*+]\s+/.test(s), oli = s => /^\s*\d+[.)]\s+/.test(s);
+    const quote = s => /^\s*>\s?/.test(s), heading = s => /^#{1,6}\s+/.test(s);
+    const code = s => /^\u0000\d+\u0000$/.test(s);
+    const table = (s, n) => /^\s*\|.*\|\s*$/.test(s) && n !== undefined && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[n]);
+    const expand = s => s.replace(/\u0000(\d+)\u0000/g, (_, n) => '<pre class="trace-code chat-code">' + esc(codes[+n]) + '</pre>');
+    const inlineRows = rows => expand(mdInline(rows.map(esc).join('<br>')));
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]; if (!line.trim()) continue;
+      const cm = line.match(/^\u0000(\d+)\u0000$/); if (cm) { out.push('<pre class="trace-code chat-code">' + esc(codes[+cm[1]]) + '</pre>'); continue; }
+      const hm = line.match(/^(#{1,6})\s+(.*)$/); if (hm) { const n = Math.min(hm[1].length, 4); out.push('<h' + n + '>' + mdInline(esc(hm[2].trim())) + '</h' + n + '>'); continue; }
+      if (rule(line)) { out.push('<hr>'); continue; }
+      if (quote(line)) { const rows = []; while (i < lines.length && quote(lines[i])) rows.push(lines[i++].replace(/^\s*>\s?/, '')); i--; out.push('<blockquote>' + inlineRows(rows) + '</blockquote>'); continue; }
+      if (table(line, i + 1)) {
+        const cells = s => s.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(x => x.trim());
+        const head = cells(line); i += 2; const rows = [];
+        while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(cells(lines[i++])); i--;
+        out.push('<table><thead><tr>' + head.map(x => '<th>' + mdInline(esc(x)) + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map(x => '<td>' + mdInline(esc(x)) + '</td>').join('') + '</tr>').join('') + '</tbody></table>'); continue;
+      }
+      if (li(line) || oli(line)) { const ordered = oli(line), rows = []; while (i < lines.length && (li(lines[i]) || oli(lines[i]))) rows.push(lines[i++].replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')); i--; out.push('<' + (ordered ? 'ol' : 'ul') + '>' + rows.map(x => '<li>' + mdInline(esc(x)) + '</li>').join('') + '</' + (ordered ? 'ol' : 'ul') + '>'); continue; }
+      const rows = [line]; while (i + 1 < lines.length && lines[i + 1].trim() && !rule(lines[i + 1]) && !quote(lines[i + 1]) && !heading(lines[i + 1]) && !li(lines[i + 1]) && !oli(lines[i + 1]) && !code(lines[i + 1]) && !table(lines[i + 1], i + 2)) rows.push(lines[++i]);
+      out.push('<p>' + inlineRows(rows) + '</p>');
+    }
+    return out.join('');
+  }
+  function splitPromptText(value) {
+    let text = String(value || ''), carried = '';
+    const handover = /^\s*\[Handover from previous segment[^\]]*\][^\n]*\n?/i.exec(text);
+    if (handover) {
+      const rest = text.slice(handover[0].length).split(/\n\s*\n+/, 2);
+      carried = handover[0] + (rest[0] || '');
+      text = rest.length > 1 ? rest[1] : '';
+    }
+    const marker = /(?:^|\n)[ \t]*\[(?:Relevant memory|Working memory|Handover from previous segment[^\]]*)\][ \t]*(?:\n|$)/im;
+    const match = marker.exec(text);
+    if (!match) return { authored: text, injected: carried };
+    return { authored: text.slice(0, match.index).trim(), injected: [carried, text.slice(match.index).trim()].filter(Boolean).join('\n\n') };
+  }
+  function splitPromptAttachments(value) {
+    const text = String(value || '');
+    const match = /(?:^|\n)\s*<attachments>\s*([\s\S]*?)\s*<\/attachments>\s*$/.exec(text);
+    if (!match) return { text, files: [] };
+    const decode = value => { const node = document.createElement('textarea'); node.innerHTML = String(value || ''); return node.value; };
+    const files = [];
+    const fileRe = /<file\b([^>]*?)(?:\/>|>([\s\S]*?)<\/file>)/g;
+    let fileMatch;
+    while ((fileMatch = fileRe.exec(match[1]))) {
+      const meta = {};
+      String(fileMatch[1] || '').replace(/([\w-]+)="([^"]*)"/g, (_, key, value) => { meta[key] = decode(value); return ''; });
+      meta.size = Number(meta.size || 0);
+      if (meta.name || meta.path) files.push(meta);
+    }
+    return { text: text.slice(0, match.index).replace(/\s+$/, ''), files };
   }
 
   function clearDemo() {
@@ -325,6 +449,145 @@ _BRIDGE_JS = r"""
   function renderSend() {
     const label = document.querySelector('form.composer-box .send-btn span');
     if (label) label.textContent = busy ? 'Stop' : 'Send';
+  }
+
+  let dictationRecognition = null;
+  let dictationActive = false;
+  let dictationRecorder = null;
+  let dictationStream = null;
+  let dictationChunks = [];
+  function insertDictationText(text) {
+    const input = document.getElementById('composerInput');
+    const spoken = String(text || '').trim();
+    if (!input || !spoken) return;
+    const start = input.selectionStart == null ? input.value.length : input.selectionStart;
+    const end = input.selectionEnd == null ? start : input.selectionEnd;
+    const before = input.value.slice(0, start);
+    const spacer = before && !/\s$/.test(before) ? ' ' : '';
+    input.setRangeText(spacer + spoken + ' ', start, end, 'end');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  }
+  function setDictationState(active, message) {
+    dictationActive = !!active;
+    const button = document.getElementById('composerDictationBtn');
+    const status = document.getElementById('dictationStatus');
+    if (button) {
+      button.classList.toggle('is-listening', dictationActive);
+      button.disabled = /^Transcribing/.test(message || '');
+      button.setAttribute('aria-pressed', String(dictationActive));
+      button.title = dictationActive ? 'Stop Dictation' : 'Start Dictation';
+      button.setAttribute('aria-label', button.title);
+    }
+    if (status) {
+      status.textContent = message || (dictationActive ? 'Listening…' : '');
+      status.classList.toggle('is-visible', !!status.textContent);
+    }
+  }
+  function stopDictation(message) {
+    dictationActive = false;
+    if (dictationRecognition) {
+      const recognition = dictationRecognition;
+      dictationRecognition = null;
+      try { recognition.stop(); } catch (_) {}
+    }
+    if (dictationRecorder && dictationRecorder.state !== 'inactive') {
+      try { dictationRecorder.stop(); } catch (_) {}
+    }
+    setDictationState(false, message || '');
+  }
+  async function startRecorderDictation() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      setDictationState(false, 'Dictation Is Not Supported In This Window'); return;
+    }
+    setDictationState(true, 'Requesting Microphone…');
+    try {
+      dictationStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      dictationChunks = [];
+      const preferred = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+        .find(type => !MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(type));
+      dictationRecorder = preferred ? new MediaRecorder(dictationStream, { mimeType: preferred }) : new MediaRecorder(dictationStream);
+      dictationRecorder.ondataavailable = event => { if (event.data && event.data.size) dictationChunks.push(event.data); };
+      dictationRecorder.onerror = () => stopDictation('Dictation Recording Failed');
+      dictationRecorder.onstop = async () => {
+        const recorder = dictationRecorder; dictationRecorder = null;
+        if (dictationStream) dictationStream.getTracks().forEach(track => track.stop());
+        dictationStream = null;
+        const chunks = dictationChunks; dictationChunks = [];
+        if (!chunks.length) { setDictationState(false, 'No Speech Recorded'); return; }
+        setDictationState(false, 'Transcribing…');
+        try {
+          const blob = new Blob(chunks, { type: recorder && recorder.mimeType || 'audio/webm' });
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          let binary = ''; for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          const format = (blob.type.split('/')[1] || 'webm').split(';')[0].replace(/[^a-z0-9]/gi, '').toLowerCase();
+          const result = await bridgeCall('transcribe_dictation', btoa(binary), format);
+          if (!result || result.ok === false) throw new Error((result && result.error) || 'Transcription Failed');
+          insertDictationText(result.text || '');
+          setDictationState(false, result.text ? 'Dictation Added' : 'No Speech Detected');
+        } catch (error) {
+          setDictationState(false, 'Transcription Failed: ' + (error && error.message || 'Try Again'));
+        }
+      };
+      dictationRecorder.start(250);
+      setDictationState(true, 'Listening… Click The Mic To Finish');
+    } catch (error) {
+      if (dictationStream) dictationStream.getTracks().forEach(track => track.stop());
+      dictationStream = null; dictationRecorder = null; dictationActive = false;
+      const message = error && error.name === 'NotAllowedError' ? 'Allow Microphone Access To Dictate' : 'Could Not Start Dictation';
+      setDictationState(false, message);
+    }
+  }
+  async function toggleDictation() {
+    if (dictationActive) { stopDictation('Dictation Stopped'); return; }
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      dictationActive = true;
+      await startRecorderDictation();
+      return;
+    }
+    const input = document.getElementById('composerInput');
+    if (!input) return;
+    const recognition = new Recognition();
+    dictationRecognition = recognition;
+    recognition.lang = navigator.language || 'en-US';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.onstart = () => setDictationState(true, 'Listening…');
+    recognition.onresult = (event) => {
+      let finalText = '', interimText = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const part = event.results[i][0] && event.results[i][0].transcript || '';
+        if (event.results[i].isFinal) finalText += part;
+        else interimText += part;
+      }
+      if (finalText) {
+        insertDictationText(finalText);
+      }
+      setDictationState(true, interimText ? 'Hearing: ' + interimText.trim() : 'Listening…');
+    };
+    recognition.onerror = (event) => {
+      const messages = {
+        'not-allowed': 'Allow Microphone Access To Dictate',
+        'service-not-allowed': 'Speech Recognition Is Blocked',
+        'no-speech': 'No Speech Detected',
+        'audio-capture': 'No Microphone Was Found',
+        'network': 'Speech Recognition Lost Its Connection'
+      };
+      stopDictation(messages[event.error] || 'Dictation Stopped: ' + (event.error || 'Unknown Error'));
+    };
+    recognition.onend = () => {
+      if (dictationRecognition === recognition) {
+        dictationRecognition = null;
+        setDictationState(false, '');
+      }
+    };
+    setDictationState(true, 'Starting Dictation…');
+    try { recognition.start(); }
+    catch (error) {
+      dictationRecognition = null;
+      setDictationState(false, 'Could Not Start Dictation');
+    }
   }
 
   function fmtTok(n) {
@@ -406,6 +669,9 @@ _BRIDGE_JS = r"""
     if (main) main.textContent = title;
     const right = document.getElementById('rightSessionTitle');
     if (right) right.textContent = title;
+    const workspace = document.getElementById('workspaceSessionTitle');
+    if (workspace) workspace.textContent = title;
+    if (title) document.title = 'Freeda Workspace · ' + title;
   }
   function newProjectButton() {
     return '<button type="button" id="newProjectBtn" class="new-proj-btn cursor-pointer" ' +
@@ -489,7 +755,7 @@ _BRIDGE_JS = r"""
       '<span class="text-[12.5px] font-medium text-slate-200 truncate">' + esc(title) + '</span>' +
       '<span class="text-[11px] text-[#7d98c7] shrink-0">' + esc(age) + '</span></div>' +
       (sub ? '<p class="text-[11px] text-[#8fa8d6] truncate mt-0.5">' + esc(sub) + '</p>' : '') +
-      '</div></div>';
+      '</div><button type="button" class="session-delete" data-delete-project-session="' + escAttr(id) + '" title="Delete project session" aria-label="Delete project session">×</button></div>';
   }
 
   async function openProject(id) {
@@ -531,6 +797,57 @@ _BRIDGE_JS = r"""
     });
   }
 
+  async function deleteChat(name, title) {
+    if (!name || !window.confirm('Delete chat session “' + (title || name) + '”? This cannot be undone.')) return;
+    const result = await bridgeCall('delete_session', name);
+    if (!result || !result.ok) { showToast((result && result.error) || 'Could not delete this session.'); return; }
+    const active = document.querySelector('#conversationList [data-session].conv-item-active');
+    if (active && active.dataset.session === name) await bridgeCall('new_session');
+    await refreshSessions(); logLine('chat session deleted');
+  }
+  async function deleteProjectSession(id) {
+    if (!id || !window.confirm('Delete this project session? This cannot be undone.')) return;
+    const result = await bridgeCall('delete_project_session', id);
+    if (!result || !result.ok) { showToast((result && result.error) || 'Could not delete this project session.'); return; }
+    if (curProject) await openProject(curProject); else await refreshProjects();
+    logLine('project session deleted');
+  }
+  function renameCurrentSession() {
+    const active = document.querySelector('#conversationList [data-session].conv-item-active');
+    if (!active) { showToast('Open a saved chat before renaming it.'); return; }
+    const oldTitle = document.getElementById('mainSessionTitle')?.textContent || '';
+    const title = window.prompt('Rename this chat', oldTitle);
+    if (!title || !title.trim()) return;
+    bridgeCall('rename_session', active.dataset.session, title.trim()).then(ok => {
+      if (!ok) { showToast('Could not rename this chat.'); return; }
+      setHeadings(title.trim()); refreshSessions(); logLine('chat renamed');
+    });
+  }
+  function transcriptText() { const host = live(); return host ? host.innerText.trim() : ''; }
+  async function copyTranscript() {
+    const text = transcriptText(); if (!text) { showToast('This conversation is empty.'); return; }
+    try { await navigator.clipboard.writeText(text); showToast('Conversation copied'); }
+    catch (_) { showToast('Could not copy the conversation.'); }
+  }
+  async function copyUiText(text, label) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+      else {
+        const area = document.createElement('textarea'); area.value = text; area.style.position = 'fixed'; area.style.opacity = '0';
+        document.body.appendChild(area); area.select(); const copied = document.execCommand('copy'); area.remove();
+        if (!copied) throw new Error('copy failed');
+      }
+      showToast(label + ' copied');
+    } catch (_) { showToast('Could not copy ' + label.toLowerCase() + '.'); }
+  }
+  function exportTranscript() {
+    const text = transcriptText(); if (!text) { showToast('This conversation is empty.'); return; }
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = ((document.getElementById('mainSessionTitle')?.textContent || 'freeda-chat').replace(/[^a-z0-9-_]+/gi, '-')) + '.txt';
+    a.click(); URL.revokeObjectURL(url); showToast('Conversation exported as text');
+  }
+
   async function openProjectSession(id, title) {
     if (busy || !id) return;
     const p = projectById(curProject);
@@ -542,6 +859,7 @@ _BRIDGE_JS = r"""
       logLine('open failed: ' + why, 'rose');
       return;
     }
+    configureTranscript(data);
     renderItems(data.items || []);
     setHeadings(title || (data.session && data.session.title) || String(id));
     markActiveSession(id);
@@ -549,29 +867,418 @@ _BRIDGE_JS = r"""
   }
   window.openProjectSession = openProjectSession;
 
-  // The transcript of a project session, in the mockup's bubble style. The
-  // work rows (tools, notices, compaction) go to the log, like the live fold.
-  function renderItems(items) {
+  // Keep the chat presentation from the design: prompt bubble, Freeda header,
+  // and three foldable sections for thought process, tool calls and response.
+  const toolCards = Object.create(null);
+  const liveParts = Object.create(null);
+  let renderedItems = [], transcriptSession = '', transcriptCursor = 0, transcriptHasMore = false, transcriptLoading = false;
+  let compactNode = null, compactRaw = '';
+  let pendingPromptDetails = { injected_prompt: '', system_prompt: '', system_note: 'Prompt details were not saved for this earlier turn.' };
+  function promptDisclosureMarkup() {
+    return '<details class="prompt-disclosure" data-prompt-disclosure><summary><i data-lucide="shield-ellipsis" class="ui-ico ui-ico-sm text-sky-300"></i>' +
+      '<span>System &amp; injected prompts</span><i data-lucide="chevron-down" class="ui-ico ui-ico-sm text-slate-400 fold-chevron"></i></summary>' +
+      '<div class="prompt-disclosure-body"><section><h4>System prompt</h4><p class="prompt-system-note"></p><pre class="prompt-system-text"></pre></section>' +
+      '<section><h4>Injected context</h4><pre class="prompt-injected-text"></pre></section></div></details>';
+  }
+  function updatePromptDisclosure(detail) {
+    const current = cur && cur.root ? cur.root.previousElementSibling : null;
+    const cards = Array.from(document.querySelectorAll('#liveMessages > [data-prompt-disclosure]'));
+    const card = current && current.matches('[data-prompt-disclosure]') ? current : cards[cards.length - 1];
+    if (!card) return;
+    detail = detail || {};
+    card.querySelector('.prompt-system-note').textContent = String(detail.system_note || detail.system_label || '');
+    card.querySelector('.prompt-system-text').textContent = String(detail.system_prompt || 'Not available for this turn.');
+    card.querySelector('.prompt-injected-text').textContent = String(detail.injected_prompt || 'No additional context was injected.');
+  }
+  function sectionMarkup(key, title, icon, initiallyOpen) {
+    // Keep thought history and final answers at their full natural height.
+    // Only auxiliary sections keep the compact scrolling limit.
+    const bodyStyle = (key === 'thoughts' || key === 'response') ? '' : ' style="max-height:260px;"';
+    return '<section class="fold-section trace-section' + (initiallyOpen ? '' : ' collapsed') + '" data-chat-section="' + key + '">' +
+      '<button type="button" onclick="toggleFold(this)" class="py-1 inline-flex items-center gap-2 text-left group cursor-pointer">' +
+      '<i data-lucide="' + icon + '" class="ui-ico ui-ico-sm text-sky-300"></i>' +
+      '<span class="text-[13px] font-medium text-slate-100 group-hover:text-white">' + title + '</span>' +
+      '<span class="section-count text-[12px] text-[#7d98c7] font-mono"></span>' +
+      '<i data-lucide="chevron-down" class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron"></i></button>' +
+      '<div class="fold-body mt-2.5 pl-1" data-chat-body="' + key + '"' + bodyStyle + '></div></section>';
+  }
+  function ensureTurn() {
+    if (cur) return cur;
+    const host = mount(); if (!host) return null;
+    host.insertAdjacentHTML('beforeend', promptDisclosureMarkup());
+    host.insertAdjacentHTML('beforeend',
+      '<div class="flex items-start gap-3.5" data-assistant-turn="1">' +
+      '<div class="w-9 h-9 rounded-full freeda-star-badge flex items-center justify-center shrink-0 mt-0.5 overflow-hidden"><img class="freeda-avatar-img" src="' + escAttr(window.FREEDA_AVATAR || '') + '" alt="Freeda"></div>' +
+      '<div class="flex-1 min-w-0 space-y-4">' +
+      '<div class="flex items-center gap-2.5"><span class="text-[14px] font-semibold text-white">Freeda</span>' +
+      '<span class="thinking-pill turn-status-wrap hidden px-2.5 py-0.5 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1.5"><i data-lucide="sparkles" class="ui-ico ui-ico-xs text-purple-300"></i><span class="turn-status">Thinking…</span></span>' +
+      '<i data-lucide="loader-circle" class="w-4 h-4 text-sky-300 spin-dots turn-spinner hidden"></i></div>' +
+      sectionMarkup('thoughts', 'Thought process', 'sparkles', false) +
+      '<section class="fold-section trace-section collapsed" data-chat-section="tools"><button type="button" onclick="toggleFold(this)" class="py-1 inline-flex items-center gap-2 text-left group cursor-pointer">' +
+      '<span class="w-4 h-4 rounded-full bg-emerald-400/20 border border-emerald-400/60 flex items-center justify-center text-emerald-300"><i data-lucide="check" class="ui-ico ui-ico-xs"></i></span>' +
+      '<span class="text-[13px] font-medium text-slate-100 group-hover:text-white">Tool calls</span><span class="section-count text-[12px] text-[#7d98c7] font-mono"></span>' +
+      '<i data-lucide="chevron-down" class="ui-ico ui-ico-sm text-slate-400 group-hover:text-sky-300 fold-chevron"></i></button><div class="fold-body mt-2 pl-6 space-y-2" data-chat-body="tools"></div></section>' +
+      sectionMarkup('response', 'Final response', 'sparkles', false) +
+      '<div class="flex items-center justify-between gap-3 pt-0.5 chat-turn-footer"><div class="flex items-center gap-0.5 response-actions">' +
+      '<button type="button" data-response-feedback="up" aria-label="Helpful response" aria-pressed="false" class="response-action" title="Helpful"><i data-lucide="thumbs-up" class="ui-ico ui-ico-sm"></i></button>' +
+      '<button type="button" data-response-feedback="down" aria-label="Unhelpful response" aria-pressed="false" class="response-action" title="Not helpful"><i data-lucide="thumbs-down" class="ui-ico ui-ico-sm"></i></button>' +
+      '<button type="button" class="response-action" title="Copy response" aria-label="Copy response" data-copy-response><i data-lucide="copy" class="ui-ico ui-ico-sm"></i></button>' +
+      '<button type="button" class="response-action" title="Share response" aria-label="Share response" data-share-response><i data-lucide="external-link" class="ui-ico ui-ico-sm"></i></button>' +
+      '</div><div class="flex flex-wrap items-center justify-end gap-x-2.5 gap-y-1 text-[11.5px] text-[#8fa8d6] font-medium"><span class="turn-model truncate" data-turn-model title="Model used">—</span><span class="turn-response-time" data-turn-time hidden></span><span class="inline-flex items-center gap-1"><i data-lucide="zap" class="ui-ico ui-ico-xs text-sky-400/80"></i><span data-turn-tps>— tok/s</span></span></div></div>' +
+      '</div></div>');
+    const root = host.lastElementChild;
+    const disclosure = root.previousElementSibling;
+    disclosure.querySelector('.prompt-system-note').textContent = String(pendingPromptDetails.system_note || '');
+    disclosure.querySelector('.prompt-system-text').textContent = String(pendingPromptDetails.system_prompt || 'Not recorded for this earlier turn.');
+    disclosure.querySelector('.prompt-injected-text').textContent = String(pendingPromptDetails.injected_prompt || 'No additional context was recorded.');
+    pendingPromptDetails = { injected_prompt: '', system_prompt: '', system_note: 'Prompt details were not saved for this earlier turn.' };
+    const thoughtBody = root.querySelector('[data-chat-body="thoughts"]');
+    thoughtBody.innerHTML = '<div class="timeline-list space-y-2 text-[12.5px] text-[#b9cdef]"></div>';
+    cur = { root, thoughts: thoughtBody.firstElementChild, tools: root.querySelector('[data-chat-body="tools"]'),
+      response: root.querySelector('[data-chat-body="response"]'), thoughtSteps: 0, toolCount: 0, thoughtCount: root.querySelector('[data-chat-section="thoughts"] .section-count'),
+      toolCountLabel: root.querySelector('[data-chat-section="tools"] .section-count'), responseCount: root.querySelector('[data-chat-section="response"] .section-count'),
+      status: root.querySelector('.turn-status'), spinner: root.querySelector('.turn-spinner'), finalText: null };
+    icons(); scroll();
+    return cur;
+  }
+  function addThought(text, icon) {
+    const turn = activityTurn(); if (!turn) return null;
+    const node = document.createElement('div'); node.className = 'timeline-step chat-markdown';
+    if (icon && icon !== 'sparkles') node.dataset.eventIcon = icon;
+    node.innerHTML = mdRender(String(text || ''));
+    turn.thoughts.appendChild(node); incrementThoughtCount(turn);
+    scroll(); return node;
+  }
+  function addThoughtBlock(text, label, icon) {
+    const turn = activityTurn(); if (!turn) return null;
+    const detail = document.createElement('details'); detail.className = 'trace-thought';
+    const preview = String(text || '').replace(/\s+/g, ' ').slice(0, 96);
+    detail.innerHTML = '<summary><i data-lucide="' + (icon || 'brain') + '" class="ui-ico ui-ico-sm text-sky-300/90"></i><span>' + esc(label || 'Reasoning') + '</span><span class="trace-thought-preview">' + esc(preview) + '</span><i data-lucide="chevron-down" class="ui-ico ui-ico-xs text-slate-500 fold-chevron"></i></summary><div class="trace-thought-body chat-markdown"></div>';
+    detail.querySelector('.trace-thought-body').innerHTML = mdRender(String(text || ''));
+    turn.thoughts.appendChild(detail); incrementThoughtCount(turn);
+    icons(); scroll(); return detail;
+  }
+  function redactEventValue(value, depth) {
+    if (depth > 5) return '[nested data omitted]';
+    if (Array.isArray(value)) return value.slice(0, 40).map(v => redactEventValue(v, depth + 1));
+    if (!value || typeof value !== 'object') return value;
+    const clean = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (/api.?key|secret|token|password|authorization|credential/i.test(key)) clean[key] = '[redacted]';
+      else clean[key] = redactEventValue(item, depth + 1);
+    }
+    return clean;
+  }
+  function addEventBlock(eventName, payload) {
+    payload = redactEventValue(payload || {}, 0);
+    const summary = payload.label || payload.title || payload.message || payload.detail || eventName || 'Event';
+    const detail = document.createElement('details'); detail.className = 'trace-thought trace-event';
+    const serialized = JSON.stringify(payload, null, 2);
+    detail.innerHTML = '<summary><i data-lucide="activity" class="ui-ico ui-ico-sm text-sky-300/90"></i><span>' + esc(String(summary)) + '</span><span class="trace-thought-preview">' + esc(String(eventName || 'event')) + '</span><i data-lucide="chevron-down" class="ui-ico ui-ico-xs text-slate-500 fold-chevron"></i></summary><pre class="trace-thought-body trace-code">' + esc(serialized) + '</pre>';
+    const turn = activityTurn(); if (!turn) return null;
+    turn.thoughts.appendChild(detail); incrementThoughtCount(turn);
+    icons(); scroll(); return detail;
+  }
+  function incrementThoughtCount(turn) {
+    const count = turn.thoughts ? turn.thoughts.children.length : 0;
+    if (turn.thoughtCount) turn.thoughtCount.textContent = '• ' + count + (count === 1 ? ' step' : ' steps');
+  }
+  function activityTurn() {
+    if (cur) return cur;
+    const host = live(); if (!host) return null;
+    const roots = Array.from(host.querySelectorAll(':scope > [data-assistant-turn]'));
+    const root = roots[roots.length - 1];
+    const last = host.lastElementChild;
+    if (root && last === root) {
+      const body = root.querySelector('[data-chat-body="thoughts"]');
+      return {
+        root,
+        thoughts: body && body.firstElementChild,
+        thoughtCount: root.querySelector('[data-chat-section="thoughts"] .section-count'),
+        tools: root.querySelector('[data-chat-body="tools"]'),
+        toolCountLabel: root.querySelector('[data-chat-section="tools"] .section-count'),
+      };
+    }
+    return ensureTurn();
+  }
+  function toolCard(item, running) {
+    item = item || {};
+    const turn = activityTurn(); if (!turn) return null;
+    const id = String(item.id || ('hist-' + Date.now() + Math.random()));
+    const name = String(item.name || item.label || item.title || 'Tool call');
+    const detail = document.createElement('details'); detail.className = 'trace-tool'; detail.dataset.toolId = id;
+    const summary = document.createElement('summary'); summary.className = 'flex items-center justify-between gap-3 text-[12.5px] py-1';
+    const briefValue = item.summary || item.query || item.url || item.prompt || item.detail || item.title || item.args || {};
+    const brief = typeof briefValue === 'string' ? briefValue : JSON.stringify(briefValue);
+    const toolIcon = /(search|exa)/i.test(name) ? 'search' : /(fetch|web|http)/i.test(name) ? 'globe-2' : /(memory|recall)/i.test(name) ? 'database' : 'wrench';
+    summary.innerHTML = '<span class="flex items-center gap-2.5 min-w-0 flex-1"><i data-lucide="' + toolIcon + '" class="ui-ico ui-ico-sm text-sky-300/80 shrink-0"></i>' +
+      '<span class="font-mono text-sky-200 font-medium w-28 shrink-0 tool-name">' + esc(name) + '</span><span class="text-[#9cb4df] truncate tool-brief">' + esc(brief.slice(0, 100)) + '</span></span>' +
+      '<span class="flex items-center gap-3 shrink-0"><span class="text-[11.5px] font-medium tool-state ' + (running ? 'text-sky-300' : item.error ? 'text-rose-300' : 'text-emerald-400') + '">' + (running ? 'Running' : item.error ? 'Failed' : 'Success') + '</span>' +
+      '<span class="font-mono text-[11.5px] text-[#7d98c7] w-8 text-right tool-time">' + (item.ms == null ? '' : (Number(item.ms) >= 1000 ? (Number(item.ms) / 1000).toFixed(1) + 's' : item.ms + 'ms')) + '</span><i data-lucide="chevron-down" class="ui-ico ui-ico-xs text-slate-400"></i></span>';
+    detail.appendChild(summary);
+    const body = document.createElement('div'); body.className = 'tool-detail ml-6 pl-3 border-l border-sky-400/20 space-y-1.5';
+    const args = document.createElement('details'); args.className = 'trace-nested';
+    args.innerHTML = '<summary>Arguments</summary><pre class="trace-code"></pre>';
+    args.querySelector('pre').textContent = typeof item.args === 'string' ? item.args : JSON.stringify(item.args || {}, null, 2);
+    const output = document.createElement('details'); output.className = 'trace-nested';
+    output.innerHTML = '<summary>Output</summary><pre class="trace-code"></pre>';
+    output.querySelector('pre').textContent = running ? 'Waiting for the tool to finish…' : String(item.result || item.output || '(empty result)');
+    body.append(args, output); detail.appendChild(body); turn.tools.appendChild(detail);
+    const toolCount = turn.tools ? turn.tools.children.length : 0;
+    if (turn.toolCountLabel) turn.toolCountLabel.textContent = '• ' + toolCount;
+    toolCards[id] = { el: detail, args: args.querySelector('pre'), output: output.querySelector('pre'), state: summary.querySelector('.tool-state'), time: summary.querySelector('.tool-time'), brief: summary.querySelector('.tool-brief') };
+    icons(); scroll(); return detail;
+  }
+  function renderItems(items, target) {
+    transcriptTarget = target || null;
     clearDemo();
     const host = live();
     if (host) host.innerHTML = '';
+    renderedItems = Array.isArray(items) ? items.slice() : [];
     cur = null;
-    for (const item of items) {
+    for (const k of Object.keys(toolCards)) delete toolCards[k];
+    for (const k of Object.keys(liveParts)) delete liveParts[k];
+    const rows = Array.isArray(items) ? items : [];
+    const wasBatchRendering = batchRendering;
+    batchRendering = true;
+    try { for (let index = 0; index < rows.length; index++) {
+      const item = rows[index];
       const kind = String((item && item.kind) || '');
-      if (kind === 'user') appendUser(item.text || '');
-      else if (kind === 'assistant') {
-        if (!item.text) continue;
-        startAssistant();
-        appendText(item.text);
-        endAssistant(true);
-      } else if (kind === 'reasoning') { /* visual only in this preview */ }
-      else if (kind === 'tool') logLine('tool: ' + (item.name || item.label || item.title || 'call'));
-      else if (kind === 'error') { startAssistant(); appendText('[error] ' + (item.message || item.title || '')); endAssistant(false); }
-      else if (kind === 'compaction') logLine('session: context compacted');
-      else if (item.label || kind) logLine('session: ' + (item.label || kind));
-    }
+      if (kind === 'user') {
+        if (cur) endAssistant(true);
+        appendUser(item.text || '', item.files || [], false, item.id || ''); cur = null; continue;
+      }
+      if (kind === 'assistant') {
+        let narration = false;
+        for (let next = index + 1; next < rows.length && String((rows[next] && rows[next].kind) || '') !== 'user'; next++) {
+          if (['assistant', 'reasoning', 'tool'].includes(String((rows[next] && rows[next].kind) || ''))) { narration = true; break; }
+        }
+        if (narration) { addThoughtBlock(item.text || '', 'Narration', 'message-square-text'); continue; }
+        const turn = ensureTurn(); if (!turn) continue;
+        appendText(item.text || '');
+        if (item.turn_meta) setTurnMetrics(turn, item.turn_meta);
+        if (item.key) liveParts[String(item.key)] = { kind: 'text', raw: String(item.text || ''), el: turn.finalText, final: true };
+      } else if (kind === 'reasoning') {
+        const step = addThoughtBlock(item.text || '', 'Reasoning', 'brain');
+        if (item.key) liveParts[String(item.key)] = { kind: 'reason', raw: String(item.text || ''), el: step, final: true };
+      } else if (kind === 'narration') addThoughtBlock(item.text || '', item.label || 'Narration', 'message-square-text');
+      else if (kind === 'tool') toolCard(item, false);
+      else if (kind === 'error') addEventBlock('error', item);
+      else addEventBlock(kind || 'event', item);
+    } } finally { batchRendering = wasBatchRendering; }
+    if (cur) endAssistant(true);
+    renderRelatedResources(renderedItems);
+    renderOlderControl();
     icons();
-    scroll();
+    if (!target) scrollToLatest(); else scroll();
+    restoreResponseFeedback(host);
+    transcriptTarget = null;
+  }
+
+  function prependOlderItems(items) {
+    const host = live(); if (!host) return;
+    const saved = { cur, busy, renderedItems, pendingPromptDetails, compactNode, compactRaw,
+      toolCards: Object.assign(Object.create(null), toolCards),
+      liveParts: Object.assign(Object.create(null), liveParts) };
+    const scratch = document.createElement('div');
+    renderItems(items, scratch);
+    const olderControl = scratch.querySelector('#loadOlderTurns');
+    if (olderControl) olderControl.remove();
+    const fragment = document.createDocumentFragment();
+    while (scratch.firstChild) fragment.appendChild(scratch.firstChild);
+    const firstReloadedTurn = fragment.firstElementChild;
+    transcriptTarget = null;
+    cur = saved.cur; busy = saved.busy; renderedItems = saved.renderedItems;
+    pendingPromptDetails = saved.pendingPromptDetails;
+    compactNode = saved.compactNode; compactRaw = saved.compactRaw;
+    for (const key of Object.keys(toolCards)) delete toolCards[key];
+    Object.assign(toolCards, saved.toolCards);
+    for (const key of Object.keys(liveParts)) delete liveParts[key];
+    Object.assign(liveParts, saved.liveParts);
+    host.insertBefore(fragment, host.firstChild);
+    renderedItems = items.concat(renderedItems);
+    renderRelatedResources(renderedItems);
+    renderOlderControl(); icons();
+    alignNodeToTop(firstReloadedTurn);
+  }
+
+  function renderRelatedResources(items) {
+    const heading = Array.from(document.querySelectorAll('h2')).find(el => el.textContent.trim() === 'Related resources');
+    const section = heading && heading.closest('.fold-section');
+    const body = section && section.querySelector('.fold-body');
+    if (!body) return;
+    const seen = new Set();
+    const files = [];
+    for (const item of (Array.isArray(items) ? items : [])) {
+      if (!item || item.kind !== 'user' || !Array.isArray(item.files)) continue;
+      for (const file of item.files) {
+        const path = String((file && (file.path || file.name)) || '').trim();
+        if (!path || seen.has(path)) continue;
+        seen.add(path); files.push({ name: String(file.name || path.split('/').pop() || path), path });
+      }
+    }
+    const rows = files.map(file => '<button type="button" data-related-file="' + escAttr(file.path) + '" ' +
+      'class="w-full flex items-center gap-2.5 text-left text-slate-200 hover:text-white py-1 px-1.5 rounded-lg hover:bg-sky-400/10">' +
+      '<i data-lucide="file-text" class="w-4 h-4 text-sky-300 shrink-0"></i><span class="truncate">' + esc(file.name) + '</span></button>').join('');
+    body.innerHTML = '<div class="text-[11.5px] text-[#7d98c7]">' + files.length + ' attached file' + (files.length === 1 ? '' : 's') + '</div>' +
+      (rows || '<div class="text-[11px] text-[#7d98c7]">Files attached to prompts in this conversation will appear here.</div>');
+    icons();
+  }
+
+  function configureTranscript(data) {
+    const session = data && data.session ? data.session : {};
+    const nextSession = String(session.id || (data && data.name ? 'chat:' + data.name : ''));
+    if (nextSession !== transcriptSession) {
+      restoredLiveTurnId = ''; restoredLiveSeq = 0; restoredPrompt = '';
+      latestTurnUnseen = false;
+    }
+    transcriptSession = nextSession;
+    transcriptCursor = Number(data && data.cursor) || 0;
+    transcriptHasMore = !!(data && data.has_more);
+    renderOlderControl();
+  }
+  function ensureFeedbackIdentity(turn) {
+    if (!turn || !turn.root) return '';
+    if (turn.root.dataset.feedbackId) return turn.root.dataset.feedbackId;
+    const disclosure = turn.root.previousElementSibling;
+    const promptRow = disclosure && disclosure.previousElementSibling;
+    const prompt = promptRow && promptRow.querySelector('.neon-card');
+    const promptText = prompt ? prompt.innerText.trim() : '';
+    const responseText = turn.finalText ? String(turn.finalText.dataset.rawMarkdown || '') : '';
+    const time = Number(turn.root.dataset.responseAt || 0);
+    let hash = 2166136261;
+    const source = transcriptSession + '\n' + (time ? String(time) : promptText + '\n' + responseText);
+    for (let i = 0; i < source.length; i++) { hash ^= source.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+    const id = (transcriptSession || 'current') + ':' + (time ? String(time) : (hash >>> 0).toString(16));
+    turn.root.dataset.feedbackId = id.slice(0, 760);
+    return turn.root.dataset.feedbackId;
+  }
+  async function restoreResponseFeedback(host) {
+    if (!host) return;
+    const turns = Array.from(host.querySelectorAll('[data-assistant-turn]'));
+    const ids = turns.map(root => ensureFeedbackIdentity({ root, finalText: root.querySelector('[data-chat-body="response"] > .chat-markdown') })).filter(Boolean);
+    if (!ids.length) return;
+    const ratings = await bridgeCall('get_response_feedback', ids);
+    if (!ratings || typeof ratings !== 'object') return;
+    for (const root of turns) {
+      const rating = ratings[root.dataset.feedbackId];
+      if (!rating) continue;
+      root.querySelectorAll('[data-response-feedback]').forEach(button =>
+        button.setAttribute('aria-pressed', button.dataset.responseFeedback === rating ? 'true' : 'false'));
+    }
+  }
+  function renderOlderControl() {
+    const host = live(); if (!host) return;
+    const old = document.getElementById('loadOlderTurns'); if (old) old.remove();
+    if (!transcriptHasMore || !transcriptSession) return;
+    const btn = document.createElement('button'); btn.id = 'loadOlderTurns'; btn.type = 'button';
+    btn.className = 'older-turns-btn'; btn.textContent = transcriptLoading ? 'Loading earlier messages…' : 'Load earlier messages';
+    btn.onclick = loadOlderTranscript; host.insertBefore(btn, host.firstChild);
+  }
+  async function loadOlderTranscript() {
+    if (transcriptLoading || !transcriptSession || !transcriptHasMore) return;
+    transcriptLoading = true; renderOlderControl();
+    const host = live();
+    const data = await bridgeCall('load_transcript_page', transcriptSession, transcriptCursor);
+    transcriptLoading = false;
+    if (!data || !data.ok) { showToast((data && data.error) || 'Could not load earlier messages.'); renderOlderControl(); return; }
+    const older = Array.isArray(data.items) ? data.items : [];
+    if (!older.length) transcriptHasMore = false;
+    transcriptCursor = Number(data.cursor) || transcriptCursor;
+    transcriptHasMore = !!data.has_more && older.length > 0;
+    prependOlderItems(older);
+  }
+
+  function paintSnapshotBlock(block, lastTextIndex) {
+    const kind = String((block && block.kind) || '');
+    if (kind === 'text') {
+      if (block._index === lastTextIndex) appendText(String(block.text || ''));
+      else if (block.text) addThoughtBlock(String(block.text), 'Narration', 'message-square-text');
+    } else if (kind === 'reasoning') addThoughtBlock(String(block.text || ''), 'Reasoning', 'brain');
+    else if (kind === 'tool') toolCard({ id: 'snapshot-' + Math.random().toString(36).slice(2),
+      name: block.name, args: block.args || {}, result: block.result || '', error: !!block.error }, false);
+    else addEventBlock(block.name || kind || 'event', block.data || {});
+  }
+  function renderLiveSnapshot(snapshot) {
+    if (!snapshot || !snapshot.id) return;
+    const sameRestoredTurn = restoredLiveTurnId === String(snapshot.id);
+    if (cur && cur.root && cur.root.dataset.liveTurnId === String(snapshot.id)) {
+      const root = cur.root, disclosure = root.previousElementSibling;
+      cur = null; busy = false;
+      if (disclosure && disclosure.matches('[data-prompt-disclosure]')) disclosure.remove();
+      root.remove();
+    } else if (cur) {
+      // A separately restored live turn must not replace an already visible local turn.
+      scrollToLatest(); return;
+    }
+    if (!sameRestoredTurn) {
+      restoredLiveTurnId = String(snapshot.id);
+      restoredPrompt = String(snapshot.prompt || '');
+      if (restoredPrompt) {
+        const host = live();
+        const lastPrompt = host && Array.from(host.children).reverse()
+          .map(node => node.querySelector('.neon-card'))
+          .find(node => node && node.closest('.flex-row-reverse'));
+        if (!lastPrompt || lastPrompt.innerText.trim() !== restoredPrompt.trim()) appendUser(restoredPrompt, [], false);
+      }
+    }
+    const turn = ensureTurn(); if (!turn) return;
+    turn.root.dataset.liveTurnId = restoredLiveTurnId;
+    const blocks = Array.isArray(snapshot.blocks) ? snapshot.blocks.slice() : [];
+    let lastTextIndex = -1;
+    blocks.forEach((block, index) => { if (block && block.kind === 'text') lastTextIndex = index; });
+    blocks.forEach((block, index) => paintSnapshotBlock(Object.assign({}, block, { _index: index }), lastTextIndex));
+    if (!blocks.length) {
+      if (snapshot.reasoning) addThoughtBlock(String(snapshot.reasoning), 'Reasoning', 'brain');
+      if (snapshot.stream) appendText(String(snapshot.stream));
+    }
+    const status = String(snapshot.status || 'active');
+    if (status === 'active') {
+      busy = true;
+      if (turn.status) turn.status.textContent = String((snapshot.activity && snapshot.activity.label) || 'Working…');
+      if (turn.spinner) turn.spinner.classList.remove('hidden');
+      turn.root.querySelector('.turn-status-wrap')?.classList.remove('hidden');
+    } else {
+      addEventBlock(status === 'complete' ? 'turn complete' : 'turn ended', {
+        status, error: snapshot.error || '', note: snapshot.note || '' });
+      endAssistant(status === 'complete');
+    }
+    restoredLiveSeq = Number(snapshot.seq || 0);
+    lastUiProgressAt = Date.now();
+    latestTurnUnseen = false;
+    icons(); scrollToLatest(); paintLatestButton();
+  }
+  async function refreshLatestTurn() {
+    const button = document.getElementById('latestTurnButton');
+    if (button) button.classList.add('is-refreshing');
+    try {
+      if (latestTurnUnseen) {
+        const snapshot = await bridgeCall('live_turn_snapshot');
+        if (snapshot && snapshot.id && snapshot.status === 'active' &&
+            (!busy || (restoredLiveTurnId && restoredLiveTurnId === String(snapshot.id)))) {
+          renderLiveSnapshot(snapshot);
+        }
+      }
+      scrollToLatest();
+    } finally {
+      if (button) button.classList.remove('is-refreshing');
+      paintLatestButton();
+    }
+  }
+  async function pollLiveTurnForButton() {
+    if (!HAS_PY()) return;
+    const snapshot = await bridgeCall('live_turn_snapshot');
+    const active = snapshot && snapshot.id && snapshot.status === 'active';
+    const renderedLocally = !!(active && busy && cur && !restoredLiveTurnId);
+    const renderedSnapshot = !!(active && busy && cur && restoredLiveTurnId === String(snapshot.id));
+    if (renderedLocally && cur && cur.root) {
+      restoredLiveTurnId = String(snapshot.id);
+      cur.root.dataset.liveTurnId = restoredLiveTurnId;
+      restoredLiveSeq = Number(snapshot.seq || 0);
+    }
+    const journalAhead = Number(snapshot && snapshot.updated_at || 0) * 1000 > lastUiProgressAt + 1800;
+    latestTurnUnseen = !!(active && ((!renderedLocally && !renderedSnapshot) || journalAhead));
+    paintLatestButton();
   }
 
   async function newProject() {
@@ -610,6 +1317,8 @@ _BRIDGE_JS = r"""
         if (ide) { e.stopPropagation(); openIDE(ide.dataset.ide, {}); return; }
         const git = e.target.closest('[data-git]');
         if (git) { e.stopPropagation(); openIDE(git.dataset.git, { panel: 'git' }); return; }
+        const remove = e.target.closest('[data-delete-project-session]');
+        if (remove) return;
         const row = e.target.closest('[data-psession]');
         if (row) { e.stopPropagation(); openProjectSession(row.dataset.psession, row.dataset.title); return; }
         const card = e.target.closest('[data-project]');
@@ -620,15 +1329,36 @@ _BRIDGE_JS = r"""
     if (conv && !conv.dataset.wired) {
       conv.dataset.wired = '1';
       conv.addEventListener('click', (e) => {
+        const remove = e.target.closest('[data-delete-session]');
+        if (remove) return;
         const row = e.target.closest('[data-session]');
         if (row) openSession(row.dataset.session);
       });
     }
   }
 
-  function appendUser(text) {
+  const originalSelectNav = window.selectNav;
+  if (typeof originalSelectNav === 'function') {
+    window.selectNav = function (button, tab) {
+      originalSelectNav(button, tab);
+      if (tab === 'files') renderWorkspaceFiles();
+    };
+  }
+
+  function appendUser(text, files, record, messageId) {
     const host = mount();
     if (!host) return;
+    const parsedFiles = splitPromptAttachments(text);
+    text = parsedFiles.text;
+    files = (Array.isArray(files) ? files : []).concat(parsedFiles.files).map(file => {
+      if (messageId && file.inline && file.index != null)
+        return Object.assign({}, file, { ref: { session: transcriptSession, message: String(messageId), index: Number(file.index) } });
+      return file;
+    });
+    const promptParts = splitPromptText(text);
+    text = promptParts.authored;
+    pendingPromptDetails = { injected_prompt: promptParts.injected,
+      system_prompt: '', system_note: 'System prompt details were not saved for this earlier turn.' };
     host.insertAdjacentHTML('beforeend', `
       <div class="flex items-start gap-3.5 flex-row-reverse">
         <div class="w-9 h-9 rounded-full avatar-glow flex items-center justify-center shrink-0 mt-0.5">
@@ -636,47 +1366,67 @@ _BRIDGE_JS = r"""
         </div>
         <div class="flex-1 min-w-0">
           <div class="neon-card rounded-2xl px-4 py-3 text-[13.5px] text-slate-100 whitespace-pre-wrap">${esc(text)}</div>
+          <div class="flex items-center justify-end gap-1 mt-1.5 pr-0.5"><button type="button" data-copy-prompt="${escAttr(text)}" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10" title="Copy prompt"><i data-lucide="copy" class="ui-ico ui-ico-sm"></i></button><button type="button" data-edit-prompt="${escAttr(text)}" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-sky-400/10" title="Edit prompt"><i data-lucide="pencil" class="ui-ico ui-ico-sm"></i></button></div>
         </div>
       </div>`);
+    const promptCard = host.lastElementChild && host.lastElementChild.querySelector('.neon-card');
+    if (promptCard && files.length) renderTurnAttachments(promptCard, files);
+    if (record !== false) {
+      renderedItems.push({ kind: 'user', text: String(text || ''), files: Array.isArray(files) ? files.slice() : [] });
+      renderRelatedResources(renderedItems);
+    }
     icons(); scroll();
   }
 
   function startAssistant() {
-    const host = mount();
-    if (!host || cur) return;
-    const id = 'turn-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
-    host.insertAdjacentHTML('beforeend', `
-      <div id="${id}" class="flex items-start gap-3.5">
-        <div class="w-9 h-9 rounded-full freeda-star-badge flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
-          <img class="freeda-avatar-img" src="${window.FREEDA_AVATAR || ''}" alt="Freeda">
-        </div>
-        <div class="flex-1 min-w-0 space-y-2">
-          <div class="flex items-center gap-2">
-            <span class="text-[14px] font-semibold text-white">Freeda</span>
-            <span class="turn-status text-[11.5px] font-mono text-emerald-400">&bull; working&hellip;</span>
-          </div>
-          <div class="turn-body text-[13.5px] text-slate-100 leading-relaxed whitespace-pre-wrap"></div>
-        </div>
-      </div>`);
-    const root = document.getElementById(id);
-    cur = { root: root, body: root ? root.querySelector('.turn-body') : null };
-    icons(); scroll();
+    return ensureTurn();
   }
 
   function appendText(text) {
-    if (!cur) startAssistant();
-    if (!cur || !cur.body) return;
-    cur.body.textContent += text;
+    const turn = ensureTurn(); if (!turn) return;
+    if (!turn.finalText) {
+      turn.finalText = document.createElement('div');
+      turn.finalText.className = 'chat-markdown text-[13.5px] text-slate-100 leading-relaxed';
+      turn.response.appendChild(turn.finalText);
+    }
+    turn.finalText.dataset.rawMarkdown = (turn.finalText.dataset.rawMarkdown || '') + String(text || '');
+    turn.finalText.innerHTML = mdRender(turn.finalText.dataset.rawMarkdown);
     scroll();
+  }
+  function setTurnMetrics(turn, meta) {
+    if (!turn || !turn.root || !meta) return;
+    const model = turn.root.querySelector('[data-turn-model]');
+    const tps = turn.root.querySelector('[data-turn-tps]');
+    const stamp = turn.root.querySelector('[data-turn-time]');
+    const modelText = String(meta.model || '').trim();
+    if (model && modelText) { model.textContent = modelText; model.title = 'Model used: ' + modelText; }
+    if (tps && Number(meta.tps) > 0) {
+      tps.textContent = Number(meta.tps).toFixed(1) + ' tok/s';
+      if (meta.tps_estimated) tps.title = 'Estimated from the saved transcript';
+    }
+    const at = Number(meta.response_at || 0);
+    if (stamp && at > 0) {
+      turn.root.dataset.responseAt = String(at);
+      const date = new Date(at * 1000);
+      stamp.textContent = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      stamp.title = 'Final response received at ' + date.toLocaleString();
+      stamp.hidden = false;
+    }
+  }
+  function foldResponseAsNarration() {
+    if (!cur || !cur.finalText || !cur.finalText.dataset.rawMarkdown) return;
+    addThoughtBlock(cur.finalText.dataset.rawMarkdown, 'Narration', 'message-square-text');
+    cur.finalText.remove(); cur.finalText = null;
   }
 
   function endAssistant(ok) {
     if (!cur) return;
-    const status = cur.root && cur.root.querySelector('.turn-status');
-    if (status) {
-      status.textContent = ok ? '\u2022 done' : '\u2022 stopped';
-      status.className = 'turn-status text-[11.5px] font-mono ' + (ok ? 'text-emerald-400' : 'text-rose-300');
-    }
+    if (cur.status) cur.status.textContent = ok ? 'Done' : 'Interrupted';
+    if (cur.spinner) cur.spinner.classList.add('hidden');
+    const statusWrap = cur.root.querySelector('.turn-status-wrap');
+    if (statusWrap) statusWrap.classList.add('hidden');
+    cur.root.dataset.turnState = ok ? 'done' : 'interrupted';
+    ensureFeedbackIdentity(cur);
     cur = null;
     busy = false;
     renderSend();
@@ -684,19 +1434,211 @@ _BRIDGE_JS = r"""
 
   async function sendUserMessage(e) {
     if (e) e.preventDefault();
+    if (dictationActive) { stopDictation('Dictation Stopped'); return; }
     if (busy) { await bridgeCall('stop'); window.FreedaBridge.setState('idle'); endAssistant(false); return; }
     const input = document.getElementById('composerInput');
     const text = input ? (input.value || '').trim() : '';
-    if (!text) return;
+    if (!text && !selectedFiles.length) return;
     input.value = '';
-    appendUser(text);
+    appendUser(text || (selectedFiles.length ? 'See the attached files.' : ''), selectedFiles);
+    const sendFiles = selectedFiles.slice();
+    selectedFiles = [];
+    renderAttachments();
     busy = true;
     renderSend();
     window.FreedaBridge.onEvent('turn_start');
-    try { await bridgeCall('ask', text, currentMode.toLowerCase(), null); }
+    try {
+      if (!HAS_PY()) throw new Error('The workspace bridge is not connected.');
+      const result = await window.pywebview.api.ask(text, currentMode.toLowerCase(), sendFiles);
+      if (result && result.ok === false) throw new Error(result.error || 'Freeda could not start the turn.');
+    }
     catch (err) { appendText('\n[error] ' + err); window.FreedaBridge.setState('idle'); endAssistant(false); }
   }
   window.sendUserMessage = sendUserMessage;
+
+  let selectedFiles = [];
+  let attachmentCounter = 0;
+  const attachmentObjects = new Map();
+  function addAttachmentCard(container, file, removableIndex) {
+    const id = 'attachment-' + (++attachmentCounter);
+    attachmentObjects.set(id, file);
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'improved-file-card'; button.dataset.attachmentPreview = id;
+    button.title = file.path || file.name || 'Preview attachment';
+    const image = /^image\//i.test(file.mime || '') || /\.(png|jpe?g|gif|webp|bmp|heic|tiff?)$/i.test(file.name || file.path || '');
+    const icon = image ? 'image' : /pdf/i.test(file.mime || '') || /\.pdf$/i.test(file.name || '') ? 'file-text' : 'paperclip';
+    button.innerHTML = '<span class="improved-file-heading"><span class="improved-file-icon"><i data-lucide="' + icon + '" class="ui-ico ui-ico-sm text-sky-300"></i></span>' +
+      '<span class="min-w-0 flex-1"><span class="improved-file-name"></span><span class="improved-file-meta"></span></span>' +
+      (removableIndex != null ? '<span class="improved-file-remove" data-remove-attachment="' + removableIndex + '" aria-label="Remove attachment">×</span>' : '');
+    button.innerHTML += '</span><span class="improved-file-preview"><span class="improved-file-preview-loading">Loading preview…</span></span>';
+    button.querySelector('.improved-file-name').textContent = String(file.name || (file.path || '').split('/').pop() || 'Attachment');
+    const size = Number(file.size || 0);
+    button.querySelector('.improved-file-meta').textContent = [size ? (size < 1048576 ? Math.round(size / 1024) + ' KB' : (size / 1048576).toFixed(1) + ' MB') : '', (file.mime || '').split('/').pop()].filter(Boolean).join(' · ') || 'Click to preview';
+    container.appendChild(button);
+    loadAttachmentCardPreview(button, file);
+  }
+  function renderTurnAttachments(container, files) {
+    const row = document.createElement('div'); row.className = 'improved-file-list';
+    files.forEach(file => addAttachmentCard(row, file, null));
+    container.appendChild(row); icons();
+  }
+  function renderAttachments() {
+    const form = document.querySelector('form.composer-box');
+    if (!form) return;
+    let box = document.getElementById('selectedAttachments');
+    if (!box) { box = document.createElement('div'); box.id = 'selectedAttachments'; box.className = 'improved-attachments'; form.insertBefore(box, form.firstChild); }
+    box.replaceChildren();
+    selectedFiles.forEach((file, index) => addAttachmentCard(box, file, index));
+    box.classList.toggle('hidden', !selectedFiles.length); icons();
+  }
+  async function previewAttachment(file) {
+    if (!file) return;
+    let result = null;
+    if (file.ref) result = await bridgeCall('project_attachment', file.ref.session, file.ref.message, file.ref.index);
+    else if (file.path) {
+      const image = /^image\//i.test(file.mime || '') || /\.(png|jpe?g|gif|webp|bmp|heic|tiff?|svg)$/i.test(file.name || file.path || '');
+      const pdf = /pdf/i.test(file.mime || '') || /\.pdf$/i.test(file.name || file.path || '');
+      if (image || pdf) result = await bridgeCall('preview_attachment', file.path);
+      else result = await bridgeCall('file_text_preview', file.path);
+      if ((!result || !result.ok) && pdf) result = await bridgeCall('preview_attachment', file.path);
+    }
+    const mime = String((result && result.mime) || file.mime || '');
+    if (result && result.ok && result.url && /^(text\/|application\/(json|xml|javascript))/i.test(mime)) {
+      try { result.text = await (await fetch(result.url)).text(); result.url = ''; }
+      catch (_) { /* Use the native opener if embedded text cannot be read. */ }
+    }
+    if (result && result.ok && (result.url || result.text != null)) {
+      showAttachmentPreview(file, result); return;
+    }
+    if (file.path) {
+      const opened = await bridgeCall('open_attachment', file.path);
+      if (opened === false) showToast((file.name || 'Attachment') + ' is no longer available.');
+      else showToast('This file type opened in its default app.');
+    } else showToast((file.name || 'Attachment') + ' could not be previewed.');
+  }
+  async function loadAttachmentCardPreview(card, file) {
+    const preview = card && card.querySelector('.improved-file-preview');
+    if (!preview || !file) return;
+    const mimeHint = String(file.mime || '');
+    const image = /^image\//i.test(mimeHint) || /\.(png|jpe?g|gif|webp|bmp|heic|tiff?|svg)$/i.test(file.name || file.path || '');
+    const pdf = /pdf/i.test(mimeHint) || /\.pdf$/i.test(file.name || file.path || '');
+    let result = null;
+    if (file.ref) result = await bridgeCall('project_attachment', file.ref.session, file.ref.message, file.ref.index);
+    else if (file.path && (image || pdf)) result = await bridgeCall('preview_attachment', file.path);
+    else if (file.path) result = await bridgeCall('file_text_preview', file.path);
+    if (!card.isConnected) return;
+    preview.replaceChildren();
+    const mime = String((result && result.mime) || mimeHint);
+    if (result && result.ok && result.url && /^image\//i.test(mime)) {
+      const img = document.createElement('img'); img.src = result.url; img.alt = file.name || 'Attachment preview'; preview.appendChild(img); return;
+    }
+    if (result && result.ok && result.url && (pdf || /pdf/i.test(mime))) {
+      const frame = document.createElement('iframe'); frame.src = result.url; frame.title = file.name || 'PDF preview'; frame.tabIndex = -1; preview.appendChild(frame); return;
+    }
+    if (result && result.ok && result.url && /^(text\/|application\/(json|xml|javascript))/i.test(mime)) {
+      try { result.text = await (await fetch(result.url)).text(); } catch (_) {}
+    }
+    if (result && result.ok && result.text != null) {
+      const excerpt = document.createElement('pre');
+      const content = String(result.text || '').trim();
+      excerpt.textContent = content ? content.slice(0, 220) : 'Text preview is empty.';
+      preview.appendChild(excerpt); return;
+    }
+    const unavailable = document.createElement('span'); unavailable.className = 'improved-file-preview-loading';
+    unavailable.textContent = result && result.error ? 'Preview unavailable · open to view' : 'Preview unavailable';
+    preview.appendChild(unavailable);
+  }
+  function showAttachmentPreview(file, data) {
+    closeAttachmentPreview();
+    const overlay = document.createElement('div'); overlay.id = 'attachmentPreview'; overlay.className = 'attachment-preview-overlay';
+    overlay.addEventListener('click', event => { if (event.target === overlay) closeAttachmentPreview(); });
+    const panel = document.createElement('section'); panel.className = 'attachment-preview-panel';
+    const header = document.createElement('header'); header.className = 'attachment-preview-header';
+    const title = document.createElement('div'); title.className = 'min-w-0';
+    const name = document.createElement('div'); name.className = 'attachment-preview-name'; name.textContent = file.name || 'Attachment';
+    const detail = document.createElement('div'); detail.className = 'attachment-preview-meta'; detail.textContent = [file.mime || data.mime || '', file.size ? (file.size / 1048576).toFixed(1) + ' MB' : ''].filter(Boolean).join(' · ');
+    title.append(name, detail);
+    const close = document.createElement('button'); close.type = 'button'; close.className = 'response-action'; close.setAttribute('aria-label', 'Close preview'); close.innerHTML = '<i data-lucide="x" class="ui-ico ui-ico-sm"></i>'; close.onclick = closeAttachmentPreview;
+    header.append(title, close); panel.appendChild(header);
+    const body = document.createElement('div'); body.className = 'attachment-preview-body';
+    const mime = String(data.mime || file.mime || '');
+    if (data.url && /^image\//i.test(mime)) { const img = document.createElement('img'); img.src = data.url; img.alt = file.name || ''; body.appendChild(img); }
+    else if (data.url && (/pdf/i.test(mime) || /\.pdf$/i.test(file.name || ''))) { const frame = document.createElement('iframe'); frame.src = data.url; frame.title = file.name || 'PDF preview'; body.appendChild(frame); }
+    else { const pre = document.createElement('pre'); pre.textContent = String(data.text || ''); body.appendChild(pre); if (data.truncated) { const note = document.createElement('div'); note.className = 'attachment-preview-meta'; note.textContent = 'Preview truncated'; body.appendChild(note); } }
+    panel.appendChild(body); overlay.appendChild(panel); document.body.appendChild(overlay); icons();
+  }
+  function closeAttachmentPreview() { const overlay = document.getElementById('attachmentPreview'); if (overlay) overlay.remove(); }
+  window.closeAttachmentPreview = closeAttachmentPreview;
+  async function pickAttachments() {
+    const result = await bridgeCall('pick_attachments');
+    if (!result || !result.ok) { if (result && result.error) showToast(result.error); return; }
+    const known = new Set(selectedFiles.map(f => f.path));
+    selectedFiles.push(...(result.files || []).filter(f => f && f.path && !known.has(f.path)));
+    renderAttachments();
+    if ((result.errors || []).length) showToast(result.errors.join(' · '));
+  }
+  window.pickAttachments = pickAttachments;
+
+  function currentTurnBody() { return ensureTurn(); }
+  function addLiveTextPart(key, kind, icon, label, cls) {
+    if (!key || liveParts[key]) return liveParts[key];
+    const turn = currentTurnBody(); if (!turn) return null;
+    if (kind === 'response') appendText('');
+    const el = kind === 'response' ? turn.finalText : addThoughtBlock('', 'Reasoning', 'brain');
+    liveParts[key] = { el, raw: '', kind };
+    icons(); scroll(); return liveParts[key];
+  }
+  function liveTextStart(p) { addLiveTextPart(p && p.key, 'response', 'message-square-text', 'Response', 'response-block'); }
+  function liveTextDelta(p) { const s = p && liveParts[p.key]; if (!s) return; s.raw += String(p.delta || ''); s.el.dataset.rawMarkdown = s.raw; s.el.innerHTML = mdRender(s.raw); scroll(); }
+  function liveTextEnd(p) { const s = p && liveParts[p.key]; if (s && typeof p.text === 'string' && p.text) { s.raw = p.text; s.el.dataset.rawMarkdown = s.raw; s.el.innerHTML = mdRender(s.raw); } }
+  function liveReasonStart(p) { addLiveTextPart(p && p.key, 'reason'); }
+  function liveReasonDelta(p) { const s = p && liveParts[p.key]; if (!s) return; s.raw += String(p.delta || ''); const body = s.el.querySelector('.trace-thought-body'); if (body) body.innerHTML = mdRender(s.raw); const preview = s.el.querySelector('.trace-thought-preview'); if (preview) preview.textContent = s.raw.replace(/\s+/g, ' ').slice(0, 96); scroll(); }
+  function liveReasonEnd(p) { const s = p && liveParts[p.key]; if (s && typeof p.text === 'string' && p.text) { s.raw = p.text; const body = s.el.querySelector('.trace-thought-body'); if (body) body.innerHTML = mdRender(s.raw); const preview = s.el.querySelector('.trace-thought-preview'); if (preview) preview.textContent = s.raw.replace(/\s+/g, ' ').slice(0, 96); } }
+  function liveToolStart(p) {
+    foldResponseAsNarration();
+    toolCard(p || {}, true);
+  }
+  function liveToolArgs(p) {
+    const c = p && toolCards[String(p.id || '')];
+    if (c) { c.args.textContent = JSON.stringify(p.args || {}, null, 2); if (c.brief) c.brief.textContent = JSON.stringify(p.args || {}).slice(0, 100); return; }
+    liveToolStart(p);
+  }
+  function liveToolEnd(p) {
+    const c = p && toolCards[String(p.id || '')]; if (!c) return;
+    const result = p.result;
+    c.output.textContent = result == null || result === '' ? '(empty result)' :
+      (typeof result === 'string' ? result : JSON.stringify(result, null, 2));
+    c.state.textContent = p.error ? 'Failed' : 'Success';
+    c.state.className = 'text-[11.5px] font-medium tool-state ' + (p.error ? 'text-rose-300' : 'text-emerald-400');
+    c.time.textContent = p.ms == null ? '' : (Number(p.ms) >= 1000 ? (Number(p.ms) / 1000).toFixed(1) + 's' : p.ms + 'ms');
+  }
+  function liveItem(p) {
+    if (!p) return;
+    const eventName = String(p.kind || 'event');
+    addEventBlock(eventName, p);
+  }
+  function liveStatus(p) { liveItem({ kind: 'status', icon: 'cpu', label: (p && p.label) || 'Status', detail: '' }); }
+  function liveCompaction(p) {
+    p = p || {};
+    if (p.phase === 'start') {
+      compactNode = addEventBlock('context compaction', { phase: 'start', reason: p.reason || 'Compacting context' }); compactRaw = ''; return;
+    }
+    if (p.phase === 'delta') {
+      if (compactNode) { compactRaw += String(p.delta || ''); const body = compactNode.querySelector('pre'); if (body) body.textContent = compactRaw; }
+      return;
+    }
+    if (p.item) {
+      if (compactNode && p.phase === 'end') {
+        const body = compactNode.querySelector('pre');
+        if (body) body.textContent = String(p.item.summary || compactRaw || p.item.detail || 'Context was compacted.');
+      } else liveItem(p.item);
+    }
+    compactNode = null; compactRaw = '';
+  }
+  function liveRetry(p) { liveItem({ kind: 'notice', icon: 'refresh-cw', label: 'Retrying' + (p && p.attempt ? ' · attempt ' + p.attempt : ''), detail: (p && p.message) || '' }); }
+  function liveConn(p) { liveItem({ kind: 'notice', icon: (p && p.up) ? 'wifi' : 'wifi-off', label: (p && p.up) ? 'Reconnected' : 'Connection interrupted', detail: (p && p.detail) || '' }); }
+  function liveModel(p) { const model = (p && (p.last || p.selected || p.model || p.agent)) || ''; if (model) liveItem({ kind: 'status', icon: 'cpu', label: 'Model / agent', detail: model }); }
+  function liveIdle() { if (cur) endAssistant(true); else { busy = false; renderSend(); } try { Orb.setState('idle'); } catch (_) {} }
 
   // -- mode ---------------------------------------------------------------
   // The selector is the same one workspace.py has (Chat/Plan/Work/Code). A
@@ -763,17 +1705,27 @@ _BRIDGE_JS = r"""
     };
   }
 
+  let initialSessionLoaded = false;
   async function refreshSessions() {
     const list = document.getElementById('conversationList');
     if (!list) return;
+    if (!HAS_PY()) {
+      list.innerHTML = '<div class="text-[12px] text-[#7d98c7] px-2 py-3">Connecting to Freeda…</div>';
+      return;
+    }
     let rows = [];
-    try { rows = await bridgeCall('list_sessions'); } catch (e) { rows = []; }
+    try { rows = await bridgeCall('list_sessions'); } catch (e) { rows = null; }
+    if (!Array.isArray(rows)) {
+      list.innerHTML = '<div class="text-[12px] text-rose-200 px-2 py-3">Could not load conversations. Check the workspace connection.</div>';
+      return;
+    }
     if (!Array.isArray(rows) || !rows.length) {
       list.innerHTML = '<div class="text-[12px] text-[#7d98c7] px-2 py-3">No saved conversations yet.</div>';
+      if (!initialSessionLoaded) { initialSessionLoaded = true; renderItems([]); setHeadings('New session'); }
       return;
     }
     list.innerHTML = rows.slice(0, 30).map(row => `
-      <div data-session="${escAttr(row.name || '')}"
+      <div data-session="${escAttr(row.name || '')}" data-title="${escAttr(row.title || row.name || '')}"
            class="sidebar-entry ${row.active ? 'conv-item-active' : 'hover:bg-sky-400/10'} rounded-xl px-2.5 py-2.5 flex items-start gap-2.5 cursor-pointer transition-all">
         <div class="w-8 h-8 rounded-lg bg-sky-500/15 flex items-center justify-center shrink-0 mt-0.5">
           <i data-lucide="message-square" class="w-4 h-4 text-sky-300"></i>
@@ -785,11 +1737,20 @@ _BRIDGE_JS = r"""
           </div>
           <p class="text-[11px] text-[#8fa8d6] truncate mt-0.5">${esc(row.preview || '')}</p>
         </div>
+        <button type="button" class="session-delete" data-delete-session="${escAttr(row.name || '')}" data-title="${escAttr(row.title || '')}" title="Delete chat session" aria-label="Delete chat session">×</button>
       </div>`).join('');
     icons();
     const active = rows.find(r => r.active);
-    if (active) setHeadings(active.title || active.name || '');
+    if (active) {
+      setHeadings(active.title || active.name || '');
+      const age = document.getElementById('rightLastActive'); if (age) age.textContent = 'Last active · ' + (active.age || 'recently');
+    }
     logLine('conversations: ' + rows.length + ' loaded' + (active ? ' (active)' : ''));
+    if (!initialSessionLoaded) {
+      initialSessionLoaded = true;
+      if (active && active.name) await openSession(active.name);
+      else { renderItems([]); setHeadings('New session'); }
+    }
   }
   window.refreshSessions = refreshSessions;
 
@@ -803,6 +1764,7 @@ _BRIDGE_JS = r"""
       return;
     }
     logLine('open chat: ' + (data.title || name));
+    configureTranscript(data);
     renderItems(data.items || []);
     if (data.warning) logLine(data.warning, 'amber');
     setHeadings(data.title || name);
@@ -812,14 +1774,66 @@ _BRIDGE_JS = r"""
   }
   window.openSession = openSession;
 
+  let browsePath = '';
+  let browseShowHidden = false;
+  async function renderWorkspaceFiles(path) {
+    const box = document.getElementById('sessionFilesList'); if (!box) return;
+    if (path !== undefined) browsePath = String(path || '');
+    box.innerHTML = '<div class="text-[12px] text-[#7d98c7] px-2 py-3">Loading files…</div>';
+    const data = await bridgeCall('browse_dir', browsePath, browseShowHidden);
+    if (!data || !data.ok) {
+      box.innerHTML = '<div class="text-[12px] text-rose-200 px-2 py-3">' + esc((data && data.error) || 'Could not read this folder.') + '</div>';
+      return;
+    }
+    browsePath = String(data.path || browsePath || '');
+    const crumbs = Array.isArray(data.crumbs) ? data.crumbs : [];
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    const crumbHtml = crumbs.map((c, i) => '<button type="button" class="text-[10.5px] text-[#9cb8eb] hover:text-white truncate" data-fs-dir="' + escAttr(c.path || '') + '" title="' + escAttr(c.path || '') + '">' + esc(c.name || '') + '</button>' +
+      (i < crumbs.length - 1 ? '<span class="text-[#5874a8]">/</span>' : '')).join('');
+    const toolbar = '<div class="sticky top-0 z-10 rounded-xl border border-sky-400/15 bg-[#0b1734]/95 p-2 space-y-2">' +
+      '<div class="flex items-center gap-1.5"><button type="button" data-fs-dir="' + escAttr(data.parent || '') + '" ' + (data.parent ? '' : 'disabled ') + 'class="proj-pill-btn" title="Up one folder">↑</button>' +
+      '<div class="flex items-center gap-1 min-w-0 flex-1 overflow-hidden">' + (crumbHtml || '<span class="text-[10.5px] text-[#9cb8eb]">' + esc(data.name || 'Files') + '</span>') + '</div></div>' +
+      '<div class="flex items-center justify-between gap-2"><button type="button" data-fs-recent="1" class="text-[10.5px] text-sky-300 hover:text-white">Recent files</button>' +
+      (data.virtual === 'recent' ? '' : '<button type="button" data-fs-hidden="1" class="text-[10.5px] text-[#8fa8d6] hover:text-white">' + (browseShowHidden ? 'Hide hidden' : 'Show hidden') + '</button>') + '</div></div>';
+    const rows = entries.map(f => {
+      const isDir = !!f.dir;
+      const size = isDir ? 'Folder' : formatBytes(f.size || 0);
+      return '<div class="sidebar-entry rounded-xl px-2.5 py-2.5 flex items-center gap-2.5" data-file-row="1">' +
+        '<button type="button" class="flex items-center gap-2.5 min-w-0 flex-1 text-left" ' + (isDir ? 'data-fs-dir="' : 'data-fs-open="') + escAttr(f.path || '') + '">' +
+        '<i data-lucide="' + (isDir ? 'folder' : 'file-text') + '" class="w-4 h-4 text-sky-300 shrink-0"></i><span class="min-w-0 flex-1 truncate text-[11.5px] text-slate-200">' + esc(f.name || '') + '</span>' +
+        '<span class="text-[10px] text-[#7d98c7] shrink-0">' + esc(size) + '</span></button>' +
+        '<button type="button" class="session-delete" data-fs-reveal="' + escAttr(f.path || '') + '" title="Reveal in Finder" aria-label="Reveal in Finder">↗</button></div>';
+    }).join('');
+    const empty = entries.length ? '' : '<div class="text-[11px] text-[#7d98c7] px-2 py-3">This folder is empty.</div>';
+    const note = data.truncated ? '<div class="text-[10px] text-[#7d98c7] px-2">Showing the first page of entries.</div>' : '';
+    box.innerHTML = toolbar + (data.virtual === 'recent' ? '<div class="text-[10.5px] text-[#7d98c7] px-2 pt-1">Recently attached files</div>' : '') + rows + empty + note;
+    icons();
+  }
+  function formatBytes(value) {
+    const n = Number(value) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
   if (typeof window.toggleSpeechState === 'function') {
     const origSpeech = window.toggleSpeechState;
     window.toggleSpeechState = function () {
       origSpeech();
       const btn = document.getElementById('speechToggleBtn');
-      bridgeCall('toggle_voice', !!(btn && btn.classList.contains('active')));
+      const on = !!(btn && btn.classList.contains('active'));
+      bridgeCall('toggle_voice', on);
+      const label = document.getElementById('speechStatusLabel');
+      if (label) label.textContent = on ? 'Freeda Voice' : 'Voice Off';
+      const wave = document.getElementById('holoEqPill');
+      if (wave) wave.classList.toggle('speaking', document.getElementById('orbDock')?.dataset.state === 'speaking');
     };
   }
+  const speechButton = document.getElementById('speechToggleBtn');
+  const speechLabel = document.getElementById('speechStatusLabel');
+  const speechIsOn = !!(speechButton && speechButton.classList.contains('active'));
+  if (speechLabel) speechLabel.textContent = speechIsOn ? 'Freeda Voice' : 'Voice Off';
+  if (speechButton) speechButton.setAttribute('aria-label', speechIsOn ? 'Turn Freeda Voice Off' : 'Turn Freeda Voice On');
 
   // IDE overlay, ported from workspace.py. ``ide.PAGE`` runs in a same-origin
   // srcdoc iframe and reaches Python through ``window.FreedaIDEHost``.
@@ -912,19 +1926,20 @@ _BRIDGE_JS = r"""
       : '';
     host.insertAdjacentHTML('beforeend',
       '<div class="neon-panel rounded-2xl p-4 space-y-2" data-approval="' + escAttr(id) + '">' +
-      '<div class="text-[13px] font-semibold text-amber-200">' + esc(p.title || 'Approval needed') + '</div>' +
+      '<details class="improved-block event-block"><summary><i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
+      '<i data-lucide="shield-check" class="w-3.5 h-3.5 text-amber-200"></i><span class="block-label">' + esc(p.title || 'Approval needed') + '</span></summary>' +
+      '<div class="improved-block-body">' +
       (p.message ? '<div class="text-[12.5px] text-slate-200 whitespace-pre-wrap">' + esc(p.message) + '</div>' : '') +
-      (p.code ? '<pre class="text-[11.5px] font-mono text-sky-200 bg-[#06112c]/60 rounded-lg p-2 ' +
-        'overflow-x-auto whitespace-pre-wrap">' + esc(p.code) + '</pre>' : '') +
-      metaHtml +
-      (p.question ? '<div class="text-[12.5px] text-slate-100">' + esc(p.question) + '</div>' : '') +
+      (p.code ? '<details class="improved-block nested-block"><summary><i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i><span class="block-label">Review details</span></summary>' +
+        '<div class="improved-block-body"><pre class="improved-text">' + esc(p.code) + '</pre></div></details>' : '') +
+      metaHtml + (p.question ? '<div class="text-[12.5px] text-slate-100">' + esc(p.question) + '</div>' : '') +
       fieldsHtml + optionsHtml +
       '<div class="flex gap-2 pt-1">' +
       '<button type="button" data-approval-answer="1" class="px-3 py-1.5 rounded-lg ' +
       'bg-emerald-500/20 text-emerald-200 text-[12px]">' + esc(p.approve_label || 'Approve') + '</button>' +
       '<button type="button" data-approval-answer="0" class="px-3 py-1.5 rounded-lg ' +
       'bg-rose-500/20 text-rose-200 text-[12px]">' + esc(p.deny_label || 'Deny') + '</button>' +
-      '</div></div>');
+      '</div></div></details></div>');
     logLine('approval requested' + (p.kind ? ' (' + p.kind + ')' : ''));
     scroll();
   }
@@ -946,6 +1961,57 @@ _BRIDGE_JS = r"""
     card.remove();
   }
   document.addEventListener('click', (e) => {
+    const copyResponse = e.target.closest('[data-copy-response]');
+    if (copyResponse) {
+      const turn = copyResponse.closest('[data-assistant-turn]');
+      const text = turn && turn.querySelector('[data-chat-body="response"]');
+      if (text && text.innerText.trim()) copyUiText(text.innerText.trim(), 'Response');
+      return;
+    }
+    const feedback = e.target.closest('[data-response-feedback]');
+    if (feedback) {
+      const turnRoot = feedback.closest('[data-assistant-turn]');
+      const actions = feedback.closest('.response-actions');
+      const selected = feedback.getAttribute('aria-pressed') !== 'true';
+      const rating = selected ? feedback.dataset.responseFeedback : '';
+      if (!turnRoot || !rating) return;
+      const feedbackId = ensureFeedbackIdentity({ root: turnRoot,
+        finalText: turnRoot.querySelector('[data-chat-body="response"] > .chat-markdown') });
+      const model = turnRoot.querySelector('[data-turn-model]')?.textContent || '';
+      bridgeCall('save_response_feedback', feedbackId, rating, transcriptSession, currentMode, model).then(result => {
+        if (!result || !result.ok) { showToast((result && result.error) || 'Could not save response feedback.'); return; }
+        if (actions) actions.querySelectorAll('[data-response-feedback]').forEach(button =>
+          button.setAttribute('aria-pressed', button.dataset.responseFeedback === rating ? 'true' : 'false'));
+      });
+      return;
+    }
+    const shareResponse = e.target.closest('[data-share-response]');
+    if (shareResponse) {
+      const turn = shareResponse.closest('[data-assistant-turn]');
+      const body = turn && turn.querySelector('[data-chat-body="response"]');
+      const text = body && body.innerText.trim();
+      if (text && navigator.share) navigator.share({ title: 'Freeda response', text }).catch(() => {});
+      else if (text) copyUiText(text, 'Response');
+      return;
+    }
+    const copyPrompt = e.target.closest('[data-copy-prompt]');
+    if (copyPrompt) { copyUiText(copyPrompt.dataset.copyPrompt || '', 'Prompt'); return; }
+    const editPrompt = e.target.closest('[data-edit-prompt]');
+    if (editPrompt) { const input = document.getElementById('composerInput'); if (input) { input.value = editPrompt.dataset.editPrompt || ''; input.focus(); input.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+    const attachmentPreview = e.target.closest('[data-attachment-preview]');
+    if (attachmentPreview) { const file = attachmentObjects.get(attachmentPreview.dataset.attachmentPreview); previewAttachment(file); return; }
+    const relatedFile = e.target.closest('[data-related-file]');
+    if (relatedFile) { previewAttachment({ path: relatedFile.dataset.relatedFile, name: relatedFile.textContent.trim() }); return; }
+    const fsDir = e.target.closest('[data-fs-dir]');
+    if (fsDir) { renderWorkspaceFiles(fsDir.dataset.fsDir); return; }
+    const fsRecent = e.target.closest('[data-fs-recent]');
+    if (fsRecent) { browsePath = ':recent'; renderWorkspaceFiles(':recent'); return; }
+    const fsHidden = e.target.closest('[data-fs-hidden]');
+    if (fsHidden) { browseShowHidden = !browseShowHidden; renderWorkspaceFiles(); return; }
+    const fsOpen = e.target.closest('[data-fs-open]');
+    if (fsOpen) { bridgeCall('open_attachment', fsOpen.dataset.fsOpen); return; }
+    const fsReveal = e.target.closest('[data-fs-reveal]');
+    if (fsReveal) { bridgeCall('reveal_path', fsReveal.dataset.fsReveal); return; }
     const opt = e.target.closest('[data-approval-option]');
     if (opt) { resolveApprovalCard(opt.closest('[data-approval]'), true, opt.dataset.approvalOption); return; }
     const ans = e.target.closest('[data-approval-answer]');
@@ -967,69 +2033,238 @@ _BRIDGE_JS = r"""
   window.FreedaBridge = {
     onEvent(kind, p) {
       p = p || {};
+      if (kind !== 'state') lastUiProgressAt = Date.now();
       if (kind === 'turn_start') {
+        restoredLiveTurnId = ''; restoredLiveSeq = 0; restoredPrompt = '';
+        latestTurnUnseen = false; paintLatestButton();
+        currentTurnModel = '';
+        for (const k of Object.keys(liveParts)) delete liveParts[k];
+        for (const k of Object.keys(toolCards)) delete toolCards[k];
         busy = true; renderSend(); startAssistant(); this.setState('thinking');
+        addEventBlock('turn_start', { mode: currentMode, active: true });
         logLine('turn started in ' + currentMode);
       }
       else if (kind === 'text') { this.setState('speaking'); appendText(p.text || ''); }
-      else if (kind === 'reasoning') { /* visual only in this preview */ }
+      else if (kind === 'reasoning') {
+        foldResponseAsNarration();
+        const key = 'chat-reasoning';
+        let part = liveParts[key];
+        if (!part) part = addLiveTextPart(key, 'reason', 'brain', 'Reasoning', 'reason-block');
+        if (part) {
+          part.raw += String(p.text || '');
+          const body = part.el && part.el.querySelector('.trace-thought-body');
+          if (body) body.innerHTML = mdRender(part.raw);
+          const preview = part.el && part.el.querySelector('.trace-thought-preview');
+          if (preview) preview.textContent = part.raw.replace(/\s+/g, ' ').slice(0, 96);
+        }
+      }
+      else if (kind === 'prompt_details') updatePromptDisclosure(p);
+      else if (kind === 'tool_start') liveToolStart(p);
+      else if (kind === 'tool_args') liveToolArgs(p);
+      else if (kind === 'tool_end') liveToolEnd(p);
+      else if (kind === 'notice') liveItem(Object.assign({ kind: 'notice' }, p));
+      else if (kind === 'status') liveStatus(p);
+      else if (kind === 'compaction') liveCompaction(p);
+      else if (kind === 'ide') { addEventBlock('IDE activity', { kind: p.kind || 'event' }); ideForward(p.kind, p.payload); }
+      else if (kind === 'brain_model') {
+        liveModel(p);
+        currentTurnModel = String(p.label || [p.provider, p.model].filter(Boolean).join('/'));
+        if (cur && currentTurnModel) setTurnMetrics(cur, { model: currentTurnModel });
+      }
+      else if (kind === 'turn_metrics') {
+        const model = String(p.model || currentTurnModel || '');
+        if (model) currentTurnModel = model;
+        setTurnMetrics(cur, Object.assign({}, p, { model }));
+      }
       else if (kind === 'error') {
-        this.setState('idle');
+    this.setState('idle');
         if (!cur) startAssistant();
         const root = cur && cur.root;
+        addEventBlock('turn error', { error: p.error || 'unknown' });
         appendText('\n[error] ' + (p.error || 'unknown'));
         endAssistant(false);
         logLine('turn error: ' + (p.error || 'unknown'), 'rose');
         attachRecovery(root);
       }
       else if (kind === 'done') {
-        this.setState('idle'); endAssistant(true); refreshSessions(); refreshModelInfo();
+        addEventBlock('turn complete', { status: 'done' });
+        this.setState('idle'); endAssistant(true); latestTurnUnseen = false; paintLatestButton(); refreshSessions(); refreshModelInfo();
         logLine('turn finished');
       }
-      else if (kind === 'mode') { if (p.mode) setModeUI(p.mode); }
-      else if (kind === 'model') { refreshModelInfo(); }
-      else if (kind === 'route' || kind === 'brain_switch') {
-        logLine(kind.replace('_', ' ') + ': ' + (p.label || p.brain || ''));
+      else if (kind === 'mode') { if (cur) addEventBlock('mode changed', p); if (p.mode) setModeUI(p.mode); }
+      else if (kind === 'model') {
+        addEventBlock('model selected', p); refreshModelInfo();
+        currentTurnModel = String(p.name || [p.backend, p.id].filter(Boolean).join('/'));
+        if (cur && currentTurnModel) setTurnMetrics(cur, { model: currentTurnModel });
       }
-      else if (kind === 'approval_request') { approvalCard(p); }
+      else if (kind === 'activity_event') addEventBlock(p.event || 'event', p.payload || {});
+      else if (kind === 'route' || kind === 'brain_switch') addEventBlock(kind, p);
+      else if (kind === 'approval_request') { addEventBlock('approval requested', p); approvalCard(p); }
       else if (kind === 'approval_closed') {
+        addEventBlock('approval closed', p);
         const card = document.querySelector('[data-approval="' + CSS.escape(String(p.id || '')) + '"]');
         if (card) card.remove();
         logLine('approval withdrawn: ' + (p.reason || p.id || ''));
       }
+      else if (!['text', 'prompt_details'].includes(kind)) addEventBlock(kind || 'event', p);
     },
     setState(state) {
-      busy = (state === 'thinking');
+      if (state === 'thinking') busy = true;
+      else if (state === 'idle') busy = false;
+      if (cur && (state === 'thinking' || state === 'speaking' || state === 'listening')) {
+        const statusWrap = cur.root.querySelector('.turn-status-wrap');
+        if (statusWrap) statusWrap.classList.remove('hidden');
+        if (cur.spinner) cur.spinner.classList.remove('hidden');
+      }
+      if (cur && cur.status) {
+        if (state === 'thinking') cur.status.textContent = 'Thinking…';
+        else if (state === 'speaking') cur.status.textContent = 'Speaking…';
+        else if (state === 'listening') cur.status.textContent = 'Listening…';
+      }
       renderSend();
       // Orb.setState already writes #orbLabel and #orbDots; do not also clobber
       // them here, or the label and its dots animation would fight each other.
       try { Orb.setState(state); } catch (e) {}
     },
     setMode(mode) { setModeUI(mode); },
+    liveStep(p) { ensureTurn(); if (p && p.label) liveItem({ kind: 'status', label: p.label }); },
+    liveTextStart(p) { liveTextStart(p); },
+    liveTextDelta(p) { liveTextDelta(p); },
+    liveTextEnd(p) { liveTextEnd(p); },
+    liveReasonStart(p) { liveReasonStart(p); },
+    liveReasonDelta(p) { liveReasonDelta(p); },
+    liveReasonEnd(p) { liveReasonEnd(p); },
+    liveToolStart(p) { liveToolStart(p); },
+    liveToolArgs(p) { liveToolArgs(p); },
+    liveToolEnd(p) { liveToolEnd(p); },
+    liveStatus(p) { liveStatus(p); },
+    liveError(p) { liveItem(Object.assign({ kind: 'error', label: 'Error' }, p)); },
+    liveItem(p) { liveItem(p); },
+    liveCompaction(p) { liveCompaction(p); },
+    liveRetry(p) { liveRetry(p); },
+    liveConn(p) { liveConn(p); },
+    liveModel(p) { liveModel(p); },
+    liveIdle(p) { liveIdle(p); },
     refreshSessions() { refreshSessions(); },
     refreshProjects() { refreshProjects(); },
     newSession() {
-      bridgeCall('new_session').then(() => {
-        logLine('new session');
-        renderItems([]);
-        setHeadings('New session');
-        refreshSessions();
-      });
+      busy = false; cur = null; selectedFiles = []; renderAttachments();
+      restoredLiveTurnId = ''; restoredLiveSeq = 0; restoredPrompt = ''; latestTurnUnseen = false;
+      transcriptSession = ''; transcriptCursor = 0; transcriptHasMore = false;
+      renderItems([]); setHeadings('New session');
+      if (activeSidebarTab === 'files') renderWorkspaceFiles();
+      logLine('new session'); refreshSessions();
     },
     log(msg, color) { logLine(msg, color); },
-    setContext() {}, setUsageSession() {}, usageChanged() {}, setTps() {},
-    setVoice() {}, pushOrbData(d) { try { Orb.feed(d || {}); } catch (e) {} },
+    setContext(c) {
+      if (typeof c === 'number') { const el = document.getElementById('ctxTxt'); if (el) el.textContent = fmtTok(c) + ' / —'; return; }
+      if (!c) return;
+      const txt = document.getElementById('ctxTxt'); if (txt) txt.textContent = fmtTok(c.used || 0) + ' / ' + fmtTok(c.limit || 0);
+      const pct = c.limit ? Math.min(100, Number(c.used || 0) / Number(c.limit) * 100) : 0;
+      const bar = document.getElementById('ctxBar'); if (bar) bar.style.width = pct.toFixed(2) + '%';
+      const label = document.getElementById('ctxPct'); if (label) label.textContent = pct.toFixed(1).replace(/\.0$/, '') + '% used';
+    },
+    setUsageSession() {}, usageChanged() { renderCtx(); },
+    setTps(v) {
+      const value = (v ? Number(v).toFixed(1) : '--') + ' tok/s';
+      const el = document.getElementById('ctxTps'); if (el) el.textContent = value;
+      if (cur) setTurnMetrics(cur, { tps: Number(v) || 0 });
+    },
+    setVoice(v) {
+      const on = !!v, btn = document.getElementById('speechToggleBtn');
+      if (btn) btn.classList.toggle('active', on);
+      const label = document.getElementById('speechStatusLabel'); if (label) label.textContent = on ? 'Freeda Voice' : 'Voice Off';
+      if (btn) btn.setAttribute('aria-label', on ? 'Turn Freeda Voice Off' : 'Turn Freeda Voice On');
+      const icon = document.getElementById('speechSpeakerIcon');
+      if (icon) icon.innerHTML = on
+        ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'
+        : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>';
+    },
+    pushOrbData(d) { try { Orb.feed(d || {}); } catch (e) {} },
   };
 
   wireLists();
+  observeChatScroll();
+  const latestButton = document.getElementById('latestTurnButton');
+  if (latestButton) latestButton.onclick = refreshLatestTurn;
   window.addEventListener('pywebviewready', () => {
-    logLine('bridge ready');
+    setBridgeConnection(true);
+    logLine('bridge ready'); pollLiveTurnForButton();
     icons(); wireLists(); refreshSessions(); refreshProjects(); refreshModelInfo();
   });
+  setInterval(pollLiveTurnForButton, 2200);
   window.addEventListener('load', () => {
     icons(); wireLists();
     setTimeout(() => { refreshSessions(); refreshProjects(); refreshModelInfo(); }, 400);
   });
+
+  // Wire actions that were visual placeholders in the design mock-up.
+  const attachButton = document.querySelector('form.composer-box button[title="Attach file"]');
+  if (attachButton) attachButton.onclick = pickAttachments;
+  const voiceButton = document.querySelector('form.composer-box button[title="Voice input"]');
+  if (voiceButton) {
+    voiceButton.id = 'composerDictationBtn';
+    voiceButton.title = 'Start Dictation';
+    voiceButton.setAttribute('aria-label', 'Start Dictation');
+    voiceButton.setAttribute('aria-pressed', 'false');
+    voiceButton.onclick = toggleDictation;
+    const actions = voiceButton.parentElement;
+    if (actions && !document.getElementById('dictationStatus')) {
+      const status = document.createElement('span'); status.id = 'dictationStatus'; status.setAttribute('aria-live', 'polite');
+      actions.insertBefore(status, voiceButton);
+    }
+  }
+  const webSearchButton = document.querySelector('form.composer-box button[title="Web search"]');
+  if (webSearchButton) webSearchButton.remove();
+  document.addEventListener('click', (e) => {
+    const remove = e.target.closest('[data-remove-attachment]');
+    if (remove) { selectedFiles.splice(Number(remove.dataset.removeAttachment), 1); renderAttachments(); return; }
+    const del = e.target.closest('[data-delete-session]');
+    if (del) { e.stopPropagation(); deleteChat(del.dataset.deleteSession, del.dataset.title || ''); return; }
+    const delProject = e.target.closest('[data-delete-project-session]');
+    if (delProject) { e.stopPropagation(); deleteProjectSession(delProject.dataset.deleteProjectSession); return; }
+    const openHistoryFile = e.target.closest('[data-open-history-file]');
+    if (openHistoryFile) { previewAttachment({ path: openHistoryFile.dataset.openHistoryFile, name: openHistoryFile.textContent.trim() }); return; }
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAttachmentPreview(); });
+  const shareButton = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Share');
+  if (shareButton) shareButton.onclick = copyTranscript;
+  const exportButton = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim().startsWith('Export'));
+  if (exportButton) exportButton.onclick = exportTranscript;
+  const activityButton = document.querySelector('button[title="Activity"]');
+  if (activityButton) activityButton.onclick = () => { const box = document.getElementById('sessionLogList'); if (box) { box.closest('.fold-section')?.classList.remove('collapsed'); box.scrollTop = box.scrollHeight; } };
+  const plus = document.getElementById('newSessionBtn');
+  if (plus) plus.onclick = () => { if (!busy) bridgeCall('new_session'); };
+  const rename = document.querySelector('button[title="Rename session"]');
+  if (rename) rename.onclick = renameCurrentSession;
+  const seeAll = document.getElementById('sidebarSeeAllBtn');
+  if (seeAll) seeAll.onclick = () => activeSidebarTab === 'projects' ? refreshProjects() : refreshSessions();
+  const profileRow = document.querySelector('#leftSidebar > div:first-child > div:first-child');
+  if (profileRow) {
+    profileRow.classList.add('justify-between');
+    if (!document.getElementById('bridgeConnectionPill')) {
+      const pill = document.createElement('span'); pill.id = 'bridgeConnectionPill'; pill.className = 'bridge-connection is-off';
+      pill.innerHTML = '<span class="bridge-connection-dot"></span><span class="bridge-connection-label">Disconnected</span>';
+      pill.setAttribute('role', 'status'); pill.setAttribute('aria-live', 'polite'); profileRow.appendChild(pill);
+    }
+  }
+  function setBridgeConnection(connected) {
+    const pill = document.getElementById('bridgeConnectionPill'); if (!pill) return;
+    pill.classList.toggle('is-on', !!connected); pill.classList.toggle('is-off', !connected);
+    const label = pill.querySelector('.bridge-connection-label'); if (label) label.textContent = connected ? 'Connected' : 'Disconnected';
+  }
+  setBridgeConnection(HAS_PY());
+  renderItems([]);
+  const chatList = document.getElementById('conversationList');
+  if (chatList) chatList.innerHTML = '<div class="text-[12px] text-[#7d98c7] px-2 py-3">Connecting to Freeda…</div>';
+  const projectList = document.getElementById('projectsList');
+  if (projectList) projectList.innerHTML = '<div class="text-[12px] text-[#7d98c7] px-2 py-3">Projects load when you open this tab.</div>';
+  const fileList = document.getElementById('sessionFilesList');
+  if (fileList) fileList.innerHTML = '';
+  // The existing design's MCP rows are example data and WorkspaceApi does not
+  // expose MCP health yet. Never present those sample names/latencies as live.
+  const mcpList = document.getElementById('mcpList');
+  if (mcpList) mcpList.innerHTML = '<div class="text-[12px] leading-relaxed text-[#8fa8d6]">Live MCP connection status is not available from the workspace bridge yet.</div>';
 })();
 </script>
 """
@@ -1042,24 +2277,51 @@ _TRANSPARENCY_CSS = r"""
 /* Freeda's own palette, taken from workspace.py (:root), so the preview reads
    as the same product: one blue accent, no mint. */
 :root {
-  --line: rgba(110, 140, 255, .15);
-  --acc: #6a96ff; --acc2: #4a78f5; --vio: #a56bff;
-  --cyan: #6a96ff; --emerald: #6a96ff;
-  --border-glow: rgba(106, 150, 255, .34);
-  --border-bright: rgba(106, 150, 255, .65);
-  --border-subtle: rgba(74, 120, 245, .22);
-  --bg-panel: rgba(10, 19, 44, .97);
-  --bg-card: rgba(12, 22, 48, .95);
-  --text-muted: #8fa8d6;
+  --line: rgba(74, 177, 255, .19);
+  --acc: #47aaff; --acc2: #2869e8; --vio: #56d7ff;
+  --cyan: #59d4ff; --emerald: #55aaff;
+  --border-glow: rgba(54, 162, 255, .4);
+  --border-bright: rgba(91, 205, 255, .72);
+  --border-subtle: rgba(48, 119, 226, .28);
+  --bg-panel: rgba(7, 23, 58, .92);
+  --bg-card: rgba(8, 29, 70, .84);
+  --text-muted: #9abbea;
 }
-html, body { background: transparent !important; }
+html, body {
+  background: transparent !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  font-feature-settings: 'ss01', 'cv11';
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+code, pre, .font-mono, .improved-file-list, .trace-nested,
+.trace-tool, .attachment-preview-body pre {
+  font-family: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, monospace !important;
+}
 body::before { opacity: .28; }
-/* The window edge stays transparent, but every surface is as opaque as the
-   live workspace's panels; the desktop must not show through the UI. */
+/* Keep the glass translucent while giving the full workspace a unified blue cast. */
+#chatScroll { overflow-anchor:none; overscroll-behavior-y:contain; }
 main, #leftSidebar, #rightSidebar {
-  background: linear-gradient(180deg, rgba(12, 21, 48, .97), rgba(8, 16, 31, .95)) !important;
+  background: linear-gradient(155deg, rgba(9, 31, 76, .91), rgba(5, 17, 46, .93)) !important;
+  border-color:rgba(71, 160, 255, .2) !important;
 }
-main > header { background: rgba(4, 12, 34, .95) !important; }
+main { position:relative; isolation:isolate; }
+main::before, #leftSidebar::after, #rightSidebar::after {
+  content:""; position:absolute; inset:0; pointer-events:none; z-index:0;
+  background:
+    linear-gradient(118deg, transparent 0 18%, rgba(57,167,255,.045) 18.08%, transparent 18.18% 74%, rgba(57,167,255,.035) 74.08%, transparent 74.18%),
+    linear-gradient(0deg, transparent 0 37%, rgba(66,158,255,.035) 37.08%, transparent 37.18% 82%, rgba(66,158,255,.03) 82.08%, transparent 82.18%),
+    linear-gradient(90deg, rgba(77,177,255,.025) 1px, transparent 1px),
+    linear-gradient(rgba(77,177,255,.022) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 45%, rgba(16,91,194,.11), transparent 67%);
+  background-size:auto,auto,44px 44px,44px 44px,auto;
+  mask-image:linear-gradient(180deg,rgba(0,0,0,.45),#000 25%,#000 78%,transparent);
+}
+main > header, main > #chatScroll, main > #promptBarWrap { position:relative; z-index:1; }
+main > header { background:linear-gradient(90deg,rgba(5,20,52,.96),rgba(7,29,71,.93),rgba(5,20,52,.96)) !important; }
+#leftSidebar, #rightSidebar { position:relative; isolation:isolate; }
+#leftSidebar > *, #rightSidebar > * { position:relative; z-index:1; }
+#chatScroll { background:linear-gradient(180deg,rgba(8,27,67,.18),rgba(5,18,48,.34)); }
 /* The mockup's mint success styling becomes Freeda's blue. */
 .success-pill { background: rgba(74, 120, 245, .18) !important;
   border-color: rgba(106, 150, 255, .45) !important; color: #9cc0ff !important; }
@@ -1083,12 +2345,53 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
   border-radius: 18px; background: transparent; color-scheme: dark; }
 /* Calmer glow: keep the neon identity but halve the bloom so it reads as lit
    glass, not a halo. Loaded after the design file, so it overrides it. */
-.avatar-glow { box-shadow: 0 0 8px rgba(106, 150, 255, .22), inset 0 0 6px rgba(106, 150, 255, .14); }
-.freeda-star-badge { box-shadow: 0 0 10px rgba(106, 150, 255, .26), inset 0 0 6px rgba(106, 150, 255, .16); }
-.send-btn { box-shadow: 0 0 12px -2px rgba(106, 150, 255, .38), inset 0 1px 0 rgba(255, 255, 255, .3); }
-.send-btn:hover { box-shadow: 0 0 16px -2px rgba(106, 150, 255, .48), inset 0 1px 0 rgba(255, 255, 255, .34); }
-.composer-box { box-shadow: 0 14px 40px -10px rgba(0, 0, 0, .9), 0 0 12px -8px rgba(106, 150, 255, .16), inset 0 1px 0 rgba(186, 230, 253, .1); }
-.composer-box:focus-within { box-shadow: 0 14px 40px -10px rgba(0, 0, 0, .9), 0 0 16px -8px rgba(106, 150, 255, .24), inset 0 1px 0 rgba(186, 230, 253, .14); }
+.avatar-glow { box-shadow: 0 0 12px rgba(45, 164, 255, .38), inset 0 0 8px rgba(84, 205, 255, .2); }
+.freeda-star-badge { box-shadow: 0 0 14px rgba(45, 164, 255, .42), inset 0 0 8px rgba(84, 205, 255, .22); }
+.send-btn { box-shadow: 0 0 16px -2px rgba(39, 143, 255, .48), inset 0 1px 0 rgba(220, 246, 255, .35); }
+.send-btn:hover { box-shadow: 0 0 22px -2px rgba(55, 183, 255, .62), inset 0 1px 0 rgba(220, 246, 255, .4); }
+.composer-box { border-color:rgba(55, 174, 255, .38) !important; background:linear-gradient(145deg,rgba(8,26,65,.91),rgba(5,19,49,.94)) !important; box-shadow:0 14px 44px -12px rgba(0,0,0,.78),0 0 22px -8px rgba(28,133,255,.32),inset 0 1px 0 rgba(156,223,255,.16); }
+.composer-box:focus-within { border-color:rgba(91,205,255,.72) !important; box-shadow:0 14px 44px -12px rgba(0,0,0,.78),0 0 26px -7px rgba(28,150,255,.46),inset 0 1px 0 rgba(177,235,255,.24); }
+.neon-panel, .neon-panel-flat, .neon-card { border-color:rgba(66,157,255,.19) !important; background-color:rgba(8,27,68,.48) !important; box-shadow:0 10px 34px -14px rgba(0,0,0,.55),0 0 20px -12px rgba(38,145,255,.28),inset 0 1px 0 rgba(133,208,255,.1) !important; }
+.improved-turn, .improved-user-block, .improved-block { border-color:rgba(65,157,255,.26); background:linear-gradient(145deg,rgba(8,29,72,.68),rgba(5,19,49,.75)); box-shadow:0 8px 24px -14px rgba(0,0,0,.65),inset 0 1px 0 rgba(126,203,255,.08); }
+.improved-turn > summary, .improved-user-block > summary, .improved-block > summary { background:linear-gradient(90deg,rgba(15,52,112,.22),transparent 75%); }
+.improved-turn[open] > summary, .improved-user-block[open] > summary, .improved-block[open] > summary { border-image:linear-gradient(90deg,rgba(67,184,255,.42),rgba(67,184,255,.04)) 1; }
+.trace-thought, .improved-subtools { border-color:rgba(61,176,255,.42); }
+.header-pill, .new-session-btn, .older-turns-btn, .prompt-disclosure > summary { border-color:rgba(64,158,255,.28); background-color:rgba(7,30,76,.55); }
+.header-pill-active { border-color:rgba(91,205,255,.58); background:linear-gradient(135deg,rgba(26,103,204,.38),rgba(12,47,112,.5)); box-shadow:0 0 18px -5px rgba(49,168,255,.55),inset 0 1px 0 rgba(174,231,255,.22); }
+.session-delete:hover { color:#d8edff; border-color:rgba(100,182,255,.4); background:rgba(29,86,158,.28); }
+.latest-turn-button { border-color:rgba(82,191,255,.66); background:linear-gradient(145deg,rgba(22,93,184,.98),rgba(7,32,84,.98)); box-shadow:0 8px 24px rgba(0,0,0,.4),0 0 18px rgba(50,163,255,.3); }
+#bridgeConnectionPill.is-on { color:#b4eaff; text-shadow:0 0 12px rgba(61,179,255,.42); }
+#orbLabel { font:500 11px/1.25 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif !important; letter-spacing:.035em; }
+#speechStatusLabel { font:500 10px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif !important; letter-spacing:.025em; }
+#speechToggleBtn { width:32px !important; height:32px !important; border-color:rgba(106,150,255,.42) !important; color:#9cc5ff !important; }
+#speechToggleBtn.active { color:#70d5ff !important; border-color:rgba(73,196,255,.72) !important; background:rgba(44,127,222,.2) !important; box-shadow:0 0 14px rgba(57,164,255,.28) !important; }
+#speechToggleBtn:not(.active) { color:#91a7cf !important; background:rgba(7,16,38,.52) !important; }
+#dictationStatus { display:none; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#93b9f6; font:10px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
+#dictationStatus.is-visible { display:inline-block; }
+#composerDictationBtn.is-listening { color:#7cddff !important; border-color:rgba(82,195,255,.72) !important; background:rgba(40,126,222,.2) !important; box-shadow:0 0 12px rgba(68,172,255,.25); }
+.bridge-connection { display:inline-flex; align-items:center; gap:5px; margin-left:auto; white-space:nowrap; font:500 10px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; letter-spacing:.02em; }
+.bridge-connection.is-on { color:#9cc5ff; }.bridge-connection.is-off { color:#8192b2; }
+.bridge-connection-dot { width:6px; height:6px; border-radius:50%; background:#64748b; }
+.bridge-connection.is-on .bridge-connection-dot { background:#64b8ff; box-shadow:0 0 8px rgba(82,177,255,.72); }
+.bridge-connection.is-off .bridge-connection-dot { background:#7888a7; }
+.latest-turn-button { position:absolute; z-index:20; top:-13px; right:max(36px,calc((100% - 896px)/2 + 10px));
+  display:grid; place-items:center; width:40px; height:40px; border-radius:999px; color:#cfe8ff;
+  border:1px solid rgba(111,187,255,.48); background:linear-gradient(145deg,rgba(20,52,105,.96),rgba(7,19,48,.98));
+  box-shadow:0 8px 24px rgba(0,0,0,.42),0 0 14px rgba(70,160,255,.18); opacity:0; transform:translateY(8px) scale(.86);
+  transition:opacity .18s ease,transform .18s ease,box-shadow .18s ease; cursor:pointer; }
+.latest-turn-button[hidden] { display:none !important; }
+.latest-turn-button.is-visible { opacity:1; transform:translateY(0) scale(1); }
+.latest-turn-button:hover { color:#fff; box-shadow:0 8px 28px rgba(0,0,0,.48),0 0 18px rgba(70,160,255,.35); }
+.latest-turn-button::before { content:''; position:absolute; inset:-3px; border-radius:inherit; padding:2px;
+  background:conic-gradient(from 0deg,transparent 0 70%,#4fe0ff 81%,#43aaff 89%,#9bdcff 94%,transparent 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude;
+  opacity:0; pointer-events:none; }
+.latest-turn-button.has-unseen-turn { border-color:rgba(105,221,255,.72); box-shadow:0 0 24px rgba(64,183,255,.34),0 8px 24px rgba(0,0,0,.42); }
+.latest-turn-button.has-unseen-turn::before { opacity:1; animation:latestTurnOrbit 1.35s linear infinite; }
+.latest-turn-button.is-refreshing i { animation:latestTurnSpin .8s linear infinite; }
+@keyframes latestTurnOrbit { to { transform:rotate(360deg); } }
+@keyframes latestTurnSpin { to { transform:rotate(-360deg); } }
+@media(max-width:640px) { .latest-turn-button { right:30px; } }
 .header-pill-active { box-shadow: 0 0 10px -4px rgba(106, 150, 255, .2), inset 0 1px 0 rgba(186, 230, 253, .16); }
 .mode-dropdown { box-shadow: 0 22px 50px -10px rgba(0, 0, 0, .92), 0 0 14px -6px rgba(106, 150, 255, .22), inset 0 1px 0 rgba(186, 230, 253, .12); }
 .neon-panel { box-shadow: 0 16px 40px -14px rgba(0, 0, 0, .65), 0 0 14px -10px rgba(106, 150, 255, .05), inset 0 1px 0 rgba(186, 230, 253, .05); }
@@ -1105,6 +2408,138 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .new-proj-btn:hover { background: rgba(30, 64, 140, .45); border-color: rgba(140, 178, 255, .7);
   color: #dce8ff; }
 #projectsBack { margin-bottom: 6px; }
+/* Text-first conversation folds: each turn contains independently foldable
+   responses, thoughts, events and tool cards; tool arguments/output fold again. */
+.improved-turn, .improved-user-block, .improved-block { min-width: 0; border: 1px solid rgba(106,150,255,.16);
+  border-radius: 14px; overflow: hidden; background: rgba(7,16,38,.46); }
+.improved-turn > summary, .improved-user-block > summary, .improved-block > summary {
+  list-style: none; display:flex; align-items:center; gap:9px; min-height:38px; padding:9px 12px;
+  cursor:pointer; color:#dce8ff; font-size:12.5px; font-weight:550; }
+.improved-turn > summary::-webkit-details-marker, .improved-user-block > summary::-webkit-details-marker,
+.improved-block > summary::-webkit-details-marker { display:none; }
+.improved-turn > summary:hover, .improved-user-block > summary:hover, .improved-block > summary:hover { background:rgba(74,120,245,.09); }
+.improved-turn[open] > summary, .improved-user-block[open] > summary, .improved-block[open] > summary { border-bottom:1px solid rgba(106,150,255,.12); }
+.improved-turn .chev, .improved-user-block .chev, .improved-block .chev { transition:transform .16s ease; color:#8097c4; }
+.improved-turn[open] > summary .chev, .improved-user-block[open] > summary .chev,
+.improved-block[open] > summary .chev { transform:rotate(90deg); }
+.block-preview { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-left:auto;
+  color:#8297bf; font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:400; }
+.improved-turn-body, .improved-block-body { display:grid; gap:8px; padding:10px 12px 12px; min-width:0; }
+.improved-block-body { padding:9px 11px 11px; }
+.improved-text { margin:0; color:#d4def3; font:13px/1.62 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
+.response-block > summary .block-label { color:#dce8ff; }
+.reason-block { border-color:rgba(106,150,255,.25); background:rgba(20,48,103,.2); }
+.reason-block > summary [data-lucide="brain"] { color:#8fcaff !important; }
+.tool-block { border-color:rgba(106,150,255,.22); }
+.nested-block { border-radius:10px; background:rgba(2,8,22,.44); }
+.improved-subtools { display:grid; gap:7px; margin-left:14px; border-left:1px solid rgba(106,150,255,.24); padding-left:10px; }
+.error-block { border-color:rgba(248,113,113,.28); background:rgba(80,24,36,.2); }
+.event-block { background:rgba(10,24,55,.4); }
+.improved-user-block { background:rgba(36,65,133,.27); border-color:rgba(106,150,255,.24); }
+.improved-file-list { color:#98b7f0; font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; padding-top:7px; border-top:1px solid rgba(106,150,255,.12); }
+.trace-tool { min-width:0; }
+.trace-tool > summary, .trace-nested > summary { list-style:none; cursor:pointer; }
+.trace-tool > summary::-webkit-details-marker, .trace-nested > summary::-webkit-details-marker { display:none; }
+.trace-tool > summary:hover { color:#e6f1ff; }
+.trace-nested { color:#a9bee3; font-size:11.5px; }
+.trace-nested > summary::before { content:'›'; display:inline-block; width:12px; color:#6a96ff; transition:transform .15s ease; }
+.trace-nested[open] > summary::before { transform:rotate(90deg); }
+.trace-code { max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin:5px 0 8px 12px; color:#9cb4df; font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
+.trace-thought { min-width:0; border-left:1px solid rgba(106,150,255,.26); margin:2px 0 2px 1px; padding-left:10px; color:#b9cdef; }
+.trace-thought > summary { list-style:none; display:flex; align-items:center; gap:8px; min-width:0; cursor:pointer; padding:3px 0; font-size:12px; }
+.trace-thought > summary::-webkit-details-marker { display:none; }
+.trace-thought > summary > span:nth-of-type(1) { color:#9dc8f7; white-space:nowrap; }
+.trace-thought-preview { color:#8fa8d6; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; flex:1; }
+.trace-thought-body { padding:7px 10px 9px; margin:3px 0 6px; border-left:1px solid rgba(106,150,255,.16); color:#b9cdef; font-size:12px; line-height:1.6; }
+.response-action { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px;
+  border:1px solid transparent; border-radius:8px; color:#91a6c8; transition:color .15s,background .15s,border-color .15s; }
+.response-action:hover { color:#dce8ff; background:rgba(106,150,255,.1); }
+.response-action[aria-pressed="true"] { color:#75d5ff; border-color:rgba(75,190,255,.24); background:rgba(56,150,255,.12); }
+.turn-model { max-width:min(34vw,280px); color:#65c8ef; }
+.turn-response-time { color:#7f96bd; font-variant-numeric:tabular-nums; }
+.prompt-disclosure { margin:1px 0 10px 48px; color:#9cb4df; }
+.prompt-disclosure > summary { list-style:none; display:flex; align-items:center; gap:8px; width:max-content; max-width:100%; cursor:pointer; padding:5px 10px; border:1px solid rgba(106,150,255,.18); border-radius:999px; background:rgba(8,18,42,.48); font-size:11.5px; color:#aac4f4; }
+.prompt-disclosure > summary::-webkit-details-marker { display:none; }
+.prompt-disclosure[open] > summary { border-color:rgba(106,150,255,.38); }
+.prompt-disclosure-body { display:grid; gap:10px; padding:10px 12px; margin-top:6px; border:1px solid rgba(106,150,255,.16); border-radius:12px; background:rgba(7,16,38,.5); }
+.prompt-disclosure-body h4 { margin:0 0 4px; color:#9cc0ff; font-size:11.5px; font-weight:600; }
+.prompt-disclosure-body p { margin:0 0 6px; color:#8097bf; font-size:10.5px; }
+.prompt-disclosure-body pre { max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; color:#b9cdef; font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
+.chat-markdown { color:#dbe7ff; overflow-wrap:anywhere; }
+.chat-markdown p { margin:0 0 .75em; }.chat-markdown p:last-child { margin-bottom:0; }
+.chat-markdown h1,.chat-markdown h2,.chat-markdown h3,.chat-markdown h4 { margin:.8em 0 .35em; color:#eef5ff; font-weight:600; line-height:1.3; }
+.chat-markdown h1 { font-size:1.3em; }.chat-markdown h2 { font-size:1.2em; }.chat-markdown h3,.chat-markdown h4 { font-size:1.08em; }
+.chat-markdown ul,.chat-markdown ol { margin:.35em 0 .8em; padding-left:1.5em; }.chat-markdown li { padding-left:.15em; margin:.15em 0; }
+.chat-markdown blockquote { margin:.5em 0; padding:.15em .8em; border-left:2px solid rgba(106,150,255,.5); color:#9cb4df; }
+.chat-markdown code { padding:.08em .3em; border-radius:4px; background:rgba(74,120,245,.15); color:#b8d6ff; font: .92em ui-monospace,SFMono-Regular,Menlo,monospace; }
+.chat-markdown pre code { padding:0; background:transparent; }.chat-markdown a { color:#8fc3ff; text-decoration:underline; }
+.chat-markdown hr { border:0; border-top:1px solid rgba(106,150,255,.18); margin:.8em 0; }
+.chat-markdown table { border-collapse:collapse; width:100%; margin:.6em 0; font-size:.92em; }
+.chat-markdown th,.chat-markdown td { border:1px solid rgba(106,150,255,.2); padding:5px 7px; text-align:left; }
+.chat-code { margin:6px 0; padding:9px 11px; border:1px solid rgba(106,150,255,.15); border-radius:8px; background:rgba(2,8,22,.55); }
+.improved-attachments { display:flex; flex-wrap:wrap; gap:6px; padding:0 2px 8px; }
+.improved-attachments.hidden { display:none; }
+.attachment-chip { display:inline-flex; align-items:center; gap:6px; border:1px solid rgba(106,150,255,.25); border-radius:9px;
+  padding:5px 8px; color:#c6d7f6; font-size:11px; background:rgba(31,60,121,.34); max-width:100%; }
+.attachment-chip > i { width:13px; height:13px; }.attachment-chip > button { color:#9ab3dd; padding:0 2px; cursor:pointer; }
+.improved-file-list { display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; white-space:normal; }
+.improved-file-card { display:flex; flex-direction:column; align-items:stretch; gap:7px; width:min(100%,300px); padding:8px 10px;
+  border:1px solid rgba(106,150,255,.24); border-radius:12px; background:rgba(8,22,52,.66); color:#cfe0ff; text-align:left; cursor:pointer; }
+.improved-file-card:hover { border-color:rgba(112,190,255,.6); background:rgba(27,56,112,.58); }
+.improved-file-heading { display:flex; align-items:center; gap:9px; min-width:0; }
+.improved-file-icon { width:30px; height:30px; display:grid; place-items:center; border-radius:9px; background:rgba(65,130,255,.14); flex:none; }
+.improved-file-name { display:block; max-width:230px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11.5px; }
+.improved-file-meta { display:block; margin-top:2px; color:#7f9fc9; font-size:10px; }
+.improved-file-remove { display:grid; place-items:center; width:20px; height:20px; border-radius:6px; color:#9ab3dd; flex:none; }
+.improved-file-remove:hover { background:rgba(244,63,94,.2); color:#fda4af; }
+.improved-file-preview { display:flex; align-items:center; justify-content:center; width:100%; height:96px; overflow:hidden; border-radius:8px;
+  border:1px solid rgba(106,150,255,.14); background:rgba(2,8,22,.55); color:#7f9fc9; }
+.improved-file-preview img { width:100%; height:100%; object-fit:cover; }
+.improved-file-preview iframe { width:100%; height:100%; border:0; pointer-events:none; background:#fff; }
+.improved-file-preview pre { width:100%; height:100%; overflow:hidden; padding:8px 10px; white-space:pre-wrap; overflow-wrap:anywhere;
+  color:#9fb9e3; font:9.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; }
+.improved-file-preview-loading { padding:8px; font-size:10px; color:#7f9fc9; }
+.attachment-preview-overlay { position:fixed; inset:0; z-index:125; display:flex; align-items:center; justify-content:center; padding:24px;
+  background:rgba(1,5,18,.82); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
+.attachment-preview-panel { display:flex; flex-direction:column; width:min(100%,1000px); max-height:90vh; overflow:hidden; border:1px solid rgba(106,150,255,.32);
+  border-radius:18px; background:linear-gradient(160deg,rgba(10,22,52,.98),rgba(4,11,28,.98)); box-shadow:0 30px 90px rgba(0,0,0,.65),0 0 24px rgba(70,130,255,.12); }
+.attachment-preview-header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 18px; border-bottom:1px solid rgba(106,150,255,.18); }
+.attachment-preview-name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:#e5efff; font-size:13px; font-weight:600; }
+.attachment-preview-meta { margin-top:3px; color:#849dc8; font-size:10.5px; }
+.attachment-preview-body { min-height:160px; overflow:auto; display:flex; align-items:center; justify-content:center; padding:16px; }
+.attachment-preview-body img { display:block; max-width:100%; max-height:76vh; object-fit:contain; border-radius:10px; }
+.attachment-preview-body iframe { width:100%; height:76vh; border:0; border-radius:10px; background:white; }
+.attachment-preview-body pre { width:100%; max-height:76vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:16px; border-radius:10px; background:rgba(2,8,22,.72); color:#c8d9f5; font:12px/1.6 ui-monospace,monospace; }
+.session-delete { opacity:0; flex:none; color:#9bb2dc; border:1px solid transparent; border-radius:7px; padding:2px 7px; cursor:pointer; }
+.sidebar-entry:hover .session-delete, .session-delete:focus-visible { opacity:1; }
+.session-delete:hover { color:#ffd2d8; border-color:rgba(248,113,113,.3); background:rgba(127,29,29,.2); }
+.new-session-btn { color:#a9c6ff; border:1px solid rgba(106,150,255,.25); border-radius:9px; padding:4px 8px;
+  font-size:11px; transition:background .15s ease; }
+.new-session-btn:hover { background:rgba(74,120,245,.17); }
+.older-turns-btn { display:block; width:max-content; max-width:100%; margin:0 auto 12px; padding:7px 12px;
+  border:1px solid rgba(106,150,255,.22); border-radius:999px; color:#aac4f4; background:rgba(10,20,46,.62);
+  font-size:11.5px; cursor:pointer; transition:background .15s ease,border-color .15s ease; }
+.older-turns-btn:hover { background:rgba(74,120,245,.16); border-color:rgba(106,150,255,.45); }
+@media (max-width: 850px) { .block-preview { max-width:40%; } .improved-turn-body { padding:8px; } }
+/* Final blue-glass skin overrides the structural rules above. */
+.improved-turn, .improved-user-block, .improved-block {
+  border-color:rgba(65,157,255,.3) !important;
+  background:linear-gradient(145deg,rgba(8,29,72,.74),rgba(5,19,49,.82)) !important;
+  box-shadow:0 8px 24px -14px rgba(0,0,0,.65),inset 0 1px 0 rgba(126,203,255,.1) !important;
+}
+.improved-turn > summary, .improved-user-block > summary, .improved-block > summary {
+  background:linear-gradient(90deg,rgba(15,68,145,.32),rgba(7,25,62,.08) 78%) !important;
+}
+.improved-turn > summary:hover, .improved-user-block > summary:hover, .improved-block > summary:hover {
+  background:linear-gradient(90deg,rgba(25,96,184,.38),rgba(7,25,62,.1) 82%) !important;
+}
+.trace-thought, .trace-thought-body, .improved-subtools { border-color:rgba(61,176,255,.42) !important; }
+.neon-panel, .neon-panel-flat, .neon-card {
+  border-color:rgba(66,157,255,.22) !important;
+  box-shadow:0 10px 34px -14px rgba(0,0,0,.55),0 0 20px -12px rgba(38,145,255,.3),inset 0 1px 0 rgba(133,208,255,.12) !important;
+}
+.chat-markdown, .improved-text { text-shadow:0 0 16px rgba(60,143,235,.05); }
 </style>
 """
 
@@ -1119,24 +2554,30 @@ _ORB_CSS = r"""
    13.5px, so use the equivalent pixels to keep the orb the same size. */
 #orbDock { position: relative; height: 304px; flex-shrink: 0; overflow: hidden;
   margin-left: -14px; margin-right: -14px; /* break out of the aside's px-3.5 */
-  border-top: 1px solid var(--line);
-  background: radial-gradient(75% 62% at 50% 38%, rgba(74, 120, 245, .18), transparent 75%); }
+  border-top: 1px solid rgba(75,184,255,.3);
+  background:radial-gradient(75% 62% at 50% 38%,rgba(22,111,231,.27),transparent 75%),linear-gradient(180deg,rgba(5,22,58,.14),rgba(5,28,76,.38)); }
+#orbDock::before { content:""; position:absolute; inset:0; pointer-events:none; opacity:.46;
+  background:linear-gradient(118deg,transparent 0 16%,rgba(72,195,255,.1) 16.2%,transparent 16.5% 78%,rgba(72,195,255,.08) 78.2%,transparent 78.5%),
+    linear-gradient(0deg,transparent 0 27%,rgba(72,195,255,.07) 27.2%,transparent 27.5% 73%,rgba(72,195,255,.06) 73.2%,transparent 73.5%),
+    radial-gradient(circle,rgba(91,205,255,.58) 1px,transparent 1.8px);
+  background-size:auto,auto,32px 32px; mask-image:radial-gradient(ellipse at 50% 50%,#000,transparent 74%); }
 #stage { position: absolute; inset: 0 0 58px 0; }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #orbFace { position: absolute; opacity: 0; pointer-events: none;
-  filter: drop-shadow(0 0 16px rgba(106, 150, 255, .5)); transition: filter .8s; }
-#orbDock[data-state="thinking"] #orbFace { filter: hue-rotate(62deg) drop-shadow(0 0 22px rgba(165, 107, 255, .75)); }
-#orbDock[data-state="speaking"] #orbFace { filter: brightness(1.15) saturate(1.2) drop-shadow(0 0 24px rgba(106, 150, 255, .8)); }
-#orbDock[data-state="listening"] #orbFace { filter: drop-shadow(0 0 22px rgba(106, 150, 255, .7)); }
+  filter:saturate(1.14) drop-shadow(0 0 18px rgba(38,150,255,.66)); transition:filter .8s; }
+#orbDock[data-state="thinking"] #orbFace { filter: saturate(1.16) drop-shadow(0 0 24px rgba(59, 176, 255, .82)); }
+#orbDock[data-state="speaking"] #orbFace { filter:brightness(1.18) saturate(1.3) drop-shadow(0 0 28px rgba(44,184,255,.92)); }
+#orbDock[data-state="listening"] #orbFace { filter:saturate(1.2) drop-shadow(0 0 24px rgba(54,174,255,.82)); }
 .dots::after { content: ''; animation: orbDots 1.4s steps(4) infinite; }
 @keyframes orbDots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
-.orb-bottom-bar { position: absolute; left: 12px; right: 12px; bottom: 12px;
-  display: flex; align-items: center; gap: 10px; }
-.orb-bottom-bar #holoEqPill { flex: 1; min-width: 0; padding: 7px 14px; }
-.orb-connected { display: inline-flex; align-items: center; gap: 6px; color: #8fb4ff;
-  font-size: 12px; font-weight: 500; white-space: nowrap; }
-.orb-connected-dot { width: 8px; height: 8px; border-radius: 9999px; background: #6a96ff;
-  box-shadow: 0 0 10px rgba(106, 150, 255, .9); }
+.orb-bottom-bar { position: absolute; left: 12px; right: 12px; bottom: 7px;
+  display: flex; align-items: center; justify-content: center; pointer-events:none; }
+.orb-bottom-bar #holoEqPill { display:none; flex:none; width:min(72%,230px); min-width:0; padding:4px 8px;
+  border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; }
+#orbDock[data-state="speaking"] .orb-bottom-bar #holoEqPill { display:flex; }
+.orb-bottom-bar #holoEqPill i { background:#5faaff; box-shadow:0 0 5px rgba(65,160,255,.35); }
+.orb-bottom-bar #holoEqPill.speaking i { background:#8bdcff; }
+#orbLabel { font:500 11px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; letter-spacing:.035em; color:#9fc7ff !important; }
 </style>
 """
 
@@ -1157,7 +2598,7 @@ _ORB_JS = r"""
 <script>
 const Orb = (() => {
   const back = $('orbBack'), front = $('orbFront'), bg = back.getContext('2d'), fg = front.getContext('2d'), faceEl = $('orbFace'), stageEl = $('stage');
-  const S = { idle: [222, .5, .15], listening: [214, .8, .28], thinking: [268, 1.5, .55], speaking: [210, .9, .7] };
+  const S = { idle: [212, .5, .2], listening: [202, .8, .34], thinking: [208, 1.25, .62], speaking: [196, .9, .76] };
   const VIEWS = { face: ['face', 'orbit'], particles: ['dots'], orb: ['orb'], all: ['dots', 'orb', 'face', 'orbit'] };
   const KEYS = ['dots', 'orb', 'face', 'orbit'], ORDER = Object.keys(VIEWS);
   const L = { dots: 0, orb: 0, face: 0, orbit: 0 };
@@ -1258,8 +2699,10 @@ const Orb = (() => {
     setState(s) {
       if (!S[s]) return; st = s;
       $('orbDock').dataset.state = s;
-      $('orbLabel').textContent = s === 'idle' ? 'Idle' : s === 'listening' ? 'Listening' : s === 'thinking' ? 'Thinking' : 'Speaking';
+      $('orbLabel').textContent = s === 'idle' ? 'Idle…' : s === 'listening' ? 'Listening…' : s === 'thinking' ? 'Thinking…' : 'Speaking…';
       $('orbDots').className = s === 'thinking' ? 'dots' : '';
+      const wave = $('holoEqPill');
+      if (wave) wave.classList.toggle('speaking', s === 'speaking');
     },
     feed(d) { if (d.level != null) level = d.level; if (d.hue != null) hueOverride = d.hue; if (d.nodes) this.nodes = d.nodes; },
     kick() { kick = 1; },
@@ -1327,7 +2770,6 @@ def _replace_hologram(html: str) -> str:
         '        </div>\n'
         '        <div class="orb-bottom-bar">\n'
         f'          <div id="holoEqPill" class="eq-pill-bar" aria-hidden="true">{eq_bars}</div>\n'
-        '          <span class="orb-connected"><span class="orb-connected-dot"></span>Connected</span>\n'
         '        </div>\n'
         '      </section>\n    '
     )
@@ -1411,6 +2853,13 @@ def _embed_ide(html: str) -> str:
 def build_page() -> str:
     """Read the mockup, then swap icons, assets, header, orb and bridge."""
     html = SOURCE.read_text(encoding="utf-8")
+    # Terminal is an IDE surface, not one of WorkspaceApi's selectable modes.
+    html = re.sub(r'\s*<button type="button" data-mode="Terminal".*?</button>', '', html,
+                  count=1, flags=re.S)
+    html = html.replace(
+        '<span id="sidebarListHeading" style="margin-bottom: 18px;margin-top: 12px;" class="text-[12px] font-semibold text-sky-300">Recent conversations</span>',
+        '<span id="sidebarListHeading" style="margin-bottom: 18px;margin-top: 12px;" class="text-[12px] font-semibold text-sky-300">Recent conversations</span>'
+        '<button id="newSessionBtn" type="button" class="new-session-btn" title="New chat">＋ New</button>', 1)
     html = _lucide_icons(html)
     # Include the opening quote: otherwise the injected class attribute ends
     # early and the header loses ``flex``, which stacks it into two rows.
@@ -1432,6 +2881,9 @@ def build_page() -> str:
     html = html.replace(
         '<div class="text-[#8fa8d6] text-[11px]">tokenharbour/deepseek-v4-flash:free</div>',
         '<div id="modelValue" class="text-[#8fa8d6] text-[11px]">Reading model…</div>', 1)
+    html = html.replace('Last active: 9:42 PM', '<span id="rightLastActive">Last active · —</span>', 1)
+    html = html.replace('<div class="text-[13px] font-medium text-white">Kenya Tech Summit Plan</div>',
+                        '<div id="workspaceSessionTitle" class="text-[13px] font-medium text-white">New session</div>', 1)
     html = html.replace('<span class="text-[12px]">3 active</span>',
                         '<span id="toolsCount" class="text-[12px]">—</span>', 1)
     html = html.replace('<div class="pl-7 space-y-1.5 text-[12px]">',
@@ -1465,6 +2917,31 @@ def build_page() -> str:
 # API: everything WorkspaceApi has, plus the two window controls
 # ---------------------------------------------------------------------------
 class ImprovedApi(WorkspaceApi):
+    _CAPTURED_CLIENT_EVENTS = frozenset({
+        'mode', 'route', 'brain_switch', 'brain_model', 'reasoning',
+        'tool_start', 'tool_args', 'tool_end', 'text', 'error', 'notice',
+        'model', 'opencode_session',
+    })
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._prompt_observer = self._capture_prompt_details
+
+    def _on_client_event(self, kind: str, payload: Optional[dict[str, Any]]) -> None:
+        super()._on_client_event(kind, payload)
+        if kind in self._CAPTURED_CLIENT_EVENTS:
+            return
+        with self._lock:
+            active = self._active and not self._stop
+        if active:
+            self._emit('activity_event', {'event': str(kind or 'event'),
+                                          'payload': dict(payload or {})})
+
+    def _capture_prompt_details(self, detail: dict[str, Any]) -> None:
+        # Prompt text is sent only to this preview window and is never logged or
+        # persisted. The regular workspace has no observer and keeps its current UI.
+        self._emit("prompt_details", detail)
+
     def close_window(self) -> bool:
         win = getattr(self, "_window", None)
         if win is not None:
@@ -1476,6 +2953,77 @@ class ImprovedApi(WorkspaceApi):
         if win is not None:
             win.minimize()
         return True
+
+    def preview_attachment(self, path: str) -> dict[str, Any]:
+        """Return a bounded in-window preview for a local attachment."""
+        try:
+            import attachments
+
+            target = Path(str(path or "")).expanduser()
+            if not target.is_file():
+                raise FileNotFoundError(f"{target} is no longer on disk")
+            mime = attachments.guess_mime(target.name)
+            if mime.startswith("image/"):
+                return {"ok": True, **attachments.preview(str(target))}
+            if mime == "application/pdf":
+                if target.stat().st_size > attachments.MAX_PREVIEW_BYTES:
+                    raise ValueError("PDF is too large to preview in the workspace.")
+                data = base64.b64encode(target.read_bytes()).decode("ascii")
+                return {"ok": True, "mime": mime, "url": f"data:{mime};base64,{data}"}
+            if attachments.is_text(target, mime):
+                return {"ok": True, "mime": mime, **attachments.text_preview(str(target))}
+            return {"ok": False, "error": "This file type opens in its default app."}
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def transcribe_dictation(self, audio_base64: str, audio_format: str = "webm") -> dict[str, Any]:
+        """Transcribe a short composer recording with Freeda's local ASR worker."""
+        path = ""
+        try:
+            raw = base64.b64decode(str(audio_base64 or ""), validate=True)
+            if not raw:
+                raise ValueError("The recording is empty.")
+            if len(raw) > 15 * 1024 * 1024:
+                raise ValueError("The recording is too large to transcribe.")
+            suffix = re.sub(r"[^a-z0-9]", "", str(audio_format or "webm").lower())[:8] or "webm"
+            fd, path = tempfile.mkstemp(prefix="freeda-dictation-", suffix="." + suffix)
+            with os.fdopen(fd, "wb") as audio_file:
+                audio_file.write(raw)
+            result = subprocess.run(
+                [sys.executable, str(HERE / "transcribe_mobile.py"), path],
+                capture_output=True, text=True, timeout=180, check=False,
+            )
+            if result.returncode:
+                detail = (result.stderr or result.stdout or "Local transcription failed.").strip()
+                raise RuntimeError(detail[-400:])
+            return {"ok": True, "text": result.stdout.strip()}
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        finally:
+            if path:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+
+    def save_response_feedback(self, feedback_id: str, rating: str,
+                               session: str = "", mode: str = "",
+                               model: str = "") -> dict[str, Any]:
+        """Persist a response rating without storing prompt or answer text."""
+        try:
+            result = response_feedback.save(
+                feedback_id, rating, session=session, mode=mode, model=model,
+            )
+            return {"ok": True, **result}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def get_response_feedback(self, feedback_ids: list[str]) -> dict[str, str]:
+        """Restore ratings for the currently rendered sliding transcript window."""
+        try:
+            return response_feedback.get_many(list(feedback_ids or [])[:1000])
+        except Exception:
+            return {}
 
     # -- per-session mode ---------------------------------------------------
     def _mode_key(self) -> str:
@@ -1512,10 +3060,11 @@ class ImprovedApi(WorkspaceApi):
         if stored:
             self._emit("mode", {"mode": stored})
 
-    def ask(self, text: str, mode: str, files: Optional[list] = None) -> None:
-        """Remember the turn's mode for its session, then run the turn."""
+    def ask(self, text: str, mode: str, files: Optional[list] = None) -> dict[str, bool]:
+        """Remember the turn's mode, then start it for the preview composer."""
         self._remember_mode(mode)
-        return super().ask(text, mode, files)
+        super().ask(text, mode, files)
+        return {"ok": True}
 
     def set_mode(self, mode: str) -> dict[str, Any]:
         """The live workspace's mode gate, plus remembering a successful switch."""
@@ -1524,8 +3073,8 @@ class ImprovedApi(WorkspaceApi):
             self._remember_mode(str(result.get("mode") or mode))
         return result
 
-    def open_session(self, name: str) -> dict[str, Any]:
-        data = super().open_session(name)
+    def open_session(self, name: str, cursor: int = 0) -> dict[str, Any]:
+        data = super().open_session(name, cursor)
         if isinstance(data, dict) and data.get("ok", True):
             self._restore_mode(_session_key("chat", name))
         return data

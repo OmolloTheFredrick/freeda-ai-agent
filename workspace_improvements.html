@@ -1173,7 +1173,10 @@
       </div>
 
       <!-- Bottom Composer Bar -->
-      <div class="px-7 pb-5 pt-2 shrink-0">
+      <div id="promptBarWrap" class="px-7 pb-5 pt-2 shrink-0 relative">
+        <button id="latestTurnButton" type="button" class="latest-turn-button" aria-label="Scroll to latest message" title="Scroll to latest message" hidden>
+          <i data-lucide="arrow-down" class="ui-ico ui-ico-sm"></i>
+        </button>
         <form onsubmit="sendUserMessage(event)" class="max-w-4xl mx-auto composer-box rounded-2xl p-3">
           <textarea id="composerInput" rows="1" placeholder="Message Freeda, or type / to see tools..." class="w-full bg-transparent text-[13.5px] text-white placeholder-[#7d98c7] resize-none focus:outline-none px-1.5 pt-0.5 pb-2.5 select-text"></textarea>
           <div class="flex items-center justify-between pt-1.5 border-t border-sky-400/15">
