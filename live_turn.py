@@ -245,10 +245,13 @@ def _block_from_journal(block: dict[str, Any]) -> Optional[dict[str, Any]]:
                 "args": block.get("args") or {}, "result": block.get("result") or "",
                 "status": "error" if block.get("error") else "completed",
                 "error": bool(block.get("error"))}
-    if kind in ("notice", "route", "brain_switch"):
-        return {"type": "event", "label": str(block.get("name") or kind),
+    if kind:
+        item = {"type": "event", "label": str(block.get("name") or kind),
                 "detail": str(block.get("text") or ""), "icon": "activity",
                 "tone": "info"}
+        if isinstance(block.get("data"), dict):
+            item["payload"] = block["data"]
+        return item
     return None
 
 
@@ -338,6 +341,23 @@ def recover_turns(principal: Any, session: Any,
     """
     session = str(session or "").strip()
     if not session or not rows:
+        return list(rows)
+    # Complete code conversations need no crash recovery. Avoid reading and
+    # folding a potentially large append-only event journal on every session
+    # open or history-page request; only consult it when a prompt has no saved
+    # assistant result before the next prompt (or end of file).
+    awaiting_reply = False
+    needs_recovery = False
+    for row in rows:
+        role = str(row.get("role") or "")
+        if role == "user":
+            if awaiting_reply:
+                needs_recovery = True
+                break
+            awaiting_reply = True
+        elif role == "assistant" and awaiting_reply:
+            awaiting_reply = False
+    if not needs_recovery and not awaiting_reply:
         return list(rows)
     journal = _journal_path(principal, session)
     lines = _read_journal(journal)
@@ -656,11 +676,17 @@ def _apply_ops(data: dict[str, Any], ops: list[tuple[str, Any]]) -> None:
         elif name in {"notice", "route", "brain_switch"}:
             info = value if isinstance(value, dict) else {}
             block: dict[str, Any] = {"kind": name,
-                                     "name": str(info.get("label") or name)}
+                                     "name": str(info.get("label") or name),
+                                     "data": info}
             if name == "notice":
                 block["text"] = str(info.get("detail") or "")
             blocks.append(block)
-        # state/error keep no block; they read from `events`.
+        else:
+            # Preserve every other non-content event in turn order too. The
+            # journal's `events` array remains the raw source; this block makes
+            # it available to transcript renderers after a restart/reopen.
+            info = value if isinstance(value, dict) else {"value": value}
+            blocks.append({"kind": "event", "name": str(name), "data": info})
     del blocks[:-200]
 
 

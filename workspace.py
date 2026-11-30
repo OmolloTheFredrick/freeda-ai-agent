@@ -3446,14 +3446,13 @@ async function loadOlderTranscript() {
   if (window.lucide) lucide.createIcons();
   if (anchorEl) jumpScroll(stream.scrollTop + (anchorEl.getBoundingClientRect().top - anchorTop));
   log('loaded ' + (d.loaded_messages || 0) + ' earlier messages');
-  if (transcriptHasMore && !d.unreachable && !transcriptSession.startsWith('conv:') &&
-      stream.scrollHeight <= stream.clientHeight + 8) loadOlderTranscript();
 }
 
 stream.addEventListener('scroll', () => {
   followTail = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 80;
   updateJump();
-  if (transcriptHasMore && !transcriptLoading && !transcriptStalled && stream.scrollTop <= 400) loadOlderTranscript();
+  if (transcriptHasMore && !transcriptLoading && !transcriptStalled &&
+      stream.scrollHeight > stream.clientHeight + 8 && stream.scrollTop <= 400) loadOlderTranscript();
 });
 
 function renderTranscript(d) {
@@ -3463,7 +3462,7 @@ function renderTranscript(d) {
   for (const k in liveParts) delete liveParts[k];
   for (const k in histTools) delete histTools[k];
   stream.innerHTML = '';
-  transcriptSession = (d.session && d.session.id) || '';
+  transcriptSession = (d.session && d.session.id) || (d.name ? 'chat:' + d.name : '');
   transcriptCursor = typeof d.cursor === 'number' ? d.cursor : 0;
   transcriptHasMore = !!d.has_more;
   transcriptLoading = false;
@@ -3473,9 +3472,6 @@ function renderTranscript(d) {
   curTurn = null; curText = null;
   if (window.lucide) lucide.createIcons();
   scrollDown(true);
-  // A first page shorter than the viewport cannot scroll; fill it now.
-  if (transcriptHasMore && !transcriptSession.startsWith('conv:') &&
-      stream.scrollHeight <= stream.clientHeight + 8) loadOlderTranscript();
 }
 
 async function openSession(name) {
@@ -4661,7 +4657,7 @@ class _OpenCodeProjectService:
     # read-only replay, so it pages by messages: the newest page on open, older
     # pages on scroll-up. Pages prefer to start at a user message (so a reply
     # is not split) but still chunk a single very long assistant run.
-    _TRANSCRIPT_PAGE = 40  # messages per page
+    _TRANSCRIPT_TURNS = 8  # recent user turns shown per transcript page
 
     def __init__(self) -> None:
         self._configured_url = os.environ.get("FREEDA_OPENCODE_SERVER_URL", "").strip().rstrip("/")
@@ -5137,6 +5133,7 @@ class _OpenCodeProjectService:
     def _transcript_items(cls, messages: list[Any]) -> list[dict[str, Any]]:
         """Fold OpenCode message records into the workspace's transcript items."""
         items: list[dict[str, Any]] = []
+        turn_started_at = 0.0
         for msg in messages:
             if not isinstance(msg, dict):
                 continue
@@ -5152,10 +5149,12 @@ class _OpenCodeProjectService:
                     if files:
                         item.update(id=str(msg.get("id") or ""), files=files)
                     items.append(item)
+                    turn_started_at = cls._created(msg)
             elif mtype == "assistant":
                 message_id = str(msg.get("id") or "")
                 text_ord = 0
                 reason_ord = 0
+                final_text_item: Optional[dict[str, Any]] = None
                 for part in msg.get("content") or []:
                     if not isinstance(part, dict):
                         continue
@@ -5169,11 +5168,39 @@ class _OpenCodeProjectService:
                     elif ptype == "text":
                         text = part.get("text")
                         if isinstance(text, str) and text.strip():
-                            items.append({"kind": "assistant", "text": text,
-                                          "key": f"text:{message_id}:{text_ord}"})
+                            final_text_item = {"kind": "assistant", "text": text,
+                                               "key": f"text:{message_id}:{text_ord}"}
+                            items.append(final_text_item)
                         text_ord += 1
                     elif ptype == "tool":
                         items.append(cls._tool_item(part))
+                    elif ptype:
+                        items.append({"kind": "event", "label": ptype,
+                                      "payload": part})
+                if final_text_item is not None:
+                    stamp = msg.get("time") if isinstance(msg.get("time"), dict) else {}
+                    created_ms = int(stamp.get("created") or 0)
+                    completed_ms = int(stamp.get("completed") or created_ms)
+                    elapsed = max(0.0, (completed_ms - created_ms) / 1000.0)
+                    token_usage = msg.get("tokens") if isinstance(msg.get("tokens"), dict) else {}
+                    output_tokens = int(token_usage.get("output") or 0)
+                    if not output_tokens:
+                        try:
+                            import context_utils
+                            output_tokens = context_utils.estimate_tokens(final_text_item["text"])
+                        except Exception:
+                            output_tokens = 0
+                    try:
+                        import context_utils
+                        tps = context_utils.tokens_per_second(output_tokens, elapsed)
+                    except Exception:
+                        tps = 0.0
+                    final_text_item["turn_meta"] = {
+                        "model": _oc_model_label(msg.get("model")),
+                        "tps": tps,
+                        "tps_estimated": not bool(token_usage.get("output")),
+                        "response_at": completed_ms / 1000.0 if completed_ms else cls._created(msg),
+                    }
                 label = cls._assistant_status(msg)
                 if label:
                     # The backend/model/token line, not a step status: it renders
@@ -5212,7 +5239,29 @@ class _OpenCodeProjectService:
                 if notice:
                     items.append(notice)
             elif mtype == "woven":
-                items.extend(cls._woven_items(msg))
+                woven = cls._woven_items(msg)
+                if msg.get("role") == "user":
+                    turn_started_at = cls._created(msg)
+                else:
+                    response_at = cls._created(msg)
+                    replies = [item for item in woven if item.get("kind") == "assistant"]
+                    if replies:
+                        reply = replies[-1]
+                        try:
+                            import context_utils
+                            out_tokens = context_utils.estimate_tokens(reply.get("text") or "")
+                            tps = context_utils.tokens_per_second(
+                                out_tokens, response_at - turn_started_at)
+                        except Exception:
+                            tps = 0.0
+                        reply["turn_meta"] = {
+                            "model": str(msg.get("model") or ""), "tps": tps,
+                            "tps_estimated": tps > 0,
+                            "response_at": response_at,
+                        }
+                items.extend(woven)
+            elif mtype:
+                items.append({"kind": "event", "label": mtype, "payload": msg})
         return items
 
     @classmethod
@@ -5258,10 +5307,13 @@ class _OpenCodeProjectService:
                 elif kind == "event":
                     label = str(block.get("label") or "Event")
                     if not label.startswith(("Model ·", "Model →")):
-                        items.append({"kind": "event", "label": label,
+                        item = {"kind": "event", "label": label,
                                       "detail": str(block.get("detail") or ""),
                                       "icon": str(block.get("icon") or "activity"),
-                                      "tone": str(block.get("tone") or "info")})
+                                      "tone": str(block.get("tone") or "info")}
+                        if isinstance(block.get("payload"), dict):
+                            item["payload"] = block["payload"]
+                        items.append(item)
         else:
             reasoning = str(msg.get("reasoning") or "")
             if reasoning.strip():
@@ -5490,7 +5542,7 @@ class _OpenCodeProjectService:
         with self._transcript_lock:
             return self._transcript_locks.setdefault(session_id, threading.RLock())
 
-    _FETCH_PAGE = 50  # messages per OpenCode request
+    _FETCH_PAGE = 100  # messages per OpenCode request; usually covers eight turns
 
     def _fetch_older(self, session_id: str, entry: dict[str, Any]) -> None:
         """Pull one more (older) page from OpenCode into ``entry['messages']``.
@@ -5615,14 +5667,16 @@ class _OpenCodeProjectService:
             entry = {"messages": [], "cursor": "", "done": False,
                      "limit": self._FETCH_PAGE, "error": None}
             self._transcript_cache[session_id] = entry
-            # The export route returns the whole session in one request and
-            # skips the per-message decoding that makes /message answer 500
-            # on a single bad record, so prefer it over paging.
-            if self._load_export(session_id, entry):
-                self._weave(session_id, entry)
-                return entry
+            # Start with the newest page. Export reads the entire session in a
+            # single response and makes opening a large session wait on history
+            # the user has not asked to see yet; older pages load on demand.
             self._fetch_older(session_id, entry)
             if not entry["messages"] and entry["error"] is not None:
+                # Keep export as a recovery path for servers that cannot page
+                # this session, rather than the normal open path.
+                if self._load_export(session_id, entry):
+                    self._weave(session_id, entry)
+                    return entry
                 entry["done"] = True
                 self._transcript_cache.pop(session_id, None)
                 raw = None
@@ -5749,10 +5803,19 @@ class _OpenCodeProjectService:
         return [m for m in entry.get("messages") or []
                 if not (isinstance(m, dict) and m.get("type") == "woven")]
 
-    def _ensure_depth(self, session_id: str, entry: dict[str, Any], need: int) -> None:
-        """Fetch older pages until ``need`` messages are loaded or history ends."""
+    def _ensure_turns(self, session_id: str, entry: dict[str, Any], shown: int,
+                      turns: int) -> None:
+        """Fetch pages until the visible window contains ``turns`` user turns."""
         with self._session_lock(session_id):
-            while len(entry["messages"]) < need and not entry["done"]:
+            while not entry["done"]:
+                messages = entry["messages"]
+                end = max(0, len(messages) - shown)
+                user_turns = sum(
+                    1 for msg in messages[:end]
+                    if str(msg.get("type") or "").lower() == "user"
+                )
+                if user_turns >= turns:
+                    break
                 self._fetch_older(session_id, entry)
                 if entry["error"] is not None:
                     break
@@ -5766,11 +5829,12 @@ class _OpenCodeProjectService:
         from the end), which stays valid as older history is fetched lazily.
         """
         with self._session_lock(session_id):
-            self._ensure_depth(session_id, entry, shown + 2 * self._TRANSCRIPT_PAGE)
+            self._ensure_turns(session_id, entry, shown, self._TRANSCRIPT_TURNS)
             messages = entry["messages"]
             end = max(0, len(messages) - shown)
-            starts = self._page_starts(messages[:end], self._TRANSCRIPT_PAGE)
-            start = starts[-2] if len(starts) >= 2 else 0
+            starts = [i for i, msg in enumerate(messages[:end])
+                      if str(msg.get("type") or "").lower() == "user"]
+            start = starts[-self._TRANSCRIPT_TURNS] if len(starts) >= self._TRANSCRIPT_TURNS else 0
             window = messages[start:end]
             has_more = start > 0 or not entry["done"]
             return {
@@ -6461,6 +6525,10 @@ class WorkspaceApi:
                                        "result": item.get("result") or "",
                                        "error": bool(item.get("error")),
                                        "status": item.get("status") or "unknown"})
+                    elif part_type:
+                        blocks.append({"type": "event", "label": part_type,
+                                       "payload": part,
+                                       "icon": "activity", "tone": "info"})
                 if msg.get("error"):
                     blocks.append({"type": "event", "label": "OpenCode error",
                                    "detail": str(msg.get("error")), "icon": "alert", "tone": "error"})
@@ -6524,7 +6592,12 @@ class WorkspaceApi:
     def _hydrate_conversation_page(self, conv: str, rows: list[dict[str, Any]]) -> None:
         by_backend: dict[str, list[dict[str, Any]]] = {}
         for row in rows:
-            if row.get("role") == "assistant":
+            blocks = row.get("blocks") if isinstance(row.get("blocks"), list) else []
+            has_detail = bool(row.get("reasoning")) or any(
+                isinstance(block, dict)
+                and str(block.get("type") or "") in {"reasoning", "tool", "event", "compaction"}
+                for block in blocks)
+            if row.get("role") == "assistant" and not has_detail:
                 by_backend.setdefault(str(row.get("backend") or ""), []).append(row)
         for backend, assistant_rows in by_backend.items():
             native_rows = self._native_history_rows(conv, backend)
@@ -6622,7 +6695,7 @@ class WorkspaceApi:
         return merged
 
     def _conversation_page(self, rows: list[dict[str, Any]], cursor: int = 0,
-                           turns_per_page: int = 2, conversation: str = "") -> dict[str, Any]:
+                           turns_per_page: int = 8, conversation: str = "") -> dict[str, Any]:
         """Return a suffix or preceding page containing whole user turns."""
         total = len(rows)
         try:
@@ -6687,6 +6760,15 @@ class WorkspaceApi:
     def load_transcript_page(self, session_id: str, cursor: int = 0) -> dict[str, Any]:
         """Older messages for the open transcript, loaded as the user scrolls up."""
         session_id = str(session_id or "")
+        if session_id.startswith("chat:"):
+            try:
+                import freeda_sessions as sessions
+
+                name = session_id[len("chat:"):]
+                return {"ok": True, **sessions.open_session(name, cursor=cursor)}
+            except Exception as exc:
+                return {"ok": False, "error": f"Could not load earlier chat turns: {exc}",
+                        "items": [], "has_more": False}
         if session_id.startswith(self._CONV_PREFIX):
             try:
                 import code_backend
@@ -7514,7 +7596,7 @@ class WorkspaceApi:
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message}
 
-    def open_session(self, name: str) -> dict[str, Any]:
+    def open_session(self, name: str, cursor: int = 0) -> dict[str, Any]:
         """Load a transcript for display and continue it on the next turn."""
         with self._lock:
             if self._active:
@@ -7524,7 +7606,7 @@ class WorkspaceApi:
         except Exception as exc:  # pragma: no cover - defensive
             return {"ok": False, "error": str(exc)}
         try:
-            data = sessions.open_session(name)
+            data = sessions.open_session(name, cursor=cursor)
         except Exception as exc:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         # Remember which chat transcript is now live, so a later mode change can
@@ -8256,10 +8338,18 @@ class WorkspaceApi:
     def _run(self, text: str) -> None:
         started = time.monotonic()
         reply, error, usage, context = "", None, {}, None
+        result: dict[str, Any] = {}
+        response_at = 0.0
         try:
             import assistant
 
-            result = assistant.ask(text, source="workspace") or {}
+            prompt_observer = getattr(self, "_prompt_observer", None)
+            if callable(prompt_observer):
+                result = assistant.ask(text, source="workspace",
+                                       prompt_observer=prompt_observer) or {}
+            else:
+                result = assistant.ask(text, source="workspace") or {}
+            response_at = time.time()
             reply = result.get("reply") or ""
             error = result.get("error")
             usage = result.get("usage") or {}
@@ -8326,6 +8416,12 @@ class WorkspaceApi:
             self._js(f"window.FreedaBridge && FreedaBridge.setTps({float(tps):.1f})")
         else:
             self._js("window.FreedaBridge && FreedaBridge.setTps(null)")
+        if reply:
+            self._emit("turn_metrics", {
+                "model": str(result.get("model") or ""),
+                "tps": float(tps or 0.0),
+                "response_at": response_at or time.time(),
+            })
         self._js("window.FreedaBridge && FreedaBridge.usageChanged && FreedaBridge.usageChanged()")
         self._emit("done", {})
 

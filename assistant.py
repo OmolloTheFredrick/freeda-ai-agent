@@ -409,7 +409,7 @@ class B:
         except ValueError: pass
 
     # -- the turn -----------------------------------------------------------
-    def ask(s, t, source="orb"):
+    def ask(s, t, source="orb", prompt_observer=None):
         t = clip_prompt(t)
         if not t:
             return {"reply": "", "error": None}
@@ -440,6 +440,10 @@ class B:
                                   session=session)
 
         def forward_event(kind, payload):
+            if kind == "prompt_details" and callable(prompt_observer):
+                try: prompt_observer(dict(payload or {}))
+                except Exception: pass
+                return
             live_turn.event(turn_id, kind, payload)
             # A stop requested from another surface aborts the owner's turn.
             if live_turn.stop_requested(turn_id):
@@ -473,6 +477,37 @@ class B:
                         user_content = f"{t}\n\n{block}"
                 except Exception:  # noqa: BLE001 - retrieval is best effort
                     user_content = t
+                if callable(prompt_observer):
+                    injected = ""
+                    try:
+                        import attachments as _attachments
+                        visible, _files = _attachments.split(user_content)
+                    except Exception:
+                        visible = user_content
+                    try:
+                        from freeda_core import inject as _inject
+                        authored = _inject.request(visible)
+                    except Exception:
+                        authored = t
+                    at = visible.find(authored) if authored else -1
+                    if at >= 0:
+                        injected = (visible[:at] + visible[at + len(authored):]).strip()
+                    else:
+                        injected = visible if visible != authored else ""
+                    try:
+                        _display_text, _file_rows = _attachments.split(t)
+                        _attachment_block = t[len(_display_text):].strip()
+                        if _attachment_block:
+                            injected = "\n\n".join(x for x in (injected, _attachment_block) if x)
+                    except Exception:
+                        pass
+                    try:
+                        prompt_observer({"system_prompt": str(s.sp or ""),
+                                         "system_label": "Freeda's configured system prompt",
+                                         "system_note": "The selected backend may add model, tool, or provider instructions.",
+                                         "injected_prompt": injected})
+                    except Exception:
+                        pass
                 R = s.c.chat(
                     [{"role": "system", "content": s.sp},
                      {"role": "user", "content": user_content}],

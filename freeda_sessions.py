@@ -126,10 +126,10 @@ def _provider_of(name: str) -> str:
     return "pyclaw" if DATE_RE.match(provider) else provider
 
 
-def describe(path: Path) -> dict[str, Any]:
+def describe(path: Path, entries: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Summarize one transcript file without loading it into a session."""
     path = Path(path)
-    entries = _entries(path)
+    entries = _entries(path) if entries is None else entries
     sid = ""
     users: list[str] = []
     assistant = 0
@@ -599,7 +599,8 @@ def _with_reasoning(order: list[dict[str, Any]], path: Path) -> list[dict[str, A
     return out
 
 
-def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:
+def read_transcript(path: Path, max_items: int = MAX_ITEMS, *,
+                    cursor: int = 0, turns_per_page: int = 8) -> dict[str, Any]:
     """Group a transcript into display items for the workspace chat area.
 
     Items are ``{"kind": "user"|"assistant", "text": str}`` and
@@ -619,11 +620,15 @@ def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:
         if role == "user":
             text = _content_text(message.get("content")).strip()
             if text:
-                order.append({"kind": "user", "text": text, "_anchor": str(entry.get("id") or "")})
+                order.append({"kind": "user", "text": text,
+                              "_anchor": str(entry.get("id") or ""),
+                              "_ts": _entry_timestamp(entry)})
         elif role == "assistant":
             text = _content_text(message.get("content")).strip()
             if text:
-                order.append({"kind": "assistant", "text": text})
+                order.append({"kind": "assistant", "text": text,
+                              "_ts": _entry_timestamp(entry),
+                              "_model": message.get("model") or entry.get("model") or ""})
             for call in message.get("tool_calls") or []:
                 if not isinstance(call, dict):
                     continue
@@ -656,9 +661,24 @@ def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:
                     item["error"] = True
 
     order = _with_reasoning(order, path)
-    truncated = len(order) > max_items
-    items = order[-max_items:] if truncated else order
-    info = describe(path)
+    info = describe(path, entries)
+    _attach_turn_metrics(order, info["id"])
+    user_positions = [i for i, item in enumerate(order) if item.get("kind") == "user"]
+    total_turns = len(user_positions)
+    try:
+        shown = max(0, min(total_turns, int(cursor)))
+    except (TypeError, ValueError):
+        shown = 0
+    try:
+        page_turns = max(1, int(turns_per_page))
+    except (TypeError, ValueError):
+        page_turns = 8
+    end_turn = total_turns - shown
+    start_turn = max(0, end_turn - page_turns)
+    start_item = user_positions[start_turn] if start_turn < end_turn else 0
+    end_item = user_positions[end_turn] if end_turn < total_turns else len(order)
+    items = order[start_item:end_item] if total_turns else order[-max_items:]
+    has_more = start_turn > 0
     stored = record(info["id"])
     return {
         "name": path.name,
@@ -667,18 +687,85 @@ def read_transcript(path: Path, max_items: int = MAX_ITEMS) -> dict[str, Any]:
         "title": str(stored.get("title") or "") or heuristic_title(info["first_prompt"]),
         "turns": info["turns"],
         "items": items,
-        "truncated": truncated,
+        "truncated": has_more,
         "total_items": len(order),
+        "cursor": total_turns - start_turn,
+        "has_more": has_more,
+        "loaded_messages": len(items),
         "context": _context_for(info, items, stored),
     }
 
 
-def open_session(name: str) -> dict[str, Any]:
+def _entry_timestamp(entry: dict[str, Any]) -> float:
+    try:
+        return float(entry.get("ts") or entry.get("timestamp") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _attach_turn_metrics(items: list[dict[str, Any]], session_id: str) -> None:
+    """Attach persisted model, throughput and completion time to each reply."""
+    metric_rows: list[dict[str, Any]] = []
+    if session_id:
+        try:
+            import usage_metrics
+
+            metric_rows = [row for row in usage_metrics.turns()
+                           if row.get("sid") == session_id
+                           and str(row.get("src") or "") not in {"opencode", "copilot", "codex"}]
+        except Exception:
+            metric_rows = []
+    used_rows: set[int] = set()
+    user_positions = [i for i, item in enumerate(items) if item.get("kind") == "user"]
+    for turn_index, start in enumerate(user_positions):
+        end = user_positions[turn_index + 1] if turn_index + 1 < len(user_positions) else len(items)
+        replies = [item for item in items[start + 1:end] if item.get("kind") == "assistant"]
+        if not replies:
+            continue
+        reply = replies[-1]
+        prompt_at = float(items[start].get("_ts") or 0.0)
+        finished_at = float(reply.get("_ts") or 0.0)
+        candidates = sorted(
+            (abs(float(row.get("ts") or 0.0) - finished_at), index, row)
+            for index, row in enumerate(metric_rows) if index not in used_rows
+        )
+        distance, metric_index, metric = candidates[0] if candidates else (0.0, -1, {})
+        if metric_index >= 0 and (not finished_at or distance < 3600):
+            used_rows.add(metric_index)
+        model = str(reply.get("_model") or "")
+        if isinstance(reply.get("_model"), dict):
+            raw_model = reply["_model"]
+            model = "/".join(str(raw_model.get(key) or "") for key in ("provider", "id") if raw_model.get(key))
+        provider, model_id = str(metric.get("prov") or ""), str(metric.get("model") or "")
+        if provider and model_id:
+            model = f"{provider}/{model_id}"
+        elif model_id:
+            model = model_id
+        tps = float(metric.get("tps") or 0.0)
+        estimated = False
+        if tps <= 0 and finished_at > prompt_at > 0:
+            try:
+                import context_utils
+
+                output_tokens = int(metric.get("out") or context_utils.estimate_tokens(reply.get("text") or ""))
+                tps = context_utils.tokens_per_second(output_tokens, finished_at - prompt_at)
+                estimated = tps > 0
+            except Exception:
+                pass
+        reply["turn_meta"] = {"model": model, "tps": tps,
+                              "response_at": finished_at or float(metric.get("ts") or 0.0),
+                              "tps_estimated": estimated}
+    for item in items:
+        item.pop("_ts", None)
+        item.pop("_model", None)
+
+
+def open_session(name: str, cursor: int = 0, turns_per_page: int = 8) -> dict[str, Any]:
     """Read a sidebar row by filename."""
     path = session_path(name)
     if not path.exists():
         raise FileNotFoundError(f"no such session: {path.name}")
-    return read_transcript(path)
+    return read_transcript(path, cursor=cursor, turns_per_page=turns_per_page)
 
 
 def rename(name: str, title: str) -> bool:

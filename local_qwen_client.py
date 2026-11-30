@@ -425,11 +425,10 @@ def _trim_transcript(session: Any, budget: int) -> int:
     """
     if budget <= 0 or not getattr(session, "messages", None):
         return 0
-    try:
-        if session.estimate_tokens() <= budget:
-            return 0
-    except Exception:
-        return 0
+    # Avoid asking the provider tokenizer to count the entire transcript on
+    # every reopen. That can turn a local session switch into a full model-side
+    # tokenization pass. The reverse scan below uses the same conservative
+    # serialized-size estimate to retain the newest context within budget.
     kept: list[Any] = []
     used = 0
     for message in reversed(session.messages):
@@ -2095,6 +2094,24 @@ class LocalLMClient:
                 prompt = self._timeout_continuation(resume)
             else:
                 prompt = str(resume.get("prompt") or user_text)
+        if callable(on_event):
+            try:
+                from freeda_core import inject as _prompt_inject
+                import attachments as _prompt_attachments
+                visible_prompt, _prompt_files = _prompt_attachments.split(user_text)
+                authored_prompt = _prompt_inject.request(visible_prompt)
+                prompt_at = visible_prompt.find(authored_prompt) if authored_prompt else -1
+                injected_prompt = ((visible_prompt[:prompt_at] +
+                                    visible_prompt[prompt_at + len(authored_prompt):]).strip()
+                                   if prompt_at >= 0 else "")
+                on_event("prompt_details", {
+                    "system_prompt": str(system or ""),
+                    "system_label": "Effective system prompt for this model call",
+                    "system_note": f"Provider: {prov.name} · Model: {prov.model}",
+                    "injected_prompt": injected_prompt,
+                })
+            except Exception:  # noqa: BLE001 - prompt inspection must never break a turn
+                pass
         max_turns = 1 if plan.lean else None
         mark = _transcript_mark(session) if persistent and self.persist else None
 
