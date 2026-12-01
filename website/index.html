@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cora AI — the colleague who remembers</title>
+<meta name="description" content="Cora is a local-first, governed AI chief of staff. She works with you, asks before she acts, and remembers what matters. Built in Nairobi for Kenya and emerging markets.">
+<meta name="theme-color" content="#070c1c">
+<meta property="og:title" content="Cora AI — the colleague who remembers">
+<meta property="og:description" content="A local-first, self-directed, governed AI operating system. Asks before she acts. Remembers what matters.">
+<meta property="og:image" content="assets/cora-face.webp">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="bg-grid" aria-hidden="true"></div>
+<div class="bg-glow" aria-hidden="true"></div>
+<div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
+
+<header class="nav" id="nav">
+  <a class="brand" href="#top" aria-label="Cora AI home">
+    <img src="assets/cora-avatar.webp" alt="" width="32" height="32">
+    <span>Cora<em>AI</em></span>
+  </a>
+  <nav class="nav-links" aria-label="Sections">
+    <a href="#demo">Demo</a>
+    <a href="#day">A day</a>
+    <a href="#memory">Memory</a>
+    <a href="#trust">Trust</a>
+    <a href="#router">Models</a>
+    <a href="#kenya">Kenya</a>
+    <a href="#plans">Plans</a>
+  </nav>
+  <a class="btn btn-sm" href="#join">Join early access</a>
+  <button class="nav-toggle" aria-label="Menu" aria-expanded="false"><span></span><span></span></button>
+</header>
+
+<main id="top">
+<!-- HERO -->
+<section class="hero">
+  <canvas id="neural" aria-hidden="true"></canvas>
+  <div class="hero-copy">
+    <p class="eyebrow reveal"><span class="pulse-dot"></span> Local-first · Governed · Built in Nairobi</p>
+    <h1 class="reveal">The agent that <em>works with you</em>, asks before she acts, and <span class="grad">remembers what matters.</span></h1>
+    <p class="lede reveal">Cora is an AI chief of staff that lives on your Mac. She plans your day, writes your code, watches your M-Pesa, finds your next job, and never takes a consequential step without your yes.</p>
+    <div class="hero-cta reveal">
+      <a class="btn" href="#demo">See Cora at work <span aria-hidden="true">→</span></a>
+      <a class="btn btn-ghost" href="#day">Walk through a day</a>
+    </div>
+    <dl class="stats reveal" id="stats">
+      <div><dt data-count="115">0</dt><dd>k lines of working code</dd></div>
+      <div><dt data-count="1079">0</dt><dd>automated tests</dd></div>
+      <div><dt data-count="129">0</dt><dd>recorded design decisions</dd></div>
+      <div><dt data-count="6">0</dt><dd>surfaces, one memory</dd></div>
+    </dl>
+  </div>
+  <div class="hero-visual reveal" id="orb">
+    <svg class="hud" viewBox="0 0 400 400" aria-hidden="true">
+      <circle cx="200" cy="200" r="186" class="hud-dash"/>
+      <circle cx="200" cy="200" r="172" class="hud-thin"/>
+      <path d="M 70 70 A 186 186 0 0 1 150 22" class="hud-arc"/>
+      <path d="M 250 22 A 186 186 0 0 1 330 70" class="hud-arc a2"/>
+      <ellipse cx="200" cy="215" rx="196" ry="58" class="hud-orbit"/>
+    </svg>
+    <div class="sphere"></div>
+    <img class="face" src="assets/cora-face.webp" alt="Cora — a luminous neural portrait" width="760" height="659">
+    <div class="modes-fan" id="modesFan" role="toolbar" aria-label="Cora modes"></div>
+    <div class="orb-name"><b>Cora</b><span class="orb-wave" aria-hidden="true"></span></div>
+    <div class="orb-ctl"><button aria-label="Talk to Cora">🎙</button><button aria-label="Send" id="orbSend">→</button></div>
+    <p class="orb-cap" id="orbCap">Local · chat mode</p>
+    <div class="float-card fc1"><span class="dot ok"></span>Remembered: <b>no Nairobi CBD roles</b></div>
+    <div class="float-card fc2"><span class="dot warn"></span>Waiting for approval · <b>Submit application?</b></div>
+  </div>
+  <svg class="mountains" viewBox="0 0 1440 220" preserveAspectRatio="none" aria-hidden="true"><path d="M0 220V150l90-30 80 22 110-58 90 40 70-20 120 48 100-62 90 30 140-70 110 60 90-24 120 52 110-40 120 30v102z" fill="#0b1636" opacity=".9"/><path d="M0 220v-40l140-26 120 22 160-30 140 34 160-22 180 30 160-26 220 30 160-12v40z" fill="#081028"/></svg>
+  <a class="scroll-hint" href="#is" aria-label="Scroll"><span></span></a>
+</section>
+
+<!-- MARQUEE -->
+<div class="marquee" aria-hidden="true">
+  <div class="track">
+    <span>Memory with provenance</span><i>✦</i><span>Approval cards</span><i>✦</i><span>Kill switch</span><i>✦</i><span>Swahili &amp; Sheng</span><i>✦</i><span>M-Pesa native</span><i>✦</i><span>Local MLX models</span><i>✦</i><span>Redaction before egress</span><i>✦</i><span>Code mode</span><i>✦</i><span>Forget cascade</span><i>✦</i><span>Weekly retrospective</span><i>✦</i>
+    <span>Memory with provenance</span><i>✦</i><span>Approval cards</span><i>✦</i><span>Kill switch</span><i>✦</i><span>Swahili &amp; Sheng</span><i>✦</i><span>M-Pesa native</span><i>✦</i><span>Local MLX models</span><i>✦</i><span>Redaction before egress</span><i>✦</i><span>Code mode</span><i>✦</i><span>Forget cascade</span><i>✦</i><span>Weekly retrospective</span><i>✦</i>
+  </div>
+</div>
+
+<!-- IS / IS NOT -->
+<section class="section" id="is">
+  <div class="sec-head reveal">
+    <p class="kicker">01 — What Cora is</p>
+    <h2>Not another chatbot. <em>A colleague.</em></h2>
+    <p>A chatbot forgets you when the tab closes. Cora keeps a thread of your life, works when you are away, and explains herself when you ask.</p>
+  </div>
+  <div class="isnot reveal">
+    <div class="isnot-toggle" role="tablist">
+      <button role="tab" class="on" data-side="is" aria-selected="true">Cora is</button>
+      <button role="tab" data-side="not" aria-selected="false">Cora is not</button>
+      <i class="pill"></i>
+    </div>
+    <div class="isnot-grid" data-side="is">
+      <article><b>Local-first</b><span>Memory, identity and tools live on your Mac in SQLite you can open.</span><s>A cloud service</s><span class="n">Your data does not live on someone else's server.</span></article>
+      <article><b>Self-directed</b><span>She plans, researches and drafts on a schedule while you sleep.</span><s>A chatbot</s><span class="n">She doesn't wait for you to type before thinking.</span></article>
+      <article><b>Governed</b><span>Every send, payment, deletion and submission waits on your approval card.</span><s>Unbraked</s><span class="n">No consequential action without a yes. One switch stops everything.</span></article>
+      <article><b>Explainable</b><span>Every memory carries its source, every lesson its trigger, every rule its ratification.</span><s>A black box</s><span class="n">"Why do you think that?" always has an answer.</span></article>
+      <article><b>Multi-brain</b><span>Base, Work, Code, Utility and Vision brains, each routed by cost and privacy.</span><s>A model wrapper</s><span class="n">Not tied to one provider. Local first, cloud when it's worth it.</span></article>
+      <article><b>Rooted</b><span>Speaks Swahili, reads M-Pesa, meets you on WhatsApp, Telegram, SMS and TV.</span><s>Generic</s><span class="n">Not an American assistant translated for Kenya. Built here.</span></article>
+    </div>
+  </div>
+</section>
+
+<!-- DEMO -->
+<section class="section" id="demo">
+  <div class="sec-head reveal">
+    <p class="kicker">02 — Try her</p>
+    <h2>What working with Cora <em>feels like</em>.</h2>
+    <p>Pick a moment. This is the real workspace look: the fold rows, the approval cards, the provenance. Click the cards when she asks.</p>
+  </div>
+  <div class="demo-wrap reveal">
+  <div class="app" id="app">
+    <aside class="pane-left">
+      <div class="who"><span class="av-ring"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span><b>Amani</b><span class="conn"><i></i>Connected</span></div>
+      <div class="search">Search chats, files, projects…</div>
+      <nav class="lnav"><span>💬 Chats</span><span class="on">🗂 Projects</span></nav>
+      <p class="proj"><b>duka-app · sessions</b><span class="chip xs">+ New</span></p>
+      <div class="scenes" role="tablist" aria-label="Scenarios">
+        <button class="scene on" data-scene="briefing"><i>☀️</i><span><b>Morning briefing</b><small>Base · local MLX · 06:00</small></span></button>
+        <button class="scene" data-scene="plate"><i>🗂</i><span><b>What's on my plate?</b><small>Work · 3 sources</small></span></button>
+        <button class="scene" data-scene="apply"><i>💼</i><span><b>Apply to a job</b><small>Career · 2 approvals</small></span></button>
+        <button class="scene" data-scene="remember"><i>📌</i><span><b>Remember a preference</b><small>Memory · provenance</small></span></button>
+        <button class="scene" data-scene="forget"><i>🧹</i><span><b>Forget a supplier</b><small>Forget cascade</small></span></button>
+        <button class="scene" data-scene="code"><i>›_</i><span><b>Fix a failing test</b><small>Code · OpenCode</small></span></button>
+        <button class="scene" data-scene="recover"><i>⟲</i><span><b>Recover a broken turn</b><small>Turn recovery</small></span></button>
+        <button class="scene" data-scene="diagnose"><i>🩺</i><span><b>Diagnose yourself</b><small>self_inspect</small></span></button>
+      </div>
+      <div class="orb-dock"><span class="idle" id="orbState">Idle</span><span class="voice">Speech off <button type="button" id="speechBtn" aria-label="Toggle speech" aria-pressed="false">🔇</button></span><div class="halo2"></div><div class="comet"></div><img src="assets/cora-face.webp" alt=""><div class="disc"></div><div class="dock-wave" aria-hidden="true"></div></div>
+    </aside>
+    <div class="pane-mid">
+      <div class="mid-bar"><span class="sq">▭</span><span class="sq">💬</span><b id="sessTitle">Morning briefing</b><span class="grow"></span><span class="pill-btn">⇪ Share</span><span class="pill-btn">Export ⋯</span><span class="sq round">&lt;/&gt;</span></div>
+      <div class="stream" id="stream" aria-live="polite"></div>
+      <div class="composer">
+        <div class="cmp-input" id="composerInput">Message Cora, or type / to see tools…</div>
+        <div class="cmp-row"><span class="ic">📎</span><span class="ic">/</span><span class="chip xs" id="toolsChip">0 tools · Chat ⌄</span><span class="grow"></span><span class="ic round">🎙</span><button class="send" id="replay">Replay ↻</button></div>
+      </div>
+    </div>
+    <aside class="pane-right">
+      <div class="info"><p class="ih">✦ Session info <span>⌄</span></p><p class="sn" id="infoName">Morning briefing</p><p class="la">Last active · now</p>
+        <p class="row"><span>&lt;/&gt; <b id="infoMode">Chat</b></span><span class="act">Active</span></p>
+        <p class="row sub"><span id="infoModel">Local · mlx/qwen3-8b</span></p>
+        <p class="row"><span>🔧 Tools use</span><span id="infoTools">0 active ›</span></p>
+        <p class="row"><span>◔ Context</span><span class="ctx"><i id="ctxBar"></i></span></p>
+        <p class="row"><span>🗎 Session log</span><span>›</span></p>
+      </div>
+      <div class="info small"><p class="ih">✦ Workspace <span>›</span></p></div>
+      <div class="info small"><p class="ih">🔗 Related resources <span>›</span></p><div id="related" class="related"></div></div>
+    </aside>
+  </div>
+  <div class="phone mirror" id="phone" data-view="chat" aria-label="Phone mirror">
+    <div class="phone-notch"></div>
+    <div class="ph-view ph-chat">
+      <div class="ph-head"><button type="button" class="ph-menu" data-view="home" aria-label="Home">‹</button><img src="assets/cora-avatar.webp" alt=""><span><b>Cora</b><small><i></i>Connected</small></span></div>
+      <div class="ph-stream" id="phStream"></div>
+      <div class="ph-cmp">📎 🎙 <span>Ask Cora anything…</span><b>▶</b></div>
+    </div>
+    <div class="ph-view ph-home">
+      <h5>Cora</h5><small class="ph-conn"><i></i>Connected</small>
+      <div class="ph-orb"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92" class="hud-dash"/><circle cx="100" cy="100" r="80" class="hud-thin"/><path d="M128 14a90 90 0 0 1 40 26" class="hud-arc"/></svg><img src="assets/cora-face.webp" alt=""><span class="ph-orb-name">Cora</span><div class="disc"></div></div>
+      <div class="ph-actions"><button type="button" data-view="chat">New session</button><button type="button" data-view="chat">Continue</button></div>
+      <div class="ph-sep"><b>Recent</b> · <span>Projects</span></div>
+      <button type="button" class="ph-recent" data-view="chat"><span id="phRecent">Morning briefing</span><small>now</small></button>
+      <p class="ph-busy">Cora is still working; try again when the turn finishes.</p>
+      <div class="ph-sep links"><span>Browse all</span> · <span>Music</span> · <span>Video</span></div>
+    </div>
+    <div class="ph-view ph-explore">
+      <h5>Explore</h5>
+      <div class="ph-grid"><span><img src="assets/radio.webp" alt="">Radio</span><span><img src="assets/music.webp" alt="">Music</span><span><img src="assets/video.webp" alt="">Video</span><span><img src="assets/movie.webp" alt="">Movies</span><span><img src="assets/workspace.webp" alt="">Projects</span><span><img src="assets/terminal.webp" alt="">Sessions</span></div>
+      <p class="ph-note">Capital FM · Ghetto Radio · Radio Jambo, live.</p>
+    </div>
+    <div class="ph-tabs"><button type="button" data-view="home">⌂ Home</button><button type="button" data-view="explore">▤ Explore</button></div>
+  </div>
+  </div>
+  <p class="demo-note reveal">Same turn, every surface — approve on your phone and your Mac continues.</p>
+</section>
+
+<!-- DAY -->
+<section class="section" id="day">
+  <div class="sec-head reveal">
+    <p class="kicker">03 — A day with Cora</p>
+    <h2>She starts before you <em>wake up</em>.</h2>
+    <p>Scheduled jobs propose; they never ask. Drag through the day to see what runs, and what waits for you.</p>
+  </div>
+  <div class="day reveal">
+    <div class="sky" id="sky"><div class="sun" id="sun"></div></div>
+    <div class="clock"><span id="clockTime">06:00</span><small id="clockLabel">Career agent</small></div>
+    <input type="range" id="dayRange" min="0" max="9" step="1" value="1" aria-label="Time of day">
+    <ol class="ticks" id="ticks"></ol>
+    <div class="day-card" id="dayCard"></div>
+  </div>
+</section>
+
+<!-- MEMORY -->
+<section class="section" id="memory">
+  <div class="sec-head reveal">
+    <p class="kicker">04 — Memory</p>
+    <h2>Four tiers. <em>Every fact has a source.</em></h2>
+    <p>Cora remembers like a good colleague: what you're doing now, what you decided, what you prefer, and how to do things — and she can tell you where each came from.</p>
+  </div>
+  <div class="mem reveal">
+    <div class="mem-stack" id="memStack">
+      <button class="tier on" data-tier="0"><i>T1</i><span>Short-term context</span><small>this conversation</small></button>
+      <button class="tier" data-tier="1"><i>T2</i><span>Working memory</span><small>the task at hand</small></button>
+      <button class="tier" data-tier="2"><i>T3</i><span>Long-term memory</span><small>facts · preferences · lessons</small></button>
+      <button class="tier" data-tier="3"><i>T4</i><span>Procedural skills</span><small>how to do things</small></button>
+      <button class="tier" data-tier="4"><i>∞</i><span>Episodic archive</span><small>“when did we decide that?”</small></button>
+    </div>
+    <div class="mem-detail" id="memDetail"></div>
+  </div>
+
+  <div class="forget reveal">
+    <div>
+      <p class="kicker">Forget cascade</p>
+      <h3>When you say forget, <em>it's gone</em> — and so is everything built on it.</h3>
+      <p>Deleting a memory also retires the lessons and events derived from it. No orphaned beliefs.</p>
+      <button class="btn" id="forgetBtn">“Forget everything about the Nakuru supplier”</button>
+    </div>
+    <div class="graph" id="graph" aria-label="Memory graph">
+      <svg viewBox="0 0 400 260" id="graphSvg"></svg>
+      <p class="graph-out" id="graphOut"></p>
+    </div>
+  </div>
+</section>
+
+<!-- TRUST / SELF -->
+<section class="section" id="trust">
+  <div class="sec-head reveal">
+    <p class="kicker">05 — Governance</p>
+    <h2>She grows. <em>You stay in charge.</em></h2>
+    <p>Cora's self-model has five layers. The deeper the layer, the harder it is to change — and the core cannot be changed at all.</p>
+  </div>
+  <div class="self reveal">
+    <div class="onion" id="onion">
+      <button data-l="4" style="--s:1"><span>Lessons</span></button>
+      <button data-l="3" style="--s:.8"><span>Goals</span></button>
+      <button data-l="2" style="--s:.6"><span>Style</span></button>
+      <button data-l="1" style="--s:.4"><span>Principles</span></button>
+      <button data-l="0" class="on" style="--s:.2"><span>Core</span></button>
+    </div>
+    <div class="self-copy">
+      <div class="layer-info" id="layerInfo"></div>
+      <div class="ratify" id="ratify">
+        <p class="tag">Sunday · Weekly retrospective</p>
+        <p class="ratify-q">I'd like to adopt a new principle:</p>
+        <blockquote>“Before drafting any email to a client, check the last three threads with them for tone.”</blockquote>
+        <p class="why">Why: you edited my client drafts for tone 4 times this month.</p>
+        <div class="actions"><button class="chip ok" data-r="ok">Ratify</button><button class="chip" data-r="skip">Skip</button><button class="chip" data-r="edit">Edit</button></div>
+        <p class="ratify-out" id="ratifyOut"></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="safety reveal">
+    <article><h4>Approval cards</h4><p>Sends, payments, submissions and deletions pause on a card in every surface. Approve on your phone, it continues on your Mac.</p></article>
+    <article><h4>Kill switch</h4><p><code>FREEDA_AUTONOMY=0</code> halts every scheduled job instantly. Stop on one surface stops all of them.</p></article>
+    <article><h4>Narrowed grants</h4><p>Sub-agents get only the tools their task needs. Their approval requests bubble up to you.</p></article>
+    <article><h4>Taint tracking</h4><p>Text from the web is marked untrusted, and it stays marked through every hand-off.</p></article>
+    <article><h4>Redaction first</h4><p>Phone numbers, IDs, keys and amounts are masked before anything leaves your machine.</p></article>
+    <article><h4>Budgets</h4><p>Curiosity is capped: three research wonders a day, fifty cents of compute. Checked at 03:00.</p></article>
+  </div>
+</section>
+
+<!-- ROUTER -->
+<section class="section" id="router">
+  <div class="sec-head reveal">
+    <p class="kicker">06 — Model router</p>
+    <h2>The right brain for each job. <em>Privacy decides first.</em></h2>
+    <p>Every model carries a data policy. Pick what may leave your machine; the router does the rest — and escalates after two failures.</p>
+  </div>
+  <div class="router reveal">
+    <div class="router-ctl">
+      <p class="tag">Data may go to</p>
+      <div class="seg" id="policySeg" role="radiogroup" aria-label="Data policy">
+        <button role="radio" data-p="local">Local only</button>
+        <button role="radio" data-p="notrain" class="on">No-train cloud</button>
+        <button role="radio" data-p="any">Any provider</button>
+      </div>
+      <div class="redact">
+        <p class="tag">Redaction preview — type anything</p>
+        <textarea id="redactIn" rows="3" spellcheck="false">Send KES 4,500 to Wanjiru on 0712 345 678, ID 23456789, key sk-live-9f8a7b6c5d</textarea>
+        <pre id="redactOut"></pre>
+      </div>
+    </div>
+    <div class="brains" id="brains"></div>
+  </div>
+</section>
+
+<!-- SURFACES -->
+<section class="section" id="surfaces">
+  <div class="sec-head reveal">
+    <p class="kicker">07 — Everywhere you are</p>
+    <h2>One Cora. <em>Six surfaces.</em> One memory.</h2>
+    <p>Start a thought on your phone, finish it at your desk. Every surface shows the same live turn and the same approval cards.</p>
+  </div>
+  <div class="surfaces reveal">
+    <article class="sf big"><img src="assets/workspace.webp" alt="" width="56" height="56"><h4>Desktop workspace</h4><p>Chat, plan, work and code modes, projects, sessions, terminals and an IDE overlay — with OpenCode, Codex and Copilot as code backends.</p><span class="badge live">Live</span></article>
+    <article class="sf"><canvas class="globe orb-mini" aria-hidden="true"></canvas><h4>The orb</h4><p>A floating presence that listens, speaks and fans out modes around itself. The mini orb fans out your apps. <a href="#" class="try-orb">Try it in the corner ↘</a></p><span class="badge live">Live</span></article>
+    <article class="sf"><img src="assets/terminal.webp" alt="" width="56" height="56"><h4>CLI &amp; TUI</h4><p><code>freeda brain</code>, radio, music and video from any terminal.</p><span class="badge live">Live</span></article>
+    <article class="sf"><div class="glyph">📱</div><h4>Phone</h4><p>Expo app over a private relay. Approve cards from anywhere.</p><span class="badge live">Live</span></article>
+    <article class="sf"><div class="glyph">✈️</div><h4>Telegram &amp; WhatsApp</h4><p>/status, /mode work, or just talk. SMS for basic phones.</p><span class="badge beta">Telegram live</span></article>
+    <article class="sf"><img src="assets/radio.webp" alt="" width="56" height="56"><h4>Media hub &amp; TV</h4><p>Kenyan radio, music, film and an Android TV client.</p><span class="badge live">Live</span></article>
+  </div>
+</section>
+
+<!-- KENYA -->
+<section class="section" id="kenya">
+  <div class="kenya reveal">
+    <div>
+      <p class="kicker">08 — Built for here</p>
+      <h2>Habari ya asubuhi. <em>She speaks your money.</em></h2>
+      <p>Cora reads M-Pesa messages on your device, files every shilling, and tells you where your week went. In English, Swahili or Sheng.</p>
+      <ul class="ticks-list">
+        <li>M-Pesa parsing, balances and spend summaries — on device</li>
+        <li>Swahili and Sheng understood, answered in kind</li>
+        <li>Meets you on WhatsApp, Telegram, SMS and TV</li>
+        <li>Priced in KES. One flat fee. No API keys.</li>
+      </ul>
+    </div>
+    <div class="phone">
+      <div class="phone-notch"></div>
+      <div class="sms" id="sms">
+        <p class="sms-in">QK7H2M9XLP Confirmed. Ksh2,350.00 paid to NAIVAS WESTLANDS. on 12/11/26 at 6:41 PM. New M-PESA balance is Ksh18,220.40.</p>
+      </div>
+      <div class="parsed" id="parsed"></div>
+      <button class="btn btn-sm" id="parseBtn">Parse with Cora</button>
+    </div>
+  </div>
+</section>
+
+<!-- PLANS -->
+<section class="section" id="plans">
+  <div class="sec-head reveal">
+    <p class="kicker">09 — Cora Gateway</p>
+    <h2>One key. One flat fee <em>in shillings</em>.</h2>
+    <p>No model management, no token meters, no provider contracts. Cora Gateway routes to the right model under the policy you choose. Pricing is announced at launch.</p>
+  </div>
+  <div class="plans reveal">
+    <article class="plan"><h4>Basic</h4><p class="price">KES <span>· flat monthly</span></p><ul><li>Local MLX models for chat</li><li>Free and low-cost models for work</li><li>OpenCode for code</li><li>All surfaces, full memory</li></ul><a class="btn btn-ghost" href="#join">Join the waitlist</a></article>
+    <article class="plan hot"><span class="ribbon">Most popular</span><h4>Pro</h4><p class="price">KES <span>· flat monthly</span></p><ul><li>Frontier models for plan and work</li><li>Local MLX for utility jobs</li><li>Career agent and research engine</li><li>Priority routing</li></ul><a class="btn" href="#join">Join the waitlist</a></article>
+    <article class="plan"><h4>Enterprise</h4><p class="price">Custom <span>· per seat</span></p><ul><li>Zero-retention endpoints only</li><li>Azure OpenAI and AWS Bedrock</li><li>Audit log and policy controls</li><li>On-site onboarding</li></ul><a class="btn btn-ghost" href="#join">Talk to us</a></article>
+  </div>
+  <p class="note reveal"><span class="badge live">Live</span> works today in the client · <span class="badge soon">Roadmap</span> the Gateway, career agent and research engine are being built in the open.</p>
+</section>
+
+<!-- JOIN -->
+<section class="section join" id="join">
+  <div class="join-card reveal">
+    <img src="assets/cora-avatar.webp" alt="" width="88" height="88">
+    <h2>A colleague who <em>remembers</em>.</h2>
+    <p>Trustworthy. Knows your context. Respects your time, your privacy and your intelligence. Grows with you — and stays bounded.</p>
+    <form id="joinForm" class="join-form">
+      <label class="sr" for="email">Email</label>
+      <input id="email" type="email" required placeholder="you@company.co.ke">
+      <button class="btn" type="submit">Request early access</button>
+    </form>
+    <p class="join-out" id="joinOut" role="status"></p>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div><img src="assets/cora-avatar.webp" alt="" width="28" height="28"> <b>Cora AI</b> · Nairobi, Kenya</div>
+  <div class="tag">Local-first · Governed · Yours</div>
+  <div class="tag">© 2026 Cora AI</div>
+</footer>
+
+
+<!-- MINI ORB (mirrors mini_orb.py) -->
+<div class="mo" id="mo">
+  <div class="mo-fan" id="moFan" aria-label="Apps"></div>
+  <div class="mo-panel" id="moPanel" aria-live="polite">
+    <div class="mo-card">
+      <div class="mo-top"><svg viewBox="0 0 24 24" class="mo-brain" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M12 5v13"/></svg><b id="moState">Ready</b><small id="moMode">Chat Mode</small><span class="mo-wave" aria-hidden="true"></span><button type="button" id="moLook" aria-label="Switch look">◐</button><button type="button" id="moClose" aria-label="Close">×</button></div>
+      <div class="mo-body" id="moBody"><p>Hi, I’m the mini orb. Ask me anything about Cora, or try <code>/radio</code>, <code>/mode code</code>, or “what’s on my plate?”</p></div>
+    </div>
+    <form class="mo-cmd" id="moForm"><span aria-hidden="true">⌘</span><input id="moIn" autocomplete="off" placeholder="Ask or send a command…" aria-label="Ask the mini orb"><button aria-label="Send">→</button></form>
+  </div>
+  <button type="button" class="mo-globe" id="moGlobe" aria-label="Open the mini orb" aria-expanded="false"><canvas class="globe"></canvas><span>Cora</span></button>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
