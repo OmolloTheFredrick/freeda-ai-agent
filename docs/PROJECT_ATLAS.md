@@ -247,5 +247,5 @@ At the time of the scan, the repository was on `main` at commit `da3309a` (`feat
 - Standalone widgets: `main.py`, `news_widget.py`, `weather_widget.py`, `system_widget.py`, `metrics_widget.py`, `jira_widget.py`, `recent_work_widget.py`, `youtube.py`.
 - UI prototypes: `github.py`, `ide.py`, `jira.py`, `notes.py`.
 - Utilities/experiments: `ytsearch.py`, `test_jira.py`, `g4vtest.py`, `hello_iskg.py`, `load-mlx-whisper.py`, `apply_freeda_patch.py`, `apply_mini_orb_patch.py`.
-- Project documentation: `README.md`, `docs/PROJECT_ATLAS.md`, `REPOCLEANUP.md`, `machine-specs.txt` (local/hardware note).
+- Project documentation: `README.md`, `docs/PROJECT_ATLAS.md`, `docs/REPOCLEANUP.md`, `docs/machine-specs.txt` (local/hardware note).
 - Dependencies/config: `requirements.txt`, `constraints.txt`, `freeda.config.example.json`, ignored `.env` and `freeda.config.json`, `mcp.json` (local tool config).

@@ -1,5 +1,9 @@
 # Repository Cleanup Plan
 
+> **Superseded (2026-12-02).** This proposal describes the repository as of 2026-10-19; several of its
+> findings (for example, "there is no automated test suite") are now out of date. Cleanup work is tracked
+> in `IMPLEMENTATION_PLAN.md` and the plans in this folder. Kept for history.
+
 **Prepared:** 2026-10-19
 **Scope:** `techcrunch-widget` repository
 **Purpose:** Give a future agent a prioritized, evidence-based cleanup plan. This file is a proposal; no app files are marked for deletion automatically.
