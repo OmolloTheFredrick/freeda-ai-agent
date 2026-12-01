@@ -273,7 +273,7 @@ Files attached on the desktop or the phone reach every mode:
 - `media_player.py`, `media_core.py`, `music_player.py`, `radio_player.py`, `video_player.py` — media widgets: the video/dock hub, the shared page shell, and the standalone music, radio, and video players.
 - `recent_work.py` — recent-file panel and scanner.
 - `main.py`, `news_widget.py`, `weather_widget.py`, `system_widget.py`, `metrics_widget.py`, `jira_widget.py` — standalone or overlapping widget implementations.
-- `PROJECT_ATLAS.md` — detailed architecture, configuration, storage, and code reference.
+- `docs/PROJECT_ATLAS.md` — detailed architecture, configuration, storage, and code reference.
 
 ## Troubleshooting
 

@@ -38,7 +38,7 @@ starting point. Corrections, each grounded:
 | Memory tiers "M0, M1 … status is UNKNOWN: confirm in W0". | **M0–M7 are all built and green** (`docs/MEMORY_TIERS_PLAN.md` marks each ✅ DONE; modules `freeda_core/working.py`, `mem.py`, `retrieve.py`, `extract.py`, `consolidate.py`, `skill_match.py` and their tools exist). The draft's whole W3 is already done. |
 | "A capability registry and absolute compaction cap are not built." | **Both are built.** `freeda_core/models.py` is the registry and roles (decision `0032`); `FREEDA_COMPACT_ABS_TOKENS` (default 120,000) is the absolute cap (`freeda_core/compaction.py`). What is *not* built from that track is a **model `data_policy`** (no `may-train`/`no-train` field exists). |
 | Baseline "**653 after C3**". | Current baseline is **692 passed** (`pytest tests/ -q`, 2026-11-25, `main@284dc4b`). C3→C4→C5a→the routing plan and the mode-poisoning fix all added tests. |
-| Says `docs/PROJECT_ATLAS.md` / "atlas". | The atlas is at the repo root, `PROJECT_ATLAS.md`, and is **stale** (updated 2026-10-27; it says "No configured automated Python test suite", which is now false). Cite it as a structural map only, never for status. |
+| Says `docs/PROJECT_ATLAS.md` / "atlas". | The atlas was at the repo root, `PROJECT_ATLAS.md`, and moved to `docs/PROJECT_ATLAS.md` on 2026-12-01; it is **stale** (updated 2026-10-27; it says "No configured automated Python test suite", which is now false). Cite it as a structural map only, never for status. |
 | `config/models.toml`, `config/autonomy.toml`. | No `config/models.toml` exists; the registry is seeded **in code** (`freeda_core/models.py`) from `context_utils` and `brains`. No `config/autonomy.toml` exists yet (nothing to load). `config/` holds only `access.example.toml`; users' real `access.toml`/`agents.toml` live under `~/.freeda/config/`. |
 | `scripts/eval_continuity`. | Does not exist. The harnesses are `scripts/eval_memory.py` and `scripts/eval_recall.py` only (`probe_models.py` is untracked — leave it alone). |
 | Missing entirely. | The draft **omits the cross-surface live-turn / fold track** (`docs/LIVE_TURNS_AND_CHAT_FOLDS.md`) — mobile shipped, server Phases 1–2 shipped, the desktop fold open. This plan adds it as **W16**. It also omits the **model tiers / router** track (`docs/MODEL_ROUTING_PLAN.md`), now largely built. |
@@ -56,7 +56,7 @@ starting point. Corrections, each grounded:
 | **live-turns doc** | `docs/LIVE_TURNS_AND_CHAT_FOLDS.md` (rev 28) | Cross-surface live turns and Claude-style folds. |
 | **recent-updates plan** | `docs/RECENT_UPDATES_PLAN.md` | One "what's new" digest across news, Jira, email, work and banking; R1 registry behind `FREEDA_RECENT_UPDATES`, R2 live notices, R3 more sources. |
 | **self-dev plan (SD)** | `docs/FREEDA_SELF_DEVELOPMENT_PLAN.md` (v1, `139887f`) | Track S design: scheduler, sessions, reflection, self model, user models, research, YouTube, tasks; phases S0–S8. Detailed source for W4/W5/W8–W13/W15. |
-| **atlas** | `PROJECT_ATLAS.md` (root, 2026-10-27) | Structural map. Stale on status. Do not cite for status. |
+| **atlas** | `docs/PROJECT_ATLAS.md` (2026-10-27) | Structural map. Stale on status. Do not cite for status. |
 | **decisions** | `docs/decisions/NNNN-*.md` | One per resolved question; template in `docs/decisions/README.md`. Highest today is **0081**. |
 
 The self-development design document exists (`docs/FREEDA_SELF_DEVELOPMENT_PLAN.md`,
@@ -916,7 +916,7 @@ Remaining tasks:
    and `freeda doctor` (flags, migrations, locks, budgets, schedulers).
 4. A CI-style script: pytest, all evals, and a flag-matrix smoke test (every flag
    off matches baseline).
-5. Update `PROJECT_ATLAS.md` for every new module and store — and refresh its
+5. Update `docs/PROJECT_ATLAS.md` for every new module and store — and refresh its
    stale status prose (it predates the whole test suite).
 
 Acceptance: the metrics are reported; a restore reproduces a principal's data;

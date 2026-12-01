@@ -212,7 +212,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Resolved questions | `docs/decisions/` |
 | Change history | `docs/CHANGELOG.md` (what landed, linked to decisions and incidents) |
 
-`PROJECT_ATLAS.md` is a structural map only and is out of date on status. Do not cite it for status.
+`docs/PROJECT_ATLAS.md` is a structural map only and is out of date on status. Do not cite it for status.
 
 ## 11. Definition of done and reporting
 

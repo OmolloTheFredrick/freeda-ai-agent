@@ -96,4 +96,4 @@ For each extraction, move one responsibility, run Python compilation plus an app
 - `freeda wake` launches `freeda.py` with the same interpreter/environment as the CLI; `freeda power down` leaves unrelated listeners alone.
 - `python freeda.py` reaches its main window setup without import errors when dependencies and configuration are present.
 - `rg` confirms no imports, docs, scripts, or launch instructions still point to any removed or moved file.
-- README, `PROJECT_ATLAS.md`, and this plan are updated when the supported entry points or file ownership changes.
+- README, `docs/PROJECT_ATLAS.md`, and this plan are updated when the supported entry points or file ownership changes.
