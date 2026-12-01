@@ -211,6 +211,8 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | New tools and tool changes | `docs/TOOLS.md` (registry and per-tool implementation plan) |
 | Resolved questions | `docs/decisions/` |
 | Change history | `docs/CHANGELOG.md` (what landed, linked to decisions and incidents) |
+| Repository cleanup history | `docs/REPOCLEANUP.md` (2026-10-19 proposal, superseded) |
+| Machine and local model specs | `docs/machine-specs.txt` (owner's hardware and LM Studio note) |
 
 `docs/PROJECT_ATLAS.md` is a structural map only and is out of date on status. Do not cite it for status.
 
