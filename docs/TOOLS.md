@@ -63,6 +63,75 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
 
 ## 3. Entries
 
+### 2026-12-02 — `system_diagnostics` [status: shipped]
+
+- **Goal.** Let the model read the Mac's live vitals — CPU, memory, disk, network,
+  GPU, thermal, battery, fan, top processes — so it can answer "how is the machine
+  doing?", explain slowness, or check headroom before a heavy job, without a screen.
+- **Evidence (verified 2026-12-02, branch `feat/system-diagnostics`).**
+  - Three copies of the same readers existed. The live one is inside `freeda.py`
+    (`SYS_PAGE` at `freeda.py:410`; collectors `freeda.py:1320-1439` under the old
+    line numbers; `sys_poll_loop` at `freeda.py:1958`). The other two are the
+    orphaned `system_widget.py:40-167` and `metrics_widget.py:35-171` — `git grep`
+    finds no code reference to either, only doc mentions (`README.md:275`,
+    `docs/PROJECT_ATLAS.md:167,247`, `docs/REPOCLEANUP.md:35`). A tool built on a
+    fourth copy would drift from the panel.
+  - The collectors use `psutil` plus a few sudo-free shell commands (`sysctl`,
+    `vm_stat`, `ioreg`, `pmset`, optional `iSMC`), each best-effort: a missing tool
+    yields `None` or `"Unknown"`, never an exception.
+  - `system_diagnostics` matches no `freeda_core.policy.SIDE_EFFECT_PATTERNS`
+    (`freeda_core/policy.py:33-40`), so `policy.is_side_effect` is False and it
+    needs no approval.
+- **Design.** One shared collector, one thin read-only adapter — Option A.
+  - `freeda_core/sysinfo.py` (new): the readers (`read_pressure`,
+    `read_compressed_bytes`, `read_gpu`, `read_thermal`, `read_battery`,
+    `read_fan`, `read_disk_usage`, `read_top_processes`), the machine constants
+    (`CHIP`, `HOST`, `LOGICAL`, `GROUPS`, `HAS_ISMC`, `DATA_VOLUME`), a one-shot
+    `snapshot(sections=None, top_processes=5)` that returns the panel's metrics as
+    JSON (CPU and net/disk rates measured over `SAMPLE_SECONDS`), and
+    `enabled()` keyed on `FREEDA_SYSTEM_TOOL`.
+  - `system_tools.py` (new): `SystemDiagnosticsTool(BaseTool)`, name
+    `system_diagnostics`, class-attribute `parameters`, `execute` returns
+    `ToolResult.text(json.dumps(snapshot))`. Arguments: `sections` (subset of
+    `cpu, memory, disk, network, gpu, thermal, battery, fan, processes`) and
+    `top_processes` (default 5, capped at 20). Unknown sections and a non-list
+    `sections` are errors.
+  - `freeda.py` now aliases the readers from `freeda_core.sysinfo` instead of
+    carrying its own copy, so the panel and the tool read the same figures. The 1 s
+    poll loop is unchanged; `_read_top_processes` keeps its four-row default for
+    the panel.
+- **Plan (executed).**
+  1. `freeda_core/sysinfo.py` — collectors + `snapshot` + `enabled`.
+  2. `system_tools.py` — the adapter.
+  3. `agent.py` — `from system_tools import SystemDiagnosticsTool` (`:60`) and
+     `from freeda_core import sysinfo` (`:36`); registered with
+     `if sysinfo.enabled(): ordered.append(SystemDiagnosticsTool())` right after
+     the `app` block (`:215`). Off means unregistered, so no mode's toolset changes.
+  4. `freeda.py` — `from freeda_core import sysinfo as _sysinfo`; the collector
+     block replaced by aliases; the now-unused `DATA_VOLUME`, `import platform`
+     and `import shutil` removed.
+  5. `context.py` `DEFAULT_MODE_TOOL_NAMES` and `freeda_tools.json`: the name
+     added to the `chat` and `plan` allowlists (chat 55 → 56, plan 56 → 57);
+     `work`/`terminal` are `"*"`; `code` stays `[]`. Tool metadata added under
+     `tools.system_diagnostics`.
+  6. `tests/test_system_diagnostics.py` — 16 tests, scripted host (no live shell).
+  7. Decision record 0132, this entry, a `docs/CHANGELOG.md` line.
+- **Acceptance.** A reviewer can: run `FREEDA_SYSTEM_TOOL=1 python -c` to see the
+  tool registered and returning real figures; confirm the flag-off toolset is
+  byte-identical (the tool is absent); confirm the panel's `_read_*` names are the
+  `freeda_core.sysinfo` functions; confirm an unknown section and a non-list
+  `sections` return errors; confirm no approval card is produced.
+- **Open questions / UNKNOWN.**
+  - The two orphaned standalone widgets (`system_widget.py`, `metrics_widget.py`)
+    still carry their own copies. They are not live and were left untouched;
+    retiring them is the `docs/REPOCLEANUP.md:35` item, now easier because the
+    shared collector exists. **Owner choice.**
+  - Live desktop verification is **UNKNOWN**: the change is on branch
+    `feat/system-diagnostics`, which the running desktop/bridge do not load, so no
+    restart would exercise it yet (see the change report).
+  - Whether `research`/`review` should also expose the tool (it is read-only) is
+    **owner choice**; it is only in `chat`/`plan` today.
+
 ### 2026-11-30 — `github` / `github_write` (GitHub tool) [status: planned]
 
 - **Goal.** Let Freeda read and act on GitHub (repositories, pull requests,

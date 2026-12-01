@@ -58,6 +58,7 @@
       "mpesa_transactions",
       "recent_updates",
       "app",
+      "system_diagnostics",
       "session_search",
       "session_recall",
       "session_read",
@@ -121,6 +122,7 @@
       "mpesa_transactions",
       "email",
       "recent_updates",
+      "system_diagnostics",
       "session_search",
       "session_recall",
       "session_read",
@@ -455,6 +457,11 @@
       "cmd": "/status_get",
       "desc": "Read the owner's shared status line",
       "source": "status_tools"
+    },
+    "system_diagnostics": {
+      "cmd": "/system",
+      "desc": "Read this Mac's live vitals: CPU, memory, disk, network, GPU, thermal, battery, fan and top processes",
+      "source": "system_tools"
     },
     "reflection_run": {
       "cmd": "/reflection_run",

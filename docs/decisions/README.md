@@ -28,6 +28,7 @@ Format follows the spec: question, finding, consequence.
 - `0127-mobile-user-prompt-actions.md` — add copy and edit controls under mobile user prompts, including recovered live-turn prompts.
 - `0128-mobile-chat-recovery-and-question-cards.md` — keep OpenCode prompt persistence compatible with older bridge signatures, refresh the exact live session with visible feedback, and support structured question answers in the mobile approval card.
 - `0129-mobile-history-rebuilds-the-full-turn-timeline.md` — rebuild mobile's expandable history from the per-session turn journal so saved reasoning, narration, tool calls, and non-response events match the improved workspace.
+- `0132-system-diagnostics-shares-the-panel-collector.md` — the model's `system_diagnostics` tool reads one shared `freeda_core/sysinfo.py` collector, the same one the desktop System panel renders, behind `FREEDA_SYSTEM_TOOL` (default off). (0130–0131 are claimed by in-flight workspace/C5c work.)
 
 ## Template
 

@@ -39,6 +39,31 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-12-02 — `system_diagnostics` reads the panel's collector (0132)
+
+- Status: behind flag `FREEDA_SYSTEM_TOOL` (default off).
+- Why: the owner asked for a tool to read the machine's vitals from the same
+  collector the desktop System panel uses.
+- What changed: the readers that lived privately in `freeda.py` were extracted
+  into `freeda_core/sysinfo.py` (CPU, memory, disk, network, GPU, thermal,
+  battery, fan, top processes; a one-shot `snapshot()` for callers that cannot
+  wait for the 1 s poll loop). `freeda.py` now aliases those readers, so the panel
+  and the model read one source of truth. A new read-only adapter
+  (`system_tools.py`, `SystemDiagnosticsTool`) exposes it to the model; it is
+  registered in `agent.py` only when the flag is on, and added to the `chat` and
+  `plan` allowlists in `context.py` and `freeda_tools.json`.
+- Flags: `FREEDA_SYSTEM_TOOL` (default off). Off ⇒ the tool is not registered, so
+  no mode's toolset changes; the panel is unaffected either way.
+- Verification: `tests/test_system_diagnostics.py` (16 tests) passes with a
+  scripted host (no live shell). Full suite: baseline at HEAD `7 failed, 1118
+  passed` → after `7 failed, 1134 passed`; the same 7 pre-existing failures
+  (workspace/orb/mobile area) are unrelated to this change. Live check on this
+  machine: with the flag on the tool returned real figures (Apple M3 Pro, CPU
+  25.1%, memory 74.4%, pressure Normal); with the flag off it was absent.
+- References: decision 0132; `docs/TOOLS.md` (2026-12-02 entry);
+  `freeda_core/sysinfo.py`, `system_tools.py`. Branch `feat/system-diagnostics`
+  (not merged; the running desktop/bridge still load `feat/unified-ui-ux-improvements`).
+
 ## 2026-11-30 — mobile history backfills full turn timelines (0129)
 
 - Status: implemented in source; device rendering and live bridge restart pending.

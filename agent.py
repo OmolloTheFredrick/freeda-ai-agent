@@ -33,6 +33,7 @@ from media_control_tool import MediaControlTool
 from mpesa_tool import MpesaTransactionsTool
 import recent_updates
 import app_tools
+from freeda_core import sysinfo
 from working_tools import (  # M0: per-session working memory
     WorkingAddTool, WorkingGetTool, WorkingUpdateTool, WorkingDoneTool,
     WorkingClearTool,
@@ -57,6 +58,7 @@ from skill_tools import SkillReadTool, SkillAddTool, SkillUsedTool, prompt_block
 from skill_connection_tools import SkillSuggestTool, SkillStatsTool
 from meta_tools import ListAllToolsTool, ListAllSkillsTool
 from status_tools import StatusSetTool, StatusGetTool
+from system_tools import SystemDiagnosticsTool
 from reflection_tools import ReflectionRunTool, ReflectionGetTool
 # Phase C2 (§22): native code mode's jailed project tools and code-task family.
 from freeda_core.codetools import (
@@ -213,6 +215,11 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     # is off it is not registered, so the toolset is unchanged.
     if app_tools.enabled():
         ordered.append(app_tools.AppTool())
+    # System diagnostics (FREEDA_SYSTEM_TOOL, default off): read-only vitals from
+    # the same collector the desktop System panel uses (freeda_core.sysinfo).
+    # Off means the tool is not registered, so no mode's toolset changes.
+    if sysinfo.enabled():
+        ordered.append(SystemDiagnosticsTool())
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
     # M2 long-term memory store: the new surface beside the aliases above.

@@ -29,9 +29,7 @@ import base64
 import html
 import json
 import os
-import platform
 import re
-import shutil
 import subprocess
 import sys
 import threading
@@ -66,6 +64,7 @@ import orb_widget
 import assistant  # noqa: E402
 import workspace  # noqa: E402
 from local_qwen_client import APIError, LocalLMClient  # noqa: E402
+from freeda_core import sysinfo as _sysinfo  # noqa: E402
 
 # One macOS Dock identity for both orbs (decision 0076): the launcher and the
 # big orb adopt the same bundle, so the Dock holds a single Freeda tile with the
@@ -107,7 +106,6 @@ SYS_HEIGHT = 340
 SYS_GAP = 10
 SYS_TICK = 1.0
 SYS_HISTORY = 60
-DATA_VOLUME = "/System/Volumes/Data"
 
 # Jira widget --------------------------------------------------------------
 JIRA_WIDTH = 380
@@ -1317,126 +1315,28 @@ function deleteSaved(url) {{ pywebview.api.delete_saved(url); }}
 # ===========================================================================
 ORB_PAGE = orb_widget.ORB_PAGE
 # ===========================================================================
-# System collectors
+# System collectors — shared with the system_diagnostics tool
+#
+# The readers and machine constants live in freeda_core.sysinfo so the panel and
+# the model read the same figures. They keep their historical private names here
+# because sys_poll_loop() calls them.
 # ===========================================================================
-def _run(cmd: List[str], timeout: float = 3.0) -> str:
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
-        return (r.stdout or "").strip()
-    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
-        return ""
-
-
-def _sysctl(name: str) -> str:
-    return _run(["sysctl", "-n", name], timeout=1.5)
-
-
-def _fmt_uptime(seconds: float) -> str:
-    seconds = int(seconds)
-    d, rem = divmod(seconds, 86400)
-    h, rem = divmod(rem, 3600)
-    m = rem // 60
-    if d: return f"{d}d {h}h"
-    if h: return f"{h}h {m}m"
-    return f"{m}m"
-
-
-def _core_groups(total_logical: int) -> List[Dict[str, Any]]:
-    try:
-        p = int(_sysctl("hw.perflevel0.logicalcpu"))
-        e = int(_sysctl("hw.perflevel1.logicalcpu"))
-        if p + e == total_logical and p > 0 and e > 0:
-            return [{"label": "E", "n": e}, {"label": "P", "n": p}]
-    except ValueError:
-        pass
-    return [{"label": "CPU", "n": total_logical}]
-
-
-CHIP = _sysctl("machdep.cpu.brand_string") or platform.processor() or "Mac"
-HOST = platform.node().split(".")[0]
-LOGICAL = psutil.cpu_count(logical=True) or 1
-GROUPS = _core_groups(LOGICAL)
-HAS_ISMC = shutil.which("iSMC") is not None
-
-_PRESSURE_LABELS = {"1": "Normal", "2": "Warning", "4": "Critical"}
-
-
-def _read_pressure() -> str:
-    return _PRESSURE_LABELS.get(_sysctl("kern.memorystatus_vm_pressure_level"), "Unknown")
-
-
-def _read_compressed_bytes() -> int:
-    out = _run(["vm_stat"])
-    size_m = re.search(r"page size of (\d+) bytes", out)
-    comp_m = re.search(r"Pages occupied by compressor:\s+(\d+)", out)
-    if not size_m or not comp_m:
-        return 0
-    return int(size_m.group(1)) * int(comp_m.group(1))
-
-
-_GPU_RE = re.compile(r'"Device Utilization %"\s*=\s*(\d+)')
-
-
-def _read_gpu() -> Optional[float]:
-    out = _run(["ioreg", "-r", "-d", "1", "-w0", "-c", "IOAccelerator"], timeout=2.0)
-    vals = _GPU_RE.findall(out)
-    return float(max(int(v) for v in vals)) if vals else None
-
-
-def _read_thermal() -> Dict[str, str]:
-    out = _run(["pmset", "-g", "therm"])
-    m = re.search(r"CPU_Scheduler_Limit\s*=\s*(\d+)", out)
-    if m and int(m.group(1)) < 100:
-        return {"text": f"Throttled ({m.group(1)}%)", "level": "bad"}
-    if "No thermal warning level" in out or m:
-        return {"text": "Nominal", "level": "ok"}
-    return {"text": "Unknown", "level": "none"}
-
-
-def _read_battery() -> Optional[Dict[str, Any]]:
-    try:
-        b = psutil.sensors_battery()
-    except (AttributeError, OSError):
-        return None
-    if b is None:
-        return None
-    mins: Optional[int] = None
-    if isinstance(b.secsleft, (int, float)) and b.secsleft > 0:
-        mins = int(b.secsleft // 60)
-    return {"pct": round(b.percent), "plugged": bool(b.power_plugged), "mins": mins}
-
-
-def _read_fan() -> Optional[int]:
-    if not HAS_ISMC:
-        return None
-    out = _run(["iSMC", "fan"], timeout=2.5)
-    m = re.search(r"(\d{3,5})\s*(?:RPM|rpm)", out)
-    return int(m.group(1)) if m else None
-
-
-def _read_disk_usage() -> Dict[str, float]:
-    try:
-        u = psutil.disk_usage(DATA_VOLUME)
-    except OSError:
-        u = psutil.disk_usage("/")
-    return {"pct": u.percent, "free_gb": u.free / 1e9, "total_gb": u.total / 1e9}
+_fmt_uptime = _sysinfo.fmt_uptime
+CHIP = _sysinfo.CHIP
+HOST = _sysinfo.HOST
+GROUPS = _sysinfo.GROUPS
+_read_pressure = _sysinfo.read_pressure
+_read_compressed_bytes = _sysinfo.read_compressed_bytes
+_read_gpu = _sysinfo.read_gpu
+_read_thermal = _sysinfo.read_thermal
+_read_battery = _sysinfo.read_battery
+_read_fan = _sysinfo.read_fan
+_read_disk_usage = _sysinfo.read_disk_usage
 
 
 def _read_top_processes(n: int = 4) -> Dict[str, List[Dict[str, Any]]]:
-    rows: List[Dict[str, Any]] = []
-    for p in psutil.process_iter(["name", "cpu_percent", "memory_info"]):
-        info = p.info
-        mem = info.get("memory_info")
-        if mem is None or not info.get("name"):
-            continue
-        rows.append({
-            "name": info["name"],
-            "cpu": float(info.get("cpu_percent") or 0.0),
-            "mem_mb": mem.rss / 1e6,
-        })
-    by_cpu = sorted(rows, key=lambda r: r["cpu"], reverse=True)[:n]
-    by_mem = sorted(rows, key=lambda r: r["mem_mb"], reverse=True)[:n]
-    return {"cpu": by_cpu, "mem": by_mem}
+    """The panel shows four rows per ranking; the tool picks its own count."""
+    return _sysinfo.read_top_processes(n)
 
 
 # ===========================================================================
