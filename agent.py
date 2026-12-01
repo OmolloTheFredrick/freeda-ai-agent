@@ -34,6 +34,7 @@ from mpesa_tool import MpesaTransactionsTool
 import recent_updates
 import app_tools
 from freeda_core import career
+from freeda_core import sysinfo
 from working_tools import (  # M0: per-session working memory
     WorkingAddTool, WorkingGetTool, WorkingUpdateTool, WorkingDoneTool,
     WorkingClearTool,
@@ -62,6 +63,7 @@ from notifications_tools import NotificationsTool
 from reminders_tools import RemindersTool
 from task_planner_tools import TaskPlannerTool
 from calendar_tools import CalendarTool
+from system_tools import SystemDiagnosticsTool
 from reflection_tools import ReflectionRunTool, ReflectionGetTool
 # Phase C2 (§22): native code mode's jailed project tools and code-task family.
 from freeda_core.codetools import (
@@ -232,6 +234,11 @@ def select_tools(found: dict, modules: dict, mode: str = None):
 
         if career_browser.enabled():
             ordered.append(CareerApplyTool())
+    # System diagnostics (FREEDA_SYSTEM_TOOL, default off): read-only vitals from
+    # the same collector the desktop System panel uses (freeda_core.sysinfo).
+    # Off means the tool is not registered, so no mode's toolset changes.
+    if sysinfo.enabled():
+        ordered.append(SystemDiagnosticsTool())
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
     # M2 long-term memory store: the new surface beside the aliases above.

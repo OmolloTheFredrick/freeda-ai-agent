@@ -58,6 +58,7 @@
       "mpesa_transactions",
       "recent_updates",
       "app",
+      "system_diagnostics",
       "session_search",
       "session_recall",
       "session_read",
@@ -127,6 +128,7 @@
       "mpesa_transactions",
       "email",
       "recent_updates",
+      "system_diagnostics",
       "session_search",
       "session_recall",
       "session_read",
@@ -475,6 +477,11 @@
       "cmd": "/reminders",
       "desc": "Set, edit and complete the owner's Home-view reminders",
       "source": "reminders_tools"
+    },
+    "system_diagnostics": {
+      "cmd": "/system",
+      "desc": "Read this Mac's live vitals: CPU, memory, disk, network, GPU, thermal, battery, fan and top processes",
+      "source": "system_tools"
     },
     "reflection_run": {
       "cmd": "/reflection_run",
