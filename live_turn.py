@@ -242,13 +242,17 @@ def session_history(principal: Any = None, session: Any = None) -> list[dict[str
     Unlike :func:`snapshot`, this folds each turn against the full append-only
     journal. That matters when a delayed finish record was written after a later
     turn began: it still belongs to the older turn and must remain in history.
-    The function is read-only; callers can use it to enrich transcript rows.
+    An active turn is reconciled only when its driver process is confirmed gone,
+    so history readers can restore it after a crash or restart.
     """
     session = str(session or "").strip()
     if not session:
         return []
     lines = _read_journal(_journal_path(principal, session))
     starts = [i for i, line in enumerate(lines) if line.get("type") == "turn"]
+    journal = _journal_path(principal, session)
+    ended = {str(line.get("turn")) for line in lines
+             if line.get("type") == "finish" and line.get("turn")}
     turns: list[dict[str, Any]] = []
     for start in starts:
         turn_id = str(lines[start].get("id") or "")
@@ -256,6 +260,9 @@ def session_history(principal: Any = None, session: Any = None) -> list[dict[str
             continue
         turn = _fold_journal(lines, turn_id)
         if turn:
+            turn = _reconcile(turn)
+            if turn.get("stale") and turn_id not in ended:
+                _persist_finish(journal, turn)
             turns.append(turn)
     return turns
 
@@ -324,11 +331,11 @@ def _row_from_turn(turn: dict[str, Any], user_row: dict[str, Any]) -> dict[str, 
     status = str(turn.get("status") or "complete")
     error = str(turn.get("error") or "").strip()
     if status != "complete":
-        # Narration is not an answer. Keep it out of the reply position (and out
-        # of this row's text blocks, which the transcript would promote to the
-        # answer bubble); the fold still shows the tool/reasoning work and the
-        # failure, and the error becomes the turn's last word.
-        blocks = [b for b in blocks if b.get("type") != "text"]
+        # Streamed text from a failed turn is narration, never a final answer.
+        # Retain it in the activity fold so a restart does not erase the work
+        # that led up to the failure.
+        blocks = [dict(b, type="narration") if b.get("type") == "text" else b
+                  for b in blocks]
         blocks.append({"type": "event",
                        "label": "Stopped" if status == "stopped" else "Failed",
                        "detail": error or f"the turn was {status}",
@@ -348,7 +355,10 @@ def _row_from_turn(turn: dict[str, Any], user_row: dict[str, Any]) -> dict[str, 
         "content": answer,
         "blocks": blocks,
         "recovered": True,
+        "status": status,
     }
+    if error:
+        row["error"] = error
     reasoning = "\n\n".join(b["text"] for b in blocks if b.get("type") == "reasoning")
     if reasoning:
         row["reasoning"] = reasoning
@@ -389,6 +399,16 @@ def recover_turns(principal: Any, session: Any,
                 break
             awaiting_reply = True
         elif role == "assistant" and awaiting_reply:
+            content = str(row.get("content") or "").strip().lower()
+            has_error_placeholder = bool(
+                row.get("error") or str(row.get("status") or "").lower() in {"error", "failed", "stopped"}
+                or content.startswith(("error:", "apierror:", "typeerror:"))
+                or "request timed out" in content
+                or "unexpected keyword argument" in content
+            )
+            if has_error_placeholder:
+                needs_recovery = True
+                break
             awaiting_reply = False
     if not needs_recovery and not awaiting_reply:
         return list(rows)
@@ -440,13 +460,48 @@ def recover_turns(principal: Any, session: Any,
                     pos = user_positions[idx]
                     cursor = idx + 1
                     break
+        else:
+            # Older desktop OpenCode journals did not store the native user
+            # prompt. Recover only when a single unanswered user row is a close
+            # timestamp match; never attach progress to an arbitrary prompt.
+            started = float(turn.get("started_at") or 0)
+            candidates = []
+            if started:
+                for idx in range(cursor, len(user_positions)):
+                    user_pos = user_positions[idx]
+                    next_user = user_positions[idx + 1] if idx + 1 < len(user_positions) else len(rows)
+                    if any(str(rows[j].get("role") or "") == "assistant"
+                           for j in range(user_pos + 1, next_user)):
+                        continue
+                    try:
+                        stamp = float(rows[user_pos].get("ts") or 0)
+                    except (TypeError, ValueError):
+                        stamp = 0
+                    if stamp and abs(started - stamp) <= 900:
+                        candidates.append((abs(started - stamp), idx, user_pos))
+            candidates.sort()
+            if candidates and (len(candidates) == 1 or candidates[1][0] - candidates[0][0] > 5):
+                _, idx, pos = candidates[0]
+                cursor = idx + 1
         if pos is None:
             continue        # no prompt match: never attach it to a stranger's turn
         seg_end = (user_positions[cursor] if cursor < len(user_positions)
                    else len(rows))
-        if any(str(rows[j].get("role") or "") == "assistant"
-               for j in range(pos + 1, seg_end)):
-            continue       # the log already has this turn's assistant row
+        assistant_pos = next((j for j in range(pos + 1, seg_end)
+                              if str(rows[j].get("role") or "") == "assistant"), None)
+        if assistant_pos is not None:
+            # Mobile already backfills journal progress into an error row. The
+            # desktop log can contain the error placeholder without activity;
+            # replace that incomplete row with the same canonical recovered
+            # timeline so both surfaces reopen identically.
+            if str(turn.get("status") or "complete") != "complete":
+                recovered = _row_from_turn(turn, rows[pos])
+                existing = rows[assistant_pos]
+                for key in ("content", "blocks", "reasoning", "tools", "error", "status", "recovered"):
+                    existing.pop(key, None)
+                    if key in recovered:
+                        existing[key] = recovered[key]
+            continue
         inserts.setdefault(seg_end, []).append(_row_from_turn(turn, rows[pos]))
     if not inserts:
         return list(rows)

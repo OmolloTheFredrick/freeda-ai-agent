@@ -9,6 +9,8 @@ streamed vanish from history. The session journal kept the turn, so
 from __future__ import annotations
 
 import os
+import importlib.util
+from pathlib import Path
 
 import pytest
 
@@ -28,6 +30,14 @@ def _user(backend: str = "opencode") -> dict:
 
 def _begin(session: str = "c-1", prompt: str = "do the thing") -> str:
     return str(live_turn.begin(prompt, "desktop", "code", session=session))
+
+
+def _improved_workspace():
+    source = Path(__file__).resolve().parents[1] / "workspace-improved.py"
+    spec = importlib.util.spec_from_file_location("workspace_improved_recovery_test", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_recovers_a_finished_turn_missing_from_the_log():
@@ -232,6 +242,97 @@ def test_workspace_routes_history_through_the_recovery():
     assert len(out) == 2 and out[1]["content"] == "recovered reply"
 
 
+def test_open_project_session_returns_recovered_canonical_rows(monkeypatch):
+    """The desktop project-session path must render journal recovery too.
+
+    Historically this path synced native OpenCode messages into the canonical
+    log, but returned the native page directly. The phone therefore showed the
+    failed turn after restart while the improved desktop did not.
+    """
+    import code_backend
+    workspace_improved = _improved_workspace()
+
+    turn = _begin(prompt="How far has the code mode improvements gone?")
+    live_turn.event(turn, "reasoning", {"text": "checking the current state"})
+    live_turn.event(turn, "tool_start", {"name": "read", "args": {"path": "a.py"}})
+    live_turn.finish(turn, "error", error="request timed out")
+
+    class _Projects:
+        def session_transcript(self, session_id):
+            assert session_id == "native-1"
+            return {"ok": True, "session": {"id": session_id, "title": "Default Session"},
+                    "items": [{"kind": "user", "text": "stale native-only page"}]}
+
+        def native_rows(self, messages):
+            return []
+
+        def cached_messages(self, session_id):
+            return []
+
+    api = workspace_improved.ImprovedApi.__new__(workspace_improved.ImprovedApi)
+    api._lock = __import__("threading").Lock()
+    api._active = False
+    api._opencode_projects = _Projects()
+    api._continue_code = lambda conv: None
+    api._log = lambda message: None
+    api._restore_mode = lambda key: None
+    captured = {}
+
+    def _page(rows, cursor=0, turns_per_page=8, conversation=""):
+        captured["rows"] = rows
+        captured["conversation"] = conversation
+        items = [{"kind": "user", "text": row["content"]}
+                 if row.get("role") == "user" else
+                 {"kind": "error", "message": row["content"]}
+                 for row in rows]
+        return {"items": items,
+                "cursor": len(rows), "has_more": False, "loaded_messages": len(rows)}
+
+    api._conversation_page = _page
+    monkeypatch.setattr(workspace_improved.workspace, "_usage_context", lambda *args: {})
+    monkeypatch.setattr(code_backend, "adopt", lambda *args: ("c-1", False))
+    monkeypatch.setattr(code_backend, "sync_native", lambda *args: 0)
+    monkeypatch.setattr(code_backend, "read_turns", lambda conv: [
+        {"backend": "opencode", "role": "user", "content": "older prompt", "ts": 1},
+        {"backend": "opencode", "role": "assistant", "content": "older reply", "ts": 2},
+    ])
+
+    result = api.open_project_session("native-1", "/tmp/project")
+
+    assert result["ok"] is True
+    assert result["session"]["id"] == "conv:c-1"
+    assert result["conversation"] == "c-1"
+    assert result["items"][-2]["text"] == "How far has the code mode improvements gone?"
+    assert result["items"][-1]["kind"] == "error"
+    assert captured["conversation"] == "c-1"
+    assert [row["role"] for row in captured["rows"]] == [
+        "user", "assistant", "user", "assistant"]
+    assert any(block.get("type") == "reasoning"
+               for block in captured["rows"][-1]["blocks"])
+
+
+def test_desktop_recovery_restores_prompt_when_append_failed_before_transcript():
+    """A journalled failed turn can be missing its user row as well as its reply."""
+    workspace_improved = _improved_workspace()
+
+    turn = _begin(prompt="How far has the code mode improvements gone?")
+    live_turn.event(turn, "reasoning", {"text": "checking the recent changes"})
+    live_turn.finish(turn, "error", error="append_turn failed")
+    rows = [
+        {"backend": "opencode", "role": "user", "content": "an earlier prompt", "ts": 1},
+        {"backend": "opencode", "role": "assistant", "content": "earlier answer", "ts": 2},
+    ]
+
+    restored = workspace_improved.ImprovedApi._restore_missing_project_prompts("c-1", rows)
+    recovered = workspace_improved.ImprovedApi._recover_lost_turn("c-1", restored)
+
+    assert [row["role"] for row in recovered] == ["user", "assistant", "user", "assistant"]
+    assert recovered[2]["content"] == "How far has the code mode improvements gone?"
+    assert recovered[2]["recovered"] is True
+    assert recovered[3]["recovered"] is True
+    assert any(block.get("type") == "reasoning" for block in recovered[3]["blocks"])
+
+
 def test_phone_history_recovers_a_stopped_turn(monkeypatch):
     import code_backend
     import mobile_bridge as mb
@@ -379,6 +480,63 @@ def test_phone_chat_history_attaches_saved_prompts_to_the_user_turn(tmp_path, mo
     rows = mb.chat_history("chat")
 
     assert rows == [{"role": "user", "text": "hello", "prompt_details": expected}]
+
+
+def test_improved_project_reload_keeps_native_prompt_details(monkeypatch):
+    import code_backend
+
+    api = _improved_workspace().ImprovedApi
+    rows = [{"backend": "opencode", "role": "user", "content": "do the thing"}]
+    detail = {"system_prompt": "captured system", "injected_prompt": "captured context"}
+    saved = []
+    monkeypatch.setattr(code_backend, "set_prompt_details",
+                        lambda conv, backend, content, prompt: saved.append(
+                            (conv, backend, content, prompt)) or True)
+
+    merged = api._merge_project_prompt_details(
+        "conv-1", rows, [{"kind": "user", "text": "do the thing",
+                           "prompt_details": detail}])
+
+    assert merged[0]["prompt_details"] == detail
+    assert saved == [("conv-1", "opencode", "do the thing", detail)]
+
+
+def test_improved_chat_restores_failed_prompt_and_its_captured_details(tmp_path, monkeypatch):
+    import prompt_store
+
+    monkeypatch.setattr(prompt_store, "STORE_DIR", tmp_path / "prompts")
+    turn_id = str(live_turn.begin("please continue", "desktop", "chat",
+                                  session="freeda-chat-session"))
+    live_turn.event(turn_id, "reasoning", {"text": "checking current state"})
+    live_turn.finish(turn_id, "error", error="APIError: request timed out")
+    detail = {"system_prompt": "exact system", "injected_prompt": "exact injected context"}
+    prompt_store.append("freeda-chat-session", f"turn:{turn_id}", detail)
+    data = {"id": "stable-transcript-id", "name": "freeda-chat-session.jsonl",
+            "items": [], "ok": True}
+
+    restored = _improved_workspace().ImprovedApi._restore_failed_chat_activity(data)
+
+    assert restored["id"] == "stable-transcript-id"
+    assert restored["items"][0]["kind"] == "user"
+    assert restored["items"][0]["text"] == "please continue"
+    assert restored["items"][0]["prompt_details"]["system_prompt"] == "exact system"
+    assert restored["items"][0]["prompt_details"]["injected_prompt"] == "exact injected context"
+    assert any(item.get("kind") == "error" and "timed out" in item.get("message", "")
+               for item in restored["items"])
+
+
+def test_code_history_backfill_marks_unknown_provenance_without_inventing_it(tmp_path, monkeypatch):
+    import code_backend
+
+    monkeypatch.setattr(code_backend, "CONVERSATION_DIR", tmp_path / "conversations")
+    code_backend.append_turn("prompt-backfill", "opencode", "user", "legacy request")
+
+    assert code_backend.backfill_prompt_details("prompt-backfill", native_checked=True) == 2
+    detail = code_backend.read_turns("prompt-backfill")[0]["prompt_details"]
+    assert detail["system_prompt"] == ""
+    assert "not saved" in detail["system_note"]
+    assert detail["injected_prompt"] == ""
+    assert detail["native_recovery_checked"] is True
 
 
 def test_a_failed_turn_shows_the_failure_not_its_last_narration():

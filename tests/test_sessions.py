@@ -111,6 +111,33 @@ def test_first_load_backfills_fields_without_rewriting_transcripts(freeda_home, 
             assert field in entry
 
 
+def test_prompt_store_backfills_only_injection_text_present_in_legacy_prompt(tmp_path, monkeypatch):
+    import prompt_store
+
+    monkeypatch.setattr(prompt_store, "STORE_DIR", tmp_path / "prompts")
+    raw = ("Please summarize this.\n\n[Relevant memory]\n"
+           "The project uses Python.\n\n[Working memory]\nKeep the answer concise.")
+
+    detail = prompt_store.backfill_legacy("legacy-session", "message-1", raw)
+
+    assert detail["system_prompt"] == ""
+    assert "was not saved" in detail["system_note"]
+    assert detail["injected_prompt"] == (
+        "[Relevant memory]\nThe project uses Python.\n\n"
+        "[Working memory]\nKeep the answer concise.")
+    assert prompt_store.load("legacy-session")["message-1"] == detail
+
+
+def test_prompt_store_does_not_claim_missing_legacy_injection_was_absent(tmp_path, monkeypatch):
+    import prompt_store
+
+    monkeypatch.setattr(prompt_store, "STORE_DIR", tmp_path / "prompts")
+    detail = prompt_store.backfill_legacy("legacy-session", "message-2", "hello")
+
+    assert detail["injected_prompt"] == ""
+    assert "No injection record" in detail["injected_note"]
+
+
 def test_workspace_lists_exactly_one_chat(freeda_home, sessions):
     import freeda_sessions
 

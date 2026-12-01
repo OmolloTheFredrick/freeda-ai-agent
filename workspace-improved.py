@@ -11,10 +11,11 @@ Run it directly:
 
 What it reuses from ``workspace.py``
 ------------------------------------
-The Python side is unchanged: ``WorkspaceApi`` (turns, sessions, streaming,
-approvals, usage), the Dock identity machinery, ``inplace_restart`` geometry and
-``load_env``. Only the page changes, plus a small bridge adapter (below) that
-maps the mockup's demo controls onto the real bridge calls.
+The improved window reuses ``WorkspaceApi`` for turns, sessions, streaming,
+approvals and usage, plus the Dock identity machinery, ``inplace_restart``
+geometry and ``load_env``. Its separate ``ImprovedApi`` adapter maps the
+mockup's controls onto real bridge calls and owns preview-specific session
+history presentation and recovery.
 
 What the adapter wires
 ----------------------
@@ -981,7 +982,7 @@ _BRIDGE_JS = r"""
     detail = detail || {};
     card.querySelector('.prompt-system-note').textContent = String(detail.system_note || detail.system_label || '');
     card.querySelector('.prompt-system-text').textContent = String(detail.system_prompt || 'Not available for this turn.');
-    card.querySelector('.prompt-injected-text').textContent = String(detail.injected_prompt || 'No additional context was injected.');
+    card.querySelector('.prompt-injected-text').textContent = String(detail.injected_prompt || detail.injected_note || 'No additional context was recorded.');
   }
   function sectionMarkup(key, title, icon, initiallyOpen) {
     // Keep thought history and final answers at their full natural height.
@@ -1002,7 +1003,7 @@ _BRIDGE_JS = r"""
     host.insertAdjacentHTML('beforeend',
       '<div class="flex items-start gap-3.5" data-assistant-turn="1">' +
       '<div class="w-9 h-9 rounded-full freeda-star-badge flex items-center justify-center shrink-0 mt-0.5 overflow-hidden"><img class="freeda-avatar-img" src="' + escAttr(window.FREEDA_AVATAR || '') + '" alt="Freeda"></div>' +
-      '<div class="flex-1 min-w-0 space-y-4">' +
+      '<div class="assistant-turn-content flex-1 min-w-0 space-y-4">' +
       '<div class="flex items-center gap-2.5"><span class="text-[14px] font-semibold text-white">Freeda</span>' +
       '<span class="thinking-pill turn-status-wrap hidden px-2.5 py-0.5 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1.5"><i data-lucide="sparkles" class="ui-ico ui-ico-xs text-purple-300"></i><span class="turn-status">Thinking…</span></span>' +
       '<i data-lucide="loader-circle" class="w-4 h-4 text-sky-300 spin-dots turn-spinner hidden"></i></div>' +
@@ -1023,7 +1024,7 @@ _BRIDGE_JS = r"""
     const disclosure = root.previousElementSibling;
     disclosure.querySelector('.prompt-system-note').textContent = String(pendingPromptDetails.system_note || '');
     disclosure.querySelector('.prompt-system-text').textContent = String(pendingPromptDetails.system_prompt || 'Not recorded for this earlier turn.');
-    disclosure.querySelector('.prompt-injected-text').textContent = String(pendingPromptDetails.injected_prompt || 'No additional context was recorded.');
+    disclosure.querySelector('.prompt-injected-text').textContent = String(pendingPromptDetails.injected_prompt || pendingPromptDetails.injected_note || 'No additional context was recorded.');
     pendingPromptDetails = { injected_prompt: '', system_prompt: '', system_note: 'Prompt details were not saved for this earlier turn.' };
     const thoughtBody = root.querySelector('[data-chat-body="thoughts"]');
     thoughtBody.innerHTML = '<div class="timeline-list space-y-2 text-[12.5px] text-[#b9cdef]"></div>';
@@ -1085,7 +1086,8 @@ _BRIDGE_JS = r"""
     body.className = 'improved-turn-error__body';
     body.textContent = String(message || 'Freeda could not finish this turn.');
     fold.append(summary, body);
-    root.appendChild(fold);
+    const content = root.querySelector('.assistant-turn-content') || root;
+    content.appendChild(fold);
     icons(); scroll();
     return fold;
   }
@@ -1174,7 +1176,13 @@ _BRIDGE_JS = r"""
         if (item.key) liveParts[String(item.key)] = { kind: 'reason', raw: String(item.text || ''), el: step, final: true };
       } else if (kind === 'narration') addThoughtBlock(item.text || '', item.label || 'Narration', 'message-square-text');
       else if (kind === 'tool') toolCard(item, false);
-      else if (kind === 'error') addEventBlock('error', item);
+      else if (kind === 'error') {
+        const turn = ensureTurn();
+        if (turn) {
+          addTurnErrorFold(turn.root, item.message || item.error || item.label || 'Freeda could not finish this turn.');
+          endAssistant(false);
+        }
+      }
       else addEventBlock(kind || 'event', item);
     } } finally { batchRendering = wasBatchRendering; }
     if (cur) endAssistant(true);
@@ -2195,9 +2203,11 @@ _BRIDGE_JS = r"""
       const result = await bridgeCall('turn_recovery_html', '');
       if (!result || !result.html || !root.isConnected) return;
       const host = document.createElement('div');
+      host.className = 'improved-recovery-host';
       host.innerHTML = result.html;
       decorateRecovery(host);
-      root.appendChild(host);
+      const content = root.querySelector('.assistant-turn-content') || root;
+      content.appendChild(host);
       icons(); scroll();
     } catch (e) { console.error('[improved] recovery', e); }
   }
@@ -2652,8 +2662,11 @@ main > header > div:last-child { flex: 0 0 auto; margin-left: auto; }
 .nested-block { border-radius:10px; background:rgba(2,8,22,.44); }
 .improved-subtools { display:grid; gap:7px; margin-left:14px; border-left:1px solid rgba(106,150,255,.24); padding-left:10px; }
 .error-block { border-color:rgba(248,113,113,.28); background:rgba(80,24,36,.2); }
-.improved-turn-error { margin:10px 0 0 39px; border:1px solid rgba(248,113,113,.24); border-radius:11px;
-  background:rgba(49,20,38,.18); overflow:visible; }
+.assistant-turn-content { flex:1 1 0%; width:100%; min-width:0; }
+.assistant-turn-content > .improved-turn-error,
+.assistant-turn-content > .improved-recovery-host { width:100%; max-width:100%; min-width:0; box-sizing:border-box; }
+.improved-turn-error { margin:10px 0 0; border:1px solid rgba(248,113,113,.24); border-radius:11px;
+  background:rgba(49,20,38,.18); overflow:visible; box-sizing:border-box; min-width:0; }
 .improved-turn-error > summary { list-style:none; display:flex; align-items:center; gap:8px; min-height:34px;
   padding:7px 10px; cursor:pointer; color:#f0b1bb; font-size:12px; }
 .improved-turn-error > summary::-webkit-details-marker { display:none; }
@@ -3225,7 +3238,8 @@ def build_page() -> str:
     html = workspace._enable_turn_recovery_page(html)
     html = html.replace("</head>", r"""<style>
 .freeda-extra-actions.improved-recovery {
-  margin:12px 0 3px 38px; padding:15px 17px 16px; position:relative; overflow:hidden;
+  margin:12px 0 3px; width:100%; max-width:100%; min-width:0; box-sizing:border-box;
+  padding:15px 17px 16px; position:relative; overflow:hidden;
   border:1px solid rgba(77,157,255,.25); border-left:2px solid rgba(67,184,255,.82);
   border-radius:14px; color:#dceaff;
   background:linear-gradient(118deg,rgba(17,51,107,.42),rgba(6,17,42,.73));
@@ -3268,7 +3282,7 @@ class ImprovedApi(WorkspaceApi):
     _CAPTURED_CLIENT_EVENTS = frozenset({
         'mode', 'route', 'brain_switch', 'brain_model', 'reasoning',
         'tool_start', 'tool_args', 'tool_end', 'text', 'error', 'notice',
-        'model', 'opencode_session',
+        'model', 'opencode_session', 'prompt_details',
     })
 
     def __init__(self) -> None:
@@ -3277,6 +3291,9 @@ class ImprovedApi(WorkspaceApi):
 
     def _on_client_event(self, kind: str, payload: Optional[dict[str, Any]]) -> None:
         super()._on_client_event(kind, payload)
+        if kind == 'prompt_details' and isinstance(payload, dict):
+            self._capture_prompt_details(payload)
+            return
         if kind in self._CAPTURED_CLIENT_EVENTS:
             return
         with self._lock:
@@ -3286,9 +3303,58 @@ class ImprovedApi(WorkspaceApi):
                                           'payload': dict(payload or {})})
 
     def _capture_prompt_details(self, detail: dict[str, Any]) -> None:
-        # Prompt text is sent only to this preview window and is never logged or
-        # persisted. The regular workspace has no observer and keeps its current UI.
+        # Keep prompt text in the dedicated provenance store (never the live
+        # event journal), keyed by the active turn so a failed turn can still
+        # restore its disclosure after a restart.
+        try:
+            import live_turn
+            import prompt_store
+
+            session = self._live_view_session()
+            turns = live_turn.session_history(None, session) if session else []
+            current = next((turn for turn in reversed(turns)
+                            if str(turn.get("status") or "") == "active"), None)
+            if current and current.get("id"):
+                prompt_store.append(session, f"turn:{current['id']}", detail)
+        except Exception as exc:  # noqa: BLE001 - capture must never break a turn
+            print(f"[workspace-improved] prompt details save failed: {type(exc).__name__}", flush=True)
         self._emit("prompt_details", detail)
+
+    @classmethod
+    def _merge_project_prompt_details(cls, conv: str, rows: list[dict[str, Any]],
+                                      native_items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Preserve prompt metadata recovered from OpenCode's native history."""
+        import code_backend
+
+        native_prompt_rows = [item for item in native_items
+                              if isinstance(item, dict) and item.get("kind") == "user"
+                              and isinstance(item.get("prompt_details"), dict)]
+        claimed: set[int] = set()
+        for row in rows:
+            existing = row.get("prompt_details")
+            placeholder = (isinstance(existing, dict)
+                          and not str(existing.get("system_prompt") or "").strip()
+                          and "not saved" in str(existing.get("system_note") or "").lower())
+            if row.get("role") != "user" or (isinstance(existing, dict) and not placeholder):
+                continue
+            key = cls._history_text_key(row.get("content"))
+            for pos, item in enumerate(native_prompt_rows):
+                if pos in claimed:
+                    continue
+                native_key = cls._history_text_key(item.get("text"))
+                if key and (key == native_key or (len(key) >= 48 and key in native_key)
+                            or (len(native_key) >= 48 and native_key in key)):
+                    detail = item["prompt_details"]
+                    row["prompt_details"] = detail
+                    claimed.add(pos)
+                    try:
+                        code_backend.set_prompt_details(
+                            conv, str(row.get("backend") or "opencode"),
+                            str(row.get("content") or ""), detail)
+                    except Exception:
+                        pass
+                    break
+        return rows
 
     def close_window(self) -> bool:
         win = getattr(self, "_window", None)
@@ -3451,6 +3517,130 @@ class ImprovedApi(WorkspaceApi):
             self._restore_mode(_session_key("chat", name))
         return data
 
+    @staticmethod
+    def _restore_failed_chat_activity(data: dict[str, Any]) -> dict[str, Any]:
+        """Restore failed chat prompts using the actual transcript journal key."""
+        name = str(data.get("name") or "")
+        session_key = Path(name).stem if name else ""
+        if not session_key:
+            return WorkspaceApi._restore_failed_chat_activity(data)
+        original_id = data.get("id")
+        data["id"] = session_key
+        try:
+            import live_turn
+            import prompt_store
+            snapshots = live_turn.session_history(None, session_key)
+            items = data.get("items") if isinstance(data.get("items"), list) else []
+            prompts = []
+            for item in items:
+                if item.get("kind") == "user":
+                    try:
+                        from freeda_core import inject
+                        prompts.append(inject.request(str(item.get("text") or "")).casefold().strip())
+                    except Exception:
+                        prompts.append(str(item.get("text") or "").casefold().strip())
+            stamps = [float(item.get("_ts") or 0) for item in items
+                      if item.get("kind") == "user" and item.get("_ts")]
+            if stamps:
+                low, high = min(stamps) - 300, max(stamps) + 300
+                candidates = [turn for turn in snapshots
+                              if low <= float(turn.get("started_at") or 0) <= high]
+            else:
+                candidates = snapshots[-8:]
+            for turn in candidates:
+                if str(turn.get("status") or "") not in {"error", "stopped"}:
+                    continue
+                raw_prompt = str(turn.get("prompt") or "").strip()
+                try:
+                    from freeda_core import inject
+                    authored = inject.request(raw_prompt)
+                    key = inject.request(raw_prompt).casefold().strip()
+                except Exception:
+                    authored = raw_prompt
+                    key = raw_prompt.casefold().strip()
+                if not key or any(key == old or (len(key) >= 48 and key in old)
+                                  or (len(old) >= 48 and old in key) for old in prompts):
+                    continue
+                detail = prompt_store.load(session_key).get(f"turn:{turn.get('id')}")
+                if not detail:
+                    detail = prompt_store.backfill_legacy(
+                        session_key, f"turn:{turn.get('id')}", raw_prompt)
+                row = {"kind": "user", "text": authored,
+                       "_ts": float(turn.get("started_at") or 0),
+                       "prompt_details": detail}
+                at = next((i for i, item in enumerate(items)
+                           if float(item.get("_ts") or 0) > float(row["_ts"])), len(items))
+                restored = WorkspaceApi._restore_failed_chat_activity(
+                    {"id": session_key, "items": [row]})
+                items[at:at] = restored.get("items") or [row]
+                prompts.append(key)
+            data["items"] = items
+            return data
+        except Exception as exc:  # noqa: BLE001 - history remains viewable
+            print(f"[workspace-improved] chat prompt recovery failed: {type(exc).__name__}", flush=True)
+            return data
+        finally:
+            data["id"] = original_id
+
+    @classmethod
+    def _restore_missing_project_prompts(cls, conv: str,
+                                         rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Restore failed prompts that never reached the canonical code log.
+
+        The turn journal begins before the backend saves its user row. If
+        ``append_turn`` itself fails, the journal is the only durable copy of
+        that prompt, and the standard recovery fold has no row to attach to.
+        Add a display-only prompt row so the fold can restore its activity.
+        """
+        if not conv:
+            return rows
+        try:
+            import live_turn
+
+            snapshots = live_turn.session_history(None, conv)
+        except Exception as exc:  # noqa: BLE001 - history remains readable
+            print(f"[workspace-improved] prompt recovery {conv}: {exc}", flush=True)
+            return rows
+
+        user_positions = [i for i, row in enumerate(rows)
+                          if str(row.get("role") or "") == "user"]
+        claimed: set[int] = set()
+        missing: list[dict[str, Any]] = []
+
+        def matches(left: Any, right: Any) -> bool:
+            a, b = cls._history_text_key(left), cls._history_text_key(right)
+            if not a or not b:
+                return False
+            return a == b or (len(a) >= 48 and a in b) or (len(b) >= 48 and b in a)
+
+        for snapshot in snapshots:
+            if str(snapshot.get("status") or "") not in {"error", "stopped"}:
+                continue
+            prompt = str(snapshot.get("prompt") or "").strip()
+            if not prompt:
+                continue
+            existing = next((pos for pos in user_positions if pos not in claimed
+                             and matches(prompt, rows[pos].get("content"))), None)
+            if existing is not None:
+                claimed.add(existing)
+                continue
+            try:
+                timestamp = float(snapshot.get("started_at") or snapshot.get("finished_at") or 0)
+            except (TypeError, ValueError):
+                timestamp = 0.0
+            missing.append({"backend": "opencode", "role": "user", "content": prompt,
+                            "ts": timestamp or time.time(), "recovered": True})
+
+        if not missing:
+            return rows
+        restored = list(rows)
+        for prompt_row in missing:
+            at = float(prompt_row["ts"])
+            index = next((i for i, row in enumerate(restored)
+                          if float(row.get("ts") or 0) > at), len(restored))
+            restored.insert(index, prompt_row)
+        return restored
+
     def open_project_session(self, session_id: str, folder: str = "") -> dict[str, Any]:
         data = super().open_project_session(session_id, folder)
         if isinstance(data, dict) and data.get("ok"):
@@ -3460,6 +3650,112 @@ class ImprovedApi(WorkspaceApi):
                 prefix = getattr(WorkspaceApi, "_CONV_PREFIX", "conv:")
                 if conv.startswith(prefix):
                     conv = conv[len(prefix):]
+            if conv:
+                try:
+                    import code_backend
+
+                    rows = code_backend.read_turns(conv)
+                    rows = self._restore_missing_project_prompts(conv, rows)
+                    rows = self._recover_lost_turn(conv, rows)
+                    try:
+                        import live_turn
+                        import prompt_store
+                        captured = prompt_store.load(conv)
+                        for snapshot in live_turn.session_history(None, conv):
+                            detail = captured.get(f"turn:{snapshot.get('id')}")
+                            prompt = self._history_text_key(snapshot.get("prompt"))
+                            if not detail or not prompt:
+                                continue
+                            for row in rows:
+                                if row.get("role") != "user" or row.get("prompt_details"):
+                                    continue
+                                key = self._history_text_key(row.get("content"))
+                                if key and (key == prompt or (len(key) >= 48 and key in prompt)
+                                            or (len(prompt) >= 48 and prompt in key)):
+                                    row["prompt_details"] = detail
+                                    break
+                    except Exception as exc:  # noqa: BLE001 - optional history metadata
+                        print(f"[workspace-improved] prompt history merge failed: {type(exc).__name__}", flush=True)
+                    # The base loader also reads OpenCode's native transcript,
+                    # where legacy turns may still contain the full prompt even
+                    # if the canonical row was written before prompt capture.
+                    # Preserve those details when this improved view rebuilds
+                    # the page from canonical rows, then backfill the canonical
+                    # log so mobile and future desktop opens see the same data.
+                    native_items = list(data.get("items") or [])
+                    needs_native = any(
+                        row.get("role") == "user"
+                        and str(row.get("backend") or "") == "opencode"
+                        and (not isinstance(row.get("prompt_details"), dict)
+                             or (not str(row["prompt_details"].get("system_prompt") or "").strip()
+                                 and "not saved" in str(row["prompt_details"].get("system_note") or "").lower()
+                                 and not row["prompt_details"].get("native_recovery_checked")))
+                        for row in rows)
+                    if needs_native:
+                        try:
+                            slot = ((code_backend._load_sessions().get(conv) or {}).get("backends") or {}).get("opencode") or {}
+                            native_id = str(slot.get("session") or "")
+                            if native_id:
+                                import workspace as _workspace
+                                service = getattr(self, "_opencode_projects", None) or _workspace._OpenCodeProjectService()
+                                first_page = service.session_transcript(native_id)
+                                native_items = list(first_page.get("items") or [])
+                                cursor = int(first_page.get("cursor") or 0)
+                                has_more = bool(first_page.get("has_more"))
+                                seen_cursors: set[int] = set()
+                                older_items: list[dict[str, Any]] = []
+                                while has_more and cursor not in seen_cursors:
+                                    seen_cursors.add(cursor)
+                                    older = service.transcript_page(native_id, cursor)
+                                    older_items.extend(older.get("items") or [])
+                                    next_cursor = int(older.get("cursor") or 0)
+                                    has_more = bool(older.get("has_more"))
+                                    if next_cursor == cursor:
+                                        break
+                                    cursor = next_cursor
+                                native_items = older_items + native_items
+                        except Exception as exc:  # noqa: BLE001 - provider history is optional
+                            print(f"[workspace-improved] native prompt backfill unavailable: {type(exc).__name__}", flush=True)
+                    rows = self._merge_project_prompt_details(conv, rows, native_items)
+                    code_backend.backfill_prompt_details(conv, native_checked=True)
+                    # Reload the migrated metadata so the current page and the
+                    # next desktop/mobile open render an identical disclosure.
+                    persisted = code_backend.read_turns(conv)
+                    if persisted:
+                        recovered_keys = {(str(row.get("backend") or ""),
+                                           str(row.get("role") or ""),
+                                           self._history_text_key(row.get("content")))
+                                          for row in rows}
+                        for row in persisted:
+                            if row.get("role") == "user" and row.get("prompt_details"):
+                                key = (str(row.get("backend") or ""), "user",
+                                       self._history_text_key(row.get("content")))
+                                if key in recovered_keys:
+                                    target = next((candidate for candidate in rows
+                                                   if candidate.get("role") == "user"
+                                                   and self._history_text_key(candidate.get("content")) == key[2]
+                                                   and not candidate.get("prompt_details")), None)
+                                    if target:
+                                        target["prompt_details"] = row["prompt_details"]
+                    if rows:
+                        page = self._conversation_page(rows, conversation=conv)
+                        session = data.get("session") if isinstance(data.get("session"), dict) else {}
+                        title = str(session.get("title") or " ".join(
+                            next((str(row.get("content") or "") for row in rows
+                                  if row.get("role") == "user"), "").split())[:80])
+                        data.update({
+                            "session": {
+                                "id": getattr(WorkspaceApi, "_CONV_PREFIX", "conv:") + conv,
+                                "title": title,
+                            },
+                            "items": page["items"],
+                            "cursor": page["cursor"],
+                            "has_more": page["has_more"],
+                            "loaded_messages": page["loaded_messages"],
+                            "conversation": conv,
+                        })
+                except Exception as exc:  # noqa: BLE001 - keep native page fallback
+                    print(f"[workspace-improved] project recovery {conv}: {exc}", flush=True)
             self._restore_mode(_session_key("code", conv))
         return data
 

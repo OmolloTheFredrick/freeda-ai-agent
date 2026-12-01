@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import Any
 from aiohttp import web
 import websockets
 from dotenv import load_dotenv
@@ -567,6 +568,8 @@ def _history_turn(row: dict, mode: str) -> dict:
         text = str(block.get("text") or "").strip()
         if kind == "reasoning" and text:
             blocks.append({"kind": "reasoning", "text": text})
+        elif kind == "narration" and text:
+            blocks.append({"kind": "narration", "text": text})
         elif kind == "text" and text:
             blocks.append({"kind": "text", "text": text})
         elif kind == "tool":
@@ -609,9 +612,11 @@ def _history_turn(row: dict, mode: str) -> dict:
         turn["response_at"] = float(meta.get("response_at") or row.get("ts") or 0)
         turn["tps"] = float(meta.get("tps") or 0)
         turn["tps_estimated"] = bool(meta.get("tps_estimated"))
+    if row.get("status"):
+        turn["status"] = str(row.get("status"))
     if row.get("error"):
         turn["error"] = str(row.get("error"))
-        turn["status"] = "error"
+        turn.setdefault("status", "error")
     return turn
 
 
@@ -638,7 +643,7 @@ def _merge_journal_turn(turn: dict, snapshot: dict) -> dict:
         if not isinstance(block, dict):
             continue
         kind = str(block.get("kind") or "")
-        if kind not in {"reasoning", "text", "tool", "notice", "route", "brain_switch", "event"}:
+        if kind not in {"reasoning", "text", "narration", "tool", "notice", "route", "brain_switch", "event"}:
             continue
         blocks.append({key: block[key] for key in
                        ("kind", "text", "name", "args", "result", "error", "data")
@@ -650,6 +655,11 @@ def _merge_journal_turn(turn: dict, snapshot: dict) -> dict:
             if blocks[index].get("kind") == "text":
                 del blocks[index]
                 break
+    else:
+        # Text emitted before a failed/stopped turn ended is narration, not a
+        # completed answer. Keep it in the activity fold after a restart.
+        blocks = [dict(block, kind="narration") if block.get("kind") == "text" else block
+                  for block in blocks]
     if blocks:
         turn["blocks"] = blocks
     events = snapshot.get("events")
@@ -665,7 +675,7 @@ def _merge_journal_turn(turn: dict, snapshot: dict) -> dict:
 
 
 def _backfill_journal_turns(rows: list[dict], mode: str, session: str) -> None:
-    """Join transcript rows with saved live-turn timelines by their user prompt."""
+    """Join saved timelines to replies and restore failed turns missing a reply row."""
     if not session:
         return
     try:
@@ -678,18 +688,68 @@ def _backfill_journal_turns(rows: list[dict], mode: str, session: str) -> None:
         key = _turn_prompt_key(str(snapshot.get("prompt") or ""))
         if key:
             by_prompt.setdefault(key, []).append(snapshot)
-    current_prompt = ""
-    for row in rows:
-        if row.get("role") == "user":
-            current_prompt = _turn_prompt_key(str(row.get("text") or ""))
+    source = list(rows)
+    rebuilt: list[dict] = []
+    for index, row in enumerate(source):
+        rebuilt.append(row)
+        if row.get("role") != "user":
             continue
-        if row.get("role") != "assistant" or not current_prompt:
+        key = _turn_prompt_key(str(row.get("text") or ""))
+        matches = by_prompt.get(key) or []
+        if not matches:
             continue
-        matches = by_prompt.get(current_prompt) or []
-        if matches:
-            snapshot = matches.pop(0)
-            row["turn"] = _merge_journal_turn(row.get("turn") or _history_turn({}, mode), snapshot)
-        current_prompt = ""
+        snapshot = matches.pop(0)
+        next_user = next((pos for pos in range(index + 1, len(source))
+                          if source[pos].get("role") == "user"), len(source))
+        assistant_row = next((source[pos] for pos in range(index + 1, next_user)
+                              if source[pos].get("role") == "assistant"), None)
+        if assistant_row is not None:
+            assistant_row["turn"] = _merge_journal_turn(
+                assistant_row.get("turn") or _history_turn({}, mode), snapshot)
+        elif str(snapshot.get("status") or "active") in {"error", "stopped"}:
+            # The user prompt is already in the transcript; synthesize only its
+            # missing Freeda turn from the durable journal, never resend it.
+            restored = _merge_journal_turn(_history_turn({}, mode), snapshot)
+            rebuilt.append({"role": "assistant", "text": "", "turn": restored,
+                            "_recovered_from_journal": True})
+    # Some clients rewind a prompt after a failed provider call. The live-turn
+    # journal still has the exact request, and prompt_store may have its
+    # system/injection disclosure, so restore that pair instead of losing the
+    # entire turn after the app restarts.
+    try:
+        import prompt_store
+        captured = prompt_store.load(session)
+    except Exception:
+        captured = {}
+    existing = [_turn_prompt_key(str(row.get("text") or ""))
+                for row in rebuilt if row.get("role") == "user"]
+    for matches in by_prompt.values():
+        for snapshot in matches:
+            status = str(snapshot.get("status") or "")
+            if status not in {"error", "stopped"}:
+                continue
+            prompt = str(snapshot.get("prompt") or "").strip()
+            key = _turn_prompt_key(prompt)
+            if not key or key in existing:
+                continue
+            turn_id = str(snapshot.get("id") or "")
+            detail = captured.get(f"turn:{turn_id}")
+            if not detail:
+                try:
+                    import prompt_store
+                    detail = prompt_store.backfill_legacy(session, f"turn:{turn_id}", prompt)
+                except Exception:
+                    detail = None
+            user = {"role": "user", "text": _inject.request(prompt),
+                    "_ts": snapshot.get("started_at") or 0}
+            if isinstance(detail, dict):
+                user["prompt_details"] = detail
+            rebuilt.append(user)
+            rebuilt.append({"role": "assistant", "text": "",
+                            "turn": _merge_journal_turn(_history_turn({}, mode), snapshot),
+                            "_recovered_from_journal": True})
+            existing.append(key)
+    rows[:] = rebuilt
 
 
 def _attach_mobile_turn_metrics(rows: list[dict], mode: str) -> None:
@@ -762,10 +822,140 @@ def chat_history(mode: str, limit: int = 30) -> list:
             rows_turns = live_turn.recover_turns(None, conv, rows_turns)
         except Exception:  # noqa: BLE001 - history must still render
             rows_turns = code_backend.read_turns(conv)
+        try:
+            import live_turn
+            import prompt_store
+            captured = prompt_store.load(str(conv))
+            user_texts = [_inject.request(str(row.get("content") or "")).casefold().strip()
+                          for row in rows_turns if row.get("role") == "user"]
+            added_missing = False
+            for snapshot in live_turn.session_history(None, str(conv)):
+                if str(snapshot.get("status") or "") not in {"error", "stopped"}:
+                    continue
+                prompt = str(snapshot.get("prompt") or "").strip()
+                key = _inject.request(prompt).casefold().strip()
+                if not key or any(key == old or (len(key) >= 48 and key in old)
+                                  or (len(old) >= 48 and old in key) for old in user_texts):
+                    continue
+                detail = captured.get(f"turn:{snapshot.get('id')}")
+                if not detail:
+                    detail = prompt_store.backfill_legacy(
+                        str(conv), f"turn:{snapshot.get('id')}", prompt)
+                rows_turns.append({"backend": "opencode", "role": "user",
+                                   "content": prompt, "ts": snapshot.get("started_at") or 0,
+                                   "prompt_details": detail, "recovered": True})
+                user_texts.append(key)
+                added_missing = True
+            if added_missing:
+                rows_turns.sort(key=lambda row: float(row.get("ts") or 0))
+                rows_turns = live_turn.recover_turns(None, conv, rows_turns)
+        except Exception as exc:  # noqa: BLE001 - recovery details are optional
+            log(f"missing code prompt recovery unavailable: {type(exc).__name__}")
+        try:
+            import prompt_store
+            captured = prompt_store.load(str(conv))
+            snapshots = live_turn.session_history(None, str(conv))
+            for snapshot in snapshots:
+                detail = captured.get(f"turn:{snapshot.get('id')}")
+                prompt = _inject.request(str(snapshot.get("prompt") or "")).casefold().strip()
+                if not detail or not prompt:
+                    continue
+                for row in rows_turns:
+                    if row.get("role") != "user" or row.get("prompt_details"):
+                        continue
+                    key = _inject.request(str(row.get("content") or "")).casefold().strip()
+                    if key and (key == prompt or (len(key) >= 48 and key in prompt)
+                                or (len(prompt) >= 48 and prompt in key)):
+                        row["prompt_details"] = detail
+                        try:
+                            code_backend.set_prompt_details(
+                                conv, str(row.get("backend") or "opencode"),
+                                str(row.get("content") or ""), detail)
+                        except Exception:
+                            pass
+                        break
+        except Exception as exc:  # noqa: BLE001 - prompt metadata is optional
+            log(f"prompt history backfill unavailable: {type(exc).__name__}")
+        # A native OpenCode transcript can preserve the complete prompt even
+        # when an older canonical conversation row has no prompt_details yet.
+        native_details: list[tuple[str, dict[str, Any]]] = []
+        try:
+            entry = code_backend._load_sessions().get(conv) or {}
+            slot = (entry.get("backends") or {}).get("opencode") or {}
+            native_id = str(slot.get("session") or "")
+            if native_id:
+                service = _project_service()
+                page = service.session_transcript(native_id)
+                native_items = list(page.get("items") or [])
+                cursor = int(page.get("cursor") or 0)
+                has_more = bool(page.get("has_more"))
+                seen_cursors: set[int] = set()
+                older_items: list[dict[str, Any]] = []
+                while has_more and cursor not in seen_cursors:
+                    seen_cursors.add(cursor)
+                    older = service.transcript_page(native_id, cursor)
+                    older_items.extend(older.get("items") or [])
+                    next_cursor = int(older.get("cursor") or 0)
+                    has_more = bool(older.get("has_more"))
+                    if next_cursor == cursor:
+                        break
+                    cursor = next_cursor
+                native_items = older_items + native_items
+                native_details = [(str(item.get("text") or ""), item["prompt_details"])
+                                  for item in native_items
+                                  if item.get("kind") == "user"
+                                  and isinstance(item.get("prompt_details"), dict)]
+        except Exception as exc:  # noqa: BLE001 - native history is optional
+            log(f"prompt history backfill unavailable: {type(exc).__name__}")
+
+        claimed_native: set[int] = set()
+
+        def native_prompt_detail(content: str):
+            key = _inject.request(str(content or "").strip())
+            for index, (native_text, detail) in enumerate(native_details):
+                if index in claimed_native:
+                    continue
+                other = _inject.request(native_text)
+                if key and (key == other or (len(key) >= 48 and key in other)
+                            or (len(other) >= 48 and other in key)):
+                    claimed_native.add(index)
+                    return detail
+            return None
+
+        try:
+            code_backend.backfill_prompt_details(conv, native_checked=True)
+            persisted_rows = code_backend.read_turns(conv)
+            persisted_by_text: dict[str, list[dict[str, Any]]] = {}
+            for persisted in persisted_rows:
+                if persisted.get("role") == "user" and persisted.get("prompt_details"):
+                    key = _inject.request(str(persisted.get("content") or "")).casefold().strip()
+                    persisted_by_text.setdefault(key, []).append(persisted["prompt_details"])
+            for row in rows_turns:
+                if row.get("role") != "user" or row.get("prompt_details"):
+                    continue
+                key = _inject.request(str(row.get("content") or "")).casefold().strip()
+                if key and persisted_by_text.get(key):
+                    row["prompt_details"] = persisted_by_text[key][0]
+        except Exception as exc:  # noqa: BLE001 - history remains readable
+            log(f"prompt metadata migration unavailable: {type(exc).__name__}")
+
         for row in rows_turns:
             text = str(row.get("content") or "")
             files: list = []
             if row.get("role") == "user":
+                existing_detail = row.get("prompt_details")
+                legacy_placeholder = (isinstance(existing_detail, dict)
+                                      and not str(existing_detail.get("system_prompt") or "").strip()
+                                      and "not saved" in str(existing_detail.get("system_note") or "").lower())
+                if not isinstance(existing_detail, dict) or legacy_placeholder:
+                    detail = native_prompt_detail(text)
+                    if detail:
+                        row["prompt_details"] = detail
+                        try:
+                            code_backend.set_prompt_details(
+                                conv, str(row.get("backend") or "opencode"), text, detail)
+                        except Exception:
+                            pass
                 text = code_backend.user_request(text, sent)
                 # The prompt the model saw carries a trailing <attachments>
                 # block; the owner's words and their thumbnails are what a
@@ -811,12 +1001,20 @@ def chat_history(mode: str, limit: int = 30) -> list:
             text = _plain(msg.get("content")).strip()
             if text and msg.get("role") in ("user", "assistant"):
                 if msg.get("role") == "user":
+                    anchor = str(entry.get("id") or "")
+                    detail = prompt_details_by_anchor.get(anchor)
+                    if not isinstance(detail, dict):
+                        try:
+                            import prompt_store
+                            detail = prompt_store.backfill_legacy(Path(path).stem, anchor, text)
+                            prompt_details_by_anchor[anchor] = detail
+                        except Exception:
+                            detail = None
                     text = _inject.request(text)
                 if text:
                     out = {"role": msg["role"], "text": text,
                            "_ts": _history_timestamp(entry.get("ts") or entry.get("timestamp"))}
                     if msg.get("role") == "user":
-                        detail = prompt_details_by_anchor.get(str(entry.get("id") or ""))
                         if isinstance(detail, dict):
                             out["prompt_details"] = detail
                     if msg.get("model") or entry.get("model"):
@@ -826,6 +1024,31 @@ def chat_history(mode: str, limit: int = 30) -> list:
                     if msg.get("role") == "assistant":
                         out["turn"] = _history_turn(msg, mode)
                     rows.append(out)
+    # Prompt metadata may have been captured before a failed turn reached the
+    # transcript. Match its dedicated-store record back to the user turn here;
+    # the prompt itself is deliberately never written into the event journal.
+    if journal_session:
+        try:
+            import live_turn
+            import prompt_store
+            saved = prompt_store.load(str(journal_session))
+            for snapshot in live_turn.session_history(None, str(journal_session)):
+                detail = saved.get(f"turn:{snapshot.get('id')}")
+                prompt = _inject.request(str(snapshot.get("prompt") or "")).casefold().strip()
+                if not detail or not prompt:
+                    continue
+                for row in rows:
+                    if row.get("role") != "user" or row.get("prompt_details") or row.get("promptDetails"):
+                        continue
+                    candidate = _inject.request(str(row.get("text") or "")).casefold().strip()
+                    if candidate and (candidate == prompt or
+                                      (len(candidate) >= 48 and candidate in prompt) or
+                                      (len(prompt) >= 48 and prompt in candidate)):
+                        row["prompt_details"] = detail
+                        row["promptDetails"] = detail
+                        break
+        except Exception as exc:  # noqa: BLE001 - history should remain available
+            log(f"prompt journal merge unavailable: {type(exc).__name__}")
     _backfill_journal_turns(rows, mode, journal_session)
     rows = rows[-limit:]
     _attach_mobile_turn_metrics(rows, mode)
@@ -1571,6 +1794,12 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
             # Prompt text is persisted in the dedicated prompt store, not the
             # live event journal; forward it to the active phone UI only.
             if kind == "prompt_details":
+                try:
+                    import prompt_store
+                    if isinstance(payload, dict):
+                        prompt_store.append(str(session), f"turn:{turn_id}", payload)
+                except Exception as exc:  # noqa: BLE001 - disclosure persistence must not stop a turn
+                    log(f"prompt details save failed: {type(exc).__name__}")
                 if emit is not None:
                     emit(kind, _wire_event(kind, payload))
                 return

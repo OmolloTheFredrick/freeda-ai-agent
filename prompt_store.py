@@ -24,6 +24,7 @@ def append(session_key: str, anchor: str, detail: dict[str, Any]) -> None:
         "system_label": str(detail.get("system_label") or "Effective system prompt"),
         "system_note": str(detail.get("system_note") or ""),
         "injected_prompt": str(detail.get("injected_prompt") or ""),
+        "injected_note": str(detail.get("injected_note") or ""),
     }}
     with _lock:
         try:
@@ -49,3 +50,40 @@ def load(session_key: str) -> dict[str, dict[str, str]]:
         except (ValueError, AttributeError):
             continue
     return out
+
+
+def backfill_legacy(session_key: str, anchor: str, raw_prompt: str) -> dict[str, str]:
+    """Recover only injection text present in a saved prompt; label gaps honestly.
+
+    Older transcript rows usually contain the authored request but not the
+    effective system prompt. A visible Freeda injection marker is sufficient
+    to recover that exact injected text, while its absence is not evidence that
+    no injection happened.
+    """
+    existing = load(session_key).get(str(anchor or "")) if anchor else None
+    if existing:
+        return existing
+    text = str(raw_prompt or "")
+    injected = ""
+    try:
+        import attachments
+        from freeda_core import inject
+
+        visible, _files = attachments.split(text)
+        authored = inject.request(visible)
+        at = visible.find(authored) if authored else -1
+        if at >= 0:
+            injected = (visible[:at] + visible[at + len(authored):]).strip()
+    except Exception:
+        pass
+    detail = {
+        "system_prompt": "",
+        "system_label": "System prompt",
+        "system_note": "The effective system prompt was not saved for this earlier turn.",
+        "injected_prompt": injected,
+        "injected_note": ("Recovered from the saved turn prompt." if injected else
+                          "No injection record was saved for this earlier turn."),
+    }
+    if session_key and anchor:
+        append(session_key, anchor, detail)
+    return detail

@@ -34,7 +34,7 @@ export type Approval = {
 export type FileChip = { name: string; mime: string; uri?: string };
 /** One part of a turn's body: a thought, a response stream, or a tool call. */
 export type TurnBlock = {
-  kind: 'reasoning' | 'text' | 'tool' | 'notice' | 'route' | 'brain_switch' | 'event';
+  kind: 'reasoning' | 'text' | 'narration' | 'tool' | 'notice' | 'route' | 'brain_switch' | 'event';
   /** The body for `reasoning`/`text`, or extra detail for a `notice`. */
   text?: string;
   name?: string;
@@ -49,6 +49,7 @@ export type PromptDetails = {
   system_label?: string;
   system_note?: string;
   injected_prompt?: string;
+  injected_note?: string;
 };
 /** The fold and metadata a finished code turn keeps, rebuilt from the log. */
 export type HistoryTurn = {

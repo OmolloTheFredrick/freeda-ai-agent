@@ -600,16 +600,53 @@ def _with_reasoning(order: list[dict[str, Any]], path: Path) -> list[dict[str, A
 
 
 def _with_prompt_details(order: list[dict[str, Any]], path: Path) -> list[dict[str, Any]]:
-    """Attach saved prompt details to their user turns; retain safe legacy recovery."""
+    """Attach captured details and backfill injection text recoverable from history."""
     try:
         import prompt_store
         saved = prompt_store.load(path.stem)
     except Exception:
         saved = {}
+    journal_details: list[tuple[str, dict[str, str]]] = []
+    try:
+        import live_turn
+        for turn in live_turn.session_history(None, path.stem):
+            detail = saved.get(f"turn:{turn.get('id')}")
+            prompt = str(turn.get("prompt") or "")
+            if detail and prompt:
+                journal_details.append((prompt, detail))
+    except Exception:
+        pass
+
+    def journal_detail(prompt: str):
+        try:
+            from freeda_core import inject
+            key = inject.request(prompt).casefold().strip()
+        except Exception:
+            key = prompt.casefold().strip()
+        for original, detail in journal_details:
+            try:
+                from freeda_core import inject
+                other = inject.request(original).casefold().strip()
+            except Exception:
+                other = original.casefold().strip()
+            if key and (key == other or (len(key) >= 48 and key in other)
+                        or (len(other) >= 48 and other in key)):
+                return detail
+        return None
+
     for item in order:
         if item.get("kind") != "user":
             continue
         detail = saved.get(str(item.get("_anchor") or ""))
+        if not detail:
+            detail = journal_detail(str(item.get("text") or ""))
+        if not detail:
+            try:
+                import prompt_store
+                detail = prompt_store.backfill_legacy(
+                    path.stem, str(item.get("_anchor") or ""), str(item.get("text") or ""))
+            except Exception:
+                detail = {}
         if detail:
             item["prompt_details"] = detail
     return order

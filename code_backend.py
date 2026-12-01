@@ -731,6 +731,8 @@ def append_turn(conv: Any, backend: str, role: str, content: str,
                     "system_label": str(prompt_details.get("system_label") or "Effective system prompt"),
                     "system_note": str(prompt_details.get("system_note") or ""),
                     "injected_prompt": str(prompt_details.get("injected_prompt") or ""),
+                    "injected_note": str(prompt_details.get("injected_note") or ""),
+                    "native_recovery_checked": bool(prompt_details.get("native_recovery_checked")),
                 }
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -777,10 +779,11 @@ def set_prompt_details(conv: Any, backend: str, content: str,
         try:
             lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
             rows = [json.loads(line) for line in lines if line.strip()]
-            target = next((i for i in range(len(rows) - 1, -1, -1)
-                           if rows[i].get("role") == "user"
-                           and rows[i].get("backend") == backend
-                           and rows[i].get("content") == inject.request(str(content or "").strip())), None)
+            candidates = [i for i, row in enumerate(rows)
+                          if row.get("role") == "user"
+                          and row.get("backend") == backend
+                          and row.get("content") == inject.request(str(content or "").strip())]
+            target = candidates[-1] if candidates else None
             if target is None:
                 return False
             rows[target]["prompt_details"] = {
@@ -788,6 +791,8 @@ def set_prompt_details(conv: Any, backend: str, content: str,
                 "system_label": str(details.get("system_label") or "Effective system prompt"),
                 "system_note": str(details.get("system_note") or ""),
                 "injected_prompt": str(details.get("injected_prompt") or ""),
+                "injected_note": str(details.get("injected_note") or ""),
+                "native_recovery_checked": bool(details.get("native_recovery_checked")),
             }
             tmp = path.with_suffix(path.suffix + ".tmp")
             tmp.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
@@ -795,6 +800,47 @@ def set_prompt_details(conv: Any, backend: str, content: str,
             return True
         except (OSError, ValueError, TypeError):
             return False
+
+
+def backfill_prompt_details(conv: Any, *, native_checked: bool = False) -> int:
+    """Mark legacy user rows whose exact prompt provenance was not retained.
+
+    Native provider prompts are recovered by the caller first. This pass makes
+    the remaining historical gaps explicit and durable without inventing a
+    system prompt or claiming that no context was injected.
+    """
+    path = _log_path(conv)
+    changed = 0
+    with _sessions_lock:
+        try:
+            rows = [json.loads(line) for line in
+                    path.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if line.strip()]
+            for row in rows:
+                if row.get("role") != "user":
+                    continue
+                detail = row.get("prompt_details")
+                if not isinstance(detail, dict):
+                    detail = {
+                        "system_prompt": "",
+                        "system_label": "System prompt",
+                        "system_note": "The effective system prompt was not saved for this earlier turn.",
+                        "injected_prompt": "",
+                        "injected_note": "No injection record was saved for this earlier turn.",
+                    }
+                    row["prompt_details"] = detail
+                    changed += 1
+                if native_checked and not detail.get("native_recovery_checked"):
+                    detail["native_recovery_checked"] = True
+                    changed += 1
+            if changed:
+                tmp = path.with_suffix(path.suffix + ".tmp")
+                tmp.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n"
+                                                for row in rows), encoding="utf-8")
+                tmp.replace(path)
+        except (OSError, ValueError, TypeError):
+            return 0
+    return changed
 
 
 def prune_turns(conv: Any, indices: Iterable[int], *,

@@ -395,7 +395,7 @@ function splitTurnBlocks(blocks: TurnBlock[], streamingText: string): { process:
       if (String(block.text || '').trim()) process.push({ key: `reason-${index}`, kind: 'reasoning', block });
       return;
     }
-    if (block.kind === 'text') {
+    if (block.kind === 'text' || block.kind === 'narration') {
       // The current narration is shown as the page text while live. Historical
       // narration remains available as a foldable timeline entry.
       if (String(block.text || '').trim() && (!streamingText || block.text !== streamingText)) {
@@ -902,7 +902,7 @@ function PromptDisclosure({ details }: { details?: PromptDetails }) {
         </Text>
         <Text style={styles.promptDisclosureSection}>Injected context</Text>
         <Text selectable style={styles.promptDisclosureText}>
-          {info.injected_prompt?.trim() || 'No additional context was recorded.'}
+          {info.injected_prompt?.trim() || info.injected_note || 'No additional context was recorded.'}
         </Text>
       </View>}
     </View>
@@ -2524,12 +2524,12 @@ const styles = StyleSheet.create({
   turnErrorDisclosure: { alignSelf: 'stretch', marginTop: 7, marginBottom: 2, borderLeftWidth: 2,
     borderLeftColor: 'rgba(251,146,158,.72)', backgroundColor: 'rgba(49,20,38,.18)' },
   turnErrorToggle: { minHeight: 33, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 7, paddingVertical: 5 },
-  turnErrorTitle: { color: '#f0b1bb', fontSize: 12, fontWeight: '600', flex: 1 },
+  turnErrorTitle: { color: '#f0b1bb', fontSize: 12, fontWeight: '600', flexShrink: 1 },
   turnErrorText: { color: '#e2c0c9', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 11,
     lineHeight: 16, paddingLeft: 30, paddingRight: 8, paddingBottom: 9, flexShrink: 1 },
   promptDisclosure: { alignSelf: 'stretch', marginLeft: 0, marginTop: 2, marginBottom: 4, minWidth: 0 },
   promptDisclosureToggle: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4, paddingHorizontal: 2 },
-  promptDisclosureTitle: { color: '#a9c8f5', fontSize: 13, fontWeight: '500', flex: 1 },
+  promptDisclosureTitle: { color: '#a9c8f5', fontSize: 13, fontWeight: '500', flexShrink: 1 },
   promptDisclosureBody: { paddingLeft: 24, paddingRight: 4, paddingBottom: 8 },
   promptDisclosureSection: { color: '#8fc4ff', fontSize: 13, fontWeight: '600', marginTop: 7, marginBottom: 3 },
   promptDisclosureNote: { color: '#93a9ce', fontSize: 12.5, lineHeight: 18, marginBottom: 3 },
