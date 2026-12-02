@@ -34,6 +34,7 @@ Format follows the spec: question, finding, consequence.
 - `0136-narration-retention-bridge-keeps-trailing-narration.md` — history drops a trailing text block as the answer only when it equals the recorded answer, so trailing narration stays in the fold.
 
 - `0137-mobile-history-recovery-uses-journal-identity.md` — mobile recovery actions use the durable journal id and update the history row they render.
+- `0138-mobile-recovery-status-persists-across-refreshes.md` — persist the checked stopped/active recovery state in the turn journal so polling and history reads cannot revert to the failure-time state.
 ## Template
 
 ```markdown

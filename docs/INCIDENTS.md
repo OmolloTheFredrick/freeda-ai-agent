@@ -1345,3 +1345,42 @@ synthetic identifier against an API that validates the saved turn's actual id.
   current-turn gate/update path.
 - Verification and commit details are recorded in `docs/CHANGELOG.md` and
   decision 0137.
+
+
+## 014 — Mobile recovery actions reverted after refresh (2026-12-02)
+
+### Symptoms
+
+- **Check Previous Work** enabled Continue and Retry, but the options returned to
+  the disabled state after a few seconds.
+- The card still said “Turn status updated.” while its cleanup text reverted to
+  “Previous work is not confirmed stopped.”
+
+### Evidence
+
+- The mobile bridge’s status action computed `turn_recovery.after_status()` and
+  returned the updated snapshot, but did not save that result (`mobile_bridge.py:2139-2151`).
+- The live-turn journal retained the failure-time recovery object from `finish()`;
+  `_fold_journal()` applied recovery metadata from `finish` records but had no
+  record type for a later status check (`live_turn.py:136-207, 1000-1018`).
+- Mobile polls the live turn every 1.5 seconds and reloads history for terminal
+  errors, so those reads replaced the just-checked state with the original
+  `cleanup=unknown` object (`freeda-mobile/expo-freda-mobile/src/app/index.tsx:1597-1653`).
+
+### Root cause
+
+The status check was a transient response. It was never recorded in the shared
+per-session journal, so the next live or history refresh restored stale recovery
+metadata from the original failure.
+
+### Status / fix (2026-12-02)
+
+- A successful status check now appends a `recovery_status` record to the same
+  turn's journal. Journal folding applies that record after the finish record,
+  so live snapshots, history reconstruction, and desktop/mobile readers retain
+  the checked state.
+- The bridge recomputes recovery eligibility on live refreshes against the
+  current saved turn and active-work state. Existing action handlers still
+  validate the current turn and busy state before starting any continuation.
+- Regression coverage checks repeated live refreshes and journal-backed history
+  after a status check. See decision 0138 and the changelog for verification.

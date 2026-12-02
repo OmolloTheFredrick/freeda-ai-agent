@@ -817,3 +817,19 @@ restarted and the updated mobile bundle is opened.
   turn remain readable history but do not offer recovery actions.
 - Verification and incident details: incident 013, decision 0137, and the
   2026-12-02 entry in `docs/CHANGELOG.md`.
+
+
+## 16. Recovery status survives polling and history reloads (0138)
+
+- A status check is a state change for the saved failed turn. Persist it as an
+  append-only `recovery_status` journal record keyed to that turn id; do not
+  mutate or replace the original finish event (`live_turn.py:177-208, 1021-1055`).
+- The journal fold applies the latest recovery-status event after the finish
+  event. `snapshot()` and `session_history()` therefore return consistent
+  recovery metadata to both live polling and transcript reconstruction.
+- Before returning a live error snapshot, recompute eligibility from the
+  session's current saved turn and active-work state. A superseded turn loses
+  its stopped confirmation; Continue/Retry still require host-side validation.
+- Regression coverage recreates failure-time `cleanup=unknown`, checks the
+  status, polls repeatedly, and rebuilds the history turn from the journal.
+  See incident 014 and decision 0138.

@@ -1,3 +1,28 @@
+## 2026-12-02 — mobile recovery status survives refreshes (0138)
+
+- Status: source fix committed; improved workspace restart signal sent; bridge
+  restart pending because no bridge process was running.
+- Why: the phone enabled Continue/Retry after Check Previous Work, then the next
+  poll restored failure-time `cleanup=unknown` and disabled those options again
+  (incident 014).
+- What changed: successful status checks now append a per-turn
+  `recovery_status` event to the session journal. Journal folding and legacy
+  snapshots retain it, while live reads re-evaluate the current turn and active
+  work before displaying recovery controls.
+- Flags: no flag or default change; recovery remains governed by its existing
+  enablement setting.
+- Verification: targeted recovery/live-turn suite **9 passed**; focused
+  recovery, mobile-live and turn-recovery suite **35 passed, 1 deselected**.
+  Full suite after: **1,135 passed, 11 failed**, matching the existing baseline
+  of **1,135 passed, 11 failed**. Bridge restart returned "No running bridge
+  found (stale or missing pidfile)". The improved workspace received its
+  in-place restart signal while idle; PID 73979 remained alive with its command
+  line pointing to `workspace-improved.py`. A fresh startup log was unavailable,
+  so full desktop restart verification is **UNKNOWN**.
+- Code commit: `4967db3` (`fix(recovery): persist checked turn status across refreshes`).
+- References: incident 014; decision 0138; `live_turn.py` recovery journal fold
+  and persistence; `mobile_bridge.py` live refresh and status action.
+
 ## 2026-12-02 — mobile history recovery uses the saved turn identity (0137)
 
 - Status: implemented and committed in source; bridge restart verification pending.
