@@ -442,6 +442,7 @@ def recover_turns(principal: Any, session: Any,
     if not user_positions:
         return list(rows)
     inserts: dict[int, list[dict[str, Any]]] = {}
+    misplaced_errors: set[int] = set()
     # Pair a folded turn with the user row that repeats its prompt. The journal
     # stores the prompt with the turn, and both files are append-only, so the
     # next unclaimed row carrying that text is the one the turn answers. Aligning
@@ -502,12 +503,58 @@ def recover_turns(principal: Any, session: Any,
                     if key in recovered:
                         existing[key] = recovered[key]
             continue
+        # Some older/error paths wrote the assistant error row before the user
+        # prompt that caused it. Mobile history repairs this by ordering journal
+        # rows by their turn timestamps; the desktop reads the canonical code log
+        # directly, so without this repair its error fold could appear above the
+        # prompt. Only move a row from the immediately preceding user segment
+        # when its error identity or timestamp ties it to this journal turn.
+        previous_user = max((user_pos for user_pos in user_positions
+                             if user_pos < pos), default=-1)
+        expected_error = str(turn.get("error") or "").strip().casefold()
+        try:
+            expected_at = float(turn.get("finished_at") or turn.get("started_at") or 0)
+        except (TypeError, ValueError):
+            expected_at = 0.0
+        candidates: list[tuple[tuple[int, float], int]] = []
+        for candidate_pos in range(previous_user + 1, pos):
+            candidate = rows[candidate_pos]
+            if str(candidate.get("role") or "") != "assistant":
+                continue
+            content = str(candidate.get("content") or "").strip().casefold()
+            candidate_error = str(candidate.get("error") or "").strip().casefold()
+            status = str(candidate.get("status") or "").strip().casefold()
+            looks_like_error = bool(
+                candidate_error or status in {"error", "failed", "stopped"}
+                or content.startswith(("error:", "apierror:", "typeerror:"))
+                or "request timed out" in content
+                or "unexpected keyword argument" in content
+            )
+            if not looks_like_error:
+                continue
+            text = candidate_error or content.removeprefix("error:").strip()
+            exact_error = bool(expected_error and text and
+                               (expected_error in text or text in expected_error))
+            try:
+                candidate_at = float(candidate.get("ts") or 0)
+            except (TypeError, ValueError):
+                candidate_at = 0.0
+            close_in_time = bool(expected_at and candidate_at and
+                                 abs(expected_at - candidate_at) <= 900)
+            if exact_error or close_in_time:
+                score = (0 if exact_error else 1, abs(expected_at - candidate_at)
+                         if candidate_at and expected_at else float("inf"))
+                candidates.append((score, candidate_pos))
+        if candidates:
+            _score, misplaced_pos = min(candidates)
+            misplaced_errors.add(misplaced_pos)
         inserts.setdefault(seg_end, []).append(_row_from_turn(turn, rows[pos]))
     if not inserts:
         return list(rows)
     out: list[dict[str, Any]] = []
     for i, row in enumerate(rows):
-        out.append(row)
+        if i not in misplaced_errors:
+            out.append(row)
         out.extend(inserts.get(i + 1, ()))
     return out
 
