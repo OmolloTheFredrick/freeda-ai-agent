@@ -168,6 +168,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="show (default), chain, rotate, reset, or check.")
     codex.add_argument("rest", nargs="*", help="Aliases for chain/rotate/reset/check.")
     codex.add_argument("--off", action="store_true", help="For `chain`: disable rotation.")
+    codex.add_argument("--all", action="store_true",
+                       help="For `chain`: append every saved codex-accounts alias not yet in the chain.")
     codex.set_defaults(func=cmd_codex)
 
     copilot = sub.add_parser(

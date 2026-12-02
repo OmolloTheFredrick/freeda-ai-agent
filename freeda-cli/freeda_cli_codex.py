@@ -3,6 +3,7 @@
     freeda codex                      # show the rotation chain and cooldowns
     freeda codex chain a b c          # set the chain (codex-accounts aliases)
     freeda codex chain --off          # disable rotation (use ~/.codex as is)
+    freeda codex chain --all          # append every saved alias not yet in the chain
     freeda codex rotate [alias]       # move the head to the end, or promote alias
     freeda codex reset [alias]        # clear cooldowns
     freeda codex check [alias]        # probe quota (refreshes tokens, sets cooldowns)
@@ -63,6 +64,13 @@ def cmd_codex(args: argparse.Namespace) -> int:
         if args.off:
             ca.set_chain([])
             print("✓ Codex account rotation off")
+            return 0
+        if getattr(args, "all", False):
+            current = ca.chain()
+            added = [a for a in ca.aliases() if a not in current]
+            names = ca.set_chain(current + added)
+            print(f"✓ Codex chain: {' → '.join(names)}")
+            print(f"  added: {', '.join(added)}" if added else "  every saved alias was already in the chain")
             return 0
         if not rest:
             print("✗ give aliases, e.g. `freeda codex chain frostykenya fredomollo-acc`", file=sys.stderr)
