@@ -3648,6 +3648,131 @@ class ImprovedApi(WorkspaceApi):
             restored.insert(index, prompt_row)
         return restored
 
+    @classmethod
+    def _order_project_turns_from_journal(cls, conv: str,
+                                          rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Put failed code-turn activity after its journal-matched prompt.
+
+        Legacy code logs can contain an assistant error placeholder whose row
+        timestamp/order predates the user prompt. The mobile history reader
+        orders journal-backed rows using turn start/finish times; the improved
+        workspace previously passed the raw code-log order straight to the
+        renderer. Use the journal as the authority for each matched failed turn,
+        remove only a matching orphan placeholder before the prompt, then order
+        the page chronologically with stable ties.
+        """
+        if not conv or not rows:
+            return rows
+        try:
+            import live_turn
+
+            snapshots = live_turn.session_history(None, conv)
+        except Exception as exc:  # noqa: BLE001 - history remains viewable
+            print(f"[workspace-improved] turn ordering unavailable: {type(exc).__name__}", flush=True)
+            return rows
+        if not snapshots:
+            return rows
+
+        ordered = list(rows)
+        claimed_users: set[int] = set()
+        remove: set[int] = set()
+        insert_after: dict[int, list[dict[str, Any]]] = {}
+
+        def prompt_matches(left: Any, right: Any) -> bool:
+            a, b = cls._history_text_key(left), cls._history_text_key(right)
+            return bool(a and b and (a == b or (len(a) >= 48 and a in b)
+                                     or (len(b) >= 48 and b in a)))
+
+        for snapshot in snapshots:
+            prompt = str(snapshot.get("prompt") or "").strip()
+            if not prompt:
+                continue
+            user_pos = next((i for i, row in enumerate(ordered)
+                             if i not in claimed_users
+                             and str(row.get("role") or "") == "user"
+                             and prompt_matches(prompt, row.get("content"))), None)
+            if user_pos is None:
+                continue
+            claimed_users.add(user_pos)
+            user = ordered[user_pos]
+            try:
+                started_at = float(snapshot.get("started_at") or 0)
+                finished_at = float(snapshot.get("finished_at") or
+                                    snapshot.get("updated_at") or started_at)
+            except (TypeError, ValueError):
+                started_at = finished_at = 0.0
+            if started_at:
+                user["ts"] = started_at
+
+            next_user = next((i for i in range(user_pos + 1, len(ordered))
+                              if str(ordered[i].get("role") or "") == "user"), len(ordered))
+            assistant_pos = next((i for i in range(user_pos + 1, next_user)
+                                  if str(ordered[i].get("role") or "") == "assistant"), None)
+            status = str(snapshot.get("status") or "complete")
+            if status in {"error", "stopped"}:
+                # A stale placeholder may sit immediately before the matched
+                # user. Match its error text or close timestamp before removing
+                # it; never sweep unrelated historical error rows.
+                previous_user = max((i for i, row in enumerate(ordered[:user_pos])
+                                     if str(row.get("role") or "") == "user"), default=-1)
+                expected_error = str(snapshot.get("error") or "").strip().casefold()
+                for i in range(previous_user + 1, user_pos):
+                    candidate = ordered[i]
+                    if i in remove or str(candidate.get("role") or "") != "assistant":
+                        continue
+                    content = str(candidate.get("content") or "").strip().casefold()
+                    detail = str(candidate.get("error") or "").strip().casefold()
+                    is_error = bool(detail or str(candidate.get("status") or "").lower()
+                                    in {"error", "failed", "stopped"}
+                                    or content.startswith(("error:", "apierror:", "typeerror:"))
+                                    or "request timed out" in content
+                                    or "unexpected keyword argument" in content)
+                    if not is_error:
+                        continue
+                    text = detail or content.removeprefix("error:").strip()
+                    exact = bool(expected_error and text and
+                                 (expected_error in text or text in expected_error))
+                    try:
+                        candidate_at = float(candidate.get("ts") or 0)
+                    except (TypeError, ValueError):
+                        candidate_at = 0.0
+                    close = bool(started_at and candidate_at
+                                 and abs(started_at - candidate_at) <= 900)
+                    if exact or close:
+                        remove.add(i)
+
+            if assistant_pos is not None:
+                assistant = ordered[assistant_pos]
+                if status in {"error", "stopped"} and finished_at:
+                    assistant["ts"] = finished_at
+                continue
+            if status not in {"error", "stopped"}:
+                continue
+
+            try:
+                recovered = live_turn._row_from_turn(snapshot, user)
+            except Exception:
+                continue
+            insert_after.setdefault(user_pos, []).append(recovered)
+
+        if remove or insert_after:
+            rebuilt: list[dict[str, Any]] = []
+            for i, row in enumerate(ordered):
+                if i not in remove:
+                    rebuilt.append(row)
+                rebuilt.extend(insert_after.get(i, ()))
+            ordered = rebuilt
+
+        def sort_stamp(pair: tuple[int, dict[str, Any]]) -> tuple[float, int]:
+            index, row = pair
+            try:
+                stamp = float(row.get("ts") or 0)
+            except (TypeError, ValueError):
+                stamp = 0.0
+            return (stamp if stamp > 0 else float("inf"), index)
+
+        return [row for _index, row in sorted(enumerate(ordered), key=sort_stamp)]
+
     def open_project_session(self, session_id: str, folder: str = "") -> dict[str, Any]:
         data = super().open_project_session(session_id, folder)
         if isinstance(data, dict) and data.get("ok"):
@@ -3664,6 +3789,7 @@ class ImprovedApi(WorkspaceApi):
                     rows = code_backend.read_turns(conv)
                     rows = self._restore_missing_project_prompts(conv, rows)
                     rows = self._recover_lost_turn(conv, rows)
+                    rows = self._order_project_turns_from_journal(conv, rows)
                     try:
                         import live_turn
                         import prompt_store
