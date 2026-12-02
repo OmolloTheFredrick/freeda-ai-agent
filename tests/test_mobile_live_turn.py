@@ -71,3 +71,14 @@ def test_local_narration_persists_through_a_step():
     assert ("const base = tail && tail.kind === 'text' ? localStreamRef.current : '';"
             in src)
     assert "mergeBlock('text', stream);" in src
+
+
+def test_reply_drops_the_trailing_text_only_when_it_is_the_answer():
+    # On `reply`, only drop the trailing text block when it is the answer the
+    # bubble shows; a trailing narration part stays in the fold
+    # (narration-retention plan, decision 0136).
+    src = _src()
+    assert "const answer = String(ev.text || '').trim();" in src
+    assert "if (!answer || text === answer) replyBlocks.splice(i, 1);" in src
+    # The old unconditional delete must be gone.
+    assert "if (replyBlocks[i].kind === 'text') { replyBlocks.splice(i, 1); break; }" not in src

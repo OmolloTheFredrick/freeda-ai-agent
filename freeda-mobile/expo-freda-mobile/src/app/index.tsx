@@ -1839,11 +1839,17 @@ export default function Index() {
         } else if (ev.type === 'meta') {
           setLocalMeta({ mode: ev.mode, model: ev.model, provider: ev.provider, route: ev.route });
         } else if (ev.type === 'reply') {
-          // The reply's text block is the answer the bubble already shows; drop
-          // it from the fold, keeping the thoughts and narration before it.
+          // The reply's own text block is the answer the bubble already shows;
+          // drop it from the fold only when it matches. A trailing narration
+          // part must stay (narration-retention plan, decision 0136).
           const replyBlocks = [...localBlocksRef.current];
+          const answer = String(ev.text || '').trim();
           for (let i = replyBlocks.length - 1; i >= 0; i--) {
-            if (replyBlocks[i].kind === 'text') { replyBlocks.splice(i, 1); break; }
+            if (replyBlocks[i].kind === 'text') {
+              const text = String(replyBlocks[i].text || '').trim();
+              if (!answer || text === answer) replyBlocks.splice(i, 1);
+              break;
+            }
           }
           setBlocks(replyBlocks);
           currentAssistantText = ev.text;

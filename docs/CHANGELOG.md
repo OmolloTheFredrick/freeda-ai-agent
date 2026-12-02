@@ -39,6 +39,21 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-12-02 — mobile keeps trailing narration on reply (0136)
+
+- Status: mobile slice shipped in source; device rendering not verified.
+- Why: `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` §4 — the `reply` event
+  must not drop the last narration block.
+- What changed: the phone's `reply` handler removed the trailing `text` block
+  unconditionally. It now drops it only when it equals `ev.text` (the answer), so
+  trailing narration stays in the fold. Same rule as the bridge fix (0136).
+- Flags: none.
+- Verification: `tests/test_mobile_live_turn.py` +1 source-pin test. Full suite:
+  **7 failed, 1132 passed** → **7 failed, 1133 passed** (the same 7 pre-existing
+  failures). TypeScript/Expo checks and on-device rendering were not run (no
+  `node_modules` in the isolated worktree).
+- References: decision 0136; plan §4. Branch `feat/narration-retention`.
+
 ## 2026-12-02 — history keeps trailing narration (0136)
 
 - Status: bridge slice shipped; mobile UI phase open.
