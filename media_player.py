@@ -110,7 +110,7 @@ import webview
 import inplace_restart
 import macos_app
 import media_store
-from media_core import _page
+from media_core import _page, destroy_soon
 from music_player import MUSIC_PAGE
 
 import movie_providers
@@ -1974,10 +1974,10 @@ class MediaHub:
         win = self.music if kind == "music" else self.video
         if win is not None:
             self._remember_pos(kind, win)
-            try:
-                win.destroy()
-            except Exception:  # noqa: BLE001
-                pass
+            # Defer: destroying inside the JS-API call would stop the run loop
+            # before pywebview delivers the call's return value, leaving its
+            # non-daemon bridge thread stuck and the process unable to exit.
+            destroy_soon(win)
 
     def close_all(self) -> None:
         for kind in ("music", "video"):

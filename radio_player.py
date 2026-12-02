@@ -35,7 +35,7 @@ import webview
 
 import macos_app
 import inplace_restart
-from media_core import _page
+from media_core import _page, destroy_soon
 
 RADIO_SIZE = (410, 640)
 RADIO_MINI = (560, 108)
@@ -499,10 +499,10 @@ class RadioApi:
 
     def close(self) -> None:
         if self.win is not None:
-            try:
-                self.win.destroy()
-            except Exception:  # noqa: BLE001
-                pass
+            # Defer so pywebview's JS bridge can deliver the call's return value
+            # before the run loop stops; destroying inside the call leaves a
+            # non-daemon bridge thread stuck and the process never exits (0134).
+            destroy_soon(self.win)
 
     def notify_playing(self, on: bool = True) -> None:
         self.playing = bool(on)

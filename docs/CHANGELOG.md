@@ -39,6 +39,25 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-12-02 — media player close buttons no longer hang the app (0134)
+
+- Status: shipped.
+- Why: clicking close (mini or large) on any media player froze it and needed a
+  dock Force stop.
+- What changed: the players destroyed their window inside the pywebview JS-API
+  method. pywebview runs that on a non-daemon thread and then delivers the return
+  value with `evaluate_js`; closing the run loop first left that thread stuck, so
+  the process could not exit. Close now defers the destroy by ~0.2 s through
+  `media_core.destroy_soon`, so the bridge returns first. Covers music, video,
+  movie and radio, mini and large, and in-process desktop players.
+- Flags: none.
+- Verification: hidden-window reproduction (direct destroy hung; deferred exited
+  0, only MainThread). `tests/test_media_close.py` (5). Full suite: **5 failed,
+  1126 passed** before → **5 failed, 1131 passed** after (the same 5 pre-existing
+  failures, +5 new tests).
+- References: decision 0134; `media_core.py`, `media_player.py`,
+  `radio_player.py`.
+
 ## 2026-12-02 — media players are normal windows, not always-on-top (0133)
 
 - Status: shipped.

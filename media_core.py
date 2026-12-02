@@ -7,6 +7,29 @@ share the same look and the same helper script.
 """
 from __future__ import annotations
 
+import threading
+
+
+#: How long to wait before a player window is really destroyed after a JS
+#: "close". pywebview runs a JS-API method on a non-daemon worker thread and then
+#: delivers its return value with ``evaluate_js``. Destroying the window *inside*
+#: that method stops the Cocoa run loop first, so the worker blocks in
+#: ``evaluate_js`` forever and the process can never exit - the "close button
+#: crashes / needs Force stop" report (decision 0134). A short deferral lets the
+#: bridge return before the window goes away.
+CLOSE_DELAY = 0.2
+
+
+def destroy_soon(win) -> None:
+    """Destroy ``win`` just after the current JS-API call has returned."""
+    def _do() -> None:
+        try:
+            win.destroy()
+        except Exception:  # noqa: BLE001 - already closed, nothing to do
+            pass
+
+    threading.Timer(CLOSE_DELAY, _do).start()
+
 
 BASE_CSS = r"""
 :root{--card:rgba(255,255,255,.045);--line:rgba(90,140,230,.22);--line-hi:rgba(120,180,255,.5);
