@@ -245,3 +245,22 @@ def test_a_restored_mode_does_not_toast(improved):
     js = improved._BRIDGE_JS
     assert "function setModeUI(mode) { paintMode(mode, true); }" in js
     assert "paintMode(res.mode || key);" in js
+
+
+# ---------------------------------------------------------------------------
+# Narration retention (docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md)
+# ---------------------------------------------------------------------------
+def test_snapshot_keeps_earlier_text_parts_as_narration(improved):
+    # The final text part is the answer; every earlier part stays in Thought
+    # process. A tool/thought between two parts must not drop the first.
+    js = improved._BRIDGE_JS
+    assert "if (block._index === lastTextIndex) appendText(String(block.text || ''));" in js
+    assert "else addThoughtBlock(String(block.text || ''), 'Narration', 'message-square-text');" in js
+
+
+def test_history_keeps_non_final_assistant_parts_as_narration(improved):
+    js = improved._BRIDGE_JS
+    assert ("if (narration) { addThoughtBlock(item.text || '', item.label || 'Narration', "
+            "'message-square-text'); continue; }") in js
+    # The old "drop the part" behaviour must be gone.
+    assert "// Narration is transient; only the final response is retained in history." not in js

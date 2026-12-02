@@ -30,6 +30,7 @@ Format follows the spec: question, finding, consequence.
 - `0129-mobile-history-rebuilds-the-full-turn-timeline.md` — rebuild mobile's expandable history from the per-session turn journal so saved reasoning, narration, tool calls, and non-response events match the improved workspace.
 - `0133-media-player-windows-are-normal-windows.md` — the radio, music, video and movie player windows are normal windows (not always-on-top) like the terminal, so they can go behind and come forward; the hub dock chip is unchanged.
 - `0134-media-player-close-does-not-hang.md` — the player close buttons defer destroying the pywebview window so its non-daemon JS-bridge thread can return, instead of hanging the process until a Force stop.
+- `0135-narration-retention-desktop-slice.md` — the improved workspace keeps every non-final narration part in Thought process instead of dropping it; the mobile/bridge phases of the narration-retention plan remain open.
 
 ## Template
 

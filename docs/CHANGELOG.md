@@ -39,6 +39,24 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-12-02 — improved workspace keeps progress narration (0135)
+
+- Status: desktop slice shipped; mobile/bridge phases open.
+- Why: `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` — every user-facing
+  narration part should stay in Thought process, in order.
+- What changed: `workspace-improved.py` no longer drops narration. `renderItems`
+  keeps a non-final assistant text part as a Narration row instead of skipping
+  it, and `paintSnapshotBlock` renders every non-final journal `text` block as
+  Narration instead of only the last one. The final answer is unchanged (last
+  text block / `reply`), so the response area still shows it once.
+- Flags: none.
+- Verification: `tests/test_workspace_improved.py` +2 source-pin tests. Full
+  suite: **7 failed, 1126 passed** before → **7 failed, 1128 passed** after (the
+  same 7 pre-existing failures). Mobile/device rendering and the mobile TS/Expo
+  checks were not run.
+- References: decision 0135; `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md`.
+  Branch `feat/narration-retention` (isolated; not merged).
+
 ## 2026-12-02 — media player close buttons no longer hang the app (0134)
 
 - Status: shipped.

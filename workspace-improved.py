@@ -1165,8 +1165,10 @@ _BRIDGE_JS = r"""
         for (let next = index + 1; next < rows.length && String((rows[next] && rows[next].kind) || '') !== 'user'; next++) {
           if (['assistant', 'reasoning', 'tool'].includes(String((rows[next] && rows[next].kind) || ''))) { narration = true; break; }
         }
-        // Narration is transient; only the final response is retained in history.
-        if (narration) continue;
+        // An assistant text part with later activity before the next prompt is
+        // narration: keep it in Thought process (narration retention plan),
+        // rather than dropping it, so history shows every progress line in order.
+        if (narration) { addThoughtBlock(item.text || '', item.label || 'Narration', 'message-square-text'); continue; }
         const turn = ensureTurn(); if (!turn) continue;
         appendText(item.text || '');
         if (item.turn_meta) setTurnMetrics(turn, item.turn_meta);
@@ -1311,7 +1313,12 @@ _BRIDGE_JS = r"""
   function paintSnapshotBlock(block, lastTextIndex) {
     const kind = String((block && block.kind) || '');
     if (kind === 'text') {
+      // Only the final text part is the answer. Every earlier part is retained
+      // as narration in Thought process instead of being dropped (narration
+      // retention plan): a tool or thought between two parts must not erase the
+      // part before it.
       if (block._index === lastTextIndex) appendText(String(block.text || ''));
+      else addThoughtBlock(String(block.text || ''), 'Narration', 'message-square-text');
     } else if (kind === 'reasoning') addThoughtBlock(String(block.text || ''), 'Reasoning', 'brain');
     else if (kind === 'tool') toolCard({ id: 'snapshot-' + Math.random().toString(36).slice(2),
       name: block.name, args: block.args || {}, result: block.result || '', error: !!block.error }, false);
