@@ -358,6 +358,35 @@ def test_phone_history_recovers_a_stopped_turn(monkeypatch):
     assert rows[1]["turn"]["tools"] == ["shell"]
 
 
+def test_mobile_recovery_status_survives_live_and_history_refreshes(monkeypatch):
+    import mobile_bridge as mb
+
+    monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
+    turn_id = live_turn.begin("recover this request", "desktop", "code", session="session-recovery")
+    live_turn.finish(turn_id, "error", error="APIError: request timed out after 600s")
+    failed = live_turn.snapshot(None, "session-recovery")
+    assert failed["recovery"]["cleanup"] == "unknown"
+
+    # Each poll starts from the unchanged failure-time snapshot. The bridge
+    # must recompute the status instead of returning that stale metadata.
+    for _ in range(2):
+        checked = mb._refresh_turn_recovery(
+            live_turn.snapshot(None, "session-recovery"), "session-recovery")
+        assert checked["recovery"]["cleanup"] == "confirmed_stopped"
+        assert {action["id"] for action in checked["recovery"]["actions"]} >= {"continue", "retry"}
+
+    checked = mb._refresh_turn_recovery(
+        live_turn.snapshot(None, "session-recovery"), "session-recovery")
+    assert live_turn.record_recovery_status(
+        turn_id, checked["recovery"], session="session-recovery")
+    assert live_turn.snapshot(None, "session-recovery")["recovery"]["cleanup"] == "confirmed_stopped"
+    history_turn = live_turn.session_history(None, "session-recovery")[-1]
+    history_turn = mb._merge_journal_turn({"mode": "code"}, history_turn)
+    assert history_turn["id"] == turn_id
+    assert history_turn["recovery"]["cleanup"] == "confirmed_stopped"
+    assert {action["id"] for action in history_turn["recovery"]["actions"]} >= {"continue", "retry"}
+
+
 def test_session_history_keeps_every_turn_and_delayed_finish():
     first = _begin(prompt="first")
     live_turn.event(first, "reasoning", {"text": "thinking through it"})

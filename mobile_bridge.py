@@ -701,6 +701,46 @@ def _merge_journal_turn(turn: dict, snapshot: dict) -> dict:
     return turn
 
 
+def _refresh_turn_recovery(snapshot: dict, session: str | None = None) -> dict:
+    """Return a current turn snapshot with recovery actions reconciled to work state.
+
+    The result of ``check_status`` is a point-in-time observation. Live and
+    history refreshes must repeat that observation instead of reverting to the
+    failure-time ``cleanup=unknown`` metadata saved in the journal.
+    """
+    if not isinstance(snapshot, dict) or not snapshot.get("id"):
+        return snapshot if isinstance(snapshot, dict) else {}
+    try:
+        import turn_recovery
+        if not turn_recovery.enabled():
+            return snapshot
+        if str(snapshot.get("status") or "") not in {"error", "stopped"}:
+            return snapshot
+        import live_turn
+        stopped, current = live_turn.work_stopped(None, session or snapshot.get("session"))
+        if str(current.get("id") or "") == str(snapshot.get("id") or ""):
+            snapshot = current
+        else:
+            # A newer saved turn superseded this one. Keep the old failure
+            # readable, but do not carry forward a stale stopped confirmation.
+            stopped = False
+        if str(snapshot.get("status") or "") != "error":
+            return snapshot
+        recovery = snapshot.get("recovery")
+        if not isinstance(recovery, dict):
+            recovery = turn_recovery.classify_failure(
+                snapshot.get("error"), str(snapshot.get("mode") or "chat"))
+        snapshot["recovery"] = turn_recovery.after_status(
+            recovery,
+            stopped=bool(stopped),
+            active=bool(any_turn_active() or str(snapshot.get("status") or "") == "active"),
+        )
+    except Exception:  # noqa: BLE001 - recovery metadata must not break history/live reads
+        pass
+    return snapshot
+
+
+
 def _backfill_journal_turns(rows: list[dict], mode: str, session: str) -> None:
     """Join saved timelines to replies and restore failed turns missing a reply row."""
     if not session:
@@ -1982,21 +2022,8 @@ async def handle_request(websocket, data: dict) -> None:
             # any), so the phone can badge "live in another chat" instead of
             # adopting a foreign turn.
             turn = await asyncio.to_thread(live_turn.snapshot, None, session)
-            if str(turn.get("status") or "") == "error":
-                try:
-                    import turn_recovery
-                    if turn_recovery.enabled():
-                        recovery = turn.get("recovery")
-                        if not isinstance(recovery, dict):
-                            recovery = turn_recovery.classify_failure(
-                                turn.get("error"), str(turn.get("mode") or "chat"))
-                        turn["recovery"] = {
-                            **recovery,
-                            "actions": turn_recovery.planned_actions(
-                                str(recovery.get("category") or "unknown")),
-                        }
-                except Exception:  # noqa: BLE001 - recovery UI is optional
-                    pass
+            if str(turn.get("status") or "") in {"error", "stopped"}:
+                turn = await asyncio.to_thread(_refresh_turn_recovery, turn, session)
             turn["elsewhere"] = await asyncio.to_thread(
                 live_turn.elsewhere, None, session)
             await _reply(websocket, req_id, result=turn)
@@ -2030,6 +2057,12 @@ async def handle_request(websocket, data: dict) -> None:
                 recovery = turn_recovery.after_status(recovery, stopped=stopped,
                     active=str(snapshot.get("status") or "") == "active" or any_turn_active())
                 snapshot["recovery"] = recovery
+                saved = await asyncio.to_thread(
+                    live_turn.record_recovery_status, turn_id, recovery, None, session)
+                if not saved:
+                    await _reply(websocket, req_id, result={"ok": False,
+                        "message": "The saved turn changed while status was being checked."})
+                    return
                 await _reply(websocket, req_id, result={"ok": True, "turn": snapshot,
                     "message": "Turn status updated."})
                 return

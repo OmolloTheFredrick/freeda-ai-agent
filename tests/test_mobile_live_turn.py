@@ -43,7 +43,7 @@ def test_history_recovery_uses_durable_id_and_updates_the_rendered_turn():
     assert 'id: turn.id, session: turn.session' in src
     assert 'turn.id && turn.id === currentSavedTurnId ? turn.recovery : undefined' in src
     assert 'history:${turn.ts ??' not in src
-    assert 'message.turn?.id === updatedTurn.id' in src
+    assert 'if (!savedTurn || savedTurn.id !== updatedTurn.id) return message;' in src
     assert 'msg.turn.id === liveRecovery?.id' in src
 
 

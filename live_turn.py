@@ -188,6 +188,10 @@ def _fold_journal(lines: list[dict[str, Any]], turn_id: Optional[str] = None) ->
             if isinstance(line.get("cleanup_ack"), dict) and isinstance(data.get("recovery"), dict):
                 data["recovery"]["cleanup_ack"] = line["cleanup_ack"]
             data["finished_at"] = line.get("finished_at")
+        elif kind == "recovery_status":
+            recovery = payload.get("recovery")
+            if isinstance(recovery, dict):
+                data["recovery"] = recovery
         elif kind == "claim":
             # A takeover record ("Work from here"): ownership only decides where
             # approval cards show, so fold it into the snapshot rather than
@@ -1012,6 +1016,41 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
             _append_records(journal[0], records)
     except OSError:
         return
+
+
+def record_recovery_status(turn_id: str, recovery: dict[str, Any],
+                           principal: Any = None, session: Any = None) -> bool:
+    """Persist a checked recovery state so live and history readers agree."""
+    turn_id = str(turn_id or "").strip()
+    if not turn_id or not isinstance(recovery, dict):
+        return False
+    session = str(session or "").strip()
+    journal = _journal_path(principal, session) if session else None
+    path = _path(principal)
+    now = time.time()
+    try:
+        if journal is not None:
+            latest = snapshot(principal, session)
+            if (str(latest.get("id") or "") != turn_id
+                    or str(latest.get("status") or "") not in {"error", "stopped"}):
+                return False
+            _append_records(journal, [{
+                "at": now, "turn": turn_id, "type": "recovery_status",
+                "data": {"recovery": recovery},
+            }])
+            stored = snapshot(principal, session)
+            if stored.get("recovery") != recovery:
+                return False
+        with _locked(path):
+            data = _read(path)
+            if (data.get("id") == turn_id
+                    and str(data.get("status") or "") in {"error", "stopped"}):
+                data["recovery"] = recovery
+                data["updated_at"] = now
+                _write(path, data)
+        return True
+    except OSError:
+        return False
 
 
 def finish_all_local(status: str = "stopped", error: str = "",
