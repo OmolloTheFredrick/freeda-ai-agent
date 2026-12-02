@@ -1298,3 +1298,50 @@ OpenCode reference from the empty value.
   **42 passed**; full suite **1071 passed**; memory eval **41/41** and recall
   eval **11/11**. The route check still reports OpenCode active and emits a
   CLI import warning for `code_backend.py`; no live model call was made.
+
+## 013 — Mobile could not unlock recovery actions from history (2026-12-02)
+
+### Symptoms
+
+- On mobile, **Check Previous Work** left Continue and Retry paused even though
+  the same failed turn's desktop recovery card could confirm that work had
+  stopped.
+- Mobile displayed “This is no longer the current saved turn” after the check.
+
+### Evidence
+
+- `historySnapshot()` assigned each archived turn an invented
+  `history:<timestamp>` id, and the history renderer sent it to
+  `handleRecoveryAction()` (`freeda-mobile/expo-freda-mobile/src/app/index.tsx:168-175, 1882-1888, 2227-2230`).
+- `mobile_bridge.handle_request()` implements `turn.recovery.action` by reading
+  `live_turn.work_stopped()` and rejecting any requested id that differs from
+  that snapshot's durable id (`mobile_bridge.py:2093-2109`).
+- The history fold also rendered from `messages[].turn`; updating only
+  `liveRecovery` did not replace the turn state used by that fold.
+
+### Causal chain
+
+1. The bridge backfilled the failed turn's timeline but `_merge_journal_turn()`
+   omitted its journal id and recovery object from the history payload
+   (`mobile_bridge.py:641-662`).
+2. Mobile substituted a timestamp-based UI id and sent that value to the bridge.
+3. The bridge rejected the request before checking stopped work; the mobile
+   history row also had no path to adopt a successful status response.
+
+### Root cause
+
+Mobile history discarded the durable recovery identity and state, then used a
+synthetic identifier against an API that validates the saved turn's actual id.
+
+### Status / fix (2026-12-02)
+
+- `_merge_journal_turn()` now carries the journal id, session and recovery state
+  into mobile history. When an older journal lacks recovery metadata, it derives
+  the same opt-in failure guidance used by `chat.live`.
+- Mobile uses the journal id, exposes recovery controls only for the current
+  saved turn, sends the history session key, and merges the returned turn back
+  into the transcript row that renders the card.
+- Regression coverage verifies the durable history fields and the mobile
+  current-turn gate/update path.
+- Verification and commit details are recorded in `docs/CHANGELOG.md` and
+  decision 0137.

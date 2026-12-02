@@ -33,6 +33,7 @@ Format follows the spec: question, finding, consequence.
 - `0135-narration-retention-desktop-slice.md` — the improved workspace keeps every non-final narration part in Thought process instead of dropping it; the mobile/bridge phases of the narration-retention plan remain open.
 - `0136-narration-retention-bridge-keeps-trailing-narration.md` — history drops a trailing text block as the answer only when it equals the recorded answer, so trailing narration stays in the fold.
 
+- `0137-mobile-history-recovery-uses-journal-identity.md` — mobile recovery actions use the durable journal id and update the history row they render.
 ## Template
 
 ```markdown

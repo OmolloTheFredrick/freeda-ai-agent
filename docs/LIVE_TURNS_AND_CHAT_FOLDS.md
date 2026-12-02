@@ -799,3 +799,21 @@ restarted and the updated mobile bundle is opened.
 - Tests cover both code mode and regular chat mode, including a delayed finish
   that lands after a later turn begins. Device visual verification remains
   pending.
+
+## 15. Mobile history recovery uses journal identity (0137)
+
+- A backfilled history turn carries the durable `id`, `session`, and recovery
+  state from `live_turn` through `mobile_bridge._merge_journal_turn()` into
+  `HistoryTurn` (`mobile_bridge.py:641-662`; `gateway.ts:53-74`). A
+  timestamp-derived UI identity is not a recovery id.
+- Mobile recovery controls are available only when the history turn id matches
+  `chat.live`'s current saved turn id (`index.tsx:168-175, 2227-2230`). The
+  action sends the session represented by the history page (`index.tsx:1882-1898`); the bridge still checks turn identity, stopped status,
+  and whether any turn remains active.
+- A successful status check must merge the returned snapshot into the same
+  `messages[].turn` object rendered by `TurnProgress`, as well as the live
+  snapshot state. Otherwise the mobile card retains its old cleanup/actions.
+- Turns without a durable journal id and failures superseded by a newer saved
+  turn remain readable history but do not offer recovery actions.
+- Verification and incident details: incident 013, decision 0137, and the
+  2026-12-02 entry in `docs/CHANGELOG.md`.

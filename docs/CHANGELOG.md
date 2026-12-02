@@ -1,3 +1,27 @@
+## 2026-12-02 — mobile history recovery uses the saved turn identity (0137)
+
+- Status: implemented and committed in source; bridge restart verification pending.
+- Why: mobile's Check Previous Work sent a synthetic `history:<timestamp>` id,
+  which the bridge correctly rejected because it did not match the saved turn.
+  Even a successful check could leave the history card stale because it rendered
+  from `messages[].turn`, not the separately updated live state.
+- What changed: mobile history now carries the journal id, session, and recovery
+  state. It exposes recovery actions only for the current saved turn, sends that
+  turn's session, and merges the action response back into the rendered history
+  row. The bridge backfills recovery guidance for eligible older error snapshots.
+- Flags: recovery guidance remains opt-in; with recovery disabled, this change
+  does not enable recovery actions. Durable history identity/session are retained.
+- Verification: focused recovery/history tests **43 passed**. Full suite after
+  change: **1,134 passed, 11 failed**, the same 11 failures as baseline (**1,132
+  passed, 11 failed**). `npx tsc --noEmit` passed. `npx expo lint` reported one
+  pre-existing `Date.now()` render impurity at `src/app/index.tsx:1799`; no new
+  lint errors were reported. Restart command found no running bridge (missing or
+  stale pidfile), so live bridge verification remains pending. No desktop source
+  was changed.
+- Code commit: `d68cfec` (`fix(mobile): use saved turn identity for recovery`).
+- References: incident 013; decision 0137; `mobile_bridge.py:641-662`;
+  `freeda-mobile/expo-freda-mobile/src/app/index.tsx:168-175, 1882-1898, 2227-2230`.
+
 # Changelog
 
 What landed in Freeda, newest first, in enough detail to review a change without
