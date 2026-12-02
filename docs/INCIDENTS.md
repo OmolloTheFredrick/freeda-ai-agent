@@ -1424,4 +1424,6 @@ metadata from the original failure.
   baseline failures.
   TypeScript compilation passed. Expo lint reports the existing `Date.now()`
   render-purity issue at `src/app/index.tsx:1799`. Android device rendering was
-  not available in this verification pass. See decision 0139 and changelog.
+  not available in this verification pass. The bridge pidfile was stale (the
+  recorded PID was not running), so backend live verification remains pending.
+  See decision 0139 and changelog.

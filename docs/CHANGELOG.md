@@ -14,7 +14,8 @@
   reports the existing `Date.now()` render-purity issue at
   `src/app/index.tsx:1799`. Full suite: **1,135 passed, 11 failed**, the same
   known failures as the prior baseline. Android device rendering was not
-  available.
+  available. The bridge pidfile was present but its PID was not running, so the
+  backend fix could not be activated or live-verified in this pass.
 - References: incident 015; decision 0139; `OrbView.tsx`; `mobile_bridge.py`.
 
 ## 2026-12-02 — mobile recovery status survives refreshes (0138)
