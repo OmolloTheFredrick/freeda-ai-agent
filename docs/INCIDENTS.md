@@ -1384,3 +1384,44 @@ metadata from the original failure.
   validate the current turn and busy state before starting any continuation.
 - Regression coverage checks repeated live refreshes and journal-backed history
   after a status check. See decision 0138 and the changelog for verification.
+
+
+## 015 — Android showed duplicate mobile controls and recovery state regressed (2026-12-02)
+
+### Symptoms
+
+- Android showed an extra prompt bar, Brain/Work mode controls, and suggestion
+  chips over the chat. iPhone showed the intended native chat layout.
+- After **Check Previous Work** briefly enabled Continue/Retry, a live/history
+  refresh returned the card to its disabled state.
+
+### Evidence and root cause
+
+- The duplicate controls are authored in the orb document (`#bar`, `#modes`,
+  `#chips` in `freeda-mobile/expo-freda-mobile/assets/orb/orbPage.json`) and are
+  hidden in the app by `ORB_OVERRIDE_CSS` (`src/lib/orbCss.ts`). `OrbView` had
+  relied on `injectedJavaScriptBeforeContentLoaded` to apply that CSS. The
+  React Native WebView reference warns that this hook is not fully reliable on
+  Android; the screenshot matches those otherwise-hidden document controls.
+- The 1.5-second sync loop reloads terminal-turn history
+  (`src/app/index.tsx:1598-1653`). Its bridge refresh helper treated
+  `any_turn_active()` as proof that the *failed turn* had resumed, even when
+  work in a separate session was active (`mobile_bridge.py:704-738`). That
+  changed the saved turn's display cleanup state back to unknown.
+
+### Status / fix (2026-12-02)
+
+- The orb page now receives the chrome-hiding CSS in its HTML source before the
+  Android WebView paints, with the existing runtime injection retained as a
+  fallback. The native chat remains the sole prompt, mode selector, and
+  suggestion surface.
+- Recovery refresh now determines whether the saved failed turn is active from
+  that turn's own snapshot. Recovery starter actions still enforce the global
+  active-work check before they begin.
+- Targeted Python suite: **46 passed, 1 failed** on the known continuation-copy
+  assertion (`test_continue_starts_the_turn_once_in_the_failed_turns_mode`).
+  The full suite reported **1,135 passed, 11 failed**, matching the known
+  baseline failures.
+  TypeScript compilation passed. Expo lint reports the existing `Date.now()`
+  render-purity issue at `src/app/index.tsx:1799`. Android device rendering was
+  not available in this verification pass. See decision 0139 and changelog.

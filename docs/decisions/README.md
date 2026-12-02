@@ -35,6 +35,7 @@ Format follows the spec: question, finding, consequence.
 
 - `0137-mobile-history-recovery-uses-journal-identity.md` — mobile recovery actions use the durable journal id and update the history row they render.
 - `0138-mobile-recovery-status-persists-across-refreshes.md` — persist the checked stopped/active recovery state in the turn journal so polling and history reads cannot revert to the failure-time state.
+- `0139-android-mobile-orb-chrome-and-recovery-refresh.md` — hide duplicate orb controls in Android before first paint and keep a stopped turn's recovery status stable when another session is active.
 ## Template
 
 ```markdown

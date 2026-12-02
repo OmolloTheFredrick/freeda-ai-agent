@@ -1,3 +1,22 @@
+## 2026-12-02 — Android mobile controls and recovery status stay consistent (0139)
+
+- Status: implemented in source; Android device verification pending.
+- Why: Android displayed the orb document's second composer, mode selector, and
+  suggestion chips over native chat, and recovery options reverted after live
+  refresh (incident 015).
+- What changed: `OrbView` embeds its native-chrome suppression CSS in the HTML
+  before WebView first paint. Bridge recovery refresh now evaluates the saved
+  failed turn itself rather than treating any active session as that turn
+  restarting; recovery actions keep their global active-work guard.
+- Flags: none.
+- Verification: targeted recovery suite **46 passed, 1 failed** on the existing
+  continuation-copy assertion. `npx tsc --noEmit` passed. `npx expo lint` still
+  reports the existing `Date.now()` render-purity issue at
+  `src/app/index.tsx:1799`. Full suite: **1,135 passed, 11 failed**, the same
+  known failures as the prior baseline. Android device rendering was not
+  available.
+- References: incident 015; decision 0139; `OrbView.tsx`; `mobile_bridge.py`.
+
 ## 2026-12-02 — mobile recovery status survives refreshes (0138)
 
 - Status: source fix committed; improved workspace restart signal sent; bridge
