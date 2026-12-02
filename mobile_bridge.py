@@ -733,12 +733,14 @@ def _refresh_turn_recovery(snapshot: dict, session: str | None = None) -> dict:
         snapshot["recovery"] = turn_recovery.after_status(
             recovery,
             stopped=bool(stopped),
-            active=bool(any_turn_active() or str(snapshot.get("status") or "") == "active"),
+            # `stopped` describes this saved turn. A separate session becoming
+            # active must not erase that confirmation during the next poll;
+            # recovery starters still enforce the global busy gate below.
+            active=str(snapshot.get("status") or "") == "active",
         )
     except Exception:  # noqa: BLE001 - recovery metadata must not break history/live reads
         pass
     return snapshot
-
 
 
 def _backfill_journal_turns(rows: list[dict], mode: str, session: str) -> None:
@@ -766,11 +768,15 @@ def _backfill_journal_turns(rows: list[dict], mode: str, session: str) -> None:
         if not matches:
             continue
         snapshot = matches.pop(0)
+        if _history_timestamp(row.get("_ts") or row.get("ts")) <= 0:
+            row["_ts"] = _history_timestamp(snapshot.get("started_at"))
         next_user = next((pos for pos in range(index + 1, len(source))
                           if source[pos].get("role") == "user"), len(source))
         assistant_row = next((source[pos] for pos in range(index + 1, next_user)
                               if source[pos].get("role") == "assistant"), None)
         if assistant_row is not None:
+            if _history_timestamp(assistant_row.get("_ts") or assistant_row.get("ts")) <= 0:
+                assistant_row["_ts"] = _history_timestamp(snapshot.get("finished_at"))
             assistant_row["turn"] = _merge_journal_turn(
                 assistant_row.get("turn") or _history_turn({}, mode), snapshot)
         elif str(snapshot.get("status") or "active") in {"error", "stopped"}:
@@ -816,16 +822,35 @@ def _backfill_journal_turns(rows: list[dict], mode: str, session: str) -> None:
                             "turn": _merge_journal_turn(_history_turn({}, mode), snapshot),
                             "_recovered_from_journal": True})
             existing.append(key)
-    rows[:] = rebuilt
+    # A failed turn may be missing from the canonical transcript entirely. Its
+    # prompt and recovery fold above are reconstructed from the journal, so put
+    # them back at their recorded time instead of making old failures look like
+    # new turns at the end of mobile history. The improved workspace applies
+    # this same chronological insertion when it restores missing prompts.
+    def history_order(item: dict) -> float:
+        stamp = item.get("_ts") or item.get("ts")
+        turn = item.get("turn") if isinstance(item.get("turn"), dict) else {}
+        if not stamp:
+            stamp = (turn.get("finished_at") or turn.get("response_at")
+                     or turn.get("ts") or turn.get("started_at"))
+        value = _history_timestamp(stamp)
+        return value if value > 0 else float("inf")
+
+    rows[:] = [row for _stamp, _index, row in sorted(
+        ((history_order(row), index, row) for index, row in enumerate(rebuilt)),
+        key=lambda item: (item[0], item[1]))]
 
 
-def _attach_mobile_turn_metrics(rows: list[dict], mode: str) -> None:
+def _attach_mobile_turn_metrics(rows: list[dict], mode: str, session: str = "") -> None:
     """Attach saved throughput and response times to matching mobile history turns."""
     try:
         import live_turn
         import usage_metrics
 
-        sid = live_turn.session_for(mode, client)
+        sid = str(session or "")
+        if sid.startswith(("conv:", "chat:")):
+            sid = sid.split(":", 1)[1]
+        sid = sid or live_turn.session_for(mode, client)
         metrics = [item for item in usage_metrics.turns()
                    if str(item.get("sid") or "") == str(sid or "")]
     except Exception:  # noqa: BLE001 - a missing metrics ledger must not hide history
@@ -867,7 +892,7 @@ def _attach_mobile_turn_metrics(rows: list[dict], mode: str) -> None:
         }
 
 
-def chat_history(mode: str, limit: int = 30) -> list:
+def chat_history(mode: str, limit: int = 30, session: str = "") -> list:
     """Recent user/assistant messages of the shared conversation, oldest first."""
     rows: list = []
     journal_session = ""
@@ -876,6 +901,11 @@ def chat_history(mode: str, limit: int = 30) -> list:
     if mode == "code":
         import code_backend
         conv = client._code_conversation()
+        requested = str(session or "")
+        if requested.startswith("conv:"):
+            requested = requested[5:]
+        if requested:
+            conv = requested
         journal_session = str(conv)
         sent = {}
         for slot in ((code_backend._load_sessions().get(conv) or {}).get("backends") or {}).values():
@@ -1032,7 +1062,8 @@ def chat_history(mode: str, limit: int = 30) -> list:
             # the narration and the failure, so keep it rather than dropping it.
             has_fold = row.get("role") == "assistant" and bool(row.get("blocks"))
             if (text or files or has_fold) and row.get("role") in ("user", "assistant"):
-                out = {"role": row["role"], "text": text}
+                out = {"role": row["role"], "text": text,
+                       "_ts": _history_timestamp(row.get("ts") or row.get("_ts"))}
                 if row.get("role") == "user" and isinstance(row.get("prompt_details"), dict):
                     out["prompt_details"] = row["prompt_details"]
                 if files:
@@ -1043,11 +1074,19 @@ def chat_history(mode: str, limit: int = 30) -> list:
                         out["turn"] = turn
                 rows.append(out)
     else:
-        client.sync_shared_chat()
-        path = client.active_session_path()
+        if session:
+            import freeda_sessions
+            name = str(session)
+            if name.startswith("chat:"):
+                name = name[5:]
+            path = freeda_sessions.session_path(name)
+        else:
+            client.sync_shared_chat()
+            path = client.active_session_path()
         try:
             import live_turn
-            journal_session = live_turn.session_for(mode, client)
+            journal_session = (Path(path).stem if session
+                               else live_turn.session_for(mode, client))
         except Exception:  # noqa: BLE001 - journal enrichment is optional
             journal_session = ""
         try:
@@ -1117,8 +1156,14 @@ def chat_history(mode: str, limit: int = 30) -> list:
         except Exception as exc:  # noqa: BLE001 - history should remain available
             log(f"prompt journal merge unavailable: {type(exc).__name__}")
     _backfill_journal_turns(rows, mode, journal_session)
-    rows = rows[-limit:]
-    _attach_mobile_turn_metrics(rows, mode)
+    if limit > 0:
+        rows = rows[-limit:]
+    import hashlib
+    for row in rows:
+        identity = "\0".join((str(session or journal_session), str(row.get("role") or ""),
+                              str(row.get("_ts") or ""), str(row.get("text") or "")))
+        row["history_id"] = hashlib.sha1(identity.encode("utf-8", "replace")).hexdigest()[:20]
+    _attach_mobile_turn_metrics(rows, mode, journal_session or session)
     for row in rows:
         if row["role"] == "assistant":
             row["html"] = assistant._to_html(row["text"])
@@ -1138,6 +1183,44 @@ def chat_history(mode: str, limit: int = 30) -> list:
         row.pop("_model", None)
         row.pop("_mobile_turn_meta", None)
     return rows
+
+
+def _history_session(mode: str) -> str:
+    """Stable bridge history key for the currently selected chat or code session."""
+    if client is None:
+        return ""
+    if mode == "code":
+        try:
+            return "conv:" + str(client._code_conversation())
+        except Exception:
+            return ""
+    try:
+        return "chat:" + Path(client.active_session_path() or "").name
+    except Exception:
+        return ""
+
+
+def chat_history_page(mode: str, cursor: int = 0, session: str = "",
+                      turns_per_page: int = 8) -> dict:
+    """Read a page of whole turns from the bridge's authoritative transcript."""
+    target = str(session or _history_session(mode) or "")
+    rows = chat_history(mode, limit=0, session=target)
+    total = len(rows)
+    try:
+        shown = max(0, min(total, int(cursor)))
+    except (TypeError, ValueError):
+        shown = 0
+    end = total - shown if shown else total
+    starts = [i for i, row in enumerate(rows[:end]) if row.get("role") == "user"]
+    try:
+        page_turns = max(1, min(32, int(turns_per_page)))
+    except (TypeError, ValueError):
+        page_turns = 8
+    start = starts[max(0, len(starts) - page_turns)] if starts else 0
+    page = rows[start:end]
+    return {"ok": True, "messages": page, "session": target,
+            "cursor": total - start, "has_more": start > 0,
+            "loaded_messages": len(page), "total_messages": total}
 
 
 def _stage_phone_files(raw) -> list:
@@ -1188,6 +1271,8 @@ def _live_session(params: dict | None = None) -> str | None:
 
         explicit = str((params or {}).get("session") or "").strip()
         if explicit:
+            if explicit.startswith(("conv:", "chat:")):
+                explicit = explicit.split(":", 1)[1]
             return explicit
         return live_turn.session_for(phone_mode(), client) or None
     except Exception:  # noqa: BLE001 - a bad lookup must not break the socket
@@ -1209,7 +1294,8 @@ def list_chats(limit: int = 60) -> dict:
 
 def _chat_result() -> dict:
     mode = phone_mode()
-    return {"messages": chat_history(mode), "modes": modes_info(), **_chat_state()}
+    page = chat_history_page(mode)
+    return {**page, "modes": modes_info(), **_chat_state()}
 
 
 def open_chat(name: str) -> dict:
@@ -2055,7 +2141,7 @@ async def handle_request(websocket, data: dict) -> None:
                 recovery = turn_recovery.classify_failure(snapshot.get("error"), str(snapshot.get("mode") or "chat"))
             if action == "check_status":
                 recovery = turn_recovery.after_status(recovery, stopped=stopped,
-                    active=str(snapshot.get("status") or "") == "active" or any_turn_active())
+                    active=str(snapshot.get("status") or "") == "active")
                 snapshot["recovery"] = recovery
                 saved = await asyncio.to_thread(
                     live_turn.record_recovery_status, turn_id, recovery, None, session)
@@ -2121,8 +2207,15 @@ async def handle_request(websocket, data: dict) -> None:
             await _reply(websocket, req_id, result={"items": cards})
         elif method == "chat.history":
             mode = params.get("mode") or phone_mode()
-            rows = await asyncio.to_thread(chat_history, mode, int(params.get("limit") or 30))
+            rows = await asyncio.to_thread(chat_history, mode, int(params.get("limit") or 30),
+                                           str(params.get("session") or ""))
             await _reply(websocket, req_id, result={"messages": rows, "mode": mode})
+        elif method == "chat.history.page":
+            mode = params.get("mode") or phone_mode()
+            page = await asyncio.to_thread(
+                chat_history_page, mode, params.get("cursor") or 0,
+                str(params.get("session") or ""), params.get("turns_per_page") or 8)
+            await _reply(websocket, req_id, result={**page, "mode": mode})
         elif method == "response.feedback.save":
             import response_feedback
             result = await asyncio.to_thread(

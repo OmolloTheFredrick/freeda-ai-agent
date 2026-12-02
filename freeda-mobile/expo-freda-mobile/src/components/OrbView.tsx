@@ -5,6 +5,14 @@ import { ORB_PAGE } from '../lib/orbPage';
 import { ORB_OVERRIDE_CSS } from '../lib/orbCss';
 import { phoneLog } from '../lib/gateway';
 
+// Android's WebView does not reliably run injectedJavaScriptBeforeContentLoaded.
+// Put the native-app chrome suppression in the document itself so it is in
+// effect on first paint on both platforms.
+const MOBILE_ORB_PAGE = ORB_PAGE.replace(
+  '<head>',
+  `<head><style id="freeda-mobile-orb-ui">${ORB_OVERRIDE_CSS}</style>`,
+);
+
 type Props = {
   webRef: React.RefObject<WebView<object> | null>;
   onChangeState: (state: 'idle' | 'thinking' | 'speaking' | 'listening') => void;
@@ -163,7 +171,7 @@ export function OrbView({ webRef, onChangeState, pose }: Props) {
       <WebView<object>
         key={generation}
         ref={webRef}
-        source={{ html: ORB_PAGE, baseUrl: 'https://localhost/?mobile=1' }}
+        source={{ html: MOBILE_ORB_PAGE, baseUrl: 'https://localhost/?mobile=1' }}
         style={styles.web}
         originWhitelist={['*']}
         javaScriptEnabled

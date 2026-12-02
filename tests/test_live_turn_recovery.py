@@ -358,6 +358,38 @@ def test_phone_history_recovers_a_stopped_turn(monkeypatch):
     assert rows[1]["turn"]["tools"] == ["shell"]
 
 
+def test_mobile_history_pages_are_eight_whole_turns(monkeypatch):
+    import mobile_bridge as mb
+
+    rows = []
+    for index in range(17):
+        rows.append({"role": "user", "text": f"prompt {index}", "history_id": f"u{index}"})
+        rows.append({"role": "assistant", "text": f"answer {index}", "history_id": f"a{index}"})
+
+    def read_history(mode, limit=30, session=""):
+        assert mode == "code"
+        assert limit == 0
+        assert session == "conv:target-session"
+        return list(rows)
+
+    monkeypatch.setattr(mb, "chat_history", read_history)
+    newest = mb.chat_history_page("code", session="conv:target-session")
+    older = mb.chat_history_page("code", cursor=newest["cursor"],
+                                 session="conv:target-session")
+    oldest = mb.chat_history_page("code", cursor=older["cursor"],
+                                  session="conv:target-session")
+
+    assert [row["text"] for row in newest["messages"] if row["role"] == "user"] == [
+        f"prompt {index}" for index in range(9, 17)
+    ]
+    assert [row["text"] for row in older["messages"] if row["role"] == "user"] == [
+        f"prompt {index}" for index in range(1, 9)
+    ]
+    assert [row["text"] for row in oldest["messages"] if row["role"] == "user"] == ["prompt 0"]
+    assert newest["has_more"] and older["has_more"] and not oldest["has_more"]
+    assert newest["session"] == "conv:target-session"
+
+
 def test_mobile_recovery_status_survives_live_and_history_refreshes(monkeypatch):
     import mobile_bridge as mb
 
@@ -375,6 +407,14 @@ def test_mobile_recovery_status_survives_live_and_history_refreshes(monkeypatch)
         assert checked["recovery"]["cleanup"] == "confirmed_stopped"
         assert {action["id"] for action in checked["recovery"]["actions"]} >= {"continue", "retry"}
 
+    # A separate chat becoming active does not make this failed turn's stopped
+    # work active again; starter actions retain their own global busy guard.
+    monkeypatch.setattr(mb, "any_turn_active", lambda: True)
+    checked = mb._refresh_turn_recovery(
+        live_turn.snapshot(None, "session-recovery"), "session-recovery")
+    assert checked["recovery"]["cleanup"] == "confirmed_stopped"
+    monkeypatch.setattr(mb, "any_turn_active", lambda: False)
+
     checked = mb._refresh_turn_recovery(
         live_turn.snapshot(None, "session-recovery"), "session-recovery")
     assert live_turn.record_recovery_status(
@@ -385,6 +425,39 @@ def test_mobile_recovery_status_survives_live_and_history_refreshes(monkeypatch)
     assert history_turn["id"] == turn_id
     assert history_turn["recovery"]["cleanup"] == "confirmed_stopped"
     assert {action["id"] for action in history_turn["recovery"]["actions"]} >= {"continue", "retry"}
+
+
+def test_mobile_live_session_key_resolves_to_workspace_journal(monkeypatch):
+    import mobile_bridge as mb
+
+    assert mb._live_session({"session": "conv:code-conversation"}) == "code-conversation"
+    assert mb._live_session({"session": "chat:chat-transcript.jsonl"}) == "chat-transcript.jsonl"
+
+
+def test_mobile_history_restores_missing_failed_turn_at_its_original_position(monkeypatch):
+    import live_turn
+    import mobile_bridge as mb
+    import prompt_store
+
+    monkeypatch.setattr(live_turn, "session_history", lambda *_: [{
+        "id": "old-failure", "prompt": "missing old prompt", "status": "error",
+        "started_at": 50, "finished_at": 60, "error": "old failure",
+    }])
+    monkeypatch.setattr(prompt_store, "load", lambda *_: {})
+    monkeypatch.setattr(prompt_store, "backfill_legacy", lambda *_: None)
+    rows = [
+        {"role": "user", "text": "newer prompt", "_ts": 100},
+        {"role": "assistant", "text": "newer answer", "_ts": 110,
+         "turn": {"ts": 110}},
+    ]
+
+    mb._backfill_journal_turns(rows, "code", "session")
+
+    assert [(row["role"], row["text"]) for row in rows] == [
+        ("user", "missing old prompt"), ("assistant", ""),
+        ("user", "newer prompt"), ("assistant", "newer answer"),
+    ]
+    assert rows[1]["turn"]["status"] == "error"
 
 
 def test_session_history_keeps_every_turn_and_delayed_finish():
@@ -508,7 +581,11 @@ def test_phone_chat_history_attaches_saved_prompts_to_the_user_turn(tmp_path, mo
 
     rows = mb.chat_history("chat")
 
-    assert rows == [{"role": "user", "text": "hello", "prompt_details": expected}]
+    assert len(rows) == 1
+    assert rows[0]["role"] == "user"
+    assert rows[0]["text"] == "hello"
+    assert rows[0]["prompt_details"] == expected
+    assert rows[0]["history_id"]
 
 
 def test_improved_project_reload_keeps_native_prompt_details(monkeypatch):
