@@ -578,7 +578,10 @@ def main(argv: Optional[List[str]] = None) -> None:
     win = webview.create_window(
         APP_NAME, html=page, js_api=api,
         x=x, y=y, width=w, height=h, min_size=(300, 90),
-        frameless=True, easy_drag=False, resizable=True, on_top=True, transparent=True,
+        # Not always-on-top: the radio player is a normal window the owner can
+        # send behind or bring forward, exactly like the terminal window
+        # (decision 0133).
+        frameless=True, easy_drag=False, resizable=True, on_top=False, transparent=True,
     )
     api.win = win
     api.mini = mini

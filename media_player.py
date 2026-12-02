@@ -1837,7 +1837,11 @@ class MediaHub:
                 js_api=MusicApi() if is_music else VideoApi(),
                 x=x, y=y, width=w, height=h,
                 min_size=(300, 90),            # small enough for the mini bar; the page enforces sane layouts
-                frameless=True, easy_drag=False, resizable=True, on_top=True,
+                # Not always-on-top: the player is a normal window the owner can
+                # send behind or bring forward, exactly like the terminal window
+                # (decision 0133). The standalone shells set ``standalone``, so
+                # the mini_orb level juggling in ``_raise`` is skipped for them.
+                frameless=True, easy_drag=False, resizable=True, on_top=False,
                 **self.window_kwargs,
             )
             win.events.closed += lambda: self._on_closed(kind, win)

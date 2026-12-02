@@ -39,6 +39,24 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-12-02 — media players are normal windows, not always-on-top (0133)
+
+- Status: shipped.
+- Why: the owner asked that the player windows (radio, music, video, movie) stop
+  forcing themselves above every other app, so they can be sent behind and
+  brought forward like the terminal window.
+- What changed: `radio_player.py` and `media_player.py` (the window shared by
+  `music_player.py`, `video_player.py` and `video_player.py --movies`) now create
+  their windows with `on_top=False`. The standalone shells already skip the
+  mini_orb level juggling, so this makes them ordinary windows. The hub's small
+  dock chip is unchanged (it is not a player).
+- Flags: none; existing behaviour only.
+- Verification: `tests/test_media_windows_not_on_top.py` (3 tests) drives the real
+  `create_window` calls with a fake pywebview and asserts `on_top is False`. Full
+  suite: **5 failed, 1123 passed** before this change → **5 failed, 1126 passed**
+  after it (the same 5 pre-existing failures, +3 from the new tests).
+- References: decision 0133; `radio_player.py`, `media_player.py`.
+
 ## 2026-11-30 — mobile history backfills full turn timelines (0129)
 
 - Status: implemented in source; device rendering and live bridge restart pending.
