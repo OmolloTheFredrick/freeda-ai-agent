@@ -38,6 +38,15 @@ def test_remote_turn_has_separate_thought_and_tool_sections():
     assert 'setThoughtsOpen' in src and 'setToolsOpen' in src
 
 
+def test_history_recovery_uses_durable_id_and_updates_the_rendered_turn():
+    src = _src()
+    assert 'id: turn.id, session: turn.session' in src
+    assert 'turn.id && turn.id === currentSavedTurnId ? turn.recovery : undefined' in src
+    assert 'history:${turn.ts ??' not in src
+    assert 'message.turn?.id === updatedTurn.id' in src
+    assert 'msg.turn.id === liveRecovery?.id' in src
+
+
 def test_remote_turn_narration_stays_visible_until_replaced():
     # The current narration is shown as page text while live. Completed answers
     # then render through the existing page-style response path below the folds.

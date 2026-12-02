@@ -164,12 +164,13 @@ function plainFrom(html: string): string {
 }
 
 /** A finished history turn as the same snapshot `TurnProgress` renders. */
-function historySnapshot(turn: HistoryTurn): LiveTurnSnapshot {
+function historySnapshot(turn: HistoryTurn, currentSavedTurnId?: string): LiveTurnSnapshot {
   const origin = turn.backend || 'desktop';
   return {
-    id: `history:${turn.ts ?? ''}`, source: origin, origin, owner: origin,
+    id: turn.id, session: turn.session, source: origin, origin, owner: origin,
     mode: turn.mode, status: turn.status || 'complete', reasoning: turn.reasoning,
     error: turn.error, started_at: turn.started_at, finished_at: turn.finished_at,
+    recovery: turn.id && turn.id === currentSavedTurnId ? turn.recovery : undefined,
     events: turn.events || [],
     // Carry the ordered parts too: without them a finished turn collapses to
     // bare event rows and its Thought/Response foldables disappear.
@@ -1881,15 +1882,22 @@ export default function Index() {
     }
   };
 
-  const handleRecoveryAction = async (turnId: string, action: string): Promise<string> => {
+  const handleRecoveryAction = async (turnId: string, action: string, session?: string): Promise<string> => {
     const target = gatewayRef.current;
     if (!target) throw new Error('Connect to Freeda before recovering this turn.');
-    const result = await target.turnRecoveryAction(turnId, action, chatState?.active);
+    const result = await target.turnRecoveryAction(
+      turnId, action, session || historyPageState.session || undefined);
     if (!result.ok) throw new Error(result.message || 'That recovery action could not be completed.');
     if (result.turn) {
       const updatedTurn = result.turn;
       setLiveRecovery(updatedTurn.status === 'error' || updatedTurn.status === 'stopped' ? updatedTurn : null);
       setLocalTurn((current) => current?.id === updatedTurn.id ? { ...current, ...updatedTurn, status: updatedTurn.status } : current);
+      setMessages((current) => current.map((message) => {
+        const savedTurn = message.turn;
+        if (!savedTurn || savedTurn.id !== updatedTurn.id) return message;
+        return { ...message, turn: { ...savedTurn, ...updatedTurn,
+          status: updatedTurn.status === 'idle' ? savedTurn.status : updatedTurn.status } };
+      }));
     }
     if (result.started && result.prompt) {
       void handleSend(result.prompt);
@@ -2215,7 +2223,11 @@ export default function Index() {
                     {msg.role === 'assistant' && msg.turn && (
                       <>
                         <PromptDisclosure details={msg.turn.prompt_details || messages[i - 1]?.promptDetails} />
-                        <TurnProgress turn={historySnapshot(msg.turn)} onRecoveryAction={(action) => handleRecoveryAction(`history:${msg.turn?.ts ?? ''}`, action)} />
+                        <TurnProgress turn={historySnapshot(msg.turn, liveRecovery?.id)}
+                          onRecoveryAction={msg.turn.id && msg.turn.id === liveRecovery?.id
+                            ? (action) => handleRecoveryAction(msg.turn!.id!, action,
+                              msg.turn!.session || historyPageState.session)
+                            : undefined} />
                       </>
                     )}
                     {/* Freeda's turn keeps one portrait, in the fold above; the

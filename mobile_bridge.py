@@ -642,6 +642,24 @@ def _merge_journal_turn(turn: dict, snapshot: dict) -> dict:
     """Backfill the ordered live journal timeline into a transcript turn."""
     if not isinstance(snapshot, dict):
         return turn
+    # Keep the journal's durable identity and recovery state on history turns.
+    # Mobile recovery actions must address this id; a UI-generated history id
+    # cannot be matched against the saved live-turn record.
+    if snapshot.get("id"):
+        turn["id"] = str(snapshot["id"])
+    if snapshot.get("session"):
+        turn["session"] = str(snapshot["session"])
+    recovery = snapshot.get("recovery")
+    if not isinstance(recovery, dict) and str(snapshot.get("status") or "") == "error":
+        try:
+            import turn_recovery
+            if turn_recovery.enabled():
+                recovery = turn_recovery.classify_failure(
+                    snapshot.get("error"), str(snapshot.get("mode") or turn.get("mode") or "chat"))
+        except Exception:  # noqa: BLE001 - recovery guidance must not hide history
+            recovery = None
+    if isinstance(recovery, dict):
+        turn["recovery"] = dict(recovery)
     blocks = []
     for block in snapshot.get("blocks") or []:
         if not isinstance(block, dict):

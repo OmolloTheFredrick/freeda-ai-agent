@@ -107,3 +107,18 @@ def test_merge_journal_drops_the_answer_block_when_it_matches_the_reply():
     }
     out = mobile_bridge._merge_journal_turn(turn, snapshot)
     assert [b["kind"] for b in out["blocks"]] == ["tool"]
+
+
+def test_merge_journal_preserves_durable_recovery_identity_and_state():
+    recovery = {
+        "schema": 1, "category": "unknown", "cleanup": "unknown",
+        "actions": [{"id": "check_status", "label": "Refresh status"}],
+    }
+    out = mobile_bridge._merge_journal_turn({"mode": "code"}, {
+        "id": "turn-durable-123", "session": "conversation-1",
+        "mode": "code", "status": "error", "error": "request timed out",
+        "recovery": recovery,
+    })
+    assert out["id"] == "turn-durable-123"
+    assert out["session"] == "conversation-1"
+    assert out["recovery"] == recovery

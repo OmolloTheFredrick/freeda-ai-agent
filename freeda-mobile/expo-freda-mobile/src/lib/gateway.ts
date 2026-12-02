@@ -53,6 +53,9 @@ export type PromptDetails = {
 };
 /** The fold and metadata a finished code turn keeps, rebuilt from the log. */
 export type HistoryTurn = {
+  /** Durable id from the session turn journal, used by recovery actions. */
+  id?: string;
+  session?: string;
   events?: { type: string; data?: Record<string, any>; at?: number }[];
   /** The turn's ordered parts, so thoughts and response streams persist. */
   blocks?: TurnBlock[];
@@ -67,6 +70,7 @@ export type HistoryTurn = {
   tps_estimated?: boolean;
   status?: 'active' | 'complete' | 'error' | 'stopped';
   error?: string;
+  recovery?: TurnRecovery;
   started_at?: number;
   finished_at?: number;
   prompt_details?: PromptDetails;
