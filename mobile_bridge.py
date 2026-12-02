@@ -586,11 +586,15 @@ def _history_turn(row: dict, mode: str) -> dict:
                            "text": str(block.get("detail") or ""),
                            "data": block.get("payload") if isinstance(block.get("payload"), dict) else {},
                            "error": str(block.get("tone") or "") == "error"})
-    # The last text block is the answer the reply bubble already shows; the fold
-    # keeps the thoughts and narration that came before it.
+    # The final answer already appears in the reply bubble/area. Only drop a
+    # trailing text block when it actually IS that answer; a trailing narration
+    # part must stay in the fold (narration-retention plan, decision 0136).
+    answer = str(row.get("content") or "").strip()
     for i in range(len(blocks) - 1, -1, -1):
         if blocks[i].get("kind") == "text":
-            del blocks[i]
+            text = str(blocks[i].get("text") or "").strip()
+            if not answer or text == answer:
+                del blocks[i]
             break
     turn: dict = {"mode": str(mode)}
     if events:
@@ -649,11 +653,16 @@ def _merge_journal_turn(turn: dict, snapshot: dict) -> dict:
                        ("kind", "text", "name", "args", "result", "error", "data")
                        if key in block})
     # A completed final answer already appears as formatted page text after the
-    # fold; keep earlier narration here without duplicating that response.
+    # fold; keep earlier narration here without duplicating that response. Only
+    # drop the trailing text block when it actually equals the answer -- a
+    # trailing narration part must stay in the fold (decision 0136).
     if str(snapshot.get("status") or "complete") == "complete":
+        answer = str(snapshot.get("reply") or "").strip()
         for index in range(len(blocks) - 1, -1, -1):
             if blocks[index].get("kind") == "text":
-                del blocks[index]
+                text = str(blocks[index].get("text") or "").strip()
+                if not answer or text == answer:
+                    del blocks[index]
                 break
     else:
         # Text emitted before a failed/stopped turn ended is narration, not a

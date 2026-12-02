@@ -52,3 +52,58 @@ def test_history_turn_renders_even_without_metadata():
     turn = mobile_bridge._history_turn({"role": "assistant", "content": "hi"}, "code")
     assert turn["mode"] == "code"
     assert "events" not in turn
+
+
+# ---------------------------------------------------------------------------
+# Narration retention: drop a trailing text block only when it IS the answer
+# (docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md, decision 0136)
+# ---------------------------------------------------------------------------
+def test_history_turn_keeps_a_trailing_narration_part():
+    row = {
+        "role": "assistant", "content": "Done.",
+        "blocks": [
+            {"type": "tool", "name": "exec", "result": "exit 0"},
+            {"type": "text", "text": "Now I'll check the result."},  # narration
+        ],
+    }
+    turn = mobile_bridge._history_turn(row, "code")
+    assert [b["kind"] for b in turn["blocks"]] == ["tool", "text"]
+    assert turn["blocks"][-1]["text"] == "Now I'll check the result."
+
+
+def test_history_turn_drops_the_trailing_block_only_when_it_is_the_answer():
+    row = {
+        "role": "assistant", "content": "Done.",
+        "blocks": [
+            {"type": "tool", "name": "exec", "result": "exit 0"},
+            {"type": "text", "text": "Done."},  # the answer itself
+        ],
+    }
+    turn = mobile_bridge._history_turn(row, "code")
+    assert [b["kind"] for b in turn["blocks"]] == ["tool"]
+
+
+def test_merge_journal_keeps_trailing_narration_when_the_reply_is_separate():
+    turn = {"mode": "chat"}
+    snapshot = {
+        "status": "complete", "reply": "All done.",
+        "blocks": [
+            {"kind": "tool", "name": "read"},
+            {"kind": "text", "text": "Let me check that."},
+        ],
+    }
+    out = mobile_bridge._merge_journal_turn(turn, snapshot)
+    assert [b["kind"] for b in out["blocks"]] == ["tool", "text"]
+
+
+def test_merge_journal_drops_the_answer_block_when_it_matches_the_reply():
+    turn = {"mode": "chat"}
+    snapshot = {
+        "status": "complete", "reply": "All done.",
+        "blocks": [
+            {"kind": "tool", "name": "read"},
+            {"kind": "text", "text": "All done."},
+        ],
+    }
+    out = mobile_bridge._merge_journal_turn(turn, snapshot)
+    assert [b["kind"] for b in out["blocks"]] == ["tool"]

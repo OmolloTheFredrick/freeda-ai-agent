@@ -39,6 +39,23 @@ position (for example "key 7/8").
 
 ---
 
+## 2026-12-02 — history keeps trailing narration (0136)
+
+- Status: bridge slice shipped; mobile UI phase open.
+- Why: `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` §3 — history must not
+  drop narration.
+- What changed: `mobile_bridge._history_turn` and `_merge_journal_turn` deleted
+  the last `text` block unconditionally as the answer. They now drop it only when
+  its text equals the recorded answer (`row["content"]` / `snapshot["reply"]`);
+  otherwise the trailing narration stays in the fold. The answer still appears
+  once in the response area.
+- Flags: none.
+- Verification: `tests/test_final_answer.py` +4. Full suite: **7 failed, 1128
+  passed** before → **7 failed, 1132 passed** after (the same 7 pre-existing
+  failures). Mobile TS/Expo checks were not run (the isolated worktree has no
+  `node_modules`).
+- References: decision 0136; plan §3. Branch `feat/narration-retention`.
+
 ## 2026-12-02 — improved workspace keeps progress narration (0135)
 
 - Status: desktop slice shipped; mobile/bridge phases open.
