@@ -39,6 +39,9 @@ saved.json
 *.bak2
 .DS_Store
 
+# Editor / IDE
+.idea/
+
 # Local dependencies and databases
 pyclaw/
 .jcode/
