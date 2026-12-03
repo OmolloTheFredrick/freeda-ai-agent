@@ -257,12 +257,35 @@ def session_history(principal: Any = None, session: Any = None) -> list[dict[str
     journal = _journal_path(principal, session)
     ended = {str(line.get("turn")) for line in lines
              if line.get("type") == "finish" and line.get("turn")}
+    # Folding each turn against the whole journal is O(turns x lines) and took
+    # seconds on long sessions. Bucket records by owning turn once, then fold
+    # each turn over its own records plus any untagged ones -- exactly the
+    # records _fold_journal would have applied.
+    heads: dict[str, int] = {}
+    owned: dict[str, list[int]] = {}
+    untagged: list[int] = []
+    for i, line in enumerate(lines):
+        if line.get("type") == "turn" and line.get("id"):
+            heads[str(line["id"])] = i
+        owner = line.get("turn")
+        if owner:
+            owned.setdefault(str(owner), []).append(i)
+        else:
+            untagged.append(i)
+
+    def _turn_lines(turn_id: str) -> list[dict[str, Any]]:
+        head = heads[turn_id]
+        rest = [i for i in owned.get(turn_id, ()) if i > head]
+        if untagged:
+            rest = sorted(rest + [i for i in untagged if i > head])
+        return [lines[head]] + [lines[i] for i in rest]
+
     turns: list[dict[str, Any]] = []
     for start in starts:
         turn_id = str(lines[start].get("id") or "")
         if not turn_id:
             continue
-        turn = _fold_journal(lines, turn_id)
+        turn = _fold_journal(_turn_lines(turn_id), turn_id)
         if turn:
             turn = _reconcile(turn)
             if turn.get("stale") and turn_id not in ended:

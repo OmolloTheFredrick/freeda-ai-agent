@@ -12,6 +12,7 @@ const BOOT_SCRIPT = `
   window.__freedaMobile = true;
   var post = function (o) { try { window.ReactNativeWebView.postMessage(JSON.stringify(o)); } catch (e) {} };
   var log = function (m) { post({ kind: 'log', msg: m }); };
+  window.__orbLog = log;
 
   window.addEventListener('error', function (e) {
     log('error: ' + (e.message || (e.target && e.target.tagName) || 'unknown') + ' @' + (e.lineno || 0));
@@ -55,6 +56,13 @@ const BOOT_SCRIPT = `
         + ' frames=' + frames);
     } catch (e) { log('diag failed: ' + e.message); }
   }, 2500);
+  // Frame rate once the quality check has settled.
+  var base = 0;
+  setTimeout(function () { base = frames; }, 6000);
+  setTimeout(function () {
+    log('fps=' + ((frames - base) / 4).toFixed(0) + ' dpr=' + (typeof DPR === 'number' ? DPR : '?')
+      + ' lite=' + (typeof LITE === 'boolean' ? LITE : '?'));
+  }, 10000);
 })();
 `;
 

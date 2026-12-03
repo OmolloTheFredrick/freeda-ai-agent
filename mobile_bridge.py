@@ -1200,11 +1200,45 @@ def _history_session(mode: str) -> str:
         return ""
 
 
+_FLIGHTS: dict = {}
+_FLIGHTS_LOCK = threading.Lock()
+
+
+def _single_flight(key, fn, *args):
+    """Run ``fn`` once for concurrent callers with the same ``key``.
+
+    Phones re-ask for history/chats after a timeout or reconnect while the first
+    (CPU-heavy) read is still running; each extra read held the GIL and starved
+    the event loop until heartbeats failed. Joiners share the in-flight result;
+    nothing is cached after it finishes, so a later call always reads fresh.
+    """
+    with _FLIGHTS_LOCK:
+        flight = _FLIGHTS.get(key)
+        leader = flight is None
+        if leader:
+            flight = _FLIGHTS[key] = {"done": threading.Event()}
+    if not leader:
+        flight["done"].wait()
+        if "error" in flight:
+            raise flight["error"]
+        return flight["result"]
+    try:
+        flight["result"] = fn(*args)
+        return flight["result"]
+    except BaseException as exc:
+        flight["error"] = exc
+        raise
+    finally:
+        with _FLIGHTS_LOCK:
+            _FLIGHTS.pop(key, None)
+        flight["done"].set()
+
+
 def chat_history_page(mode: str, cursor: int = 0, session: str = "",
                       turns_per_page: int = 8) -> dict:
     """Read a page of whole turns from the bridge's authoritative transcript."""
     target = str(session or _history_session(mode) or "")
-    rows = chat_history(mode, limit=0, session=target)
+    rows = _single_flight(("history", mode, target), chat_history, mode, 0, target)
     total = len(rows)
     try:
         shown = max(0, min(total, int(cursor)))
@@ -2241,7 +2275,8 @@ async def handle_request(websocket, data: dict) -> None:
             push_modes()
             await _reply(websocket, req_id, result=modes_info())
         elif method == "chats.list":
-            await _reply(websocket, req_id, result=await asyncio.to_thread(list_chats))
+            await _reply(websocket, req_id, result=await asyncio.to_thread(
+                _single_flight, ("chats",), list_chats))
         elif method in ("chats.open", "chats.new", "chats.follow",
                         "projects.list", "projects.sessions", "projects.open"):
             if client is None:

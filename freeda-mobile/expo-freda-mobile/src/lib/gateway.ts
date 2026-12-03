@@ -280,7 +280,10 @@ const logBacklog: string[] = [];
 
 /** Send a diagnostic line to the bridge's ~/.pyclaw/phone.log (buffered until connected). */
 export function phoneLog(msg: string) {
-  if (!logClient) { if (logBacklog.length < 100) logBacklog.push(msg); return; }
+  if (!logClient?.connected) {
+    if (logBacklog.length < 100) logBacklog.push(`${new Date().toTimeString().slice(0, 8)} ${msg}`);
+    return;
+  }
   logClient.log(msg);
 }
 
@@ -378,12 +381,25 @@ export class GatewayClient {
     const p = this.take(id);
     if (!p) return;
     p.reject(new Error(message));
-    // A silent socket is a dead socket: drop it so the app can reconnect.
-    this.dropSocket();
+    // An unanswered heartbeat means a half-open socket: drop it so the app
+    // reconnects. Any other slow call (a media search, a long history page)
+    // only says that handler was slow, so check the socket before tearing it
+    // down and failing every other request with it.
+    if (id.startsWith('hb-') || id.startsWith('ping-')) {
+      this.dropSocket(`heartbeat unanswered (${message})`);
+      return;
+    }
+    phoneLog(`gateway: ${message}; probing the socket`);
+    this.request('modes.get', {}, 'hb', HEARTBEAT_TIMEOUT_MS).catch(() => {});
+  }
+
+  /** True while the handshake has succeeded and the socket is open. */
+  get connected(): boolean {
+    return this.ready && !!this.ws;
   }
 
   /** Reject everything still in flight and tear the socket down. */
-  private dropSocket() {
+  private dropSocket(reason = 'connection lost') {
     this.stopHeartbeat();
     const waiting = [...this.pending.keys()];
     waiting.forEach((id) => this.take(id)?.reject(new Error('connection lost')));
@@ -394,7 +410,10 @@ export class GatewayClient {
     try { ws?.close(); } catch {}
     // The heartbeat/request watchdog found a dead socket. Announce it so the
     // app can rebuild the client instead of staying "connected" forever.
-    if (ws && wasReady) this.push({ type: 'offline', reason: 'connection lost' });
+    if (ws && wasReady) {
+      phoneLog(`gateway offline: ${reason}`);
+      this.push({ type: 'offline', reason });
+    }
   }
 
   private startHeartbeat() {
@@ -403,7 +422,7 @@ export class GatewayClient {
       if (!this.ws) return;
       this.request('modes.get', {}, 'hb', HEARTBEAT_TIMEOUT_MS)
         .then((info: any) => { if (info?.modes) this.modes = info as ModesInfo; })
-        .catch(() => { this.dropSocket(); });
+        .catch((e) => { this.dropSocket(`heartbeat failed: ${e?.message || e}`); });
     }, HEARTBEAT_MS);
   }
 
@@ -419,7 +438,12 @@ export class GatewayClient {
       catch (e: any) { return reject(new Error(e.message || 'ws init failed')); }
       this.ws = sock;
       const handshakeId = `hs-${Date.now()}`;
-      const timeout = setTimeout(() => reject(new Error('handshake timeout')), 8000);
+      const timeout = setTimeout(() => {
+        // Close the half-made socket so a late handshake cannot leave an orphan.
+        if (this.ws === sock) this.ws = null;
+        try { sock.close(); } catch {}
+        reject(new Error('handshake timeout'));
+      }, 8000);
       this.ws.onopen = () => {
         this.ws!.send(JSON.stringify({
           type: 'req', method: 'connect', id: handshakeId,
@@ -483,9 +507,9 @@ export class GatewayClient {
       this.ws.onerror = (e: any) => {
         clearTimeout(timeout);
         reject(new Error(e.message || 'ws error'));
-        this.dropSocket();
+        this.dropSocket(`socket error: ${e?.message || 'unknown'}`);
       };
-      this.ws.onclose = () => {
+      this.ws.onclose = (ev: any) => {
         this.stopHeartbeat();
         [...this.pending.keys()].forEach(
           (id) => this.take(id)?.reject(new Error('connection closed')));
@@ -496,7 +520,11 @@ export class GatewayClient {
           this.ws = null;
           const wasReady = this.ready;
           this.ready = false;
-          if (wasReady) this.push({ type: 'offline', reason: 'socket closed' });
+          if (wasReady) {
+            const reason = `socket closed (${ev?.code ?? '?'}${ev?.reason ? ` ${ev.reason}` : ''})`;
+            phoneLog(`gateway offline: ${reason}`);
+            this.push({ type: 'offline', reason });
+          }
         }
       };
     });

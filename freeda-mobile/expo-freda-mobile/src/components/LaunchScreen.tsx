@@ -29,15 +29,18 @@ export function LaunchScreen({ gateway, status, errMsg, onEnter, onBrowse, onMed
     Animated.timing(fade, { toValue: 1, duration: 500, delay: 200, useNativeDriver: true }).start();
   }, [fade]);
 
+  // Refetch on every new connection. A failed fetch keeps the last rows and
+  // shows the error, so a dropped socket never reads as "No saved chats yet".
   useEffect(() => {
     if (!gateway) return;
     let alive = true;
+    const fail = (e: any) => { if (alive) setError(`Couldn't load: ${e?.message || e}`); };
     gateway.listChats()
-      .then((r) => { if (alive) setChats(r.chats.slice(0, RECENT)); })
-      .catch((e) => { if (alive) { setChats([]); setError(e?.message || String(e)); } });
+      .then((r) => { if (alive) { setChats(r.chats.slice(0, RECENT)); setError(''); } })
+      .catch(fail);
     gateway.listProjects()
       .then((rows) => { if (alive) setProjects(rows.slice(0, RECENT)); })
-      .catch((e) => { if (alive) { setProjects([]); setError(e?.message || String(e)); } });
+      .catch(fail);
     return () => { alive = false; };
   }, [gateway]);
 
@@ -69,7 +72,7 @@ export function LaunchScreen({ gateway, status, errMsg, onEnter, onBrowse, onMed
       <View style={styles.hero}>
         <Text style={styles.title}>Freeda</Text>
         <Text style={[styles.status, status === 'error' && styles.statusError]} numberOfLines={2}>
-          {status === 'ready' ? '● Connected' : status === 'error' ? `● ${errMsg}` : '○ Connecting…'}
+          {status === 'ready' ? '● Connected' : status === 'error' ? `● ${errMsg}` : `○ ${errMsg || 'Connecting…'}`}
         </Text>
       </View>
 
@@ -101,7 +104,7 @@ export function LaunchScreen({ gateway, status, errMsg, onEnter, onBrowse, onMed
         </View>
 
         <View style={styles.list}>
-          {ready && !loaded && <ActivityIndicator color="#8f9be8" style={{ marginVertical: 12 }} />}
+          {ready && !loaded && !error && <ActivityIndicator color="#8f9be8" style={{ marginVertical: 12 }} />}
           {items.map((it, i) => (
             <Pressable key={it.key} onPress={() => void open(it.key, it.run)}
               style={({ pressed }) => [styles.item, i > 0 && styles.itemRule, pressed && styles.pressed]}>

@@ -30,7 +30,7 @@ import { useMediaQueue } from '../hooks/use-media-queue';
 import {
   GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage, type HistoryTurn,
   type LiveTurnSnapshot, type MediaAnswer, type MediaCommand, type MediaHit, type MediaQueueKind, type ModeId, type ModesInfo, type OutgoingFile, type PromptDetails,
-  type TurnBlock,
+  type TurnBlock, phoneLog,
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 import { configureAudioMode } from '../lib/audio-mode';
@@ -1133,6 +1133,8 @@ function HtmlBubble({ html }: { html: string }) {
 export default function Index() {
   const [status, setStatus] = useState<'connecting' | 'ready' | 'error'>(GATEWAY_TOKEN ? 'connecting' : 'error');
   const [reconnectTick, setReconnectTick] = useState(0);
+  // Failed connect attempts in a row; drives the retry backoff.
+  const connectFailures = useRef(0);
   const [errMsg, setErrMsg] = useState(GATEWAY_TOKEN ? '' : 'Set EXPO_PUBLIC_GATEWAY_TOKEN and rebuild (see README).');
   const [gateway, setGateway] = useState<GatewayClient | null>(null);
   
@@ -1439,6 +1441,8 @@ export default function Index() {
         console.log('[trace] Gateway connected successfully');
         if (!alive) return;
         c.useForLogs();
+        if (connectFailures.current) phoneLog(`gateway reconnected after ${connectFailures.current} failed attempt(s)`);
+        connectFailures.current = 0;
         setGateway(c); setStatus('ready'); setErrMsg(''); setModes(c.modes); setChatState(c.chatState);
         // A new socket settles whatever the old one failed at; its notice is stale.
         setMicNotice('');
@@ -1470,9 +1474,18 @@ export default function Index() {
           console.log('[trace] live turn recovery failed:', e?.message || e);
         }
       })
-      .catch((e) => { 
-        console.log('[trace] Gateway connection error:', e.message || e);
-        if (alive) { setStatus('error'); setErrMsg(String(e.message || e)); } 
+      .catch((e) => {
+        const reason = String(e?.message || e);
+        console.log('[trace] Gateway connection error:', reason);
+        phoneLog(`gateway connect failed: ${reason}`);
+        if (!alive) return;
+        // Keep trying: a phone waking up or rejoining Wi-Fi often fails the
+        // first attempt, and one failure used to leave the app offline for good.
+        const failures = ++connectFailures.current;
+        setStatus(failures >= 3 ? 'error' : 'connecting');
+        setErrMsg(failures >= 3 ? `${reason} · retrying` : 'Reconnecting…');
+        const delay = Math.min(15_000, 1000 * 2 ** Math.min(failures, 4));
+        setTimeout(() => { if (alive) setReconnectTick((n) => n + 1); }, delay);
       });
     return () => { alive = false; offPush(); c.disconnect(); };
   }, [reconnectTick]);
@@ -2060,7 +2073,7 @@ export default function Index() {
   
         {!launched && (
           <LaunchScreen
-            gateway={gateway}
+            gateway={status === 'ready' ? gateway : null}
             status={status}
             errMsg={errMsg}
             onEnter={enterChat}
@@ -2443,7 +2456,7 @@ export default function Index() {
           </KeyboardAvoidingView>
         </SafeAreaView>}
         <SessionDrawer
-          gateway={gateway}
+          gateway={status === 'ready' ? gateway : null}
           visible={drawerOpen}
           chatState={chatState}
           onClose={() => setDrawerOpen(false)}

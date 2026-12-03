@@ -54,11 +54,10 @@ export function SessionDrawer({ gateway, visible, chatState, onClose, onView }: 
           const rows = await gateway.listProjects();
           if (alive) setProjects(rows);
         }
-        if (alive) setError('');
+        if (alive) { setError(''); setFetched(tab); }
       } catch (e: any) {
-        if (alive) setError(e?.message || String(e));
-      } finally {
-        if (alive) setFetched(tab);
+        // Keep the last list; an empty state here would claim there are no chats.
+        if (alive) setError(`Couldn't load: ${e?.message || e}`);
       }
     })();
     return () => { alive = false; };
@@ -201,7 +200,7 @@ export function SessionDrawer({ gateway, visible, chatState, onClose, onView }: 
               <Text style={styles.hint}>{"Opening a project session also switches the desktop's code project."}</Text>
             </>
           )}
-          {(loading || fetched !== tab) && <ActivityIndicator color="#8f9be8" style={{ marginTop: 12 }} />}
+          {(loading || (fetched !== tab && !error)) && <ActivityIndicator color="#8f9be8" style={{ marginTop: 12 }} />}
         </ScrollView>
       </Animated.View>
     </View>
