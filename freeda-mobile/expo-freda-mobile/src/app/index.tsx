@@ -34,6 +34,12 @@ import {
 } from '../lib/gateway';
 import { GATEWAY_URL, GATEWAY_TOKEN } from '../lib/config';
 import { configureAudioMode } from '../lib/audio-mode';
+import { setToolsButtonVisible } from 'expo-dev-client';
+
+// The dev client's floating tools button sits on top of the header pill on Android.
+if (__DEV__ && Platform.OS === 'android') {
+  try { setToolsButtonVisible(false); } catch { /* not a dev-client build */ }
+}
 
 const ASSISTANT_BUBBLE_BG = '#1e293b';
 /** Freeda's portrait, shown beside every answer as it is in the workspace. */
@@ -1216,6 +1222,7 @@ export default function Index() {
   const nowPlaying = media.item;
   // In a chat the face shrinks into the avatar spot in the header.
   const avatarRef = useRef<ComponentRef<typeof View>>(null);
+  const rootRef = useRef<ComponentRef<typeof View>>(null);
   const [avatarBox, setAvatarBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const orbPose = useMemo<OrbPose | undefined>(
     () => (!launched ? 'launch' : avatarBox ?? undefined), [launched, avatarBox]);
@@ -1224,8 +1231,13 @@ export default function Index() {
   const measureHeader = () => {
     const run = () => {
       headerRef.current?.measureInWindow((_x, y, _w, h) => setBarTop(y + h));
-      avatarRef.current?.measureInWindow((left, top, width, height) =>
-        setAvatarBox((b) => (b && b.left === left && b.top === top && b.width === width ? b : { left, top, width, height })));
+      // The orb's WebView fills the root view, so place the avatar box in the root's frame:
+      // Android's measureInWindow is offset by the status bar, which this cancels out.
+      rootRef.current?.measureInWindow((rx, ry) =>
+        avatarRef.current?.measureInWindow((x, y, width, height) => {
+          const left = x - rx, top = y - ry;
+          setAvatarBox((b) => (b && b.left === left && b.top === top && b.width === width ? b : { left, top, width, height }));
+        }));
     };
     run();
     setTimeout(run, 400);
@@ -2065,7 +2077,7 @@ export default function Index() {
   const glowPill = isThinking || liveRecovery?.status === 'active';
 
   return (
-      <View style={styles.container}>
+      <View style={styles.container} ref={rootRef} onLayout={measureHeader}>
         <StatusBar style="light" />
         
         {/* 1. The Background Orb (Layer 0) */}
