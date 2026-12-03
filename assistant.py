@@ -8,6 +8,7 @@ looks like) lives in context.py. This file owns:
 """
 from __future__ import annotations
 import asyncio
+import functools
 import json, os, re, threading as T, time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -174,6 +175,7 @@ def _nested_lists(text: str) -> str:
     return "\n".join(out)
 
 
+@functools.lru_cache(maxsize=2048)
 def _to_html(text: str) -> str:
     return md_lib.markdown(
         _nested_lists(_spaced_lists(_spaced_tables(_list_markers(text)))),

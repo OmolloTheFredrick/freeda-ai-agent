@@ -27,6 +27,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import pickle
 import re
 import tempfile
 import threading
@@ -240,6 +241,40 @@ def _split_turns(lines: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
             for pos, start in enumerate(starts)]
 
 
+_FOLD_CACHE: dict[tuple[str, str], tuple[tuple[int, int], bytes]] = {}
+_FOLD_CACHE_LOCK = threading.Lock()
+
+
+def _cached_fold(kind: str, journal: Path, compute) -> list[dict[str, Any]]:
+    """Fold ``journal`` once per (mtime, size) and hand each caller a copy.
+
+    History reads fold the same append-only journal several times per request
+    (tens of MB on long sessions), which held the GIL for seconds and starved
+    the mobile bridge. ``compute`` returns ``(result, settled)``; a result is
+    kept only when settled (every turn ended -- an active turn's state depends
+    on its driver's liveness, not on the file) and the file did not change
+    while it was folded.
+    """
+    def stamp() -> tuple[int, int] | None:
+        try:
+            st = journal.stat()
+        except OSError:
+            return None
+        return (st.st_mtime_ns, st.st_size)
+
+    key = (kind, str(journal))
+    before = stamp()
+    with _FOLD_CACHE_LOCK:
+        hit = _FOLD_CACHE.get(key)
+    if hit and before and hit[0] == before:
+        return pickle.loads(hit[1])
+    result, settled = compute()
+    if settled and before and stamp() == before:
+        with _FOLD_CACHE_LOCK:
+            _FOLD_CACHE[key] = (before, pickle.dumps(result, pickle.HIGHEST_PROTOCOL))
+    return result
+
+
 def session_history(principal: Any = None, session: Any = None) -> list[dict[str, Any]]:
     """Return every journalled turn for one session, oldest first.
 
@@ -252,9 +287,13 @@ def session_history(principal: Any = None, session: Any = None) -> list[dict[str
     session = str(session or "").strip()
     if not session:
         return []
-    lines = _read_journal(_journal_path(principal, session))
-    starts = [i for i, line in enumerate(lines) if line.get("type") == "turn"]
     journal = _journal_path(principal, session)
+    return _cached_fold("history", journal, lambda: _session_history(journal))
+
+
+def _session_history(journal: Path) -> tuple[list[dict[str, Any]], bool]:
+    lines = _read_journal(journal)
+    starts = [i for i, line in enumerate(lines) if line.get("type") == "turn"]
     ended = {str(line.get("turn")) for line in lines
              if line.get("type") == "finish" and line.get("turn")}
     # Folding each turn against the whole journal is O(turns x lines) and took
@@ -291,7 +330,7 @@ def session_history(principal: Any = None, session: Any = None) -> list[dict[str
             if turn.get("stale") and turn_id not in ended:
                 _persist_finish(journal, turn)
             turns.append(turn)
-    return turns
+    return turns, all(str(t.get("status") or "") != "active" for t in turns)
 
 
 def _block_from_journal(block: dict[str, Any]) -> Optional[dict[str, Any]]:
@@ -395,6 +434,34 @@ def _row_from_turn(turn: dict[str, Any], user_row: dict[str, Any]) -> dict[str, 
     return row
 
 
+def _ended_segments(journal: Path) -> tuple[list[dict[str, Any]], bool]:
+    """Every finished turn in ``journal``, folded per positional segment, and
+    whether no turn was still active."""
+    lines = _read_journal(journal)
+    # A turn's ``finish`` is appended at the journal's tail (``_persist_finish``
+    # writes there), but ``_split_turns`` groups records by position, so that
+    # record never lands in the segment of the turn it names. Folding that turn
+    # read ``active`` again, reconciled it stale, and appended another ``finish``
+    # on every read -- 41 copies of one record by 2026-11-28. Record each end
+    # once, however the records are ordered.
+    ended = {str(line.get("turn")) for line in lines
+             if line.get("type") == "finish" and line.get("turn")}
+    folded: list[dict[str, Any]] = []
+    settled = True
+    for segment in _split_turns(lines):
+        turn = _fold_journal(segment)
+        if not turn or not turn.get("id"):
+            continue
+        end = _reconcile(turn)
+        if end.get("status") == "active":
+            settled = False
+            continue
+        if end.get("stale") and str(end.get("id")) not in ended:
+            _persist_finish(journal, end)
+        folded.append(end)
+    return folded, settled
+
+
 def recover_turns(principal: Any, session: Any,
                   rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Add the assistant row for any journalled turn the conversation log missed.
@@ -440,28 +507,7 @@ def recover_turns(principal: Any, session: Any,
     if not needs_recovery and not awaiting_reply:
         return list(rows)
     journal = _journal_path(principal, session)
-    lines = _read_journal(journal)
-    if not lines:
-        return list(rows)
-    # A turn's ``finish`` is appended at the journal's tail (``_persist_finish``
-    # writes there), but ``_split_turns`` groups records by position, so that
-    # record never lands in the segment of the turn it names. Folding that turn
-    # read ``active`` again, reconciled it stale, and appended another ``finish``
-    # on every read -- 41 copies of one record by 2026-11-28. Record each end
-    # once, however the records are ordered.
-    ended = {str(line.get("turn")) for line in lines
-             if line.get("type") == "finish" and line.get("turn")}
-    folded: list[dict[str, Any]] = []
-    for segment in _split_turns(lines):
-        turn = _fold_journal(segment)
-        if not turn or not turn.get("id"):
-            continue
-        end = _reconcile(turn)
-        if end.get("status") == "active":
-            continue
-        if end.get("stale") and str(end.get("id")) not in ended:
-            _persist_finish(journal, end)
-        folded.append(end)
+    folded = _cached_fold("recover", journal, lambda: _ended_segments(journal))
     if not folded:
         return list(rows)
     user_positions = [i for i, row in enumerate(rows)
