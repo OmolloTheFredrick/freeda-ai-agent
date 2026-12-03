@@ -1,3 +1,18 @@
+## 2026-12-03 — W5 task 1 first slice: unified sessions store behind a flag (0142)
+
+- Status: implemented in source behind `FREEDA_SESSIONS_V2` (default off); no
+  reader wired, so today's behaviour is unchanged.
+- Why: W5 replaces the `sessions.json` / `code_sessions.json` indexes with one
+  per-principal `sessions` table; this slice lays that table down safely.
+- What changed: new `freeda_core/sessions_store.py` — a `sessions` table per
+  principal at `principals/<pid>/sessions.db` with indexed columns plus the full
+  record as JSON (Phase 3 fields + `state`/`last_turn`/`thread`/`entities`), and
+  `put`/`put_many`/`get`/`all`/`count`/`delete`. `enabled()` reads
+  `FREEDA_SESSIONS_V2`. Nothing imports it outside its test yet.
+- Verification (2026-12-03, `9bc0e0f`): `tests/test_sessions_store.py` **8
+  passed**; full suite **1,153 passed, 5 failed** on the same pre-existing cases.
+- References: decisions 0142, 0141; master plan W5 task 1.
+
 ## 2026-12-02 — mobile orb visibility and recovery state persist (0140)
 
 - Status: implemented in source; Android device verification pending.

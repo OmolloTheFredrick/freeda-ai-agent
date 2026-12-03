@@ -39,6 +39,7 @@ Format follows the spec: question, finding, consequence.
 - `0139-android-mobile-orb-chrome-and-recovery-refresh.md` — hide duplicate orb controls in Android before first paint and keep a stopped turn's recovery status stable when another session is active.
 - `0140-mobile-orb-and-recovery-state-persistence.md` — force the intended mobile orb layers on and keep a checked recovery state authoritative across delayed journal finishes and refreshes.
 - `0141-session-index-readers-and-writers.md` — inventory every reader/writer of `sessions.json`, `code_sessions.json`, `copilot_sessions.json` and `session_principals.json`, plus the (currently inert) `parent` field and the workspace list/adopt/resume path; the W5 pre-check (W0 item b).
+- `0142-w5-sessions-store-first-slice.md` — add a per-principal `sessions` table (`freeda_core/sessions_store.py`) behind `FREEDA_SESSIONS_V2` (default off) as the first slice of W5 task 1; no reader wired yet.
 
 ## Template
 

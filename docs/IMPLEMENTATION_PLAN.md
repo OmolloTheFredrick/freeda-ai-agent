@@ -1166,3 +1166,25 @@ How to verify (later): a migration test that the listing/resume output is
 unchanged with `FREEDA_SESSIONS_V2=0` (byte-identical) and equals the unified
 table with the flag on; the existing `tests/test_sessions.py` stays green.
 Decision: 0131.
+
+### 22.38 W5 task 1 (first slice) — unified sessions store — in progress (0142)
+
+Status: first slice built 2026-12-03, behind `FREEDA_SESSIONS_V2` (default off);
+no reader wired. Recorded as decision 0142.
+
+- Flag: `FREEDA_SESSIONS_V2` (default 0). Branch: `feat/unified-ui-ux-improvements`.
+- What shipped: `freeda_core/sessions_store.py` — one `sessions` table per
+  principal at `principals/<pid>/sessions.db` (`store_path`), indexed columns
+  (`principal`, `kind`, `visibility`, `parent`, `project`, `updated`) plus the
+  full record as JSON (Phase 3 fields + `state`/`last_turn`/`thread`/`entities`);
+  `put`/`put_many`/`get`/`all`/`count`/`delete`/`normalize`; `_connect`/
+  `_migrate` mirror `freeda_core/archive.py`.
+- Verification (2026-12-03, `9bc0e0f`): `tests/test_sessions_store.py` 8 passed;
+  full suite 1,153 passed, 5 failed on the known pre-existing cases.
+- Flag-off behaviour: unchanged — nothing imports the store outside its test.
+- Decisions: 0142, 0141.
+- Open items: read-through importer for `sessions.json`/`code_sessions.json`;
+  dual-write at the writers named in 0141; switch `freeda_sessions` /
+  `code_backend` / `workspace` readers behind the flag; reversible migration
+  (dry run, backup, counts); then code-mode C5c/C5d (0131).
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_sessions_store.py -q`.
