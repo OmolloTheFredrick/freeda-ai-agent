@@ -5,12 +5,63 @@ import { ORB_PAGE } from '../lib/orbPage';
 import { ORB_OVERRIDE_CSS } from '../lib/orbCss';
 import { phoneLog } from '../lib/gateway';
 
-// Android's WebView does not reliably run injectedJavaScriptBeforeContentLoaded.
-// Put the native-app chrome suppression in the document itself so it is in
-// effect on first paint on both platforms.
+// Runs before the orb page's own script. Android's WebView does not reliably run
+// injectedJavaScriptBeforeContentLoaded, so this lives in the document itself.
+const BOOT_SCRIPT = `
+(function(){
+  window.__freedaMobile = true;
+  var post = function (o) { try { window.ReactNativeWebView.postMessage(JSON.stringify(o)); } catch (e) {} };
+  var log = function (m) { post({ kind: 'log', msg: m }); };
+
+  window.addEventListener('error', function (e) {
+    log('error: ' + (e.message || (e.target && e.target.tagName) || 'unknown') + ' @' + (e.lineno || 0));
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    log('rejection: ' + (e.reason && (e.reason.message || e.reason)));
+  });
+  // A lost GPU context leaves the canvas blank; ask the app to rebuild the orb.
+  window.addEventListener('webglcontextlost', function () { post({ kind: 'lost' }); }, true);
+
+  // The orb is a fixed background: pinch, pan and double-tap zoom would slide the
+  // face off-screen and leave it there.
+  var stop = function (e) { if (e.cancelable) e.preventDefault(); };
+  ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach(function (n) {
+    document.addEventListener(n, stop, { passive: false });
+  });
+  document.addEventListener('touchmove', function (e) {
+    if (e.touches && e.touches.length > 1) stop(e);
+  }, { passive: false });
+
+  // The page is written for the desktop pywebview bridge; give it a quiet stand-in.
+  window.pywebview = { api: {
+    ask: function () { return Promise.resolve({ reply: '', error: null }); },
+    transcribe_audio: function () { return Promise.resolve(''); },
+    get_modes: function () { return Promise.resolve({ brain: false, work: false, route: 'direct', label: '' }); },
+    set_modes: function () { return Promise.resolve({}); },
+    state_changed: function () {}, relayout: function () {}, close_all: function () {}
+  } };
+  setTimeout(function () { try { window.dispatchEvent(new Event('pywebviewready')); } catch (e) {} }, 100);
+
+  var frames = 0, raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = function (cb) { return raf(function (t) { frames++; cb(t); }); };
+  setTimeout(function () {
+    try {
+      var st = document.getElementById('stage'), r = st ? st.getBoundingClientRect() : null;
+      var ua = (navigator.userAgent.match(/Chrome\\/[\\d.]+/) || navigator.userAgent.match(/Version\\/[\\d.]+/) || [''])[0];
+      log('page ' + innerWidth + 'x' + innerHeight + ' dpr=' + devicePixelRatio + ' ' + ua
+        + ' stage=' + (r ? Math.round(r.width) + 'x' + Math.round(r.height) + '@' + Math.round(r.top) : 'none')
+        + ' art=' + (typeof W === 'number' ? Math.round(W) + 'x' + Math.round(H) : '?')
+        + ' face=' + (typeof faceReady !== 'undefined' ? faceReady : '?')
+        + ' frames=' + frames);
+    } catch (e) { log('diag failed: ' + e.message); }
+  }, 2500);
+})();
+`;
+
 const MOBILE_ORB_PAGE = ORB_PAGE.replace(
   '<head>',
-  `<head><style id="freeda-mobile-orb-ui">${ORB_OVERRIDE_CSS}</style>`,
+  `<head><style id="freeda-mobile-orb-ui">${ORB_OVERRIDE_CSS}</style>`
+  + `<style>html { background: #0f172a; }</style><script>${BOOT_SCRIPT}</script>`,
 );
 
 type Props = {
@@ -87,85 +138,6 @@ export function OrbView({ webRef, onChangeState, pose }: Props) {
     webRef.current?.injectJavaScript(poseScript(pose));
   }, [pose, webRef]);
 
-  const injected = `
-    (function(){
-      // Let the orb page know it is running inside the phone app. It uses this
-      // to keep the glass globe layer off while preserving the other layers.
-      window.__freedaMobile = true;
-
-      // The orb is a fixed background: pinch, pan and double-tap zoom would
-      // slide the face off-screen and leave it there. Pin the viewport and
-      // swallow the gestures that zoom it. The page's own viewport meta is
-      // parsed later, so onLoadEnd re-asserts this once it exists.
-      (function () {
-        var content = 'width=device-width, initial-scale=1, maximum-scale=1, '
-          + 'minimum-scale=1, user-scalable=no, viewport-fit=cover';
-        var meta = document.querySelector('meta[name=viewport]');
-        if (meta) meta.setAttribute('content', content);
-        else {
-          var m = document.createElement('meta');
-          m.name = 'viewport';
-          m.content = content;
-          (document.head || document.documentElement).appendChild(m);
-        }
-        var stop = function (e) { if (e.cancelable) e.preventDefault(); };
-        document.addEventListener('gesturestart', stop, { passive: false });
-        document.addEventListener('gesturechange', stop, { passive: false });
-        document.addEventListener('gestureend', stop, { passive: false });
-        document.addEventListener('touchmove', function (e) {
-          if (e.touches && e.touches.length > 1) stop(e);
-        }, { passive: false });
-        document.addEventListener('dblclick', stop, { passive: false });
-      })();
-
-      // Inject CSS to hide the HTML UI
-      var style = document.createElement('style');
-      style.innerHTML = ${JSON.stringify(ORB_OVERRIDE_CSS)};
-      (document.head || document.documentElement).appendChild(style);
-
-      // Force dark background on the page. At document-start time <body> may
-      // not exist yet, so fall back to the root element instead of throwing.
-      if (document.body) {
-        document.body.style.background = '#0f172a';
-      } else {
-        document.documentElement.style.background = '#0f172a';
-      }
-
-      // Shim pywebview so it doesn't crash
-      window.pywebview = {
-        api: {
-          ask: function() { return Promise.resolve({ reply: '', error: null }); },
-          transcribe_audio: function() { return Promise.resolve(""); },
-          get_modes: function() { return Promise.resolve({ brain: false, work: false, route: 'direct', label: '' }); },
-          set_modes: function() { return Promise.resolve({}); },
-          state_changed: function() {},
-          relayout: function() {},
-          close_all: function() {}
-        }
-      };
-      setTimeout(function(){ try { window.dispatchEvent(new Event('pywebviewready')); } catch(e) {} }, 100);
-
-      window.onerror = function(m, src, line) {
-        try { window.ReactNativeWebView.postMessage(JSON.stringify({ kind: 'log', msg: 'error: ' + m + ' @' + line })); } catch(e) {}
-      };
-      setTimeout(function(){
-        try {
-          var st = document.getElementById('stage'), r = st ? st.getBoundingClientRect() : null;
-          var c = document.querySelectorAll('canvas');
-          window.ReactNativeWebView.postMessage(JSON.stringify({ kind: 'log', msg: 'page ' + innerWidth + 'x' + innerHeight
-            + ' stage=' + (r ? Math.round(r.width) + 'x' + Math.round(r.height) + '@' + Math.round(r.top) : 'none')
-            + ' canvases=' + c.length + ' body=' + (document.body ? getComputedStyle(document.body).background.slice(0, 40) : 'none') }));
-        } catch(e) {}
-      }, 2500);
-
-      // A lost GPU context leaves the canvas blank; ask the app to rebuild the orb.
-      window.addEventListener('webglcontextlost', function(){
-        try { window.ReactNativeWebView.postMessage(JSON.stringify({ kind: 'lost' })); } catch(e) {}
-      }, true);
-    })();
-    true;
-  `;
-
   return (
     <View style={styles.container}>
       <WebView<object>
@@ -185,7 +157,6 @@ export function OrbView({ webRef, onChangeState, pose }: Props) {
         scalesPageToFit={false}
         setBuiltInZoomControls={false}
         setDisplayZoomControls={false}
-        injectedJavaScriptBeforeContentLoaded={injected}
         onLoadStart={() => phoneLog(`orb load start (gen ${generation})`)}
         onError={(e) => phoneLog(`orb error ${e.nativeEvent.description}`)}
         onLayout={(e) => phoneLog(`orb layout ${Math.round(e.nativeEvent.layout.width)}x${Math.round(e.nativeEvent.layout.height)}`)}
