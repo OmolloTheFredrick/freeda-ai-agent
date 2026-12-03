@@ -264,3 +264,25 @@ def test_history_keeps_non_final_assistant_parts_as_narration(improved):
             "'message-square-text'); continue; }") in js
     # The old "drop the part" behaviour must be gone.
     assert "// Narration is transient; only the final response is retained in history." not in js
+
+
+def test_a_replaced_response_part_becomes_narration_not_deleted(improved):
+    # A new text part used to remove the previous bubble outright, so live
+    # narration was displayed then discarded.
+    js = improved._BRIDGE_JS
+    retire = js.split("function retireResponseToNarration(turn)")[1].split("function appendText(text)")[0]
+    assert "addThoughtBlock(raw, 'Narration', 'message-square-text');" in retire
+    append = js.split("function appendText(text)")[1].split("function setTurnMetrics")[0]
+    assert "if (turn.replaceResponseOnNextText) retireResponseToNarration(turn);" in append
+    assert "turn.finalText.remove()" not in append
+    part = js.split("function addLiveTextPart(")[1].split("function liveTextStart")[0]
+    assert part.index("turn.replaceResponseOnNextText = true;") < part.index("appendText('')")
+
+
+def test_a_turn_without_an_answer_keeps_its_text_as_narration(improved):
+    js = improved._BRIDGE_JS
+    end = js.split("function endAssistant(ok)")[1].split("async function sendUserMessage")[0]
+    assert "if (!ok) retireResponseToNarration(cur);" in end
+    assert end.index("retireResponseToNarration(cur)") < end.index("cur = null;")
+    # History: a text part followed by an error item is narration, not the answer.
+    assert "['assistant', 'reasoning', 'tool', 'error'].includes(" in js

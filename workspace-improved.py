@@ -1163,7 +1163,7 @@ _BRIDGE_JS = r"""
       if (kind === 'assistant') {
         let narration = false;
         for (let next = index + 1; next < rows.length && String((rows[next] && rows[next].kind) || '') !== 'user'; next++) {
-          if (['assistant', 'reasoning', 'tool'].includes(String((rows[next] && rows[next].kind) || ''))) { narration = true; break; }
+          if (['assistant', 'reasoning', 'tool', 'error'].includes(String((rows[next] && rows[next].kind) || ''))) { narration = true; break; }
         }
         // An assistant text part with later activity before the next prompt is
         // narration: keep it in Thought process (narration retention plan),
@@ -1514,14 +1514,23 @@ _BRIDGE_JS = r"""
     return ensureTurn();
   }
 
+  // Move the response bubble's text into Thought process as a Narration block
+  // and clear the bubble. Used when a new text part replaces it, and when a turn
+  // ends without an answer (error, stop, interruption): narration is never just
+  // displayed and then discarded (narration retention plan).
+  function retireResponseToNarration(turn) {
+    if (!turn) return;
+    const el = turn.finalText;
+    const raw = String((el && el.dataset.rawMarkdown) || '');
+    if (raw.trim()) addThoughtBlock(raw, 'Narration', 'message-square-text');
+    if (el) el.remove();
+    turn.finalText = null;
+    if (turn.response) turn.response.classList.add('hidden');
+    turn.replaceResponseOnNextText = false;
+  }
   function appendText(text) {
     const turn = ensureTurn(); if (!turn) return;
-    if (turn.replaceResponseOnNextText) {
-      if (turn.finalText) turn.finalText.remove();
-      turn.finalText = null;
-      turn.response.classList.add('hidden');
-      turn.replaceResponseOnNextText = false;
-    }
+    if (turn.replaceResponseOnNextText) retireResponseToNarration(turn);
     if (!turn.finalText) {
       turn.finalText = document.createElement('div');
       turn.finalText.className = 'chat-markdown text-[13.5px] text-slate-100 leading-relaxed';
@@ -1561,6 +1570,9 @@ _BRIDGE_JS = r"""
 
   function endAssistant(ok) {
     if (!cur) return;
+    // A failed, stopped or interrupted turn has no answer: what it streamed was
+    // narration, so it stays in Thought process instead of reading as a reply.
+    if (!ok) retireResponseToNarration(cur);
     if (cur.status) cur.status.textContent = ok ? 'Done' : 'Interrupted';
     if (cur.spinner) cur.spinner.classList.add('hidden');
     const statusWrap = cur.root.querySelector('.turn-status-wrap');
@@ -1723,6 +1735,9 @@ _BRIDGE_JS = r"""
   function addLiveTextPart(key, kind, icon, label, cls) {
     if (!key || liveParts[key]) return liveParts[key];
     const turn = currentTurnBody(); if (!turn) return null;
+    // Each text part gets its own bubble; the previous part becomes narration
+    // rather than being overwritten by this part's deltas.
+    if (kind === 'response' && turn.finalText && String(turn.finalText.dataset.rawMarkdown || '').trim()) turn.replaceResponseOnNextText = true;
     if (kind === 'response') appendText('');
     const el = kind === 'response' ? turn.finalText : addThoughtBlock('', 'Reasoning', 'brain');
     liveParts[key] = { el, raw: '', kind };
