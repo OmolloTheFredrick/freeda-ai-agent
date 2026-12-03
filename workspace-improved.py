@@ -1972,24 +1972,35 @@ _BRIDGE_JS = r"""
     return (n / (1024 * 1024)).toFixed(1) + ' MB';
   }
 
-  if (typeof window.toggleSpeechState === 'function') {
-    const origSpeech = window.toggleSpeechState;
-    window.toggleSpeechState = function () {
-      origSpeech();
-      const btn = document.getElementById('speechToggleBtn');
-      const on = !!(btn && btn.classList.contains('active'));
-      bridgeCall('toggle_voice', on);
-      const label = document.getElementById('speechStatusLabel');
-      if (label) label.textContent = on ? 'Freeda Voice' : 'Voice Off';
-      const wave = document.getElementById('holoEqPill');
-      if (wave) wave.classList.toggle('speaking', document.getElementById('orbDock')?.dataset.state === 'speaking');
-    };
+  function syncSpeechControl(on) {
+    const btn = document.getElementById('speechToggleBtn');
+    const label = document.getElementById('speechStatusLabel');
+    const icon = document.getElementById('speechSpeakerIcon');
+    if (btn) {
+      btn.classList.toggle('active', !!on);
+      btn.setAttribute('aria-pressed', String(!!on));
+      btn.setAttribute('aria-label', on ? 'Turn voice off' : 'Turn voice on');
+      btn.title = on ? 'Turn voice off' : 'Turn voice on';
+    }
+    if (label) {
+      label.textContent = on ? 'Voice On' : 'Voice Off';
+      label.classList.toggle('text-sky-300', !!on);
+    }
+    if (icon) icon.innerHTML = on
+      ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'
+      : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>';
   }
-  const speechButton = document.getElementById('speechToggleBtn');
-  const speechLabel = document.getElementById('speechStatusLabel');
-  const speechIsOn = !!(speechButton && speechButton.classList.contains('active'));
-  if (speechLabel) speechLabel.textContent = speechIsOn ? 'Freeda Voice' : 'Voice Off';
-  if (speechButton) speechButton.setAttribute('aria-label', speechIsOn ? 'Turn Freeda Voice Off' : 'Turn Freeda Voice On');
+
+  // Voice (spoken replies) is off until the owner turns it on. This one flag is
+  // the toggle's state; the mockup's own toggle kept a separate copy (and set
+  // the orb to "Listening"), so it drifted from what the backend was doing.
+  let speechOn = false;
+  window.toggleSpeechState = function () {
+    speechOn = !speechOn;
+    syncSpeechControl(speechOn);
+    bridgeCall('toggle_voice', speechOn);
+  };
+  syncSpeechControl(speechOn);
 
   // IDE overlay, ported from workspace.py. ``ide.PAGE`` runs in a same-origin
   // srcdoc iframe and reaches Python through ``window.FreedaIDEHost``.
@@ -2415,14 +2426,8 @@ _BRIDGE_JS = r"""
       if (cur) setTurnMetrics(cur, { tps: Number(v) || 0 });
     },
     setVoice(v) {
-      const on = !!v, btn = document.getElementById('speechToggleBtn');
-      if (btn) btn.classList.toggle('active', on);
-      const label = document.getElementById('speechStatusLabel'); if (label) label.textContent = on ? 'Freeda Voice' : 'Voice Off';
-      if (btn) btn.setAttribute('aria-label', on ? 'Turn Freeda Voice Off' : 'Turn Freeda Voice On');
-      const icon = document.getElementById('speechSpeakerIcon');
-      if (icon) icon.innerHTML = on
-        ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'
-        : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>';
+      speechOn = !!v;
+      syncSpeechControl(speechOn);
     },
     pushOrbData(d) { try { Orb.feed(d || {}); } catch (e) {} },
   };
@@ -3028,9 +3033,9 @@ def _replace_hologram(html: str) -> str:
         '<span id="orbLabel">Idle</span><span id="orbDots" class="dots"></span></div>\n'
         '          </div>\n'
         '          <div class="absolute right-3 top-3 flex items-center gap-2">\n'
-        '            <span id="speechStatusLabel" class="tag">Speech off</span>\n'
+        '            <span id="speechStatusLabel" class="tag">Voice Off</span>\n'
         '            <button id="speechToggleBtn" type="button" onclick="toggleSpeechState()" '
-        'class="speech-circle-btn cursor-pointer" title="Toggle speech" aria-label="Toggle speech">\n'
+        'class="speech-circle-btn cursor-pointer" title="Turn voice on" aria-label="Turn voice on" aria-pressed="false">\n'
         '              <svg id="speechSpeakerIcon" class="ui-ico ui-ico-sm" viewBox="0 0 24 24">\n'
         '                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>\n'
         '                <line x1="22" y1="9" x2="16" y2="15"/>\n'
@@ -4008,6 +4013,8 @@ class ImprovedApi(WorkspaceApi):
 
 
 def main() -> None:
+    # Voice starts off whatever .env says; the orb's speaker toggle turns it on.
+    os.environ["FREEDA_TTS"] = "0"
     IDENTITY.adopt(sys.argv[1:])
     IDENTITY.prepare()
 

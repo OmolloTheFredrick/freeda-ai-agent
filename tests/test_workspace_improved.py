@@ -286,3 +286,18 @@ def test_a_turn_without_an_answer_keeps_its_text_as_narration(improved):
     assert end.index("retireResponseToNarration(cur)") < end.index("cur = null;")
     # History: a text part followed by an error item is narration, not the answer.
     assert "['assistant', 'reasoning', 'tool', 'error'].includes(" in js
+
+
+def test_voice_starts_off_and_the_toggle_owns_its_state(improved):
+    js = improved._BRIDGE_JS
+    assert "let speechOn = false;" in js
+    toggle = js.split("window.toggleSpeechState = function () {")[1].split("};")[0]
+    assert "speechOn = !speechOn;" in toggle
+    assert "bridgeCall('toggle_voice', speechOn);" in toggle
+    assert "origSpeech" not in js  # the mockup's toggle set the orb to Listening
+    sync = js.split("function syncSpeechControl(on)")[1].split("window.toggleSpeechState")[0]
+    assert "on ? 'Voice On' : 'Voice Off'" in sync
+    assert '<path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>' in sync  # speaker with waves
+    assert '<line x1="22" y1="9" x2="16" y2="15"/>' in sync      # muted speaker
+    assert 'id="speechStatusLabel" class="tag">Voice Off</span>' in improved.build_page()
+    assert 'os.environ["FREEDA_TTS"] = "0"' in SOURCE.read_text()
