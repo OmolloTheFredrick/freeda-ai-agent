@@ -16,6 +16,9 @@ Check `ls docs/` before relying on this list; it was written from the files know
 | `FREEDA_MASTER_DEVELOPMENT_PLAN.md` | **Roadmap and order**: protocol, invariants, phases W0 to W15, flags, acceptance. | Append status or corrections; changing order, invariants or a stop condition needs owner approval |
 | `IMPLEMENTATION_PLAN.md` | **Status** per phase: what shipped, commits, counts, decisions, open items. | You, with every phase |
 | Track plans: `FREEDA_MEMORY_TIERS.md`, `MEMORY_TIERS_PLAN.md`, `FREEDA_SELF_DEVELOPMENT_PLAN.md`, `MODEL_ROUTING_PLAN.md`, `LIVE_STEERING_PLAN.md`, `LIVE_TURNS_AND_CHAT_FOLDS.md`, `ROTATION_APPROVALS_PLAN.md`, `MPESA_SMS_PLAN.md`, `APP_CONTROL_PLAN.md` | Detail and rationale for one track each | You, for the track you are building |
+| `FREEDA_IDEAS_MASTER.md` | Idea catalog (25 ideas, six pillars: Learn, Rhythm, Self, Know, Act, Care) collected for analysis; not approved or scheduled. | You; not an authority |
+| `CAREER_AGENT_PLAN.md` | Career-agent track: draft plan for a job-hunt agent, for owner review. | Owner review; you when building it |
+| `NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` | Implementation brief for keeping turn narration in the fold; shipped (decisions 0135, 0136). | History; kept for reference |
 | `decisions/` | One resolved question per file, with evidence | You; append-only (section 4) |
 | `TOOLS.md` | Registry of new tools and changes to existing tools: each entry states what it does, how it is wired, its gate, its tests, and what is UNKNOWN. | You, per tool |
 | `docs/PROJECT_ATLAS.md` | Structural map only. It is out of date on status. | Refresh structure when asked; never cite it for status |
