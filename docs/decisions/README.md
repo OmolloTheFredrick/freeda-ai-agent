@@ -38,6 +38,7 @@ Format follows the spec: question, finding, consequence.
 - `0138-mobile-recovery-status-persists-across-refreshes.md` — persist the checked stopped/active recovery state in the turn journal so polling and history reads cannot revert to the failure-time state.
 - `0139-android-mobile-orb-chrome-and-recovery-refresh.md` — hide duplicate orb controls in Android before first paint and keep a stopped turn's recovery status stable when another session is active.
 - `0140-mobile-orb-and-recovery-state-persistence.md` — force the intended mobile orb layers on and keep a checked recovery state authoritative across delayed journal finishes and refreshes.
+- `0141-session-index-readers-and-writers.md` — inventory every reader/writer of `sessions.json`, `code_sessions.json`, `copilot_sessions.json` and `session_principals.json`, plus the (currently inert) `parent` field and the workspace list/adopt/resume path; the W5 pre-check (W0 item b).
 
 ## Template
 
