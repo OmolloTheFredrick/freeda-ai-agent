@@ -26,7 +26,12 @@ def classify_failure(error: Any, mode: str = "chat") -> dict[str, Any]:
     plain-language guidance; raw provider text is never copied into it.
     """
     text = str(error or "").lower()
-    if any(term in text for term in ("timeout", "timed out", "deadline exceeded")):
+    if "process running it exited" in text:
+        category = "interrupted"
+        title = "Freeda's process stopped during this turn"
+        message = ("The app or bridge running this turn exited before it finished. "
+                   "Freeda kept the partial progress and has not repeated the request.")
+    elif any(term in text for term in ("timeout", "timed out", "deadline exceeded")):
         category = "timeout"
         title = "Freeda stopped receiving a response"
         message = ("The request timed out. The service may have received it, so "

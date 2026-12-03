@@ -1189,8 +1189,16 @@ def _reconcile(data: dict[str, Any]) -> dict[str, Any]:
     """
     if str(data.get("status")) != "active" or not data.get("id"):
         return data
-    stale = {"status": "stopped", "stale": True,
-             "error": data.get("error") or "interrupted (the process running it exited)"}
+    error = data.get("error") or "interrupted (the process running it exited)"
+    stale = {"status": "error", "stale": True, "error": error}
+    try:
+        import turn_recovery
+
+        if turn_recovery.enabled():
+            stale["recovery"] = turn_recovery.classify_failure(
+                error, str(data.get("mode") or "chat"))
+    except Exception:  # noqa: BLE001 - guidance must never block a reconcile
+        pass
     pid = data.get("driver_pid")
     if pid is not None:
         try:
@@ -1216,13 +1224,17 @@ def _persist_finish(journal: Path, data: dict[str, Any]) -> None:
     """Record a reconciled turn's end in its journal, so every reader agrees.
 
     Only called for a turn already judged stale (its driver is gone, or it was
-    stranded by a same-PID restart), so a live turn is never touched.
+    stranded by a same-PID restart), so a live turn is never touched. The
+    recovery guidance travels with it, so the history fold shows the card.
     """
     now = time.time()
     _append_records(journal, [{
         "at": now, "turn": data.get("id"), "type": "finish",
-        "status": data.get("status") or "stopped",
+        "status": data.get("status") or "error",
         "error": data.get("error") or "", "note": data.get("note") or "",
+        "recovery": data.get("recovery") if isinstance(data.get("recovery"), dict) else None,
+        "cleanup_ack": (data.get("recovery") or {}).get("cleanup_ack")
+            if isinstance(data.get("recovery"), dict) else None,
         "finished_at": now,
     }])
 
@@ -1248,15 +1260,26 @@ def snapshot(principal: Any = None, session: Any = None) -> dict[str, Any]:
     try:
         with _locked(path):
             data = _read(path)
-            if not data:
-                return {"status": "idle", "events": []}
-            out = _reconcile(data)
-            if out.get("stale"):
-                data.update({"status": out["status"], "stale": True,
-                             "error": out.get("error") or data.get("error") or "",
-                             "finished_at": time.time()})
-                _write(path, data)
-            return out
+        if not data:
+            return {"status": "idle", "events": []}
+        # Reconcile outside the file lock: `_reconcile` takes `_BUFFER_LOCK`,
+        # and `event` holds `_BUFFER_LOCK` while it waits for this file lock,
+        # so nesting them here in the opposite order deadlocks both threads.
+        out = _reconcile(data)
+        if out.get("stale"):
+            with _locked(path):
+                current = _read(path)
+                # Only close the turn we judged stale, and only if no writer
+                # finished or replaced it while the lock was released.
+                if (current and current.get("id") == data.get("id")
+                        and str(current.get("status")) == "active"):
+                    current.update({"status": out["status"], "stale": True,
+                                    "error": out.get("error") or current.get("error") or "",
+                                    "finished_at": time.time()})
+                    if isinstance(out.get("recovery"), dict):
+                        current["recovery"] = out["recovery"]
+                    _write(path, current)
+        return out
     except OSError:
         return {"status": "idle", "events": []}
 

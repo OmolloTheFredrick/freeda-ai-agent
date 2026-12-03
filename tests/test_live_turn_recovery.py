@@ -79,10 +79,10 @@ def test_recovers_and_reconciles_an_orphan_turn():
 
     assert len(rows) == 2
     labels = [b.get("label") for b in rows[1]["blocks"]]
-    assert "Stopped" in labels
+    assert "Failed" in labels
     finishes = [line for line in live_turn._read_journal(live_turn._journal_path(None, "c-1"))
                 if line.get("type") == "finish"]
-    assert finishes and finishes[-1]["status"] == "stopped"
+    assert finishes and finishes[-1]["status"] == "error"
 
 
 def test_a_stopped_turn_never_promotes_narration_to_the_answer():

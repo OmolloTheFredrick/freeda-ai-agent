@@ -550,7 +550,7 @@ def test_snapshot_reconciles_a_turn_whose_driver_exited(tmp_path, monkeypatch):
         "started_at": now, "updated_at": now,
     }))
     legacy = live_turn.snapshot()
-    assert legacy["status"] == "stopped" and legacy["stale"] is True
+    assert legacy["status"] == "error" and legacy["stale"] is True
     assert "interrupted" in legacy["error"]
 
     live_turn._append_records(live_turn._journal_path(None, "conv"), [{
@@ -558,12 +558,12 @@ def test_snapshot_reconciles_a_turn_whose_driver_exited(tmp_path, monkeypatch):
         "status": "active", "started_at": now, "driver_pid": pid,
     }])
     scoped = live_turn.snapshot(session="conv")
-    assert scoped["status"] == "stopped" and scoped["stale"] is True
+    assert scoped["status"] == "error" and scoped["stale"] is True
 
     # The reconcile is persisted, so any other reader agrees and a live turn is
     # never left active in the stored record.
-    assert json.loads(live_turn._path().read_text())["status"] == "stopped"
-    assert live_turn.snapshot(session="conv")["status"] == "stopped"
+    assert json.loads(live_turn._path().read_text())["status"] == "error"
+    assert live_turn.snapshot(session="conv")["status"] == "error"
 
 
 def test_snapshot_leaves_a_live_driver_alone(tmp_path, monkeypatch):
@@ -588,7 +588,7 @@ def test_legacy_turn_without_a_pid_is_reconciled_when_quiet(tmp_path, monkeypatc
         "started_at": time.time() - 10_000, "updated_at": time.time() - 10_000,
     }))
     snap = live_turn.snapshot()
-    assert snap["status"] == "stopped" and snap["stale"] is True
+    assert snap["status"] == "error" and snap["stale"] is True
 
 
 def test_snapshot_reconciles_a_turn_stranded_by_a_same_pid_restart(tmp_path, monkeypatch):
@@ -604,15 +604,15 @@ def test_snapshot_reconciles_a_turn_stranded_by_a_same_pid_restart(tmp_path, mon
         "id": "stranded-1", "status": "active", "prompt": "old",
         "driver_pid": os.getpid(), "updated_at": now,
     }))
-    assert live_turn.snapshot()["status"] == "stopped"
+    assert live_turn.snapshot()["status"] == "error"
 
     live_turn._append_records(live_turn._journal_path(None, "conv"), [{
         "at": now, "turn": "stranded-2", "type": "turn", "id": "stranded-2",
         "session": "conv", "status": "active", "started_at": now,
         "driver_pid": os.getpid(),
     }])
-    assert live_turn.snapshot(session="conv")["status"] == "stopped"
-    assert json.loads(live_turn._path().read_text())["status"] == "stopped"
+    assert live_turn.snapshot(session="conv")["status"] == "error"
+    assert json.loads(live_turn._path().read_text())["status"] == "error"
     # The journal got a persisted finish, so the phone's fold agrees too.
     assert '"type":"finish"' in live_turn._journal_path(None, "conv").read_text()
 
@@ -775,3 +775,47 @@ def test_a_finished_session_turn_keeps_the_end_phase(tmp_path, monkeypatch):
     assert snap["status"] == "complete"
     assert snap["phase"] == "complete"
     assert snap["activity"]["label"] == "Completed"
+
+
+def test_stale_turn_carries_interrupted_recovery_into_history(tmp_path, monkeypatch):
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
+    pid, now = _dead_pid(), time.time()
+    live_turn._append_records(live_turn._journal_path(None, "conv"), [{
+        "at": now, "turn": "t1", "type": "turn", "id": "t1", "session": "conv",
+        "mode": "code", "status": "active", "started_at": now, "driver_pid": pid,
+    }])
+
+    snap = live_turn.snapshot(session="conv")
+    assert snap["status"] == "error"
+    assert snap["recovery"]["category"] == "interrupted"
+    # The persisted finish keeps the card, so a later history fold shows it too.
+    (turn,) = live_turn.session_history(None, "conv")
+    assert turn["status"] == "error" and turn["recovery"]["category"] == "interrupted"
+
+
+def test_reading_a_turn_while_its_driver_writes_does_not_deadlock(tmp_path, monkeypatch):
+    """`elsewhere` reconciling this process's turn must not invert lock order with `event`."""
+    import threading
+
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+    monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
+    turn = live_turn.begin("hi", "phone", "code", session="conv")
+    real = live_turn._reconcile
+
+    def slow_reconcile(data):
+        time.sleep(0.3)
+        return real(data)
+
+    monkeypatch.setattr(live_turn, "_reconcile", slow_reconcile)
+    reader = threading.Thread(target=live_turn.elsewhere, args=(None, "other"), daemon=True)
+    reader.start()
+    time.sleep(0.1)
+    writer = threading.Thread(target=live_turn.event,
+                              args=(turn, "tool_start", {"name": "shell"}), daemon=True)
+    writer.start()
+    reader.join(5)
+    writer.join(5)
+    assert not reader.is_alive() and not writer.is_alive()
+    live_turn.finish(turn, "complete")
