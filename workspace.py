@@ -1775,18 +1775,24 @@ function paintAdoptedProgress(snapshot) {
         a.body.appendChild(adoptedBlockNode(b));
       }
     };
+    // A failed or stopped turn has an empty bubble (see updateAdoptedLive), so
+    // its last narration part must stay in the fold rather than vanish.
+    const ended = snapshot && (snapshot.status === 'error' || snapshot.status === 'stopped');
+    const reply = String((snapshot && snapshot.reply) || '').trim();
     if (blocks.length) {
-      // The bubble holds the latest narration part (the snapshot's `stream`);
-      // every earlier text part folds. Skip the *last text* block however many
-      // tool/thought blocks follow it, so the running narration is not doubled.
+      // The bubble holds the latest narration part (the snapshot's `stream`)
+      // while running, then the `reply`; every other text part folds. Skip the
+      // *last text* block only while the bubble is showing it, so the running
+      // narration is not doubled and a finished turn loses none of it.
       let lastText = -1;
       blocks.forEach((b, i) => { if (b.kind === 'text') lastText = i; });
+      if (lastText >= 0 && (reply ? String(blocks[lastText].text || '').trim() !== reply : ended)) lastText = -1;
       blocks.forEach((b, i) => { if (i !== lastText) paint(b, i); });
     } else {
       const reasoning = String((snapshot && snapshot.reasoning) || '').trim();
       if (reasoning) a.body.appendChild(adoptedBlockNode({ kind: 'reasoning', text: reasoning }));
       const items = liveProgressEvents(snapshot);
-      const tailText = items.length && items[items.length - 1].type === 'text';
+      const tailText = !(ended && !reply) && items.length && items[items.length - 1].type === 'text';
       items.forEach((item, i) => {
         if (tailText && i === items.length - 1 && item.type === 'text') return;
         const data = (item && item.data) || {};
@@ -1840,6 +1846,12 @@ function updateAdoptedLive(snapshot) {
     a.textEl.dataset.rawMarkdown = text;
     a.textEl.innerHTML = fmt(text);
     if (curText === a.textEl) curRaw = text;
+  } else if (failed && !text && prev && !a.freezeProgress) {
+    // The streamed narration moves into the fold (paintAdoptedProgress), so the
+    // bubble must not keep showing it as if it were the answer.
+    a.textEl.dataset.rawMarkdown = '';
+    a.textEl.innerHTML = '';
+    a.textEl.classList.add('hidden');
   }
   a.status = snapshot.status || 'active';
   if (a.status !== 'active') {
@@ -2327,9 +2339,9 @@ function reasonCard(text, label) {
     '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(String(text || '')) + '</div>';
   return det;
 }
-/* A folded narration/response row. A turn's in-between text lives here once the
-   next part starts, so only the final answer stays as the reply bubble -- the
-   same shape the phone's fold gives intermediate text blocks. */
+/* A folded Narration row in the turn's Thought process. A turn's in-between
+   text lives here once the next part starts, so only the final answer stays as
+   the reply bubble -- the same Narration row the phone's fold shows. */
 function answerCard(text) {
   const det = document.createElement('details');
   det.className = 'reason card rounded-xl';
@@ -2338,8 +2350,8 @@ function answerCard(text) {
   det.innerHTML =
     '<summary class="px-3.5 py-2.5 flex items-center gap-2 text-[12px] font-mono text-slate-400">' +
     '<i data-lucide="chevron-right" class="chev w-3.5 h-3.5"></i>' +
-    '<i data-lucide="message-square" class="w-3.5 h-3.5 text-cyan-300"></i>' +
-    '<span class="text-cyan-200">response</span>' +
+    '<i data-lucide="message-square-text" class="w-3.5 h-3.5 text-cyan-300"></i>' +
+    '<span class="text-cyan-200">narration</span>' +
     '<span class="text-slate-500 truncate">' + esc(preview) + '</span></summary>' +
     '<div class="reason-body prose-f prose-r px-3.5 pb-3.5">' + fmt(String(text || '')) + '</div>';
   return det;
@@ -2659,6 +2671,8 @@ function appendTurnItem(turn, node, item) {
 function liveItem(p) {
   if (!p) return;
   liveEnsureTurn();
+  // A failed turn has no answer: fold its narration before the error shows.
+  if (p.kind === 'error') liveFoldText();
   appendTurnItem(liveTurn, itemNode(p), p);
   lastLiveAt = Date.now();
   if (window.lucide) lucide.createIcons();
@@ -3332,6 +3346,10 @@ function transcriptItemsFrag(items, opts) {
         // instead of creating a duplicate bubble.
         if (live && it.key) liveParts[it.key] = { kind: 'text', raw: it.text || '', el: box, final: false };
       }
+    } else if (it.kind === 'narration') {
+      // A failed/stopped turn rebuilt from its journal has no answer: every
+      // text part it streamed is narration and stays in the fold.
+      if (String(it.text || '').trim()) turnBody(turn).appendChild(answerCard(it.text));
     } else if (it.kind === 'tool') {
       historyTool(turn, Object.assign({}, it, { id: it.id || ('h' + i) }));
     } else if (it.kind === 'reasoning') {
@@ -3728,7 +3746,12 @@ const FreedaBridge = {
     else if (kind === 'error') {
       if (!curTurn) startTurn();
       const failedTurn = curTurn;
-      appendText('\n[error] ' + (p.error || 'unknown'), p.seq);
+      // The streamed text was narration, not an answer: fold it into the
+      // Thought process and show the failure as its own card.
+      endReasoning();
+      foldTextPart();
+      appendTurnItem(curTurn, errorCard({ title: 'Turn error', message: p.error || 'unknown' }), p);
+      if (window.lucide) lucide.createIcons();
       finish();
       attachTurnRecovery(failedTurn, '');
       refreshModelInfo();

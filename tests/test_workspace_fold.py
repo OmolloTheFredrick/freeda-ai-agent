@@ -197,6 +197,8 @@ def test_live_transcript_persists_text_until_the_next_part():
     assert "liveFoldText();" in start
     for caller in ("liveReasonStart", "liveToolStart", "liveItem"):
         body = script.split(f"function {caller}(p)")[1].split("function ", 1)[0]
+        # Only an error item ends the turn's narration, so only it folds.
+        body = body.replace("if (p.kind === 'error') liveFoldText();", "")
         assert "liveFoldText();" not in body, caller
     compaction = script.split("function liveCompaction(p)")[1].split("else if (p.phase === 'delta')")[0]
     assert "liveFoldText();" not in compaction
@@ -258,3 +260,36 @@ def test_adopted_body_folds_narration_and_drops_the_latest_part():
     assert "let lastText = -1;" in paint
     assert "if (b.kind === 'text') lastText = i;" in paint
     assert "if (i !== lastText) paint(b, i);" in paint
+
+
+def test_a_failed_or_stopped_turn_keeps_its_last_narration_in_the_fold():
+    # A failed/stopped turn's bubble is empty, so the last text block must not be
+    # skipped -- otherwise its final narration was displayed then discarded.
+    script = _script()
+    paint = script.split("function paintAdoptedProgress")[1].split("function updateAdoptedLive")[0]
+    assert "const ended = snapshot && (snapshot.status === 'error' || snapshot.status === 'stopped');" in paint
+    assert "(reply ? String(blocks[lastText].text || '').trim() !== reply : ended)) lastText = -1;" in paint
+    upd = script.split("function updateAdoptedLive(snapshot)")[1].split("function adoptLiveTurn")[0]
+    assert "} else if (failed && !text && prev && !a.freezeProgress) {" in upd
+
+
+def test_history_narration_items_render_in_the_fold():
+    # Turns rebuilt from the journal emit `narration` items; desktop history used
+    # to drop them silently.
+    frag = _script().split("function transcriptItemsFrag")[1]
+    assert "} else if (it.kind === 'narration') {" in frag
+    assert "turnBody(turn).appendChild(answerCard(it.text));" in frag
+
+
+def test_a_live_error_folds_narration_instead_of_appending_to_it():
+    script = _script()
+    assert "appendText('\\n[error] '" not in script
+    err = script.split("else if (kind === 'error') {")[1].split("else if (kind === 'notice')")[0]
+    assert err.index("foldTextPart();") < err.index("errorCard(")
+    live = script.split("function liveItem(p)")[1].split("let liveCompact")[0]
+    assert "if (p.kind === 'error') liveFoldText();" in live
+
+
+def test_folded_text_is_labelled_narration():
+    card = _script().split("function answerCard(text)")[1].split("function foldTextPart")[0]
+    assert ">narration</span>" in card
