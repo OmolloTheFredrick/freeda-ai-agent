@@ -84,69 +84,140 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
       `run_failed_log` (`:585`), `create_pr` (`:591`), `comment` (`:602`),
       `create_issue` (`:609`). Its own docstring states the contract:
       *"Reads freely; writes (comment, create) only when a person clicked."*
-    - `gitkit.GitApiMixin` (`gitkit.py:779`) — `git_*` methods plus `git_ai`.
-    - `github.Api(gitkit.GitApiMixin)` (`github.py:48`) — the existing webview UI
-      over the same API.
+    - `gitkit.GitApiMixin` (`gitkit.py:779`) — the shared RPC surface for local
+      git: `git_status` (`:808`), `git_log` (`:811`), `git_branches` (`:814`),
+      `git_worktrees` (`:817`), `git_show` (`:820`), `git_diff` (`:823`),
+      `git_stage` (`:826`), `git_unstage` (`:829`), `git_commit` (`:832`),
+      `git_switch` (`:835`), `git_fetch` (`:838`), `git_ai` (`:841`).
+    - `github.Api(gitkit.GitApiMixin)` (`github.py:48`) — the **GitHub app**
+      window's JS-facing API. Its page calls the mixin's `git_*` methods directly
+      (`github.py:547`, `:561-563`) and adds its own
+      `boot`/`repos`/`overview`/`prs`/`issues`/`ai`/write methods
+      (`github.py:90-279`) on top of `gitkit.GitHub`.
+    - The app is registered as `github` in `apps.py:53`
+      (`script: "github.py"`; the launcher map in `freeda.py:2466`), and the IDE
+      mixes the same `gitkit.GitApiMixin` (`ide.py:32`), so the mixin plus
+      `gitkit.GitHub` is the one surface both front ends share.
+    - `github.py:33` runs `import webview` at module top level, so importing the
+      app pulls a GUI toolkit. A tool that must run windowless depends on
+      `gitkit` and must **not** import `github`.
   - The only tool-shaped git piece today is `freeda_core.codetools.GitStatusTool`
     (`freeda_core/codetools.py:324`): read-only, `git status` only, code mode.
   - `gh` is installed and authenticated: `gh --version` → 2.97.0;
     `gh auth status` → logged in to github.com, token scopes
     `repo`, `workflow`, `gist`, `read:org` (token value not recorded here).
-- **Design.** Two tools, so reads and writes can be gated differently and the
-  model is told plainly which one can change things.
-  - `github` — **read-only** actions mapped to `gitkit.GitHub`:
-    `repos`, `repo`, `prs`, `pr`, `pr_diff`, `issues`, `issue`, `runs`,
-    `run_log`, `auth`; plus `local_status` / `local_log` via
-    `GitApiMixin.git_status` (`gitkit.py:808`) and `git_log` (`:811`).
-  - `github_write` — **mutations**: `create_pr`, `comment`, `create_issue`.
-    Each builds an `ApprovalRequest` (kind `github_write`, the exact command in
-    `code`, slug and action in `meta`) and runs only if the broker approves.
-    Deny or no sink → nothing runs. A tainted run may propose but never execute
-    a write (root `AGENTS.md` §7).
+- **Design (clarified 2026-11-30).** The tool drives the **same surface the
+  `github.py` app already drives**: local git through `gitkit.GitApiMixin` /
+  `gitkit.Repo`, and GitHub through `gitkit.GitHub`. One code path, two front
+  ends — the app window for a person, this tool for the model — so the two can
+  never diverge. New actions are added to `gitkit` (or `GitApiMixin`), not to a
+  parallel module.
+
+  Two tools, split by **side effect** (not by backend): `github` is read-only,
+  `github_write` changes a working tree or posts to GitHub. Names are an owner
+  choice; `git` / `git_write` is the alternative now that local git is in scope.
+
+  **Action inventory** — every action maps to a method that already exists:
+
+  | Tool | Action | Source method |
+  | --- | --- | --- |
+  | `github` | `local_status` / `local_log` / `local_branches` / `local_worktrees` | `git_status` `:808`, `git_log` `:811`, `git_branches` `:814`, `git_worktrees` `:817` |
+  | | `local_show` / `local_diff` / `local_ai` | `git_show` `:820`, `git_diff` `:823`, `git_ai` `:841` |
+  | | `auth` / `repos` / `repo` | `GitHub.auth` `:501`, `repos` `:520`, `repo` `:513` |
+  | | `prs` / `pr` / `pr_diff` | `GitHub.prs` `:527`, `pr` `:538`, `pr_diff` `:555` |
+  | | `issues` / `issue` / `runs` / `run_log` | `GitHub.issues` `:559`, `issue` `:570`, `runs` `:580`, `run_failed_log` `:585` |
+  | `github_write` | `stage` / `unstage` / `commit` | `git_stage` `:826`, `git_unstage` `:829`, `git_commit` `:832` |
+  | | `switch` / `fetch` | `git_switch` `:835`, `git_fetch` `:838` |
+  | | `create_pr` / `comment` / `create_issue` | `GitHub.create_pr` `:591`, `comment` `:602`, `create_issue` `:609` |
+
+  - Every `github_write` action builds an `ApprovalRequest` (kind
+    `github_write`, the exact command/args in `code`, slug and action in `meta`)
+    and runs only if the broker approves. Deny or no sink → nothing runs. A
+    tainted run may propose but never execute a write (root `AGENTS.md` §7).
+  - `fetch` is the only local action that changes remote-tracking refs (it
+    fetches from the network), so it lives in `github_write`. `local_ai` is a
+    read that calls the model and returns text only.
   - Arguments (shared): `action` (enum), `repo` (`owner/name`), `n`, `state`,
     `kind`, `title`, `body`, `base`, `head`, `draft`, `labels`, `run_id`,
-    optional `root`. When `repo` is omitted, resolve it from the project folder
-    with `GitHub.slug_for(root)` (`gitkit.py:488`).
+    `paths`, `message`, `name`, `create`, `sha`, `staged`, `limit`, optional
+    `root`. A missing `repo` resolves from the project folder with
+    `GitHub.slug_for(root)` (`gitkit.py:488`).
   - Validate the slug with `GitHub.check_slug` (`gitkit.py:496`); map
     `gitkit.GitError` to `ToolResult.text(..., is_error=True)`.
-  - Deliberately **excluded** for now: merge, close/reopen, delete, releases.
-    `gitkit.GitHub` has no such methods today; adding one is its own decision
-    because it is destructive.
+  - Deliberately **excluded**: merge, close/reopen, delete, releases, push,
+    pull, reset/clean/rebase. `gitkit` has no such methods by design
+    (`gitkit.py:1-6`); adding one is its own destructive-action decision.
+- **Modes / where it runs (verified 2026-11-30).**
+  - `work` and `terminal` are `"*"` (`freeda_tools.json:139-140`), so the tool
+    is available there.
+  - `chat` / `plan` are explicit lists (`freeda_tools.json:24-138`); add the
+    tool only if the owner wants it there.
+  - **`code` is `[]`** (`freeda_tools.json:141`), and `context.combined_tools`
+    returns `NATIVE_CODE_TOOLS` only when `FREEDA_CODE_NATIVE=1`, else `[]`
+    (`context.py:630-634`); the flag defaults to `0`
+    (`freeda_core/coding_agents/__init__.py:36`). So a PyClaw tool is **not
+    attached in code mode** by default — the code window runs the backend's own
+    tools. To reach it, pick one:
+    (a) add `github` / `github_write` to `NATIVE_CODE_TOOLS`
+    (`context.py:151-169`) and run native code mode;
+    (b) expose the same calls as a `freeda git` CLI any backend can shell out to
+    (`freeda-cli/freeda_cli.py:32`, `:302`);
+    (c) leave code mode to the backend's own shell and `gh`.
+    **Owner choice.**
 - **Plan.**
   1. Add `github_tools.py` with `GitHubTool(BaseTool)` and
-     `GitHubWriteTool(BaseTool)`, thin adapters over `gitkit.GitHub` (no new
-     GitHub logic; reuse the wrapper).
-  2. Register both in `agent.py` next to `status_tools` (import near `:59`,
-     `ordered.extend([...])` near `:246`).
-  3. Gate by mode in `freeda_tools.json`: `work` already gets `"*"`; add
-     `github` to `chat`/`plan` only if the owner wants it there. `code` is `[]`,
-     so in code mode Freeda uses the shell and `gh` directly instead.
-  4. Add `tests/test_github_tools.py` with a scripted fake `gh` on `PATH`
-     (root `AGENTS.md` §8): read actions parse; a write asks for approval and
-     does nothing when denied; bad slug and unknown action are errors; output
-     carries no token.
-  5. Write a decision record for the read/write split and the write-approval
-     contract, and a `docs/CHANGELOG.md` entry when it ships.
-  6. Verify with a baseline the owner runs:
+     `GitHubWriteTool(BaseTool)`: thin adapters over the existing methods in the
+     table. Use a small host that subclasses `gitkit.GitApiMixin` for local
+     actions and `gitkit.GitHub()` for platform actions. Do **not** import
+     `github` (module-level `import webview`, `github.py:33`).
+  2. Register both in `agent.py` beside `status_tools` (import near `:59`,
+     `ordered.extend([...])` near `:246`). For native code mode, also add their
+     names to `NATIVE_CODE_TOOLS` (`context.py:151-169`) — only if route (a) is
+     chosen.
+  3. Gate: register only when `FREEDA_GITHUB_TOOL` is on (default `0`), and set
+     the mode lists in `freeda_tools.json` (and `ui.code.tools`) to match the
+     route chosen above. Under the assumed route (b), add a `git` subcommand to
+     `freeda-cli/freeda_cli.py` (subparsers `:32`, dispatch in `main` `:302`)
+     that calls the same adapter, so code mode reaches it through the shell.
+  4. Tests in `tests/test_github_tools.py`: a scripted fake `gh` on `PATH` and a
+     throwaway repo under a temp dir (root `AGENTS.md` §8). Read actions parse;
+     each write asks for approval and does nothing when denied; a bad slug, an
+     unknown action and a path escape are errors; output carries no token.
+  5. Decision record for the read/write split, the flag and the code-mode route,
+     plus a `docs/CHANGELOG.md` entry when it ships.
+  6. Verify against a baseline the owner runs:
      `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`.
-- **Flags.** Design choice still open: register only behind
-  `FREEDA_GITHUB_TOOL` (default `0`) so the flag-off path is provably unchanged,
-  or follow the always-on pattern of `status_tools` and gate by mode + approval
-  only. Root `AGENTS.md` §7 prefers a flag; the owner decides.
-- **Acceptance.** A reviewer can: list repos and PRs from a command; see a write
-  open an approval card with the exact `gh` command; confirm a denied write made
-  no network call; confirm an invalid slug and an unknown action return errors;
-  confirm no token appears in any result.
+- **Flags.** `FREEDA_GITHUB_TOOL` (default `0`): when off, nothing is
+  registered, so the flag-off path is provably unchanged (root `AGENTS.md` §7).
+  The alternative is the always-on `status_tools` pattern with mode gating and
+  approval only; the owner decides.
+- **Assumed defaults (owner to confirm; the live question could not be asked).**
+  - Code mode goes through route **(b)**: a `freeda git` subcommand that calls
+    the same adapters, so the current OpenCode backend can use it today without
+    switching to native code mode.
+  - Tool names stay `github` / `github_write`; rename to `git` / `git_write`
+    only if the owner prefers.
+  - `chat` / `plan` are **not** added for now (smallest surface).
+- **Acceptance.** A reviewer can: list repos, PRs and local status from a
+  command; see a GitHub write and a local commit each open an approval card with
+  the exact command; confirm a denied write made no network call and left the
+  tree unchanged; confirm an invalid slug and an unknown action return errors;
+  confirm no token appears in any result; confirm the flag-off path is unchanged.
 - **Open questions / UNKNOWN.**
-  - "The GitHub app" — assumed the **platform** (repos/PRs/issues/Actions) via
-    `gh`. Whether the owner means the **GitHub Desktop GUI** is **UNKNOWN**; if
-    so, the right home is `apps.py` / `app_tools.py`, not this tool.
-  - Which modes should expose `github` / `github_write` — owner choice, not yet
-    decided.
+  - **Resolved 2026-11-30 — "the GitHub app".** The owner means **our own
+    `github.py` app** and local **git** (the two things in this repository), not
+    the GitHub Desktop GUI and not the pyclaw tool set. So the tool targets the
+    pieces those already use (`gitkit.GitApiMixin`, `gitkit.Repo`,
+    `gitkit.GitHub`), and the app window stays the human front end over the same
+    surface.
+  - Which modes expose `github` / `github_write` is **owner choice**: they work
+    in `work` / `terminal` now; `chat` / `plan` and the code-mode route
+    (a)/(b)/(c) above are undecided.
   - Whether the new `kind="github_write"` renders correctly on the desktop and
     phone approval cards is **UNKNOWN** (not exercised).
-  - The desired action set beyond the twelve `gitkit.GitHub` methods is
-    **UNKNOWN**; new actions need new wrapper methods first.
+  - The action set beyond the methods in the table is **UNKNOWN**; new actions
+    need new `gitkit` methods first, and a destructive one needs its own
+    decision.
 
 ## 4. Grounding log (2026-11-30, commit `b601131`)
 
@@ -163,6 +234,18 @@ line number, because line numbers drift.
 - `grep -nE "^class (Repo|GitHub|GitApiMixin|GitError)" gitkit.py` →
   36, 76, 454, 779.
 - `grep -nE "^class Api" github.py` → `48`.
+- `grep -n "^import webview" github.py` → `33` (module-level GUI import);
+  `grep -n "GitApiMixin" ide.py` → `32`; `grep -n '"github": {' apps.py` → `53`;
+  `grep -n '"github": "github.py"' freeda.py` → `2466`.
+- `freeda_tools.json`: `work` / `terminal` → `"*"` (`:139-140`), `code` → `[]`
+  (`:141`).
+- `grep -nE "def combined_tools|if \"code\" in modes|NATIVE_CODE_TOOLS" context.py`
+  → `618`, `630`, `151`; the code branch returns `NATIVE_CODE_TOOLS` only when
+  `code_native()`, else `[]` (`context.py:630-634`).
+- `grep -nF 'FREEDA_CODE_NATIVE", "0"' freeda_core/coding_agents/__init__.py` →
+  `:36` (default `0`).
+- `grep -nE "def main|add_subparsers" freeda-cli/freeda_cli.py` → `302`, `32`
+  (a `freeda git` subcommand is possible).
 - `grep -nE "^class (GitStatusTool|CodePatchTool)" freeda_core/codetools.py` →
   324, 345.
 - `grep -nE "from status_tools import|StatusSetTool\(\), StatusGetTool\(\)" agent.py`
