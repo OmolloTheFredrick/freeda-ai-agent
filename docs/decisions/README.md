@@ -28,14 +28,17 @@ Format follows the spec: question, finding, consequence.
 - `0127-mobile-user-prompt-actions.md` — add copy and edit controls under mobile user prompts, including recovered live-turn prompts.
 - `0128-mobile-chat-recovery-and-question-cards.md` — keep OpenCode prompt persistence compatible with older bridge signatures, refresh the exact live session with visible feedback, and support structured question answers in the mobile approval card.
 - `0129-mobile-history-rebuilds-the-full-turn-timeline.md` — rebuild mobile's expandable history from the per-session turn journal so saved reasoning, narration, tool calls, and non-response events match the improved workspace.
+- `0130-improved-workspace-opencode-session-recovery.md` — render native OpenCode project sessions from the recovered canonical conversation so restart history and pagination retain failed-turn prompts and progress.
+- `0131-c5c-session-listing-blocked-on-w5.md` — C5c rebases code-session listing/adopt/resume onto the W5 unified table, which is not built; wait for W5 task 1 and keep `code_sessions.json` as the native-id map.
 - `0133-media-player-windows-are-normal-windows.md` — the radio, music, video and movie player windows are normal windows (not always-on-top) like the terminal, so they can go behind and come forward; the hub dock chip is unchanged.
 - `0134-media-player-close-does-not-hang.md` — the player close buttons defer destroying the pywebview window so its non-daemon JS-bridge thread can return, instead of hanging the process until a Force stop.
 - `0135-narration-retention-desktop-slice.md` — the improved workspace keeps every non-final narration part in Thought process instead of dropping it; the mobile/bridge phases of the narration-retention plan remain open.
 - `0136-narration-retention-bridge-keeps-trailing-narration.md` — history drops a trailing text block as the answer only when it equals the recorded answer, so trailing narration stays in the fold.
-
 - `0137-mobile-history-recovery-uses-journal-identity.md` — mobile recovery actions use the durable journal id and update the history row they render.
 - `0138-mobile-recovery-status-persists-across-refreshes.md` — persist the checked stopped/active recovery state in the turn journal so polling and history reads cannot revert to the failure-time state.
 - `0139-android-mobile-orb-chrome-and-recovery-refresh.md` — hide duplicate orb controls in Android before first paint and keep a stopped turn's recovery status stable when another session is active.
+- `0140-mobile-orb-and-recovery-state-persistence.md` — force the intended mobile orb layers on and keep a checked recovery state authoritative across delayed journal finishes and refreshes.
+
 ## Template
 
 ```markdown

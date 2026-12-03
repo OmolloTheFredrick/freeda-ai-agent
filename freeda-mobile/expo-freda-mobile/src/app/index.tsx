@@ -28,7 +28,7 @@ import { ModeSettings } from '../components/ModeSettings';
 import { MediaPlayer } from '../components/MediaPlayer';
 import { useMediaQueue } from '../hooks/use-media-queue';
 import {
-  GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage, type HistoryTurn,
+  GatewayClient, type Approval, type ChatState, type ChatView, type FileChip, type HistoryMessage, type HistoryPage, type HistoryTurn,
   type LiveTurnSnapshot, type MediaAnswer, type MediaCommand, type MediaHit, type MediaQueueKind, type ModeId, type ModesInfo, type OutgoingFile, type PromptDetails,
   type TurnBlock, phoneLog,
 } from '../lib/gateway';
@@ -104,6 +104,7 @@ type Attachment = FileChip & { uri?: string };
 type PendingFile = OutgoingFile & { uri: string; key: string };
 type ChatMessage = {
   role: 'user' | 'assistant'; text: string; isHtml?: boolean; files?: Attachment[];
+  historyId?: string;
   promptDetails?: PromptDetails;
   /** The plain text under an HTML answer, so the copy button copies prose. */
   plain?: string;
@@ -144,8 +145,8 @@ const MODE_NAMES: Record<ModeId, string> = {
 
 function fromHistory(rows: HistoryMessage[]): ChatMessage[] {
   return rows.map((r) => (r.role === 'assistant' && r.html
-    ? { role: 'assistant', text: r.html, isHtml: true, plain: r.text, turn: r.turn }
-    : { role: r.role, text: r.text, files: r.files, turn: r.turn, promptDetails: r.prompt_details }));
+    ? { role: 'assistant', text: r.html, isHtml: true, plain: r.text, turn: r.turn, historyId: r.history_id }
+    : { role: r.role, text: r.text, files: r.files, turn: r.turn, promptDetails: r.prompt_details, historyId: r.history_id }));
 }
 
 /**
@@ -1174,13 +1175,93 @@ export default function Index() {
   const [followTail, setFollowTail] = useState(true);
   const followTailRef = useRef(true);
   const [historyTick, setHistoryTick] = useState(0);
+  const [historyPageState, setHistoryPageState] = useState({ session: '', cursor: 0, total: 0, hasMore: false, loading: false });
+  const pendingHistoryScrollId = useRef('');
   // Loading a chat's history drops any fold left by an unrelated earlier turn,
   // and always jumps to the newest turn.
-  const setHistory = (rows: HistoryMessage[]) => {
+  const replaceHistoryPage = (page: HistoryPage) => {
     setLocalTurn(null);
-    setMessages(fromHistory(rows));
+    setMessages(fromHistory(page.messages || []));
+    setHistoryPageState({ session: page.session || '', cursor: page.cursor || 0,
+      total: page.total_messages ?? page.cursor ?? 0,
+      hasMore: !!page.has_more, loading: false });
     setFollowTail(true);
     setHistoryTick((t) => t + 1);
+  };
+  const mergeLatestHistoryPage = (page: HistoryPage) => {
+    const incoming = fromHistory(page.messages || []);
+    if (historyPageState.session && page.session && historyPageState.session !== page.session) {
+      setLocalTurn(null);
+      setMessages(incoming);
+      setHistoryPageState({ session: page.session, cursor: page.cursor || 0,
+        total: page.total_messages ?? page.cursor ?? 0,
+        hasMore: !!page.has_more, loading: false });
+      setFollowTail(true);
+      setHistoryTick((tick) => tick + 1);
+      return;
+    }
+    setMessages((current) => {
+      const merged = [...current];
+      const matched = new Set<number>();
+      const appended: ChatMessage[] = [];
+      for (const item of incoming) {
+        let index = item.historyId
+          ? merged.findIndex((existing) => existing.historyId === item.historyId)
+          : -1;
+        if (index < 0) {
+          const text = item.role === 'user' ? stripAttachments(item.text).trim()
+            : (item.isHtml ? (item.plain || plainFrom(item.text)) : item.text).trim();
+          for (let candidate = merged.length - 1; candidate >= 0; candidate--) {
+            const existing = merged[candidate];
+            const other = existing.role === 'user' ? stripAttachments(existing.text).trim()
+              : (existing.isHtml ? (existing.plain || plainFrom(existing.text)) : existing.text).trim();
+            if (!matched.has(candidate) && existing.role === item.role && text && text === other) {
+              index = candidate;
+              break;
+            }
+          }
+        }
+        if (index >= 0) { merged[index] = item; matched.add(index); }
+        else appended.push(item);
+      }
+      return [...merged, ...appended];
+    });
+    setHistoryPageState((current) => {
+      const total = page.total_messages ?? page.cursor ?? current.total;
+      const sameSession = !current.session || !page.session || current.session === page.session;
+      const delta = sameSession ? total - current.total : 0;
+      return { session: page.session || current.session,
+        cursor: sameSession ? Math.max(page.cursor || 0, current.cursor + delta) : (page.cursor || 0),
+        total, hasMore: sameSession ? (current.hasMore || !!page.has_more) : !!page.has_more,
+        loading: false };
+    });
+  };
+  const mergeLatestHistoryPageRef = useRef(mergeLatestHistoryPage);
+  useEffect(() => { mergeLatestHistoryPageRef.current = mergeLatestHistoryPage; });
+  const loadPreviousMessages = async () => {
+    const target = gatewayRef.current;
+    if (!target || !historyPageState.hasMore || historyPageState.loading) return;
+    setHistoryPageState((current) => ({ ...current, loading: true }));
+    try {
+      const page = await target.historyPage(modes?.mode, historyPageState.cursor, historyPageState.session);
+      const older = fromHistory(page.messages || []);
+      if (older.length) {
+        pendingHistoryScrollId.current = older[0].historyId || '';
+        setFollowTail(false);
+        followTailRef.current = false;
+        setMessages((current) => {
+          const known = new Set(current.map((item) => item.historyId).filter(Boolean));
+          return [...older.filter((item) => !item.historyId || !known.has(item.historyId)), ...current];
+        });
+      }
+      setHistoryPageState({ session: page.session || historyPageState.session,
+        cursor: page.cursor || historyPageState.cursor,
+        total: page.total_messages ?? historyPageState.total,
+        hasMore: !!page.has_more, loading: false });
+    } catch (error: any) {
+      setHistoryPageState((current) => ({ ...current, loading: false }));
+      setStatusNotice(`Could not load earlier messages: ${error?.message || error}`);
+    }
   };
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [chatState, setChatState] = useState<ChatState | null>(null);
@@ -1339,7 +1420,15 @@ export default function Index() {
   };
   const jumpToLatest = async () => {
     setFollowTail(true);
+    followTailRef.current = true;
     scrollToLatest(true);
+    try {
+      const target = gatewayRef.current;
+      if (target) mergeLatestHistoryPage(await target.historyPage(
+        modes?.mode, 0, historyPageState.session));
+    } catch (error: any) {
+      setStatusNotice(`Could not refresh chat history: ${error?.message || error}`);
+    }
     await refreshLiveTurn();
     setTimeout(() => scrollToLatest(true), 80);
   };
@@ -1462,10 +1551,9 @@ export default function Index() {
         // A fresh socket means any turn we were waiting on is settled one way
         // or another; history below is the source of truth.
         setIsThinking(false); setActivity(''); updateOrbState('idle');
-        let rows: HistoryMessage[] = [];
         try {
-          rows = await c.history(c.modes?.mode);
-          if (alive) setHistory(rows);
+          const page = await c.historyPage(c.modes?.mode);
+          if (alive) replaceHistoryPage(page);
         } catch (e: any) {
           console.log('[trace] history failed:', e?.message || e);
         }
@@ -1503,8 +1591,8 @@ export default function Index() {
   }, [reconnectTick]);
 
   // iOS freezes sockets in the background, so a turn can finish while the app
-  // is away and its reply never arrives. On resume, prove the socket is alive
-  // and reload history so a finished turn stops showing "thinking…".
+  // is away and its reply never arrives. On resume, reconcile both the live
+  // bridge snapshot and the same latest history page shown by the workspace.
   useEffect(() => {
     const sub = AppState.addEventListener('change', async (next) => {
       if (next !== 'active' || !gateway) return;
@@ -1513,8 +1601,9 @@ export default function Index() {
         return;
       }
       try {
-        const live = await gateway.liveTurn();
+        const live = await gateway.liveTurn(historyPageState.session || undefined);
         setLiveElsewhere(elsewhereLive(live));
+        mergeLatestHistoryPageRef.current(await gateway.historyPage(modes?.mode, 0, historyPageState.session));
         if (live.id && live.status === 'active') {
           setLiveRecovery(live);
           setIsThinking(true);
@@ -1523,79 +1612,77 @@ export default function Index() {
           return;
         }
         setLiveRecovery(live.id && (live.status === 'error' || live.status === 'stopped') ? live : null);
-        if (!isThinkingRef.current) return;
-        const info = await gateway.bridgeInfo();
-        if (info.busy) return;
-        setHistory(await gateway.history(modes?.mode));
         setIsThinking(false); setActivity(''); updateOrbState('idle');
       } catch {
         setReconnectTick((n) => n + 1);
       }
     });
     return () => sub.remove();
-  }, [gateway, modes?.mode]);
+  }, [gateway, modes?.mode, historyPageState.session]);
 
+  const bridgeLiveKey = useRef('');
   useEffect(() => {
-    if (!gateway || liveRecovery?.status !== 'active') return;
+    if (!gateway || !modes?.mode) return;
     let fetching = false;
-    const timer = setInterval(async () => {
+    let alive = true;
+    const sync = async () => {
       if (fetching) return;
       fetching = true;
       try {
-        const snapshot = await gateway.liveTurn();
-        if (snapshot.id !== liveRecovery.id) {
-          // The slot moved on to a newer turn while we watched the old one:
-          // fold the finished turn into history before adopting the new one.
-          if (snapshot.id && snapshot.status === 'active') {
-            try { setHistory(await gateway.history(modes?.mode)); } catch {}
-            setLiveRecovery(snapshot);
-            setIsThinking(true);
-            setActivity(liveProgressLabel(snapshot));
-          } else {
-            setLiveRecovery(null);
-          }
-          return;
-        }
-        if (snapshot.status === 'active') {
+        const snapshot = await gateway.liveTurn(historyPageState.session || undefined);
+        if (!alive) return;
+        setLiveElsewhere(elsewhereLive(snapshot));
+        const key = snapshot.id ? `${snapshot.id}:${snapshot.seq || 0}:${snapshot.status}` : 'idle';
+        const changedTurn = !!snapshot.id && bridgeLiveKey.current.split(':')[0] !== snapshot.id;
+        const terminal = snapshot.status === 'complete' || snapshot.status === 'error' || snapshot.status === 'stopped';
+        if (snapshot.id && snapshot.status === 'active') {
+          bridgeLiveKey.current = key;
           setLiveRecovery(snapshot);
+          setIsThinking(true);
           setActivity(liveProgressLabel(snapshot));
-          // This phone owns the turn (the turn started here, or we chose to
-          // work from here): show any approval cards another process handed us.
+          updateOrbState('thinking');
+          if (changedTurn) {
+            try { mergeLatestHistoryPageRef.current(await gateway.historyPage(modes.mode, 0, historyPageState.session)); } catch {}
+          }
           if ((snapshot.owner || snapshot.source) === 'phone') {
             try {
               const cards = await gateway.approvalsPending();
-              if (cards.length) {
-                setApprovals((prev) => {
-                  const known = new Set(prev.map((a) => a.id));
-                  const fresh = cards.filter((c) => !known.has(c.id));
-                  return fresh.length ? [...prev, ...fresh] : prev;
-                });
-              }
+              if (cards.length) setApprovals((prev) => {
+                const known = new Set(prev.map((a) => a.id));
+                const fresh = cards.filter((item) => !known.has(item.id));
+                return fresh.length ? [...prev, ...fresh] : prev;
+              });
             } catch {}
           }
-        } else {
+        } else if (snapshot.id && terminal) {
+          const wasActive = bridgeLiveKey.current !== '' && bridgeLiveKey.current !== 'idle'
+            && bridgeLiveKey.current.split(':')[0] === snapshot.id;
+          bridgeLiveKey.current = key;
           setIsThinking(false);
           setActivity(snapshot.status === 'error' ? snapshot.error || 'Turn failed' : '');
           updateOrbState('idle');
-          if (snapshot.status === 'complete') {
-            try { setHistory(await gateway.history(modes?.mode)); } catch {}
-            setLiveRecovery(null);
-          } else {
-            setLiveRecovery(snapshot);
+          setLiveRecovery(snapshot.status === 'error' || snapshot.status === 'stopped' ? snapshot : null);
+          if (wasActive || changedTurn || snapshot.status !== 'complete') {
+            try { mergeLatestHistoryPageRef.current(await gateway.historyPage(modes.mode, 0, historyPageState.session)); } catch {}
           }
+        } else {
+          bridgeLiveKey.current = 'idle';
+          if (!isThinkingRef.current) setLiveRecovery(null);
         }
-      } catch {}
+      } catch { /* keep the last bridge state; the socket reconnect path handles outages */ }
       finally { fetching = false; }
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [gateway, liveRecovery?.id, liveRecovery?.status, liveRecovery?.owner, modes?.mode]);
+    };
+    void sync();
+    const timer = setInterval(() => { void sync(); }, 1500);
+    return () => { alive = false; clearInterval(timer); };
+  }, [gateway, modes?.mode, chatState?.active, historyPageState.session]);
 
   const switchMode = async (mode: ModeId) => {
     if (!gateway || isThinking || modes?.mode === mode) return;
     try {
       const info = await gateway.setMode(mode);
       setModes(info);
-      setHistory(await gateway.history(mode));
+      replaceHistoryPage(await gateway.historyPage(mode));
     } catch (e: any) {
       setStatusNotice(`Could not switch mode: ${e?.message || e}`);
     }
@@ -1604,7 +1691,7 @@ export default function Index() {
   const applyView = (view: ChatView) => {
     setModes(view.modes);
     setChatState({ following: view.following, active: view.active });
-    setHistory(view.messages);
+    replaceHistoryPage(view);
     setActivity('');
   };
 
@@ -1901,8 +1988,8 @@ export default function Index() {
       } : prev));
       void refreshLiveTurn();
       const finishedMode = modes?.mode;
-      if (gateway) void gateway.history(finishedMode, 60).then((rows) => {
-        if (rows.some((row) => row.role === 'assistant' && row.text.trim())) setHistory(rows);
+      if (gateway) void gateway.historyPage(finishedMode, 0, historyPageState.session).then((page) => {
+        if (page.messages.some((row) => row.role === 'assistant' && row.text.trim())) mergeLatestHistoryPage(page);
       }).catch(() => {});
     }
   };
@@ -2220,6 +2307,24 @@ export default function Index() {
               scrollEventThrottle={16}
               onContentSizeChange={onChatContentChange}
             >
+              {historyPageState.hasMore && (
+                <Pressable
+                  onPress={() => void loadPreviousMessages()}
+                  disabled={historyPageState.loading}
+                  accessibilityRole="button"
+                  accessibilityLabel="Load earlier messages"
+                  style={{ alignSelf: 'center', marginTop: 8, marginBottom: 14, minHeight: 36,
+                    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18,
+                    borderWidth: 1, borderColor: 'rgba(77,157,255,.35)',
+                    backgroundColor: 'rgba(7,30,76,.55)', flexDirection: 'row',
+                    alignItems: 'center', gap: 7, opacity: historyPageState.loading ? .65 : 1 }}
+                >
+                  {historyPageState.loading && <ActivityIndicator color="#79cfff" size="small" />}
+                  <Text style={{ color: '#a9c8f5', fontSize: 12, fontWeight: '600' }}>
+                    {historyPageState.loading ? 'Loading earlier messages…' : 'Load earlier messages'}
+                  </Text>
+                </Pressable>
+              )}
               {messages.map((msg, i) => {
                 // Trailing blank lines only pad the scroll, and whitespace-only
                 // content would still draw a bubble, so trim before measuring.
@@ -2242,8 +2347,13 @@ export default function Index() {
                   || (msg.role === 'assistant' && i === foldIndex + 1 && localFinishedAt
                     ? localFinishedAt / 1000 : undefined);
                 const feedbackId = responseFeedbackId(chatState?.active || 'active', modes?.mode || msg.turn?.mode || 'chat', responseAt, copyText);
+                const historyId = msg.historyId || `${msg.role}:${i}:${body.slice(0, 64)}`;
                 return (
-                  <Fragment key={i}>
+                  <View key={historyId} collapsable={false} onLayout={(event) => {
+                    if (pendingHistoryScrollId.current !== historyId) return;
+                    pendingHistoryScrollId.current = '';
+                    scrollViewRef.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - 4), animated: false });
+                  }}>
                     {/* Every finished turn keeps its fold at the top, even history. */}
                     {msg.role === 'assistant' && msg.turn && (
                       <>
@@ -2291,7 +2401,7 @@ export default function Index() {
                                 savedRating={feedbackRatings[feedbackId]}
                                 onRatingSaved={(id, value) => setFeedbackRatings((current) => ({ ...current, [id]: value }))} />
                     )}
-                  </Fragment>
+                  </View>
                 );
               })}
               {adopted && (

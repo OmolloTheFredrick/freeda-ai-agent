@@ -1427,3 +1427,39 @@ metadata from the original failure.
   not available in this verification pass. The bridge pidfile was stale (the
   recorded PID was not running), so backend live verification remains pending.
   See decision 0139 and changelog.
+
+## 016 — Android orb blank and mobile recovery actions regress after refresh (2026-12-02)
+
+### Symptoms
+
+- Android showed no visible Freeda orb while iPhone showed it.
+- On Android and iPhone, **Check Previous Work** enabled Continue/Retry only
+  briefly; a later refresh restored the disabled actions and the old status.
+
+### Root causes
+
+- The orb page restored layer visibility from per-device `localStorage`. When
+  all mobile-visible layers had been saved off, the mobile-specific rule also
+  hid the inner orb layer, leaving no visible art. The app intentionally hides
+  that inner layer on phones while retaining the face, ring, particles, and
+  orbit.
+- The session journal folds records in append order. A delayed duplicate
+  `finish` record after a `recovery_status` event replaced the checked state
+  with failure-time `cleanup=unknown`, so the next 1.5-second live/history poll
+  disabled the actions again.
+
+### Fix and verification
+
+- Mobile now forces its visible face/ring/particles/orbit layers on after
+  reading local preferences; desktop layer preferences no longer blank the
+  phone orb.
+- Journal folding treats the latest `recovery_status` as the authoritative
+  post-finish observation. Live refresh also preserves a confirmed stop for the
+  same saved failed turn. Starter actions still revalidate the current turn and
+  active work before proceeding.
+- Regression tests cover a late duplicate finish after a successful status
+  check and stale mobile orb layer preferences. Android device verification
+  remains pending. Focused recovery/orb tests: **30 passed**; TypeScript check
+  passed. Full suite (2026-12-03, `4b9e820`): **1,143 passed, 5 failed** on the
+  known pre-existing cases.
+- See decision 0140 and the changelog.

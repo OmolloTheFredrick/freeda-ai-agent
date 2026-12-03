@@ -1,3 +1,22 @@
+## 2026-12-02 — mobile orb visibility and recovery state persist (0140)
+
+- Status: implemented in source; Android device verification pending.
+- Why: Android could restore saved orb layer preferences that left all visible
+  layers off. Separately, a late duplicate terminal journal record could replace
+  the newer recovery status written by **Check Previous Work**.
+- What changed: mobile now forces the same visible orb layers on every device,
+  independent of saved desktop toggles. Journal folding gives the latest
+  recovery status event precedence over duplicate finish records, and live
+  refresh no longer downgrades a confirmed stop for the same failed turn.
+- Verification (2026-12-03, `4b9e820`): focused recovery/orb tests **30 passed**;
+  `npx tsc --noEmit` passed. Full suite **1,143 passed, 5 failed** — the five are
+  pre-existing (Codex adapter result/usage, turn-recovery continuation wording,
+  and three stale improved-workspace JS assertions), and this change also fixes
+  `test_improved_chat_restores_failed_prompt_and_its_captured_details` (failed at
+  `4b9e820`, passes here). Device rendering still needs an Android pass.
+- References: incident 016; decision 0140; `orb_widget.py`;
+  `assets/orb/orbPage.json`; `live_turn.py`; `mobile_bridge.py`.
+
 ## 2026-12-02 — Android mobile controls and recovery status stay consistent (0139)
 
 - Status: implemented in source; Android device verification pending.
@@ -194,6 +213,40 @@ position (for example "key 7/8").
   suite: **5 failed, 1123 passed** before this change → **5 failed, 1126 passed**
   after it (the same 5 pre-existing failures, +3 from the new tests).
 - References: decision 0133; `radio_player.py`, `media_player.py`.
+
+## 2026-12-01 — C5c planned and blocked on the W5 unified store (0131)
+
+- Status: planned (docs only); nothing built.
+- Why: the owner asked to look at C5c, the last open half of code mode C5.
+- What changed: documentation only. Decision 0131 and `IMPLEMENTATION_PLAN.md`
+  §22.37 record that C5c rebases code-session listing/adopt/resume onto the W5
+  **unified sessions table**, which is not built — `FREEDA_SESSIONS_V2` has no
+  code hits and there is no `freeda_core/sessions_store.py`. They name the
+  current pre-W5 source (`code_backend.conversations_in` over
+  `~/.freeda/code_sessions.json`, wrapped by `workspace.weave_code_conversations`)
+  and the build order (W5 task 1 first; keep `code_sessions.json` as the
+  logical→native id map; C5d shares the same table).
+- Flags: none; no code path changes.
+- Verification: read-only inspection with `file:line` evidence in 0131 and §22.37.
+  No tests were run and no processes restarted, as this is a documentation change.
+- References: decision 0131; `docs/IMPLEMENTATION_PLAN.md` §22.37;
+  `docs/FREEDA_MASTER_DEVELOPMENT_PLAN.md` W7 task 4 (`:603-605`) and W5 (`:278`).
+
+## 2026-11-30 — improved workspace restores failed project-session history (0130)
+
+- Status: implemented in source; desktop restart verification pending.
+- Why: the desktop still omitted a failed code turn after restart while mobile
+  restored the prompt and activity.
+- What changed: opening a native OpenCode project session now adds a display-only
+  prompt from the journal if a failed/stopped turn never reached the canonical
+  log, then folds in its saved activity and error. It renders that canonical
+  conversation and uses its `conv:` ID for older-message paging. The native
+  page remains the fallback if the canonical log has no rows.
+- Flags: none; existing project-session history now includes durable recovery.
+- Verification: focused journal recovery suite **21 passed**. Full suite before
+  this change: **1,107 passed, 11 failed**; after: **1,109 passed, 11 failed**
+  (the same pre-existing failures). Desktop restart verification is pending.
+- References: decision 0130; `workspace-improved.py::ImprovedApi.open_project_session`.
 
 ## 2026-11-30 — mobile history backfills full turn timelines (0129)
 

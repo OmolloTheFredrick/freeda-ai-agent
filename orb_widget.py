@@ -460,7 +460,12 @@ for (const k of LKEYS) {
 try {
   const saved = JSON.parse(localStorage.getItem('freeda.layers') || 'null');
   if (saved) for (const k of LKEYS) if (typeof saved[k] === 'boolean') { LAYERS[k].on = saved[k]; LAYERS[k].a = saved[k] ? 1 : 0; }
-  if (MOBILE_ORB_HIDDEN) { LAYERS.orb.on = false; LAYERS.orb.a = 0; }
+  if (MOBILE_ORB_HIDDEN) {
+    // Mobile does not expose the orb layer toggles. Ignore stale per-device
+    // preferences that could otherwise leave every visible layer switched off.
+    for (const k of ['ring', 'dots', 'face', 'orbit']) { LAYERS[k].on = true; LAYERS[k].a = 1; }
+    LAYERS.orb.on = false; LAYERS.orb.a = 0;
+  }
   else if (!LKEYS.some((k) => LAYERS[k].on)) LAYERS.orb.on = true;
 } catch (e) { /* storage unavailable */ }
 const PRESETS = [

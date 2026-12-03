@@ -718,7 +718,8 @@ def _refresh_turn_recovery(snapshot: dict, session: str | None = None) -> dict:
             return snapshot
         import live_turn
         stopped, current = live_turn.work_stopped(None, session or snapshot.get("session"))
-        if str(current.get("id") or "") == str(snapshot.get("id") or ""):
+        same_saved_turn = str(current.get("id") or "") == str(snapshot.get("id") or "")
+        if same_saved_turn:
             snapshot = current
         else:
             # A newer saved turn superseded this one. Keep the old failure
@@ -730,9 +731,14 @@ def _refresh_turn_recovery(snapshot: dict, session: str | None = None) -> dict:
         if not isinstance(recovery, dict):
             recovery = turn_recovery.classify_failure(
                 snapshot.get("error"), str(snapshot.get("mode") or "chat"))
+        # A confirmed stop is terminal for this saved turn. Keep it stable
+        # across refreshes, even if a transient work-state read is incomplete.
+        # A different current turn still clears the old confirmation above.
+        previously_confirmed = (same_saved_turn and
+                                recovery.get("cleanup") == "confirmed_stopped")
         snapshot["recovery"] = turn_recovery.after_status(
             recovery,
-            stopped=bool(stopped),
+            stopped=bool(stopped) or previously_confirmed,
             # `stopped` describes this saved turn. A separate session becoming
             # active must not erase that confirmation during the next poll;
             # recovery starters still enforce the global busy gate below.

@@ -157,6 +157,11 @@ def _fold_journal(lines: list[dict[str, Any]], turn_id: Optional[str] = None) ->
         "activity": {"phase": "thinking", "label": PHASE_LABELS["thinking"], "detail": ""},
     }
     ops: list[tuple[str, Any]] = []
+    # Recovery status is a post-finish observation. A delayed duplicate finish
+    # record can arrive after it (for example, when the owner and bridge both
+    # reconcile the same terminal turn); never let that older failure-time
+    # metadata erase a newer status check.
+    latest_recovery_status: dict[str, Any] | None = None
     last_seq = int(head.get("seq") or 0)
     last_at = head.get("at") or head.get("started_at")
     for line in lines[start + 1:]:
@@ -192,7 +197,7 @@ def _fold_journal(lines: list[dict[str, Any]], turn_id: Optional[str] = None) ->
         elif kind == "recovery_status":
             recovery = payload.get("recovery")
             if isinstance(recovery, dict):
-                data["recovery"] = recovery
+                latest_recovery_status = recovery
         elif kind == "claim":
             # A takeover record ("Work from here"): ownership only decides where
             # approval cards show, so fold it into the snapshot rather than
@@ -210,6 +215,8 @@ def _fold_journal(lines: list[dict[str, Any]], turn_id: Optional[str] = None) ->
             ops.append((kind, payload))
     data["seq"] = last_seq
     data["updated_at"] = last_at
+    if latest_recovery_status is not None:
+        data["recovery"] = latest_recovery_status
     data["events"] = data["events"][-500:]
     _apply_ops(data, ops)
     # The end wins over the last progress record: a finished turn reads

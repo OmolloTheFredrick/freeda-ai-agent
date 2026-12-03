@@ -1125,3 +1125,44 @@ See `docs/TURN_FAILURE_RECOVERY_PLAN.md` and decisions 0116–0122.
   Expo TypeScript, lint, and `git diff --check` passed. Live bridge restart
   could not run because no bridge process/pidfile was present; device rendering
   remains pending.
+
+### 22.37 C5c session listing from the session model — planned, blocked on W5 (0131)
+
+Status: planned 2026-12-01, not built. Recorded as decision 0131.
+
+C5c (master plan W7 task 4, `:603-605`) rebases the workspace's code-session
+listing, adoption and resume onto the W5 **unified sessions table**, keeping
+`code_sessions.json` as the map from a logical session to its native per-backend
+ids. The UX it names already exists, so the change is the source of truth, not
+new UI:
+
+- listing — `workspace.weave_code_conversations` (`workspace.py:6010`) reads
+  `code_backend.conversations_in` (`code_backend.py:1105`), which walks the JSON
+  registry `code_backend.SESSIONS` (`code_backend.py:53`,
+  `~/.freeda/code_sessions.json`) and applies `session_model.is_hidden` /
+  `principal_of` (`code_backend.py:1118-1120`).
+- adopt — `code_backend.adopt` (`code_backend.py:962`),
+  `workspace.open_project_session` (`workspace.py:6479`),
+  `workspace.set_backend_session` (`workspace.py:6432`).
+- resume — `_continue_code` / `open_project_session` set `_open_conv`; the next
+  turn resumes the native session through that registry.
+
+Why it is blocked: the target is a W5 deliverable (W5 task 1, master plan
+`:493-497`) gated by `FREEDA_SESSIONS_V2`, status **open** (`:278`); `:225` lists
+the unified session store under "Not built". `FREEDA_SESSIONS_V2` has no code
+hits (docs only), there is no `freeda_core/sessions_store.py` (only
+`freeda_core/session_model.py`, the Phase 3 vocabulary), and no C5c test exists
+(`tests/` has `test_code_native_c5.py` and `test_code_native_c5b.py` only). The
+master plan orders W5 before W7 (`:278` vs `:573`).
+
+Build order when W5 lands: point `conversations_in`/`weave_code_conversations`
+(and `freeda_sessions.list_sessions`) at the unified table behind
+`FREEDA_SESSIONS_V2` with the JSON files as a read-through compat layer and a
+dual-write; keep `code_sessions.json` as the logical→native id map; then remove
+the JSON reads. This overlaps C5d (retire the log and handoff, `:606-610`), which
+the same table unblocks. Deviations from the plan: none.
+
+How to verify (later): a migration test that the listing/resume output is
+unchanged with `FREEDA_SESSIONS_V2=0` (byte-identical) and equals the unified
+table with the flag on; the existing `tests/test_sessions.py` stays green.
+Decision: 0131.

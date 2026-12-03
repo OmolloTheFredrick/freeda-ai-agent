@@ -76,9 +76,16 @@ export type HistoryTurn = {
   prompt_details?: PromptDetails;
 };
 export type HistoryMessage = {
-  role: 'user' | 'assistant'; text: string; html?: string; files?: FileChip[];
+  role: 'user' | 'assistant'; text: string; history_id?: string; html?: string; files?: FileChip[];
   turn?: HistoryTurn;
   prompt_details?: PromptDetails;
+};
+export type HistoryPage = {
+  messages: HistoryMessage[];
+  session?: string;
+  cursor: number;
+  has_more: boolean;
+  total_messages?: number;
 };
 /** A file going out with a prompt; ``data`` is base64. */
 export type OutgoingFile = { name: string; mime: string; data: string };
@@ -230,7 +237,7 @@ export type MediaItem = {
   shareUrl?: string;
 };
 
-export type ChatView = ChatState & { messages: HistoryMessage[]; modes: ModesInfo };
+export type ChatView = ChatState & HistoryPage & { modes: ModesInfo };
 
 export type GatewayEvent =
   | { type: 'state'; name: 'idle' | 'listening' | 'thinking' | 'speaking' }
@@ -615,6 +622,12 @@ export class GatewayClient {
   async history(mode?: ModeId, limit = 30): Promise<HistoryMessage[]> {
     const r = await this.request<{ messages: HistoryMessage[] }>('chat.history', { mode, limit });
     return r.messages || [];
+  }
+
+  historyPage(mode?: ModeId, cursor = 0, session = ''): Promise<HistoryPage> {
+    return this.request<HistoryPage>('chat.history.page', {
+      mode, cursor, session: session || undefined, turns_per_page: 8,
+    });
   }
 
   saveResponseFeedback(feedbackId: string, rating: 'up' | 'down', session: string,

@@ -420,11 +420,40 @@ def test_mobile_recovery_status_survives_live_and_history_refreshes(monkeypatch)
     assert live_turn.record_recovery_status(
         turn_id, checked["recovery"], session="session-recovery")
     assert live_turn.snapshot(None, "session-recovery")["recovery"]["cleanup"] == "confirmed_stopped"
+
+    # A temporary inconclusive read for the same terminal turn must not revoke
+    # the confirmation the user just saved.
+    saved = live_turn.snapshot(None, "session-recovery")
+    monkeypatch.setattr(live_turn, "work_stopped", lambda *_: (False, saved))
+    refreshed = mb._refresh_turn_recovery(saved, "session-recovery")
+    assert refreshed["recovery"]["cleanup"] == "confirmed_stopped"
     history_turn = live_turn.session_history(None, "session-recovery")[-1]
     history_turn = mb._merge_journal_turn({"mode": "code"}, history_turn)
     assert history_turn["id"] == turn_id
     assert history_turn["recovery"]["cleanup"] == "confirmed_stopped"
     assert {action["id"] for action in history_turn["recovery"]["actions"]} >= {"continue", "retry"}
+
+
+def test_late_duplicate_finish_does_not_erase_recovery_status(monkeypatch):
+    import turn_recovery
+
+    monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
+    turn_id = live_turn.begin("recover this request", "desktop", "code", session="late-finish")
+    live_turn.finish(turn_id, "error", error="request timed out")
+    failed = live_turn.snapshot(None, "late-finish")
+    confirmed = turn_recovery.after_status(failed["recovery"], stopped=True)
+    assert live_turn.record_recovery_status(turn_id, confirmed, session="late-finish")
+
+    # A second finish record may be appended late by another reconciler. The
+    # newer status observation must remain the effective state after folding.
+    live_turn._append_records(live_turn._journal_path(None, "late-finish"), [{
+        "type": "finish", "turn": turn_id, "status": "error",
+        "error": "request timed out", "recovery": failed["recovery"],
+    }])
+
+    refreshed = live_turn.snapshot(None, "late-finish")
+    assert refreshed["recovery"]["cleanup"] == "confirmed_stopped"
+    assert {action["id"] for action in refreshed["recovery"]["actions"]} >= {"continue", "retry"}
 
 
 def test_mobile_live_session_key_resolves_to_workspace_journal(monkeypatch):

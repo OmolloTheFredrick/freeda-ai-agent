@@ -3206,6 +3206,22 @@ def build_page() -> str:
     html = html.replace(
         'class="hidden xl:flex items-center gap-1 ml-1 text-slate-400"',
         'class="flex items-center gap-1 ml-1 text-slate-400"', 1)
+    # Keep the right sidebar toggle as the final control in the top bar,
+    # after the window actions, so it sits at the far-right edge.
+    right_toggle = re.search(
+        r'\s*(<button id="toggleRightBtn".*?</button>)', html, flags=re.S)
+    window_controls = re.search(
+        r'<div class="flex items-center gap-1 ml-1 text-slate-400">.*?</div>',
+        html, flags=re.S)
+    if right_toggle and window_controls:
+        toggle_markup = right_toggle.group(1)
+        html = html[:right_toggle.start()] + html[right_toggle.end():]
+        window_controls = re.search(
+            r'<div class="flex items-center gap-1 ml-1 text-slate-400">.*?</div>',
+            html, flags=re.S)
+        if window_controls:
+            html = (html[:window_controls.end()] + "\n          " + toggle_markup +
+                    html[window_controls.end():])
     # Give the right-panel rows ids so the bridge can fill them with real data.
     html = html.replace(
         '<div class="text-[#8fa8d6] text-[11px]" style="font-weight: 600;font-size: 12.5px;">Chat Mode</div>',

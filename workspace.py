@@ -5324,6 +5324,9 @@ class _OpenCodeProjectService:
                     items.append({"kind": "reasoning", "text": str(block["text"]),
                                   "key": f"reason:{msg.get('id')}:{reason_ord}"})
                     reason_ord += 1
+                elif kind == "narration" and str(block.get("text") or "").strip():
+                    items.append({"kind": "narration", "text": str(block["text"]),
+                                  "label": "Narration"})
                 elif kind == "tool":
                     items.append({"kind": "tool", "id": str(block.get("id") or ""),
                                   "name": str(block.get("name") or "tool"),
@@ -5338,13 +5341,18 @@ class _OpenCodeProjectService:
                 elif kind == "event":
                     label = str(block.get("label") or "Event")
                     if not label.startswith(("Model ·", "Model →")):
-                        item = {"kind": "event", "label": label,
-                                      "detail": str(block.get("detail") or ""),
-                                      "icon": str(block.get("icon") or "activity"),
-                                      "tone": str(block.get("tone") or "info")}
-                        if isinstance(block.get("payload"), dict):
-                            item["payload"] = block["payload"]
-                        items.append(item)
+                        detail = str(block.get("detail") or "")
+                        if str(block.get("tone") or "") == "error":
+                            items.append({"kind": "error", "label": label,
+                                          "message": detail or label})
+                        else:
+                            item = {"kind": "event", "label": label,
+                                    "detail": detail,
+                                    "icon": str(block.get("icon") or "activity"),
+                                    "tone": str(block.get("tone") or "info")}
+                            if isinstance(block.get("payload"), dict):
+                                item["payload"] = block["payload"]
+                            items.append(item)
         else:
             reasoning = str(msg.get("reasoning") or "")
             if reasoning.strip():
@@ -6109,6 +6117,7 @@ class WorkspaceApi:
         self._live_turn_id = ""
         self._live_turn_session = ""
         self._live_turn_tools: dict[str, str] = {}
+        self._chat_journal_turn_id = ""
         self._compaction_watch_lock = threading.RLock()
         self._compaction_watch_session = ""
         self._compaction_watch_stop: Optional[threading.Event] = None
@@ -6815,7 +6824,8 @@ class WorkspaceApi:
                 import freeda_sessions as sessions
 
                 name = session_id[len("chat:"):]
-                return {"ok": True, **sessions.open_session(name, cursor=cursor)}
+                data = sessions.open_session(name, cursor=cursor)
+                return {"ok": True, **self._restore_failed_chat_activity(data)}
             except Exception as exc:
                 return {"ok": False, "error": f"Could not load earlier chat turns: {exc}",
                         "items": [], "has_more": False}
@@ -7349,16 +7359,33 @@ class WorkspaceApi:
         except Exception:
             return str(session_id or "")
 
+    def _live_prompt_for_session(self, session_id: str) -> str:
+        """Read the newest user prompt for a watched native OpenCode turn."""
+        try:
+            entry = self._opencode_projects._transcript_entry(session_id, refresh=True)
+            for message in reversed(entry.get("messages") or []):
+                if not isinstance(message, dict) or str(message.get("type") or "").lower() != "user":
+                    continue
+                text = message.get("text")
+                if not isinstance(text, str) or not text.strip():
+                    meta = message.get("metadata")
+                    text = meta.get("displayText") if isinstance(meta, dict) else ""
+                return str(text or "").strip()
+        except Exception as exc:  # noqa: BLE001 - journaling must not disrupt the live view
+            print(f"[workspace] could not capture watched turn prompt: {exc}", flush=True)
+        return ""
+
     def _live_turn_start(self, session_id: str) -> None:
         with self._live_lock:
             if self._live_turn_id:
                 return
             session = self._live_session_for(session_id)
             self._live_turn_session = session
+        prompt = self._live_prompt_for_session(session_id)
         try:
             import live_turn
 
-            turn_id = live_turn.begin("", "desktop", "code", session=session)
+            turn_id = live_turn.begin(prompt, "desktop", "code", session=session)
         except Exception:
             turn_id = None
         with self._live_lock:
@@ -7646,6 +7673,82 @@ class WorkspaceApi:
             print(f"[workspace] {message}", flush=True)
             return {"ok": False, "error": message}
 
+    @staticmethod
+    def _restore_failed_chat_activity(data: dict[str, Any]) -> dict[str, Any]:
+        """Rebuild missing failed-turn activity from its durable live journal."""
+        session = str(data.get("id") or "")
+        items = data.get("items")
+        if not session or not isinstance(items, list):
+            return data
+        try:
+            import live_turn
+
+            snapshots = live_turn.session_history(None, session)
+        except Exception:  # noqa: BLE001 - history remains readable without the journal
+            return data
+        by_prompt: dict[str, list[dict[str, Any]]] = {}
+
+        def prompt_key(value: Any) -> str:
+            text = str(value or "")
+            try:
+                from freeda_core import inject
+                text = inject.request(text)
+            except Exception:
+                pass
+            try:
+                import attachments
+                text, _files = attachments.split(text)
+            except Exception:
+                pass
+            return " ".join(text.split()).casefold()
+
+        for snapshot in snapshots:
+            key = prompt_key(snapshot.get("prompt"))
+            if key:
+                by_prompt.setdefault(key, []).append(snapshot)
+        rebuilt: list[dict[str, Any]] = []
+        index = 0
+        while index < len(items):
+            user = items[index]
+            rebuilt.append(user)
+            if user.get("kind") != "user":
+                index += 1
+                continue
+            key = prompt_key(user.get("text"))
+            matches = by_prompt.get(key) or []
+            end = next((pos for pos in range(index + 1, len(items))
+                        if items[pos].get("kind") == "user"), len(items))
+            if matches:
+                snapshot = matches.pop(0)
+                status = str(snapshot.get("status") or "active")
+                if status in {"error", "stopped"}:
+                    for block in snapshot.get("blocks") or []:
+                        if not isinstance(block, dict):
+                            continue
+                        kind = str(block.get("kind") or "")
+                        text = str(block.get("text") or "")
+                        if kind == "reasoning" and text.strip():
+                            rebuilt.append({"kind": "reasoning", "text": text})
+                        elif kind == "text" and text.strip():
+                            rebuilt.append({"kind": "narration", "text": text, "label": "Narration"})
+                        elif kind == "tool":
+                            rebuilt.append({"kind": "tool", "id": str(block.get("id") or ""),
+                                            "name": str(block.get("name") or "tool"),
+                                            "args": block.get("args") or {},
+                                            "result": str(block.get("result") or ""),
+                                            "error": bool(block.get("error"))})
+                        elif kind:
+                            rebuilt.append({"kind": "event", "label": str(block.get("name") or kind),
+                                            "detail": text})
+                    rebuilt.append({"kind": "error", "message": str(snapshot.get("error") or
+                                                                      f"The turn was {status}.")})
+                    index = end
+                    continue
+            rebuilt.extend(items[index + 1:end])
+            index = end
+        data["items"] = rebuilt
+        return data
+
     def open_session(self, name: str, cursor: int = 0) -> dict[str, Any]:
         """Load a transcript for display and continue it on the next turn."""
         with self._lock:
@@ -7659,6 +7762,7 @@ class WorkspaceApi:
             data = sessions.open_session(name, cursor=cursor)
         except Exception as exc:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        data = self._restore_failed_chat_activity(data)
         # Remember which chat transcript is now live, so a later mode change can
         # name it in the confirmation card (the chat-session anchor).
         self._chat_title = str(data.get("title") or name or "")
@@ -8018,6 +8122,15 @@ class WorkspaceApi:
             self._emit_seq += 1
             data.setdefault("seq", self._emit_seq)
         data.setdefault("at", time.time())
+        with self._lock:
+            journal_turn = self._chat_journal_turn_id
+        if journal_turn and kind not in {"prompt_details", "status"}:
+            try:
+                import live_turn
+
+                live_turn.event(journal_turn, kind, data)
+            except Exception:
+                pass
         return self._js(
             "window.FreedaBridge && FreedaBridge.onEvent("
             f"{json.dumps(kind)}, {json.dumps(data, default=str)})"
@@ -8110,6 +8223,49 @@ class WorkspaceApi:
 
     def _log(self, msg: str) -> None:
         self._js(f"window.FreedaBridge && log({json.dumps(str(msg))})")
+
+    def _begin_chat_journal(self, prompt: str) -> str:
+        """Start durable progress capture for ordinary desktop chat turns."""
+        mode = self._current_mode()
+        # OpenCode/code turns publish their own session-scoped journal from the
+        # native event stream; do not record that same activity a second time.
+        if mode == "code":
+            return ""
+        session = ""
+        try:
+            import assistant
+            import freeda_sessions as sessions
+
+            client = getattr(assistant.Z, "c", None)
+            path = client.active_session_path() if client is not None else ""
+            if path:
+                session = str(sessions.describe(Path(path)).get("id") or "")
+        except Exception as exc:  # noqa: BLE001 - journaling stays best effort
+            print(f"[workspace] chat journal session unavailable: {exc}", flush=True)
+        try:
+            import live_turn
+
+            turn_id = live_turn.begin(prompt, "desktop", mode, session=session)
+        except Exception:
+            turn_id = None
+        turn_id = str(turn_id or "")
+        with self._lock:
+            self._chat_journal_turn_id = turn_id
+        return turn_id
+
+    def _finish_chat_journal(self, status: str, reply: str = "", error: str = "",
+                             note: str = "") -> None:
+        with self._lock:
+            turn_id = self._chat_journal_turn_id
+            self._chat_journal_turn_id = ""
+        if not turn_id:
+            return
+        try:
+            import live_turn
+
+            live_turn.finish(turn_id, status, reply=reply, error=error, note=note)
+        except Exception:
+            pass
 
     # -- client event sink -------------------------------------------------
     def _on_client_event(self, kind: str, payload: Optional[dict[str, Any]]) -> None:
@@ -8444,6 +8600,7 @@ class WorkspaceApi:
 
     def _run(self, text: str) -> None:
         started = time.monotonic()
+        self._begin_chat_journal(text)
         reply, error, usage, context = "", None, {}, None
         result: dict[str, Any] = {}
         response_at = 0.0
@@ -8469,9 +8626,11 @@ class WorkspaceApi:
             streamed = self._streamed
             self._active = False
         if stopped:
+            self._finish_chat_journal("stopped", note="The turn was stopped.")
             return
 
         if error:
+            self._finish_chat_journal("error", error=str(error))
             self._emit("error", {"error": str(error)})
         elif reply:
             tail = reply[len(streamed):] if reply.startswith(streamed) else ""
@@ -8485,8 +8644,10 @@ class WorkspaceApi:
             deadline = time.monotonic() + min(30.0, max(8.0, len(reply) * 0.06))
             while time.monotonic() < deadline:
                 with self._lock:
-                    if self._stop:
-                        return
+                    should_stop = self._stop
+                if should_stop:
+                    self._finish_chat_journal("stopped", note="The turn was stopped.")
+                    return
                 if not getattr(assistant.Z, "b", False):
                     break
                 time.sleep(0.1)
@@ -8529,6 +8690,8 @@ class WorkspaceApi:
                 "tps": float(tps or 0.0),
                 "response_at": response_at or time.time(),
             })
+        self._finish_chat_journal("error" if error else "complete", reply=reply,
+                                  error=str(error or ""))
         self._js("window.FreedaBridge && FreedaBridge.usageChanged && FreedaBridge.usageChanged()")
         self._emit("done", {})
 
