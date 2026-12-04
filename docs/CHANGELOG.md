@@ -1,3 +1,19 @@
+## 2026-12-04 — Home is an in-workspace view over the centre column (0143)
+
+- Status: implemented in source; workspace restart needed to show it.
+- Why: the owner wanted Home to replace the centre column with the static
+  homepage, as a new view inside the workspace (display only), not a separate
+  window.
+- What changed: a Home button above Chats/Projects in the improved sidebar
+  (`workspace_improvements.html`). Clicking it loads `workspace_home.html` once
+  through `WorkspaceApi.home_html()` into an iframe inside `<main>` and shows
+  `#homeView`, an overlay covering the header/chat/composer. Chats/Projects/Files
+  hide it again. Display-only: the page has no prompt box and no `js_api`.
+- Verification (2026-12-04, `9f0246e` + this change): 2 new tests pass; full
+  suite **1,162 passed, 5 failed** on the same pre-existing cases.
+- References: decision 0143; `workspace_home.html`; `workspace.py`;
+  `workspace_improvements.html`; `tests/test_workspace_improved.py`.
+
 ## 2026-12-03 — W5 task 1 first slice: unified sessions store behind a flag (0142)
 
 - Status: implemented in source behind `FREEDA_SESSIONS_V2` (default off); no

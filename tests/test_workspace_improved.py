@@ -301,3 +301,30 @@ def test_voice_starts_off_and_the_toggle_owns_its_state(improved):
     assert '<line x1="22" y1="9" x2="16" y2="15"/>' in sync      # muted speaker
     assert 'id="speechStatusLabel" class="tag">Voice Off</span>' in improved.build_page()
     assert 'os.environ["FREEDA_TTS"] = "0"' in SOURCE.read_text()
+
+
+def test_home_nav_swaps_the_centre_column_to_the_homepage(improved):
+    page = improved.build_page()
+    assert '<span>Home</span>' in page
+    assert 'id="homeNavBtn"' in page and "showHome(this)" in page
+    # Home is the first nav entry, above Chats and Projects.
+    assert page.index("<span>Home</span>") < page.index("<span>Chats</span>")
+    assert page.index("<span>Chats</span>") < page.index("<span>Projects</span>")
+    # The overlay is inside <main> (the centre column) and holds an iframe.
+    main = page.split("<main class=", 1)[1].split("</main>", 1)[0]
+    assert 'id="homeView"' in main and 'id="homeFrame"' in main
+    # It loads the page through the bridge into the iframe, and any other nav
+    # item hides it again.
+    assert "bridgeCall('home_html')" in page and "frame.srcdoc = html" in page
+    assert "if (nb && nb.id !== 'homeNavBtn') hideHome();" in page
+    # ImprovedApi inherits the accessor from the base WorkspaceApi.
+    assert hasattr(improved.ImprovedApi, "home_html")
+
+
+def test_home_html_is_the_static_homepage(improved):
+    import workspace
+
+    html = workspace._home_page()
+    assert "AI Assistant Workspace" in html
+    assert "<textarea" not in html  # display-only: no chat prompt box
+    assert "AI Assistant Workspace" in workspace.WorkspaceApi().home_html()

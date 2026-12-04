@@ -4409,6 +4409,29 @@ def _embed_avatar(html: str) -> str:
     return _embed_asset(html, "freeda-avatar.jpg")
 
 
+_HOME_PAGE: Optional[str] = None
+
+
+def _home_page() -> str:
+    """The static homepage HTML (``workspace_home.html``), read once.
+
+    Shown in the workspace's own Home view (an iframe over the centre column),
+    not a separate window.
+    """
+    global _HOME_PAGE
+    if _HOME_PAGE is None:
+        try:
+            _HOME_PAGE = Path(__file__).with_name("workspace_home.html").read_text(
+                encoding="utf-8")
+        except OSError:
+            _HOME_PAGE = (
+                "<!doctype html><meta charset='utf-8'>"
+                "<body style='background:#061634;color:#e2e8f0;"
+                "font-family:Inter,sans-serif;padding:2rem'><h1>Freeda Home</h1>"
+                "<p>workspace_home.html is missing.</p></body>")
+    return _HOME_PAGE
+
+
 def _bootstrap_tools() -> list[dict[str, Any]]:
     """Fallback tool list for the UI, built from ``freeda_tools.json``.
 
@@ -6174,6 +6197,14 @@ class WorkspaceApi:
             self._registered = True
         except Exception as exc:  # pragma: no cover - defensive
             print(f"[workspace] assistant not attached: {exc}", flush=True)
+
+    def home_html(self) -> str:
+        """The static homepage HTML for the in-workspace Home view.
+
+        The page is rendered in an iframe that covers the centre column; it has
+        no prompt box, so the view is display-only.
+        """
+        return _home_page()
 
     def detach(self) -> None:
         self._close_ide()

@@ -480,8 +480,17 @@
           <input style="border-radius: 0px !important;" id="sidebarSearch" type="text" placeholder="Search chats, files, projects..." class="w-full bg-[#06112c]/40 border border-sky-400/[0.08] rounded-full pl-9 pr-3.5 py-2 text-[12.5px] text-slate-200 placeholder-[#6e89ba] focus:outline-none focus:border-sky-400/25 focus:bg-[#06112c]/55 transition-all select-text backdrop-blur-md">
         </div>
 
-        <!-- Primary Sidebar Navigation (Chats, Projects) -->
+        <!-- Primary Sidebar Navigation (Home, Chats, Projects) -->
         <nav class="space-y-1.5 mb-4">
+          <button type="button" id="homeNavBtn" onclick="showHome(this)" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium text-[#b5c7ea] hover:text-white hover:bg-sky-400/10 transition-all cursor-pointer" title="Freeda Home" aria-label="Freeda Home">
+            <svg class="ui-ico text-sky-300/80" viewBox="0 0 24 24">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+              <path d="M9 22V12h6v10"/>
+            </svg>
+            <span>Home</span>
+          </button>
+          <div class="glass-line" style=""></div>
+
           <button type="button" onclick="selectNav(this, 'chats')" class="nav-btn nav-pill-active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-all cursor-pointer">
             <svg class="ui-ico text-sky-300" viewBox="0 0 24 24">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
@@ -869,6 +878,11 @@
          CENTER MAIN WORKSPACE
          ====================================================================== -->
     <main class="flex-1 min-w-0 flex flex-col relative">
+
+      <!-- Home view: replaces the centre column with the static homepage (display only) -->
+      <div id="homeView" style="display:none; position:absolute; inset:0; z-index:40; background:#061634;">
+        <iframe id="homeFrame" title="Freeda Home" style="width:100%; height:100%; border:0; display:block;"></iframe>
+      </div>
 
       <!-- Top Header Bar -->
       <header class="h-16 px-6 flex items-center justify-between gap-4 border-b border-sky-400/15 bg-[#040c22]/65 backdrop-blur-md shrink-0 relative z-30">
@@ -1818,6 +1832,36 @@
     }
     tick();
   })();
+</script>
+<script>
+  // Home view: swap the centre column to the static homepage (display only).
+  async function showHome(btn) {
+    const view = document.getElementById('homeView');
+    const frame = document.getElementById('homeFrame');
+    if (frame && frame.dataset.loaded !== '1') {
+      try {
+        const html = await bridgeCall('home_html');
+        if (html) { frame.srcdoc = html; frame.dataset.loaded = '1'; }
+      } catch (e) { /* leave the view blank if the bridge is unavailable */ }
+    }
+    if (view) view.style.display = 'block';
+    document.querySelectorAll('.nav-btn').forEach(b => {
+      b.classList.remove('nav-pill-active');
+      b.classList.add('text-[#b5c7ea]');
+    });
+    if (btn) { btn.classList.add('nav-pill-active'); btn.classList.remove('text-[#b5c7ea]'); }
+  }
+  function hideHome() {
+    const view = document.getElementById('homeView');
+    if (view) view.style.display = 'none';
+  }
+  // Chats / Projects / Files return to the normal centre column.
+  document.addEventListener('click', function (e) {
+    const nb = e.target.closest('.nav-btn');
+    if (nb && nb.id !== 'homeNavBtn') hideHome();
+  });
+  window.showHome = showHome;
+  window.hideHome = hideHome;
 </script>
 </body>
 </html>
