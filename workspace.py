@@ -477,7 +477,6 @@ details.reason pre { white-space:pre-wrap; word-break:break-word; max-height:18r
         <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
         <input type="text" placeholder="Search chats, files, projects" class="w-full bg-[#060b1c]/70 text-[13px] placeholder-slate-500 rounded-xl pl-9 pr-3 py-2 border border-blue-300/15 focus:outline-none focus:border-blue-300/60 select-text">
       </div>
-      <button onclick="bridgeCall('open_home')" class="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-[#060b1c]/70 border border-blue-300/10 text-[13px] font-medium text-slate-300 hover:text-cyan-200 hover:border-blue-300/40" title="Open Freeda Home" aria-label="Open Freeda Home"><i data-lucide="home" class="w-4 h-4"></i> Home</button>
       <div class="flex p-1 bg-[#060b1c]/70 rounded-xl border border-blue-300/10 text-[13px] font-medium text-slate-400" role="tablist">
         <button onclick="switchTab('chats')" id="tab-chats" class="flex-1 py-1 rounded-lg bg-blue-500/25 text-cyan-200">Chats</button>
         <button onclick="switchTab('projects')" id="tab-projects" class="flex-1 py-1 rounded-lg hover:text-slate-200">Projects</button>
@@ -4410,29 +4409,6 @@ def _embed_avatar(html: str) -> str:
     return _embed_asset(html, "freeda-avatar.jpg")
 
 
-_HOME_PAGE: Optional[str] = None
-
-
-def _home_page() -> str:
-    """The static homepage HTML (``workspace_home.html``), read once.
-
-    It is shown in its own window by :meth:`WorkspaceApi.open_home`. The page
-    has no prompt box, so the window is display-only.
-    """
-    global _HOME_PAGE
-    if _HOME_PAGE is None:
-        try:
-            _HOME_PAGE = Path(__file__).with_name("workspace_home.html").read_text(
-                encoding="utf-8")
-        except OSError:
-            _HOME_PAGE = (
-                "<!doctype html><meta charset='utf-8'>"
-                "<body style='background:#061634;color:#e2e8f0;"
-                "font-family:Inter,sans-serif;padding:2rem'><h1>Freeda Home</h1>"
-                "<p>workspace_home.html is missing.</p></body>")
-    return _HOME_PAGE
-
-
 def _bootstrap_tools() -> list[dict[str, Any]]:
     """Fallback tool list for the UI, built from ``freeda_tools.json``.
 
@@ -6169,8 +6145,6 @@ class WorkspaceApi:
         self._compaction_watch_session = ""
         self._compaction_watch_stop: Optional[threading.Event] = None
         self._ide: Optional[Any] = None
-        # The display-only Home window (``workspace_home.html``), if open.
-        self._home_window: Optional[webview.Window] = None
 
     # -- wiring ------------------------------------------------------------
     def attach(self, win: webview.Window) -> None:
@@ -6200,35 +6174,6 @@ class WorkspaceApi:
             self._registered = True
         except Exception as exc:  # pragma: no cover - defensive
             print(f"[workspace] assistant not attached: {exc}", flush=True)
-
-    def open_home(self) -> dict[str, Any]:
-        """Open the static Freeda homepage in its own display-only window.
-
-        The page has no prompt input box. Clicking Home again reuses the window
-        instead of stacking duplicates; closing it clears the handle.
-        """
-        win = self._home_window
-        if win is not None:
-            try:
-                win.show()
-                return {"ok": True, "reused": True}
-            except Exception:  # noqa: BLE001 - window was closed; rebuild it
-                self._home_window = None
-        try:
-            win = webview.create_window(
-                "Freeda Home", html=_home_page(),
-                width=1180, height=820, min_size=(720, 520),
-                frameless=False, easy_drag=False, resizable=True, on_top=False,
-                background_color="#061634",
-            )
-        except Exception as exc:  # noqa: BLE001 - report, never crash the UI
-            return {"ok": False, "error": str(exc)}
-        self._home_window = win
-        try:
-            win.events.closed += lambda *args: setattr(self, "_home_window", None)
-        except Exception:
-            pass
-        return {"ok": True}
 
     def detach(self) -> None:
         self._close_ide()

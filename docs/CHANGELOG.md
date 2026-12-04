@@ -1,18 +1,3 @@
-## 2026-12-04 — Home nav opens the static homepage in its own window (0143)
-
-- Status: implemented in source; workspace restart needed to show it.
-- Why: the owner wanted a Home entry above Chats/Projects that displays the
-  static homepage without the chat prompt box.
-- What changed: a Home button above Chats/Projects in the live improved sidebar
-  (`workspace_improvements.html`) and in the base `workspace.py` left panel.
-  `WorkspaceApi.open_home` opens (and reuses) a normal "Freeda Home" window that
-  loads `workspace_home.html`; it is display-only (no `js_api`, no prompt box,
-  normal framed window so it has an OS close button).
-- Verification (2026-12-04, `1d2c2f5` + this change): 3 new tests pass; full suite
-  **1,163 passed, 5 failed** on the same pre-existing cases.
-- References: decision 0143; `workspace_home.html`; `workspace.py`;
-  `workspace_improvements.html`; `tests/test_workspace_improved.py`.
-
 ## 2026-12-03 — W5 task 1 first slice: unified sessions store behind a flag (0142)
 
 - Status: implemented in source behind `FREEDA_SESSIONS_V2` (default off); no
