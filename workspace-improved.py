@@ -1064,13 +1064,19 @@ _BRIDGE_JS = r"""
     }
     return clean;
   }
-  function addEventBlock(eventName, payload) {
+  function addEventBlock(eventName, payload, step) {
     payload = redactEventValue(payload || {}, 0);
     const summary = payload.label || payload.title || payload.message || payload.detail || eventName || 'Event';
     const detail = document.createElement('details'); detail.className = 'trace-thought trace-event';
+    // A step is a folded content block (route, model, notice, session, ...).
+    // The UI-only rows (turn start/finish, status, mode, compaction, ...) still
+    // render in Thought process but carry data-step="0" so they are not counted,
+    // matching the way mobile counts the journal's fold blocks.
+    if (step === false) detail.dataset.step = '0';
     const serialized = JSON.stringify(payload, null, 2);
     detail.innerHTML = '<summary><i data-lucide="activity" class="ui-ico ui-ico-sm text-sky-300/90"></i><span>' + esc(String(summary)) + '</span><span class="trace-thought-preview">' + esc(String(eventName || 'event')) + '</span><i data-lucide="chevron-down" class="ui-ico ui-ico-xs text-slate-500 fold-chevron"></i></summary><pre class="trace-thought-body trace-code">' + esc(serialized) + '</pre>';
     const turn = activityTurn(); if (!turn) return null;
+    delete liveParts['chat-reasoning'];   // a non-reasoning block ends the reasoning segment
     turn.thoughts.appendChild(detail); incrementThoughtCount(turn);
     icons(); scroll(); return detail;
   }
@@ -1092,7 +1098,11 @@ _BRIDGE_JS = r"""
     return fold;
   }
   function incrementThoughtCount(turn) {
-    const count = turn.thoughts ? turn.thoughts.children.length : 0;
+    // Count only step blocks (reasoning / narration / content events); skip the
+    // UI-only rows marked data-step="0" so the desktop count matches mobile.
+    const count = turn.thoughts
+      ? Array.from(turn.thoughts.children).filter((n) => n.dataset.step !== '0').length
+      : 0;
     if (turn.thoughtCount) turn.thoughtCount.textContent = '• ' + count + (count === 1 ? ' step' : ' steps');
   }
   function activityTurn() {
@@ -1523,6 +1533,7 @@ _BRIDGE_JS = r"""
     const el = turn.finalText;
     const raw = String((el && el.dataset.rawMarkdown) || '');
     if (raw.trim()) addThoughtBlock(raw, 'Narration', 'message-square-text');
+    if (raw.trim()) delete liveParts['chat-reasoning'];   // a narration block ends the reasoning segment
     if (el) el.remove();
     turn.finalText = null;
     if (turn.response) turn.response.classList.add('hidden');
@@ -1751,6 +1762,9 @@ _BRIDGE_JS = r"""
   function liveReasonEnd(p) { const s = p && liveParts[p.key]; if (s && typeof p.text === 'string' && p.text) { s.raw = p.text; const body = s.el.querySelector('.trace-thought-body'); if (body) body.innerHTML = mdRender(s.raw); const preview = s.el.querySelector('.trace-thought-preview'); if (preview) preview.textContent = s.raw.replace(/\s+/g, ' ').slice(0, 96); } }
   function liveToolStart(p) {
     foldResponseAsNarration();
+    // A tool block ends the current reasoning segment, so the next reasoning
+    // event opens a new Thought node (the journal fold splits the same way).
+    delete liveParts['chat-reasoning'];
     toolCard(p || {}, true);
   }
   function liveToolArgs(p) {
@@ -1770,13 +1784,14 @@ _BRIDGE_JS = r"""
   function liveItem(p) {
     if (!p) return;
     const eventName = String(p.kind || 'event');
-    addEventBlock(eventName, p);
+    // 'status' rows (phase labels) are UI chrome, not journal blocks: no step.
+    addEventBlock(eventName, p, p.step !== false && eventName !== 'status');
   }
   function liveStatus(p) { liveItem({ kind: 'status', icon: 'cpu', label: (p && p.label) || 'Status', detail: '' }); }
   function liveCompaction(p) {
     p = p || {};
     if (p.phase === 'start') {
-      compactNode = addEventBlock('context compaction', { phase: 'start', reason: p.reason || 'Compacting context' }); compactRaw = ''; return;
+      compactNode = addEventBlock('context compaction', { phase: 'start', reason: p.reason || 'Compacting context' }, false); compactRaw = ''; return;
     }
     if (p.phase === 'delta') {
       if (compactNode) { compactRaw += String(p.delta || ''); const body = compactNode.querySelector('pre'); if (body) body.textContent = compactRaw; }
@@ -1790,9 +1805,9 @@ _BRIDGE_JS = r"""
     }
     compactNode = null; compactRaw = '';
   }
-  function liveRetry(p) { liveItem({ kind: 'notice', icon: 'refresh-cw', label: 'Retrying' + (p && p.attempt ? ' · attempt ' + p.attempt : ''), detail: (p && p.message) || '' }); }
-  function liveConn(p) { liveItem({ kind: 'notice', icon: (p && p.up) ? 'wifi' : 'wifi-off', label: (p && p.up) ? 'Reconnected' : 'Connection interrupted', detail: (p && p.detail) || '' }); }
-  function liveModel(p) { const model = (p && (p.last || p.selected || p.model || p.agent)) || ''; if (model) liveItem({ kind: 'status', icon: 'cpu', label: 'Model / agent', detail: model }); }
+  function liveRetry(p) { liveItem({ kind: 'notice', step: false, icon: 'refresh-cw', label: 'Retrying' + (p && p.attempt ? ' · attempt ' + p.attempt : ''), detail: (p && p.message) || '' }); }
+  function liveConn(p) { liveItem({ kind: 'notice', step: false, icon: (p && p.up) ? 'wifi' : 'wifi-off', label: (p && p.up) ? 'Reconnected' : 'Connection interrupted', detail: (p && p.detail) || '' }); }
+  function liveModel(p) { const model = (p && (p.last || p.selected || p.model || p.agent)) || ''; if (model) liveItem({ kind: 'model', icon: 'cpu', label: 'Model / agent', detail: model }); }
   function liveIdle() { if (cur) endAssistant(true); else { busy = false; renderSend(); } try { Orb.setState('idle'); } catch (_) {} }
 
   // -- mode ---------------------------------------------------------------
@@ -2298,7 +2313,7 @@ _BRIDGE_JS = r"""
         for (const k of Object.keys(liveParts)) delete liveParts[k];
         for (const k of Object.keys(toolCards)) delete toolCards[k];
         busy = true; renderSend(); startAssistant(); this.setState('thinking');
-        addEventBlock('turn_start', { mode: currentMode, active: true });
+        addEventBlock('turn_start', { mode: currentMode, active: true }, false);
         logLine('turn started in ' + currentMode);
       }
       else if (kind === 'text') { this.setState('speaking'); appendText(p.text || ''); }
@@ -2322,7 +2337,7 @@ _BRIDGE_JS = r"""
       else if (kind === 'notice') liveItem(Object.assign({ kind: 'notice' }, p));
       else if (kind === 'status') liveStatus(p);
       else if (kind === 'compaction') liveCompaction(p);
-      else if (kind === 'ide') { addEventBlock('IDE activity', { kind: p.kind || 'event' }); ideForward(p.kind, p.payload); }
+      else if (kind === 'ide') { addEventBlock('IDE activity', { kind: p.kind || 'event' }, false); ideForward(p.kind, p.payload); }
       else if (kind === 'brain_model') {
         liveModel(p);
         currentTurnModel = String(p.label || [p.provider, p.model].filter(Boolean).join('/'));
@@ -2343,21 +2358,21 @@ _BRIDGE_JS = r"""
         attachRecovery(root);
       }
       else if (kind === 'done') {
-        addEventBlock('turn complete', { status: 'done' });
+        addEventBlock('turn complete', { status: 'done' }, false);
         this.setState('idle'); endAssistant(true); latestTurnUnseen = false; paintLatestButton(); refreshSessions(); refreshModelInfo();
         logLine('turn finished');
       }
-      else if (kind === 'mode') { if (cur) addEventBlock('mode changed', p); if (p.mode) setModeUI(p.mode); }
+      else if (kind === 'mode') { if (cur) addEventBlock('mode changed', p, false); if (p.mode) setModeUI(p.mode); }
       else if (kind === 'model') {
         addEventBlock('model selected', p); refreshModelInfo();
         currentTurnModel = String(p.name || [p.backend, p.id].filter(Boolean).join('/'));
         if (cur && currentTurnModel) setTurnMetrics(cur, { model: currentTurnModel });
       }
-      else if (kind === 'activity_event') addEventBlock(p.event || 'event', p.payload || {});
+      else if (kind === 'activity_event') addEventBlock(p.event || 'event', p.payload || {}, false);
       else if (kind === 'route' || kind === 'brain_switch') addEventBlock(kind, p);
-      else if (kind === 'approval_request') { addEventBlock('approval requested', p); approvalCard(p); }
+      else if (kind === 'approval_request') { addEventBlock('approval requested', p, false); approvalCard(p); }
       else if (kind === 'approval_closed') {
-        addEventBlock('approval closed', p);
+        addEventBlock('approval closed', p, false);
         if (approvalCurrent && approvalCurrent === String(p.id || '')) hideApproval();
         logLine('approval withdrawn: ' + (p.reason || p.id || ''));
       }

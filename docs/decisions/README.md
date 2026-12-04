@@ -42,6 +42,7 @@ Format follows the spec: question, finding, consequence.
 - `0142-w5-sessions-store-first-slice.md` — add a per-principal `sessions` table (`freeda_core/sessions_store.py`) behind `FREEDA_SESSIONS_V2` (default off) as the first slice of W5 task 1; no reader wired yet.
 - `0143-home-view-over-centre-column.md` — the Home nav replaces the centre column with `workspace_home.html` as an in-workspace, display-only view (no prompt box), not a separate window.
 - `0144-improved-workspace-opens-on-home.md` — the improved workspace shows the Home view by default on start, with the chat one click away.
+- `0145-thought-count-follows-the-journal-fold.md` — the desktop's Thought-process step count uses mobile's rule: folded content blocks (reasoning/narration/route/model/notice/session), tools separate, UI-only events not counted, reasoning split at each block boundary.
 
 ## Template
 

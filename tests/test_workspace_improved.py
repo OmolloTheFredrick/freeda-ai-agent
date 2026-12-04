@@ -321,6 +321,30 @@ def test_home_nav_swaps_the_centre_column_to_the_homepage(improved):
     assert "function bootHomeView()" in page
     assert "addEventListener('pywebviewready', bootHomeView)" in page
     assert "document.body.dataset.homeBooted" in page
+
+
+def test_thought_count_matches_the_mobile_journal_rule(improved):
+    js = improved._BRIDGE_JS
+    # Only step blocks are counted; UI-only rows carry data-step="0".
+    assert "filter((n) => n.dataset.step !== '0')" in js
+    assert "if (step === false) detail.dataset.step = '0';" in js
+    # The UI-only events are not steps (mobile's journal never records them).
+    for call in (
+        "addEventBlock('turn_start', { mode: currentMode, active: true }, false)",
+        "addEventBlock('turn complete', { status: 'done' }, false)",
+        "addEventBlock('mode changed', p, false)",
+        "addEventBlock('IDE activity', { kind: p.kind || 'event' }, false)",
+        "addEventBlock(p.event || 'event', p.payload || {}, false)",
+        "addEventBlock('approval requested', p, false)",
+        "addEventBlock('approval closed', p, false)",
+        "'context compaction', { phase: 'start', reason: p.reason || 'Compacting context' }, false",
+    ):
+        assert call in js, call
+    # status rows are not steps; model rows are (the journal records `model`).
+    assert "eventName !== 'status'" in js
+    assert "kind: 'model', icon: 'cpu', label: 'Model / agent'" in js
+    # reasoning splits at each non-reasoning block, mirroring the fold.
+    assert js.count("delete liveParts['chat-reasoning'];") >= 3
     # ImprovedApi inherits the accessor from the base WorkspaceApi.
     assert hasattr(improved.ImprovedApi, "home_html")
 

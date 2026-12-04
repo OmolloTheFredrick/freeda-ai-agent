@@ -1,3 +1,19 @@
+## 2026-12-04 — Thought-process step count follows the journal fold (0145)
+
+- Status: implemented in source; workspace restart needed to show it.
+- Why: the improved desktop and mobile showed different "Thought process · N
+  steps" counts for the same turn.
+- What changed: on the desktop a step is now a folded content block (reasoning,
+  narration, route, brain_switch, model, notice, session), tools stay separate,
+  and the UI-only rows (turn start/finish, status, mode, IDE, activity,
+  compaction, approval, retry/reconnect) render but are not counted
+  (`data-step="0"`). Reasoning splits at each non-reasoning block like the
+  journal fold, instead of collapsing to one node.
+- Verification (2026-12-04, `dc41f06` + this change): the new test passes; full
+  suite **1,163 passed, 5 failed** on the same pre-existing cases.
+- References: decision 0145; `workspace-improved.py`;
+  `tests/test_workspace_improved.py`.
+
 ## 2026-12-04 — the improved workspace opens on the Home view (0144)
 
 - Status: implemented in source; workspace restart needed to show it.
