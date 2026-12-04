@@ -317,6 +317,10 @@ def test_home_nav_swaps_the_centre_column_to_the_homepage(improved):
     # item hides it again.
     assert "bridgeCall('home_html')" in page and "frame.srcdoc = html" in page
     assert "if (nb && nb.id !== 'homeNavBtn') hideHome();" in page
+    # The view is shown on start once the bridge is ready (with a retry).
+    assert "function bootHomeView()" in page
+    assert "addEventListener('pywebviewready', bootHomeView)" in page
+    assert "document.body.dataset.homeBooted" in page
     # ImprovedApi inherits the accessor from the base WorkspaceApi.
     assert hasattr(improved.ImprovedApi, "home_html")
 

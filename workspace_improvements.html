@@ -1862,6 +1862,19 @@
   });
   window.showHome = showHome;
   window.hideHome = hideHome;
+  // The improved workspace opens on Home; Chats/Projects are one click away.
+  let homeBootTries = 0;
+  function bootHomeView() {
+    if (document.body.dataset.homeBooted === '1') return;
+    if (!(window.pywebview && window.pywebview.api)) {
+      if (homeBootTries++ < 40) setTimeout(bootHomeView, 100);
+      return;
+    }
+    document.body.dataset.homeBooted = '1';
+    showHome(document.getElementById('homeNavBtn'));
+  }
+  window.addEventListener('pywebviewready', bootHomeView);
+  window.addEventListener('load', function () { setTimeout(bootHomeView, 0); });
 </script>
 </body>
 </html>

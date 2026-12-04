@@ -1,3 +1,14 @@
+## 2026-12-04 — the improved workspace opens on the Home view (0144)
+
+- Status: implemented in source; workspace restart needed to show it.
+- Why: the owner wanted the Home view displayed by default on start.
+- What changed: `bootHomeView()` shows the Home view once the bridge is ready
+  (`pywebviewready`, with a `load` fallback and a short retry), so startup lands
+  on Home with the chat one click away. A bridge-less render still shows the chat.
+- Verification (2026-12-04): the Home test asserts the boot wiring; full suite
+  **1,162 passed, 5 failed** on the same pre-existing cases.
+- References: decision 0144, 0143; `workspace_improvements.html`.
+
 ## 2026-12-04 — Home is an in-workspace view over the centre column (0143)
 
 - Status: implemented in source; workspace restart needed to show it.

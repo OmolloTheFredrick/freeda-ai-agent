@@ -41,6 +41,7 @@ Format follows the spec: question, finding, consequence.
 - `0141-session-index-readers-and-writers.md` — inventory every reader/writer of `sessions.json`, `code_sessions.json`, `copilot_sessions.json` and `session_principals.json`, plus the (currently inert) `parent` field and the workspace list/adopt/resume path; the W5 pre-check (W0 item b).
 - `0142-w5-sessions-store-first-slice.md` — add a per-principal `sessions` table (`freeda_core/sessions_store.py`) behind `FREEDA_SESSIONS_V2` (default off) as the first slice of W5 task 1; no reader wired yet.
 - `0143-home-view-over-centre-column.md` — the Home nav replaces the centre column with `workspace_home.html` as an in-workspace, display-only view (no prompt box), not a separate window.
+- `0144-improved-workspace-opens-on-home.md` — the improved workspace shows the Home view by default on start, with the chat one click away.
 
 ## Template
 
