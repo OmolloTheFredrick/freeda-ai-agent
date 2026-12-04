@@ -301,3 +301,57 @@ def test_voice_starts_off_and_the_toggle_owns_its_state(improved):
     assert '<line x1="22" y1="9" x2="16" y2="15"/>' in sync      # muted speaker
     assert 'id="speechStatusLabel" class="tag">Voice Off</span>' in improved.build_page()
     assert 'os.environ["FREEDA_TTS"] = "0"' in SOURCE.read_text()
+
+
+def test_home_nav_sits_above_chats_and_projects(improved):
+    page = improved.build_page()
+    assert "<span>Home</span>" in page
+    assert "bridgeCall('open_home')" in page
+    # Home renders before Chats and before Projects in the sidebar nav.
+    assert page.index("<span>Home</span>") < page.index("<span>Chats</span>")
+    assert page.index("<span>Chats</span>") < page.index("<span>Projects</span>")
+    # bridgeCall is exposed on window so the inline onclick can reach it.
+    assert "window.bridgeCall = bridgeCall;" in improved._BRIDGE_JS
+    # ImprovedApi inherits the opener from the base WorkspaceApi.
+    assert hasattr(improved.ImprovedApi, "open_home")
+
+
+def test_the_home_page_is_the_workspace_home_asset(improved):
+    import workspace
+
+    html = workspace._home_page()
+    assert "AI Assistant Workspace" in html
+    assert "<textarea" not in html  # display-only: no prompt box
+
+
+def test_open_home_creates_one_plain_window_and_reuses_it(improved, monkeypatch):
+    import workspace
+
+    calls = []
+
+    class _Event:
+        def __iadd__(self, fn):
+            return self
+
+    class _Events:
+        closed = _Event()
+
+    class FakeWindow:
+        events = _Events()
+
+        def show(self):
+            calls.append("show")
+
+    def fake_create(title, **kwargs):
+        calls.append(("create", title))
+        return FakeWindow()
+
+    monkeypatch.setattr(workspace.webview, "create_window", fake_create)
+    api = workspace.WorkspaceApi()
+    assert api.open_home() == {"ok": True}
+    created = [c for c in calls if isinstance(c, tuple)]
+    assert len(created) == 1 and created[0][1] == "Freeda Home"
+    # A second click reuses the window instead of stacking a duplicate.
+    assert api.open_home() == {"ok": True, "reused": True}
+    assert len([c for c in calls if isinstance(c, tuple)]) == 1
+    assert "show" in calls
