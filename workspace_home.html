@@ -1,0 +1,3161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Assistant Workspace</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    body {
+      background-color: #061634;
+      background-image:
+        linear-gradient(90deg, rgba(45, 136, 255, 0.055) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(45, 136, 255, 0.035) 1px, transparent 1px),
+        radial-gradient(ellipse at 50% 0%, rgba(16, 62, 138, 0.42) 0%, rgba(6, 22, 52, 0.96) 72%);
+      background-size: 96px 100%, 100% 96px, 100% 100%;
+      background-attachment: fixed;
+      color: #f0f6ff;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      scroll-behavior: smooth;
+    }
+
+    /* Custom subtle cobalt-navy scrollbar for vertical scrolling */
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: #061634;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #14376b;
+      border-radius: 9999px;
+      border: 2px solid #061634;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #1f549e;
+    }
+
+    /* Quick action pill styling matching the Freeda cobalt blueprint theme */
+    .action-pill {
+      background-color: rgba(8, 30, 68, 0.85);
+      border: 1px solid #164480;
+      color: #dceafe;
+      border-radius: 6px;
+      padding: 0.68rem 1.35rem;
+      font-size: 0.92rem;
+      font-weight: 400;
+      letter-spacing: -0.005em;
+      line-height: 1.25;
+      transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .action-pill:hover {
+      background-color: rgba(13, 45, 99, 0.92);
+      border-color: #2d88ff;
+      color: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 0 22px -4px rgba(45, 136, 255, 0.38);
+    }
+
+    .action-pill:active {
+      transform: translateY(0);
+    }
+
+    /* Command palette & Chief of Staff widget card styling */
+    .glass-panel {
+      background: rgba(7, 25, 58, 0.94);
+      backdrop-filter: blur(18px);
+      border: 1px solid #1b4f94;
+      box-shadow: 0 24px 60px -12px rgba(2, 10, 26, 0.88), inset 0 1px 0 rgba(96, 175, 255, 0.14);
+    }
+
+    .cos-card {
+      background: linear-gradient(170deg, rgba(9, 32, 72, 0.86) 0%, rgba(6, 22, 52, 0.94) 100%);
+      border: 1px solid #154078;
+      border-radius: 8px;
+      box-shadow: inset 0 1px 0 rgba(86, 175, 255, 0.08);
+      transition: border-color 220ms ease, transform 220ms ease, box-shadow 220ms ease;
+    }
+
+    .cos-card:hover {
+      border-color: #2d88ff;
+      box-shadow: 0 16px 38px -12px rgba(2, 10, 26, 0.85), 0 0 24px -8px rgba(45, 136, 255, 0.32);
+    }
+
+    .btn-approve {
+      background: linear-gradient(135deg, #2d9cff 0%, #1677ff 100%);
+      color: #ffffff;
+      border: 1px solid rgba(135, 212, 255, 0.48);
+      box-shadow: 0 0 16px -4px rgba(45, 156, 255, 0.55);
+      transition: all 160ms ease;
+    }
+
+    .btn-approve:hover {
+      filter: brightness(1.1);
+      box-shadow: 0 0 22px rgba(45, 156, 255, 0.65);
+    }
+
+    .btn-secondary {
+      background: rgba(11, 38, 84, 0.82);
+      color: #c8defa;
+      border: 1px solid #194b8c;
+      transition: all 160ms ease;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(16, 52, 112, 0.95);
+      border-color: #2d88ff;
+      color: #ffffff;
+    }
+
+    /* Custom subtle dark-navy scrollbar for vertical scrolling */
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: #091128;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #1d2b57;
+      border-radius: 9999px;
+      border: 2px solid #091128;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #2f4587;
+    }
+
+    /* Quick action pill styling matching the dark navy aesthetic */
+    .action-pill {
+      background-color: #131c3d;
+      border: 1px solid #2b3867;
+      color: #e2e8f0;
+      border-radius: 6px;
+      padding: 0.68rem 1.35rem;
+      font-size: 0.92rem;
+      font-weight: 400;
+      letter-spacing: -0.005em;
+      line-height: 1.25;
+      transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .action-pill:hover {
+      background-color: #19244d;
+      border-color: #3d5091;
+      color: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 24px -6px rgba(4, 10, 28, 0.75);
+    }
+
+    .action-pill:active {
+      transform: translateY(0);
+    }
+
+    /* Command palette & Chief of Staff widget card styling */
+    .glass-panel {
+      background: rgba(14, 21, 46, 0.94);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(64, 84, 145, 0.55);
+      box-shadow: 0 24px 60px -12px rgba(4, 8, 20, 0.85);
+    }
+
+    .cos-card {
+      background: linear-gradient(165deg, rgba(19, 28, 61, 0.88) 0%, rgba(12, 19, 43, 0.94) 100%);
+      border: 1px solid rgba(43, 56, 103, 0.85);
+      border-radius: 8px;
+      transition: border-color 220ms ease, transform 220ms ease, box-shadow 220ms ease;
+    }
+
+    .cos-card:hover {
+      border-color: rgba(56, 189, 248, 0.42);
+      box-shadow: 0 18px 40px -14px rgba(3, 9, 26, 0.85);
+    }
+
+    .btn-approve {
+      background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+      color: #ffffff;
+      border: 1px solid rgba(125, 211, 252, 0.4);
+      transition: all 160ms ease;
+    }
+
+    .btn-approve:hover {
+      filter: brightness(1.1);
+      box-shadow: 0 0 18px rgba(14, 165, 233, 0.4);
+    }
+
+    .btn-secondary {
+      background: rgba(25, 36, 77, 0.75);
+      color: #cbd5e1;
+      border: 1px solid rgba(61, 80, 145, 0.7);
+      transition: all 160ms ease;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(35, 50, 102, 0.9);
+      color: #ffffff;
+    }
+
+    /* Left-accent border strips for Live Situation & Pending Approvals */
+    .accent-left-blue {
+      position: relative;
+    }
+    .accent-left-blue::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 10px;
+      bottom: 10px;
+      width: 3px;
+      border-radius: 2px;
+      background: #0ea5e9;
+    }
+
+    /* Freeda Holographic Wordmark */
+    .freeda-wordmark {
+      text-shadow:
+        0 0 10px rgba(56, 189, 248, 0.9),
+        0 0 24px rgba(0, 140, 255, 0.75),
+        0 0 42px rgba(0, 95, 255, 0.55);
+      letter-spacing: 0.015em;
+    }
+
+    @keyframes scrollWheelPulse {
+      0%, 100% {
+        transform: translateY(0);
+        opacity: 1;
+      }
+      60% {
+        transform: translateY(6px);
+        opacity: 0.3;
+      }
+    }
+
+    @keyframes chevronFloat {
+      0%, 100% {
+        transform: translateY(0);
+      }
+      50% {
+        transform: translateY(4px);
+      }
+    }
+
+    .animate-scroll-dot {
+      animation: scrollWheelPulse 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+
+    .animate-chevron-float {
+      animation: chevronFloat 1.8s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen w-full bg-[#061634] relative flex flex-col justify-between selection:bg-sky-500/25 selection:text-sky-100">
+
+  <!-- Main Scrollable Content Container -->
+  <main class="w-full flex-1 flex flex-col justify-start pb-20 px-6 sm:pl-[8.5%] md:pl-[9.5%] lg:pl-[10.5%] pr-6 sm:pr-[8.5%] md:pr-[9.5%] lg:pr-[10.5%] max-w-[1440px] mx-auto relative z-10">
+    <!-- Full-Viewport Hero Section -->
+    <section aria-label="Freeda Hero Workspace" class="min-h-[100dvh] w-full flex flex-col justify-between pt-[11vh] sm:pt-[14vh] pb-8">
+      <div>
+        <!-- Top Header Row: Connected, Weather/Date Widget, and Salutations on Separate Rows -->
+        <div class="w-full flex items-start justify-between gap-4">
+          <div class="flex flex-col items-start">
+            <!-- Row 1: Connected Indicator -->
+            <div class="flex items-center gap-2 text-xs font-medium text-[#7fa4d4] mb-5">
+              <span class="w-1.5 h-1.5 rounded-full bg-[#38bdf8]"></span>
+              <span>Connected</span>
+            </div>
+
+            <!-- Row 2: Mini Two-Column Date/Time & Weather/Location Widget (Separate Row) -->
+            <div
+              aria-label="Current Date, Time, and Weather"
+              class="mb-6 grid grid-cols-1 sm:grid-cols-[auto_auto] items-start gap-5 sm:gap-8"
+            >
+              <!-- Left Column: Date & Large Time -->
+              <div class="flex flex-col justify-start leading-relaxed">
+                <div id="heroDateDisplay" class="text-[13px] font-medium text-[#cbd5e1] tracking-[-0.005em] leading-[1.65]">
+                  Fri, Dec 4
+                </div>
+                <div id="heroClockDisplay" class="mt-1 text-[25px] sm:text-[27px] font-semibold text-[#f8fafc] tracking-[-0.02em] leading-[1.2]">
+                  10:12 AM
+                </div>
+              </div>
+
+              <!-- Right Column: Weather & Location -->
+              <div class="flex items-start gap-3.5 leading-relaxed">
+                <svg class="w-10 h-9 shrink-0 mt-1" viewBox="0 0 48 40" fill="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="heroMiniCloudGrad" x1="12" y1="12" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#ffffff" />
+                      <stop offset="100%" stop-color="#b9d6ff" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M33 7.5a7.5 7.5 0 0 0 6.8 10.6 7.5 7.5 0 1 1-6.8-10.6Z" fill="#7dd3fc" opacity="0.92" />
+                  <path d="M15.5 33h18.2a6.8 6.8 0 0 0 .8-13.55A9.5 9.5 0 0 0 16.3 17a7.8 7.8 0 0 0-.8 16Z" fill="url(#heroMiniCloudGrad)" />
+                </svg>
+
+                <div class="min-w-0">
+                  <div id="heroLocationDisplay" class="text-[13px] font-medium text-[#cbd5e1] leading-[1.65]">Nairobi</div>
+                  <div class="mt-1 flex items-start gap-3">
+                    <span id="heroTempDisplay" class="text-[25px] sm:text-[27px] font-semibold text-[#f8fafc] leading-[1.1] tracking-tight">26&deg;</span>
+                    <div class="text-[11.5px] leading-[1.6] text-[#7fa4d4] -mt-0.5">
+                      <div>H 26&deg; &nbsp;L 16&deg;</div>
+                      <div id="heroConditionDisplay" class="text-[#94b8e8]">Mostly Cloudy</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 3: Greeting Salutation Heading -->
+            <h1 id="dynamicGreetingHeading" class="text-[32px] sm:text-[38px] font-semibold tracking-[-0.022em] text-[#f8fafc] leading-[1.15]">
+              Welcome, Sir.
+            </h1>
+          </div>
+
+          <!-- Rotating Holographic Blue Network Orb ("Freeda") top-aligned with Connected -->
+          <div
+            id="freedaOrbWrapper"
+            aria-label="Freeda AI Holographic Orb"
+            class="relative freeda-orb-wrapper shrink-0 w-[128px] h-[140px] sm:w-[160px] sm:h-[176px] lg:w-[190px] lg:h-[204px] z-20 pointer-events-auto cursor-pointer select-none flex items-center justify-center"
+          >
+            <!-- Ambient radial halo behind the canvas -->
+            <div
+              class="absolute inset-3 rounded-full pointer-events-none"
+              style="background: radial-gradient(circle at 50% 44%, rgba(0, 132, 255, 0.24) 0%, rgba(0, 85, 220, 0.09) 45%, rgba(9, 17, 40, 0) 72%);"
+            ></div>
+
+            <!-- 3D Holographic Network Canvas -->
+            <canvas id="freedaOrbCanvas" class="w-full h-full block"></canvas>
+
+            <!-- Upright Centered Glowing Wordmark -->
+            <div
+              class="freeda-wordmark absolute inset-x-0 top-[44%] -translate-y-1/2 flex items-center justify-center pointer-events-none"
+            >
+              <span class="text-[14px] sm:text-[17px] lg:text-[19px] font-medium text-[#d8f3ff]">
+                Freeda
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Contextual Tagline Below Date/Weather Widget -->
+        <p id="dynamicSubtitleTagline" class="mt-4 text-[16px] sm:text-[17.5px] font-normal text-[#7fa4d4] tracking-[-0.01em] leading-[1.5]">
+          What are we working on today?
+        </p>
+
+        <!-- Quick Action Pills Row -->
+        <div class="mt-8 sm:mt-10 flex flex-wrap items-center gap-3.5">
+          <button
+            type="button"
+            class="action-pill"
+            data-prompt="Summarize my inbox"
+            data-tool="Gmail"
+          >
+            Summarize my inbox
+          </button>
+
+          <button
+            type="button"
+            class="action-pill"
+            data-prompt="What's on my calendar?"
+            data-tool="Calendar"
+          >
+            What's on my calendar?
+          </button>
+
+          <button
+            type="button"
+            class="action-pill"
+            data-prompt="Check Jira updates"
+            data-tool="Jira"
+          >
+            Check Jira updates
+          </button>
+
+          <button
+            type="button"
+            class="action-pill"
+            data-prompt="Draft a response"
+            data-tool="Composer"
+          >
+            Draft a response
+          </button>
+        </div>
+
+        <!-- Interactive Preview Output Card (Hidden initially so default view matches cleanly) -->
+        <div
+          id="activeTurnCard"
+          class="hidden mt-8 max-w-2xl rounded-lg glass-panel p-5 text-sm text-[#cbd5e1] transition-all duration-200"
+        >
+          <div class="flex items-center justify-between border-b border-[#1e294f] pb-3 mb-3">
+            <div class="flex items-center gap-2.5">
+              <span class="h-2 w-2 rounded-full bg-sky-400 animate-pulse"></span>
+              <span id="activeTurnBadge" class="text-xs font-medium uppercase tracking-wider text-sky-300">Tool</span>
+              <span class="text-[#3e4c7a]">&bull;</span>
+              <span id="activeTurnTitle" class="text-white font-medium">Prompt</span>
+            </div>
+            <button
+              id="closeTurnBtn"
+              type="button"
+              class="text-xs text-[#7986a3] hover:text-white transition-colors px-2 py-1 rounded-md hover:bg-[#1a254d] cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+          <div id="activeTurnBody" class="space-y-2 leading-relaxed"></div>
+        </div>
+      </div>
+
+      <!-- Bottom-Anchored Animated Click-to-Scroll Cue to Freeda's Briefings -->
+      <div class="pt-8 flex items-center">
+        <a
+          href="#cos-rhythm"
+          class="group inline-flex items-center gap-3 px-3.5 py-2 rounded border border-[#164480]/90 bg-[#081e44]/75 hover:bg-[#0d2d63]/90 hover:border-[#2d88ff] text-xs text-[#94b8e8] hover:text-white transition-all shadow-[0_0_20px_-6px_rgba(45,136,255,0.3)]"
+        >
+          <!-- Animated Mouse Scroll Indicator -->
+          <span class="w-4 h-6 rounded-full border border-[#38bdf8]/75 flex justify-center pt-1 shrink-0" aria-hidden="true">
+            <span class="w-1 h-1.5 rounded-full bg-[#38bdf8] animate-scroll-dot"></span>
+          </span>
+          <span class="font-medium tracking-[-0.005em]">Click or scroll for Freeda&rsquo;s Daily &amp; Weekly Briefings</span>
+          <svg
+            class="w-3.5 h-3.5 text-[#38bdf8] animate-chevron-float shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </a>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHIEF OF STAFF OPERATING SYSTEM WIDGETS (DAILY & WEEKLY RHYTHM)       -->
+    <!-- ===================================================================== -->
+    <section id="cos-rhythm" aria-label="Chief of Staff Workspace Widgets" class="pt-10 border-t border-[#143d75]/90 space-y-12">
+      <!-- Section Header -->
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <div class="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[#60b5ff] mb-2">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#38bdf8] animate-pulse"></span>
+            Freeda Chief of Staff &bull; Live Telemetry &amp; Governance
+          </div>
+          <h2 class="text-xl sm:text-2xl font-semibold text-white tracking-[-0.015em]">
+            Daily &amp; Weekly Operating Rhythm
+          </h2>
+          <p class="mt-1 text-sm text-[#7fa4d4] max-w-2xl">
+            Freeda executes scheduled discovery, reflection, and planning silently—surfacing only high-leverage briefings and explicit approval gates for your governance.
+          </p>
+        </div>
+
+        <!-- Rhythm Quick Jump & Governor Status -->
+        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+          <a href="#daily-rhythm" class="px-3.5 py-2 rounded bg-[#09234f] hover:bg-[#0e326e] border border-[#194d91] text-[#d0e5ff] transition-colors">
+            Daily Rhythm (5)
+          </a>
+          <a href="#weekly-rhythm" class="px-3.5 py-2 rounded bg-[#09234f] hover:bg-[#0e326e] border border-[#194d91] text-[#d0e5ff] transition-colors">
+            Sunday Review (3)
+          </a>
+          <span id="selfVersionBadge" class="px-3.5 py-2 rounded bg-[#0c316b]/80 border border-[#2d88ff]/45 text-[#6ec1ff] font-medium font-mono">
+            self_version: v1.4.2
+          </span>
+        </div>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- TOP 4-CARD AMBIENT TELEMETRY STRIP (TIME, INBOX, WORK, JIRA)        -->
+      <!-- =================================================================== -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- 1. LOCAL TIME & NAIROBI CONTEXT (Styled after Freeda Context Card) -->
+        <article class="cos-card p-5 flex flex-col justify-between">
+          <div>
+            <!-- Top Date & Live Time Strip -->
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#154078]/80 text-xs">
+              <span id="liveDateDisplay" class="text-[#7fa4d4] font-medium">Fri, Dec 4</span>
+              <span id="liveClockDisplay" class="font-mono font-medium text-[#f8fafc]">01:45 AM</span>
+            </div>
+
+            <!-- Weather Header: Cloud + Moon/Sun Graphic + Nairobi 26° H 26° L 16° Mostly Cloudy -->
+            <div class="mt-3.5 flex items-center gap-3.5">
+              <div class="relative w-11 h-10 shrink-0 flex items-center justify-center" aria-hidden="true">
+                <!-- Crescent Moon / Sun Accent -->
+                <svg class="w-11 h-10" viewBox="0 0 48 40" fill="none">
+                  <defs>
+                    <linearGradient id="freedaCloudGrad" x1="12" y1="12" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#ffffff" />
+                      <stop offset="100%" stop-color="#b9d6ff" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M33 7.5a7.5 7.5 0 0 0 6.8 10.6 7.5 7.5 0 1 1-6.8-10.6Z" fill="#7dd3fc" opacity="0.9" />
+                  <path d="M15.5 33h18.2a6.8 6.8 0 0 0 .8-13.55A9.5 9.5 0 0 0 16.3 17a7.8 7.8 0 0 0-.8 16Z" fill="url(#freedaCloudGrad)" />
+                </svg>
+              </div>
+
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-[#cbd5e1]">Nairobi</div>
+                <div class="mt-0.5 flex items-start gap-2.5">
+                  <span class="text-[28px] font-semibold text-[#f8fafc] leading-none tracking-tight">26&deg;</span>
+                  <div class="text-[11px] leading-[1.42] text-[#7fa4d4]">
+                    <div>H 26&deg; &nbsp;L 16&deg;</div>
+                    <div class="text-[#94b8e8]">Mostly Cloudy</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Compact Divider & Next Event Preview -->
+          <div class="mt-4 pt-3 border-t border-[#154078]/80 flex items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+              <svg class="w-3.5 h-3.5 text-[#38bdf8] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+              <span class="text-[#cbd5e1] truncate">Sprint Alignment</span>
+            </div>
+            <span class="font-mono text-[11px] text-[#7fa4d4] shrink-0">10:30 AM</span>
+          </div>
+        </article>
+
+        <!-- 2. EMAIL INBOX -->
+        <article class="cos-card p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium uppercase tracking-wider text-[#7f8ca8]">EMAIL INBOX</span>
+              <span class="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
+                3 Unread
+              </span>
+            </div>
+
+            <div class="mt-3.5 space-y-3">
+              <div class="flex items-start gap-2.5">
+                <span class="w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>
+                <div class="min-w-0">
+                  <div class="text-[13.5px] font-medium text-[#f8fafc] truncate">Product Design Sync</div>
+                  <div class="text-xs text-[#7f8ca8] truncate">Tokens ready for sign-off.</div>
+                </div>
+              </div>
+
+              <div class="flex items-start gap-2.5">
+                <span class="w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>
+                <div class="min-w-0">
+                  <div class="text-[13.5px] font-medium text-[#f8fafc] truncate">Q4 Infrastructure Review</div>
+                  <div class="text-xs text-[#7f8ca8] truncate">Latency benchmarks improved.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-1">
+            <button
+              type="button"
+              data-trigger-prompt="Summarize my inbox"
+              data-trigger-tool="Gmail"
+              class="telemetry-action-btn inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer"
+            >
+              <span>Summarize all</span>
+              <span aria-hidden="true">&rarr;</span>
+            </button>
+          </div>
+        </article>
+
+        <!-- 3. RECENT WORK -->
+        <article class="cos-card p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-[#7f8ca8]">
+              <span>RECENT WORK</span>
+              <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+              </svg>
+            </div>
+
+            <div class="mt-3.5 space-y-3">
+              <div class="flex items-start gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8] mt-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+                <div class="min-w-0">
+                  <div class="text-[13px] font-mono text-[#f8fafc] truncate">agent.py</div>
+                  <div class="text-xs text-[#7f8ca8]">Modified 10m ago</div>
+                </div>
+              </div>
+
+              <div class="flex items-start gap-2.5">
+                <svg class="w-4 h-4 text-amber-400 mt-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+                <div class="min-w-0">
+                  <div class="text-[13px] font-mono text-[#f8fafc] truncate">local_qwen_client.py</div>
+                  <div class="text-xs text-[#7f8ca8]">Modified 2h ago</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-1">
+            <a href="#daily-rhythm" class="inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors">
+              <span>Reveal all</span>
+              <span aria-hidden="true">&rarr;</span>
+            </a>
+          </div>
+        </article>
+
+        <!-- 4. JIRA -->
+        <article class="cos-card p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium uppercase tracking-wider text-[#7f8ca8]">JIRA</span>
+              <span class="px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/30 text-[11px] font-mono text-indigo-300">
+                Sprint 42
+              </span>
+            </div>
+
+            <div class="mt-3.5 space-y-3">
+              <div class="flex items-start gap-2.5">
+                <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-mono text-emerald-400 shrink-0">
+                  Done
+                </span>
+                <div class="min-w-0">
+                  <div class="text-[13px] font-semibold text-[#f8fafc]">CORE-412</div>
+                  <div class="text-xs text-[#7f8ca8] truncate">Live turn refresh state</div>
+                </div>
+              </div>
+
+              <div class="flex items-start gap-2.5">
+                <span class="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/30 text-[11px] font-mono text-amber-300 shrink-0">
+                  In Rev
+                </span>
+                <div class="min-w-0">
+                  <div class="text-[13px] font-semibold text-[#f8fafc]">CORE-419</div>
+                  <div class="text-xs text-[#7f8ca8] truncate">Slash tool command p...</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-1">
+            <button
+              type="button"
+              data-trigger-prompt="Check Jira updates"
+              data-trigger-tool="Jira"
+              class="telemetry-action-btn inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer"
+            >
+              <span>View board</span>
+              <span aria-hidden="true">&rarr;</span>
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- MAIN COCKPIT GRID: LIVE SITUATION + BRIEFINGS (LEFT) & RAIL (RIGHT) -->
+      <!-- =================================================================== -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- LEFT/CENTER COLUMN (8 cols) -->
+        <div class="lg:col-span-8 space-y-5">
+          <!-- LIVE SITUATION 3-COLUMN CARD -->
+          <article class="cos-card accent-left-blue p-5 sm:p-6">
+            <div class="flex items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+              <div class="flex items-center gap-2.5">
+                <span class="w-2 h-2 rounded-full bg-[#38bdf8]"></span>
+                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Live Situation</h3>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-400/30 text-xs font-medium text-emerald-400">
+                Synced
+              </span>
+            </div>
+
+            <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 md:divide-x md:divide-[#1e294f]">
+              <!-- NOW -->
+              <div class="space-y-2">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-[#64748b]">NOW</div>
+                <div class="flex items-center gap-2 text-[13px] text-[#cbd5e1]">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
+                  <span>Phone &middot; Work</span>
+                </div>
+                <div class="flex items-center gap-2 text-[13px] text-[#cbd5e1]">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#38bdf8] animate-pulse shrink-0"></span>
+                  <span class="font-mono text-xs">jcode-worker #2 (running)</span>
+                </div>
+              </div>
+
+              <!-- TODAY -->
+              <div class="md:pl-4 space-y-2">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-[#64748b]">TODAY</div>
+                <div class="text-[13px] text-[#7f8ca8]">
+                  Projects: <span class="font-mono text-xs text-[#f8fafc]">freeda-ai, grabtv</span>
+                </div>
+                <div class="text-[13px] text-[#7f8ca8]">
+                  Decisions: <span class="text-[#f8fafc]">3 recorded</span>
+                </div>
+              </div>
+
+              <!-- RELATED -->
+              <div class="md:pl-4 space-y-2">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-[#64748b]">RELATED</div>
+                <div class="px-2.5 py-1 rounded-md bg-[#091128]/90 border border-[#1e294f] text-xs font-mono text-[#cbd5e1] truncate">
+                  Fact: mcp&lt;2 pin
+                </div>
+                <div class="px-2.5 py-1 rounded-md bg-[#091128]/90 border border-[#1e294f] text-xs font-mono text-[#cbd5e1] truncate">
+                  Skill: pin-mcp-v1
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- TODAY'S BRIEFING SUMMARY CARD -->
+          <article class="cos-card p-5 sm:p-6">
+            <div class="flex items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Today&rsquo;s Briefing</h3>
+              </div>
+              <span class="text-xs text-[#64748b] font-mono">Generated 07:00 AM</span>
+            </div>
+
+            <div class="mt-4 space-y-3">
+              <!-- Row 1: Career Discovery -->
+              <div class="p-3.5 rounded-md bg-[#091128]/85 border border-[#1e294f] flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3.5 min-w-0">
+                  <div class="w-9 h-9 rounded-md bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4 text-indigo-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+                      <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-[14px] font-medium text-[#f8fafc]">Career Discovery</div>
+                    <p class="text-xs text-[#7f8ca8] truncate">
+                      5 new matches. Top: Senior AI Engineer @ TechCorp (9.2). 3 drafts ready.
+                    </p>
+                  </div>
+                </div>
+                <a href="#career-briefing-card" class="text-xs font-medium text-[#38bdf8] hover:text-sky-300 shrink-0 transition-colors">
+                  Review
+                </a>
+              </div>
+
+              <!-- Row 2: Yesterday's Reflection -->
+              <div class="p-3.5 rounded-md bg-[#091128]/85 border border-[#1e294f] flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3.5 min-w-0">
+                  <div class="w-9 h-9 rounded-md bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <polyline points="9 12 11 14 15 10" />
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-[14px] font-medium text-[#f8fafc]">Yesterday&rsquo;s Reflection</div>
+                    <p class="text-xs text-[#7f8ca8] truncate">
+                      14 turns across 3 projects. Learned: Pin mcp&lt;2. 2 open items remain.
+                    </p>
+                  </div>
+                </div>
+                <a href="#daily-reflection-card" class="text-xs font-medium text-[#38bdf8] hover:text-sky-300 shrink-0 transition-colors">
+                  Read Digest
+                </a>
+              </div>
+            </div>
+          </article>
+
+          <!-- CALENDAR & MEETINGS WIDGET -->
+          <article id="calendar-meetings-card" class="cos-card p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Calendar &amp; Meetings</h3>
+                <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
+                  3 today
+                </span>
+              </div>
+              <span class="text-xs text-[#7f8ca8] font-mono">Fri, Dec 4 &bull; EAT</span>
+            </div>
+
+            <div class="mt-4 divide-y divide-[#1e294f]">
+              <!-- Meeting 1 -->
+              <div class="py-3 first:pt-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <div class="px-2.5 py-1 rounded bg-[#091128] border border-[#1e294f] text-xs font-mono text-sky-300 shrink-0">
+                    10:30
+                  </div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[14px] font-medium text-[#f8fafc] truncate">Architecture &amp; Sprint Alignment</span>
+                      <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-400 shrink-0">
+                        Next
+                      </span>
+                    </div>
+                    <p class="mt-0.5 text-xs text-[#7f8ca8] truncate">
+                      10:30 &ndash; 11:00 AM &bull; Google Meet &bull; 4 attendees &bull; Brief prepared
+                    </p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    data-meeting-prep="Architecture & Sprint Alignment"
+                    data-meeting-notes="Agenda: Review CORE-419 slash palette PR, confirm Qwen local latency targets, and assign W5 milestones."
+                    class="meeting-prep-btn px-2.5 py-1.5 rounded btn-secondary text-xs font-medium cursor-pointer"
+                  >
+                    Prep Brief
+                  </button>
+                  <button
+                    type="button"
+                    data-meeting-join="Architecture & Sprint Alignment"
+                    class="meeting-join-btn px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer"
+                  >
+                    Join
+                  </button>
+                </div>
+              </div>
+
+              <!-- Meeting 2 -->
+              <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <div class="px-2.5 py-1 rounded bg-[#091128] border border-[#1e294f] text-xs font-mono text-[#cbd5e1] shrink-0">
+                    14:00
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-[14px] font-medium text-[#f8fafc] truncate">Executive Product Walkthrough</div>
+                    <p class="mt-0.5 text-xs text-[#7f8ca8] truncate">
+                      02:00 &ndash; 02:45 PM &bull; Zoom &bull; Product &amp; Design Leads
+                    </p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    data-meeting-prep="Executive Product Walkthrough"
+                    data-meeting-notes="Key demo flow: Live Situation telemetry, two-step Career Briefing approval gate, and Sunday Self-Digest ratification."
+                    class="meeting-prep-btn px-2.5 py-1.5 rounded btn-secondary text-xs font-medium cursor-pointer"
+                  >
+                    Prep Brief
+                  </button>
+                  <button
+                    type="button"
+                    data-meeting-join="Executive Product Walkthrough"
+                    class="meeting-join-btn px-3 py-1.5 rounded btn-secondary text-xs font-medium cursor-pointer"
+                  >
+                    Join
+                  </button>
+                </div>
+              </div>
+
+              <!-- Appointment 3 -->
+              <div class="py-3 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <div class="px-2.5 py-1 rounded bg-[#091128] border border-[#1e294f] text-xs font-mono text-amber-300 shrink-0">
+                    16:30
+                  </div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[14px] font-medium text-[#f8fafc] truncate">TechCorp Technical Intro Call</span>
+                      <span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300 shrink-0">
+                        Tentative
+                      </span>
+                    </div>
+                    <p class="mt-0.5 text-xs text-[#7f8ca8] truncate">
+                      04:30 &ndash; 05:00 PM &bull; Calendar Hold &bull; Awaiting slot confirmation
+                    </p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    id="confirmAppointmentBtn"
+                    class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer"
+                  >
+                    Confirm Slot
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Inline Meeting Brief Drawer -->
+            <div id="meetingBriefDrawer" class="hidden mt-4 p-3.5 rounded bg-[#091128]/90 border border-[#1e294f] text-xs space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span id="meetingBriefTitle" class="font-semibold text-sky-300"></span>
+                <button type="button" id="closeMeetingDrawerBtn" class="text-[#7f8ca8] hover:text-white cursor-pointer">Close</button>
+              </div>
+              <p id="meetingBriefNotes" class="text-[#cbd5e1] leading-relaxed"></p>
+            </div>
+          </article>
+
+          <!-- NOTIFICATIONS WIDGET -->
+          <article id="notifications-widget-card" class="cos-card p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Notifications</h3>
+                <span id="notificationsUnreadBadge" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
+                  4 unread
+                </span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <div class="inline-flex rounded border border-[#1e294f] bg-[#091128] overflow-hidden text-[11px]">
+                  <button type="button" data-notif-filter="all" class="notif-filter-btn px-2.5 py-1 bg-[#14376b] text-white font-medium cursor-pointer transition-colors">
+                    All
+                  </button>
+                  <button type="button" data-notif-filter="unread" class="notif-filter-btn px-2.5 py-1 text-[#94a3b8] hover:text-white cursor-pointer transition-colors">
+                    Unread
+                  </button>
+                </div>
+                <button
+                  id="markAllNotifsReadBtn"
+                  type="button"
+                  class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer"
+                >
+                  Mark all read
+                </button>
+              </div>
+            </div>
+
+            <div id="notificationsList" class="mt-4 divide-y divide-[#1e294f]">
+              <!-- Notification 1 -->
+              <div data-notif-unread="true" class="notif-row py-3 first:pt-0 flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="notif-dot w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-[13.5px] font-medium text-[#f8fafc]">Career Briefing Ready</span>
+                      <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-400">
+                        06:00 Scheduler
+                      </span>
+                    </div>
+                    <p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">
+                      5 new matches found. Top: Senior AI Engineer @ TechCorp (9.2 match).
+                    </p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                  <span class="text-[11px] font-mono text-[#64748b]">12m ago</span>
+                  <button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] hover:text-white cursor-pointer" title="Dismiss notification">
+                    &times;
+                  </button>
+                </div>
+              </div>
+
+              <!-- Notification 2 -->
+              <div data-notif-unread="true" class="notif-row py-3 flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="notif-dot w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-[13.5px] font-medium text-[#f8fafc]">Daily Reflection Compiled</span>
+                      <span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300">
+                        Reflection Engine
+                      </span>
+                    </div>
+                    <p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">
+                      14 turns across 3 projects indexed. Major lesson pinned: <code class="text-sky-300 font-mono">mcp&lt;2</code>.
+                    </p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                  <span class="text-[11px] font-mono text-[#64748b]">48m ago</span>
+                  <button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] hover:text-white cursor-pointer" title="Dismiss notification">
+                    &times;
+                  </button>
+                </div>
+              </div>
+
+              <!-- Notification 3 -->
+              <div data-notif-unread="true" class="notif-row py-3 flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="notif-dot w-2 h-2 rounded-full bg-amber-400 mt-1.5 shrink-0"></span>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-[13.5px] font-medium text-[#f8fafc]">Approval Gate Awaiting Sign-off</span>
+                      <span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">
+                        Action Required
+                      </span>
+                    </div>
+                    <p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">
+                      2 outbound actions queued: TechCorp Step 2/2 submission &amp; recruiter follow-up email.
+                    </p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                  <span class="text-[11px] font-mono text-[#64748b]">1h ago</span>
+                  <button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] hover:text-white cursor-pointer" title="Dismiss notification">
+                    &times;
+                  </button>
+                </div>
+              </div>
+
+              <!-- Notification 4 -->
+              <div data-notif-unread="true" class="notif-row py-3 flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="notif-dot w-2 h-2 rounded-full bg-indigo-400 mt-1.5 shrink-0"></span>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-[13.5px] font-medium text-[#f8fafc]">Curiosity Loop &middot; New Contradiction Edge</span>
+                      <span class="px-1.5 py-0.5 rounded bg-indigo-500/15 border border-indigo-400/30 text-[10px] font-mono text-indigo-300">
+                        arXiv Sweep
+                      </span>
+                    </div>
+                    <p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">
+                      New Mamba scaling paper flags multi-hop needle recall drop past 4M tokens.
+                    </p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                  <span class="text-[11px] font-mono text-[#64748b]">2h ago</span>
+                  <button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] hover:text-white cursor-pointer" title="Dismiss notification">
+                    &times;
+                  </button>
+                </div>
+              </div>
+
+              <!-- Notification 5 (Already Read) -->
+              <div data-notif-unread="false" class="notif-row py-3 last:pb-0 flex items-start justify-between gap-3 opacity-75">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="notif-dot w-2 h-2 rounded-full bg-[#334155] mt-1.5 shrink-0"></span>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-[13.5px] font-medium text-[#cbd5e1]">CORE-412 Moved to Done</span>
+                      <span class="px-1.5 py-0.5 rounded bg-[#131c3d] border border-[#2b3867] text-[10px] font-mono text-[#94a3b8]">
+                        Jira Sync
+                      </span>
+                    </div>
+                    <p class="mt-0.5 text-xs text-[#7f8ca8] leading-relaxed">
+                      Live turn refresh state merged into Sprint 42 release branch.
+                    </p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                  <span class="text-[11px] font-mono text-[#64748b]">3h ago</span>
+                  <button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] hover:text-white cursor-pointer" title="Dismiss notification">
+                    &times;
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div id="notificationsEmptyState" class="hidden py-6 text-center text-xs text-[#7f8ca8]">
+              No notifications in this view.
+            </div>
+          </article>
+
+          <!-- REMINDERS WIDGET -->
+          <article id="reminders-widget-card" class="cos-card p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="13" r="8" />
+                  <path d="M12 9v4l2 2" />
+                  <path d="M5 3 2 6" />
+                  <path d="m22 6-3-3" />
+                </svg>
+                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Reminders</h3>
+                <span id="remindersDueBadge" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
+                  3 due
+                </span>
+              </div>
+
+              <button
+                id="toggleAddReminderBtn"
+                type="button"
+                class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer"
+              >
+                + Add reminder
+              </button>
+            </div>
+
+            <!-- Inline Add Reminder Form -->
+            <form id="addReminderForm" class="hidden mt-4 p-3 rounded bg-[#091128]/90 border border-[#1e294f] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                id="newReminderText"
+                type="text"
+                placeholder="Reminder title (e.g., Ping infra team on latency)..."
+                class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]"
+                required
+              />
+              <input
+                id="newReminderTime"
+                type="text"
+                value="03:00 PM"
+                aria-label="Reminder time"
+                class="w-full sm:w-24 px-2.5 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs font-mono text-sky-300 focus:outline-none focus:border-[#2d88ff]"
+              />
+              <button
+                type="submit"
+                class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0"
+              >
+                Save
+              </button>
+            </form>
+
+            <!-- Reminders List -->
+            <div id="remindersList" class="mt-4 divide-y divide-[#1e294f]">
+              <!-- Reminder 1 -->
+              <div data-reminder-done="false" class="reminder-row py-3 first:pt-0 flex items-center justify-between gap-3">
+                <label class="flex items-start gap-3 min-w-0 cursor-pointer select-none">
+                  <input type="checkbox" class="reminder-checkbox mt-0.5 w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
+                  <div class="min-w-0">
+                    <div class="reminder-title text-[13.5px] font-medium text-[#f8fafc] truncate">
+                      Follow up on Q4 Infrastructure latency sign-off
+                    </div>
+                    <div class="text-xs text-[#7f8ca8] truncate">
+                      Linked to Email Thread &bull; Notify 15m prior
+                    </div>
+                  </div>
+                </label>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="reminder-time-tag px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[11px] font-mono text-amber-300">
+                    09:30 AM
+                  </span>
+                  <button type="button" class="reminder-snooze-btn px-2 py-0.5 rounded btn-secondary text-[11px] cursor-pointer" title="Snooze 1 hour">
+                    +1h
+                  </button>
+                </div>
+              </div>
+
+              <!-- Reminder 2 -->
+              <div data-reminder-done="false" class="reminder-row py-3 flex items-center justify-between gap-3">
+                <label class="flex items-start gap-3 min-w-0 cursor-pointer select-none">
+                  <input type="checkbox" class="reminder-checkbox mt-0.5 w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
+                  <div class="min-w-0">
+                    <div class="reminder-title text-[13.5px] font-medium text-[#f8fafc] truncate">
+                      Verify <code class="text-sky-300 font-mono">mcp&lt;2</code> lockfile pin before deploying jcode
+                    </div>
+                    <div class="text-xs text-[#7f8ca8] truncate">
+                      Triggered by 07:00 Daily Reflection lesson
+                    </div>
+                  </div>
+                </label>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="reminder-time-tag px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
+                    11:15 AM
+                  </span>
+                  <button type="button" class="reminder-snooze-btn px-2 py-0.5 rounded btn-secondary text-[11px] cursor-pointer" title="Snooze 1 hour">
+                    +1h
+                  </button>
+                </div>
+              </div>
+
+              <!-- Reminder 3 -->
+              <div data-reminder-done="false" class="reminder-row py-3 last:pb-0 flex items-center justify-between gap-3">
+                <label class="flex items-start gap-3 min-w-0 cursor-pointer select-none">
+                  <input type="checkbox" class="reminder-checkbox mt-0.5 w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
+                  <div class="min-w-0">
+                    <div class="reminder-title text-[13.5px] font-medium text-[#f8fafc] truncate">
+                      Prep questions for TechCorp Technical Intro Call
+                    </div>
+                    <div class="text-xs text-[#7f8ca8] truncate">
+                      30m before 16:30 EAT calendar hold
+                    </div>
+                  </div>
+                </label>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="reminder-time-tag px-2 py-0.5 rounded bg-[#131c3d] border border-[#2b3867] text-[11px] font-mono text-[#cbd5e1]">
+                    04:00 PM
+                  </span>
+                  <button type="button" class="reminder-snooze-btn px-2 py-0.5 rounded btn-secondary text-[11px] cursor-pointer" title="Snooze 1 hour">
+                    +1h
+                  </button>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- PENDING APPROVALS (2) WITH STRAIGHT EDGES & BLUE APPROVE BUTTONS -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium uppercase tracking-wider text-[#94a3b8]">PENDING APPROVALS</span>
+              <span id="approvalsPendingBadge" class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-xs font-mono font-medium text-amber-300">
+                2
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Approval Card 1: Career Apply -->
+              <article class="cos-card p-5 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <h4 class="text-[15px] font-semibold text-[#f8fafc]">Career Apply</h4>
+                    <span class="text-xs font-mono text-[#7f8ca8]">Step 2/2</span>
+                  </div>
+                  <p class="mt-2 text-xs text-[#94a3b8] leading-relaxed">
+                    Submit application for Senior AI Engineer @ TechCorp.
+                  </p>
+                </div>
+
+                <div class="mt-4 flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    data-gate-action="approved"
+                    class="gate-decision-btn flex-1 py-2 px-4 rounded-md btn-approve text-xs font-medium text-center cursor-pointer"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    data-gate-action="denied"
+                    class="gate-decision-btn py-2 px-3.5 rounded-md btn-secondary text-xs font-medium cursor-pointer"
+                  >
+                    Deny
+                  </button>
+                </div>
+              </article>
+
+              <!-- Approval Card 2: Follow-up Email -->
+              <article class="cos-card p-5 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <h4 class="text-[15px] font-semibold text-[#f8fafc]">Follow-up Email</h4>
+                  </div>
+                  <p class="mt-2 text-xs text-[#94a3b8] leading-relaxed">
+                    Send drafted response to recruiter sync.
+                  </p>
+                </div>
+
+                <div class="mt-4 flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    data-gate-action="approved"
+                    class="gate-decision-btn flex-1 py-2 px-4 rounded-md btn-approve text-xs font-medium text-center cursor-pointer"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    data-gate-action="denied"
+                    class="gate-decision-btn py-2 px-3.5 rounded-md btn-secondary text-xs font-medium cursor-pointer"
+                  >
+                    Deny
+                  </button>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT GOVERNANCE RAIL (4 cols): WEEKLY REVIEW, LESSONS LEARNED, BUDGET, SELF DIGEST -->
+        <aside class="lg:col-span-4 space-y-5">
+          <!-- WEEKLY REVIEW CALLOUT CARD -->
+          <article class="cos-card p-5 border-[#2d88ff]/45">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider text-[#38bdf8]">WEEKLY REVIEW</span>
+              <span class="text-xs font-mono text-[#7fa4d4]">Sunday 08:00</span>
+            </div>
+            <p class="mt-2.5 text-xs text-[#d0e5ff] leading-relaxed">
+              Freeda has proposed 3 updates to her identity. Review and ratify before a new <code class="text-[#60b5ff] font-mono">self_version</code> is locked in.
+            </p>
+            <a
+              href="#weekly-rhythm"
+              class="mt-4 w-full py-2.5 px-4 rounded-md btn-approve text-xs font-medium flex items-center justify-center"
+            >
+              Review 3 Proposals
+            </a>
+          </article>
+
+          <!-- LESSONS LEARNED (5 ACTIVE) -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium uppercase tracking-wider text-[#94a3b8]">LESSONS LEARNED</span>
+              <span class="px-2 py-0.5 rounded-md bg-[#131c3d] border border-[#2b3867] text-[11px] font-mono text-[#cbd5e1]">
+                5 ACTIVE
+              </span>
+            </div>
+
+            <article class="cos-card p-4 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-semibold uppercase tracking-wider text-amber-400">MAJOR</span>
+                <span class="font-mono text-[#64748b]">v0.4.2</span>
+              </div>
+              <div class="text-[13px] text-[#f8fafc]">
+                Pin <code class="text-sky-300 font-mono">mcp&lt;2</code> before installing jcode.
+              </div>
+              <div class="text-[11px] text-[#7f8ca8]">Applies to: jcode, MCP tools</div>
+            </article>
+
+            <article class="cos-card p-4 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-semibold uppercase tracking-wider text-[#94a3b8]">MINOR</span>
+              </div>
+              <div class="text-[13px] text-[#f8fafc]">
+                Use <code class="text-sky-300 font-mono">httpx</code> instead of <code class="text-sky-300 font-mono">requests</code> for async.
+              </div>
+              <div class="text-[11px] text-[#7f8ca8]">Applies to: code mode</div>
+            </article>
+          </div>
+
+          <!-- BUDGET CARD ($0.42 / $0.50) -->
+          <div class="space-y-2.5">
+            <div class="text-xs font-medium uppercase tracking-wider text-[#94a3b8]">BUDGET</div>
+            <article class="cos-card p-4">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-[#cbd5e1] font-medium">Today</span>
+                <span class="font-mono text-[#f8fafc] font-semibold">$0.42 / $0.50</span>
+              </div>
+
+              <!-- Emerald Progress Bar -->
+              <div class="mt-2.5 h-2 w-full rounded-full bg-[#091128] overflow-hidden border border-[#1e294f]">
+                <div class="h-full bg-emerald-400 rounded-full" style="width: 84%"></div>
+              </div>
+
+              <div class="mt-3 flex items-center justify-between text-[11px] text-[#7f8ca8]">
+                <span>Work: 68%</span>
+                <span>Code: 20%</span>
+                <span>Chat: 12%</span>
+              </div>
+            </article>
+          </div>
+
+          <!-- SELF DIGEST CARD -->
+          <div class="space-y-2.5">
+            <div class="text-xs font-medium uppercase tracking-wider text-[#94a3b8]">SELF DIGEST</div>
+            <article class="cos-card p-4 space-y-2.5 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-[#7f8ca8]">Version</span>
+                <span id="selfDigestVersion" class="font-mono font-medium text-[#f8fafc]">v1.4.2</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-[#7f8ca8]">Core Rules</span>
+                <span class="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                  <span>Locked</span>
+                </span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-[#7f8ca8]">Principles</span>
+                <span id="selfDigestPrinciples" class="text-[#f8fafc] font-medium">3 active</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-[#7f8ca8]">Goals</span>
+                <span id="selfDigestGoals" class="text-[#f8fafc] font-medium">2 active</span>
+              </div>
+            </article>
+          </div>
+        </aside>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- 1. THE DAILY RHYTHM (5 SCHEDULED CADENCE WIDGETS)                   -->
+      <!-- =================================================================== -->
+      <div id="daily-rhythm" class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base sm:text-lg font-semibold text-white flex items-center gap-2">
+            <span>The Daily Rhythm</span>
+            <span class="text-xs font-normal text-[#7f8ca8]">What to expect every day</span>
+          </h3>
+          <span class="text-xs text-[#64748b] hidden sm:inline">06:00 &rarr; 23:00 Automated Cadence</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <!-- 06:00 Career Briefing Card -->
+          <article id="career-briefing-card" class="cos-card p-5 flex flex-col justify-between">
+            <div>
+              <!-- Header Row: 06:00 CAREER BRIEFING + Ready for review -->
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 text-xs tracking-wider uppercase">
+                  <span class="font-mono text-[#7f8ca8]">06:00</span>
+                  <span class="font-medium text-[#7f8ca8]">CAREER BRIEFING</span>
+                </div>
+                <span id="careerStatusText" class="text-xs font-medium text-emerald-400">
+                  Ready for review
+                </span>
+              </div>
+
+              <!-- Ring Score + Role Details Row -->
+              <div class="mt-5 flex items-center gap-4">
+                <!-- Segmented Circular Gauge (9.2 match) -->
+                <div class="relative w-[76px] h-[76px] shrink-0 flex items-center justify-center">
+                  <svg class="w-full h-full -rotate-90" viewBox="0 0 84 84" aria-hidden="true">
+                    <!-- Top-Right Indigo Arc -->
+                    <circle
+                      cx="42"
+                      cy="42"
+                      r="35"
+                      fill="none"
+                      stroke="#6366f1"
+                      stroke-width="4.5"
+                      stroke-dasharray="51 220"
+                      stroke-dashoffset="0"
+                      stroke-linecap="round"
+                    />
+                    <!-- Bottom-Right Dim Navy Track Arc -->
+                    <circle
+                      cx="42"
+                      cy="42"
+                      r="35"
+                      fill="none"
+                      stroke="#18274d"
+                      stroke-width="4.5"
+                      stroke-dasharray="51 220"
+                      stroke-dashoffset="-55"
+                      stroke-linecap="round"
+                    />
+                    <!-- Bottom-Left Electric Blue Arc -->
+                    <circle
+                      cx="42"
+                      cy="42"
+                      r="35"
+                      fill="none"
+                      stroke="#1d8cf8"
+                      stroke-width="4.5"
+                      stroke-dasharray="51 220"
+                      stroke-dashoffset="-110"
+                      stroke-linecap="round"
+                    />
+                    <!-- Top-Left Electric Blue Arc -->
+                    <circle
+                      cx="42"
+                      cy="42"
+                      r="35"
+                      fill="none"
+                      stroke="#1d8cf8"
+                      stroke-width="4.5"
+                      stroke-dasharray="51 220"
+                      stroke-dashoffset="-165"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <div class="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
+                    <span id="careerMatchScore" class="text-[19px] font-semibold text-[#f8fafc] tracking-tight">9.2</span>
+                    <span class="mt-1 text-[11px] font-normal text-[#7f8ca8]">match</span>
+                  </div>
+                </div>
+
+                <!-- Match Metadata -->
+                <div class="min-w-0">
+                  <div id="careerMatchCount" class="text-xs text-[#94a3b8]">5 new matches found</div>
+                  <h4 id="careerRoleHeading" class="mt-1 text-[16px] font-semibold text-[#f8fafc] leading-snug truncate">
+                    Senior AI Engineer &middot; TechCorp
+                  </h4>
+                  <p id="careerRoleSubtext" class="mt-1 text-xs text-[#7f8ca8] leading-relaxed">
+                    CV-aligned role &middot; application draft prepared
+                  </p>
+                </div>
+              </div>
+
+              <!-- Expandable Matches / Draft Drawer inside Card -->
+              <div id="careerDrawer" class="hidden mt-4 p-3 rounded-md bg-[#091128]/90 border border-[#1e294f] text-xs space-y-2.5"></div>
+            </div>
+
+            <!-- Bottom Outlined Action Buttons -->
+            <div class="mt-5 flex items-center gap-2.5">
+              <button
+                id="reviewMatchesBtn"
+                type="button"
+                class="px-3.5 py-2 rounded-md bg-[#0c1636] hover:bg-[#12214f] border border-[#1d5ba8] text-xs font-medium text-[#38bdf8] transition-colors cursor-pointer"
+              >
+                Review matches
+              </button>
+              <button
+                id="openDraftBtn"
+                type="button"
+                class="px-3.5 py-2 rounded-md bg-[#0d1530] hover:bg-[#152047] border border-[#243261] text-xs font-medium text-[#cbd5e1] transition-colors cursor-pointer"
+              >
+                Open draft
+              </button>
+            </div>
+          </article>
+
+          <!-- 07:00 Daily Reflection Card -->
+          <article id="daily-reflection-card" class="cos-card p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center gap-2.5 text-xs tracking-wider uppercase">
+                <span class="font-mono text-[#7f8ca8]">07:00</span>
+                <span class="font-medium text-[#7f8ca8]">DAILY REFLECTION</span>
+              </div>
+              <p class="mt-2 text-[13px] text-[#94a3b8]">Yesterday at a glance</p>
+
+              <!-- 3-Column Metrics Row with Vertical Dividers -->
+              <div class="mt-4 py-2 grid grid-cols-3 divide-x divide-[#1e294f]">
+                <!-- Metric 1: 14 turns -->
+                <div class="pr-2 flex items-center gap-2.5">
+                  <svg class="w-4 h-4 text-[#60a5fa] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    <circle cx="9" cy="10" r="0.8" fill="currentColor" />
+                    <circle cx="12" cy="10" r="0.8" fill="currentColor" />
+                    <circle cx="15" cy="10" r="0.8" fill="currentColor" />
+                  </svg>
+                  <div class="leading-tight">
+                    <div class="text-[15px] font-semibold text-[#f8fafc]">14</div>
+                    <div class="text-[11px] text-[#7f8ca8]">turns</div>
+                  </div>
+                </div>
+
+                <!-- Metric 2: 3 projects -->
+                <div class="px-2.5 flex items-center gap-2.5">
+                  <svg class="w-4 h-4 text-[#60a5fa] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                  </svg>
+                  <div class="leading-tight">
+                    <div class="text-[15px] font-semibold text-[#f8fafc]">3</div>
+                    <div class="text-[11px] text-[#7f8ca8]">projects</div>
+                  </div>
+                </div>
+
+                <!-- Metric 3: 2 open items -->
+                <div class="pl-2.5 flex items-center gap-2.5">
+                  <svg class="w-4 h-4 text-[#60a5fa] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <polyline points="9 12 11 14 15 10" />
+                  </svg>
+                  <div class="leading-tight">
+                    <div class="text-[15px] font-semibold text-[#f8fafc]">2</div>
+                    <div class="text-[11px] text-[#7f8ca8] whitespace-nowrap">open items</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bottom Key Lesson Row -->
+            <div class="mt-4 pt-3.5 border-t border-[#1e294f] flex items-start gap-2.5">
+              <svg class="w-4 h-4 text-[#818cf8] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z" />
+              </svg>
+              <p class="text-xs text-[#94a3b8] leading-relaxed">
+                You spent 2 hours on jcode. I learned that mcp&lt;2 must be pinned.
+              </p>
+            </div>
+          </article>
+
+          <!-- 08:00 Plan for Today Card -->
+          <article class="cos-card p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 text-xs tracking-wider uppercase">
+                  <span class="font-mono text-[#7f8ca8]">08:00</span>
+                  <span class="font-medium text-[#7f8ca8]">PLAN FOR TODAY</span>
+                </div>
+                <span class="text-[11px] font-mono text-[#64748b]">8 tasks</span>
+              </div>
+
+              <!-- Assignee Filter Tabs -->
+              <div class="mt-3 flex items-center gap-1.5 text-[11px]">
+                <button type="button" data-plan-filter="all" class="plan-filter-btn px-2.5 py-1 rounded bg-[#14376b] border border-[#2d88ff]/60 text-white font-medium cursor-pointer transition-colors">
+                  All (8)
+                </button>
+                <button type="button" data-plan-filter="freeda" class="plan-filter-btn px-2.5 py-1 rounded bg-[#091836] border border-[#1e294f] text-[#94a3b8] hover:text-white cursor-pointer transition-colors">
+                  Freeda (5)
+                </button>
+                <button type="button" data-plan-filter="me" class="plan-filter-btn px-2.5 py-1 rounded bg-[#091836] border border-[#1e294f] text-[#94a3b8] hover:text-white cursor-pointer transition-colors">
+                  Me (3)
+                </button>
+              </div>
+
+              <!-- GROUP 1: ASSIGNED TO FREEDA -->
+              <div id="planGroupFreeda" class="mt-4">
+                <div class="flex items-center justify-between pb-1.5 border-b border-[#1e294f]">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Assigned to Freeda</span>
+                  <span class="text-[11px] font-mono text-[#64748b]">Autonomous &bull; $0.11 est</span>
+                </div>
+
+                <div class="divide-y divide-[#1e294f]">
+                  <!-- Freeda Task 1 -->
+                  <div class="plan-task-row py-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="plan-status-ring w-4 h-4 rounded-full border border-[#475569] shrink-0 flex items-center justify-center"></span>
+                        <span class="text-[13.5px] font-normal text-[#f8fafc] truncate">Review PR #93</span>
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-xs text-[#7f8ca8] font-mono">$0.04</span>
+                        <div class="inline-flex rounded border border-[#243261] bg-[#0c1530] overflow-hidden">
+                          <button type="button" class="plan-approve-btn px-2.5 py-1 text-xs font-medium text-[#cbd5e1] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer">
+                            Approve
+                          </button>
+                          <button type="button" data-plan-detail="planDetail1" class="plan-expand-btn px-1.5 py-1 border-l border-[#243261] text-[#7f8ca8] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer" title="Toggle task details">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div id="planDetail1" class="hidden mt-2 pl-6 text-[11px] text-[#7f8ca8]">
+                      Spawns hidden code sub-agent to audit diff, tests, and type safety on PR #93.
+                    </div>
+                  </div>
+
+                  <!-- Freeda Task 2 -->
+                  <div class="plan-task-row py-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="plan-status-ring w-4 h-4 rounded-full border border-[#475569] shrink-0 flex items-center justify-center"></span>
+                        <span class="text-[13.5px] font-normal text-[#f8fafc] truncate">Continue Lesson 2</span>
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-xs text-[#7f8ca8] font-mono">$0.02</span>
+                        <div class="inline-flex rounded border border-[#243261] bg-[#0c1530] overflow-hidden">
+                          <button type="button" class="plan-approve-btn px-2.5 py-1 text-xs font-medium text-[#cbd5e1] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer">
+                            Approve
+                          </button>
+                          <button type="button" data-plan-detail="planDetail2" class="plan-expand-btn px-1.5 py-1 border-l border-[#243261] text-[#7f8ca8] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer" title="Toggle task details">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div id="planDetail2" class="hidden mt-2 pl-6 text-[11px] text-[#7f8ca8]">
+                      Applies pinned <code class="text-sky-300">mcp&lt;2</code> constraint from yesterday&rsquo;s jcode reflection.
+                    </div>
+                  </div>
+
+                  <!-- Freeda Task 3 -->
+                  <div class="plan-task-row py-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="plan-status-ring w-4 h-4 rounded-full border border-[#475569] shrink-0 flex items-center justify-center"></span>
+                        <span class="text-[13.5px] font-normal text-[#f8fafc] truncate">Check Jira updates</span>
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-xs text-[#7f8ca8] font-mono">$0.01</span>
+                        <div class="inline-flex rounded border border-[#243261] bg-[#0c1530] overflow-hidden">
+                          <button type="button" class="plan-approve-btn px-2.5 py-1 text-xs font-medium text-[#cbd5e1] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer">
+                            Approve
+                          </button>
+                          <button type="button" data-plan-detail="planDetail3" class="plan-expand-btn px-1.5 py-1 border-l border-[#243261] text-[#7f8ca8] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer" title="Toggle task details">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div id="planDetail3" class="hidden mt-2 pl-6 text-[11px] text-[#7f8ca8]">
+                      Scans active sprint blockers and syncs status changes into your Situation Block.
+                    </div>
+                  </div>
+
+                  <!-- Extra Collapsible Freeda Tasks -->
+                  <div id="freedaMoreTasks" class="hidden divide-y divide-[#1e294f]">
+                    <!-- Freeda Task 4 -->
+                    <div class="plan-task-row py-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          <span class="plan-status-ring w-4 h-4 rounded-full border border-[#475569] shrink-0 flex items-center justify-center"></span>
+                          <span class="text-[13.5px] font-normal text-[#f8fafc] truncate">Benchmark Qwen local latency</span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                          <span class="text-xs text-[#7f8ca8] font-mono">$0.02</span>
+                          <div class="inline-flex rounded border border-[#243261] bg-[#0c1530] overflow-hidden">
+                            <button type="button" class="plan-approve-btn px-2.5 py-1 text-xs font-medium text-[#cbd5e1] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer">
+                              Approve
+                            </button>
+                            <button type="button" data-plan-detail="planDetail4" class="plan-expand-btn px-1.5 py-1 border-l border-[#243261] text-[#7f8ca8] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer" title="Toggle task details">
+                              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="6 9 12 15 18 9" />
+                              </svg>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                      <div id="planDetail4" class="hidden mt-2 pl-6 text-[11px] text-[#7f8ca8]">
+                        Runs 50-prompt throughput suite against <code class="text-sky-300">local_qwen_client.py</code>.
+                      </div>
+                    </div>
+
+                    <!-- Freeda Task 5 -->
+                    <div class="plan-task-row py-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          <span class="plan-status-ring w-4 h-4 rounded-full border border-[#475569] shrink-0 flex items-center justify-center"></span>
+                          <span class="text-[13.5px] font-normal text-[#f8fafc] truncate">Index new Mamba arXiv notes</span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                          <span class="text-xs text-[#7f8ca8] font-mono">$0.02</span>
+                          <div class="inline-flex rounded border border-[#243261] bg-[#0c1530] overflow-hidden">
+                            <button type="button" class="plan-approve-btn px-2.5 py-1 text-xs font-medium text-[#cbd5e1] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer">
+                              Approve
+                            </button>
+                            <button type="button" data-plan-detail="planDetail5" class="plan-expand-btn px-1.5 py-1 border-l border-[#243261] text-[#7f8ca8] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer" title="Toggle task details">
+                              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="6 9 12 15 18 9" />
+                              </svg>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                      <div id="planDetail5" class="hidden mt-2 pl-6 text-[11px] text-[#7f8ca8]">
+                        Extracts scaling benchmarks and links edges into your Knowledge Graph.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  id="toggleMoreFreedaBtn"
+                  type="button"
+                  class="mt-1.5 text-[11px] font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer"
+                >
+                  + Show 2 more Freeda tasks
+                </button>
+              </div>
+
+              <!-- GROUP 2: ASSIGNED TO YOU (ME) -->
+              <div id="planGroupMe" class="mt-4 pt-3 border-t border-[#1e294f]">
+                <div class="flex items-center justify-between pb-1.5 border-b border-[#1e294f]">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">Assigned to You</span>
+                  <span class="text-[11px] font-mono text-[#64748b]">Personal Action</span>
+                </div>
+
+                <div class="divide-y divide-[#1e294f]">
+                  <!-- My Task 1 -->
+                  <div class="plan-task-row py-2.5 flex items-center justify-between gap-2">
+                    <label class="flex items-center gap-2.5 min-w-0 cursor-pointer select-none">
+                      <input type="checkbox" class="my-task-checkbox w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
+                      <span class="my-task-label text-[13.5px] font-normal text-[#f8fafc] truncate">Sign off Product Design Sync tokens</span>
+                    </label>
+                    <span class="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-400/25 text-[10px] font-mono text-amber-300 shrink-0">
+                      11:00 AM
+                    </span>
+                  </div>
+
+                  <!-- My Task 2 -->
+                  <div class="plan-task-row py-2.5 flex items-center justify-between gap-2">
+                    <label class="flex items-center gap-2.5 min-w-0 cursor-pointer select-none">
+                      <input type="checkbox" class="my-task-checkbox w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
+                      <span class="my-task-label text-[13.5px] font-normal text-[#f8fafc] truncate">Confirm TechCorp interview slot</span>
+                    </label>
+                    <span class="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-400/25 text-[10px] font-mono text-sky-300 shrink-0">
+                      Today
+                    </span>
+                  </div>
+
+                  <!-- Extra Collapsible Personal Task -->
+                  <div id="meMoreTasks" class="hidden">
+                    <div class="plan-task-row py-2.5 flex items-center justify-between gap-2">
+                      <label class="flex items-center gap-2.5 min-w-0 cursor-pointer select-none">
+                        <input type="checkbox" class="my-task-checkbox w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
+                        <span class="my-task-label text-[13.5px] font-normal text-[#f8fafc] truncate">Review Q4 latency benchmark deck</span>
+                      </label>
+                      <span class="px-2 py-0.5 rounded bg-[#131c3d] border border-[#2b3867] text-[10px] font-mono text-[#94a3b8] shrink-0">
+                        EOD
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  id="toggleMoreMeBtn"
+                  type="button"
+                  class="mt-1.5 text-[11px] font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer"
+                >
+                  + Show 1 more personal task
+                </button>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- 23:00 Lessons Sweep Bar -->
+        <div class="cos-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-start sm:items-center gap-3.5">
+            <div class="px-2.5 py-1.5 rounded bg-[#091128] border border-[#1e294f] text-xs font-mono font-semibold text-sky-400 shrink-0">
+              23:00
+            </div>
+            <div>
+              <div class="text-sm font-semibold text-white">Nightly Lessons Sweep (<code class="text-xs text-sky-300">lessons.db</code>)</div>
+              <p class="text-xs text-[#94a3b8] mt-0.5">
+                Analyzes tool failures, user corrections, and latency spikes. Writes temporary lessons with a <span class="text-slate-200">30-day TTL</span>; major patterns surface in tomorrow&rsquo;s briefing.
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 text-xs">
+            <span class="px-3 py-1.5 rounded bg-[#091128] border border-[#1e294f] text-[#94a3b8]">
+              Active TTL Rules: <span class="text-white font-medium">7</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- 2. THE WEEKLY RHYTHM (SUNDAY RETROSPECTIVE, WONDERS & BUDGET)       -->
+      <!-- =================================================================== -->
+      <div id="weekly-rhythm" class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base sm:text-lg font-semibold text-white flex items-center gap-2">
+            <span>The Weekly Rhythm</span>
+            <span class="text-xs font-normal text-[#7f8ca8]">Every Sunday @ 08:00</span>
+          </h3>
+          <span class="text-xs text-sky-300 font-medium">Governor Ratification Required</span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Sunday 08:00 Weekly Retrospective Card (7 cols) -->
+          <article class="lg:col-span-7 cos-card p-5 sm:p-6 flex flex-col justify-between">
+            <div>
+              <!-- Compact Header Matching Screenshot -->
+              <div class="flex items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                  <!-- Ascending 3-Bar Indigo Signal Icon -->
+                  <svg class="w-5 h-5 text-[#818cf8] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <rect x="4" y="14" width="3.5" height="6" rx="1" />
+                    <rect x="10.25" y="10" width="3.5" height="10" rx="1" />
+                    <rect x="16.5" y="6" width="3.5" height="14" rx="1" />
+                  </svg>
+                  <div>
+                    <div class="text-xs font-medium uppercase tracking-wider text-[#cbd5e1]">
+                      SUNDAY REVIEW
+                    </div>
+                    <p id="sundayPendingSubtitle" class="mt-1 text-xs text-[#7f8ca8]">
+                      3 proposed changes to ratify
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  id="toggleSundayReviewBtn"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer shrink-0 group"
+                >
+                  <span>Review growth</span>
+                  <svg id="sundayChevronIcon" class="w-4 h-4 transition-transform duration-200 rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </button>
+              </div>
+
+              <!-- Collapsible Ratification List -->
+              <div id="sundayReviewList" class="mt-4 pt-4 border-t border-[#1e294f] space-y-2.5">
+                <!-- Proposal 1 -->
+                <div class="retro-item p-3 rounded-md bg-[#091128]/90 border border-[#1e294f] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="text-xs text-[#cbd5e1] leading-relaxed">
+                    <span class="text-sky-300 font-medium block mb-0.5">Core Principle Promotion</span>
+                    &ldquo;You learned &lsquo;pin mcp&lt;2&rsquo; three times this week. Promote to Core Principle?&rdquo;
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" data-decision="approved" class="retro-btn btn-approve text-xs font-medium px-3 py-1.5 rounded cursor-pointer">Approve</button>
+                    <button type="button" data-decision="denied" class="retro-btn btn-secondary text-xs font-medium px-3 py-1.5 rounded cursor-pointer">Deny</button>
+                  </div>
+                </div>
+
+                <!-- Proposal 2 -->
+                <div class="retro-item p-3 rounded-md bg-[#091128]/90 border border-[#1e294f] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="text-xs text-[#cbd5e1] leading-relaxed">
+                    <span class="text-indigo-300 font-medium block mb-0.5">Strategic Research Goal</span>
+                    &ldquo;You engaged with 5 research papers on Mamba. Set a new Goal to explore 10M token scaling?&rdquo;
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" data-decision="approved" class="retro-btn btn-approve text-xs font-medium px-3 py-1.5 rounded cursor-pointer">Approve</button>
+                    <button type="button" data-decision="denied" class="retro-btn btn-secondary text-xs font-medium px-3 py-1.5 rounded cursor-pointer">Deny</button>
+                  </div>
+                </div>
+
+                <!-- Proposal 3 -->
+                <div class="retro-item p-3 rounded-md bg-[#091128]/90 border border-[#1e294f] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="text-xs text-[#cbd5e1] leading-relaxed">
+                    <span class="text-amber-300 font-medium block mb-0.5">Style Drift Calibration</span>
+                    &ldquo;Your style parameter for &lsquo;verbosity&rsquo; has drifted high. Revert to default?&rdquo;
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" data-decision="approved" class="retro-btn btn-approve text-xs font-medium px-3 py-1.5 rounded cursor-pointer">Approve</button>
+                    <button type="button" data-decision="denied" class="retro-btn btn-secondary text-xs font-medium px-3 py-1.5 rounded cursor-pointer">Deny</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Right Column: Weekly Research Digest (Wonders) + Weekly Budget Panel (5 cols) -->
+          <div class="lg:col-span-5 flex flex-col gap-5">
+            <!-- Wonders Widget -->
+            <article class="cos-card p-5 flex-1 flex flex-col justify-between">
+              <div>
+                <!-- Header: Four-point sparkle icon + WONDERS -->
+                <div class="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[#94a3b8]">
+                  <svg class="w-4 h-4 text-[#38bdf8] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z" />
+                  </svg>
+                  <span>WONDERS</span>
+                </div>
+
+                <!-- Wonders List -->
+                <div class="mt-4 space-y-4">
+                  <!-- Item 1: New Mamba scaling paper -->
+                  <div class="group">
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-2 h-2 rounded-full bg-[#6366f1] shrink-0"></span>
+                        <span class="text-[15px] font-medium text-[#f8fafc] leading-snug truncate">
+                          New Mamba scaling paper
+                        </span>
+                        <span class="w-2 h-2 rounded-full bg-[#6366f1] shrink-0"></span>
+                      </div>
+                      <button
+                        type="button"
+                        data-wonder-source="arXiv"
+                        class="wonder-source-btn inline-flex items-center gap-1.5 text-xs text-[#94a3b8] hover:text-sky-300 transition-colors shrink-0 cursor-pointer"
+                        title="Open arXiv source note"
+                      >
+                        <span>arXiv</span>
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                          <polyline points="15 3 21 3 21 9" />
+                          <line x1="10" y1="14" x2="21" y2="3" />
+                        </svg>
+                      </button>
+                    </div>
+                    <p class="mt-1 pl-[18px] text-xs text-[#7f8ca8] leading-relaxed">
+                      State space models scale efficiently. Strong results on long context.
+                    </p>
+                  </div>
+
+                  <!-- Item 2: A useful agent memory benchmark -->
+                  <div class="group">
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-2 h-2 rounded-full bg-[#6366f1] shrink-0"></span>
+                        <span class="text-[15px] font-medium text-[#f8fafc] leading-snug truncate">
+                          A useful agent memory benchmark
+                        </span>
+                        <span class="w-2 h-2 rounded-full bg-[#6366f1] shrink-0"></span>
+                      </div>
+                      <button
+                        type="button"
+                        data-wonder-source="RSS"
+                        class="wonder-source-btn inline-flex items-center gap-1.5 text-xs text-[#94a3b8] hover:text-sky-300 transition-colors shrink-0 cursor-pointer"
+                        title="Open RSS feed entry"
+                      >
+                        <span>RSS</span>
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                          <polyline points="15 3 21 3 21 9" />
+                          <line x1="10" y1="14" x2="21" y2="3" />
+                        </svg>
+                      </button>
+                    </div>
+                    <p class="mt-1 pl-[18px] text-xs text-[#7f8ca8] leading-relaxed">
+                      New benchmark for long-horizon agent memory evaluation.
+                    </p>
+                  </div>
+                </div>
+
+                <!-- Expandable Research Digest & Contradicts Edge Drawer -->
+                <div id="wondersDigestDrawer" class="hidden mt-4 p-3 rounded-md bg-[#091128]/90 border border-[#1e294f] text-xs space-y-2">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-amber-300">Knowledge Graph: Proposed <code class="text-amber-200">contradicts</code> edge</span>
+                    <button id="closeWondersDrawer" type="button" class="text-slate-400 hover:text-white cursor-pointer">Close</button>
+                  </div>
+                  <div class="text-[11px] text-[#cbd5e1] space-y-1 leading-relaxed">
+                    <div><span class="text-sky-300">Prior Node:</span> Mamba-2 scales linearly with zero recall degradation.</div>
+                    <div><span class="text-amber-300">New arXiv:</span> Multi-hop needle recall drops 14% past 4M tokens without hybrid attention.</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Footer Action: View research digest > -->
+              <div class="mt-5 pt-1">
+                <button
+                  id="viewResearchDigestBtn"
+                  type="button"
+                  class="w-full flex items-center justify-between text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer group"
+                >
+                  <span>View research digest</span>
+                  <svg class="w-4 h-4 transition-transform group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </button>
+              </div>
+            </article>
+
+            <!-- Weekly Budget Panel -->
+            <article class="cos-card p-5">
+              <div class="flex items-center justify-between">
+                <span class="px-2.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-medium text-emerald-300">
+                  Router Budget Panel
+                </span>
+                <span class="text-xs font-semibold text-white">This week: $2.14</span>
+              </div>
+
+              <p class="mt-2 text-xs text-[#94a3b8]">
+                Breakdown: <span class="text-slate-200">chat 12%</span>, <span class="text-sky-300">work 68%</span>, <span class="text-indigo-300">code 20%</span>.
+              </p>
+
+              <!-- Segmented Progress Bar -->
+              <div class="mt-3 h-2.5 w-full rounded-full bg-[#091128] overflow-hidden flex p-0.5 border border-[#1e294f]">
+                <div class="bg-slate-400 h-full rounded-l-full" style="width: 12%" title="Chat: 12%"></div>
+                <div class="bg-sky-400 h-full mx-0.5" style="width: 68%" title="Work: 68%"></div>
+                <div class="bg-indigo-400 h-full rounded-r-full" style="width: 20%" title="Code: 20%"></div>
+              </div>
+
+              <div class="mt-3 flex items-center justify-between text-[11px] text-[#7f8ca8]">
+                <span>Flat-rate cap: $10.00 / wk</span>
+                <span class="text-emerald-400">Optimal routing active</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Slash Command Modal Palette (Triggered when pressing '/' or clicking 'Type / to use a tool.') -->
+  <div
+    id="slashPalette"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center bg-[#040816]/65 backdrop-blur-xs p-4"
+  >
+    <div class="w-full max-w-md rounded-lg glass-panel overflow-hidden">
+      <div class="flex items-center gap-2.5 px-4 py-3.5 border-b border-[#1e294f]">
+        <span class="text-sky-400 font-semibold text-sm">/</span>
+        <input
+          id="slashInput"
+          type="text"
+          placeholder="Filter tools (inbox, calendar, jira, draft)..."
+          class="w-full bg-transparent text-sm text-white placeholder-[#64748b] focus:outline-none"
+        />
+        <kbd class="text-[11px] text-[#64748b] bg-[#0b132b] px-1.5 py-0.5 rounded border border-[#1e294f]">ESC</kbd>
+      </div>
+      <div id="slashList" class="p-2 max-h-64 overflow-y-auto space-y-1">
+        <button type="button" data-cmd="Summarize my inbox" data-tool="Gmail" class="slash-item w-full text-left px-3 py-2.5 rounded-md hover:bg-[#19244d] flex items-center justify-between text-sm text-[#e2e8f0] transition-colors cursor-pointer">
+          <span>/inbox <span class="text-[#7986a3] ml-2">Summarize unread messages</span></span>
+          <span class="text-[11px] text-sky-400/80">Gmail</span>
+        </button>
+        <button type="button" data-cmd="What's on my calendar?" data-tool="Calendar" class="slash-item w-full text-left px-3 py-2.5 rounded-md hover:bg-[#19244d] flex items-center justify-between text-sm text-[#e2e8f0] transition-colors cursor-pointer">
+          <span>/calendar <span class="text-[#7986a3] ml-2">View today's schedule</span></span>
+          <span class="text-[11px] text-sky-400/80">Calendar</span>
+        </button>
+        <button type="button" data-cmd="Check Jira updates" data-tool="Jira" class="slash-item w-full text-left px-3 py-2.5 rounded-md hover:bg-[#19244d] flex items-center justify-between text-sm text-[#e2e8f0] transition-colors cursor-pointer">
+          <span>/jira <span class="text-[#7986a3] ml-2">Sprint ticket activity</span></span>
+          <span class="text-[11px] text-sky-400/80">Jira</span>
+        </button>
+        <button type="button" data-cmd="Draft a response" data-tool="Composer" class="slash-item w-full text-left px-3 py-2.5 rounded-md hover:bg-[#19244d] flex items-center justify-between text-sm text-[#e2e8f0] transition-colors cursor-pointer">
+          <span>/draft <span class="text-[#7986a3] ml-2">Compose a quick reply</span></span>
+          <span class="text-[11px] text-sky-400/80">Composer</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const pillButtons = document.querySelectorAll('.action-pill');
+      const activeTurnCard = document.getElementById('activeTurnCard');
+      const activeTurnBadge = document.getElementById('activeTurnBadge');
+      const activeTurnTitle = document.getElementById('activeTurnTitle');
+      const activeTurnBody = document.getElementById('activeTurnBody');
+      const closeTurnBtn = document.getElementById('closeTurnBtn');
+
+      const slashPalette = document.getElementById('slashPalette');
+      const slashInput = document.getElementById('slashInput');
+      const slashItems = document.querySelectorAll('.slash-item');
+
+      const toolResponses = {
+        inbox: {
+          badge: 'Gmail Summary',
+          html: '<p class="text-[#cbd5e1]">You have <span class="text-white font-medium">3 priority threads</span> awaiting review:</p>' +
+                '<ul class="list-disc pl-5 space-y-1 text-xs text-[#94a3b8]">' +
+                '<li><span class="text-slate-200">Product Design Sync:</span> Updated workspace tokens ready for sign-off.</li>' +
+                '<li><span class="text-slate-200">Q4 Infrastructure Review:</span> Latency benchmarks improved by 18%.</li>' +
+                '<li><span class="text-slate-200">Client Follow-up:</span> Requested Thursday afternoon availability.</li>' +
+                '</ul>'
+        },
+        calendar: {
+          badge: 'Today\'s Schedule',
+          html: '<p class="text-[#cbd5e1]">You have <span class="text-white font-medium">2 upcoming sessions</span> on your calendar today:</p>' +
+                '<ul class="list-disc pl-5 space-y-1 text-xs text-[#94a3b8]">' +
+                '<li><span class="text-slate-200">10:30 AM &ndash; 11:00 AM:</span> Architecture &amp; Sprint Alignment</li>' +
+                '<li><span class="text-slate-200">02:00 PM &ndash; 02:45 PM:</span> Executive Product Walkthrough</li>' +
+                '</ul>'
+        },
+        jira: {
+          badge: 'Jira Sprint Board',
+          html: '<p class="text-[#cbd5e1]">Active sprint velocity is on track (<span class="text-emerald-400 font-medium">84% completed</span>):</p>' +
+                '<ul class="list-disc pl-5 space-y-1 text-xs text-[#94a3b8]">' +
+                '<li><span class="text-slate-200">CORE-412:</span> Live turn refresh state &mdash; <em>Moved to Done</em></li>' +
+                '<li><span class="text-slate-200">CORE-419:</span> Slash tool command palette &mdash; <em>In Review</em></li>' +
+                '</ul>'
+        },
+        draft: {
+          badge: 'Draft Composer',
+          html: '<p class="text-[#cbd5e1]">Suggested response template ready:</p>' +
+                '<div class="mt-2 p-3 rounded-xl bg-[#091128]/90 border border-[#1e294f] text-xs text-slate-300">' +
+                '"Thank you for the update. Everything looks aligned on our end&mdash;let\'s proceed with the proposed timeline and review progress tomorrow morning."' +
+                '</div>'
+        }
+      };
+
+      function getResponseKey(promptText) {
+        if (promptText.indexOf('inbox') !== -1) return 'inbox';
+        if (promptText.indexOf('calendar') !== -1) return 'calendar';
+        if (promptText.indexOf('Jira') !== -1) return 'jira';
+        return 'draft';
+      }
+
+      function activateTurn(promptText, toolName) {
+        const key = getResponseKey(promptText);
+        const data = toolResponses[key] || { badge: toolName, html: '<p>Ready.</p>' };
+        activeTurnBadge.textContent = data.badge;
+        activeTurnTitle.textContent = promptText;
+        activeTurnBody.innerHTML = data.html;
+        activeTurnCard.classList.remove('hidden');
+      }
+
+      function clearTurn() {
+        activeTurnCard.classList.add('hidden');
+      }
+
+      pillButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activateTurn(btn.dataset.prompt, btn.dataset.tool);
+        });
+      });
+
+      closeTurnBtn.addEventListener('click', clearTurn);
+
+      function openSlashPalette() {
+        slashPalette.classList.remove('hidden');
+        slashInput.value = '';
+        slashItems.forEach(function (item) {
+          item.classList.remove('hidden');
+        });
+        setTimeout(function () {
+          slashInput.focus();
+        }, 10);
+      }
+
+      function closeSlashPalette() {
+        slashPalette.classList.add('hidden');
+      }
+
+      slashPalette.addEventListener('click', function (e) {
+        if (e.target === slashPalette) {
+          closeSlashPalette();
+        }
+      });
+
+      slashInput.addEventListener('input', function (e) {
+        const q = e.target.value.toLowerCase().trim();
+        slashItems.forEach(function (item) {
+          const text = item.textContent.toLowerCase();
+          item.classList.toggle('hidden', q !== '' && text.indexOf(q) === -1);
+        });
+      });
+
+      slashItems.forEach(function (item) {
+        item.addEventListener('click', function () {
+          const cmd = item.dataset.cmd;
+          const tool = item.dataset.tool;
+          closeSlashPalette();
+          activateTurn(cmd, tool);
+        });
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === '/' && slashPalette.classList.contains('hidden') && document.activeElement.tagName !== 'INPUT') {
+          e.preventDefault();
+          openSlashPalette();
+        } else if (e.key === 'Escape' && !slashPalette.classList.contains('hidden')) {
+          closeSlashPalette();
+        }
+      });
+
+      // =========================================================================
+      // CHIEF OF STAFF WIDGET INTERACTIONS
+      // =========================================================================
+      // 1. Career Briefing Widget ("Review matches" & "Open draft" + 2-Step Approval)
+      const reviewMatchesBtn = document.getElementById('reviewMatchesBtn');
+      const openDraftBtn = document.getElementById('openDraftBtn');
+      const careerDrawer = document.getElementById('careerDrawer');
+      const careerMatchScore = document.getElementById('careerMatchScore');
+      const careerRoleHeading = document.getElementById('careerRoleHeading');
+      const careerStatusText = document.getElementById('careerStatusText');
+
+      const careerMatches = [
+        { role: 'Senior AI Engineer · TechCorp', score: '9.2', note: 'Agentic orchestration & Python/Rust stack' },
+        { role: 'Staff ML Systems Engineer · AnvilAI', score: '8.9', note: 'Low-latency inference & tool-use pipelines' },
+        { role: 'Founding AI Architect · VektorLabs', score: '8.7', note: 'Autonomous workflow runtime & evals' }
+      ];
+
+      let activeCareerPanel = null;
+      let careerApprovalStep = 1;
+
+      function renderCareerMatches() {
+        careerDrawer.innerHTML =
+          '<div class="flex items-center justify-between text-[11px] text-[#7f8ca8] pb-1 border-b border-[#1e294f]">' +
+          '<span>Top 3 CV-Scored Matches (of 5)</span>' +
+          '<button type="button" id="closeCareerDrawer" class="text-slate-400 hover:text-white cursor-pointer">Close</button>' +
+          '</div>' +
+          careerMatches.map(function (m, idx) {
+            return (
+              '<button type="button" data-match-idx="' + idx + '" class="career-match-select w-full text-left p-2 rounded-lg hover:bg-[#131c3d] flex items-center justify-between gap-2 transition-colors cursor-pointer">' +
+              '<div>' +
+              '<div class="text-slate-200 font-medium">' + m.role + '</div>' +
+              '<div class="text-[11px] text-[#7f8ca8]">' + m.note + '</div>' +
+              '</div>' +
+              '<span class="text-sky-400 font-semibold shrink-0">' + m.score + '</span>' +
+              '</button>'
+            );
+          }).join('');
+
+        careerDrawer.classList.remove('hidden');
+
+        document.getElementById('closeCareerDrawer').addEventListener('click', function () {
+          careerDrawer.classList.add('hidden');
+          activeCareerPanel = null;
+        });
+
+        careerDrawer.querySelectorAll('.career-match-select').forEach(function (item) {
+          item.addEventListener('click', function () {
+            const chosen = careerMatches[Number(item.dataset.matchIdx)];
+            careerMatchScore.textContent = chosen.score;
+            careerRoleHeading.textContent = chosen.role;
+            careerApprovalStep = 1;
+            renderCareerDraft();
+          });
+        });
+      }
+
+      function renderCareerDraft() {
+        const stepLabel = careerApprovalStep === 1
+          ? 'Approve Step 1: Open Browser'
+          : careerApprovalStep === 2
+            ? 'Approve Step 2: Submit Form'
+            : 'Application Submitted ✓';
+
+        const btnClass = careerApprovalStep === 3
+          ? 'px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[11px] font-medium'
+          : 'btn-approve px-3 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer';
+
+        careerDrawer.innerHTML =
+          '<div class="flex items-center justify-between text-[11px] text-[#7f8ca8] pb-1 border-b border-[#1e294f]">' +
+          '<span>Tailored Draft &middot; ' + careerRoleHeading.textContent + '</span>' +
+          '<button type="button" id="closeCareerDrawer" class="text-slate-400 hover:text-white cursor-pointer">Close</button>' +
+          '</div>' +
+          '<p class="text-[11px] text-[#cbd5e1] leading-relaxed">' +
+          '&ldquo;Highlighting 6+ years building autonomous multi-agent schedulers, deterministic tool-use runtimes, and low-latency retrieval pipelines aligned with your core stack.&rdquo;' +
+          '</p>' +
+          '<div class="pt-1 flex items-center justify-between gap-2">' +
+          '<span class="text-[11px] text-[#7f8ca8]">2-step human gate</span>' +
+          '<button type="button" id="careerStepActionBtn" class="' + btnClass + '"' + (careerApprovalStep === 3 ? ' disabled' : '') + '>' + stepLabel + '</button>' +
+          '</div>';
+
+        careerDrawer.classList.remove('hidden');
+
+        document.getElementById('closeCareerDrawer').addEventListener('click', function () {
+          careerDrawer.classList.add('hidden');
+          activeCareerPanel = null;
+        });
+
+        const stepBtn = document.getElementById('careerStepActionBtn');
+        if (stepBtn && careerApprovalStep < 3) {
+          stepBtn.addEventListener('click', function () {
+            if (careerApprovalStep === 1) {
+              careerApprovalStep = 2;
+              careerStatusText.textContent = 'Browser staged';
+              careerStatusText.className = 'text-xs font-medium text-sky-400';
+              renderCareerDraft();
+            } else if (careerApprovalStep === 2) {
+              careerApprovalStep = 3;
+              careerStatusText.textContent = 'Applied ✓';
+              careerStatusText.className = 'text-xs font-medium text-emerald-400';
+              renderCareerDraft();
+            }
+          });
+        }
+      }
+
+      if (reviewMatchesBtn && openDraftBtn && careerDrawer) {
+        reviewMatchesBtn.addEventListener('click', function () {
+          if (activeCareerPanel === 'matches' && !careerDrawer.classList.contains('hidden')) {
+            careerDrawer.classList.add('hidden');
+            activeCareerPanel = null;
+          } else {
+            activeCareerPanel = 'matches';
+            renderCareerMatches();
+          }
+        });
+
+        openDraftBtn.addEventListener('click', function () {
+          if (activeCareerPanel === 'draft' && !careerDrawer.classList.contains('hidden')) {
+            careerDrawer.classList.add('hidden');
+            activeCareerPanel = null;
+          } else {
+            activeCareerPanel = 'draft';
+            renderCareerDraft();
+          }
+        });
+      }
+
+      // 2. Plan Card Background Sub-Agent Execution Approvals
+      document.querySelectorAll('.plan-approve-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const row = btn.closest('.plan-task-row');
+          const ring = row ? row.querySelector('.plan-status-ring') : null;
+          btn.disabled = true;
+          btn.textContent = 'Running...';
+          btn.className = 'plan-approve-btn px-2.5 py-1 text-xs font-medium text-sky-300 bg-sky-500/15';
+          if (ring) {
+            ring.classList.remove('border-[#475569]');
+            ring.classList.add('border-sky-400', 'animate-pulse');
+          }
+          setTimeout(function () {
+            btn.textContent = 'Done ✓';
+            btn.className = 'plan-approve-btn px-2.5 py-1 text-xs font-medium text-emerald-300 bg-emerald-500/15';
+            if (ring) {
+              ring.classList.remove('animate-pulse', 'border-sky-400');
+              ring.classList.add('border-emerald-400', 'bg-emerald-500/20');
+              ring.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>';
+            }
+          }, 800);
+        });
+      });
+
+      document.querySelectorAll('.plan-expand-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const detailEl = document.getElementById(btn.dataset.planDetail);
+          if (detailEl) {
+            detailEl.classList.toggle('hidden');
+          }
+        });
+      });
+
+      // Assignee Filter Tabs & Show More Toggles in Plan for Today
+      const planGroupFreeda = document.getElementById('planGroupFreeda');
+      const planGroupMe = document.getElementById('planGroupMe');
+      const planFilterBtns = document.querySelectorAll('.plan-filter-btn');
+
+      planFilterBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const filter = btn.dataset.planFilter;
+          planFilterBtns.forEach(function (b) {
+            b.className = 'plan-filter-btn px-2.5 py-1 rounded bg-[#091836] border border-[#1e294f] text-[#94a3b8] hover:text-white cursor-pointer transition-colors';
+          });
+          btn.className = 'plan-filter-btn px-2.5 py-1 rounded bg-[#14376b] border border-[#2d88ff]/60 text-white font-medium cursor-pointer transition-colors';
+
+          if (planGroupFreeda && planGroupMe) {
+            if (filter === 'all') {
+              planGroupFreeda.classList.remove('hidden');
+              planGroupMe.classList.remove('hidden');
+              planGroupMe.classList.add('mt-4', 'pt-3', 'border-t', 'border-[#1e294f]');
+            } else if (filter === 'freeda') {
+              planGroupFreeda.classList.remove('hidden');
+              planGroupMe.classList.add('hidden');
+            } else if (filter === 'me') {
+              planGroupFreeda.classList.add('hidden');
+              planGroupMe.classList.remove('hidden', 'mt-4', 'pt-3', 'border-t', 'border-[#1e294f]');
+            }
+          }
+        });
+      });
+
+      const toggleMoreFreedaBtn = document.getElementById('toggleMoreFreedaBtn');
+      const freedaMoreTasks = document.getElementById('freedaMoreTasks');
+      if (toggleMoreFreedaBtn && freedaMoreTasks) {
+        toggleMoreFreedaBtn.addEventListener('click', function () {
+          const isHidden = freedaMoreTasks.classList.toggle('hidden');
+          toggleMoreFreedaBtn.textContent = isHidden
+            ? '+ Show 2 more Freeda tasks'
+            : '− Show fewer Freeda tasks';
+        });
+      }
+
+      const toggleMoreMeBtn = document.getElementById('toggleMoreMeBtn');
+      const meMoreTasks = document.getElementById('meMoreTasks');
+      if (toggleMoreMeBtn && meMoreTasks) {
+        toggleMoreMeBtn.addEventListener('click', function () {
+          const isHidden = meMoreTasks.classList.toggle('hidden');
+          toggleMoreMeBtn.textContent = isHidden
+            ? '+ Show 1 more personal task'
+            : '− Show fewer personal tasks';
+        });
+      }
+
+      document.querySelectorAll('.my-task-checkbox').forEach(function (checkbox) {
+        checkbox.addEventListener('change', function () {
+          const label = checkbox.parentElement ? checkbox.parentElement.querySelector('.my-task-label') : null;
+          if (label) {
+            label.classList.toggle('line-through', checkbox.checked);
+            label.classList.toggle('text-[#64748b]', checkbox.checked);
+          }
+        });
+      });
+
+      // 3. Calendar & Meetings Prep Brief, Join, and Confirm Slot Controls
+      const meetingBriefDrawer = document.getElementById('meetingBriefDrawer');
+      const meetingBriefTitle = document.getElementById('meetingBriefTitle');
+      const meetingBriefNotes = document.getElementById('meetingBriefNotes');
+      const closeMeetingDrawerBtn = document.getElementById('closeMeetingDrawerBtn');
+      const confirmAppointmentBtn = document.getElementById('confirmAppointmentBtn');
+
+      document.querySelectorAll('.meeting-prep-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (meetingBriefDrawer && meetingBriefTitle && meetingBriefNotes) {
+            meetingBriefTitle.textContent = 'Pre-Meeting Brief · ' + btn.dataset.meetingPrep;
+            meetingBriefNotes.textContent = btn.dataset.meetingNotes || '';
+            meetingBriefDrawer.classList.remove('hidden');
+          }
+        });
+      });
+
+      if (closeMeetingDrawerBtn && meetingBriefDrawer) {
+        closeMeetingDrawerBtn.addEventListener('click', function () {
+          meetingBriefDrawer.classList.add('hidden');
+        });
+      }
+
+      document.querySelectorAll('.meeting-join-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          btn.textContent = 'In Session';
+          btn.className = 'meeting-join-btn px-3 py-1.5 rounded bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-xs font-medium';
+        });
+      });
+
+      if (confirmAppointmentBtn) {
+        confirmAppointmentBtn.addEventListener('click', function () {
+          confirmAppointmentBtn.textContent = 'Confirmed ✓';
+          confirmAppointmentBtn.disabled = true;
+          confirmAppointmentBtn.className = 'px-3 py-1.5 rounded bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-xs font-medium';
+        });
+      }
+
+      // 3b. Notifications Widget Controls (Filter, Mark All Read, Individual Read & Dismiss)
+      const notificationsUnreadBadge = document.getElementById('notificationsUnreadBadge');
+      const markAllNotifsReadBtn = document.getElementById('markAllNotifsReadBtn');
+      const notifFilterBtns = document.querySelectorAll('.notif-filter-btn');
+      const notificationsEmptyState = document.getElementById('notificationsEmptyState');
+      let currentNotifFilter = 'all';
+
+      function syncNotificationsState() {
+        const rows = document.querySelectorAll('.notif-row');
+        let unreadCount = 0;
+        let visibleCount = 0;
+
+        rows.forEach(function (row) {
+          const isUnread = row.dataset.notifUnread === 'true';
+          if (isUnread) unreadCount += 1;
+
+          const shouldShow = currentNotifFilter === 'all' || (currentNotifFilter === 'unread' && isUnread);
+          row.classList.toggle('hidden', !shouldShow);
+          if (shouldShow) visibleCount += 1;
+        });
+
+        if (notificationsUnreadBadge) {
+          notificationsUnreadBadge.textContent = unreadCount + ' unread';
+        }
+        if (notificationsEmptyState) {
+          notificationsEmptyState.classList.toggle('hidden', visibleCount > 0);
+        }
+      }
+
+      function markNotificationRowRead(row) {
+        if (!row || row.dataset.notifUnread === 'false') return;
+        row.dataset.notifUnread = 'false';
+        row.classList.add('opacity-75');
+        const dot = row.querySelector('.notif-dot');
+        if (dot) {
+          dot.className = 'notif-dot w-2 h-2 rounded-full bg-[#334155] mt-1.5 shrink-0';
+        }
+        syncNotificationsState();
+      }
+
+      document.querySelectorAll('.notif-row').forEach(function (row) {
+        row.addEventListener('click', function (e) {
+          if (e.target.closest('.notif-dismiss-btn')) return;
+          markNotificationRowRead(row);
+        });
+      });
+
+      document.querySelectorAll('.notif-dismiss-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const row = btn.closest('.notif-row');
+          if (row) {
+            row.remove();
+            syncNotificationsState();
+          }
+        });
+      });
+
+      if (markAllNotifsReadBtn) {
+        markAllNotifsReadBtn.addEventListener('click', function () {
+          document.querySelectorAll('.notif-row').forEach(function (row) {
+            markNotificationRowRead(row);
+          });
+        });
+      }
+
+      notifFilterBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          currentNotifFilter = btn.dataset.notifFilter || 'all';
+          notifFilterBtns.forEach(function (b) {
+            b.className = 'notif-filter-btn px-2.5 py-1 text-[#94a3b8] hover:text-white cursor-pointer transition-colors';
+          });
+          btn.className = 'notif-filter-btn px-2.5 py-1 bg-[#14376b] text-white font-medium cursor-pointer transition-colors';
+          syncNotificationsState();
+        });
+      });
+
+      // 3c. Reminders Widget Controls (Check-off, +1h Snooze, and Add Reminder)
+      const remindersDueBadge = document.getElementById('remindersDueBadge');
+      const toggleAddReminderBtn = document.getElementById('toggleAddReminderBtn');
+      const addReminderForm = document.getElementById('addReminderForm');
+      const newReminderText = document.getElementById('newReminderText');
+      const newReminderTime = document.getElementById('newReminderTime');
+      const remindersList = document.getElementById('remindersList');
+
+      function updateRemindersDueCount() {
+        if (!remindersDueBadge) return;
+        const remaining = document.querySelectorAll('.reminder-row[data-reminder-done="false"]').length;
+        remindersDueBadge.textContent = remaining + ' due';
+      }
+
+      function bindReminderRowEvents(row) {
+        const checkbox = row.querySelector('.reminder-checkbox');
+        const titleEl = row.querySelector('.reminder-title');
+        const snoozeBtn = row.querySelector('.reminder-snooze-btn');
+        const timeTag = row.querySelector('.reminder-time-tag');
+
+        if (checkbox) {
+          checkbox.addEventListener('change', function () {
+            row.dataset.reminderDone = checkbox.checked ? 'true' : 'false';
+            row.classList.toggle('opacity-60', checkbox.checked);
+            if (titleEl) {
+              titleEl.classList.toggle('line-through', checkbox.checked);
+              titleEl.classList.toggle('text-[#64748b]', checkbox.checked);
+            }
+            updateRemindersDueCount();
+          });
+        }
+
+        if (snoozeBtn && timeTag) {
+          snoozeBtn.addEventListener('click', function () {
+            timeTag.textContent = 'Snoozed +1h';
+            timeTag.className = 'reminder-time-tag px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-400/30 text-[11px] font-mono text-indigo-300';
+            snoozeBtn.disabled = true;
+            snoozeBtn.classList.add('opacity-50');
+          });
+        }
+      }
+
+      document.querySelectorAll('.reminder-row').forEach(bindReminderRowEvents);
+
+      if (toggleAddReminderBtn && addReminderForm) {
+        toggleAddReminderBtn.addEventListener('click', function () {
+          const isHidden = addReminderForm.classList.toggle('hidden');
+          if (!isHidden && newReminderText) {
+            newReminderText.focus();
+          }
+        });
+      }
+
+      if (addReminderForm && remindersList && newReminderText) {
+        addReminderForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          const textVal = newReminderText.value.trim();
+          const timeVal = (newReminderTime && newReminderTime.value.trim()) || '03:00 PM';
+          if (!textVal) return;
+
+          const newRow = document.createElement('div');
+          newRow.dataset.reminderDone = 'false';
+          newRow.className = 'reminder-row py-3 flex items-center justify-between gap-3';
+          newRow.innerHTML =
+            '<label class="flex items-start gap-3 min-w-0 cursor-pointer select-none">' +
+              '<input type="checkbox" class="reminder-checkbox mt-0.5 w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />' +
+              '<div class="min-w-0">' +
+                '<div class="reminder-title text-[13.5px] font-medium text-[#f8fafc] truncate"></div>' +
+                '<div class="text-xs text-[#7f8ca8] truncate">Added manually &bull; Freeda alert armed</div>' +
+              '</div>' +
+            '</label>' +
+            '<div class="flex items-center gap-2 shrink-0">' +
+              '<span class="reminder-time-tag px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300"></span>' +
+              '<button type="button" class="reminder-snooze-btn px-2 py-0.5 rounded btn-secondary text-[11px] cursor-pointer" title="Snooze 1 hour">+1h</button>' +
+            '</div>';
+
+          newRow.querySelector('.reminder-title').textContent = textVal;
+          newRow.querySelector('.reminder-time-tag').textContent = timeVal;
+
+          remindersList.prepend(newRow);
+          bindReminderRowEvents(newRow);
+          updateRemindersDueCount();
+
+          newReminderText.value = '';
+          addReminderForm.classList.add('hidden');
+        });
+      }
+
+      // 4. Pending Approvals (Approve / Deny)
+      const approvalsPendingBadge = document.getElementById('approvalsPendingBadge');
+      let pendingApprovalsCount = 2;
+
+      document.querySelectorAll('.gate-decision-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const card = btn.closest('article');
+          const action = btn.dataset.gateAction;
+          if (!card || card.dataset.resolved === 'true') return;
+          card.dataset.resolved = 'true';
+
+          pendingApprovalsCount = Math.max(0, pendingApprovalsCount - 1);
+          if (approvalsPendingBadge) {
+            approvalsPendingBadge.textContent = String(pendingApprovalsCount);
+          }
+
+          const actionsRow = btn.parentElement;
+          if (actionsRow) {
+            actionsRow.innerHTML = action === 'approved'
+              ? '<span class="w-full py-2 px-4 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-medium text-center">Approved &amp; Executed ✓</span>'
+              : '<span class="w-full py-2 px-4 rounded-md bg-rose-500/15 border border-rose-400/30 text-rose-300 text-xs font-medium text-center">Denied</span>';
+          }
+        });
+      });
+
+      // 5. Telemetry Action Links (Email Inbox & Jira)
+      document.querySelectorAll('.telemetry-action-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activateTurn(btn.dataset.triggerPrompt, btn.dataset.triggerTool);
+          activeTurnCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      });
+
+      // 6. Sunday 08:00 Weekly Retrospective Ratification
+      const toggleSundayReviewBtn = document.getElementById('toggleSundayReviewBtn');
+      const sundayReviewList = document.getElementById('sundayReviewList');
+      const sundayChevronIcon = document.getElementById('sundayChevronIcon');
+      const sundayPendingSubtitle = document.getElementById('sundayPendingSubtitle');
+      const selfVersionBadge = document.getElementById('selfVersionBadge');
+      const selfDigestVersion = document.getElementById('selfDigestVersion');
+      const selfDigestPrinciples = document.getElementById('selfDigestPrinciples');
+      const selfDigestGoals = document.getElementById('selfDigestGoals');
+
+      let pendingProposals = 3;
+      let patchVersion = 2;
+      let activePrinciplesCount = 3;
+      let activeGoalsCount = 2;
+
+      if (toggleSundayReviewBtn && sundayReviewList) {
+        toggleSundayReviewBtn.addEventListener('click', function () {
+          const isHidden = sundayReviewList.classList.toggle('hidden');
+          if (sundayChevronIcon) {
+            sundayChevronIcon.classList.toggle('rotate-90', !isHidden);
+          }
+        });
+      }
+
+      document.querySelectorAll('.retro-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const item = btn.closest('.retro-item');
+          const decision = btn.dataset.decision;
+          if (!item || item.dataset.decided === 'true') return;
+          item.dataset.decided = 'true';
+
+          pendingProposals = Math.max(0, pendingProposals - 1);
+          if (sundayPendingSubtitle) {
+            sundayPendingSubtitle.textContent = pendingProposals === 0
+              ? 'All proposals ratified into self_version'
+              : pendingProposals + ' proposed change' + (pendingProposals === 1 ? '' : 's') + ' to ratify';
+          }
+
+          if (decision === 'approved') {
+            patchVersion += 1;
+            const nextVer = 'v1.4.' + patchVersion;
+            if (selfVersionBadge) selfVersionBadge.textContent = 'self_version: ' + nextVer;
+            if (selfDigestVersion) selfDigestVersion.textContent = nextVer;
+
+            const itemText = item.textContent || '';
+            if (itemText.indexOf('Core Principle') !== -1) {
+              activePrinciplesCount += 1;
+              if (selfDigestPrinciples) selfDigestPrinciples.textContent = activePrinciplesCount + ' active';
+            } else if (itemText.indexOf('Strategic Research Goal') !== -1) {
+              activeGoalsCount += 1;
+              if (selfDigestGoals) selfDigestGoals.textContent = activeGoalsCount + ' active';
+            }
+          }
+
+          const btnGroup = btn.parentElement;
+          if (btnGroup) {
+            btnGroup.innerHTML = decision === 'approved'
+              ? '<span class="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-medium">Ratified ✓</span>'
+              : '<span class="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-slate-400 text-[11px]">Dismissed</span>';
+          }
+        });
+      });
+
+      // 7. Wonders Research Digest & Source Drawer
+      const wondersDigestDrawer = document.getElementById('wondersDigestDrawer');
+      const viewResearchDigestBtn = document.getElementById('viewResearchDigestBtn');
+      const closeWondersDrawer = document.getElementById('closeWondersDrawer');
+
+      if (viewResearchDigestBtn && wondersDigestDrawer) {
+        viewResearchDigestBtn.addEventListener('click', function () {
+          wondersDigestDrawer.classList.toggle('hidden');
+        });
+      }
+
+      if (closeWondersDrawer && wondersDigestDrawer) {
+        closeWondersDrawer.addEventListener('click', function () {
+          wondersDigestDrawer.classList.add('hidden');
+        });
+      }
+
+      document.querySelectorAll('.wonder-source-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (wondersDigestDrawer) {
+            wondersDigestDrawer.classList.remove('hidden');
+          }
+        });
+      });
+
+      // =========================================================================
+      // LIVE NAIROBI EAT CLOCK & DYNAMIC GREETING (TIME OF DAY + HOLIDAYS)
+      // =========================================================================
+      const liveClockDisplay = document.getElementById('liveClockDisplay');
+      const liveDateDisplay = document.getElementById('liveDateDisplay');
+      const heroClockDisplay = document.getElementById('heroClockDisplay');
+      const heroDateDisplay = document.getElementById('heroDateDisplay');
+      const dynamicGreetingHeading = document.getElementById('dynamicGreetingHeading');
+      const dynamicSubtitleTagline = document.getElementById('dynamicSubtitleTagline');
+      const heroLocationDisplay = document.getElementById('heroLocationDisplay');
+      const heroTempDisplay = document.getElementById('heroTempDisplay');
+      const heroConditionDisplay = document.getElementById('heroConditionDisplay');
+
+      const lateNightPrompts = [
+        'Still Up, Sir?',
+        'You Should Get Some Sleep, Sir.',
+        'What Are We Working On, Sir?',
+        'May I Help You With Anything, Sir?',
+        "It's Really Late, Sir.",
+        'Burning the Midnight Oil, Sir?',
+        'Quiet Hours Active, Sir.'
+      ];
+
+      const weeMorningPrompts = [
+        "You're Up Early, Sir.",
+        'Good Morning, Sir.',
+        'Early Start Today, Sir?',
+        'What Are We Working On, Sir?'
+      ];
+
+      const chosenLateNightGreeting = lateNightPrompts[Math.floor(Math.random() * lateNightPrompts.length)];
+      const chosenWeeMorningGreeting = weeMorningPrompts[Math.floor(Math.random() * weeMorningPrompts.length)];
+      const taglineSeed = Math.floor(Math.random() * 100);
+
+      function getDynamicTagline(hour) {
+        const city = (heroLocationDisplay && heroLocationDisplay.textContent.trim()) || 'Nairobi';
+        const tempRaw = heroTempDisplay ? parseInt(heroTempDisplay.textContent, 10) : 26;
+        const temp = isNaN(tempRaw) ? 26 : tempRaw;
+        const condition = ((heroConditionDisplay && heroConditionDisplay.textContent) || 'Mostly Cloudy').toLowerCase();
+
+        const weatherPool = [];
+        if (condition.indexOf('rain') !== -1 || condition.indexOf('drizzle') !== -1 || condition.indexOf('storm') !== -1) {
+          weatherPool.push("It's raining in " + city + ", Sir. Stay dry while we tackle today's queue.");
+          weatherPool.push("Rainy skies over " + city + "—a great time to focus indoors.");
+        }
+        if (temp <= 17) {
+          weatherPool.push("It's really cold in " + city + " (" + temp + "°). Let's get straight to work.");
+        } else if (temp >= 28) {
+          weatherPool.push("It's really hot in " + city + " (" + temp + "°). Stay hydrated, Sir.");
+        } else if (condition.indexOf('cloud') !== -1) {
+          weatherPool.push("Mild and mostly cloudy in " + city + "—ideal conditions to get to work.");
+        }
+
+        let timePool = [];
+        if (hour >= 22 || hour < 4) {
+          timePool = [
+            "Let's get you in bed soon, Sir.",
+            "It's getting late in " + city + "—wrap up or hand off to me?",
+            'What are we finishing up tonight, Sir?'
+          ];
+        } else if (hour >= 4 && hour < 7) {
+          timePool = [
+            'What can I help you with this early morning?',
+            "Quiet morning in " + city + ". Let's get a head start.",
+            "Let's get to work before the day picks up."
+          ];
+        } else if (hour >= 7 && hour < 12) {
+          timePool = [
+            'What can I help you with this morning?',
+            'What are we working on today?',
+            "Let's get to work, Sir."
+          ];
+        } else if (hour >= 12 && hour < 17) {
+          timePool = [
+            'What are we working on this afternoon?',
+            "Let's keep the momentum going, Sir.",
+            'Ready for your afternoon priorities?'
+          ];
+        } else {
+          timePool = [
+            'What can I help you wrap up this evening?',
+            "Evening in " + city + "—reviewing today's progress or planning tomorrow?",
+            'What are we working on tonight?'
+          ];
+        }
+
+        const combinedPool = timePool.concat(weatherPool);
+        return combinedPool[taglineSeed % combinedPool.length];
+      }
+
+      function getHolidayName(monthNum, dayNum) {
+        const key = monthNum + '-' + dayNum;
+        const holidays = {
+          '1-1': 'New Year',
+          '5-1': 'Labour Day',
+          '6-1': 'Madaraka Day',
+          '10-10': 'Mazingira Day',
+          '10-20': 'Mashujaa Day',
+          '12-12': 'Jamhuri Day',
+          '12-25': 'Christmas',
+          '12-26': 'Boxing Day'
+        };
+        return holidays[key] || null;
+      }
+
+      function getDynamicGreeting(now) {
+        try {
+          const parts = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'Africa/Nairobi',
+            month: 'numeric',
+            day: 'numeric',
+            hour: 'numeric',
+            hour12: false
+          }).formatToParts(now);
+
+          let month = 1;
+          let day = 1;
+          let hour = 12;
+
+          parts.forEach(function (p) {
+            if (p.type === 'month') month = Number(p.value);
+            if (p.type === 'day') day = Number(p.value);
+            if (p.type === 'hour') hour = Number(p.value) % 24;
+          });
+
+          const holiday = getHolidayName(month, day);
+          if (holiday) {
+            return 'Happy ' + holiday + ', Sir.';
+          }
+
+          if (hour >= 4 && hour < 7) {
+            return chosenWeeMorningGreeting;
+          }
+          if (hour >= 7 && hour < 12) {
+            return 'Good Morning, Sir.';
+          }
+          if (hour >= 12 && hour < 17) {
+            return 'Good Afternoon, Sir.';
+          }
+          if (hour >= 17 && hour < 22) {
+            return 'Good Evening, Sir.';
+          }
+          return chosenLateNightGreeting;
+        } catch (err) {
+          return 'Welcome, Sir.';
+        }
+      }
+
+      function updateNairobiClock() {
+        const now = new Date();
+        if (dynamicGreetingHeading) {
+          dynamicGreetingHeading.textContent = getDynamicGreeting(now);
+        }
+
+        try {
+          const hourParts = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'Africa/Nairobi',
+            hour: 'numeric',
+            hour12: false
+          }).formatToParts(now);
+          let currentHour = 10;
+          hourParts.forEach(function (p) {
+            if (p.type === 'hour') currentHour = Number(p.value) % 24;
+          });
+          if (dynamicSubtitleTagline) {
+            dynamicSubtitleTagline.textContent = getDynamicTagline(currentHour);
+          }
+
+          const timeFormatter = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'Africa/Nairobi',
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true
+          });
+          const formattedTime = timeFormatter.format(now);
+          if (liveClockDisplay) liveClockDisplay.textContent = formattedTime;
+          if (heroClockDisplay) heroClockDisplay.textContent = formattedTime;
+
+          const dateFormatter = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'Africa/Nairobi',
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric'
+          });
+          const formattedDate = dateFormatter.format(now);
+          if (liveDateDisplay) liveDateDisplay.textContent = formattedDate;
+          if (heroDateDisplay) heroDateDisplay.textContent = formattedDate;
+        } catch (err) {
+          // Keep fallback if Intl timezone is unavailable
+        }
+      }
+      updateNairobiClock();
+      setInterval(updateNairobiClock, 15000);
+
+      // =========================================================================
+      // ROTATING HOLOGRAPHIC "FREEDA" NETWORK ORB
+      // =========================================================================
+      const canvas = document.getElementById('freedaOrbCanvas');
+      const orbWrapper = document.getElementById('freedaOrbWrapper');
+      if (canvas && canvas.getContext) {
+        const ctx = canvas.getContext('2d');
+        let width = 0;
+        let height = 0;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        function resizeCanvas() {
+          const rect = canvas.getBoundingClientRect();
+          width = Math.max(120, rect.width);
+          height = Math.max(120, rect.height);
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.round(width * dpr);
+          canvas.height = Math.round(height * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Generate Fibonacci sphere nodes for crisp 3D geodesic constellation
+        const NODE_COUNT = 78;
+        const nodes = [];
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        for (let i = 0; i < NODE_COUNT; i++) {
+          const y = 1 - (i / (NODE_COUNT - 1)) * 2;
+          const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
+          const theta = goldenAngle * i;
+          nodes.push({
+            x: Math.cos(theta) * radiusAtY,
+            y: y,
+            z: Math.sin(theta) * radiusAtY,
+            bright: i % 5 === 0
+          });
+        }
+
+        // Precompute edges between neighboring nodes on the sphere
+        const edges = [];
+        for (let i = 0; i < NODE_COUNT; i++) {
+          for (let j = i + 1; j < NODE_COUNT; j++) {
+            const dx = nodes[i].x - nodes[j].x;
+            const dy = nodes[i].y - nodes[j].y;
+            const dz = nodes[i].z - nodes[j].z;
+            const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist < 0.44) {
+              edges.push([i, j, dist]);
+            }
+          }
+        }
+
+        // Tilted orbital rings with glowing energy flares
+        const orbitalRings = [
+          { tiltX: 1.18, tiltZ: -0.34, radiusScale: 1.34, speed: 0.95, phase: 0.4 },
+          { tiltX: 1.24, tiltZ: 0.36, radiusScale: 1.28, speed: -0.78, phase: 2.5 },
+          { tiltX: 1.05, tiltZ: 0.08, radiusScale: 1.44, speed: 0.55, phase: 4.1 }
+        ];
+
+        let angleY = 0;
+        let pointerBoost = 0;
+
+        if (orbWrapper) {
+          orbWrapper.addEventListener('mouseenter', function () {
+            pointerBoost = 0.014;
+          });
+          orbWrapper.addEventListener('mouseleave', function () {
+            pointerBoost = 0;
+          });
+          orbWrapper.addEventListener('click', function () {
+            activateTurn("What's on my calendar?", 'Freeda Assistant');
+          });
+        }
+
+        function project3D(x, y, z, cx, cy, r) {
+          const fov = 3.2;
+          const scale = fov / (fov + z * 0.65);
+          return {
+            x: cx + x * r * scale,
+            y: cy + y * r * scale,
+            z: z,
+            scale: scale
+          };
+        }
+
+        function drawOrbFrame(ts) {
+          const t = ts * 0.001;
+          ctx.clearRect(0, 0, width, height);
+
+          const cx = width * 0.5;
+          const cy = height * 0.44;
+          const sphereRadius = Math.min(width, height) * 0.31;
+
+          // 1. Concentric Holographic Base Projection Rings below orb
+          const baseY = cy + sphereRadius * 1.32;
+          const baseRadii = [sphereRadius * 0.32, sphereRadius * 0.62, sphereRadius * 0.94, sphereRadius * 1.24];
+          baseRadii.forEach(function (rx, idx) {
+            const ry = rx * 0.24;
+            ctx.beginPath();
+            ctx.ellipse(cx, baseY, rx, ry, 0, 0, Math.PI * 2);
+            ctx.strokeStyle = idx === 0
+              ? 'rgba(125, 211, 252, 0.72)'
+              : 'rgba(37, 137, 255, ' + (0.36 - idx * 0.06) + ')';
+            ctx.lineWidth = idx === 0 ? 1.4 : 1;
+            ctx.stroke();
+          });
+
+          // Vertical energy beam from bottom pole to base emitter
+          const beamGrad = ctx.createLinearGradient(cx, cy + sphereRadius * 0.92, cx, baseY);
+          beamGrad.addColorStop(0, 'rgba(56, 189, 248, 0.65)');
+          beamGrad.addColorStop(1, 'rgba(125, 211, 252, 0.95)');
+          ctx.beginPath();
+          ctx.moveTo(cx, cy + sphereRadius * 0.92);
+          ctx.lineTo(cx, baseY);
+          ctx.strokeStyle = beamGrad;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          // Base emitter core flare
+          const coreGlow = ctx.createRadialGradient(cx, baseY, 0, cx, baseY, sphereRadius * 0.28);
+          coreGlow.addColorStop(0, 'rgba(224, 242, 254, 0.95)');
+          coreGlow.addColorStop(0.35, 'rgba(56, 189, 248, 0.55)');
+          coreGlow.addColorStop(1, 'rgba(0, 102, 255, 0)');
+          ctx.fillStyle = coreGlow;
+          ctx.beginPath();
+          ctx.arc(cx, baseY, sphereRadius * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 2. Inner Sphere Glow & Crisp Perimeter Rim
+          const innerGlow = ctx.createRadialGradient(cx, cy, sphereRadius * 0.15, cx, cy, sphereRadius * 1.08);
+          innerGlow.addColorStop(0, 'rgba(14, 116, 244, 0.18)');
+          innerGlow.addColorStop(0.75, 'rgba(29, 140, 248, 0.26)');
+          innerGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = innerGlow;
+          ctx.beginPath();
+          ctx.arc(cx, cy, sphereRadius * 1.08, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, sphereRadius, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+
+          // Rotate 3D sphere nodes
+          angleY += 0.0055 + pointerBoost;
+          const cosY = Math.cos(angleY);
+          const sinY = Math.sin(angleY);
+          const tiltAngle = 0.22;
+          const cosX = Math.cos(tiltAngle);
+          const sinX = Math.sin(tiltAngle);
+
+          const projected = nodes.map(function (n) {
+            const x1 = n.x * cosY - n.z * sinY;
+            const z1 = n.z * cosY + n.x * sinY;
+            const y2 = n.y * cosX - z1 * sinX;
+            const z2 = z1 * cosX + n.y * sinX;
+            return project3D(x1, y2, z2, cx, cy, sphereRadius);
+          });
+
+          // 3. Draw Geodesic Network Edges
+          edges.forEach(function (edge) {
+            const a = projected[edge[0]];
+            const b = projected[edge[1]];
+            const avgZ = (a.z + b.z) * 0.5;
+            const alpha = avgZ < 0
+              ? 0.22 + (-avgZ) * 0.34
+              : Math.max(0.05, 0.18 - avgZ * 0.12);
+
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = 'rgba(56, 189, 248, ' + alpha.toFixed(3) + ')';
+            ctx.lineWidth = avgZ < 0 ? 0.9 : 0.55;
+            ctx.stroke();
+          });
+
+          // 4. Draw Geodesic Nodes
+          projected.forEach(function (p, idx) {
+            const isFront = p.z < 0;
+            const alpha = isFront ? 0.55 + (-p.z) * 0.45 : 0.18;
+            const dotR = (nodes[idx].bright ? 1.85 : 1.15) * p.scale;
+
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, dotR, 0, Math.PI * 2);
+            ctx.fillStyle = isFront
+              ? 'rgba(186, 230, 253, ' + alpha.toFixed(3) + ')'
+              : 'rgba(56, 189, 248, ' + alpha.toFixed(3) + ')';
+            ctx.fill();
+          });
+
+          // 5. Draw Tilted Orbital Rings & Sweeping Energy Flares
+          orbitalRings.forEach(function (ring) {
+            const rx = sphereRadius * ring.radiusScale;
+            const ry = rx * Math.cos(ring.tiltX);
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(ring.tiltZ);
+
+            ctx.beginPath();
+            ctx.ellipse(0, 0, rx, Math.abs(ry), 0, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            // Sweeping glowing comet flare along the ring
+            const theta = t * ring.speed + ring.phase;
+            const fx = Math.cos(theta) * rx;
+            const fy = Math.sin(theta) * Math.abs(ry);
+
+            const flareGrad = ctx.createRadialGradient(fx, fy, 0, fx, fy, 9);
+            flareGrad.addColorStop(0, 'rgba(224, 242, 254, 0.95)');
+            flareGrad.addColorStop(0.4, 'rgba(56, 189, 248, 0.65)');
+            flareGrad.addColorStop(1, 'rgba(0, 119, 255, 0)');
+            ctx.fillStyle = flareGrad;
+            ctx.beginPath();
+            ctx.arc(fx, fy, 9, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+          });
+
+          requestAnimationFrame(drawOrbFrame);
+        }
+
+        requestAnimationFrame(drawOrbFrame);
+      }
+    })();
+  </script>
+</body>
+</html>
