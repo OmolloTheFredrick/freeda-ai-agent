@@ -3205,6 +3205,20 @@ def _approval_dialog_markup() -> str:
 def build_page() -> str:
     """Read the mockup, then swap icons, assets, header, orb and bridge."""
     html = SOURCE.read_text(encoding="utf-8")
+    # The improved workspace opens with the context panel tucked away. Keep the
+    # toggle's initial styling and accessibility state in sync with that layout.
+    html = html.replace(
+        '<aside id="rightSidebar" class="w-[286px]',
+        '<aside id="rightSidebar" class="hidden w-[286px]', 1)
+    html = html.replace(
+        'class="header-pill-active w-8 h-8 rounded-lg flex items-center justify-center text-sky-200 hover:text-white cursor-pointer" title="Toggle right sidebar" aria-label="Toggle right sidebar"',
+        'class="header-pill w-8 h-8 rounded-lg flex items-center justify-center text-sky-200 hover:text-white cursor-pointer" title="Open right sidebar" aria-label="Open right sidebar" aria-expanded="false"', 1)
+    html = html.replace(
+        "    btn.classList.toggle('header-pill', isHidden);\n  }",
+        "    btn.classList.toggle('header-pill', isHidden);\n"
+        "    btn.setAttribute('aria-expanded', String(!isHidden));\n"
+        "    btn.setAttribute('aria-label', (isHidden ? 'Open' : 'Close') + ' ' + side + ' sidebar');\n"
+        "    btn.title = (isHidden ? 'Open' : 'Close') + ' ' + side + ' sidebar';\n  }", 1)
     # Terminal is an IDE surface, not one of WorkspaceApi's selectable modes.
     html = re.sub(r'\s*<button type="button" data-mode="Terminal".*?</button>', '', html,
                   count=1, flags=re.S)
