@@ -1105,6 +1105,35 @@ _BRIDGE_JS = r"""
       : 0;
     if (turn.thoughtCount) turn.thoughtCount.textContent = '• ' + count + (count === 1 ? ' step' : ' steps');
   }
+  // The journal fold is the single source of truth (mobile counts the same
+  // blocks). On finish, prefer it over the live DOM estimate so the two
+  // surfaces agree even when a resume/retry folded blocks the live stream did
+  // not emit as separate events, or the final answer text counts as a block.
+  function countFoldSteps(blocks) {
+    let n = 0;
+    for (const b of (blocks || [])) {
+      const k = String((b && b.kind) || '');
+      if (k === 'tool') continue;
+      if ((k === 'reasoning' || k === 'text' || k === 'narration') &&
+          !String((b && b.text) || '').trim()) continue;
+      n += 1;
+    }
+    return n;
+  }
+  async function reconcileThoughtCount(turn) {
+    if (!turn || !turn.thoughtCount) return;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const snap = await bridgeCall('live_turn_snapshot');
+        if (snap && Array.isArray(snap.blocks) && snap.blocks.length) {
+          const n = countFoldSteps(snap.blocks);
+          turn.thoughtCount.textContent = '• ' + n + (n === 1 ? ' step' : ' steps');
+          return;
+        }
+      } catch (e) { /* keep the live estimate */ }
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+  }
   function activityTurn() {
     if (cur) return cur;
     const host = live(); if (!host) return null;
@@ -1808,7 +1837,12 @@ _BRIDGE_JS = r"""
   function liveRetry(p) { liveItem({ kind: 'notice', step: false, icon: 'refresh-cw', label: 'Retrying' + (p && p.attempt ? ' · attempt ' + p.attempt : ''), detail: (p && p.message) || '' }); }
   function liveConn(p) { liveItem({ kind: 'notice', step: false, icon: (p && p.up) ? 'wifi' : 'wifi-off', label: (p && p.up) ? 'Reconnected' : 'Connection interrupted', detail: (p && p.detail) || '' }); }
   function liveModel(p) { const model = (p && (p.last || p.selected || p.model || p.agent)) || ''; if (model) liveItem({ kind: 'model', icon: 'cpu', label: 'Model / agent', detail: model }); }
-  function liveIdle() { if (cur) endAssistant(true); else { busy = false; renderSend(); } try { Orb.setState('idle'); } catch (_) {} }
+  function liveIdle() {
+    const finishing = cur;
+    if (finishing) { reconcileThoughtCount(finishing); endAssistant(true); }
+    else { busy = false; renderSend(); }
+    try { Orb.setState('idle'); } catch (_) {}
+  }
 
   // -- mode ---------------------------------------------------------------
   // The selector is the same one workspace.py has (Chat/Plan/Work/Code). A
@@ -2359,6 +2393,8 @@ _BRIDGE_JS = r"""
       }
       else if (kind === 'done') {
         addEventBlock('turn complete', { status: 'done' }, false);
+        const finishing = cur;
+        if (finishing) reconcileThoughtCount(finishing);
         this.setState('idle'); endAssistant(true); latestTurnUnseen = false; paintLatestButton(); refreshSessions(); refreshModelInfo();
         logLine('turn finished');
       }

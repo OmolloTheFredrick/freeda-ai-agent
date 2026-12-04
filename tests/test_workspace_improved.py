@@ -345,6 +345,18 @@ def test_thought_count_matches_the_mobile_journal_rule(improved):
     assert "kind: 'model', icon: 'cpu', label: 'Model / agent'" in js
     # reasoning splits at each non-reasoning block, mirroring the fold.
     assert js.count("delete liveParts['chat-reasoning'];") >= 3
+
+
+def test_finished_turn_reconciles_the_count_from_the_fold(improved):
+    js = improved._BRIDGE_JS
+    # The fold is the single source of truth for the final count.
+    assert "function countFoldSteps(blocks)" in js
+    assert "if (k === 'tool') continue;" in js
+    assert "async function reconcileThoughtCount(turn)" in js
+    assert "bridgeCall('live_turn_snapshot')" in js
+    # Both finish paths reconcile before the turn handle is cleared.
+    assert "reconcileThoughtCount(finishing); endAssistant(true);" in js
+    assert "const finishing = cur;" in js
     # ImprovedApi inherits the accessor from the base WorkspaceApi.
     assert hasattr(improved.ImprovedApi, "home_html")
 

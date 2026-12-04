@@ -1,3 +1,18 @@
+## 2026-12-04 — a finished turn's step count comes from the fold (0146)
+
+- Status: implemented in source; workspace restart needed to show it.
+- Why: after 0145 the desktop still showed fewer steps than mobile; the live DOM
+  estimate misses the final answer text and any resume/retry blocks the fold
+  holds.
+- What changed: on finish (`liveIdle` and `done`) the desktop reads
+  `live_turn_snapshot()` and sets the count from the folded blocks with mobile's
+  rule (`countFoldSteps`: non-tool, non-empty reasoning/text). The live estimate
+  still drives the count during streaming.
+- Verification (2026-12-04, `8863a1a` + this change): the new test passes; full
+  suite **1,164 passed, 5 failed** on the same pre-existing cases.
+- References: decision 0146, 0145; `workspace-improved.py`;
+  `tests/test_workspace_improved.py`.
+
 ## 2026-12-04 — Thought-process step count follows the journal fold (0145)
 
 - Status: implemented in source; workspace restart needed to show it.
