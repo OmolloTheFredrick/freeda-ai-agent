@@ -954,6 +954,7 @@ _BRIDGE_JS = r"""
     configureTranscript(data);
     renderItems(data.items || []);
     attachRecoveryToLatestTurn();
+    reconcileLatestRenderedTurn();
     setHeadings(title || (data.session && data.session.title) || String(id));
     markActiveSession(id);
     refreshModelInfo();
@@ -1104,6 +1105,58 @@ _BRIDGE_JS = r"""
       ? Array.from(turn.thoughts.children).filter((n) => n.dataset.step !== '0').length
       : 0;
     if (turn.thoughtCount) turn.thoughtCount.textContent = '• ' + count + (count === 1 ? ' step' : ' steps');
+  }
+  // One canonical step count for every surface (decision 0146): the journal
+  // fold's non-tool blocks, counting the answer text too. This mirrors
+  // live_turn.fold_step_count so the desktop and the phone cannot drift.
+  function countFoldSteps(blocks) {
+    let n = 0;
+    for (const b of (blocks || [])) {
+      const k = String((b && b.kind) || '');
+      if (k === 'tool') continue;
+      if ((k === 'reasoning' || k === 'text' || k === 'narration') &&
+          !String((b && b.text) || '').trim()) continue;
+      n += 1;
+    }
+    return n;
+  }
+  function stepCountFor(snap) {
+    if (!snap) return null;
+    if (typeof snap.step_count === 'number') return snap.step_count;
+    if (Array.isArray(snap.blocks) && snap.blocks.length) return countFoldSteps(snap.blocks);
+    return null;
+  }
+  function applyStepLabel(labelEl, snap) {
+    if (!labelEl) return;
+    const n = stepCountFor(snap);
+    if (n === null || n <= 0) return;
+    labelEl.textContent = '• ' + n + (n === 1 ? ' step' : ' steps');
+  }
+  // A finished turn's step count comes from the journal fold, not the live DOM
+  // estimate (which misses the answer text and resume/retry blocks). Reads the
+  // bridge snapshot and retries briefly while the last events land.
+  async function reconcileThoughtCount(turn) {
+    if (!turn || !turn.thoughtCount) return;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const snap = await bridgeCall('live_turn_snapshot');
+        if (stepCountFor(snap) !== null) { applyStepLabel(turn.thoughtCount, snap); return; }
+      } catch (e) { /* keep the live estimate */ }
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+  }
+  // After a conversation is loaded from its persisted blocks, the newest
+  // finished turn still takes its step count from the journal fold, so a
+  // restart does not show the conversation's smaller block count instead.
+  async function reconcileLatestRenderedTurn() {
+    const turns = document.querySelectorAll('[data-assistant-turn="1"]');
+    const last = turns.length ? turns[turns.length - 1] : null;
+    if (!last) return;
+    try {
+      const snap = await bridgeCall('live_turn_snapshot');
+      if (!snap || snap.status === 'active') return;
+      applyStepLabel(last.querySelector('[data-chat-section="thoughts"] .section-count'), snap);
+    } catch (e) { /* leave the persisted count */ }
   }
   function activityTurn() {
     if (cur) return cur;
@@ -1808,7 +1861,12 @@ _BRIDGE_JS = r"""
   function liveRetry(p) { liveItem({ kind: 'notice', step: false, icon: 'refresh-cw', label: 'Retrying' + (p && p.attempt ? ' · attempt ' + p.attempt : ''), detail: (p && p.message) || '' }); }
   function liveConn(p) { liveItem({ kind: 'notice', step: false, icon: (p && p.up) ? 'wifi' : 'wifi-off', label: (p && p.up) ? 'Reconnected' : 'Connection interrupted', detail: (p && p.detail) || '' }); }
   function liveModel(p) { const model = (p && (p.last || p.selected || p.model || p.agent)) || ''; if (model) liveItem({ kind: 'model', icon: 'cpu', label: 'Model / agent', detail: model }); }
-  function liveIdle() { if (cur) endAssistant(true); else { busy = false; renderSend(); } try { Orb.setState('idle'); } catch (_) {} }
+  function liveIdle() {
+    const finishing = cur;
+    if (finishing) { reconcileThoughtCount(finishing); endAssistant(true); }
+    else { busy = false; renderSend(); }
+    try { Orb.setState('idle'); } catch (_) {}
+  }
 
   // -- mode ---------------------------------------------------------------
   // The selector is the same one workspace.py has (Chat/Plan/Work/Code). A
@@ -1937,6 +1995,7 @@ _BRIDGE_JS = r"""
     configureTranscript(data);
     renderItems(data.items || []);
     attachRecoveryToLatestTurn();
+    reconcileLatestRenderedTurn();
     if (data.warning) logLine(data.warning, 'amber');
     setHeadings(data.title || name);
     markActiveSession(name);
@@ -2359,6 +2418,8 @@ _BRIDGE_JS = r"""
       }
       else if (kind === 'done') {
         addEventBlock('turn complete', { status: 'done' }, false);
+        const finishing = cur;
+        if (finishing) reconcileThoughtCount(finishing);
         this.setState('idle'); endAssistant(true); latestTurnUnseen = false; paintLatestButton(); refreshSessions(); refreshModelInfo();
         logLine('turn finished');
       }

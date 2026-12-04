@@ -1,3 +1,21 @@
+## 2026-12-04 — one step count from the journal fold, answer included (0146)
+
+- Status: implemented in source; mobile bridge and desktop workspace restart
+  needed to show it.
+- Why: after a restart the same finished turn showed 25 steps on the desktop
+  and 27 on the phone, because the desktop renders the persisted conversation
+  and the phone folds the live journal — different block sets.
+- What changed: one canonical count, `live_turn.fold_step_count` (non-tool
+  blocks; the final answer text counts; empty reasoning/text skipped). The
+  snapshot carries it as `step_count`. The desktop reconciles the finished
+  turn from `live_turn_snapshot` on finish (`liveIdle`, `done`) and on load; the
+  phone renders `turn.step_count`.
+- Verification (2026-12-04): new tests pass; full suite **1,165 passed, 5
+  failed** on the same pre-existing cases; mobile `tsc --noEmit` clean.
+- References: decision 0146 (re-establishes the reverted 0146), 0145;
+  `live_turn.py`, `workspace-improved.py`, mobile `src/app/index.tsx`,
+  `src/lib/gateway.ts`.
+
 ## 2026-12-04 — Thought-process step count follows the journal fold (0145)
 
 - Status: implemented in source; workspace restart needed to show it.

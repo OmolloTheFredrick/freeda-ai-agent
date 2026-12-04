@@ -652,6 +652,9 @@ function TurnProgress({ turn, streaming, onRefresh, onRecoveryAction }: { turn: 
         ]
   );
   const { process, tools } = splitTurnBlocks(blocks, active ? narration : '');
+  // Prefer the canonical fold count from the bridge (answer text included) so
+  // the phone matches the desktop; fall back to the rendered rows.
+  const stepCount = typeof turn.step_count === 'number' ? turn.step_count : process.length;
   const pendingName = active ? pendingTool(events)?.name : undefined;
   const pendingKey = pendingName ? [...tools].reverse().find((tool) => tool.name === pendingName)?.key : undefined;
   return (
@@ -668,10 +671,10 @@ function TurnProgress({ turn, streaming, onRefresh, onRecoveryAction }: { turn: 
       {!!process.length && <View style={styles.activitySection}>
         <Pressable onPress={() => setThoughtsOpen((v) => !v)} style={styles.sectionToggle}
           accessibilityRole="button" accessibilityState={{ expanded: thoughtsOpen }}
-          accessibilityLabel={`${thoughtsOpen ? 'Collapse' : 'Expand'} thought process, ${process.length} steps`}>
+          accessibilityLabel={`${thoughtsOpen ? 'Collapse' : 'Expand'} thought process, ${stepCount} steps`}>
           <Ionicons name="sparkles-outline" size={17} color="#67d5ff" style={styles.blueGlow} />
           <Text style={styles.sectionTitle}>Thought process</Text>
-          <Text style={styles.sectionCount}>• {process.length} {process.length === 1 ? 'step' : 'steps'}</Text>
+          <Text style={styles.sectionCount}>• {stepCount} {stepCount === 1 ? 'step' : 'steps'}</Text>
           <Ionicons name={thoughtsOpen ? 'chevron-down' : 'chevron-forward'} size={16} color="#8398bf" style={styles.sectionChevron} />
         </Pressable>
         {thoughtsOpen && <View style={styles.timelineList}>

@@ -349,6 +349,22 @@ def test_thought_count_matches_the_mobile_journal_rule(improved):
     assert hasattr(improved.ImprovedApi, "home_html")
 
 
+def test_finished_step_count_comes_from_the_journal_fold(improved):
+    js = improved._BRIDGE_JS
+    # One canonical counter mirrors live_turn.fold_step_count (answer included).
+    assert "function countFoldSteps(blocks)" in js
+    assert "if (k === 'tool') continue;" in js
+    assert "function stepCountFor(snap)" in js
+    assert "typeof snap.step_count === 'number'" in js
+    # Finish paths reconcile from the bridge snapshot before the handle is cleared.
+    assert "async function reconcileThoughtCount(turn)" in js
+    assert "bridgeCall('live_turn_snapshot')" in js
+    assert "reconcileThoughtCount(finishing); endAssistant(true);" in js
+    # A restart re-applies the fold to the newest loaded turn.
+    assert "async function reconcileLatestRenderedTurn()" in js
+    assert js.count("reconcileLatestRenderedTurn();") >= 2
+
+
 def test_home_html_is_the_static_homepage(improved):
     import workspace
 

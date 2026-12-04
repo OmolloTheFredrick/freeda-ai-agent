@@ -104,6 +104,39 @@ def test_snapshot_publishes_ordered_blocks(tmp_path, monkeypatch):
     assert data["blocks"][3]["text"] == "Now the answer"
 
 
+def test_step_count_counts_the_answer_and_skips_tools_and_empty_blocks(tmp_path, monkeypatch):
+    """The canonical step count is the journal fold (decision 0146).
+
+    Every non-tool block is a step; the final answer text counts even though a
+    surface renders it in the response bubble; empty reasoning/text/narration do
+    not count. Both the desktop and the phone read this one number.
+    """
+    monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
+
+    turn = live_turn.begin("do a thing", "workspace", "code")
+    live_turn.event(turn, "reasoning", {"text": "first I look"})
+    live_turn.event(turn, "text", {"text": "Looking now"})
+    live_turn.event(turn, "tool_start", {"name": "shell", "args": {}})
+    live_turn.event(turn, "tool_end", {"name": "shell", "result": "ok"})
+    live_turn.event(turn, "route", {"label": "OpenCode · code mode"})
+    live_turn.event(turn, "notice", {"detail": "Started a fresh session"})
+    live_turn.event(turn, "text", {"text": "The answer"})
+    live_turn.finish(turn, "complete", reply="The answer")
+
+    snap = live_turn.snapshot()
+    # reasoning + narration + route + notice + answer text; the tool is excluded.
+    assert snap["step_count"] == 5
+    assert snap["step_count"] == live_turn.fold_step_count(snap["blocks"])
+
+    # Empty content blocks never count; non-content blocks always do.
+    assert live_turn.fold_step_count([
+        {"kind": "tool", "name": "shell"},
+        {"kind": "reasoning", "text": "   "},
+        {"kind": "text", "text": ""},
+        {"kind": "notice", "text": ""},
+    ]) == 1
+
+
 def test_streamed_text_rewrites_its_block_in_place(tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
 

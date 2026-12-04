@@ -147,6 +147,9 @@ export type LiveTurnSnapshot = {
   events: { type: string; data?: Record<string, any>; at?: number }[];
   /** The turn's ordered parts: thoughts, response streams, and tool calls. */
   blocks?: TurnBlock[];
+  /** Canonical Thought-process step count from the journal fold (answer text
+   *  included). The phone renders this exact number so it matches the desktop. */
+  step_count?: number;
   /** The newest turn running in *another* session, if any (from `chat.live`). */
   elsewhere?: LiveTurnSnapshot | null;
 };

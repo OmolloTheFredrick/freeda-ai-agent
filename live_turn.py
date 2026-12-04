@@ -134,6 +134,26 @@ def _append_records(path: Path, records: list[dict[str, Any]]) -> None:
         return
 
 
+def fold_step_count(blocks: list[Any]) -> int:
+    """Thought-process steps a folded turn contains, for both surfaces.
+
+    One rule everywhere (decision 0146): every non-tool block is a step, and
+    the final answer text counts as one too even though a surface renders it in
+    the response bubble. Empty reasoning/text/narration blocks are skipped.
+    """
+    count = 0
+    for block in blocks or []:
+        if not isinstance(block, dict):
+            continue
+        kind = str(block.get("kind") or "")
+        if kind == "tool":
+            continue
+        if kind in ("reasoning", "text", "narration") and not str(block.get("text") or "").strip():
+            continue
+        count += 1
+    return count
+
+
 def _fold_journal(lines: list[dict[str, Any]], turn_id: Optional[str] = None) -> dict[str, Any]:
     """Fold a session journal's newest turn into the snapshot dict clients use."""
     start = None
@@ -238,6 +258,10 @@ def _fold_journal(lines: list[dict[str, Any]], turn_id: Optional[str] = None) ->
         if block.get("kind") == "text":
             data["stream"] = str(block.get("text") or "")
             break
+    # One canonical step count for every surface (decision 0146): the fold's
+    # non-tool blocks, including the answer text. Desktop and phone both read
+    # this so a finished turn shows the same number everywhere.
+    data["step_count"] = fold_step_count(blocks)
     return data
 
 
@@ -1255,6 +1279,7 @@ def snapshot(principal: Any = None, session: Any = None) -> dict[str, Any]:
         out = _reconcile(data)
         if out.get("stale"):
             _persist_finish(path, out)
+        out["step_count"] = fold_step_count(out.get("blocks") or [])
         return out
     path = _path(principal)
     try:
@@ -1279,6 +1304,7 @@ def snapshot(principal: Any = None, session: Any = None) -> dict[str, Any]:
                     if isinstance(out.get("recovery"), dict):
                         current["recovery"] = out["recovery"]
                     _write(path, current)
+        out["step_count"] = fold_step_count(out.get("blocks") or [])
         return out
     except OSError:
         return {"status": "idle", "events": []}
