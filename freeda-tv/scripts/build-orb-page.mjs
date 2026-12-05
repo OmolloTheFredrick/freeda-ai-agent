@@ -70,7 +70,7 @@ const replaceOnce = (needle, replacement, label) => {
 // chrome. `?mobile` is how the phone app asks for this at runtime.
 replaceOnce(
   "<script>if (location.search.indexOf('mobile') !== -1) window.__freedaMobile = true;</script>",
-  '<script>window.__freedaMobile = true;</script>',
+  '<script>window.__freedaMobile = true; window.__freedaTV = true;</script>',
   'mobile flag'
 );
 replaceOnce('</style></head>', `${CSS}</style></head>`, 'style');

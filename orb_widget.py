@@ -449,7 +449,11 @@ let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, R = 100;
 // ---------------------------------------------------------------------------
 const LKEYS = ['ring', 'dots', 'orb', 'face', 'orbit'];
 const MOBILE_ORB_HIDDEN = !!window.__freedaMobile;
-const MAX_DPR = MOBILE_ORB_HIDDEN ? 1 : 2;
+const TV_ORB_PERF = !!window.__freedaTV;
+// TV-class GPUs are also running the native launcher and remote focus system.
+// Render the decorative orb at a slightly smaller backing resolution so its
+// continuous canvas work does not monopolise the device's shared CPU/GPU time.
+const MAX_DPR = MOBILE_ORB_HIDDEN ? (TV_ORB_PERF ? 0.8 : 1) : 2;
 const SINGLE_CANVAS = MOBILE_ORB_HIDDEN;
 const LAYERS = {};
 for (const k of LKEYS) {
@@ -580,7 +584,7 @@ const STATES = {
 const cur = Object.assign({}, STATES.idle);
 let target = 'idle';
 
-const N_P = 420, GA = Math.PI * (3 - Math.sqrt(5));
+const N_P = TV_ORB_PERF ? 300 : 420, GA = Math.PI * (3 - Math.sqrt(5));
 const pts = [];
 for (let i = 0; i < N_P; i++) {
   const y = 1 - 2 * i / (N_P - 1), r = Math.sqrt(1 - y * y), th = GA * i;
@@ -617,11 +621,11 @@ const ORBIT_CFG = [
   { R: 500, roll:  0.34, pitch: 0.36, a0: 2.60, sp: -0.42, len: 2.0, hueOff:  30 },
   { R: 460, roll: -0.12, pitch: 0.52, a0: 4.40, sp:  0.33, len: 1.7, hueOff: -20 },
 ];
-const ORBIT_SEG = 56;
-const ORBIT_TAIL = 10;
-const ORBIT_LEVELS = 12;
+const ORBIT_SEG = TV_ORB_PERF ? 32 : 56;
+const ORBIT_TAIL = TV_ORB_PERF ? 6 : 10;
+const ORBIT_LEVELS = TV_ORB_PERF ? 8 : 12;
 const ORBIT_BUCKETS = ORBIT_CFG.map(() => Array.from({ length: ORBIT_LEVELS }, () => []));
-const WEB_LEVELS = 16;
+const WEB_LEVELS = TV_ORB_PERF ? 10 : 16;
 const WEB_MAX_ALPHA = 0.52;
 const WEB_BUCKETS = Array.from({ length: WEB_LEVELS }, () => []);
 const WEB_LINKS = 5;
@@ -844,7 +848,7 @@ function drawRingLayer(t, dt, h) {
 
 const DOTS_STATE = { idle: [0.50, 0.15], listening: [0.80, 0.28], thinking: [1.50, 0.55], speaking: [0.90, 0.70] };
 const Dots = (function () {
-  const P = Array.from({ length: 140 }, () => {
+  const P = Array.from({ length: TV_ORB_PERF ? 96 : 140 }, () => {
     const u = Math.random() * 2 - 1, th = Math.random() * TAU;
     const r = Math.cbrt(Math.random()) * 0.9 + 0.1, s = Math.sqrt(1 - u * u);
     return [Math.cos(th) * s * r, u * r, Math.sin(th) * s * r];
@@ -875,6 +879,7 @@ const Dots = (function () {
     const lim = Rr * 0.42, lim2 = lim * lim;
     ctx.lineWidth = 0.8 * scale;
     const np = pr.length;
+    const visibleLinks = TV_ORB_PERF ? 3 : WEB_LINKS;
     for (let i = 0; i < np; i++) {
       const ax = pr[i][0], ay = pr[i][1];
       let d1 = lim2, j1 = -1, d2 = lim2, j2 = -1, d3 = lim2, j3 = -1, d4 = lim2, j4 = -1, d5 = lim2, j5 = -1;
@@ -894,7 +899,7 @@ const Dots = (function () {
     SEEN.fill(0);
     for (let i = 0; i < np; i++) {
       const ax = pr[i][0], ay = pr[i][1], az = pr[i][2];
-      for (let n = 0; n < WEB_LINKS; n++) {
+      for (let n = 0; n < visibleLinks; n++) {
         const j = NB[i * WEB_LINKS + n];
         if (j < 0) continue;
         const key = i < j ? i * np + j : j * np + i;
@@ -1574,8 +1579,14 @@ function composite(L, mode) {
   mainCtx.globalAlpha = 1; mainCtx.globalCompositeOperation = 'source-over';
 }
 
-let last = performance.now(), t = 0, rot = 0;
+const FRAME_INTERVAL = TV_ORB_PERF ? 1000 / 24 : 0;
+let last = performance.now(), lastRendered = last, t = 0, rot = 0;
 function frame(now) {
+  if (FRAME_INTERVAL && now - lastRendered < FRAME_INTERVAL) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  lastRendered = now;
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now; t += dt;
   if (demo) {
