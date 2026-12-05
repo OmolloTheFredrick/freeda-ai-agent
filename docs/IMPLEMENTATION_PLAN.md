@@ -1188,3 +1188,24 @@ no reader wired. Recorded as decision 0142.
   `code_backend` / `workspace` readers behind the flag; reversible migration
   (dry run, backup, counts); then code-mode C5c/C5d (0131).
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_sessions_store.py -q`.
+
+### ML1–ML3 mobile launcher (HTML design) — in progress (0149)
+
+Status: ML1–ML3 built 2026-12-05; ML4 (on-device alignment, retire the old
+launcher) open. Plan: `docs/MOBILE_LAUNCHER_PLAN.md`.
+
+- Flag: none (mobile JS; no env flag) · Branch: `feat/unified-ui-ux-improvements` · Commits: `f354e1e`
+- What shipped: `src/components/LauncherHome.tsx` — a status row and five app
+  tokens (Chat/Radio/Video/Movie/Music) fanned on an arc, centre clear for the
+  face; `OrbView.tsx` injects the design's HUD rings into `#stage` (concentric,
+  hidden off the launcher, state-driven); `orbCss.ts` holds the ring CSS/keyframes;
+  `index.tsx` renders `LauncherHome` at `!launched` and wires Chat → `enterChat`
+  and the media tokens → the `MediaPanel` tabs (`mediaTab` widened to include
+  `radio`).
+- Verification (2026-12-05, `f354e1e`): `npx tsc --noEmit` clean; `npx expo lint`
+  one error, the pre-existing `Date.now` at `index.tsx` (untouched).
+- Flag-off behaviour: n/a — no flag. `LaunchScreen.tsx` is kept but unwired.
+- Decisions: 0149.
+- Open items: ML4 — align/scale the rings to the face on a device; the fan-out
+  animation/haptics; decide whether to delete `LaunchScreen.tsx`.
+- How to verify: `cd freeda-mobile/expo-freda-mobile && npx tsc --noEmit && npx expo lint`.

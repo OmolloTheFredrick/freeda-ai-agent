@@ -1,3 +1,17 @@
+## 2026-12-05 — the mobile launcher is the HTML design (0149)
+
+- Status: ML1–ML3 implemented in the mobile app; ML4 (on-device alignment) open.
+- Why: the owner's `freeda_ai_assistant_mobile_ui.html` should become the phone's
+  default home, keeping the mobile orb face and the design's rings, with five
+  apps.
+- What changed: `LauncherHome.tsx` (status row + Chat/Radio/Video/Movie/Music
+  tokens fanned around the centre) replaces `LaunchScreen`; the design's HUD
+  rings are injected into `#stage` in the orb page (state-driven, hidden off the
+  launcher); the tokens open the chat (`enterChat`) or the `MediaPanel` tabs.
+- Verification (2026-12-05): `npx tsc --noEmit` clean; `npx expo lint` 1 error,
+  the pre-existing `Date.now` at `index.tsx`. On-device alignment not yet done.
+- References: decision 0149; `docs/MOBILE_LAUNCHER_PLAN.md`.
+
 ## 2026-12-05 — the desktop turn pill shows the bridge's status label (0148)
 
 - Status: implemented in source; desktop workspace restart needed to show it.

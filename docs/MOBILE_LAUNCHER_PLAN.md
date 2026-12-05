@@ -1,7 +1,6 @@
 # Mobile launcher (home screen): implementation plan
 
-- Status: **planned** (draft for owner review; nothing here is built yet beyond
-  the design file)
+- Status: **in progress** — ML1–ML3 implemented 2026-12-05 (commit `f354e1e`); ML4 open. Phase status lives in `docs/IMPLEMENTATION_PLAN.md`.
 - Date / revision: 2026-12-05, r1
 - Owner: Fred
 - Basis: the owner's `freeda_ai_assistant_mobile_ui.html` (committed as the

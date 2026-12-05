@@ -46,6 +46,7 @@ Format follows the spec: question, finding, consequence.
 - `0146-one-step-count-from-the-journal-fold.md` — one canonical step count, computed once in Python (`live_turn.fold_step_count`) and carried on the snapshot as `step_count`; both surfaces read it, the final answer text counts as a step, and the desktop reconciles on finish and on load so a restart matches the phone.
 - `0147-media-tool-tv-target.md` — the `media` tool gains an optional `device` parameter (`here` default, `tv`) that routes play/stop to the Freeda TV through the CLI's `freeda_cli_tv` controls; no new flag, default path unchanged.
 - `0148-desktop-turn-pill-shows-the-status-label.md` — the desktop turn-status pill shows the bridge's per-phase status label (the same one the phone shows) instead of only Thinking…/Speaking…; the status row stays in the fold, uncounted.
+- `0149-mobile-launcher-from-the-html-design.md` — the mobile launcher is the HTML design: `LauncherHome` with five app tokens (Chat/Radio/Video/Movie/Music) fanned around the existing orb face, the design's HUD rings injected into the orb page (state-driven), replacing `LaunchScreen`; on-device alignment is ML4.
 
 ## Template
 
