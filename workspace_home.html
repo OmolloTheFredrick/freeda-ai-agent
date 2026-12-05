@@ -968,7 +968,7 @@
                 </svg>
                 <h3 class="text-[15px] font-semibold text-[#f8fafc]">Reminders</h3>
                 <span id="remindersDueBadge" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
-                  3 due
+                  <!--FREEDA_REMINDERS_BADGE-->
                 </span>
               </div>
 
@@ -1007,74 +1007,7 @@
 
             <!-- Reminders List -->
             <div id="remindersList" class="mt-4 divide-y divide-[#1e294f]">
-              <!-- Reminder 1 -->
-              <div data-reminder-done="false" class="reminder-row py-3 first:pt-0 flex items-center justify-between gap-3">
-                <label class="flex items-start gap-3 min-w-0 cursor-pointer select-none">
-                  <input type="checkbox" class="reminder-checkbox mt-0.5 w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
-                  <div class="min-w-0">
-                    <div class="reminder-title text-[13.5px] font-medium text-[#f8fafc] truncate">
-                      Follow up on Q4 Infrastructure latency sign-off
-                    </div>
-                    <div class="text-xs text-[#7f8ca8] truncate">
-                      Linked to Email Thread &bull; Notify 15m prior
-                    </div>
-                  </div>
-                </label>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span class="reminder-time-tag px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[11px] font-mono text-amber-300">
-                    09:30 AM
-                  </span>
-                  <button type="button" class="reminder-snooze-btn px-2 py-0.5 rounded btn-secondary text-[11px] cursor-pointer" title="Snooze 1 hour">
-                    +1h
-                  </button>
-                </div>
-              </div>
-
-              <!-- Reminder 2 -->
-              <div data-reminder-done="false" class="reminder-row py-3 flex items-center justify-between gap-3">
-                <label class="flex items-start gap-3 min-w-0 cursor-pointer select-none">
-                  <input type="checkbox" class="reminder-checkbox mt-0.5 w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
-                  <div class="min-w-0">
-                    <div class="reminder-title text-[13.5px] font-medium text-[#f8fafc] truncate">
-                      Verify <code class="text-sky-300 font-mono">mcp&lt;2</code> lockfile pin before deploying jcode
-                    </div>
-                    <div class="text-xs text-[#7f8ca8] truncate">
-                      Triggered by 07:00 Daily Reflection lesson
-                    </div>
-                  </div>
-                </label>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span class="reminder-time-tag px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
-                    11:15 AM
-                  </span>
-                  <button type="button" class="reminder-snooze-btn px-2 py-0.5 rounded btn-secondary text-[11px] cursor-pointer" title="Snooze 1 hour">
-                    +1h
-                  </button>
-                </div>
-              </div>
-
-              <!-- Reminder 3 -->
-              <div data-reminder-done="false" class="reminder-row py-3 last:pb-0 flex items-center justify-between gap-3">
-                <label class="flex items-start gap-3 min-w-0 cursor-pointer select-none">
-                  <input type="checkbox" class="reminder-checkbox mt-0.5 w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
-                  <div class="min-w-0">
-                    <div class="reminder-title text-[13.5px] font-medium text-[#f8fafc] truncate">
-                      Prep questions for TechCorp Technical Intro Call
-                    </div>
-                    <div class="text-xs text-[#7f8ca8] truncate">
-                      30m before 16:30 EAT calendar hold
-                    </div>
-                  </div>
-                </label>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span class="reminder-time-tag px-2 py-0.5 rounded bg-[#131c3d] border border-[#2b3867] text-[11px] font-mono text-[#cbd5e1]">
-                    04:00 PM
-                  </span>
-                  <button type="button" class="reminder-snooze-btn px-2 py-0.5 rounded btn-secondary text-[11px] cursor-pointer" title="Snooze 1 hour">
-                    +1h
-                  </button>
-                </div>
-              </div>
+              <!--FREEDA_REMINDERS-->
             </div>
           </article>
 
@@ -2367,6 +2300,14 @@
         } catch (e) {}
       }
 
+      function notifyReminders(action, id, extra) {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage(Object.assign({ freeda: 'reminders', action: action, id: id || '' }, extra || {}), '*');
+          }
+        } catch (e) {}
+      }
+
       function markNotificationRowRead(row) {
         if (!row || row.dataset.notifUnread === 'false') return;
         row.dataset.notifUnread = 'false';
@@ -2446,6 +2387,7 @@
               titleEl.classList.toggle('line-through', checkbox.checked);
               titleEl.classList.toggle('text-[#64748b]', checkbox.checked);
             }
+            notifyReminders(checkbox.checked ? 'done' : 'undo', row.dataset.reminderId);
             updateRemindersDueCount();
           });
         }
@@ -2456,6 +2398,7 @@
             timeTag.className = 'reminder-time-tag px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-400/30 text-[11px] font-mono text-indigo-300';
             snoozeBtn.disabled = true;
             snoozeBtn.classList.add('opacity-50');
+            notifyReminders('snooze', row.dataset.reminderId, { minutes: 60 });
           });
         }
       }
@@ -2500,6 +2443,7 @@
           remindersList.prepend(newRow);
           bindReminderRowEvents(newRow);
           updateRemindersDueCount();
+          notifyReminders('add', '', { text: textVal, due: timeVal });
 
           newReminderText.value = '';
           addReminderForm.classList.add('hidden');

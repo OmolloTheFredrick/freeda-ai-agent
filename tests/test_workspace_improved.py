@@ -425,3 +425,43 @@ def test_notification_widget_actions_persist(improved, tmp_path, monkeypatch):
     assert "bridgeCall('notifications_mark_all_read')" in page
     assert "notifyHost('delete'" in workspace._home_page()
     assert "notifyHost('read_all'" in workspace._home_page()
+
+
+def test_home_html_renders_the_owner_reminders(improved, tmp_path, monkeypatch):
+    import workspace
+    from freeda_core import access, reminders as store
+
+    monkeypatch.setenv("FREEDA_REMINDERS_PATH", str(tmp_path / "reminders.json"))
+    store.add(access.OWNER_LOCAL, "Call the bank", 1_900_000_000)
+
+    html = workspace.WorkspaceApi().home_html()
+    assert "Call the bank" in html
+    assert "<!--FREEDA_REMINDERS-->" not in html  # marker replaced
+    assert 'data-reminder-id="r_' in html
+    assert "1 due" in html
+
+
+def test_reminder_widget_actions_persist(improved, tmp_path, monkeypatch):
+    """The Reminders widget's actions reach the store through the bridge."""
+    import workspace
+    from freeda_core import access, reminders as store
+
+    monkeypatch.setenv("FREEDA_REMINDERS_PATH", str(tmp_path / "reminders.json"))
+    api = workspace.WorkspaceApi()
+
+    added = api.reminders_add("Standup", "")
+    assert added["ok"] is True and added["due"] == 1
+    rid = store.items()[0]["id"]
+    assert api.reminders_done(rid)["due"] == 0
+    assert api.reminders_undo(rid)["due"] == 1
+    assert api.reminders_snooze(rid, 15)["ok"] is True
+    assert api.reminders_delete(rid)["ok"] is True
+    assert store.items() == []
+
+    # The Home page posts reminder actions; the host bridges them.
+    assert "notifyReminders(checkbox.checked ? 'done' : 'undo'" in workspace._home_page()
+    assert "notifyReminders('snooze'" in workspace._home_page()
+    page = improved.build_page()
+    assert "msg.freeda !== 'reminders'" in page
+    assert "bridgeCall('reminders_add'" in page
+    assert "bridgeCall('reminders_snooze'" in page

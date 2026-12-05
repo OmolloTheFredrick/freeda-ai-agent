@@ -4501,6 +4501,66 @@ def _notifications_html() -> tuple[str, int]:
     return "\n".join(parts), unread
 
 
+def _human_due(epoch: Any) -> str:
+    import time as _time
+
+    try:
+        ts = int(epoch)
+    except (TypeError, ValueError):
+        return ""
+    return _time.strftime("%a %d %b, %H:%M", _time.localtime(ts))
+
+
+def _reminders_html() -> tuple[str, int]:
+    """The Reminders widget's rows and due count, from the owner's reminders."""
+    import html as _html
+    import time
+
+    try:
+        from freeda_core import reminders as store
+
+        rows = store.items()
+    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
+        return "", 0
+    if not rows:
+        return '<p class="py-3 text-xs text-[#7f8ca8]">No reminders yet.</p>', 0
+    now = time.time()
+    due_count = sum(1 for item in rows if not item.get("done"))
+    parts = []
+    for item in rows:
+        rid = _html.escape(str(item.get("id") or ""))
+        text = _html.escape(str(item.get("text") or ""))
+        source = _html.escape(str(item.get("source") or "")) or "Freeda reminder"
+        done = bool(item.get("done"))
+        due = float(item.get("due") or 0)
+        overdue = (not done) and due <= now
+        if done:
+            tag_cls = "bg-[#131c3d] border border-[#2b3867] text-[#cbd5e1]"
+            when = "Done"
+        elif overdue:
+            tag_cls = "bg-amber-500/15 border border-amber-400/30 text-amber-300"
+            when = "Overdue"
+        else:
+            tag_cls = "bg-sky-500/15 border border-sky-400/30 text-sky-300"
+            when = _html.escape(_human_due(due))
+        parts.append(
+            '<div data-reminder-id="' + rid + '" data-reminder-done="'
+            + ("true" if done else "false") + '" class="reminder-row py-3 flex items-center '
+            'justify-between gap-3' + (" opacity-60" if done else "") + '">'
+            '<label class="flex items-start gap-3 min-w-0 cursor-pointer select-none">'
+            '<input type="checkbox" class="reminder-checkbox mt-0.5 w-4 h-4 rounded border-[#475569] '
+            'bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer"' + (" checked" if done else "")
+            + ' /><div class="min-w-0"><div class="reminder-title text-[13.5px] font-medium text-[#f8fafc] '
+            'truncate' + (" line-through text-[#64748b]" if done else "") + '">' + text + '</div>'
+            '<div class="text-xs text-[#7f8ca8] truncate">' + source + '</div></div></label>'
+            '<div class="flex items-center gap-2 shrink-0">'
+            f'<span class="reminder-time-tag px-2 py-0.5 rounded {tag_cls} text-[11px] font-mono">{when}</span>'
+            '<button type="button" class="reminder-snooze-btn px-2 py-0.5 rounded btn-secondary text-[11px] '
+            'cursor-pointer" title="Snooze 1 hour">+1h</button></div></div>'
+        )
+    return "\n".join(parts), due_count
+
+
 def _bootstrap_tools() -> list[dict[str, Any]]:
     """Fallback tool list for the UI, built from ``freeda_tools.json``.
 
@@ -6279,6 +6339,9 @@ class WorkspaceApi:
         badge = f"{unread} unread" if unread else "All read"
         page = page.replace("<!--FREEDA_NOTIFICATIONS-->", rows, 1)
         page = page.replace("<!--FREEDA_NOTIF_BADGE-->", badge, 1)
+        rrows, rdue = _reminders_html()
+        page = page.replace("<!--FREEDA_REMINDERS-->", rrows, 1)
+        page = page.replace("<!--FREEDA_REMINDERS_BADGE-->", f"{rdue} due", 1)
         return page
 
     def notifications_delete(self, nid: str = "") -> dict[str, Any]:
@@ -6310,6 +6373,80 @@ class WorkspaceApi:
         except PermissionError as exc:
             return {"ok": False, "error": str(exc), "unread": store.unread_count()}
         return {"ok": bool(ok), "unread": store.unread_count()}
+
+    def reminders_add(self, text: str = "", due: str = "") -> dict[str, Any]:
+        """Add one Home reminder (owner only); ``due`` is ISO 8601, HH:MM, or empty."""
+        return self._reminder_action("add", "", {"text": text, "due": due})
+
+    def reminders_done(self, rid: str = "") -> dict[str, Any]:
+        return self._reminder_action("done", rid, {})
+
+    def reminders_undo(self, rid: str = "") -> dict[str, Any]:
+        return self._reminder_action("undo", rid, {})
+
+    def reminders_snooze(self, rid: str = "", minutes: float = 60) -> dict[str, Any]:
+        return self._reminder_action("snooze", rid, {"minutes": minutes})
+
+    def reminders_delete(self, rid: str = "") -> dict[str, Any]:
+        return self._reminder_action("delete", rid, {})
+
+    @staticmethod
+    def _resolve_due_text(raw: Any, now: float) -> int:
+        """A due epoch from an epoch, an ISO 8601 string, or a clock time (HH:MM[ AM])."""
+        from datetime import datetime
+
+        text = str(raw or "").strip()
+        if not text:
+            return int(now) + 3600
+        try:
+            return int(float(text))
+        except ValueError:
+            pass
+        try:
+            return int(datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp())
+        except ValueError:
+            pass
+        for fmt in ("%I:%M %p", "%I:%M%p", "%H:%M"):
+            try:
+                clock = datetime.strptime(text, fmt)
+            except ValueError:
+                continue
+            when = datetime.fromtimestamp(now).replace(
+                hour=clock.hour, minute=clock.minute, second=0, microsecond=0)
+            ts = int(when.timestamp())
+            return ts + 86400 if ts <= now else ts
+        return int(now) + 3600
+
+    @classmethod
+    def _reminder_action(cls, action: str, rid: str, extra: dict[str, Any]) -> dict[str, Any]:
+        import time as _time
+
+        try:
+            from freeda_core import access, reminders as store
+        except Exception as exc:  # noqa: BLE001 - never break the widget
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "due": 0}
+        owner = access.OWNER_LOCAL
+        try:
+            if action == "add":
+                due = cls._resolve_due_text(extra.get("due"), _time.time())
+                store.add(owner, str(extra.get("text") or ""), due)
+                ok = True
+            elif action == "done":
+                ok = store.set_done(owner, str(rid or ""), True)
+            elif action == "undo":
+                ok = store.set_done(owner, str(rid or ""), False)
+            elif action == "snooze":
+                raw = extra.get("minutes")
+                minutes = int(float(raw)) if raw not in (None, "") else store.DEFAULT_SNOOZE_MINUTES
+                store.snooze(owner, str(rid or ""), minutes)
+                ok = True
+            else:
+                ok = store.delete(owner, str(rid or ""))
+        except PermissionError as exc:
+            return {"ok": False, "error": str(exc), "due": store.due_count()}
+        except (ValueError, KeyError) as exc:
+            return {"ok": False, "error": str(exc), "due": store.due_count()}
+        return {"ok": bool(ok), "due": store.due_count()}
 
     def detach(self) -> None:
         self._close_ide()

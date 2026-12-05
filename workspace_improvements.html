@@ -1868,13 +1868,21 @@
   // from the store so the rows and the unread badge stay in sync.
   window.addEventListener('message', async function (e) {
     const msg = e && e.data;
-    if (!msg || msg.freeda !== 'notifications') return;
+    if (!msg || (msg.freeda !== 'notifications' && msg.freeda !== 'reminders')) return;
     const frame = document.getElementById('homeFrame');
     if (frame && e.source && frame.contentWindow && e.source !== frame.contentWindow) return;
     try {
-      if (msg.action === 'delete' && msg.id) await bridgeCall('notifications_delete', String(msg.id));
-      else if (msg.action === 'read' && msg.id) await bridgeCall('notifications_mark_read', String(msg.id));
-      else if (msg.action === 'read_all') await bridgeCall('notifications_mark_all_read');
+      if (msg.freeda === 'notifications') {
+        if (msg.action === 'delete' && msg.id) await bridgeCall('notifications_delete', String(msg.id));
+        else if (msg.action === 'read' && msg.id) await bridgeCall('notifications_mark_read', String(msg.id));
+        else if (msg.action === 'read_all') await bridgeCall('notifications_mark_all_read');
+      } else {
+        if (msg.action === 'add') await bridgeCall('reminders_add', String(msg.text || ''), String(msg.due || ''));
+        else if (msg.action === 'done' && msg.id) await bridgeCall('reminders_done', String(msg.id));
+        else if (msg.action === 'undo' && msg.id) await bridgeCall('reminders_undo', String(msg.id));
+        else if (msg.action === 'snooze' && msg.id) await bridgeCall('reminders_snooze', String(msg.id), Number(msg.minutes) || 60);
+        else if (msg.action === 'delete' && msg.id) await bridgeCall('reminders_delete', String(msg.id));
+      }
     } catch (err) { return; }
     try {
       const html = await bridgeCall('home_html');
