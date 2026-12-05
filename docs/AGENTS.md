@@ -19,6 +19,7 @@ Check `ls docs/` before relying on this list; it was written from the files know
 | `FREEDA_IDEAS_MASTER.md` | Idea catalog (25 ideas, six pillars: Learn, Rhythm, Self, Know, Act, Care) collected for analysis; not approved or scheduled. | You; not an authority |
 | `CAREER_AGENT_PLAN.md` | Career-agent track: draft plan for a job-hunt agent, for owner review. | Owner review; you when building it |
 | `VISION_TOOL_PLAN.md` | Vision/camera track: draft plan for a phone-camera vision tool, for owner review. | Owner review; you when building it |
+| `MOBILE_LAUNCHER_PLAN.md` | Mobile launcher track: draft plan to replace the phone launch screen with the HTML design (orb + rings + app fan-out). | Owner review; you when building it |
 | `NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` | Implementation brief for keeping turn narration in the fold; shipped (decisions 0135, 0136). | History; kept for reference |
 | `decisions/` | One resolved question per file, with evidence | You; append-only (section 4) |
 | `TOOLS.md` | Registry of new tools and changes to existing tools: each entry states what it does, how it is wired, its gate, its tests, and what is UNKNOWN. | You, per tool |

@@ -208,6 +208,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Ideas master (reflection, curiosity, autonomy catalog) | `docs/FREEDA_IDEAS_MASTER.md` |
 | Career agent track | `docs/CAREER_AGENT_PLAN.md` |
 | Vision / camera track | `docs/VISION_TOOL_PLAN.md` |
+| Mobile launcher / home screen | `docs/MOBILE_LAUNCHER_PLAN.md` |
 | Narration retention brief (shipped: decisions 0135, 0136) | `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` |
 | Desktop app control | `docs/APP_CONTROL_PLAN.md`; `apps.py`, `app_tools.py` |
 | Code mode | `freeda_core/coding_agents/`, `code_task_tools.py`, `freeda_core/codetools.py`, `code_backend.py` |
