@@ -13,11 +13,11 @@
   side-effect tool. Reminders' mode placement was verified unchanged: it is in
   every writable mode and intentionally absent from read-only/tool-less/code
   modes, now pinned by a test.
-- Verification (2026-12-05): `tests/test_calendar.py` **14 passed**, including
+- Verification (2026-12-05, `b95467a`): `tests/test_calendar.py` **14 passed**, including
   the mode table; the two calendar widget tests **2 passed**; full suite
   **1,261 passed, 5 failed**, the same 5 pre-existing failures as the baseline
   (**1,215 passed, 5 failed**). No live on-screen pass yet.
-- Rollback: `git revert <commit>` (store, tool and widget are additive; the demo
+- Rollback: `git revert b95467a` (store, tool and widget are additive; the demo
   meeting rows and their Join/Confirm controls are the only removal).
 - References: decision 0158; `docs/CALENDAR_PLAN.md`; `docs/TOOLS.md`.
 

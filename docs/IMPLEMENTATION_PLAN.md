@@ -1264,7 +1264,7 @@ Status: built 2026-12-05, no flag. Plan: `docs/TASK_PLANNER_PLAN.md`
 
 Status: built 2026-12-05, no flag. Plan: `docs/CALENDAR_PLAN.md` (CAL2+ open).
 
-- Flag: none (additive; the widget shows an empty agenda when the store is empty) · Branch: `feat/unified-ui-ux-improvements` · Commits: pending
+- Flag: none (additive; the widget shows an empty agenda when the store is empty) · Branch: `feat/unified-ui-ux-improvements` · Commits: `b95467a`
 - What shipped: `freeda_core/calendar.py` (owner-only event store; `agenda()`
   merges events, undone reminders and open task deadlines at read time),
   `calendar_tools.py` (`name="calendar"`; add/edit/delete/today/upcoming/list),
