@@ -66,6 +66,7 @@
       "status_set",
       "status_get",
       "notifications",
+      "reminders",
       "reflection_run",
       "reflection_get",
       "working_add",
@@ -136,7 +137,8 @@
       "context_status",
       "reflection_run",
       "reflection_get",
-      "notifications"
+      "notifications",
+      "reminders"
     ],
     "work": "*",
     "terminal": "*",
@@ -462,6 +464,11 @@
       "cmd": "/notifications",
       "desc": "Set, edit and delete the owner's Home-view notifications",
       "source": "notifications_tools"
+    },
+    "reminders": {
+      "cmd": "/reminders",
+      "desc": "Set, edit and complete the owner's Home-view reminders",
+      "source": "reminders_tools"
     },
     "reflection_run": {
       "cmd": "/reflection_run",

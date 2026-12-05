@@ -1,0 +1,190 @@
+"""Owner reminders shown on the workspace Home view.
+
+A small, owner-managed list: the ``reminders`` tool adds, edits and deletes
+items, and the Home view's Reminders widget reads them. Each reminder has a due
+time (epoch seconds) and a done flag.
+
+Stored as one 0600 JSON list at
+``<home>/principals/owner/reminders.json``. Standard library only.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Optional
+
+from . import paths, redact
+
+MAX_ITEMS = 200
+MAX_TEXT = 280
+DEFAULT_SNOOZE_MINUTES = 60
+
+
+def reminders_path() -> Path:
+    """The owner's reminders file; overridable so tests never write the real one."""
+    override = os.environ.get("FREEDA_REMINDERS_PATH")
+    if override:
+        return Path(override).expanduser()
+    return paths.principal_root("owner") / "reminders.json"
+
+
+def _read() -> list[dict[str, Any]]:
+    try:
+        data = json.loads(reminders_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    return [item for item in data if isinstance(item, dict)]
+
+
+def _write(items: list[dict[str, Any]]) -> None:
+    paths.write_private(reminders_path(), json.dumps(items, indent=2) + "\n")
+
+
+def _clean(text: Any, limit: int) -> str:
+    try:
+        safe, _counts = redact.redact(str(text or ""))
+    except Exception:  # noqa: BLE001 - never fail a write over redaction
+        safe = str(text or "")
+    return " ".join(safe.split())[:limit].strip()
+
+
+def _role_of(principal: Any) -> str:
+    if principal is None:
+        return "owner"
+    role = getattr(principal, "role", None)
+    if role:
+        return str(role)
+    return str(principal).strip() or "owner"
+
+
+def _owner_only(principal: Any) -> None:
+    role = _role_of(principal)
+    if role and role != "owner":
+        raise PermissionError("only the owner may manage reminders")
+
+
+def _epoch(value: Any) -> int:
+    """Coerce a due time to epoch seconds; refuse what cannot be read."""
+    if value is None or value == "":
+        raise ValueError("a reminder needs a due time")
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        raise ValueError(f"could not read a due time from {value!r}") from None
+
+
+def _find(items: list[dict[str, Any]], rid: Any) -> int:
+    target = str(rid or "").strip()
+    for index, item in enumerate(items):
+        if str(item.get("id")) == target:
+            return index
+    return -1
+
+
+def add(principal: Any, text: str, due: Any, *, source: str = "",
+        now: Optional[float] = None) -> dict[str, Any]:
+    """Add one reminder. Owner only; empty text or an unreadable due is refused."""
+    _owner_only(principal)
+    clean = _clean(text, MAX_TEXT)
+    if not clean:
+        raise ValueError("a reminder needs some text")
+    now_ts = int(now if now is not None else time.time())
+    item = {
+        "id": "r_" + uuid.uuid4().hex[:10],
+        "text": clean,
+        "due": _epoch(due),
+        "done": False,
+        "source": _clean(source, 60),
+        "created": now_ts,
+        "updated": now_ts,
+    }
+    items = _read()
+    items.append(item)
+    _write(items[-MAX_ITEMS:])
+    return item
+
+
+def edit(principal: Any, rid: str, *, text: Optional[str] = None,
+         due: Any = None, done: Optional[bool] = None,
+         now: Optional[float] = None) -> dict[str, Any]:
+    """Change a reminder. A field left as ``None`` is unchanged."""
+    _owner_only(principal)
+    items = _read()
+    index = _find(items, rid)
+    if index < 0:
+        raise KeyError(f"no reminder {rid!r}")
+    item = items[index]
+    if text is not None:
+        clean = _clean(text, MAX_TEXT)
+        if not clean:
+            raise ValueError("a reminder needs some text")
+        item["text"] = clean
+    if due is not None:
+        item["due"] = _epoch(due)
+    if done is not None:
+        item["done"] = bool(done)
+    item["updated"] = int(now if now is not None else time.time())
+    items[index] = item
+    _write(items)
+    return item
+
+
+def delete(principal: Any, rid: str) -> bool:
+    """Remove one reminder; ``False`` when the id is unknown."""
+    _owner_only(principal)
+    items = _read()
+    index = _find(items, rid)
+    if index < 0:
+        return False
+    del items[index]
+    _write(items)
+    return True
+
+
+def set_done(principal: Any, rid: str, done: bool = True) -> bool:
+    """Check a reminder off (or put it back)."""
+    try:
+        edit(principal, rid, done=done)
+    except (KeyError, PermissionError, ValueError):
+        return False
+    return True
+
+
+def snooze(principal: Any, rid: str, minutes: int = DEFAULT_SNOOZE_MINUTES,
+           *, now: Optional[float] = None) -> dict[str, Any]:
+    """Push a reminder's due time out by ``minutes`` from now."""
+    _owner_only(principal)
+    items = _read()
+    index = _find(items, rid)
+    if index < 0:
+        raise KeyError(f"no reminder {rid!r}")
+    now_ts = int(now if now is not None else time.time())
+    item = items[index]
+    item["due"] = now_ts + max(1, int(minutes)) * 60
+    item["done"] = False
+    item["updated"] = now_ts
+    items[index] = item
+    _write(items)
+    return item
+
+
+def items(*, now: Optional[float] = None) -> list[dict[str, Any]]:
+    """All reminders, soonest due first, done ones last (the Home widget's reader)."""
+    rows = sorted(_read(), key=lambda item: (bool(item.get("done")), int(item.get("due") or 0)))
+    return rows
+
+
+def due(*, now: Optional[float] = None) -> list[dict[str, Any]]:
+    """Undone reminders whose due time has passed — the scheduler's reader."""
+    now_ts = float(now if now is not None else time.time())
+    return [item for item in _read()
+            if not item.get("done") and float(item.get("due") or 0) <= now_ts]
+
+
+def due_count(*, now: Optional[float] = None) -> int:
+    return len([item for item in _read() if not item.get("done")])
