@@ -1311,7 +1311,7 @@ protocol.
   restored to `p.event`, `phase_for("delegation_wait")` handles an empty agent
   list, and `tests/test_opencode_delegation_wait.py` (5 passed) covers the wait,
   the never-reported failure, an ordinary turn and a non-delegation tool.
-- Fix 2 applied (2026-12-06, decision 0160): the resumed synthesis reads its
+- Fix 2 applied (2026-12-06, `58623b1`, decision 0160): the resumed synthesis reads its
   answer from the post-delegation blocks only and raises instead of returning the
   pre-report narration (`tests/test_opencode_delegation_synthesis.py`, 2 passed;
   the empty-synthesis case fails against the pre-fix adapter).

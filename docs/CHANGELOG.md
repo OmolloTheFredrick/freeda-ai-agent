@@ -14,7 +14,7 @@
   adapter and passes after (checked by temporarily reverting the adapter file);
   new file **2 passed**; full suite **1,268 passed, 5 failed**, the same 5
   pre-existing failures as the `a23e370` baseline.
-- Rollback: `git revert <commit>`.
+- Rollback: `git revert 58623b1`.
 - References: decision 0160 (item 2 now fixed); incident 017.
 
 ## 2026-12-06 — delegated-wait review fixes (0160)
