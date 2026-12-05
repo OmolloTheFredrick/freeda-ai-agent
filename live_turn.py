@@ -831,8 +831,10 @@ def phase_for(name: str, payload: Any = None) -> Optional[dict[str, Any]]:
     if name == "delegation_wait":
         agents = info.get("agents") if isinstance(info.get("agents"), list) else []
         count = len(agents)
-        return {"phase": "waiting",
-                "label": f"Waiting for {count} delegated {'report' if count == 1 else 'reports'}"}
+        label = (f"Waiting for {count} delegated "
+                 f"{'report' if count == 1 else 'reports'}" if count
+                 else "Waiting for delegated reports")
+        return {"phase": "waiting", "label": label}
     if name == "text":
         return {"phase": "responding", "label": PHASE_LABELS["responding"]}
     if name == "reasoning":

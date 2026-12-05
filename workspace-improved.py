@@ -2444,7 +2444,7 @@ _BRIDGE_JS = r"""
       else if (kind === 'activity_event') {
         const activity = p.payload || {};
         if (p.event === 'delegation_wait') liveStatus({ label: activity.label || 'Waiting for delegated reports' });
-        addEventBlock(activity.label || p.event || 'event', activity, false);
+        addEventBlock(p.event || 'event', p.payload || {}, false);
       }
       else if (kind === 'route' || kind === 'brain_switch') addEventBlock(kind, p);
       else if (kind === 'approval_request') { addEventBlock('approval requested', p, false); approvalCard(p); }
