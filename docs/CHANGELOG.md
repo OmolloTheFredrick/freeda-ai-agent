@@ -11,6 +11,9 @@
 - Verification (2026-12-05): `npx tsc --noEmit` clean; `npx expo lint` 1 error,
   the pre-existing `Date.now` at `index.tsx`. On-device alignment not yet done.
 - References: decision 0149; `docs/MOBILE_LAUNCHER_PLAN.md`.
+- Follow-up (`b4e5ce1`): the face/rings/orbits are centred on the launcher
+  (the `'launch'` pose no longer lifts the stage), and a tap on the face fans the
+  app tokens out radially; a background tap folds them back.
 
 ## 2026-12-05 — the desktop turn pill shows the bridge's status label (0148)
 

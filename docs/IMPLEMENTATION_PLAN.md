@@ -1206,6 +1206,6 @@ launcher) open. Plan: `docs/MOBILE_LAUNCHER_PLAN.md`.
   one error, the pre-existing `Date.now` at `index.tsx` (untouched).
 - Flag-off behaviour: n/a — no flag. `LaunchScreen.tsx` is kept but unwired.
 - Decisions: 0149.
-- Open items: ML4 — align/scale the rings to the face on a device; the fan-out
-  animation/haptics; decide whether to delete `LaunchScreen.tsx`.
+- Open items: ML4 — align/scale the rings to the face on a device (centring and
+  the tap fan-out landed in `b4e5ce1`); decide whether to delete `LaunchScreen.tsx`.
 - How to verify: `cd freeda-mobile/expo-freda-mobile && npx tsc --noEmit && npx expo lint`.
