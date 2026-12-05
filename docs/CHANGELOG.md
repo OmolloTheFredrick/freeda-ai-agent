@@ -11,11 +11,11 @@
   `workspace_home.html` markers and forms, `workspace_improvements.html` routing
   `freeda:'tasks'` postMessages to the bridge. Registered in chat/plan (voice
   copies chat; work/terminal allow all) and classed as a side-effect tool.
-- Verification (2026-12-05, commit pending): `tests/test_tasks.py` **18 passed**;
+- Verification (2026-12-05, `91d5921`): `tests/test_tasks.py` **18 passed**;
   the two task tests in `tests/test_workspace_improved.py` **2 passed**; full
   suite **1,245 passed, 5 failed**, the same 5 pre-existing failures as the
   baseline (**1,215 passed, 5 failed**). No live on-screen pass yet.
-- Rollback: `git revert <commit>` (store, tool and widget are additive; the demo
+- Rollback: `git revert 91d5921` (store, tool and widget are additive; the demo
   rows are the only removal).
 - References: decision 0157; `docs/TASK_PLANNER_PLAN.md`; `docs/TOOLS.md`.
 

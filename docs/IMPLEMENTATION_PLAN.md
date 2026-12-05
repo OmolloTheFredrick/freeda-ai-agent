@@ -1240,7 +1240,7 @@ Status: built 2026-12-05 behind `FREEDA_HOSTED_CORE` (default off). Plan:
 Status: built 2026-12-05, no flag. Plan: `docs/TASK_PLANNER_PLAN.md`
 (TP2+ open).
 
-- Flag: none (additive; the widget shows an empty state when the store is empty) · Branch: `feat/unified-ui-ux-improvements` · Commits: pending
+- Flag: none (additive; the widget shows an empty state when the store is empty) · Branch: `feat/unified-ui-ux-improvements` · Commits: `91d5921`
 - What shipped: `freeda_core/tasks.py` (owner-only goals + tasks; cadence
   `once|daily|weekly|monthly`; assignee `me|freeda`; goal link by id or title;
   completing a recurring task rolls its due forward and keeps it open),
