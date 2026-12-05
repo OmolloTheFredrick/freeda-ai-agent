@@ -22,7 +22,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { OrbView, type OrbPose } from '../components/OrbView';
 import { SessionDrawer } from '../components/SessionDrawer';
 import { GlassSurface } from '../components/GlassSurface';
-import { LaunchScreen } from '../components/LaunchScreen';
+import { LauncherHome } from '../components/LauncherHome';
 import { MediaPanel } from '../components/MediaPanel';
 import { ModeSettings } from '../components/ModeSettings';
 import { MediaPlayer } from '../components/MediaPlayer';
@@ -1272,7 +1272,7 @@ export default function Index() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [launched, setLaunched] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
-  const [mediaTab, setMediaTab] = useState<'music' | 'video' | 'movie'>('music');
+  const [mediaTab, setMediaTab] = useState<'music' | 'radio' | 'video' | 'movie'>('music');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const editPrompt = (text: string) => {
     setInputText(text);
@@ -1367,7 +1367,7 @@ export default function Index() {
   const [showModes, setShowModes] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
-  const [, setOrbState] = useState<'idle' | 'thinking' | 'speaking' | 'listening'>('idle');
+  const [orbState, setOrbState] = useState<'idle' | 'thinking' | 'speaking' | 'listening'>('idle');
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [micNotice, setMicNotice] = useState('');
@@ -1401,6 +1401,8 @@ export default function Index() {
     setOrbState(newState);
     webRef.current?.injectJavaScript(`
       if (window.remoteState) window.remoteState('${newState}');
+      var h = document.getElementById('freeda-hud');
+      if (h) h.setAttribute('data-state', '${newState}');
       true;
     `);
   };
@@ -2174,14 +2176,15 @@ export default function Index() {
         <OrbView webRef={webRef} onChangeState={updateOrbState} pose={orbPose} />
   
         {!launched && (
-          <LaunchScreen
-            gateway={status === 'ready' ? gateway : null}
+          <LauncherHome
             status={status}
             errMsg={errMsg}
-            onEnter={enterChat}
-            onBrowse={() => { enterChat(null); setDrawerOpen(true); }}
-            onMedia={() => { setMediaTab('music'); setMediaOpen(true); }}
-            onVideo={() => { setMediaTab('video'); setMediaOpen(true); }}
+            orbState={orbState}
+            onApp={(app) => {
+              if (app === 'chat') { enterChat(null); return; }
+              setMediaTab(app);
+              setMediaOpen(true);
+            }}
           />
         )}
 
