@@ -37,6 +37,7 @@ SIDE_EFFECT_PATTERNS: tuple[str, ...] = (
     "*_clear", "*_done", "*_resolve", "forget", "remember",
     "compact_now", "session_summarise", "reflection_run", "skill_used",
     "reach_*", "git_push", "git_commit",
+    "notifications",
 )
 
 

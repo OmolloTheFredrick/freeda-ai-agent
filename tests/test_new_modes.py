@@ -78,6 +78,18 @@ def test_read_only_modes_are_exclusive(tools_config):
     assert "exec" not in review and "write" not in review
 
 
+def test_notifications_is_available_in_the_acting_modes(tools_config):
+    """The notifications tool is in the acting modes, and never in read-only."""
+    tools_config({})
+    for mode in ("chat", "plan", "work"):
+        allowed = context.combined_tools({mode})
+        assert allowed is None or "notifications" in allowed, mode
+    # It writes, so it is a side-effect tool and never survives a read-only turn.
+    assert policy.is_side_effect("notifications")
+    assert "notifications" not in (context.combined_tools({"chat", "research"}) or [])
+    assert "notifications" not in (context.combined_tools({"chat", "review"}) or [])
+
+
 def test_precedence_keeps_existing_order(tools_config):
     tools_config({})
     assert context.winning_mode({"chat"}) == "chat"

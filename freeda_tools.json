@@ -135,7 +135,8 @@
       "context_pin",
       "context_status",
       "reflection_run",
-      "reflection_get"
+      "reflection_get",
+      "notifications"
     ],
     "work": "*",
     "terminal": "*",
