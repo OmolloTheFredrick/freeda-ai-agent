@@ -1215,7 +1215,7 @@ launcher) open. Plan: `docs/MOBILE_LAUNCHER_PLAN.md`.
 Status: built 2026-12-05 behind `FREEDA_HOSTED_CORE` (default off). Plan:
 `docs/HOSTED_FREEDA_PLAN.md`; H1–H5 remain proposed.
 
-- Flag: `FREEDA_HOSTED_CORE` (default 0) · Branch: `feat/unified-ui-ux-improvements` · Commits: pending
+- Flag: `FREEDA_HOSTED_CORE` (default 0) · Branch: `feat/unified-ui-ux-improvements` · Commits: `cb2c71f`
 - What shipped: `freeda_server.py` — `start()` binds the bridge's own
   `handle_client` over `websockets`, `serve()` runs it, `main()` supports
   `--serve`, `--host`, `--port`, `--config` and `--allow-remote`. It reuses

@@ -16,7 +16,7 @@
   5 pre-existing failures as the baseline (**1,215 passed, 5 failed**). Live
   startup on `127.0.0.1:18799` bound loopback only and was stopped; with the
   flag off `--serve` exits 2. No live model call.
-- Rollback: `git revert <commit>` (no flag flip, no existing path edited).
+- Rollback: `git revert cb2c71f` (no flag flip, no existing path edited).
 - References: decision 0156; `docs/HOSTED_FREEDA_PLAN.md`; `IMPLEMENTATION_PLAN.md`.
 
 ## 2026-12-05 — TV state check (`tv_state`) (0155)
