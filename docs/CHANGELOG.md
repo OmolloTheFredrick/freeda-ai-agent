@@ -13,7 +13,7 @@
 - Verification (2026-12-06): new file **5 passed**; full suite **1,266 passed,
   5 failed**, the same 5 pre-existing failures as the `a23e370` baseline
   (**1,261 passed, 5 failed**); the regression is fixed.
-- Rollback: `git revert <commit>`.
+- Rollback: `git revert 737e82b`.
 - References: decision 0160; incident 017.
 
 ## 2026-12-06 — OpenCode delegated work waits for reports (0159)

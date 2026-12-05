@@ -1307,7 +1307,7 @@ protocol.
 - Flag-off behaviour: no new flag; ordinary turns with no recognized active
   delegation retain the existing completion path.
 - Decisions: 0159.
-- Fixes applied (2026-12-06, decision 0160): the `activity_event` block name is
+- Fixes applied (2026-12-06, `737e82b`, decision 0160): the `activity_event` block name is
   restored to `p.event`, `phase_for("delegation_wait")` handles an empty agent
   list, and `tests/test_opencode_delegation_wait.py` (5 passed) covers the wait,
   the never-reported failure, an ordinary turn and a non-delegation tool.
