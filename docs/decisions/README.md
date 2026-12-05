@@ -47,6 +47,7 @@ Format follows the spec: question, finding, consequence.
 - `0147-media-tool-tv-target.md` — the `media` tool gains an optional `device` parameter (`here` default, `tv`) that routes play/stop to the Freeda TV through the CLI's `freeda_cli_tv` controls; no new flag, default path unchanged.
 - `0148-desktop-turn-pill-shows-the-status-label.md` — the desktop turn-status pill shows the bridge's per-phase status label (the same one the phone shows) instead of only Thinking…/Speaking…; the status row stays in the fold, uncounted.
 - `0149-mobile-launcher-from-the-html-design.md` — the mobile launcher is the HTML design: `LauncherHome` with five app tokens (Chat/Radio/Video/Movie/Music) fanned around the existing orb face, the design's HUD rings injected into the orb page (state-driven), replacing `LaunchScreen`; on-device alignment is ML4.
+- `0150-notifications-tool-and-home-widget.md` — a new owner-only `notifications` tool (add/edit/delete/mark_read/clear/list) over `freeda_core/notifications.py`, and `home_html()` renders the store into the existing Home Notifications widget; the widget's own dismiss/mark-read stay client-side for now.
 
 ## Template
 

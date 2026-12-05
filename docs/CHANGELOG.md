@@ -1,3 +1,22 @@
+## 2026-12-05 — notifications tool + Home widget (0150)
+
+- Status: implemented in source; mobile bridge and desktop workspace restart
+  needed to show it.
+- Why: there was no way to set/edit/delete the notifications the Home view shows;
+  its widget held demo rows.
+- What changed: `freeda_core/notifications.py` (owner-only JSON store:
+  add/edit/delete/mark_read/clear/items/unread_count) and the `notifications` tool
+  (`notifications_tools.py`), registered in `agent.py` and `freeda_tools.json`
+  (chat; work/terminal via `*`). `workspace.home_html()` renders the store into
+  the Home Notifications widget via `<!--FREEDA_NOTIFICATIONS-->` /
+  `<!--FREEDA_NOTIF_BADGE-->`; the demo rows are removed from
+  `workspace_home.html`.
+- Verification (2026-12-05, `ebc9893`): new tests pass; full suite **1,182
+  passed, 5 failed** on the same pre-existing cases.
+- Open item: the widget's own dismiss / mark-all-read buttons stay client-side and
+  do not persist to the store yet (deleting/marking read is via the tool).
+- References: decision 0150; `docs/TOOLS.md`.
+
 ## 2026-12-05 — refresh requirements.txt from pip freeze
 
 - Re-ran `pip freeze` on the project venv. Added the runtime deps missing from

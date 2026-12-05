@@ -251,6 +251,31 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   - Whether the TV path should require the owner principal explicitly is
     **UNKNOWN**; the tool's existing mode/principal gating is unchanged.
 
+### 2026-12-05 — `notifications` [status: shipped]
+
+- **Goal.** Let Freeda set, edit and delete the owner's notifications, which the
+  improved workspace's Home view shows in its Notifications widget.
+- **Evidence (verified 2026-12-05, commit `ebc9893`).**
+  - The Home widget already exists with demo rows and client-side
+    filter/mark-read/dismiss JS (`workspace_home.html:917-1068`, `:2451-2520`).
+  - `home_html()` returns static HTML rendered in an iframe (`workspace.py:6201`,
+    `:4415`), so data is injected server-side.
+  - Store pattern: `freeda_core/status.py` (owner-only JSON, `paths.write_private`
+    0600/0700, redacted). Tool pattern: `status_tools.py`, registered in
+    `agent.py:246`, mode-gated by `freeda_tools.json`.
+- **Design.** `notifications` (`notifications_tools.NotificationsTool`) over
+  `freeda_core/notifications.py`: actions `add|edit|delete|mark_read|clear|list`,
+  owner only, stored at `<home>/principals/owner/notifications.json`. Added to
+  `freeda_tools.json` (chat mode; `work`/`terminal` via `*`).
+  `workspace.home_html()` renders `<!--FREEDA_NOTIFICATIONS-->` and
+  `<!--FREEDA_NOTIF_BADGE-->` from the store.
+- **Acceptance.** Add via the tool → the Home widget shows the row and the unread
+  badge; edit/delete update/remove it; a non-owner is refused. Tests:
+  `tests/test_notifications.py`, the Home test in `tests/test_workspace_improved.py`.
+- **Open items / UNKNOWN.** The widget's own dismiss / mark-all-read buttons are
+  client-side only and do not persist to the store yet (deleting/marking read is
+  via the tool). Wiring them back through the iframe to the bridge is a follow-up.
+
 ## 4. Grounding log (2026-11-30, commit `b601131`)
 
 Commands and observations behind the evidence above; re-run before relying on a
