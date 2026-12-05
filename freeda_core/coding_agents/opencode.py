@@ -268,6 +268,10 @@ class OpenCodeAgent:
         if stored or cont_latest:
             attempts.append(None)
         synthesis_attempts: set[int] = set()
+        # The block index where a post-delegation synthesis began, so the final
+        # answer is read from the synthesis alone and never falls back to the
+        # pre-report narration (incident 017, decisions 0159/0160).
+        synthesis_from: int | None = None
         # Save the prompt before OpenCode can emit a compaction summary, so the
         # canonical log preserves the actual order of the conversation. A
         # continuation must not record it a second time.
@@ -297,6 +301,9 @@ class OpenCodeAgent:
                 # is still returning. Once those results arrive, explicitly
                 # resume the same session so the user gets a synthesis based on
                 # the reports, not the pre-report narration.
+                synthesis_from = len(assistant_blocks)
+                answer_parts = []
+                last_error = None
                 prompt = (
                     "The delegated work for the previous request has now reported back. "
                     "Review those reports in this session, synthesize their findings, "
@@ -476,7 +483,14 @@ class OpenCodeAgent:
                     emit("error", error=last_error)
                 break
 
-        answer = lqc._strip_fake_tool_calls(lqc._final_answer(assistant_blocks, answer_parts))
+        answer_source = (assistant_blocks[synthesis_from:]
+                         if synthesis_from is not None else assistant_blocks)
+        answer = lqc._strip_fake_tool_calls(lqc._final_answer(answer_source, answer_parts))
+        if synthesis_from is not None and not answer:
+            # A synthesis that produced no text must never fall back to the
+            # narration that preceded the delegated reports.
+            raise lqc.LocalBackendError(
+                "OpenCode resumed after delegated work but produced no synthesis")
         if last_error and not answer:
             if session_id:
                 host._failover["opencode_session"] = session_id

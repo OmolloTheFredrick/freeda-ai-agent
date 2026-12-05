@@ -1,3 +1,22 @@
+## 2026-12-06 — synthesis never falls back to pre-report narration (0160)
+
+- Why: decision 0160 item 2 — the resumed post-delegation attempt kept the
+  earlier `answer_parts`, so a synthesis that produced no text could return the
+  narration that preceded the delegated reports.
+- What changed: `freeda_core/coding_agents/opencode.py` marks the block index
+  where a synthesis attempt begins, clears `answer_parts`/`last_error` on entry,
+  reads the final answer from the synthesis blocks alone, and raises
+  `LocalBackendError("OpenCode resumed after delegated work but produced no
+  synthesis")` when the synthesis yields nothing. New
+  `tests/test_opencode_delegation_synthesis.py` drives the real adapter: the
+  answer is the synthesis (narration absent), and an empty synthesis raises.
+- Verification (2026-12-06): the empty-synthesis test fails against the pre-fix
+  adapter and passes after (checked by temporarily reverting the adapter file);
+  new file **2 passed**; full suite **1,268 passed, 5 failed**, the same 5
+  pre-existing failures as the `a23e370` baseline.
+- Rollback: `git revert <commit>`.
+- References: decision 0160 (item 2 now fixed); incident 017.
+
 ## 2026-12-06 — delegated-wait review fixes (0160)
 
 - Why: the review of `2084f05` (decision 0160) left `test_thought_count_matches_
