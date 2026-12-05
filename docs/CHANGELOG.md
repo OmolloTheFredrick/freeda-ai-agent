@@ -1,3 +1,24 @@
+## 2026-12-05 — Hosted core H0 (`freeda_server.py`) (0156)
+
+- Status: built behind `FREEDA_HOSTED_CORE` (default off); H1–H5 remain
+  proposed. Nothing existing changes when the flag is off.
+- Why: start the hosting track with the smallest safe slice — run the bridge's
+  turn loop as a plain server with no Mac UI, caffeinate or background loops.
+- What changed: new `freeda_server.py` reusing `mobile_bridge.run_turn` and
+  `handle_client` unchanged. `start()` binds the WebSocket on a loopback host by
+  default, sets `TOKEN`/`BRIDGE_LOOP`/`SERVER`, and fails closed without a
+  bridge token. `main()` takes `--serve --host --port --config --allow-remote`;
+  the JSON config accepts only `host`/`port`. It starts no pidfile, caffeinate,
+  M-PESA API, Telegram bot, reflection or notice loop.
+- Verification (2026-12-05): `tests/test_hosted_core.py` **10 passed**,
+  including one real-socket turn with a scripted model, one tool event and one
+  approval card denied `no-ui`. Full suite **1,225 passed, 5 failed**, the same
+  5 pre-existing failures as the baseline (**1,215 passed, 5 failed**). Live
+  startup on `127.0.0.1:18799` bound loopback only and was stopped; with the
+  flag off `--serve` exits 2. No live model call.
+- Rollback: `git revert <commit>` (no flag flip, no existing path edited).
+- References: decision 0156; `docs/HOSTED_FREEDA_PLAN.md`; `IMPLEMENTATION_PLAN.md`.
+
 ## 2026-12-05 — TV state check (`tv_state`) (0155)
 
 - Why: the owner asked whether the TV is powered on, awake and actively used.

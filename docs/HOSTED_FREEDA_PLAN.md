@@ -2,9 +2,10 @@
 
 Proposed track: **H** (H0–H5).
 
-Status: **proposed**. Nothing in this plan is built, scheduled or flagged. There
-is no `freeda_server.py`, no accounts store, no tenancy switch and no new flag in
-the repository today. This document records the owner's request and the explored
+Status: **partly built**. H0 (`freeda_server.py`) shipped on 2026-12-05 behind
+`FREEDA_HOSTED_CORE` (default off); H1–H5 remain proposed. There is still no
+accounts store, no tenancy switch and no auth model in the repository today.
+Recorded as decision 0156; status lives in `IMPLEMENTATION_PLAN.md`. This document records the owner's request and the explored
 design so the work can be ordered later; it is not a commitment and it does not
 authorise any change.
 
@@ -135,7 +136,7 @@ Each phase ships behind an environment flag, default **off**, with today's
 behaviour unchanged and a flag-off regression test (`AGENTS.md` §7). No phase
 flips a default; that is a separate commit after acceptance.
 
-### H0 — hosted core (`freeda_server.py`) [proposed]
+### H0 — hosted core (`freeda_server.py`) [status: shipped 2026-12-05]
 
 Lift the bridge's turn loop into a runnable server: `--serve` with host/port and
 a config file, no caffeinate, no banner or AppKit imports, no `pywebview`.
@@ -146,6 +147,12 @@ byte-identical.
 - Verify with a scripted fake model over the wire: one turn, one tool call, one
   approval denial. No live model call.
 - The bridge is already ~90% of this; H0 is mostly extraction plus tests.
+
+Shipped 2026-12-05 behind the flag: `freeda_server.py` (`start`/`serve`/`main`,
+loopback default, config `host`/`port`), decision 0156, tests
+`tests/test_hosted_core.py` (10 passed). Not included: the bridge launchd job,
+the configurable phone gateway URL, TLS or accounts (H1/H2/H4). Live startup on
+`127.0.0.1` was verified once; no live model call was made.
 
 ### H1 — accounts and device tokens (`freeda_core/accounts.py`) [proposed]
 

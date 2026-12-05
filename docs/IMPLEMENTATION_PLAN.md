@@ -1209,3 +1209,28 @@ launcher) open. Plan: `docs/MOBILE_LAUNCHER_PLAN.md`.
 - Open items: ML4 — align/scale the rings to the face on a device (centring and
   the tap fan-out landed in `b4e5ce1`); decide whether to delete `LaunchScreen.tsx`.
 - How to verify: `cd freeda-mobile/expo-freda-mobile && npx tsc --noEmit && npx expo lint`.
+
+### H0 hosted core — done (0156)
+
+Status: built 2026-12-05 behind `FREEDA_HOSTED_CORE` (default off). Plan:
+`docs/HOSTED_FREEDA_PLAN.md`; H1–H5 remain proposed.
+
+- Flag: `FREEDA_HOSTED_CORE` (default 0) · Branch: `feat/unified-ui-ux-improvements` · Commits: pending
+- What shipped: `freeda_server.py` — `start()` binds the bridge's own
+  `handle_client` over `websockets`, `serve()` runs it, `main()` supports
+  `--serve`, `--host`, `--port`, `--config` and `--allow-remote`. It reuses
+  `mobile_bridge.run_turn` unchanged, sets `TOKEN`/`BRIDGE_LOOP`/`SERVER`, and
+  deliberately starts no caffeinate, pidfile, M-PESA API, Telegram, reflection or
+  notice loop. Loopback is the default; a remote bind is refused without
+  `--allow-remote`; a missing token fails closed.
+- Verification (2026-12-05): `pytest tests/test_hosted_core.py` 10 passed; full
+  suite 1,225 passed, 5 failed, the same 5 pre-existing failures as the baseline
+  (1,215 passed, 5 failed). Live startup on `127.0.0.1:18799` bound loopback
+  only and was stopped; flag-off `--serve` exited 2. No live model call.
+- Flag-off behaviour: unchanged; the Mac bridge does not import `freeda_server`
+  and its tests are the regression proof.
+- Decisions: 0156.
+- Open items: bridge launchd job, configurable phone gateway URL (the plan's
+  first slice); then H1 accounts/device tokens and H2/H4 TLS deployment.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_hosted_core.py -q`;
+  `FREEDA_HOSTED_CORE=1 FREEDA_MOBILE_TOKEN=... .venv/bin/python freeda_server.py --serve --port 18790`.
