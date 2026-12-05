@@ -4511,6 +4511,112 @@ def _human_due(epoch: Any) -> str:
     return _time.strftime("%a %d %b, %H:%M", _time.localtime(ts))
 
 
+def _tasks_html() -> dict[str, Any]:
+    """The task planner's fragments for the Home tasks widget.
+
+    Returns the goal cards, each group's rows, the counts the badge/filters show
+    and the "N open" label. Any failure returns empty fragments so the Home view
+    still renders.
+    """
+    import html as _html
+    import time
+
+    empty = {"counts": {"all": 0, "open": 0, "freeda": 0, "me": 0, "overdue": 0,
+                        "goals": 0},
+             "goals": "", "freeda": "", "me": "", "goal_options": ""}
+    try:
+        from freeda_core import tasks as store
+
+        counts = store.summary()
+        goal_rows = store.goals()
+        grouped = store.groups()
+    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
+        return empty
+
+    now = time.time()
+
+    def tag(task: dict) -> str:
+        if task.get("status") == "done":
+            return "bg-[#131c3d] border border-[#2b3867] text-[#94a3b8]", "Done"
+        due = task.get("due")
+        if due is not None and float(due) <= now:
+            return "bg-amber-500/15 border border-amber-400/30 text-amber-300", "Overdue"
+        if due is not None:
+            return "bg-sky-500/15 border border-sky-400/30 text-sky-300", _human_due(due)
+        return "bg-indigo-500/15 border border-indigo-400/30 text-indigo-300", \
+            str(task.get("cadence") or "once").capitalize()
+
+    def row_html(task: dict) -> str:
+        tid = _html.escape(str(task.get("id") or ""))
+        title = _html.escape(str(task.get("title") or ""))
+        done = task.get("status") == "done"
+        cls, when = tag(task)
+        other = "freeda" if task.get("assignee") == "me" else "me"
+        notes = _html.escape(str(task.get("notes") or ""))
+        return (
+            '<div class="plan-task-row py-2.5" data-task-id="' + tid
+            + '" data-task-done="' + ("true" if done else "false") + '">'
+            '<div class="flex items-center justify-between gap-2">'
+            '<label class="flex items-center gap-2.5 min-w-0 cursor-pointer select-none">'
+            '<input type="checkbox" class="task-checkbox w-4 h-4 rounded border-[#475569] '
+            'bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer"'
+            + (" checked" if done else "") + ' />'
+            '<span class="task-title text-[13.5px] font-normal text-[#f8fafc] truncate'
+            + (" line-through text-[#64748b]" if done else "") + '">' + title + '</span></label>'
+            '<div class="flex items-center gap-1.5 shrink-0">'
+            '<span class="task-tag px-2 py-0.5 rounded ' + cls + ' text-[10px] font-mono">'
+            + when + '</span>'
+            '<button type="button" class="task-assign-btn px-1.5 py-0.5 rounded btn-secondary '
+            'text-[10px] cursor-pointer" data-task-assign="' + other
+            + '" title="Assign to ' + other + '">→ ' + other.capitalize() + '</button>'
+            '<button type="button" class="task-delete-btn px-1.5 py-0.5 rounded btn-secondary '
+            'text-[10px] cursor-pointer" title="Delete task">×</button>'
+            '</div></div>'
+            + ('<div class="mt-1 pl-6 text-[11px] text-[#7f8ca8]">' + notes + '</div>'
+               if notes else "")
+            + '</div>'
+        )
+
+    def group_html(rows: list[dict[str, Any]]) -> str:
+        if not rows:
+            return '<p class="py-3 text-xs text-[#7f8ca8]">Nothing here yet.</p>'
+        return "".join(row_html(t) for t in rows[:12])
+
+    def goal_html(goal: dict[str, Any]) -> str:
+        gid = _html.escape(str(goal.get("id") or ""))
+        title = _html.escape(str(goal.get("title") or ""))
+        total = int(goal.get("total") or 0)
+        done = int(goal.get("done") or 0)
+        pct = int(round((done / total) * 100)) if total else 0
+        due = (", due " + _html.escape(_human_due(goal["due"]))) if goal.get("due") else ""
+        return (
+            '<div class="goal-row p-2.5 rounded bg-[#091128]/90 border border-[#1e294f]" '
+            'data-goal-id="' + gid + '">'
+            '<div class="flex items-center justify-between gap-2">'
+            '<span class="text-[12.5px] font-medium text-[#f8fafc] truncate">' + title + '</span>'
+            '<button type="button" class="goal-delete-btn px-1.5 py-0.5 rounded btn-secondary '
+            'text-[10px] cursor-pointer" title="Delete goal">×</button></div>'
+            '<div class="mt-1.5 h-1.5 rounded bg-[#0c1530] overflow-hidden">'
+            '<div class="h-full bg-sky-500" style="width:' + str(pct) + '%"></div></div>'
+            '<div class="mt-1 flex items-center justify-between text-[10px] font-mono">'
+            '<span class="text-indigo-300">' + _html.escape(str(goal.get("kind") or ""))
+            + ' · ' + str(done) + '/' + str(total) + ' done</span>'
+            '<span class="text-[#7f8ca8]">' + due.lstrip(", ") + '</span></div></div>'
+        )
+
+    fragment = {
+        "counts": counts,
+        "freeda": group_html(grouped.get("freeda", [])),
+        "me": group_html(grouped.get("me", [])),
+        "goals": ("".join(goal_html(g) for g in goal_rows[:6]) if goal_rows else
+                  '<p class="py-2 text-xs text-[#7f8ca8]">No goals yet.</p>'),
+        "goal_options": "".join(
+            '<option value="' + _html.escape(str(g["id"]), quote=True) + '">'
+            + _html.escape(str(g["title"])) + '</option>' for g in goal_rows),
+    }
+    return fragment
+
+
 def _reminders_html() -> tuple[str, int]:
     """The Reminders widget's rows and due count, from the owner's reminders."""
     import html as _html
@@ -6342,6 +6448,20 @@ class WorkspaceApi:
         rrows, rdue = _reminders_html()
         page = page.replace("<!--FREEDA_REMINDERS-->", rrows, 1)
         page = page.replace("<!--FREEDA_REMINDERS_BADGE-->", f"{rdue} due", 1)
+        tasks = _tasks_html()
+        counts = tasks["counts"]
+        page = page.replace("<!--FREEDA_TASKS_COUNT-->", f"{counts['open']} open", 1)
+        page = page.replace("<!--FREEDA_TASKS_ALL-->", str(counts["open"]), 1)
+        page = page.replace("<!--FREEDA_TASKS_FREEDA-->", str(counts["freeda"]), 1)
+        page = page.replace("<!--FREEDA_TASKS_ME-->", str(counts["me"]), 1)
+        badge = (f"{counts['open']} open"
+                 + (f" · {counts['overdue']} overdue" if counts["overdue"] else ""))
+        page = page.replace("<!--FREEDA_TASKS_BADGE-->", badge, 1)
+        page = page.replace("<!--FREEDA_GOALS_BADGE-->", f"{counts['goals']} active", 1)
+        page = page.replace("<!--FREEDA_GOALS-->", tasks["goals"], 1)
+        page = page.replace("<!--FREEDA_TASKS_FREEDA-->", tasks["freeda"], 1)
+        page = page.replace("<!--FREEDA_TASKS_ME-->", tasks["me"], 1)
+        page = page.replace("<!--FREEDA_GOAL_OPTIONS-->", tasks["goal_options"], 1)
         return page
 
     def notifications_delete(self, nid: str = "") -> dict[str, Any]:
@@ -6389,6 +6509,86 @@ class WorkspaceApi:
 
     def reminders_delete(self, rid: str = "") -> dict[str, Any]:
         return self._reminder_action("delete", rid, {})
+
+    # -- task planner (Home tasks widget) ---------------------------------
+    def tasks_add(self, text: str = "", assignee: str = "me", cadence: str = "once",
+                  due: str = "", goal: str = "", project: str = "",
+                  priority: str = "normal") -> dict[str, Any]:
+        """Add one Home task; ``due`` is epoch, ISO 8601, YYYY-MM-DD or HH:MM."""
+        return self._task_action("add", "", {
+            "text": text, "assignee": assignee, "cadence": cadence, "due": due,
+            "goal": goal, "project": project, "priority": priority})
+
+    def tasks_done(self, tid: str = "") -> dict[str, Any]:
+        return self._task_action("done", tid, {})
+
+    def tasks_undo(self, tid: str = "") -> dict[str, Any]:
+        return self._task_action("undo", tid, {})
+
+    def tasks_assign(self, tid: str = "", assignee: str = "") -> dict[str, Any]:
+        return self._task_action("assign", tid, {"assignee": assignee})
+
+    def tasks_delete(self, tid: str = "") -> dict[str, Any]:
+        return self._task_action("delete", tid, {})
+
+    def tasks_goal_add(self, text: str = "", kind: str = "project",
+                       due: str = "") -> dict[str, Any]:
+        """Add one Home goal (product/project/personal) with an optional deadline."""
+        return self._task_action("add_goal", "", {"text": text, "kind": kind, "due": due})
+
+    def tasks_goal_delete(self, gid: str = "") -> dict[str, Any]:
+        return self._task_action("delete_goal", gid, {})
+
+    @classmethod
+    def _resolve_due_optional(cls, raw: Any, now: float) -> Optional[int]:
+        """A due epoch, or ``None`` when empty (a task need not have a deadline)."""
+        text = str(raw or "").strip()
+        if not text:
+            return None
+        return cls._resolve_due_text(text, now)
+
+    @classmethod
+    def _task_action(cls, action: str, tid: str, extra: dict[str, Any]) -> dict[str, Any]:
+        import time as _time
+
+        try:
+            from freeda_core import access, tasks as store
+        except Exception as exc:  # noqa: BLE001 - never break the widget
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        owner = access.OWNER_LOCAL
+        try:
+            if action == "add":
+                store.add(owner, str(extra.get("text") or ""),
+                          assignee=str(extra.get("assignee") or "me"),
+                          cadence=str(extra.get("cadence") or "once"),
+                          due=cls._resolve_due_optional(extra.get("due"), _time.time()),
+                          goal=str(extra.get("goal") or ""),
+                          project=str(extra.get("project") or ""),
+                          priority=str(extra.get("priority") or "normal"))
+                ok = True
+            elif action == "done":
+                store.complete(owner, str(tid or ""))
+                ok = True
+            elif action == "undo":
+                store.reopen(owner, str(tid or ""))
+                ok = True
+            elif action == "assign":
+                store.assign(owner, str(tid or ""), str(extra.get("assignee") or "me"))
+                ok = True
+            elif action == "add_goal":
+                store.add_goal(owner, str(extra.get("text") or ""),
+                               kind=str(extra.get("kind") or "project"),
+                               due=cls._resolve_due_optional(extra.get("due"), _time.time()))
+                ok = True
+            elif action == "delete_goal":
+                ok = store.delete_goal(owner, str(tid or ""))
+            else:
+                ok = store.delete(owner, str(tid or ""))
+        except PermissionError as exc:
+            return {"ok": False, "error": str(exc), **store.summary()}
+        except (ValueError, KeyError) as exc:
+            return {"ok": False, "error": str(exc), **store.summary()}
+        return {"ok": bool(ok), **store.summary()}
 
     @staticmethod
     def _resolve_due_text(raw: Any, now: float) -> int:

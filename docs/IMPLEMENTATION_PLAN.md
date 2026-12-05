@@ -1234,3 +1234,28 @@ Status: built 2026-12-05 behind `FREEDA_HOSTED_CORE` (default off). Plan:
   first slice); then H1 accounts/device tokens and H2/H4 TLS deployment.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_hosted_core.py -q`;
   `FREEDA_HOSTED_CORE=1 FREEDA_MOBILE_TOKEN=... .venv/bin/python freeda_server.py --serve --port 18790`.
+
+### TP1 task planner (goals + tasks + Home widget) — done (0157)
+
+Status: built 2026-12-05, no flag. Plan: `docs/TASK_PLANNER_PLAN.md`
+(TP2+ open).
+
+- Flag: none (additive; the widget shows an empty state when the store is empty) · Branch: `feat/unified-ui-ux-improvements` · Commits: pending
+- What shipped: `freeda_core/tasks.py` (owner-only goals + tasks; cadence
+  `once|daily|weekly|monthly`; assignee `me|freeda`; goal link by id or title;
+  completing a recurring task rolls its due forward and keeps it open),
+  `task_planner_tools.py` (`name="task_planner"`), the Home widget render in
+  `workspace.py` (`_tasks_html()`, `WorkspaceApi.tasks_*`), its markup/forms in
+  `workspace_home.html`, and postMessage routing in `workspace_improvements.html`.
+  Registered in chat/plan (voice copies chat; work/terminal allow all) and added
+  to `SIDE_EFFECT_PATTERNS`.
+- Verification (2026-12-05): `tests/test_tasks.py` 18 passed; task widget tests 2
+  passed; full suite 1,245 passed, 5 failed, the same 5 pre-existing failures as
+  the baseline (1,215 passed, 5 failed). No live on-screen pass yet.
+- Flag-off behaviour: n/a — no flag; the tool is inert unless called and the
+  widget renders empty.
+- Decisions: 0157.
+- Open items: due-task Python events (REMINDER_EVENTS_PLAN); sub-tasks,
+  dependencies, cost estimates; a phone glance view; whether the assignee filter
+  hides completed rows.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_tasks.py tests/test_workspace_improved.py -q -k "task"`.

@@ -1377,171 +1377,84 @@
                   <span class="font-mono text-[#7f8ca8]">08:00</span>
                   <span class="font-medium text-[#7f8ca8]">PLAN FOR TODAY</span>
                 </div>
-                <span class="text-[11px] font-mono text-[#64748b]">8 tasks</span>
+                <span id="tasksCountLabel" class="text-[11px] font-mono text-[#64748b]"><!--FREEDA_TASKS_COUNT--></span>
               </div>
 
               <!-- Assignee Filter Tabs -->
               <div class="mt-3 flex items-center gap-1.5 text-[11px]">
                 <button type="button" data-plan-filter="all" class="plan-filter-btn px-2.5 py-1 rounded bg-[#14376b] border border-[#2d88ff]/60 text-white font-medium cursor-pointer transition-colors">
-                  All (8)
+                  All (<!--FREEDA_TASKS_ALL-->)
                 </button>
                 <button type="button" data-plan-filter="freeda" class="plan-filter-btn px-2.5 py-1 rounded bg-[#091836] border border-[#1e294f] text-[#94a3b8] hover:text-white cursor-pointer transition-colors">
-                  Freeda (5)
+                  Freeda (<!--FREEDA_TASKS_FREEDA-->)
                 </button>
                 <button type="button" data-plan-filter="me" class="plan-filter-btn px-2.5 py-1 rounded bg-[#091836] border border-[#1e294f] text-[#94a3b8] hover:text-white cursor-pointer transition-colors">
-                  Me (3)
+                  Me (<!--FREEDA_TASKS_ME-->)
                 </button>
+              </div>
+
+              <!-- Add task (owner or Freeda) -->
+              <div class="mt-3">
+                <div class="flex items-center justify-between">
+                  <span id="tasksOpenBadge" class="text-[11px] font-mono text-[#7f8ca8]"><!--FREEDA_TASKS_BADGE--></span>
+                  <button id="toggleAddTaskBtn" type="button" class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer">
+                    + Add task
+                  </button>
+                </div>
+                <form id="addTaskForm" class="hidden mt-2 p-3 rounded bg-[#091128]/90 border border-[#1e294f] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <input id="newTaskTitle" type="text" placeholder="Task title (e.g., Review PR #93)..."
+                    class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]" required />
+                  <select id="newTaskAssignee" class="w-full sm:w-24 px-2 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-sky-300 focus:outline-none focus:border-[#2d88ff]">
+                    <option value="me">Me</option>
+                    <option value="freeda">Freeda</option>
+                  </select>
+                  <select id="newTaskCadence" class="w-full sm:w-28 px-2 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-sky-300 focus:outline-none focus:border-[#2d88ff]">
+                    <option value="once">Once</option>
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                  </select>
+                  <input id="newTaskDue" type="text" placeholder="Due (11:00 AM / date)"
+                    class="w-full sm:w-32 px-2.5 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs font-mono text-sky-300 focus:outline-none focus:border-[#2d88ff]" />
+                  <select id="newTaskGoal" class="w-full sm:w-32 px-2 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-sky-300 focus:outline-none focus:border-[#2d88ff]">
+                    <option value="">No goal</option>
+                    <!--FREEDA_GOAL_OPTIONS-->
+                  </select>
+                  <button type="submit" class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0">Save</button>
+                </form>
+              </div>
+
+              <!-- GOALS -->
+              <div class="mt-4">
+                <div class="flex items-center justify-between pb-1.5 border-b border-[#1e294f]">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">Goals</span>
+                  <span class="flex items-center gap-2">
+                    <span id="goalsBadge" class="text-[11px] font-mono text-[#64748b]"><!--FREEDA_GOALS_BADGE--></span>
+                    <button id="toggleAddGoalBtn" type="button" class="px-2 py-0.5 rounded btn-secondary text-[11px] font-medium cursor-pointer">+ Add goal</button>
+                  </span>
+                </div>
+                <form id="addGoalForm" class="hidden mt-2 p-3 rounded bg-[#091128]/90 border border-[#1e294f] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <input id="newGoalTitle" type="text" placeholder="Goal (e.g., Ship v2 dashboard)..."
+                    class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]" required />
+                  <select id="newGoalKind" class="w-full sm:w-28 px-2 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-indigo-300 focus:outline-none focus:border-[#2d88ff]">
+                    <option value="project">Project</option>
+                    <option value="product">Product</option>
+                    <option value="personal">Personal</option>
+                  </select>
+                  <input id="newGoalDue" type="text" placeholder="Deadline (date)"
+                    class="w-full sm:w-32 px-2.5 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs font-mono text-sky-300 focus:outline-none focus:border-[#2d88ff]" />
+                  <button type="submit" class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0">Save</button>
+                </form>
+                <div id="goalsList" class="mt-2 space-y-2"><!--FREEDA_GOALS--></div>
               </div>
 
               <!-- GROUP 1: ASSIGNED TO FREEDA -->
               <div id="planGroupFreeda" class="mt-4">
                 <div class="flex items-center justify-between pb-1.5 border-b border-[#1e294f]">
                   <span class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Assigned to Freeda</span>
-                  <span class="text-[11px] font-mono text-[#64748b]">Autonomous &bull; $0.11 est</span>
+                  <span class="text-[11px] font-mono text-[#64748b]">Autonomous</span>
                 </div>
-
-                <div class="divide-y divide-[#1e294f]">
-                  <!-- Freeda Task 1 -->
-                  <div class="plan-task-row py-2.5">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="plan-status-ring w-4 h-4 rounded-full border border-[#475569] shrink-0 flex items-center justify-center"></span>
-                        <span class="text-[13.5px] font-normal text-[#f8fafc] truncate">Review PR #93</span>
-                      </div>
-                      <div class="flex items-center gap-2 shrink-0">
-                        <span class="text-xs text-[#7f8ca8] font-mono">$0.04</span>
-                        <div class="inline-flex rounded border border-[#243261] bg-[#0c1530] overflow-hidden">
-                          <button type="button" class="plan-approve-btn px-2.5 py-1 text-xs font-medium text-[#cbd5e1] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer">
-                            Approve
-                          </button>
-                          <button type="button" data-plan-detail="planDetail1" class="plan-expand-btn px-1.5 py-1 border-l border-[#243261] text-[#7f8ca8] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer" title="Toggle task details">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                              <polyline points="6 9 12 15 18 9" />
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                    <div id="planDetail1" class="hidden mt-2 pl-6 text-[11px] text-[#7f8ca8]">
-                      Spawns hidden code sub-agent to audit diff, tests, and type safety on PR #93.
-                    </div>
-                  </div>
-
-                  <!-- Freeda Task 2 -->
-                  <div class="plan-task-row py-2.5">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="plan-status-ring w-4 h-4 rounded-full border border-[#475569] shrink-0 flex items-center justify-center"></span>
-                        <span class="text-[13.5px] font-normal text-[#f8fafc] truncate">Continue Lesson 2</span>
-                      </div>
-                      <div class="flex items-center gap-2 shrink-0">
-                        <span class="text-xs text-[#7f8ca8] font-mono">$0.02</span>
-                        <div class="inline-flex rounded border border-[#243261] bg-[#0c1530] overflow-hidden">
-                          <button type="button" class="plan-approve-btn px-2.5 py-1 text-xs font-medium text-[#cbd5e1] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer">
-                            Approve
-                          </button>
-                          <button type="button" data-plan-detail="planDetail2" class="plan-expand-btn px-1.5 py-1 border-l border-[#243261] text-[#7f8ca8] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer" title="Toggle task details">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                              <polyline points="6 9 12 15 18 9" />
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                    <div id="planDetail2" class="hidden mt-2 pl-6 text-[11px] text-[#7f8ca8]">
-                      Applies pinned <code class="text-sky-300">mcp&lt;2</code> constraint from yesterday&rsquo;s jcode reflection.
-                    </div>
-                  </div>
-
-                  <!-- Freeda Task 3 -->
-                  <div class="plan-task-row py-2.5">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="plan-status-ring w-4 h-4 rounded-full border border-[#475569] shrink-0 flex items-center justify-center"></span>
-                        <span class="text-[13.5px] font-normal text-[#f8fafc] truncate">Check Jira updates</span>
-                      </div>
-                      <div class="flex items-center gap-2 shrink-0">
-                        <span class="text-xs text-[#7f8ca8] font-mono">$0.01</span>
-                        <div class="inline-flex rounded border border-[#243261] bg-[#0c1530] overflow-hidden">
-                          <button type="button" class="plan-approve-btn px-2.5 py-1 text-xs font-medium text-[#cbd5e1] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer">
-                            Approve
-                          </button>
-                          <button type="button" data-plan-detail="planDetail3" class="plan-expand-btn px-1.5 py-1 border-l border-[#243261] text-[#7f8ca8] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer" title="Toggle task details">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                              <polyline points="6 9 12 15 18 9" />
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                    <div id="planDetail3" class="hidden mt-2 pl-6 text-[11px] text-[#7f8ca8]">
-                      Scans active sprint blockers and syncs status changes into your Situation Block.
-                    </div>
-                  </div>
-
-                  <!-- Extra Collapsible Freeda Tasks -->
-                  <div id="freedaMoreTasks" class="hidden divide-y divide-[#1e294f]">
-                    <!-- Freeda Task 4 -->
-                    <div class="plan-task-row py-2.5">
-                      <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                          <span class="plan-status-ring w-4 h-4 rounded-full border border-[#475569] shrink-0 flex items-center justify-center"></span>
-                          <span class="text-[13.5px] font-normal text-[#f8fafc] truncate">Benchmark Qwen local latency</span>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                          <span class="text-xs text-[#7f8ca8] font-mono">$0.02</span>
-                          <div class="inline-flex rounded border border-[#243261] bg-[#0c1530] overflow-hidden">
-                            <button type="button" class="plan-approve-btn px-2.5 py-1 text-xs font-medium text-[#cbd5e1] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer">
-                              Approve
-                            </button>
-                            <button type="button" data-plan-detail="planDetail4" class="plan-expand-btn px-1.5 py-1 border-l border-[#243261] text-[#7f8ca8] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer" title="Toggle task details">
-                              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <polyline points="6 9 12 15 18 9" />
-                              </svg>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                      <div id="planDetail4" class="hidden mt-2 pl-6 text-[11px] text-[#7f8ca8]">
-                        Runs 50-prompt throughput suite against <code class="text-sky-300">local_qwen_client.py</code>.
-                      </div>
-                    </div>
-
-                    <!-- Freeda Task 5 -->
-                    <div class="plan-task-row py-2.5">
-                      <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                          <span class="plan-status-ring w-4 h-4 rounded-full border border-[#475569] shrink-0 flex items-center justify-center"></span>
-                          <span class="text-[13.5px] font-normal text-[#f8fafc] truncate">Index new Mamba arXiv notes</span>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                          <span class="text-xs text-[#7f8ca8] font-mono">$0.02</span>
-                          <div class="inline-flex rounded border border-[#243261] bg-[#0c1530] overflow-hidden">
-                            <button type="button" class="plan-approve-btn px-2.5 py-1 text-xs font-medium text-[#cbd5e1] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer">
-                              Approve
-                            </button>
-                            <button type="button" data-plan-detail="planDetail5" class="plan-expand-btn px-1.5 py-1 border-l border-[#243261] text-[#7f8ca8] hover:text-white hover:bg-[#16234d] transition-colors cursor-pointer" title="Toggle task details">
-                              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <polyline points="6 9 12 15 18 9" />
-                              </svg>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                      <div id="planDetail5" class="hidden mt-2 pl-6 text-[11px] text-[#7f8ca8]">
-                        Extracts scaling benchmarks and links edges into your Knowledge Graph.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  id="toggleMoreFreedaBtn"
-                  type="button"
-                  class="mt-1.5 text-[11px] font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer"
-                >
-                  + Show 2 more Freeda tasks
-                </button>
+                <div id="freedaTaskList" class="divide-y divide-[#1e294f]"><!--FREEDA_TASKS_FREEDA--></div>
               </div>
 
               <!-- GROUP 2: ASSIGNED TO YOU (ME) -->
@@ -1550,51 +1463,7 @@
                   <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">Assigned to You</span>
                   <span class="text-[11px] font-mono text-[#64748b]">Personal Action</span>
                 </div>
-
-                <div class="divide-y divide-[#1e294f]">
-                  <!-- My Task 1 -->
-                  <div class="plan-task-row py-2.5 flex items-center justify-between gap-2">
-                    <label class="flex items-center gap-2.5 min-w-0 cursor-pointer select-none">
-                      <input type="checkbox" class="my-task-checkbox w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
-                      <span class="my-task-label text-[13.5px] font-normal text-[#f8fafc] truncate">Sign off Product Design Sync tokens</span>
-                    </label>
-                    <span class="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-400/25 text-[10px] font-mono text-amber-300 shrink-0">
-                      11:00 AM
-                    </span>
-                  </div>
-
-                  <!-- My Task 2 -->
-                  <div class="plan-task-row py-2.5 flex items-center justify-between gap-2">
-                    <label class="flex items-center gap-2.5 min-w-0 cursor-pointer select-none">
-                      <input type="checkbox" class="my-task-checkbox w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
-                      <span class="my-task-label text-[13.5px] font-normal text-[#f8fafc] truncate">Confirm TechCorp interview slot</span>
-                    </label>
-                    <span class="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-400/25 text-[10px] font-mono text-sky-300 shrink-0">
-                      Today
-                    </span>
-                  </div>
-
-                  <!-- Extra Collapsible Personal Task -->
-                  <div id="meMoreTasks" class="hidden">
-                    <div class="plan-task-row py-2.5 flex items-center justify-between gap-2">
-                      <label class="flex items-center gap-2.5 min-w-0 cursor-pointer select-none">
-                        <input type="checkbox" class="my-task-checkbox w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />
-                        <span class="my-task-label text-[13.5px] font-normal text-[#f8fafc] truncate">Review Q4 latency benchmark deck</span>
-                      </label>
-                      <span class="px-2 py-0.5 rounded bg-[#131c3d] border border-[#2b3867] text-[10px] font-mono text-[#94a3b8] shrink-0">
-                        EOD
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  id="toggleMoreMeBtn"
-                  type="button"
-                  class="mt-1.5 text-[11px] font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer"
-                >
-                  + Show 1 more personal task
-                </button>
+                <div id="meTaskList" class="divide-y divide-[#1e294f]"><!--FREEDA_TASKS_ME--></div>
               </div>
             </div>
           </article>
@@ -2191,28 +2060,6 @@
         });
       });
 
-      const toggleMoreFreedaBtn = document.getElementById('toggleMoreFreedaBtn');
-      const freedaMoreTasks = document.getElementById('freedaMoreTasks');
-      if (toggleMoreFreedaBtn && freedaMoreTasks) {
-        toggleMoreFreedaBtn.addEventListener('click', function () {
-          const isHidden = freedaMoreTasks.classList.toggle('hidden');
-          toggleMoreFreedaBtn.textContent = isHidden
-            ? '+ Show 2 more Freeda tasks'
-            : '− Show fewer Freeda tasks';
-        });
-      }
-
-      const toggleMoreMeBtn = document.getElementById('toggleMoreMeBtn');
-      const meMoreTasks = document.getElementById('meMoreTasks');
-      if (toggleMoreMeBtn && meMoreTasks) {
-        toggleMoreMeBtn.addEventListener('click', function () {
-          const isHidden = meMoreTasks.classList.toggle('hidden');
-          toggleMoreMeBtn.textContent = isHidden
-            ? '+ Show 1 more personal task'
-            : '− Show fewer personal tasks';
-        });
-      }
-
       document.querySelectorAll('.my-task-checkbox').forEach(function (checkbox) {
         checkbox.addEventListener('change', function () {
           const label = checkbox.parentElement ? checkbox.parentElement.querySelector('.my-task-label') : null;
@@ -2447,6 +2294,133 @@
 
           newReminderText.value = '';
           addReminderForm.classList.add('hidden');
+        });
+      }
+
+      // --- Task planner: goals and tasks assigned to Freeda or to you ---
+      function notifyTasks(action, id, extra) {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage(Object.assign({ freeda: 'tasks', action: action, id: id || '' }, extra || {}), '*');
+          }
+        } catch (e) {}
+      }
+
+      function updateTasksCounts() {
+        let open = 0;
+        document.querySelectorAll('.plan-task-row').forEach(function (row) {
+          if (row.dataset.taskDone !== 'true') open += 1;
+        });
+        const label = document.getElementById('tasksCountLabel');
+        if (label) label.textContent = open + ' open';
+      }
+
+      function bindTaskRowEvents(row) {
+        if (!row) return;
+        const checkbox = row.querySelector('.task-checkbox');
+        const titleEl = row.querySelector('.task-title');
+        if (checkbox) {
+          checkbox.addEventListener('change', function () {
+            row.dataset.taskDone = checkbox.checked ? 'true' : 'false';
+            if (titleEl) {
+              titleEl.classList.toggle('line-through', checkbox.checked);
+              titleEl.classList.toggle('text-[#64748b]', checkbox.checked);
+            }
+            notifyTasks(checkbox.checked ? 'done' : 'undo', row.dataset.taskId);
+            updateTasksCounts();
+          });
+        }
+        const assignBtn = row.querySelector('.task-assign-btn');
+        if (assignBtn) {
+          assignBtn.addEventListener('click', function () {
+            notifyTasks('assign', row.dataset.taskId, { assignee: assignBtn.dataset.taskAssign });
+          });
+        }
+        const delBtn = row.querySelector('.task-delete-btn');
+        if (delBtn) {
+          delBtn.addEventListener('click', function () {
+            notifyTasks('delete', row.dataset.taskId);
+            row.remove();
+            updateTasksCounts();
+          });
+        }
+      }
+
+      document.querySelectorAll('.plan-task-row').forEach(bindTaskRowEvents);
+
+      document.querySelectorAll('.goal-delete-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const row = btn.closest('.goal-row');
+          if (row) { notifyTasks('delete_goal', row.dataset.goalId); row.remove(); }
+        });
+      });
+
+      const toggleAddTaskBtn = document.getElementById('toggleAddTaskBtn');
+      const addTaskForm = document.getElementById('addTaskForm');
+      const newTaskTitle = document.getElementById('newTaskTitle');
+      if (toggleAddTaskBtn && addTaskForm) {
+        toggleAddTaskBtn.addEventListener('click', function () {
+          const hidden = addTaskForm.classList.toggle('hidden');
+          if (!hidden && newTaskTitle) newTaskTitle.focus();
+        });
+      }
+      if (addTaskForm && newTaskTitle) {
+        addTaskForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          const title = newTaskTitle.value.trim();
+          if (!title) return;
+          const payload = {
+            text: title,
+            assignee: (document.getElementById('newTaskAssignee') || {}).value || 'me',
+            cadence: (document.getElementById('newTaskCadence') || {}).value || 'once',
+            due: (document.getElementById('newTaskDue') || {}).value || '',
+            goal: (document.getElementById('newTaskGoal') || {}).value || ''
+          };
+          const host = payload.assignee === 'freeda'
+            ? document.getElementById('freedaTaskList')
+            : document.getElementById('meTaskList');
+          const row = document.createElement('div');
+          row.className = 'plan-task-row py-2.5';
+          row.dataset.taskDone = 'false';
+          row.innerHTML =
+            '<div class="flex items-center justify-between gap-2">' +
+              '<label class="flex items-center gap-2.5 min-w-0 cursor-pointer select-none">' +
+                '<input type="checkbox" class="task-checkbox w-4 h-4 rounded border-[#475569] bg-[#091128] text-sky-500 focus:ring-0 cursor-pointer" />' +
+                '<span class="task-title text-[13.5px] font-normal text-[#f8fafc] truncate"></span>' +
+              '</label>' +
+              '<span class="task-tag px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300"></span>' +
+            '</div>';
+          row.querySelector('.task-title').textContent = title;
+          row.querySelector('.task-tag').textContent = payload.due || payload.cadence;
+          if (host) host.prepend(row);
+          bindTaskRowEvents(row);
+          updateTasksCounts();
+          notifyTasks('add', '', payload);
+          newTaskTitle.value = '';
+          addTaskForm.classList.add('hidden');
+        });
+      }
+      const toggleAddGoalBtn = document.getElementById('toggleAddGoalBtn');
+      const addGoalForm = document.getElementById('addGoalForm');
+      const newGoalTitle = document.getElementById('newGoalTitle');
+      if (toggleAddGoalBtn && addGoalForm) {
+        toggleAddGoalBtn.addEventListener('click', function () {
+          const hidden = addGoalForm.classList.toggle('hidden');
+          if (!hidden && newGoalTitle) newGoalTitle.focus();
+        });
+      }
+      if (addGoalForm && newGoalTitle) {
+        addGoalForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          const title = newGoalTitle.value.trim();
+          if (!title) return;
+          notifyTasks('add_goal', '', {
+            text: title,
+            kind: (document.getElementById('newGoalKind') || {}).value || 'project',
+            due: (document.getElementById('newGoalDue') || {}).value || ''
+          });
+          newGoalTitle.value = '';
+          addGoalForm.classList.add('hidden');
         });
       }
 

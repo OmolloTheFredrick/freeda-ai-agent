@@ -39,6 +39,7 @@ SIDE_EFFECT_PATTERNS: tuple[str, ...] = (
     "reach_*", "git_push", "git_commit",
     "notifications",
     "reminders",
+    "task_planner",
 )
 
 

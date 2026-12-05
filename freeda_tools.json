@@ -67,6 +67,7 @@
       "status_get",
       "notifications",
       "reminders",
+      "task_planner",
       "reflection_run",
       "reflection_get",
       "working_add",
@@ -138,7 +139,8 @@
       "reflection_run",
       "reflection_get",
       "notifications",
-      "reminders"
+      "reminders",
+      "task_planner"
     ],
     "work": "*",
     "terminal": "*",
@@ -549,6 +551,11 @@
       "cmd": "/tts",
       "desc": "Generate speech audio",
       "source": "tts_tool"
+    },
+    "task_planner": {
+      "cmd": "/task_planner",
+      "desc": "Manage the owner's goals and tasks on the Home tasks widget",
+      "source": "task_planner_tools"
     }
   },
   "ui": {

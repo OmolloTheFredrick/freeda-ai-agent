@@ -465,3 +465,60 @@ def test_reminder_widget_actions_persist(improved, tmp_path, monkeypatch):
     assert "msg.freeda !== 'reminders'" in page
     assert "bridgeCall('reminders_add'" in page
     assert "bridgeCall('reminders_snooze'" in page
+
+
+def test_home_html_renders_the_task_planner(improved, tmp_path, monkeypatch):
+    import workspace
+    from freeda_core import access, tasks as store
+
+    monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
+    goal = store.add_goal(access.OWNER_LOCAL, "Ship v2", kind="product",
+                          due=1_900_900_000)
+    store.add(access.OWNER_LOCAL, "Review PR #93", assignee="freeda",
+              goal=goal["id"], due=1_900_000_000, cadence="daily")
+
+    html = workspace.WorkspaceApi().home_html()
+    assert "Review PR #93" in html
+    assert "Ship v2" in html
+    for marker in ("FREEDA_TASKS_FREEDA", "FREEDA_TASKS_ME", "FREEDA_GOALS",
+                   "FREEDA_TASKS_COUNT", "FREEDA_GOAL_OPTIONS"):
+        assert "<!--" + marker + "-->" not in html  # every marker replaced
+    assert 'data-task-id="t_' in html
+    assert 'data-goal-id="g_' in html
+    assert "Daily" in html  # the due tag falls back to the cadence
+
+
+def test_task_widget_actions_persist(improved, tmp_path, monkeypatch):
+    """The tasks widget's actions reach the store through the bridge."""
+    import workspace
+    from freeda_core import access, tasks as store
+
+    monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
+    api = workspace.WorkspaceApi()
+
+    added = api.tasks_add("Standup", "me", "daily", "", "")
+    assert added["ok"] is True and added["open"] == 1
+    tid = store.items()[0]["id"]
+    assert store.items()[0]["cadence"] == "daily"
+
+    assert api.tasks_done(tid)["ok"] is True      # daily rolls over, stays open
+    assert store.items()[0]["status"] == "open"
+    assert api.tasks_undo(tid)["ok"] is True
+    assert api.tasks_assign(tid, "freeda")["freeda"] == 1
+    assert api.tasks_delete(tid)["all"] == 0
+
+    goal = api.tasks_goal_add("Ship v2", "product", "")
+    assert goal["ok"] is True and goal["goals"] == 1
+    gid = store.goals()[0]["id"]
+    assert api.tasks_goal_delete(gid)["goals"] == 0
+
+    # The Home page posts task actions; the host bridges them.
+    home = workspace._home_page()
+    assert "notifyTasks(checkbox.checked ? 'done' : 'undo'" in home
+    assert "notifyTasks('add_goal'" in home
+    assert "addTaskForm" in home and "addGoalForm" in home
+    page = improved.build_page()
+    assert "msg.freeda !== 'tasks'" in page
+    assert "bridgeCall('tasks_add'" in page
+    assert "bridgeCall('tasks_done'" in page
+    assert "bridgeCall('tasks_goal_add'" in page

@@ -367,6 +367,40 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   notification is a plan only (`docs/REMINDER_EVENTS_PLAN.md`). Live behaviour in
   the workspace is unverified until exercised on screen.
 
+### 2026-12-05 — `task_planner` (+ Home tasks widget) [status: shipped]
+
+- **Goal.** One place for the owner's goals (product/project/personal, with
+  deadlines) and the tasks tied to them — daily, weekly, monthly or one-off,
+  assigned to `me` or `freeda` — shown and managed in the Home "PLAN FOR TODAY"
+  card on the improved workspace.
+- **Evidence (verified 2026-12-05, commit `4196c82`).** The card was demo markup
+  (`workspace_home.html`, five fake Freeda tasks + three personal ones, filter
+  tabs hard-coded to `All (8)`/`Freeda (5)`/`Me (3)`); the reminders widget
+  (decision 0153) is the template for a store + tool + markers + postMessage
+  bridge.
+- **Design.** `task_planner_tools.TaskPlannerTool` over `freeda_core/tasks.py`
+  (one 0600 file `<home>/principals/owner/tasks.json` with `goals` and `tasks`).
+  Actions: add/edit/delete/done/undo/assign/list + add_goal/edit_goal/
+  delete_goal/goals; due from ISO 8601, `YYYY-MM-DD`, `HH:MM`, epoch, or
+  `in_days`/`in_hours`/`in_minutes`. Completing a recurring task rolls its due
+  forward (one day / seven days / same day next month, clamped) and keeps it
+  open; a one-off closes. Deleting a goal unlinks its tasks. Modes: chat + plan
+  (voice copies chat; `work`/`terminal` allow all); side-effect class in
+  `freeda_core/policy.py`, so read-only modes never offer it. `home_html()`
+  renders `FREEDA_GOALS`, `FREEDA_TASKS_FREEDA`, `FREEDA_TASKS_ME` and the count
+  markers; the widget posts `{freeda:'tasks', ...}` and the host calls
+  `WorkspaceApi.tasks_add/done/undo/assign/delete/tasks_goal_add/tasks_goal_delete`.
+- **Acceptance.** A task added by the tool renders in its group with its date or
+  cadence; the widget's add/complete/assign/delete/goal actions reach the store.
+  Tests: `tests/test_tasks.py` (18), the two task tests in
+  `tests/test_workspace_improved.py`.
+- **Open items / UNKNOWN.** Due-task Python events are not built (see
+  `docs/REMINDER_EVENTS_PLAN.md`; `freeda_core.tasks.due(now)` is the reader).
+  Sub-tasks, dependencies and per-task cost estimates are not modelled — the
+  demo card's `$` chips were dropped rather than faked. Live on-screen behaviour
+  is unverified until the workspace is exercised. The task card is Home-only;
+  there is no phone view yet.
+
 ## 4. Grounding log (2026-11-30, commit `b601131`)
 
 Commands and observations behind the evidence above; re-run before relying on a

@@ -1,3 +1,24 @@
+## 2026-12-05 — task planner tool + Home tasks widget (0157)
+
+- Why: there was no way to keep goals and their deadlines/tasks; the Home
+  "PLAN FOR TODAY" card was demo markup with hard-coded rows and counts.
+- What changed: `freeda_core/tasks.py` (owner-only store: goals plus tasks with
+  `once|daily|weekly|monthly` cadence, `me|freeda` assignee, due time and goal
+  link; completing a recurring task rolls its due forward and keeps it open),
+  the `task_planner` tool (`task_planner_tools.py`, actions
+  add/edit/delete/done/undo/assign/list/add_goal/edit_goal/delete_goal/goals),
+  and the Home widget: `workspace.py` `_tasks_html()` + `WorkspaceApi.tasks_*`,
+  `workspace_home.html` markers and forms, `workspace_improvements.html` routing
+  `freeda:'tasks'` postMessages to the bridge. Registered in chat/plan (voice
+  copies chat; work/terminal allow all) and classed as a side-effect tool.
+- Verification (2026-12-05, commit pending): `tests/test_tasks.py` **18 passed**;
+  the two task tests in `tests/test_workspace_improved.py` **2 passed**; full
+  suite **1,245 passed, 5 failed**, the same 5 pre-existing failures as the
+  baseline (**1,215 passed, 5 failed**). No live on-screen pass yet.
+- Rollback: `git revert <commit>` (store, tool and widget are additive; the demo
+  rows are the only removal).
+- References: decision 0157; `docs/TASK_PLANNER_PLAN.md`; `docs/TOOLS.md`.
+
 ## 2026-12-05 — Hosted core H0 (`freeda_server.py`) (0156)
 
 - Status: built behind `FREEDA_HOSTED_CORE` (default off); H1–H5 remain

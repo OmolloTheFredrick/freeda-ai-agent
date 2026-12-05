@@ -54,6 +54,7 @@ Format follows the spec: question, finding, consequence.
 - `0154-tv-orb-render-budget.md` — use a lighter, capped canvas render profile only in the TV launcher so the animated orb leaves resources for remote-driven controls; phone and desktop settings stay unchanged.
 - `0155-tv-state-tool.md` — `media(action="tv_state")` and `freeda tv state` report whether the TV box is reachable, awake, foreground and actually playing (position sampled twice), with an explicit "panel not observable over adb" limit.
 - `0156-hosted-core-h0.md` — H0: `freeda_server.py` runs the bridge's own turn loop headless behind `FREEDA_HOSTED_CORE` (loopback default, no caffeinate/pidfile/Telegram/M-PESA/notice loops, fail closed without a token).
+- `0157-task-planner-tool-and-widget.md` — one owner-only store (`freeda_core/tasks.py`) for goals and their `once|daily|weekly|monthly` tasks; the `task_planner` tool manages them and the Home tasks widget renders and edits them (recurrence rolls forward on complete, deleting a goal unlinks its tasks).
 
 ## Template
 

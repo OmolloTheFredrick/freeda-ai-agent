@@ -1868,7 +1868,8 @@
   // from the store so the rows and the unread badge stay in sync.
   window.addEventListener('message', async function (e) {
     const msg = e && e.data;
-    if (!msg || (msg.freeda !== 'notifications' && msg.freeda !== 'reminders')) return;
+    if (!msg || (msg.freeda !== 'notifications' && msg.freeda !== 'reminders'
+                 && msg.freeda !== 'tasks')) return;
     const frame = document.getElementById('homeFrame');
     if (frame && e.source && frame.contentWindow && e.source !== frame.contentWindow) return;
     try {
@@ -1876,6 +1877,18 @@
         if (msg.action === 'delete' && msg.id) await bridgeCall('notifications_delete', String(msg.id));
         else if (msg.action === 'read' && msg.id) await bridgeCall('notifications_mark_read', String(msg.id));
         else if (msg.action === 'read_all') await bridgeCall('notifications_mark_all_read');
+      } else if (msg.freeda === 'tasks') {
+        if (msg.action === 'add') await bridgeCall('tasks_add', String(msg.text || ''),
+          String(msg.assignee || 'me'), String(msg.cadence || 'once'), String(msg.due || ''),
+          String(msg.goal || ''));
+        else if (msg.action === 'done' && msg.id) await bridgeCall('tasks_done', String(msg.id));
+        else if (msg.action === 'undo' && msg.id) await bridgeCall('tasks_undo', String(msg.id));
+        else if (msg.action === 'assign' && msg.id) await bridgeCall('tasks_assign',
+          String(msg.id), String(msg.assignee || 'me'));
+        else if (msg.action === 'delete' && msg.id) await bridgeCall('tasks_delete', String(msg.id));
+        else if (msg.action === 'add_goal') await bridgeCall('tasks_goal_add',
+          String(msg.text || ''), String(msg.kind || 'project'), String(msg.due || ''));
+        else if (msg.action === 'delete_goal' && msg.id) await bridgeCall('tasks_goal_delete', String(msg.id));
       } else {
         if (msg.action === 'add') await bridgeCall('reminders_add', String(msg.text || ''), String(msg.due || ''));
         else if (msg.action === 'done' && msg.id) await bridgeCall('reminders_done', String(msg.id));
