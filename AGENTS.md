@@ -203,6 +203,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Build order and status per phase | `docs/IMPLEMENTATION_PLAN.md` |
 | Server hosting, accounts, tenancy (H0–H5) | `docs/HOSTED_FREEDA_PLAN.md`; `freeda_server.py` |
 | Goals and tasks (task planner) | `docs/TASK_PLANNER_PLAN.md`; `freeda_core/tasks.py`, `task_planner_tools.py` |
+| Calendar and agenda | `docs/CALENDAR_PLAN.md`; `freeda_core/calendar.py`, `calendar_tools.py` |
 | Memory tiers | `docs/FREEDA_MEMORY_TIERS.md`, `docs/MEMORY_TIERS_PLAN.md` |
 | Model tiers, router, cost cap | `docs/MODEL_ROUTING_PLAN.md`; `brains.py`, `context.py`, `freeda_core/models.py` |
 | Live turns and folds | `docs/LIVE_TURNS_AND_CHAT_FOLDS.md`; `live_turn.py` |

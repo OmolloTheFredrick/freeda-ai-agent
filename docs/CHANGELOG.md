@@ -1,3 +1,26 @@
+## 2026-12-05 — calendar tool + Calendar & Meetings widget (0158)
+
+- Why: the Home calendar card held three hard-coded demo meetings, and there was
+  no way to read or edit an agenda that already includes reminders and task
+  deadlines.
+- What changed: `freeda_core/calendar.py` (owner-only event store; `agenda()`
+  merges events + due reminders + open task deadlines at read time),
+  `calendar_tools.py` (`name="calendar"`, actions add/edit/delete/today/
+  upcoming/list), and the widget: `workspace.py` `_calendar_html()` +
+  `WorkspaceApi.calendar_*`, `workspace_home.html` agenda markers and add-event
+  form, `workspace_improvements.html` routing `freeda:'calendar'`. Registered in
+  chat/plan (voice copies chat; work/terminal allow all) and classed as a
+  side-effect tool. Reminders' mode placement was verified unchanged: it is in
+  every writable mode and intentionally absent from read-only/tool-less/code
+  modes, now pinned by a test.
+- Verification (2026-12-05): `tests/test_calendar.py` **14 passed**, including
+  the mode table; the two calendar widget tests **2 passed**; full suite
+  **1,261 passed, 5 failed**, the same 5 pre-existing failures as the baseline
+  (**1,215 passed, 5 failed**). No live on-screen pass yet.
+- Rollback: `git revert <commit>` (store, tool and widget are additive; the demo
+  meeting rows and their Join/Confirm controls are the only removal).
+- References: decision 0158; `docs/CALENDAR_PLAN.md`; `docs/TOOLS.md`.
+
 ## 2026-12-05 — task planner tool + Home tasks widget (0157)
 
 - Why: there was no way to keep goals and their deadlines/tasks; the Home

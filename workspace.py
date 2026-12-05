@@ -4617,6 +4617,89 @@ def _tasks_html() -> dict[str, Any]:
     return fragment
 
 
+def _calendar_html() -> dict[str, Any]:
+    """The Calendar & Meetings widget: today's agenda and its badge/date.
+
+    Events come from the calendar store; due reminders and open tasks with a due
+    time today appear in the same list (read at render time, not copied).
+    """
+    import html as _html
+    import time
+
+    empty = {"rows": '<p class="py-3 text-xs text-[#7f8ca8]">Nothing scheduled today.</p>',
+             "badge": "Nothing today", "date": ""}
+    try:
+        from freeda_core import calendar as store
+
+        rows = store.today()
+        date_label = time.strftime("%a, %b %d")
+    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
+        return empty
+
+    now = time.time()
+    next_event = next((r["id"] for r in rows
+                       if r["kind"] == "event" and int(r["start"]) >= now), None)
+
+    def when(row: dict[str, Any]) -> str:
+        if row.get("all_day"):
+            return "All day"
+        return time.strftime("%H:%M", time.localtime(int(row["start"])))
+
+    def details(row: dict[str, Any]) -> str:
+        bits = []
+        if row.get("end") and not row.get("all_day"):
+            bits.append(when(row) + " – " + time.strftime(
+                "%H:%M", time.localtime(int(row["end"]))))
+        if row.get("detail"):
+            bits.append(str(row["detail"]))
+        return " · ".join(bits)
+
+    def row_html(row: dict[str, Any]) -> str:
+        kind = row["kind"]
+        cid = _html.escape(str(row.get("id") or ""))
+        title = _html.escape(str(row.get("title") or ""))
+        chip = {
+            "event": "bg-sky-500/15 border border-sky-400/30 text-sky-300",
+            "reminder": "bg-amber-500/15 border border-amber-400/30 text-amber-300",
+            "task": "bg-emerald-500/15 border border-emerald-400/30 text-emerald-300",
+        }[kind]
+        time_cls = ("text-sky-300" if kind == "event"
+                    else "text-amber-300" if kind == "reminder" else "text-emerald-300")
+        next_chip = ('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border '
+                     'border-emerald-400/30 text-[10px] font-mono text-emerald-400 shrink-0">'
+                     'Next</span>' if row["id"] == next_event else "")
+        actions = ""
+        if kind == "event" and row.get("notes"):
+            actions += ('<button type="button" class="meeting-prep-btn px-2.5 py-1.5 rounded '
+                        'btn-secondary text-xs font-medium cursor-pointer" data-meeting-prep="'
+                        + _html.escape(title, quote=True) + '" data-meeting-notes="'
+                        + _html.escape(str(row["notes"]), quote=True) + '">Prep Brief</button>')
+        if kind == "event":
+            actions += ('<button type="button" class="cal-delete-btn px-2 py-1 rounded '
+                        'btn-secondary text-[11px] cursor-pointer" title="Delete event">×</button>')
+        return (
+            '<div class="cal-row py-3 first:pt-0 flex flex-col sm:flex-row sm:items-center '
+            'justify-between gap-3" data-cal-id="' + cid + '" data-cal-kind="' + kind + '">'
+            '<div class="flex items-start gap-3 min-w-0">'
+            '<div class="px-2.5 py-1 rounded bg-[#091128] border border-[#1e294f] text-xs '
+            'font-mono shrink-0 ' + time_cls + '">' + when(row) + '</div>'
+            '<div class="min-w-0"><div class="flex items-center gap-2">'
+            '<span class="text-[14px] font-medium text-[#f8fafc] truncate">' + title + '</span>'
+            '<span class="px-1.5 py-0.5 rounded ' + chip + ' text-[10px] font-mono shrink-0">'
+            + kind.capitalize() + '</span>' + next_chip + '</div>'
+            '<p class="mt-0.5 text-xs text-[#7f8ca8] truncate">' + details(row) + '</p>'
+            '</div></div>'
+            '<div class="flex items-center gap-2 shrink-0">' + actions + '</div>'
+            '</div>'
+        )
+
+    return {
+        "rows": "".join(row_html(r) for r in rows[:12]),
+        "badge": f"{len(rows)} today" if rows else "Nothing today",
+        "date": date_label,
+    }
+
+
 def _reminders_html() -> tuple[str, int]:
     """The Reminders widget's rows and due count, from the owner's reminders."""
     import html as _html
@@ -6462,6 +6545,10 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_TASKS_FREEDA-->", tasks["freeda"], 1)
         page = page.replace("<!--FREEDA_TASKS_ME-->", tasks["me"], 1)
         page = page.replace("<!--FREEDA_GOAL_OPTIONS-->", tasks["goal_options"], 1)
+        calendar = _calendar_html()
+        page = page.replace("<!--FREEDA_CALENDAR-->", calendar["rows"], 1)
+        page = page.replace("<!--FREEDA_CALENDAR_BADGE-->", calendar["badge"], 1)
+        page = page.replace("<!--FREEDA_CALENDAR_DATE-->", calendar["date"], 1)
         return page
 
     def notifications_delete(self, nid: str = "") -> dict[str, Any]:
@@ -6538,6 +6625,49 @@ class WorkspaceApi:
 
     def tasks_goal_delete(self, gid: str = "") -> dict[str, Any]:
         return self._task_action("delete_goal", gid, {})
+
+    # -- calendar (Home Calendar & Meetings widget) -----------------------
+    def calendar_add(self, title: str = "", start: str = "",
+                     duration_minutes: float = 60, location: str = "",
+                     notes: str = "", link: str = "",
+                     all_day: bool = False) -> dict[str, Any]:
+        """Add one event; ``start`` is epoch, ISO 8601, YYYY-MM-DD or HH:MM."""
+        return self._calendar_action("add", "", {
+            "title": title, "start": start, "duration_minutes": duration_minutes,
+            "location": location, "notes": notes, "link": link, "all_day": all_day})
+
+    def calendar_delete(self, cid: str = "") -> dict[str, Any]:
+        return self._calendar_action("delete", cid, {})
+
+    @classmethod
+    def _calendar_action(cls, action: str, cid: str,
+                         extra: dict[str, Any]) -> dict[str, Any]:
+        import time as _time
+
+        try:
+            from freeda_core import access, calendar as store
+        except Exception as exc:  # noqa: BLE001 - never break the widget
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "today": 0}
+        owner = access.OWNER_LOCAL
+        try:
+            if action == "add":
+                start = cls._resolve_due_text(extra.get("start"), _time.time())
+                duration = extra.get("duration_minutes")
+                minutes = float(duration) if duration not in (None, "") else 60.0
+                store.add(owner, str(extra.get("title") or ""), start,
+                          duration_minutes=minutes,
+                          all_day=bool(extra.get("all_day")),
+                          location=str(extra.get("location") or ""),
+                          link=str(extra.get("link") or ""),
+                          notes=str(extra.get("notes") or ""))
+                ok = True
+            else:
+                ok = store.delete(owner, str(cid or ""))
+        except PermissionError as exc:
+            return {"ok": False, "error": str(exc), **store.summary()}
+        except (ValueError, KeyError) as exc:
+            return {"ok": False, "error": str(exc), **store.summary()}
+        return {"ok": bool(ok), **store.summary()}
 
     @classmethod
     def _resolve_due_optional(cls, raw: Any, now: float) -> Optional[int]:

@@ -797,112 +797,34 @@
                   <line x1="3" y1="10" x2="21" y2="10" />
                 </svg>
                 <h3 class="text-[15px] font-semibold text-[#f8fafc]">Calendar &amp; Meetings</h3>
-                <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
-                  3 today
+                <span id="calendarBadge" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
+                  <!--FREEDA_CALENDAR_BADGE-->
                 </span>
               </div>
-              <span class="text-xs text-[#7f8ca8] font-mono">Fri, Dec 4 &bull; EAT</span>
+              <span class="text-xs text-[#7f8ca8] font-mono"><!--FREEDA_CALENDAR_DATE--></span>
             </div>
 
-            <div class="mt-4 divide-y divide-[#1e294f]">
-              <!-- Meeting 1 -->
-              <div class="py-3 first:pt-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0">
-                  <div class="px-2.5 py-1 rounded bg-[#091128] border border-[#1e294f] text-xs font-mono text-sky-300 shrink-0">
-                    10:30
-                  </div>
-                  <div class="min-w-0">
-                    <div class="flex items-center gap-2">
-                      <span class="text-[14px] font-medium text-[#f8fafc] truncate">Architecture &amp; Sprint Alignment</span>
-                      <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-400 shrink-0">
-                        Next
-                      </span>
-                    </div>
-                    <p class="mt-0.5 text-xs text-[#7f8ca8] truncate">
-                      10:30 &ndash; 11:00 AM &bull; Google Meet &bull; 4 attendees &bull; Brief prepared
-                    </p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    data-meeting-prep="Architecture & Sprint Alignment"
-                    data-meeting-notes="Agenda: Review CORE-419 slash palette PR, confirm Qwen local latency targets, and assign W5 milestones."
-                    class="meeting-prep-btn px-2.5 py-1.5 rounded btn-secondary text-xs font-medium cursor-pointer"
-                  >
-                    Prep Brief
-                  </button>
-                  <button
-                    type="button"
-                    data-meeting-join="Architecture & Sprint Alignment"
-                    class="meeting-join-btn px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer"
-                  >
-                    Join
-                  </button>
-                </div>
+            <div class="mt-4">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-mono text-[#7f8ca8]">Today&rsquo;s agenda</span>
+                <button id="toggleAddEventBtn" type="button" class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer">
+                  + Add event
+                </button>
               </div>
-
-              <!-- Meeting 2 -->
-              <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0">
-                  <div class="px-2.5 py-1 rounded bg-[#091128] border border-[#1e294f] text-xs font-mono text-[#cbd5e1] shrink-0">
-                    14:00
-                  </div>
-                  <div class="min-w-0">
-                    <div class="text-[14px] font-medium text-[#f8fafc] truncate">Executive Product Walkthrough</div>
-                    <p class="mt-0.5 text-xs text-[#7f8ca8] truncate">
-                      02:00 &ndash; 02:45 PM &bull; Zoom &bull; Product &amp; Design Leads
-                    </p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    data-meeting-prep="Executive Product Walkthrough"
-                    data-meeting-notes="Key demo flow: Live Situation telemetry, two-step Career Briefing approval gate, and Sunday Self-Digest ratification."
-                    class="meeting-prep-btn px-2.5 py-1.5 rounded btn-secondary text-xs font-medium cursor-pointer"
-                  >
-                    Prep Brief
-                  </button>
-                  <button
-                    type="button"
-                    data-meeting-join="Executive Product Walkthrough"
-                    class="meeting-join-btn px-3 py-1.5 rounded btn-secondary text-xs font-medium cursor-pointer"
-                  >
-                    Join
-                  </button>
-                </div>
-              </div>
-
-              <!-- Appointment 3 -->
-              <div class="py-3 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0">
-                  <div class="px-2.5 py-1 rounded bg-[#091128] border border-[#1e294f] text-xs font-mono text-amber-300 shrink-0">
-                    16:30
-                  </div>
-                  <div class="min-w-0">
-                    <div class="flex items-center gap-2">
-                      <span class="text-[14px] font-medium text-[#f8fafc] truncate">TechCorp Technical Intro Call</span>
-                      <span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300 shrink-0">
-                        Tentative
-                      </span>
-                    </div>
-                    <p class="mt-0.5 text-xs text-[#7f8ca8] truncate">
-                      04:30 &ndash; 05:00 PM &bull; Calendar Hold &bull; Awaiting slot confirmation
-                    </p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    id="confirmAppointmentBtn"
-                    class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer"
-                  >
-                    Confirm Slot
-                  </button>
-                </div>
-              </div>
+              <form id="addEventForm" class="hidden mt-2 p-3 rounded bg-[#091128]/90 border border-[#1e294f] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <input id="newEventTitle" type="text" placeholder="Event title (e.g., Architecture sync)..."
+                  class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]" required />
+                <input id="newEventStart" type="text" placeholder="Start (10:30 / date)"
+                  class="w-full sm:w-32 px-2.5 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs font-mono text-sky-300 focus:outline-none focus:border-[#2d88ff]" />
+                <input id="newEventDuration" type="number" min="5" step="5" value="60" aria-label="Duration in minutes"
+                  class="w-full sm:w-20 px-2 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs font-mono text-sky-300 focus:outline-none focus:border-[#2d88ff]" />
+                <input id="newEventLocation" type="text" placeholder="Location / link"
+                  class="w-full sm:w-36 px-2.5 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-[#cbd5e1] placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]" />
+                <button type="submit" class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0">Save</button>
+              </form>
             </div>
+
+            <div id="calendarList" class="mt-3 divide-y divide-[#1e294f]"><!--FREEDA_CALENDAR--></div>
 
             <!-- Inline Meeting Brief Drawer -->
             <div id="meetingBriefDrawer" class="hidden mt-4 p-3.5 rounded bg-[#091128]/90 border border-[#1e294f] text-xs space-y-1.5">
@@ -2421,6 +2343,77 @@
           });
           newGoalTitle.value = '';
           addGoalForm.classList.add('hidden');
+        });
+      }
+
+      // --- Calendar & Meetings: events plus due reminders and task deadlines ---
+      function notifyCalendar(action, id, extra) {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage(Object.assign({ freeda: 'calendar', action: action, id: id || '' }, extra || {}), '*');
+          }
+        } catch (e) {}
+      }
+
+      function updateCalendarBadge() {
+        const badge = document.getElementById('calendarBadge');
+        if (!badge) return;
+        const count = document.querySelectorAll('.cal-row').length;
+        badge.textContent = count ? count + ' today' : 'Nothing today';
+      }
+
+      function bindCalDelete(row) {
+        const btn = row ? row.querySelector('.cal-delete-btn') : null;
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          notifyCalendar('delete', row.dataset.calId);
+          row.remove();
+          updateCalendarBadge();
+        });
+      }
+      document.querySelectorAll('.cal-row').forEach(bindCalDelete);
+
+      const toggleAddEventBtn = document.getElementById('toggleAddEventBtn');
+      const addEventForm = document.getElementById('addEventForm');
+      const newEventTitle = document.getElementById('newEventTitle');
+      if (toggleAddEventBtn && addEventForm) {
+        toggleAddEventBtn.addEventListener('click', function () {
+          const hidden = addEventForm.classList.toggle('hidden');
+          if (!hidden && newEventTitle) newEventTitle.focus();
+        });
+      }
+      if (addEventForm && newEventTitle) {
+        addEventForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          const title = newEventTitle.value.trim();
+          if (!title) return;
+          const start = (document.getElementById('newEventStart') || {}).value || '';
+          const duration = (document.getElementById('newEventDuration') || {}).value || '60';
+          const location = (document.getElementById('newEventLocation') || {}).value || '';
+          const row = document.createElement('div');
+          row.className = 'cal-row py-3 first:pt-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+          row.dataset.calKind = 'event';
+          row.innerHTML =
+            '<div class="flex items-start gap-3 min-w-0">' +
+              '<div class="px-2.5 py-1 rounded bg-[#091128] border border-[#1e294f] text-xs font-mono text-sky-300 shrink-0">New</div>' +
+              '<div class="min-w-0"><div class="flex items-center gap-2">' +
+                '<span class="text-[14px] font-medium text-[#f8fafc] truncate"></span>' +
+                '<span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300 shrink-0">Event</span>' +
+              '</div><p class="mt-0.5 text-xs text-[#7f8ca8] truncate"></p></div>' +
+            '</div>' +
+            '<div class="flex items-center gap-2 shrink-0">' +
+              '<button type="button" class="cal-delete-btn px-2 py-1 rounded btn-secondary text-[11px] cursor-pointer" title="Delete event">&times;</button>' +
+            '</div>';
+          row.querySelector('.text-\\[14px\\]').textContent = title;
+          const meta = row.querySelector('p');
+          if (meta) meta.textContent = [start, duration + ' min', location].filter(Boolean).join(' · ');
+          const list = document.getElementById('calendarList');
+          if (list) list.prepend(row);
+          bindCalDelete(row);
+          updateCalendarBadge();
+          notifyCalendar('add', '', { title: title, start: start, duration_minutes: Number(duration) || 60, location: location });
+          newEventTitle.value = '';
+          addEventForm.classList.add('hidden');
         });
       }
 

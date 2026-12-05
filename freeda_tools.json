@@ -68,6 +68,7 @@
       "notifications",
       "reminders",
       "task_planner",
+      "calendar",
       "reflection_run",
       "reflection_get",
       "working_add",
@@ -140,7 +141,8 @@
       "reflection_get",
       "notifications",
       "reminders",
-      "task_planner"
+      "task_planner",
+      "calendar"
     ],
     "work": "*",
     "terminal": "*",
@@ -556,6 +558,11 @@
       "cmd": "/task_planner",
       "desc": "Manage the owner's goals and tasks on the Home tasks widget",
       "source": "task_planner_tools"
+    },
+    "calendar": {
+      "cmd": "/calendar",
+      "desc": "Manage the owner's calendar and see today's agenda",
+      "source": "calendar_tools"
     }
   },
   "ui": {

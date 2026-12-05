@@ -65,6 +65,7 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
         "notifications",
         "reminders",
         "task_planner",
+        "calendar",
     ],
     "plan": [
         "identity_get", "identity_add",
@@ -86,6 +87,7 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
         "notifications",
         "reminders",
         "task_planner",
+        "calendar",
     ],
     "work": None,   # all tools that survived FREEDA_ALLOW / EXCLUDE / ONLY
     # P5 modes. ``research`` and ``review`` are read-only: their allowlists

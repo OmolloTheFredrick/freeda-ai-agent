@@ -1869,7 +1869,7 @@
   window.addEventListener('message', async function (e) {
     const msg = e && e.data;
     if (!msg || (msg.freeda !== 'notifications' && msg.freeda !== 'reminders'
-                 && msg.freeda !== 'tasks')) return;
+                 && msg.freeda !== 'tasks' && msg.freeda !== 'calendar')) return;
     const frame = document.getElementById('homeFrame');
     if (frame && e.source && frame.contentWindow && e.source !== frame.contentWindow) return;
     try {
@@ -1877,6 +1877,11 @@
         if (msg.action === 'delete' && msg.id) await bridgeCall('notifications_delete', String(msg.id));
         else if (msg.action === 'read' && msg.id) await bridgeCall('notifications_mark_read', String(msg.id));
         else if (msg.action === 'read_all') await bridgeCall('notifications_mark_all_read');
+      } else if (msg.freeda === 'calendar') {
+        if (msg.action === 'add') await bridgeCall('calendar_add', String(msg.title || ''),
+          String(msg.start || ''), Number(msg.duration_minutes) || 60,
+          String(msg.location || ''), String(msg.notes || ''), String(msg.link || ''));
+        else if (msg.action === 'delete' && msg.id) await bridgeCall('calendar_delete', String(msg.id));
       } else if (msg.freeda === 'tasks') {
         if (msg.action === 'add') await bridgeCall('tasks_add', String(msg.text || ''),
           String(msg.assignee || 'me'), String(msg.cadence || 'once'), String(msg.due || ''),

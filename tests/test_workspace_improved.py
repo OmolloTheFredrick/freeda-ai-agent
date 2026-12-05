@@ -522,3 +522,63 @@ def test_task_widget_actions_persist(improved, tmp_path, monkeypatch):
     assert "bridgeCall('tasks_add'" in page
     assert "bridgeCall('tasks_done'" in page
     assert "bridgeCall('tasks_goal_add'" in page
+
+
+def test_home_html_renders_the_calendar_agenda(improved, tmp_path, monkeypatch):
+    import time
+
+    import workspace
+    from freeda_core import access, calendar as store, reminders, tasks
+
+    monkeypatch.setenv("FREEDA_CALENDAR_PATH", str(tmp_path / "calendar.json"))
+    monkeypatch.setenv("FREEDA_REMINDERS_PATH", str(tmp_path / "reminders.json"))
+    monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
+    noon = store.day_bounds(time.time())[0] + 12 * 3600
+    store.add(access.OWNER_LOCAL, "Architecture sync", noon, duration_minutes=30,
+              location="Google Meet", notes="Agenda: review the PR")
+    reminders.add(access.OWNER_LOCAL, "Call the bank", noon + 3600)
+    tasks.add(access.OWNER_LOCAL, "Review PR", due=noon + 7200)
+
+    html = workspace.WorkspaceApi().home_html()
+    assert "Architecture sync" in html
+    assert "Call the bank" in html and "Review PR" in html
+    assert 'data-cal-kind="event"' in html
+    assert 'data-cal-kind="reminder"' in html
+    assert 'data-cal-kind="task"' in html
+    assert "Prep Brief" in html                      # the event has notes
+    assert "3 today" in html                         # the badge
+    for marker in ("FREEDA_CALENDAR", "FREEDA_CALENDAR_BADGE", "FREEDA_CALENDAR_DATE"):
+        assert "<!--" + marker + "-->" not in html
+
+
+def test_calendar_widget_actions_persist(improved, tmp_path, monkeypatch):
+    """The calendar widget's add/delete reach the store through the bridge."""
+    import time
+    from datetime import datetime
+
+    import workspace
+    from freeda_core import access, calendar as store
+
+    monkeypatch.setenv("FREEDA_CALENDAR_PATH", str(tmp_path / "calendar.json"))
+    monkeypatch.setenv("FREEDA_REMINDERS_PATH", str(tmp_path / "reminders.json"))
+    monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
+    api = workspace.WorkspaceApi()
+    noon = store.day_bounds(time.time())[0] + 12 * 3600
+    iso = datetime.fromtimestamp(noon).isoformat()
+
+    added = api.calendar_add("Standup", iso, 30, "Meet")
+    assert added["ok"] is True and added["today"] == 1
+    row = store.items()[0]
+    assert row["title"] == "Standup" and row["end"] == noon + 1800
+    assert row["location"] == "Meet"
+
+    assert api.calendar_delete(row["id"])["today"] == 0
+
+    # The Home page posts calendar actions; the host bridges them.
+    home = workspace._home_page()
+    assert "notifyCalendar('delete'" in home
+    assert "notifyCalendar('add'" in home
+    page = improved.build_page()
+    assert "msg.freeda !== 'calendar'" in page
+    assert "bridgeCall('calendar_add'" in page
+    assert "bridgeCall('calendar_delete'" in page

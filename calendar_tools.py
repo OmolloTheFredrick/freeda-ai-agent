@@ -1,0 +1,214 @@
+"""Tool adapter for the owner's calendar (Home Calendar & Meetings widget).
+
+Events live in :mod:`freeda_core.calendar`; the agenda also reads due reminders
+and open task deadlines at render time, so nothing is duplicated. The tool adds,
+edits, deletes and reads events, and ``today``/``upcoming``/``list`` show the
+merged agenda.
+"""
+from __future__ import annotations
+
+import time
+from datetime import datetime, timedelta
+from typing import Any, Optional
+
+from pyclaw.agents.tools.file_tools import BaseTool
+from pyclaw.agents.types import ToolResult
+
+from freeda_core import access
+from freeda_core import calendar as store
+
+
+def _principal() -> access.Principal:
+    try:
+        return access.current()
+    except access.NoPrincipal:
+        return access.OWNER_LOCAL
+
+
+def _when(args: dict, key: str = "start") -> Optional[int]:
+    """A time from ``key`` (epoch, ISO 8601, date or clock) or in_* offsets."""
+    raw = args.get(key)
+    if raw not in (None, ""):
+        text = str(raw).strip()
+        try:
+            return int(float(text))
+        except ValueError:
+            pass
+        try:
+            dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError:
+            for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+                try:
+                    dt = datetime.strptime(text, fmt).replace(hour=9, minute=0)
+                    break
+                except ValueError:
+                    continue
+            else:
+                dt = None
+            if dt is None:
+                for fmt in ("%H:%M", "%I:%M %p", "%I:%M%p"):
+                    try:
+                        clock = datetime.strptime(text, fmt)
+                        break
+                    except ValueError:
+                        continue
+                else:
+                    raise ValueError(
+                        f"could not read {key} from {raw!r}; use ISO 8601, "
+                        "YYYY-MM-DD, HH:MM or epoch") from None
+                now = datetime.now()
+                dt = now.replace(hour=clock.hour, minute=clock.minute,
+                                 second=0, microsecond=0)
+                if dt.timestamp() <= now.timestamp():
+                    dt = dt + timedelta(days=1)
+        if dt.tzinfo is None:
+            dt = dt.astimezone()
+        return int(dt.timestamp())
+    for name, minutes in (("in_days", 1440), ("in_hours", 60), ("in_minutes", 1)):
+        value = args.get(name)
+        if key == "start" and value not in (None, ""):
+            return int(time.time()) + int(float(value)) * minutes * 60
+    return None
+
+
+def _day_label(epoch: Any) -> str:
+    try:
+        return datetime.fromtimestamp(int(epoch)).strftime("%a %d %b")
+    except (TypeError, ValueError):
+        return ""
+
+
+def _human(epoch: Any, *, clock_only: bool = False) -> str:
+    try:
+        stamp = int(epoch)
+    except (TypeError, ValueError):
+        return ""
+    return datetime.fromtimestamp(stamp).strftime("%H:%M" if clock_only else "%a %d %b, %H:%M")
+
+
+def _line(row: dict[str, Any]) -> str:
+    when = "All day" if row.get("all_day") else _human(row.get("start"), clock_only=True)
+    label = {"event": "Event", "reminder": "Reminder", "task": "Task"}[row["kind"]]
+    extra = []
+    if row.get("end") and not row.get("all_day"):
+        extra.append(_human(row["end"], clock_only=True))
+    if row.get("detail"):
+        extra.append(str(row["detail"]))
+    tail = f" ({', '.join(extra)})" if extra else ""
+    return f"- {when} [{label}] {row['title']}{tail}"
+
+
+class CalendarTool(BaseTool):
+    name = "calendar"
+    description = (
+        "The owner's calendar and agenda, shown in the workspace Home Calendar & "
+        "Meetings widget. Events are stored; the agenda also includes reminders "
+        "that fall due and open task deadlines (read at render time, not copied). "
+        "Actions: add (title; start=ISO 8601, YYYY-MM-DD, HH:MM or epoch, or "
+        "in_minutes/in_hours/in_days; duration_minutes (60); all_day; location; "
+        "link; notes), edit (id plus any field), delete (id), today, upcoming "
+        "(days=7), list (date=today|YYYY-MM-DD, days=1)."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string",
+                       "enum": ["add", "edit", "delete", "today", "upcoming", "list"]},
+            "id": {"type": "string", "description": "Event id (edit/delete)."},
+            "title": {"type": "string"},
+            "start": {"type": "string", "description": "ISO 8601, YYYY-MM-DD, HH:MM or epoch."},
+            "end": {"type": "string", "description": "ISO 8601, YYYY-MM-DD, HH:MM or epoch."},
+            "duration_minutes": {"type": "number", "description": "Length in minutes (default 60)."},
+            "all_day": {"type": "boolean"},
+            "location": {"type": "string"},
+            "link": {"type": "string", "description": "Join URL."},
+            "notes": {"type": "string"},
+            "date": {"type": "string", "description": "list: today or YYYY-MM-DD."},
+            "days": {"type": "number", "description": "upcoming/list: number of days."},
+            "in_minutes": {"type": "number"},
+            "in_hours": {"type": "number"},
+            "in_days": {"type": "number"},
+        },
+        "required": ["action"],
+    }
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        action = str(args.get("action") or "").strip().lower()
+        try:
+            return self._run(action, args)
+        except PermissionError as exc:
+            return ToolResult.text(str(exc), is_error=True)
+        except (ValueError, KeyError) as exc:
+            return ToolResult.text(str(exc), is_error=True)
+
+    @staticmethod
+    def _run(action: str, args: dict) -> ToolResult:
+        principal = _principal()
+        if action == "add":
+            title = str(args.get("title") or args.get("text") or "").strip()
+            if not title:
+                return ToolResult.text("add needs a title", is_error=True)
+            start = _when(args)
+            if start is None:
+                return ToolResult.text("add needs a start time", is_error=True)
+            event = store.add(
+                principal, title, start,
+                end=_when(args, "end"),
+                duration_minutes=args.get("duration_minutes"),
+                all_day=bool(args.get("all_day")),
+                location=str(args.get("location") or ""),
+                link=str(args.get("link") or ""),
+                notes=str(args.get("notes") or ""))
+            return ToolResult.text(
+                f"Event {event['id']} {_human(event['start'])}–"
+                f"{_human(event['end'], clock_only=True)}: {event['title']}")
+        if action == "edit":
+            eid = str(args.get("id") or "").strip()
+            if not eid:
+                return ToolResult.text("edit needs an id", is_error=True)
+            event = store.edit(
+                principal, eid,
+                title=(str(args["title"]) if args.get("title") not in (None, "") else None),
+                start=_when(args), end=_when(args, "end"),
+                duration_minutes=args.get("duration_minutes"),
+                all_day=(bool(args["all_day"]) if args.get("all_day") is not None else None),
+                location=(str(args["location"]) if args.get("location") is not None else None),
+                link=(str(args["link"]) if args.get("link") is not None else None),
+                notes=(str(args["notes"]) if args.get("notes") is not None else None))
+            return ToolResult.text(f"Updated event {event['id']}: {event['title']}")
+        if action == "delete":
+            eid = str(args.get("id") or "").strip()
+            if not eid:
+                return ToolResult.text("delete needs an id", is_error=True)
+            return ToolResult.text(f"Deleted event {eid}" if store.delete(principal, eid)
+                                   else f"No event {eid!r}")
+        if action in ("today", ""):
+            rows = store.today()
+            return ToolResult.text(CalendarTool._agenda_text("Today", rows))
+        if action == "upcoming":
+            days = int(float(args.get("days") or 7))
+            rows = store.upcoming(days)
+            return ToolResult.text(CalendarTool._agenda_text(f"Next {days} days", rows))
+        if action == "list":
+            raw = str(args.get("date") or "").strip().lower()
+            days = max(1, int(float(args.get("days") or 1)))
+            if raw in ("", "today"):
+                start, end = store.day_bounds(time.time())
+            else:
+                anchor = _when({"start": raw})
+                start, end = store.day_bounds(anchor)
+            end = end + (days - 1) * 86400
+            rows = store.agenda(start, end)
+            return ToolResult.text(CalendarTool._agenda_text(_day_label(start), rows))
+        return ToolResult.text(f"Unknown action {action!r}", is_error=True)
+
+    @staticmethod
+    def _agenda_text(heading: str, rows: list[dict[str, Any]]) -> str:
+        counts = {"event": 0, "reminder": 0, "task": 0}
+        for row in rows:
+            counts[row["kind"]] = counts.get(row["kind"], 0) + 1
+        head = (f"{heading}: {len(rows)} item(s) — {counts['event']} event(s), "
+                f"{counts['reminder']} reminder(s), {counts['task']} task(s)")
+        if not rows:
+            return head + "\nNothing scheduled."
+        return head + "\n" + "\n".join(_line(row) for row in rows[:80])

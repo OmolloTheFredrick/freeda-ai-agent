@@ -1259,3 +1259,27 @@ Status: built 2026-12-05, no flag. Plan: `docs/TASK_PLANNER_PLAN.md`
   dependencies, cost estimates; a phone glance view; whether the assignee filter
   hides completed rows.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_tasks.py tests/test_workspace_improved.py -q -k "task"`.
+
+### CAL1 calendar (events + agenda + Home widget) — done (0158)
+
+Status: built 2026-12-05, no flag. Plan: `docs/CALENDAR_PLAN.md` (CAL2+ open).
+
+- Flag: none (additive; the widget shows an empty agenda when the store is empty) · Branch: `feat/unified-ui-ux-improvements` · Commits: pending
+- What shipped: `freeda_core/calendar.py` (owner-only event store; `agenda()`
+  merges events, undone reminders and open task deadlines at read time),
+  `calendar_tools.py` (`name="calendar"`; add/edit/delete/today/upcoming/list),
+  the Home calendar render in `workspace.py` (`_calendar_html()`,
+  `WorkspaceApi.calendar_add/calendar_delete`), its markup/add form in
+  `workspace_home.html`, and postMessage routing in `workspace_improvements.html`.
+  Registered in chat/plan (voice copies chat; work/terminal allow all) and added
+  to `SIDE_EFFECT_PATTERNS`. Reminders' mode placement is unchanged and pinned by
+  a test (every writable mode; never read-only, tool-less or code).
+- Verification (2026-12-05): `tests/test_calendar.py` 14 passed (including the
+  mode table); calendar widget tests 2 passed; full suite 1,261 passed, 5 failed,
+  the same 5 pre-existing failures as the baseline (1,215 passed, 5 failed). No
+  live on-screen pass yet.
+- Flag-off behaviour: n/a — no flag; the tool is inert unless called.
+- Decisions: 0158.
+- Open items: external sync (Google/CalDAV), event recurrence, Join/prep
+  generation, due-item events, phone glance view.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_calendar.py tests/test_workspace_improved.py -q -k "calendar"`.

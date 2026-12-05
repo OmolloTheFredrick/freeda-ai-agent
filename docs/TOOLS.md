@@ -367,6 +367,42 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   notification is a plan only (`docs/REMINDER_EVENTS_PLAN.md`). Live behaviour in
   the workspace is unverified until exercised on screen.
 
+### 2026-12-05 — `calendar` (+ Home Calendar & Meetings widget) [status: shipped]
+
+- **Goal.** One agenda the owner can read and edit: events in a store, plus the
+  reminders and task deadlines already kept by their own tools, shown in the Home
+  Calendar & Meetings widget.
+- **Evidence (verified 2026-12-05, commit `28941fb`).** The widget was three
+  hard-coded demo meetings and a `3 today` badge (`workspace_home.html`); no
+  calendar backend existed (`grep -rli calendar` found no store). Reminders and
+  tasks already expose `items()` and due epochs, so the calendar reads them
+  instead of copying them.
+- **Design.** `calendar_tools.CalendarTool` over `freeda_core/calendar.py`
+  (0600 `<home>/principals/owner/calendar.json`, `FREEDA_CALENDAR_PATH`
+  override). Actions: add/edit/delete/today/upcoming/list; times from ISO 8601,
+  `YYYY-MM-DD`, `HH:MM`, epoch, or `in_minutes`/`in_hours`/`in_days`.
+  `agenda(start,end)` merges events + undone reminders + open tasks with a due
+  time in range, sorted by time (`include_reminders`/`include_tasks` can opt
+  out). Modes: chat + plan (voice copies chat; work/terminal allow all);
+  side-effect class in `freeda_core/policy.py`. `home_html()` renders
+  `FREEDA_CALENDAR`, `FREEDA_CALENDAR_BADGE` and `FREEDA_CALENDAR_DATE`; event
+  rows keep a Prep Brief button when they have notes and a delete control, while
+  reminder/task rows stay read-only and are managed in their own widgets. The
+  widget posts `{freeda:'calendar', ...}`; the host calls
+  `WorkspaceApi.calendar_add/calendar_delete`.
+- **Modes (reminders included).** Verified with `agent.select_tools`:
+  reminders/calendar are offered in chat, plan, voice, work and terminal; they
+  are absent from research/review (read-only, policy-blocked), guest/ambient
+  (tool-less) and code (empty allowlist). Pinned by `tests/test_calendar.py`.
+- **Acceptance.** An event added by the tool renders in today's agenda with its
+  time; a due reminder and a task deadline appear in the same list; the widget's
+  add/delete reach the store. Tests: `tests/test_calendar.py` (14), the two
+  calendar tests in `tests/test_workspace_improved.py`.
+- **Open items / UNKNOWN.** No external sync (Google/CalDAV) and no ICS import;
+  recurring events are not modelled; attendees/Join are not modelled (the demo
+  Join/Confirm controls were removed rather than left dead). Due-item Python
+  events remain unbuilt (`docs/REMINDER_EVENTS_PLAN.md`).
+
 ### 2026-12-05 — `task_planner` (+ Home tasks widget) [status: shipped]
 
 - **Goal.** One place for the owner's goals (product/project/personal, with
