@@ -13,6 +13,10 @@
   recall evals **41/41** and **11/11**. Physical-TV latency has not been measured.
 - Rollback: `git revert f2792df`.
 - References: decision 0154; `freeda-tv/LAUNCHER.md`.
+- Follow-up (2026-12-05): the owner confirmed after `npm run build:orb`,
+  `assembleRelease` and `freeda tv install` that the launcher, orb and remote
+  input are noticeably faster on the physical TV. The delayed buttons were canvas
+  contention, and the TV budget closed it.
 
 ## 2026-12-05 — reminders tool + Home widget (0153)
 

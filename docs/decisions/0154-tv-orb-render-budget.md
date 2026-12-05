@@ -24,3 +24,8 @@ Generate the TV page with `window.__freedaTV` and apply a TV-only render budget:
 visible network links, and a 24 fps canvas cap. The shared phone and desktop
 defaults remain unchanged. Physical-TV response and visual smoothness still
 need confirmation after installing the generated release build.
+
+- Confirmed on device (2026-12-05): after `npm run build:orb`, `assembleRelease`
+  and `freeda tv install`, the owner reports the launcher, orb and remote input
+  are noticeably faster. The button/D-pad delay was canvas contention, not a
+  separate native problem.

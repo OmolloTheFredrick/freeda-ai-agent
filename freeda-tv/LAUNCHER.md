@@ -198,6 +198,10 @@ release APK, then compare orb smoothness and remote response on the set before
 adjusting the profile further. To roll back the code, revert the performance
 commit recorded in `docs/CHANGELOG.md`.
 
+Confirmed on device (2026-12-05): after `npm run build:orb`, `assembleRelease`
+and `freeda tv install`, the owner reports the launcher, orb and remote input are
+noticeably faster on all fronts. No further profile change is needed yet.
+
 The orb's additive glows (the particle halo and the synthetic bloom) are radial
 gradients centred near the middle of the canvas. If their radius reaches past the
 canvas edge they get sliced by the WebView's rectangle, which showed up as a
