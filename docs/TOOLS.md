@@ -219,6 +219,38 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
     need new `gitkit` methods first, and a destructive one needs its own
     decision.
 
+### 2026-12-05 — `media` (add `device=tv`) [status: shipped]
+
+- **Goal.** Let a chat turn send radio/music/video to the Freeda TV, not only to
+  the device the user is talking from, without a separate CLI call.
+- **Evidence (verified 2026-12-05, commit `61775a0`).**
+  - The `media` tool is `media_control_tool.MediaControlTool` (`name = "media"`);
+    its target was `surface.active()`, so it only ever played on the *asking*
+    surface.
+  - The TV controls already exist in the CLI: `freeda_cli_tv.play_target`
+    (`freeda-cli/freeda_cli_tv.py:469`), `play_radio` (`:498`), `stop` (`:385`),
+    `SCHEME_BY_KIND` (`:37`). Nothing outside `freeda-cli/` imported them
+    (`grep -rn freeda_cli_tv` → none).
+  - Lazy-CLI-import precedent: `brains._usage_probe_module` (`brains.py:1630`).
+- **Design.** A new optional `device` parameter (`enum ["here","tv"]`, default
+  `here`). Only `play` and `stop`/`off`/`close` use it; read actions
+  (link/info/history/genres) ignore it. With `device=tv`: `kind=radio` →
+  `play_radio(query)`, `kind=music` → `play_target("music", …)`,
+  `kind=video|movie` → `play_target("video", …)`, `stop` → `stop()`. The TV
+  module is imported lazily (`_tv_module`, adding `freeda-cli` to `sys.path`) and
+  its stdout is captured so the tool returns one line. No new flag; the default
+  path is unchanged.
+- **Acceptance.** `device=tv, action=play, kind=music, query=…` calls
+  `play_target("music", …)` and returns a "Freeda TV" line; an unsupported kind
+  is refused; an unreachable TV reports rather than claiming success; a turn
+  without `device` never imports the TV module (regression test). Tests:
+  `tests/test_media_control_tv.py`.
+- **Open questions / UNKNOWN.**
+  - Live TV playback through the tool is **UNKNOWN** (no real TV/adb in tests;
+    the unit tests fake `freeda_cli_tv`).
+  - Whether the TV path should require the owner principal explicitly is
+    **UNKNOWN**; the tool's existing mode/principal gating is unchanged.
+
 ## 4. Grounding log (2026-11-30, commit `b601131`)
 
 Commands and observations behind the evidence above; re-run before relying on a

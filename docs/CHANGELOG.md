@@ -1,3 +1,16 @@
+## 2026-12-05 — the `media` tool can play on the Freeda TV (0147)
+
+- Status: implemented in source; mobile bridge restart needed to show it.
+- Why: the chat `media` tool could only play on the surface the user was talking
+  from; TV playback existed only in the `freeda tv` CLI.
+- What changed: a new optional `device` parameter (`here` default, `tv`) on the
+  `media` tool. With `device=tv`, play/stop go to the Freeda TV through
+  `freeda_cli_tv.play_target` / `play_radio` / `stop`, imported lazily. Read
+  actions ignore `device`. No new flag; the default path is unchanged.
+- Verification (2026-12-05): new tests pass (`tests/test_media_control_tv.py`);
+  full suite **1,174 passed, 5 failed** on the same pre-existing cases.
+- References: decision 0147; `media_control_tool.py`, `docs/TOOLS.md`.
+
 ## 2026-12-04 — one step count from the journal fold, answer included (0146)
 
 - Status: implemented in source; mobile bridge and desktop workspace restart

@@ -2,12 +2,14 @@
 
 From the phone the tool queues music on the phone's own player (the phone
 resolves and plays the streams); from Freeda Desktop it falls back to the desktop
-music player for ``play``.
+music player for ``play``. With ``device=tv`` a play or stop goes to the Freeda
+TV app through the CLI's deep-link controls (``freeda-cli/freeda_cli_tv.py``).
 """
 from __future__ import annotations
 
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict
 
 from pyclaw.agents.tools.file_tools import BaseTool
@@ -20,6 +22,28 @@ import surface
 SHARED = ("queue", "add", "remove", "clear", "save", "unsave", "create_playlist",
           "delete_playlist", "playlists")
 PHONE_ONLY = ("pause", "resume", "next", "previous", "stop", "like", "shuffle", "repeat")
+
+# ``device`` values that send play/stop to the Freeda TV instead of this device.
+TV_DEVICES = ("tv", "television")
+
+
+def _tv_module():
+    """The CLI's TV controls (``freeda-cli/freeda_cli_tv.py``), imported lazily.
+
+    A turn has the workspace root on ``sys.path`` but not ``freeda-cli`` beside
+    it, so that directory is added here rather than making the tool depend on the
+    CLI at import time (the same shape as ``brains._usage_probe_module``).
+    """
+    import importlib
+    import sys
+    try:
+        return importlib.import_module("freeda_cli_tv")
+    except Exception:  # noqa: BLE001 - fall back to the sibling directory
+        pass
+    cli = Path(__file__).resolve().parent / "freeda-cli"
+    if (cli / "freeda_cli_tv.py").is_file() and str(cli) not in sys.path:
+        sys.path.insert(0, str(cli))
+    return importlib.import_module("freeda_cli_tv")
 
 
 def _mmss(seconds: float) -> str:
@@ -65,7 +89,7 @@ def _hours_text(hours: float) -> str:
 class MediaControlTool(BaseTool):
     name = "media"
     description = (
-        "Control music, radio and video on the device the user is talking from. "
+        "Control music, radio and video on the device the user is talking from, or on the Freeda TV with device=tv. "
         "action=play with kind music|radio|video and a query (song, artist, station id, "
         "or video); or playlist=<name> (e.g. 'Liked') to play a saved playlist, "
         "or genre=<value> to play the user's saved songs in a group: a genre by default (e.g. 'R&B'), "
@@ -90,6 +114,9 @@ class MediaControlTool(BaseTool):
         "type": "object",
         "properties": {
             "action": {"type": "string", "enum": ["play", "info", "genres", "history", "link", *SHARED, *PHONE_ONLY]},
+            "device": {"type": "string", "enum": ["here", "tv"],
+                       "description": "Where to play: 'here' (the device the user is talking from, the default) "
+                                      "or 'tv' (the Freeda TV). Only play/stop use it; read actions ignore it."},
             "kind": {"type": "string", "enum": ["music", "radio", "video", "movie"],
                      "description": "What to play, or for history the kind to keep "
                                     "(video covers movies too). Default music."},
@@ -124,6 +151,9 @@ class MediaControlTool(BaseTool):
         playlist = str(args.get("playlist") or "").strip()
         genre = str(args.get("genre") or "").strip()
         group = str(args.get("group") or "genre").strip().lower()
+        device = str(args.get("device") or "").strip().lower()
+        if device in TV_DEVICES and action in ("play", "stop", "off", "close"):
+            return MediaControlTool._run_tv(action, kind, query)
 
         if action == "genres":
             if not genre:
@@ -238,6 +268,48 @@ class MediaControlTool(BaseTool):
         if not here.emit("media", command):
             return "The phone isn't reachable right now."
         return said
+
+    @staticmethod
+    def _run_tv(action: str, kind: str, query: str) -> str:
+        """Play or stop on the Freeda TV via the CLI's deep-link controls.
+
+        ``freeda_cli_tv`` resolves the query and wakes the TV over adb; its
+        progress goes to stdout, which is captured here so the tool returns one
+        clean line. Nothing plays when the TV is unreachable.
+        """
+        import contextlib
+        import io
+        try:
+            tv = _tv_module()
+        except Exception as exc:  # noqa: BLE001
+            return f"The Freeda TV controls aren't available: {type(exc).__name__}: {exc}"
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                if action == "play":
+                    if kind == "radio":
+                        code = tv.play_radio(query or None)
+                        label = query or "the default station"
+                    elif kind == "music":
+                        code = tv.play_target("music", query)
+                        label = query
+                    elif kind in ("video", "movie"):
+                        code = tv.play_target("video", query)
+                        label = query
+                    else:
+                        return (f"On the Freeda TV I can play music, radio or video; "
+                                f"{kind!r} isn't supported.")
+                    if code == 0:
+                        return f"Playing {label} on the Freeda TV."
+                else:  # stop / off / close
+                    code = tv.stop()
+                    if code == 0:
+                        return "Stopped the Freeda TV player."
+        except Exception as exc:  # noqa: BLE001
+            return f"Could not reach the Freeda TV: {type(exc).__name__}: {exc}"
+        lines = [line.strip() for line in (out.getvalue() or "").splitlines() if line.strip()]
+        why = lines[-1][:200] if lines else ""
+        return f"Could not reach the Freeda TV{f' ({why})' if why else ''}."
 
     @staticmethod
     def _edit(action: str, query: str, playlist: str) -> str:
