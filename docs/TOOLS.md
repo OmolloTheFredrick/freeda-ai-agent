@@ -294,6 +294,22 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
 - **Open items / UNKNOWN.** Live behaviour in the workspace is unverified until
   exercised on screen (no UI here).
 
+### 2026-12-05 — `notifications` in the acting modes [status: shipped]
+
+- **Goal.** Make the tool available in the modes the owner uses, without letting
+  it into the read-only ones.
+- **Evidence (verified 2026-12-05, commit `c58f06b`).** Mode → tool mapping is
+  `freeda_tools.json` + `context.DEFAULT_MODE_TOOL_NAMES`; `research`/`review` are
+  read-only (`policy.py:82-86`) but `is_side_effect("notifications")` was False.
+- **Design.** Added to `plan` (config + defaults) and `chat` (defaults); present
+  in `work`/`terminal` (`*`) and `voice` (chat copy). Added `"notifications"` to
+  `SIDE_EFFECT_PATTERNS` so it is blocked in `research`/`review`. Not added to
+  `guest`/`ambient` (isolation/unattended) or `code` (code backend owns its
+  tools).
+- **Acceptance.** `context.combined_tools({"chat"|"plan"|"work"})` offers it;
+  `combined_tools({"chat","research"})` does not. Test: `test_new_modes.py`.
+- **Open items / UNKNOWN.** None.
+
 ## 4. Grounding log (2026-11-30, commit `b601131`)
 
 Commands and observations behind the evidence above; re-run before relying on a

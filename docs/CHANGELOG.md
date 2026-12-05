@@ -1,3 +1,17 @@
+## 2026-12-05 — notifications tool available in the acting modes (0152)
+
+- Status: implemented in source; mobile bridge restart needed to show it.
+- Why: the `notifications` tool was only in chat; the owner asked for it in all
+  the modes they use.
+- What changed: added to `plan` (`freeda_tools.json` + `context` defaults) and to
+  the `chat` defaults; present in `work`/`terminal` (`*`) and `voice` (chat copy).
+  Added `"notifications"` to `policy.SIDE_EFFECT_PATTERNS` so it is correctly a
+  side-effect tool and never runs in the read-only `research`/`review` modes.
+  Not added to `guest`/`ambient` (isolation/unattended) or `code` (by design).
+- Verification (2026-12-05, `c58f06b`): `tests/test_new_modes.py` passes; full
+  suite **1,185 passed, 5 failed** on the same pre-existing cases.
+- References: decision 0152; `docs/TOOLS.md`.
+
 ## 2026-12-05 — Home notifications persist through the bridge (0151)
 
 - Status: implemented in source; desktop workspace restart needed to show it.
