@@ -365,6 +365,14 @@ def test_finished_step_count_comes_from_the_journal_fold(improved):
     assert js.count("reconcileLatestRenderedTurn();") >= 2
 
 
+def test_status_label_also_updates_the_header_pill(improved):
+    """The turn pill names the step in flight like the phone, not just Thinking."""
+    js = improved._BRIDGE_JS
+    assert "cur.status.textContent = String(p.label)" in js
+    # The status row still renders in the fold, uncounted, unchanged.
+    assert "addEventBlock(eventName, p, p.step !== false && eventName !== 'status')" in js
+
+
 def test_home_html_is_the_static_homepage(improved):
     import workspace
 

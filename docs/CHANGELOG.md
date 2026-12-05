@@ -1,3 +1,15 @@
+## 2026-12-05 — the desktop turn pill shows the bridge's status label (0148)
+
+- Status: implemented in source; desktop workspace restart needed to show it.
+- Why: the desktop header pill showed only Thinking…/Speaking…, while the phone
+  shows the specific step in flight (Routing to X, Responding, Running a tool).
+  Both surfaces already receive the same per-phase `status` events.
+- What changed: `liveStatus` also writes the status label into `.turn-status`.
+  The status row stays in the Thought fold, uncounted (`data-step="0"`).
+- Verification (2026-12-05): new test passes; full suite **1,175 passed, 5
+  failed** on the same pre-existing cases.
+- References: decision 0148; `workspace-improved.py`.
+
 ## 2026-12-05 — the `media` tool can play on the Freeda TV (0147)
 
 - Status: implemented in source; mobile bridge restart needed to show it.

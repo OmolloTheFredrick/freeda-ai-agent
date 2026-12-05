@@ -1840,7 +1840,13 @@ _BRIDGE_JS = r"""
     // 'status' rows (phase labels) are UI chrome, not journal blocks: no step.
     addEventBlock(eventName, p, p.step !== false && eventName !== 'status');
   }
-  function liveStatus(p) { liveItem({ kind: 'status', icon: 'cpu', label: (p && p.label) || 'Status', detail: '' }); }
+  function liveStatus(p) {
+    liveItem({ kind: 'status', icon: 'cpu', label: (p && p.label) || 'Status', detail: '' });
+    // The header pill names the specific step in flight (the bridge's status
+    // label: Routing to X, Responding, Running a tool, ...), matching the phone,
+    // instead of the flat "Thinking…"/"Speaking…" from setState.
+    if (cur && cur.status && p && p.label) cur.status.textContent = String(p.label);
+  }
   function liveCompaction(p) {
     p = p || {};
     if (p.phase === 'start') {
