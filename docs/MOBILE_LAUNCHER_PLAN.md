@@ -72,7 +72,7 @@ src/app/index.tsx
 
 LauncherHome (new, RN)
   ├─ status row (Freeda, connection dot/text)
-  ├─ fan-out app tokens: Chat · Radio · Video · Movie   (arcs, animated)
+  ├─ fan-out app tokens: Chat · Radio · Video · Movie · Music   (arcs, animated)
   └─ centre hole → the OrbView face shows through
 
 Orb page (inside OrbView's WebView)
@@ -114,9 +114,9 @@ Corrections the coding agent must follow. Record each in the ML0 decision
 4. **Routing.** No new route is needed: keep the `launched` toggle. Chat =
    `enterChat`; the media apps = `setMediaTab(...) + setMediaOpen(true)`.
    (`goHome` already returns to the launcher.)
-5. **Music.** The four tokens omit Music; Music remains a tab inside
-   `MediaPanel`. **Owner decision ML2** — keep it out of the fan-out, or add a
-   fifth token.
+5. **Music.** **Owner decision ML2 (answered 2026-12-05):** add a fifth token,
+   **Music**; it opens the `music` tab of `MediaPanel`. The design's portrait and
+   "modes" menu are still dropped — the centre is the mobile orb face.
 6. **Session picker.** The old launcher is the only place for "New session /
    Continue / Recent"; the chat's `SessionDrawer` covers it. **Owner decision
    ML3** — confirmed that Chat → the chat's drawer is enough.
@@ -147,7 +147,8 @@ says not to invent ID schemes, so they need approval like `CA*`/`VIS*`.
 
 ### ML1 — The launcher shell (static)
 
-- Build `LauncherHome.tsx`: status row, four app tokens on arcs, center hole.
+- Build `LauncherHome.tsx`: status row, five app tokens on arcs (Chat, Radio,
+  Video, Movie, Music), center hole.
   Render it instead of `LaunchScreen` while `!launched`. Tokens are inert.
 - Verify: `npx tsc --noEmit`, `npx expo lint`; the app opens on the new shell;
   the chat still works.
@@ -160,7 +161,7 @@ says not to invent ID schemes, so they need approval like `CA*`/`VIS*`.
 
 ### ML3 — Wire the apps
 
-- Chat → `enterChat(null)`; Radio/Video/Movie → `setMediaTab(kind)` +
+- Chat → `enterChat(null)`; Radio/Video/Movie/Music → `setMediaTab(kind)` +
   `setMediaOpen(true)`. Confirm each opens the phone's own player.
 - Verify: each token opens the right screen; `goHome` returns to the launcher.
 
@@ -186,17 +187,17 @@ the app typechecked/linted.
 
 | ID | Question | Proposed default |
 | --- | --- | --- |
-| ML1 | Rings drawn in the orb page (a) or in RN with `react-native-svg` (b)? | (a) orb page |
-| ML2 | Add a Music token, or keep Music inside the media panel? | Keep it inside |
-| ML3 | Is the chat's session drawer enough (drop the old launcher's Recent/New/Continue)? | Yes |
-| ML4 | Delete `LaunchScreen.tsx` after acceptance, or keep it? | Keep the file, unwired |
-| ML5 | Approve the track IDs `ML0`–`ML4`? | Yes |
+| ML1 | Rings drawn in the orb page (a) or in RN with `react-native-svg` (b)? | **(a) orb page — answered 2026-12-05** |
+| ML2 | Add a Music token, or keep Music inside the media panel? | **Add a fifth Music token — answered 2026-12-05** |
+| ML3 | Is the chat's session drawer enough (drop the old launcher's Recent/New/Continue)? | **Yes — confirmed 2026-12-05** |
+| ML4 | Delete `LaunchScreen.tsx` after acceptance, or keep it? | Keep the file, unwired (default) |
+| ML5 | Approve the track IDs `ML0`–`ML4`? | **Pending — waiting on owner** |
 
 ## 9. Acceptance
 
 The owner can:
 1. Open the app and land on the new launcher (orb centred, rings turning).
 2. See the face and rings react to a live turn's state.
-3. Tap Chat and get the current chat; tap Radio/Video/Movie and get that media
-   player on the phone.
+3. Tap Chat and get the current chat; tap Radio/Video/Movie/Music and get that
+   media player on the phone.
 4. Return home from chat.
