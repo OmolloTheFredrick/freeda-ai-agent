@@ -172,6 +172,32 @@ Tuning knobs, if it needs to go faster (or looks too soft):
 **Do not** monkey-patch `CanvasRenderingContext2D.prototype.drawImage` to
 instrument the page — it crashes the WebView renderer on this device.
 
+### Responsiveness follow-up — 2026-12-05
+
+The owner reported that the face, orbit belts and remote-driven launcher felt
+slow. The orb page requests a canvas frame continuously (`orb_widget.py`,
+`frame()`), and the earlier device profile could only present about 17 fps with
+all effects enabled. The TV WebView was therefore doing heavy work continuously
+while the native launcher was also handling D-pad focus and button presses.
+
+The TV build now opts into `TV_ORB_PERF` when `build-orb-page.mjs` generates the
+WebView page. That profile lowers the backing resolution to 0.8 DPR, draws 300
+instead of 420 sphere particles, uses 96 instead of 140 network dots and fewer
+links, and reduces orbit segments/tails and stroke buckets. It also caps canvas
+redraws at 24 fps. The phone and desktop pages do not set `__freedaTV`, so they
+keep their existing resolution, detail and frame cadence.
+
+Evidence: the earlier TV measurements are above (lines 90–120); the TV flag is
+set by `freeda-tv/scripts/build-orb-page.mjs:71–75`, and the profile is applied
+in `orb_widget.py:452–456`, `:587`, `:624–628`, `:851–882`, and `:1582–1589`.
+
+This change is intended to leave more device time for D-pad focus and native
+button responses while keeping the full-size orb visible. **It has not yet been
+measured on the physical TV after the change.** Run `npm run build:orb`, install a
+release APK, then compare orb smoothness and remote response on the set before
+adjusting the profile further. To roll back the code, revert the performance
+commit recorded in `docs/CHANGELOG.md`.
+
 The orb's additive glows (the particle halo and the synthetic bloom) are radial
 gradients centred near the middle of the canvas. If their radius reaches past the
 canvas edge they get sliced by the WebView's rectangle, which showed up as a

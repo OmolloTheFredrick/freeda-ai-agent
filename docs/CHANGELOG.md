@@ -1,3 +1,19 @@
+## 2026-12-05 — TV orb responsiveness (0154)
+
+- Why: the animated face/orbits were slow and remote navigation felt delayed on
+  low-power Android TV hardware. The always-running canvas competed with native
+  launcher input; prior TV notes record about 17 fps with all orb layers enabled.
+- What changed: added a TV-only render profile to `orb_widget.py` and the orb
+  page generator. It uses 0.8 DPR, 300 sphere particles, 96 network dots, fewer
+  visible links and orbit segments, and caps redraws at 24 fps. Phone and desktop
+  defaults are unchanged. Commit: `f2792df`.
+- Verification (2026-12-05): TV/orb focused checks **15 passed**; full suite
+  **1,188 passed, 11 failed**, the same 11 failures as the baseline (**1,187
+  passed, 11 failed**); `freeda-tv` lint and TypeScript checks passed; memory and
+  recall evals **41/41** and **11/11**. Physical-TV latency has not been measured.
+- Rollback: `git revert f2792df`.
+- References: decision 0154; `freeda-tv/LAUNCHER.md`.
+
 ## 2026-12-05 — reminders tool + Home widget (0153)
 
 - Status: implemented in source; mobile bridge and desktop workspace restart
