@@ -8985,6 +8985,10 @@ class WorkspaceApi:
             note = {k: str(p.get(k) or "") for k in ("tone", "icon", "label", "detail")}
             self._emit("notice", note)
             self._log(note["label"] + (f": {note['detail'][:100]}" if note["detail"] else ""))
+        elif kind in {"delegation_start", "delegation_end", "delegation_wait"}:
+            # Keep this lifecycle in the canonical live-turn journal so every
+            # bridge reader sees the same delegated-work progress.
+            self._emit(kind, dict(p))
         elif kind == "model":
             self._emit("model", {k: str(p.get(k) or "") for k in ("backend", "id", "name")})
         elif kind == "opencode_session":

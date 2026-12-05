@@ -2400,6 +2400,12 @@ _BRIDGE_JS = r"""
       else if (kind === 'tool_args') liveToolArgs(p);
       else if (kind === 'tool_end') liveToolEnd(p);
       else if (kind === 'notice') liveItem(Object.assign({ kind: 'notice' }, p));
+      else if (kind === 'delegation_start' || kind === 'delegation_end' || kind === 'delegation_wait') {
+        const label = p.label || (kind === 'delegation_wait' ? 'Waiting for delegated reports' :
+          kind === 'delegation_start' ? 'Delegated work started' : 'Delegated work reported');
+        if (kind === 'delegation_wait') liveStatus({ label });
+        liveItem({ kind, label, detail: p.detail || label, step: true });
+      }
       else if (kind === 'status') liveStatus(p);
       else if (kind === 'compaction') liveCompaction(p);
       else if (kind === 'ide') { addEventBlock('IDE activity', { kind: p.kind || 'event' }, false); ideForward(p.kind, p.payload); }
@@ -2435,7 +2441,11 @@ _BRIDGE_JS = r"""
         currentTurnModel = String(p.name || [p.backend, p.id].filter(Boolean).join('/'));
         if (cur && currentTurnModel) setTurnMetrics(cur, { model: currentTurnModel });
       }
-      else if (kind === 'activity_event') addEventBlock(p.event || 'event', p.payload || {}, false);
+      else if (kind === 'activity_event') {
+        const activity = p.payload || {};
+        if (p.event === 'delegation_wait') liveStatus({ label: activity.label || 'Waiting for delegated reports' });
+        addEventBlock(activity.label || p.event || 'event', activity, false);
+      }
       else if (kind === 'route' || kind === 'brain_switch') addEventBlock(kind, p);
       else if (kind === 'approval_request') { addEventBlock('approval requested', p, false); approvalCard(p); }
       else if (kind === 'approval_closed') {
@@ -3422,6 +3432,7 @@ class ImprovedApi(WorkspaceApi):
         'mode', 'route', 'brain_switch', 'brain_model', 'reasoning',
         'tool_start', 'tool_args', 'tool_end', 'text', 'error', 'notice',
         'model', 'opencode_session', 'prompt_details',
+        'delegation_start', 'delegation_end', 'delegation_wait',
     })
 
     def __init__(self) -> None:

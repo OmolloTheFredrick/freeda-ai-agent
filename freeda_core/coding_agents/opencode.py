@@ -267,6 +267,7 @@ class OpenCodeAgent:
         attempts = [stored or None]
         if stored or cont_latest:
             attempts.append(None)
+        synthesis_attempts: set[int] = set()
         # Save the prompt before OpenCode can emit a compaction summary, so the
         # canonical log preserves the actual order of the conversation. A
         # continuation must not record it a second time.
@@ -288,8 +289,21 @@ class OpenCodeAgent:
         for attempt, use_session in enumerate(attempts):
             # Text this attempt produced (the carry-over is not an answer).
             attempt_text: list[str] = []
+            active_delegations: dict[str, str] = {}
+            saw_delegation_wait = False
             host._code_final = False
-            if attempt:
+            if attempt in synthesis_attempts:
+                # OpenCode can report its root turn idle while a delegated task
+                # is still returning. Once those results arrive, explicitly
+                # resume the same session so the user gets a synthesis based on
+                # the reports, not the pre-report narration.
+                prompt = (
+                    "The delegated work for the previous request has now reported back. "
+                    "Review those reports in this session, synthesize their findings, "
+                    "and answer the user's original request. Do not claim a report or "
+                    "result that is absent from the session."
+                )
+            elif attempt:
                 # The fresh session gets the whole request, so the text the
                 # vanished one streamed is dropped rather than duplicated.
                 answer_parts, tools_used, session_id, last_error = [], [], "", None
@@ -348,6 +362,17 @@ class OpenCodeAgent:
                                     "result": "", "status": "running", "error": False,
                                 })
                                 emit("tool_start", **payload)
+                            elif kind == "delegation_start":
+                                call_id = str(payload.get("call_id") or "")
+                                if call_id:
+                                    active_delegations[call_id] = str(payload.get("name") or "task")
+                                emit(kind, **payload)
+                            elif kind in {"delegation_end", "delegation_wait"}:
+                                if kind == "delegation_end":
+                                    active_delegations.pop(str(payload.get("call_id") or ""), None)
+                                else:
+                                    saw_delegation_wait = True
+                                emit(kind, **payload)
                             elif kind == "tool_end":
                                 call_id = str(payload.get("call_id") or "")
                                 block = next((b for b in reversed(assistant_blocks)
@@ -396,6 +421,10 @@ class OpenCodeAgent:
                                 # the fallback turn succeeds.
                                 if not use_session:
                                     emit("error", error=last_error)
+                    if active_delegations:
+                        names = ", ".join(active_delegations.values())
+                        raise lqc.LocalBackendError(
+                            f"OpenCode ended before delegated work reported back: {names}")
             except asyncio.CancelledError:
                 raise
             except fa.OpenCodeProcessError as exc:
@@ -416,6 +445,14 @@ class OpenCodeAgent:
                 if lqc._handle_rate_limit(exc, provider.name, provider.model, emit=emit):
                     raise lqc._rate_limit_error(provider.name, provider.model, exc) from exc
                 raise lqc.APIError(f"OpenCode request failed ({type(exc).__name__}): {exc}") from exc
+            if saw_delegation_wait and attempt not in synthesis_attempts:
+                if not session_id:
+                    raise lqc.LocalBackendError(
+                        "OpenCode waited for delegated work without a resumable session")
+                next_attempt = attempt + 1
+                attempts.insert(next_attempt, session_id)
+                synthesis_attempts.add(next_attempt)
+                continue
             if attempt_text or not use_session:
                 break
             # The stored session returned nothing. A provider rejection of the

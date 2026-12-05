@@ -1,3 +1,21 @@
+## 2026-12-06 — OpenCode delegated work waits for reports (0159)
+
+- Why: a root OpenCode turn could be marked done while a recognized delegated
+  task/agent tool was still running, so the UI gave no wait signal and could
+  surface pre-report narration as if it were final.
+- What changed: `agent.py` now holds the final event while recognized delegated
+  calls remain active, journals start/wait/report lifecycle events through the
+  bridge, and fails instead of returning a narration-only result if the stream
+  ends before a report. `freeda_core/coding_agents/opencode.py` resumes the same
+  session after the reports arrive for synthesis. The improved desktop and
+  mobile render the bridge lifecycle and waiting status.
+- Verification: automated tests and live OpenCode/device verification not run
+  in this pass. The exact event trace from the incident was unavailable.
+- Rollback: revert this change set; it adds no database migration or config
+  change. Native C6 `code_wait` remains planned.
+- References: incident 017; decision 0159; `IMPLEMENTATION_PLAN.md` §22.39;
+  `FREEDA_MASTER_DEVELOPMENT_PLAN.md` §W7.
+
 ## 2026-12-05 — calendar tool + Calendar & Meetings widget (0158)
 
 - Why: the Home calendar card held three hard-coded demo meetings, and there was

@@ -262,7 +262,8 @@ MODE_FILE = Path(os.environ.get("FREEDA_MOBILE_MODE_FILE")
 # is here; ``ambient`` stays hidden and ``terminal`` is its own surface.
 PHONE_MODES = ("chat", "plan", "work", "research", "review", "voice", "guest", "code")
 FORWARDED_EVENTS = {"text", "reasoning", "tool_start", "tool_end", "route", "notice",
-                    "brain_switch", "error", "state", "prompt_details"}
+                    "brain_switch", "error", "state", "prompt_details",
+                    "delegation_start", "delegation_end", "delegation_wait"}
 
 
 #: C5b: a native code_task's sub-agent events name their parent, agent and child

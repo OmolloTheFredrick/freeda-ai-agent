@@ -56,6 +56,7 @@ Format follows the spec: question, finding, consequence.
 - `0156-hosted-core-h0.md` — H0: `freeda_server.py` runs the bridge's own turn loop headless behind `FREEDA_HOSTED_CORE` (loopback default, no caffeinate/pidfile/Telegram/M-PESA/notice loops, fail closed without a token).
 - `0157-task-planner-tool-and-widget.md` — one owner-only store (`freeda_core/tasks.py`) for goals and their `once|daily|weekly|monthly` tasks; the `task_planner` tool manages them and the Home tasks widget renders and edits them (recurrence rolls forward on complete, deleting a goal unlinks its tasks).
 - `0158-calendar-tool-and-widget.md` — the `calendar` tool stores events and its agenda merges due reminders and open task deadlines at read time; the Home Calendar & Meetings widget renders and edits it. Reminders/calendar modes verified: writable modes only, never read-only, tool-less or code.
+- `0159-opencode-delegation-wait-barrier.md` — keep an OpenCode turn active while recognized delegated task/agent calls are outstanding, journal the wait across surfaces, and resume the same session for synthesis after reports arrive.
 
 ## Template
 

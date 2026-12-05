@@ -371,7 +371,9 @@ function toEventBlock(block: TurnBlock, key: string): EventBlockData {
     args: block.args,
     result: block.result,
     detail: block.kind === 'notice' ? (block.text || '')
-      : block.kind === 'event' ? JSON.stringify(block.data || {}) : undefined,
+      : block.kind === 'event' ? String(block.data?.detail ||
+          (block.data?.agents ? `${block.data.agents.length} delegated task(s) still running` : '') ||
+          JSON.stringify(block.data || {})) : undefined,
     error: block.error === true,
   };
 }
@@ -1943,6 +1945,13 @@ export default function Index() {
           pushBlock({ kind: 'notice', name: ev.label || 'notice', text: ev.detail });
           addEvent('notice', { label: ev.label, detail: ev.detail, tone: ev.tone });
           setActivity(ev.label || ev.detail || '');
+        } else if (ev.type === 'delegation_start' || ev.type === 'delegation_end' || ev.type === 'delegation_wait') {
+          const label = String(ev.label || (ev.type === 'delegation_wait'
+            ? 'Waiting for delegated reports'
+            : ev.type === 'delegation_start' ? 'Delegated work started' : 'Delegated work reported'));
+          pushBlock({ kind: 'event', name: label, data: { detail: ev.detail || label, agents: ev.agents } });
+          addEvent(ev.type, { label, detail: ev.detail, agents: ev.agents });
+          setActivity(label);
         } else if (ev.type === 'brain_switch') {
           step();
           pushBlock({ kind: 'brain_switch', name: ev.label || 'switch' });

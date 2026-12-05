@@ -1283,3 +1283,28 @@ Status: built 2026-12-05, no flag. Plan: `docs/CALENDAR_PLAN.md` (CAL2+ open).
 - Open items: external sync (Google/CalDAV), event recurrence, Join/prep
   generation, due-item events, phone glance view.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_calendar.py tests/test_workspace_improved.py -q -k "calendar"`.
+
+### Temporary OpenCode delegated-report wait UX — implemented, verification pending (0159)
+
+Incident 017. Temporary adapter-side guard until native code-mode C6 (`code_wait`)
+is implemented. This does not claim support for every OpenCode background-task
+protocol.
+
+- Flag: none · Branch: `feat/unified-ui-ux-improvements` · Commit: pending
+- What shipped: OpenCode tracks recognized `task`/agent tool calls and holds the
+  final turn signal while they remain outstanding. The same session is resumed
+  to synthesize after those calls report. Start/wait/report events are journaled
+  and rendered by the improved workspace and mobile through bridge events.
+- Verification: not run in this implementation pass; no live OpenCode delegation
+  trace or device pass available.
+- Flag-off behaviour: no new flag; ordinary turns with no recognized active
+  delegation retain the existing completion path.
+- Decisions: 0159.
+- Deviations from the plan: temporary OpenCode adapter guard rather than native
+  C6 task orchestration; decision 0159.
+- Open items: validate against a captured OpenCode child-task trace; verify
+  workspace and phone live rendering; extend detection if another background
+  protocol is present.
+- How to verify: run the OpenCode fake-stream cases for root-idle-before-task-
+  result, check the live-turn journal for `delegation_wait`, then observe both
+  surfaces resume only after the report; live validation is pending.

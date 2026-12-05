@@ -542,6 +542,13 @@ def _final_step(kind: str, part: dict, event: dict) -> bool:
     return kind in STEP_DONE_KINDS
 
 
+def _is_delegation_tool(name: str) -> bool:
+    """Recognise OpenCode's task/agent tools for the temporary wait barrier."""
+    normal = str(name or "").strip().lower().replace("-", "_")
+    return normal in {"task", "subagent", "sub_agent", "delegate", "spawn_agent"} or any(
+        marker in normal for marker in ("subagent", "sub_agent", "delegate_task"))
+
+
 def _signal_process_group(pid: int, sig: int) -> None:
     """Signal a run's process group, ignoring a group that has already exited."""
     try:
@@ -659,6 +666,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
     stderr_task = asyncio.ensure_future(proc.stderr.read())
     started_tools: set[str] = set()
     finished_tools: set[str] = set()
+    active_delegations: dict[str, str] = {}
     tool_index = 0
     # The last error OpenCode reported as a JSON event. A nonzero exit often
     # carries only a "continuing" warning on stderr; this is the real reason.
@@ -678,9 +686,10 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
     # process exit is not a reliable end-of-turn signal (incident 004,
     # docs/INCIDENTS.md).
     finished = False
+    root_final_seen = False
 
     async def handle_line(raw: bytes):
-        nonlocal tool_index, provider_error, root_session_id, finished
+        nonlocal tool_index, provider_error, root_session_id, finished, root_final_seen
         line = raw.decode("utf-8", "replace").strip()
         if not line:
             return
@@ -739,6 +748,12 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             args = state.get("input", part.get("input", event.get("input")))
             if call_id not in started_tools and call_id not in finished_tools:
                 started_tools.add(call_id)
+                if _is_delegation_tool(name):
+                    active_delegations[call_id] = name
+                    yield ("delegation_start", {
+                        "call_id": call_id, "name": name,
+                        "label": f"Started delegated work: {name}",
+                    })
                 yield ("tool_start", {
                     "name": name, "args": args, "call_id": call_id,
                 })
@@ -752,6 +767,16 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                 })
                 started_tools.discard(call_id)
                 finished_tools.add(call_id)
+                if call_id in active_delegations:
+                    delegation_name = active_delegations.pop(call_id)
+                    yield ("delegation_end", {
+                        "call_id": call_id, "name": delegation_name,
+                        "error": is_error,
+                        "label": f"Delegated work {'failed' if is_error else 'reported'}: {delegation_name}",
+                    })
+                    if root_final_seen and not active_delegations:
+                        finished = True
+                        yield ("turn_done", {})
         elif kind == "error":
             error = event.get("error") or event.get("message") or part.get("message") or event
             if isinstance(error, dict):
@@ -763,8 +788,17 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             # turn's answer is complete. Stop reading now and let the caller
             # close the turn, rather than waiting out the idle watchdog or the
             # overall cap while a lingering child holds stdout open.
-            finished = True
-            yield ("turn_done", {})
+            if active_delegations:
+                root_final_seen = True
+                yield ("delegation_wait", {
+                    "agents": [{"call_id": key, "name": name}
+                               for key, name in active_delegations.items()],
+                    "label": "Waiting for delegated reports",
+                    "detail": f"{len(active_delegations)} delegated task(s) still running",
+                })
+            else:
+                finished = True
+                yield ("turn_done", {})
 
     try:
         while True:
@@ -792,6 +826,9 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             while notices:
                 yield ("notice", notices.pop(0))
             if not line:
+                if root_final_seen and active_delegations:
+                    names = ", ".join(active_delegations.values())
+                    yield ("error", f"OpenCode ended before delegated work reported back: {names}")
                 break
             last_output = loop.time()
             paused_at_output = proxy.paused_seconds() if proxy is not None else 0.0

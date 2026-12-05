@@ -1463,3 +1463,49 @@ metadata from the original failure.
   passed. Full suite (2026-12-03, `4b9e820`): **1,143 passed, 5 failed** on the
   known pre-existing cases.
 - See decision 0140 and the changelog.
+
+## 017 — OpenCode finalizes before delegated work reports (2026-12-06)
+
+### Symptoms
+
+- The owner observed OpenCode narrating that it had launched two parallel
+  investigations, then the UI marked the turn Done without showing their
+  reports. A later turn answered as if the reports had already been received.
+- The screenshots show a completed turn, a Thought process fold and two tool
+  calls. They do not expose the tool names or prove whether OpenCode actually
+  started child sessions; that part remains UNKNOWN from the screenshots.
+
+### Repo evidence and cause
+
+- `agent.py` recognizes `session.idle` and final-step events as turn completion
+  (`_final_step`, `stream_opencode`) and previously yielded `turn_done`
+  immediately, with no barrier for an in-flight OpenCode `task`/agent tool.
+- `freeda_core/coding_agents/opencode.py` treats `turn_done` as final and breaks
+  the stream. It therefore had no UI wait state and no post-report synthesis
+  when the root run became idle before a delegated tool returned.
+- Native Freeda `code_task` is a separate synchronous path; C6 `code_wait` and
+  parallel tasks remain planned in `IMPLEMENTATION_PLAN.md` §22.10. This incident
+  is an OpenCode adapter gap, not evidence that C6 is already available.
+
+### Temporary fix
+
+- The OpenCode stream tracks recognized delegated task/agent tool calls. If the
+  root session finishes while one is active, it emits a journaled
+  `delegation_wait` state and holds `turn_done` until the matching tool result
+  arrives. It then resumes the same OpenCode session with a constrained
+  synthesis request so the visible final answer follows the reports.
+- Delegation start, wait and report events are kept in the live-turn journal.
+  The improved workspace and mobile render them from bridge events/snapshots;
+  the phone uses the same phase label and event payload instead of local timing.
+- If the stream closes before a delegated result returns, the adapter errors
+  instead of presenting its earlier narration as a completed final answer.
+- This temporary recognizer relies on task/agent tool calls being represented
+  as OpenCode tool events. Other OpenCode background-work protocols are not
+  covered and remain UNKNOWN until a captured event trace is available.
+
+### Verification
+
+- No live OpenCode delegation trace or device pass was available during this
+  repo investigation. Automated tests were not run in this pass; a live backend
+  check remains pending.
+- See decision 0159 and `IMPLEMENTATION_PLAN.md` §22.39.

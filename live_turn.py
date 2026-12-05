@@ -764,6 +764,7 @@ PHASE_LABELS = {
     "reasoning": "Reasoning",
     "responding": "Responding",
     "tool": "Running a tool",
+    "waiting": "Waiting for delegated work",
     "notice": "Notice",
     "brain_switch": "Switching brain",
     "complete": "Completed",
@@ -827,6 +828,11 @@ def phase_for(name: str, payload: Any = None) -> Optional[dict[str, Any]]:
     transition, while every delta still streams.
     """
     info = payload if isinstance(payload, dict) else {}
+    if name == "delegation_wait":
+        agents = info.get("agents") if isinstance(info.get("agents"), list) else []
+        count = len(agents)
+        return {"phase": "waiting",
+                "label": f"Waiting for {count} delegated {'report' if count == 1 else 'reports'}"}
     if name == "text":
         return {"phase": "responding", "label": PHASE_LABELS["responding"]}
     if name == "reasoning":
@@ -925,7 +931,9 @@ def _apply_ops(data: dict[str, Any], ops: list[tuple[str, Any]]) -> None:
             # journal's `events` array remains the raw source; this block makes
             # it available to transcript renderers after a restart/reopen.
             info = value if isinstance(value, dict) else {"value": value}
-            blocks.append({"kind": "event", "name": str(name), "data": info})
+            event_name = (str(info.get("label") or name)
+                          if str(name).startswith("delegation_") else str(name))
+            blocks.append({"kind": "event", "name": event_name, "data": info})
     del blocks[:-200]
 
 
