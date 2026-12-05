@@ -1,3 +1,25 @@
+## 2026-12-05 — TV state check (`tv_state`) (0155)
+
+- Why: the owner asked whether the TV is powered on, awake and actively used.
+  adb can answer it, but a media session that claims "playing" while its
+  position is frozen would otherwise read as in use.
+- What changed: `freeda-cli/freeda_cli_tv.py` gained `tv_state()`,
+  `parse_state()` and `state_text()`; `freeda tv state [--json]` prints the
+  verdict; the `media` tool gained the read-only `action="tv_state"`. The probe
+  is one adb round trip, with a 2 s in-shell resample of `media_session` to tell
+  real playback from a stuck player. Verdicts: `on_and_in_use`,
+  `on_and_stalled`, `on_idle`, `on_screensaver`, `on_unknown_activity`,
+  `asleep`, `off_or_unreachable`, `unknown`.
+- Verification (2026-12-05): new `tests/test_tv_state.py` + the existing TV tool
+  tests **30 passed**; full suite **1,215 passed, 5 failed**, the same 5
+  pre-existing failures as the baseline (**1,194 passed, 5 failed**). Live probe
+  on the set returned "on, but playback is stuck" (YouTube at 1:07, position
+  static over 16 minutes and over the 2 s resample), in 2.7 s.
+- Limit: adb reports the box, not the panel's backlight or selected HDMI input;
+  "off" means no adb device answered.
+- Rollback: `git revert <commit>`.
+- References: decision 0155; `docs/TOOLS.md`.
+
 ## 2026-12-05 — TV orb responsiveness (0154)
 
 - Why: the animated face/orbits were slow and remote navigation felt delayed on

@@ -219,6 +219,41 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
     need new `gitkit` methods first, and a destructive one needs its own
     decision.
 
+### 2026-12-05 — `media` (add `tv_state`) [status: shipped]
+
+- **Goal.** Answer "is the TV on, awake and actually being used?" from a chat
+  turn, without waking it or playing anything, and without trusting a media
+  session's `playing` flag alone.
+- **Evidence (verified 2026-12-05 on the live set).**
+  - One adb shell round trip returns `mWakefulness`, `Display Power`,
+    `mLastUserActivityTime`, `mScreenState`/`mBrightnessState`,
+    `mCurrentFocus` and `media_session` in 0.57 s.
+  - Android counts only remote/key input as user activity, so media playback is
+    judged separately by resampling `position` after an in-shell `sleep 2`
+    (total 2.7 s).
+  - YouTube on the set reported `state=3` (playing) at position 67343 for
+    16 minutes; the second sample was also 67343. Positions are milliseconds,
+    so the check uses a ≥500 ms delta.
+  - adb cannot see the panel's backlight or the selected HDMI input.
+- **Design.** `freeda_cli_tv.tv_state()` runs the probe, `parse_state()` (pure)
+  turns the transcript into a dict, and `state_text()` renders the tool reply.
+  Verdicts: `on_and_in_use`, `on_and_stalled`, `on_idle`, `on_screensaver`,
+  `on_unknown_activity`, `asleep`, `off_or_unreachable`, `unknown`; idle = no
+  remote input for 5 minutes and no advancing media. `media(action="tv_state")`
+  calls the CLI lazily (same `_tv_module` path as `device=tv`) and is read-only.
+  `freeda tv state [--json]` exposes it in the terminal.
+- **Acceptance.** Advancing playback → in use; frozen playback → stalled;
+  recent input without media → in use; old input without media → idle; doze or
+  screen off → asleep; unreachable → `off_or_unreachable` (never "off" for
+  certain); a failed probe → `unknown`; the active session wins over a
+  background one; the tool reports probe failure without claiming success.
+  Tests: `tests/test_tv_state.py` (canned `dumpsys` transcripts, no adb) and
+  `tests/test_media_control_tv.py`.
+- **Notes / UNKNOWN.** `media` is a side-effect tool in `freeda_core/policy.py`,
+  so `tv_state` inherits that class and is unavailable in read-only modes; no
+  policy change was made. HDMI-CEC `mPowerStatus` is vendor-specific and is not
+  used. Watching a different HDMI input while the box is awake is **UNKNOWN**.
+
 ### 2026-12-05 — `media` (add `device=tv`) [status: shipped]
 
 - **Goal.** Let a chat turn send radio/music/video to the Freeda TV, not only to

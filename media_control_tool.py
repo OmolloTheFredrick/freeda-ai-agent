@@ -108,12 +108,16 @@ class MediaControlTool(BaseTool):
         "with the stable page URL; nothing is played or queued. Add all=true to list several matches with their links "
         "(use when the user asks for other options). "
         "Other actions (phone only): pause, resume, next, previous, stop, like (add the "
-        "current song to Liked), shuffle, repeat."
+        "current song to Liked), shuffle, repeat. "
+        "tv_state: is the Freeda TV reachable, switched on, awake and in use right now? "
+        "Reports the power/screen state, foreground app, what is playing (and whether the "
+        "position is actually advancing, so a stalled player is visible) and how long since "
+        "the last remote input. Read-only; it plays nothing."
     )
     parameters: Dict[str, Any] = {
         "type": "object",
         "properties": {
-            "action": {"type": "string", "enum": ["play", "info", "genres", "history", "link", *SHARED, *PHONE_ONLY]},
+            "action": {"type": "string", "enum": ["play", "info", "genres", "history", "link", "tv_state", *SHARED, *PHONE_ONLY]},
             "device": {"type": "string", "enum": ["here", "tv"],
                        "description": "Where to play: 'here' (the device the user is talking from, the default) "
                                       "or 'tv' (the Freeda TV). Only play/stop use it; read actions ignore it."},
@@ -154,6 +158,9 @@ class MediaControlTool(BaseTool):
         device = str(args.get("device") or "").strip().lower()
         if device in TV_DEVICES and action in ("play", "stop", "off", "close"):
             return MediaControlTool._run_tv(action, kind, query)
+
+        if action == "tv_state":
+            return MediaControlTool._tv_state_text()
 
         if action == "genres":
             if not genre:
@@ -268,6 +275,19 @@ class MediaControlTool(BaseTool):
         if not here.emit("media", command):
             return "The phone isn't reachable right now."
         return said
+
+    @staticmethod
+    def _tv_state_text() -> str:
+        """Whether the TV is on, awake and in use (read-only; plays nothing)."""
+        try:
+            tv = _tv_module()
+        except Exception as exc:  # noqa: BLE001
+            return f"The Freeda TV controls aren't available: {type(exc).__name__}: {exc}"
+        try:
+            state = tv.tv_state()
+            return tv.state_text(state)
+        except Exception as exc:  # noqa: BLE001
+            return f"Could not check the Freeda TV: {type(exc).__name__}: {exc}"
 
     @staticmethod
     def _run_tv(action: str, kind: str, query: str) -> str:
