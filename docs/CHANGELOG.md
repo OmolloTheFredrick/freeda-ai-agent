@@ -1,3 +1,17 @@
+## 2026-12-05 — Home notifications persist through the bridge (0151)
+
+- Status: implemented in source; desktop workspace restart needed to show it.
+- Why: the Home widget's dismiss / mark-all-read only changed the DOM (the Home
+  page is a `srcdoc` iframe with no bridge).
+- What changed: the widget posts `{freeda:'notifications', action, id}` to the
+  host; the host calls owner-only `WorkspaceApi.notifications_delete` /
+  `notifications_mark_read` / `notifications_mark_all_read` and re-renders the
+  widget from `home_html`. Rows carry `data-notif-id`; `freeda_core.notifications`
+  gains `mark_all_read`.
+- Verification (2026-12-05, `c620499`): new tests pass; full suite **1,184
+  passed, 5 failed** on the same pre-existing cases.
+- References: decisions 0151, 0150; `docs/TOOLS.md`.
+
 ## 2026-12-05 — notifications tool + Home widget (0150)
 
 - Status: implemented in source; mobile bridge and desktop workspace restart

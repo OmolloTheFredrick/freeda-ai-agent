@@ -276,6 +276,24 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   client-side only and do not persist to the store yet (deleting/marking read is
   via the tool). Wiring them back through the iframe to the bridge is a follow-up.
 
+### 2026-12-05 — `notifications` widget persistence [status: shipped]
+
+- **Goal.** Make the Home Notifications widget's dismiss / mark-all-read persist
+  to the store, not just the DOM.
+- **Evidence (verified 2026-12-05, commit `c620499`).** The Home page is a
+  `srcdoc` iframe (`workspace_improvements.html:884`, `:1838-1864`) with no bridge
+  of its own; the widget JS acted on the DOM only.
+- **Design.** The widget posts `{freeda:'notifications', action, id}` to the
+  parent; the host listens and calls owner-only
+  `WorkspaceApi.notifications_delete` / `notifications_mark_read` /
+  `notifications_mark_all_read`, then re-renders from `home_html`. Rows carry
+  `data-notif-id`; `freeda_core.notifications` gains `mark_all_read`.
+- **Acceptance.** Dismiss a row or "Mark all read" in the widget → the store
+  changes and the re-rendered widget reflects it (rows and badge). Tests:
+  `tests/test_notifications.py`, `tests/test_workspace_improved.py`.
+- **Open items / UNKNOWN.** Live behaviour in the workspace is unverified until
+  exercised on screen (no UI here).
+
 ## 4. Grounding log (2026-11-30, commit `b601131`)
 
 Commands and observations behind the evidence above; re-run before relying on a
