@@ -62,6 +62,15 @@ def test_non_owner_cannot_mutate(notif_path):
         store.add(PARTNER, "nope")
 
 
+def test_mark_all_read(notif_path):
+    store.add(OWNER, "a")
+    store.add(OWNER, "b")
+    assert store.unread_count() == 2
+    assert store.mark_all_read(OWNER) == 2
+    assert store.unread_count() == 0
+    assert store.mark_all_read(OWNER) == 0
+
+
 def test_tool_round_trip(notif_path):
     added = notifications_tools.NotificationsTool._run(
         "add", {"action": "add", "title": "Hello", "body": "world", "level": "info"})

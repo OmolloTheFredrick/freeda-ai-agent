@@ -2357,6 +2357,16 @@
         }
       }
 
+      // Ask the host workspace to persist a notification action through the
+      // bridge; the iframe has no bridge of its own.
+      function notifyHost(action, id) {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ freeda: 'notifications', action: action, id: id || '' }, '*');
+          }
+        } catch (e) {}
+      }
+
       function markNotificationRowRead(row) {
         if (!row || row.dataset.notifUnread === 'false') return;
         row.dataset.notifUnread = 'false';
@@ -2371,7 +2381,9 @@
       document.querySelectorAll('.notif-row').forEach(function (row) {
         row.addEventListener('click', function (e) {
           if (e.target.closest('.notif-dismiss-btn')) return;
+          if (row.dataset.notifUnread === 'false') return;
           markNotificationRowRead(row);
+          notifyHost('read', row.dataset.notifId);
         });
       });
 
@@ -2379,6 +2391,7 @@
         btn.addEventListener('click', function () {
           const row = btn.closest('.notif-row');
           if (row) {
+            notifyHost('delete', row.dataset.notifId);
             row.remove();
             syncNotificationsState();
           }
@@ -2390,6 +2403,7 @@
           document.querySelectorAll('.notif-row').forEach(function (row) {
             markNotificationRowRead(row);
           });
+          notifyHost('read_all', '');
         });
       }
 

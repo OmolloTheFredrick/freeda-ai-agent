@@ -155,6 +155,22 @@ def mark_read(principal: Any, nid: str, *, read: bool = True) -> bool:
     return True
 
 
+def mark_all_read(principal: Any, *, now: Optional[float] = None) -> int:
+    """Mark every notification read; returns how many actually changed."""
+    _owner_only(principal)
+    items = _read()
+    now_ts = int(now if now is not None else time.time())
+    changed = 0
+    for item in items:
+        if item.get("unread"):
+            item["unread"] = False
+            item["updated"] = now_ts
+            changed += 1
+    if changed:
+        _write(items)
+    return changed
+
+
 def clear(principal: Any) -> int:
     """Remove every notification; returns how many were removed."""
     _owner_only(principal)

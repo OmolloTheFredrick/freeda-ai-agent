@@ -1862,6 +1862,25 @@
   });
   window.showHome = showHome;
   window.hideHome = hideHome;
+
+  // The embedded Home page asks the host to persist notification actions, since
+  // the iframe has no bridge of its own. Apply them, then re-render the widget
+  // from the store so the rows and the unread badge stay in sync.
+  window.addEventListener('message', async function (e) {
+    const msg = e && e.data;
+    if (!msg || msg.freeda !== 'notifications') return;
+    const frame = document.getElementById('homeFrame');
+    if (frame && e.source && frame.contentWindow && e.source !== frame.contentWindow) return;
+    try {
+      if (msg.action === 'delete' && msg.id) await bridgeCall('notifications_delete', String(msg.id));
+      else if (msg.action === 'read' && msg.id) await bridgeCall('notifications_mark_read', String(msg.id));
+      else if (msg.action === 'read_all') await bridgeCall('notifications_mark_all_read');
+    } catch (err) { return; }
+    try {
+      const html = await bridgeCall('home_html');
+      if (html && frame) frame.srcdoc = html;
+    } catch (err) { /* leave the optimistic UI in place */ }
+  });
   // The improved workspace opens on Home; Chats/Projects are one click away.
   let homeBootTries = 0;
   function bootHomeView() {

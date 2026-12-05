@@ -4479,8 +4479,9 @@ def _notifications_html() -> tuple[str, int]:
         body = _html.escape(str(item.get("body") or ""))
         source = _html.escape(str(item.get("source") or "")) or level.capitalize()
         when = _html.escape(_relative_age(now - float(item.get("created") or now)))
+        nid = _html.escape(str(item.get("id") or ""))
         parts.append(
-            '<div data-notif-unread="' + ("false" if read else "true") + '" '
+            '<div data-notif-id="' + nid + '" data-notif-unread="' + ("false" if read else "true") + '" '
             'class="notif-row py-3 flex items-start justify-between gap-3'
             + (" opacity-75" if read else "") + '">'
             '<div class="flex items-start gap-3 min-w-0">'
@@ -6279,6 +6280,36 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_NOTIFICATIONS-->", rows, 1)
         page = page.replace("<!--FREEDA_NOTIF_BADGE-->", badge, 1)
         return page
+
+    def notifications_delete(self, nid: str = "") -> dict[str, Any]:
+        """Delete one Home notification (owner only); the widget calls this."""
+        return self._notification_action("delete", nid)
+
+    def notifications_mark_read(self, nid: str = "") -> dict[str, Any]:
+        """Mark one Home notification read (owner only)."""
+        return self._notification_action("read", nid)
+
+    def notifications_mark_all_read(self) -> dict[str, Any]:
+        """Mark every Home notification read (owner only)."""
+        return self._notification_action("read_all", "")
+
+    @staticmethod
+    def _notification_action(action: str, nid: str) -> dict[str, Any]:
+        try:
+            from freeda_core import access, notifications as store
+        except Exception as exc:  # noqa: BLE001 - never break the widget
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "unread": 0}
+        try:
+            if action == "delete":
+                ok = store.delete(access.OWNER_LOCAL, str(nid or ""))
+            elif action == "read":
+                ok = store.mark_read(access.OWNER_LOCAL, str(nid or ""))
+            else:
+                store.mark_all_read(access.OWNER_LOCAL)
+                ok = True
+        except PermissionError as exc:
+            return {"ok": False, "error": str(exc), "unread": store.unread_count()}
+        return {"ok": bool(ok), "unread": store.unread_count()}
 
     def detach(self) -> None:
         self._close_ide()

@@ -397,3 +397,31 @@ def test_home_html_renders_the_owner_notifications(improved, tmp_path, monkeypat
     assert "1 unread" in html
     # The demo rows are gone: the widget is driven by the store.
     assert 'notif-row' in html
+    # Each row carries its id so the widget can act on it.
+    assert 'data-notif-id="n_' in html
+
+
+def test_notification_widget_actions_persist(improved, tmp_path, monkeypatch):
+    """The widget's dismiss / read actions reach the store through the bridge."""
+    import workspace
+    from freeda_core import access, notifications as store
+
+    monkeypatch.setenv("FREEDA_NOTIFICATIONS_PATH", str(tmp_path / "notifications.json"))
+    api = workspace.WorkspaceApi()
+
+    first = store.add(access.OWNER_LOCAL, "Hello")
+    deleted = api.notifications_delete(first["id"])
+    assert deleted["ok"] is True and deleted["unread"] == 0
+    assert store.items() == []
+
+    second = store.add(access.OWNER_LOCAL, "Again")
+    assert api.notifications_mark_read(second["id"])["unread"] == 0
+    assert api.notifications_mark_all_read()["ok"] is True
+
+    # The host page bridges the iframe's messages; the Home page posts them.
+    page = improved.build_page()
+    assert "msg.freeda !== 'notifications'" in page
+    assert "bridgeCall('notifications_delete'" in page
+    assert "bridgeCall('notifications_mark_all_read')" in page
+    assert "notifyHost('delete'" in workspace._home_page()
+    assert "notifyHost('read_all'" in workspace._home_page()
