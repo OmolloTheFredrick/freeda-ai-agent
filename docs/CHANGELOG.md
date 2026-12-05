@@ -1,3 +1,13 @@
+## 2026-12-05 — refresh requirements.txt from pip freeze
+
+- Re-ran `pip freeze` on the project venv. Added the runtime deps missing from
+  the pin: `beautifulsoup4==4.15.0` and `soupsieve==4.1.1` (required by the
+  already-pinned `lyricsgenius==3.17.0`); normalised `pyasn1-modules` to
+  `pyasn1_modules` (pip's own spelling).
+- Deliberately excluded: `pytest`/`pluggy`/`iniconfig` (dev-only —
+  `requirements-dev.txt` says not to add them to the pinned file). The
+  `freeda_cli` editable pin stays at the pushed commit `890fb8e`.
+
 ## 2026-12-05 — the mobile launcher is the HTML design (0149)
 
 - Status: ML1–ML3 implemented in the mobile app; ML4 (on-device alignment) open.
