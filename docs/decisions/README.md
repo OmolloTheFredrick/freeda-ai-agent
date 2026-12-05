@@ -50,6 +50,7 @@ Format follows the spec: question, finding, consequence.
 - `0150-notifications-tool-and-home-widget.md` — a new owner-only `notifications` tool (add/edit/delete/mark_read/clear/list) over `freeda_core/notifications.py`, and `home_html()` renders the store into the existing Home Notifications widget; the widget's own dismiss/mark-read stay client-side for now.
 - `0151-home-notification-actions-persist.md` — the Home widget's dismiss / mark-read now persist: the iframe posts to the host, which calls `WorkspaceApi.notifications_delete/mark_read/mark_all_read` and re-renders the widget; the store gains `mark_all_read`.
 - `0152-notifications-tool-modes-and-policy-class.md` — the `notifications` tool is available in chat/plan/work/terminal/voice; it is classified as a side-effect tool so it can never run in the read-only research/review modes; not given to guest/ambient (isolation/unattended) or code (by design).
+- `0153-reminders-tool-and-home-widget.md` — a new owner-only `reminders` tool + `freeda_core/reminders.py` (due dates, snooze, done) and the Home Reminders widget renders the store with a working check-off/snooze/add path; firing a Python event is deferred to `docs/REMINDER_EVENTS_PLAN.md`.
 
 ## Template
 

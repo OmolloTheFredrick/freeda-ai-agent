@@ -310,6 +310,28 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   `combined_tools({"chat","research"})` does not. Test: `test_new_modes.py`.
 - **Open items / UNKNOWN.** None.
 
+### 2026-12-05 — `reminders` [status: shipped]
+
+- **Goal.** Let Freeda set, edit, snooze and complete the owner's reminders, each
+  with a due date, shown on the Home view's Reminders widget.
+- **Evidence (verified 2026-12-05, commits `2eca314`, `94cc149`).** The Home
+  Reminders widget already exists with demo rows and client-side snooze/check-off
+  (`workspace_home.html:970-1080`, `:2421-2507`); the notifications feature
+  (0150/0151) is the template.
+- **Design.** `reminders_tools.RemindersTool` over `freeda_core/reminders.py`
+  (`<home>/principals/owner/reminders.json`): actions add/edit/delete/done/undo/
+  snooze/list; due from ISO 8601, epoch, or `in_minutes`. Modes: chat/plan +
+  `work`/`terminal` via `*`; side-effect (blocked in read-only modes).
+  `home_html()` renders `<!--FREEDA_REMINDERS-->` / `<!--FREEDA_REMINDERS_BADGE-->`;
+  the widget posts `{freeda:'reminders', ...}` and the host calls
+  `WorkspaceApi.reminders_add/done/undo/snooze/delete`.
+- **Acceptance.** Add a reminder via the tool → the widget shows it with its date;
+  check it off / snooze it → the store changes. Tests: `tests/test_reminders.py`,
+  the Reminders tests in `tests/test_workspace_improved.py`.
+- **Open items / UNKNOWN.** Firing a Python event on a due reminder / new
+  notification is a plan only (`docs/REMINDER_EVENTS_PLAN.md`). Live behaviour in
+  the workspace is unverified until exercised on screen.
+
 ## 4. Grounding log (2026-11-30, commit `b601131`)
 
 Commands and observations behind the evidence above; re-run before relying on a

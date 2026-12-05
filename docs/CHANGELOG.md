@@ -1,3 +1,21 @@
+## 2026-12-05 — reminders tool + Home widget (0153)
+
+- Status: implemented in source; mobile bridge and desktop workspace restart
+  needed to show it.
+- Why: no way to set/complete reminders; the Home Reminders widget held demo rows.
+- What changed: `freeda_core/reminders.py` (owner-only store: add/edit/delete/
+  set_done/snooze/items/due/due_count) and the `reminders` tool
+  (`reminders_tools.py`), registered and mode-gated like `notifications`, and
+  classified as a side-effect tool. `workspace.home_html()` renders the store into
+  the Home Reminders widget (`<!--FREEDA_REMINDERS-->` /
+  `<!--FREEDA_REMINDERS_BADGE-->`); the widget's check-off/snooze/add post to the
+  host, which calls `WorkspaceApi.reminders_*` and re-renders.
+- Verification (2026-12-05, `2eca314` + `94cc149`): new tests pass; full suite
+  **1,193 passed, 5 failed** on the same pre-existing cases.
+- Open item: firing a Python event on a due reminder / new notification is a plan
+  (`docs/REMINDER_EVENTS_PLAN.md`).
+- References: decision 0153; `docs/TOOLS.md`.
+
 ## 2026-12-05 — notifications tool available in the acting modes (0152)
 
 - Status: implemented in source; mobile bridge restart needed to show it.
