@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 /** The orb's four visual states, as reported by `OrbView`. */
@@ -26,63 +26,113 @@ const APPS: AppDef[] = [
   { id: 'music', label: 'Music', icon: 'musical-notes-outline' },
 ];
 
-const TOKEN = 76;
+const TOKEN = 74;
 
 /**
  * The mobile launcher: the design's fan-out of apps around the orb face.
  *
- * The face itself is the `OrbView` WebView drawn behind this overlay; this
- * component only lays the tokens and status row over it, leaving the centre
- * clear. Geometry is keyed off the same lifted centre the `'launch'` pose uses
- * (`OrbView` translates the stage by -18vh), so the tokens sit around the face.
+ * The face, rings and orbits are the `OrbView` WebView drawn behind this
+ * overlay, centred on the screen by its `'launch'` pose; this component only
+ * lays a status row, a tap target over the face, and the app tokens over it.
+ * Tapping the face fans the tokens out radially; tapping again (or the
+ * background) folds them back.
  */
 export function LauncherHome({ status, errMsg, orbState, onApp }: Props) {
   const { width, height } = useWindowDimensions();
-  const cx = width / 2;
-  const cy = height * 0.5 - height * 0.18;   // the 'launch' pose centre
-  const radius = Math.min(width * 0.4, height * 0.22);
+  const [open, setOpen] = useState(false);
+  const [progress] = useState(() => new Animated.Value(0));
 
-  const positions = useMemo(() => {
-    const start = 150;                        // degrees, screen coords (y down)
-    const step = 240 / (APPS.length - 1);     // fan across the lower half
+  const cx = width / 2;
+  const cy = height / 2;
+  const radius = Math.min(width * 0.4, height * 0.22);
+  const hit = Math.min(width, height) * 0.56;   // the orb's tap target
+
+  useEffect(() => {
+    Animated.spring(progress, {
+      toValue: open ? 1 : 0, useNativeDriver: true, friction: 7, tension: 70,
+    }).start();
+  }, [open, progress]);
+
+  // Where each token lands when open: a fan across the lower half.
+  const targets = useMemo(() => {
+    const start = 150;                         // degrees, screen coords (y down)
+    const step = 240 / (APPS.length - 1);
     return APPS.map((_, i) => {
       const a = ((start + step * i) * Math.PI) / 180;
-      return { x: cx + Math.cos(a) * radius - TOKEN / 2, y: cy + Math.sin(a) * radius - TOKEN / 2 };
+      return { dx: Math.cos(a) * radius, dy: Math.sin(a) * radius };
     });
-  }, [cx, cy, radius]);
+  }, [radius]);
 
   const connected = status === 'ready';
+  const stateText = connected
+    ? (orbState === 'idle' ? 'Connected'
+      : orbState === 'thinking' ? 'Thinking…'
+      : orbState === 'speaking' ? 'Speaking…'
+      : 'Listening…')
+    : status === 'error' ? errMsg : 'Connecting…';
 
   return (
     <View style={styles.root} pointerEvents="box-none">
+      {/* Tap the empty area to fold the fan back. */}
+      {open && <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />}
+
       <View style={styles.hero} pointerEvents="none">
         <Text style={styles.title}>Freeda</Text>
         <View style={styles.statusRow}>
           <View style={[styles.dot, connected ? styles.dotOn : status === 'error' ? styles.dotErr : styles.dotOff]} />
           <Text style={[styles.status, status === 'error' && styles.statusError]} numberOfLines={1}>
-            {status === 'ready' ? 'Connected' : status === 'error' ? errMsg : 'Connecting…'}
+            {stateText}
           </Text>
         </View>
       </View>
 
-      {APPS.map((app, i) => (
-        <Pressable
-          key={app.id}
-          onPress={() => onApp(app.id)}
-          disabled={!connected && app.id !== 'chat'}
-          accessibilityRole="button"
-          accessibilityLabel={app.label}
-          style={({ pressed }) => [
-            styles.token,
-            { left: positions[i].x, top: positions[i].y },
-            !connected && app.id !== 'chat' && styles.tokenDisabled,
-            pressed && styles.tokenPressed,
-          ]}
-        >
-          <Ionicons name={app.icon} size={26} color="#cfe0ff" />
-          <Text style={styles.tokenLabel}>{app.label}</Text>
-        </Pressable>
-      ))}
+      {/* The tap target over the face: toggles the radial fan. */}
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        accessibilityRole="button"
+        accessibilityLabel={open ? 'Hide apps' : 'Show apps'}
+        style={({ pressed }) => [
+          styles.orbHit,
+          { width: hit, height: hit, left: cx - hit / 2, top: cy - hit / 2 },
+          pressed && styles.orbPressed,
+        ]}
+      />
+
+      <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'box-none' : 'none'}>
+        {APPS.map((app, i) => (
+          <Animated.View
+            key={app.id}
+            style={[
+              styles.tokenWrap,
+              {
+                left: cx - TOKEN / 2,
+                top: cy - TOKEN / 2,
+                opacity: progress,
+                transform: [
+                  { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, targets[i].dx] }) },
+                  { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, targets[i].dy] }) },
+                  { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) },
+                ],
+              },
+            ]}
+          >
+            <Pressable
+              onPress={() => { setOpen(false); onApp(app.id); }}
+              disabled={!connected && app.id !== 'chat'}
+              accessibilityRole="button"
+              accessibilityLabel={app.label}
+              style={({ pressed }) => [
+                styles.token,
+                !connected && app.id !== 'chat' && styles.tokenDisabled,
+                pressed && styles.tokenPressed,
+              ]}
+            >
+              <Ionicons name={app.icon} size={26} color="#cfe0ff" />
+              <Text style={styles.tokenLabel}>{app.label}</Text>
+            </Pressable>
+          </Animated.View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -98,8 +148,10 @@ const styles = StyleSheet.create({
   dotErr: { backgroundColor: '#f87171' },
   status: { fontSize: 12.5, color: '#8f9be8', fontWeight: '600' },
   statusError: { color: '#f87171' },
+  orbHit: { position: 'absolute', borderRadius: 9999 },
+  orbPressed: { opacity: 1 },
+  tokenWrap: { position: 'absolute' },
   token: {
-    position: 'absolute',
     width: TOKEN,
     height: TOKEN,
     borderRadius: TOKEN / 2,
@@ -108,7 +160,7 @@ const styles = StyleSheet.create({
     gap: 2,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(124, 140, 224, 0.45)',
-    backgroundColor: 'rgba(12, 17, 30, 0.42)',
+    backgroundColor: 'rgba(12, 17, 30, 0.52)',
   },
   tokenDisabled: { opacity: 0.4 },
   tokenPressed: { opacity: 0.6 },

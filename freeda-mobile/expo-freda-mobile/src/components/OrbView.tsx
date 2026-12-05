@@ -164,7 +164,7 @@ const poseScript = (pose: OrbPose | undefined) => `
     if (hud) hud.style.display = (pose === 'launch') ? 'block' : 'none';
     s.style.transition = 'transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)';
     s.style.transformOrigin = '50% 50%';
-    if (pose === 'launch') s.style.transform = 'translateY(-18vh) scale(0.79)';
+    if (pose === 'launch') s.style.transform = 'scale(0.79)';
     else if (pose) {
       // Fit the art (a 1108x960 box, centred at 543,459 within it) to the box, keyed off where
       // the page actually drew it (S/OX/OY/W are the page's canvas mapping). Offsets ignore
