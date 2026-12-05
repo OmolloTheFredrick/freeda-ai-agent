@@ -65,6 +65,7 @@
       "compact_now",
       "status_set",
       "status_get",
+      "notifications",
       "reflection_run",
       "reflection_get",
       "working_add",
@@ -455,6 +456,11 @@
       "cmd": "/status_get",
       "desc": "Read the owner's shared status line",
       "source": "status_tools"
+    },
+    "notifications": {
+      "cmd": "/notifications",
+      "desc": "Set, edit and delete the owner's Home-view notifications",
+      "source": "notifications_tools"
     },
     "reflection_run": {
       "cmd": "/reflection_run",

@@ -380,3 +380,20 @@ def test_home_html_is_the_static_homepage(improved):
     assert "AI Assistant Workspace" in html
     assert "<textarea" not in html  # display-only: no chat prompt box
     assert "AI Assistant Workspace" in workspace.WorkspaceApi().home_html()
+
+
+def test_home_html_renders_the_owner_notifications(improved, tmp_path, monkeypatch):
+    """The Home widget shows the store's notifications, not the demo rows."""
+    import workspace
+    from freeda_core import access, notifications as store
+
+    monkeypatch.setenv("FREEDA_NOTIFICATIONS_PATH", str(tmp_path / "notifications.json"))
+    store.add(access.OWNER_LOCAL, "Career briefing ready", "5 new matches",
+              level="success", source="Career")
+
+    html = workspace.WorkspaceApi().home_html()
+    assert "Career briefing ready" in html
+    assert "<!--FREEDA_NOTIFICATIONS-->" not in html  # marker was replaced
+    assert "1 unread" in html
+    # The demo rows are gone: the widget is driven by the store.
+    assert 'notif-row' in html

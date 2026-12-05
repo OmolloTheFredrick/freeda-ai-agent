@@ -924,7 +924,7 @@
                 </svg>
                 <h3 class="text-[15px] font-semibold text-[#f8fafc]">Notifications</h3>
                 <span id="notificationsUnreadBadge" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
-                  4 unread
+                  <!--FREEDA_NOTIF_BADGE-->
                 </span>
               </div>
 
@@ -948,125 +948,7 @@
             </div>
 
             <div id="notificationsList" class="mt-4 divide-y divide-[#1e294f]">
-              <!-- Notification 1 -->
-              <div data-notif-unread="true" class="notif-row py-3 first:pt-0 flex items-start justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0">
-                  <span class="notif-dot w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>
-                  <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-[13.5px] font-medium text-[#f8fafc]">Career Briefing Ready</span>
-                      <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-400">
-                        06:00 Scheduler
-                      </span>
-                    </div>
-                    <p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">
-                      5 new matches found. Top: Senior AI Engineer @ TechCorp (9.2 match).
-                    </p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2.5 shrink-0">
-                  <span class="text-[11px] font-mono text-[#64748b]">12m ago</span>
-                  <button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] hover:text-white cursor-pointer" title="Dismiss notification">
-                    &times;
-                  </button>
-                </div>
-              </div>
-
-              <!-- Notification 2 -->
-              <div data-notif-unread="true" class="notif-row py-3 flex items-start justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0">
-                  <span class="notif-dot w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>
-                  <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-[13.5px] font-medium text-[#f8fafc]">Daily Reflection Compiled</span>
-                      <span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300">
-                        Reflection Engine
-                      </span>
-                    </div>
-                    <p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">
-                      14 turns across 3 projects indexed. Major lesson pinned: <code class="text-sky-300 font-mono">mcp&lt;2</code>.
-                    </p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2.5 shrink-0">
-                  <span class="text-[11px] font-mono text-[#64748b]">48m ago</span>
-                  <button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] hover:text-white cursor-pointer" title="Dismiss notification">
-                    &times;
-                  </button>
-                </div>
-              </div>
-
-              <!-- Notification 3 -->
-              <div data-notif-unread="true" class="notif-row py-3 flex items-start justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0">
-                  <span class="notif-dot w-2 h-2 rounded-full bg-amber-400 mt-1.5 shrink-0"></span>
-                  <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-[13.5px] font-medium text-[#f8fafc]">Approval Gate Awaiting Sign-off</span>
-                      <span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">
-                        Action Required
-                      </span>
-                    </div>
-                    <p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">
-                      2 outbound actions queued: TechCorp Step 2/2 submission &amp; recruiter follow-up email.
-                    </p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2.5 shrink-0">
-                  <span class="text-[11px] font-mono text-[#64748b]">1h ago</span>
-                  <button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] hover:text-white cursor-pointer" title="Dismiss notification">
-                    &times;
-                  </button>
-                </div>
-              </div>
-
-              <!-- Notification 4 -->
-              <div data-notif-unread="true" class="notif-row py-3 flex items-start justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0">
-                  <span class="notif-dot w-2 h-2 rounded-full bg-indigo-400 mt-1.5 shrink-0"></span>
-                  <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-[13.5px] font-medium text-[#f8fafc]">Curiosity Loop &middot; New Contradiction Edge</span>
-                      <span class="px-1.5 py-0.5 rounded bg-indigo-500/15 border border-indigo-400/30 text-[10px] font-mono text-indigo-300">
-                        arXiv Sweep
-                      </span>
-                    </div>
-                    <p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">
-                      New Mamba scaling paper flags multi-hop needle recall drop past 4M tokens.
-                    </p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2.5 shrink-0">
-                  <span class="text-[11px] font-mono text-[#64748b]">2h ago</span>
-                  <button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] hover:text-white cursor-pointer" title="Dismiss notification">
-                    &times;
-                  </button>
-                </div>
-              </div>
-
-              <!-- Notification 5 (Already Read) -->
-              <div data-notif-unread="false" class="notif-row py-3 last:pb-0 flex items-start justify-between gap-3 opacity-75">
-                <div class="flex items-start gap-3 min-w-0">
-                  <span class="notif-dot w-2 h-2 rounded-full bg-[#334155] mt-1.5 shrink-0"></span>
-                  <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-[13.5px] font-medium text-[#cbd5e1]">CORE-412 Moved to Done</span>
-                      <span class="px-1.5 py-0.5 rounded bg-[#131c3d] border border-[#2b3867] text-[10px] font-mono text-[#94a3b8]">
-                        Jira Sync
-                      </span>
-                    </div>
-                    <p class="mt-0.5 text-xs text-[#7f8ca8] leading-relaxed">
-                      Live turn refresh state merged into Sprint 42 release branch.
-                    </p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2.5 shrink-0">
-                  <span class="text-[11px] font-mono text-[#64748b]">3h ago</span>
-                  <button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] hover:text-white cursor-pointer" title="Dismiss notification">
-                    &times;
-                  </button>
-                </div>
-              </div>
+              <!--FREEDA_NOTIFICATIONS-->
             </div>
 
             <div id="notificationsEmptyState" class="hidden py-6 text-center text-xs text-[#7f8ca8]">

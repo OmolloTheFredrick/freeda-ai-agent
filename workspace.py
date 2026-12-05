@@ -4432,6 +4432,74 @@ def _home_page() -> str:
     return _HOME_PAGE
 
 
+_LEVEL_STYLE = {
+    "info": ("bg-[#38bdf8]", "bg-sky-500/15 border border-sky-400/30 text-sky-300"),
+    "success": ("bg-emerald-400", "bg-emerald-500/15 border border-emerald-400/30 text-emerald-400"),
+    "warning": ("bg-amber-400", "bg-amber-500/15 border border-amber-400/30 text-amber-300"),
+    "critical": ("bg-rose-400", "bg-rose-500/15 border border-rose-400/30 text-rose-300"),
+}
+
+
+def _relative_age(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    if seconds < 60:
+        return "just now"
+    if seconds < 3600:
+        return f"{seconds // 60}m ago"
+    if seconds < 86400:
+        return f"{seconds // 3600}h ago"
+    return f"{seconds // 86400}d ago"
+
+
+def _notifications_html() -> tuple[str, int]:
+    """The Home widget's rows and unread count, from the owner's notifications.
+
+    Rendered server-side into the static Home page (the iframe has no bridge), so
+    the widget shows the current list each time Home is opened.
+    """
+    import html as _html
+    import time
+
+    try:
+        from freeda_core import notifications as store
+
+        rows = store.items()
+    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
+        return "", 0
+    if not rows:
+        return '<p class="py-3 text-xs text-[#7f8ca8]">No notifications yet.</p>', 0
+    now = time.time()
+    unread = sum(1 for item in rows if item.get("unread"))
+    parts = []
+    for item in rows:
+        level = str(item.get("level") or "info")
+        dot, tag_cls = _LEVEL_STYLE.get(level, _LEVEL_STYLE["info"])
+        read = not bool(item.get("unread"))
+        title = _html.escape(str(item.get("title") or ""))
+        body = _html.escape(str(item.get("body") or ""))
+        source = _html.escape(str(item.get("source") or "")) or level.capitalize()
+        when = _html.escape(_relative_age(now - float(item.get("created") or now)))
+        parts.append(
+            '<div data-notif-unread="' + ("false" if read else "true") + '" '
+            'class="notif-row py-3 flex items-start justify-between gap-3'
+            + (" opacity-75" if read else "") + '">'
+            '<div class="flex items-start gap-3 min-w-0">'
+            f'<span class="notif-dot w-2 h-2 rounded-full {dot} mt-1.5 shrink-0"></span>'
+            '<div class="min-w-0"><div class="flex flex-wrap items-center gap-2">'
+            f'<span class="text-[13.5px] font-medium text-[#f8fafc]">{title}</span>'
+            f'<span class="px-1.5 py-0.5 rounded {tag_cls} text-[10px] font-mono">{source}</span>'
+            '</div>'
+            f'<p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">{body}</p>'
+            '</div></div>'
+            '<div class="flex items-center gap-2.5 shrink-0">'
+            f'<span class="text-[11px] font-mono text-[#64748b]">{when}</span>'
+            '<button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] '
+            'hover:text-white cursor-pointer" title="Dismiss notification">&times;</button>'
+            '</div></div>'
+        )
+    return "\n".join(parts), unread
+
+
 def _bootstrap_tools() -> list[dict[str, Any]]:
     """Fallback tool list for the UI, built from ``freeda_tools.json``.
 
@@ -6202,9 +6270,15 @@ class WorkspaceApi:
         """The static homepage HTML for the in-workspace Home view.
 
         The page is rendered in an iframe that covers the centre column; it has
-        no prompt box, so the view is display-only.
+        no prompt box, so the view is display-only. The owner's notifications are
+        rendered into the widget here, so it shows the current list each open.
         """
-        return _home_page()
+        page = _home_page()
+        rows, unread = _notifications_html()
+        badge = f"{unread} unread" if unread else "All read"
+        page = page.replace("<!--FREEDA_NOTIFICATIONS-->", rows, 1)
+        page = page.replace("<!--FREEDA_NOTIF_BADGE-->", badge, 1)
+        return page
 
     def detach(self) -> None:
         self._close_ide()
