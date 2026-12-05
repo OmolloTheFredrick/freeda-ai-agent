@@ -57,6 +57,7 @@ Format follows the spec: question, finding, consequence.
 - `0157-task-planner-tool-and-widget.md` — one owner-only store (`freeda_core/tasks.py`) for goals and their `once|daily|weekly|monthly` tasks; the `task_planner` tool manages them and the Home tasks widget renders and edits them (recurrence rolls forward on complete, deleting a goal unlinks its tasks).
 - `0158-calendar-tool-and-widget.md` — the `calendar` tool stores events and its agenda merges due reminders and open task deadlines at read time; the Home Calendar & Meetings widget renders and edits it. Reminders/calendar modes verified: writable modes only, never read-only, tool-less or code.
 - `0159-opencode-delegation-wait-barrier.md` — keep an OpenCode turn active while recognized delegated task/agent calls are outstanding, journal the wait across surfaces, and resume the same session for synthesis after reports arrive.
+- `0160-review-2084f05.md` — review of the delegation-wait commit: it leaves `test_thought_count_matches_the_mobile_journal_rule` red by renaming an event block, and ships the barrier with no tests; proposed fixes (one-line name restore, synthesis-state reset, three fake-stream cases).
 
 ## Template
 

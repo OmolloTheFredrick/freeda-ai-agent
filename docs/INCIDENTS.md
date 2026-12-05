@@ -1508,4 +1508,13 @@ metadata from the original failure.
 - No live OpenCode delegation trace or device pass was available during this
   repo investigation. Automated tests were not run in this pass; a live backend
   check remains pending.
+- Review pass (2026-12-06, commit `2084f05`): full suite **1,260 passed, 6
+  failed** vs the `a23e370` baseline **1,261 passed, 5 failed**. The extra
+  failure is `test_thought_count_matches_the_mobile_journal_rule`
+  (`tests/test_workspace_improved.py:337`): the commit renamed the
+  `activity_event` block to `activity.label` (`workspace-improved.py:2447`)
+  while the test pins `p.event`. Focused OpenCode/live-turn suites: 120 passed,
+  1 pre-existing failure. No test was added for the new barrier. Decision 0160
+  records the one-line fix and the missing fake-stream cases; a live device pass
+  is still pending.
 - See decision 0159 and `IMPLEMENTATION_PLAN.md` §22.39.

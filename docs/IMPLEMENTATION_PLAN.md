@@ -1290,13 +1290,20 @@ Incident 017. Temporary adapter-side guard until native code-mode C6 (`code_wait
 is implemented. This does not claim support for every OpenCode background-task
 protocol.
 
-- Flag: none · Branch: `feat/unified-ui-ux-improvements` · Commit: pending
+- Flag: none · Branch: `feat/unified-ui-ux-improvements` · Commit: `2084f05` (reviewed 2026-12-06, decision 0160)
 - What shipped: OpenCode tracks recognized `task`/agent tool calls and holds the
   final turn signal while they remain outstanding. The same session is resumed
   to synthesize after those calls report. Start/wait/report events are journaled
   and rendered by the improved workspace and mobile through bridge events.
 - Verification: not run in this implementation pass; no live OpenCode delegation
   trace or device pass available.
+- Verification (review, 2026-12-06, `2084f05`): full suite **1,260 passed, 6
+  failed** against the `a23e370` baseline of **1,261 passed, 5 failed**; the new
+  failure is `test_thought_count_matches_the_mobile_journal_rule`, caused by
+  naming the `activity_event` block `activity.label` instead of `p.event`
+  (`workspace-improved.py:2447`). The focused adapter/live-turn suites pass
+  (120 passed, 1 pre-existing failure). The commit adds no tests. See decision
+  0160 for the proposed one-line fix and the three missing fake-stream cases.
 - Flag-off behaviour: no new flag; ordinary turns with no recognized active
   delegation retain the existing completion path.
 - Decisions: 0159.
