@@ -1241,6 +1241,53 @@ export default function Index() {
         loading: false };
     });
   };
+
+  // A phone socket can close after the bridge has durably finished a turn but
+  // before its response frame reaches us. Reconcile that uncertain local turn
+  // from the bridge journal; never resubmit the prompt.
+  const reconcileTerminalTurn = (snapshot: LiveTurnSnapshot) => {
+    if (snapshot.status !== 'complete' || !String(snapshot.reply || '').trim()) return;
+    const promptKey = stripAttachments(snapshot.prompt || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!promptKey) return;
+    const reply = String(snapshot.reply || '').trim();
+    const turn: HistoryTurn = {
+      id: snapshot.id, session: snapshot.session, mode: snapshot.mode,
+      status: 'complete', started_at: snapshot.started_at,
+      finished_at: snapshot.finished_at, events: snapshot.events,
+      blocks: snapshot.blocks, reasoning: snapshot.reasoning,
+    };
+    setLocalTurn((current) => {
+      const currentPrompt = stripAttachments(current?.prompt || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!current || (current.id !== snapshot.id && currentPrompt !== promptKey)) return current;
+      return { ...current, ...snapshot, status: 'complete', error: undefined,
+        blocks: snapshot.blocks?.length ? snapshot.blocks : current.blocks };
+    });
+    setMessages((current) => {
+      const userIndex = current.findIndex((message) => message.role === 'user'
+        && stripAttachments(message.text).replace(/\s+/g, ' ').trim().toLowerCase() === promptKey);
+      if (userIndex < 0) return current;
+      let assistantIndex = -1;
+      for (let index = userIndex + 1; index < current.length; index++) {
+        if (current[index].role === 'user') break;
+        if (current[index].role === 'assistant') { assistantIndex = index; break; }
+      }
+      const saved: ChatMessage = { role: 'assistant', text: reply, turn };
+      if (assistantIndex < 0) {
+        const next = [...current];
+        next.splice(userIndex + 1, 0, saved);
+        return next;
+      }
+      const existing = current[assistantIndex];
+      const existingText = (existing.isHtml ? (existing.plain || plainFrom(existing.text)) : existing.text).trim();
+      if (existingText === reply && existing.turn?.status === 'complete') return current;
+      // Replace only an empty/transport-error placeholder. A valid saved answer
+      // remains authoritative if the journal copy is stale or abbreviated.
+      if (existingText && !/^(APIError:|Error:|connection (closed|lost)|request failed)/i.test(existingText)) return current;
+      const next = [...current];
+      next[assistantIndex] = saved;
+      return next;
+    });
+  };
   const mergeLatestHistoryPageRef = useRef(mergeLatestHistoryPage);
   useEffect(() => { mergeLatestHistoryPageRef.current = mergeLatestHistoryPage; });
   const loadPreviousMessages = async () => {
@@ -1648,6 +1695,13 @@ export default function Index() {
           setIsThinking(true);
           setActivity(liveProgressLabel(snapshot));
           updateOrbState('thinking');
+          setLocalTurn((current) => {
+            const currentPrompt = stripAttachments(current?.prompt || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            const savedPrompt = stripAttachments(snapshot.prompt || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            if (!current || (current.id !== snapshot.id && (!savedPrompt || currentPrompt !== savedPrompt))) return current;
+            return { ...current, ...snapshot, status: 'active', error: undefined,
+              blocks: snapshot.blocks?.length ? snapshot.blocks : current.blocks };
+          });
           if (changedTurn) {
             try { mergeLatestHistoryPageRef.current(await gateway.historyPage(modes.mode, 0, historyPageState.session)); } catch {}
           }
@@ -1669,6 +1723,14 @@ export default function Index() {
           setActivity(snapshot.status === 'error' ? snapshot.error || 'Turn failed' : '');
           updateOrbState('idle');
           setLiveRecovery(snapshot.status === 'error' || snapshot.status === 'stopped' ? snapshot : null);
+          if (snapshot.status === 'complete') reconcileTerminalTurn(snapshot);
+          else setLocalTurn((current) => {
+            const currentPrompt = stripAttachments(current?.prompt || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            const savedPrompt = stripAttachments(snapshot.prompt || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            if (!current || (current.id !== snapshot.id && (!savedPrompt || currentPrompt !== savedPrompt))) return current;
+            return { ...current, ...snapshot, status: snapshot.status,
+              blocks: snapshot.blocks?.length ? snapshot.blocks : current.blocks };
+          });
           if (wasActive || changedTurn || snapshot.status !== 'complete') {
             try { mergeLatestHistoryPageRef.current(await gateway.historyPage(modes.mode, 0, historyPageState.session)); } catch {}
           }
@@ -1818,6 +1880,7 @@ export default function Index() {
 
     let currentAssistantText = '';
     let terminalError = '';
+    let transportInterrupted = false;
     let eventCount = 0;
     // The in-flight turn's fold: it collects the reasoning and the tool/notice
     // events so the phone shows the same Progress line a refreshed turn does.
@@ -1986,19 +2049,31 @@ export default function Index() {
       console.log('[trace] chat finished. reply len:', currentAssistantText.length, 'events:', eventCount);
     } catch (err: any) {
       console.log('[trace] chat error:', err);
-      terminalError = terminalError || String(err?.message || err || 'Freeda could not finish this turn.');
-      setLocalTurn(prev => prev ? { ...prev, error: terminalError } : prev);
+      const message = String(err?.message || err || 'Freeda could not finish this turn.');
+      if (/connection closed|connection lost|socket closed|not connected/i.test(message)) {
+        // The bridge may have completed and saved the reply before this socket
+        // failure. Keep the turn pending until its durable status is checked.
+        transportInterrupted = true;
+        terminalError = '';
+        setActivity('Reconnecting to check the saved turn…');
+        setLocalTurn(prev => prev ? { ...prev, status: 'active', error: undefined,
+          phase: 'reconnecting', activity: { phase: 'reconnecting', label: 'Checking saved turn' } } : prev);
+        setReconnectTick((n) => n + 1);
+      } else {
+        terminalError = terminalError || message;
+        setLocalTurn(prev => prev ? { ...prev, error: terminalError } : prev);
+      }
     } finally {
       console.log('[trace] chat cleanup: setting idle');
-      setIsThinking(false);
-      setActivity('');
-      updateOrbState('idle');
-      setLocalFinishedAt(Date.now());
+      setIsThinking(transportInterrupted);
+      setActivity(transportInterrupted ? 'Reconnecting to check the saved turn…' : '');
+      updateOrbState(transportInterrupted ? 'thinking' : 'idle');
+      setLocalFinishedAt(transportInterrupted ? null : Date.now());
       // The turn is done: freeze the fold from "Progress" to "Done".
       setLocalTurn((prev) => (prev ? {
-        ...prev, status: terminalError ? 'error' : 'complete',
+        ...prev, status: terminalError ? 'error' : transportInterrupted ? 'active' : 'complete',
         ...(terminalError ? { error: terminalError } : {}),
-        finished_at: Date.now() / 1000,
+        ...(transportInterrupted ? {} : { finished_at: Date.now() / 1000 }),
       } : prev));
       void refreshLiveTurn();
       const finishedMode = modes?.mode;
