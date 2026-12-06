@@ -268,7 +268,7 @@
   static over 16 minutes and over the 2 s resample), in 2.7 s.
 - Limit: adb reports the box, not the panel's backlight or selected HDMI input;
   "off" means no adb device answered.
-- Rollback: `git revert <commit>`.
+- Rollback: `git revert f85dfa1`.
 - References: decision 0155; `docs/TOOLS.md`.
 
 ## 2026-12-05 — TV orb responsiveness (0154)
@@ -2215,3 +2215,19 @@ kept here so the next entry can close them.
   rather than leaving it running. **UNKNOWN:** why the UI's 600 s error did not
   terminate the run — the timestamps prove it kept executing, the mechanism is
   not logged.
+## 2026-12-06 — improved desktop reconciles turn completion from the bridge (0162)
+
+- Why: a raw OpenCode idle event could close the chat fold before Freeda's outer
+  turn finished; if the final text event was missed, the saved reply was not
+  restored into the visible turn.
+- What changed: `workspace-improved.py` treats idle as “Finishing…”, checks the
+  session-scoped `live_turn_snapshot`, restores the journal's final reply (or
+  final text block), and closes only after terminal status. The explicit `done`
+  path also reconciles saved state. Prompt/time matching rejects stale snapshots.
+- Verification (2026-12-06): focused completion checks **3 passed**. Full suite
+  **1,263 passed, 14 failed**, the same 14 failures as the baseline
+  (**1,261 passed, 14 failed**). The two added tests pass. A dummy test-only
+  `FISH_AUDIO_TOKEN` was required for collection; no credential value was read
+  or used.
+- Rollback: `git revert <commit>`.
+- References: incident 018; decision 0162.

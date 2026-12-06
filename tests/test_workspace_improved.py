@@ -356,13 +356,46 @@ def test_finished_step_count_comes_from_the_journal_fold(improved):
     assert "if (k === 'tool') continue;" in js
     assert "function stepCountFor(snap)" in js
     assert "typeof snap.step_count === 'number'" in js
-    # Finish paths reconcile from the bridge snapshot before the handle is cleared.
+    # Both idle and explicit finish reconcile from the bridge snapshot before
+    # the assistant handle is cleared.
     assert "async function reconcileThoughtCount(turn)" in js
     assert "bridgeCall('live_turn_snapshot')" in js
-    assert "reconcileThoughtCount(finishing); endAssistant(true);" in js
+    assert "await reconcileThoughtCount(turn);" in js
+    assert "endAssistant(status === 'complete')" in js
     # A restart re-applies the fold to the newest loaded turn.
     assert "async function reconcileLatestRenderedTurn()" in js
     assert js.count("reconcileLatestRenderedTurn();") >= 2
+
+
+def test_raw_idle_does_not_close_a_turn_before_the_bridge_finishes_it(improved):
+    js = improved._BRIDGE_JS
+    idle = js.split("function liveIdle() {", 1)[1].split("// -- mode", 1)[0]
+    assert "settleAssistantFromBridge.call(window.FreedaBridge, finishing, false);" in idle
+    assert "endAssistant(true)" not in idle
+    settle = js.split("async function settleAssistantFromBridge(turn, explicitDone)", 1)[1]
+    assert "snapshotMatchesCurrentTurn(snapshot, turn)" in settle
+    assert "['complete', 'error', 'stopped'].includes(status)" in settle
+    assert "turn.status.textContent = 'Finishing…'" in settle
+
+
+def test_completion_recovers_the_saved_final_reply_before_closing(improved):
+    js = improved._BRIDGE_JS
+    settle = js.split("async function settleAssistantFromBridge(turn, explicitDone)", 1)[1]
+    assert "bridgeCall('live_turn_snapshot')" in settle
+    assert "restoreFinalReply(turn, snapshot)" in settle
+    assert "finalReplyFromSnapshot(snapshot)" in js
+    assert "blocks[i].kind === 'text'" in js
+    matcher = js.split("function snapshotMatchesCurrentTurn(snapshot, turn)", 1)[1].split(
+        "function finalReplyFromSnapshot", 1)[0]
+    assert "actual.includes(expected)" in matcher
+    assert "updatedAt >= activeTurnStartedAt - 2000" in matcher
+    done = js.split("else if (kind === 'done') {", 1)[1].split("else if (kind === 'mode')", 1)[0]
+    assert "settleAssistantFromBridge.call(this, finishing, true)" in done
+    source = (ROOT / "workspace.py").read_text()
+    run = source.split("    def _run(self, text: str) -> None:", 1)[1].split(
+        "    def set_mode(", 1)[0]
+    assert run.index("self._finish_chat_journal(\"error\" if error else \"complete\"") < run.index(
+        "self._emit(\"done\", {})")
 
 
 def test_status_label_also_updates_the_header_pill(improved):

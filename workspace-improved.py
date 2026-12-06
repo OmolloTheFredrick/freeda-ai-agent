@@ -967,6 +967,9 @@ _BRIDGE_JS = r"""
   const liveParts = Object.create(null);
   let renderedItems = [], transcriptSession = '', transcriptCursor = 0, transcriptHasMore = false, transcriptLoading = false;
   let compactNode = null, compactRaw = '';
+  let activeTurnPrompt = '';
+  let activeTurnStartedAt = 0;
+  let liveCompletionPollTimer = 0;
   let pendingPromptDetails = { injected_prompt: '', system_prompt: '', system_note: 'Prompt details were not saved for this earlier turn.' };
   function promptDisclosureMarkup() {
     return '<details class="prompt-disclosure" data-prompt-disclosure><summary><i data-lucide="shield-ellipsis" class="ui-ico ui-ico-sm text-sky-300"></i>' +
@@ -1436,6 +1439,80 @@ _BRIDGE_JS = r"""
     latestTurnUnseen = false;
     icons(); scrollToLatest(); paintLatestButton();
   }
+  function snapshotMatchesCurrentTurn(snapshot, turn) {
+    if (!snapshot || !turn || cur !== turn) return false;
+    const expected = String(activeTurnPrompt || '').trim().toLocaleLowerCase();
+    const actual = String(snapshot.prompt || '').trim().toLocaleLowerCase();
+    if (expected && actual && !actual.includes(expected) && !expected.includes(actual)) return false;
+    const updatedAt = Number(snapshot.updated_at || snapshot.started_at || 0) * 1000;
+    return !activeTurnStartedAt || !updatedAt || updatedAt >= activeTurnStartedAt - 2000;
+  }
+  function finalReplyFromSnapshot(snapshot) {
+    const reply = String(snapshot && snapshot.reply || '');
+    if (reply.trim()) return reply;
+    const blocks = Array.isArray(snapshot && snapshot.blocks) ? snapshot.blocks : [];
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const text = String(blocks[i] && blocks[i].text || '');
+      if (blocks[i] && blocks[i].kind === 'text' && text.trim()) return text;
+    }
+    return '';
+  }
+  function restoreFinalReply(turn, snapshot) {
+    const reply = finalReplyFromSnapshot(snapshot);
+    if (!reply || !turn || cur !== turn) return;
+    const existing = String(turn.finalText && turn.finalText.dataset.rawMarkdown || '').trim();
+    if (existing === reply) return;
+    if (turn.replaceResponseOnNextText && existing) retireResponseToNarration(turn);
+    if (turn.finalText) {
+      turn.finalText.dataset.rawMarkdown = reply;
+      turn.finalText.innerHTML = mdRender(reply);
+      turn.response.classList.remove('hidden');
+      turn.replaceResponseOnNextText = false;
+      scroll();
+    } else appendText(reply);
+  }
+  async function settleAssistantFromBridge(turn, explicitDone) {
+    if (!turn || cur !== turn) return;
+    let snapshot = null;
+    try { snapshot = await bridgeCall('live_turn_snapshot'); } catch (e) { /* retry on next poll */ }
+    if (cur !== turn) return;
+    const matches = snapshotMatchesCurrentTurn(snapshot, turn);
+    const status = matches ? String(snapshot.status || 'idle') : 'idle';
+    if (matches && ['complete', 'error', 'stopped'].includes(status)) {
+      if (status === 'complete') restoreFinalReply(turn, snapshot);
+      if (status === 'error' && !turn.root.querySelector('.improved-turn-error'))
+        addTurnErrorFold(turn.root, snapshot.error || 'Freeda could not finish this turn.');
+      addEventBlock(status === 'complete' ? 'turn complete' : 'turn ended', {
+        status, error: snapshot.error || '', note: snapshot.note || '' }, false);
+      await reconcileThoughtCount(turn);
+      if (cur !== turn) return;
+      this.setState('idle'); endAssistant(status === 'complete');
+      activeTurnPrompt = ''; activeTurnStartedAt = 0;
+      latestTurnUnseen = false; paintLatestButton(); refreshSessions(); refreshModelInfo();
+      return;
+    }
+    if (explicitDone) {
+      // WorkspaceApi emits `done` only after its durable finish call. If the
+      // snapshot is temporarily unavailable, preserve the streamed answer and
+      // close from that finalization event rather than leaving a dead spinner.
+      restoreFinalReply(turn, matches ? snapshot : null);
+      await reconcileThoughtCount(turn);
+      if (cur === turn) {
+        addEventBlock('turn complete', { status: 'done' }, false);
+        this.setState('idle'); endAssistant(true);
+        activeTurnPrompt = ''; activeTurnStartedAt = 0;
+        latestTurnUnseen = false; paintLatestButton(); refreshSessions(); refreshModelInfo();
+      }
+      return;
+    }
+    if (turn.status) turn.status.textContent = 'Finishing…';
+    if (!liveCompletionPollTimer && cur === turn) {
+      liveCompletionPollTimer = window.setTimeout(() => {
+        liveCompletionPollTimer = 0;
+        settleAssistantFromBridge.call(this, turn, false);
+      }, 900);
+    }
+  }
   async function refreshLatestTurn() {
     const button = document.getElementById('latestTurnButton');
     if (button) button.classList.add('is-refreshing');
@@ -1645,6 +1722,8 @@ _BRIDGE_JS = r"""
     ensureFeedbackIdentity(cur);
     cur = null;
     busy = false;
+    activeTurnPrompt = ''; activeTurnStartedAt = 0;
+    if (liveCompletionPollTimer) { clearTimeout(liveCompletionPollTimer); liveCompletionPollTimer = 0; }
     renderSend();
   }
 
@@ -1655,6 +1734,9 @@ _BRIDGE_JS = r"""
     const input = document.getElementById('composerInput');
     const text = input ? (input.value || '').trim() : '';
     if (!text && !selectedFiles.length) return;
+    activeTurnPrompt = text || 'See the attached files.';
+    activeTurnStartedAt = Date.now();
+    if (liveCompletionPollTimer) { clearTimeout(liveCompletionPollTimer); liveCompletionPollTimer = 0; }
     input.value = '';
     appendUser(text || (selectedFiles.length ? 'See the attached files.' : ''), selectedFiles);
     const sendFiles = selectedFiles.slice();
@@ -1869,7 +1951,10 @@ _BRIDGE_JS = r"""
   function liveModel(p) { const model = (p && (p.last || p.selected || p.model || p.agent)) || ''; if (model) liveItem({ kind: 'model', icon: 'cpu', label: 'Model / agent', detail: model }); }
   function liveIdle() {
     const finishing = cur;
-    if (finishing) { reconcileThoughtCount(finishing); endAssistant(true); }
+    if (finishing) {
+      if (finishing.status) finishing.status.textContent = 'Finishing…';
+      settleAssistantFromBridge.call(window.FreedaBridge, finishing, false);
+    }
     else { busy = false; renderSend(); }
     try { Orb.setState('idle'); } catch (_) {}
   }
@@ -2429,10 +2514,9 @@ _BRIDGE_JS = r"""
         attachRecovery(root);
       }
       else if (kind === 'done') {
-        addEventBlock('turn complete', { status: 'done' }, false);
         const finishing = cur;
-        if (finishing) reconcileThoughtCount(finishing);
-        this.setState('idle'); endAssistant(true); latestTurnUnseen = false; paintLatestButton(); refreshSessions(); refreshModelInfo();
+        if (finishing) settleAssistantFromBridge.call(this, finishing, true);
+        else { this.setState('idle'); latestTurnUnseen = false; paintLatestButton(); refreshSessions(); refreshModelInfo(); }
         logLine('turn finished');
       }
       else if (kind === 'mode') { if (cur) addEventBlock('mode changed', p, false); if (p.mode) setModeUI(p.mode); }

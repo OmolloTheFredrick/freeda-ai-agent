@@ -1518,3 +1518,46 @@ metadata from the original failure.
   records the one-line fix and the missing fake-stream cases; a live device pass
   is still pending.
 - See decision 0159 and `IMPLEMENTATION_PLAN.md` §22.39.
+
+## 018 — Desktop closes the turn on an early OpenCode idle event (2026-12-06)
+
+### Symptoms
+
+- The owner reported that a code-mode turn appeared to end without its final
+  response or a recorded fold completion. The saved OpenCode transcript and
+  live-turn journal later showed a complete turn and final reply.
+
+### Repo evidence and cause
+
+- `WorkspaceApi._live_event` receives native `session.idle` and calls the
+  improved UI's `liveIdle` callback (`workspace.py`); this is a raw OpenCode
+  session event, not necessarily completion of Freeda's outer turn.
+- `workspace-improved.py` previously handled `liveIdle()` by immediately
+  calling `endAssistant(true)`. The UI therefore closed before the outer turn
+  had necessarily saved its final response. The separate `done` path closed
+  the fold but did not reconcile a missed final text event from the saved
+  journal.
+- Repo evidence establishes this ordering hazard. A desktop event trace from
+  the reported turn was not available, so the exact observed event order is
+  UNKNOWN.
+
+### Fix
+
+- Treat raw `idle` as a request to reconcile with `live_turn_snapshot`, not as
+  terminal completion. Keep the fold in a Finishing state while the bridge
+  still reports an active turn.
+- On durable terminal status, restore the saved reply (or final text block),
+  record the terminal fold row, then close the fold. The explicit `done` event
+  remains a fallback after the bridge finalization path.
+- Match snapshots to the active prompt and start time so a stale completed
+  snapshot cannot close a newly submitted turn.
+
+### Verification
+
+- Baseline on `feat/unified-ui-ux-improvements` (2026-12-06): full suite
+  **1,261 passed, 14 failed**; collection without a token-shaped test value
+  stopped on missing `FISH_AUDIO_TOKEN`. With a dummy test-only value, failures
+  included unrelated existing adapter, bridge, recovery-copy, media-link and
+  improved-workspace assertions. Post-fix verification is recorded in the
+  changelog and decision 0162.
+- No live desktop trace or workspace restart was performed.
