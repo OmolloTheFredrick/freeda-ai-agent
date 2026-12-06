@@ -1,3 +1,18 @@
+## 2026-12-07 — mobile restores completed replies after a socket close (0170)
+
+- Why: a code turn can finish and save its reply after the phone's WebSocket
+  closes. The phone then reports a connection error even though the bridge and
+  desktop have the completed answer.
+- What changed: mobile treats a socket-close error as uncertain delivery,
+  reconnects without resending the prompt, and reconciles the matching durable
+  turn snapshot. A completed snapshot clears the local error and restores the
+  saved reply when history is missing it or contains only a transport error.
+- Verification: baseline focused history/journal checks passed **49 tests**
+  before the change. Post-change tests were not run; the mobile dependencies are
+  not installed in this worktree. `git diff --check` passed.
+- Rollback: `git revert 7e38204`.
+- References: decision 0170.
+
 ## 2026-12-07 — career agent CA5: browser and apply (0169)
 
 - Why: the owner needs to actually apply, in a visible browser, with the form
@@ -97,6 +112,22 @@
   `eval_memory` **41/41**; `eval_recall` **11/11**. No code and no restart.
 - Rollback: `git revert f6ab79e`.
 - References: decision 0162; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+
+## 2026-12-06 — improved desktop reconciles turn completion from the bridge (0166)
+
+- Why: a raw OpenCode idle event could close the chat fold before Freeda's outer
+  turn finished; if the final text event was missed, the saved reply was not
+  restored into the visible turn.
+- What changed: `workspace-improved.py` treats idle as “Finishing…”, checks the
+  session-scoped `live_turn_snapshot`, restores the journal's final reply (or
+  final text block), and closes only after terminal status. The explicit `done`
+  path also reconciles saved state. Prompt/time matching rejects stale snapshots.
+- Verification (2026-12-06): focused completion checks **3 passed**. Full suite
+  **1,263 passed, 14 failed**, the same 14 failures as the baseline
+  (**1,261 passed, 14 failed**). The two added tests pass. A dummy test-only
+  `FISH_AUDIO_TOKEN` was required for collection; no credential value was read
+  or used.
+- Rollback: `git revert 9f1bd5b`.
 - References: incident 018; decision 0166.
 
 ## 2026-12-06 — blend the Home orb's glow into the card (0161 follow-up)
