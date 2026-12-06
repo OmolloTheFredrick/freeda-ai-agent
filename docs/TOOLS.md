@@ -63,6 +63,40 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
 
 ## 3. Entries
 
+### 2026-12-06 — career tools (`career_profile`, `career_briefing`, `career_jobs`, `career_tailor`, `career_apply`) [status: planned]
+
+- **Goal.** A daily, honest career briefing (new roles scored against the owner's
+  CV), tailoring from facts the owner wrote, and a visible-browser apply that
+  fills what it can and submits only after an approval card.
+- **Evidence (verified 2026-12-06 at `ad1b701`).** Owner-only tools use
+  `access.current()` → `OWNER_LOCAL` → role compare (no `require_owner` helper);
+  taint is a process-global dict (`memory_file_tools.py:384-394`); `ephemeral=True`
+  skips extraction (`local_qwen_client.py:2036,2216`); Exa runs through
+  `exa_tool._call_mcporter`/`ExaSearchTool.execute` and returns trimmed text;
+  `brains.health` is the route check; notices reach phones through
+  `recent_notices.emit(push=push_event)`; `ReadPdfTool`/`ReadDocxTool` are tool
+  classes. Full answers: decision 0162.
+- **Design.** Five `BaseTool` adapters in `career_tools.py` over
+  `freeda_core/career/` (profile, store, search, score, briefing, daily, tailor)
+  plus `career_browser.py`; flags `FREEDA_CAREER` (master, default 0) and
+  `FREEDA_CAREER_APPLY` (default 0, apply only). Chat gets the read tools
+  (`career_briefing`, `career_jobs`); `work` gets all; `research`/`review` and
+  `code` get none. `set_cv`/`set_prefs`/`import_cv`/`forget` raise an approval
+  card (kind `career_profile`); `career_apply` raises two (fill, then submit).
+- **Plan.** CA1 storage/profile; CA2 search/score; CA3 daily + briefing tool and
+  `_career_loop`; CA4 tailoring + fact check; CA5 browser/apply (Playwright only
+  here); CA6 workspace/phone UI. Each phase: tests, `IMPLEMENTATION_PLAN.md`,
+  `CHANGELOG.md`, this entry's status, decision records.
+- **Acceptance.** With `FREEDA_CAREER=0` no tool is registered and no file is
+  touched; a non-owner is refused; set/forget deny without an approval sink;
+  posting text cannot change the tools a scoring call uses (`use_tools=False`);
+  the daily job never opens an approval card; `career_apply` refuses an
+  off-allowlist domain, LinkedIn/Indeed Easy Apply, or an unattended context;
+  D5's fill → review → approve → submit path is the only submit path.
+- **Open questions / UNKNOWN.** The workspace notice bridge method and the final
+  UI wiring (CA6); the exact Exa posting field format (CA2 parses defensively);
+  per-turn taint reset is not built yet (CA2 must add it before relying on taint).
+
 ### 2026-11-30 — `github` / `github_write` (GitHub tool) [status: planned]
 
 - **Goal.** Let Freeda read and act on GitHub (repositories, pull requests,

@@ -1,3 +1,19 @@
+## 2026-12-06 — career agent CA0: pre-checks and decisions (0162)
+
+- Why: the career-agent plan requires its UNKNOWNs settled and the owner's
+  decisions answered before any code, so later phases do not guess.
+- What changed (docs only): decision 0162 records the §2 corrections and the
+  answers — owner check, process-global taint, `ephemeral=True` skipping
+  extraction, calling Exa without a model turn (text, not JSON), `brains.health`
+  for route health, `recent_notices.emit`/`push_event` for notices and phones,
+  and `ReadPdfTool`/`ReadDocxTool` for CV import. The five career tools are in
+  `docs/TOOLS.md` as `planned`. Owner decisions D1–D10 answered (D5: fill →
+  review → approval → submit; LinkedIn/Indeed Easy Apply and unsafe sites open
+  for manual completion).
+- Verification (2026-12-06): baseline pytest **1,270 passed, 5 failed**;
+  `eval_memory` **41/41**; `eval_recall` **11/11**. No code and no restart.
+- References: decision 0162; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+
 ## 2026-12-06 — blend the Home orb's glow into the card (0161 follow-up)
 
 - Why: the Home card showed a hard border around the orb. Cause: the mini orb's

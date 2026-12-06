@@ -1323,3 +1323,25 @@ protocol.
 - How to verify: run the OpenCode fake-stream cases for root-idle-before-task-
   result, check the live-turn journal for `delegation_wait`, then observe both
   surfaces resume only after the report; live validation is pending.
+
+### CA0 career agent pre-checks — done (0162)
+
+Status: read-only pre-checks complete 2026-12-06; no code. Plan:
+`docs/CAREER_AGENT_PLAN.md`.
+
+- Flag: none (read-only phase) · Branch: `feat/career-ca0-prechecks` · Commits: pending
+- What shipped: decision 0162 (the §2 corrections and every CA0 UNKNOWN answered
+  with `file:line` evidence), the five career tools registered in `docs/TOOLS.md`
+  as `planned`, and the owner's answers to D1–D10 (D5 with the fill → review →
+  approve → submit / manual-fallback policy).
+- Verification (2026-12-06): pytest **1,270 passed, 5 failed** (the known
+  pre-existing five); `scripts/eval_memory.py` **41/41**; `scripts/eval_recall.py`
+  **11/11**. No code, so nothing to restart.
+- Flag-off behaviour: n/a — nothing is registered yet.
+- Decisions: 0162.
+- Deviations from the plan: decision number **0162**, not 0132 (already taken);
+  two findings feed later phases — Exa returns trimmed text (CA2 parses it), and
+  `set_tainted` is process-global, so the daily loop must not use it and CA2 must
+  add a per-turn reset before interactive reads rely on taint.
+- Open items: CA1 (storage + profile) is next; CA2–CA6 follow the plan.
+- How to verify: `git show` this commit's docs; `grep -n "FREEDA_CAREER" docs/`.

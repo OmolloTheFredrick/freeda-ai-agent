@@ -1,7 +1,8 @@
 # Career agent: implementation plan
 
-- Status: **planned** (draft for owner review; nothing here is built yet)
-- Date / revision: 2026-12-01, r1
+- Status: **CA0 done (2026-12-06, decision 0162); CA1 next.** The plan itself is
+  still a draft for review; nothing else is built.
+- Date / revision: 2026-12-01, r1 (CA0 outcome recorded 2026-12-06)
 - Owner: Fred
 - Basis: the owner's career-agent brief (three iterations: a `job-hunt-agent` CLI
   wrapper, an Exa-driven agent, and a native Playwright browser agent), checked
@@ -342,7 +343,7 @@ The track IDs `CA0` to `CA6` are new. `docs/AGENTS.md` §2 says "do not invent
 new ID schemes", so **Owner decision D7** is to approve them. (`M*` is taken
 by memory tiers.)
 
-### CA0 — Pre-checks and decisions (read-only)
+### CA0 — Pre-checks and decisions (read-only) — **done 2026-12-06** (decision 0162)
 
 - Record a baseline: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`, and the
   two evals.
@@ -359,6 +360,15 @@ by memory tiers.)
 - Write decision **0132** (corrections in §2, plus the answers above), and add
   `docs/TOOLS.md` entries for the five tools with `status: planned`.
 - No code.
+
+**CA0 outcome (2026-12-06).** Baseline: pytest **1,270 passed / 5 failed** (the
+known pre-existing five); `eval_memory` **41/41**; `eval_recall` **11/11**.
+Answers and the §2 corrections are in decision **0162** (the plan's "0132" was
+already taken; the next free number was used). The five tools are in
+`docs/TOOLS.md` as `planned`. Two corrections carry into later phases: Exa
+returns trimmed text, not JSON (CA2 parses it), and `set_tainted` is
+process-global, so the daily loop must not use it and CA2 must add a per-turn
+reset before interactive reads rely on taint.
 
 ### CA1 — Storage and profile
 
@@ -464,6 +474,13 @@ happens in the same commit as this plan.
 | D8 | Add Playwright and Chromium (about 150 MB) to the venv? | Yes, at CA5 only |
 | D9 | Briefing hour and timezone | 06:00 `Africa/Nairobi` |
 | D10 | Daily scoring tier and cap | `utility`, 40 postings |
+
+**Answered 2026-12-06 (decision 0162):** D1 yes · D2 no · D3 no new mode · D4
+dedicated profile · **D5** Freeda may fill a supported form and show it for
+review, must wait for approval before submitting, and if the site blocks safe,
+reliable filling — or it is LinkedIn or Indeed Easy Apply — it opens the page for
+the owner to complete manually · D6 markdown only (pandoc if installed) · D7 yes ·
+D8 yes, at CA5 only · D9 06:00 `Africa/Nairobi` · D10 `utility`, 40 postings.
 
 ## 13. Safety checklist (reviewer)
 
