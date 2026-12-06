@@ -65,6 +65,7 @@ Format follows the spec: question, finding, consequence.
 - `0165-career-ca2-search-score.md` — CA2: preference-built Exa queries with a tolerant text parser, tainted reads fenced as untrusted, and a no-tools/no-transcript `utility` scorer with a strict JSON contract, route gate and a per-turn taint reset.
 - `0167-career-ca3-daily-briefing.md` — CA3: the idempotent daily run (search → score on `utility` → one briefing), a cooling route recorded instead of spent, one notice pushed to the phones, and the `career_briefing` tool behind `FREEDA_CAREER`.
 - `0168-career-ca4-tailoring.md` — CA4: one no-tools drafting call produces `cv.md` and `cover.md` in `applications/<job_id>/`, and a deterministic fact check flags any employer, year, degree, percentage, metric or name absent from the CV before the job is marked tailored.
+- `0169-career-ca5-apply.md` — CA5: a narrow Playwright wrapper (no `evaluate`) with an ATS allowlist and LinkedIn/Indeed exclusion drives a two-card apply — fill from approved values only, screenshot, then submit only after card #2 — behind `FREEDA_CAREER_APPLY`.
 
 ## Template
 

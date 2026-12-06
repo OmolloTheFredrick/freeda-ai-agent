@@ -39,9 +39,15 @@ DEFAULT_PREFS: dict[str, Any] = {
     "daily_cap": 40,         # postings scored per day (FREEDA_CAREER_DAILY_CAP)
     "threshold": 60,         # minimum score to appear in the briefing
     "tone": "professional",  # cover-letter voice
+    # Contact details the apply step may type into a form (CA5). These are the
+    # owner's own facts, typed in by the owner; they are never guessed. Any
+    # eligibility/salary/visa/demographic/legal answer is *not* here and is left
+    # blank for the owner to fill.
+    "contact": {"name": "", "email": "", "phone": "", "location": "", "links": []},
 }
 
 _LIST_KEYS = ("titles", "locations", "must", "never", "skip_companies", "sites")
+_CONTACT_KEYS = ("name", "email", "phone", "location", "links")
 
 
 def cv_path() -> Path:
@@ -68,6 +74,8 @@ def _clean_list(value: Any) -> list[str]:
 def _clean_scalar(key: str, value: Any, default: Any) -> Any:
     if key in _LIST_KEYS:
         return _clean_list(value)
+    if key == "contact":
+        return _clean_contact(value, default)
     if key == "daily_cap":
         try:
             return max(1, min(500, int(value)))
@@ -94,6 +102,23 @@ def _clean_scalar(key: str, value: Any, default: Any) -> Any:
     if isinstance(value, (dict, list)):
         return default
     return " ".join(str(value or "").split())[:MAX_TEXT_FIELD]
+
+
+def _clean_contact(value: Any, default: Any) -> dict[str, Any]:
+    """Merge a partial contact object over the defaults, field by field."""
+    base = dict(default) if isinstance(default, dict) else {}
+    if not isinstance(value, dict):
+        return base
+    out = {key: base.get(key, "") for key in _CONTACT_KEYS}
+    out["links"] = _clean_list(base.get("links"))
+    for key in _CONTACT_KEYS:
+        if key not in value:
+            continue
+        if key == "links":
+            out["links"] = _clean_list(value[key])
+        else:
+            out[key] = " ".join(str(value[key] or "").split())[:MAX_TEXT_FIELD]
+    return out
 
 
 # --------------------------------------------------------------------------- CV
@@ -175,6 +200,25 @@ def prefs_summary() -> dict[str, Any]:
     prefs = read_prefs()
     return {key: prefs[key] for key in ("titles", "locations", "remote",
                                         "daily_cap", "threshold")}
+
+
+def contact() -> dict[str, Any]:
+    """The apply step's contact fields (name/email/phone/location/links).
+
+    Read from ``profile.json``; empty until the owner sets them. ``career_apply``
+    fills only fields these values match, and never guesses the rest.
+    """
+    stored = read_prefs().get("contact")
+    defaults = DEFAULT_PREFS["contact"]
+    merged = {key: (stored or {}).get(key, defaults[key]) for key in _CONTACT_KEYS}
+    merged["links"] = list(merged.get("links") or [])
+    return merged
+
+
+def contact_summary() -> dict[str, Any]:
+    """What a card shows: which contact fields are present, never the values."""
+    fields = contact()
+    return {key: bool(fields.get(key)) for key in _CONTACT_KEYS}
 
 
 def daily_cap() -> int:

@@ -45,6 +45,7 @@ SIDE_EFFECT_PATTERNS: tuple[str, ...] = (
     "career_jobs",
     "career_briefing",
     "career_tailor",
+    "career_apply",
 )
 
 

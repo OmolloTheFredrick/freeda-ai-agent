@@ -1,3 +1,22 @@
+## 2026-12-07 — career agent CA5: browser and apply (0169)
+
+- Why: the owner needs to actually apply, in a visible browser, with the form
+  filled from facts already approved and a human click on the final submit.
+- What changed: `career_browser.py` — a narrow Playwright wrapper (`CareerBrowser`,
+  no `evaluate`) with an ATS allowlist and LinkedIn/Indeed exclusion, and the
+  `start`/`cancel`/`status` flow: card #1 opens the posting and fills it from
+  `profile.json` contact fields, the tailored `cv.md`/`cover.md` and the owner's
+  typed answers only, then a screenshot, then card #2 submits or leaves the tab
+  open. Values with no approved source are left blank, never guessed. Also the
+  `career_apply` tool (behind `FREEDA_CAREER_APPLY`), a `contact` object on the
+  career profile, and `playwright`/`greenlet` pinned in `requirements.txt`
+  (decision D8).
+- Verification (2026-12-07): `tests/test_career_apply.py` **19 passed**; full
+  suite **1,349 passed, 5 failed** (baseline 1,330/5); one headless live check
+  against a local static form passed (real snapshot, fill, screenshot, submit).
+- Rollback: `git revert TBD`.
+- References: decision 0169; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+
 ## 2026-12-07 — career agent CA4: tailoring and the fabrication guard (0168)
 
 - Why: the owner needs a CV and cover letter tailored to one posting, with proof

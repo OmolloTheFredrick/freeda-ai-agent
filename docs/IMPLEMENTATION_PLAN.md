@@ -1435,3 +1435,32 @@ Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
 - Open items: D6's optional pandoc PDF export (Markdown only for now); the check
   can flag a synonym the CV does not carry; live drafting is untested.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_tailor.py -q`.
+
+### CA5 career browser and apply — done (0169)
+
+Status: built 2026-12-07 behind `FREEDA_CAREER_APPLY` (default off; also needs
+`FREEDA_CAREER`). Plan: `docs/CAREER_AGENT_PLAN.md`.
+
+- Flag: `FREEDA_CAREER_APPLY` (default 0) · Branch: `feat/career-ca5-apply` · Commits: `TBD`
+- What shipped: `career_browser.py` — a narrow Playwright wrapper
+  (`open`, `goto`, `snapshot_fields`, `snapshot_buttons`, `fill`, `upload`,
+  `check`, `screenshot`, `submit`; **no `evaluate`**) with an ATS allowlist and
+  LinkedIn/Indeed exclusion, and the `start`/`cancel`/`status` flow: a
+  two-approval-card apply that fills from `profile.json` contact fields, the
+  tailored `applications/<job_id>/{cv,cover}.md` and the owner's card answers
+  only, screenshots the filled form, and submits only after card #2. A tab may be
+  left open for the owner. `profile.py` gained a `contact` object; the
+  `career_apply` tool is registered behind both career flags and side-effect
+  classed; `requirements.txt` pins `playwright`/`greenlet` (decision D8).
+- Verification (2026-12-07): `tests/test_career_apply.py` 19 passed; full suite
+  **1,349 passed, 5 failed** (baseline 1,330/5; growth is the CA5 tests); evals
+  `eval_memory` 41/41, `eval_recall` 11/11 (unchanged). One headless live check
+  against a local static form passed.
+- Flag-off behaviour: unchanged — the tool is not registered and no browser opens.
+- Decisions: 0169 (records the D8 install).
+- Deviations from the plan: none in module layout (root `career_browser.py` per
+  §3); card #2's approve button counts as the submit option.
+- Open items: real multi-step ATS pages are untested (the live check used a local
+  form); tailored files are Markdown, so an ATS that requires PDF is not served
+  (D6's optional pandoc export); the workspace/phone review UI is CA6.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_apply.py -q`.

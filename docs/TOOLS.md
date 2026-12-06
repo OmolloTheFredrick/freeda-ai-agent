@@ -63,7 +63,7 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
 
 ## 3. Entries
 
-### 2026-12-06 — career tools (`career_profile`, `career_briefing`, `career_jobs`, `career_tailor`, `career_apply`) [status: planned; `career_profile`, `career_jobs`, `career_briefing` and `career_tailor` shipped]
+### 2026-12-06 — career tools (`career_profile`, `career_briefing`, `career_jobs`, `career_tailor`, `career_apply`) [status: shipped — all five tools built]
 
 - **Goal.** A daily, honest career briefing (new roles scored against the owner's
   CV), tailoring from facts the owner wrote, and a visible-browser apply that
@@ -108,7 +108,12 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   `use_tools=False`, `ephemeral=True`, tier `main`; `check()` flags invented employers,
   years, degrees, percentages, metrics and names; files under `applications/<job_id>/`) and
   the `career_tailor` tool (`draft`/`show`); `tests/test_career_tailor.py` (10).
-  `career_apply` is the one remaining planned tool.
+  `career_apply` shipped (CA5, decision 0169): `career_browser.py` — a narrow Playwright
+  wrapper (no `evaluate`) with an ATS allowlist and LinkedIn/Indeed exclusion, and the
+  two-card `start`/`cancel`/`status` flow (fill from approved values only, screenshot,
+  submit only after card #2); `profile.json` gained a `contact` object; `playwright` and
+  `greenlet` are pinned (decision D8); `tests/test_career_apply.py` (19). All five career
+  tools are now built.
 - **Open questions / UNKNOWN.** The workspace notice bridge method and the final
   UI wiring (CA6); the exact Exa posting field format (CA2 parses defensively); the
   fact check can flag a legitimate synonym the CV does not carry; D6's optional

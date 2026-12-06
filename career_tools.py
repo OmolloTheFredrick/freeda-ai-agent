@@ -22,6 +22,8 @@ from freeda_core.career import profile as prof
 from freeda_core.career import briefing as briefing_store
 from freeda_core.career import daily, search, store, tailor
 
+import career_browser
+
 MAX_INLINE = 12_000
 
 
@@ -339,9 +341,11 @@ class CareerProfileTool(BaseTool):
     description = (
         "The owner's career profile: the master CV and the job-search preferences "
         "used by the career tools. Owner only. Actions: get (CV and preferences), "
-        "set_cv (text), set_prefs (json object; merges), import_cv (path to .md, "
-        ".txt, .pdf or .docx), forget (delete the whole career folder). Every "
-        "write asks for approval first and writes nothing if declined."
+        "set_cv (text), set_prefs (json object; merges, and accepts a contact "
+        "object with name/email/phone/location/links for the apply step), import_cv "
+        "(path to .md, .txt, .pdf or .docx), forget (delete the whole career "
+        "folder). Every write asks for approval first and writes nothing if "
+        "declined."
     )
     parameters = {
         "type": "object",
@@ -442,12 +446,86 @@ class CareerProfileTool(BaseTool):
     def _get_text() -> str:
         summary = prof.cv_summary()
         prefs = prof.read_prefs()
+        fields = prof.contact_summary()
         lines = [
             f"CV: {'present' if summary['present'] else 'not set'}"
             + (f" ({summary['chars']} chars, {summary['sha']})" if summary["present"] else ""),
             "Preferences: " + json.dumps(prefs, sort_keys=True),
+            "Contact: " + (", ".join(k for k, present in fields.items() if present)
+                           or "none (set with set_prefs contact)"),
         ]
         if summary["present"]:
             cv = prof.read_cv()
             lines += ["", cv[:MAX_INLINE] + ("\n...[truncated]" if len(cv) > MAX_INLINE else "")]
         return "\n".join(lines)
+
+
+class CareerApplyTool(BaseTool):
+    name = "career_apply"
+    description = (
+        "Apply for one tailored job in a visible browser. Owner only, and only when "
+        "FREEDA_CAREER_APPLY is on. Actions: start (job_id) opens the posting, fills "
+        "the form from the owner's contact fields and tailored CV/cover letter, shows "
+        "a screenshot and submits ONLY after a second approval card; status (job_id) "
+        "reads the last result; cancel (job_id) closes a browser left open. Values "
+        "come only from approved sources; eligibility, salary, visa, demographic and "
+        "legal questions are left blank. LinkedIn and Indeed Easy Apply are opened "
+        "for the owner to finish by hand, never filled or submitted."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["start", "status", "cancel"]},
+            "job_id": {"type": "string"},
+        },
+        "required": ["action", "job_id"],
+    }
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        action = str(args.get("action") or "").strip().lower()
+        try:
+            return await self._run(action, args)
+        except (ValueError, OSError) as exc:
+            return ToolResult.text(str(exc), is_error=True)
+
+    async def _run(self, action: str, args: dict) -> ToolResult:
+        refusal = _require_owner()
+        if refusal:
+            return ToolResult.text(refusal, is_error=True)
+        if not career.enabled():
+            return ToolResult.text("the career agent is disabled (FREEDA_CAREER=0)",
+                                   is_error=True)
+        job_id = str(args.get("job_id") or "").strip()
+        if not job_id:
+            return ToolResult.text("career_apply needs a job_id", is_error=True)
+        if not career_browser.enabled():
+            return ToolResult.text(
+                "career apply is disabled (FREEDA_CAREER_APPLY=0)", is_error=True)
+
+        if action == "status":
+            data = career_browser.status(job_id)
+            if not data.get("status"):
+                return ToolResult.text(f"No application recorded for {job_id}")
+            return ToolResult.text(
+                f"{job_id}: {data['status']}"
+                + (" (browser still open)" if data.get("open") else "")
+                + (f"; filled {len(data.get('filled') or [])}, "
+                   f"blank {len(data.get('blank') or [])}" if data.get("filled") is not None else "")
+                + (f"; error: {data['error']}" if data.get("error") else ""))
+        if action == "cancel":
+            closed = career_browser.cancel(job_id)
+            return ToolResult.text(f"Closed the browser for {job_id}" if closed
+                                   else f"No open browser for {job_id}")
+        if action == "start":
+            data = await asyncio.to_thread(career_browser.start, job_id)
+            status = str(data.get("status") or "")
+            if status in ("submitted", "filled", "opened"):
+                return ToolResult.text(
+                    f"{status.capitalize()} {job_id}: filled {data.get('filled')}, "
+                    f"left blank {data.get('blank')}"
+                    + (f"; screenshot {data['screenshot']}" if data.get("screenshot") else ""))
+            if status == "denied":
+                return ToolResult.text(f"Not opened ({data.get('error') or 'declined'})")
+            return ToolResult.text(str(data.get("error") or "apply did not proceed"),
+                                   is_error=True)
+        return ToolResult.text(f"Unknown action {action!r}", is_error=True)

@@ -585,6 +585,11 @@
       "cmd": "/career_tailor",
       "desc": "Draft a tailored CV and cover letter for a stored job",
       "source": "career_tools"
+    },
+    "career_apply": {
+      "cmd": "/career_apply",
+      "desc": "Open, fill and submit an application for a tailored job",
+      "source": "career_tools"
     }
   },
   "ui": {

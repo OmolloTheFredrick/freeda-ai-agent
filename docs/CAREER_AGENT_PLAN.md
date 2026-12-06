@@ -445,7 +445,7 @@ Tests `tests/test_career_tailor.py` (10). Decision 0168.
   - drafts land in `applications/<job_id>/`;
   - posting text is fenced as untrusted.
 
-### CA5 — Browser and apply
+### CA5 — Browser and apply — **done 2026-12-07** (decision 0169)
 
 - **Owner decision D8 is needed first:** add `playwright` to the venv and
   dependency manifest, and run `playwright install chromium`.
@@ -464,6 +464,15 @@ Tests `tests/test_career_tailor.py` (10). Decision 0168.
   - fill a local static HTML form served from a temp dir, never a real
     employer;
   - stop the browser afterwards.
+
+Shipped: `career_browser.py` (a narrow Playwright wrapper — no `evaluate`, an ATS
+allowlist plus the posting's own domain, LinkedIn/Indeed excluded — and the
+`start`/`cancel`/`status` flow: card #1 opens and fills from approved values only,
+then a screenshot, then card #2 submits or leaves the tab open), the `career_apply`
+tool behind `FREEDA_CAREER_APPLY`, and a `contact` object on the career profile.
+Flag: `FREEDA_CAREER_APPLY`. Tests `tests/test_career_apply.py` (19). Decision
+0169. One headless live check against a local static form passed; real multi-step
+ATS pages are untested. Status: `docs/IMPLEMENTATION_PLAN.md`.
 
 ### CA6 — UI
 
