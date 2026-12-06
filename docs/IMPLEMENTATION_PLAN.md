@@ -1413,3 +1413,25 @@ Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
 - Open items: live Exa behaviour is untested (no network in tests); the workspace
   and phone UI are CA6; the shortlist has no fixed cap yet.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_daily.py -q`.
+
+### CA4 career tailoring and the fabrication guard — done (0168)
+
+Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
+`docs/CAREER_AGENT_PLAN.md`.
+
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca4-tailor` · Commits: pending
+- What shipped: `freeda_core/career/tailor.py` — one drafting call
+  (`use_tools=False`, `ephemeral=True`, tier `main`) returning
+  `{"cv_md","cover_md"}`, a deterministic `check()` that flags any employer, year,
+  degree, percentage, metric or name absent from the CV (with an `allow` for the
+  cover letter's target company/role), and files under
+  `career/applications/<job_id>/{job.json,cv.md,cover.md,check.json}` (0700/0600).
+  The `career_tailor` tool (`draft`, `show`) is registered behind the flag and
+  side-effect classed; a job is marked `tailored` only when the check passes.
+- Verification (2026-12-07): `tests/test_career_tailor.py` 10 passed; full suite
+  **1,330 passed, 5 failed** (baseline 1,270/5).
+- Flag-off behaviour: unchanged — the tool is not registered.
+- Decisions: 0168.
+- Open items: D6's optional pandoc PDF export (Markdown only for now); the check
+  can flag a synonym the CV does not carry; live drafting is untested.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_tailor.py -q`.

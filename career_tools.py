@@ -20,7 +20,7 @@ from freeda_core import access
 from freeda_core import career
 from freeda_core.career import profile as prof
 from freeda_core.career import briefing as briefing_store
-from freeda_core.career import daily, search, store
+from freeda_core.career import daily, search, store, tailor
 
 MAX_INLINE = 12_000
 
@@ -82,6 +82,79 @@ def _result_text(result: ToolResult) -> str:
     if getattr(result, "is_error", False):
         raise ValueError(text or "could not read the document")
     return text
+
+
+class CareerTailorTool(BaseTool):
+    name = "career_tailor"
+    description = (
+        "Tailor the owner's CV and a cover letter for one stored job. Owner only. "
+        "Actions: draft (job_id, tone optional) reads the master CV and the job "
+        "snapshot, drafts both documents, runs the fact check and writes them to "
+        "career/applications/<job_id>/; show (job_id) returns the stored check and "
+        "the CV draft. The model may only reorder, select and rephrase facts from "
+        "the CV; anything invented is flagged and the job is not marked tailored."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["draft", "show"]},
+            "job_id": {"type": "string"},
+            "tone": {"type": "string", "description": "draft: overrides the profile tone."},
+        },
+        "required": ["action", "job_id"],
+    }
+
+    async def execute(self, call_id: str, args: dict) -> ToolResult:
+        action = str(args.get("action") or "").strip().lower()
+        try:
+            return await self._run(action, args)
+        except (ValueError, OSError) as exc:
+            return ToolResult.text(str(exc), is_error=True)
+
+    async def _run(self, action: str, args: dict) -> ToolResult:
+        refusal = _require_owner()
+        if refusal:
+            return ToolResult.text(refusal, is_error=True)
+        if not career.enabled():
+            return ToolResult.text("the career agent is disabled (FREEDA_CAREER=0)",
+                                   is_error=True)
+        job_id = str(args.get("job_id") or "").strip()
+        if not job_id:
+            return ToolResult.text("career_tailor needs a job_id", is_error=True)
+        row = store.get(job_id)
+        if row is None:
+            return ToolResult.text(f"No job {job_id!r}")
+
+        if action == "show":
+            check = tailor.read_check(job_id) or {}
+            draft = tailor.read_draft(job_id)
+            if not draft:
+                return ToolResult.text(f"No draft stored for {job_id} yet.")
+            return ToolResult.text(
+                f"Draft for {job_id}: {len(draft)} chars; check "
+                f"{'passed' if check.get('ok') else 'flagged'}"
+                + (f" — {'; '.join(check.get('flagged') or [])}" if check.get("flagged") else "")
+                + "\n\n" + draft[:MAX_INLINE])
+
+        if action == "draft":
+            cv = prof.read_cv()
+            if not cv.strip():
+                return ToolResult.text("Set your CV first (career_profile set_cv).")
+            draft = await tailor.draft_documents(row, cv, client=None,
+                                                 tier=tailor.TIER)
+            if not draft.get("valid"):
+                return ToolResult.text(f"Could not draft {job_id}: {draft.get('error') or 'no draft'}")
+            written = tailor.save(row, draft)
+            check = draft.get("check") or {}
+            if check.get("ok"):
+                store.set_state(job_id, "tailored")
+                return ToolResult.text(
+                    f"Drafted {job_id}: fact check passed; files in {written['cv.md'].rsplit('/', 1)[0]}")
+            return ToolResult.text(
+                "Drafted " + job_id + ", but the fact check flagged: "
+                + "; ".join(check.get("flagged") or [])[:400]
+                + " — fix the CV or the draft before applying")
+        return ToolResult.text(f"Unknown action {action!r}", is_error=True)
 
 
 class CareerBriefingTool(BaseTool):

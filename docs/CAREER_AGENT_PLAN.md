@@ -430,9 +430,15 @@ Decision 0167.
   - the notice is emitted once.
 - After commit, restart the bridge and verify `startedAt` (root `AGENTS.md` §2).
 
-### CA4 — Tailoring
+### CA4 — Tailoring — **done 2026-12-07** (decision 0168)
 
 - Build `tailor.py` and add the `career_tailor` tool.
+
+Shipped: `tailor.py` (one JSON drafting call, no tools and ephemeral on tier
+`main`; a deterministic fact check over the CV; files under
+`applications/<job_id>/`) and the `career_tailor` tool (`draft`, `show`).
+Markdown only (D6's first clause); the optional pandoc PDF export is open.
+Tests `tests/test_career_tailor.py` (10). Decision 0168.
 - Tests:
   - the fact check passes a reordered draft;
   - it flags an invented employer, year, degree or metric;

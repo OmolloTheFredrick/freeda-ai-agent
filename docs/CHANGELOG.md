@@ -1,3 +1,17 @@
+## 2026-12-07 — career agent CA4: tailoring and the fabrication guard (0168)
+
+- Why: the owner needs a CV and cover letter tailored to one posting, with proof
+  that nothing was invented and the posting treated as untrusted data.
+- What changed: `freeda_core/career/tailor.py` (one JSON drafting call with
+  `use_tools=False`, `ephemeral=True` on tier `main`; a deterministic fact check
+  over the master CV; files under `applications/<job_id>/`) and the
+  `career_tailor` tool (`draft`, `show`). The job is marked `tailored` only when
+  the check passes; a flagged draft is written but never applied.
+- Verification (2026-12-07): `tests/test_career_tailor.py` **10 passed**; full
+  suite **1,330 passed, 5 failed** (baseline 1,270/5).
+- Rollback: `git revert <commit>`.
+- References: decision 0168; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+
 ## 2026-12-07 — career agent CA3: daily run and briefing (0167)
 
 - Why: the owner wants a short, honest briefing ready each morning, and the daily

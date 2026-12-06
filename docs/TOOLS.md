@@ -63,7 +63,7 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
 
 ## 3. Entries
 
-### 2026-12-06 — career tools (`career_profile`, `career_briefing`, `career_jobs`, `career_tailor`, `career_apply`) [status: planned; `career_profile`, `career_jobs` and `career_briefing` shipped]
+### 2026-12-06 — career tools (`career_profile`, `career_briefing`, `career_jobs`, `career_tailor`, `career_apply`) [status: planned; `career_profile`, `career_jobs`, `career_briefing` and `career_tailor` shipped]
 
 - **Goal.** A daily, honest career briefing (new roles scored against the owner's
   CV), tailoring from facts the owner wrote, and a visible-browser apply that
@@ -103,11 +103,16 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   reset was added to `local_qwen_client` (decision 0162 corrections).
   `career_briefing` shipped (CA3, decision 0167): `daily.run` (idempotent per local day,
   `brains.health` route gate, one notice) plus `briefing.py`; `mobile_bridge._career_loop`
-  drives it; `tests/test_career_daily.py` (8). `career_tailor` and `career_apply` are still
-  planned.
+  drives it; `tests/test_career_daily.py` (8).
+  `career_tailor` shipped (CA4, decision 0168): `tailor.py` (`draft_documents` with
+  `use_tools=False`, `ephemeral=True`, tier `main`; `check()` flags invented employers,
+  years, degrees, percentages, metrics and names; files under `applications/<job_id>/`) and
+  the `career_tailor` tool (`draft`/`show`); `tests/test_career_tailor.py` (10).
+  `career_apply` is the one remaining planned tool.
 - **Open questions / UNKNOWN.** The workspace notice bridge method and the final
-  UI wiring (CA6); the exact Exa posting field format (CA2 parses defensively);
-  per-turn taint reset is not built yet (CA2 must add it before relying on taint).
+  UI wiring (CA6); the exact Exa posting field format (CA2 parses defensively); the
+  fact check can flag a legitimate synonym the CV does not carry; D6's optional
+  pandoc PDF export is not built (Markdown only).
 
 ### 2026-11-30 — `github` / `github_write` (GitHub tool) [status: planned]
 

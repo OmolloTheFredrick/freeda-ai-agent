@@ -64,6 +64,7 @@ Format follows the spec: question, finding, consequence.
 - `0164-review-9f1bd5b.md` — review of the desktop turn-completion fix: code and tests are sound (39 passed / 3 pre-existing failures in that file; full suite 1,271/6 here), but it reuses decision number 0162 and omits its decisions-index line, so one side must renumber before the branches merge.
 - `0165-career-ca2-search-score.md` — CA2: preference-built Exa queries with a tolerant text parser, tainted reads fenced as untrusted, and a no-tools/no-transcript `utility` scorer with a strict JSON contract, route gate and a per-turn taint reset.
 - `0167-career-ca3-daily-briefing.md` — CA3: the idempotent daily run (search → score on `utility` → one briefing), a cooling route recorded instead of spent, one notice pushed to the phones, and the `career_briefing` tool behind `FREEDA_CAREER`.
+- `0168-career-ca4-tailoring.md` — CA4: one no-tools drafting call produces `cv.md` and `cover.md` in `applications/<job_id>/`, and a deterministic fact check flags any employer, year, degree, percentage, metric or name absent from the CV before the job is marked tailored.
 
 ## Template
 

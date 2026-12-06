@@ -580,6 +580,11 @@
       "cmd": "/career_briefing",
       "desc": "Read or build today's career briefing",
       "source": "career_tools"
+    },
+    "career_tailor": {
+      "cmd": "/career_tailor",
+      "desc": "Draft a tailored CV and cover letter for a stored job",
+      "source": "career_tools"
     }
   },
   "ui": {
