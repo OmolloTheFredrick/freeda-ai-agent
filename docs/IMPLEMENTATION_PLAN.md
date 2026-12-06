@@ -1329,7 +1329,7 @@ protocol.
 Status: read-only pre-checks complete 2026-12-06; no code. Plan:
 `docs/CAREER_AGENT_PLAN.md`.
 
-- Flag: none (read-only phase) · Branch: `feat/career-ca0-prechecks` · Commits: pending
+- Flag: none (read-only phase) · Branch: `feat/career-ca0-prechecks` · Commits: `f6ab79e`
 - What shipped: decision 0162 (the §2 corrections and every CA0 UNKNOWN answered
   with `file:line` evidence), the five career tools registered in `docs/TOOLS.md`
   as `planned`, and the owner's answers to D1–D10 (D5 with the fill → review →

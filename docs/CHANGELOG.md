@@ -12,6 +12,7 @@
   for manual completion).
 - Verification (2026-12-06): baseline pytest **1,270 passed, 5 failed**;
   `eval_memory` **41/41**; `eval_recall` **11/11**. No code and no restart.
+- Rollback: `git revert f6ab79e`.
 - References: decision 0162; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
 
 ## 2026-12-06 — blend the Home orb's glow into the card (0161 follow-up)
