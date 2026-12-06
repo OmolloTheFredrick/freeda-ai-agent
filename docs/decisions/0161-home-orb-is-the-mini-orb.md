@@ -1,7 +1,7 @@
 # 0161: The Home card's orb is the mini orb
 
 - Date: 2026-12-06
-- Status: accepted
+- Status: accepted (built 2026-12-06, `383c1c9`)
 - Source: owner asked to replace the spinning orb on the homepage with the one in
   the mini orb, keeping everything else
 

@@ -13,7 +13,7 @@
   (the page is byte-exact in the card and the old canvas/draw are gone; the
   `orbcard` role is orb-only and centred); full suite **1,270 passed, 5 failed**,
   the same 5 pre-existing failures as the baseline.
-- Rollback: `git revert <commit>`.
+- Rollback: `git revert 383c1c9`.
 - References: decision 0161; `docs/decisions/0160-review-2084f05.md` (same day).
 
 ## 2026-12-06 — synthesis never falls back to pre-report narration (0160)
