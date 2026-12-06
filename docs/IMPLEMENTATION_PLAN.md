@@ -1351,7 +1351,7 @@ Status: read-only pre-checks complete 2026-12-06; no code. Plan:
 Status: built 2026-12-06 behind `FREEDA_CAREER` (default off). Plan:
 `docs/CAREER_AGENT_PLAN.md`.
 
-- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca1-storage` · Commits: pending
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca1-storage` · Commits: `b855df1`
 - What shipped: `freeda_core/career/{__init__,profile,store}.py` (owner-only
   `career/` tree: CV, merged preferences, SQLite job store with URL and
   company/title/location dedupe, dismissed jobs never resurrected) and

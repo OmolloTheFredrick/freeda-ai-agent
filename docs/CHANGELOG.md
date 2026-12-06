@@ -12,7 +12,7 @@
 - Verification (2026-12-06): `tests/test_career_store.py` **9 passed**,
   `tests/test_career_profile.py` **13 passed**; full suite **1,292 passed,
   5 failed** (baseline 1,270/5). The flag-off path registers nothing.
-- Rollback: `git revert <commit>`.
+- Rollback: `git revert b855df1`.
 - References: decision 0163; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
 
 ## 2026-12-06 — career agent CA0: pre-checks and decisions (0162)
