@@ -221,9 +221,9 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     # Career agent (FREEDA_CAREER, default off): the tool is not registered at
     # all when the flag is off, so no mode's allowlist can offer it.
     if career.enabled():
-        from career_tools import CareerProfileTool
+        from career_tools import CareerJobsTool, CareerProfileTool
 
-        ordered.append(CareerProfileTool())
+        ordered.extend([CareerProfileTool(), CareerJobsTool()])
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
     # M2 long-term memory store: the new surface beside the aliases above.

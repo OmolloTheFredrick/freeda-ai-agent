@@ -1,3 +1,20 @@
+## 2026-12-06 — career agent CA2: search and scoring (0165)
+
+- Why: the briefing needs postings; scoring them must not be able to call tools,
+  write memory, or loop on a small model's bad JSON.
+- What changed: `freeda_core/career/search.py` (queries from preferences; tolerant
+  parser for Exa's text output; canonical-URL dedupe; untrusted fencing; taint on
+  read), `freeda_core/career/score.py` (`use_tools=False`, `ephemeral=True`,
+  `utility`; strict JSON contract scoring 0 on a bad reply without retrying;
+  `brains.health` route gate) and the `career_jobs` tool (list/show/shortlist/
+  dismiss/search_now). `local_qwen_client` gains `reset_turn_taint`, called at the
+  start of `chat`/`achat`, so a tainted career read cannot stop the next turn's
+  memory writes.
+- Verification (2026-12-06): search 5, score 7, jobs 8 tests passed; full suite
+  **1,312 passed, 5 failed** (baseline 1,270/5).
+- Rollback: `git revert <commit>`.
+- References: decisions 0165, 0162; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+
 ## 2026-12-06 — career agent CA1: storage and profile (0163)
 
 - Why: the career agent needs an owner-only home for the CV, preferences and the

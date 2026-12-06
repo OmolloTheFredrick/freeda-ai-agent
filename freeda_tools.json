@@ -69,6 +69,7 @@
       "reminders",
       "task_planner",
       "calendar",
+      "career_jobs",
       "reflection_run",
       "reflection_get",
       "working_add",
@@ -567,6 +568,11 @@
     "career_profile": {
       "cmd": "/career_profile",
       "desc": "Manage the owner's career CV and job-search preferences",
+      "source": "career_tools"
+    },
+    "career_jobs": {
+      "cmd": "/career_jobs",
+      "desc": "List, shortlist or dismiss the owner's scored career jobs",
       "source": "career_tools"
     }
   },

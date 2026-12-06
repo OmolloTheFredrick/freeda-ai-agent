@@ -61,6 +61,8 @@ Format follows the spec: question, finding, consequence.
 - `0161-home-orb-is-the-mini-orb.md` — the Home card's orb is the launcher's mini orb: a new `orbcard` role (`mini_orb.ORBCARD_PAGE`) mounted in an iframe, its document carried base64 in a `data-` attribute so the display-only Home page keeps no textarea.
 - `0162-career-ca0-prechecks.md` — CA0 for the career agent: the §2 corrections and every pre-check answered with evidence (owner check, process-global taint, `ephemeral` extraction skip, Exa without a model turn, `brains.health`, notice/phone push, PDF/DOCX import), plus the owner's D1–D10 decisions (D5: fill, review, approve, then submit; LinkedIn/Indeed Easy Apply handled manually).
 - `0163-career-ca1-storage.md` — CA1: the owner-only `career/` tree (CV, merged preferences, SQLite job store with canonical-URL and company/title/location dedupe) and the `career_profile` tool behind `FREEDA_CAREER`, one approval card per write.
+- `0164-review-9f1bd5b.md` — review of the desktop turn-completion fix: code and tests are sound (39 passed / 3 pre-existing failures in that file; full suite 1,271/6 here), but it reuses decision number 0162 and omits its decisions-index line, so one side must renumber before the branches merge.
+- `0165-career-ca2-search-score.md` — CA2: preference-built Exa queries with a tolerant text parser, tainted reads fenced as untrusted, and a no-tools/no-transcript `utility` scorer with a strict JSON contract, route gate and a per-turn taint reset.
 
 ## Template
 

@@ -1368,3 +1368,26 @@ Status: built 2026-12-06 behind `FREEDA_CAREER` (default off). Plan:
 - Open items: CA2 (search and scoring) fills `score`/`reasons`; the browser
   profile arrives at CA5.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_store.py tests/test_career_profile.py -q`.
+
+### CA2 career search and scoring — done (0165)
+
+Status: built 2026-12-06 behind `FREEDA_CAREER` (default off). Plan:
+`docs/CAREER_AGENT_PLAN.md`.
+
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca2-search` · Commits: pending
+- What shipped: `freeda_core/career/search.py` (queries from the preferences;
+  tolerant parser for Exa's text output; canonical-URL dedupe; `fence` marks
+  postings untrusted; `mark_read_tainted`), `freeda_core/career/score.py` (one
+  posting per call, `use_tools=False`, `ephemeral=True`, `utility`; strict JSON
+  contract, default score 0 on a bad reply with no retry; `route_ready` via
+  `brains.health`), and the `career_jobs` tool (list/show/shortlist/dismiss/
+  search_now). `local_qwen_client` gains `reset_turn_taint`, called by `chat` and
+  `achat`, closing the CA0 taint finding. `career_jobs` joins `chat`; both career
+  tools are side-effect classed.
+- Verification (2026-12-06): `tests/test_career_search.py` 5, `tests/test_career_score.py`
+  7, `tests/test_career_jobs.py` 8 — all passed; full suite **1,312 passed,
+  5 failed** (baseline 1,270/5; the growth is the CA1 + CA2 tests).
+- Flag-off behaviour: unchanged — neither career tool is registered.
+- Decisions: 0165 (and the CA0 corrections 0162 now implemented).
+- Open items: a live Exa run may add fields; scoring is wired for CA3's daily run.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_search.py tests/test_career_score.py tests/test_career_jobs.py -q`.

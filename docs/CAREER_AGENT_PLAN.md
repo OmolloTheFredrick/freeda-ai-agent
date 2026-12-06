@@ -392,10 +392,16 @@ side-effect tool. Tests `tests/test_career_store.py` (9) and
   - `forget` removes the tree;
   - with the flag off, no tool is registered.
 
-### CA2 — Search and scoring
+### CA2 — Search and scoring — **done 2026-12-06** (decision 0165)
 
 - Build `search.py` and `score.py`, and add the `career_jobs` tool,
   including `search_now`.
+
+Shipped: `search.py` (preference-built queries, tolerant parsing of the Exa
+*text* result, canonical dedupe, untrusted fencing, taint on read), `score.py`
+(`use_tools=False`, `ephemeral=True`, `utility`; strict JSON contract with
+default-0 on bad output; `brains.health` route gate), the `career_jobs` tool, and the
+per-turn taint reset in `local_qwen_client`. Tests: 5 + 7 + 8. Decision 0165.
 - Tests:
   - a fake Exa client returns canned postings;
   - a fake model returns valid, invalid and adversarial JSON;

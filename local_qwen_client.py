@@ -1010,6 +1010,22 @@ def _handle_rate_limit(exc: Exception, provider: str, model: str,
 # ---------------------------------------------------------------------------
 # Client
 # ---------------------------------------------------------------------------
+def reset_turn_taint() -> None:
+    """Clear the process-global taint flag at the start of a turn.
+
+    A tool that read outside content (for example a career search) marks the
+    process tainted so the memory extractor only proposes. That flag must not
+    survive into the next turn, or ordinary memory writes would silently stop
+    (decision 0162).
+    """
+    try:
+        import memory_file_tools
+
+        memory_file_tools.set_tainted(False)
+    except Exception:  # noqa: BLE001 - taint is best effort
+        pass
+
+
 class LocalLMClient:
     def __init__(
         self,
@@ -3305,6 +3321,7 @@ class LocalLMClient:
             # A turn starts clean: a Stop from an earlier turn must not block
             # the automatic continuation of this one.
             self._abort.clear()
+            reset_turn_taint()
         self._turn_principal = principal or access.OWNER_LOCAL
         if not ephemeral:
             self._prime_native_code_tools()
@@ -3367,6 +3384,7 @@ class LocalLMClient:
             modes = {"chat"}
         if not ephemeral:
             self._active_modes = set(modes)
+            reset_turn_taint()
         self._turn_principal = principal or access.OWNER_LOCAL
         if not ephemeral:
             self._prime_native_code_tools()
