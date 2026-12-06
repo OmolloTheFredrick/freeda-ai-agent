@@ -12,7 +12,7 @@
   memory writes.
 - Verification (2026-12-06): search 5, score 7, jobs 8 tests passed; full suite
   **1,312 passed, 5 failed** (baseline 1,270/5).
-- Rollback: `git revert <commit>`.
+- Rollback: `git revert f46b50d`.
 - References: decisions 0165, 0162; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
 
 ## 2026-12-06 — career agent CA1: storage and profile (0163)

@@ -1374,7 +1374,7 @@ Status: built 2026-12-06 behind `FREEDA_CAREER` (default off). Plan:
 Status: built 2026-12-06 behind `FREEDA_CAREER` (default off). Plan:
 `docs/CAREER_AGENT_PLAN.md`.
 
-- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca2-search` · Commits: pending
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca2-search` · Commits: `f46b50d`
 - What shipped: `freeda_core/career/search.py` (queries from the preferences;
   tolerant parser for Exa's text output; canonical-URL dedupe; `fence` marks
   postings untrusted; `mark_read_tainted`), `freeda_core/career/score.py` (one
