@@ -4700,6 +4700,26 @@ def _calendar_html() -> dict[str, Any]:
     }
 
 
+def _home_orb_page() -> str:
+    """The mini orb's orb-only page, base64 for the Home card's orb iframe.
+
+    ``home_html()`` puts this in a ``data-`` attribute; the page's own script
+    decodes it into the iframe's ``srcdoc``, so the launcher orb and the Home
+    card orb are one implementation (``mini_orb.ORBCARD_PAGE``). Base64 keeps a
+    script document out of the HTML text (the page has no prompt box), and the
+    attribute stays inert. Empty when the launcher module is unavailable, so the
+    Home view still renders without its orb.
+    """
+    import base64
+
+    try:
+        import mini_orb
+
+        return base64.b64encode(mini_orb.ORBCARD_PAGE.encode("utf-8")).decode("ascii")
+    except Exception:  # noqa: BLE001 - the Home view must render without the orb
+        return ""
+
+
 def _reminders_html() -> tuple[str, int]:
     """The Reminders widget's rows and due count, from the owner's reminders."""
     import html as _html
@@ -6549,6 +6569,7 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_CALENDAR-->", calendar["rows"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_BADGE-->", calendar["badge"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_DATE-->", calendar["date"], 1)
+        page = page.replace("<!--FREEDA_HOME_ORB-->", _home_orb_page(), 1)
         return page
 
     def notifications_delete(self, nid: str = "") -> dict[str, Any]:

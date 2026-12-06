@@ -1,3 +1,21 @@
+## 2026-12-06 — the Home card's orb is the mini orb (0161)
+
+- Why: the Home view drew its own bespoke holographic orb, so the homepage and
+  the mini orb never matched.
+- What changed: `mini_orb.py` gains an `orbcard` role (`ORBCARD_PAGE`) that shows
+  only the orb, centred and sized to the frame, with the launcher chrome hidden;
+  `workspace_home.html` replaces `#freedaOrbCanvas` and its `drawOrbFrame` block
+  with an iframe plus a base64 `data-` attribute the page's script decodes into
+  `srcdoc` (the Home page stays display-only — no textarea); the wrapper's click
+  is kept and the iframe ignores pointer events. `workspace.py` renders the page
+  via `_home_orb_page()` into `<!--FREEDA_HOME_ORB-->`.
+- Verification (2026-12-06): new tests in `tests/test_workspace_improved.py`
+  (the page is byte-exact in the card and the old canvas/draw are gone; the
+  `orbcard` role is orb-only and centred); full suite **1,270 passed, 5 failed**,
+  the same 5 pre-existing failures as the baseline.
+- Rollback: `git revert <commit>`.
+- References: decision 0161; `docs/decisions/0160-review-2084f05.md` (same day).
+
 ## 2026-12-06 — synthesis never falls back to pre-report narration (0160)
 
 - Why: decision 0160 item 2 — the resumed post-delegation attempt kept the

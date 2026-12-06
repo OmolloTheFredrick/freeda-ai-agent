@@ -582,3 +582,38 @@ def test_calendar_widget_actions_persist(improved, tmp_path, monkeypatch):
     assert "msg.freeda !== 'calendar'" in page
     assert "bridgeCall('calendar_add'" in page
     assert "bridgeCall('calendar_delete'" in page
+
+
+def test_the_home_orb_is_the_mini_orb_card(improved):
+    """The Home card mounts the launcher's own orb, not the old bespoke canvas."""
+    import base64
+
+    import mini_orb
+    import workspace
+
+    page = workspace.WorkspaceApi().home_html()
+    assert 'id="homeOrbFrame"' in page
+    assert 'id="homeOrbData"' in page
+    assert "<!--FREEDA_HOME_ORB-->" not in page          # marker replaced
+    assert "freedaOrbCanvas" not in page                 # old canvas gone
+    assert "drawOrbFrame" not in page                    # old draw loop gone
+    assert "<textarea" not in page                        # still display-only
+    # The wrapper keeps its click action (the iframe ignores pointer events).
+    assert "activateTurn(\"What's on my calendar?\", 'Freeda Assistant')" in page
+    # The data attribute carries the mini orb's orb-only page, byte-exact.
+    assert base64.b64decode(workspace._home_orb_page()).decode("utf-8") == \
+        mini_orb.ORBCARD_PAGE
+    assert workspace._home_orb_page() in page
+
+
+def test_the_orb_card_role_is_orb_only_and_centred():
+    import mini_orb
+
+    page = mini_orb.ORBCARD_PAGE
+    assert 'window.MINI_ROLE = "orbcard"' in page
+    assert "body.orb-card { --orb: 100%; }" in page
+    assert "body.orb-card #wrap { align-items: center; justify-content: center; }" in page
+    # The launcher chrome is hidden in the card.
+    assert "body.orb-card #panel" in page
+    assert "#radial-track" in page and "#radial-apps" in page and "#link" in page
+    assert "#name" in page

@@ -930,6 +930,13 @@ body.surface-only #orbbox, body.surface-only #name, body.surface-only #panel,
 body.surface-only #link { display: none; }
 body.panel-only #orbbox, body.panel-only #name, body.panel-only #radial-track,
 body.panel-only #radial-apps, body.panel-only #link { display: none; }
+/* The workspace Home card mounts the orb alone (role 'orbcard'): no fan, card,
+   dock, name label or connector, with the orb sized to the frame and centred.
+   The frame is transparent, so the Home card's own halo shows through. */
+body.orb-card { --orb: 100%; }
+body.orb-card #panel, body.orb-card #radial-track, body.orb-card #radial-apps,
+body.orb-card #link, body.orb-card #name { display: none; }
+body.orb-card #wrap { align-items: center; justify-content: center; }
 /* The box window is sized to the card alone, so it needs no clear space for the
    orb and fan (they are other windows). */
 body.panel-only #panel { margin: 0 0 12px 0; }
@@ -1156,9 +1163,12 @@ const ROLE = window.MINI_ROLE || 'single';
 const IS_PANEL = ROLE === 'panel';
 // The fan and the prompt box each have a window with no orb in it.
 const IS_SURFACE = ROLE === 'surface' || IS_PANEL;
+// The workspace Home card mounts the orb alone (role 'orbcard').
+const IS_CARD = ROLE === 'orbcard';
 const IS_SPLIT = ROLE !== 'single';
 const WHO = IS_PANEL ? 'panel' : (ROLE === 'surface' ? 'surface' : 'orb');
 document.body.classList.toggle('orb-only', ROLE === 'orb');
+document.body.classList.toggle('orb-card', IS_CARD);
 document.body.classList.toggle('surface-only', ROLE === 'surface');
 document.body.classList.toggle('panel-only', IS_PANEL);
 const $ = (id) => document.getElementById(id);
@@ -2380,9 +2390,10 @@ _face_uri = ""
 
 
 def _rebuild_pages() -> None:
-    global SINGLE_PAGE, ORB_PAGE, SURFACE_PAGE, PANEL_PAGE, PAGE
+    global SINGLE_PAGE, ORB_PAGE, ORBCARD_PAGE, SURFACE_PAGE, PANEL_PAGE, PAGE
     SINGLE_PAGE = _role_page("single")
     ORB_PAGE = _role_page("orb")
+    ORBCARD_PAGE = _role_page("orbcard")
     SURFACE_PAGE = _role_page("surface")
     PANEL_PAGE = _role_page("panel")
     PAGE = SINGLE_PAGE
@@ -2403,6 +2414,7 @@ def configure_face(data_uri: str) -> None:
 # default launcher is still the single window, unchanged (decisions 0075, 0078).
 SINGLE_PAGE = _role_page("single")
 ORB_PAGE = _role_page("orb")
+ORBCARD_PAGE = _role_page("orbcard")
 SURFACE_PAGE = _role_page("surface")
 PANEL_PAGE = _role_page("panel")
 PAGE = SINGLE_PAGE

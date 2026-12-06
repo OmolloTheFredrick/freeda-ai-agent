@@ -343,7 +343,13 @@
             ></div>
 
             <!-- 3D Holographic Network Canvas -->
-            <canvas id="freedaOrbCanvas" class="w-full h-full block"></canvas>
+            <!-- The orb itself is the mini orb (mini_orb.py, role 'orbcard'),
+                 mounted here so the launcher and the Home view share one orb.
+                 The frame ignores pointer events: the wrapper keeps the click. -->
+            <iframe id="homeOrbFrame" title="Freeda orb" scrolling="no"
+                    class="w-full h-full block pointer-events-none"
+                    style="border:0;background:transparent"></iframe>
+            <div id="homeOrbData" data-home-orb="<!--FREEDA_HOME_ORB-->" hidden></div>
 
             <!-- Upright Centered Glowing Wordmark -->
             <div
@@ -2733,235 +2739,27 @@
       setInterval(updateNairobiClock, 15000);
 
       // =========================================================================
-      // ROTATING HOLOGRAPHIC "FREEDA" NETWORK ORB
-      // =========================================================================
-      const canvas = document.getElementById('freedaOrbCanvas');
-      const orbWrapper = document.getElementById('freedaOrbWrapper');
-      if (canvas && canvas.getContext) {
-        const ctx = canvas.getContext('2d');
-        let width = 0;
-        let height = 0;
-        let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-        function resizeCanvas() {
-          const rect = canvas.getBoundingClientRect();
-          width = Math.max(120, rect.width);
-          height = Math.max(120, rect.height);
-          dpr = Math.min(window.devicePixelRatio || 1, 2);
-          canvas.width = Math.round(width * dpr);
-          canvas.height = Math.round(height * dpr);
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
-
-        resizeCanvas();
-        window.addEventListener('resize', resizeCanvas);
-
-        // Generate Fibonacci sphere nodes for crisp 3D geodesic constellation
-        const NODE_COUNT = 78;
-        const nodes = [];
-        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-        for (let i = 0; i < NODE_COUNT; i++) {
-          const y = 1 - (i / (NODE_COUNT - 1)) * 2;
-          const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
-          const theta = goldenAngle * i;
-          nodes.push({
-            x: Math.cos(theta) * radiusAtY,
-            y: y,
-            z: Math.sin(theta) * radiusAtY,
-            bright: i % 5 === 0
-          });
-        }
-
-        // Precompute edges between neighboring nodes on the sphere
-        const edges = [];
-        for (let i = 0; i < NODE_COUNT; i++) {
-          for (let j = i + 1; j < NODE_COUNT; j++) {
-            const dx = nodes[i].x - nodes[j].x;
-            const dy = nodes[i].y - nodes[j].y;
-            const dz = nodes[i].z - nodes[j].z;
-            const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (dist < 0.44) {
-              edges.push([i, j, dist]);
-            }
-          }
-        }
-
-        // Tilted orbital rings with glowing energy flares
-        const orbitalRings = [
-          { tiltX: 1.18, tiltZ: -0.34, radiusScale: 1.34, speed: 0.95, phase: 0.4 },
-          { tiltX: 1.24, tiltZ: 0.36, radiusScale: 1.28, speed: -0.78, phase: 2.5 },
-          { tiltX: 1.05, tiltZ: 0.08, radiusScale: 1.44, speed: 0.55, phase: 4.1 }
-        ];
-
-        let angleY = 0;
-        let pointerBoost = 0;
-
-        if (orbWrapper) {
-          orbWrapper.addEventListener('mouseenter', function () {
-            pointerBoost = 0.014;
-          });
-          orbWrapper.addEventListener('mouseleave', function () {
-            pointerBoost = 0;
-          });
-          orbWrapper.addEventListener('click', function () {
-            activateTurn("What's on my calendar?", 'Freeda Assistant');
-          });
-        }
-
-        function project3D(x, y, z, cx, cy, r) {
-          const fov = 3.2;
-          const scale = fov / (fov + z * 0.65);
-          return {
-            x: cx + x * r * scale,
-            y: cy + y * r * scale,
-            z: z,
-            scale: scale
-          };
-        }
-
-        function drawOrbFrame(ts) {
-          const t = ts * 0.001;
-          ctx.clearRect(0, 0, width, height);
-
-          const cx = width * 0.5;
-          const cy = height * 0.44;
-          const sphereRadius = Math.min(width, height) * 0.31;
-
-          // 1. Concentric Holographic Base Projection Rings below orb
-          const baseY = cy + sphereRadius * 1.32;
-          const baseRadii = [sphereRadius * 0.32, sphereRadius * 0.62, sphereRadius * 0.94, sphereRadius * 1.24];
-          baseRadii.forEach(function (rx, idx) {
-            const ry = rx * 0.24;
-            ctx.beginPath();
-            ctx.ellipse(cx, baseY, rx, ry, 0, 0, Math.PI * 2);
-            ctx.strokeStyle = idx === 0
-              ? 'rgba(125, 211, 252, 0.72)'
-              : 'rgba(37, 137, 255, ' + (0.36 - idx * 0.06) + ')';
-            ctx.lineWidth = idx === 0 ? 1.4 : 1;
-            ctx.stroke();
-          });
-
-          // Vertical energy beam from bottom pole to base emitter
-          const beamGrad = ctx.createLinearGradient(cx, cy + sphereRadius * 0.92, cx, baseY);
-          beamGrad.addColorStop(0, 'rgba(56, 189, 248, 0.65)');
-          beamGrad.addColorStop(1, 'rgba(125, 211, 252, 0.95)');
-          ctx.beginPath();
-          ctx.moveTo(cx, cy + sphereRadius * 0.92);
-          ctx.lineTo(cx, baseY);
-          ctx.strokeStyle = beamGrad;
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-
-          // Base emitter core flare
-          const coreGlow = ctx.createRadialGradient(cx, baseY, 0, cx, baseY, sphereRadius * 0.28);
-          coreGlow.addColorStop(0, 'rgba(224, 242, 254, 0.95)');
-          coreGlow.addColorStop(0.35, 'rgba(56, 189, 248, 0.55)');
-          coreGlow.addColorStop(1, 'rgba(0, 102, 255, 0)');
-          ctx.fillStyle = coreGlow;
-          ctx.beginPath();
-          ctx.arc(cx, baseY, sphereRadius * 0.28, 0, Math.PI * 2);
-          ctx.fill();
-
-          // 2. Inner Sphere Glow & Crisp Perimeter Rim
-          const innerGlow = ctx.createRadialGradient(cx, cy, sphereRadius * 0.15, cx, cy, sphereRadius * 1.08);
-          innerGlow.addColorStop(0, 'rgba(14, 116, 244, 0.18)');
-          innerGlow.addColorStop(0.75, 'rgba(29, 140, 248, 0.26)');
-          innerGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
-          ctx.fillStyle = innerGlow;
-          ctx.beginPath();
-          ctx.arc(cx, cy, sphereRadius * 1.08, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.beginPath();
-          ctx.arc(cx, cy, sphereRadius, 0, Math.PI * 2);
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-          ctx.lineWidth = 1.25;
-          ctx.stroke();
-
-          // Rotate 3D sphere nodes
-          angleY += 0.0055 + pointerBoost;
-          const cosY = Math.cos(angleY);
-          const sinY = Math.sin(angleY);
-          const tiltAngle = 0.22;
-          const cosX = Math.cos(tiltAngle);
-          const sinX = Math.sin(tiltAngle);
-
-          const projected = nodes.map(function (n) {
-            const x1 = n.x * cosY - n.z * sinY;
-            const z1 = n.z * cosY + n.x * sinY;
-            const y2 = n.y * cosX - z1 * sinX;
-            const z2 = z1 * cosX + n.y * sinX;
-            return project3D(x1, y2, z2, cx, cy, sphereRadius);
-          });
-
-          // 3. Draw Geodesic Network Edges
-          edges.forEach(function (edge) {
-            const a = projected[edge[0]];
-            const b = projected[edge[1]];
-            const avgZ = (a.z + b.z) * 0.5;
-            const alpha = avgZ < 0
-              ? 0.22 + (-avgZ) * 0.34
-              : Math.max(0.05, 0.18 - avgZ * 0.12);
-
-            ctx.beginPath();
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(b.x, b.y);
-            ctx.strokeStyle = 'rgba(56, 189, 248, ' + alpha.toFixed(3) + ')';
-            ctx.lineWidth = avgZ < 0 ? 0.9 : 0.55;
-            ctx.stroke();
-          });
-
-          // 4. Draw Geodesic Nodes
-          projected.forEach(function (p, idx) {
-            const isFront = p.z < 0;
-            const alpha = isFront ? 0.55 + (-p.z) * 0.45 : 0.18;
-            const dotR = (nodes[idx].bright ? 1.85 : 1.15) * p.scale;
-
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, dotR, 0, Math.PI * 2);
-            ctx.fillStyle = isFront
-              ? 'rgba(186, 230, 253, ' + alpha.toFixed(3) + ')'
-              : 'rgba(56, 189, 248, ' + alpha.toFixed(3) + ')';
-            ctx.fill();
-          });
-
-          // 5. Draw Tilted Orbital Rings & Sweeping Energy Flares
-          orbitalRings.forEach(function (ring) {
-            const rx = sphereRadius * ring.radiusScale;
-            const ry = rx * Math.cos(ring.tiltX);
-
-            ctx.save();
-            ctx.translate(cx, cy);
-            ctx.rotate(ring.tiltZ);
-
-            ctx.beginPath();
-            ctx.ellipse(0, 0, rx, Math.abs(ry), 0, 0, Math.PI * 2);
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-
-            // Sweeping glowing comet flare along the ring
-            const theta = t * ring.speed + ring.phase;
-            const fx = Math.cos(theta) * rx;
-            const fy = Math.sin(theta) * Math.abs(ry);
-
-            const flareGrad = ctx.createRadialGradient(fx, fy, 0, fx, fy, 9);
-            flareGrad.addColorStop(0, 'rgba(224, 242, 254, 0.95)');
-            flareGrad.addColorStop(0.4, 'rgba(56, 189, 248, 0.65)');
-            flareGrad.addColorStop(1, 'rgba(0, 119, 255, 0)');
-            ctx.fillStyle = flareGrad;
-            ctx.beginPath();
-            ctx.arc(fx, fy, 9, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.restore();
-          });
-
-          requestAnimationFrame(drawOrbFrame);
-        }
-
-        requestAnimationFrame(drawOrbFrame);
+      // The Home orb is the mini orb (mini_orb.py, role 'orbcard'), mounted in
+      // the iframe beside this card so both surfaces share one implementation.
+      // Clicks stay on the wrapper: the frame ignores pointer events.
+      const orbFrame = document.getElementById('homeOrbFrame');
+      const orbData = document.getElementById('homeOrbData');
+      if (orbFrame && orbData) {
+        // The orb document travels base64-encoded (the script is inert in
+        // an attribute), so the Home page stays display-only.
+        try {
+          const bin = atob(orbData.dataset.homeOrb || '');
+          const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+          orbFrame.setAttribute('srcdoc', new TextDecoder().decode(bytes));
+        } catch (e) { /* no orb page: the halo is enough */ }
       }
+      const orbWrapper = document.getElementById('freedaOrbWrapper');
+      if (orbWrapper) {
+        orbWrapper.addEventListener('click', function () {
+          activateTurn("What's on my calendar?", 'Freeda Assistant');
+        });
+      }
+
     })();
   </script>
 </body>

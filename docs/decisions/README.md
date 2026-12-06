@@ -58,6 +58,7 @@ Format follows the spec: question, finding, consequence.
 - `0158-calendar-tool-and-widget.md` — the `calendar` tool stores events and its agenda merges due reminders and open task deadlines at read time; the Home Calendar & Meetings widget renders and edits it. Reminders/calendar modes verified: writable modes only, never read-only, tool-less or code.
 - `0159-opencode-delegation-wait-barrier.md` — keep an OpenCode turn active while recognized delegated task/agent calls are outstanding, journal the wait across surfaces, and resume the same session for synthesis after reports arrive.
 - `0160-review-2084f05.md` — review of the delegation-wait commit: it leaves `test_thought_count_matches_the_mobile_journal_rule` red by renaming an event block, and ships the barrier with no tests; proposed fixes (one-line name restore, synthesis-state reset, three fake-stream cases).
+- `0161-home-orb-is-the-mini-orb.md` — the Home card's orb is the launcher's mini orb: a new `orbcard` role (`mini_orb.ORBCARD_PAGE`) mounted in an iframe, its document carried base64 in a `data-` attribute so the display-only Home page keeps no textarea.
 
 ## Template
 
