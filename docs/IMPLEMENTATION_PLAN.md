@@ -1419,7 +1419,7 @@ Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
 Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
 `docs/CAREER_AGENT_PLAN.md`.
 
-- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca4-tailor` · Commits: pending
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca4-tailor` · Commits: `0178ede`
 - What shipped: `freeda_core/career/tailor.py` — one drafting call
   (`use_tools=False`, `ephemeral=True`, tier `main`) returning
   `{"cv_md","cover_md"}`, a deterministic `check()` that flags any employer, year,

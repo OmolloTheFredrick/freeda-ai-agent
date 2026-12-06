@@ -9,7 +9,7 @@
   the check passes; a flagged draft is written but never applied.
 - Verification (2026-12-07): `tests/test_career_tailor.py` **10 passed**; full
   suite **1,330 passed, 5 failed** (baseline 1,270/5).
-- Rollback: `git revert <commit>`.
+- Rollback: `git revert 0178ede`.
 - References: decision 0168; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
 
 ## 2026-12-07 — career agent CA3: daily run and briefing (0167)
