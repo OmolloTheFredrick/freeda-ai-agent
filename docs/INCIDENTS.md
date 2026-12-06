@@ -1559,5 +1559,5 @@ metadata from the original failure.
   stopped on missing `FISH_AUDIO_TOKEN`. With a dummy test-only value, failures
   included unrelated existing adapter, bridge, recovery-copy, media-link and
   improved-workspace assertions. Post-fix verification is recorded in the
-  changelog and decision 0162.
+  changelog and decision 0166.
 - No live desktop trace or workspace restart was performed.

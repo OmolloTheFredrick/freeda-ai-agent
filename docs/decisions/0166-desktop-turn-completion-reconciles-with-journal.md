@@ -1,4 +1,4 @@
-# 0162: Desktop turn completion reconciles with the journal
+# 0166: Desktop turn completion reconciles with the journal
 
 - Date: 2026-12-06
 - Status: confirmed

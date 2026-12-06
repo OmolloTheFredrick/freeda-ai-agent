@@ -97,6 +97,7 @@
   `eval_memory` **41/41**; `eval_recall` **11/11**. No code and no restart.
 - Rollback: `git revert f6ab79e`.
 - References: decision 0162; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+- References: incident 018; decision 0166.
 
 ## 2026-12-06 — blend the Home orb's glow into the card (0161 follow-up)
 
@@ -2215,19 +2216,4 @@ kept here so the next entry can close them.
   rather than leaving it running. **UNKNOWN:** why the UI's 600 s error did not
   terminate the run — the timestamps prove it kept executing, the mechanism is
   not logged.
-## 2026-12-06 — improved desktop reconciles turn completion from the bridge (0162)
 
-- Why: a raw OpenCode idle event could close the chat fold before Freeda's outer
-  turn finished; if the final text event was missed, the saved reply was not
-  restored into the visible turn.
-- What changed: `workspace-improved.py` treats idle as “Finishing…”, checks the
-  session-scoped `live_turn_snapshot`, restores the journal's final reply (or
-  final text block), and closes only after terminal status. The explicit `done`
-  path also reconciles saved state. Prompt/time matching rejects stale snapshots.
-- Verification (2026-12-06): focused completion checks **3 passed**. Full suite
-  **1,263 passed, 14 failed**, the same 14 failures as the baseline
-  (**1,261 passed, 14 failed**). The two added tests pass. A dummy test-only
-  `FISH_AUDIO_TOKEN` was required for collection; no credential value was read
-  or used.
-- Rollback: `git revert <commit>`.
-- References: incident 018; decision 0162.
