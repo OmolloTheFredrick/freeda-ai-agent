@@ -1,3 +1,20 @@
+## 2026-12-06 — career agent CA1: storage and profile (0163)
+
+- Why: the career agent needs an owner-only home for the CV, preferences and the
+  job store before search, scoring or briefing can be built.
+- What changed: `freeda_core/career/{__init__,profile,store}.py` (0600/0700 tree
+  under `principals/owner/career/`; merged preferences; SQLite job store with
+  canonical-URL and company/title/location dedupe and a dismissed job that never
+  comes back) and `career_tools.py` (`career_profile`: get/set_cv/set_prefs/
+  import_cv/forget, one approval card per write, denied writes nothing).
+  `CareerProfileTool` is registered only when `FREEDA_CAREER` is on (default off)
+  and is classed as a side-effect tool.
+- Verification (2026-12-06): `tests/test_career_store.py` **9 passed**,
+  `tests/test_career_profile.py` **13 passed**; full suite **1,292 passed,
+  5 failed** (baseline 1,270/5). The flag-off path registers nothing.
+- Rollback: `git revert <commit>`.
+- References: decision 0163; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+
 ## 2026-12-06 — career agent CA0: pre-checks and decisions (0162)
 
 - Why: the career-agent plan requires its UNKNOWNs settled and the owner's

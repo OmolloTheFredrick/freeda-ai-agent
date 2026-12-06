@@ -60,6 +60,7 @@ Format follows the spec: question, finding, consequence.
 - `0160-review-2084f05.md` — review of the delegation-wait commit: it leaves `test_thought_count_matches_the_mobile_journal_rule` red by renaming an event block, and ships the barrier with no tests; proposed fixes (one-line name restore, synthesis-state reset, three fake-stream cases).
 - `0161-home-orb-is-the-mini-orb.md` — the Home card's orb is the launcher's mini orb: a new `orbcard` role (`mini_orb.ORBCARD_PAGE`) mounted in an iframe, its document carried base64 in a `data-` attribute so the display-only Home page keeps no textarea.
 - `0162-career-ca0-prechecks.md` — CA0 for the career agent: the §2 corrections and every pre-check answered with evidence (owner check, process-global taint, `ephemeral` extraction skip, Exa without a model turn, `brains.health`, notice/phone push, PDF/DOCX import), plus the owner's D1–D10 decisions (D5: fill, review, approve, then submit; LinkedIn/Indeed Easy Apply handled manually).
+- `0163-career-ca1-storage.md` — CA1: the owner-only `career/` tree (CV, merged preferences, SQLite job store with canonical-URL and company/title/location dedupe) and the `career_profile` tool behind `FREEDA_CAREER`, one approval card per write.
 
 ## Template
 

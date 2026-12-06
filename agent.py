@@ -33,6 +33,7 @@ from media_control_tool import MediaControlTool
 from mpesa_tool import MpesaTransactionsTool
 import recent_updates
 import app_tools
+from freeda_core import career
 from working_tools import (  # M0: per-session working memory
     WorkingAddTool, WorkingGetTool, WorkingUpdateTool, WorkingDoneTool,
     WorkingClearTool,
@@ -217,6 +218,12 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     # is off it is not registered, so the toolset is unchanged.
     if app_tools.enabled():
         ordered.append(app_tools.AppTool())
+    # Career agent (FREEDA_CAREER, default off): the tool is not registered at
+    # all when the flag is off, so no mode's allowlist can offer it.
+    if career.enabled():
+        from career_tools import CareerProfileTool
+
+        ordered.append(CareerProfileTool())
     # Freeda memory tools
     ordered.extend([MemorySearchTool(), MemoryAddTool()])
     # M2 long-term memory store: the new surface beside the aliases above.

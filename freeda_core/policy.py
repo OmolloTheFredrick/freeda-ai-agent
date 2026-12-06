@@ -41,6 +41,7 @@ SIDE_EFFECT_PATTERNS: tuple[str, ...] = (
     "reminders",
     "task_planner",
     "calendar",
+    "career_profile",
 )
 
 

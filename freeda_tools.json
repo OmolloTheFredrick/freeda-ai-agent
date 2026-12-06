@@ -563,6 +563,11 @@
       "cmd": "/calendar",
       "desc": "Manage the owner's calendar and see today's agenda",
       "source": "calendar_tools"
+    },
+    "career_profile": {
+      "cmd": "/career_profile",
+      "desc": "Manage the owner's career CV and job-search preferences",
+      "source": "career_tools"
     }
   },
   "ui": {

@@ -1345,3 +1345,26 @@ Status: read-only pre-checks complete 2026-12-06; no code. Plan:
   add a per-turn reset before interactive reads rely on taint.
 - Open items: CA1 (storage + profile) is next; CA2–CA6 follow the plan.
 - How to verify: `git show` this commit's docs; `grep -n "FREEDA_CAREER" docs/`.
+
+### CA1 career storage and profile — done (0163)
+
+Status: built 2026-12-06 behind `FREEDA_CAREER` (default off). Plan:
+`docs/CAREER_AGENT_PLAN.md`.
+
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca1-storage` · Commits: pending
+- What shipped: `freeda_core/career/{__init__,profile,store}.py` (owner-only
+  `career/` tree: CV, merged preferences, SQLite job store with URL and
+  company/title/location dedupe, dismissed jobs never resurrected) and
+  `career_tools.py` (`career_profile`: get/set_cv/set_prefs/import_cv/forget,
+  one approval card per write, `.md`/`.txt`/`.pdf`/`.docx` import). Registered in
+  `agent.py` only when the flag is on; `career_profile` added to
+  `SIDE_EFFECT_PATTERNS`.
+- Verification (2026-12-06): `tests/test_career_store.py` 9 passed;
+  `tests/test_career_profile.py` 13 passed; full suite **1,292 passed, 5 failed**
+  (baseline 1,270 passed, 5 failed; the +22 are the new tests).
+- Flag-off behaviour: unchanged — the tool is never registered, no file is
+  touched. A manual `agent.select_tools` check confirmed the flag gate.
+- Decisions: 0163.
+- Open items: CA2 (search and scoring) fills `score`/`reasons`; the browser
+  profile arrives at CA5.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_store.py tests/test_career_profile.py -q`.

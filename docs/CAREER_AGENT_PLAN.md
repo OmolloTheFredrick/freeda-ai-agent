@@ -370,10 +370,16 @@ returns trimmed text, not JSON (CA2 parses it), and `set_tainted` is
 process-global, so the daily loop must not use it and CA2 must add a per-turn
 reset before interactive reads rely on taint.
 
-### CA1 — Storage and profile
+### CA1 — Storage and profile — **done 2026-12-06** (decision 0163)
 
 - Build `freeda_core/career/{__init__,profile,store}.py`, and add the
   `career_profile` tool to `career_tools.py`.
+
+Shipped: `freeda_core/career/{__init__,profile,store}.py` and
+`career_tools.py` (`career_profile`: get/set_cv/set_prefs/import_cv/forget, one
+approval card per write); registered behind `FREEDA_CAREER` and classed as a
+side-effect tool. Tests `tests/test_career_store.py` (9) and
+`tests/test_career_profile.py` (13). Decision 0163.
 - Register it in `agent.py` behind `career.enabled()`, and add it to
   `freeda_tools.json` with `source: career_tools`.
 - Tests (`tests/test_career_store.py`, `tests/test_career_profile.py`):

@@ -63,7 +63,7 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
 
 ## 3. Entries
 
-### 2026-12-06 — career tools (`career_profile`, `career_briefing`, `career_jobs`, `career_tailor`, `career_apply`) [status: planned]
+### 2026-12-06 — career tools (`career_profile`, `career_briefing`, `career_jobs`, `career_tailor`, `career_apply`) [status: planned; `career_profile` shipped 2026-12-06]
 
 - **Goal.** A daily, honest career briefing (new roles scored against the owner's
   CV), tailoring from facts the owner wrote, and a visible-browser apply that
@@ -93,6 +93,10 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   the daily job never opens an approval card; `career_apply` refuses an
   off-allowlist domain, LinkedIn/Indeed Easy Apply, or an unattended context;
   D5's fill → review → approve → submit path is the only submit path.
+- **Progress.** `career_profile` shipped (CA1, decision 0163): CV + preferences under
+  `career/`, one approval card per write, owner only, `FREEDA_CAREER` default off;
+  tests `tests/test_career_profile.py` (13) and `tests/test_career_store.py` (9).
+  `career_briefing`, `career_jobs`, `career_tailor` and `career_apply` are still planned.
 - **Open questions / UNKNOWN.** The workspace notice bridge method and the final
   UI wiring (CA6); the exact Exa posting field format (CA2 parses defensively);
   per-turn taint reset is not built yet (CA2 must add it before relying on taint).
