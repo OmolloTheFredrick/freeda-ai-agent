@@ -14,7 +14,7 @@
 - Verification (2026-12-07): `tests/test_career_apply.py` **19 passed**; full
   suite **1,349 passed, 5 failed** (baseline 1,330/5); one headless live check
   against a local static form passed (real snapshot, fill, screenshot, submit).
-- Rollback: `git revert TBD`.
+- Rollback: `git revert fec2274`.
 - References: decision 0169; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
 
 ## 2026-12-07 — career agent CA4: tailoring and the fabrication guard (0168)

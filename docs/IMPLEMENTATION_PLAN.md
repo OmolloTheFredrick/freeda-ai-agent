@@ -1441,7 +1441,7 @@ Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
 Status: built 2026-12-07 behind `FREEDA_CAREER_APPLY` (default off; also needs
 `FREEDA_CAREER`). Plan: `docs/CAREER_AGENT_PLAN.md`.
 
-- Flag: `FREEDA_CAREER_APPLY` (default 0) · Branch: `feat/career-ca5-apply` · Commits: `TBD`
+- Flag: `FREEDA_CAREER_APPLY` (default 0) · Branch: `feat/career-ca5-apply` · Commits: `fec2274`
 - What shipped: `career_browser.py` — a narrow Playwright wrapper
   (`open`, `goto`, `snapshot_fields`, `snapshot_buttons`, `fill`, `upload`,
   `check`, `screenshot`, `submit`; **no `evaluate`**) with an ATS allowlist and
