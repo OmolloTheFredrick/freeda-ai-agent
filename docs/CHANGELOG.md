@@ -8,7 +8,7 @@
   `allowtransparency`; nothing else about the orb changed.
 - Verification (2026-12-06): the orb tests are extended (the mask is pinned) and
   pass; full suite **1,270 passed, 5 failed**, the same 5 pre-existing failures.
-- Rollback: `git revert <commit>`.
+- Rollback: `git revert b2dfee8`.
 - References: decision 0161.
 
 ## 2026-12-06 — the Home card's orb is the mini orb (0161)
