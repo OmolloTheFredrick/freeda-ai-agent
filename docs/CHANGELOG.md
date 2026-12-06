@@ -11,7 +11,7 @@
   decision record from 0162 to 0166 and added its index line (decision 0164).
 - Verification (2026-12-07): `tests/test_career_daily.py` **8 passed**; full suite
   **1,320 passed, 5 failed** (baseline 1,270/5).
-- Rollback: `git revert <commit>`.
+- Rollback: `git revert a2578cf`.
 - References: decision 0167; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
 
 ## 2026-12-06 — career agent CA2: search and scoring (0165)

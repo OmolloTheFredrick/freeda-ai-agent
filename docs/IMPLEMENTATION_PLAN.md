@@ -1397,7 +1397,7 @@ Status: built 2026-12-06 behind `FREEDA_CAREER` (default off). Plan:
 Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
 `docs/CAREER_AGENT_PLAN.md`.
 
-- Flag: `FREEDA_CAREER` (+ `FREEDA_CAREER_HOUR`, `FREEDA_CAREER_TZ`) · Branch: `feat/career-ca3-daily` · Commits: pending
+- Flag: `FREEDA_CAREER` (+ `FREEDA_CAREER_HOUR`, `FREEDA_CAREER_TZ`) · Branch: `feat/career-ca3-daily` · Commits: `a2578cf`
 - What shipped: `freeda_core/career/briefing.py` (markdown + JSON sidecar,
   `headline`), `freeda_core/career/daily.py` (`due`/`maybe_run`/`run`: search the
   preferences → upsert → `score.route_ready()` gate → score on `utility` → write
