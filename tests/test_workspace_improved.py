@@ -617,3 +617,6 @@ def test_the_orb_card_role_is_orb_only_and_centred():
     assert "body.orb-card #panel" in page
     assert "#radial-track" in page and "#radial-apps" in page and "#link" in page
     assert "#name" in page
+    # The glow is faded before the canvas boundary (its halo would be cut off).
+    assert "body.orb-card #c" in page
+    assert "mask-image: radial-gradient(circle at 50% 50%, #000 52%, transparent 86%)" in page

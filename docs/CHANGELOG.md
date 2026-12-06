@@ -1,3 +1,16 @@
+## 2026-12-06 — blend the Home orb's glow into the card (0161 follow-up)
+
+- Why: the Home card showed a hard border around the orb. Cause: the mini orb's
+  halo fades at radius `2R` (`mini_orb.py:1530-1533`), which lands outside a
+  card-sized canvas, so the glow was cut off at the frame.
+- What changed: the `orbcard` role fades the canvas with a radial mask
+  (`body.orb-card #c`), and the Home iframe carries the same soft mask plus
+  `allowtransparency`; nothing else about the orb changed.
+- Verification (2026-12-06): the orb tests are extended (the mask is pinned) and
+  pass; full suite **1,270 passed, 5 failed**, the same 5 pre-existing failures.
+- Rollback: `git revert <commit>`.
+- References: decision 0161.
+
 ## 2026-12-06 — the Home card's orb is the mini orb (0161)
 
 - Why: the Home view drew its own bespoke holographic orb, so the homepage and

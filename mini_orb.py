@@ -937,6 +937,13 @@ body.orb-card { --orb: 100%; }
 body.orb-card #panel, body.orb-card #radial-track, body.orb-card #radial-apps,
 body.orb-card #link, body.orb-card #name { display: none; }
 body.orb-card #wrap { align-items: center; justify-content: center; }
+/* The orb's halo fades at radius 2R, which lands outside a card-sized canvas,
+   so the glow is cut off at the frame and reads as a hard square edge. Fade the
+   canvas itself before that boundary so only the orb and its round glow show. */
+body.orb-card #c {
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 52%, transparent 86%);
+  mask-image: radial-gradient(circle at 50% 50%, #000 52%, transparent 86%);
+}
 /* The box window is sized to the card alone, so it needs no clear space for the
    orb and fan (they are other windows). */
 body.panel-only #panel { margin: 0 0 12px 0; }

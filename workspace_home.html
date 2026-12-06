@@ -346,9 +346,9 @@
             <!-- The orb itself is the mini orb (mini_orb.py, role 'orbcard'),
                  mounted here so the launcher and the Home view share one orb.
                  The frame ignores pointer events: the wrapper keeps the click. -->
-            <iframe id="homeOrbFrame" title="Freeda orb" scrolling="no"
+            <iframe id="homeOrbFrame" title="Freeda orb" scrolling="no" allowtransparency="true"
                     class="w-full h-full block pointer-events-none"
-                    style="border:0;background:transparent"></iframe>
+                    style="border:0;background:transparent;-webkit-mask-image:radial-gradient(circle at 50% 50%, #000 55%, transparent 92%);mask-image:radial-gradient(circle at 50% 50%, #000 55%, transparent 92%)"></iframe>
             <div id="homeOrbData" data-home-orb="<!--FREEDA_HOME_ORB-->" hidden></div>
 
             <!-- Upright Centered Glowing Wordmark -->
