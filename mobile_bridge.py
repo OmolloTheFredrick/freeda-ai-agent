@@ -1711,6 +1711,37 @@ async def _reflection_loop() -> None:
         await asyncio.sleep(900)
 
 
+async def _career_loop() -> None:
+    """Run the owner's daily career briefing once its scheduled hour passes.
+
+    The run itself is ``freeda_core.career.daily`` (search, score, one briefing);
+    it is idempotent per local day and never opens an approval card. A failure is
+    logged and retried on the next tick, never fatal to the bridge.
+    """
+    from freeda_core import career as career_agent
+
+    # Let startup settle (API, telegram, the phone socket) before the first ask.
+    await asyncio.sleep(25)
+    while True:
+        try:
+            if career_agent.enabled():
+                from freeda_core.career import daily
+
+                def _notify(notice: dict) -> None:
+                    import recent_notices
+
+                    recent_notices.emit([notice], push=push_event)
+
+                written = await asyncio.to_thread(daily.maybe_run, notify=_notify)
+                if written:
+                    log(f"💼 Career briefing saved for {written.get('day')}")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the scheduler must never die
+            log(f"Career run skipped: {type(exc).__name__}: {exc}")
+        await asyncio.sleep(900)
+
+
 async def _on_mpesa_ingest(row) -> None:
     """A live banner for a freshly stored M-PESA transaction (R2).
 
@@ -2576,6 +2607,7 @@ async def main():
     api_started = False
     telegram_task = None
     reflection_task = None
+    career_task = None
     notices_task = None
     try:
         await api_runner.setup()
@@ -2590,6 +2622,8 @@ async def main():
         telegram_task = asyncio.create_task(telegram_bridge.serve())
         # The owner's daily self-reflection, written at its scheduled local hour.
         reflection_task = asyncio.create_task(_reflection_loop())
+        # The owner's daily career briefing (FREEDA_CAREER, off by default).
+        career_task = asyncio.create_task(_career_loop())
         # R2: live banners for new mail, Jira and (event-driven) M-PESA.
         notices_task = asyncio.create_task(_notices_loop())
         # Photos and documents arrive as base64 inside chat.send.
@@ -2608,6 +2642,10 @@ async def main():
             with contextlib.suppress(Exception):
                 telegram_task.cancel()
                 await telegram_task
+        if career_task is not None:
+            with contextlib.suppress(Exception):
+                career_task.cancel()
+                await career_task
         if reflection_task is not None:
             with contextlib.suppress(Exception):
                 reflection_task.cancel()

@@ -67,6 +67,7 @@ DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
         "task_planner",
         "calendar",
         "career_jobs",
+        "career_briefing",
     ],
     "plan": [
         "identity_get", "identity_add",

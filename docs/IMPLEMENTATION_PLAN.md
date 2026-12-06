@@ -1391,3 +1391,25 @@ Status: built 2026-12-06 behind `FREEDA_CAREER` (default off). Plan:
 - Decisions: 0165 (and the CA0 corrections 0162 now implemented).
 - Open items: a live Exa run may add fields; scoring is wired for CA3's daily run.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_search.py tests/test_career_score.py tests/test_career_jobs.py -q`.
+
+### CA3 career daily run and briefing — done (0167)
+
+Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
+`docs/CAREER_AGENT_PLAN.md`.
+
+- Flag: `FREEDA_CAREER` (+ `FREEDA_CAREER_HOUR`, `FREEDA_CAREER_TZ`) · Branch: `feat/career-ca3-daily` · Commits: pending
+- What shipped: `freeda_core/career/briefing.py` (markdown + JSON sidecar,
+  `headline`), `freeda_core/career/daily.py` (`due`/`maybe_run`/`run`: search the
+  preferences → upsert → `score.route_ready()` gate → score on `utility` → write
+  the briefing → one notice; never an approval card), the `career_briefing` tool
+  (`get`, `run_now`) and `mobile_bridge._career_loop` beside `reflection_task`
+  (25 s delay, 900 s poll, failures retried, cancelled on shutdown).
+- Verification (2026-12-07): `tests/test_career_daily.py` 8 passed; full suite
+  **1,320 passed, 5 failed** (baseline 1,270/5; growth is the CA1–CA3 tests).
+- Flag-off behaviour: unchanged — the loop does nothing and the tool is not
+  registered.
+- Decisions: 0167. Companion fix: `9f1bd5b`'s decision record was renumbered to
+  0166 in `167b5d5` (see decision 0164).
+- Open items: live Exa behaviour is untested (no network in tests); the workspace
+  and phone UI are CA6; the shortlist has no fixed cap yet.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_daily.py -q`.

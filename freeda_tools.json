@@ -70,6 +70,7 @@
       "task_planner",
       "calendar",
       "career_jobs",
+      "career_briefing",
       "reflection_run",
       "reflection_get",
       "working_add",
@@ -573,6 +574,11 @@
     "career_jobs": {
       "cmd": "/career_jobs",
       "desc": "List, shortlist or dismiss the owner's scored career jobs",
+      "source": "career_tools"
+    },
+    "career_briefing": {
+      "cmd": "/career_briefing",
+      "desc": "Read or build today's career briefing",
       "source": "career_tools"
     }
   },

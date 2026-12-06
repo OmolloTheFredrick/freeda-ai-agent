@@ -409,11 +409,17 @@ per-turn taint reset in `local_qwen_client`. Tests: 5 + 7 + 8. Decision 0165.
     change the tools that are called. The scorer has no tools, so assert that
     `use_tools=False` is passed.
 
-### CA3 — Daily run and briefing
+### CA3 — Daily run and briefing — **done 2026-12-07** (decision 0167)
 
 - Build `daily.py` and `briefing.py`, add the `career_briefing` tool, and add
   `_career_loop` in `mobile_bridge.py` (start and cancel beside
   `reflection_task`).
+
+Shipped: `briefing.py` (markdown + JSON sidecar, headline), `daily.py`
+(`maybe_run`/`run`: preference search, store upsert, `route_ready` gate, scoring,
+one notice; never an approval), the `career_briefing` tool (`get`/`run_now`) and
+`_career_loop` beside `reflection_task`. Tests `tests/test_career_daily.py` (8).
+Decision 0167.
 - Tests:
   - before the hour, nothing happens;
   - after the hour, exactly one briefing is written and a second call is a

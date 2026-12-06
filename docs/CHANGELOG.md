@@ -1,3 +1,19 @@
+## 2026-12-07 — career agent CA3: daily run and briefing (0167)
+
+- Why: the owner wants a short, honest briefing ready each morning, and the daily
+  job must run unattended without ever asking for approval.
+- What changed: `freeda_core/career/briefing.py` (markdown briefing plus a JSON
+  sidecar and the headline), `freeda_core/career/daily.py` (idempotent per local
+  day: search the preferences, upsert, gate scoring on `brains.health`, score on
+  `utility`, write the briefing, announce it once), the `career_briefing` tool
+  (`get`/`run_now`) and `mobile_bridge._career_loop` beside `reflection_task`.
+  Also `167b5d5` on `feat/unified-ui-ux-improvements`: renumbered `9f1bd5b`'s
+  decision record from 0162 to 0166 and added its index line (decision 0164).
+- Verification (2026-12-07): `tests/test_career_daily.py` **8 passed**; full suite
+  **1,320 passed, 5 failed** (baseline 1,270/5).
+- Rollback: `git revert <commit>`.
+- References: decision 0167; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+
 ## 2026-12-06 — career agent CA2: search and scoring (0165)
 
 - Why: the briefing needs postings; scoring them must not be able to call tools,
