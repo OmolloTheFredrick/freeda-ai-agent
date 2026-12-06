@@ -25,9 +25,11 @@ live until both have restarted.
   that triggered it returns.
 - **Verify it took.** The PID does not change, so compare `startedAt` and `uptime` from
   `bridge.info` (or watch the pidfile and port) before saying the new code is live.
-- **Desktop workspace.** Restart that process too and verify it. Follow the procedure in
-  `docs/FREEDA_MASTER_DEVELOPMENT_PLAN.md` section 0.6. If a restart would cut a streaming
-  turn, queue it.
+- **Desktop workspace.** The owner restarts the desktop workspace himself (2026-12-06); do not
+  restart, kill or relaunch that process. Tell him when a change needs a workspace restart and let
+  him do it. (If he ever asks you to restart it, the procedure is in
+  `docs/FREEDA_MASTER_DEVELOPMENT_PLAN.md` section 0.6; a restart that would cut a streaming turn
+  is queued.)
 - **Live UI steps.** Restarting the launcher, killing an orb, opening a probe window or posting
   synthetic clicks to the owner's screen is a live step, not a test. Do it once per verification,
   say in the turn that it is about to happen, and stop the process you started afterwards.
