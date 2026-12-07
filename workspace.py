@@ -4770,6 +4770,151 @@ def _reminders_html() -> tuple[str, int]:
     return "\n".join(parts), due_count
 
 
+_CAREER_STATE_STYLE = {
+    "applied":     ("bg-emerald-500/15 border border-emerald-400/30 text-emerald-300", "applied"),
+    "tailored":    ("bg-emerald-500/15 border border-emerald-400/30 text-emerald-300", "tailored"),
+    "shortlisted": ("bg-sky-500/15 border border-sky-400/30 text-sky-300", "shortlisted"),
+    "briefed":     ("bg-indigo-500/15 border border-indigo-400/30 text-indigo-300", "briefed"),
+    "failed":      ("bg-red-500/15 border border-red-400/30 text-red-300", "failed"),
+    "new":         ("bg-amber-500/15 border border-amber-400/30 text-amber-300", "new"),
+}
+
+
+def _career_score_style(score: int) -> str:
+    if score >= 85:
+        return "bg-emerald-500/15 border border-emerald-400/30 text-emerald-300"
+    if score >= 70:
+        return "bg-sky-500/15 border border-sky-400/30 text-sky-300"
+    return "bg-amber-500/15 border border-amber-400/30 text-amber-300"
+
+
+def _career_html() -> dict[str, str]:
+    """The Home career widgets' fragments from the owner's briefing and job store.
+
+    Gated by ``FREEDA_CAREER``: when it is off, both widgets show an "off" state
+    and no career file or database is touched, so the flag-off path is unchanged.
+    """
+    import html as _html
+
+    def esc(value: Any) -> str:
+        return _html.escape(str(value or ""))
+
+    off = {
+        "status_span": ('<span id="careerStatusText" class="text-xs font-medium '
+                        'text-[#7f8ca8]">Career agent off</span>'),
+        "score": "—",
+        "arc": "0 220",
+        "count": "Enable FREEDA_CAREER to see your briefing.",
+        "role": "No briefing yet",
+        "subtext": "Set your CV and preferences to start.",
+        "drawer": "",
+        "badge": "0 shortlisted",
+        "rows": '<p class="py-3 text-xs text-[#7f8ca8]">No shortlisted roles yet.</p>',
+    }
+    try:
+        from freeda_core import career
+        from freeda_core.career import briefing as brief, store
+    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
+        return off
+    if not career.enabled():
+        return off
+    try:
+        jobs = store.list_jobs(limit=6)
+        shortlisted = (store.count(state="shortlisted") + store.count(state="tailored")
+                       + store.count(state="applied"))
+        data = brief.read("today") or {}
+    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
+        return off
+
+    counts = data.get("counts") or {}
+    top = jobs[0] if jobs else None
+    score_int = 0
+    if top and top.get("score") is not None:
+        try:
+            score_int = max(0, min(100, int(round(float(top["score"])))))
+        except (TypeError, ValueError):
+            score_int = 0
+    new = int(counts.get("new") or 0)
+    if not data:
+        new = sum(1 for job in jobs if str(job.get("state") or "") in ("new", "briefed"))
+
+    if top:
+        role = esc(top.get("title") or "(no title)")
+        company = esc(top.get("company") or "")
+        role = f"{role} &middot; {company}" if company else role
+        state = str(top.get("state") or "")
+        subtext = {"tailored": "Tailored draft ready",
+                   "applied": "Application submitted"}.get(state, "CV-aligned role")
+    else:
+        role = "No roles yet"
+        subtext = "The next daily run will search your preferences."
+
+    drawer = "".join(
+        '<div class="flex items-center justify-between gap-2 text-[#cbd5e1]">'
+        f'<span class="min-w-0 truncate">{esc(reason)}</span>'
+        '<span class="font-mono text-emerald-300 shrink-0">+</span></div>'
+        for reason in ((top or {}).get("reasons") or [])[:3]
+    )
+
+    rows = []
+    for job in jobs:
+        jid = esc(job.get("id"))
+        title = esc(job.get("title") or "(no title)")
+        company = esc(job.get("company") or "")
+        state = str(job.get("state") or "new")
+        chip_cls, state_txt = _CAREER_STATE_STYLE.get(state, _CAREER_STATE_STYLE["new"])
+        try:
+            job_score = int(round(float(job.get("score"))))
+        except (TypeError, ValueError):
+            job_score = 0
+        score_cls = _career_score_style(job_score)
+        if state in ("new", "briefed"):
+            action, label = "shortlist", "Shortlist"
+        elif state == "shortlisted":
+            action, label = "dismiss", "Dismiss"
+        else:
+            action, label = "", ""
+        button = ""
+        if action:
+            button = (f'<button type="button" class="career-action-btn px-2.5 py-1 rounded '
+                      f'btn-secondary text-[11px] font-medium cursor-pointer" '
+                      f'data-career-action="{action}" data-career-id="{jid}">{label}</button>')
+        company_chip = (f'<span class="px-1.5 py-0.5 rounded bg-[#131c3d] border border-[#2b3867] '
+                        f'text-[10px] font-mono text-[#94a3b8]">{company}</span>' if company else "")
+        rows.append(
+            '<div class="career-row py-3 flex items-start justify-between gap-3">'
+            '<div class="min-w-0"><div class="flex flex-wrap items-center gap-2">'
+            f'<span class="text-[13.5px] font-medium text-[#f8fafc]">{title}</span>{company_chip}'
+            f'</div><p class="mt-0.5 text-xs text-[#94a3b8]">{state_txt}</p></div>'
+            '<div class="flex items-center gap-2 shrink-0">'
+            f'<span class="px-2 py-0.5 rounded {score_cls} text-[10px] font-mono">{job_score}</span>'
+            f'<span class="px-2 py-0.5 rounded {chip_cls} text-[10px] font-mono">{state_txt}</span>'
+            f'{button}</div></div>'
+        )
+
+    if data.get("setup"):
+        status_text, status_cls = "Set up your CV", "text-[#7f8ca8]"
+    elif not jobs:
+        status_text, status_cls = "No matches yet", "text-[#7f8ca8]"
+    else:
+        status_text, status_cls = "Ready for review", "text-emerald-400"
+
+    return {
+        "status_span": (f'<span id="careerStatusText" class="text-xs font-medium '
+                        f'{status_cls}">{status_text}</span>'),
+        "score": str(score_int),
+        "arc": f"{round(220 * score_int / 100)} 220",
+        "count": (f"{new} new match{'es' if new != 1 else ''} &middot; "
+                  f"{shortlisted} shortlisted"),
+        "role": role,
+        "subtext": subtext,
+        "drawer": drawer,
+        "badge": f"{shortlisted} shortlisted",
+        "rows": "\n".join(rows) if rows
+        else '<p class="py-3 text-xs text-[#7f8ca8]">No shortlisted roles yet.</p>',
+    }
+
+
 def _bootstrap_tools() -> list[dict[str, Any]]:
     """Fallback tool list for the UI, built from ``freeda_tools.json``.
 
@@ -6551,6 +6696,16 @@ class WorkspaceApi:
         rrows, rdue = _reminders_html()
         page = page.replace("<!--FREEDA_REMINDERS-->", rrows, 1)
         page = page.replace("<!--FREEDA_REMINDERS_BADGE-->", f"{rdue} due", 1)
+        career = _career_html()
+        page = page.replace("<!--FREEDA_CAREER_STATUS-->", career["status_span"], 1)
+        page = page.replace("<!--FREEDA_CAREER_SCORE-->", career["score"], 1)
+        page = page.replace("<!--FREEDA_CAREER_ARC-->", career["arc"], 1)
+        page = page.replace("<!--FREEDA_CAREER_COUNT-->", career["count"], 1)
+        page = page.replace("<!--FREEDA_CAREER_ROLE-->", career["role"], 1)
+        page = page.replace("<!--FREEDA_CAREER_SUBTEXT-->", career["subtext"], 1)
+        page = page.replace("<!--FREEDA_CAREER_DRAWER-->", career["drawer"], 1)
+        page = page.replace("<!--FREEDA_CAREER_BADGE-->", career["badge"], 1)
+        page = page.replace("<!--FREEDA_CAREER_ROWS-->", career["rows"], 1)
         tasks = _tasks_html()
         counts = tasks["counts"]
         page = page.replace("<!--FREEDA_TASKS_COUNT-->", f"{counts['open']} open", 1)
@@ -6601,6 +6756,35 @@ class WorkspaceApi:
         except PermissionError as exc:
             return {"ok": False, "error": str(exc), "unread": store.unread_count()}
         return {"ok": bool(ok), "unread": store.unread_count()}
+
+    # -- career (Home career widgets) -------------------------------------
+    def career_shortlist(self, jid: str = "") -> dict[str, Any]:
+        """Move a job to the shortlist (owner only); the widget calls this."""
+        return self._career_action("shortlist", jid)
+
+    def career_dismiss(self, jid: str = "") -> dict[str, Any]:
+        """Dismiss a job so it never comes back (owner only)."""
+        return self._career_action("dismiss", jid)
+
+    @staticmethod
+    def _career_action(action: str, jid: str) -> dict[str, Any]:
+        try:
+            from freeda_core import career
+            from freeda_core.career import store
+        except Exception as exc:  # noqa: BLE001 - never break the widget
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        if not career.enabled():
+            return {"ok": False, "error": "the career agent is off (FREEDA_CAREER=0)"}
+        try:
+            if action == "shortlist":
+                ok = store.set_state(str(jid or ""), "shortlisted")
+            else:
+                ok = store.dismiss(str(jid or ""))
+        except PermissionError as exc:
+            return {"ok": False, "error": str(exc)}
+        except (ValueError, KeyError) as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": bool(ok)}
 
     def reminders_add(self, text: str = "", due: str = "") -> dict[str, Any]:
         """Add one Home reminder (owner only); ``due`` is ISO 8601, HH:MM, or empty."""

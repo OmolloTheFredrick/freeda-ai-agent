@@ -1869,7 +1869,8 @@
   window.addEventListener('message', async function (e) {
     const msg = e && e.data;
     if (!msg || (msg.freeda !== 'notifications' && msg.freeda !== 'reminders'
-                 && msg.freeda !== 'tasks' && msg.freeda !== 'calendar')) return;
+                 && msg.freeda !== 'tasks' && msg.freeda !== 'calendar'
+                 && msg.freeda !== 'career')) return;
     const frame = document.getElementById('homeFrame');
     if (frame && e.source && frame.contentWindow && e.source !== frame.contentWindow) return;
     try {
@@ -1894,6 +1895,9 @@
         else if (msg.action === 'add_goal') await bridgeCall('tasks_goal_add',
           String(msg.text || ''), String(msg.kind || 'project'), String(msg.due || ''));
         else if (msg.action === 'delete_goal' && msg.id) await bridgeCall('tasks_goal_delete', String(msg.id));
+      } else if (msg.freeda === 'career') {
+        if (msg.action === 'shortlist' && msg.id) await bridgeCall('career_shortlist', String(msg.id));
+        else if (msg.action === 'dismiss' && msg.id) await bridgeCall('career_dismiss', String(msg.id));
       } else {
         if (msg.action === 'add') await bridgeCall('reminders_add', String(msg.text || ''), String(msg.due || ''));
         else if (msg.action === 'done' && msg.id) await bridgeCall('reminders_done', String(msg.id));

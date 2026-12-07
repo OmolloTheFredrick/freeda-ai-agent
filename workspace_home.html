@@ -1136,9 +1136,7 @@
                   <span class="font-mono text-[#7f8ca8]">06:00</span>
                   <span class="font-medium text-[#7f8ca8]">CAREER BRIEFING</span>
                 </div>
-                <span id="careerStatusText" class="text-xs font-medium text-emerald-400">
-                  Ready for review
-                </span>
+                <!--FREEDA_CAREER_STATUS-->
               </div>
 
               <!-- Ring Score + Role Details Row -->
@@ -1146,75 +1144,25 @@
                 <!-- Segmented Circular Gauge (9.2 match) -->
                 <div class="relative w-[76px] h-[76px] shrink-0 flex items-center justify-center">
                   <svg class="w-full h-full -rotate-90" viewBox="0 0 84 84" aria-hidden="true">
-                    <!-- Top-Right Indigo Arc -->
-                    <circle
-                      cx="42"
-                      cy="42"
-                      r="35"
-                      fill="none"
-                      stroke="#6366f1"
-                      stroke-width="4.5"
-                      stroke-dasharray="51 220"
-                      stroke-dashoffset="0"
-                      stroke-linecap="round"
-                    />
-                    <!-- Bottom-Right Dim Navy Track Arc -->
-                    <circle
-                      cx="42"
-                      cy="42"
-                      r="35"
-                      fill="none"
-                      stroke="#18274d"
-                      stroke-width="4.5"
-                      stroke-dasharray="51 220"
-                      stroke-dashoffset="-55"
-                      stroke-linecap="round"
-                    />
-                    <!-- Bottom-Left Electric Blue Arc -->
-                    <circle
-                      cx="42"
-                      cy="42"
-                      r="35"
-                      fill="none"
-                      stroke="#1d8cf8"
-                      stroke-width="4.5"
-                      stroke-dasharray="51 220"
-                      stroke-dashoffset="-110"
-                      stroke-linecap="round"
-                    />
-                    <!-- Top-Left Electric Blue Arc -->
-                    <circle
-                      cx="42"
-                      cy="42"
-                      r="35"
-                      fill="none"
-                      stroke="#1d8cf8"
-                      stroke-width="4.5"
-                      stroke-dasharray="51 220"
-                      stroke-dashoffset="-165"
-                      stroke-linecap="round"
-                    />
+                    <circle cx="42" cy="42" r="35" fill="none" stroke="#18274d" stroke-width="4.5" stroke-dasharray="220" stroke-linecap="round" />
+                    <circle cx="42" cy="42" r="35" fill="none" stroke="#1d8cf8" stroke-width="4.5" stroke-dasharray="<!--FREEDA_CAREER_ARC-->" stroke-dashoffset="0" stroke-linecap="round" />
                   </svg>
                   <div class="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
-                    <span id="careerMatchScore" class="text-[19px] font-semibold text-[#f8fafc] tracking-tight">9.2</span>
+                    <span id="careerMatchScore" class="text-[19px] font-semibold text-[#f8fafc] tracking-tight"><!--FREEDA_CAREER_SCORE--></span>
                     <span class="mt-1 text-[11px] font-normal text-[#7f8ca8]">match</span>
                   </div>
                 </div>
 
                 <!-- Match Metadata -->
                 <div class="min-w-0">
-                  <div id="careerMatchCount" class="text-xs text-[#94a3b8]">5 new matches found</div>
-                  <h4 id="careerRoleHeading" class="mt-1 text-[16px] font-semibold text-[#f8fafc] leading-snug truncate">
-                    Senior AI Engineer &middot; TechCorp
-                  </h4>
-                  <p id="careerRoleSubtext" class="mt-1 text-xs text-[#7f8ca8] leading-relaxed">
-                    CV-aligned role &middot; application draft prepared
-                  </p>
+                  <div id="careerMatchCount" class="text-xs text-[#94a3b8]"><!--FREEDA_CAREER_COUNT--></div>
+                  <h4 id="careerRoleHeading" class="mt-1 text-[16px] font-semibold text-[#f8fafc] leading-snug truncate"><!--FREEDA_CAREER_ROLE--></h4>
+                  <p id="careerRoleSubtext" class="mt-1 text-xs text-[#7f8ca8] leading-relaxed"><!--FREEDA_CAREER_SUBTEXT--></p>
                 </div>
               </div>
 
               <!-- Expandable Matches / Draft Drawer inside Card -->
-              <div id="careerDrawer" class="hidden mt-4 p-3 rounded-md bg-[#091128]/90 border border-[#1e294f] text-xs space-y-2.5"></div>
+              <div id="careerDrawer" class="hidden mt-4 p-3 rounded-md bg-[#091128]/90 border border-[#1e294f] text-xs space-y-2.5"><!--FREEDA_CAREER_DRAWER--></div>
             </div>
 
             <!-- Bottom Outlined Action Buttons -->
@@ -1227,12 +1175,28 @@
                 Review matches
               </button>
               <button
-                id="openDraftBtn"
+                id="viewPipelineBtn"
                 type="button"
                 class="px-3.5 py-2 rounded-md bg-[#0d1530] hover:bg-[#152047] border border-[#243261] text-xs font-medium text-[#cbd5e1] transition-colors cursor-pointer"
               >
-                Open draft
+                View pipeline
               </button>
+            </div>
+          </article>
+
+          <!-- CAREER PIPELINE WIDGET (new in CA6) -->
+          <article id="career-pipeline-card" class="cos-card p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 7h18M6 12h12M10 17h4" />
+                </svg>
+                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Career pipeline</h3>
+                <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300"><!--FREEDA_CAREER_BADGE--></span>
+              </div>
+            </div>
+            <div id="careerPipelineList" class="mt-4 divide-y divide-[#1e294f]">
+              <!--FREEDA_CAREER_ROWS-->
             </div>
           </article>
 
@@ -1802,129 +1766,35 @@
       // =========================================================================
       // CHIEF OF STAFF WIDGET INTERACTIONS
       // =========================================================================
-      // 1. Career Briefing Widget ("Review matches" & "Open draft" + 2-Step Approval)
+      // 1. Career widgets. The briefing drawer is server-rendered by the host
+      //    (home_html); the pipeline rows and the intro buttons ask the host to
+      //    persist a state change, which re-renders this page.
       const reviewMatchesBtn = document.getElementById('reviewMatchesBtn');
-      const openDraftBtn = document.getElementById('openDraftBtn');
+      const viewPipelineBtn = document.getElementById('viewPipelineBtn');
       const careerDrawer = document.getElementById('careerDrawer');
-      const careerMatchScore = document.getElementById('careerMatchScore');
-      const careerRoleHeading = document.getElementById('careerRoleHeading');
-      const careerStatusText = document.getElementById('careerStatusText');
+      const careerPipelineCard = document.getElementById('career-pipeline-card');
 
-      const careerMatches = [
-        { role: 'Senior AI Engineer · TechCorp', score: '9.2', note: 'Agentic orchestration & Python/Rust stack' },
-        { role: 'Staff ML Systems Engineer · AnvilAI', score: '8.9', note: 'Low-latency inference & tool-use pipelines' },
-        { role: 'Founding AI Architect · VektorLabs', score: '8.7', note: 'Autonomous workflow runtime & evals' }
-      ];
-
-      let activeCareerPanel = null;
-      let careerApprovalStep = 1;
-
-      function renderCareerMatches() {
-        careerDrawer.innerHTML =
-          '<div class="flex items-center justify-between text-[11px] text-[#7f8ca8] pb-1 border-b border-[#1e294f]">' +
-          '<span>Top 3 CV-Scored Matches (of 5)</span>' +
-          '<button type="button" id="closeCareerDrawer" class="text-slate-400 hover:text-white cursor-pointer">Close</button>' +
-          '</div>' +
-          careerMatches.map(function (m, idx) {
-            return (
-              '<button type="button" data-match-idx="' + idx + '" class="career-match-select w-full text-left p-2 rounded-lg hover:bg-[#131c3d] flex items-center justify-between gap-2 transition-colors cursor-pointer">' +
-              '<div>' +
-              '<div class="text-slate-200 font-medium">' + m.role + '</div>' +
-              '<div class="text-[11px] text-[#7f8ca8]">' + m.note + '</div>' +
-              '</div>' +
-              '<span class="text-sky-400 font-semibold shrink-0">' + m.score + '</span>' +
-              '</button>'
-            );
-          }).join('');
-
-        careerDrawer.classList.remove('hidden');
-
-        document.getElementById('closeCareerDrawer').addEventListener('click', function () {
-          careerDrawer.classList.add('hidden');
-          activeCareerPanel = null;
+      if (reviewMatchesBtn && careerDrawer) {
+        reviewMatchesBtn.addEventListener('click', function () {
+          careerDrawer.classList.toggle('hidden');
         });
-
-        careerDrawer.querySelectorAll('.career-match-select').forEach(function (item) {
-          item.addEventListener('click', function () {
-            const chosen = careerMatches[Number(item.dataset.matchIdx)];
-            careerMatchScore.textContent = chosen.score;
-            careerRoleHeading.textContent = chosen.role;
-            careerApprovalStep = 1;
-            renderCareerDraft();
-          });
+      }
+      if (viewPipelineBtn && careerPipelineCard) {
+        viewPipelineBtn.addEventListener('click', function () {
+          careerPipelineCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
         });
       }
 
-      function renderCareerDraft() {
-        const stepLabel = careerApprovalStep === 1
-          ? 'Approve Step 1: Open Browser'
-          : careerApprovalStep === 2
-            ? 'Approve Step 2: Submit Form'
-            : 'Application Submitted ✓';
-
-        const btnClass = careerApprovalStep === 3
-          ? 'px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[11px] font-medium'
-          : 'btn-approve px-3 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer';
-
-        careerDrawer.innerHTML =
-          '<div class="flex items-center justify-between text-[11px] text-[#7f8ca8] pb-1 border-b border-[#1e294f]">' +
-          '<span>Tailored Draft &middot; ' + careerRoleHeading.textContent + '</span>' +
-          '<button type="button" id="closeCareerDrawer" class="text-slate-400 hover:text-white cursor-pointer">Close</button>' +
-          '</div>' +
-          '<p class="text-[11px] text-[#cbd5e1] leading-relaxed">' +
-          '&ldquo;Highlighting 6+ years building autonomous multi-agent schedulers, deterministic tool-use runtimes, and low-latency retrieval pipelines aligned with your core stack.&rdquo;' +
-          '</p>' +
-          '<div class="pt-1 flex items-center justify-between gap-2">' +
-          '<span class="text-[11px] text-[#7f8ca8]">2-step human gate</span>' +
-          '<button type="button" id="careerStepActionBtn" class="' + btnClass + '"' + (careerApprovalStep === 3 ? ' disabled' : '') + '>' + stepLabel + '</button>' +
-          '</div>';
-
-        careerDrawer.classList.remove('hidden');
-
-        document.getElementById('closeCareerDrawer').addEventListener('click', function () {
-          careerDrawer.classList.add('hidden');
-          activeCareerPanel = null;
-        });
-
-        const stepBtn = document.getElementById('careerStepActionBtn');
-        if (stepBtn && careerApprovalStep < 3) {
-          stepBtn.addEventListener('click', function () {
-            if (careerApprovalStep === 1) {
-              careerApprovalStep = 2;
-              careerStatusText.textContent = 'Browser staged';
-              careerStatusText.className = 'text-xs font-medium text-sky-400';
-              renderCareerDraft();
-            } else if (careerApprovalStep === 2) {
-              careerApprovalStep = 3;
-              careerStatusText.textContent = 'Applied ✓';
-              careerStatusText.className = 'text-xs font-medium text-emerald-400';
-              renderCareerDraft();
-            }
-          });
+      function careerAction(action, id) {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ freeda: 'career', action: action, id: id || '' }, '*');
         }
       }
-
-      if (reviewMatchesBtn && openDraftBtn && careerDrawer) {
-        reviewMatchesBtn.addEventListener('click', function () {
-          if (activeCareerPanel === 'matches' && !careerDrawer.classList.contains('hidden')) {
-            careerDrawer.classList.add('hidden');
-            activeCareerPanel = null;
-          } else {
-            activeCareerPanel = 'matches';
-            renderCareerMatches();
-          }
+      document.querySelectorAll('.career-action-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          careerAction(btn.dataset.careerAction, btn.dataset.careerId);
         });
-
-        openDraftBtn.addEventListener('click', function () {
-          if (activeCareerPanel === 'draft' && !careerDrawer.classList.contains('hidden')) {
-            careerDrawer.classList.add('hidden');
-            activeCareerPanel = null;
-          } else {
-            activeCareerPanel = 'draft';
-            renderCareerDraft();
-          }
-        });
-      }
+      });
 
       // 2. Plan Card Background Sub-Agent Execution Approvals
       document.querySelectorAll('.plan-approve-btn').forEach(function (btn) {
