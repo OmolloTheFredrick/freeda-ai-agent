@@ -113,7 +113,8 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   two-card `start`/`cancel`/`status` flow (fill from approved values only, screenshot,
   submit only after card #2); `profile.json` gained a `contact` object; `playwright` and
   `greenlet` are pinned (decision D8); `tests/test_career_apply.py` (19). All five career
-  tools are now built.
+  tools are now built. CA6 wires the desktop Home briefing and pipeline widgets
+  (`workspace._career_html`, decision 0172); the mobile endpoint and card remain open.
 - **Open questions / UNKNOWN.** The workspace notice bridge method and the final
   UI wiring (CA6); the exact Exa posting field format (CA2 parses defensively); the
   fact check can flag a legitimate synonym the CV does not carry; D6's optional

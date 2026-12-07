@@ -1464,3 +1464,26 @@ Status: built 2026-12-07 behind `FREEDA_CAREER_APPLY` (default off; also needs
   form); tailored files are Markdown, so an ATS that requires PDF is not served
   (D6's optional pandoc export); the workspace/phone review UI is CA6.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_apply.py -q`.
+
+### CA6 career UI — desktop Home slice done (0172)
+
+Status: desktop Home slice built 2026-12-07 behind `FREEDA_CAREER` (default off);
+the mobile endpoint and phone card remain open. Plan: `docs/CAREER_AGENT_PLAN.md`.
+
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca6-ui` · Commits: `0c912ff`
+- What shipped: `workspace._career_html()` fills the existing Home
+  `career-briefing-card` (score gauge, match count, top role, reasons drawer,
+  status) and a new `career-pipeline-card` from `career.store` and the daily
+  `briefing`. `WorkspaceApi.career_shortlist` / `career_dismiss` persist a job's
+  state; the Home iframe posts `{freeda:'career', action, id}` and
+  `workspace_improvements.html` routes it to the API, then re-renders `home_html`.
+- Verification (2026-12-07): `tests/test_career_home.py` **6 passed**; full suite
+  **1,389 passed, 5 failed** (the same 5 pre-existing failures). No live desktop
+  window was opened.
+- Flag-off behaviour: unchanged — both widgets render an "off" state and no
+  career file or database is touched.
+- Decisions: 0172.
+- Open items: the mobile endpoint (`career.briefing`) and phone card; the static
+  "Career Apply" approval card in Home is still demo markup (a real apply goes
+  through the approvals broker from the chat/tool path); no live UI pass yet.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_home.py -q`.

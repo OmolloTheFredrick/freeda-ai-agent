@@ -69,6 +69,7 @@ Format follows the spec: question, finding, consequence.
 - `0168-career-ca4-tailoring.md` — CA4: one no-tools drafting call produces `cv.md` and `cover.md` in `applications/<job_id>/`, and a deterministic fact check flags any employer, year, degree, percentage, metric or name absent from the CV before the job is marked tailored.
 - `0169-career-ca5-apply.md` — CA5: a narrow Playwright wrapper (no `evaluate`) with an ATS allowlist and LinkedIn/Indeed exclusion drives a two-card apply — fill from approved values only, screenshot, then submit only after card #2 — behind `FREEDA_CAREER_APPLY`.
 - `0170-mobile-turn-completion-survives-socket-close.md` — a mobile chat socket close is an uncertain delivery outcome; keep the turn pending and reconcile its saved reply and status from the bridge journal after reconnect.
+- `0172-career-ca6-home-widgets.md` — CA6 desktop Home slice: fill the career-briefing-card and add a career-pipeline-card from the job store and daily briefing, with shortlist/dismiss through the Home postMessage path; the mobile card remains open.
 
 ## Template
 

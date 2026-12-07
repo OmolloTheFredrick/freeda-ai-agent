@@ -476,6 +476,10 @@ ATS pages are untested. Status: `docs/IMPLEMENTATION_PLAN.md`.
 
 ### CA6 — UI
 
+**Status:** desktop Home slice done 2026-12-07 — the Home `career-briefing-card` is
+wired and a `career-pipeline-card` added (decision 0172; `IMPLEMENTATION_PLAN.md`
+CA6). The mobile endpoint and phone card remain open.
+
 - Add the workspace Career panel and the mobile endpoint and card.
 - Tests:
   - the endpoint requires owner auth and returns the briefing JSON;

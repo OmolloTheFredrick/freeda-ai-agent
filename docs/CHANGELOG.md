@@ -1,3 +1,21 @@
+## 2026-12-07 — career UI (CA6): Home briefing + pipeline widgets (0172)
+
+- Why: CA0–CA5 built the career engine, but its only surface was chat tools and
+  the Home page's career card was static demo data.
+- What changed: `workspace._career_html()` now fills the existing
+  `career-briefing-card` (score gauge, match count, top role, reasons, status) and
+  a new `career-pipeline-card` from the owner's job store and daily briefing.
+  `WorkspaceApi.career_shortlist` / `career_dismiss` persist a job's state, reached
+  through the existing Home iframe `postMessage` path
+  (`workspace_improvements.html`). All behind `FREEDA_CAREER`.
+- Flags: `FREEDA_CAREER` (default off); off renders an "off" state and touches no
+  career file or database.
+- Verification (2026-12-07): `tests/test_career_home.py` 6 passed; full suite
+  **1,389 passed, 5 failed** (the same 5 pre-existing failures). No live desktop
+  window was opened.
+- Rollback: `git revert 0c912ff`.
+- References: decision 0172; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+
 ## 2026-12-07 — repository cleanup: main current, branches pruned
 
 - Why: the trunk had not moved since 2026-11-26 while 252 commits lived on feature branches;
