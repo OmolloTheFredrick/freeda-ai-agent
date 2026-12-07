@@ -1,4 +1,4 @@
-# 0067: The TV player reads the bridge token, and reports real player errors
+# 0171: The TV player reads the bridge token, and reports real player errors
 
 - Date: 2026-11-27
 - Status: accepted
@@ -47,4 +47,6 @@ plays (advancing frames and position), add-to-queue moves the shared store 1 to 
 and Music opens with Search/Queue/Playlists.
 
 Branch `fix/tv-bridge-token-and-player-error` (off `main`). Numbers 0061 to 0066
-are taken by other in-flight branches, so this record is 0067.
+were taken by other in-flight branches, so this record was written as 0067; it is
+renumbered 0171 on merge because 0067 is owned by the code-session rotation
+record.
