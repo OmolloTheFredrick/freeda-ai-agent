@@ -39,6 +39,10 @@ saved.json
 *.bak2
 .DS_Store
 
+# Local scratch / one-off reference files kept for history, not source
+orb_widget_gemini.py
+workspace_ide_methods.patch
+
 # Editor / IDE
 .idea/
 
