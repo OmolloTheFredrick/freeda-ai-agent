@@ -1898,6 +1898,7 @@
       } else if (msg.freeda === 'career') {
         if (msg.action === 'shortlist' && msg.id) await bridgeCall('career_shortlist', String(msg.id));
         else if (msg.action === 'dismiss' && msg.id) await bridgeCall('career_dismiss', String(msg.id));
+        else if (msg.action === 'add_link' && msg.url) await bridgeCall('career_add_link', String(msg.url));
       } else {
         if (msg.action === 'add') await bridgeCall('reminders_add', String(msg.text || ''), String(msg.due || ''));
         else if (msg.action === 'done' && msg.id) await bridgeCall('reminders_done', String(msg.id));

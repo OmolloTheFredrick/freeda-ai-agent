@@ -1198,6 +1198,17 @@
             <div id="careerPipelineList" class="mt-4 divide-y divide-[#1e294f]">
               <!--FREEDA_CAREER_ROWS-->
             </div>
+            <form id="careerLinkForm" class="mt-4 flex items-center gap-2">
+              <input
+                id="careerLinkInput"
+                type="url"
+                placeholder="Paste a job link to score and add…"
+                class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]"
+              />
+              <button type="submit" class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0">
+                Add link
+              </button>
+            </form>
           </article>
 
           <!-- 07:00 Daily Reflection Card -->
@@ -1785,9 +1796,9 @@
         });
       }
 
-      function careerAction(action, id) {
+      function careerAction(action, id, url) {
         if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ freeda: 'career', action: action, id: id || '' }, '*');
+          window.parent.postMessage({ freeda: 'career', action: action, id: id || '', url: url || '' }, '*');
         }
       }
       document.querySelectorAll('.career-action-btn').forEach(function (btn) {
@@ -1795,6 +1806,17 @@
           careerAction(btn.dataset.careerAction, btn.dataset.careerId);
         });
       });
+      const careerLinkForm = document.getElementById('careerLinkForm');
+      const careerLinkInput = document.getElementById('careerLinkInput');
+      if (careerLinkForm && careerLinkInput) {
+        careerLinkForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          const url = (careerLinkInput.value || '').trim();
+          if (!url) return;
+          careerAction('add_link', '', url);
+          careerLinkInput.value = '';
+        });
+      }
 
       // 2. Plan Card Background Sub-Agent Execution Approvals
       document.querySelectorAll('.plan-approve-btn').forEach(function (btn) {

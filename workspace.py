@@ -6766,8 +6766,13 @@ class WorkspaceApi:
         """Dismiss a job so it never comes back (owner only)."""
         return self._career_action("dismiss", jid)
 
+    def career_add_link(self, url: str = "") -> dict[str, Any]:
+        """Fetch, score and add one pasted job link (owner only); the widget calls this."""
+        return self._career_action("add_link", "", {"url": url})
+
     @staticmethod
-    def _career_action(action: str, jid: str) -> dict[str, Any]:
+    def _career_action(action: str, jid: str,
+                       extra: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         try:
             from freeda_core import career
             from freeda_core.career import store
@@ -6776,13 +6781,19 @@ class WorkspaceApi:
         if not career.enabled():
             return {"ok": False, "error": "the career agent is off (FREEDA_CAREER=0)"}
         try:
+            if action == "add_link":
+                import asyncio
+
+                from freeda_core.career import link
+                row = asyncio.run(link.add(str((extra or {}).get("url") or "")))
+                return {"ok": bool(row), "job": row}
             if action == "shortlist":
                 ok = store.set_state(str(jid or ""), "shortlisted")
             else:
                 ok = store.dismiss(str(jid or ""))
         except PermissionError as exc:
             return {"ok": False, "error": str(exc)}
-        except (ValueError, KeyError) as exc:
+        except (ValueError, KeyError, RuntimeError, OSError) as exc:
             return {"ok": False, "error": str(exc)}
         return {"ok": bool(ok)}
 

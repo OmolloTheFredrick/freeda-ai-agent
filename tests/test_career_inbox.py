@@ -1,0 +1,78 @@
+"""CA6 inbox source: job-alert mail becomes de-duped leads (fake Gmail service)."""
+from __future__ import annotations
+
+import asyncio
+import base64
+
+import pytest
+
+from freeda_core.career import inbox
+
+
+@pytest.fixture(autouse=True)
+def _career_on(monkeypatch):
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+
+
+def _b64(text: str) -> str:
+    return base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii")
+
+
+class _Exec:
+    def __init__(self, value):
+        self._value = value
+
+    def execute(self):
+        return self._value
+
+
+class _Messages:
+    def __init__(self, listing, messages):
+        self._listing, self._messages = listing, messages
+
+    def list(self, **kwargs):
+        return _Exec(self._listing)
+
+    def get(self, **kwargs):
+        return _Exec(self._messages[kwargs["id"]])
+
+
+class _Users:
+    def __init__(self, listing, messages):
+        self._messages = _Messages(listing, messages)
+
+    def messages(self):
+        return self._messages
+
+
+class _Service:
+    def __init__(self, listing, messages):
+        self._users = _Users(listing, messages)
+
+    def users(self):
+        return self._users
+
+
+def _message(subject: str, body: str) -> dict:
+    return {"payload": {"headers": [{"name": "Subject", "value": subject}],
+                        "body": {"data": _b64(body)}}}
+
+
+def test_scan_extracts_one_lead_and_remembers_it(freeda_home):
+    url = "https://www.linkedin.com/jobs/view/4012345678/?trk=alert"
+    listing = {"messages": [{"id": "m1"}]}
+    messages = {"m1": _message("Zipline Senior Software Engineer",
+                               f"See this job: {url}")}
+    leads = asyncio.run(inbox.scan(service=_Service(listing, messages), limit=5))
+    assert len(leads) == 1
+    assert leads[0]["title"] == "Zipline Senior Software Engineer"
+    assert leads[0]["url"].startswith("https://www.linkedin.com/jobs/view/4012345678")
+    assert leads[0]["source"] == "email"
+    # a second scan does not re-add the same message
+    assert asyncio.run(inbox.scan(service=_Service(listing, messages), limit=5)) == []
+
+
+def test_non_job_links_are_skipped(freeda_home):
+    listing = {"messages": [{"id": "m2"}]}
+    messages = {"m2": _message("Weekly newsletter", "Read https://example.com/blog")}
+    assert asyncio.run(inbox.scan(service=_Service(listing, messages), limit=5)) == []
