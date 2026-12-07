@@ -29,6 +29,7 @@ Check `ls docs/` before relying on this list; it was written from the files know
 | `TOOLS.md` | Registry of new tools and changes to existing tools: each entry states what it does, how it is wired, its gate, its tests, and what is UNKNOWN. | You, per tool |
 | `docs/PROJECT_ATLAS.md` | Structural map only. It is out of date on status. | Refresh structure when asked; never cite it for status |
 | `REPOCLEANUP.md` | History only: a 2026-10-19 repository cleanup proposal, now superseded. | Header note only |
+| `REPO_CLEANUP_TODO.md` | Repository cleanup status: what landed on 2026-12-07 and the remaining tasks. | You; update as items complete |
 | `machine-specs.txt` | Local hardware and LM Studio note for the owner's machine; not project architecture. | You, when the hardware changes |
 
 Authority order for a fact: **the code**, then the decision records that verified it, then the spec, then

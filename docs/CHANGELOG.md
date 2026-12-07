@@ -1,3 +1,21 @@
+## 2026-12-07 — repository cleanup: main current, branches pruned
+
+- Why: the trunk had not moved since 2026-11-26 while 252 commits lived on feature branches;
+  the owner asked to clean up.
+- What changed: `main` fast-forwarded `1645d84` → `e6e1eaf`, absorbing seven offshoot branches
+  (`system_diagnostics`, media radio (`FREEDA_RADIO`), the TV bridge-token/error fix, the
+  voice-fingerprint plan, the project-atlas refresh, the "never work on main" rule, and the
+  desktop/mobile turn-completion work); the absorbed TV record was renumbered `0067` → `0171`;
+  local branches pruned 36 → 5; eleven clean worktrees removed; `.gitignore` now ignores two
+  local scratch files. Remaining tasks are listed in `docs/REPO_CLEANUP_TODO.md`.
+- Flags: none; existing feature flags and their defaults are unchanged.
+- Verification (2026-12-07): `pytest tests/` 5 failed / 1349 passed → 5 failed / 1383 passed
+  (the same five pre-existing failures); `eval_memory` 41/41; `eval_recall` 11/11. The bridge
+  re-exec'd onto `main` at 13:56 (pid unchanged); the desktop workspace restart is the owner's.
+- Rollback: every ref is in `freeda-pre-cleanup-2026-12-07.bundle` and the reflog; `main` can
+  be reset to `1645d84`.
+- References: `docs/REPO_CLEANUP_TODO.md`, `docs/REPOCLEANUP.md`; decisions 0166, 0170, 0171.
+
 ## 2026-12-07 — mobile restores completed replies after a socket close (0170)
 
 - Why: a code turn can finish and save its reply after the phone's WebSocket
