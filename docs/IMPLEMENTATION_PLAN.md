@@ -1487,3 +1487,27 @@ the mobile endpoint and phone card remain open. Plan: `docs/CAREER_AGENT_PLAN.md
   "Career Apply" approval card in Home is still demo markup (a real apply goes
   through the approvals broker from the chat/tool path); no live UI pass yet.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_home.py -q`.
+
+### CA7 career job sources — link paste + email inbox done (0173)
+
+Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
+`docs/CAREER_AGENT_PLAN.md`.
+
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca6-ui` · Commits: `6ec0ed6`
+- What shipped: `freeda_core/career/link.py` (`add`: fetch a posting over plain
+  HTTP with an `exa_fetch` fallback, extract title/company/location from JSON-LD
+  then `og:`/`<title>`, tidy a Greenhouse board token, score with the fetched
+  snippet) and `freeda_core/career/inbox.py` (`scan`: the Gmail job-alert query,
+  a job-board/ATS link filter, quoted-role titles, seen-message tracking). The
+  `career_jobs` tool gains `add_link` and `from_email`; the Home career-pipeline
+  widget gains a "paste a job link" field.
+- Verification (2026-12-07): `tests/test_career_link.py` (4) and
+  `tests/test_career_inbox.py` (2) passed; full suite **1,398 passed, 5 failed**
+  (the same 5 pre-existing). Live: the Canonical Greenhouse link added and scored
+  **72** (`briefed`); the inbox scan produced **19** LinkedIn leads.
+- Flag-off behaviour: unchanged — neither action is reachable.
+- Decisions: 0173.
+- Open items: email leads link to LinkedIn (manual apply) and are not fetched for
+  a description; the inbox is not wired into the daily run yet; no live UI pass
+  for the paste field.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_link.py tests/test_career_inbox.py -q`.

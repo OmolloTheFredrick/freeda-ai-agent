@@ -1,3 +1,22 @@
+## 2026-12-07 — career job sources: paste a link and read the inbox (0173)
+
+- Why: the owner wanted to add leads by pasting a link and to pull job alerts from
+  email, not only from the Exa search.
+- What changed: `career_jobs action=add_link(url)` fetches a posting (plain HTTP,
+  `exa_fetch` fallback), extracts title/company/location (JSON-LD → `og:`/`<title>`),
+  scores it with the fetched description and adds it to the pipeline; the Home
+  career-pipeline widget gains a "paste a job link" field.
+  `career_jobs action=from_email(n)` reads job-alert mail, keeps job-board/ATS
+  links, takes the quoted role as the title, and stores the leads. New modules
+  `freeda_core/career/link.py` and `inbox.py`. Behind `FREEDA_CAREER`.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-07): `tests/test_career_link.py` (4) and
+  `tests/test_career_inbox.py` (2) passed; full suite **1,398 passed, 5 failed**
+  (the same 5 pre-existing). Live: the Canonical Greenhouse link scored **72**
+  (`briefed`); the inbox scan found **19** leads.
+- Rollback: `git revert 6ec0ed6`.
+- References: decision 0173; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+
 ## 2026-12-07 — career UI (CA6): Home briefing + pipeline widgets (0172)
 
 - Why: CA0–CA5 built the career engine, but its only surface was chat tools and

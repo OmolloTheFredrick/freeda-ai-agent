@@ -487,6 +487,16 @@ CA6). The mobile endpoint and phone card remain open.
 - Do one live UI pass, announce it in the turn, then restart and verify both
   processes.
 
+### CA7 — Job sources (link paste + email inbox)
+
+**Status:** done 2026-12-07 (decision 0173; `IMPLEMENTATION_PLAN.md` CA7).
+
+- `career_jobs action=add_link(url)`: fetch a pasted posting, score it with its
+  description, and add it to the pipeline; the Home widget has a paste field.
+- `career_jobs action=from_email(n)`: read job-alert mail, keep job-board/ATS
+  links, and store the leads. LinkedIn links remain manual-apply.
+- Open: fetch a description for email leads; wire the inbox into the daily run.
+
 Each phase ends with:
 - an `IMPLEMENTATION_PLAN.md` entry;
 - a `CHANGELOG.md` entry;

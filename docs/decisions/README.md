@@ -70,6 +70,7 @@ Format follows the spec: question, finding, consequence.
 - `0169-career-ca5-apply.md` — CA5: a narrow Playwright wrapper (no `evaluate`) with an ATS allowlist and LinkedIn/Indeed exclusion drives a two-card apply — fill from approved values only, screenshot, then submit only after card #2 — behind `FREEDA_CAREER_APPLY`.
 - `0170-mobile-turn-completion-survives-socket-close.md` — a mobile chat socket close is an uncertain delivery outcome; keep the turn pending and reconcile its saved reply and status from the bridge journal after reconnect.
 - `0172-career-ca6-home-widgets.md` — CA6 desktop Home slice: fill the career-briefing-card and add a career-pipeline-card from the job store and daily briefing, with shortlist/dismiss through the Home postMessage path; the mobile card remains open.
+- `0173-career-job-sources-link-and-email.md` — CA7 job sources: `career_jobs add_link` fetches and scores a pasted posting, and `from_email` pulls job-board/ATS links from job-alert mail; LinkedIn leads stay manual-apply.
 
 ## Template
 
