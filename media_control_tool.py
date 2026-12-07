@@ -153,11 +153,28 @@ _DESCRIPTION_BASE = (
 )
 
 
+class _LiveToolField:
+    """A tool field computed when read, on the class or on an instance.
+
+    ``MediaControlTool.parameters`` (class access) and
+    ``MediaControlTool().parameters`` (instance access) both return the live
+    value, so the radio verbs can follow ``FREEDA_RADIO`` at call time while the
+    older class-level checks keep working.
+    """
+
+    def __init__(self, fn):
+        self._fn = fn
+        self.__doc__ = getattr(fn, "__doc__", None)
+
+    def __get__(self, obj, owner=None):
+        return self._fn(obj if obj is not None else owner())
+
+
 class MediaControlTool(BaseTool):
     name = "media"
     BASE_ACTIONS = ("play", "info", "genres", "history", "link", "tv_state", *SHARED, *PHONE_ONLY)
 
-    @property
+    @_LiveToolField
     def description(self) -> str:
         if not radio_enabled():
             return _DESCRIPTION_BASE
@@ -168,7 +185,7 @@ class MediaControlTool(BaseTool):
             "A station id that is not saved is reported with the saved list, never played."
         )
 
-    @property
+    @_LiveToolField
     def parameters(self) -> Dict[str, Any]:
         actions = list(self.BASE_ACTIONS)
         if radio_enabled():
