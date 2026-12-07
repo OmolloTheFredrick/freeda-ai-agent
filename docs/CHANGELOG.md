@@ -1,3 +1,19 @@
+## 2026-12-07 — career descriptions persist; inbox in the daily run (0174)
+
+- Why: scoring saw only title/company/location, and re-scoring would have needed a
+  re-fetch; the inbox was a manual action only.
+- What changed: a `description` column on the job store (migrated in place);
+  `link` fetches the description with `exa_fetch` and persists it; `daily` scores
+  from the stored text; `career_jobs rescore` re-scores stored postings with no
+  fetch; `daily.run` pulls job-alert mail behind `FREEDA_CAREER_EMAIL` (default off).
+- Flags: `FREEDA_CAREER` (career) + `FREEDA_CAREER_EMAIL` (inbox, default off).
+- Verification (2026-12-07): link/inbox/store/daily tests (27) passed; full suite
+  **1,401 passed, 5 failed** (the same 5 pre-existing). Live: the Canonical
+  description (5,708 chars) persisted and re-scored to **63** (`briefed`) with no
+  re-fetch.
+- Rollback: `git revert d731e33`.
+- References: decision 0174; `docs/CAREER_AGENT_PLAN.md`.
+
 ## 2026-12-07 — career job sources: paste a link and read the inbox (0173)
 
 - Why: the owner wanted to add leads by pasting a link and to pull job alerts from

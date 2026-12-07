@@ -71,6 +71,7 @@ Format follows the spec: question, finding, consequence.
 - `0170-mobile-turn-completion-survives-socket-close.md` — a mobile chat socket close is an uncertain delivery outcome; keep the turn pending and reconcile its saved reply and status from the bridge journal after reconnect.
 - `0172-career-ca6-home-widgets.md` — CA6 desktop Home slice: fill the career-briefing-card and add a career-pipeline-card from the job store and daily briefing, with shortlist/dismiss through the Home postMessage path; the mobile card remains open.
 - `0173-career-job-sources-link-and-email.md` — CA7 job sources: `career_jobs add_link` fetches and scores a pasted posting, and `from_email` pulls job-board/ATS links from job-alert mail; LinkedIn leads stay manual-apply.
+- `0174-career-description-persistence.md` — persist each posting's description (Exa fetch + a `description` column, migrated in place), score from it, add `career_jobs rescore`, and pull the inbox into `daily.run` behind `FREEDA_CAREER_EMAIL`.
 
 ## Template
 

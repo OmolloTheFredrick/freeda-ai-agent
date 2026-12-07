@@ -489,13 +489,15 @@ CA6). The mobile endpoint and phone card remain open.
 
 ### CA7 — Job sources (link paste + email inbox)
 
-**Status:** done 2026-12-07 (decision 0173; `IMPLEMENTATION_PLAN.md` CA7).
+**Status:** done 2026-12-07 (decisions 0173, 0174; `IMPLEMENTATION_PLAN.md` CA7).
 
-- `career_jobs action=add_link(url)`: fetch a pasted posting, score it with its
-  description, and add it to the pipeline; the Home widget has a paste field.
+- `career_jobs action=add_link(url)`: Exa-fetch the posting, persist its
+  description, score from it, and add it to the pipeline; the Home widget has a
+  paste field.
 - `career_jobs action=from_email(n)`: read job-alert mail, keep job-board/ATS
-  links, and store the leads. LinkedIn links remain manual-apply.
-- Open: fetch a description for email leads; wire the inbox into the daily run.
+  links, and store the leads; `daily.run` pulls them behind `FREEDA_CAREER_EMAIL`.
+- `career_jobs action=rescore`: re-score stored postings from their descriptions.
+- Open: LinkedIn links remain manual-apply.
 
 Each phase ends with:
 - an `IMPLEMENTATION_PLAN.md` entry;

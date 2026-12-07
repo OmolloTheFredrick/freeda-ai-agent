@@ -1493,21 +1493,26 @@ the mobile endpoint and phone card remain open. Plan: `docs/CAREER_AGENT_PLAN.md
 Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
 `docs/CAREER_AGENT_PLAN.md`.
 
-- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca6-ui` · Commits: `6ec0ed6`
-- What shipped: `freeda_core/career/link.py` (`add`: fetch a posting over plain
-  HTTP with an `exa_fetch` fallback, extract title/company/location from JSON-LD
-  then `og:`/`<title>`, tidy a Greenhouse board token, score with the fetched
-  snippet) and `freeda_core/career/inbox.py` (`scan`: the Gmail job-alert query,
-  a job-board/ATS link filter, quoted-role titles, seen-message tracking). The
-  `career_jobs` tool gains `add_link` and `from_email`; the Home career-pipeline
-  widget gains a "paste a job link" field.
-- Verification (2026-12-07): `tests/test_career_link.py` (4) and
-  `tests/test_career_inbox.py` (2) passed; full suite **1,398 passed, 5 failed**
-  (the same 5 pre-existing). Live: the Canonical Greenhouse link added and scored
-  **72** (`briefed`); the inbox scan produced **19** LinkedIn leads.
-- Flag-off behaviour: unchanged — neither action is reachable.
-- Decisions: 0173.
-- Open items: email leads link to LinkedIn (manual apply) and are not fetched for
-  a description; the inbox is not wired into the daily run yet; no live UI pass
-  for the paste field.
+- Flag: `FREEDA_CAREER` (default 0); email source `FREEDA_CAREER_EMAIL` (default 0) · Branch: `feat/career-ca6-ui` · Commits: `6ec0ed6`, `d731e33`
+- What shipped: `freeda_core/career/link.py` (`add`: fetch a posting's
+  description with `exa_fetch`, plain HTTP for `og:`/JSON-LD metadata, tidy a
+  Greenhouse board token, score from the stored description) and
+  `freeda_core/career/inbox.py` (`scan`: the Gmail job-alert query, a
+  job-board/ATS link filter, quoted-role titles, seen-message tracking). The store
+  keeps each posting's `description` (new column, migrated in place); scoring uses
+  it and `career_jobs rescore` re-scores from it with no fetch. The `career_jobs`
+  tool gains `add_link`, `from_email` and `rescore`; the inbox is pulled into
+  `daily.run` behind `FREEDA_CAREER_EMAIL`; the Home career-pipeline widget gains
+  a "paste a job link" field.
+- Verification (2026-12-07): `tests/test_career_link.py` (4),
+  `tests/test_career_inbox.py` (5), plus the store/daily suites (27) passed; full
+  suite **1,401 passed, 5 failed** (the same 5 pre-existing). Live: the Canonical
+  Greenhouse link added and scored; its Exa description (5,708 chars) persisted
+  and re-scored to `63` (`briefed`) with no re-fetch; the inbox scan produced
+  **19** LinkedIn leads.
+- Flag-off behaviour: unchanged — neither action is reachable and the daily run
+  does not read mail.
+- Decisions: 0173, 0174.
+- Open items: email leads link to LinkedIn (manual apply); no live UI pass for the
+  paste field.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_link.py tests/test_career_inbox.py -q`.

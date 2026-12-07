@@ -115,8 +115,8 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   `greenlet` are pinned (decision D8); `tests/test_career_apply.py` (19). All five career
   tools are now built. CA6 wires the desktop Home briefing and pipeline widgets
   (`workspace._career_html`, decision 0172); the mobile endpoint and card remain open.
-  CA7 adds `add_link` (paste a URL) and `from_email` (Gmail job alerts) to `career_jobs`
-  (decision 0173).
+  CA7 adds `add_link` (paste a URL), `from_email` (Gmail job alerts) and `rescore` to
+  `career_jobs`, and persists each posting's description (decisions 0173, 0174).
 - **Open questions / UNKNOWN.** The workspace notice bridge method and the final
   UI wiring (CA6); the exact Exa posting field format (CA2 parses defensively); the
   fact check can flag a legitimate synonym the CV does not carry; D6's optional
