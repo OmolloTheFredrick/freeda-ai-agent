@@ -94,6 +94,7 @@ def run(*, now: Optional[float] = None,
         return written
 
     postings = _search_blocking(prefs, cap)
+    postings.extend(_email_blocking(cap))
     counts["seen"] = len(postings)
     for posting in postings:
         outcome = store.upsert(posting)
@@ -161,9 +162,24 @@ def _search_blocking(prefs: dict[str, Any], cap: int) -> list[dict[str, Any]]:
     return asyncio.run(search.from_prefs(prefs, limit=cap))
 
 
+def _email_blocking(cap: int) -> list[dict[str, Any]]:
+    """Job-alert leads from the inbox, when the email source is enabled."""
+    import asyncio
+
+    from . import inbox
+
+    if not inbox.enabled():
+        return []
+    try:
+        return asyncio.run(inbox.scan(limit=cap))
+    except Exception:  # noqa: BLE001 - a mail failure must not stop the daily run
+        return []
+
+
 def _score_blocking(row: dict[str, Any], cv: str, client: Any) -> dict[str, Any]:
     import asyncio
 
     posting = {"url": row.get("canonical_url") or "", "title": row.get("title") or "",
-               "company": row.get("company") or "", "location": row.get("location") or ""}
+               "company": row.get("company") or "", "location": row.get("location") or "",
+               "snippet": row.get("description") or ""}
     return asyncio.run(score.score_posting(posting, cv, client=client))

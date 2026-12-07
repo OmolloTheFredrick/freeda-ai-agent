@@ -111,27 +111,42 @@ def _from_text(url: str, text: str) -> dict[str, Any]:
     title = next((line.lstrip("# ").strip() for line in lines if line.startswith("# ")), "")
     location = next((line for line in lines[1:6]
                      if _looks_like_place(line) and not line.startswith("#")), "")
+    snippet = _clean(text, 4000)
     return {"url": url, "title": _clean(title), "company": "",
-            "location": _clean(location, 80), "snippet": _clean(text, 4000),
-            "source": "link"}
+            "location": _clean(location, 80), "snippet": snippet,
+            "description": snippet, "source": "link"}
+
+
+async def _exa_text(url: str, tool: Any) -> str:
+    if tool is None:
+        from exa_tool import ExaFetchTool
+
+        tool = ExaFetchTool()
+    result = await tool.execute("career_link", {"url": url})
+    if getattr(result, "is_error", False):
+        return ""
+    return _result_text(result)
 
 
 async def fetch_posting(url: str, *, fetch_tool: Any = None, http: Any = None) -> dict[str, Any]:
-    """Plain HTTP first; fall back to the Exa fetch tool if that is blocked."""
+    """Exa fetch for the full description; plain HTTP for og/JSON-LD metadata."""
     import asyncio
 
+    description = await _exa_text(url, fetch_tool)
     try:
-        return await asyncio.to_thread(http or fetch, url)
-    except Exception:  # noqa: BLE001 - any HTTP failure falls back to Exa
-        if fetch_tool is None:
-            from exa_tool import ExaFetchTool
-
-            fetch_tool = ExaFetchTool()
-        result = await fetch_tool.execute("career_link", {"url": url})
-        text = _result_text(result)
-        if getattr(result, "is_error", False) or not text:
-            raise RuntimeError(text or "could not fetch the posting")
-        return _from_text(url, text)
+        posting = await asyncio.to_thread(http or fetch, url)
+    except Exception:  # noqa: BLE001 - metadata is best effort; Exa text is enough
+        posting = None
+    if posting is None:
+        if not description:
+            raise RuntimeError("could not fetch the posting")
+        posting = _from_text(url, description)
+    if description:
+        posting["description"] = description
+        posting["snippet"] = description[:4000]
+    else:
+        posting.setdefault("description", posting.get("snippet") or "")
+    return posting
 
 
 async def add(url: str, *, client: Any = None, fetch_tool: Any = None,
@@ -153,7 +168,7 @@ async def add(url: str, *, client: Any = None, fetch_tool: Any = None,
     result = await score.score_posting(
         {"url": canonical, "title": posting.get("title") or "",
          "company": posting.get("company") or "", "location": posting.get("location") or "",
-         "snippet": posting.get("snippet") or ""},
+         "snippet": posting.get("description") or posting.get("snippet") or ""},
         prof.read_cv(), client=client)
     store.set_score(jid, result.get("score"), result.get("reasons") or [])
     threshold = int(prof.read_prefs().get("threshold") or 0)

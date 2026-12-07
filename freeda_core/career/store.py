@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     location      TEXT NOT NULL DEFAULT '',
     source        TEXT NOT NULL DEFAULT '',
     posted_at     TEXT NOT NULL DEFAULT '',
+    description   TEXT NOT NULL DEFAULT '',
     first_seen    REAL NOT NULL,
     last_seen     REAL NOT NULL,
     text_hash     TEXT NOT NULL DEFAULT '',
@@ -77,6 +78,11 @@ def _connect() -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.executescript(_SCHEMA)
+    # Migrate a pre-description store in place (SQLite ADD COLUMN is cheap).
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)")}
+    if "description" not in columns:
+        conn.execute("ALTER TABLE jobs ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+        conn.commit()
     if fresh:
         try:
             path.chmod(0o600)
@@ -117,6 +123,7 @@ def upsert(posting: dict[str, Any], *, now: Optional[float] = None) -> dict[str,
     location = _text(posting.get("location"))
     source = _text(posting.get("source"), 80)
     posted_at = _text(posting.get("posted_at"), 40)
+    description = _text(posting.get("description") or posting.get("snippet"), 20_000)
     text_hash = _text(posting.get("text_hash"), 64)
     conn = _connect()
     try:
@@ -129,16 +136,17 @@ def upsert(posting: dict[str, Any], *, now: Optional[float] = None) -> dict[str,
         if existing is not None:
             conn.execute(
                 "UPDATE jobs SET last_seen = ?, text_hash = COALESCE(NULLIF(?,''), text_hash), "
+                "description = COALESCE(NULLIF(?,''), description), "
                 "canonical_url = COALESCE(NULLIF(?,''), canonical_url), updated_at = ? WHERE id = ?",
-                (ts, text_hash, canonical, ts, existing["id"]))
+                (ts, text_hash, description, canonical, ts, existing["id"]))
             conn.commit()
             return {"id": existing["id"], "created": False,
                     "dismissed": existing["state"] == "dismissed"}
         conn.execute(
             "INSERT INTO jobs (id, canonical_url, title, company, location, source, "
-            "posted_at, first_seen, last_seen, text_hash, state, updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,'new',?)",
-            (jid, canonical, title, company, location, source, posted_at,
+            "posted_at, description, first_seen, last_seen, text_hash, state, updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,'new',?)",
+            (jid, canonical, title, company, location, source, posted_at, description,
              ts, ts, text_hash, ts))
         conn.commit()
         return {"id": jid, "created": True, "dismissed": False}

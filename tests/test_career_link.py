@@ -22,6 +22,17 @@ def _fake_fetch(url):
             "snippet": "Build Go services and APIs.", "source": "link"}
 
 
+class _FakeExa:
+    def __init__(self, text="Build Go services and APIs. Full description."):
+        self.text = text
+
+    async def execute(self, call_id, args):
+        class _Result:
+            is_error = False
+            content = [{"type": "text", "text": "Build Go services and APIs. Full description."}]
+        return _Result()
+
+
 def test_extract_prefers_jsonld():
     html = ('<script type="application/ld+json">{"@type":"JobPosting",'
             '"title":"Backend Engineer","hiringOrganization":{"name":"Acme"},'
@@ -60,13 +71,14 @@ def test_add_creates_scores_and_briefs(freeda_home, monkeypatch):
                 "valid": True, "route": "test"}
 
     monkeypatch.setattr(score_mod, "score_posting", fake_score)
-    row = asyncio.run(link.add(URL, http=_fake_fetch))
+    row = asyncio.run(link.add(URL, http=_fake_fetch, fetch_tool=_FakeExa()))
     assert row["title"] == "Senior Software Engineer - Digital Workplace"
     assert row["company"] == "Canonical"
     assert row["score"] == 88
     assert row["state"] == "briefed"
+    assert "Full description" in (row.get("description") or "")  # Exa text persisted
 
-    again = asyncio.run(link.add(URL, http=_fake_fetch))
+    again = asyncio.run(link.add(URL, http=_fake_fetch, fetch_tool=_FakeExa()))
     assert again["id"] == row["id"]
     assert store.count() == 1  # dedupe by canonical URL
 

@@ -39,6 +39,16 @@ _PATH_RULES = {
 SEEN_FILE = "inbox_seen.json"
 MAX_SEEN = 2000
 
+#: Turn the inbox source on in the daily run (``FREEDA_CAREER_EMAIL``, default off).
+FLAG = "FREEDA_CAREER_EMAIL"
+
+
+def enabled(env: dict[str, str] | None = None) -> bool:
+    import os
+
+    value = str((env if env is not None else os.environ).get(FLAG, "0")).strip().lower()
+    return value not in ("", "0", "false", "no", "off")
+
 _URL = re.compile(r"https?://[^\s)\]<>\"']+")
 _TAG = re.compile(r"<[^>]+>")
 _WS = re.compile(r"\s+")
@@ -142,13 +152,15 @@ async def scan(*, service: Any = None, limit: int = 40) -> list[dict[str, Any]]:
         if not canonical or canonical in urls:
             continue
         urls.add(canonical)
+        body_text = _clean(body)[:1500]
         postings.append({
             "url": canonical,
             "title": lead_title(subject),
             "company": "",
             "location": "",
             "source": "email",
-            "snippet": _clean(body)[:1500],
+            "snippet": body_text,
+            "description": body_text,
         })
     if seen:
         _save_seen(seen)

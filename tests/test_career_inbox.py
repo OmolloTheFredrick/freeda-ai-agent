@@ -76,3 +76,42 @@ def test_non_job_links_are_skipped(freeda_home):
     listing = {"messages": [{"id": "m2"}]}
     messages = {"m2": _message("Weekly newsletter", "Read https://example.com/blog")}
     assert asyncio.run(inbox.scan(service=_Service(listing, messages), limit=5)) == []
+
+
+def test_email_source_flag_is_off_by_default(monkeypatch):
+    monkeypatch.delenv("FREEDA_CAREER_EMAIL", raising=False)
+    assert inbox.enabled() is False
+    monkeypatch.setenv("FREEDA_CAREER_EMAIL", "1")
+    assert inbox.enabled() is True
+
+
+def test_daily_pulls_email_leads_only_when_enabled(freeda_home, monkeypatch):
+    from freeda_core.career import daily
+
+    lead = {"url": "https://www.linkedin.com/jobs/view/1", "title": "Role", "source": "email"}
+
+    async def fake_scan(*, limit=40):
+        return [lead]
+
+    monkeypatch.setattr(inbox, "scan", fake_scan)
+    monkeypatch.delenv("FREEDA_CAREER_EMAIL", raising=False)
+    assert daily._email_blocking(10) == []
+    monkeypatch.setenv("FREEDA_CAREER_EMAIL", "1")
+    assert daily._email_blocking(10) == [lead]
+
+
+def test_daily_scores_from_the_stored_description(freeda_home, monkeypatch):
+    from freeda_core.career import daily
+    from freeda_core.career import score as score_mod
+
+    captured = {}
+
+    async def fake_score(posting, cv, *, client=None, tier="utility"):
+        captured.update(posting)
+        return {"score": 70, "reasons": [], "gaps": [], "red_flags": [], "valid": True}
+
+    monkeypatch.setattr(score_mod, "score_posting", fake_score)
+    row = {"canonical_url": "https://x/1", "title": "T", "company": "C", "location": "L",
+           "description": "a stored description"}
+    daily._score_blocking(row, "cv", None)
+    assert captured["snippet"] == "a stored description"
