@@ -1432,8 +1432,9 @@ Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
   **1,330 passed, 5 failed** (baseline 1,270/5).
 - Flag-off behaviour: unchanged — the tool is not registered.
 - Decisions: 0168.
-- Open items: D6's optional pandoc PDF export (Markdown only for now); the check
-  can flag a synonym the CV does not carry; live drafting is untested.
+- Open items: D6's optional pandoc PDF export (Markdown only for now); the check can
+  still flag a legitimate synonym the CV does not carry; drafting was verified live
+  2026-12-08 (decision 0175).
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_tailor.py -q`.
 
 ### CA5 career browser and apply — done (0169)

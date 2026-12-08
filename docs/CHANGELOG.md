@@ -1,3 +1,18 @@
+## 2026-12-08 — tailoring reads the description; the fact check ignores generic words (0175)
+
+- Why: the first live tailor run flagged a clean draft, and the draft was built
+  from the role title only, not the posting text.
+- What changed: `draft_documents` passes the stored description into the prompt;
+  the CHECK no longer flags generic cover-letter words (`hiring`, `recruiter`,
+  `manager`, …) or a possessive of an allowed/CV word (`Canonical's`, `Women's`).
+  Test isolation pins `FREEDA_CAREER_EMAIL` off so the suite never reaches Gmail.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-08): `tests/test_career_tailor.py` (14) passed; full suite
+  **1,405 passed, 5 failed** (the same 5 pre-existing). Live: the Canonical
+  "Senior Web Engineer" draft now passes (0 flags) and the job is `tailored`.
+- Rollback: `git revert 8fe03cb`.
+- References: decision 0175; `docs/CAREER_AGENT_PLAN.md` CA4.
+
 ## 2026-12-07 — career descriptions persist; inbox in the daily run (0174)
 
 - Why: scoring saw only title/company/location, and re-scoring would have needed a
