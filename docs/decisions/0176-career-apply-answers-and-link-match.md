@@ -2,7 +2,7 @@
 
 - Date: 2026-12-08
 - Status: confirmed
-- Source: second live apply attempt (Canonical "Senior Web Engineer"); `career_browser.start`, `freeda_core.career.answers`; commit `bb300e4`
+- Source: second live apply attempt (Canonical "Senior Web Engineer"); `career_browser.start`, `freeda_core.career.answers`; commits `bb300e4`, `1984c9d`
 
 ## Question
 The apply form's own free-text questions were left blank, and a LinkedIn-only

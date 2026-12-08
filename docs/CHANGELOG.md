@@ -17,7 +17,7 @@
   (headless, read-only) against the Canonical posting: 6 fields fill (contact,
   résumé, LinkedIn), 5 free-text questions are drafted, 17 custom dropdowns are
   left for the owner.
-- Rollback: `git revert bb300e4`.
+- Rollback: `git revert 1984c9d bb300e4`.
 - References: decision 0176; `docs/CAREER_AGENT_PLAN.md` §7.
 
 ## 2026-12-08 — tailoring reads the description; the fact check ignores generic words (0175)
