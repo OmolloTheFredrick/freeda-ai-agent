@@ -1453,12 +1453,25 @@ Status: built 2026-12-07 behind `FREEDA_CAREER_APPLY` (default off; also needs
   left open for the owner. `profile.py` gained a `contact` object; the
   `career_apply` tool is registered behind both career flags and side-effect
   classed; `requirements.txt` pins `playwright`/`greenlet` (decision D8).
+- Extension (2026-12-08, 0176): the form's own plain-text questions are drafted
+  from `cv.md` (`freeda_core/career/answers.py`) and filled — one `main`-tier
+  call, reorder/rephrase only, each answer through `tailor.check`, with
+  eligibility/salary/visa/demographic/legal questions refused; custom dropdowns
+  (`role=combobox`) are left to the owner, never guessed. `_field_entry` reads
+  the page's `<label for>`; GitHub/Website/LinkedIn links match by kind and
+  `country` matches only an exact short label. Card #2's "Leave open for me" is
+  the edit path. Commit `bb300e4`.
 - Verification (2026-12-07): `tests/test_career_apply.py` 19 passed; full suite
   **1,349 passed, 5 failed** (baseline 1,330/5; growth is the CA5 tests); evals
   `eval_memory` 41/41, `eval_recall` 11/11 (unchanged). One headless live check
   against a local static form passed.
+- Verification (2026-12-08, 0176): `tests/test_career_apply.py` **30 passed**;
+  full suite **1,416 passed, 5 failed** (the same 5 pre-existing). Live
+  pre-check (headless, read-only) on the Canonical Greenhouse form: 6 fields
+  fill (contact, résumé, LinkedIn), 5 free-text questions are drafted, 17 custom
+  dropdowns are left to the owner.
 - Flag-off behaviour: unchanged — the tool is not registered and no browser opens.
-- Decisions: 0169 (records the D8 install).
+- Decisions: 0169, 0176 (records the D8 install; answer drafting and link matching).
 - Deviations from the plan: none in module layout (root `career_browser.py` per
   §3); card #2's approve button counts as the submit option.
 - Open items: real multi-step ATS pages are untested (the live check used a local

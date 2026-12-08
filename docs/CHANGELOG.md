@@ -1,3 +1,25 @@
+## 2026-12-08 — apply drafts the form's own answers; links match by kind (0176)
+
+- Why: the application form's free-text questions were left blank, and a
+  LinkedIn-only profile was pasted into both the GitHub and Website fields.
+- What changed: `freeda_core/career/answers.py` drafts the form's still-blank
+  plain-text questions from `cv.md` in one `main`-tier call (reorder/rephrase
+  only, each answer through `tailor.check`; eligibility, salary, visa,
+  demographic, legal and referral questions are never sent) and fills them;
+  answers land in `answers.json` and on card #2, whose "Leave open for me" is
+  the edit path. `_field_entry` reads the page's `<label for>` and marks custom
+  comboboxes, so dropdowns are left to the owner and never guessed; GitHub /
+  Website / LinkedIn links match by kind, so a LinkedIn-only profile leaves
+  GitHub and Website blank instead of wrong.
+- Flags: `FREEDA_CAREER_APPLY` (default off) gates the whole flow.
+- Verification (2026-12-08): `tests/test_career_apply.py` **30 passed**; full
+  suite **1,416 passed, 5 failed** (the same 5 pre-existing). Live pre-check
+  (headless, read-only) against the Canonical posting: 6 fields fill (contact,
+  résumé, LinkedIn), 5 free-text questions are drafted, 17 custom dropdowns are
+  left for the owner.
+- Rollback: `git revert bb300e4`.
+- References: decision 0176; `docs/CAREER_AGENT_PLAN.md` §7.
+
 ## 2026-12-08 — tailoring reads the description; the fact check ignores generic words (0175)
 
 - Why: the first live tailor run flagged a clean draft, and the draft was built

@@ -240,10 +240,14 @@ path as code tasks. Settle the exact call in CA0.
   posting's own domain. LinkedIn Easy Apply is **excluded by default**, because
   the LinkedIn User Agreement forbids automated use. **Owner decision D5.**
 - **Values come only from approved sources.** These are `profile.json`
-  contact fields, the tailored `cv.md`/`cover.md`, and answers the owner typed
-  into the approval card's `fields`. Freeda never guesses an answer to an
-  eligibility, salary, visa, demographic or legal question; those come from the
-  owner or are left blank.
+  contact fields, the tailored `cv.md`/`cover.md`, answers the owner typed into
+  the approval card's `fields`, and answers Freeda drafts from `cv.md` for the
+  form's own plain-text questions (`freeda_core/career/answers.py`; reorder and
+  rephrase only, every answer through the same fact check, and the draft is on
+  card #2 for review). Freeda never guesses an answer to an eligibility, salary,
+  visa, demographic or legal question; those come from the owner or are left
+  blank. A custom dropdown (`role=combobox`) is also left to the owner, because
+  the narrow wrapper has no keypress action to pick an option (0176).
 
 `career_apply.start(job_id)` flow:
 

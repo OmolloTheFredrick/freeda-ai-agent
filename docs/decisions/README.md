@@ -73,6 +73,7 @@ Format follows the spec: question, finding, consequence.
 - `0173-career-job-sources-link-and-email.md` — CA7 job sources: `career_jobs add_link` fetches and scores a pasted posting, and `from_email` pulls job-board/ATS links from job-alert mail; LinkedIn leads stay manual-apply.
 - `0174-career-description-persistence.md` — persist each posting's description (Exa fetch + a `description` column, migrated in place), score from it, add `career_jobs rescore`, and pull the inbox into `daily.run` behind `FREEDA_CAREER_EMAIL`.
 - `0175-career-tailor-description-and-check.md` — tailoring passes the stored description into the prompt; the fact check ignores generic cover-letter words and possessives of an allowed/CV word; the first Canonical draft now passes and is `tailored`.
+- `0176-career-apply-answers-and-link-match.md` — the apply flow drafts the form's plain-text questions from `cv.md` (fact-checked, sensitive categories refused, dropdowns left to the owner), and link fields match by kind so a LinkedIn-only profile never fills GitHub or Website.
 
 ## Template
 
