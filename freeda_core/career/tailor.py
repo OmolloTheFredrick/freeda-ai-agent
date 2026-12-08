@@ -38,6 +38,9 @@ STOPWORDS = {
     "professional", "additional", "interests", "achievements", "about", "key",
     "highlights", "selected", "relevant", "overview", "objective", "company",
     "role", "position", "team", "teams",
+    # Generic cover-letter / salutation words, not claims about the candidate.
+    "hiring", "recruiter", "recruiters", "recruiting", "candidate", "candidates",
+    "applicant", "applicants", "application", "applications", "manager", "managers",
 }
 DEGREES = {"bachelor", "bachelors", "master", "masters", "phd", "ph.d", "mba",
            "bsc", "b.sc", "msc", "m.sc", "ba", "bs", "ms", "diploma", "certificate",
@@ -96,14 +99,15 @@ def check(draft: str, cv: str, *, allow: str = "") -> dict[str, Any]:
         if not in_cv(metric):
             note(metric, "metric")
     def candidate(proper: str) -> None:
-        low = proper.lower().strip(".'-")
-        if len(low) < 3 or low in STOPWORDS:
+        raw = proper.lower().strip(".'\u2019-")
+        low = re.sub(r"['\u2019]s$", "", raw)
+        if len(low) < 3 or low in STOPWORDS or raw in STOPWORDS:
             return
-        if low in DEGREES:
-            if low not in cv_tokens:
+        if low in DEGREES or raw in DEGREES:
+            if low not in cv_tokens and raw not in cv_tokens:
                 note(proper, "degree")
             return
-        if low not in cv_tokens:
+        if low not in cv_tokens and raw not in cv_tokens:
             note(proper, "term")
 
     body = draft or ""
@@ -146,7 +150,7 @@ def build_messages(cv: str, posting: dict[str, Any], *, tone: str = "professiona
     user = (
         "Candidate CV (the only source of truth):\n```\n"
         + " ".join(str(cv or "").split())[:MAX_CV_CHARS] + "\n```\n\n"
-        + search.fence([posting]) + "\n\n" + instruction + "\n\nReturn the JSON now."
+        + search.fence([posting], body=MAX_POSTING_CHARS) + "\n\n" + instruction + "\n\nReturn the JSON now."
     )
     return [{"role": "system", "content": SYSTEM},
             {"role": "user", "content": user}]
@@ -186,6 +190,9 @@ async def draft_documents(job: dict[str, Any], cv: str, *, prefs: Optional[dict[
     posting = {key: job.get(key) for key in
                ("url", "canonical_url", "title", "company", "location")}
     posting["url"] = posting.get("url") or posting.get("canonical_url") or ""
+    # The stored posting text rides along so the draft targets the actual role,
+    # not just its title (``search.fence`` reads the ``snippet`` key).
+    posting["snippet"] = job.get("description") or job.get("snippet") or ""
     if client is None:
         from local_qwen_client import LocalLMClient
 

@@ -25,6 +25,9 @@ def _career_on(monkeypatch):
     monkeypatch.setenv("FREEDA_CAREER", "1")
     monkeypatch.setenv("FREEDA_CAREER_HOUR", "0")
     monkeypatch.setenv("FREEDA_CAREER_TZ", "Africa/Nairobi")
+    # These tests are about the daily run, not the inbox; keep it off so the run
+    # never reaches Gmail (other test modules load `.env` with override=True).
+    monkeypatch.setenv("FREEDA_CAREER_EMAIL", "0")
 
 
 @pytest.fixture

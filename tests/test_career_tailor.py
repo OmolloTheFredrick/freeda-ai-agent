@@ -161,3 +161,32 @@ def test_a_non_owner_is_refused(job):
     with access.use(partner):
         assert _tool("draft", job_id=job["id"]).is_error is True
     assert not (career.root() / "applications" / job["id"]).exists()
+
+
+def test_generic_cover_words_are_not_flagged():
+    cover = "Dear Canonical Hiring Team,\nI am applying. Sincerely, Fred"
+    assert tailor.check(cover, CV, allow="Canonical Senior Web Engineer")["ok"] is True
+
+
+def test_a_possessive_of_an_allowed_word_is_not_flagged():
+    cover = "Canonical's platform is a strong match. Sincerely, Fred"
+    assert tailor.check(cover, CV, allow="Canonical Senior Web Engineer")["ok"] is True
+
+
+def test_a_possessive_that_is_in_the_cv_is_not_flagged():
+    cv = "Ingenious Women's Initiative, Griffith University"
+    assert tailor.check("Griffith University (Ingenious Women's Initiative)", cv)["ok"] is True
+
+
+def test_draft_passes_the_stored_description(freeda_home):
+    captured = {}
+
+    class _Client:
+        async def achat(self, messages, **kwargs):
+            captured["messages"] = messages
+            return {"choices": [{"message": {"content": json.dumps(
+                {"cv_md": "a", "cover_md": "b"})}}], "route": "fake"}
+
+    job = {**POSTING, "id": "j1", "description": "UNIQUE_DESC_MARKER requires Kubernetes"}
+    asyncio.run(tailor.draft_documents(job, CV, client=_Client(), cover=False))
+    assert "UNIQUE_DESC_MARKER" in captured["messages"][-1]["content"]
