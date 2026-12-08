@@ -14,10 +14,12 @@ Two rules shape this module:
   is never an approval (root ``AGENTS.md`` §7).
 
 The values typed into a form come only from approved sources: ``profile.json``
-contact fields, the tailored ``applications/<job_id>/{cv,cover}.md``, and answers
-the owner typed into card #1. Anything else — eligibility, salary, visa,
-demographic or legal questions — is left blank for the owner, never guessed
-(owner decision D5, plan §7).
+contact fields, the tailored ``applications/<job_id>/{cv,cover}.md``, answers the
+owner typed into card #1, and answers Freeda drafts from ``cv.md`` for the
+form's own free-text questions (``answers.py``, reorder/rephrase only, each one
+fact-checked). Anything else — eligibility, salary, visa, demographic or legal
+questions — is left blank for the owner, never guessed (owner decision D5,
+plan §7).
 
 Playwright is imported lazily inside :meth:`CareerBrowser.open`, so importing
 this module (and the tests) needs no browser.
@@ -34,7 +36,7 @@ from urllib.parse import urlsplit
 
 import approvals
 from freeda_core import career, paths
-from freeda_core.career import profile as prof, store, tailor
+from freeda_core.career import answers as career_answers, profile as prof, store, tailor
 
 FLAG = "FREEDA_CAREER_APPLY"
 
@@ -161,12 +163,34 @@ class CareerBrowser:
         """Every input/textarea/select as ``{id,label,type,required}`` (no values)."""
         self._fields = {}
         out: list[dict[str, Any]] = []
+        labels = self._label_map()
         locator = self._page.locator("input, textarea, select")
         for index in range(locator.count()):
             element = locator.nth(index)
-            entry = _field_entry(element, index)
+            entry = _field_entry(element, index, labels)
             self._fields[entry["id"]] = {"locator": element, **entry}
             out.append({key: entry[key] for key in ("id", "label", "type", "required")})
+        return out
+
+    def _label_map(self) -> dict[str, str]:
+        """The page's ``<label for="…">`` texts, so a snapshot names a question.
+
+        Playwright's ``fill`` reads a label only from ``aria-label``/``placeholder``;
+        a required question often carries its text in a plain ``<label for>``.
+        """
+        out: dict[str, str] = {}
+        try:
+            locator = self._page.locator("label[for]")
+            for index in range(locator.count()):
+                element = locator.nth(index)
+                target = str(element.get_attribute("for") or "").strip()
+                if not target or target in out:
+                    continue
+                text = " ".join(str(element.inner_text() or "").split())
+                if text:
+                    out[target] = text
+        except Exception:  # noqa: BLE001 - a label is a nicety, never a failure
+            return out
         return out
 
     def snapshot_buttons(self) -> list[dict[str, Any]]:
@@ -211,7 +235,8 @@ class CareerBrowser:
         entry["locator"].click()
 
 
-def _field_entry(element: Any, index: int) -> dict[str, Any]:
+def _field_entry(element: Any, index: int,
+                 labels: Optional[dict[str, str]] = None) -> dict[str, Any]:
     def attr(name: str) -> str:
         try:
             return str(element.get_attribute(name) or "")
@@ -220,8 +245,15 @@ def _field_entry(element: Any, index: int) -> dict[str, Any]:
 
     name, element_id = attr("name"), attr("id")
     etype = attr("type").lower() or "text"
-    label = (attr("aria-label") or attr("placeholder") or name or element_id
-             or f"field-{index}")
+    # A custom (React) select exposes itself as role=combobox / aria-haspopup, but
+    # its tag is still <input type=text>. The narrow wrapper has no keypress action,
+    # so it can set text but cannot pick an option; mark it so nothing guesses.
+    if attr("role").lower() == "combobox" or attr("aria-haspopup").strip():
+        etype = "combobox"
+    # The visible <label for="…"> is the question; prefer it over an id-like name.
+    visible = str((labels or {}).get(element_id) or "").strip()
+    label = (visible or attr("aria-label").strip() or attr("placeholder").strip()
+             or name or element_id or f"field-{index}")
     return {"id": name or element_id or f"field-{index}", "label": label,
             "type": etype, "required": element.get_attribute("required") is not None}
 
@@ -253,15 +285,36 @@ def _last(value: Any) -> str:
     return parts[-1] if parts else ""
 
 
-def _first_link(values: dict[str, Any], needle: str = "") -> str:
+#: Social profiles that are not a personal "website" when a form also offers one.
+SOCIAL_LINKS = ("linkedin", "github", "twitter", "facebook", "instagram")
+
+
+def _first_link(values: dict[str, Any], needle: str = "",
+                exclude: tuple[str, ...] = ()) -> str:
+    """The first approved link containing ``needle`` and none of ``exclude``."""
     links = values.get("links") or []
     if isinstance(links, str):
         links = [part.strip() for part in links.split(",")]
     for link in links:
         text = str(link or "").strip()
-        if text and (not needle or needle in text.lower()):
-            return text
+        low = text.lower()
+        if not text:
+            continue
+        if needle and needle not in low:
+            continue
+        if any(bad in low for bad in exclude):
+            continue
+        return text
     return ""
+
+
+def _country(location: Any) -> str:
+    """The country part of a "City, Country" location (or the whole string)."""
+    text = str(location or "").strip()
+    if not text:
+        return ""
+    parts = [part.strip() for part in text.split(",") if part.strip()]
+    return parts[-1] if parts else ""
 
 
 def _match_value(label: str, field_id: str, ftype: str,
@@ -279,14 +332,21 @@ def _match_value(label: str, field_id: str, ftype: str,
         return pick("phone", values.get("phone"))
     if "linkedin" in hay:
         return pick("linkedin", _first_link(values, "linkedin"))
-    if any(w in hay for w in ("website", "portfolio", "homepage", "github", " url")):
-        return pick("link", _first_link(values))
+    if "github" in hay:
+        return pick("link", _first_link(values, "github"))
+    if any(w in hay for w in ("website", "portfolio", "homepage", "personal site", " url", "url")):
+        return pick("link", _first_link(values, exclude=SOCIAL_LINKS))
     if "first name" in hay or "given name" in hay or "forename" in hay:
         return pick("first_name", _first(values.get("name")))
     if ("last name" in hay or "family name" in hay or "surname" in hay):
         return pick("last_name", _last(values.get("name")))
     if "full name" in hay or hay == "name" or "your name" in hay:
         return pick("name", values.get("name"))
+    label_low = " ".join(str(label or "").lower().split())
+    if (field_id.lower() in ("country", "nationality")
+            or label_low in ("country", "country of residence", "country of citizenship",
+                             "nationality", "your country")):
+        return pick("country", _country(values.get("location")))
     if any(w in hay for w in ("location", "city", "address", "where are you based")):
         return pick("location", values.get("location"))
     if field_id in values:
@@ -330,6 +390,10 @@ def plan_fill(fields: list[dict[str, Any]], values: dict[str, Any],
                              "value": matched[1]})
             else:
                 skip.append({"field_id": field_id, "label": label, "reason": "no document matched"})
+            continue
+        if ftype in ("combobox", "select", "select-one"):
+            skip.append({"field_id": field_id, "label": label,
+                         "reason": "a dropdown the owner picks by hand"})
             continue
         if ftype in ("hidden", "submit", "button", "image", "reset"):
             skip.append({"field_id": field_id, "label": label, "reason": f"{ftype} input"})
@@ -405,10 +469,12 @@ def _card2(job: dict[str, Any], plan: dict[str, list[dict[str, Any]]],
             {"label": "company", "value": str(job.get("company") or "")}]
     if shot:
         meta.append({"label": "screenshot", "value": str(shot)})
+    drafted = any(row.get("kind") == "answer" for row in plan.get("fill", []))
     return approvals.ApprovalRequest(
         title="Review before submitting",
         message=(f"{job.get('title') or '(no title)'} at {job.get('company') or '?'}. "
-                 "Submit, or leave the tab open and finish by hand."),
+                 + ("Free-text answers are drafted from your CV. " if drafted else "")
+                 + "Submit, or leave the tab open to change anything by hand."),
         code=code[:2000],
         kind="career_submit",
         question="Submit this application?",
@@ -468,12 +534,14 @@ def start(job_id: str, *,
           browser: Optional[Any] = None,
           opener: Optional[Callable[[str], Any]] = None,
           notify: Optional[Callable[[dict[str, Any]], None]] = None,
+          draft: Optional[Callable[[list[dict[str, str]], dict[str, Any], str],
+                                  dict[str, dict[str, Any]]]] = None,
           interactive: Optional[bool] = None) -> dict[str, Any]:
     """Open the application for one stored job, fill it, and (with card #2) submit.
 
     Returns a small result dict. The browser is left open for the owner unless the
-    application was submitted. ``browser``/``opener``/``ask`` are injectable so
-    tests run with a fake browser and no Playwright.
+    application was submitted. ``browser``/``opener``/``ask``/``draft`` are
+    injectable so tests run with a fake browser and no Playwright or model call.
     """
     if not enabled():
         return {"ok": False, "job_id": job_id, "status": "disabled",
@@ -554,6 +622,12 @@ def start(job_id: str, *,
 
     if do_fill:
         plan = plan_fill(fields, values, files)
+        questions = career_answers.questions_to_answer(fields, plan, values)
+        if questions:
+            drafter = draft or career_answers.draft
+            drafted = drafter(questions, job, prof.read_cv()) or {}
+            plan, applied = career_answers.apply(plan, fields, drafted)
+            career_answers.write_answers(job_id, applied)
         try:
             for row in plan["fill"]:
                 if row["kind"] in ("cv", "cover"):

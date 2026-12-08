@@ -333,3 +333,169 @@ def test_the_flag_gates_registration(monkeypatch):
     monkeypatch.setenv("FREEDA_CAREER_APPLY", "1")
     assert "career_apply" in names("work")
     assert "career_apply" not in names("chat")
+
+
+# --------------------------------------------------------- link + country match
+LINKS = ["https://www.linkedin.com/in/fred", "https://github.com/fred",
+         "https://fred.dev"]
+
+
+def test_each_link_field_gets_its_own_kind_of_link():
+    plan = career_browser.plan_fill(
+        [{"id": "gh", "label": "GitHub", "type": "text", "required": False},
+         {"id": "site", "label": "Website", "type": "text", "required": False},
+         {"id": "li", "label": "LinkedIn Profile", "type": "text", "required": False}],
+        {"links": LINKS}, {})
+    filled = {row["field_id"]: row["value"] for row in plan["fill"]}
+    assert filled["gh"] == "https://github.com/fred"
+    assert filled["li"] == "https://www.linkedin.com/in/fred"
+    assert filled["site"] == "https://fred.dev"   # not a social profile
+
+
+def test_a_linkedin_only_profile_does_not_fill_github_or_website():
+    plan = career_browser.plan_fill(
+        [{"id": "gh", "label": "GitHub", "type": "text", "required": True},
+         {"id": "site", "label": "Website", "type": "text", "required": True}],
+        {"links": ["https://www.linkedin.com/in/fred"]}, {})
+    filled = {row["field_id"]: row["value"] for row in plan["fill"]}
+    assert "gh" not in filled and "site" not in filled   # blank, never wrong link
+
+
+def test_country_comes_from_the_location():
+    plan = career_browser.plan_fill(
+        [{"id": "country", "label": "Country", "type": "text", "required": True}],
+        {"location": "Nairobi, Kenya"}, {})
+    assert plan["fill"][0]["value"] == "Kenya"
+
+
+def test_a_question_that_mentions_country_is_not_the_country_field():
+    plan = career_browser.plan_fill(
+        [{"id": "question_1",
+          "label": "Describe how your university grades and the country of graduation",
+          "type": "text", "required": True}],
+        {"location": "Nairobi, Kenya"}, {})
+    assert plan["fill"] == [] and plan["blank"][0]["field_id"] == "question_1"
+
+
+def test_a_dropdown_is_left_for_the_owner():
+    # The real form's essay-looking combobox ("…meet in person…international
+    # locations") must not pick up the location value.
+    plan = career_browser.plan_fill(
+        [{"id": "question_1", "type": "combobox", "required": True,
+          "label": "We require colleagues to meet in person, at international locations"}],
+        {"location": "Nairobi, Kenya"}, {})
+    assert plan["fill"] == []
+    assert any(row["field_id"] == "question_1" for row in plan["skip"])
+
+
+# ------------------------------------------------------- drafting form answers
+class FakeDrafter:
+    def __init__(self, answers=None, ok=True):
+        self.answers = answers or {}
+        self.ok = ok
+        self.calls: list = []
+
+    def __call__(self, questions, job, cv):
+        self.calls.append([q["id"] for q in questions])
+        return {q["id"]: {"answer": self.answers.get(q["id"], "Python and Postgres."),
+                          "ok": self.ok, "flags": [] if self.ok else ["Globex (term)"]}
+                for q in questions}
+
+
+Q_FIELDS = [
+    {"id": "first_name", "label": "First Name", "type": "text", "required": True},
+    {"id": "email", "label": "Email", "type": "email", "required": True},
+    {"id": "question_1", "label": "Describe your experience with Python",
+     "type": "text", "required": True},
+]
+
+
+def test_a_drafted_answer_is_filled_and_recorded(job, ui):
+    browser = FakeBrowser(fields=Q_FIELDS)
+    drafter = FakeDrafter({"question_1": "Six years of Python at Acme."})
+    asker = FakeAsker((True, "fill", None), (True, "leave", None))
+    result = career_browser.start(job["id"], browser=browser, ask=asker,
+                                  draft=drafter, notify=lambda n: None)
+    assert result["status"] == "filled"
+    assert drafter.calls == [["question_1"]]
+    assert browser.fills()["question_1"] == "Six years of Python at Acme."
+    saved = json.loads((career.root() / "applications" / job["id"] / "answers.json").read_text())
+    assert saved["answers"][0]["value"] == "Six years of Python at Acme."
+    career_browser.cancel(job["id"])
+
+
+def test_sensitive_questions_are_never_drafted(job, ui):
+    fields = [{"id": "visa", "label": "Do you require visa sponsorship?",
+               "type": "text", "required": True}]
+    browser = FakeBrowser(fields=fields)
+    drafter = FakeDrafter()
+    asker = FakeAsker((True, "fill", None), (True, "leave", None))
+    career_browser.start(job["id"], browser=browser, ask=asker,
+                         draft=drafter, notify=lambda n: None)
+    assert drafter.calls == []                    # never asked the model
+    assert "visa" not in browser.fills()
+    career_browser.cancel(job["id"])
+
+
+def test_a_flagged_answer_is_left_blank(job, ui):
+    browser = FakeBrowser(fields=Q_FIELDS)
+    drafter = FakeDrafter(ok=False)
+    asker = FakeAsker((True, "fill", None), (True, "leave", None))
+    career_browser.start(job["id"], browser=browser, ask=asker,
+                         draft=drafter, notify=lambda n: None)
+    assert "question_1" not in browser.fills()
+    assert not (career.root() / "applications" / job["id"] / "answers.json").exists()
+    career_browser.cancel(job["id"])
+
+
+def test_the_draft_call_keeps_only_checked_answers(job, freeda_home):
+    from freeda_core.career import answers as career_answers
+
+    class Client:
+        def __init__(self, reply):
+            self.reply = reply
+
+        def chat(self, messages, **kwargs):
+            return {"choices": [{"message": {"content": json.dumps(self.reply)}}]}
+
+    questions = [{"id": "q1", "label": "Describe your Python work"},
+                 {"id": "q2", "label": "Describe your other work"}]
+    cv = CV
+    good = career_answers.draft(
+        questions, {"title": "Engineer", "company": "Acme"}, cv,
+        client=Client({"answers": {"q1": "I built Python services at Acme.",
+                                   "q2": "I led a team at Globex."}}))
+    assert good["q1"]["ok"] is True and good["q1"]["answer"]
+    assert good["q2"]["ok"] is False and good["q2"]["answer"] == ""   # invented employer
+
+
+def test_questions_to_answer_skips_generic_and_sensitive():
+    from freeda_core.career import answers as career_answers
+
+    fields = [
+        {"id": "q1", "label": "Describe your Python work", "type": "text"},
+        {"id": "field-13", "label": "field-13", "type": "text"},
+        {"id": "visa", "label": "Do you require visa sponsorship?", "type": "text"},
+        {"id": "note", "label": "Anything else?", "type": "text"},
+        {"id": "pick", "label": "Choose the time zone you will work in",
+         "type": "combobox"},
+        {"id": "q2", "label": "Please share your GitHub and portfolio URLs",
+         "type": "text"},
+    ]
+    picked = career_answers.questions_to_answer(fields, {"fill": [], "check": [],
+                                                         "blank": [], "skip": []})
+    assert [q["id"] for q in picked] == ["q1"]
+
+
+def test_field_entry_prefers_the_visible_label():
+    class El:
+        def __init__(self, attrs):
+            self.attrs = attrs
+
+        def get_attribute(self, name):
+            return self.attrs.get(name)
+
+    entry = career_browser._field_entry(
+        El({"name": "question_1", "id": "q1", "type": "text"}), 0,
+        {"q1": "Describe your experience with Python"})
+    assert entry["label"] == "Describe your experience with Python"
