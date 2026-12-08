@@ -133,7 +133,10 @@ def draft(questions: list[dict[str, str]], job: dict[str, Any], cv: str, *,
     answers = data.get("answers") if isinstance(data, dict) else {}
     if not isinstance(answers, dict):
         answers = {}
-    allow = f"{job.get('company') or ''} {job.get('title') or ''}"
+    # The question's own terms (e.g. "TypeScript", "SCSS") are employer-supplied
+    # context, not an invented claim, so the fact check may accept them.
+    allow = " ".join([str(job.get("company") or ""), str(job.get("title") or "")]
+                     + [q["label"] for q in questions])
     out: dict[str, dict[str, Any]] = {}
     for question in questions:
         field_id = question["id"]

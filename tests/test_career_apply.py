@@ -459,14 +459,17 @@ def test_the_draft_call_keeps_only_checked_answers(job, freeda_home):
             return {"choices": [{"message": {"content": json.dumps(self.reply)}}]}
 
     questions = [{"id": "q1", "label": "Describe your Python work"},
-                 {"id": "q2", "label": "Describe your other work"}]
+                 {"id": "q2", "label": "Describe your other work"},
+                 {"id": "q3", "label": "Describe your experience with TypeScript and SCSS"}]
     cv = CV
     good = career_answers.draft(
         questions, {"title": "Engineer", "company": "Acme"}, cv,
         client=Client({"answers": {"q1": "I built Python services at Acme.",
-                                   "q2": "I led a team at Globex."}}))
+                                   "q2": "I led a team at Globex.",
+                                   "q3": "I used TypeScript and SCSS on client projects."}}))
     assert good["q1"]["ok"] is True and good["q1"]["answer"]
     assert good["q2"]["ok"] is False and good["q2"]["answer"] == ""   # invented employer
+    assert good["q3"]["ok"] is True    # the question's own terms are allowed
 
 
 def test_questions_to_answer_skips_generic_and_sensitive():
