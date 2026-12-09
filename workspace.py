@@ -4867,21 +4867,6 @@ def _career_html() -> dict[str, str]:
         arc = f"{round(220 * card_score / 100)} 220"
         where = " · ".join(part for part in
                            (esc(job.get("company")), esc(job.get("location"))) if part)
-        reasons = "".join(
-            '<li class="flex items-start gap-2"><span class="text-emerald-300 shrink-0">+</span>'
-            f'<span>{esc(reason)}</span></li>'
-            for reason in (job.get("reasons") or [])[:4])
-        url = str(job.get("canonical_url") or job.get("url") or "")
-        link = (f'<a href="{esc(url)}" target="_blank" rel="noopener" '
-                f'class="text-[#38bdf8] hover:text-sky-300 break-all">{esc(url)}</a>'
-                if url else "")
-        about = "".join(filter(None, [
-            f'<p><span class="text-[#7f8ca8]">Company:</span> {esc(job.get("company") or "—")}</p>',
-            f'<p><span class="text-[#7f8ca8]">Location:</span> {esc(job.get("location") or "—")}</p>',
-            f'<p><span class="text-[#7f8ca8]">Source:</span> {esc(job.get("source") or "—")}</p>',
-            f'<ul class="mt-1 space-y-1">{reasons}</ul>' if reasons else "",
-            f'<p class="mt-1">{link}</p>' if link else "",
-        ]))
         cards.append(
             '<div class="rounded-lg border border-[#1e294f] bg-[#091128]/60 p-4">'
             '<div class="flex items-center justify-between gap-2">'
@@ -4905,10 +4890,9 @@ def _career_html() -> dict[str, str]:
             f'{esc(job.get("title") or "(no title)")}</h4>'
             f'<p class="mt-1 text-xs text-[#7f8ca8] leading-relaxed">{state_text.get(state, "CV-aligned role")}</p>'
             '</div></div>'
-            '<details class="career-about mt-3 pt-3 border-t border-[#1e294f]">'
-            '<summary class="cursor-pointer text-xs font-medium text-[#38bdf8] hover:text-sky-300">'
-            '+ About This Role</summary>'
-            f'<div class="mt-2 text-xs text-[#cbd5e1] space-y-1">{about}</div></details></div>')
+            f'<button type="button" class="career-about-btn mt-3 pt-3 border-t border-[#1e294f] w-full '
+            f'text-left cursor-pointer text-xs font-medium text-[#38bdf8] hover:text-sky-300" '
+            f'data-career-role="{esc(job.get("id"))}">+ About This Role</button></div>')
 
     if top:
         role = esc(top.get("title") or "(no title)")
@@ -6846,6 +6830,52 @@ class WorkspaceApi:
     def career_add_link(self, url: str = "") -> dict[str, Any]:
         """Fetch, score and add one pasted job link (owner only); the widget calls this."""
         return self._career_action("add_link", "", {"url": url})
+
+    def career_role_detail(self, jid: str = "") -> dict[str, Any]:
+        """Deterministic data for the role modal's About tab (owner only).
+
+        No model call and no browser. Generated insights (salary estimate, a day
+        in the role, gaps, learning) arrive in a later slice behind a Generate
+        button; this method returns only what the store and the draft check hold.
+        """
+        try:
+            from freeda_core import career
+            from freeda_core.career import store, tailor
+        except Exception as exc:  # noqa: BLE001 - never break the widget
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        if not career.enabled():
+            return {"ok": False, "error": "the career agent is off (FREEDA_CAREER=0)"}
+        job = store.get(str(jid or ""))
+        if job is None:
+            return {"ok": False, "error": f"No job {jid!r}"}
+        check = tailor.read_check(job.get("id")) or {}
+        files: list[dict[str, Any]] = []
+        folder = tailor.application_dir(str(job.get("id") or ""))
+        for name in ("cv.md", "cover.md", "answers.json", "job.json"):
+            path = folder / name
+            if path.is_file():
+                files.append({"name": name, "chars": path.stat().st_size})
+        state = str(job.get("state") or "new")
+        reasons = [str(reason) for reason in (job.get("reasons") or []) if str(reason).strip()]
+        flagged = [str(item) for item in (check.get("flagged") or []) if str(item).strip()]
+        return {
+            "ok": True,
+            "id": job.get("id"),
+            "title": job.get("title") or "(no title)",
+            "company": job.get("company") or "",
+            "location": job.get("location") or "",
+            "url": job.get("canonical_url") or job.get("url") or "",
+            "score": job.get("score"),
+            "state": state,
+            "source": job.get("source") or "",
+            "posted_at": job.get("posted_at") or "",
+            "reasons": reasons,      # the match details / pros
+            "gaps": [],              # not stored; generated insights fill this later
+            "cons": [],              # not stored; generated insights fill this later
+            "check": {"ok": bool(check.get("ok")), "flagged": flagged},
+            "tailored": state in ("tailored", "applied") and bool(check.get("ok")),
+            "files": files,
+        }
 
     @staticmethod
     def _career_action(action: str, jid: str,

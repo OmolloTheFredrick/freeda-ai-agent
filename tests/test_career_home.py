@@ -98,7 +98,8 @@ def test_each_shortlisted_role_gets_a_card_with_about_this_role(freeda_home, mon
     assert "Staff ML Engineer" in cards and "Senior Web Engineer" in cards
     assert "Not Shortlisted" not in cards               # only shortlisted+ roles
     assert cards.count("+ About This Role") == 2
-    assert "Company:" in cards and "https://jobs.example.com/a" in cards
+    assert cards.count("career-about-btn") == 2
+    assert cards.count("data-career-role=") == 2
     assert out["active_badge"] == "2 shortlisted"
 
 
@@ -116,8 +117,12 @@ def test_home_html_fills_the_career_cards_placeholders(freeda_home, monkeypatch)
     _job("https://jobs.example.com/e", title="Platform Engineer", state="shortlisted")
     page = workspace.WorkspaceApi().home_html()
     assert 'id="career-shortlisted-card"' in page
+    assert 'id="careerRoleModal"' in page            # the About modal shell
+    assert 'id="careerRoleBody"' in page
     assert "Platform Engineer" in page
     assert "+ About This Role" in page
+    assert "data-career-role=" in page
+    assert '<details class="career-about"' not in page   # inline expander replaced by the modal
     assert "<!--FREEDA_CAREER_" not in page
 
 
@@ -126,3 +131,52 @@ def test_flag_off_has_no_shortlisted_cards(freeda_home, monkeypatch):
     out = workspace._career_html()
     assert out["active_badge"] == "0 shortlisted"
     assert "+ About This Role" not in out["cards"]
+
+
+# ------------------------------------------------------- role detail (About tab)
+def test_role_detail_is_deterministic_and_owner_only(freeda_home, monkeypatch):
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/r", title="Staff ML Engineer",
+               company="Northwind", score=92)
+    out = workspace.WorkspaceApi().career_role_detail(jid)
+    assert out["ok"] is True
+    assert out["title"] == "Staff ML Engineer" and out["company"] == "Northwind"
+    assert out["score"] == 92 and out["state"] == "shortlisted"
+    assert out["url"] == "https://jobs.example.com/r"
+    assert out["reasons"] == ["reason one", "reason two"]
+    assert out["gaps"] == [] and out["cons"] == []        # generated later
+    assert out["tailored"] is False
+    assert out["files"] == []
+
+
+def test_role_detail_reports_tailored_files_and_check(freeda_home, monkeypatch):
+    from freeda_core.career import tailor
+
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/t", title="Senior Web Engineer", score=75)
+    tailor.save(store.get(jid), {"cv_md": "CV body", "cover_md": "Cover body",
+                                 "check": {"ok": True, "flagged": []}})
+    store.set_state(jid, "tailored")
+    out = workspace.WorkspaceApi().career_role_detail(jid)
+    assert out["tailored"] is True
+    assert out["check"]["ok"] is True
+    names = {f["name"] for f in out["files"]}
+    assert {"cv.md", "cover.md", "job.json"} <= names
+
+
+def test_role_detail_refuses_flag_off_and_unknown(freeda_home, monkeypatch):
+    monkeypatch.delenv("FREEDA_CAREER", raising=False)
+    api = workspace.WorkspaceApi()
+    assert api.career_role_detail("whatever")["ok"] is False
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    assert api.career_role_detail("missing")["ok"] is False
+
+
+def test_home_host_routes_the_role_detail_request(freeda_home):
+    from pathlib import Path
+
+    js = (Path(workspace.__file__).with_name("workspace_improvements.html")
+          .read_text(encoding="utf-8"))
+    assert "msg.action === 'detail'" in js
+    assert "career_role_detail" in js
+    assert "career_detail" in js

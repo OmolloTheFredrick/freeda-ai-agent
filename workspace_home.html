@@ -1232,6 +1232,28 @@
             </form>
           </article>
 
+          <!-- CAREER ROLE MODAL (CA8.1): opened by "+ About This Role" -->
+          <div id="careerRoleModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="careerRoleModalTitle">
+            <div id="careerRoleBackdrop" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+            <div class="relative mx-auto my-6 w-[min(780px,94vw)] max-h-[88vh] overflow-hidden rounded-xl border border-[#243261] bg-[#0b1330] shadow-2xl flex flex-col">
+              <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#1e294f]">
+                <div class="min-w-0">
+                  <p class="text-[11px] uppercase tracking-wider text-[#7f8ca8]">About this role</p>
+                  <h3 id="careerRoleModalTitle" class="text-[17px] font-semibold text-[#f8fafc] truncate">Role</h3>
+                </div>
+                <button id="careerRoleClose" type="button" aria-label="Close" class="w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">✕</button>
+              </div>
+              <div class="px-5 pt-2 border-b border-[#1e294f]">
+                <div role="tablist" class="flex gap-1">
+                  <button type="button" role="tab" aria-selected="true" class="px-3 py-2 text-xs font-medium text-[#38bdf8] border-b-2 border-sky-400">About This Role</button>
+                </div>
+              </div>
+              <div id="careerRoleBody" class="px-5 py-4 overflow-y-auto text-sm text-[#cbd5e1]">
+                <p class="text-xs text-[#7f8ca8]">Loading…</p>
+              </div>
+            </div>
+          </div>
+
           <!-- 07:00 Daily Reflection Card -->
           <article id="daily-reflection-card" class="cos-card p-5 flex flex-col justify-between">
             <div>
@@ -1838,6 +1860,108 @@
           careerLinkInput.value = '';
         });
       }
+
+      // Role modal (CA8.1): "+ About This Role" asks the host for deterministic
+      // detail (no model, no browser) and renders the About tab.
+      const roleModal = document.getElementById('careerRoleModal');
+      const roleBody = document.getElementById('careerRoleBody');
+      const roleTitle = document.getElementById('careerRoleModalTitle');
+      const roleClose = document.getElementById('careerRoleClose');
+      const roleBackdrop = document.getElementById('careerRoleBackdrop');
+      let roleReq = 0;
+      let rolePending = 0;
+
+      function escHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+      function closeRoleModal() { if (roleModal) roleModal.classList.add('hidden'); }
+      function openRoleModal(id) {
+        if (!roleModal) return;
+        roleReq += 1;
+        rolePending = roleReq;
+        if (roleTitle) roleTitle.textContent = 'Loading…';
+        if (roleBody) roleBody.innerHTML = '<p class="text-xs text-[#7f8ca8]">Loading role details…</p>';
+        roleModal.classList.remove('hidden');
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ freeda: 'career', action: 'detail', id: id, req: roleReq }, '*');
+        }
+      }
+      function roleRow(label, value) {
+        return '<p class="flex gap-2"><span class="text-[#7f8ca8] shrink-0">' + escHtml(label) +
+               ':</span><span class="min-w-0">' + (value || '—') + '</span></p>';
+      }
+      function renderRole(data) {
+        if (!roleBody) return;
+        if (!data || !data.ok) {
+          roleBody.innerHTML = '<p class="text-xs text-rose-300">' +
+            escHtml((data && data.error) || 'Could not load this role.') + '</p>';
+          return;
+        }
+        if (roleTitle) roleTitle.textContent = data.title || 'Role';
+        const reasons = (data.reasons || []).map(function (r) {
+          return '<li class="flex items-start gap-2"><span class="text-emerald-300">+</span><span>' +
+                 escHtml(r) + '</span></li>';
+        }).join('');
+        const files = (data.files || []).map(function (f) {
+          return '<li class="flex justify-between gap-3"><span class="font-mono">' + escHtml(f.name) +
+                 '</span><span class="text-[#7f8ca8]">' + escHtml(f.chars) + ' bytes</span></li>';
+        }).join('');
+        const check = data.check || {};
+        const checkLine = check.ok
+          ? '<span class="text-emerald-300">passed</span>'
+          : ((check.flagged && check.flagged.length)
+              ? '<span class="text-amber-300">flagged: ' + check.flagged.map(escHtml).join('; ') + '</span>'
+              : '<span class="text-[#7f8ca8]">no draft yet</span>');
+        const link = data.url
+          ? '<a href="' + escHtml(data.url) + '" target="_blank" rel="noopener" class="text-[#38bdf8] hover:text-sky-300 break-all">' + escHtml(data.url) + '</a>'
+          : '—';
+        roleBody.innerHTML =
+          '<div class="space-y-4">' +
+            '<div class="flex flex-wrap items-center gap-3">' +
+              '<span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">' + escHtml(data.state) + '</span>' +
+              '<span class="text-[#f8fafc] font-semibold">' + escHtml(data.score == null ? '—' : data.score) + ' match</span>' +
+              (data.tailored ? '<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-mono text-emerald-300">tailored</span>' : '') +
+            '</div>' +
+            '<div class="space-y-1 text-xs">' +
+              roleRow('Company', escHtml(data.company)) +
+              roleRow('Location', escHtml(data.location)) +
+              roleRow('Source', escHtml(data.source)) +
+              roleRow('Posted', escHtml(data.posted_at)) +
+              roleRow('Deadline', 'not stated') +
+              roleRow('Link', link) +
+            '</div>' +
+            '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Why this matches</h4>' +
+              (reasons ? '<ul class="space-y-1 text-xs">' + reasons + '</ul>'
+                       : '<p class="text-xs text-[#7f8ca8]">No match reasons stored.</p>') + '</div>' +
+            '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Gaps and cons</h4>' +
+              '<p class="text-xs text-[#7f8ca8]">Not analysed yet — generated insights will fill this.</p></div>' +
+            '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Draft check</h4>' +
+              '<p class="text-xs">' + checkLine + '</p></div>' +
+            '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Files</h4>' +
+              (files ? '<ul class="space-y-1 text-xs">' + files + '</ul>'
+                     : '<p class="text-xs text-[#7f8ca8]">No tailored files yet.</p>') + '</div>' +
+            '<div class="pt-3 border-t border-[#1e294f]">' +
+              '<p class="text-xs text-[#7f8ca8]">Salary, a day in this role, gaps and learning suggestions are generated on demand — coming in the next step.</p>' +
+              '<button type="button" disabled class="mt-2 px-3 py-1.5 rounded-md border border-[#243261] text-xs text-[#64748b] cursor-not-allowed" title="Available in the next step">Generate insights</button>' +
+            '</div>' +
+          '</div>';
+      }
+      document.querySelectorAll('.career-about-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () { openRoleModal(btn.dataset.careerRole); });
+      });
+      if (roleClose) roleClose.addEventListener('click', closeRoleModal);
+      if (roleBackdrop) roleBackdrop.addEventListener('click', closeRoleModal);
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeRoleModal();
+      });
+      window.addEventListener('message', function (e) {
+        const msg = e && e.data;
+        if (!msg || msg.freeda !== 'career_detail') return;
+        if (msg.req !== rolePending) return;
+        renderRole(msg.data);
+      });
 
       // 2. Plan Card Background Sub-Agent Execution Approvals
       document.querySelectorAll('.plan-approve-btn').forEach(function (btn) {
