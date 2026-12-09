@@ -1,3 +1,22 @@
+## 2026-12-09 — headless form preview with owner overrides (CA8.4, 0183)
+
+- Why: the role modal could tailor and apply, but the owner could not see or
+  correct the application form before the flow ran.
+- What changed: `career_browser.preview` snapshots the form in a throwaway
+  **headless** context (no window), plans the fill from the profile and tailored
+  files, and caches `applications/<id>/form.json` (0600); it never fills or
+  submits, and LinkedIn/Indeed are skipped. `_apply_overrides` lets a typed value
+  replace the plan for that field; `start(..., overrides=...)` types them. The
+  role modal's **Form** tab offers **Preview form**, editable fields and **Run
+  application**, with replies keeping the modal open.
+- Flags: `FREEDA_CAREER` (default off); Run also needs `FREEDA_CAREER_APPLY`.
+- Verification (2026-12-09): `tests/test_career_form.py` **5 passed**,
+  `test_career_apply.py` +2, `test_career_home.py` +1; full suite **1,449 passed,
+  5 failed** (the same 5 pre-existing). Live headless snapshot of the Canonical
+  form: 42 fields, 6 fills, 12 blank, 24 skipped, cached.
+- Rollback: `git revert ae3ed03`.
+- References: decision 0183; `docs/CAREER_AGENT_PLAN.md` §10.
+
 ## 2026-12-09 — edit job-local drafts, re-check and Apply (CA8.3, 0182)
 
 - Why: the role modal needed an editable tailored CV/cover that re-checks and

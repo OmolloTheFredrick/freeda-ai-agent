@@ -1544,10 +1544,10 @@ Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
 
 ### CA8 career role workspace — About modal done (0178)
 
-Status: CA8.1 (modal shell + deterministic About tab), CA8.2 (on-demand cached
-insights) and CA8.3 (editable job-local drafts, re-check, Apply) built
-2026-12-09 behind `FREEDA_CAREER` (default off); the form preview and a Tailor
-button for un-tailored roles remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
+Status: CA8.1–CA8.4 (modal + About, on-demand insights, editable job-local drafts
+with re-check/Apply, headless form preview/edit with overrides) built 2026-12-09
+behind `FREEDA_CAREER` (default off); a Tailor button for un-tailored roles and
+multi-page forms remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
 
 - Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca6-ui` · Commits: `14d56a5`
 - What shipped: `WorkspaceApi.career_role_detail(job_id)` returns the
@@ -1560,7 +1560,7 @@ button for un-tailored roles remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
   suite **1,424 passed, 5 failed** (the same 5 pre-existing). `node --check` on
   the Home script OK; the live Canonical detail is tailored with files.
 - Flag-off behaviour: unchanged — the detail call refuses and the modal is inert.
-- Decisions: 0178, 0180, 0181, 0182.
+- Decisions: 0178, 0180, 0181, 0182, 0183.
 - Fix (2026-12-09, 0180): the host's post-message `home_html` re-render reloaded
   the Home iframe and closed the About modal; the read-only `detail` request now
   returns before that re-render. Commit `8b62b28`.
@@ -1581,7 +1581,16 @@ button for un-tailored roles remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
   offers editable drafts, Save & re-check, and Apply. Commit `10b8c28`. Tests
   `tests/test_career_tailor.py` +3, `tests/test_career_home.py` +4; full suite
   **1,441 passed, 5 failed**.
+- CA8.4 (2026-12-09, 0183): `career_browser.preview` snapshots the form in a
+  throwaway headless context and caches `applications/<id>/form.json` (0600) —
+  no fill, no submit, LinkedIn/Indeed skipped. `_apply_overrides` lets a typed
+  value replace the plan; `start(..., overrides=...)` types them.
+  `WorkspaceApi.career_preview_form` returns the refreshed detail; the modal's
+  Form tab previews, edits and Runs the application. Commit `ae3ed03`. Tests
+  `tests/test_career_form.py` **5**, `test_career_apply.py` +2,
+  `test_career_home.py` +1; full suite **1,449 passed, 5 failed**. Live headless
+  snapshot: 42 fields, 6 fills, 12 blank, 24 skipped.
 - Open items: a "Tailor this role" button for a not-yet-tailored role (run
-  `career_tailor draft` from the modal) is not built; CA8.4 form preview/edit
-  over a headless snapshot (cached), multi-page forms later.
-- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_home.py -q`.
+  `career_tailor draft` from the modal) is not built; multi-page forms; optional
+  auto-preview on modal open; model-drafted suggestions for blank free-text.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_home.py tests/test_career_form.py -q`.

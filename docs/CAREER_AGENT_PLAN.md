@@ -340,8 +340,9 @@ cooling" into the briefing.
   fields, editable, blanks with suggestions). Owner decisions (2026-12-09):
   generate insights only on click; salary is a labelled market estimate when the
   posting is silent; the form preview runs headless on modal open and is cached.
-  CA8.1 (About), CA8.2 (on-demand cached insights) and CA8.3 (editable job-local
-  drafts, re-check, Apply) shipped; CA8.4 follows.
+  CA8.1 (About), CA8.2 (on-demand cached insights), CA8.3 (editable job-local
+  drafts, re-check, Apply) and CA8.4 (headless form preview/edit with overrides)
+  shipped; a Tailor button for un-tailored roles and multi-page forms remain.
 - **Mobile.** Add an endpoint `GET /api/career/briefing?day=` to
   `mobile_bridge.py`, owner-authenticated like the other `/api/*` routes, and
   a read-only card in the app. Approval cards already reach the phone through

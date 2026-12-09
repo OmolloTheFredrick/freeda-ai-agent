@@ -80,6 +80,7 @@ Format follows the spec: question, finding, consequence.
 - `0180-career-role-modal-reload-fix.md` — the host's post-message `home_html` re-render reloaded the Home iframe and killed the About modal; a read-only `detail` now returns before the re-render.
 - `0181-career-role-insights.md` — CA8.2: `insights.py` generates a labelled salary estimate, day-in-the-role, gaps, learn/improve, pros and cons in one `utility`-tier call on click, cached per job in `insights.json`; the role detail carries the cache.
 - `0182-career-tailored-tab-edit-apply.md` — CA8.3: the role modal's Tailored tab edits job-local `cv.md`/`cover.md` (master CV untouched), re-checks, and Applies via the existing two-card flow; a flagged edit drops the job back to `shortlisted`.
+- `0183-career-form-preview-edit.md` — CA8.4: `career_browser.preview` snapshots the form headlessly and caches it; the modal's Form tab shows editable fields and a Run application that types the owner's overrides through the two-card flow.
 
 ## Template
 
