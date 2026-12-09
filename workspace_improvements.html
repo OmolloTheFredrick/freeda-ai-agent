@@ -1920,8 +1920,14 @@
             { freeda: 'career_detail', req: msg.req, data: data || {} }, '*');
           return;   // keep the modal open so the owner can keep editing
         }
+        else if (msg.action === 'preview_form' && msg.id) {
+          const data = await bridgeCall('career_preview_form', String(msg.id), !!msg.refresh);
+          if (frame && frame.contentWindow) frame.contentWindow.postMessage(
+            { freeda: 'career_detail', req: msg.req, data: data || {} }, '*');
+          return;   // headless, cached: no window and no Home reload
+        }
         else if (msg.action === 'apply' && msg.id) {
-          const data = await bridgeCall('career_apply_start', String(msg.id));
+          const data = await bridgeCall('career_apply_start', String(msg.id), msg.overrides || null);
           if (frame && frame.contentWindow) frame.contentWindow.postMessage(
             { freeda: 'career_apply', req: msg.req, data: data || {} }, '*');
           return;   // the approval cards come through the broker, not a re-render

@@ -204,6 +204,10 @@ def test_home_host_routes_the_role_detail_request(freeda_home):
         start = js.index("msg.action === '%s'" % action)
         rr = js.index("bridgeCall('home_html')", start)
         assert "return;" in js[start:rr]
+    assert "msg.action === 'preview_form'" in js and "career_preview_form" in js
+    pv = js.index("msg.action === 'preview_form'")
+    rr3 = js.index("bridgeCall('home_html')", pv)
+    assert "return;" in js[pv:rr3]
 
 
 # ------------------------------------------------------- generated insights (CA8.2)
@@ -303,9 +307,27 @@ def test_apply_start_gates_and_starts_a_thread(freeda_home, monkeypatch):
     monkeypatch.setenv("FREEDA_CAREER_APPLY", "1")
     assert api.career_apply_start(jid)["ok"] is False           # still not tailored
     _tailored(jid)
-    started: list[str] = []
-    monkeypatch.setattr("career_browser.start", lambda job_id: started.append(job_id))
-    out = api.career_apply_start(jid)
+    started: list[dict] = []
+    monkeypatch.setattr("career_browser.start",
+                        lambda job_id, **kwargs: started.append({"job": job_id, **kwargs}))
+    out = api.career_apply_start(jid, overrides={"phone": "+254711111111"})
     assert out["ok"] is True and out["status"] == "started"
     workspace.WorkspaceApi._APPLY_THREADS[jid].join(timeout=2)
-    assert started == [jid]
+    assert started and started[0]["job"] == jid
+    assert started[0]["overrides"] == {"phone": "+254711111111"}
+
+
+def test_preview_form_returns_the_detail(freeda_home, monkeypatch):
+    import career_browser
+
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/pf", title="Senior Web Engineer", score=75)
+    fake = {"ok": True, "job_id": jid, "url": "https://jobs.example.com/pf",
+            "fields": [{"id": "first_name", "label": "First Name", "type": "text",
+                        "required": True}],
+            "plan": {"fill": [], "check": [], "blank": [], "skip": []},
+            "generated_at": 1}
+    monkeypatch.setattr(career_browser, "preview",
+                        lambda job_id, refresh=False: fake)
+    out = workspace.WorkspaceApi().career_preview_form(jid)
+    assert out["ok"] is True and out["form"] == fake

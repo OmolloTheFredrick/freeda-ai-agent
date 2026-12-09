@@ -502,3 +502,30 @@ def test_field_entry_prefers_the_visible_label():
         El({"name": "question_1", "id": "q1", "type": "text"}), 0,
         {"q1": "Describe your experience with Python"})
     assert entry["label"] == "Describe your experience with Python"
+
+
+# --------------------------------------------------- owner overrides (CA8.4)
+def test_owner_overrides_replace_the_plan():
+    fields = [
+        {"id": "email", "label": "Email", "type": "email", "required": True},
+        {"id": "q1", "label": "Describe your Python work", "type": "text", "required": True},
+        {"id": "resume", "label": "Resume", "type": "file", "required": True},
+    ]
+    plan = career_browser.plan_fill(fields, {"email": "old@example.com"},
+                                    {"cv": "/tmp/cv.md"})
+    out = career_browser._apply_overrides(plan, fields, {
+        "email": "new@example.com", "q1": "Typed answer", "resume": "/tmp/evil.pdf"})
+    filled = {row["field_id"]: row["value"] for row in out["fill"]}
+    assert filled["email"] == "new@example.com"
+    assert filled["q1"] == "Typed answer"
+    assert filled["resume"] == "/tmp/cv.md"          # a file override is ignored
+
+
+def test_start_types_the_owner_overrides(job, ui):
+    browser = FakeBrowser()
+    asker = FakeAsker((True, "fill", None), (True, "leave", None))
+    career_browser.start(job["id"], browser=browser, ask=asker,
+                         notify=lambda n: None,
+                         overrides={"phone": "+254799999999"})
+    assert browser.fills()["phone"] == "+254799999999"
+    career_browser.cancel(job["id"])

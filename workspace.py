@@ -6871,6 +6871,13 @@ class WorkspaceApi:
             cached = career_insights.read(str(job.get("id") or ""))
         except Exception:  # noqa: BLE001 - the About tab must render without it
             cached = None
+        form = None
+        try:
+            form_path = folder / "form.json"
+            if form_path.is_file():
+                form = json.loads(form_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            form = None
         return {
             "ok": True,
             "id": job.get("id"),
@@ -6891,6 +6898,8 @@ class WorkspaceApi:
             "drafts": drafts,
             "insights": cached,
             "insights_error": "",
+            "form": form,
+            "form_error": "",
         }
 
     def career_save_drafts(self, jid: str = "", cv: str = "", cover: str = "") -> dict[str, Any]:
@@ -6952,10 +6961,34 @@ class WorkspaceApi:
             detail["insights_error"] = str(result.get("error") or "generation failed")
         return detail
 
+    def career_preview_form(self, jid: str = "", refresh: bool = False) -> dict[str, Any]:
+        """Snapshot the application form headlessly (cached) and return the detail.
+
+        No window opens and nothing is submitted; values are planned from the
+        profile and the tailored files. Owner only.
+        """
+        try:
+            from freeda_core import career
+            from freeda_core.career import store
+            import career_browser
+        except Exception as exc:  # noqa: BLE001 - never break the widget
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        if not career.enabled():
+            return {"ok": False, "error": "the career agent is off (FREEDA_CAREER=0)"}
+        if store.get(str(jid or "")) is None:
+            return {"ok": False, "error": f"No job {jid!r}"}
+        result = career_browser.preview(str(jid), refresh=bool(refresh))
+        detail = self.career_role_detail(jid)
+        if isinstance(detail, dict) and detail.get("ok"):
+            detail["form"] = result if result.get("ok") else None
+            detail["form_error"] = ("" if result.get("ok")
+                                    else str(result.get("error") or "preview failed"))
+        return detail
+
     #: Live apply runs started from the UI, keyed by job id.
     _APPLY_THREADS: dict[str, Any] = {}
 
-    def career_apply_start(self, jid: str = "") -> dict[str, Any]:
+    def career_apply_start(self, jid: str = "", overrides: Any = None) -> dict[str, Any]:
         """Start the existing two-card apply flow for one tailored job (owner only).
 
         Runs in a background thread so the bridge call returns at once; the
@@ -6981,13 +7014,25 @@ class WorkspaceApi:
             return {"ok": False, "error": "tailor the job and pass the check first"}
         if not tailor.passed(str(jid)):
             return {"ok": False, "error": "the draft has not passed the fact check"}
+        chosen: dict[str, str] = {}
+        if isinstance(overrides, dict):
+            chosen = {str(key): str(value) for key, value in overrides.items()
+                      if str(value).strip()}
+        elif isinstance(overrides, str) and overrides.strip():
+            try:
+                parsed = json.loads(overrides)
+                if isinstance(parsed, dict):
+                    chosen = {str(key): str(value) for key, value in parsed.items()
+                              if str(value).strip()}
+            except (ValueError, TypeError):
+                chosen = {}
         running = WorkspaceApi._APPLY_THREADS.get(str(jid))
         if running is not None and running.is_alive():
             return {"ok": True, "status": "running"}
 
         def _run() -> None:
             try:
-                career_browser.start(str(jid))
+                career_browser.start(str(jid), overrides=chosen)
             except Exception:  # noqa: BLE001 - the outcome lands in fill.json
                 pass
 

@@ -1242,6 +1242,7 @@
                 <div role="tablist" class="flex gap-1">
                   <button id="careerTabAbout" type="button" role="tab" aria-selected="true" class="px-3 py-2 text-xs font-medium text-[#38bdf8] border-b-2 border-sky-400">About This Role</button>
                   <button id="careerTabTailored" type="button" role="tab" aria-selected="false" class="hidden px-3 py-2 text-xs font-medium text-[#7f8ca8] hover:text-[#cbd5e1]">Tailored</button>
+                  <button id="careerTabForm" type="button" role="tab" aria-selected="false" class="hidden px-3 py-2 text-xs font-medium text-[#7f8ca8] hover:text-[#cbd5e1]">Form</button>
                 </div>
               </div>
               <div id="careerRoleBody" class="px-5 py-4 overflow-y-auto text-sm text-[#cbd5e1]">
@@ -1866,6 +1867,7 @@
       const roleBackdrop = document.getElementById('careerRoleBackdrop');
       const roleTabAbout = document.getElementById('careerTabAbout');
       const roleTabTailored = document.getElementById('careerTabTailored');
+      const roleTabForm = document.getElementById('careerTabForm');
       let roleReq = 0;
       let rolePending = 0;
       let roleData = null;
@@ -1915,21 +1917,18 @@
         return !!(data && (data.tailored ||
           (data.drafts && (data.drafts['cv.md'] || data.drafts['cover.md']))));
       }
+      function styleTab(btn, active, show) {
+        if (!btn) return;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.className = 'px-3 py-2 text-xs font-medium ' +
+          (active ? 'text-[#38bdf8] border-b-2 border-sky-400' : 'text-[#7f8ca8] hover:text-[#cbd5e1]') +
+          (show ? '' : ' hidden');
+      }
       function setTabs() {
-        const aboutActive = roleTab === 'about';
-        if (roleTabAbout) {
-          roleTabAbout.setAttribute('aria-selected', aboutActive ? 'true' : 'false');
-          roleTabAbout.className = 'px-3 py-2 text-xs font-medium ' +
-            (aboutActive ? 'text-[#38bdf8] border-b-2 border-sky-400' : 'text-[#7f8ca8] hover:text-[#cbd5e1]');
-        }
-        if (roleTabTailored) {
-          const show = !roleData || hasTailored(roleData);
-          const active = roleTab === 'tailored';
-          roleTabTailored.setAttribute('aria-selected', active ? 'true' : 'false');
-          roleTabTailored.className = 'px-3 py-2 text-xs font-medium ' +
-            (active ? 'text-[#38bdf8] border-b-2 border-sky-400' : 'text-[#7f8ca8] hover:text-[#cbd5e1]') +
-            (show ? '' : ' hidden');
-        }
+        const tailored = !roleData || hasTailored(roleData);
+        styleTab(roleTabAbout, roleTab === 'about', true);
+        styleTab(roleTabTailored, roleTab === 'tailored', tailored);
+        styleTab(roleTabForm, roleTab === 'form', tailored);
       }
       function aboutHtml(data) {
         const reasons = (data.reasons || []).map(function (r) {
@@ -2036,6 +2035,57 @@
           wrap.appendChild(box);
         });
       }
+      function formHtml(data) {
+        const form = data.form;
+        if (!form) {
+          return '<div class="space-y-3">' +
+            (data.form_error
+              ? '<p class="text-xs text-rose-300">' + escHtml(data.form_error) + '</p>' : '') +
+            '<p class="text-xs text-[#7f8ca8]">Preview the application form headlessly (no window). Values come from your profile and tailored files; blank questions are yours to fill. Nothing is submitted.</p>' +
+            '<button id="careerPreviewBtn" type="button" data-career-role="' + escHtml(data.id) +
+              '" class="px-3 py-1.5 rounded-md border border-[#1d5ba8] text-xs text-[#38bdf8] hover:bg-[#12214f] cursor-pointer">Preview form</button>' +
+            '</div>';
+        }
+        const plan = form.plan || {};
+        const filled = {};
+        (plan.fill || []).concat(plan.check || []).forEach(function (r) {
+          filled[r.field_id] = r.value || '';
+        });
+        const all = form.fields || [];
+        const isDropdown = function (f) {
+          const t = String(f.type || '').toLowerCase();
+          return t === 'combobox' || t === 'select' || t === 'select-one';
+        };
+        const manual = all.filter(isDropdown).length;
+        const rows = all.filter(function (f) {
+          const t = String(f.type || '').toLowerCase();
+          return f.id && !isDropdown(f) && t !== 'hidden' && t !== 'submit'
+            && t !== 'button' && t !== 'image' && t !== 'reset';
+        }).map(function (f) {
+          const value = filled[f.id];
+          return '<label class="block text-xs text-[#94a3b8]">' + escHtml(f.label || f.id) +
+            (f.required ? ' <span class="text-amber-300">*</span>' : '') +
+            '<input type="text" class="career-field w-full mt-1 px-2 py-1 rounded ' +
+              'bg-[#061634] border border-[#1e294f] text-xs text-[#e2e8f0] ' +
+              'focus:outline-none focus:border-[#2d88ff]" data-field-id="' + escHtml(f.id) +
+              '" value="' + escHtml(value == null ? '' : value) + '" /></label>';
+        }).join('');
+        return '<div class="space-y-4">' +
+            '<p class="text-xs text-[#7f8ca8]">' + escHtml(form.url || '') + ' — ' +
+              (all.length) + ' field(s). Edit any value, then Run application. The two ' +
+              'approval cards still gate opening and submitting.</p>' +
+            (manual ? '<p class="text-xs text-[#7f8ca8]">' + manual +
+              ' dropdown field(s) are chosen in the browser.</p>' : '') +
+            '<div class="space-y-2">' + rows + '</div>' +
+            '<div class="flex flex-wrap items-center gap-2">' +
+              '<button id="careerRunApplyBtn" type="button" data-career-role="' + escHtml(data.id) +
+                '" class="px-3 py-1.5 rounded-md btn-approve text-xs font-medium cursor-pointer">Run application</button>' +
+              '<button id="careerPreviewBtn" type="button" data-career-role="' + escHtml(data.id) +
+                '" data-refresh="1" class="px-3 py-1.5 rounded-md border border-[#243261] text-xs text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">Refresh form</button>' +
+            '</div>' +
+            '<p id="careerDraftMsg" class="text-xs text-[#7f8ca8]">Blank fields are yours to fill; the plan never guesses.</p>' +
+          '</div>';
+      }
       function renderRoleTab() {
         if (!roleBody) return;
         if (!roleData || !roleData.ok) {
@@ -2044,8 +2094,10 @@
           setTabs();
           return;
         }
-        if (roleTab === 'tailored' && !hasTailored(roleData)) roleTab = 'about';
-        roleBody.innerHTML = roleTab === 'tailored' ? tailoredHtml(roleData) : aboutHtml(roleData);
+        if ((roleTab === 'tailored' || roleTab === 'form') && !hasTailored(roleData)) roleTab = 'about';
+        roleBody.innerHTML = roleTab === 'tailored' ? tailoredHtml(roleData)
+                           : roleTab === 'form' ? formHtml(roleData)
+                           : aboutHtml(roleData);
         if (roleTab === 'tailored') fillDraftEditors(roleData);
         setTabs();
       }
@@ -2068,6 +2120,7 @@
       // buttons are re-rendered after each reply, so listen on the container.
       if (roleTabAbout) roleTabAbout.addEventListener('click', function () { roleTab = 'about'; renderRoleTab(); });
       if (roleTabTailored) roleTabTailored.addEventListener('click', function () { roleTab = 'tailored'; renderRoleTab(); });
+      if (roleTabForm) roleTabForm.addEventListener('click', function () { roleTab = 'form'; renderRoleTab(); });
       if (roleBody) roleBody.addEventListener('click', function (ev) {
         const target = ev.target;
         if (!target || !target.closest) return;
@@ -2087,6 +2140,27 @@
           roleAction('save_draft', { id: save.dataset.careerRole,
                                      cv: cvEl ? cvEl.value : '',
                                      cover: coverEl ? coverEl.value : '' }, save);
+          return;
+        }
+        const preview = target.closest('#careerPreviewBtn');
+        if (preview) {
+          roleTab = 'form';
+          preview.textContent = 'Previewing…';
+          const msgEl = document.getElementById('careerDraftMsg');
+          if (msgEl) msgEl.textContent = 'Previewing the form (headless)…';
+          roleAction('preview_form', { id: preview.dataset.careerRole,
+                                       refresh: preview.dataset.refresh === '1' ? 1 : 0 }, preview);
+          return;
+        }
+        const run = target.closest('#careerRunApplyBtn');
+        if (run) {
+          const overrides = {};
+          roleBody.querySelectorAll('.career-field').forEach(function (el) {
+            if (el.dataset.fieldId && el.value != null) overrides[el.dataset.fieldId] = el.value;
+          });
+          const msgEl = document.getElementById('careerDraftMsg');
+          if (msgEl) msgEl.textContent = 'Starting the application… respond to the approval card.';
+          roleAction('apply', { id: run.dataset.careerRole, overrides: overrides }, run);
           return;
         }
         const apply = target.closest('#careerApplyBtn');

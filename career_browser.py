@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -416,6 +417,40 @@ def plan_fill(fields: list[dict[str, Any]], values: dict[str, Any],
     return {"fill": fill, "check": check, "blank": blank, "skip": skip}
 
 
+#: Field types an owner override may set (never files or a dropdown's hidden state).
+_OVERRIDE_TYPES = ("text", "email", "tel", "url", "number", "textarea", "search")
+
+
+def _apply_overrides(plan: dict[str, list[dict[str, Any]]],
+                     fields: list[dict[str, Any]],
+                     overrides: Optional[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Let owner-typed values replace the plan for the fields they name.
+
+    Used by the form preview: whatever the owner edits is what gets typed. An
+    unknown field, an empty value, a file or a dropdown is ignored.
+    """
+    if not overrides:
+        return plan
+    meta = {str(f.get("id") or ""): f for f in fields}
+    merged = {key: list(rows) for key, rows in plan.items()}
+    for raw_id, raw_value in overrides.items():
+        field_id = str(raw_id or "")
+        text = str(raw_value or "").strip()
+        field = meta.get(field_id)
+        if not text or field is None:
+            continue
+        ftype = str(field.get("type") or "").lower()
+        if ftype and ftype not in _OVERRIDE_TYPES:
+            continue
+        for bucket in ("fill", "blank", "skip"):
+            merged[bucket] = [row for row in merged.get(bucket, [])
+                              if row.get("field_id") != field_id]
+        merged.setdefault("fill", []).append(
+            {"field_id": field_id, "label": str(field.get("label") or field_id),
+             "kind": "override", "value": text})
+    return merged
+
+
 def _pick_submit(buttons: list[dict[str, Any]]) -> str:
     for word in ("submit", "apply", "send"):
         for button in buttons:
@@ -536,6 +571,7 @@ def start(job_id: str, *,
           notify: Optional[Callable[[dict[str, Any]], None]] = None,
           draft: Optional[Callable[[list[dict[str, str]], dict[str, Any], str],
                                   dict[str, dict[str, Any]]]] = None,
+          overrides: Optional[dict[str, str]] = None,
           interactive: Optional[bool] = None) -> dict[str, Any]:
     """Open the application for one stored job, fill it, and (with card #2) submit.
 
@@ -622,6 +658,8 @@ def start(job_id: str, *,
 
     if do_fill:
         plan = plan_fill(fields, values, files)
+        if overrides:
+            plan = _apply_overrides(plan, fields, overrides)
         questions = career_answers.questions_to_answer(fields, plan, values)
         if questions:
             drafter = draft or career_answers.draft
@@ -705,6 +743,67 @@ def status(job_id: str) -> dict[str, Any]:
     """The stored result for a job, plus whether a browser is still open."""
     result = read_result(job_id) or {}
     return {"job_id": str(job_id), **result, "open": live(job_id)}
+
+
+FORM_NAME = "form.json"
+
+
+def _form_path(job_id: str) -> Path:
+    return tailor.application_dir(str(job_id)) / FORM_NAME
+
+
+def read_form(job_id: str) -> Optional[dict[str, Any]]:
+    try:
+        data = json.loads(_form_path(job_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _preview_browser(url: str) -> "CareerBrowser":
+    """A throwaway headless context, so a preview never locks the owner's profile."""
+    return CareerBrowser(url, user_data_dir=Path(tempfile.mkdtemp(prefix="freeda-form-")),
+                         headless=True)
+
+
+def preview(job_id: str, *, opener: Optional[Callable[[str], Any]] = None,
+            refresh: bool = False) -> dict[str, Any]:
+    """Snapshot a posting's form headlessly and plan the fill. Never submits.
+
+    The result is cached in ``applications/<job_id>/form.json`` (0600) and reused
+    until ``refresh`` or the URL changes. Free-text questions are left blank
+    (drafting them needs a model call); the owner can type any value and the
+    apply flow will use it.
+    """
+    job = store.get(str(job_id))
+    if job is None:
+        return {"ok": False, "error": f"No job {job_id!r}"}
+    url = str(job.get("canonical_url") or job.get("url") or "")
+    if not url:
+        return {"ok": False, "error": "the stored job has no URL"}
+    if is_excluded(url):
+        return {"ok": False, "manual": True,
+                "error": "this site is opened for you to finish by hand"}
+    cached = read_form(job_id)
+    if cached and not refresh and cached.get("url") == url:
+        return cached
+    browser = None
+    try:
+        browser = opener(url) if opener is not None else _preview_browser(url)
+        browser.open()
+        browser.goto(url)
+        fields = browser.snapshot_fields()
+    except Exception as exc:  # noqa: BLE001 - a failed snapshot is a result
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    finally:
+        if browser is not None:
+            _safe_close(browser)
+    plan = plan_fill(fields, prof.contact(), _document_files(job_id))
+    data = {"ok": True, "job_id": str(job_id), "url": url,
+            "fields": fields, "plan": plan, "generated_at": time.time()}
+    paths.ensure_private_dir(tailor.application_dir(str(job_id)))
+    paths.write_private(_form_path(job_id), json.dumps(data, indent=2) + "\n")
+    return data
 
 
 def _safe_close(handle: Any) -> None:
