@@ -1494,9 +1494,16 @@ the mobile endpoint and phone card remain open. Plan: `docs/CAREER_AGENT_PLAN.md
 - Verification (2026-12-07): `tests/test_career_home.py` **6 passed**; full suite
   **1,389 passed, 5 failed** (the same 5 pre-existing failures). No live desktop
   window was opened.
+- Extension (2026-12-09, 0177): `_career_html()` adds a **Shortlisted roles**
+  widget (`#career-shortlisted-card`) with one briefing-style card per
+  `shortlisted`/`tailored`/`applied` job (score ring, title, state), ordered by
+  score; a role appears when shortlisted. Each card ends with a collapsed
+  "+ About This Role" `<details>` (company, location, source, reasons, link).
+  Commit `e1ef460`; `tests/test_career_home.py` **10 passed**; full suite
+  **1,420 passed, 5 failed**.
 - Flag-off behaviour: unchanged — both widgets render an "off" state and no
   career file or database is touched.
-- Decisions: 0172.
+- Decisions: 0172, 0177.
 - Open items: the mobile endpoint (`career.briefing`) and phone card; the static
   "Career Apply" approval card in Home is still demo markup (a real apply goes
   through the approvals broker from the chat/tool path); no live UI pass yet.

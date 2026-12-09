@@ -1,3 +1,21 @@
+## 2026-12-09 — Home: a card per shortlisted role, with About This Role (0177)
+
+- Why: the Home view showed one briefing card and a plain pipeline list; the
+  owner wanted that briefing card reproduced for each shortlisted role, with a
+  place to hold more about the role.
+- What changed: `_career_html()` renders one briefing-style card (score ring,
+  title, state) per `shortlisted`/`tailored`/`applied` job in a new **Shortlisted
+  roles** widget; a role appears the moment it is shortlisted and keeps its card
+  through tailored/applied. Each card ends with a collapsed **"+ About This
+  Role"** `<details>` holding company, location, source, reasons and the posting
+  link. Flag off shows the same muted empty state.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-09): `tests/test_career_home.py` **10 passed**; full
+  suite **1,420 passed, 5 failed** (the same 5 pre-existing). Live fragment: 5
+  cards, top = the Kopo Kopo 82-match role.
+- Rollback: `git revert e1ef460`.
+- References: decision 0177; `docs/CAREER_AGENT_PLAN.md` §10.
+
 ## 2026-12-08 — apply drafts the form's own answers; links match by kind (0176)
 
 - Why: the application form's free-text questions were left blank, and a
