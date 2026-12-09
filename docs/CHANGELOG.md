@@ -1,3 +1,19 @@
+## 2026-12-09 — the role modal was reloaded away by the Home re-render (0180)
+
+- Why: the "+ About This Role" modal flashed open, the page refreshed and it
+  vanished.
+- What changed: the host re-renders the whole Home iframe (`home_html` →
+  `frame.srcdoc`) after every recognised message. A read-only `detail` request
+  fell through to that re-render, so the iframe reload destroyed the open modal.
+  The `detail` branch now returns before the re-render; shortlist/dismiss/
+  add_link still re-render.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-09): `tests/test_career_home.py` **14 passed** (asserts
+  the early return precedes the re-render); full suite **1,424 passed, 5 failed**
+  (the same 5 pre-existing).
+- Rollback: `git revert 8b62b28`.
+- References: decision 0180; `docs/IMPLEMENTATION_PLAN.md` CA8.
+
 ## 2026-12-09 — shortlisted-role cards moved into the briefing widget (0179)
 
 - Why: 0177 put the per-role cards in a separate widget; the owner meant the

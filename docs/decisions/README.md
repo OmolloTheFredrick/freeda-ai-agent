@@ -77,6 +77,7 @@ Format follows the spec: question, finding, consequence.
 - `0177-career-shortlisted-role-cards.md` — Home renders one briefing-style card per shortlisted/tailored/applied role (appearing when shortlisted); **placement superseded by 0179**.
 - `0178-career-role-modal-about-tab.md` — CA8.1: "+ About This Role" opens a modal with a deterministic About tab (`WorkspaceApi.career_role_detail`: identity, score, reasons, draft check, files) served over a postMessage request/response; Generate-insights, Tailored/Apply and the form preview follow.
 - `0179-career-shortlisted-cards-in-briefing.md` — the per-role cards render inside `#career-briefing-card` (the separate widget is removed); CA8.3 draft edits stay per-job (master CV untouched) and must pass the fact check before Apply.
+- `0180-career-role-modal-reload-fix.md` — the host's post-message `home_html` re-render reloaded the Home iframe and killed the About modal; a read-only `detail` now returns before the re-render.
 
 ## Template
 

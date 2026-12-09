@@ -1560,6 +1560,9 @@ preview remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
   the Home script OK; the live Canonical detail is tailored with files.
 - Flag-off behaviour: unchanged — the detail call refuses and the modal is inert.
 - Decisions: 0178.
+- Fix (2026-12-09, 0180): the host's post-message `home_html` re-render reloaded
+  the Home iframe and closed the About modal; the read-only `detail` request now
+  returns before that re-render. Commit `8b62b28`.
 - Open items: CA8.2 Generate insights (click only; labelled salary estimate when
   the posting is silent); CA8.3 Tailored tab with editable drafts, re-check and
   Apply — owner decision (2026-12-09): edits stay per-job (`cv.md`/`cover.md`
