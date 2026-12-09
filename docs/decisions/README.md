@@ -75,6 +75,7 @@ Format follows the spec: question, finding, consequence.
 - `0175-career-tailor-description-and-check.md` — tailoring passes the stored description into the prompt; the fact check ignores generic cover-letter words and possessives of an allowed/CV word; the first Canonical draft now passes and is `tailored`.
 - `0176-career-apply-answers-and-link-match.md` — the apply flow drafts the form's plain-text questions from `cv.md` (fact-checked, sensitive categories refused, dropdowns left to the owner), and link fields match by kind so a LinkedIn-only profile never fills GitHub or Website.
 - `0177-career-shortlisted-role-cards.md` — Home renders one briefing-style card per shortlisted/tailored/applied role (appearing when shortlisted) in a "Shortlisted roles" widget, each ending with a collapsed "+ About This Role" details block.
+- `0178-career-role-modal-about-tab.md` — CA8.1: "+ About This Role" opens a modal with a deterministic About tab (`WorkspaceApi.career_role_detail`: identity, score, reasons, draft check, files) served over a postMessage request/response; Generate-insights, Tailored/Apply and the form preview follow.
 
 ## Template
 

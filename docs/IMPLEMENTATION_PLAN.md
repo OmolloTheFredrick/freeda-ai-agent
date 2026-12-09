@@ -1537,3 +1537,27 @@ Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
 - Open items: email leads link to LinkedIn (manual apply); no live UI pass for the
   paste field.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_link.py tests/test_career_inbox.py -q`.
+
+### CA8 career role workspace — About modal done (0178)
+
+Status: CA8.1 (modal shell + deterministic About tab) built 2026-12-09 behind
+`FREEDA_CAREER` (default off); Generate-insights, Tailored/Apply and the form
+preview remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
+
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca6-ui` · Commits: `14d56a5`
+- What shipped: `WorkspaceApi.career_role_detail(job_id)` returns the
+  deterministic About payload (identity, score/state, source, posted, match
+  reasons, draft check, tailored flag, files). "+ About This Role" is a button
+  opening a modal in `workspace_home.html` (tab bar + About tab); the Home iframe
+  requests detail over postMessage and the host replies with
+  `career_role_detail`. A disabled Generate-insights placeholder marks CA8.2.
+- Verification (2026-12-09): `tests/test_career_home.py` **14 passed**; full
+  suite **1,424 passed, 5 failed** (the same 5 pre-existing). `node --check` on
+  the Home script OK; the live Canonical detail is tailored with files.
+- Flag-off behaviour: unchanged — the detail call refuses and the modal is inert.
+- Decisions: 0178.
+- Open items: CA8.2 Generate insights (click only; labelled salary estimate when
+  the posting is silent); CA8.3 Tailored tab with editable drafts, re-check and
+  Apply; CA8.4 form preview/edit over a headless snapshot (cached), multi-page
+  forms later.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_home.py -q`.

@@ -333,6 +333,13 @@ cooling" into the briefing.
   Keep the existing look (the owner asks for UI changes to keep the current look
   and feel). The workspace event and bridge method names are **UNKNOWN** until
   CA6; find the pattern the reflection/notices UI already uses.
+- **Role workspace (CA8).** "+ About This Role" opens a modal with tabs: About
+  (deterministic facts, then a Generate-insights button), Tailored (editable
+  `cv.md`/`cover.md`, re-check, Apply) and Form (a headless preview of the
+  fields, editable, blanks with suggestions). Owner decisions (2026-12-09):
+  generate insights only on click; salary is a labelled market estimate when the
+  posting is silent; the form preview runs headless on modal open and is cached.
+  CA8.1 (About) shipped; CA8.2–CA8.4 follow.
 - **Mobile.** Add an endpoint `GET /api/career/briefing?day=` to
   `mobile_bridge.py`, owner-authenticated like the other `/api/*` routes, and
   a read-only card in the app. Approval cards already reach the phone through

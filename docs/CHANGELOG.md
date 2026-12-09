@@ -1,3 +1,21 @@
+## 2026-12-09 — a role modal with an About tab (CA8.1, 0178)
+
+- Why: the inline "+ About This Role" expander had no room for tabs, editable
+  drafts or an apply flow; the owner asked for a modal role workspace.
+- What changed: `WorkspaceApi.career_role_detail(job_id)` returns deterministic
+  detail (identity, score/state, source, posted, match reasons, draft check,
+  tailored flag, file list) with no model call and no browser. "+ About This
+  Role" is now a button opening a modal in `workspace_home.html`; the Home iframe
+  asks the host for detail and the host posts the payload back. The About tab
+  shows the role, match reasons, "gaps and cons" (to be generated), draft check
+  and files; a disabled Generate-insights placeholder marks the next slice.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-09): `tests/test_career_home.py` **14 passed**; full
+  suite **1,424 passed, 5 failed** (the same 5 pre-existing). `node --check` on
+  the Home script OK.
+- Rollback: `git revert 14d56a5`.
+- References: decision 0178; `docs/CAREER_AGENT_PLAN.md` §10.
+
 ## 2026-12-09 — Home: a card per shortlisted role, with About This Role (0177)
 
 - Why: the Home view showed one briefing card and a plain pipeline list; the
