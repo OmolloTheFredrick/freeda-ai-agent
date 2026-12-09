@@ -1903,6 +1903,9 @@
           const data = await bridgeCall('career_role_detail', String(msg.id));
           if (frame && frame.contentWindow) frame.contentWindow.postMessage(
             { freeda: 'career_detail', req: msg.req, data: data || {} }, '*');
+          // Read-only: do NOT fall through to the home_html re-render below, or
+          // reloading the iframe would tear down the open role modal.
+          return;
         }
       } else {
         if (msg.action === 'add') await bridgeCall('reminders_add', String(msg.text || ''), String(msg.due || ''));

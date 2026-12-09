@@ -186,3 +186,8 @@ def test_home_host_routes_the_role_detail_request(freeda_home):
     assert "msg.action === 'detail'" in js
     assert "career_role_detail" in js
     assert "career_detail" in js
+    # A read-only detail must return before the home_html re-render; otherwise
+    # reloading the iframe tears down the open role modal (0179 bug, 0180).
+    detail = js.index("msg.action === 'detail'")
+    rerender = js.index("bridgeCall('home_html')", detail)
+    assert "return;" in js[detail:rerender]
