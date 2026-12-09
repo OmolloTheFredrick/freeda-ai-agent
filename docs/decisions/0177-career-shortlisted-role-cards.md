@@ -1,7 +1,7 @@
 # 0177: a briefing-style card per shortlisted role, with About This Role
 
 - Date: 2026-12-09
-- Status: confirmed
+- Status: superseded by 0179 (the cards render inside the briefing widget, not a separate one)
 - Source: owner request on the Home Career view; `workspace._career_html`, `workspace_home.html`; commit `e1ef460`
 
 ## Question

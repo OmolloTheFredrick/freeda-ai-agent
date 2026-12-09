@@ -74,8 +74,9 @@ Format follows the spec: question, finding, consequence.
 - `0174-career-description-persistence.md` — persist each posting's description (Exa fetch + a `description` column, migrated in place), score from it, add `career_jobs rescore`, and pull the inbox into `daily.run` behind `FREEDA_CAREER_EMAIL`.
 - `0175-career-tailor-description-and-check.md` — tailoring passes the stored description into the prompt; the fact check ignores generic cover-letter words and possessives of an allowed/CV word; the first Canonical draft now passes and is `tailored`.
 - `0176-career-apply-answers-and-link-match.md` — the apply flow drafts the form's plain-text questions from `cv.md` (fact-checked, sensitive categories refused, dropdowns left to the owner), and link fields match by kind so a LinkedIn-only profile never fills GitHub or Website.
-- `0177-career-shortlisted-role-cards.md` — Home renders one briefing-style card per shortlisted/tailored/applied role (appearing when shortlisted) in a "Shortlisted roles" widget, each ending with a collapsed "+ About This Role" details block.
+- `0177-career-shortlisted-role-cards.md` — Home renders one briefing-style card per shortlisted/tailored/applied role (appearing when shortlisted); **placement superseded by 0179**.
 - `0178-career-role-modal-about-tab.md` — CA8.1: "+ About This Role" opens a modal with a deterministic About tab (`WorkspaceApi.career_role_detail`: identity, score, reasons, draft check, files) served over a postMessage request/response; Generate-insights, Tailored/Apply and the form preview follow.
+- `0179-career-shortlisted-cards-in-briefing.md` — the per-role cards render inside `#career-briefing-card` (the separate widget is removed); CA8.3 draft edits stay per-job (master CV untouched) and must pass the fact check before Apply.
 
 ## Template
 

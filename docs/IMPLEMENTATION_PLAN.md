@@ -1501,9 +1501,13 @@ the mobile endpoint and phone card remain open. Plan: `docs/CAREER_AGENT_PLAN.md
   "+ About This Role" `<details>` (company, location, source, reasons, link).
   Commit `e1ef460`; `tests/test_career_home.py` **10 passed**; full suite
   **1,420 passed, 5 failed**.
+- Correction (2026-12-09, 0179): the per-role cards render inside
+  `#career-briefing-card` (before its action row); the separate
+  `#career-shortlisted-card` widget was removed. Commit `cccbf12`;
+  `tests/test_career_home.py` **14 passed**.
 - Flag-off behaviour: unchanged — both widgets render an "off" state and no
   career file or database is touched.
-- Decisions: 0172, 0177.
+- Decisions: 0172, 0177 (placement superseded by 0179).
 - Open items: the mobile endpoint (`career.briefing`) and phone card; the static
   "Career Apply" approval card in Home is still demo markup (a real apply goes
   through the approvals broker from the chat/tool path); no live UI pass yet.
@@ -1558,6 +1562,8 @@ preview remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
 - Decisions: 0178.
 - Open items: CA8.2 Generate insights (click only; labelled salary estimate when
   the posting is silent); CA8.3 Tailored tab with editable drafts, re-check and
-  Apply; CA8.4 form preview/edit over a headless snapshot (cached), multi-page
-  forms later.
+  Apply — owner decision (2026-12-09): edits stay per-job (`cv.md`/`cover.md`
+  under the application, master CV untouched) and must pass the fact check
+  before Apply; CA8.4 form preview/edit over a headless snapshot (cached),
+  multi-page forms later.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_home.py -q`.

@@ -335,7 +335,8 @@ cooling" into the briefing.
   CA6; find the pattern the reflection/notices UI already uses.
 - **Role workspace (CA8).** "+ About This Role" opens a modal with tabs: About
   (deterministic facts, then a Generate-insights button), Tailored (editable
-  `cv.md`/`cover.md`, re-check, Apply) and Form (a headless preview of the
+  `cv.md`/`cover.md`, re-check, Apply; edits are per-job, the master CV is
+  untouched, and the check must pass before Apply) and Form (a headless preview of the
   fields, editable, blanks with suggestions). Owner decisions (2026-12-09):
   generate insights only on click; salary is a labelled market estimate when the
   posting is silent; the form preview runs headless on modal open and is cached.

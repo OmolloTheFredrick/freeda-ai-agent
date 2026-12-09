@@ -1,3 +1,19 @@
+## 2026-12-09 — shortlisted-role cards moved into the briefing widget (0179)
+
+- Why: 0177 put the per-role cards in a separate widget; the owner meant the
+  **career briefing widget** itself.
+- What changed: removed `#career-shortlisted-card`; the cards now render inside
+  `#career-briefing-card` (`#careerShortlisted`) before its Review/View action
+  row, so Home returns to its previous widget set. Card content and the About
+  modal are unchanged. Also recorded for CA8.3: draft edits stay per-job (master
+  CV untouched) and must pass the fact check before Apply.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-09): `tests/test_career_home.py` **14 passed**; full
+  suite **1,424 passed, 5 failed** (the same 5 pre-existing). Live: the card
+  block sits between the briefing and pipeline widgets.
+- Rollback: `git revert cccbf12`.
+- References: decisions 0177 (superseded), 0179; `docs/CAREER_AGENT_PLAN.md` §10.
+
 ## 2026-12-09 — a role modal with an About tab (CA8.1, 0178)
 
 - Why: the inline "+ About This Role" expander had no room for tabs, editable
