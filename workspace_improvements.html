@@ -1907,6 +1907,12 @@
           // reloading the iframe would tear down the open role modal.
           return;
         }
+        else if (msg.action === 'generate' && msg.id) {
+          const data = await bridgeCall('career_generate_insights', String(msg.id));
+          if (frame && frame.contentWindow) frame.contentWindow.postMessage(
+            { freeda: 'career_detail', req: msg.req, data: data || {} }, '*');
+          return;   // read-only reply: keep the modal (and the iframe) in place
+        }
       } else {
         if (msg.action === 'add') await bridgeCall('reminders_add', String(msg.text || ''), String(msg.due || ''));
         else if (msg.action === 'done' && msg.id) await bridgeCall('reminders_done', String(msg.id));

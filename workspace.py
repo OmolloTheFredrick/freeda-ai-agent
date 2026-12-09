@@ -6858,6 +6858,11 @@ class WorkspaceApi:
         state = str(job.get("state") or "new")
         reasons = [str(reason) for reason in (job.get("reasons") or []) if str(reason).strip()]
         flagged = [str(item) for item in (check.get("flagged") or []) if str(item).strip()]
+        try:
+            from freeda_core.career import insights as career_insights
+            cached = career_insights.read(str(job.get("id") or ""))
+        except Exception:  # noqa: BLE001 - the About tab must render without it
+            cached = None
         return {
             "ok": True,
             "id": job.get("id"),
@@ -6875,7 +6880,38 @@ class WorkspaceApi:
             "check": {"ok": bool(check.get("ok")), "flagged": flagged},
             "tailored": state in ("tailored", "applied") and bool(check.get("ok")),
             "files": files,
+            "insights": cached,
+            "insights_error": "",
         }
+
+    def career_generate_insights(self, jid: str = "") -> dict[str, Any]:
+        """Generate and cache role insights on demand (owner only, one click).
+
+        Returns the full role detail (so the open modal can re-render) with
+        ``insights`` set, or ``insights_error`` when generation fails. Nothing is
+        generated unless this method is called; the cache is reused on open.
+        """
+        try:
+            from freeda_core import career
+            from freeda_core.career import insights as career_insights
+            from freeda_core.career import profile as prof, store
+        except Exception as exc:  # noqa: BLE001 - never break the widget
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        if not career.enabled():
+            return {"ok": False, "error": "the career agent is off (FREEDA_CAREER=0)"}
+        job = store.get(str(jid or ""))
+        if job is None:
+            return {"ok": False, "error": f"No job {jid!r}"}
+        result = career_insights.generate(job, prof.read_cv())
+        detail = self.career_role_detail(jid)
+        if not isinstance(detail, dict) or not detail.get("ok"):
+            return detail if isinstance(detail, dict) else {"ok": False, "error": "detail failed"}
+        if result.get("valid"):
+            career_insights.write(jid, result)
+            detail["insights"] = result
+        else:
+            detail["insights_error"] = str(result.get("error") or "generation failed")
+        return detail
 
     @staticmethod
     def _career_action(action: str, jid: str,

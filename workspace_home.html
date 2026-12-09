@@ -1912,6 +1912,46 @@
         const link = data.url
           ? '<a href="' + escHtml(data.url) + '" target="_blank" rel="noopener" class="text-[#38bdf8] hover:text-sky-300 break-all">' + escHtml(data.url) + '</a>'
           : '—';
+        function listBlock(title, items) {
+          if (!items || !items.length) return '';
+          return '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">' + escHtml(title) +
+            '</h4><ul class="space-y-1 text-xs">' + items.map(function (x) {
+              return '<li class="flex items-start gap-2"><span class="text-[#38bdf8]">•</span><span>' +
+                escHtml(x) + '</span></li>';
+            }).join('') + '</ul></div>';
+        }
+        const insights = data.insights;
+        let insightsHtml;
+        if (insights) {
+          const salary = insights.salary || {};
+          const basis = salary.basis === 'stated' ? 'from the posting' : 'market estimate';
+          insightsHtml =
+            '<div class="pt-3 border-t border-[#1e294f] space-y-3">' +
+              '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Salary to expect</h4>' +
+                '<p class="text-xs">' + escHtml(salary.range || '—') +
+                ' <span class="text-[#7f8ca8]">(' + escHtml(basis) + ')</span></p></div>' +
+              (insights.day_in_life
+                ? '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">A day in this role</h4>' +
+                  '<p class="text-xs leading-relaxed">' + escHtml(insights.day_in_life) + '</p></div>'
+                : '') +
+              listBlock('Gaps in your CV and skills', insights.gaps) +
+              listBlock('What to learn or improve', insights.learn) +
+              listBlock('Pros', insights.pros) +
+              listBlock('Cons', insights.cons) +
+              '<button id="careerGenBtn" type="button" data-career-role="' + escHtml(data.id) +
+                '" class="px-3 py-1.5 rounded-md border border-[#243261] text-xs text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">Regenerate insights</button>' +
+            '</div>';
+        } else {
+          insightsHtml =
+            '<div class="pt-3 border-t border-[#1e294f]">' +
+              (data.insights_error
+                ? '<p class="text-xs text-rose-300 mb-2">' + escHtml(data.insights_error) + '</p>'
+                : '') +
+              '<p class="text-xs text-[#7f8ca8]">Salary, a day in this role, gaps and learning suggestions are generated on demand.</p>' +
+              '<button id="careerGenBtn" type="button" data-career-role="' + escHtml(data.id) +
+                '" class="mt-2 px-3 py-1.5 rounded-md border border-[#1d5ba8] text-xs text-[#38bdf8] hover:bg-[#12214f] cursor-pointer">Generate insights</button>' +
+            '</div>';
+        }
         roleBody.innerHTML =
           '<div class="space-y-4">' +
             '<div class="flex flex-wrap items-center gap-3">' +
@@ -1930,21 +1970,30 @@
             '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Why this matches</h4>' +
               (reasons ? '<ul class="space-y-1 text-xs">' + reasons + '</ul>'
                        : '<p class="text-xs text-[#7f8ca8]">No match reasons stored.</p>') + '</div>' +
-            '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Gaps and cons</h4>' +
-              '<p class="text-xs text-[#7f8ca8]">Not analysed yet — generated insights will fill this.</p></div>' +
             '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Draft check</h4>' +
               '<p class="text-xs">' + checkLine + '</p></div>' +
             '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Files</h4>' +
               (files ? '<ul class="space-y-1 text-xs">' + files + '</ul>'
                      : '<p class="text-xs text-[#7f8ca8]">No tailored files yet.</p>') + '</div>' +
-            '<div class="pt-3 border-t border-[#1e294f]">' +
-              '<p class="text-xs text-[#7f8ca8]">Salary, a day in this role, gaps and learning suggestions are generated on demand — coming in the next step.</p>' +
-              '<button type="button" disabled class="mt-2 px-3 py-1.5 rounded-md border border-[#243261] text-xs text-[#64748b] cursor-not-allowed" title="Available in the next step">Generate insights</button>' +
-            '</div>' +
+            insightsHtml +
           '</div>';
       }
       document.querySelectorAll('.career-about-btn').forEach(function (btn) {
         btn.addEventListener('click', function () { openRoleModal(btn.dataset.careerRole); });
+      });
+      // Generate insights on click only (quota gate). Delegated because the
+      // button is re-rendered after each detail/generate reply.
+      if (roleBody) roleBody.addEventListener('click', function (ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('#careerGenBtn') : null;
+        if (!btn || !btn.dataset.careerRole) return;
+        roleReq += 1;
+        rolePending = roleReq;
+        btn.disabled = true;
+        btn.textContent = 'Generating…';
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ freeda: 'career', action: 'generate',
+                                      id: btn.dataset.careerRole, req: roleReq }, '*');
+        }
       });
       if (roleClose) roleClose.addEventListener('click', closeRoleModal);
       if (roleBackdrop) roleBackdrop.addEventListener('click', closeRoleModal);

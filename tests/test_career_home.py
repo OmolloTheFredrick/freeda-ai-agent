@@ -191,3 +191,56 @@ def test_home_host_routes_the_role_detail_request(freeda_home):
     detail = js.index("msg.action === 'detail'")
     rerender = js.index("bridgeCall('home_html')", detail)
     assert "return;" in js[detail:rerender]
+    # Generate is read-only too: route it and keep the modal in place.
+    assert "msg.action === 'generate'" in js
+    assert "career_generate_insights" in js
+    generate = js.index("msg.action === 'generate'")
+    rerender2 = js.index("bridgeCall('home_html')", generate)
+    assert "return;" in js[generate:rerender2]
+
+
+# ------------------------------------------------------- generated insights (CA8.2)
+def test_role_detail_includes_cached_insights(freeda_home, monkeypatch):
+    from freeda_core.career import insights
+
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/i", title="Staff ML Engineer", score=90)
+    insights.write(jid, {"valid": True, "salary": {"range": "KES 1", "basis": "estimate"},
+                         "day_in_life": "x", "gaps": [], "learn": [], "pros": [], "cons": []})
+    out = workspace.WorkspaceApi().career_role_detail(jid)
+    assert out["insights"]["salary"]["range"] == "KES 1"
+    assert out["insights_error"] == ""
+
+
+def test_generate_insights_caches_and_returns_the_detail(freeda_home, monkeypatch):
+    from freeda_core.career import insights
+
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/g", title="Senior Web Engineer", score=75)
+    payload = {"valid": True, "salary": {"range": "KES 200k", "basis": "estimate"},
+               "day_in_life": "A day.", "gaps": ["TypeScript"], "learn": ["TS"],
+               "pros": ["Drupal"], "cons": [], "generated_at": 1, "source_hash": "abc"}
+    calls = []
+    monkeypatch.setattr(insights, "generate", lambda job, cv: calls.append(job["id"]) or payload)
+    out = workspace.WorkspaceApi().career_generate_insights(jid)
+    assert calls == [jid]
+    assert out["ok"] is True and out["insights"]["salary"]["range"] == "KES 200k"
+    assert (career.root() / "applications" / jid / "insights.json").is_file()
+    assert insights.read(jid)["gaps"] == ["TypeScript"]
+
+
+def test_generate_insights_reports_a_failed_reply(freeda_home, monkeypatch):
+    from freeda_core.career import insights
+
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/f", title="Engineer", score=70)
+    monkeypatch.setattr(insights, "generate",
+                        lambda job, cv: {"valid": False, "error": "boom"})
+    out = workspace.WorkspaceApi().career_generate_insights(jid)
+    assert out["ok"] is True and out["insights_error"] == "boom"
+    assert not (career.root() / "applications" / jid / "insights.json").exists()
+
+
+def test_generate_insights_refuses_flag_off(freeda_home, monkeypatch):
+    monkeypatch.delenv("FREEDA_CAREER", raising=False)
+    assert workspace.WorkspaceApi().career_generate_insights("whatever")["ok"] is False
