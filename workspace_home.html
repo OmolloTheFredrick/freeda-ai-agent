@@ -265,6 +265,11 @@
     .animate-chevron-float {
       animation: chevronFloat 1.8s ease-in-out infinite;
     }
+
+    /* "+ About This Role": a plain text toggle, no default disclosure triangle. */
+    .career-about > summary { list-style: none; }
+    .career-about > summary::-webkit-details-marker { display: none; }
+    .career-about[open] > summary { color: #7dd3fc; }
   </style>
 </head>
 <body class="min-h-screen w-full bg-[#061634] relative flex flex-col justify-between selection:bg-sky-500/25 selection:text-sky-100">
@@ -1181,6 +1186,22 @@
               >
                 View pipeline
               </button>
+            </div>
+          </article>
+
+          <!-- SHORTLISTED ROLES: one briefing-style card per shortlisted role -->
+          <article id="career-shortlisted-card" class="cos-card p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Shortlisted roles</h3>
+                <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300"><!--FREEDA_CAREER_ACTIVE_BADGE--></span>
+              </div>
+            </div>
+            <div id="careerShortlistedCards" class="mt-4 space-y-3">
+              <!--FREEDA_CAREER_CARDS-->
             </div>
           </article>
 

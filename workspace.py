@@ -4810,6 +4810,8 @@ def _career_html() -> dict[str, str]:
         "drawer": "",
         "badge": "0 shortlisted",
         "rows": '<p class="py-3 text-xs text-[#7f8ca8]">No shortlisted roles yet.</p>',
+        "cards": '<p class="py-3 text-xs text-[#7f8ca8]">No shortlisted roles yet.</p>',
+        "active_badge": "0 shortlisted",
     }
     try:
         from freeda_core import career
@@ -4837,6 +4839,76 @@ def _career_html() -> dict[str, str]:
     new = int(counts.get("new") or 0)
     if not data:
         new = sum(1 for job in jobs if str(job.get("state") or "") in ("new", "briefed"))
+
+    # One briefing-style card per shortlisted (or progressed) role. A role appears
+    # here the moment it is shortlisted and keeps its place through tailored/applied.
+    active_states = ("shortlisted", "tailored", "applied")
+    try:
+        active = [job for job in store.list_jobs(limit=100)
+                  if str(job.get("state") or "") in active_states]
+    except Exception:  # noqa: BLE001 - the widget must render even if the store fails
+        active = []
+
+    def _score_of(job: dict[str, Any]) -> float:
+        try:
+            return float(job.get("score") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    active.sort(key=_score_of, reverse=True)
+    state_text = {"shortlisted": "CV-aligned role",
+                  "tailored": "Tailored draft ready",
+                  "applied": "Application submitted"}
+    cards = []
+    for job in active:
+        state = str(job.get("state") or "shortlisted")
+        chip_cls, _ = _CAREER_STATE_STYLE.get(state, _CAREER_STATE_STYLE["new"])
+        card_score = max(0, min(100, int(round(_score_of(job)))))
+        arc = f"{round(220 * card_score / 100)} 220"
+        where = " · ".join(part for part in
+                           (esc(job.get("company")), esc(job.get("location"))) if part)
+        reasons = "".join(
+            '<li class="flex items-start gap-2"><span class="text-emerald-300 shrink-0">+</span>'
+            f'<span>{esc(reason)}</span></li>'
+            for reason in (job.get("reasons") or [])[:4])
+        url = str(job.get("canonical_url") or job.get("url") or "")
+        link = (f'<a href="{esc(url)}" target="_blank" rel="noopener" '
+                f'class="text-[#38bdf8] hover:text-sky-300 break-all">{esc(url)}</a>'
+                if url else "")
+        about = "".join(filter(None, [
+            f'<p><span class="text-[#7f8ca8]">Company:</span> {esc(job.get("company") or "—")}</p>',
+            f'<p><span class="text-[#7f8ca8]">Location:</span> {esc(job.get("location") or "—")}</p>',
+            f'<p><span class="text-[#7f8ca8]">Source:</span> {esc(job.get("source") or "—")}</p>',
+            f'<ul class="mt-1 space-y-1">{reasons}</ul>' if reasons else "",
+            f'<p class="mt-1">{link}</p>' if link else "",
+        ]))
+        cards.append(
+            '<div class="rounded-lg border border-[#1e294f] bg-[#091128]/60 p-4">'
+            '<div class="flex items-center justify-between gap-2">'
+            '<div class="flex items-center gap-2.5 text-xs tracking-wider uppercase min-w-0">'
+            '<span class="font-mono text-[#7f8ca8] shrink-0">SHORTLISTED</span>'
+            f'<span class="font-medium text-[#7f8ca8] truncate">{where}</span></div>'
+            f'<span class="px-2 py-0.5 rounded {chip_cls} text-[10px] font-mono shrink-0">'
+            f'{esc(state)}</span></div>'
+            '<div class="mt-3 flex items-center gap-4">'
+            '<div class="relative w-[68px] h-[68px] shrink-0 flex items-center justify-center">'
+            '<svg class="w-full h-full -rotate-90" viewBox="0 0 84 84" aria-hidden="true">'
+            '<circle cx="42" cy="42" r="35" fill="none" stroke="#18274d" stroke-width="4.5" '
+            'stroke-dasharray="220" stroke-linecap="round" />'
+            f'<circle cx="42" cy="42" r="35" fill="none" stroke="#1d8cf8" stroke-width="4.5" '
+            f'stroke-dasharray="{arc}" stroke-dashoffset="0" stroke-linecap="round" /></svg>'
+            '<div class="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">'
+            f'<span class="text-[17px] font-semibold text-[#f8fafc] tracking-tight">{card_score}</span>'
+            '<span class="mt-1 text-[10px] font-normal text-[#7f8ca8]">match</span></div></div>'
+            '<div class="min-w-0">'
+            f'<h4 class="text-[15px] font-semibold text-[#f8fafc] leading-snug truncate">'
+            f'{esc(job.get("title") or "(no title)")}</h4>'
+            f'<p class="mt-1 text-xs text-[#7f8ca8] leading-relaxed">{state_text.get(state, "CV-aligned role")}</p>'
+            '</div></div>'
+            '<details class="career-about mt-3 pt-3 border-t border-[#1e294f]">'
+            '<summary class="cursor-pointer text-xs font-medium text-[#38bdf8] hover:text-sky-300">'
+            '+ About This Role</summary>'
+            f'<div class="mt-2 text-xs text-[#cbd5e1] space-y-1">{about}</div></details></div>')
 
     if top:
         role = esc(top.get("title") or "(no title)")
@@ -4912,6 +4984,9 @@ def _career_html() -> dict[str, str]:
         "badge": f"{shortlisted} shortlisted",
         "rows": "\n".join(rows) if rows
         else '<p class="py-3 text-xs text-[#7f8ca8]">No shortlisted roles yet.</p>',
+        "cards": "\n".join(cards) if cards
+        else '<p class="py-3 text-xs text-[#7f8ca8]">No shortlisted roles yet.</p>',
+        "active_badge": f"{len(active)} shortlisted",
     }
 
 
@@ -6706,6 +6781,8 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_CAREER_DRAWER-->", career["drawer"], 1)
         page = page.replace("<!--FREEDA_CAREER_BADGE-->", career["badge"], 1)
         page = page.replace("<!--FREEDA_CAREER_ROWS-->", career["rows"], 1)
+        page = page.replace("<!--FREEDA_CAREER_CARDS-->", career["cards"], 1)
+        page = page.replace("<!--FREEDA_CAREER_ACTIVE_BADGE-->", career["active_badge"], 1)
         tasks = _tasks_html()
         counts = tasks["counts"]
         page = page.replace("<!--FREEDA_TASKS_COUNT-->", f"{counts['open']} open", 1)

@@ -84,3 +84,45 @@ def test_actions_refuse_when_flag_off(freeda_home, monkeypatch):
     api = workspace.WorkspaceApi()
     res = api.career_shortlist("whatever")
     assert res["ok"] is False and "FREEDA_CAREER" in res["error"]
+
+
+def test_each_shortlisted_role_gets_a_card_with_about_this_role(freeda_home, monkeypatch):
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    _job("https://jobs.example.com/a", title="Staff ML Engineer", score=92,
+         state="shortlisted")
+    _job("https://jobs.example.com/b", title="Senior Web Engineer", score=75,
+         state="tailored")
+    _job("https://jobs.example.com/c", title="Not Shortlisted", score=70, state="new")
+    out = workspace._career_html()
+    cards = out["cards"]
+    assert "Staff ML Engineer" in cards and "Senior Web Engineer" in cards
+    assert "Not Shortlisted" not in cards               # only shortlisted+ roles
+    assert cards.count("+ About This Role") == 2
+    assert "Company:" in cards and "https://jobs.example.com/a" in cards
+    assert out["active_badge"] == "2 shortlisted"
+
+
+def test_shortlisting_a_role_adds_its_card(freeda_home, monkeypatch):
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/d", title="Backend Engineer", state="new")
+    assert "Backend Engineer" not in workspace._career_html()["cards"]
+    api = workspace.WorkspaceApi()
+    assert api.career_shortlist(jid)["ok"] is True
+    assert "Backend Engineer" in workspace._career_html()["cards"]
+
+
+def test_home_html_fills_the_career_cards_placeholders(freeda_home, monkeypatch):
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    _job("https://jobs.example.com/e", title="Platform Engineer", state="shortlisted")
+    page = workspace.WorkspaceApi().home_html()
+    assert 'id="career-shortlisted-card"' in page
+    assert "Platform Engineer" in page
+    assert "+ About This Role" in page
+    assert "<!--FREEDA_CAREER_" not in page
+
+
+def test_flag_off_has_no_shortlisted_cards(freeda_home, monkeypatch):
+    monkeypatch.delenv("FREEDA_CAREER", raising=False)
+    out = workspace._career_html()
+    assert out["active_badge"] == "0 shortlisted"
+    assert "+ About This Role" not in out["cards"]
