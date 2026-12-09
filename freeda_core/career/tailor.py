@@ -14,6 +14,7 @@ documents and ``check.json``.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Any, Optional
@@ -255,6 +256,54 @@ def read_draft(job_id: str, name: str = "cv.md") -> str:
         return (application_dir(job_id) / name).read_text(encoding="utf-8")
     except OSError:
         return ""
+
+
+#: The job-local drafts the owner may edit (never the master CV).
+DRAFT_NAMES = ("cv.md", "cover.md")
+
+
+def write_draft(job_id: str, name: str, text: str) -> dict[str, Any]:
+    """Store one job-local draft (0600). The master ``cv.md`` is never touched."""
+    if name not in DRAFT_NAMES:
+        raise ValueError(f"unknown draft {name!r}")
+    body = str(text or "").strip()
+    if not body:
+        raise ValueError("a draft cannot be empty")
+    target = application_dir(job_id)
+    paths.ensure_private_dir(target)
+    paths.write_private(target / name, body + "\n")
+    return {"name": name, "chars": len(body),
+            "sha": hashlib.sha256(body.encode("utf-8")).hexdigest()[:12]}
+
+
+def recheck(job_id: str) -> dict[str, Any]:
+    """Re-run the fact check on the stored drafts; update check.json and state.
+
+    A passing check marks the job ``tailored``; a failing check on a previously
+    tailored job drops it back to ``shortlisted`` so ``career_apply`` refuses.
+    """
+    job = store.get(str(job_id))
+    if job is None:
+        raise KeyError(f"No job {job_id!r}")
+    cv = prof.read_cv()
+    cv_md = read_draft(job_id, "cv.md")
+    cover_md = read_draft(job_id, "cover.md")
+    allow = f"{job.get('company') or ''} {job.get('title') or ''}"
+    cv_check = check(cv_md, cv)
+    cover_check = (check(cover_md, cv, allow=allow) if cover_md
+                   else {"ok": True, "flagged": [], "counts": {}})
+    merged = {"ok": bool(cv_check["ok"] and cover_check["ok"]),
+              "cv": cv_check, "cover": cover_check,
+              "flagged": cv_check["flagged"] + cover_check["flagged"]}
+    target = application_dir(job_id)
+    paths.ensure_private_dir(target)
+    paths.write_private(target / "check.json", json.dumps(merged, indent=2) + "\n")
+    if merged["ok"]:
+        store.set_state(job_id, "tailored")
+    elif str(job.get("state")) == "tailored":
+        store.set_state(job_id, "shortlisted")
+    return {"ok": merged["ok"], "flagged": merged["flagged"],
+            "state": str((store.get(job_id) or {}).get("state") or "")}
 
 
 def passed(job_id: str) -> bool:

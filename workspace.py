@@ -6855,6 +6855,14 @@ class WorkspaceApi:
             path = folder / name
             if path.is_file():
                 files.append({"name": name, "chars": path.stat().st_size})
+        drafts: dict[str, str] = {}
+        for name in ("cv.md", "cover.md"):
+            path = folder / name
+            if path.is_file():
+                try:
+                    drafts[name] = path.read_text(encoding="utf-8")
+                except OSError:
+                    pass
         state = str(job.get("state") or "new")
         reasons = [str(reason) for reason in (job.get("reasons") or []) if str(reason).strip()]
         flagged = [str(item) for item in (check.get("flagged") or []) if str(item).strip()]
@@ -6880,9 +6888,40 @@ class WorkspaceApi:
             "check": {"ok": bool(check.get("ok")), "flagged": flagged},
             "tailored": state in ("tailored", "applied") and bool(check.get("ok")),
             "files": files,
+            "drafts": drafts,
             "insights": cached,
             "insights_error": "",
         }
+
+    def career_save_drafts(self, jid: str = "", cv: str = "", cover: str = "") -> dict[str, Any]:
+        """Save edited job-local drafts and re-run the fact check (owner only).
+
+        Never touches the master CV. Returns the refreshed role detail so the
+        open modal can re-render; a failing check makes the job ``shortlisted``
+        again, so Apply is refused until it passes.
+        """
+        try:
+            from freeda_core import career
+            from freeda_core.career import store, tailor
+        except Exception as exc:  # noqa: BLE001 - never break the widget
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        if not career.enabled():
+            return {"ok": False, "error": "the career agent is off (FREEDA_CAREER=0)"}
+        if store.get(str(jid or "")) is None:
+            return {"ok": False, "error": f"No job {jid!r}"}
+        try:
+            if str(cv or "").strip():
+                tailor.write_draft(jid, "cv.md", cv)
+            if str(cover or "").strip():
+                tailor.write_draft(jid, "cover.md", cover)
+            result = tailor.recheck(jid)
+        except (ValueError, KeyError, OSError) as exc:
+            return {"ok": False, "error": str(exc)}
+        detail = self.career_role_detail(jid)
+        if isinstance(detail, dict) and detail.get("ok"):
+            detail["check"] = {"ok": bool(result["ok"]), "flagged": result["flagged"]}
+            detail["tailored"] = bool(result["ok"])
+        return detail
 
     def career_generate_insights(self, jid: str = "") -> dict[str, Any]:
         """Generate and cache role insights on demand (owner only, one click).
@@ -6912,6 +6951,51 @@ class WorkspaceApi:
         else:
             detail["insights_error"] = str(result.get("error") or "generation failed")
         return detail
+
+    #: Live apply runs started from the UI, keyed by job id.
+    _APPLY_THREADS: dict[str, Any] = {}
+
+    def career_apply_start(self, jid: str = "") -> dict[str, Any]:
+        """Start the existing two-card apply flow for one tailored job (owner only).
+
+        Runs in a background thread so the bridge call returns at once; the
+        approval cards reach this workspace window through the broker, and the
+        outcome is written to ``fill.json``. Requires ``FREEDA_CAREER_APPLY``.
+        """
+        import threading
+
+        try:
+            from freeda_core import career
+            from freeda_core.career import store, tailor
+            import career_browser
+        except Exception as exc:  # noqa: BLE001 - never break the widget
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        if not career.enabled():
+            return {"ok": False, "error": "the career agent is off (FREEDA_CAREER=0)"}
+        if not career_browser.enabled():
+            return {"ok": False, "error": "career apply is disabled (FREEDA_CAREER_APPLY=0)"}
+        job = store.get(str(jid or ""))
+        if job is None:
+            return {"ok": False, "error": f"No job {jid!r}"}
+        if str(job.get("state")) not in ("tailored", "applied"):
+            return {"ok": False, "error": "tailor the job and pass the check first"}
+        if not tailor.passed(str(jid)):
+            return {"ok": False, "error": "the draft has not passed the fact check"}
+        running = WorkspaceApi._APPLY_THREADS.get(str(jid))
+        if running is not None and running.is_alive():
+            return {"ok": True, "status": "running"}
+
+        def _run() -> None:
+            try:
+                career_browser.start(str(jid))
+            except Exception:  # noqa: BLE001 - the outcome lands in fill.json
+                pass
+
+        thread = threading.Thread(target=_run, daemon=True,
+                                  name=f"career-apply-{str(jid)[:8]}")
+        WorkspaceApi._APPLY_THREADS[str(jid)] = thread
+        thread.start()
+        return {"ok": True, "status": "started"}
 
     @staticmethod
     def _career_action(action: str, jid: str,

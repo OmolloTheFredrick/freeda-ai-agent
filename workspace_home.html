@@ -1240,7 +1240,8 @@
               </div>
               <div class="px-5 pt-2 border-b border-[#1e294f]">
                 <div role="tablist" class="flex gap-1">
-                  <button type="button" role="tab" aria-selected="true" class="px-3 py-2 text-xs font-medium text-[#38bdf8] border-b-2 border-sky-400">About This Role</button>
+                  <button id="careerTabAbout" type="button" role="tab" aria-selected="true" class="px-3 py-2 text-xs font-medium text-[#38bdf8] border-b-2 border-sky-400">About This Role</button>
+                  <button id="careerTabTailored" type="button" role="tab" aria-selected="false" class="hidden px-3 py-2 text-xs font-medium text-[#7f8ca8] hover:text-[#cbd5e1]">Tailored</button>
                 </div>
               </div>
               <div id="careerRoleBody" class="px-5 py-4 overflow-y-auto text-sm text-[#cbd5e1]">
@@ -1863,8 +1864,12 @@
       const roleTitle = document.getElementById('careerRoleModalTitle');
       const roleClose = document.getElementById('careerRoleClose');
       const roleBackdrop = document.getElementById('careerRoleBackdrop');
+      const roleTabAbout = document.getElementById('careerTabAbout');
+      const roleTabTailored = document.getElementById('careerTabTailored');
       let roleReq = 0;
       let rolePending = 0;
+      let roleData = null;
+      let roleTab = 'about';
 
       function escHtml(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -1876,6 +1881,9 @@
         if (!roleModal) return;
         roleReq += 1;
         rolePending = roleReq;
+        roleData = null;
+        roleTab = 'about';
+        setTabs();
         if (roleTitle) roleTitle.textContent = 'Loading…';
         if (roleBody) roleBody.innerHTML = '<p class="text-xs text-[#7f8ca8]">Loading role details…</p>';
         roleModal.classList.remove('hidden');
@@ -1887,14 +1895,43 @@
         return '<p class="flex gap-2"><span class="text-[#7f8ca8] shrink-0">' + escHtml(label) +
                ':</span><span class="min-w-0">' + (value || '—') + '</span></p>';
       }
-      function renderRole(data) {
-        if (!roleBody) return;
-        if (!data || !data.ok) {
-          roleBody.innerHTML = '<p class="text-xs text-rose-300">' +
-            escHtml((data && data.error) || 'Could not load this role.') + '</p>';
-          return;
+      function listBlock(title, items) {
+        if (!items || !items.length) return '';
+        return '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">' + escHtml(title) +
+          '</h4><ul class="space-y-1 text-xs">' + items.map(function (x) {
+            return '<li class="flex items-start gap-2"><span class="text-[#38bdf8]">•</span><span>' +
+              escHtml(x) + '</span></li>';
+          }).join('') + '</ul></div>';
+      }
+      function checkLine(data) {
+        const check = (data && data.check) || {};
+        if (check.ok) return '<span class="text-emerald-300">passed</span>';
+        if (check.flagged && check.flagged.length) {
+          return '<span class="text-amber-300">flagged: ' + check.flagged.map(escHtml).join('; ') + '</span>';
         }
-        if (roleTitle) roleTitle.textContent = data.title || 'Role';
+        return '<span class="text-[#7f8ca8]">no draft yet</span>';
+      }
+      function hasTailored(data) {
+        return !!(data && (data.tailored ||
+          (data.drafts && (data.drafts['cv.md'] || data.drafts['cover.md']))));
+      }
+      function setTabs() {
+        const aboutActive = roleTab === 'about';
+        if (roleTabAbout) {
+          roleTabAbout.setAttribute('aria-selected', aboutActive ? 'true' : 'false');
+          roleTabAbout.className = 'px-3 py-2 text-xs font-medium ' +
+            (aboutActive ? 'text-[#38bdf8] border-b-2 border-sky-400' : 'text-[#7f8ca8] hover:text-[#cbd5e1]');
+        }
+        if (roleTabTailored) {
+          const show = !roleData || hasTailored(roleData);
+          const active = roleTab === 'tailored';
+          roleTabTailored.setAttribute('aria-selected', active ? 'true' : 'false');
+          roleTabTailored.className = 'px-3 py-2 text-xs font-medium ' +
+            (active ? 'text-[#38bdf8] border-b-2 border-sky-400' : 'text-[#7f8ca8] hover:text-[#cbd5e1]') +
+            (show ? '' : ' hidden');
+        }
+      }
+      function aboutHtml(data) {
         const reasons = (data.reasons || []).map(function (r) {
           return '<li class="flex items-start gap-2"><span class="text-emerald-300">+</span><span>' +
                  escHtml(r) + '</span></li>';
@@ -1903,23 +1940,9 @@
           return '<li class="flex justify-between gap-3"><span class="font-mono">' + escHtml(f.name) +
                  '</span><span class="text-[#7f8ca8]">' + escHtml(f.chars) + ' bytes</span></li>';
         }).join('');
-        const check = data.check || {};
-        const checkLine = check.ok
-          ? '<span class="text-emerald-300">passed</span>'
-          : ((check.flagged && check.flagged.length)
-              ? '<span class="text-amber-300">flagged: ' + check.flagged.map(escHtml).join('; ') + '</span>'
-              : '<span class="text-[#7f8ca8]">no draft yet</span>');
         const link = data.url
           ? '<a href="' + escHtml(data.url) + '" target="_blank" rel="noopener" class="text-[#38bdf8] hover:text-sky-300 break-all">' + escHtml(data.url) + '</a>'
           : '—';
-        function listBlock(title, items) {
-          if (!items || !items.length) return '';
-          return '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">' + escHtml(title) +
-            '</h4><ul class="space-y-1 text-xs">' + items.map(function (x) {
-              return '<li class="flex items-start gap-2"><span class="text-[#38bdf8]">•</span><span>' +
-                escHtml(x) + '</span></li>';
-            }).join('') + '</ul></div>';
-        }
         const insights = data.insights;
         let insightsHtml;
         if (insights) {
@@ -1952,8 +1975,7 @@
                 '" class="mt-2 px-3 py-1.5 rounded-md border border-[#1d5ba8] text-xs text-[#38bdf8] hover:bg-[#12214f] cursor-pointer">Generate insights</button>' +
             '</div>';
         }
-        roleBody.innerHTML =
-          '<div class="space-y-4">' +
+        return '<div class="space-y-4">' +
             '<div class="flex flex-wrap items-center gap-3">' +
               '<span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">' + escHtml(data.state) + '</span>' +
               '<span class="text-[#f8fafc] font-semibold">' + escHtml(data.score == null ? '—' : data.score) + ' match</span>' +
@@ -1971,28 +1993,107 @@
               (reasons ? '<ul class="space-y-1 text-xs">' + reasons + '</ul>'
                        : '<p class="text-xs text-[#7f8ca8]">No match reasons stored.</p>') + '</div>' +
             '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Draft check</h4>' +
-              '<p class="text-xs">' + checkLine + '</p></div>' +
+              '<p class="text-xs">' + checkLine(data) + '</p></div>' +
             '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Files</h4>' +
               (files ? '<ul class="space-y-1 text-xs">' + files + '</ul>'
                      : '<p class="text-xs text-[#7f8ca8]">No tailored files yet.</p>') + '</div>' +
             insightsHtml +
           '</div>';
       }
+      function tailoredHtml(data) {
+        const applyOk = !!(data.check && data.check.ok);
+        return '<div class="space-y-4">' +
+            '<p class="text-xs">Draft check: ' + checkLine(data) + '</p>' +
+            '<label class="block text-xs text-[#94a3b8]">CV draft<div id="careerCvWrap"></div></label>' +
+            '<label class="block text-xs text-[#94a3b8]">Cover letter<div id="careerCoverWrap"></div></label>' +
+            '<div class="flex flex-wrap items-center gap-2">' +
+              '<button id="careerSaveDraft" type="button" data-career-role="' + escHtml(data.id) +
+                '" class="px-3 py-1.5 rounded-md border border-[#1d5ba8] text-xs text-[#38bdf8] hover:bg-[#12214f] cursor-pointer">Save &amp; re-check</button>' +
+              '<button id="careerApplyBtn" type="button" data-career-role="' + escHtml(data.id) + '"' +
+                (applyOk ? '' : ' disabled') +
+                ' class="px-3 py-1.5 rounded-md text-xs font-medium ' +
+                (applyOk ? 'btn-approve cursor-pointer' : 'border border-[#243261] text-[#64748b] cursor-not-allowed') +
+                '">Apply</button>' +
+            '</div>' +
+            '<p id="careerDraftMsg" class="text-xs text-[#7f8ca8]">Edits stay on this role only; the master CV is untouched. Apply opens the two-card flow.</p>' +
+          '</div>';
+      }
+      // Built with createElement, not an innerHTML tag string, so the static Home
+      // page keeps no editable text field (it stays display-only; the chat prompt
+      // box lives in the host window).
+      function fillDraftEditors(data) {
+        const drafts = (data && data.drafts) || {};
+        const ta = 'w-full h-40 mt-1 p-2 rounded bg-[#061634] border border-[#1e294f] ' +
+                   'text-xs text-[#e2e8f0] font-mono focus:outline-none focus:border-[#2d88ff]';
+        [['careerCvWrap', 'careerCvText', drafts['cv.md'] || ''],
+         ['careerCoverWrap', 'careerCoverText', drafts['cover.md'] || '']].forEach(function (spec) {
+          const wrap = document.getElementById(spec[0]);
+          if (!wrap) return;
+          const box = document.createElement('textarea');
+          box.id = spec[1];
+          box.className = ta;
+          box.value = spec[2];
+          wrap.appendChild(box);
+        });
+      }
+      function renderRoleTab() {
+        if (!roleBody) return;
+        if (!roleData || !roleData.ok) {
+          roleBody.innerHTML = '<p class="text-xs text-rose-300">' +
+            escHtml((roleData && roleData.error) || 'Could not load this role.') + '</p>';
+          setTabs();
+          return;
+        }
+        if (roleTab === 'tailored' && !hasTailored(roleData)) roleTab = 'about';
+        roleBody.innerHTML = roleTab === 'tailored' ? tailoredHtml(roleData) : aboutHtml(roleData);
+        if (roleTab === 'tailored') fillDraftEditors(roleData);
+        setTabs();
+      }
+      function renderRole(data) {
+        roleData = data || null;
+        if (roleTitle && data && data.ok) roleTitle.textContent = data.title || 'Role';
+        renderRoleTab();
+      }
+      function roleAction(action, extra, button) {
+        roleReq += 1;
+        rolePending = roleReq;
+        if (button) { button.disabled = true; }
+        const msg = Object.assign({ freeda: 'career', action: action, req: roleReq }, extra || {});
+        if (window.parent && window.parent !== window) window.parent.postMessage(msg, '*');
+      }
       document.querySelectorAll('.career-about-btn').forEach(function (btn) {
         btn.addEventListener('click', function () { openRoleModal(btn.dataset.careerRole); });
       });
-      // Generate insights on click only (quota gate). Delegated because the
-      // button is re-rendered after each detail/generate reply.
+      // Tab switching and the delegated actions (Generate / Save / Apply). The
+      // buttons are re-rendered after each reply, so listen on the container.
+      if (roleTabAbout) roleTabAbout.addEventListener('click', function () { roleTab = 'about'; renderRoleTab(); });
+      if (roleTabTailored) roleTabTailored.addEventListener('click', function () { roleTab = 'tailored'; renderRoleTab(); });
       if (roleBody) roleBody.addEventListener('click', function (ev) {
-        const btn = ev.target && ev.target.closest ? ev.target.closest('#careerGenBtn') : null;
-        if (!btn || !btn.dataset.careerRole) return;
-        roleReq += 1;
-        rolePending = roleReq;
-        btn.disabled = true;
-        btn.textContent = 'Generating…';
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ freeda: 'career', action: 'generate',
-                                      id: btn.dataset.careerRole, req: roleReq }, '*');
+        const target = ev.target;
+        if (!target || !target.closest) return;
+        const gen = target.closest('#careerGenBtn');
+        if (gen) {
+          gen.textContent = 'Generating…';
+          roleAction('generate', { id: gen.dataset.careerRole }, gen);
+          return;
+        }
+        const save = target.closest('#careerSaveDraft');
+        if (save) {
+          const cvEl = document.getElementById('careerCvText');
+          const coverEl = document.getElementById('careerCoverText');
+          const msgEl = document.getElementById('careerDraftMsg');
+          roleTab = 'tailored';
+          if (msgEl) msgEl.textContent = 'Saving and re-checking…';
+          roleAction('save_draft', { id: save.dataset.careerRole,
+                                     cv: cvEl ? cvEl.value : '',
+                                     cover: coverEl ? coverEl.value : '' }, save);
+          return;
+        }
+        const apply = target.closest('#careerApplyBtn');
+        if (apply) {
+          const msgEl = document.getElementById('careerDraftMsg');
+          if (msgEl) msgEl.textContent = 'Starting the application… respond to the approval card.';
+          roleAction('apply', { id: apply.dataset.careerRole }, apply);
         }
       });
       if (roleClose) roleClose.addEventListener('click', closeRoleModal);
@@ -2002,9 +2103,25 @@
       });
       window.addEventListener('message', function (e) {
         const msg = e && e.data;
-        if (!msg || msg.freeda !== 'career_detail') return;
-        if (msg.req !== rolePending) return;
-        renderRole(msg.data);
+        if (!msg) return;
+        if (msg.freeda === 'career_detail') {
+          if (msg.req !== rolePending) return;
+          renderRole(msg.data);
+          return;
+        }
+        if (msg.freeda === 'career_apply') {
+          if (msg.req !== rolePending) return;
+          const data = msg.data || {};
+          const el = document.getElementById('careerDraftMsg');
+          if (el) {
+            el.textContent = data.ok
+              ? 'Application started — respond to the approval card.'
+              : (data.error || 'Could not start the application.');
+            el.className = 'text-xs ' + (data.ok ? 'text-emerald-300' : 'text-rose-300');
+          }
+          const apply = document.getElementById('careerApplyBtn');
+          if (apply) apply.disabled = false;
+        }
       });
 
       // 2. Plan Card Background Sub-Agent Execution Approvals

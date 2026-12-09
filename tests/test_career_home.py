@@ -197,6 +197,13 @@ def test_home_host_routes_the_role_detail_request(freeda_home):
     generate = js.index("msg.action === 'generate'")
     rerender2 = js.index("bridgeCall('home_html')", generate)
     assert "return;" in js[generate:rerender2]
+    # Save and Apply are also routed and must not reload the iframe.
+    assert "career_save_drafts" in js and "career_apply_start" in js
+    for action in ("save_draft", "apply"):
+        assert "msg.action === '%s'" % action in js
+        start = js.index("msg.action === '%s'" % action)
+        rr = js.index("bridgeCall('home_html')", start)
+        assert "return;" in js[start:rr]
 
 
 # ------------------------------------------------------- generated insights (CA8.2)
@@ -244,3 +251,61 @@ def test_generate_insights_reports_a_failed_reply(freeda_home, monkeypatch):
 def test_generate_insights_refuses_flag_off(freeda_home, monkeypatch):
     monkeypatch.delenv("FREEDA_CAREER", raising=False)
     assert workspace.WorkspaceApi().career_generate_insights("whatever")["ok"] is False
+
+
+# ------------------------------------------------------- editing drafts (CA8.3)
+def _tailored(jid, cv="Acme — Senior Backend Engineer\nSkills: Python"):
+    from freeda_core.career import profile as prof, tailor
+
+    prof.write_cv("Fred Omollo\nAcme — Senior Backend Engineer\n"
+                  "Skills: Python, Postgres\nB.Sc Computer Science (2015)")
+    tailor.save(store.get(jid), {"cv_md": cv, "cover_md": "Dear Acme,\nSincerely, Fred",
+                                 "check": {"ok": True, "flagged": []}})
+    store.set_state(jid, "tailored")
+
+
+def test_role_detail_carries_the_drafts(freeda_home, monkeypatch):
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/dr", title="Senior Web Engineer", score=75)
+    _tailored(jid)
+    out = workspace.WorkspaceApi().career_role_detail(jid)
+    assert out["drafts"]["cv.md"].startswith("Acme")
+    assert out["drafts"]["cover.md"].startswith("Dear Acme")
+
+
+def test_save_drafts_edits_job_local_and_keeps_tailored(freeda_home, monkeypatch):
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/sv", title="Senior Web Engineer", score=75)
+    _tailored(jid)
+    api = workspace.WorkspaceApi()
+    out = api.career_save_drafts(jid, cv="Acme — Senior Backend Engineer\nSkills: Python",
+                                 cover="Dear Acme,\nSincerely, Fred")
+    assert out["ok"] and out["tailored"] is True
+    assert out["drafts"]["cv.md"].startswith("Acme")
+
+
+def test_save_drafts_flags_bad_edits_and_refuses_apply(freeda_home, monkeypatch):
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/sb", title="Senior Web Engineer", score=75)
+    _tailored(jid)
+    api = workspace.WorkspaceApi()
+    out = api.career_save_drafts(jid, cv="Globex — Staff Engineer (2011)", cover="")
+    assert out["ok"] and out["tailored"] is False
+    assert out["check"]["flagged"]
+    assert store.get(jid)["state"] == "shortlisted"
+
+
+def test_apply_start_gates_and_starts_a_thread(freeda_home, monkeypatch):
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/ap", title="Senior Web Engineer", score=75)
+    api = workspace.WorkspaceApi()
+    assert api.career_apply_start(jid)["ok"] is False           # not tailored
+    monkeypatch.setenv("FREEDA_CAREER_APPLY", "1")
+    assert api.career_apply_start(jid)["ok"] is False           # still not tailored
+    _tailored(jid)
+    started: list[str] = []
+    monkeypatch.setattr("career_browser.start", lambda job_id: started.append(job_id))
+    out = api.career_apply_start(jid)
+    assert out["ok"] is True and out["status"] == "started"
+    workspace.WorkspaceApi._APPLY_THREADS[jid].join(timeout=2)
+    assert started == [jid]

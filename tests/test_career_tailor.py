@@ -190,3 +190,31 @@ def test_draft_passes_the_stored_description(freeda_home):
     job = {**POSTING, "id": "j1", "description": "UNIQUE_DESC_MARKER requires Kubernetes"}
     asyncio.run(tailor.draft_documents(job, CV, client=_Client(), cover=False))
     assert "UNIQUE_DESC_MARKER" in captured["messages"][-1]["content"]
+
+
+# ----------------------------------------------------- editing job-local drafts
+def test_write_draft_stays_job_local_and_recheck_keeps_tailored(job, freeda_home):
+    tailor.save(job, {"cv_md": GOOD_CV_MD, "cover_md": GOOD_COVER,
+                      "check": {"ok": True, "flagged": []}})
+    store.set_state(job["id"], "tailored")
+    out = tailor.write_draft(job["id"], "cv.md", GOOD_CV_MD)
+    assert out["name"] == "cv.md" and out["chars"] > 0
+    assert prof.read_cv() == CV            # the master CV is never touched
+    verdict = tailor.recheck(job["id"])
+    assert verdict["ok"] is True and verdict["state"] == "tailored"
+
+
+def test_recheck_flags_an_edited_draft_and_drops_the_state(job, freeda_home):
+    tailor.save(job, {"cv_md": GOOD_CV_MD, "cover_md": GOOD_COVER,
+                      "check": {"ok": True, "flagged": []}})
+    store.set_state(job["id"], "tailored")
+    tailor.write_draft(job["id"], "cv.md", BAD_CV_MD)
+    verdict = tailor.recheck(job["id"])
+    assert verdict["ok"] is False and verdict["flagged"]
+    assert verdict["state"] == "shortlisted"
+    assert tailor.passed(job["id"]) is False
+
+
+def test_write_draft_rejects_an_unknown_name(job, freeda_home):
+    with pytest.raises(ValueError):
+        tailor.write_draft(job["id"], "master.md", "x")

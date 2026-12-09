@@ -1913,6 +1913,19 @@
             { freeda: 'career_detail', req: msg.req, data: data || {} }, '*');
           return;   // read-only reply: keep the modal (and the iframe) in place
         }
+        else if (msg.action === 'save_draft' && msg.id) {
+          const data = await bridgeCall('career_save_drafts', String(msg.id),
+            String(msg.cv || ''), String(msg.cover || ''));
+          if (frame && frame.contentWindow) frame.contentWindow.postMessage(
+            { freeda: 'career_detail', req: msg.req, data: data || {} }, '*');
+          return;   // keep the modal open so the owner can keep editing
+        }
+        else if (msg.action === 'apply' && msg.id) {
+          const data = await bridgeCall('career_apply_start', String(msg.id));
+          if (frame && frame.contentWindow) frame.contentWindow.postMessage(
+            { freeda: 'career_apply', req: msg.req, data: data || {} }, '*');
+          return;   // the approval cards come through the broker, not a re-render
+        }
       } else {
         if (msg.action === 'add') await bridgeCall('reminders_add', String(msg.text || ''), String(msg.due || ''));
         else if (msg.action === 'done' && msg.id) await bridgeCall('reminders_done', String(msg.id));
