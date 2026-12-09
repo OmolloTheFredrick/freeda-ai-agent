@@ -1,3 +1,23 @@
+## 2026-12-09 — generate role insights on demand (CA8.2, 0181)
+
+- Why: the About tab had no salary, day-in-the-role, gaps or learning advice;
+  the owner wanted them only when asked, to save quota.
+- What changed: `freeda_core/career/insights.py` makes one `utility`-tier call
+  (CV as the only source of facts, the posting fenced) returning a validated
+  salary range (basis `stated` only if the posting gives one, else `estimate`),
+  a day in the role, gaps, learn/improve, pros and cons, cached in
+  `applications/<id>/insights.json` (0600). The modal's Generate/Regenerate
+  button runs it; the role detail carries any cache on open. The host replies
+  with the refreshed detail and returns before the Home re-render, so the modal
+  stays open.
+- Flags: `FREEDA_CAREER` (default off); the click is the quota gate.
+- Verification (2026-12-09): `tests/test_career_insights.py` **6 passed**,
+  `tests/test_career_home.py` **18 passed**; full suite **1,434 passed, 5
+  failed** (the same 5 pre-existing). Live model output not exercised (no live
+  call); a fake client verifies the shape.
+- Rollback: `git revert f1b92c8`.
+- References: decision 0181; `docs/CAREER_AGENT_PLAN.md` §10.
+
 ## 2026-12-09 — the role modal was reloaded away by the Home re-render (0180)
 
 - Why: the "+ About This Role" modal flashed open, the page refreshed and it

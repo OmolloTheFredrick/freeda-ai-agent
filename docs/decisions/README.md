@@ -78,6 +78,7 @@ Format follows the spec: question, finding, consequence.
 - `0178-career-role-modal-about-tab.md` — CA8.1: "+ About This Role" opens a modal with a deterministic About tab (`WorkspaceApi.career_role_detail`: identity, score, reasons, draft check, files) served over a postMessage request/response; Generate-insights, Tailored/Apply and the form preview follow.
 - `0179-career-shortlisted-cards-in-briefing.md` — the per-role cards render inside `#career-briefing-card` (the separate widget is removed); CA8.3 draft edits stay per-job (master CV untouched) and must pass the fact check before Apply.
 - `0180-career-role-modal-reload-fix.md` — the host's post-message `home_html` re-render reloaded the Home iframe and killed the About modal; a read-only `detail` now returns before the re-render.
+- `0181-career-role-insights.md` — CA8.2: `insights.py` generates a labelled salary estimate, day-in-the-role, gaps, learn/improve, pros and cons in one `utility`-tier call on click, cached per job in `insights.json`; the role detail carries the cache.
 
 ## Template
 

@@ -1544,9 +1544,9 @@ Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
 
 ### CA8 career role workspace — About modal done (0178)
 
-Status: CA8.1 (modal shell + deterministic About tab) built 2026-12-09 behind
-`FREEDA_CAREER` (default off); Generate-insights, Tailored/Apply and the form
-preview remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
+Status: CA8.1 (modal shell + deterministic About tab) and CA8.2 (on-demand cached
+insights) built 2026-12-09 behind `FREEDA_CAREER` (default off); Tailored/Apply
+and the form preview remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
 
 - Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca6-ui` · Commits: `14d56a5`
 - What shipped: `WorkspaceApi.career_role_detail(job_id)` returns the
@@ -1559,14 +1559,21 @@ preview remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
   suite **1,424 passed, 5 failed** (the same 5 pre-existing). `node --check` on
   the Home script OK; the live Canonical detail is tailored with files.
 - Flag-off behaviour: unchanged — the detail call refuses and the modal is inert.
-- Decisions: 0178.
+- Decisions: 0178, 0180, 0181.
 - Fix (2026-12-09, 0180): the host's post-message `home_html` re-render reloaded
   the Home iframe and closed the About modal; the read-only `detail` request now
   returns before that re-render. Commit `8b62b28`.
-- Open items: CA8.2 Generate insights (click only; labelled salary estimate when
-  the posting is silent); CA8.3 Tailored tab with editable drafts, re-check and
-  Apply — owner decision (2026-12-09): edits stay per-job (`cv.md`/`cover.md`
-  under the application, master CV untouched) and must pass the fact check
-  before Apply; CA8.4 form preview/edit over a headless snapshot (cached),
-  multi-page forms later.
+- CA8.2 (2026-12-09, 0181): `freeda_core/career/insights.py` makes one
+  `utility`-tier call returning a labelled salary range (estimate unless the
+  posting states one), a day in the role, gaps, learn/improve, pros and cons,
+  cached in `applications/<id>/insights.json` (0600). The modal's
+  Generate/Regenerate button runs it on click; the role detail carries any cache
+  on open, and the host reply returns before the Home re-render. Commits
+  `f1b92c8`. Tests `tests/test_career_insights.py` **6**,
+  `tests/test_career_home.py` **18**; full suite **1,434 passed, 5 failed**.
+- Open items: CA8.3 Tailored tab with editable drafts, re-check and Apply — owner
+  decision (2026-12-09): edits stay per-job (`cv.md`/`cover.md` under the
+  application, master CV untouched) and must pass the fact check before Apply;
+  CA8.4 form preview/edit over a headless snapshot (cached), multi-page forms
+  later.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_home.py -q`.
