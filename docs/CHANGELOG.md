@@ -1,3 +1,24 @@
+## 2026-12-09 — edit job-local drafts, re-check and Apply (CA8.3, 0182)
+
+- Why: the role modal needed an editable tailored CV/cover that re-checks and
+  applies, without touching the master CV.
+- What changed: `tailor.write_draft` writes `cv.md`/`cover.md` under the
+  application only (0600); `tailor.recheck` re-runs the fact check, updates
+  `check.json`, and marks the job `tailored` (or drops it back to `shortlisted`
+  when a flagged edit would fail Apply). `WorkspaceApi.career_save_drafts` writes
+  both drafts and re-checks; `career_apply_start` launches the existing two-card
+  flow in a background thread (needs `FREEDA_CAREER_APPLY`). The modal's
+  **Tailored** tab gives editable CV/cover, **Save & re-check** and **Apply**
+  (enabled only when the check passed); the editors are built with `createElement`
+  so the static Home stays free of a textarea.
+- Flags: `FREEDA_CAREER` (default off); Apply also needs `FREEDA_CAREER_APPLY`.
+- Verification (2026-12-09): `tests/test_career_tailor.py` +3,
+  `tests/test_career_home.py` +4; full suite **1,441 passed, 5 failed** (the same
+  5 pre-existing). `node --check` on the Home script OK; the Canonical detail
+  carries both drafts.
+- Rollback: `git revert 10b8c28`.
+- References: decision 0182; `docs/CAREER_AGENT_PLAN.md` §10.
+
 ## 2026-12-09 — generate role insights on demand (CA8.2, 0181)
 
 - Why: the About tab had no salary, day-in-the-role, gaps or learning advice;
