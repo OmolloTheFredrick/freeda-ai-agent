@@ -116,7 +116,9 @@ def test_home_html_fills_the_career_cards_placeholders(freeda_home, monkeypatch)
     monkeypatch.setenv("FREEDA_CAREER", "1")
     _job("https://jobs.example.com/e", title="Platform Engineer", state="shortlisted")
     page = workspace.WorkspaceApi().home_html()
-    assert 'id="career-shortlisted-card"' in page
+    assert 'id="career-briefing-card"' in page
+    assert 'id="careerShortlisted"' in page          # cards live in the briefing widget
+    assert 'id="career-shortlisted-card"' not in page  # no separate widget
     assert 'id="careerRoleModal"' in page            # the About modal shell
     assert 'id="careerRoleBody"' in page
     assert "Platform Engineer" in page
@@ -124,6 +126,10 @@ def test_home_html_fills_the_career_cards_placeholders(freeda_home, monkeypatch)
     assert "data-career-role=" in page
     assert '<details class="career-about"' not in page   # inline expander replaced by the modal
     assert "<!--FREEDA_CAREER_" not in page
+    # prove the card sits between the briefing and the pipeline widgets
+    assert (page.index('id="career-briefing-card"')
+            < page.index('id="careerShortlisted"')
+            < page.index('id="career-pipeline-card"'))
 
 
 def test_flag_off_has_no_shortlisted_cards(freeda_home, monkeypatch):
