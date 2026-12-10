@@ -98,6 +98,17 @@ def draft_reply(mail: dict[str, Any], *, gate: Optional[AuthorityGate] = None,
             "send": send.as_dict()}
 
 
+# -------------------------------------------------------------- send (L2)
+def send_draft(tenant: Any, mail_id: str, *, gate: AuthorityGate) -> dict[str, Any]:
+    """Send a held draft. Level 2, so the gate must approve it first."""
+    draft = tenant.drafts().get(str(mail_id))
+    if draft is None:
+        return {"ok": False, "error": f"no draft for {mail_id}"}
+    decision = gate.run("send_email", fn=lambda: tenant.mark_sent(mail_id))
+    return {"ok": decision.allowed, "sent": decision.allowed, "mail_id": str(mail_id),
+            "decision": decision.as_dict()}
+
+
 # ------------------------------------------------------------ deal screen
 def _default_screen(deal: dict[str, Any], recommendation: str) -> str:
     economics = deal.get("headline_economics") or {}

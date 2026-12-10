@@ -64,15 +64,38 @@ class Decision:
 
 
 class AuthorityGate:
-    """Decide whether an action may run, and refuse Level 3 unconditionally."""
+    """Decide whether an action may run, and refuse Level 3 unconditionally.
+
+    ``ask`` (optional) is how a Level 2 action reaches a human: given the
+    :class:`ApprovalRequest`, it returns ``True`` for approved and ``False`` for
+    declined/held. With no ``ask``, Level 2 stays held.
+    """
 
     def __init__(self, levels: Optional[dict[str, int]] = None,
-                 audit: Optional[Callable[[dict[str, Any]], None]] = None) -> None:
+                 audit: Optional[Callable[[dict[str, Any]], None]] = None,
+                 ask: Optional[Callable[[Any], bool]] = None) -> None:
         self.levels = dict(levels or DEFAULT_LEVELS)
         self.audit = audit
+        self.ask = ask
 
     def level(self, action: str) -> int:
         return int(self.levels.get(str(action), LEVEL_NEVER))
+
+    def request(self, action: str) -> Any:
+        """Build the approval card for a Level 2 action (asks the UI/broker)."""
+        import approvals
+
+        return approvals.ApprovalRequest(
+            title="Ihsan demo - approval needed",
+            message=(f"{action.replace('_', ' ').capitalize()} is a Level 2 action. "
+                     "The work is done; nothing takes effect until you approve."),
+            kind="ihsan_demo",
+            question="Approve this action?",
+            approve_label="Approve",
+            deny_label="Hold",
+            meta=[{"label": "action", "value": str(action)},
+                  {"label": "level", "value": str(LEVEL_ASK)}],
+        )
 
     def check(self, action: str, *, approved: bool = False) -> Decision:
         action = str(action)
@@ -90,8 +113,20 @@ class AuthorityGate:
 
     def run(self, action: str, *, approved: bool = False,
             fn: Optional[Callable[[], Any]] = None) -> Decision:
-        """Check the action, audit the decision, and run ``fn`` only if allowed."""
-        decision = self.check(action, approved=approved)
+        """Check the action, ask for Level 2, audit the decision, run if allowed."""
+        declined = False
+        if (not approved and self.ask is not None
+                and self.level(action) == LEVEL_ASK):
+            try:
+                approved = bool(self.ask(self.request(action)))
+            except Exception:  # noqa: BLE001 - a failed ask is a decline, never an approval
+                approved = False
+            declined = not approved
+        if declined:
+            decision = Decision(str(action), LEVEL_ASK, False, False,
+                                "Level 2: declined by the CEO")
+        else:
+            decision = self.check(action, approved=approved)
         if self.audit is not None:
             try:
                 self.audit(decision.as_dict())

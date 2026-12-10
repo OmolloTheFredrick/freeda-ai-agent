@@ -1,13 +1,18 @@
 """Ihsan Fund concept demo — authority gate, mock tenant and workflows.
 
 This package holds the demo's *control model* (Level 1/2/3, enforced in code), a
-local stand-in for Microsoft 365, and four deterministic workflows. It is
+local stand-in for Microsoft 365, four deterministic workflows, and the bridge
+that raises a real approval card for a Level 2 action (desktop + phone). It is
 engagement demo material, not a Freeda product feature, and it is not wired into
 the running assistant yet.
 
 Run the scenario:
 
     PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo
+
+Fire a real approval card for the held draft (needs the workspace window open):
+
+    PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --send mail-1
 """
 from __future__ import annotations
 
@@ -16,14 +21,30 @@ from .fixtures import (BANNER, DEMO_PRINCIPAL, append_audit, demo_root, load,
 from .m365 import MockM365
 from .policy import (DEFAULT_LEVELS, LEVEL_ACT, LEVEL_ASK, LEVEL_NEVER,
                      AuthorityGate, Decision)
-from .workflows import briefing, draft_reply, screen_deal, triage, voice_actions
+from .ui import ask_via_ui
+from .workflows import (briefing, draft_reply, screen_deal, send_draft, triage,
+                        voice_actions)
 
 __all__ = [
     "BANNER", "DEMO_PRINCIPAL", "DEFAULT_LEVELS", "LEVEL_ACT", "LEVEL_ASK",
     "LEVEL_NEVER", "AuthorityGate", "Decision", "MockM365", "append_audit",
-    "briefing", "demo_root", "draft_reply", "load", "read_audit", "reset",
-    "screen_deal", "triage", "voice_actions", "walkthrough",
+    "ask_via_ui", "briefing", "demo_root", "draft_reply", "load", "read_audit",
+    "reset", "run_send", "screen_deal", "send_draft", "triage", "voice_actions",
+    "walkthrough",
 ]
+
+
+def run_send(mail_id: str = "mail-1") -> dict:
+    """Fire a real Level 2 approval card for a held draft (desktop/phone)."""
+    tenant = MockM365()
+    if str(mail_id) not in tenant.drafts():
+        mail = tenant.message(mail_id)
+        if mail is None:
+            return {"ok": False, "error": f"no message {mail_id}"}
+        draft = draft_reply(mail, gate=AuthorityGate())
+        tenant.save_draft(str(mail_id), draft["body"], draft["subject"])
+    gate = AuthorityGate(ask=ask_via_ui, audit=append_audit)
+    return send_draft(tenant, mail_id, gate=gate)
 
 
 def walkthrough() -> None:
@@ -48,13 +69,18 @@ def walkthrough() -> None:
     for action in voice["actions"]:
         print(f"   {action['action']}: {action['summary']}")
 
-    print("\n3. Draft reply (held)")
+    print("\n3. Draft reply (held) and the approval gate")
     auditor = next((m for m in messages if "audit" in str(m.get("from", "")).lower()), None)
     if auditor:
         draft = draft_reply(auditor, gate=gate)
         tenant.save_draft(str(draft["mail_id"]), draft["body"], draft["subject"])
         print(f"   {draft['subject']}  status={draft['status']}  "
               f"send allowed={draft['send']['allowed']} (L{draft['send']['level']})")
+        approved = send_draft(tenant, draft["mail_id"], gate=AuthorityGate(ask=lambda req: True))
+        tenant.save_draft(str(draft["mail_id"]), draft["body"], draft["subject"])
+        declined = send_draft(tenant, draft["mail_id"], gate=AuthorityGate(ask=lambda req: False))
+        print(f"   CEO approves -> sent={approved['sent']};  "
+              f"CEO holds -> sent={declined['sent']} (still held)")
 
     print("\n4. Deal screening note")
     deal = tenant.document("deal-cold-storage")

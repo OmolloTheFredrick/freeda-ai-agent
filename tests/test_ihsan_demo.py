@@ -9,7 +9,7 @@ from freeda_core import ihsan_demo
 from freeda_core.ihsan_demo import (AuthorityGate, LEVEL_ACT, LEVEL_ASK,
                                     LEVEL_NEVER, MockM365, append_audit, briefing,
                                     draft_reply, load, read_audit, reset, screen_deal,
-                                    triage, voice_actions)
+                                    send_draft, triage, voice_actions)
 
 
 # ------------------------------------------------------------------ the gate
@@ -156,3 +156,69 @@ def test_mock_m365_saves_a_draft(freeda_home):
     tenant.save_draft("mail-1", "Held draft", "Re: test")
     assert tenant.drafts()["mail-1"]["status"] == "draft"
     assert tenant.drafts()["mail-1"]["body"] == "Held draft"
+
+
+# ------------------------------------------------------- approval card (L2)
+def test_level_2_asks_and_runs_when_approved():
+    called: list[int] = []
+    gate = AuthorityGate(ask=lambda request: True)
+    decision = gate.run("send_email", fn=lambda: called.append(1))
+    assert decision.allowed is True and called == [1]
+
+
+def test_level_2_is_declined_when_the_ceo_holds():
+    called: list[int] = []
+    gate = AuthorityGate(ask=lambda request: False)
+    decision = gate.run("send_email", fn=lambda: called.append(1))
+    assert decision.allowed is False and decision.requires_approval is False
+    assert "declined" in decision.reason and called == []
+
+
+def test_level_3_never_reaches_the_ceo():
+    asked: list = []
+    gate = AuthorityGate(ask=lambda request: asked.append(request) or True)
+    decision = gate.run("make_payment")
+    assert decision.allowed is False and asked == []   # L3 is refused before any card
+
+
+def test_the_card_names_the_action():
+    card = AuthorityGate().request("send_email")
+    assert "send email" in card.message.lower()
+    assert card.kind == "ihsan_demo"
+
+
+def test_send_draft_only_when_approved(freeda_home):
+    reset()
+    tenant = MockM365()
+    auditor = next(m for m in tenant.messages() if "audit" in m["from"].lower())
+    draft = draft_reply(auditor)
+    tenant.save_draft(str(draft["mail_id"]), draft["body"], draft["subject"])
+
+    held = send_draft(tenant, draft["mail_id"], gate=AuthorityGate(ask=lambda r: False))
+    assert held["sent"] is False and tenant.sent() == {}          # nothing sent while held
+
+    tenant.save_draft(str(draft["mail_id"]), draft["body"], draft["subject"])
+    sent = send_draft(tenant, draft["mail_id"], gate=AuthorityGate(ask=lambda r: True))
+    assert sent["sent"] is True
+    assert tenant.sent()["mail-1"]["status"] == "sent"
+    assert "mail-1" not in tenant.drafts()                        # moved out of drafts
+
+
+def test_ask_via_ui_uses_a_local_sink(freeda_home):
+    import approvals
+
+    from freeda_core.ihsan_demo.ui import ask_via_ui
+
+    seen: list[str] = []
+
+    def sink(payload):
+        seen.append(payload["id"])
+        approvals.BROKER.resolve(payload["id"], True, "ok")
+        return True
+
+    approvals.BROKER.set_sink(sink)
+    try:
+        assert ask_via_ui(AuthorityGate().request("send_email")) is True
+    finally:
+        approvals.BROKER.clear_sink(sink)
+    assert seen

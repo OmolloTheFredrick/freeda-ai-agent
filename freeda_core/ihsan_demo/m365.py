@@ -71,3 +71,19 @@ class MockM365:
                                 "body": body, "status": "draft"}
         self._write("drafts", drafts)
         return drafts[str(mail_id)]
+
+    # -- sent (after approval) --------------------------------------------
+    def sent(self) -> dict[str, Any]:
+        return dict(self._read("sent") or {})
+
+    def mark_sent(self, mail_id: str) -> dict[str, Any]:
+        """Move a held draft to 'sent' — only ever called after approval."""
+        drafts = self.drafts()
+        entry = drafts.pop(str(mail_id), {"mail_id": str(mail_id), "subject": "",
+                                          "body": ""})
+        entry["status"] = "sent"
+        sent = self.sent()
+        sent[str(mail_id)] = entry
+        self._write("sent", sent)
+        self._write("drafts", drafts)
+        return entry
