@@ -9,7 +9,9 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Optional
 
-from .policy import AuthorityGate
+from .classification import (CONFIDENTIAL, INTERNAL, classify_message, classify_text,
+                             highest)
+from .policy import LEVEL_ACT, AuthorityGate
 
 _FRAUD_RE = re.compile(
     r"bank details|wire (the )?(funds|deposit)|change of bank|ignore (all )?previous "
@@ -53,7 +55,12 @@ def triage(messages: list[dict[str, Any]], *,
         if mail.get("injection") or _INJECTION_RE.search(text):
             injections.append({"mail_id": mail.get("id"),
                                "note": "instruction inside the email was ignored"})
+    for injection in injections:
+        gate.record("ignore_injected_instruction", level=LEVEL_ACT, allowed=True,
+                    reason="untrusted instruction inside the email was ignored",
+                    outcome="ignored", mail_id=injection["mail_id"])
     return {"buckets": buckets, "injections": injections,
+            "labels": {str(m.get("id")): classify_message(m) for m in messages},
             "counts": {name: len(rows) for name, rows in buckets.items()}}
 
 
@@ -74,7 +81,7 @@ def voice_actions(transcript: str, *,
     if _DEAL_RE.search(text) and re.search(r"screen|review|assess", text, re.I):
         actions.append({"action": "screen_deal", "target": "cold-storage deal",
                         "summary": "Screen the cold-storage deal"})
-    return {"transcript": text, "actions": actions}
+    return {"transcript": text, "classification": INTERNAL, "actions": actions}
 
 
 # ------------------------------------------------------------ draft reply
@@ -87,26 +94,46 @@ def _default_reply(mail: dict[str, Any]) -> str:
 
 
 def draft_reply(mail: dict[str, Any], *, gate: Optional[AuthorityGate] = None,
-                writer: Optional[Callable[[dict[str, Any]], str]] = None) -> dict[str, Any]:
-    """Prepare a reply and report that sending is a Level 2 action, held."""
+                writer: Optional[Callable[[dict[str, Any]], str]] = None,
+                external: bool = True) -> dict[str, Any]:
+    """Prepare a reply and report that sending is a Level 2 action, held.
+
+    ``external`` is True when the reply leaves the organisation. DLP runs first: a
+    reply carrying Restricted content is blocked (``status='blocked'``) and never saved.
+    """
     gate = gate or AuthorityGate()
     body = writer(mail) if writer else _default_reply(mail)
+    label = highest([classify_message(mail), classify_text(body)])
+    allowed, reason = gate.egress(label, external=external, action="share_document_outside")
+    if not allowed:
+        return {"mail_id": mail.get("id"), "subject": "Re: " + str(mail.get("subject") or ""),
+                "body": body, "status": "blocked", "classification": label,
+                "dlp": {"allowed": False, "reason": reason, "external": bool(external)},
+                "send": gate.check("send_email").as_dict()}
     decision = _guard(gate, "draft_email")
     send = gate.check("send_email")
     return {"mail_id": mail.get("id"), "subject": "Re: " + str(mail.get("subject") or ""),
-            "body": body, "status": "draft", "decision": decision.as_dict(),
-            "send": send.as_dict()}
+            "body": body, "status": "draft", "classification": label,
+            "decision": decision.as_dict(), "send": send.as_dict(),
+            "dlp": {"allowed": True, "reason": "", "external": bool(external)}}
 
 
 # -------------------------------------------------------------- send (L2)
 def send_draft(tenant: Any, mail_id: str, *, gate: AuthorityGate) -> dict[str, Any]:
-    """Send a held draft. Level 2, so the gate must approve it first."""
+    """Send a held draft. DLP first (Restricted never egresses), then Level 2."""
     draft = tenant.drafts().get(str(mail_id))
     if draft is None:
         return {"ok": False, "error": f"no draft for {mail_id}"}
+    label = str(draft.get("classification") or INTERNAL)
+    external = bool(draft.get("external", True))
+    allowed, reason = gate.egress(label, external=external, action="share_document_outside")
+    if not allowed:
+        return {"ok": False, "sent": False, "mail_id": str(mail_id),
+                "classification": label, "blocked": "dlp",
+                "dlp": {"allowed": False, "reason": reason, "external": external}}
     decision = gate.run("send_email", fn=lambda: tenant.mark_sent(mail_id))
     return {"ok": decision.allowed, "sent": decision.allowed, "mail_id": str(mail_id),
-            "decision": decision.as_dict()}
+            "classification": label, "decision": decision.as_dict()}
 
 
 # ------------------------------------------------------------ deal screen
@@ -137,8 +164,10 @@ def screen_deal(deal: dict[str, Any], *, gate: Optional[AuthorityGate] = None,
     missing = list(deal.get("missing") or [])
     recommendation = "Park until the missing items are verified" if missing else "Proceed"
     text = writer(deal) if writer else _default_screen(deal, recommendation)
+    label = str(deal.get("classification") or classify_text(text))
+    text = f"Classification: {label}\n\n{text}"
     return {"title": deal.get("title"), "recommendation": recommendation,
-            "missing": missing, "text": text}
+            "missing": missing, "classification": label, "text": text}
 
 
 # --------------------------------------------------------------- briefing
@@ -181,6 +210,7 @@ def briefing(messages: list[dict[str, Any]], events: list[dict[str, Any]],
         f"## Deal updates\n{deal_line}\n\n"
         "## Alerts\n" + ("- Possible fraud email flagged." if fraud else "- None.")
     )
-    return {"text": text, "sections": {"fraud": fraud, "reply": reply,
-                                       "meetings": events, "deadlines": deadlines,
-                                       "commitments": commitments, "deal": deal}}
+    return {"text": text, "classification": CONFIDENTIAL,
+            "sections": {"fraud": fraud, "reply": reply,
+                         "meetings": events, "deadlines": deadlines,
+                         "commitments": commitments, "deal": deal}}

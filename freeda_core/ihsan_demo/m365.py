@@ -65,10 +65,13 @@ class MockM365:
     def drafts(self) -> dict[str, Any]:
         return dict(self._read("drafts") or {})
 
-    def save_draft(self, mail_id: str, body: str, subject: str = "") -> dict[str, Any]:
+    def save_draft(self, mail_id: str, body: str, subject: str = "",
+                   classification: str = "", external: bool = True) -> dict[str, Any]:
         drafts = self.drafts()
         drafts[str(mail_id)] = {"mail_id": str(mail_id), "subject": subject,
-                                "body": body, "status": "draft"}
+                                "body": body, "status": "draft",
+                                "classification": str(classification),
+                                "external": bool(external)}
         self._write("drafts", drafts)
         return drafts[str(mail_id)]
 

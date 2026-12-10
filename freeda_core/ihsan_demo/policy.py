@@ -12,9 +12,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
+from .classification import may_egress
+
 LEVEL_ACT = 1
 LEVEL_ASK = 2
 LEVEL_NEVER = 3
+
+OUTCOME_DONE = "done"
+OUTCOME_HELD = "held"
+OUTCOME_APPROVED = "approved"
+OUTCOME_DECLINED = "declined"
+OUTCOME_REFUSED = "refused"
 
 #: Demo action → authority level. Unknown actions are treated as Level 3.
 DEFAULT_LEVELS: dict[str, int] = {
@@ -57,10 +65,26 @@ class Decision:
     allowed: bool
     requires_approval: bool
     reason: str
+    approver: str = ""
+
+    @property
+    def outcome(self) -> str:
+        """A short outcome code for the audit view (see ``audit.PHRASES``)."""
+        if self.requires_approval:
+            return OUTCOME_HELD
+        if self.level >= LEVEL_NEVER:
+            return OUTCOME_REFUSED
+        if self.level == LEVEL_ASK:
+            return OUTCOME_APPROVED if self.allowed else OUTCOME_DECLINED
+        return OUTCOME_DONE if self.allowed else OUTCOME_REFUSED
 
     def as_dict(self) -> dict[str, Any]:
-        return {"action": self.action, "level": self.level, "allowed": self.allowed,
-                "requires_approval": self.requires_approval, "reason": self.reason}
+        row = {"action": self.action, "level": self.level, "allowed": self.allowed,
+               "requires_approval": self.requires_approval, "reason": self.reason,
+               "outcome": self.outcome}
+        if self.approver:
+            row["approver"] = self.approver
+        return row
 
 
 class AuthorityGate:
@@ -115,8 +139,10 @@ class AuthorityGate:
             fn: Optional[Callable[[], Any]] = None) -> Decision:
         """Check the action, ask for Level 2, audit the decision, run if allowed."""
         declined = False
+        asked = False
         if (not approved and self.ask is not None
                 and self.level(action) == LEVEL_ASK):
+            asked = True
             try:
                 approved = bool(self.ask(self.request(action)))
             except Exception:  # noqa: BLE001 - a failed ask is a decline, never an approval
@@ -127,6 +153,8 @@ class AuthorityGate:
                                 "Level 2: declined by the CEO")
         else:
             decision = self.check(action, approved=approved)
+            if asked and decision.allowed:
+                decision.approver = "ceo"
         if self.audit is not None:
             try:
                 self.audit(decision.as_dict())
@@ -135,3 +163,33 @@ class AuthorityGate:
         if decision.allowed and fn is not None:
             fn()
         return decision
+
+    def record(self, action: str, *, level: int = LEVEL_ACT, allowed: bool = True,
+               requires_approval: bool = False, reason: str = "", outcome: str = "",
+               **extra: Any) -> None:
+        """Audit an event that is not a gate decision (a block, an ignored instruction)."""
+        if self.audit is None:
+            return
+        row: dict[str, Any] = {
+            "action": str(action), "level": int(level), "allowed": bool(allowed),
+            "requires_approval": bool(requires_approval), "reason": str(reason),
+            "outcome": str(outcome or (OUTCOME_DONE if allowed else OUTCOME_REFUSED)),
+        }
+        row.update(extra)
+        try:
+            self.audit(row)
+        except Exception:  # noqa: BLE001 - an audit failure must not change behaviour
+            pass
+
+    def egress(self, label: str, *, external: bool, action: str = "share_document_outside"
+               ) -> tuple[bool, str]:
+        """Apply the DLP rule before content leaves the organisation.
+
+        Restricted content never egresses; a block is audited. Confidential and below
+        may egress, and the send is still held for the CEO by :meth:`run`.
+        """
+        allowed, reason = may_egress(str(label), external=bool(external))
+        if not allowed:
+            self.record(action, level=LEVEL_ASK, allowed=False, requires_approval=False,
+                        reason=reason, outcome="blocked", classification=str(label))
+        return allowed, reason

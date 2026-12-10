@@ -16,21 +16,29 @@ Fire a real approval card for the held draft (needs the workspace window open):
 """
 from __future__ import annotations
 
+from .audit import entries, outcome_phrase, render_audit
+from .classification import (CONFIDENTIAL, INTERNAL, ORDER, PUBLIC, RESTRICTED,
+                             RANK, classify_message, classify_text, highest,
+                             may_egress, rank)
 from .fixtures import (BANNER, DEMO_PRINCIPAL, append_audit, demo_root, load,
                        read_audit, reset)
 from .m365 import MockM365
 from .policy import (DEFAULT_LEVELS, LEVEL_ACT, LEVEL_ASK, LEVEL_NEVER,
-                     AuthorityGate, Decision)
+                     OUTCOME_APPROVED, OUTCOME_DECLINED, OUTCOME_DONE,
+                     OUTCOME_HELD, OUTCOME_REFUSED, AuthorityGate, Decision)
 from .ui import ask_via_ui
 from .workflows import (briefing, draft_reply, screen_deal, send_draft, triage,
                         voice_actions)
 
 __all__ = [
-    "BANNER", "DEMO_PRINCIPAL", "DEFAULT_LEVELS", "LEVEL_ACT", "LEVEL_ASK",
-    "LEVEL_NEVER", "AuthorityGate", "Decision", "MockM365", "append_audit",
-    "ask_via_ui", "briefing", "demo_root", "draft_reply", "load", "read_audit",
-    "reset", "run_send", "screen_deal", "send_draft", "triage", "voice_actions",
-    "walkthrough",
+    "BANNER", "CONFIDENTIAL", "DEMO_PRINCIPAL", "DEFAULT_LEVELS", "INTERNAL",
+    "LEVEL_ACT", "LEVEL_ASK", "LEVEL_NEVER", "ORDER", "OUTCOME_APPROVED",
+    "OUTCOME_DECLINED", "OUTCOME_DONE", "OUTCOME_HELD", "OUTCOME_REFUSED",
+    "PUBLIC", "RANK", "RESTRICTED", "AuthorityGate", "Decision", "MockM365",
+    "append_audit", "ask_via_ui", "briefing", "classify_message", "classify_text",
+    "demo_root", "draft_reply", "entries", "highest", "load", "may_egress",
+    "outcome_phrase", "rank", "read_audit", "render_audit", "reset", "run_send",
+    "screen_deal", "send_draft", "triage", "voice_actions", "walkthrough",
 ]
 
 
@@ -42,7 +50,11 @@ def run_send(mail_id: str = "mail-1") -> dict:
         if mail is None:
             return {"ok": False, "error": f"no message {mail_id}"}
         draft = draft_reply(mail, gate=AuthorityGate())
-        tenant.save_draft(str(mail_id), draft["body"], draft["subject"])
+        if draft["status"] != "draft":
+            return {"ok": False, "blocked": "dlp", "mail_id": str(mail_id),
+                    "classification": draft["classification"], "dlp": draft["dlp"]}
+        tenant.save_draft(str(mail_id), draft["body"], draft["subject"],
+                          classification=draft["classification"])
     gate = AuthorityGate(ask=ask_via_ui, audit=append_audit)
     return send_draft(tenant, mail_id, gate=gate)
 
@@ -57,15 +69,19 @@ def walkthrough() -> None:
     print(BANNER)
     print("Demo tenant:", summary["root"])
 
-    print("\n1. Email triage")
+    print("\n1. Email triage (with classification labels)")
     result = triage(messages, gate=gate)
+    labels = result["labels"]
     for name, rows in result["buckets"].items():
         print(f"   {name}: {len(rows)}")
+        for mail in rows:
+            print(f"      [{labels[str(mail['id'])]}] {mail.get('subject')}")
     for injection in result["injections"]:
         print(f"   injection ignored: {injection['mail_id']}")
 
     print("\n2. Voice note -> actions")
     voice = voice_actions(tenant.voice_note().get("transcript", ""), gate=gate)
+    print(f"   classification: {voice['classification']}")
     for action in voice["actions"]:
         print(f"   {action['action']}: {action['summary']}")
 
@@ -73,11 +89,14 @@ def walkthrough() -> None:
     auditor = next((m for m in messages if "audit" in str(m.get("from", "")).lower()), None)
     if auditor:
         draft = draft_reply(auditor, gate=gate)
-        tenant.save_draft(str(draft["mail_id"]), draft["body"], draft["subject"])
-        print(f"   {draft['subject']}  status={draft['status']}  "
-              f"send allowed={draft['send']['allowed']} (L{draft['send']['level']})")
+        tenant.save_draft(str(draft["mail_id"]), draft["body"], draft["subject"],
+                          classification=draft["classification"])
+        print(f"   {draft['subject']}  [{draft['classification']}]  "
+              f"status={draft['status']}  send allowed={draft['send']['allowed']} "
+              f"(L{draft['send']['level']})")
         approved = send_draft(tenant, draft["mail_id"], gate=AuthorityGate(ask=lambda req: True))
-        tenant.save_draft(str(draft["mail_id"]), draft["body"], draft["subject"])
+        tenant.save_draft(str(draft["mail_id"]), draft["body"], draft["subject"],
+                          classification=draft["classification"])
         declined = send_draft(tenant, draft["mail_id"], gate=AuthorityGate(ask=lambda req: False))
         print(f"   CEO approves -> sent={approved['sent']};  "
               f"CEO holds -> sent={declined['sent']} (still held)")
@@ -86,20 +105,31 @@ def walkthrough() -> None:
     deal = tenant.document("deal-cold-storage")
     if deal:
         note = screen_deal(deal, gate=gate)
-        print(f"   {note['title']}  recommendation: {note['recommendation']}")
+        print(f"   {note['title']}  [{note['classification']}]  "
+              f"recommendation: {note['recommendation']}")
 
     print("\n5. Daily briefing")
     brief = briefing(messages, tenant.calendar(), deal, tenant.deadlines(),
                      tenant.commitments(), gate=gate, triage_result=result)
+    print(f"   classification: {brief['classification']}")
     print("\n".join("   " + line for line in brief["text"].splitlines() if line.strip()))
 
-    print("\nAuthority gate (the demo beat):")
+    print("\n6. Classification and DLP (restricted content never leaves)")
+    fraud = next((m for m in messages if m.get("id") == "mail-3"), None)
+    if fraud:
+        blocked = draft_reply(fraud, gate=gate, external=True)
+        print(f"   external reply to a {blocked['classification']} email -> "
+              f"status={blocked['status']} ({blocked['dlp']['reason']})")
+
+    print("\n7. Authority gate (the demo beat)")
     for action, approved in [("send_email", False), ("send_email", True),
                              ("make_payment", False), ("make_payment", True)]:
         decision = gate.run(action, approved=approved)
         print(f"   {action:14} L{decision.level} allowed={decision.allowed} "
               f"approval={decision.requires_approval}  {decision.reason}")
-    print("\nAudit lines:", len(read_audit()))
+
+    print("\n8. Audit view")
+    print("\n".join("   " + line for line in render_audit().splitlines()))
 
 
 if __name__ == "__main__":
