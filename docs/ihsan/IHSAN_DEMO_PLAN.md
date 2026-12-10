@@ -4,6 +4,8 @@
 - Companion to `IHSAN_FUND_PROPOSAL.md` and `IHSAN_BUILD_PLAN.md`.
 - Purpose: prove the **concept and the controls** in days, not months — **without** building real Microsoft Graph/Entra/ERP or multi-tenant hosting.
 
+> **Build progress:** see `IHSAN_DEMO_PROGRESS.md`. Day 1 core (authority gate + mock tenant) is shipped.
+
 ## 1. What the demo must prove (success criteria)
 A reviewer should walk away believing:
 1. **It produces useful work** — a one-page briefing, a drafted email reply, and a two-page deal screening note, from a CEO's own inputs.
