@@ -4,6 +4,7 @@ Our response to the Ihsan Fund AI-agent documents. **Confidential · engagement 
 
 - `IHSAN_FUND_PROPOSAL.md` — client-facing proposal and architecture (rev 0.1, conceptual): the agent team, the enforced three-level authority model, classification, workflows, delivery phases, decisions needed.
 - `IHSAN_BUILD_PLAN.md` — internal build plan and backlog mapped to real files in this repo: reuse vs. build, a Phase 0–4 backlog with files and tests, and the **model & hosting recommendation** (Claude).
+- `IHSAN_DEMO_PLAN.md` — quick demo/MVP: what to build (and fake) to prove the concept and the three-level controls in about a week.
 
 Source material (not committed here): the three `Ihsan_Fund_*.docx` provided by the client — `About_Us`, `AI_Agent_Workflows_and_Controls`, `AI_Agents_Discovery_Responses`. Summaries only; nothing confidential is reproduced verbatim.
 
