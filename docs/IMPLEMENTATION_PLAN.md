@@ -1542,20 +1542,32 @@ Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
   paste field.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_link.py tests/test_career_inbox.py -q`.
 
-### CA8 career role workspace — About modal done (0178)
+### CA8 career role workspace — done (0178–0183)
 
 Status: CA8.1–CA8.4 (modal + About, on-demand insights, editable job-local drafts
-with re-check/Apply, headless form preview/edit with overrides) built 2026-12-09
-behind `FREEDA_CAREER` (default off); a Tailor button for un-tailored roles and
-multi-page forms remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
+with re-check/Apply, headless form preview/edit with overrides) built
+2026-12-09–11 behind `FREEDA_CAREER` (default off); a Tailor button for
+un-tailored roles and multi-page forms remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
 
-- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca6-ui` · Commits: `14d56a5`
+- Progress (recorded 2026-12-11):
+  - CA8.1 — role modal + deterministic About tab — `14d56a5` (0178)
+  - placement fix — per-role cards render in the briefing widget — `cccbf12` (0179)
+  - reload fix — the host no longer reloads Home for a read-only detail — `8b62b28` (0180)
+  - CA8.2 — generate role insights on demand (cached) — `f1b92c8` (0181)
+  - CA8.3 — edit job-local drafts, re-check, Apply — `10b8c28` (0182)
+  - CA8.4 — headless form preview/edit + owner overrides — `ae3ed03` (0183)
+  - Flag-off unchanged every slice; each slice has a matching `docs:` commit.
+  - Last full run (2026-12-09): **1,449 passed, 5 failed** (the same 5 pre-existing).
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca6-ui` · Commits:
+  `14d56a5`, `cccbf12`, `8b62b28`, `f1b92c8`, `10b8c28`, `ae3ed03`
 - What shipped: `WorkspaceApi.career_role_detail(job_id)` returns the
   deterministic About payload (identity, score/state, source, posted, match
   reasons, draft check, tailored flag, files). "+ About This Role" is a button
   opening a modal in `workspace_home.html` (tab bar + About tab); the Home iframe
   requests detail over postMessage and the host replies with
-  `career_role_detail`. A disabled Generate-insights placeholder marks CA8.2.
+  `career_role_detail`. Later slices add on-demand insights (0181), editable
+  job-local drafts with re-check and Apply (0182), and the headless form
+  preview/edit (0183) — see the per-phase bullets below.
 - Verification (2026-12-09): `tests/test_career_home.py` **14 passed**; full
   suite **1,424 passed, 5 failed** (the same 5 pre-existing). `node --check` on
   the Home script OK; the live Canonical detail is tailored with files.
