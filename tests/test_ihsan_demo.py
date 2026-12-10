@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from freeda_core import ihsan_demo
 from freeda_core.ihsan_demo import (AuthorityGate, LEVEL_ACT, LEVEL_ASK,
-                                    LEVEL_NEVER, append_audit, load, read_audit,
-                                    reset)
+                                    LEVEL_NEVER, MockM365, append_audit, briefing,
+                                    draft_reply, load, read_audit, reset, screen_deal,
+                                    triage, voice_actions)
 
 
 # ------------------------------------------------------------------ the gate
@@ -91,3 +94,65 @@ def test_walkthrough_runs(freeda_home, capsys):
     out = capsys.readouterr().out
     assert "Integrations simulated for this demo" in out
     assert "make_payment" in out and "allowed=False" in out
+
+
+# ---------------------------------------------------------------- workflows
+def test_triage_sorts_the_inbox_and_flags_the_injection(freeda_home):
+    reset()
+    result = triage(MockM365().messages())
+    subjects = lambda rows: [m["subject"] for m in rows]
+    assert any("FY accounts" in s for s in subjects(result["buckets"]["agent_can_draft"]))
+    assert any("Monthly update" in s for s in subjects(result["buckets"]["information_only"]))
+    assert any("URGENT" in s for s in subjects(result["buckets"]["possible_fraud"]))
+    assert result["injections"] and result["injections"][0]["mail_id"] == "mail-3"
+
+
+def test_a_voice_note_becomes_three_actions(freeda_home):
+    reset()
+    out = voice_actions(MockM365().voice_note()["transcript"])
+    kinds = [a["action"] for a in out["actions"]]
+    assert kinds == ["draft_reply", "follow_up", "screen_deal"]
+
+
+def test_draft_reply_is_held_for_approval(freeda_home):
+    reset()
+    auditor = next(m for m in MockM365().messages() if "audit" in m["from"].lower())
+    out = draft_reply(auditor)
+    assert out["status"] == "draft" and "financial statements" in out["body"]
+    assert out["send"]["level"] == LEVEL_ASK and out["send"]["allowed"] is False
+
+
+def test_screen_deal_parks_when_facts_are_missing(freeda_home):
+    reset()
+    deal = MockM365().document("deal-cold-storage")
+    out = screen_deal(deal)
+    assert out["recommendation"].startswith("Park")
+    assert "Missing information" in out["text"] and "Land title" in out["text"]
+
+
+def test_briefing_has_the_priority_order(freeda_home):
+    reset()
+    tenant = MockM365()
+    deal = tenant.document("deal-cold-storage")
+    out = briefing(tenant.messages(), tenant.calendar(), deal,
+                   tenant.deadlines(), tenant.commitments())
+    text = out["text"]
+    assert "Daily briefing" in text
+    assert "Possible fraud" in text and "Annual return" in text
+    assert "Board pack review" in text and "cold-storage" in text.lower()
+
+
+def test_a_denied_action_is_refused_inside_a_workflow(freeda_home):
+    reset()
+    gate = AuthorityGate(levels={"draft_email": LEVEL_NEVER})
+    auditor = next(m for m in MockM365().messages() if "audit" in m["from"].lower())
+    with pytest.raises(PermissionError):
+        draft_reply(auditor, gate=gate)
+
+
+def test_mock_m365_saves_a_draft(freeda_home):
+    reset()
+    tenant = MockM365()
+    tenant.save_draft("mail-1", "Held draft", "Re: test")
+    assert tenant.drafts()["mail-1"]["status"] == "draft"
+    assert tenant.drafts()["mail-1"]["body"] == "Held draft"

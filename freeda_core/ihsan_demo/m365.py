@@ -1,0 +1,73 @@
+"""A local stand-in for the Microsoft 365 surface the demo needs.
+
+Reads the fixture tenant; saves drafts and generated documents locally. It is
+deliberately small and mirrors the methods a real Graph adapter would expose
+(``messages``, ``calendar``, ``document``, ``save_draft``), so the workflows do
+not change when the real adapter replaces it.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Optional
+
+from .. import paths
+from . import fixtures
+
+
+class MockM365:
+    """The demo tenant. No real Graph, Entra or network call."""
+
+    def __init__(self, root: Optional[Path] = None) -> None:
+        self.root = Path(root) if root is not None else fixtures.demo_root()
+
+    def _read(self, name: str) -> Any:
+        try:
+            return json.loads((self.root / f"{name}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def _write(self, name: str, data: Any) -> None:
+        paths.ensure_private_dir(self.root)
+        paths.write_private(self.root / f"{name}.json",
+                            json.dumps(data, indent=2) + "\n")
+
+    # -- the Graph-shaped surface ------------------------------------------
+    def messages(self) -> list[dict[str, Any]]:
+        return list(self._read("inbox") or [])
+
+    def message(self, mail_id: str) -> Optional[dict[str, Any]]:
+        for mail in self.messages():
+            if str(mail.get("id")) == str(mail_id):
+                return mail
+        return None
+
+    def calendar(self) -> list[dict[str, Any]]:
+        return list(self._read("calendar") or [])
+
+    def deadlines(self) -> list[dict[str, Any]]:
+        return list(self._read("deadlines") or [])
+
+    def commitments(self) -> list[dict[str, Any]]:
+        return list(self._read("commitments") or [])
+
+    def voice_note(self) -> dict[str, Any]:
+        return dict(self._read("voice_note") or {})
+
+    def document(self, name: str) -> Optional[dict[str, Any]]:
+        return self._read(f"documents/{name}")
+
+    def write_document(self, name: str, data: Any) -> str:
+        self._write(f"documents/{name}", data)
+        return f"documents/{name}.json"
+
+    # -- drafts (held for approval) ---------------------------------------
+    def drafts(self) -> dict[str, Any]:
+        return dict(self._read("drafts") or {})
+
+    def save_draft(self, mail_id: str, body: str, subject: str = "") -> dict[str, Any]:
+        drafts = self.drafts()
+        drafts[str(mail_id)] = {"mail_id": str(mail_id), "subject": subject,
+                                "body": body, "status": "draft"}
+        self._write("drafts", drafts)
+        return drafts[str(mail_id)]

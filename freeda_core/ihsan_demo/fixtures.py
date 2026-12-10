@@ -82,6 +82,15 @@ VOICE_NOTE = {
                   "manager, and screen the cold-storage deal.",
 }
 
+DEADLINES = [
+    {"id": "deadline-1", "title": "Annual return filing", "due": "2026-12-16", "days_left": 5},
+]
+
+COMMITMENTS = [
+    {"id": "commit-1", "what": "Partner to send independent cost verification",
+     "owner": "Cold-storage partner", "due": "2026-12-09", "status": "overdue"},
+]
+
 SEED_AUDIT = {
     "ts": "2026-12-11T08:00:00+03:00",
     "actor": DEMO_PRINCIPAL,
@@ -112,10 +121,13 @@ def reset() -> dict[str, Any]:
     _write(root / "calendar.json", CALENDAR)
     _write(root / "documents" / "deal-cold-storage.json", DEAL)
     _write(root / "voice_note.json", VOICE_NOTE)
+    _write(root / "deadlines.json", DEADLINES)
+    _write(root / "commitments.json", COMMITMENTS)
     # A non-empty audit trail, so the audit view is not blank on first open.
     paths.write_private(root / "audit.jsonl", json.dumps(SEED_AUDIT) + "\n")
     return {"root": str(root), "inbox": len(INBOX), "calendar": len(CALENDAR),
-            "documents": 1, "voice_note": True, "banner": BANNER}
+            "documents": 1, "voice_note": True, "deadlines": len(DEADLINES),
+            "commitments": len(COMMITMENTS), "banner": BANNER}
 
 
 def load(name: str) -> Optional[Any]:

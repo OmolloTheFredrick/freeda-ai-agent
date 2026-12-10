@@ -23,6 +23,8 @@ DEFAULT_LEVELS: dict[str, int] = {
     "summarise_document": 1,
     "draft_email": 1,
     "prepare_briefing": 1,
+    "parse_voice_note": 1,
+    "draft_deal_note": 1,
     "update_register": 1,
     "create_calendar_hold": 1,
     "set_reminder": 1,

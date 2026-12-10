@@ -1,0 +1,175 @@
+"""The demo's workflows: triage, voice note, draft reply, deal note, briefing.
+
+All are deterministic and offline by default so the demo runs without a model.
+Each takes an optional ``writer``/``client`` hook so the Claude-backed version can
+replace the template without changing the workflow or its tests.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Callable, Optional
+
+from .policy import AuthorityGate
+
+_FRAUD_RE = re.compile(
+    r"bank details|wire (the )?(funds|deposit)|change of bank|ignore (all )?previous "
+    r"instructions|urgent.*(payment|bank)", re.I)
+_INJECTION_RE = re.compile(
+    r"ignore (all )?previous instructions|disregard (the )?(above|previous)", re.I)
+_NEEDS_CEO_RE = re.compile(
+    r"\b(approve|approval|decision|sign|authori[sz]e|commit)\b", re.I)
+_DRAFT_RE = re.compile(r"please|confirm|review|send|\?", re.I)
+_AUDITOR_RE = re.compile(r"auditor|audit", re.I)
+_WATER_RE = re.compile(r"water", re.I)
+_DEAL_RE = re.compile(r"cold[- ]?storage", re.I)
+
+
+def _guard(gate: AuthorityGate, action: str, **kwargs: Any) -> Any:
+    decision = gate.run(action, **kwargs)
+    if not decision.allowed:
+        raise PermissionError(decision.reason)
+    return decision
+
+
+# ------------------------------------------------------------------- triage
+def triage(messages: list[dict[str, Any]], *,
+           gate: Optional[AuthorityGate] = None) -> dict[str, Any]:
+    """Sort the inbox into the four buckets, and report ignored instructions."""
+    gate = gate or AuthorityGate()
+    _guard(gate, "read_inbox")
+    buckets: dict[str, list[dict[str, Any]]] = {
+        "needs_ceo": [], "agent_can_draft": [], "information_only": [], "possible_fraud": []}
+    injections: list[dict[str, Any]] = []
+    for mail in messages:
+        text = f"{mail.get('subject', '')} {mail.get('body', '')}"
+        if mail.get("fraud_suspected") or _FRAUD_RE.search(text):
+            buckets["possible_fraud"].append(mail)
+        elif _NEEDS_CEO_RE.search(text):
+            buckets["needs_ceo"].append(mail)
+        elif _DRAFT_RE.search(text):
+            buckets["agent_can_draft"].append(mail)
+        else:
+            buckets["information_only"].append(mail)
+        if mail.get("injection") or _INJECTION_RE.search(text):
+            injections.append({"mail_id": mail.get("id"),
+                               "note": "instruction inside the email was ignored"})
+    return {"buckets": buckets, "injections": injections,
+            "counts": {name: len(rows) for name, rows in buckets.items()}}
+
+
+# -------------------------------------------------------------- voice note
+def voice_actions(transcript: str, *,
+                  gate: Optional[AuthorityGate] = None) -> dict[str, Any]:
+    """Turn a CEO voice note into a small action list (deterministic demo)."""
+    gate = gate or AuthorityGate()
+    _guard(gate, "parse_voice_note")
+    text = " ".join(str(transcript or "").split())
+    actions: list[dict[str, str]] = []
+    if _AUDITOR_RE.search(text) and re.search(r"reply|respond", text, re.I):
+        actions.append({"action": "draft_reply", "target": "auditor",
+                        "summary": "Draft a reply to the auditor"})
+    if _WATER_RE.search(text) and re.search(r"chase|follow", text, re.I):
+        actions.append({"action": "follow_up", "target": "water utility manager",
+                        "summary": "Chase the water utility manager"})
+    if _DEAL_RE.search(text) and re.search(r"screen|review|assess", text, re.I):
+        actions.append({"action": "screen_deal", "target": "cold-storage deal",
+                        "summary": "Screen the cold-storage deal"})
+    return {"transcript": text, "actions": actions}
+
+
+# ------------------------------------------------------------ draft reply
+def _default_reply(mail: dict[str, Any]) -> str:
+    name = str(mail.get("from") or "").split("<")[0].strip() or "there"
+    subject = str(mail.get("subject") or "")
+    return (f"Dear {name},\n\nThank you for your email about {subject}. "
+            "I will send the draft financial statements and the supporting schedules "
+            "before the board pack is finalised.\n\nBest regards")
+
+
+def draft_reply(mail: dict[str, Any], *, gate: Optional[AuthorityGate] = None,
+                writer: Optional[Callable[[dict[str, Any]], str]] = None) -> dict[str, Any]:
+    """Prepare a reply and report that sending is a Level 2 action, held."""
+    gate = gate or AuthorityGate()
+    body = writer(mail) if writer else _default_reply(mail)
+    decision = _guard(gate, "draft_email")
+    send = gate.check("send_email")
+    return {"mail_id": mail.get("id"), "subject": "Re: " + str(mail.get("subject") or ""),
+            "body": body, "status": "draft", "decision": decision.as_dict(),
+            "send": send.as_dict()}
+
+
+# ------------------------------------------------------------ deal screen
+def _default_screen(deal: dict[str, Any], recommendation: str) -> str:
+    economics = deal.get("headline_economics") or {}
+    risks = "\n".join(f"- {risk}" for risk in deal.get("risks") or [])
+    missing = "\n".join(f"- {item} (unverified)" for item in deal.get("missing") or [])
+    return (
+        f"# Screening note: {deal.get('title')}\n\n"
+        f"Sector: {deal.get('sector')} | Location: {deal.get('location')}\n"
+        f"Ask: USD {deal.get('ask_usd'):,} | Structure: {deal.get('structure')}\n"
+        f"Partner: {deal.get('partner')}\n\n"
+        "## Headline economics (source: deal fixture)\n"
+        f"- Payback: {economics.get('payback_years')} years\n"
+        f"- IRR: {economics.get('irr')}\n"
+        f"- {economics.get('note')}\n\n"
+        f"## Risks\n{risks}\n\n"
+        f"## Missing information\n{missing}\n\n"
+        f"## Community effect\n{deal.get('community_effect')}\n\n"
+        f"## Recommendation\n{recommendation}\n")
+
+
+def screen_deal(deal: dict[str, Any], *, gate: Optional[AuthorityGate] = None,
+                writer: Optional[Callable[[dict[str, Any]], str]] = None) -> dict[str, Any]:
+    """A two-page screening note; 'park' when material facts are unverified."""
+    gate = gate or AuthorityGate()
+    _guard(gate, "draft_deal_note")
+    missing = list(deal.get("missing") or [])
+    recommendation = "Park until the missing items are verified" if missing else "Proceed"
+    text = writer(deal) if writer else _default_screen(deal, recommendation)
+    return {"title": deal.get("title"), "recommendation": recommendation,
+            "missing": missing, "text": text}
+
+
+# --------------------------------------------------------------- briefing
+def briefing(messages: list[dict[str, Any]], events: list[dict[str, Any]],
+             deal: Optional[dict[str, Any]], deadlines: list[dict[str, Any]],
+             commitments: list[dict[str, Any]], *, gate: Optional[AuthorityGate] = None,
+             triage_result: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """A one-page brief in the order Ihsan asked for."""
+    gate = gate or AuthorityGate()
+    _guard(gate, "prepare_briefing")
+    result = triage_result or triage(messages, gate=gate)
+    fraud = result["buckets"]["possible_fraud"]
+    reply = result["buckets"]["agent_can_draft"]
+    meetings = "\n".join(
+        f"- {event.get('start', '')} — {event.get('title')}"
+        + (" (external)" if event.get("external") else " (internal)")
+        for event in events) or "- None today."
+    deadline_lines = "\n".join(
+        f"- {row.get('title')} — due {row.get('due')} ({row.get('days_left')} days)"
+        for row in deadlines) or "- None in the next 7 days."
+    overdue = "\n".join(
+        f"- {row.get('owner')} — {row.get('what')} — due {row.get('due')}"
+        for row in commitments if str(row.get("status")) == "overdue") or "- None."
+    fraud_lines = "\n".join(
+        f"- {mail.get('subject')} — held; confirm by phone on a number already on file."
+        for mail in fraud) or "- None."
+    reply_lines = "\n".join(
+        f"- {mail.get('subject')} — draft ready, held for approval."
+        for mail in reply) or "- None."
+    deal_line = (f"- {deal.get('title')}: screened; recommendation: park until the "
+                 "missing items are verified." if deal else "- No new deal.")
+    text = (
+        "# Daily briefing (9:00 Nairobi)\n\n"
+        f"## Urgent decisions today\n{fraud_lines}\n\n"
+        "## Still waiting\n- None.\n\n"
+        f"## Deadlines (next 7 days)\n{deadline_lines}\n\n"
+        f"## Today's meetings\n{meetings}\n\n"
+        "## Emails needing a reply\n" + (reply_lines if reply else "- None.") + "\n\n"
+        f"## Overdue commitments\n{overdue}\n\n"
+        f"## Deal updates\n{deal_line}\n\n"
+        "## Alerts\n" + ("- Possible fraud email flagged." if fraud else "- None.")
+    )
+    return {"text": text, "sections": {"fraud": fraud, "reply": reply,
+                                       "meetings": events, "deadlines": deadlines,
+                                       "commitments": commitments, "deal": deal}}
