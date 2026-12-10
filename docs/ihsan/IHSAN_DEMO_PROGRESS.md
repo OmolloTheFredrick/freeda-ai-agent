@@ -15,7 +15,7 @@
 - `tests/test_ihsan_demo.py` **22 passed** — the gate (unknown → L3, L1 runs, L2 held then approved, L3 never allowed, **L3 never asked**, audit, the card text), fixtures (fraud/injection, idempotent reset, audit append), the workflows (triage, voice→actions, held draft, park, briefing order, denied action raises), and the **approval wiring** (L2 asks and runs when approved; declines when held; `send_draft` sends only when approved; `ask_via_ui` resolves through a local sink).
 - Full suite (2026-12-11): **1,471 passed, 5 failed** (the same 5 pre-existing).
 - Walkthrough (temp home): triage `1 draft / 1 info / 1 fraud`, `mail-3` **injection ignored**; three voice actions; draft **held (L2)**; **CEO approves → sent=True, CEO holds → sent=False**; deal **Park**; full briefing; `send_email` held→approved, `make_payment` refused (L3).
-- **Not exercised live:** the real card on the desktop/phone (`--send mail-1`) was **not** fired, to avoid putting a card on the owner's screen unprompted. The mechanism is verified in tests with an in-process sink.
+- **Live confirmation (2026-12-11):** `--send mail-1` raised a **real card**; the CEO approved it; the held draft moved to `sent` (`drafts: []`, `sent: ['mail-1']`) and the audit recorded `send_email` (L2, `allowed: true`). Two earlier attempts returned without a card (a delivery race, plus a stale pending file that was cleared); the third delivered — so the demo's card wait/cleanup needs a hardening pass.
 
 ## Design notes
 - **Safe default:** any action not in the registry is Level 3; Level 3 is refused **before** any card.
@@ -26,7 +26,7 @@
 ## Not done yet / next
 1. **Classification labels** on each artifact and an **audit view** (the fixture log is the seed).
 2. **Model writer** (Claude) behind the `writer` hook, quota-gated.
-3. **Optional dashboard**, then a **rehearsed run-through** with the presenter script — including one deliberate live `--send` to confirm the card on desktop and phone.
+3. **Optional dashboard**, then a **rehearsed run-through** with the presenter script. The live `--send` card is **confirmed** (2026-12-11); harden the demo's card wait/cleanup (a stale pending file can linger if the waiter exits).
 4. **Not wired into the running assistant**, so no process restart is needed yet.
 
 ## How to run
