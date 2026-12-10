@@ -214,6 +214,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Self-development track | `docs/FREEDA_SELF_DEVELOPMENT_PLAN.md` |
 | Ideas master (reflection, curiosity, autonomy catalog) | `docs/FREEDA_IDEAS_MASTER.md` |
 | Career agent track | `docs/CAREER_AGENT_PLAN.md` |
+| Ihsan Fund engagement (client proposal + internal build plan) | `docs/ihsan/` (engagement docs, not a Freeda product plan) |
 | Vision / camera track | `docs/VISION_TOOL_PLAN.md` |
 | Mobile launcher / home screen | `docs/MOBILE_LAUNCHER_PLAN.md` |
 | Reminder & notification events | `docs/REMINDER_EVENTS_PLAN.md` |

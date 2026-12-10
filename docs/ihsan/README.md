@@ -1,0 +1,10 @@
+# docs/ihsan/ — Ihsan Fund engagement (conceptual)
+
+Our response to the Ihsan Fund AI-agent documents. **Confidential · engagement material · not a Freeda product plan.**
+
+- `IHSAN_FUND_PROPOSAL.md` — client-facing proposal and architecture (rev 0.1, conceptual): the agent team, the enforced three-level authority model, classification, workflows, delivery phases, decisions needed.
+- `IHSAN_BUILD_PLAN.md` — internal build plan and backlog mapped to real files in this repo: reuse vs. build, a Phase 0–4 backlog with files and tests, and the **model & hosting recommendation** (Claude).
+
+Source material (not committed here): the three `Ihsan_Fund_*.docx` provided by the client — `About_Us`, `AI_Agent_Workflows_and_Controls`, `AI_Agents_Discovery_Responses`. Summaries only; nothing confidential is reproduced verbatim.
+
+Status: **conceptual**. Nothing here is built or committed to. Phase 0 and the open decisions in §14 of the proposal gate all later phases.
