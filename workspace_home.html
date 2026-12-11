@@ -377,6 +377,15 @@
           <button
             type="button"
             class="action-pill"
+            data-prompt="Today's Brief"
+            data-tool="Freeda"
+          >
+            Today's Brief
+          </button>
+
+          <button
+            type="button"
+            class="action-pill"
             data-prompt="Summarize my inbox"
             data-tool="Gmail"
           >
@@ -399,15 +408,6 @@
             data-tool="Jira"
           >
             Check Jira updates
-          </button>
-
-          <button
-            type="button"
-            class="action-pill"
-            data-prompt="Draft a response"
-            data-tool="Composer"
-          >
-            Draft a response
           </button>
         </div>
 
@@ -1707,6 +1707,14 @@
       const slashItems = document.querySelectorAll('.slash-item');
 
       const toolResponses = {
+        brief: {
+          badge: 'Today\'s Brief',
+          html: '<p class="text-[#cbd5e1]">Your brief for today is ready (<span class="text-white font-medium">2 items</span>):</p>' +
+                '<ul class="list-disc pl-5 space-y-1 text-xs text-[#94a3b8]">' +
+                '<li><span class="text-slate-200">Career Discovery:</span> 5 new matches. Top: Senior AI Engineer @ TechCorp (9.2). 3 drafts ready.</li>' +
+                '<li><span class="text-slate-200">Yesterday\'s Reflection:</span> 14 turns across 3 projects. Learned: Pin mcp&lt;2. 2 open items remain.</li>' +
+                '</ul>'
+        },
         inbox: {
           badge: 'Gmail Summary',
           html: '<p class="text-[#cbd5e1]">You have <span class="text-white font-medium">3 priority threads</span> awaiting review:</p>' +
@@ -1742,9 +1750,11 @@
       };
 
       function getResponseKey(promptText) {
-        if (promptText.indexOf('inbox') !== -1) return 'inbox';
-        if (promptText.indexOf('calendar') !== -1) return 'calendar';
-        if (promptText.indexOf('Jira') !== -1) return 'jira';
+        const text = String(promptText || '').toLowerCase();
+        if (text.indexOf('brief') !== -1 || text.indexOf('today') !== -1) return 'brief';
+        if (text.indexOf('inbox') !== -1) return 'inbox';
+        if (text.indexOf('calendar') !== -1) return 'calendar';
+        if (text.indexOf('jira') !== -1) return 'jira';
         return 'draft';
       }
 
