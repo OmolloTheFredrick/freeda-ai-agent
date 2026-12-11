@@ -499,14 +499,81 @@
       <!-- TOP AMBIENT TELEMETRY STRIP (INBOX FULL WIDTH, WORK, JIRA)          -->
       <!-- =================================================================== -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <!-- 1. EMAIL INBOX — the inbox dashboard (inbox_dashboard.html), embedded -->
-        <article class="cos-card p-0 overflow-hidden sm:col-span-2 lg:col-span-4">
-          <iframe
-            id="inboxDashboardFrame"
-            title="Inbox dashboard"
-            style="width:100%;height:72vh;min-height:560px;border:0;display:block;background:#030914"
-            srcdoc="<!--FREEDA_INBOX_DASHBOARD-->"
-          ></iframe>
+        <!-- 1. EMAIL INBOX — native widget, matching the other cos-cards -->
+        <article id="email-inbox-card" class="cos-card p-5 sm:p-6 sm:col-span-2 lg:col-span-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+            <div class="flex items-center gap-2.5">
+              <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+                <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+              </svg>
+              <h3 class="text-[15px] font-semibold text-[#f8fafc]">Email Inbox</h3>
+              <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">3 Unread</span>
+            </div>
+            <button
+              type="button"
+              data-trigger-prompt="Summarize my inbox"
+              data-trigger-tool="Gmail"
+              class="telemetry-action-btn inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer"
+            >
+              <span>Summarize all</span>
+              <span aria-hidden="true">&rarr;</span>
+            </button>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-5">
+            <!-- FOLDERS -->
+            <div>
+              <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Folders</div>
+              <div class="mt-2 divide-y divide-[#1e294f]">
+                <div class="flex items-center justify-between py-1.5 text-[13px] text-[#f8fafc]"><span>Inbox</span><span class="font-mono text-[12px] text-[#7f8ca8]">3</span></div>
+                <div class="flex items-center justify-between py-1.5 text-[13px] text-[#cbd5e1]"><span>Sent</span><span class="font-mono text-[12px] text-[#7f8ca8]">128</span></div>
+                <div class="flex items-center justify-between py-1.5 text-[13px] text-[#cbd5e1]"><span>Draft</span><span class="font-mono text-[12px] text-[#7f8ca8]">12</span></div>
+                <div class="flex items-center justify-between py-1.5 text-[13px] text-[#cbd5e1]"><span>Spam</span><span class="font-mono text-[12px] text-[#7f8ca8]">4</span></div>
+                <div class="flex items-center justify-between py-1.5 text-[13px] text-[#cbd5e1]"><span>Trash</span><span class="font-mono text-[12px] text-[#7f8ca8]">18</span></div>
+                <div class="flex items-center justify-between py-1.5 text-[13px] text-[#cbd5e1]"><span>Chat</span><span class="font-mono text-[12px] text-[#7f8ca8]">7</span></div>
+              </div>
+            </div>
+
+            <!-- FILTERS -->
+            <div>
+              <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Filters</div>
+              <div class="mt-2 divide-y divide-[#1e294f]">
+                <div class="flex items-center justify-between py-1.5 text-[13px] text-[#f8fafc]"><span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-[#38bdf8]"></span>Unread</span><span class="font-mono text-[12px] text-[#7f8ca8]">3</span></div>
+                <div class="flex items-center justify-between py-1.5 text-[13px] text-[#cbd5e1]"><span>Starred</span><span class="font-mono text-[12px] text-[#7f8ca8]">9</span></div>
+                <div class="flex items-center justify-between py-1.5 text-[13px] text-[#cbd5e1]"><span>Important</span><span class="font-mono text-[12px] text-[#7f8ca8]">6</span></div>
+                <div class="flex items-center justify-between py-1.5 text-[13px] text-[#cbd5e1]"><span>Yellow star</span><span class="font-mono text-[12px] text-[#7f8ca8]">4</span></div>
+              </div>
+            </div>
+
+            <!-- UNREAD MAIL -->
+            <div>
+              <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Needs a reply</div>
+              <div class="mt-2 space-y-3">
+                <div class="flex items-start gap-2.5">
+                  <span class="w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>
+                  <div class="min-w-0">
+                    <div class="text-[13px] font-medium text-[#f8fafc] truncate">Product Design Sync</div>
+                    <div class="text-xs text-[#7f8ca8] truncate">Maya Lin &middot; Tokens ready for sign-off.</div>
+                  </div>
+                </div>
+                <div class="flex items-start gap-2.5">
+                  <span class="w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>
+                  <div class="min-w-0">
+                    <div class="text-[13px] font-medium text-[#f8fafc] truncate">Q4 Infrastructure Review</div>
+                    <div class="text-xs text-[#7f8ca8] truncate">Devon Patel &middot; Latency benchmarks improved.</div>
+                  </div>
+                </div>
+                <div class="flex items-start gap-2.5">
+                  <span class="w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>
+                  <div class="min-w-0">
+                    <div class="text-[13px] font-medium text-[#f8fafc] truncate">Design Systems Summit Invite</div>
+                    <div class="text-xs text-[#7f8ca8] truncate">Elena Rostova &middot; Speaker lineup confirmed.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </article>
 
         <!-- 2. RECENT WORK -->

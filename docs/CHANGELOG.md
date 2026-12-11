@@ -1,3 +1,17 @@
+## 2026-12-11 — the Home inbox widget is a native card, not an iframe
+
+- Why: the first cut embedded the inbox dashboard as a full-width iframe, which
+  did not match the other Home widgets and clipped the dashboard's columns.
+- What changed: the EMAIL INBOX card is rebuilt as a native `cos-card` like
+  Notifications/Reminders — header (title + unread badge + "Summarize all"), then
+  Folders, Filters and the unread threads in a 3-column inner grid; the
+  `home_html()` iframe injection is removed. `inbox_dashboard.html` stays in the
+  repo as the design source.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,458 passed / 5 failed** (the same five).
+- Rollback: revert the commit.
+- References: none.
+
 ## 2026-12-11 — the Home inbox widget becomes the embedded inbox dashboard
 
 - Why: the owner designed a standalone inbox dashboard (`inbox_dashboard.html`,

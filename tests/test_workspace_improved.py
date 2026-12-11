@@ -671,10 +671,10 @@ def test_the_mode_selector_repaints_from_the_bridge(improved):
     assert "bridgeCall('modes_info')" in js
 
 
-def test_home_html_embeds_the_inbox_dashboard(improved):
+def test_home_html_has_the_inbox_widget(improved):
     import workspace
 
     page = workspace.WorkspaceApi().home_html()
-    assert "<!--FREEDA_INBOX_DASHBOARD-->" not in page        # marker replaced
-    assert 'id="inboxDashboardFrame"' in page                 # the iframe is present
-    assert "Futuristic Dark Inbox Dashboard" in page          # its content is inside
+    assert 'id="email-inbox-card"' in page                  # the widget card is present
+    assert "inboxDashboardFrame" not in page                # no embedded iframe
+    assert "<!--FREEDA_INBOX_DASHBOARD-->" not in page
