@@ -1965,8 +1965,40 @@ _BRIDGE_JS = r"""
   // can raise an approval card; the design's own pickMode then paints the
   // dropdown, the round header button, the right panel and the composer from
   // that one mode.
+  // The mode list and labels come from the shared config (context, via
+  // bridgeCall('modes_info')), so the dropdown and the phone read one source.
+  // The fallback matches the design's own buttons until loadModes() repaints.
   const MODE_BY_KEY = { chat: 'Chat', plan: 'Plan', work: 'Work', code: 'Code' };
-  function modeLabel(mode) { return MODE_BY_KEY[String(mode || '').toLowerCase()] || 'Chat'; }
+  function modeLabel(mode) { return MODE_BY_KEY[String(mode || '').toLowerCase()] || MODE_BY_KEY.chat; }
+  // "Brain Mode" reads as "Brain" in the compact dropdown.
+  function shortModeLabel(full) { return String(full || '').replace(/\s*mode$/i, '').trim() || 'Chat'; }
+
+  async function loadModes() {
+    try {
+      const info = await bridgeCall('modes_info');
+      const modes = (info && info.modes) || [];
+      if (!modes.length) return;
+      window.FREEDA_MODES = info;
+      modes.forEach((m) => {
+        if (m && m.id) MODE_BY_KEY[String(m.id).toLowerCase()] = shortModeLabel(m.label || m.id);
+      });
+      document.querySelectorAll('#modeDropdownMenu .mode-dropdown-item').forEach((btn) => {
+        const id = String(btn.dataset.mode || '').toLowerCase();
+        const label = MODE_BY_KEY[id];
+        if (!label) return;
+        btn.dataset.mode = label;
+        const wrap = btn.querySelector('span');
+        const span = wrap && wrap.querySelector('span');
+        if (span) span.textContent = label;
+      });
+      const sel = document.querySelector('#modeDropdownMenu .mode-dropdown-item.selected');
+      if (sel && sel.dataset.mode) {
+        currentMode = String(sel.dataset.mode);
+        const value = document.getElementById('rightModeValue');
+        if (value) value.textContent = currentMode;
+      }
+    } catch (e) { console.error('[improved] modes_info', e); }
+  }
 
   function paintMode(mode, quiet) {
     const label = modeLabel(mode);
@@ -2612,15 +2644,16 @@ _BRIDGE_JS = r"""
   observeChatScroll();
   const latestButton = document.getElementById('latestTurnButton');
   if (latestButton) latestButton.onclick = refreshLatestTurn;
-  window.addEventListener('pywebviewready', () => {
+  window.addEventListener('pywebviewready', async () => {
     setBridgeConnection(true);
     logLine('bridge ready'); pollLiveTurnForButton();
-    icons(); wireLists(); refreshSessions(); refreshProjects(); refreshModelInfo();
+    icons(); wireLists(); await loadModes();
+    refreshSessions(); refreshProjects(); refreshModelInfo();
   });
   setInterval(pollLiveTurnForButton, 2200);
   window.addEventListener('load', () => {
     icons(); wireLists();
-    setTimeout(() => { refreshSessions(); refreshProjects(); refreshModelInfo(); }, 400);
+    setTimeout(() => { refreshSessions(); refreshProjects(); refreshModelInfo(); loadModes(); }, 400);
   });
 
   // Wire actions that were visual placeholders in the design mock-up.

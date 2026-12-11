@@ -1,3 +1,22 @@
+## 2026-12-11 — the mode dropdown and the phone read one source (0184)
+
+- Why: the workspace dropdown hard-coded Chat/Plan/Work/Code and the phone kept
+  its own mode tuple, so the labels and the model names could drift from
+  `freeda.modes.json`.
+- What changed: `WorkspaceApi.modes_info()` returns the selectable modes (labels
+  and tiers from `context`, the set from the workspace's own `_TOGGLES`) plus
+  `context.MODELS`; the improved workspace repaints its dropdown from
+  `bridgeCall('modes_info')` (labels shortened for the compact menu, so the
+  selector's key stays stable). The phone derives its modes from
+  `context.VISIBLE_MODES` minus `terminal`, and `modes_info()` now carries
+  `MODELS`. The `plan` label reads "Brain" (from "Brain Mode") in both places.
+- Flags: none; with the shared config the phone's mode set is unchanged.
+- Verification (2026-12-11): full suite **1,391 passed / 5 failed** (the same five
+  pre-existing); `tests/test_modes_config.py` and `tests/test_workspace_improved.py`
+  cover the payload and the repaint hook.
+- Rollback: revert the commit.
+- References: decision 0184.
+
 ## 2026-12-11 — one `freeda.modes.json` for modes and models (0184)
 
 - Why: modes and models were split across `context.py` defaults,

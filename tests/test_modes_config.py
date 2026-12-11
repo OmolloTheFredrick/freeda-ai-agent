@@ -84,3 +84,17 @@ def test_falls_back_to_defaults_without_a_modes_file(monkeypatch):
     assert context.MODE_TIERS["chat"] == "base"
     assert "ambient" in context.HIDDEN_MODES
     assert context.MODE_TOOL_NAMES["chat"]                 # a default tool list
+
+
+def test_the_phone_and_desktop_share_the_mode_source():
+    import mobile_bridge
+
+    context.reload_tool_config(force=True)
+    expected = tuple(m for m in ("chat", "plan", "work", "research", "review",
+                                 "voice", "guest", "code") if m in context.VISIBLE_MODES)
+    assert mobile_bridge.phone_modes() == expected
+    info = mobile_bridge.modes_info()
+    assert [m["id"] for m in info["modes"]] == list(mobile_bridge.phone_modes())
+    assert all(m["label"] == context.label_for_mode(m["id"]) for m in info["modes"])
+    assert "terminal" not in [m["id"] for m in info["modes"]]
+    assert info["models"] == list(context.MODELS)

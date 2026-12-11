@@ -9107,6 +9107,26 @@ class WorkspaceApi:
             return {"chat": "Chat Mode", "plan": "Brain Mode",
                     "work": "Work Mode", "code": "Code Mode"}
 
+    def modes_info(self) -> dict[str, Any]:
+        """The selectable modes and models, from the one shared config.
+
+        The set is what this window can switch to (``_TOGGLES``); the labels,
+        tiers and model names come from ``context`` (``freeda.modes.json``), so
+        the mode dropdown and the phone read one source.
+        """
+        try:
+            import context as ctx
+
+            ctx.reload_tool_config()
+            return {
+                "default": ctx.DEFAULT_MODE,
+                "modes": [{"id": m, "label": ctx.label_for_mode(m),
+                           "tier": ctx.MODE_TIERS.get(m, "")} for m in self._TOGGLES],
+                "models": list(ctx.MODELS),
+            }
+        except Exception as exc:  # noqa: BLE001 - never break the header
+            return {"modes": [], "models": [], "error": f"{type(exc).__name__}: {exc}"}
+
     def _set_mode(self, mode: str) -> None:
         mode = str(mode or "").strip().lower()
         if mode in self._TOGGLES:

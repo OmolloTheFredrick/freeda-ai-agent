@@ -258,9 +258,25 @@ except Exception as e:
 
 MODE_FILE = Path(os.environ.get("FREEDA_MOBILE_MODE_FILE")
                  or (Path.home() / ".freeda" / "mobile_mode.json"))
-# Modes the phone's selector offers. Everything the user can pick on the phone
-# is here; ``ambient`` stays hidden and ``terminal`` is its own surface.
-PHONE_MODES = ("chat", "plan", "work", "research", "review", "voice", "guest", "code")
+# Modes the phone's selector offers: every visible mode except ``terminal``
+# (its own surface) and ``ambient`` (hidden). Read from the one shared config
+# (``context.VISIBLE_MODES``) rather than a second hand-kept list.
+_FALLBACK_PHONE_MODES = ("chat", "plan", "work", "research", "review", "voice", "guest", "code")
+# Presentation order for the selector; membership still comes from the config.
+_PHONE_MODE_ORDER = ("chat", "plan", "work", "research", "review", "voice", "guest", "code")
+
+
+def phone_modes() -> tuple[str, ...]:
+    """The modes the phone offers, from the shared config (terminal excluded)."""
+    try:
+        visible = {m for m in ctx.VISIBLE_MODES if m != "terminal"}
+    except Exception:  # noqa: BLE001 - a broken config must not empty the selector
+        return _FALLBACK_PHONE_MODES
+    if not visible:
+        return _FALLBACK_PHONE_MODES
+    ordered = [m for m in _PHONE_MODE_ORDER if m in visible]
+    ordered += [m for m in ctx.VISIBLE_MODES if m in visible and m not in _PHONE_MODE_ORDER]
+    return tuple(ordered)
 FORWARDED_EVENTS = {"text", "reasoning", "tool_start", "tool_end", "route", "notice",
                     "brain_switch", "error", "state", "prompt_details",
                     "delegation_start", "delegation_end", "delegation_wait"}
@@ -343,11 +359,11 @@ def _save_phone_state(**changes) -> None:
 
 def phone_mode() -> str:
     mode = _phone_state().get("mode")
-    return mode if mode in PHONE_MODES else _desktop_mode()
+    return mode if mode in phone_modes() else _desktop_mode()
 
 
 def set_phone_mode(mode: str) -> str:
-    if mode not in PHONE_MODES:
+    if mode not in phone_modes():
         raise ValueError(f"unknown mode: {mode!r}")
     _save_phone_state(mode=mode)
     return mode
@@ -359,8 +375,14 @@ def modes_for(mode: str) -> set:
 
 def modes_info() -> dict:
     mode = phone_mode()
+    try:
+        ctx.reload_tool_config()
+    except Exception:  # noqa: BLE001 - the payload must render regardless
+        pass
     info = {"mode": mode, "label": ctx.label_for_mode(mode),
-            "modes": [{"id": m, "label": ctx.label_for_mode(m)} for m in PHONE_MODES]}
+            "modes": [{"id": m, "label": ctx.label_for_mode(m), "tier": ctx.MODE_TIERS.get(m, "")}
+                      for m in phone_modes()],
+            "models": [str(m) for m in getattr(ctx, "MODELS", [])]}
     try:
         import code_backend
         info["codeBackend"] = code_backend.backend()
@@ -2136,7 +2158,7 @@ async def handle_request(websocket, data: dict) -> None:
         elif method == "chat.send":
             text = str(params.get("message") or "").strip()
             mode = params.get("mode") or phone_mode()
-            if mode not in PHONE_MODES:
+            if mode not in phone_modes():
                 await _reply(websocket, req_id, False, error=f"unknown mode: {mode!r}")
                 return
             if mode != phone_mode():

@@ -653,3 +653,19 @@ def test_the_orb_card_role_is_orb_only_and_centred():
     # The glow is faded before the canvas boundary (its halo would be cut off).
     assert "body.orb-card #c" in page
     assert "mask-image: radial-gradient(circle at 50% 50%, #000 52%, transparent 86%)" in page
+
+
+def test_the_mode_dropdown_reads_the_shared_config(improved):
+    import context
+    import workspace
+
+    info = workspace.WorkspaceApi().modes_info()
+    assert [m["id"] for m in info["modes"]] == ["chat", "plan", "work", "code"]
+    assert info["modes"][1]["label"] == context.MODE_LABELS["plan"]   # "Brain Mode"
+    assert info["models"] == list(context.MODELS)
+
+
+def test_the_mode_selector_repaints_from_the_bridge(improved):
+    js = improved._BRIDGE_JS
+    assert "async function loadModes()" in js
+    assert "bridgeCall('modes_info')" in js
