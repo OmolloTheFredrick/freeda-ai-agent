@@ -22,6 +22,9 @@ import gmail_client
 
 GMAIL = "gmail"
 BREVO = "brevo"
+#: Outlook (Microsoft 365) is a read-only interactive mailbox for now; it is not
+#: a send transport yet, so it is not in ``PROVIDERS``.
+OUTLOOK = "outlook"
 PROVIDERS = (GMAIL, BREVO)
 
 # interactive = part of a conversation; one_off = fire-and-forget.
@@ -47,7 +50,13 @@ class Choice(NamedTuple):
 
 def availability() -> Dict[str, bool]:
     """Which transports are configured right now."""
-    return {GMAIL: gmail_client.is_configured(), BREVO: brevo_client.is_configured()}
+    import m365_session
+
+    return {
+        GMAIL: gmail_client.is_configured(),
+        BREVO: brevo_client.is_configured(),
+        OUTLOOK: m365_session.enabled() and m365_session.available(),
+    }
 
 
 def _default_for(kind: str) -> str:
