@@ -1,3 +1,27 @@
+## 2026-12-11 — Full-width Home widgets and the notifications-widget removal
+
+- Why: the owner asked for the Ihsan Fund section, the Calendar & Meetings widget
+  and the Reminders widget to span the full page width, and for the in-page
+  Notifications widget to go because the header bell already covers notifications.
+- What changed: `workspace_home.html` — Calendar, Reminders and the `#ihsan-fund`
+  section were lifted out of the left 8-column column into a full-width
+  `space-y-5` block placed after the main cockpit grid and before the Daily
+  Rhythm (each card now spans all 12 columns); the in-page Notifications widget
+  article and its widget-only script (filter, mark-all-read, per-row read and
+  dismiss) were removed. `workspace.py` drops the now-unused `_notifications_html`
+  helper and its two marker substitutions; the header bell keeps rendering the
+  owner's notifications (`_notifications_bell_html`). The Home notification bell
+  is unchanged in behaviour.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,526 passed / 5 failed** (the same five
+  pre-existing); `tests/test_workspace_improved.py` **48 passed / 3 failed** (the
+  same three pre-existing); `home_html()` renders Calendar/Reminders/`#ihsan-fund`
+  exactly once each, in that order, after the main grid, and no
+  `notifications-widget-card` or `<!--FREEDA_NOTIFICATIONS-->` remains; all five
+  `<script>` blocks pass `node --check`.
+- Rollback: revert the commit.
+- References: none.
+
 ## 2026-12-11 — Home weather/orb text and a native Ihsan Fund section
 
 - Why: the owner asked to top-align the weather H/L text, centre the orb wordmark,
