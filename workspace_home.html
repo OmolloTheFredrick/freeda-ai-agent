@@ -265,6 +265,11 @@
     .animate-chevron-float {
       animation: chevronFloat 1.8s ease-in-out infinite;
     }
+
+    /* "+ About This Role": a plain text toggle, no default disclosure triangle. */
+    .career-about > summary { list-style: none; }
+    .career-about > summary::-webkit-details-marker { display: none; }
+    .career-about[open] > summary { color: #7dd3fc; }
   </style>
 </head>
 <body class="min-h-screen w-full bg-[#061634] relative flex flex-col justify-between selection:bg-sky-500/25 selection:text-sky-100">
@@ -1136,9 +1141,7 @@
                   <span class="font-mono text-[#7f8ca8]">06:00</span>
                   <span class="font-medium text-[#7f8ca8]">CAREER BRIEFING</span>
                 </div>
-                <span id="careerStatusText" class="text-xs font-medium text-emerald-400">
-                  Ready for review
-                </span>
+                <!--FREEDA_CAREER_STATUS-->
               </div>
 
               <!-- Ring Score + Role Details Row -->
@@ -1146,75 +1149,36 @@
                 <!-- Segmented Circular Gauge (9.2 match) -->
                 <div class="relative w-[76px] h-[76px] shrink-0 flex items-center justify-center">
                   <svg class="w-full h-full -rotate-90" viewBox="0 0 84 84" aria-hidden="true">
-                    <!-- Top-Right Indigo Arc -->
-                    <circle
-                      cx="42"
-                      cy="42"
-                      r="35"
-                      fill="none"
-                      stroke="#6366f1"
-                      stroke-width="4.5"
-                      stroke-dasharray="51 220"
-                      stroke-dashoffset="0"
-                      stroke-linecap="round"
-                    />
-                    <!-- Bottom-Right Dim Navy Track Arc -->
-                    <circle
-                      cx="42"
-                      cy="42"
-                      r="35"
-                      fill="none"
-                      stroke="#18274d"
-                      stroke-width="4.5"
-                      stroke-dasharray="51 220"
-                      stroke-dashoffset="-55"
-                      stroke-linecap="round"
-                    />
-                    <!-- Bottom-Left Electric Blue Arc -->
-                    <circle
-                      cx="42"
-                      cy="42"
-                      r="35"
-                      fill="none"
-                      stroke="#1d8cf8"
-                      stroke-width="4.5"
-                      stroke-dasharray="51 220"
-                      stroke-dashoffset="-110"
-                      stroke-linecap="round"
-                    />
-                    <!-- Top-Left Electric Blue Arc -->
-                    <circle
-                      cx="42"
-                      cy="42"
-                      r="35"
-                      fill="none"
-                      stroke="#1d8cf8"
-                      stroke-width="4.5"
-                      stroke-dasharray="51 220"
-                      stroke-dashoffset="-165"
-                      stroke-linecap="round"
-                    />
+                    <circle cx="42" cy="42" r="35" fill="none" stroke="#18274d" stroke-width="4.5" stroke-dasharray="220" stroke-linecap="round" />
+                    <circle cx="42" cy="42" r="35" fill="none" stroke="#1d8cf8" stroke-width="4.5" stroke-dasharray="<!--FREEDA_CAREER_ARC-->" stroke-dashoffset="0" stroke-linecap="round" />
                   </svg>
                   <div class="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
-                    <span id="careerMatchScore" class="text-[19px] font-semibold text-[#f8fafc] tracking-tight">9.2</span>
+                    <span id="careerMatchScore" class="text-[19px] font-semibold text-[#f8fafc] tracking-tight"><!--FREEDA_CAREER_SCORE--></span>
                     <span class="mt-1 text-[11px] font-normal text-[#7f8ca8]">match</span>
                   </div>
                 </div>
 
                 <!-- Match Metadata -->
                 <div class="min-w-0">
-                  <div id="careerMatchCount" class="text-xs text-[#94a3b8]">5 new matches found</div>
-                  <h4 id="careerRoleHeading" class="mt-1 text-[16px] font-semibold text-[#f8fafc] leading-snug truncate">
-                    Senior AI Engineer &middot; TechCorp
-                  </h4>
-                  <p id="careerRoleSubtext" class="mt-1 text-xs text-[#7f8ca8] leading-relaxed">
-                    CV-aligned role &middot; application draft prepared
-                  </p>
+                  <div id="careerMatchCount" class="text-xs text-[#94a3b8]"><!--FREEDA_CAREER_COUNT--></div>
+                  <h4 id="careerRoleHeading" class="mt-1 text-[16px] font-semibold text-[#f8fafc] leading-snug truncate"><!--FREEDA_CAREER_ROLE--></h4>
+                  <p id="careerRoleSubtext" class="mt-1 text-xs text-[#7f8ca8] leading-relaxed"><!--FREEDA_CAREER_SUBTEXT--></p>
                 </div>
               </div>
 
               <!-- Expandable Matches / Draft Drawer inside Card -->
-              <div id="careerDrawer" class="hidden mt-4 p-3 rounded-md bg-[#091128]/90 border border-[#1e294f] text-xs space-y-2.5"></div>
+              <div id="careerDrawer" class="hidden mt-4 p-3 rounded-md bg-[#091128]/90 border border-[#1e294f] text-xs space-y-2.5"><!--FREEDA_CAREER_DRAWER--></div>
+            </div>
+
+            <!-- Shortlisted roles live inside the briefing widget (0179). -->
+            <div id="careerShortlisted" class="mt-4">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h5 class="text-[11px] uppercase tracking-wider text-[#7f8ca8]">Shortlisted roles</h5>
+                <span class="text-[11px] text-[#7f8ca8]"><!--FREEDA_CAREER_ACTIVE_BADGE--></span>
+              </div>
+              <div class="space-y-3">
+                <!--FREEDA_CAREER_CARDS-->
+              </div>
             </div>
 
             <!-- Bottom Outlined Action Buttons -->
@@ -1227,14 +1191,65 @@
                 Review matches
               </button>
               <button
-                id="openDraftBtn"
+                id="viewPipelineBtn"
                 type="button"
                 class="px-3.5 py-2 rounded-md bg-[#0d1530] hover:bg-[#152047] border border-[#243261] text-xs font-medium text-[#cbd5e1] transition-colors cursor-pointer"
               >
-                Open draft
+                View pipeline
               </button>
             </div>
           </article>
+
+          <!-- CAREER PIPELINE WIDGET (new in CA6) -->
+          <article id="career-pipeline-card" class="cos-card p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 7h18M6 12h12M10 17h4" />
+                </svg>
+                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Career pipeline</h3>
+                <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300"><!--FREEDA_CAREER_BADGE--></span>
+              </div>
+            </div>
+            <div id="careerPipelineList" class="mt-4 divide-y divide-[#1e294f]">
+              <!--FREEDA_CAREER_ROWS-->
+            </div>
+            <form id="careerLinkForm" class="mt-4 flex items-center gap-2">
+              <input
+                id="careerLinkInput"
+                type="url"
+                placeholder="Paste a job link to score and add…"
+                class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]"
+              />
+              <button type="submit" class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0">
+                Add link
+              </button>
+            </form>
+          </article>
+
+          <!-- CAREER ROLE MODAL (CA8.1): opened by "+ About This Role" -->
+          <div id="careerRoleModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="careerRoleModalTitle">
+            <div id="careerRoleBackdrop" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+            <div class="relative mx-auto my-6 w-[min(780px,94vw)] max-h-[88vh] overflow-hidden rounded-xl border border-[#243261] bg-[#0b1330] shadow-2xl flex flex-col">
+              <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#1e294f]">
+                <div class="min-w-0">
+                  <p class="text-[11px] uppercase tracking-wider text-[#7f8ca8]">About this role</p>
+                  <h3 id="careerRoleModalTitle" class="text-[17px] font-semibold text-[#f8fafc] truncate">Role</h3>
+                </div>
+                <button id="careerRoleClose" type="button" aria-label="Close" class="w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">✕</button>
+              </div>
+              <div class="px-5 pt-2 border-b border-[#1e294f]">
+                <div role="tablist" class="flex gap-1">
+                  <button id="careerTabAbout" type="button" role="tab" aria-selected="true" class="px-3 py-2 text-xs font-medium text-[#38bdf8] border-b-2 border-sky-400">About This Role</button>
+                  <button id="careerTabTailored" type="button" role="tab" aria-selected="false" class="hidden px-3 py-2 text-xs font-medium text-[#7f8ca8] hover:text-[#cbd5e1]">Tailored</button>
+                  <button id="careerTabForm" type="button" role="tab" aria-selected="false" class="hidden px-3 py-2 text-xs font-medium text-[#7f8ca8] hover:text-[#cbd5e1]">Form</button>
+                </div>
+              </div>
+              <div id="careerRoleBody" class="px-5 py-4 overflow-y-auto text-sm text-[#cbd5e1]">
+                <p class="text-xs text-[#7f8ca8]">Loading…</p>
+              </div>
+            </div>
+          </div>
 
           <!-- 07:00 Daily Reflection Card -->
           <article id="daily-reflection-card" class="cos-card p-5 flex flex-col justify-between">
@@ -1802,129 +1817,386 @@
       // =========================================================================
       // CHIEF OF STAFF WIDGET INTERACTIONS
       // =========================================================================
-      // 1. Career Briefing Widget ("Review matches" & "Open draft" + 2-Step Approval)
+      // 1. Career widgets. The briefing drawer is server-rendered by the host
+      //    (home_html); the pipeline rows and the intro buttons ask the host to
+      //    persist a state change, which re-renders this page.
       const reviewMatchesBtn = document.getElementById('reviewMatchesBtn');
-      const openDraftBtn = document.getElementById('openDraftBtn');
+      const viewPipelineBtn = document.getElementById('viewPipelineBtn');
       const careerDrawer = document.getElementById('careerDrawer');
-      const careerMatchScore = document.getElementById('careerMatchScore');
-      const careerRoleHeading = document.getElementById('careerRoleHeading');
-      const careerStatusText = document.getElementById('careerStatusText');
+      const careerPipelineCard = document.getElementById('career-pipeline-card');
 
-      const careerMatches = [
-        { role: 'Senior AI Engineer · TechCorp', score: '9.2', note: 'Agentic orchestration & Python/Rust stack' },
-        { role: 'Staff ML Systems Engineer · AnvilAI', score: '8.9', note: 'Low-latency inference & tool-use pipelines' },
-        { role: 'Founding AI Architect · VektorLabs', score: '8.7', note: 'Autonomous workflow runtime & evals' }
-      ];
-
-      let activeCareerPanel = null;
-      let careerApprovalStep = 1;
-
-      function renderCareerMatches() {
-        careerDrawer.innerHTML =
-          '<div class="flex items-center justify-between text-[11px] text-[#7f8ca8] pb-1 border-b border-[#1e294f]">' +
-          '<span>Top 3 CV-Scored Matches (of 5)</span>' +
-          '<button type="button" id="closeCareerDrawer" class="text-slate-400 hover:text-white cursor-pointer">Close</button>' +
-          '</div>' +
-          careerMatches.map(function (m, idx) {
-            return (
-              '<button type="button" data-match-idx="' + idx + '" class="career-match-select w-full text-left p-2 rounded-lg hover:bg-[#131c3d] flex items-center justify-between gap-2 transition-colors cursor-pointer">' +
-              '<div>' +
-              '<div class="text-slate-200 font-medium">' + m.role + '</div>' +
-              '<div class="text-[11px] text-[#7f8ca8]">' + m.note + '</div>' +
-              '</div>' +
-              '<span class="text-sky-400 font-semibold shrink-0">' + m.score + '</span>' +
-              '</button>'
-            );
-          }).join('');
-
-        careerDrawer.classList.remove('hidden');
-
-        document.getElementById('closeCareerDrawer').addEventListener('click', function () {
-          careerDrawer.classList.add('hidden');
-          activeCareerPanel = null;
+      if (reviewMatchesBtn && careerDrawer) {
+        reviewMatchesBtn.addEventListener('click', function () {
+          careerDrawer.classList.toggle('hidden');
         });
-
-        careerDrawer.querySelectorAll('.career-match-select').forEach(function (item) {
-          item.addEventListener('click', function () {
-            const chosen = careerMatches[Number(item.dataset.matchIdx)];
-            careerMatchScore.textContent = chosen.score;
-            careerRoleHeading.textContent = chosen.role;
-            careerApprovalStep = 1;
-            renderCareerDraft();
-          });
+      }
+      if (viewPipelineBtn && careerPipelineCard) {
+        viewPipelineBtn.addEventListener('click', function () {
+          careerPipelineCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
         });
       }
 
-      function renderCareerDraft() {
-        const stepLabel = careerApprovalStep === 1
-          ? 'Approve Step 1: Open Browser'
-          : careerApprovalStep === 2
-            ? 'Approve Step 2: Submit Form'
-            : 'Application Submitted ✓';
-
-        const btnClass = careerApprovalStep === 3
-          ? 'px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[11px] font-medium'
-          : 'btn-approve px-3 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer';
-
-        careerDrawer.innerHTML =
-          '<div class="flex items-center justify-between text-[11px] text-[#7f8ca8] pb-1 border-b border-[#1e294f]">' +
-          '<span>Tailored Draft &middot; ' + careerRoleHeading.textContent + '</span>' +
-          '<button type="button" id="closeCareerDrawer" class="text-slate-400 hover:text-white cursor-pointer">Close</button>' +
-          '</div>' +
-          '<p class="text-[11px] text-[#cbd5e1] leading-relaxed">' +
-          '&ldquo;Highlighting 6+ years building autonomous multi-agent schedulers, deterministic tool-use runtimes, and low-latency retrieval pipelines aligned with your core stack.&rdquo;' +
-          '</p>' +
-          '<div class="pt-1 flex items-center justify-between gap-2">' +
-          '<span class="text-[11px] text-[#7f8ca8]">2-step human gate</span>' +
-          '<button type="button" id="careerStepActionBtn" class="' + btnClass + '"' + (careerApprovalStep === 3 ? ' disabled' : '') + '>' + stepLabel + '</button>' +
-          '</div>';
-
-        careerDrawer.classList.remove('hidden');
-
-        document.getElementById('closeCareerDrawer').addEventListener('click', function () {
-          careerDrawer.classList.add('hidden');
-          activeCareerPanel = null;
-        });
-
-        const stepBtn = document.getElementById('careerStepActionBtn');
-        if (stepBtn && careerApprovalStep < 3) {
-          stepBtn.addEventListener('click', function () {
-            if (careerApprovalStep === 1) {
-              careerApprovalStep = 2;
-              careerStatusText.textContent = 'Browser staged';
-              careerStatusText.className = 'text-xs font-medium text-sky-400';
-              renderCareerDraft();
-            } else if (careerApprovalStep === 2) {
-              careerApprovalStep = 3;
-              careerStatusText.textContent = 'Applied ✓';
-              careerStatusText.className = 'text-xs font-medium text-emerald-400';
-              renderCareerDraft();
-            }
-          });
+      function careerAction(action, id, url) {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ freeda: 'career', action: action, id: id || '', url: url || '' }, '*');
         }
       }
-
-      if (reviewMatchesBtn && openDraftBtn && careerDrawer) {
-        reviewMatchesBtn.addEventListener('click', function () {
-          if (activeCareerPanel === 'matches' && !careerDrawer.classList.contains('hidden')) {
-            careerDrawer.classList.add('hidden');
-            activeCareerPanel = null;
-          } else {
-            activeCareerPanel = 'matches';
-            renderCareerMatches();
-          }
+      document.querySelectorAll('.career-action-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          careerAction(btn.dataset.careerAction, btn.dataset.careerId);
         });
-
-        openDraftBtn.addEventListener('click', function () {
-          if (activeCareerPanel === 'draft' && !careerDrawer.classList.contains('hidden')) {
-            careerDrawer.classList.add('hidden');
-            activeCareerPanel = null;
-          } else {
-            activeCareerPanel = 'draft';
-            renderCareerDraft();
-          }
+      });
+      const careerLinkForm = document.getElementById('careerLinkForm');
+      const careerLinkInput = document.getElementById('careerLinkInput');
+      if (careerLinkForm && careerLinkInput) {
+        careerLinkForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          const url = (careerLinkInput.value || '').trim();
+          if (!url) return;
+          careerAction('add_link', '', url);
+          careerLinkInput.value = '';
         });
       }
+
+      // Role modal (CA8.1): "+ About This Role" asks the host for deterministic
+      // detail (no model, no browser) and renders the About tab.
+      const roleModal = document.getElementById('careerRoleModal');
+      const roleBody = document.getElementById('careerRoleBody');
+      const roleTitle = document.getElementById('careerRoleModalTitle');
+      const roleClose = document.getElementById('careerRoleClose');
+      const roleBackdrop = document.getElementById('careerRoleBackdrop');
+      const roleTabAbout = document.getElementById('careerTabAbout');
+      const roleTabTailored = document.getElementById('careerTabTailored');
+      const roleTabForm = document.getElementById('careerTabForm');
+      let roleReq = 0;
+      let rolePending = 0;
+      let roleData = null;
+      let roleTab = 'about';
+
+      function escHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+      function closeRoleModal() { if (roleModal) roleModal.classList.add('hidden'); }
+      function openRoleModal(id) {
+        if (!roleModal) return;
+        roleReq += 1;
+        rolePending = roleReq;
+        roleData = null;
+        roleTab = 'about';
+        setTabs();
+        if (roleTitle) roleTitle.textContent = 'Loading…';
+        if (roleBody) roleBody.innerHTML = '<p class="text-xs text-[#7f8ca8]">Loading role details…</p>';
+        roleModal.classList.remove('hidden');
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ freeda: 'career', action: 'detail', id: id, req: roleReq }, '*');
+        }
+      }
+      function roleRow(label, value) {
+        return '<p class="flex gap-2"><span class="text-[#7f8ca8] shrink-0">' + escHtml(label) +
+               ':</span><span class="min-w-0">' + (value || '—') + '</span></p>';
+      }
+      function listBlock(title, items) {
+        if (!items || !items.length) return '';
+        return '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">' + escHtml(title) +
+          '</h4><ul class="space-y-1 text-xs">' + items.map(function (x) {
+            return '<li class="flex items-start gap-2"><span class="text-[#38bdf8]">•</span><span>' +
+              escHtml(x) + '</span></li>';
+          }).join('') + '</ul></div>';
+      }
+      function checkLine(data) {
+        const check = (data && data.check) || {};
+        if (check.ok) return '<span class="text-emerald-300">passed</span>';
+        if (check.flagged && check.flagged.length) {
+          return '<span class="text-amber-300">flagged: ' + check.flagged.map(escHtml).join('; ') + '</span>';
+        }
+        return '<span class="text-[#7f8ca8]">no draft yet</span>';
+      }
+      function hasTailored(data) {
+        return !!(data && (data.tailored ||
+          (data.drafts && (data.drafts['cv.md'] || data.drafts['cover.md']))));
+      }
+      function styleTab(btn, active, show) {
+        if (!btn) return;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.className = 'px-3 py-2 text-xs font-medium ' +
+          (active ? 'text-[#38bdf8] border-b-2 border-sky-400' : 'text-[#7f8ca8] hover:text-[#cbd5e1]') +
+          (show ? '' : ' hidden');
+      }
+      function setTabs() {
+        const tailored = !roleData || hasTailored(roleData);
+        styleTab(roleTabAbout, roleTab === 'about', true);
+        styleTab(roleTabTailored, roleTab === 'tailored', tailored);
+        styleTab(roleTabForm, roleTab === 'form', tailored);
+      }
+      function aboutHtml(data) {
+        const reasons = (data.reasons || []).map(function (r) {
+          return '<li class="flex items-start gap-2"><span class="text-emerald-300">+</span><span>' +
+                 escHtml(r) + '</span></li>';
+        }).join('');
+        const files = (data.files || []).map(function (f) {
+          return '<li class="flex justify-between gap-3"><span class="font-mono">' + escHtml(f.name) +
+                 '</span><span class="text-[#7f8ca8]">' + escHtml(f.chars) + ' bytes</span></li>';
+        }).join('');
+        const link = data.url
+          ? '<a href="' + escHtml(data.url) + '" target="_blank" rel="noopener" class="text-[#38bdf8] hover:text-sky-300 break-all">' + escHtml(data.url) + '</a>'
+          : '—';
+        const insights = data.insights;
+        let insightsHtml;
+        if (insights) {
+          const salary = insights.salary || {};
+          const basis = salary.basis === 'stated' ? 'from the posting' : 'market estimate';
+          insightsHtml =
+            '<div class="pt-3 border-t border-[#1e294f] space-y-3">' +
+              '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Salary to expect</h4>' +
+                '<p class="text-xs">' + escHtml(salary.range || '—') +
+                ' <span class="text-[#7f8ca8]">(' + escHtml(basis) + ')</span></p></div>' +
+              (insights.day_in_life
+                ? '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">A day in this role</h4>' +
+                  '<p class="text-xs leading-relaxed">' + escHtml(insights.day_in_life) + '</p></div>'
+                : '') +
+              listBlock('Gaps in your CV and skills', insights.gaps) +
+              listBlock('What to learn or improve', insights.learn) +
+              listBlock('Pros', insights.pros) +
+              listBlock('Cons', insights.cons) +
+              '<button id="careerGenBtn" type="button" data-career-role="' + escHtml(data.id) +
+                '" class="px-3 py-1.5 rounded-md border border-[#243261] text-xs text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">Regenerate insights</button>' +
+            '</div>';
+        } else {
+          insightsHtml =
+            '<div class="pt-3 border-t border-[#1e294f]">' +
+              (data.insights_error
+                ? '<p class="text-xs text-rose-300 mb-2">' + escHtml(data.insights_error) + '</p>'
+                : '') +
+              '<p class="text-xs text-[#7f8ca8]">Salary, a day in this role, gaps and learning suggestions are generated on demand.</p>' +
+              '<button id="careerGenBtn" type="button" data-career-role="' + escHtml(data.id) +
+                '" class="mt-2 px-3 py-1.5 rounded-md border border-[#1d5ba8] text-xs text-[#38bdf8] hover:bg-[#12214f] cursor-pointer">Generate insights</button>' +
+            '</div>';
+        }
+        return '<div class="space-y-4">' +
+            '<div class="flex flex-wrap items-center gap-3">' +
+              '<span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">' + escHtml(data.state) + '</span>' +
+              '<span class="text-[#f8fafc] font-semibold">' + escHtml(data.score == null ? '—' : data.score) + ' match</span>' +
+              (data.tailored ? '<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-mono text-emerald-300">tailored</span>' : '') +
+            '</div>' +
+            '<div class="space-y-1 text-xs">' +
+              roleRow('Company', escHtml(data.company)) +
+              roleRow('Location', escHtml(data.location)) +
+              roleRow('Source', escHtml(data.source)) +
+              roleRow('Posted', escHtml(data.posted_at)) +
+              roleRow('Deadline', 'not stated') +
+              roleRow('Link', link) +
+            '</div>' +
+            '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Why this matches</h4>' +
+              (reasons ? '<ul class="space-y-1 text-xs">' + reasons + '</ul>'
+                       : '<p class="text-xs text-[#7f8ca8]">No match reasons stored.</p>') + '</div>' +
+            '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Draft check</h4>' +
+              '<p class="text-xs">' + checkLine(data) + '</p></div>' +
+            '<div><h4 class="text-xs font-semibold text-[#f8fafc] mb-1">Files</h4>' +
+              (files ? '<ul class="space-y-1 text-xs">' + files + '</ul>'
+                     : '<p class="text-xs text-[#7f8ca8]">No tailored files yet.</p>') + '</div>' +
+            insightsHtml +
+          '</div>';
+      }
+      function tailoredHtml(data) {
+        const applyOk = !!(data.check && data.check.ok);
+        return '<div class="space-y-4">' +
+            '<p class="text-xs">Draft check: ' + checkLine(data) + '</p>' +
+            '<label class="block text-xs text-[#94a3b8]">CV draft<div id="careerCvWrap"></div></label>' +
+            '<label class="block text-xs text-[#94a3b8]">Cover letter<div id="careerCoverWrap"></div></label>' +
+            '<div class="flex flex-wrap items-center gap-2">' +
+              '<button id="careerSaveDraft" type="button" data-career-role="' + escHtml(data.id) +
+                '" class="px-3 py-1.5 rounded-md border border-[#1d5ba8] text-xs text-[#38bdf8] hover:bg-[#12214f] cursor-pointer">Save &amp; re-check</button>' +
+              '<button id="careerApplyBtn" type="button" data-career-role="' + escHtml(data.id) + '"' +
+                (applyOk ? '' : ' disabled') +
+                ' class="px-3 py-1.5 rounded-md text-xs font-medium ' +
+                (applyOk ? 'btn-approve cursor-pointer' : 'border border-[#243261] text-[#64748b] cursor-not-allowed') +
+                '">Apply</button>' +
+            '</div>' +
+            '<p id="careerDraftMsg" class="text-xs text-[#7f8ca8]">Edits stay on this role only; the master CV is untouched. Apply opens the two-card flow.</p>' +
+          '</div>';
+      }
+      // Built with createElement, not an innerHTML tag string, so the static Home
+      // page keeps no editable text field (it stays display-only; the chat prompt
+      // box lives in the host window).
+      function fillDraftEditors(data) {
+        const drafts = (data && data.drafts) || {};
+        const ta = 'w-full h-40 mt-1 p-2 rounded bg-[#061634] border border-[#1e294f] ' +
+                   'text-xs text-[#e2e8f0] font-mono focus:outline-none focus:border-[#2d88ff]';
+        [['careerCvWrap', 'careerCvText', drafts['cv.md'] || ''],
+         ['careerCoverWrap', 'careerCoverText', drafts['cover.md'] || '']].forEach(function (spec) {
+          const wrap = document.getElementById(spec[0]);
+          if (!wrap) return;
+          const box = document.createElement('textarea');
+          box.id = spec[1];
+          box.className = ta;
+          box.value = spec[2];
+          wrap.appendChild(box);
+        });
+      }
+      function formHtml(data) {
+        const form = data.form;
+        if (!form) {
+          return '<div class="space-y-3">' +
+            (data.form_error
+              ? '<p class="text-xs text-rose-300">' + escHtml(data.form_error) + '</p>' : '') +
+            '<p class="text-xs text-[#7f8ca8]">Preview the application form headlessly (no window). Values come from your profile and tailored files; blank questions are yours to fill. Nothing is submitted.</p>' +
+            '<button id="careerPreviewBtn" type="button" data-career-role="' + escHtml(data.id) +
+              '" class="px-3 py-1.5 rounded-md border border-[#1d5ba8] text-xs text-[#38bdf8] hover:bg-[#12214f] cursor-pointer">Preview form</button>' +
+            '</div>';
+        }
+        const plan = form.plan || {};
+        const filled = {};
+        (plan.fill || []).concat(plan.check || []).forEach(function (r) {
+          filled[r.field_id] = r.value || '';
+        });
+        const all = form.fields || [];
+        const isDropdown = function (f) {
+          const t = String(f.type || '').toLowerCase();
+          return t === 'combobox' || t === 'select' || t === 'select-one';
+        };
+        const manual = all.filter(isDropdown).length;
+        const rows = all.filter(function (f) {
+          const t = String(f.type || '').toLowerCase();
+          return f.id && !isDropdown(f) && t !== 'hidden' && t !== 'submit'
+            && t !== 'button' && t !== 'image' && t !== 'reset';
+        }).map(function (f) {
+          const value = filled[f.id];
+          return '<label class="block text-xs text-[#94a3b8]">' + escHtml(f.label || f.id) +
+            (f.required ? ' <span class="text-amber-300">*</span>' : '') +
+            '<input type="text" class="career-field w-full mt-1 px-2 py-1 rounded ' +
+              'bg-[#061634] border border-[#1e294f] text-xs text-[#e2e8f0] ' +
+              'focus:outline-none focus:border-[#2d88ff]" data-field-id="' + escHtml(f.id) +
+              '" value="' + escHtml(value == null ? '' : value) + '" /></label>';
+        }).join('');
+        return '<div class="space-y-4">' +
+            '<p class="text-xs text-[#7f8ca8]">' + escHtml(form.url || '') + ' — ' +
+              (all.length) + ' field(s). Edit any value, then Run application. The two ' +
+              'approval cards still gate opening and submitting.</p>' +
+            (manual ? '<p class="text-xs text-[#7f8ca8]">' + manual +
+              ' dropdown field(s) are chosen in the browser.</p>' : '') +
+            '<div class="space-y-2">' + rows + '</div>' +
+            '<div class="flex flex-wrap items-center gap-2">' +
+              '<button id="careerRunApplyBtn" type="button" data-career-role="' + escHtml(data.id) +
+                '" class="px-3 py-1.5 rounded-md btn-approve text-xs font-medium cursor-pointer">Run application</button>' +
+              '<button id="careerPreviewBtn" type="button" data-career-role="' + escHtml(data.id) +
+                '" data-refresh="1" class="px-3 py-1.5 rounded-md border border-[#243261] text-xs text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">Refresh form</button>' +
+            '</div>' +
+            '<p id="careerDraftMsg" class="text-xs text-[#7f8ca8]">Blank fields are yours to fill; the plan never guesses.</p>' +
+          '</div>';
+      }
+      function renderRoleTab() {
+        if (!roleBody) return;
+        if (!roleData || !roleData.ok) {
+          roleBody.innerHTML = '<p class="text-xs text-rose-300">' +
+            escHtml((roleData && roleData.error) || 'Could not load this role.') + '</p>';
+          setTabs();
+          return;
+        }
+        if ((roleTab === 'tailored' || roleTab === 'form') && !hasTailored(roleData)) roleTab = 'about';
+        roleBody.innerHTML = roleTab === 'tailored' ? tailoredHtml(roleData)
+                           : roleTab === 'form' ? formHtml(roleData)
+                           : aboutHtml(roleData);
+        if (roleTab === 'tailored') fillDraftEditors(roleData);
+        setTabs();
+      }
+      function renderRole(data) {
+        roleData = data || null;
+        if (roleTitle && data && data.ok) roleTitle.textContent = data.title || 'Role';
+        renderRoleTab();
+      }
+      function roleAction(action, extra, button) {
+        roleReq += 1;
+        rolePending = roleReq;
+        if (button) { button.disabled = true; }
+        const msg = Object.assign({ freeda: 'career', action: action, req: roleReq }, extra || {});
+        if (window.parent && window.parent !== window) window.parent.postMessage(msg, '*');
+      }
+      document.querySelectorAll('.career-about-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () { openRoleModal(btn.dataset.careerRole); });
+      });
+      // Tab switching and the delegated actions (Generate / Save / Apply). The
+      // buttons are re-rendered after each reply, so listen on the container.
+      if (roleTabAbout) roleTabAbout.addEventListener('click', function () { roleTab = 'about'; renderRoleTab(); });
+      if (roleTabTailored) roleTabTailored.addEventListener('click', function () { roleTab = 'tailored'; renderRoleTab(); });
+      if (roleTabForm) roleTabForm.addEventListener('click', function () { roleTab = 'form'; renderRoleTab(); });
+      if (roleBody) roleBody.addEventListener('click', function (ev) {
+        const target = ev.target;
+        if (!target || !target.closest) return;
+        const gen = target.closest('#careerGenBtn');
+        if (gen) {
+          gen.textContent = 'Generating…';
+          roleAction('generate', { id: gen.dataset.careerRole }, gen);
+          return;
+        }
+        const save = target.closest('#careerSaveDraft');
+        if (save) {
+          const cvEl = document.getElementById('careerCvText');
+          const coverEl = document.getElementById('careerCoverText');
+          const msgEl = document.getElementById('careerDraftMsg');
+          roleTab = 'tailored';
+          if (msgEl) msgEl.textContent = 'Saving and re-checking…';
+          roleAction('save_draft', { id: save.dataset.careerRole,
+                                     cv: cvEl ? cvEl.value : '',
+                                     cover: coverEl ? coverEl.value : '' }, save);
+          return;
+        }
+        const preview = target.closest('#careerPreviewBtn');
+        if (preview) {
+          roleTab = 'form';
+          preview.textContent = 'Previewing…';
+          const msgEl = document.getElementById('careerDraftMsg');
+          if (msgEl) msgEl.textContent = 'Previewing the form (headless)…';
+          roleAction('preview_form', { id: preview.dataset.careerRole,
+                                       refresh: preview.dataset.refresh === '1' ? 1 : 0 }, preview);
+          return;
+        }
+        const run = target.closest('#careerRunApplyBtn');
+        if (run) {
+          const overrides = {};
+          roleBody.querySelectorAll('.career-field').forEach(function (el) {
+            if (el.dataset.fieldId && el.value != null) overrides[el.dataset.fieldId] = el.value;
+          });
+          const msgEl = document.getElementById('careerDraftMsg');
+          if (msgEl) msgEl.textContent = 'Starting the application… respond to the approval card.';
+          roleAction('apply', { id: run.dataset.careerRole, overrides: overrides }, run);
+          return;
+        }
+        const apply = target.closest('#careerApplyBtn');
+        if (apply) {
+          const msgEl = document.getElementById('careerDraftMsg');
+          if (msgEl) msgEl.textContent = 'Starting the application… respond to the approval card.';
+          roleAction('apply', { id: apply.dataset.careerRole }, apply);
+        }
+      });
+      if (roleClose) roleClose.addEventListener('click', closeRoleModal);
+      if (roleBackdrop) roleBackdrop.addEventListener('click', closeRoleModal);
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeRoleModal();
+      });
+      window.addEventListener('message', function (e) {
+        const msg = e && e.data;
+        if (!msg) return;
+        if (msg.freeda === 'career_detail') {
+          if (msg.req !== rolePending) return;
+          renderRole(msg.data);
+          return;
+        }
+        if (msg.freeda === 'career_apply') {
+          if (msg.req !== rolePending) return;
+          const data = msg.data || {};
+          const el = document.getElementById('careerDraftMsg');
+          if (el) {
+            el.textContent = data.ok
+              ? 'Application started — respond to the approval card.'
+              : (data.error || 'Could not start the application.');
+            el.className = 'text-xs ' + (data.ok ? 'text-emerald-300' : 'text-rose-300');
+          }
+          const apply = document.getElementById('careerApplyBtn');
+          if (apply) apply.disabled = false;
+        }
+      });
 
       // 2. Plan Card Background Sub-Agent Execution Approvals
       document.querySelectorAll('.plan-approve-btn').forEach(function (btn) {

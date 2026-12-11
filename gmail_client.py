@@ -195,6 +195,7 @@ def authorize(interactive: bool = True, port: int = 0):
     ``interactive=False`` only loads an existing token (refreshing it when
     needed) and raises ``FileNotFoundError`` when there is none.
     """
+    from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
@@ -210,7 +211,13 @@ def authorize(interactive: bool = True, port: int = 0):
             creds = None
 
     if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
+        try:
+            creds.refresh(Request())
+        except RefreshError:
+            # Expired, revoked, or issued for a different OAuth client: treat
+            # the saved token as absent so `auth` can start a fresh login
+            # instead of crashing before the browser step.
+            creds = None
     if creds and creds.valid:
         _save_token(creds)
         return creds

@@ -1432,8 +1432,9 @@ Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
   **1,330 passed, 5 failed** (baseline 1,270/5).
 - Flag-off behaviour: unchanged — the tool is not registered.
 - Decisions: 0168.
-- Open items: D6's optional pandoc PDF export (Markdown only for now); the check
-  can flag a synonym the CV does not carry; live drafting is untested.
+- Open items: D6's optional pandoc PDF export (Markdown only for now); the check can
+  still flag a legitimate synonym the CV does not carry; drafting was verified live
+  2026-12-08 (decision 0175).
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_tailor.py -q`.
 
 ### CA5 career browser and apply — done (0169)
@@ -1452,15 +1453,156 @@ Status: built 2026-12-07 behind `FREEDA_CAREER_APPLY` (default off; also needs
   left open for the owner. `profile.py` gained a `contact` object; the
   `career_apply` tool is registered behind both career flags and side-effect
   classed; `requirements.txt` pins `playwright`/`greenlet` (decision D8).
+- Extension (2026-12-08, 0176): the form's own plain-text questions are drafted
+  from `cv.md` (`freeda_core/career/answers.py`) and filled — one `main`-tier
+  call, reorder/rephrase only, each answer through `tailor.check`, with
+  eligibility/salary/visa/demographic/legal questions refused; custom dropdowns
+  (`role=combobox`) are left to the owner, never guessed. `_field_entry` reads
+  the page's `<label for>`; GitHub/Website/LinkedIn links match by kind and
+  `country` matches only an exact short label. Card #2's "Leave open for me" is
+  the edit path. Commit `bb300e4`.
 - Verification (2026-12-07): `tests/test_career_apply.py` 19 passed; full suite
   **1,349 passed, 5 failed** (baseline 1,330/5; growth is the CA5 tests); evals
   `eval_memory` 41/41, `eval_recall` 11/11 (unchanged). One headless live check
   against a local static form passed.
+- Verification (2026-12-08, 0176): `tests/test_career_apply.py` **30 passed**;
+  full suite **1,416 passed, 5 failed** (the same 5 pre-existing). Live
+  pre-check (headless, read-only) on the Canonical Greenhouse form: 6 fields
+  fill (contact, résumé, LinkedIn), 5 free-text questions are drafted, 17 custom
+  dropdowns are left to the owner.
 - Flag-off behaviour: unchanged — the tool is not registered and no browser opens.
-- Decisions: 0169 (records the D8 install).
+- Decisions: 0169, 0176 (records the D8 install; answer drafting and link matching).
 - Deviations from the plan: none in module layout (root `career_browser.py` per
   §3); card #2's approve button counts as the submit option.
 - Open items: real multi-step ATS pages are untested (the live check used a local
   form); tailored files are Markdown, so an ATS that requires PDF is not served
   (D6's optional pandoc export); the workspace/phone review UI is CA6.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_apply.py -q`.
+
+### CA6 career UI — desktop Home slice done (0172)
+
+Status: desktop Home slice built 2026-12-07 behind `FREEDA_CAREER` (default off);
+the mobile endpoint and phone card remain open. Plan: `docs/CAREER_AGENT_PLAN.md`.
+
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca6-ui` · Commits: `0c912ff`
+- What shipped: `workspace._career_html()` fills the existing Home
+  `career-briefing-card` (score gauge, match count, top role, reasons drawer,
+  status) and a new `career-pipeline-card` from `career.store` and the daily
+  `briefing`. `WorkspaceApi.career_shortlist` / `career_dismiss` persist a job's
+  state; the Home iframe posts `{freeda:'career', action, id}` and
+  `workspace_improvements.html` routes it to the API, then re-renders `home_html`.
+- Verification (2026-12-07): `tests/test_career_home.py` **6 passed**; full suite
+  **1,389 passed, 5 failed** (the same 5 pre-existing failures). No live desktop
+  window was opened.
+- Extension (2026-12-09, 0177): `_career_html()` adds a **Shortlisted roles**
+  widget (`#career-shortlisted-card`) with one briefing-style card per
+  `shortlisted`/`tailored`/`applied` job (score ring, title, state), ordered by
+  score; a role appears when shortlisted. Each card ends with a collapsed
+  "+ About This Role" `<details>` (company, location, source, reasons, link).
+  Commit `e1ef460`; `tests/test_career_home.py` **10 passed**; full suite
+  **1,420 passed, 5 failed**.
+- Correction (2026-12-09, 0179): the per-role cards render inside
+  `#career-briefing-card` (before its action row); the separate
+  `#career-shortlisted-card` widget was removed. Commit `cccbf12`;
+  `tests/test_career_home.py` **14 passed**.
+- Flag-off behaviour: unchanged — both widgets render an "off" state and no
+  career file or database is touched.
+- Decisions: 0172, 0177 (placement superseded by 0179).
+- Open items: the mobile endpoint (`career.briefing`) and phone card; the static
+  "Career Apply" approval card in Home is still demo markup (a real apply goes
+  through the approvals broker from the chat/tool path); no live UI pass yet.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_home.py -q`.
+
+### CA7 career job sources — link paste + email inbox done (0173)
+
+Status: built 2026-12-07 behind `FREEDA_CAREER` (default off). Plan:
+`docs/CAREER_AGENT_PLAN.md`.
+
+- Flag: `FREEDA_CAREER` (default 0); email source `FREEDA_CAREER_EMAIL` (default 0) · Branch: `feat/career-ca6-ui` · Commits: `6ec0ed6`, `d731e33`
+- What shipped: `freeda_core/career/link.py` (`add`: fetch a posting's
+  description with `exa_fetch`, plain HTTP for `og:`/JSON-LD metadata, tidy a
+  Greenhouse board token, score from the stored description) and
+  `freeda_core/career/inbox.py` (`scan`: the Gmail job-alert query, a
+  job-board/ATS link filter, quoted-role titles, seen-message tracking). The store
+  keeps each posting's `description` (new column, migrated in place); scoring uses
+  it and `career_jobs rescore` re-scores from it with no fetch. The `career_jobs`
+  tool gains `add_link`, `from_email` and `rescore`; the inbox is pulled into
+  `daily.run` behind `FREEDA_CAREER_EMAIL`; the Home career-pipeline widget gains
+  a "paste a job link" field.
+- Verification (2026-12-07): `tests/test_career_link.py` (4),
+  `tests/test_career_inbox.py` (5), plus the store/daily suites (27) passed; full
+  suite **1,401 passed, 5 failed** (the same 5 pre-existing). Live: the Canonical
+  Greenhouse link added and scored; its Exa description (5,708 chars) persisted
+  and re-scored to `63` (`briefed`) with no re-fetch; the inbox scan produced
+  **19** LinkedIn leads.
+- Flag-off behaviour: unchanged — neither action is reachable and the daily run
+  does not read mail.
+- Decisions: 0173, 0174.
+- Open items: email leads link to LinkedIn (manual apply); no live UI pass for the
+  paste field.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_link.py tests/test_career_inbox.py -q`.
+
+### CA8 career role workspace — done (0178–0183)
+
+Status: CA8.1–CA8.4 (modal + About, on-demand insights, editable job-local drafts
+with re-check/Apply, headless form preview/edit with overrides) built
+2026-12-09–11 behind `FREEDA_CAREER` (default off); a Tailor button for
+un-tailored roles and multi-page forms remain. Plan: `docs/CAREER_AGENT_PLAN.md` §10.
+
+- Progress (recorded 2026-12-11):
+  - CA8.1 — role modal + deterministic About tab — `14d56a5` (0178)
+  - placement fix — per-role cards render in the briefing widget — `cccbf12` (0179)
+  - reload fix — the host no longer reloads Home for a read-only detail — `8b62b28` (0180)
+  - CA8.2 — generate role insights on demand (cached) — `f1b92c8` (0181)
+  - CA8.3 — edit job-local drafts, re-check, Apply — `10b8c28` (0182)
+  - CA8.4 — headless form preview/edit + owner overrides — `ae3ed03` (0183)
+  - Flag-off unchanged every slice; each slice has a matching `docs:` commit.
+  - Last full run (2026-12-09): **1,449 passed, 5 failed** (the same 5 pre-existing).
+- Flag: `FREEDA_CAREER` (default 0) · Branch: `feat/career-ca6-ui` · Commits:
+  `14d56a5`, `cccbf12`, `8b62b28`, `f1b92c8`, `10b8c28`, `ae3ed03`
+- What shipped: `WorkspaceApi.career_role_detail(job_id)` returns the
+  deterministic About payload (identity, score/state, source, posted, match
+  reasons, draft check, tailored flag, files). "+ About This Role" is a button
+  opening a modal in `workspace_home.html` (tab bar + About tab); the Home iframe
+  requests detail over postMessage and the host replies with
+  `career_role_detail`. Later slices add on-demand insights (0181), editable
+  job-local drafts with re-check and Apply (0182), and the headless form
+  preview/edit (0183) — see the per-phase bullets below.
+- Verification (2026-12-09): `tests/test_career_home.py` **14 passed**; full
+  suite **1,424 passed, 5 failed** (the same 5 pre-existing). `node --check` on
+  the Home script OK; the live Canonical detail is tailored with files.
+- Flag-off behaviour: unchanged — the detail call refuses and the modal is inert.
+- Decisions: 0178, 0180, 0181, 0182, 0183.
+- Fix (2026-12-09, 0180): the host's post-message `home_html` re-render reloaded
+  the Home iframe and closed the About modal; the read-only `detail` request now
+  returns before that re-render. Commit `8b62b28`.
+- CA8.2 (2026-12-09, 0181): `freeda_core/career/insights.py` makes one
+  `utility`-tier call returning a labelled salary range (estimate unless the
+  posting states one), a day in the role, gaps, learn/improve, pros and cons,
+  cached in `applications/<id>/insights.json` (0600). The modal's
+  Generate/Regenerate button runs it on click; the role detail carries any cache
+  on open, and the host reply returns before the Home re-render. Commits
+  `f1b92c8`. Tests `tests/test_career_insights.py` **6**,
+  `tests/test_career_home.py` **18**; full suite **1,434 passed, 5 failed**.
+- CA8.3 (2026-12-09, 0182): `tailor.write_draft` writes job-local
+  `cv.md`/`cover.md` (0600; master CV untouched) and `tailor.recheck` re-runs the
+  check, updating `check.json` and state (`tailored`, or `shortlisted` when a
+  flagged edit would fail Apply). `WorkspaceApi.career_save_drafts` writes and
+  re-checks; `career_apply_start` launches the existing two-card flow in a
+  background thread (needs `FREEDA_CAREER_APPLY`). The modal's Tailored tab
+  offers editable drafts, Save & re-check, and Apply. Commit `10b8c28`. Tests
+  `tests/test_career_tailor.py` +3, `tests/test_career_home.py` +4; full suite
+  **1,441 passed, 5 failed**.
+- CA8.4 (2026-12-09, 0183): `career_browser.preview` snapshots the form in a
+  throwaway headless context and caches `applications/<id>/form.json` (0600) —
+  no fill, no submit, LinkedIn/Indeed skipped. `_apply_overrides` lets a typed
+  value replace the plan; `start(..., overrides=...)` types them.
+  `WorkspaceApi.career_preview_form` returns the refreshed detail; the modal's
+  Form tab previews, edits and Runs the application. Commit `ae3ed03`. Tests
+  `tests/test_career_form.py` **5**, `test_career_apply.py` +2,
+  `test_career_home.py` +1; full suite **1,449 passed, 5 failed**. Live headless
+  snapshot: 42 fields, 6 fills, 12 blank, 24 skipped.
+- Open items: a "Tailor this role" button for a not-yet-tailored role (run
+  `career_tailor draft` from the modal) is not built; multi-page forms; optional
+  auto-preview on modal open; model-drafted suggestions for blank free-text.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_home.py tests/test_career_form.py -q`.

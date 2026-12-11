@@ -240,10 +240,14 @@ path as code tasks. Settle the exact call in CA0.
   posting's own domain. LinkedIn Easy Apply is **excluded by default**, because
   the LinkedIn User Agreement forbids automated use. **Owner decision D5.**
 - **Values come only from approved sources.** These are `profile.json`
-  contact fields, the tailored `cv.md`/`cover.md`, and answers the owner typed
-  into the approval card's `fields`. Freeda never guesses an answer to an
-  eligibility, salary, visa, demographic or legal question; those come from the
-  owner or are left blank.
+  contact fields, the tailored `cv.md`/`cover.md`, answers the owner typed into
+  the approval card's `fields`, and answers Freeda drafts from `cv.md` for the
+  form's own plain-text questions (`freeda_core/career/answers.py`; reorder and
+  rephrase only, every answer through the same fact check, and the draft is on
+  card #2 for review). Freeda never guesses an answer to an eligibility, salary,
+  visa, demographic or legal question; those come from the owner or are left
+  blank. A custom dropdown (`role=combobox`) is also left to the owner, because
+  the narrow wrapper has no keypress action to pick an option (0176).
 
 `career_apply.start(job_id)` flow:
 
@@ -329,6 +333,16 @@ cooling" into the briefing.
   Keep the existing look (the owner asks for UI changes to keep the current look
   and feel). The workspace event and bridge method names are **UNKNOWN** until
   CA6; find the pattern the reflection/notices UI already uses.
+- **Role workspace (CA8).** "+ About This Role" opens a modal with tabs: About
+  (deterministic facts, then a Generate-insights button), Tailored (editable
+  `cv.md`/`cover.md`, re-check, Apply; edits are per-job, the master CV is
+  untouched, and the check must pass before Apply) and Form (a headless preview of the
+  fields, editable, blanks with suggestions). Owner decisions (2026-12-09):
+  generate insights only on click; salary is a labelled market estimate when the
+  posting is silent; the form preview runs headless on modal open and is cached.
+  CA8.1 (About), CA8.2 (on-demand cached insights), CA8.3 (editable job-local
+  drafts, re-check, Apply) and CA8.4 (headless form preview/edit with overrides)
+  shipped; a Tailor button for un-tailored roles and multi-page forms remain.
 - **Mobile.** Add an endpoint `GET /api/career/briefing?day=` to
   `mobile_bridge.py`, owner-authenticated like the other `/api/*` routes, and
   a read-only card in the app. Approval cards already reach the phone through
@@ -476,12 +490,28 @@ ATS pages are untested. Status: `docs/IMPLEMENTATION_PLAN.md`.
 
 ### CA6 — UI
 
+**Status:** desktop Home slice done 2026-12-07 — the Home `career-briefing-card` is
+wired and a `career-pipeline-card` added (decision 0172; `IMPLEMENTATION_PLAN.md`
+CA6). The mobile endpoint and phone card remain open.
+
 - Add the workspace Career panel and the mobile endpoint and card.
 - Tests:
   - the endpoint requires owner auth and returns the briefing JSON;
   - the workspace bridge methods call the same functions.
 - Do one live UI pass, announce it in the turn, then restart and verify both
   processes.
+
+### CA7 — Job sources (link paste + email inbox)
+
+**Status:** done 2026-12-07 (decisions 0173, 0174; `IMPLEMENTATION_PLAN.md` CA7).
+
+- `career_jobs action=add_link(url)`: Exa-fetch the posting, persist its
+  description, score from it, and add it to the pipeline; the Home widget has a
+  paste field.
+- `career_jobs action=from_email(n)`: read job-alert mail, keep job-board/ATS
+  links, and store the leads; `daily.run` pulls them behind `FREEDA_CAREER_EMAIL`.
+- `career_jobs action=rescore`: re-score stored postings from their descriptions.
+- Open: LinkedIn links remain manual-apply.
 
 Each phase ends with:
 - an `IMPLEMENTATION_PLAN.md` entry;

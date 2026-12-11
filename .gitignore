@@ -62,3 +62,6 @@ codex-accounts-reference.md
 # SQLite sidecar files
 *.db-shm
 *.db-wal
+
+# Owner's personal documents (CVs, resumes) — never commit
+profiles/

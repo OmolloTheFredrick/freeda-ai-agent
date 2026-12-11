@@ -161,3 +161,60 @@ def test_a_non_owner_is_refused(job):
     with access.use(partner):
         assert _tool("draft", job_id=job["id"]).is_error is True
     assert not (career.root() / "applications" / job["id"]).exists()
+
+
+def test_generic_cover_words_are_not_flagged():
+    cover = "Dear Canonical Hiring Team,\nI am applying. Sincerely, Fred"
+    assert tailor.check(cover, CV, allow="Canonical Senior Web Engineer")["ok"] is True
+
+
+def test_a_possessive_of_an_allowed_word_is_not_flagged():
+    cover = "Canonical's platform is a strong match. Sincerely, Fred"
+    assert tailor.check(cover, CV, allow="Canonical Senior Web Engineer")["ok"] is True
+
+
+def test_a_possessive_that_is_in_the_cv_is_not_flagged():
+    cv = "Ingenious Women's Initiative, Griffith University"
+    assert tailor.check("Griffith University (Ingenious Women's Initiative)", cv)["ok"] is True
+
+
+def test_draft_passes_the_stored_description(freeda_home):
+    captured = {}
+
+    class _Client:
+        async def achat(self, messages, **kwargs):
+            captured["messages"] = messages
+            return {"choices": [{"message": {"content": json.dumps(
+                {"cv_md": "a", "cover_md": "b"})}}], "route": "fake"}
+
+    job = {**POSTING, "id": "j1", "description": "UNIQUE_DESC_MARKER requires Kubernetes"}
+    asyncio.run(tailor.draft_documents(job, CV, client=_Client(), cover=False))
+    assert "UNIQUE_DESC_MARKER" in captured["messages"][-1]["content"]
+
+
+# ----------------------------------------------------- editing job-local drafts
+def test_write_draft_stays_job_local_and_recheck_keeps_tailored(job, freeda_home):
+    tailor.save(job, {"cv_md": GOOD_CV_MD, "cover_md": GOOD_COVER,
+                      "check": {"ok": True, "flagged": []}})
+    store.set_state(job["id"], "tailored")
+    out = tailor.write_draft(job["id"], "cv.md", GOOD_CV_MD)
+    assert out["name"] == "cv.md" and out["chars"] > 0
+    assert prof.read_cv() == CV            # the master CV is never touched
+    verdict = tailor.recheck(job["id"])
+    assert verdict["ok"] is True and verdict["state"] == "tailored"
+
+
+def test_recheck_flags_an_edited_draft_and_drops_the_state(job, freeda_home):
+    tailor.save(job, {"cv_md": GOOD_CV_MD, "cover_md": GOOD_COVER,
+                      "check": {"ok": True, "flagged": []}})
+    store.set_state(job["id"], "tailored")
+    tailor.write_draft(job["id"], "cv.md", BAD_CV_MD)
+    verdict = tailor.recheck(job["id"])
+    assert verdict["ok"] is False and verdict["flagged"]
+    assert verdict["state"] == "shortlisted"
+    assert tailor.passed(job["id"]) is False
+
+
+def test_write_draft_rejects_an_unknown_name(job, freeda_home):
+    with pytest.raises(ValueError):
+        tailor.write_draft(job["id"], "master.md", "x")

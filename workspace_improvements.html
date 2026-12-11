@@ -1869,7 +1869,8 @@
   window.addEventListener('message', async function (e) {
     const msg = e && e.data;
     if (!msg || (msg.freeda !== 'notifications' && msg.freeda !== 'reminders'
-                 && msg.freeda !== 'tasks' && msg.freeda !== 'calendar')) return;
+                 && msg.freeda !== 'tasks' && msg.freeda !== 'calendar'
+                 && msg.freeda !== 'career')) return;
     const frame = document.getElementById('homeFrame');
     if (frame && e.source && frame.contentWindow && e.source !== frame.contentWindow) return;
     try {
@@ -1894,6 +1895,43 @@
         else if (msg.action === 'add_goal') await bridgeCall('tasks_goal_add',
           String(msg.text || ''), String(msg.kind || 'project'), String(msg.due || ''));
         else if (msg.action === 'delete_goal' && msg.id) await bridgeCall('tasks_goal_delete', String(msg.id));
+      } else if (msg.freeda === 'career') {
+        if (msg.action === 'shortlist' && msg.id) await bridgeCall('career_shortlist', String(msg.id));
+        else if (msg.action === 'dismiss' && msg.id) await bridgeCall('career_dismiss', String(msg.id));
+        else if (msg.action === 'add_link' && msg.url) await bridgeCall('career_add_link', String(msg.url));
+        else if (msg.action === 'detail' && msg.id) {
+          const data = await bridgeCall('career_role_detail', String(msg.id));
+          if (frame && frame.contentWindow) frame.contentWindow.postMessage(
+            { freeda: 'career_detail', req: msg.req, data: data || {} }, '*');
+          // Read-only: do NOT fall through to the home_html re-render below, or
+          // reloading the iframe would tear down the open role modal.
+          return;
+        }
+        else if (msg.action === 'generate' && msg.id) {
+          const data = await bridgeCall('career_generate_insights', String(msg.id));
+          if (frame && frame.contentWindow) frame.contentWindow.postMessage(
+            { freeda: 'career_detail', req: msg.req, data: data || {} }, '*');
+          return;   // read-only reply: keep the modal (and the iframe) in place
+        }
+        else if (msg.action === 'save_draft' && msg.id) {
+          const data = await bridgeCall('career_save_drafts', String(msg.id),
+            String(msg.cv || ''), String(msg.cover || ''));
+          if (frame && frame.contentWindow) frame.contentWindow.postMessage(
+            { freeda: 'career_detail', req: msg.req, data: data || {} }, '*');
+          return;   // keep the modal open so the owner can keep editing
+        }
+        else if (msg.action === 'preview_form' && msg.id) {
+          const data = await bridgeCall('career_preview_form', String(msg.id), !!msg.refresh);
+          if (frame && frame.contentWindow) frame.contentWindow.postMessage(
+            { freeda: 'career_detail', req: msg.req, data: data || {} }, '*');
+          return;   // headless, cached: no window and no Home reload
+        }
+        else if (msg.action === 'apply' && msg.id) {
+          const data = await bridgeCall('career_apply_start', String(msg.id), msg.overrides || null);
+          if (frame && frame.contentWindow) frame.contentWindow.postMessage(
+            { freeda: 'career_apply', req: msg.req, data: data || {} }, '*');
+          return;   // the approval cards come through the broker, not a re-render
+        }
       } else {
         if (msg.action === 'add') await bridgeCall('reminders_add', String(msg.text || ''), String(msg.due || ''));
         else if (msg.action === 'done' && msg.id) await bridgeCall('reminders_done', String(msg.id));

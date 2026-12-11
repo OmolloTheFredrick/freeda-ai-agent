@@ -40,6 +40,224 @@
   `FREEDA_TOOLS_CONFIG` to `FREEDA_MODES_CONFIG`.
 - References: decision 0184.
 
+## 2026-12-09 — headless form preview with owner overrides (CA8.4, 0183)
+
+- Why: the role modal could tailor and apply, but the owner could not see or
+  correct the application form before the flow ran.
+- What changed: `career_browser.preview` snapshots the form in a throwaway
+  **headless** context (no window), plans the fill from the profile and tailored
+  files, and caches `applications/<id>/form.json` (0600); it never fills or
+  submits, and LinkedIn/Indeed are skipped. `_apply_overrides` lets a typed value
+  replace the plan for that field; `start(..., overrides=...)` types them. The
+  role modal's **Form** tab offers **Preview form**, editable fields and **Run
+  application**, with replies keeping the modal open.
+- Flags: `FREEDA_CAREER` (default off); Run also needs `FREEDA_CAREER_APPLY`.
+- Verification (2026-12-09): `tests/test_career_form.py` **5 passed**,
+  `test_career_apply.py` +2, `test_career_home.py` +1; full suite **1,449 passed,
+  5 failed** (the same 5 pre-existing). Live headless snapshot of the Canonical
+  form: 42 fields, 6 fills, 12 blank, 24 skipped, cached.
+- Rollback: `git revert ae3ed03`.
+- References: decision 0183; `docs/CAREER_AGENT_PLAN.md` §10.
+
+## 2026-12-09 — edit job-local drafts, re-check and Apply (CA8.3, 0182)
+
+- Why: the role modal needed an editable tailored CV/cover that re-checks and
+  applies, without touching the master CV.
+- What changed: `tailor.write_draft` writes `cv.md`/`cover.md` under the
+  application only (0600); `tailor.recheck` re-runs the fact check, updates
+  `check.json`, and marks the job `tailored` (or drops it back to `shortlisted`
+  when a flagged edit would fail Apply). `WorkspaceApi.career_save_drafts` writes
+  both drafts and re-checks; `career_apply_start` launches the existing two-card
+  flow in a background thread (needs `FREEDA_CAREER_APPLY`). The modal's
+  **Tailored** tab gives editable CV/cover, **Save & re-check** and **Apply**
+  (enabled only when the check passed); the editors are built with `createElement`
+  so the static Home stays free of a textarea.
+- Flags: `FREEDA_CAREER` (default off); Apply also needs `FREEDA_CAREER_APPLY`.
+- Verification (2026-12-09): `tests/test_career_tailor.py` +3,
+  `tests/test_career_home.py` +4; full suite **1,441 passed, 5 failed** (the same
+  5 pre-existing). `node --check` on the Home script OK; the Canonical detail
+  carries both drafts.
+- Rollback: `git revert 10b8c28`.
+- References: decision 0182; `docs/CAREER_AGENT_PLAN.md` §10.
+
+## 2026-12-09 — generate role insights on demand (CA8.2, 0181)
+
+- Why: the About tab had no salary, day-in-the-role, gaps or learning advice;
+  the owner wanted them only when asked, to save quota.
+- What changed: `freeda_core/career/insights.py` makes one `utility`-tier call
+  (CV as the only source of facts, the posting fenced) returning a validated
+  salary range (basis `stated` only if the posting gives one, else `estimate`),
+  a day in the role, gaps, learn/improve, pros and cons, cached in
+  `applications/<id>/insights.json` (0600). The modal's Generate/Regenerate
+  button runs it; the role detail carries any cache on open. The host replies
+  with the refreshed detail and returns before the Home re-render, so the modal
+  stays open.
+- Flags: `FREEDA_CAREER` (default off); the click is the quota gate.
+- Verification (2026-12-09): `tests/test_career_insights.py` **6 passed**,
+  `tests/test_career_home.py` **18 passed**; full suite **1,434 passed, 5
+  failed** (the same 5 pre-existing). Live model output not exercised (no live
+  call); a fake client verifies the shape.
+- Rollback: `git revert f1b92c8`.
+- References: decision 0181; `docs/CAREER_AGENT_PLAN.md` §10.
+
+## 2026-12-09 — the role modal was reloaded away by the Home re-render (0180)
+
+- Why: the "+ About This Role" modal flashed open, the page refreshed and it
+  vanished.
+- What changed: the host re-renders the whole Home iframe (`home_html` →
+  `frame.srcdoc`) after every recognised message. A read-only `detail` request
+  fell through to that re-render, so the iframe reload destroyed the open modal.
+  The `detail` branch now returns before the re-render; shortlist/dismiss/
+  add_link still re-render.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-09): `tests/test_career_home.py` **14 passed** (asserts
+  the early return precedes the re-render); full suite **1,424 passed, 5 failed**
+  (the same 5 pre-existing).
+- Rollback: `git revert 8b62b28`.
+- References: decision 0180; `docs/IMPLEMENTATION_PLAN.md` CA8.
+
+## 2026-12-09 — shortlisted-role cards moved into the briefing widget (0179)
+
+- Why: 0177 put the per-role cards in a separate widget; the owner meant the
+  **career briefing widget** itself.
+- What changed: removed `#career-shortlisted-card`; the cards now render inside
+  `#career-briefing-card` (`#careerShortlisted`) before its Review/View action
+  row, so Home returns to its previous widget set. Card content and the About
+  modal are unchanged. Also recorded for CA8.3: draft edits stay per-job (master
+  CV untouched) and must pass the fact check before Apply.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-09): `tests/test_career_home.py` **14 passed**; full
+  suite **1,424 passed, 5 failed** (the same 5 pre-existing). Live: the card
+  block sits between the briefing and pipeline widgets.
+- Rollback: `git revert cccbf12`.
+- References: decisions 0177 (superseded), 0179; `docs/CAREER_AGENT_PLAN.md` §10.
+
+## 2026-12-09 — a role modal with an About tab (CA8.1, 0178)
+
+- Why: the inline "+ About This Role" expander had no room for tabs, editable
+  drafts or an apply flow; the owner asked for a modal role workspace.
+- What changed: `WorkspaceApi.career_role_detail(job_id)` returns deterministic
+  detail (identity, score/state, source, posted, match reasons, draft check,
+  tailored flag, file list) with no model call and no browser. "+ About This
+  Role" is now a button opening a modal in `workspace_home.html`; the Home iframe
+  asks the host for detail and the host posts the payload back. The About tab
+  shows the role, match reasons, "gaps and cons" (to be generated), draft check
+  and files; a disabled Generate-insights placeholder marks the next slice.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-09): `tests/test_career_home.py` **14 passed**; full
+  suite **1,424 passed, 5 failed** (the same 5 pre-existing). `node --check` on
+  the Home script OK.
+- Rollback: `git revert 14d56a5`.
+- References: decision 0178; `docs/CAREER_AGENT_PLAN.md` §10.
+
+## 2026-12-09 — Home: a card per shortlisted role, with About This Role (0177)
+
+- Why: the Home view showed one briefing card and a plain pipeline list; the
+  owner wanted that briefing card reproduced for each shortlisted role, with a
+  place to hold more about the role.
+- What changed: `_career_html()` renders one briefing-style card (score ring,
+  title, state) per `shortlisted`/`tailored`/`applied` job in a new **Shortlisted
+  roles** widget; a role appears the moment it is shortlisted and keeps its card
+  through tailored/applied. Each card ends with a collapsed **"+ About This
+  Role"** `<details>` holding company, location, source, reasons and the posting
+  link. Flag off shows the same muted empty state.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-09): `tests/test_career_home.py` **10 passed**; full
+  suite **1,420 passed, 5 failed** (the same 5 pre-existing). Live fragment: 5
+  cards, top = the Kopo Kopo 82-match role.
+- Rollback: `git revert e1ef460`.
+- References: decision 0177; `docs/CAREER_AGENT_PLAN.md` §10.
+
+## 2026-12-08 — apply drafts the form's own answers; links match by kind (0176)
+
+- Why: the application form's free-text questions were left blank, and a
+  LinkedIn-only profile was pasted into both the GitHub and Website fields.
+- What changed: `freeda_core/career/answers.py` drafts the form's still-blank
+  plain-text questions from `cv.md` in one `main`-tier call (reorder/rephrase
+  only, each answer through `tailor.check`; eligibility, salary, visa,
+  demographic, legal and referral questions are never sent) and fills them;
+  answers land in `answers.json` and on card #2, whose "Leave open for me" is
+  the edit path. `_field_entry` reads the page's `<label for>` and marks custom
+  comboboxes, so dropdowns are left to the owner and never guessed; GitHub /
+  Website / LinkedIn links match by kind, so a LinkedIn-only profile leaves
+  GitHub and Website blank instead of wrong.
+- Flags: `FREEDA_CAREER_APPLY` (default off) gates the whole flow.
+- Verification (2026-12-08): `tests/test_career_apply.py` **30 passed**; full
+  suite **1,416 passed, 5 failed** (the same 5 pre-existing). Live pre-check
+  (headless, read-only) against the Canonical posting: 6 fields fill (contact,
+  résumé, LinkedIn), 5 free-text questions are drafted, 17 custom dropdowns are
+  left for the owner.
+- Rollback: `git revert 1984c9d bb300e4`.
+- References: decision 0176; `docs/CAREER_AGENT_PLAN.md` §7.
+
+## 2026-12-08 — tailoring reads the description; the fact check ignores generic words (0175)
+
+- Why: the first live tailor run flagged a clean draft, and the draft was built
+  from the role title only, not the posting text.
+- What changed: `draft_documents` passes the stored description into the prompt;
+  the CHECK no longer flags generic cover-letter words (`hiring`, `recruiter`,
+  `manager`, …) or a possessive of an allowed/CV word (`Canonical's`, `Women's`).
+  Test isolation pins `FREEDA_CAREER_EMAIL` off so the suite never reaches Gmail.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-08): `tests/test_career_tailor.py` (14) passed; full suite
+  **1,405 passed, 5 failed** (the same 5 pre-existing). Live: the Canonical
+  "Senior Web Engineer" draft now passes (0 flags) and the job is `tailored`.
+- Rollback: `git revert 8fe03cb`.
+- References: decision 0175; `docs/CAREER_AGENT_PLAN.md` CA4.
+
+## 2026-12-07 — career descriptions persist; inbox in the daily run (0174)
+
+- Why: scoring saw only title/company/location, and re-scoring would have needed a
+  re-fetch; the inbox was a manual action only.
+- What changed: a `description` column on the job store (migrated in place);
+  `link` fetches the description with `exa_fetch` and persists it; `daily` scores
+  from the stored text; `career_jobs rescore` re-scores stored postings with no
+  fetch; `daily.run` pulls job-alert mail behind `FREEDA_CAREER_EMAIL` (default off).
+- Flags: `FREEDA_CAREER` (career) + `FREEDA_CAREER_EMAIL` (inbox, default off).
+- Verification (2026-12-07): link/inbox/store/daily tests (27) passed; full suite
+  **1,401 passed, 5 failed** (the same 5 pre-existing). Live: the Canonical
+  description (5,708 chars) persisted and re-scored to **63** (`briefed`) with no
+  re-fetch.
+- Rollback: `git revert d731e33`.
+- References: decision 0174; `docs/CAREER_AGENT_PLAN.md`.
+
+## 2026-12-07 — career job sources: paste a link and read the inbox (0173)
+
+- Why: the owner wanted to add leads by pasting a link and to pull job alerts from
+  email, not only from the Exa search.
+- What changed: `career_jobs action=add_link(url)` fetches a posting (plain HTTP,
+  `exa_fetch` fallback), extracts title/company/location (JSON-LD → `og:`/`<title>`),
+  scores it with the fetched description and adds it to the pipeline; the Home
+  career-pipeline widget gains a "paste a job link" field.
+  `career_jobs action=from_email(n)` reads job-alert mail, keeps job-board/ATS
+  links, takes the quoted role as the title, and stores the leads. New modules
+  `freeda_core/career/link.py` and `inbox.py`. Behind `FREEDA_CAREER`.
+- Flags: `FREEDA_CAREER` (default off).
+- Verification (2026-12-07): `tests/test_career_link.py` (4) and
+  `tests/test_career_inbox.py` (2) passed; full suite **1,398 passed, 5 failed**
+  (the same 5 pre-existing). Live: the Canonical Greenhouse link scored **72**
+  (`briefed`); the inbox scan found **19** leads.
+- Rollback: `git revert 6ec0ed6`.
+- References: decision 0173; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+
+## 2026-12-07 — career UI (CA6): Home briefing + pipeline widgets (0172)
+
+- Why: CA0–CA5 built the career engine, but its only surface was chat tools and
+  the Home page's career card was static demo data.
+- What changed: `workspace._career_html()` now fills the existing
+  `career-briefing-card` (score gauge, match count, top role, reasons, status) and
+  a new `career-pipeline-card` from the owner's job store and daily briefing.
+  `WorkspaceApi.career_shortlist` / `career_dismiss` persist a job's state, reached
+  through the existing Home iframe `postMessage` path
+  (`workspace_improvements.html`). All behind `FREEDA_CAREER`.
+- Flags: `FREEDA_CAREER` (default off); off renders an "off" state and touches no
+  career file or database.
+- Verification (2026-12-07): `tests/test_career_home.py` 6 passed; full suite
+  **1,389 passed, 5 failed** (the same 5 pre-existing failures). No live desktop
+  window was opened.
+- Rollback: `git revert 0c912ff`.
+- References: decision 0172; `docs/CAREER_AGENT_PLAN.md`; `docs/TOOLS.md`.
+
 ## 2026-12-07 — repository cleanup: main current, branches pruned
 
 - Why: the trunk had not moved since 2026-11-26 while 252 commits lived on feature branches;

@@ -57,6 +57,10 @@ def pytest_configure(config: pytest.Config) -> None:
     """Redirect every per-store path before any test module imports it."""
     for name, rel in _ISOLATED_STATE_ENV.items():
         os.environ[name] = str(_STATE_ROOT / rel)
+    # The daily career run reads mail only when this is on. Some imports pull
+    # `.env` in via `load_dotenv()` during collection; pin it off so a test run
+    # never reaches Gmail (a test that wants it sets it with monkeypatch).
+    os.environ["FREEDA_CAREER_EMAIL"] = "0"
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
