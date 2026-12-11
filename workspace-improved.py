@@ -304,7 +304,7 @@ _BRIDGE_JS = r"""
   }
   window.bridgeCall = bridgeCall;
 
-  let currentMode = 'Chat';
+  let currentMode = 'chat';
   let busy = false;
   let cur = null;
   let currentTurnModel = '';
@@ -603,7 +603,7 @@ _BRIDGE_JS = r"""
     s = String(s || 'Chat');
     return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
   }
-  function modeKey() { return String(currentMode || 'Chat').toLowerCase(); }
+  function modeKey() { return String(currentMode || 'chat').toLowerCase(); }
 
   async function refreshModelInfo() {
     const label = document.getElementById('modelValue');
@@ -630,7 +630,7 @@ _BRIDGE_JS = r"""
     const count = document.getElementById('toolsCount');
     if (count) count.textContent = tools.length + ' active';
     const label = document.getElementById('composerToolsLabel');
-    if (label) label.textContent = tools.length + ' tools \u2022 ' + currentMode;
+    if (label) label.textContent = tools.length + ' tools \u2022 ' + modeLabel(modeKey());
     const box = document.getElementById('toolsList');
     if (box) {
       box.innerHTML = tools.length ? tools.slice(0, 14).map(t =>
@@ -1986,6 +1986,7 @@ _BRIDGE_JS = r"""
         const id = String(btn.dataset.mode || '').toLowerCase();
         const label = MODE_BY_KEY[id];
         if (!label) return;
+        btn.dataset.modeKey = id;
         btn.dataset.mode = label;
         const wrap = btn.querySelector('span');
         const span = wrap && wrap.querySelector('span');
@@ -1993,19 +1994,21 @@ _BRIDGE_JS = r"""
       });
       const sel = document.querySelector('#modeDropdownMenu .mode-dropdown-item.selected');
       if (sel && sel.dataset.mode) {
-        currentMode = String(sel.dataset.mode);
+        currentMode = String(sel.dataset.modeKey || sel.dataset.mode || 'chat').toLowerCase();
         const value = document.getElementById('rightModeValue');
-        if (value) value.textContent = currentMode;
+        if (value) value.textContent = modeLabel(currentMode);
       }
     } catch (e) { console.error('[improved] modes_info', e); }
   }
 
   function paintMode(mode, quiet) {
-    const label = modeLabel(mode);
-    currentMode = label;
+    const key = String(mode || 'chat').toLowerCase();
+    const label = modeLabel(key);
+    currentMode = key;
     const pick = window.__origPickMode;
     const btn = Array.from(document.querySelectorAll('.mode-dropdown-item'))
-      .find(b => String(b.dataset.mode || '') === label);
+      .find(b => String(b.dataset.modeKey || '').toLowerCase() === key
+        || (!b.dataset.modeKey && String(b.dataset.mode || '') === label));
     if (pick && btn) {
       // The design's pickMode ends with a "Switched to ..." toast; a restore
       // (startup, or reopening a session in its own mode) is not a switch.
@@ -2024,7 +2027,9 @@ _BRIDGE_JS = r"""
   window.paintMode = paintMode;
 
   async function requestMode(mode) {
-    const key = String(mode || '').toLowerCase();
+    const raw = String(mode || '').trim().toLowerCase();
+    const key = MODE_BY_KEY[raw] ? raw : (Object.keys(MODE_BY_KEY).find(k =>
+      String(MODE_BY_KEY[k] || '').trim().toLowerCase() === raw) || raw);
     if (!MODE_BY_KEY[key]) {
       // Terminal and the P5 modes are not in this workspace's toggles, so the
       // selector offers them but the bridge refuses them (the live gate).
@@ -2051,7 +2056,8 @@ _BRIDGE_JS = r"""
     // The dropdown item only paints once the bridge has allowed the switch, so
     // a refused or unconfirmed change never moves the selector.
     window.pickMode = function (btn) {
-      const mode = btn && btn.dataset ? btn.dataset.mode : 'Chat';
+      const mode = btn && btn.dataset
+        ? (btn.dataset.modeKey || btn.dataset.mode) : 'chat';
       requestMode(mode);
     };
   }
