@@ -416,7 +416,7 @@ def test_home_html_is_the_static_homepage(improved):
 
 
 def test_home_html_renders_the_owner_notifications(improved, tmp_path, monkeypatch):
-    """The Home widget shows the store's notifications, not the demo rows."""
+    """The header bell shows the store's notifications now the widget is gone."""
     import workspace
     from freeda_core import access, notifications as store
 
@@ -426,11 +426,13 @@ def test_home_html_renders_the_owner_notifications(improved, tmp_path, monkeypat
 
     html = workspace.WorkspaceApi().home_html()
     assert "Career briefing ready" in html
-    assert "<!--FREEDA_NOTIFICATIONS-->" not in html  # marker was replaced
+    # The in-page notifications widget was removed; the header bell carries it.
+    assert 'id="notifications-widget-card"' not in html
+    assert "<!--FREEDA_NOTIFICATIONS-->" not in html
     assert "1 unread" in html
-    # The demo rows are gone: the widget is driven by the store.
-    assert 'notif-row' in html
-    # Each row carries its id so the widget can act on it.
+    # The demo rows are gone: the bell is driven by the store.
+    assert 'notif-bell-row' in html
+    # Each row carries its id so the bell can act on it.
     assert 'data-notif-id="n_' in html
 
 

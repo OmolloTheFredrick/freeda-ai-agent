@@ -4491,33 +4491,12 @@ def _notif_row_html(item: dict[str, Any], now: float, prefix: str) -> str:
     )
 
 
-def _notifications_html() -> tuple[str, int]:
-    """The Home widget's rows and unread count, from the owner's notifications.
-
-    Rendered server-side into the static Home page (the iframe has no bridge), so
-    the widget shows the current list each time Home is opened.
-    """
-    import time
-
-    try:
-        from freeda_core import notifications as store
-
-        rows = store.items()
-    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
-        return "", 0
-    if not rows:
-        return '<p class="py-3 text-xs text-[#7f8ca8]">No notifications yet.</p>', 0
-    now = time.time()
-    unread = sum(1 for item in rows if item.get("unread"))
-    return "\n".join(_notif_row_html(item, now, "notif") for item in rows), unread
-
-
 def _notifications_bell_html() -> tuple[str, int]:
     """The header bell panel's rows and unread count.
 
-    The same store rows as the widget, rendered with a ``notif-bell-`` class
-    namespace so the panel's controls never touch the widget's list. Empty when
-    there is nothing to show, so the panel's own empty state shows instead.
+    The owner's notifications rendered with a ``notif-bell-`` class namespace
+    so the panel's controls never collide with anything else. Empty when there
+    is nothing to show, so the panel's own empty state shows instead.
     """
     import time
 
@@ -6923,13 +6902,10 @@ class WorkspaceApi:
 
         The page is rendered in an iframe that covers the centre column; it has
         no prompt box, so the view is display-only. The owner's notifications are
-        rendered into the widget here, so it shows the current list each open.
+        rendered into the header bell panel here, so the bell shows the current
+        list each open.
         """
         page = _home_page()
-        rows, unread = _notifications_html()
-        badge = f"{unread} unread" if unread else "All read"
-        page = page.replace("<!--FREEDA_NOTIFICATIONS-->", rows, 1)
-        page = page.replace("<!--FREEDA_NOTIF_BADGE-->", badge, 1)
         bell_rows, bell_unread = _notifications_bell_html()
         page = page.replace("<!--FREEDA_NOTIF_BELL_ROWS-->", bell_rows, 1)
         page = page.replace("<!--FREEDA_NOTIF_BELL_BADGE-->", str(bell_unread), 1)

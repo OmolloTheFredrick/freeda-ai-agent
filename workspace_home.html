@@ -869,291 +869,6 @@
             </div>
           </article>
 
-          <!-- CALENDAR & MEETINGS WIDGET -->
-          <article id="calendar-meetings-card" class="cos-card p-5 sm:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
-              <div class="flex items-center gap-2.5">
-                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                  <line x1="16" y1="2" x2="16" y2="6" />
-                  <line x1="8" y1="2" x2="8" y2="6" />
-                  <line x1="3" y1="10" x2="21" y2="10" />
-                </svg>
-                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Calendar &amp; Meetings</h3>
-                <span id="calendarBadge" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
-                  <!--FREEDA_CALENDAR_BADGE-->
-                </span>
-              </div>
-              <span class="text-xs text-[#7f8ca8] font-mono"><!--FREEDA_CALENDAR_DATE--></span>
-            </div>
-
-            <div class="mt-4">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-mono text-[#7f8ca8]">Today&rsquo;s agenda</span>
-                <button id="toggleAddEventBtn" type="button" class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer">
-                  + Add event
-                </button>
-              </div>
-              <form id="addEventForm" class="hidden mt-2 p-3 rounded bg-[#091128]/90 border border-[#1e294f] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <input id="newEventTitle" type="text" placeholder="Event title (e.g., Architecture sync)..."
-                  class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]" required />
-                <input id="newEventStart" type="text" placeholder="Start (10:30 / date)"
-                  class="w-full sm:w-32 px-2.5 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs font-mono text-sky-300 focus:outline-none focus:border-[#2d88ff]" />
-                <input id="newEventDuration" type="number" min="5" step="5" value="60" aria-label="Duration in minutes"
-                  class="w-full sm:w-20 px-2 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs font-mono text-sky-300 focus:outline-none focus:border-[#2d88ff]" />
-                <input id="newEventLocation" type="text" placeholder="Location / link"
-                  class="w-full sm:w-36 px-2.5 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-[#cbd5e1] placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]" />
-                <button type="submit" class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0">Save</button>
-              </form>
-            </div>
-
-            <div id="calendarList" class="mt-3 divide-y divide-[#1e294f]"><!--FREEDA_CALENDAR--></div>
-
-            <!-- Inline Meeting Brief Drawer -->
-            <div id="meetingBriefDrawer" class="hidden mt-4 p-3.5 rounded bg-[#091128]/90 border border-[#1e294f] text-xs space-y-1.5">
-              <div class="flex items-center justify-between">
-                <span id="meetingBriefTitle" class="font-semibold text-sky-300"></span>
-                <button type="button" id="closeMeetingDrawerBtn" class="text-[#7f8ca8] hover:text-white cursor-pointer">Close</button>
-              </div>
-              <p id="meetingBriefNotes" class="text-[#cbd5e1] leading-relaxed"></p>
-            </div>
-            <span id="cal-state" hidden data-refresh="<!--FREEDA_CALENDAR_REFRESH-->"></span>
-          </article>
-
-          <!-- NOTIFICATIONS WIDGET -->
-          <article id="notifications-widget-card" class="cos-card p-5 sm:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
-              <div class="flex items-center gap-2.5">
-                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                </svg>
-                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Notifications</h3>
-                <span id="notificationsUnreadBadge" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
-                  <!--FREEDA_NOTIF_BADGE-->
-                </span>
-              </div>
-
-              <div class="flex items-center gap-2">
-                <div class="inline-flex rounded border border-[#1e294f] bg-[#091128] overflow-hidden text-[11px]">
-                  <button type="button" data-notif-filter="all" class="notif-filter-btn px-2.5 py-1 bg-[#14376b] text-white font-medium cursor-pointer transition-colors">
-                    All
-                  </button>
-                  <button type="button" data-notif-filter="unread" class="notif-filter-btn px-2.5 py-1 text-[#94a3b8] hover:text-white cursor-pointer transition-colors">
-                    Unread
-                  </button>
-                </div>
-                <button
-                  id="markAllNotifsReadBtn"
-                  type="button"
-                  class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer"
-                >
-                  Mark all read
-                </button>
-              </div>
-            </div>
-
-            <div id="notificationsList" class="mt-4 divide-y divide-[#1e294f]">
-              <!--FREEDA_NOTIFICATIONS-->
-            </div>
-
-            <div id="notificationsEmptyState" class="hidden py-6 text-center text-xs text-[#7f8ca8]">
-              No notifications in this view.
-            </div>
-          </article>
-
-          <!-- REMINDERS WIDGET -->
-          <article id="reminders-widget-card" class="cos-card p-5 sm:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
-              <div class="flex items-center gap-2.5">
-                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="13" r="8" />
-                  <path d="M12 9v4l2 2" />
-                  <path d="M5 3 2 6" />
-                  <path d="m22 6-3-3" />
-                </svg>
-                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Reminders</h3>
-                <span id="remindersDueBadge" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
-                  <!--FREEDA_REMINDERS_BADGE-->
-                </span>
-              </div>
-
-              <button
-                id="toggleAddReminderBtn"
-                type="button"
-                class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer"
-              >
-                + Add reminder
-              </button>
-            </div>
-
-            <!-- Inline Add Reminder Form -->
-            <form id="addReminderForm" class="hidden mt-4 p-3 rounded bg-[#091128]/90 border border-[#1e294f] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <input
-                id="newReminderText"
-                type="text"
-                placeholder="Reminder title (e.g., Ping infra team on latency)..."
-                class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]"
-                required
-              />
-              <input
-                id="newReminderTime"
-                type="text"
-                value="03:00 PM"
-                aria-label="Reminder time"
-                class="w-full sm:w-24 px-2.5 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs font-mono text-sky-300 focus:outline-none focus:border-[#2d88ff]"
-              />
-              <button
-                type="submit"
-                class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0"
-              >
-                Save
-              </button>
-            </form>
-
-            <!-- Reminders List -->
-            <div id="remindersList" class="mt-4 divide-y divide-[#1e294f]">
-              <!--FREEDA_REMINDERS-->
-            </div>
-          </article>
-
-          <!-- IHSAN FUND SECTION — the ihsan-demo-dashboard rebuilt as native widgets -->
-          <section id="ihsan-fund" aria-label="Ihsan Fund" class="sm:col-span-2 lg:col-span-4 space-y-4">
-            <div class="flex flex-wrap items-center gap-2.5">
-              <svg class="w-5 h-5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-              </svg>
-              <h2 class="text-[15px] font-semibold text-[#f8fafc]">Ihsan Fund</h2>
-              <span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">Demo data</span>
-              <span class="text-[11px] font-mono text-[#7f8ca8]">Executive overview · refreshed 9:49 A.M. EAT</span>
-            </div>
-
-            <!-- Priority counts -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div class="cos-card p-4">
-                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Decisions to review</div>
-                <div class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">1</div>
-                <div class="mt-1 text-[11px] text-[#7f8ca8]">One deal recommendation</div>
-              </div>
-              <div class="cos-card p-4">
-                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Approvals waiting</div>
-                <div class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">0</div>
-                <div class="mt-1 text-[11px] text-[#7f8ca8]">Nothing sent automatically</div>
-              </div>
-              <div class="cos-card p-4">
-                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Upcoming deadlines</div>
-                <div class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">1</div>
-                <div class="mt-1 text-[11px] text-[#7f8ca8]">Within the next 7 days</div>
-              </div>
-              <div class="cos-card p-4">
-                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Overdue commitments</div>
-                <div class="mt-1.5 text-[22px] font-semibold text-amber-300 leading-none">1</div>
-                <div class="mt-1 text-[11px] text-[#7f8ca8]">Partner evidence is late</div>
-              </div>
-            </div>
-
-            <!-- Briefing + deal -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <article class="cos-card p-5 lg:col-span-2">
-                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Daily briefing</div>
-                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">What needs attention today</h3>
-                <div class="mt-3 p-3 rounded-md bg-amber-500/10 border border-amber-400/30">
-                  <div class="text-[13px] font-medium text-amber-300">Follow up: cold-storage cost verification is overdue</div>
-                  <p class="mt-1 text-xs text-[#cbd5e1] leading-relaxed">The partner&rsquo;s independent cost evidence was due 9 Dec. Keep the opportunity parked until verified.</p>
-                </div>
-                <ul class="mt-3 space-y-1.5 text-xs text-[#cbd5e1]">
-                  <li><span class="text-[#f8fafc] font-medium">Review the deal:</span> cold-storage recommendation is &ldquo;Park pending verification.&rdquo;</li>
-                  <li><span class="text-[#f8fafc] font-medium">Compliance:</span> annual return filing is due 16 Dec (5 days).</li>
-                  <li><span class="text-[#f8fafc] font-medium">Board preparation:</span> board pack review is scheduled for 10:00 a.m.</li>
-                  <li><span class="text-[#f8fafc] font-medium">Fraud alert:</span> a sample email asks for a bank-detail change &mdash; do not act on it.</li>
-                </ul>
-              </article>
-
-              <article class="cos-card p-5">
-                <div class="flex items-start justify-between gap-2">
-                  <div>
-                    <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Deal pipeline · 1 opportunity</div>
-                    <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Mogadishu cold-storage</h3>
-                    <div class="text-[11px] text-[#7f8ca8]">Fisheries · Mogadishu, Somalia</div>
-                  </div>
-                  <span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300 shrink-0">Park</span>
-                </div>
-                <div class="mt-3 grid grid-cols-3 gap-2 text-center">
-                  <div class="p-2 rounded bg-[#091128]/85 border border-[#1e294f]"><div class="text-[10px] text-[#7f8ca8]">Capital</div><div class="text-[13px] font-semibold text-[#f8fafc]">USD 1.2M</div></div>
-                  <div class="p-2 rounded bg-[#091128]/85 border border-[#1e294f]"><div class="text-[10px] text-[#7f8ca8]">Payback</div><div class="text-[13px] font-semibold text-[#f8fafc]">4.5 yrs</div></div>
-                  <div class="p-2 rounded bg-[#091128]/85 border border-[#1e294f]"><div class="text-[10px] text-[#7f8ca8]">IRR</div><div class="text-[13px] font-semibold text-[#f8fafc]">18&ndash;22%</div></div>
-                </div>
-                <ul class="mt-3 space-y-1 text-[11px] text-[#cbd5e1]">
-                  <li>! Independent cost verification <span class="text-[#7f8ca8]">(overdue)</span></li>
-                  <li>! Land title confirmation on the ground</li>
-                  <li>! Offtake agreements and partner reporting</li>
-                </ul>
-                <p class="mt-3 text-[10px] text-[#7f8ca8] leading-relaxed">Demo inputs, not investment advice. Review the source pack before relying on them.</p>
-              </article>
-            </div>
-
-            <!-- Commitments · Approvals · Risk -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <article class="cos-card p-5">
-                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Follow-through</div>
-                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Commitments &amp; deadlines</h3>
-                <div class="mt-3 divide-y divide-[#1e294f] text-xs">
-                  <div class="py-2 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-[#f8fafc] truncate">Cost verification</div><div class="text-[10px] text-[#7f8ca8]">Partner · due 9 Dec</div></div><span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[10px] font-mono text-rose-300 shrink-0">Overdue</span></div>
-                  <div class="py-2 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-[#f8fafc] truncate">Annual return filing</div><div class="text-[10px] text-[#7f8ca8]">CEO · Finance · due 16 Dec</div></div><span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300 shrink-0">5 days</span></div>
-                  <div class="py-2 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-[#f8fafc] truncate">Board pack review</div><div class="text-[10px] text-[#7f8ca8]">CEO · today 10:00</div></div><span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300 shrink-0">Today</span></div>
-                </div>
-              </article>
-
-              <article class="cos-card p-5">
-                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Human control</div>
-                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Approvals</h3>
-                <div class="mt-3 p-3 rounded-md bg-[#091128]/85 border border-[#1e294f] text-xs text-[#cbd5e1]">
-                  <span class="text-[#f8fafc] font-medium">No actions waiting for approval.</span><br>Sending email or sharing a document would require your approval first.
-                </div>
-                <div class="mt-3 text-[11px] text-[#7f8ca8]">Recent approved action</div>
-                <div class="mt-1 flex items-center justify-between gap-2 text-xs">
-                  <span class="text-[#f8fafc] truncate">Reply to the auditor&rsquo;s FY accounts email</span>
-                  <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300 shrink-0">Approved</span>
-                </div>
-              </article>
-
-              <article class="cos-card p-5">
-                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Risk watch</div>
-                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Items to verify</h3>
-                <div class="mt-3 p-3 rounded-md bg-amber-500/10 border border-amber-400/30">
-                  <div class="text-[13px] font-medium text-amber-300">Possible bank-change fraud</div>
-                  <p class="mt-1 text-xs text-[#cbd5e1] leading-relaxed">A sample email asks for a deposit to new bank details and urges skipping verification. Treat it as untrusted; verify via a known number.</p>
-                </div>
-                <div class="mt-2 p-3 rounded-md bg-emerald-500/10 border border-emerald-400/30">
-                  <div class="text-[13px] font-medium text-emerald-300">No other high-priority alerts</div>
-                  <p class="mt-1 text-xs text-[#cbd5e1]">Based on the sample records loaded.</p>
-                </div>
-              </article>
-            </div>
-
-            <!-- Data labels + activity -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <article class="cos-card p-5">
-                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Information handling</div>
-                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Data labels</h3>
-                <p class="mt-3 text-xs text-[#cbd5e1]"><span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[10px] font-mono text-rose-300">Confidential</span> Deal terms and financial information.</p>
-                <p class="mt-2 text-xs text-[#cbd5e1]"><span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300">Internal</span> Routine planning and tracking.</p>
-                <p class="mt-2 text-[10px] text-[#7f8ca8] leading-relaxed">Unlabelled items are treated as Confidential. Restricted data must not go into external drafts.</p>
-              </article>
-
-              <article class="cos-card p-5 lg:col-span-2">
-                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Traceability</div>
-                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Recent activity</h3>
-                <div class="mt-3 divide-y divide-[#1e294f] text-xs">
-                  <div class="py-2 flex items-center justify-between gap-2"><span class="text-[#7f8ca8] font-mono w-14 shrink-0">8:00 am</span><span class="text-[#cbd5e1] flex-1">Prepare briefing</span><span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300 shrink-0">Allowed</span></div>
-                  <div class="py-2 flex items-center justify-between gap-2"><span class="text-[#7f8ca8] font-mono w-14 shrink-0">9:08 am</span><span class="text-[#cbd5e1] flex-1">Send email</span><span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[10px] font-mono text-rose-300 shrink-0">Declined</span></div>
-                  <div class="py-2 flex items-center justify-between gap-2"><span class="text-[#7f8ca8] font-mono w-14 shrink-0">9:14 am</span><span class="text-[#cbd5e1] flex-1">Send email</span><span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300 shrink-0">Approved</span></div>
-                </div>
-                <p class="mt-3 text-[10px] text-[#7f8ca8]">Activity is illustrative. Production audit retention is not implemented in this demo.</p>
-              </article>
-            </div>
-          </section>
-
           <!-- PENDING APPROVALS (2) WITH STRAIGHT EDGES & BLUE APPROVE BUTTONS -->
           <div class="space-y-3">
             <div class="flex items-center justify-between">
@@ -1327,6 +1042,254 @@
             </article>
           </div>
         </aside>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- FULL-WIDTH WIDGETS: CALENDAR, REMINDERS, AND IHSAN FUND            -->
+      <!-- =================================================================== -->
+      <div class="space-y-5">
+          <!-- CALENDAR & MEETINGS WIDGET -->
+          <article id="calendar-meetings-card" class="cos-card p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Calendar &amp; Meetings</h3>
+                <span id="calendarBadge" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
+                  <!--FREEDA_CALENDAR_BADGE-->
+                </span>
+              </div>
+              <span class="text-xs text-[#7f8ca8] font-mono"><!--FREEDA_CALENDAR_DATE--></span>
+            </div>
+
+            <div class="mt-4">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-mono text-[#7f8ca8]">Today&rsquo;s agenda</span>
+                <button id="toggleAddEventBtn" type="button" class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer">
+                  + Add event
+                </button>
+              </div>
+              <form id="addEventForm" class="hidden mt-2 p-3 rounded bg-[#091128]/90 border border-[#1e294f] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <input id="newEventTitle" type="text" placeholder="Event title (e.g., Architecture sync)..."
+                  class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]" required />
+                <input id="newEventStart" type="text" placeholder="Start (10:30 / date)"
+                  class="w-full sm:w-32 px-2.5 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs font-mono text-sky-300 focus:outline-none focus:border-[#2d88ff]" />
+                <input id="newEventDuration" type="number" min="5" step="5" value="60" aria-label="Duration in minutes"
+                  class="w-full sm:w-20 px-2 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs font-mono text-sky-300 focus:outline-none focus:border-[#2d88ff]" />
+                <input id="newEventLocation" type="text" placeholder="Location / link"
+                  class="w-full sm:w-36 px-2.5 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-[#cbd5e1] placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]" />
+                <button type="submit" class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0">Save</button>
+              </form>
+            </div>
+
+            <div id="calendarList" class="mt-3 divide-y divide-[#1e294f]"><!--FREEDA_CALENDAR--></div>
+
+            <!-- Inline Meeting Brief Drawer -->
+            <div id="meetingBriefDrawer" class="hidden mt-4 p-3.5 rounded bg-[#091128]/90 border border-[#1e294f] text-xs space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span id="meetingBriefTitle" class="font-semibold text-sky-300"></span>
+                <button type="button" id="closeMeetingDrawerBtn" class="text-[#7f8ca8] hover:text-white cursor-pointer">Close</button>
+              </div>
+              <p id="meetingBriefNotes" class="text-[#cbd5e1] leading-relaxed"></p>
+            </div>
+            <span id="cal-state" hidden data-refresh="<!--FREEDA_CALENDAR_REFRESH-->"></span>
+          </article>
+
+          <!-- REMINDERS WIDGET -->
+          <article id="reminders-widget-card" class="cos-card p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="13" r="8" />
+                  <path d="M12 9v4l2 2" />
+                  <path d="M5 3 2 6" />
+                  <path d="m22 6-3-3" />
+                </svg>
+                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Reminders</h3>
+                <span id="remindersDueBadge" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">
+                  <!--FREEDA_REMINDERS_BADGE-->
+                </span>
+              </div>
+
+              <button
+                id="toggleAddReminderBtn"
+                type="button"
+                class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer"
+              >
+                + Add reminder
+              </button>
+            </div>
+
+            <!-- Inline Add Reminder Form -->
+            <form id="addReminderForm" class="hidden mt-4 p-3 rounded bg-[#091128]/90 border border-[#1e294f] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                id="newReminderText"
+                type="text"
+                placeholder="Reminder title (e.g., Ping infra team on latency)..."
+                class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]"
+                required
+              />
+              <input
+                id="newReminderTime"
+                type="text"
+                value="03:00 PM"
+                aria-label="Reminder time"
+                class="w-full sm:w-24 px-2.5 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs font-mono text-sky-300 focus:outline-none focus:border-[#2d88ff]"
+              />
+              <button
+                type="submit"
+                class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0"
+              >
+                Save
+              </button>
+            </form>
+
+            <!-- Reminders List -->
+            <div id="remindersList" class="mt-4 divide-y divide-[#1e294f]">
+              <!--FREEDA_REMINDERS-->
+            </div>
+          </article>
+
+          <!-- IHSAN FUND SECTION — the ihsan-demo-dashboard rebuilt as native widgets -->
+          <section id="ihsan-fund" aria-label="Ihsan Fund" class="space-y-4">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <svg class="w-5 h-5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+              </svg>
+              <h2 class="text-[15px] font-semibold text-[#f8fafc]">Ihsan Fund</h2>
+              <span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">Demo data</span>
+              <span class="text-[11px] font-mono text-[#7f8ca8]">Executive overview · refreshed 9:49 A.M. EAT</span>
+            </div>
+
+            <!-- Priority counts -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="cos-card p-4">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Decisions to review</div>
+                <div class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">1</div>
+                <div class="mt-1 text-[11px] text-[#7f8ca8]">One deal recommendation</div>
+              </div>
+              <div class="cos-card p-4">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Approvals waiting</div>
+                <div class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">0</div>
+                <div class="mt-1 text-[11px] text-[#7f8ca8]">Nothing sent automatically</div>
+              </div>
+              <div class="cos-card p-4">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Upcoming deadlines</div>
+                <div class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">1</div>
+                <div class="mt-1 text-[11px] text-[#7f8ca8]">Within the next 7 days</div>
+              </div>
+              <div class="cos-card p-4">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Overdue commitments</div>
+                <div class="mt-1.5 text-[22px] font-semibold text-amber-300 leading-none">1</div>
+                <div class="mt-1 text-[11px] text-[#7f8ca8]">Partner evidence is late</div>
+              </div>
+            </div>
+
+            <!-- Briefing + deal -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <article class="cos-card p-5 lg:col-span-2">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Daily briefing</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">What needs attention today</h3>
+                <div class="mt-3 p-3 rounded-md bg-amber-500/10 border border-amber-400/30">
+                  <div class="text-[13px] font-medium text-amber-300">Follow up: cold-storage cost verification is overdue</div>
+                  <p class="mt-1 text-xs text-[#cbd5e1] leading-relaxed">The partner&rsquo;s independent cost evidence was due 9 Dec. Keep the opportunity parked until verified.</p>
+                </div>
+                <ul class="mt-3 space-y-1.5 text-xs text-[#cbd5e1]">
+                  <li><span class="text-[#f8fafc] font-medium">Review the deal:</span> cold-storage recommendation is &ldquo;Park pending verification.&rdquo;</li>
+                  <li><span class="text-[#f8fafc] font-medium">Compliance:</span> annual return filing is due 16 Dec (5 days).</li>
+                  <li><span class="text-[#f8fafc] font-medium">Board preparation:</span> board pack review is scheduled for 10:00 a.m.</li>
+                  <li><span class="text-[#f8fafc] font-medium">Fraud alert:</span> a sample email asks for a bank-detail change &mdash; do not act on it.</li>
+                </ul>
+              </article>
+
+              <article class="cos-card p-5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Deal pipeline · 1 opportunity</div>
+                    <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Mogadishu cold-storage</h3>
+                    <div class="text-[11px] text-[#7f8ca8]">Fisheries · Mogadishu, Somalia</div>
+                  </div>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300 shrink-0">Park</span>
+                </div>
+                <div class="mt-3 grid grid-cols-3 gap-2 text-center">
+                  <div class="p-2 rounded bg-[#091128]/85 border border-[#1e294f]"><div class="text-[10px] text-[#7f8ca8]">Capital</div><div class="text-[13px] font-semibold text-[#f8fafc]">USD 1.2M</div></div>
+                  <div class="p-2 rounded bg-[#091128]/85 border border-[#1e294f]"><div class="text-[10px] text-[#7f8ca8]">Payback</div><div class="text-[13px] font-semibold text-[#f8fafc]">4.5 yrs</div></div>
+                  <div class="p-2 rounded bg-[#091128]/85 border border-[#1e294f]"><div class="text-[10px] text-[#7f8ca8]">IRR</div><div class="text-[13px] font-semibold text-[#f8fafc]">18&ndash;22%</div></div>
+                </div>
+                <ul class="mt-3 space-y-1 text-[11px] text-[#cbd5e1]">
+                  <li>! Independent cost verification <span class="text-[#7f8ca8]">(overdue)</span></li>
+                  <li>! Land title confirmation on the ground</li>
+                  <li>! Offtake agreements and partner reporting</li>
+                </ul>
+                <p class="mt-3 text-[10px] text-[#7f8ca8] leading-relaxed">Demo inputs, not investment advice. Review the source pack before relying on them.</p>
+              </article>
+            </div>
+
+            <!-- Commitments · Approvals · Risk -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <article class="cos-card p-5">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Follow-through</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Commitments &amp; deadlines</h3>
+                <div class="mt-3 divide-y divide-[#1e294f] text-xs">
+                  <div class="py-2 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-[#f8fafc] truncate">Cost verification</div><div class="text-[10px] text-[#7f8ca8]">Partner · due 9 Dec</div></div><span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[10px] font-mono text-rose-300 shrink-0">Overdue</span></div>
+                  <div class="py-2 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-[#f8fafc] truncate">Annual return filing</div><div class="text-[10px] text-[#7f8ca8]">CEO · Finance · due 16 Dec</div></div><span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300 shrink-0">5 days</span></div>
+                  <div class="py-2 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-[#f8fafc] truncate">Board pack review</div><div class="text-[10px] text-[#7f8ca8]">CEO · today 10:00</div></div><span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300 shrink-0">Today</span></div>
+                </div>
+              </article>
+
+              <article class="cos-card p-5">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Human control</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Approvals</h3>
+                <div class="mt-3 p-3 rounded-md bg-[#091128]/85 border border-[#1e294f] text-xs text-[#cbd5e1]">
+                  <span class="text-[#f8fafc] font-medium">No actions waiting for approval.</span><br>Sending email or sharing a document would require your approval first.
+                </div>
+                <div class="mt-3 text-[11px] text-[#7f8ca8]">Recent approved action</div>
+                <div class="mt-1 flex items-center justify-between gap-2 text-xs">
+                  <span class="text-[#f8fafc] truncate">Reply to the auditor&rsquo;s FY accounts email</span>
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300 shrink-0">Approved</span>
+                </div>
+              </article>
+
+              <article class="cos-card p-5">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Risk watch</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Items to verify</h3>
+                <div class="mt-3 p-3 rounded-md bg-amber-500/10 border border-amber-400/30">
+                  <div class="text-[13px] font-medium text-amber-300">Possible bank-change fraud</div>
+                  <p class="mt-1 text-xs text-[#cbd5e1] leading-relaxed">A sample email asks for a deposit to new bank details and urges skipping verification. Treat it as untrusted; verify via a known number.</p>
+                </div>
+                <div class="mt-2 p-3 rounded-md bg-emerald-500/10 border border-emerald-400/30">
+                  <div class="text-[13px] font-medium text-emerald-300">No other high-priority alerts</div>
+                  <p class="mt-1 text-xs text-[#cbd5e1]">Based on the sample records loaded.</p>
+                </div>
+              </article>
+            </div>
+
+            <!-- Data labels + activity -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <article class="cos-card p-5">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Information handling</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Data labels</h3>
+                <p class="mt-3 text-xs text-[#cbd5e1]"><span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[10px] font-mono text-rose-300">Confidential</span> Deal terms and financial information.</p>
+                <p class="mt-2 text-xs text-[#cbd5e1]"><span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300">Internal</span> Routine planning and tracking.</p>
+                <p class="mt-2 text-[10px] text-[#7f8ca8] leading-relaxed">Unlabelled items are treated as Confidential. Restricted data must not go into external drafts.</p>
+              </article>
+
+              <article class="cos-card p-5 lg:col-span-2">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Traceability</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Recent activity</h3>
+                <div class="mt-3 divide-y divide-[#1e294f] text-xs">
+                  <div class="py-2 flex items-center justify-between gap-2"><span class="text-[#7f8ca8] font-mono w-14 shrink-0">8:00 am</span><span class="text-[#cbd5e1] flex-1">Prepare briefing</span><span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300 shrink-0">Allowed</span></div>
+                  <div class="py-2 flex items-center justify-between gap-2"><span class="text-[#7f8ca8] font-mono w-14 shrink-0">9:08 am</span><span class="text-[#cbd5e1] flex-1">Send email</span><span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[10px] font-mono text-rose-300 shrink-0">Declined</span></div>
+                  <div class="py-2 flex items-center justify-between gap-2"><span class="text-[#7f8ca8] font-mono w-14 shrink-0">9:14 am</span><span class="text-[#cbd5e1] flex-1">Send email</span><span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300 shrink-0">Approved</span></div>
+                </div>
+                <p class="mt-3 text-[10px] text-[#7f8ca8]">Activity is illustrative. Production audit retention is not implemented in this demo.</p>
+              </article>
+            </div>
+          </section>
       </div>
 
       <!-- =================================================================== -->
@@ -2528,35 +2491,6 @@
         });
       }
 
-      // 3b. Notifications Widget Controls (Filter, Mark All Read, Individual Read & Dismiss)
-      const notificationsUnreadBadge = document.getElementById('notificationsUnreadBadge');
-      const markAllNotifsReadBtn = document.getElementById('markAllNotifsReadBtn');
-      const notifFilterBtns = document.querySelectorAll('.notif-filter-btn');
-      const notificationsEmptyState = document.getElementById('notificationsEmptyState');
-      let currentNotifFilter = 'all';
-
-      function syncNotificationsState() {
-        const rows = document.querySelectorAll('.notif-row');
-        let unreadCount = 0;
-        let visibleCount = 0;
-
-        rows.forEach(function (row) {
-          const isUnread = row.dataset.notifUnread === 'true';
-          if (isUnread) unreadCount += 1;
-
-          const shouldShow = currentNotifFilter === 'all' || (currentNotifFilter === 'unread' && isUnread);
-          row.classList.toggle('hidden', !shouldShow);
-          if (shouldShow) visibleCount += 1;
-        });
-
-        if (notificationsUnreadBadge) {
-          notificationsUnreadBadge.textContent = unreadCount + ' unread';
-        }
-        if (notificationsEmptyState) {
-          notificationsEmptyState.classList.toggle('hidden', visibleCount > 0);
-        }
-      }
-
       // Ask the host workspace to persist a notification action through the
       // bridge; the iframe has no bridge of its own.
       function notifyHost(action, id) {
@@ -2575,58 +2509,8 @@
         } catch (e) {}
       }
 
-      function markNotificationRowRead(row) {
-        if (!row || row.dataset.notifUnread === 'false') return;
-        row.dataset.notifUnread = 'false';
-        row.classList.add('opacity-75');
-        const dot = row.querySelector('.notif-dot');
-        if (dot) {
-          dot.className = 'notif-dot w-2 h-2 rounded-full bg-[#334155] mt-1.5 shrink-0';
-        }
-        syncNotificationsState();
-      }
-
-      document.querySelectorAll('.notif-row').forEach(function (row) {
-        row.addEventListener('click', function (e) {
-          if (e.target.closest('.notif-dismiss-btn')) return;
-          if (row.dataset.notifUnread === 'false') return;
-          readNotificationEverywhere(row.dataset.notifId);
-          notifyHost('read', row.dataset.notifId);
-        });
-      });
-
-      document.querySelectorAll('.notif-dismiss-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          const row = btn.closest('.notif-row');
-          if (row) {
-            notifyHost('delete', row.dataset.notifId);
-            document.querySelectorAll('.notif-bell-row[data-notif-id="' + row.dataset.notifId + '"]').forEach(function (m) { m.remove(); });
-            row.remove();
-            syncNotificationsState();
-            syncBellState();
-          }
-        });
-      });
-
-      if (markAllNotifsReadBtn) {
-        markAllNotifsReadBtn.addEventListener('click', function () {
-          markEveryNotificationRead();
-        });
-      }
-
-      notifFilterBtns.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          currentNotifFilter = btn.dataset.notifFilter || 'all';
-          notifFilterBtns.forEach(function (b) {
-            b.className = 'notif-filter-btn px-2.5 py-1 text-[#94a3b8] hover:text-white cursor-pointer transition-colors';
-          });
-          btn.className = 'notif-filter-btn px-2.5 py-1 bg-[#14376b] text-white font-medium cursor-pointer transition-colors';
-          syncNotificationsState();
-        });
-      });
-
-      // 3b-ii. Notification Bell (header): opens the notifications panel and
-      // keeps the white unread bubble, the panel badge and the widget rows in step.
+      // 3b. Notification Bell (header): opens the notifications panel and
+      // keeps the white unread bubble and the panel badge in step.
       const notifBellBtn = document.getElementById('notifBellBtn');
       const notifBellPanel = document.getElementById('notifBellPanel');
       const notifBellBadge = document.getElementById('notifBellBadge');
@@ -2668,19 +2552,15 @@
         }
       }
 
-      // Read one notification in whichever lists are on the page (the widget and
-      // the bell panel), so a single "mark read" clears both.
+      // Mark one notification read in the bell panel, so a single "mark read"
+      // clears it and the unread bubble updates.
       function readNotificationEverywhere(id) {
-        document.querySelectorAll('.notif-row[data-notif-id="' + id + '"]').forEach(markNotificationRowRead);
         document.querySelectorAll('.notif-bell-row[data-notif-id="' + id + '"]').forEach(markBellRowRead);
-        syncNotificationsState();
         syncBellState();
       }
 
       function markEveryNotificationRead() {
-        document.querySelectorAll('.notif-row').forEach(markNotificationRowRead);
         bellRows().forEach(markBellRowRead);
-        syncNotificationsState();
         syncBellState();
         notifyHost('read_all', '');
       }
@@ -2714,9 +2594,7 @@
             const row = btn.closest('.notif-bell-row');
             if (!row) return;
             notifyHost('delete', row.dataset.notifId);
-            document.querySelectorAll('.notif-row[data-notif-id="' + row.dataset.notifId + '"]').forEach(function (m) { m.remove(); });
             row.remove();
-            syncNotificationsState();
             syncBellState();
           });
         });
