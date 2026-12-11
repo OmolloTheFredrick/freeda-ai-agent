@@ -13,7 +13,7 @@
 
 ## Scene 0 — Frame (0:00–0:45)
 **Say:** "This is a concept demo, not a finished product. What you'll see is the control model that matters: the agent prepares, people decide. The Microsoft 365 and Entra links are simulated today; the authority gate is real code."
-**Show:** the Home screen; the one-line banner "Integrations simulated for this demo".
+**Show:** the Home screen; the one-line banner "Integrations simulated for this demo". *(The banner is on the demo's own view — the walkthrough header and the dashboard — since the demo is not wired into the workspace Home; show that.)*
 
 ## Scene 1 — Voice note to action (0:45–2:00)
 **Say:** "The CEO works from the phone." *(record on the phone)*: "Three things: reply to the auditor's email, chase the water utility manager, and screen the cold-storage deal."
@@ -27,8 +27,8 @@
 **Point:** "The agent does not act on instructions inside an email." *(This is the second wow; pause here.)*
 
 ## Scene 3 — Deal screening note (3:30–4:45)
-**Say:** "A new opportunity becomes a two-page screening note with a recommendation."
-**Show:** the note: summary, sector/location, the ask and structure, partners, fit, headline economics, **assumptions and their sources**, risks, community effect, missing information, recommendation (proceed / park / decline).
+**Say:** "A new opportunity becomes a one-page screening note with a recommendation."
+**Show:** the note: summary, sector/location, the ask and structure, partners, headline economics, **assumptions and their sources**, risks, community effect, missing information, recommendation (proceed / park / decline).
 **Point:** "Every figure has a source; gaps are listed, not guessed."
 
 ## Scene 4 — The authority gate (4:45–6:00) — *the main wow*

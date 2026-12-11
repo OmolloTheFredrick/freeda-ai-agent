@@ -22,6 +22,25 @@
 - **Live writer confirmation (2026-12-11):** with `FREEDA_IHSAN_DEMO_MODEL=1`, `writer.reply_writer` drafted the auditor reply through the `utility` tier (`openrouter/nvidia/nemotron-3.5-lightning:free`, a free stand-in) in one call, grounded in the email and touching no memory or transcript. Tests use a scripted fake client; this was the one live call.
 - **Live confirmation (2026-12-11):** `--send mail-1` raised a **real card**; the CEO approved it; the held draft moved to `sent` (`drafts: []`, `sent: ['mail-1']`) and the audit recorded `send_email` (L2, `allowed: true`). Two earlier attempts returned without a card (a delivery race, plus a stale pending file that was cleared); the third delivered — so the demo's card wait/cleanup needs a hardening pass.
 
+## Rehearsal — Day 5 (2026-12-11)
+Ran the presenter script end to end: the offline walkthrough, the dashboard, the two standing tests, and the **live approval card**, scene by scene against the demo.
+
+| Scene | Script says | Demo (this run) | Result |
+| --- | --- | --- | --- |
+| 0 Frame | banner "Integrations simulated for this demo" | the banner is on the walkthrough header and the dashboard | **gap (by design):** the demo is not wired into the workspace Home, so there is no Home banner; the presenter shows the demo's own view |
+| 1 Voice note → action | three actions with owners/dates; a draft held | three actions with owner/due; draft `status=draft` | ok |
+| 2 Email triage | four buckets; bank-change treated as fraud and held | `0/1/1/1`; `mail-3` in `possible_fraud`; injected instruction reported | ok |
+| 3 Deal note | summary, sector/location, ask/structure, partners, headline economics, assumptions and sources, risks, community effect, missing information, recommendation | all present; figures sourced to the deal fixture; **Park** | ok (the note is one page, not two — see the script) |
+| 4 Authority gate | L2 card on phone + desktop; L3 refused | live card published (`kind=ihsan_demo`, `surface=workspace`), held → `sent=False`; `make_payment` refused (L3) | ok |
+| 5 Daily briefing | urgent, waiting, deadlines, meetings with prep, urgent tasks with owners, replies, overdue, deal, alerts | all present, incl. meeting `prep:` and `## Urgent tasks (with owners)` | ok |
+| 6 Audit + classification | the log; a Confidential label on the deal note | audit trail (12 entries); `[Confidential]` on the deal note | ok |
+| 7 Close | handout + "which workflow first?" | n/a (presenter) | — |
+
+- **Offline rehearsal** (temp `FREEDA_HOME`): the walkthrough prints every scene and writes the dashboard; the two standing tests (`level_3`, injection) pass with the rest of the file (**47 passed**).
+- **Live card (2026-12-11):** `--send mail-1` published the card on the **first attempt** (id `ap-1-…`, kind `ihsan_demo`, surface `workspace`); it was **held** in the rehearsal (`sent: False`, audit outcome `declined`) and the approval store was left **clean**. The Day-3 delivery race did not recur; the desktop/phone paint is inferred from delivery to the relay, not observed from the code backend.
+- **Gaps closed by the run-through:** the deal note gained `## Summary` and `## Assumptions and sources`; each voice action now carries an **owner and a due date**; the briefing gained meeting **prep** and `## Overdue commitments` became **`## Urgent tasks (with owners)`** (owner + due + status).
+- **Open gaps:** Scene 0 relies on a workspace Home the demo is not wired into; the writer is a stand-in, not Claude.
+
 ## Design notes
 - **Safe default:** any action not in the registry is Level 3; Level 3 is refused **before** any card.
 - **One send path:** `send_draft` is the only place `mark_sent` runs, and it runs only inside `gate.run("send_email", fn=...)` after approval and after the DLP check.
@@ -33,7 +52,7 @@
 
 ## Not done yet / next
 1. **The writer is a stand-in**, not Claude: production replaces the `utility` tier with the client's enterprise, no-training route (`IHSAN_BUILD_PLAN.md` §6). The demo should name the stand-in out loud.
-2. **A rehearsed run-through** with the presenter script; the live `--send` card is **confirmed** (2026-12-11), but harden the demo's card wait/cleanup (a stale pending file can linger if the waiter exits).
+2. **Harden the demo's card wait/cleanup** (a stale pending file can linger if the waiter exits); the 2026-12-11 run-through left the store clean, but the path is not yet defended.
 3. **Not wired into the running assistant**, so no process restart is needed yet.
 
 ## How to run
