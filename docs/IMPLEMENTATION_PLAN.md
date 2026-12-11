@@ -1606,3 +1606,37 @@ un-tailored roles and multi-page forms remain. Plan: `docs/CAREER_AGENT_PLAN.md`
   `career_tailor draft` from the modal) is not built; multi-page forms; optional
   auto-preview on modal open; model-drafted suggestions for blank free-text.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_home.py tests/test_career_form.py -q`.
+
+### Home Gmail inbox widget — done (0185)
+
+Status: built 2026-12-11 behind `FREEDA_HOME_INBOX` (default off). Plan:
+`docs/HOME_INBOX_WIDGET_PLAN.md` (revision 0.1; two deviations recorded below).
+
+- Flag: `FREEDA_HOME_INBOX` (default 0) · Branch: `feat/config-modes-json` ·
+  Commits: `4e32f1f`
+- What shipped: new `gmail_inbox.py` (`enabled` / `available` / `setup_hint` /
+  `items` / `fetch`; newest unread, `in:inbox is:unread`; metadata only; never
+  raises, returning `([], reason)`). `recent_updates.EmailSource.fetch` reads
+  through it, so there is one list-and-get implementation (it keeps its own
+  `EMAIL_NEEDS_ACTION_QUERY`). `workspace.py` renders the card from a 120 s module
+  cache (`_gmail_inbox_html`, `_inbox_cache_fetch`, `WorkspaceApi.inbox_refresh`)
+  so `home_html()` never calls Gmail on the UI thread. The existing
+  `email-inbox-card` gains a live body — unread rows (subject, sender · snippet,
+  relative age, link to Gmail), a Refresh button, and loading / setup / "all caught
+  up" notes — selected by the `<!--FREEDA_INBOX_MODE-->` marker; the host
+  (`workspace_improvements.html`) bridges the iframe's `inbox` message to
+  `inbox_refresh` and re-renders.
+- Verification (2026-12-11): `tests/test_home_inbox.py` **12 passed** plus additions
+  to `tests/test_workspace_improved.py`; full suite **1,479 passed, 5 failed** (the
+  same five pre-existing). No live Gmail call in the suite.
+- Flag-off behaviour: unchanged — the card keeps its demo body ("3 Unread", the
+  Folders/Categories/Filters columns) and `inbox_refresh` is a no-op.
+- Decisions: 0185.
+- Deviations from the plan: the real list fills the existing card rather than a new
+  `#inbox-widget-card` (§4.4), and refresh is pull-based through the host bridge
+  rather than a server-side background thread (§4.3). Both are the owner's choice
+  (0185).
+- Open items: the hero chip / `/inbox` slash item / telemetry link keep their mock
+  popups (not converted); no in-app read (a row opens Gmail); the folder/category
+  counts are not fetched from Gmail.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py tests/test_workspace_improved.py -q`.

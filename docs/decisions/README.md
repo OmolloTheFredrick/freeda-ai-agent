@@ -82,6 +82,7 @@ Format follows the spec: question, finding, consequence.
 - `0182-career-tailored-tab-edit-apply.md` — CA8.3: the role modal's Tailored tab edits job-local `cv.md`/`cover.md` (master CV untouched), re-checks, and Applies via the existing two-card flow; a flagged edit drops the job back to `shortlisted`.
 - `0183-career-form-preview-edit.md` — CA8.4: `career_browser.preview` snapshots the form headlessly and caches it; the modal's Form tab shows editable fields and a Run application that types the owner's overrides through the two-card flow.
 - `0184-unified-modes-and-models-config.md` — one committed `freeda.modes.json` owns modes and models (labels, hidden, default, per-mode tier/tools/note, model names); `freeda_tools.json` keeps tool meta, `freeda.config.json` keeps local-server settings; absent file → today's behaviour.
+- `0185-home-gmail-inbox-widget.md` — the Home inbox card reads the owner's real Gmail behind `FREEDA_HOME_INBOX` (default off): a new `gmail_inbox` read layer (shared with `recent_updates`), a server-side cache so `home_html` never blocks, and a pull-based Refresh through the host bridge; it reuses the existing card rather than adding a second one.
 
 ## Template
 

@@ -1,7 +1,7 @@
 # Freeda Home — Gmail Inbox Widget (implementation plan)
 
 - Date: 2026-12-11 · Revision **0.1 (proposal for review)** · Owner: Fred Omollo
-- **Status: not built.** This plan turns the Home inbox card from placeholder data into a read-only view of the owner's Gmail.
+- **Status: built 2026-12-11** (decision 0185). This plan turns the Home inbox card from placeholder data into a read-only view of the owner's Gmail. Two deviations, both with the owner's choice: the real list fills the **existing** `email-inbox-card` (§4.4 proposed a new card, but the card became a native widget after this plan was written), and refresh is **pull-based** through the host bridge rather than a server-side background thread (§4.3), since the Home iframe has no server→page push. See decision 0185 and `IMPLEMENTATION_PLAN.md`.
 - Basis: the read-only investigation on 2026-12-11 (see §3). The Gmail read path already exists and is configured on the owner's machine.
 - Companion documents: `docs/TOOLS.md` (the `email`/`gmail` tool entries), `docs/REMINDER_EVENTS_PLAN.md` (the event-hook pattern), `docs/CALENDAR_PLAN.md` and `docs/TASK_PLANNER_PLAN.md` (Home-widget precedents).
 - Authority: this plan overrides nothing. Where it disagrees with the code, **the code wins** — verify and record the finding in `docs/decisions/`.
@@ -93,6 +93,11 @@ Default `in:inbox is:unread`, newest first, capped at N. The needs-action heuris
 4. **Scope:** keep `gmail.modify`, or narrow to `gmail.readonly` (needs re-auth)?
 5. **Triggers:** convert the hero chip, the `/inbox` slash item and the telemetry link — all three, or just the hero chip?
 6. **Flag name:** `FREEDA_HOME_INBOX` (proposed).
+
+Resolved 2026-12-11 (0185): 1 → **newest unread** (`in:inbox is:unread`); 2 → **5**;
+3 → **open the thread in Gmail**; 4 → **keep `gmail.modify`** (no re-auth); 5 → the
+hero chip / `/inbox` slash item / telemetry link keep their existing mock popups —
+only the card is converted; 6 → **`FREEDA_HOME_INBOX`** (default off).
 
 ## 9. Risks and UNKNOWNs
 - **Latency and quota** on Home open: unmeasured (no network call was made). Mitigated by the TTL cache and the background thread.

@@ -1,3 +1,24 @@
+## 2026-12-11 — the Home inbox card can read the owner's real Gmail
+
+- Why: the owner asked to implement `docs/HOME_INBOX_WIDGET_PLAN.md`, turning the
+  Home inbox card from placeholder data into a read-only view of Gmail.
+- What changed: new `gmail_inbox.py` (`enabled`/`available`/`setup_hint`/`items`/
+  `fetch`) behind `FREEDA_HOME_INBOX` (default off); `recent_updates.EmailSource.fetch`
+  now reads through it (one list-and-get implementation); `workspace.py` renders the
+  card from a 120 s cache (`_gmail_inbox_html`, `_inbox_cache_fetch`,
+  `WorkspaceApi.inbox_refresh`) so `home_html()` never blocks; the existing
+  `email-inbox-card` gains a live body (unread rows, Refresh, loading / setup /
+  "all caught up" notes) selected by a `<!--FREEDA_INBOX_MODE-->` marker, and the
+  host bridges the iframe's `inbox` message to `inbox_refresh`. Flag off → the card
+  keeps its demo body, unchanged. Deviations from the plan (owner's choice): reuse
+  the existing card rather than add a new one, and pull-based Refresh rather than a
+  server-side background thread.
+- Flags: `FREEDA_HOME_INBOX` (default 0).
+- Verification (2026-12-11): full suite **1,479 passed / 5 failed** (the same five
+  pre-existing); `tests/test_home_inbox.py` (12) with a scripted fake service.
+- Rollback: revert the commit.
+- References: decision 0185, `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
 ## 2026-12-11 — the Home header gains a notifications bell
 
 - Why: the owner asked for a bell beside "Connected", with a white bubble showing
