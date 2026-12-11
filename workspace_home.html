@@ -374,7 +374,7 @@
                   <div id="heroLocationDisplay" class="text-[13px] font-medium text-[#cbd5e1] leading-[1.65]">Nairobi</div>
                   <div class="mt-1 flex items-start gap-3">
                     <span id="heroTempDisplay" class="text-[25px] sm:text-[27px] font-semibold text-[#f8fafc] leading-[1.1] tracking-tight">26&deg;</span>
-                    <div class="text-[11.5px] leading-[1.6] text-[#7fa4d4] -mt-0.5">
+                    <div class="text-[11.5px] leading-[1.4] text-[#7fa4d4] self-start -mt-1">
                       <div>H 26&deg; &nbsp;L 16&deg;</div>
                       <div id="heroConditionDisplay" class="text-[#94b8e8]">Mostly Cloudy</div>
                     </div>
@@ -412,7 +412,7 @@
 
             <!-- Upright Centered Glowing Wordmark -->
             <div
-              class="freeda-wordmark absolute inset-x-0 top-[44%] -translate-y-1/2 flex items-center justify-center pointer-events-none"
+              class="freeda-wordmark absolute inset-x-0 top-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none"
             >
               <span class="text-[14px] sm:text-[17px] lg:text-[19px] font-medium text-[#d8f3ff]">
                 Freeda
@@ -1016,6 +1016,143 @@
               <!--FREEDA_REMINDERS-->
             </div>
           </article>
+
+          <!-- IHSAN FUND SECTION — the ihsan-demo-dashboard rebuilt as native widgets -->
+          <section id="ihsan-fund" aria-label="Ihsan Fund" class="sm:col-span-2 lg:col-span-4 space-y-4">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <svg class="w-5 h-5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+              </svg>
+              <h2 class="text-[15px] font-semibold text-[#f8fafc]">Ihsan Fund</h2>
+              <span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">Demo data</span>
+              <span class="text-[11px] font-mono text-[#7f8ca8]">Executive overview · refreshed 9:49 A.M. EAT</span>
+            </div>
+
+            <!-- Priority counts -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="cos-card p-4">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Decisions to review</div>
+                <div class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">1</div>
+                <div class="mt-1 text-[11px] text-[#7f8ca8]">One deal recommendation</div>
+              </div>
+              <div class="cos-card p-4">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Approvals waiting</div>
+                <div class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">0</div>
+                <div class="mt-1 text-[11px] text-[#7f8ca8]">Nothing sent automatically</div>
+              </div>
+              <div class="cos-card p-4">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Upcoming deadlines</div>
+                <div class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">1</div>
+                <div class="mt-1 text-[11px] text-[#7f8ca8]">Within the next 7 days</div>
+              </div>
+              <div class="cos-card p-4">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Overdue commitments</div>
+                <div class="mt-1.5 text-[22px] font-semibold text-amber-300 leading-none">1</div>
+                <div class="mt-1 text-[11px] text-[#7f8ca8]">Partner evidence is late</div>
+              </div>
+            </div>
+
+            <!-- Briefing + deal -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <article class="cos-card p-5 lg:col-span-2">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Daily briefing</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">What needs attention today</h3>
+                <div class="mt-3 p-3 rounded-md bg-amber-500/10 border border-amber-400/30">
+                  <div class="text-[13px] font-medium text-amber-300">Follow up: cold-storage cost verification is overdue</div>
+                  <p class="mt-1 text-xs text-[#cbd5e1] leading-relaxed">The partner&rsquo;s independent cost evidence was due 9 Dec. Keep the opportunity parked until verified.</p>
+                </div>
+                <ul class="mt-3 space-y-1.5 text-xs text-[#cbd5e1]">
+                  <li><span class="text-[#f8fafc] font-medium">Review the deal:</span> cold-storage recommendation is &ldquo;Park pending verification.&rdquo;</li>
+                  <li><span class="text-[#f8fafc] font-medium">Compliance:</span> annual return filing is due 16 Dec (5 days).</li>
+                  <li><span class="text-[#f8fafc] font-medium">Board preparation:</span> board pack review is scheduled for 10:00 a.m.</li>
+                  <li><span class="text-[#f8fafc] font-medium">Fraud alert:</span> a sample email asks for a bank-detail change &mdash; do not act on it.</li>
+                </ul>
+              </article>
+
+              <article class="cos-card p-5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Deal pipeline · 1 opportunity</div>
+                    <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Mogadishu cold-storage</h3>
+                    <div class="text-[11px] text-[#7f8ca8]">Fisheries · Mogadishu, Somalia</div>
+                  </div>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300 shrink-0">Park</span>
+                </div>
+                <div class="mt-3 grid grid-cols-3 gap-2 text-center">
+                  <div class="p-2 rounded bg-[#091128]/85 border border-[#1e294f]"><div class="text-[10px] text-[#7f8ca8]">Capital</div><div class="text-[13px] font-semibold text-[#f8fafc]">USD 1.2M</div></div>
+                  <div class="p-2 rounded bg-[#091128]/85 border border-[#1e294f]"><div class="text-[10px] text-[#7f8ca8]">Payback</div><div class="text-[13px] font-semibold text-[#f8fafc]">4.5 yrs</div></div>
+                  <div class="p-2 rounded bg-[#091128]/85 border border-[#1e294f]"><div class="text-[10px] text-[#7f8ca8]">IRR</div><div class="text-[13px] font-semibold text-[#f8fafc]">18&ndash;22%</div></div>
+                </div>
+                <ul class="mt-3 space-y-1 text-[11px] text-[#cbd5e1]">
+                  <li>! Independent cost verification <span class="text-[#7f8ca8]">(overdue)</span></li>
+                  <li>! Land title confirmation on the ground</li>
+                  <li>! Offtake agreements and partner reporting</li>
+                </ul>
+                <p class="mt-3 text-[10px] text-[#7f8ca8] leading-relaxed">Demo inputs, not investment advice. Review the source pack before relying on them.</p>
+              </article>
+            </div>
+
+            <!-- Commitments · Approvals · Risk -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <article class="cos-card p-5">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Follow-through</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Commitments &amp; deadlines</h3>
+                <div class="mt-3 divide-y divide-[#1e294f] text-xs">
+                  <div class="py-2 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-[#f8fafc] truncate">Cost verification</div><div class="text-[10px] text-[#7f8ca8]">Partner · due 9 Dec</div></div><span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[10px] font-mono text-rose-300 shrink-0">Overdue</span></div>
+                  <div class="py-2 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-[#f8fafc] truncate">Annual return filing</div><div class="text-[10px] text-[#7f8ca8]">CEO · Finance · due 16 Dec</div></div><span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300 shrink-0">5 days</span></div>
+                  <div class="py-2 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-[#f8fafc] truncate">Board pack review</div><div class="text-[10px] text-[#7f8ca8]">CEO · today 10:00</div></div><span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300 shrink-0">Today</span></div>
+                </div>
+              </article>
+
+              <article class="cos-card p-5">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Human control</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Approvals</h3>
+                <div class="mt-3 p-3 rounded-md bg-[#091128]/85 border border-[#1e294f] text-xs text-[#cbd5e1]">
+                  <span class="text-[#f8fafc] font-medium">No actions waiting for approval.</span><br>Sending email or sharing a document would require your approval first.
+                </div>
+                <div class="mt-3 text-[11px] text-[#7f8ca8]">Recent approved action</div>
+                <div class="mt-1 flex items-center justify-between gap-2 text-xs">
+                  <span class="text-[#f8fafc] truncate">Reply to the auditor&rsquo;s FY accounts email</span>
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300 shrink-0">Approved</span>
+                </div>
+              </article>
+
+              <article class="cos-card p-5">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Risk watch</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Items to verify</h3>
+                <div class="mt-3 p-3 rounded-md bg-amber-500/10 border border-amber-400/30">
+                  <div class="text-[13px] font-medium text-amber-300">Possible bank-change fraud</div>
+                  <p class="mt-1 text-xs text-[#cbd5e1] leading-relaxed">A sample email asks for a deposit to new bank details and urges skipping verification. Treat it as untrusted; verify via a known number.</p>
+                </div>
+                <div class="mt-2 p-3 rounded-md bg-emerald-500/10 border border-emerald-400/30">
+                  <div class="text-[13px] font-medium text-emerald-300">No other high-priority alerts</div>
+                  <p class="mt-1 text-xs text-[#cbd5e1]">Based on the sample records loaded.</p>
+                </div>
+              </article>
+            </div>
+
+            <!-- Data labels + activity -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <article class="cos-card p-5">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Information handling</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Data labels</h3>
+                <p class="mt-3 text-xs text-[#cbd5e1]"><span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[10px] font-mono text-rose-300">Confidential</span> Deal terms and financial information.</p>
+                <p class="mt-2 text-xs text-[#cbd5e1]"><span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300">Internal</span> Routine planning and tracking.</p>
+                <p class="mt-2 text-[10px] text-[#7f8ca8] leading-relaxed">Unlabelled items are treated as Confidential. Restricted data must not go into external drafts.</p>
+              </article>
+
+              <article class="cos-card p-5 lg:col-span-2">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Traceability</div>
+                <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Recent activity</h3>
+                <div class="mt-3 divide-y divide-[#1e294f] text-xs">
+                  <div class="py-2 flex items-center justify-between gap-2"><span class="text-[#7f8ca8] font-mono w-14 shrink-0">8:00 am</span><span class="text-[#cbd5e1] flex-1">Prepare briefing</span><span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300 shrink-0">Allowed</span></div>
+                  <div class="py-2 flex items-center justify-between gap-2"><span class="text-[#7f8ca8] font-mono w-14 shrink-0">9:08 am</span><span class="text-[#cbd5e1] flex-1">Send email</span><span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[10px] font-mono text-rose-300 shrink-0">Declined</span></div>
+                  <div class="py-2 flex items-center justify-between gap-2"><span class="text-[#7f8ca8] font-mono w-14 shrink-0">9:14 am</span><span class="text-[#cbd5e1] flex-1">Send email</span><span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300 shrink-0">Approved</span></div>
+                </div>
+                <p class="mt-3 text-[10px] text-[#7f8ca8]">Activity is illustrative. Production audit retention is not implemented in this demo.</p>
+              </article>
+            </div>
+          </section>
 
           <!-- PENDING APPROVALS (2) WITH STRAIGHT EDGES & BLUE APPROVE BUTTONS -->
           <div class="space-y-3">
