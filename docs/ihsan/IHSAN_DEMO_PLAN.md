@@ -4,7 +4,7 @@
 - Companion to `IHSAN_FUND_PROPOSAL.md` and `IHSAN_BUILD_PLAN.md`.
 - Purpose: prove the **concept and the controls** in days, not months — **without** building real Microsoft Graph/Entra/ERP or multi-tenant hosting.
 
-> **Build progress:** see `IHSAN_DEMO_PROGRESS.md`. Days 1–5 done — authority gate, mock tenant, the four workflows, the Level 2 approval card, classification + DLP + the audit view, the model writer, the one-page dashboard, and a rehearsed run-through.
+> **Build progress:** see `IHSAN_DEMO_PROGRESS.md`. Days 1–5 done — authority gate, mock tenant, the four workflows, the Level 2 approval card, classification + DLP + the audit view, the model writer, the one-page dashboard, a rehearsed run-through — and it is wired into the workspace behind `FREEDA_IHSAN_DEMO` (off by default).
 
 ## 1. What the demo must prove (success criteria)
 A reviewer should walk away believing:

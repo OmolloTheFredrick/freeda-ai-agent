@@ -1,6 +1,6 @@
 # Ihsan Demo — Build Progress
 
-- Date: 2026-12-11 · Branch: `feat/ihsan-demo` · Status: **Days 1–4 done** (gate + mock tenant + workflows + approval card + classification/audit), the model writer, and the **dashboard**
+- Date: 2026-12-11 · Branch: `feat/ihsan-demo` · Status: **Days 1–4 done** (gate + mock tenant + workflows + approval card + classification/audit), the model writer, the dashboard, the run-through, the card hardening, and **wired into the workspace behind `FREEDA_IHSAN_DEMO`**
 - Companion to `IHSAN_DEMO_PLAN.md` and `IHSAN_DEMO_SCRIPT.md`.
 
 ## Shipped
@@ -40,12 +40,22 @@ Ran the presenter script end to end: the offline walkthrough, the dashboard, the
 - **Live card (2026-12-11):** `--send mail-1` published the card on the **first attempt** (id `ap-1-…`, kind `ihsan_demo`, surface `workspace`); it was **held** in the rehearsal (`sent: False`, audit outcome `declined`) and the approval store was left **clean**. The Day-3 delivery race did not recur; the desktop/phone paint is inferred from delivery to the relay, not observed from the code backend.
 - **Card hardening verified (2026-12-11):** a planted stale demo card was **cleared before** the real one was published; `--send mail-1` published `ap-1-…`, was **approved** (`sent: True`, audit outcome `approved`, approver `ceo`), and the relay store was left **clean**.
 - **Gaps closed by the run-through:** the deal note gained `## Summary` and `## Assumptions and sources`; each voice action now carries an **owner and a due date**; the briefing gained meeting **prep** and `## Overdue commitments` became **`## Urgent tasks (with owners)`** (owner + due + status).
-- **Open gaps:** Scene 0 relies on a workspace Home the demo is not wired into; the writer is a stand-in, not Claude.
+- **Open gaps:** Scene 0's banner is now on Home when `FREEDA_IHSAN_DEMO` is on (wired 2026-12-11); the writer is a stand-in, not Claude.
+
+## Wired into the workspace (2026-12-11)
+The demo is reachable from the running workspace, behind **`FREEDA_IHSAN_DEMO`** (unset by default, so the normal workspace is unchanged).
+
+- **`wiring.py`** — `enabled()`, `banner_html()` and `open_dashboard()`; no network, no new authority.
+- **Home banner** — `workspace_home.html` carries a `<!--FREEDA_IHSAN_DEMO-->` marker; `WorkspaceApi.home_html()` fills it with the one-line banner (`Integrations simulated for this demo`) and an **Open demo dashboard** button, or with `""` when off.
+- **Dashboard bridge** — the button posts `{freeda:'ihsan_dashboard'}` to the host; `workspace_improvements.html` handles it and calls `WorkspaceApi.ihsan_demo_dashboard()`, which writes the dashboard and opens it. The method is a no-op (`ok: false`) when the flag is off.
+- **Verified:** `tests/test_ihsan_demo.py` **53 passed**; `tests/test_workspace_improved.py` adds 3 (same 3 pre-existing failures); full suite **1,505 passed, 5 failed**. `home_html()` shows the banner only with the flag on.
+- **Restart:** the **mobile bridge** was restarted in place (SIGHUP; PID 83058 preserved, port 18789 open after 6 s). The **desktop workspace must be restarted by the owner** to load the new `workspace.py` + `workspace_improvements.html`; it is not live until then.
+- **Scope note:** Home widget actions (including this button) are handled by the improved workspace's page, which is the one running; the classic `workspace.py` Home has no message handler.
 
 ## Design notes
 - **Safe default:** any action not in the registry is Level 3; Level 3 is refused **before** any card.
 - **One send path:** `send_draft` is the only place `mark_sent` runs, and it runs only inside `gate.run("send_email", fn=...)` after approval and after the DLP check.
-- **Classification is demo-local:** the label logic lives in `freeda_core/ihsan_demo/classification.py` (engagement material). Production promotes it to `freeda_core/classification.py` with an enforced DLP engine (`IHSAN_BUILD_PLAN.md` §3.4); nothing here is wired into the running assistant.
+- **Classification is demo-local:** the label logic lives in `freeda_core/ihsan_demo/classification.py` (engagement material). Production promotes it to `freeda_core/classification.py` with an enforced DLP engine (`IHSAN_BUILD_PLAN.md` §3.4); it is wired into the workspace only behind `FREEDA_IHSAN_DEMO` (off by default).
 - **The writer flags off:** `FREEDA_IHSAN_DEMO_MODEL` is unset by default, so the walkthrough and every test use the deterministic templates and today's behaviour is unchanged. The flag only adds a model call; it cannot widen authority or egress.
 - **Offline by default:** the workflows take an optional `writer`/`client` hook, so the model (or a fake) replaces the template without changing the workflow or its tests.
 - **The card is defended:** the relay is retried on a transient publish failure, a stale demo card is cleared before a new one is raised, and the demo withdraws its own card when the wait ends, so the relay store is left clean. Only demo-kind cards are touched; the product relay (`approval_relay.py`) is unchanged.
@@ -54,7 +64,7 @@ Ran the presenter script end to end: the offline walkthrough, the dashboard, the
 
 ## Not done yet / next
 1. **The writer is a stand-in**, not Claude: production replaces the `utility` tier with the client's enterprise, no-training route (`IHSAN_BUILD_PLAN.md` §6). The demo should name the stand-in out loud.
-2. **Not wired into the running assistant**, so no process restart is needed yet.
+2. **Owner restart:** the desktop workspace loads the new wiring only after the owner restarts it; the bridge is already restarted.
 
 ## How to run
 ```
@@ -62,5 +72,6 @@ PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo            # the walkthr
 FREEDA_IHSAN_DEMO_MODEL=1 PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo   # with the model writer
 PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --dashboard [--open]         # write (and optionally open) the dashboard
 PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --send mail-1   # a real card (desktop/phone)
+FREEDA_IHSAN_DEMO=1 PYTHONPATH=. .venv/bin/python -m workspace-improved   # the workspace with the demo on Home (then restart it)
 PYTHONPATH=. .venv/bin/python -m pytest tests/test_ihsan_demo.py -q
 ```
