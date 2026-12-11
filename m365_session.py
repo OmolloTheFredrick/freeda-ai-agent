@@ -105,3 +105,25 @@ def call_text(tool: str, args: dict) -> str:
 def tools() -> List[str]:
     """The tool names the server advertises (``tools/list``)."""
     return mcp_stdio.run_blocking(_SESSION.list_tools)
+
+
+def owner_only_error() -> str:
+    """An error string when the caller is not the owner, else ''."""
+    try:
+        from freeda_core import access
+
+        principal = access.effective()
+    except Exception:  # noqa: BLE001 - an unset principal is the local owner
+        return ""
+    if str(getattr(principal, "role", "") or "") != "owner":
+        return "Microsoft 365 is owner-only."
+    return ""
+
+
+def gate() -> str:
+    """The first reason M365 cannot run now (off / not ready / not owner), else ''."""
+    if not enabled():
+        return "The Microsoft 365 account is off (set FREEDA_OFFICE_365=1)."
+    if not available():
+        return setup_hint() or "office-connect is not ready."
+    return owner_only_error()

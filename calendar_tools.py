@@ -7,6 +7,7 @@ merged agenda.
 """
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import datetime, timedelta
 from typing import Any, Optional
@@ -14,6 +15,8 @@ from typing import Any, Optional
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
+import m365_calendar
+import m365_session
 from freeda_core import access
 from freeda_core import calendar as store
 
@@ -98,6 +101,33 @@ def _line(row: dict[str, Any]) -> str:
     return f"- {when} [{label}] {row['title']}{tail}"
 
 
+def _source(args: dict) -> str:
+    """Which calendars a read covers: local, outlook, or both (default)."""
+    src = str(args.get("source") or "").strip().lower()
+    return src if src in ("local", "outlook", "all") else "all"
+
+
+def _range_for(action: str, args: dict) -> tuple[str, str]:
+    """The ISO date range (start, end) an action covers, for the M365 query."""
+    now = time.time()
+    if action == "upcoming":
+        days = max(1, int(float(args.get("days") or 7)))
+        start, end = now, now + days * 86400
+    elif action == "list":
+        raw = str(args.get("date") or "").strip().lower()
+        days = max(1, int(float(args.get("days") or 1)))
+        anchor = now if raw in ("", "today") else (_when({"start": raw}) or now)
+        start, end = store.day_bounds(anchor)
+        end = end + (days - 1) * 86400
+    else:
+        start, end = store.day_bounds(now)
+
+    def iso(ts: float) -> str:
+        return time.strftime("%Y-%m-%d", time.localtime(ts))
+
+    return iso(start), iso(end)
+
+
 class CalendarTool(BaseTool):
     name = "calendar"
     description = (
@@ -107,13 +137,19 @@ class CalendarTool(BaseTool):
         "Actions: add (title; start=ISO 8601, YYYY-MM-DD, HH:MM or epoch, or "
         "in_minutes/in_hours/in_days; duration_minutes (60); all_day; location; "
         "link; notes), edit (id plus any field), delete (id), today, upcoming "
-        "(days=7), list (date=today|YYYY-MM-DD, days=1)."
+        "(days=7), list (date=today|YYYY-MM-DD, days=1), calendars (list the "
+        "Microsoft 365 calendars). source=local|outlook|all (default all) also "
+        "reads the Microsoft 365 calendars (owner-only, FREEDA_OFFICE_365)."
     )
     parameters = {
         "type": "object",
         "properties": {
             "action": {"type": "string",
-                       "enum": ["add", "edit", "delete", "today", "upcoming", "list"]},
+                       "enum": ["add", "edit", "delete", "today", "upcoming", "list",
+                                "calendars"]},
+            "source": {"type": "string", "enum": ["local", "outlook", "all"],
+                       "description": ("Which calendars a read covers (default all): "
+                                       "local, outlook (Microsoft 365), or both.")},
             "id": {"type": "string", "description": "Event id (edit/delete)."},
             "title": {"type": "string"},
             "start": {"type": "string", "description": "ISO 8601, YYYY-MM-DD, HH:MM or epoch."},
@@ -135,11 +171,41 @@ class CalendarTool(BaseTool):
     async def execute(self, call_id: str, args: dict) -> ToolResult:
         action = str(args.get("action") or "").strip().lower()
         try:
+            if action == "calendars":
+                return await self._calendars()
+            source = _source(args)
+            if action in ("today", "upcoming", "list") and source != "local":
+                return await self._agenda(action, args, source)
             return self._run(action, args)
         except PermissionError as exc:
             return ToolResult.text(str(exc), is_error=True)
         except (ValueError, KeyError) as exc:
             return ToolResult.text(str(exc), is_error=True)
+
+    @staticmethod
+    async def _calendars() -> ToolResult:
+        gate = m365_session.gate()
+        if gate:
+            return ToolResult.text(gate, is_error=True)
+        text = await asyncio.to_thread(m365_calendar.calendars_text)
+        return ToolResult.text("Microsoft 365 calendars:\n" + text)
+
+    async def _agenda(self, action: str, args: dict, source: str) -> ToolResult:
+        """The local agenda, the Outlook events, or both (the common place)."""
+        gate = m365_session.gate()
+        if source == "outlook" and gate:
+            return ToolResult.text(gate, is_error=True)
+        parts: list[str] = []
+        if source != "outlook":
+            parts.append(self._run(action, args).content[0]["text"])
+        if source == "outlook" or not gate:
+            start, end = _range_for(action, args)
+            try:
+                text = await asyncio.to_thread(m365_calendar.events_text, start, end)
+            except Exception as exc:  # noqa: BLE001 - one source must not blank the rest
+                text = f"failed: {type(exc).__name__}: {exc}"
+            parts.append("Outlook:\n" + text)
+        return ToolResult.text("\n\n".join(p for p in parts if p))
 
     @staticmethod
     def _run(action: str, args: dict) -> ToolResult:

@@ -29,19 +29,6 @@ WRITES = ("send", "draft", "reply", "apply")
 _APPLY_OPS = ("archive", "read", "unread", "trash", "label")
 
 
-def owner_only_error() -> str:
-    """An error string when the caller is not the owner, else ''."""
-    try:
-        from freeda_core import access
-
-        principal = access.effective()
-    except Exception:  # noqa: BLE001 - an unset principal is the local owner
-        return ""
-    if str(getattr(principal, "role", "") or "") != "owner":
-        return "Microsoft 365 is owner-only."
-    return ""
-
-
 class OutlookMail:
     """The Outlook mailbox behind the ``email`` tool."""
 
@@ -72,11 +59,7 @@ class OutlookMail:
     # -- gating ------------------------------------------------------------
     @staticmethod
     def _gate() -> str:
-        if not m365_session.enabled():
-            return "The Outlook account is off (set FREEDA_OFFICE_365=1)."
-        if not m365_session.available():
-            return m365_session.setup_hint() or "office-connect is not ready."
-        return owner_only_error()
+        return m365_session.gate()
 
     @staticmethod
     def _unsupported(action: str) -> str:
