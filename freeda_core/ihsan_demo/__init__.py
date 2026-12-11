@@ -3,8 +3,9 @@
 This package holds the demo's *control model* (Level 1/2/3, enforced in code), a
 local stand-in for Microsoft 365, four deterministic workflows, and the bridge
 that raises a real approval card for a Level 2 action (desktop + phone). It is
-engagement demo material, not a Freeda product feature, and it is not wired into
-the running assistant yet.
+engagement demo material, not a Freeda product feature. It is wired into the
+workspace behind the ``FREEDA_IHSAN_DEMO`` flag (see ``wiring.py``) and is off by
+default, so the normal workspace is unchanged.
 
 Run the scenario:
 

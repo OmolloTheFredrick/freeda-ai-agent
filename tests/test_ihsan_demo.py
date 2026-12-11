@@ -587,3 +587,26 @@ def test_ask_via_ui_withdraws_its_own_card(monkeypatch, freeda_home):
     finally:
         approvals.BROKER.clear_sink()
     assert withdrawn and withdrawn[0].startswith("ap-")   # its own card was withdrawn
+
+
+# ------------------------------------------------- workspace wiring (flag-gated)
+def test_wiring_is_off_by_default(monkeypatch):
+    from freeda_core.ihsan_demo import wiring
+    monkeypatch.delenv(wiring.FLAG, raising=False)
+    assert wiring.enabled() is False
+    assert wiring.banner_html() == ""
+    assert wiring.open_dashboard()["ok"] is False
+
+
+def test_wiring_banner_and_dashboard_when_enabled(monkeypatch, freeda_home):
+    from freeda_core.ihsan_demo import dashboard, wiring
+    monkeypatch.setenv(wiring.FLAG, "1")
+    banner = wiring.banner_html()
+    assert wiring.BANNER_ID in banner
+    assert "Integrations simulated for this demo" in banner
+    assert "ihsan_dashboard" in banner                    # the button posts to the host
+    monkeypatch.setattr(dashboard, "open_in_browser", lambda target=None: True)
+    reset()
+    out = wiring.open_dashboard()
+    assert out["ok"] is True and out["opened"] is True
+    assert Path(out["path"]).name == "dashboard.html" and Path(out["path"]).exists()

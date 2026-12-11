@@ -1870,7 +1870,7 @@
     const msg = e && e.data;
     if (!msg || (msg.freeda !== 'notifications' && msg.freeda !== 'reminders'
                  && msg.freeda !== 'tasks' && msg.freeda !== 'calendar'
-                 && msg.freeda !== 'career')) return;
+                 && msg.freeda !== 'career' && msg.freeda !== 'ihsan_dashboard')) return;
     const frame = document.getElementById('homeFrame');
     if (frame && e.source && frame.contentWindow && e.source !== frame.contentWindow) return;
     try {
@@ -1932,6 +1932,9 @@
             { freeda: 'career_apply', req: msg.req, data: data || {} }, '*');
           return;   // the approval cards come through the broker, not a re-render
         }
+      } else if (msg.freeda === 'ihsan_dashboard') {
+        await bridgeCall('ihsan_demo_dashboard');
+        return;   // opens the dashboard in the browser; no Home reload needed
       } else {
         if (msg.action === 'add') await bridgeCall('reminders_add', String(msg.text || ''), String(msg.due || ''));
         else if (msg.action === 'done' && msg.id) await bridgeCall('reminders_done', String(msg.id));

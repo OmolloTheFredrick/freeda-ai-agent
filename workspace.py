@@ -4432,6 +4432,23 @@ def _home_page() -> str:
     return _HOME_PAGE
 
 
+def _ihsan_demo_banner() -> str:
+    """The Ihsan demo banner for Home, or "" (demo mode off / demo unavailable).
+
+    Behind ``FREEDA_IHSAN_DEMO`` so the normal Home is unchanged, and guarded so a
+    broken demo can never take the Home page down.
+    """
+    if str(os.environ.get("FREEDA_IHSAN_DEMO", "")).strip().lower() not in (
+            "1", "true", "yes", "on"):
+        return ""
+    try:
+        from freeda_core.ihsan_demo import wiring
+
+        return wiring.banner_html()
+    except Exception:  # noqa: BLE001 - a broken demo must never break Home
+        return ""
+
+
 _LEVEL_STYLE = {
     "info": ("bg-[#38bdf8]", "bg-sky-500/15 border border-sky-400/30 text-sky-300"),
     "success": ("bg-emerald-400", "bg-emerald-500/15 border border-emerald-400/30 text-emerald-400"),
@@ -6786,7 +6803,17 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_CALENDAR_BADGE-->", calendar["badge"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_DATE-->", calendar["date"], 1)
         page = page.replace("<!--FREEDA_HOME_ORB-->", _home_orb_page(), 1)
+        page = page.replace("<!--FREEDA_IHSAN_DEMO-->", _ihsan_demo_banner(), 1)
         return page
+
+    def ihsan_demo_dashboard(self) -> dict[str, Any]:
+        """Write and open the Ihsan demo dashboard (no-op unless demo mode is on)."""
+        try:
+            from freeda_core.ihsan_demo import wiring
+
+            return wiring.open_dashboard()
+        except Exception as exc:  # noqa: BLE001 - never break the workspace
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
     def notifications_delete(self, nid: str = "") -> dict[str, Any]:
         """Delete one Home notification (owner only); the widget calls this."""

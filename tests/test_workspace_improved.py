@@ -653,3 +653,37 @@ def test_the_orb_card_role_is_orb_only_and_centred():
     # The glow is faded before the canvas boundary (its halo would be cut off).
     assert "body.orb-card #c" in page
     assert "mask-image: radial-gradient(circle at 50% 50%, #000 52%, transparent 86%)" in page
+
+
+# ---------------------------------------------------------------------------
+# Ihsan demo wiring (behind FREEDA_IHSAN_DEMO)
+# ---------------------------------------------------------------------------
+def test_home_html_shows_the_demo_banner_only_in_demo_mode(improved, monkeypatch):
+    import workspace
+
+    monkeypatch.delenv("FREEDA_IHSAN_DEMO", raising=False)
+    off = workspace.WorkspaceApi().home_html()
+    assert "<!--FREEDA_IHSAN_DEMO-->" not in off          # marker replaced
+    assert "ihsanDemoBanner" not in off
+
+    monkeypatch.setenv("FREEDA_IHSAN_DEMO", "1")
+    on = workspace.WorkspaceApi().home_html()
+    assert "ihsanDemoBanner" in on
+    assert "Integrations simulated for this demo" in on
+    assert "ihsan_dashboard" in on                        # the button posts to the host
+
+
+def test_the_workspace_has_the_demo_dashboard_bridge(improved):
+    import workspace
+
+    assert hasattr(workspace.WorkspaceApi, "ihsan_demo_dashboard")
+    page = improved.build_page()
+    assert "msg.freeda !== 'ihsan_dashboard'" in page
+    assert "bridgeCall('ihsan_demo_dashboard')" in page
+
+
+def test_the_demo_dashboard_bridge_is_a_noop_when_off(improved, monkeypatch):
+    import workspace
+
+    monkeypatch.delenv("FREEDA_IHSAN_DEMO", raising=False)
+    assert workspace.WorkspaceApi().ihsan_demo_dashboard()["ok"] is False
