@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 import gmail_inbox
+import m365_calendar
+import m365_session
 import macos_app
 import inplace_restart
 import webview
@@ -4631,9 +4633,49 @@ def _inbox_cache_fetch() -> dict[str, Any]:
         return dict(_INBOX_CACHE)
 
 
+_OUTLOOK_CAL_LOCK = threading.Lock()
+_OUTLOOK_CAL_CACHE: dict[str, Any] = {"at": 0.0, "rows": [], "error": "", "status": "cold"}
+_OUTLOOK_CAL_TTL = 120.0
+
+
+def _outlook_calendar_state() -> dict[str, Any]:
+    """Today's Outlook events from the cache: the rows and whether to refresh."""
+    if not (m365_session.enabled() and m365_session.available()):
+        return {"rows": [], "refresh": "0"}
+    with _OUTLOOK_CAL_LOCK:
+        snap = dict(_OUTLOOK_CAL_CACHE)
+    fresh = (snap.get("status") == "ready"
+             and (time.time() - float(snap.get("at") or 0.0)) < _OUTLOOK_CAL_TTL)
+    return {"rows": list(snap.get("rows") or []), "refresh": "0" if fresh else "1"}
+
+
+def _outlook_calendar_fetch() -> dict[str, Any]:
+    """Read today's Outlook events into the cache (bridge thread only)."""
+    import datetime as _dt
+
+    today = _dt.date.today().isoformat()
+    try:
+        rows, error = m365_calendar.fetch_events(today, today, limit=50)
+    except Exception as exc:  # noqa: BLE001 - a read must never break the bridge
+        rows, error = [], f"{type(exc).__name__}: {exc}"
+    with _OUTLOOK_CAL_LOCK:
+        _OUTLOOK_CAL_CACHE.update({"at": time.time(), "rows": rows, "error": error,
+                                   "status": "ready"})
+        return dict(_OUTLOOK_CAL_CACHE)
+
+
+def _outlook_calendar_row(row: dict[str, Any]) -> dict[str, Any]:
+    """One Outlook event as a widget row (kind 'outlook')."""
+    detail = " · ".join(t for t in (str(row.get("location") or ""),
+                                    "Teams" if row.get("teams") else "") if t)
+    return {"kind": "outlook", "id": str(row.get("id") or ""),
+            "title": str(row.get("subject") or "(no subject)"),
+            "start": int(row.get("start") or 0), "end": int(row.get("end") or 0),
+            "all_day": bool(row.get("all_day")), "detail": detail, "notes": ""}
+
+
 def _human_due(epoch: Any) -> str:
     import time as _time
-
     try:
         ts = int(epoch)
     except (TypeError, ValueError):
@@ -4757,7 +4799,7 @@ def _calendar_html() -> dict[str, Any]:
     import time
 
     empty = {"rows": '<p class="py-3 text-xs text-[#7f8ca8]">Nothing scheduled today.</p>',
-             "badge": "Nothing today", "date": ""}
+             "badge": "Nothing today", "date": "", "refresh": "0"}
     try:
         from freeda_core import calendar as store
 
@@ -4792,9 +4834,11 @@ def _calendar_html() -> dict[str, Any]:
             "event": "bg-sky-500/15 border border-sky-400/30 text-sky-300",
             "reminder": "bg-amber-500/15 border border-amber-400/30 text-amber-300",
             "task": "bg-emerald-500/15 border border-emerald-400/30 text-emerald-300",
+            "outlook": "bg-violet-500/15 border border-violet-400/30 text-violet-300",
         }[kind]
         time_cls = ("text-sky-300" if kind == "event"
-                    else "text-amber-300" if kind == "reminder" else "text-emerald-300")
+                    else "text-amber-300" if kind == "reminder"
+                    else "text-emerald-300" if kind == "task" else "text-violet-300")
         next_chip = ('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border '
                      'border-emerald-400/30 text-[10px] font-mono text-emerald-400 shrink-0">'
                      'Next</span>' if row["id"] == next_event else "")
@@ -4823,10 +4867,14 @@ def _calendar_html() -> dict[str, Any]:
             '</div>'
         )
 
+    outlook = _outlook_calendar_state()
+    rows = rows + [_outlook_calendar_row(r) for r in outlook["rows"]]
+
     return {
-        "rows": "".join(row_html(r) for r in rows[:12]),
+        "rows": "".join(row_html(r) for r in rows[:16]),
         "badge": f"{len(rows)} today" if rows else "Nothing today",
         "date": date_label,
+        "refresh": outlook["refresh"],
     }
 
 
@@ -6925,6 +6973,7 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_CALENDAR-->", calendar["rows"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_BADGE-->", calendar["badge"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_DATE-->", calendar["date"], 1)
+        page = page.replace("<!--FREEDA_CALENDAR_REFRESH-->", calendar.get("refresh", "0"), 1)
         page = page.replace("<!--FREEDA_HOME_ORB-->", _home_orb_page(), 1)
         return page
 
@@ -6939,6 +6988,16 @@ class WorkspaceApi:
     def notifications_mark_all_read(self) -> dict[str, Any]:
         """Mark every Home notification read (owner only)."""
         return self._notification_action("read_all", "")
+
+    def outlook_calendar_refresh(self) -> dict[str, Any]:
+        """Refresh today's Outlook events for the Home calendar widget (owner only)."""
+        if not m365_session.enabled():
+            return {"ok": False, "error": "the Microsoft 365 account is off"}
+        if not m365_session.available() or m365_session.owner_only_error():
+            return {"ok": False, "error": m365_session.setup_hint() or "not ready"}
+        snap = _outlook_calendar_fetch()
+        return {"ok": not snap.get("error"), "count": len(snap.get("rows") or []),
+                "error": snap.get("error") or ""}
 
     def inbox_refresh(self) -> dict[str, Any]:
         """Refresh the Home inbox cache (owner only); the card's Refresh calls this.

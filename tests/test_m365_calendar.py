@@ -139,3 +139,114 @@ def test_calendars_text_formats_names(m365_on, monkeypatch):
                         lambda tool, args: json.dumps([{"name": "Calendar"}, {"name": "Holidays"}]))
     text = m365_calendar.calendars_text()
     assert "- Calendar" in text and "- Holidays" in text
+
+
+# ---------------------------------------------------------------------------
+# Outlook event writes (card-gated)
+# ---------------------------------------------------------------------------
+class _Decision:
+    def __init__(self, approved=True, reason="ok"):
+        self.approved = approved
+        self.reason = reason
+
+
+def _patch_approval(monkeypatch, approved=True):
+    import approvals
+
+    cards = []
+
+    def fake(**kw):
+        cards.append(kw)
+        return _Decision(approved=approved, reason="no" if not approved else "ok")
+
+    monkeypatch.setattr(approvals, "request_approval", fake)
+    return cards
+
+
+_ADD = {"action": "add", "source": "outlook", "title": "Sync", "start": "2026-12-12 10:00"}
+
+
+def test_outlook_add_confirms_then_creates(m365_on, monkeypatch):
+    cards = _patch_approval(monkeypatch, approved=True)
+    calls = _patch_transport(monkeypatch)
+    out = _run(calendar_tools.CalendarTool().execute("c", dict(_ADD)))
+    assert calls and calls[0][0] == "o365_create_event"
+    assert calls[0][1]["subject"] == "Sync" and "start" in calls[0][1]
+    assert len(cards) == 1 and not out.is_error
+
+
+def test_outlook_add_refused_without_approval(m365_on, monkeypatch):
+    _patch_approval(monkeypatch, approved=False)
+    calls = _patch_transport(monkeypatch)
+    out = _run(calendar_tools.CalendarTool().execute("c", dict(_ADD)))
+    assert "Not added" in _text(out) and calls == []
+
+
+def test_outlook_add_needs_a_title(m365_on, monkeypatch):
+    _patch_approval(monkeypatch, approved=True)
+    out = _run(calendar_tools.CalendarTool().execute(
+        "c", {"action": "add", "source": "outlook", "start": "2026-12-12 10:00"}))
+    assert out.is_error and "title" in _text(out)
+
+
+def test_outlook_edit_confirms_then_updates(m365_on, monkeypatch):
+    _patch_approval(monkeypatch, approved=True)
+    calls = _patch_transport(monkeypatch)
+    out = _run(calendar_tools.CalendarTool().execute(
+        "c", {"action": "edit", "source": "outlook", "id": "EV1", "title": "Renamed"}))
+    assert calls and calls[0][0] == "o365_update_event"
+    assert calls[0][1]["event_id"] == "EV1" and calls[0][1]["subject"] == "Renamed"
+
+
+def test_outlook_delete_is_not_available(m365_on, monkeypatch):
+    _patch_approval(monkeypatch, approved=True)
+    out = _run(calendar_tools.CalendarTool().execute(
+        "c", {"action": "delete", "source": "outlook", "id": "EV1"}))
+    assert out.is_error and "delete" in _text(out).lower()
+
+
+def test_outlook_write_refused_when_off(monkeypatch):
+    monkeypatch.delenv(m365_session.ENV_FLAG, raising=False)
+    out = _run(calendar_tools.CalendarTool().execute("c", dict(_ADD)))
+    assert out.is_error and "off" in _text(out)
+
+
+# ---------------------------------------------------------------------------
+# The Home calendar widget
+# ---------------------------------------------------------------------------
+def _reset_cal_cache():
+    import workspace
+
+    with workspace._OUTLOOK_CAL_LOCK:
+        workspace._OUTLOOK_CAL_CACHE.update(
+            {"at": 0.0, "rows": [], "error": "", "status": "cold"})
+
+
+def test_home_widget_merges_outlook_events(m365_on, monkeypatch):
+    import time
+
+    import m365_calendar as cal
+    import workspace
+
+    _reset_cal_cache()
+    monkeypatch.setattr(m365_session, "available", lambda: True)
+    now = int(time.time())
+    monkeypatch.setattr(cal, "fetch_events", lambda s, e, limit=50: ([{
+        "id": "e1", "subject": "Standup", "start": now, "end": now + 1800,
+        "all_day": False, "location": "Room 1", "teams": True}], ""))
+    workspace._outlook_calendar_fetch()
+    page = workspace.WorkspaceApi().home_html()
+    assert "Standup" in page and ">Outlook<" in page
+    assert "<!--FREEDA_CALENDAR_REFRESH-->" not in page
+    assert 'id="cal-state" hidden data-refresh="0"' in page
+    _reset_cal_cache()
+
+
+def test_home_widget_has_no_outlook_rows_when_off(monkeypatch):
+    import workspace
+
+    _reset_cal_cache()
+    monkeypatch.delenv(m365_session.ENV_FLAG, raising=False)
+    page = workspace.WorkspaceApi().home_html()
+    assert ">Outlook<" not in page
+    assert "<!--FREEDA_CALENDAR_REFRESH-->" not in page

@@ -128,6 +128,11 @@ def _range_for(action: str, args: dict) -> tuple[str, str]:
     return iso(start), iso(end)
 
 
+def _iso_local(ts: int) -> str:
+    """An epoch as a local ISO 8601 datetime (with offset) for the M365 API."""
+    return datetime.fromtimestamp(int(ts)).astimezone().isoformat()
+
+
 class CalendarTool(BaseTool):
     name = "calendar"
     description = (
@@ -139,7 +144,8 @@ class CalendarTool(BaseTool):
         "link; notes), edit (id plus any field), delete (id), today, upcoming "
         "(days=7), list (date=today|YYYY-MM-DD, days=1), calendars (list the "
         "Microsoft 365 calendars). source=local|outlook|all (default all) also "
-        "reads the Microsoft 365 calendars (owner-only, FREEDA_OFFICE_365)."
+        "reads the Microsoft 365 calendars (owner-only, FREEDA_OFFICE_365); "
+        "source=outlook on add/edit writes an Outlook event, behind an approval card."
     )
     parameters = {
         "type": "object",
@@ -174,6 +180,8 @@ class CalendarTool(BaseTool):
             if action == "calendars":
                 return await self._calendars()
             source = _source(args)
+            if action in ("add", "edit", "delete") and source == "outlook":
+                return await self._outlook_write(action, args)
             if action in ("today", "upcoming", "list") and source != "local":
                 return await self._agenda(action, args, source)
             return self._run(action, args)
@@ -206,6 +214,76 @@ class CalendarTool(BaseTool):
                 text = f"failed: {type(exc).__name__}: {exc}"
             parts.append("Outlook:\n" + text)
         return ToolResult.text("\n\n".join(p for p in parts if p))
+
+    async def _outlook_write(self, action: str, args: dict) -> ToolResult:
+        """Create/update an Outlook event, behind an approval card (delete: none)."""
+        gate = m365_session.gate()
+        if gate:
+            return ToolResult.text(gate, is_error=True)
+        if action == "delete":
+            return ToolResult.text(
+                "Outlook event delete is not available (office-connect has no "
+                "delete-event tool).", is_error=True)
+        title = str(args.get("title") or args.get("text") or "").strip()
+
+        if action == "add":
+            start = _when(args)
+            if not title or start is None:
+                return ToolResult.text("add needs a title and a start time", is_error=True)
+            end = _when(args, "end") or start + int(float(args.get("duration_minutes") or 60) * 60)
+            summary = (f"Add '{title}' {_human(start)}–{_human(end, clock_only=True)} "
+                       "to the Outlook calendar")
+            ok, reason = await self._approve(
+                title="Freeda wants to add an Outlook event",
+                summary=summary, meta=[{"label": "Account", "value": "Outlook",
+                                        "icon": "calendar"}],
+                approve="Add event", kind="office_calendar")
+            if not ok:
+                return ToolResult.text(f"Not added: {reason}.")
+            text = await asyncio.to_thread(
+                m365_calendar.create_event, subject=title,
+                start_iso=_iso_local(start), end_iso=_iso_local(end),
+                body=str(args.get("notes") or ""), location=str(args.get("location") or ""),
+                all_day=bool(args.get("all_day")))
+            return ToolResult.text(f"Added Outlook event '{title}'. {text}")
+
+        eid = str(args.get("id") or "").strip()
+        if not eid:
+            return ToolResult.text("edit needs an id", is_error=True)
+        summary = f"Update the Outlook event {eid}"
+        ok, reason = await self._approve(
+            title="Freeda wants to update an Outlook event",
+            summary=summary, meta=[{"label": "Account", "value": "Outlook", "icon": "calendar"},
+                                   {"label": "Event", "value": eid[:24], "icon": "calendar"}],
+            approve="Update", kind="office_calendar")
+        if not ok:
+            return ToolResult.text(f"Not updated: {reason}.")
+        fields: dict[str, Any] = {}
+        if args.get("title") not in (None, ""):
+            fields["subject"] = str(args["title"])
+        if _when(args) is not None:
+            fields["start"] = _iso_local(_when(args))
+        if _when(args, "end") is not None:
+            fields["end"] = _iso_local(_when(args, "end"))
+        if args.get("notes") not in (None, ""):
+            fields["body"] = str(args["notes"])
+        if args.get("location") not in (None, ""):
+            fields["location"] = str(args["location"])
+        if args.get("all_day") is not None:
+            fields["is_all_day"] = bool(args["all_day"])
+        text = await asyncio.to_thread(m365_calendar.update_event, event_id=eid, **fields)
+        return ToolResult.text(f"Updated Outlook event {eid}. {text}")
+
+    @staticmethod
+    async def _approve(*, title: str, summary: str, meta: list,
+                       approve: str, kind: str) -> tuple[bool, str]:
+        import approvals
+
+        decision = await asyncio.to_thread(
+            approvals.request_approval, title=title, message=summary, code=summary,
+            meta=meta, question=summary, approve_label=approve, deny_label="Cancel",
+            kind=kind)
+        return bool(decision.approved), str(getattr(decision, "reason", ""))
 
     @staticmethod
     def _run(action: str, args: dict) -> ToolResult:

@@ -753,3 +753,15 @@ def test_home_inbox_refresh_is_wired_through_the_host(improved):
     assert "msg.freeda !== 'inbox'" in page
     assert "bridgeCall('inbox_refresh')" in page
     assert "notifyInbox('refresh')" in workspace._home_page()
+
+
+def test_home_outlook_calendar_refresh_is_wired_through_the_host(improved):
+    """The calendar widget posts an Outlook refresh; the host bridges it."""
+    import workspace
+
+    page = improved.build_page()
+    assert "msg.freeda !== 'outlook_calendar'" in page
+    assert "bridgeCall('outlook_calendar_refresh')" in page
+    assert "outlook_calendar" in workspace._home_page()
+    # The widget's refresh marker is always replaced on render.
+    assert "<!--FREEDA_CALENDAR_REFRESH-->" not in workspace.WorkspaceApi().home_html()

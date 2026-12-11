@@ -917,6 +917,7 @@
               </div>
               <p id="meetingBriefNotes" class="text-[#cbd5e1] leading-relaxed"></p>
             </div>
+            <span id="cal-state" hidden data-refresh="<!--FREEDA_CALENDAR_REFRESH-->"></span>
           </article>
 
           <!-- NOTIFICATIONS WIDGET -->
@@ -3287,6 +3288,20 @@
         window.__freedaInboxAsked = true;
         notifyInbox('refresh');
       }
+    })();
+  </script>
+  <script>
+    // The Home calendar widget reads today's Outlook events from a server cache;
+    // when the page needs fresh data it asks the host to fetch and re-render.
+    (function () {
+      var state = document.getElementById('cal-state');
+      if (!state || state.getAttribute('data-refresh') !== '1' || window.__freedaCalAsked) return;
+      window.__freedaCalAsked = true;
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ freeda: 'outlook_calendar', action: 'refresh' }, '*');
+        }
+      } catch (e) {}
     })();
   </script>
 </body>
