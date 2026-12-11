@@ -1,3 +1,24 @@
+## 2026-12-11 — the Home header gains a notifications bell
+
+- Why: the owner asked for a bell beside "Connected", with a white bubble showing
+  the unread count, that opens the notifications list with mark-as-read and delete.
+- What changed: `workspace_home.html` adds a white bell and white unread bubble to
+  the "Connected" row, plus a `cos-card` panel (hidden until clicked) listing the
+  notifications with the widget's read (click) and delete (×) actions and "Mark all
+  read"; the panel's rows use a `notif-bell-` class namespace so they never collide
+  with the widget's own list. `workspace.py` refactors the row markup into
+  `_notif_row_html(item, now, prefix)`, adds `_notifications_bell_html()` and fills
+  the `<!--FREEDA_NOTIF_BELL_ROWS-->`, `..._BADGE-->` and `..._COUNT-->` markers in
+  `WorkspaceApi.home_html()`. Design choice: a bell popover rather than scrolling to
+  the Notifications widget; the two lists stay in step via `readNotificationEverywhere()`
+  and `markEveryNotificationRead()`.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,460 passed / 5 failed** (the same five
+  pre-existing); `tests/test_workspace_improved.py` covers the bell's bubble, panel
+  rows and empty state.
+- Rollback: revert the commit.
+- References: none.
+
 ## 2026-12-11 — the Home inbox widget is a native card, not an iframe
 
 - Why: the first cut embedded the inbox dashboard as a full-width iframe, which
