@@ -55,8 +55,8 @@ class EmailTool(BaseTool):
         "to a girlfriend should not read like one to a recruiter or a delivery "
         "service); action=labels lists labels; action=profile shows the signed-in "
         "address; action=providers shows which transports are configured and how "
-        "a message would be routed. Pass account='outlook' to read the Microsoft "
-        "365 mailbox instead of Gmail (owner-only, read-only for now). "
+        "a message would be routed. Pass account='outlook' to use the Microsoft "
+        "365 mailbox instead of Gmail (owner-only; every write is card-confirmed). "
         "action=reply answers a message in its thread (mode='draft' or 'send'); "
         "action=draft creates a Gmail draft; action=send sends a new message, or "
         "sends an existing draft when you pass draft_id; action=send_bulk sends "
@@ -88,10 +88,10 @@ class EmailTool(BaseTool):
                 "type": "string",
                 "enum": ["gmail", "outlook"],
                 "description": (
-                    "Which mailbox a read acts on (search/read/thread/labels/"
-                    "profile). Default 'gmail'. 'outlook' is the Microsoft 365 "
-                    "mailbox: owner-only, behind FREEDA_OFFICE_365, and read-only "
-                    "for now (sends and drafts come later)."
+                    "Which mailbox a read or write acts on (search/read/thread/"
+                    "labels/profile/reply/draft/send/apply). Default 'gmail'. "
+                    "'outlook' is the Microsoft 365 mailbox: owner-only, behind "
+                    "FREEDA_OFFICE_365, and every write is confirmed on a card."
                 ),
             },
             "query": {
@@ -271,6 +271,8 @@ class EmailTool(BaseTool):
 
     # -- sending -----------------------------------------------------------
     async def _send(self, args: dict) -> ToolResult:
+        if str(args.get("account") or "").strip().lower() == email_providers.OUTLOOK:
+            return await self._outlook_backend().execute("send", {**args, "action": "send"})
         if str(args.get("draft_id") or "").strip():
             # An existing draft lives in Gmail; hand it over for its own card.
             forwarded = dict(args)
@@ -439,6 +441,8 @@ class EmailTool(BaseTool):
         return None, prepared
 
     async def _send_bulk(self, args: dict) -> ToolResult:
+        if str(args.get("account") or "").strip().lower() == email_providers.OUTLOOK:
+            return ToolResult.text("Outlook bulk send is not available yet.", is_error=True)
         items = self._bulk_items(args)
         if not items:
             return ToolResult.text(
