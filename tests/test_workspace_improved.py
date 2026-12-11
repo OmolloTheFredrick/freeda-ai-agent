@@ -732,3 +732,24 @@ def test_home_inbox_columns_are_hidden_by_default(improved):
     assert 'aria-pressed="true"' not in page
     # "Needs a reply" is never toggled off, so the widget always shows something.
     assert "Needs a reply" in page
+
+
+def test_home_inbox_is_off_by_default(improved, monkeypatch):
+    """With FREEDA_HOME_INBOX unset, the card keeps its demo body."""
+    import workspace
+
+    monkeypatch.delenv("FREEDA_HOME_INBOX", raising=False)
+    page = workspace.WorkspaceApi().home_html()
+    assert 'data-mode="demo"' in page
+    assert "<!--FREEDA_INBOX" not in page          # every inbox marker was replaced
+    assert 'id="email-inbox-card"' in page
+
+
+def test_home_inbox_refresh_is_wired_through_the_host(improved):
+    """The Home page posts an inbox refresh; the host bridges it to the API."""
+    import workspace
+
+    page = improved.build_page()
+    assert "msg.freeda !== 'inbox'" in page
+    assert "bridgeCall('inbox_refresh')" in page
+    assert "notifyInbox('refresh')" in workspace._home_page()

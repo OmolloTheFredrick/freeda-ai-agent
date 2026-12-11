@@ -257,43 +257,23 @@ class EmailSource(Source):
         except Exception:  # noqa: BLE001 - an unimportable client is simply unavailable
             return False
 
-    def _users(self):
-        if callable(self._service):
-            return self._service().users()
-        if self._service is not None:
-            return self._service.users()
-        import gmail_client
-
-        return gmail_client.build_service().users()
-
     def fetch(self, spec: QuerySpec) -> SourceResult:
-        users = self._users()
-        listing = users.messages().list(
-            userId="me", q=EMAIL_NEEDS_ACTION_QUERY, maxResults=max(1, spec.limit)
-        ).execute()
-        items = []
-        for message in listing.get("messages") or []:
-            mid = message.get("id")
-            if not mid:
-                continue
-            full = users.messages().get(
-                userId="me", id=mid, format="metadata",
-                metadataHeaders=["From", "Subject", "Date"],
-            ).execute()
-            payload = full.get("payload") or {}
-            headers = {
-                str(h.get("name", "")).lower(): str(h.get("value", ""))
-                for h in (payload.get("headers") or [])
-            }
-            items.append({
-                "title": headers.get("subject") or "(no subject)",
-                "detail": headers.get("from") or "(unknown sender)",
-                "when": headers.get("date") or "",
-                "kind": "email",
-                "id": mid,
-                "key": mid,
-            })
-        return SourceResult(self.name, items)
+        import gmail_inbox
+
+        rows, error = gmail_inbox.fetch(
+            limit=max(1, spec.limit),
+            query=EMAIL_NEEDS_ACTION_QUERY,
+            service=self._service,
+        )
+        items = [{
+            "title": row.get("subject") or "(no subject)",
+            "detail": row.get("sender") or "(unknown sender)",
+            "when": row.get("when") or "",
+            "kind": "email",
+            "id": row.get("id") or "",
+            "key": row.get("id") or "",
+        } for row in rows]
+        return SourceResult(self.name, items, error=error)
 
 
 class WorkSource(Source):

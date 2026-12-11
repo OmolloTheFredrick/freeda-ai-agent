@@ -562,10 +562,10 @@
                 <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
               </svg>
               <h3 class="text-[15px] font-semibold text-[#f8fafc]">Email Inbox</h3>
-              <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">3 Unread</span>
+              <span id="inboxBadge" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300"><!--FREEDA_INBOX_BADGE--></span>
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
-              <div class="flex items-center gap-1.5" role="group" aria-label="Show or hide inbox columns">
+              <div id="inbox-col-toggles" class="flex items-center gap-1.5" role="group" aria-label="Show or hide inbox columns">
                 <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-[#1e294f] text-[11px] font-medium text-[#7f8ca8] cursor-pointer transition-colors" data-inbox-col="folders" aria-pressed="false">Folders</button>
                 <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-[#1e294f] text-[11px] font-medium text-[#7f8ca8] cursor-pointer transition-colors" data-inbox-col="categories" aria-pressed="false">Categories</button>
                 <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-[#1e294f] text-[11px] font-medium text-[#7f8ca8] cursor-pointer transition-colors" data-inbox-col="filters" aria-pressed="false">Filters</button>
@@ -582,7 +582,9 @@
             </div>
           </div>
 
-          <div class="mt-4 grid grid-cols-1 sm:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-x-8 gap-y-5">
+          <!-- Demo body (FREEDA_HOME_INBOX off). The live Gmail list replaces it
+               when the flag is on. -->
+          <div id="inbox-demo" class="mt-4 grid grid-cols-1 sm:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-x-8 gap-y-5">
             <!-- FOLDERS -->
             <div id="inbox-col-folders" class="hidden">
               <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Folders</div>
@@ -648,6 +650,22 @@
               </div>
             </div>
           </div>
+
+          <!-- Live body (FREEDA_HOME_INBOX on): the newest unread Gmail threads. -->
+          <div id="inbox-live" class="hidden mt-4">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-mono text-[#7f8ca8]">Unread</span>
+              <button
+                id="inboxRefreshBtn"
+                type="button"
+                class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer"
+              >
+                Refresh
+              </button>
+            </div>
+            <div id="inbox-list" class="mt-2 divide-y divide-[#1e294f]"><!--FREEDA_INBOX--></div>
+          </div>
+          <span id="inbox-state" hidden data-mode="<!--FREEDA_INBOX_MODE-->" data-refresh="<!--FREEDA_INBOX_REFRESH-->"></span>
         </article>
 
         <!-- 2. RECENT WORK -->
@@ -3236,6 +3254,41 @@
           btn.classList.toggle('text-[#7f8ca8]', !on);
         });
       });
+    })();
+  </script>
+  <script>
+    // Home inbox (FREEDA_HOME_INBOX). When the flag is on the live body replaces
+    // the demo body; Refresh (and a first load that still needs data) asks the
+    // host to fetch through the bridge, since the iframe has no bridge of its own.
+    (function () {
+      var state = document.getElementById('inbox-state');
+      var card = document.getElementById('email-inbox-card');
+      if (!state || !card) return;
+      var mode = state.getAttribute('data-mode') || 'demo';
+      var needsRefresh = state.getAttribute('data-refresh') === '1';
+      function notifyInbox(action) {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ freeda: 'inbox', action: action }, '*');
+          }
+        } catch (e) {}
+      }
+      if (mode === 'live') {
+        var demo = document.getElementById('inbox-demo');
+        var live = document.getElementById('inbox-live');
+        var toggles = document.getElementById('inbox-col-toggles');
+        if (demo) demo.classList.add('hidden');
+        if (live) live.classList.remove('hidden');
+        if (toggles) toggles.classList.add('hidden');
+      }
+      var refreshBtn = document.getElementById('inboxRefreshBtn');
+      if (refreshBtn) {
+        refreshBtn.addEventListener('click', function () { notifyInbox('refresh'); });
+      }
+      if (mode === 'live' && needsRefresh && !window.__freedaInboxAsked) {
+        window.__freedaInboxAsked = true;
+        notifyInbox('refresh');
+      }
     })();
   </script>
 </body>

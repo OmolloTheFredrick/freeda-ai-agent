@@ -28,6 +28,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Optional
 
+import gmail_inbox
 import macos_app
 import inplace_restart
 import webview
@@ -4531,6 +4532,105 @@ def _notifications_bell_html() -> tuple[str, int]:
     return "\n".join(_notif_row_html(item, now, "notif-bell") for item in rows), unread
 
 
+# ---------------------------------------------------------------------------
+# Home inbox (``FREEDA_HOME_INBOX``)
+#
+# ``home_html()`` renders from this cache so the UI thread never calls Gmail;
+# ``WorkspaceApi.inbox_refresh()`` (the card's Refresh, on a bridge thread) is
+# the only writer. The flag is off by default, so the card keeps its demo body.
+# ---------------------------------------------------------------------------
+_INBOX_LOCK = threading.Lock()
+_INBOX_CACHE: dict[str, Any] = {"at": 0.0, "rows": [], "error": "", "status": "cold"}
+_INBOX_TTL = 120.0
+_INBOX_LIMIT = 5
+
+
+def _inbox_note_html(text: str) -> str:
+    import html as _html
+
+    return ('<p class="py-3 text-xs text-[#7f8ca8] leading-relaxed">'
+            + _html.escape(text) + "</p>")
+
+
+def _inbox_rows_html(rows: list[dict[str, Any]], now: float) -> str:
+    """The unread threads as rows: subject, sender + snippet, and relative age."""
+    import html as _html
+
+    parts = []
+    for item in rows:
+        mid = _html.escape(str(item.get("id") or ""))
+        sender = _html.escape(str(item.get("sender") or "")) or "(unknown sender)"
+        subject = _html.escape(str(item.get("subject") or "")) or "(no subject)"
+        snippet = _html.escape(str(item.get("snippet") or ""))
+        ts = float(item.get("ts") or 0.0)
+        when = _html.escape(_relative_age(now - ts)) if ts else ""
+        detail = sender + ((" &middot; " + snippet) if snippet else "")
+        parts.append(
+            '<a href="https://mail.google.com/mail/u/0/#inbox/' + mid + '" target="_blank" '
+            'rel="noopener" class="inbox-mail-row py-3 flex items-start justify-between gap-3 '
+            'hover:bg-[#0d2650]/40 rounded transition-colors">'
+            '<div class="flex items-start gap-3 min-w-0">'
+            '<span class="w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>'
+            '<div class="min-w-0">'
+            '<div class="text-[13px] font-medium text-[#f8fafc] truncate">' + subject + '</div>'
+            '<div class="text-xs text-[#7f8ca8] truncate">' + detail + '</div>'
+            '</div></div>'
+            '<span class="text-[11px] font-mono text-[#64748b] shrink-0">' + when + '</span>'
+            '</a>'
+        )
+    return "\n".join(parts)
+
+
+def _gmail_inbox_html() -> dict[str, str]:
+    """The Home inbox card's live state, or the demo mode when the flag is off.
+
+    Never touches the network. A cold or stale cache shows the last rows (or a
+    short loading note) and asks the page to refresh through the bridge.
+    """
+    if not gmail_inbox.enabled():
+        return {"mode": "demo", "badge": "3 Unread", "rows": "", "refresh": "0"}
+    if not gmail_inbox.available():
+        hint = gmail_inbox.setup_hint() or "Gmail is not connected."
+        return {"mode": "live", "badge": "Not set up",
+                "rows": _inbox_note_html(hint), "refresh": "0"}
+
+    with _INBOX_LOCK:
+        snap = dict(_INBOX_CACHE)
+    now = time.time()
+    ready = snap.get("status") == "ready"
+    rows = list(snap.get("rows") or [])
+    error = str(snap.get("error") or "")
+    fresh = ready and (now - float(snap.get("at") or 0.0)) < _INBOX_TTL
+
+    if rows:
+        body = _inbox_rows_html(rows, now)
+        if error:
+            body += _inbox_note_html("Showing the last list; the refresh failed: " + error)
+        return {"mode": "live", "badge": f"{len(rows)} unread",
+                "rows": body, "refresh": "0" if fresh else "1"}
+    if ready and error:
+        return {"mode": "live", "badge": "Inbox",
+                "rows": _inbox_note_html("Could not read Gmail: " + error), "refresh": "0"}
+    if ready:
+        return {"mode": "live", "badge": "All caught up",
+                "rows": _inbox_note_html("You're all caught up."),
+                "refresh": "0" if fresh else "1"}
+    return {"mode": "live", "badge": "\u2026",
+            "rows": _inbox_note_html("Loading your inbox\u2026"), "refresh": "1"}
+
+
+def _inbox_cache_fetch() -> dict[str, Any]:
+    """Read Gmail into the cache and return the new snapshot (bridge thread only)."""
+    try:
+        rows, error = gmail_inbox.fetch(limit=_INBOX_LIMIT, query=gmail_inbox.DEFAULT_QUERY)
+    except Exception as exc:  # noqa: BLE001 - a read must never break the bridge
+        rows, error = [], f"{type(exc).__name__}: {exc}"
+    with _INBOX_LOCK:
+        _INBOX_CACHE.update({"at": time.time(), "rows": rows, "error": error,
+                             "status": "ready"})
+        return dict(_INBOX_CACHE)
+
+
 def _human_due(epoch: Any) -> str:
     import time as _time
 
@@ -6787,6 +6887,11 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_NOTIF_BELL_BADGE-->", str(bell_unread), 1)
         page = page.replace("<!--FREEDA_NOTIF_BELL_COUNT-->",
                             f"{bell_unread} unread" if bell_unread else "All read", 1)
+        inbox = _gmail_inbox_html()
+        page = page.replace("<!--FREEDA_INBOX-->", inbox["rows"], 1)
+        page = page.replace("<!--FREEDA_INBOX_BADGE-->", inbox["badge"], 1)
+        page = page.replace("<!--FREEDA_INBOX_MODE-->", inbox["mode"], 1)
+        page = page.replace("<!--FREEDA_INBOX_REFRESH-->", inbox["refresh"], 1)
         rrows, rdue = _reminders_html()
         page = page.replace("<!--FREEDA_REMINDERS-->", rrows, 1)
         page = page.replace("<!--FREEDA_REMINDERS_BADGE-->", f"{rdue} due", 1)
@@ -6834,6 +6939,22 @@ class WorkspaceApi:
     def notifications_mark_all_read(self) -> dict[str, Any]:
         """Mark every Home notification read (owner only)."""
         return self._notification_action("read_all", "")
+
+    def inbox_refresh(self) -> dict[str, Any]:
+        """Refresh the Home inbox cache (owner only); the card's Refresh calls this.
+
+        Runs on a bridge thread, so the Gmail call never blocks the UI. A no-op
+        when the feature flag is off or Gmail is not configured.
+        """
+        if not gmail_inbox.enabled():
+            return {"ok": False, "error": "the Home inbox is off (FREEDA_HOME_INBOX=0)"}
+        if not gmail_inbox.available():
+            return {"ok": False,
+                    "error": gmail_inbox.setup_hint() or "Gmail is not connected."}
+        snap = _inbox_cache_fetch()
+        return {"ok": not snap.get("error"),
+                "count": len(snap.get("rows") or []),
+                "error": snap.get("error") or ""}
 
     @staticmethod
     def _notification_action(action: str, nid: str) -> dict[str, Any]:
