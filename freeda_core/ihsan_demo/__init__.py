@@ -107,7 +107,8 @@ def walkthrough() -> None:
     voice = voice_actions(tenant.voice_note().get("transcript", ""), gate=gate)
     print(f"   classification: {voice['classification']}")
     for action in voice["actions"]:
-        print(f"   {action['action']}: {action['summary']}")
+        print(f"   {action['action']}: {action['summary']} "
+              f"(owner: {action.get('owner')}, due: {action.get('due')})")
 
     print("\n3. Draft reply (held) and the approval gate")
     auditor = next((m for m in messages if "audit" in str(m.get("from", "")).lower()), None)
@@ -131,6 +132,7 @@ def walkthrough() -> None:
         note = screen_deal(deal, gate=gate, writer=note_write)
         print(f"   {note['title']}  [{note['classification']}]  "
               f"recommendation: {note['recommendation']}  writer={_writer_note(note_info)}")
+        print("\n".join("   " + line for line in note["text"].splitlines() if line.strip()))
 
     print("\n5. Daily briefing")
     brief = briefing(messages, tenant.calendar(), deal, tenant.deadlines(),

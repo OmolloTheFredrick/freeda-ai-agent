@@ -136,9 +136,11 @@ def _registers_section(registers: dict[str, Any]) -> str:
     deadlines = registers["deadlines"]
     parts.append("<h3>Compliance calendar (next 7 days)</h3>")
     if deadlines:
-        parts.append("<table><thead><tr><th>Filing</th><th>Due</th><th>Days left</th></tr></thead><tbody>")
+        parts.append("<table><thead><tr><th>Filing</th><th>Owner</th><th>Due</th>"
+                     "<th>Days left</th></tr></thead><tbody>")
         for row in deadlines:
-            parts.append(f"<tr><td>{_esc(row.get('title'))}</td><td>{_esc(row.get('due'))}</td>"
+            parts.append(f"<tr><td>{_esc(row.get('title'))}</td>"
+                         f"<td>{_esc(row.get('owner'))}</td><td>{_esc(row.get('due'))}</td>"
                          f"<td>{_esc(row.get('days_left'))}</td></tr>")
         parts.append("</tbody></table>")
     else:

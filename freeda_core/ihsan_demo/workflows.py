@@ -74,12 +74,15 @@ def voice_actions(transcript: str, *,
     actions: list[dict[str, str]] = []
     if _AUDITOR_RE.search(text) and re.search(r"reply|respond", text, re.I):
         actions.append({"action": "draft_reply", "target": "auditor",
+                        "owner": "Ihsan Fund team", "due": "today",
                         "summary": "Draft a reply to the auditor"})
     if _WATER_RE.search(text) and re.search(r"chase|follow", text, re.I):
         actions.append({"action": "follow_up", "target": "water utility manager",
+                        "owner": "Ihsan Fund team", "due": "2 working days",
                         "summary": "Chase the water utility manager"})
     if _DEAL_RE.search(text) and re.search(r"screen|review|assess", text, re.I):
         actions.append({"action": "screen_deal", "target": "cold-storage deal",
+                        "owner": "Investment team", "due": "this week",
                         "summary": "Screen the cold-storage deal"})
     return {"transcript": text, "classification": INTERNAL, "actions": actions}
 
@@ -141,15 +144,21 @@ def _default_screen(deal: dict[str, Any], recommendation: str) -> str:
     economics = deal.get("headline_economics") or {}
     risks = "\n".join(f"- {risk}" for risk in deal.get("risks") or [])
     missing = "\n".join(f"- {item} (unverified)" for item in deal.get("missing") or [])
+    summary = (f"{deal.get('title')} - {deal.get('sector')}, {deal.get('location')}. "
+               f"Ask USD {deal.get('ask_usd'):,}; structure {deal.get('structure')}; "
+               f"partner {deal.get('partner')}. Recommendation: {recommendation}.")
     return (
         f"# Screening note: {deal.get('title')}\n\n"
-        f"Sector: {deal.get('sector')} | Location: {deal.get('location')}\n"
-        f"Ask: USD {deal.get('ask_usd'):,} | Structure: {deal.get('structure')}\n"
-        f"Partner: {deal.get('partner')}\n\n"
-        "## Headline economics (source: deal fixture)\n"
+        f"## Summary\n{summary}\n\n"
+        f"## Headline economics (source: deal fixture)\n"
         f"- Payback: {economics.get('payback_years')} years\n"
         f"- IRR: {economics.get('irr')}\n"
         f"- {economics.get('note')}\n\n"
+        "## Assumptions and sources\n"
+        "- Every figure above comes from the deal fixture (source: deal fixture).\n"
+        "- Figures are not independently verified; the open assumptions are the items "
+        "under \"Missing information\".\n"
+        "- No figure is invented; where a value is unknown it is listed as missing.\n\n"
         f"## Risks\n{risks}\n\n"
         f"## Missing information\n{missing}\n\n"
         f"## Community effect\n{deal.get('community_effect')}\n\n"
@@ -213,12 +222,15 @@ def briefing(messages: list[dict[str, Any]], events: list[dict[str, Any]],
     meetings = "\n".join(
         f"- {event.get('start', '')} — {event.get('title')}"
         + (" (external)" if event.get("external") else " (internal)")
+        + (f" — prep: {event.get('prep')}" if event.get("prep") else "")
         for event in events) or "- None today."
     deadline_lines = "\n".join(
-        f"- {row.get('title')} — due {row.get('due')} ({row.get('days_left')} days)"
+        f"- {row.get('title')} — owner: {row.get('owner') or 'CEO'} — "
+        f"due {row.get('due')} ({row.get('days_left')} days)"
         for row in deadlines) or "- None in the next 7 days."
-    overdue = "\n".join(
-        f"- {row.get('owner')} — {row.get('what')} — due {row.get('due')}"
+    tasks = "\n".join(
+        f"- {row.get('what')} — owner: {row.get('owner') or 'CEO'} — "
+        f"due {row.get('due')} ({row.get('status')})"
         for row in commitments if str(row.get("status")) == "overdue") or "- None."
     fraud_lines = "\n".join(
         f"- {mail.get('subject')} — held; confirm by phone on a number already on file."
@@ -240,7 +252,7 @@ def briefing(messages: list[dict[str, Any]], events: list[dict[str, Any]],
         f"## Deadlines (next 7 days)\n{deadline_lines}\n\n"
         f"## Today's meetings\n{meetings}\n\n"
         "## Emails needing a reply\n" + (reply_lines if reply else "- None.") + "\n\n"
-        f"## Overdue commitments\n{overdue}\n\n"
+        f"## Urgent tasks (with owners)\n{tasks}\n\n"
         f"## Deal updates\n{deal_line}\n\n"
         "## Alerts\n" + ("- Possible fraud email flagged." if fraud else "- None.")
     )

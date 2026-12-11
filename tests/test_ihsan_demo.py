@@ -117,6 +117,7 @@ def test_a_voice_note_becomes_three_actions(freeda_home):
     out = voice_actions(MockM365().voice_note()["transcript"])
     kinds = [a["action"] for a in out["actions"]]
     assert kinds == ["draft_reply", "follow_up", "screen_deal"]
+    assert all(a.get("owner") and a.get("due") for a in out["actions"])   # owners + dates
 
 
 def test_draft_reply_is_held_for_approval(freeda_home):
@@ -133,6 +134,7 @@ def test_screen_deal_parks_when_facts_are_missing(freeda_home):
     out = screen_deal(deal)
     assert out["recommendation"].startswith("Park")
     assert "Missing information" in out["text"] and "Land title" in out["text"]
+    assert "Summary" in out["text"] and "Assumptions and sources" in out["text"]   # script Scene 3
 
 
 def test_briefing_has_the_priority_order(freeda_home):
@@ -145,6 +147,8 @@ def test_briefing_has_the_priority_order(freeda_home):
     assert "Daily briefing" in text
     assert "Possible fraud" in text and "Annual return" in text
     assert "Board pack review" in text and "cold-storage" in text.lower()
+    assert "Urgent tasks (with owners)" in text and "prep:" in text      # script Scene 5
+    assert "owner: CEO (finance)" in text
 
 
 def test_a_denied_action_is_refused_inside_a_workflow(freeda_home):

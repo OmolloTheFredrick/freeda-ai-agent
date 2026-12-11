@@ -56,9 +56,10 @@ INBOX = [
 
 CALENDAR = [
     {"id": "evt-1", "title": "Board pack review", "start": "2026-12-11T10:00:00+03:00",
-     "duration_minutes": 60, "external": False},
+     "duration_minutes": 60, "external": False, "prep": "Board pack + draft accounts"},
     {"id": "evt-2", "title": "Cold storage partner call", "start": "2026-12-11T15:00:00+03:00",
-     "duration_minutes": 45, "external": True},
+     "duration_minutes": 45, "external": True,
+     "prep": "Deal note + partner's cost verification"},
 ]
 
 DEAL = {
@@ -88,7 +89,8 @@ VOICE_NOTE = {
 }
 
 DEADLINES = [
-    {"id": "deadline-1", "title": "Annual return filing", "due": "2026-12-16", "days_left": 5},
+    {"id": "deadline-1", "title": "Annual return filing", "due": "2026-12-16", "days_left": 5,
+     "owner": "CEO (finance)"},
 ]
 
 COMMITMENTS = [
