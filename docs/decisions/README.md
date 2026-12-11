@@ -86,6 +86,7 @@ Format follows the spec: question, finding, consequence.
 - `0186-office-connect-installed.md` — the Microsoft 365 prerequisite `office-connect` (0.1.9, Python ≥3.14) is installed isolated via pipx; entry point is `office-connect --keyfile …` (not `serve`), token at `~/.config/office-connect/token.json` (0600, outside `$FREEDA_HOME`); not yet signed in.
 - `0187-outlook-mail-in-email-tool.md` — middle path: build the M365 transport once (`mcp_stdio.py` + `m365_session.py`) and wire read-only Outlook into the `email` tool as `account=outlook` (behind `FREEDA_OFFICE_365`, owner-only); writes and a broader `office_365` tool come later on the same session; `mcp` pinned `<2` in the pipx venv.
 - `0188-outlook-writes-card-gated.md` — Outlook `send`/`draft`/`reply`/`apply` shipped, each write confirmed on an approval card (like Gmail); `reply` is send-only, `thread` is unsupported (no conversation listing), `profile` uses `o365_check_connection` (office-connect's `o365_get_profile` is broken), and `star`/`unstar` are unsupported.
+- `0189-outlook-calendar-in-calendar-tool.md` — the `calendar` tool reads the Microsoft 365 calendars too (`source=local|outlook|all`, default all; `action=calendars`), via a read-only `m365_calendar.py` that renders local-time lines without bodies; the shared M365 gate moved to `m365_session`.
 
 ## Template
 

@@ -1,3 +1,18 @@
+## 2026-12-11 — the calendar tool reads the Microsoft 365 calendars
+
+- Why: read all calendars (local + Outlook) from one common place.
+- What changed: `calendar_tools` gains `source=local|outlook|all` (default all)
+  and `action=calendars`; new `m365_calendar.py` (read-only) formats events as
+  local-time lines (subject · time · location · Teams) without bodies; the shared
+  M365 gate moved to `m365_session`. Read-only, owner-only, behind
+  `FREEDA_OFFICE_365`. Commit `040c93a`.
+- Flags: `FREEDA_OFFICE_365` (default 0).
+- Verification (2026-12-11): `tests/test_m365_calendar.py` (**11**) with a stubbed
+  transport; a live read (calendars, `today` merged) through the tool; full suite
+  **1,517 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decisions 0187, 0188, 0189.
+
 ## 2026-12-11 — Outlook writes in the email tool (send/draft/reply/apply)
 
 - Why: complete the Outlook slice — the write actions, each confirmed on a card.

@@ -1679,3 +1679,29 @@ signed in (decisions 0186–0188).
   account default).
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_m365_mail.py -q`;
   then with `FREEDA_OFFICE_365=1`, `email(action=search, account=outlook, query=…)`.
+
+### Outlook calendar in the calendar tool — read-only done (0189)
+
+Status: built 2026-12-11 behind `FREEDA_OFFICE_365` (default off). The `calendar`
+tool reads the local agenda and the Microsoft 365 calendars from one place.
+Plan: `docs/OFFICE_365_TOOL_PLAN.md` (§5 middle path).
+
+- Flag: `FREEDA_OFFICE_365` (default 0) · Branch: `feat/config-modes-json` ·
+  Commits: `040c93a`
+- What shipped: `calendar_tools.CalendarTool` gains `source=local|outlook|all`
+  (default all) and `action=calendars`; `today`/`upcoming`/`list` merge the local
+  agenda with the Outlook events (flag off → local only). New `m365_calendar.py`
+  (read-only: `o365_list_calendars`, `o365_get_events`), rendering local-time
+  lines `HH:MM–HH:MM Subject (location · Teams)` and never the body (converted
+  from UTC). The shared gate moved to `m365_session.gate()`.
+- Verification (2026-12-11): `tests/test_m365_calendar.py` (**11 passed**) plus the
+  mail suite; live read (calendars, and `today` merged — `- 16:30–17:00 Test
+  StandUp`); full suite **1,517 passed, 5 failed** (the same five pre-existing).
+- Flag-off behaviour: unchanged — `source=all` stays local; `source=outlook` and
+  `action=calendars` are refused with an "off" hint.
+- Decisions: 0187, 0188, 0189.
+- Open items: write events (create / update) behind the approval card; render the
+  merged agenda in the Home Calendar widget; the broader `office_365` tool
+  (Teams / files).
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_m365_calendar.py -q`;
+  then with `FREEDA_OFFICE_365=1`, `calendar(action=today)` / `calendar(action=calendars)`.
