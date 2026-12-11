@@ -9096,7 +9096,16 @@ class WorkspaceApi:
                 "error": "" if models else (status.get("error") or "Copilot did not list models")}
 
     # -- modes -------------------------------------------------------------
-    _MODE_LABELS = {"chat": "Chat", "plan": "Plan", "work": "Work", "code": "Code"}
+    @property
+    def _MODE_LABELS(self) -> dict[str, str]:
+        """Mode display names, from the shared config (freeda.modes.json)."""
+        try:
+            import context as _ctx
+
+            return dict(_ctx.MODE_LABELS)
+        except Exception:  # noqa: BLE001 - a broken config must not block a switch
+            return {"chat": "Chat Mode", "plan": "Brain Mode",
+                    "work": "Work Mode", "code": "Code Mode"}
 
     def _set_mode(self, mode: str) -> None:
         mode = str(mode or "").strip().lower()

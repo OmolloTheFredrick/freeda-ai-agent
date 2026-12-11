@@ -1,3 +1,26 @@
+## 2026-12-11 — one `freeda.modes.json` for modes and models (0184)
+
+- Why: modes and models were split across `context.py` defaults,
+  `freeda_tools.json`, `freeda.config.json`, the provider tables and
+  `freeda_core/models.py`, so the mode dropdown, tier badges and tool allowlists
+  could drift; the owner asked for one file as the first step of a UI/UX cleanup.
+- What changed: a committed `freeda.modes.json` at the repo root now owns the
+  modes and models — labels, hidden modes, the default mode, each mode's
+  tier/tools/note, and the model (brain/tier) names — loaded by
+  `context.reload_tool_config()` with the same env → `~/.freeda` → repo
+  precedence and keep-last-good-config on a parse error. `freeda_tools.json`
+  keeps only the per-tool display meta; `freeda.config.json` keeps the local-server
+  settings (the chains stay there). Re-labelled: `workspace.py` now reads
+  `context.MODE_LABELS`. A checkout without the file falls back to the old
+  `freeda_tools.json` keys, so behaviour is unchanged.
+- Flags: none; the committed file reproduces the previous effective values.
+- Verification (2026-12-11): focused suites (modes/tiers/router/cost/models)
+  **63 passed**; full suite **5 failed / 1,388 passed** (the same five
+  pre-existing failures).
+- Rollback: revert the commit; the five test fixtures moved from
+  `FREEDA_TOOLS_CONFIG` to `FREEDA_MODES_CONFIG`.
+- References: decision 0184.
+
 ## 2026-12-07 — repository cleanup: main current, branches pruned
 
 - Why: the trunk had not moved since 2026-11-26 while 252 commits lived on feature branches;

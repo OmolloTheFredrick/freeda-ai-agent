@@ -138,7 +138,9 @@ READ_ONLY_MODES: frozenset[str] = frozenset({"research", "review"})
 
 # Hidden modes are accepted internally (config, CLI) but never offered by the
 # user-facing switchers.
-HIDDEN_MODES: frozenset[str] = frozenset({"ambient"})
+DEFAULT_HIDDEN_MODES: frozenset[str] = frozenset({"ambient"})
+# Live value: rebound by reload_tool_config() from freeda.modes.json.
+HIDDEN_MODES: frozenset[str] = DEFAULT_HIDDEN_MODES
 
 # Mutated in place by reload_tool_config(): agent.py imports this dict object,
 # so rebinding the name would leave the agent on stale data.
@@ -184,7 +186,7 @@ NATIVE_CODE_TOOLS: tuple[str, ...] = (
 TOOL_META: dict[str, dict[str, Any]] = {}
 UI_META: dict[str, dict[str, Any]] = {}
 
-MODE_LABELS = {
+DEFAULT_MODE_LABELS = {
     "chat": "Chat Mode",
     "plan": "Brain Mode",
     "work": "Work Mode",
@@ -196,10 +198,19 @@ MODE_LABELS = {
     "voice": "Voice Mode",
     "guest": "Guest Mode",
 }
+# Mode labels, mutated in place by reload_tool_config() (freeda.modes.json).
+MODE_LABELS: dict[str, str] = dict(DEFAULT_MODE_LABELS)
 
-DEFAULT_MODE = "chat"
+# The model (brain/tier) names declared by freeda.modes.json, for the UI. The
+# chains themselves live in freeda.config.json / ~/.freeda/config.json.
+MODELS: list[str] = []
+
+# The default mode. Live value: rebound by reload_tool_config().
+BUILTIN_DEFAULT_MODE = "chat"
+DEFAULT_MODE = BUILTIN_DEFAULT_MODE
 VALID_MODES = tuple(MODE_TOOL_NAMES.keys())
 # Modes a user-facing switcher may offer (hidden modes stay valid internally).
+# Rebound by reload_tool_config() when the config lists hidden modes.
 VISIBLE_MODES = tuple(m for m in VALID_MODES if m not in HIDDEN_MODES)
 
 # Which brain serves each mode's turns. Editable in ``freeda_tools.json`` under
@@ -282,6 +293,41 @@ def active_tool_config_path() -> Optional[Path]:
     return None
 
 
+MODES_CONFIG_NAME = "freeda.modes.json"
+
+
+def _modes_candidates() -> list[Path]:
+    """Where ``freeda.modes.json`` is looked for: env, user file, then repo."""
+    paths: list[Path] = []
+    override = os.environ.get("FREEDA_MODES_CONFIG")
+    if override:
+        paths.append(Path(override).expanduser())
+    paths.append(Path.home() / ".freeda" / "modes.json")
+    paths.append(Path(__file__).resolve().with_name(MODES_CONFIG_NAME))
+    return paths
+
+
+def active_modes_config_path() -> Optional[Path]:
+    """The first existing modes config: env override, user file, then repo file."""
+    for path in _modes_candidates():
+        if path.is_file():
+            return path
+    return None
+
+
+def _read_config(path: Optional[Path]) -> tuple[dict[str, Any], bool]:
+    """Read a JSON object from ``path``; return ``(data, failed)``."""
+    if path is None:
+        return {}, False
+    try:
+        data = json.loads(path.read_text())
+        if not isinstance(data, dict):
+            raise ValueError("top level must be an object")
+        return data, False
+    except (OSError, ValueError):
+        return {}, True
+
+
 def _stamp(path: Optional[Path]) -> Optional[tuple[str, int, int]]:
     if path is None:
         return None
@@ -337,6 +383,89 @@ def _normalize_modes(raw: Any) -> tuple[dict[str, Optional[list[str]]], list[str
     if extras:
         warnings.append(f"unknown modes ignored: {', '.join(sorted(extras))}")
     return modes, warnings
+
+
+def _normalize_modes_config(raw: dict[str, Any]) -> tuple[
+        dict[str, Optional[list[str]]], dict[str, str], set[str], str,
+        dict[str, str], dict[str, str], dict[str, str], list[str]]:
+    """Modes, labels, hidden, default, tiers, escalation and notes.
+
+    ``freeda.modes.json`` may shape each mode as a plain tool list (as the old
+    ``freeda_tools.json`` did) or as an object ``{label, tier, escalate_to,
+    tools, note}``. Top-level ``tiers``/``labels`` are accepted too, so an older
+    config keeps working. Missing modes keep the built-in default.
+    """
+    warnings: list[str] = []
+    modes = _defaults()
+    labels = dict(DEFAULT_MODE_LABELS)
+    tiers = dict(DEFAULT_MODE_TIERS)
+    escalate = dict(DEFAULT_MODE_ESCALATE)
+    notes: dict[str, str] = {}
+
+    top_tiers = raw.get("tiers")
+    if top_tiers is not None:
+        t, e, tw = _normalize_tiers(top_tiers)
+        tiers.update(t)
+        escalate.update(e)
+        warnings.extend(tw)
+
+    labels_raw = raw.get("labels")
+    if isinstance(labels_raw, dict):
+        for mode, value in labels_raw.items():
+            if mode in VALID_MODES and str(value or "").strip():
+                labels[mode] = str(value).strip()
+
+    entries = raw.get("modes")
+    if entries is not None and not isinstance(entries, dict):
+        warnings.append("modes: expected an object")
+        entries = None
+    for mode, value in (entries or {}).items():
+        if mode not in VALID_MODES:
+            warnings.append(f"modes.{mode}: unknown mode ignored")
+            continue
+        if value is None or value == "*":
+            modes[mode] = None
+            continue
+        if isinstance(value, list):
+            modes[mode] = _clean_names(value) or []
+            continue
+        if not isinstance(value, dict):
+            warnings.append(f"modes.{mode}: expected a list, '*' or an object")
+            continue
+        if "tools" in value:
+            tools_value = value.get("tools")
+            if tools_value is None or tools_value == "*":
+                modes[mode] = None
+            elif isinstance(tools_value, list):
+                modes[mode] = _clean_names(tools_value) or []
+            else:
+                warnings.append(f"modes.{mode}.tools: expected a list or '*'")
+        tier = str(value.get("tier") or "").strip()
+        if tier:
+            tiers[mode] = tier
+        esc = str(value.get("escalate_to") or "").strip()
+        if esc:
+            escalate[mode] = esc
+        label = str(value.get("label") or "").strip()
+        if label:
+            labels[mode] = label
+        note = str(value.get("note") or "").strip()
+        if note:
+            notes[mode] = note
+
+    default_mode = str(raw.get("default_mode") or "").strip() or BUILTIN_DEFAULT_MODE
+    if default_mode not in VALID_MODES:
+        warnings.append(f"default_mode: unknown {default_mode!r}; using chat")
+        default_mode = BUILTIN_DEFAULT_MODE
+
+    hidden = set(DEFAULT_HIDDEN_MODES)
+    hidden_raw = raw.get("hidden_modes")
+    if isinstance(hidden_raw, list):
+        hidden = {str(x) for x in hidden_raw if str(x) in VALID_MODES}
+    elif hidden_raw is not None:
+        warnings.append("hidden_modes: expected a list")
+
+    return modes, labels, hidden, default_mode, tiers, escalate, notes, warnings
 
 
 def _normalize_meta(raw: Any) -> tuple[dict[str, dict[str, Any]], list[str]]:
@@ -468,41 +597,58 @@ def _normalize_ui(raw: Any) -> tuple[dict[str, dict[str, Any]], list[str]]:
 
 
 def reload_tool_config(force: bool = False) -> dict[str, Any]:
-    """(Re)load ``freeda_tools.json`` when it changes on disk.
+    """(Re)load the mode/model config and the tool-meta config when they change.
 
-    ``MODE_TOOL_NAMES`` is mutated in place because ``agent.py`` imports the
-    dict object at module load. A broken file keeps the last good config, so a
-    typo never takes the agent down.
+    ``freeda.modes.json`` (env → ``~/.freeda/modes.json`` → repo) owns modes,
+    models, tiers, router and budget; ``freeda_tools.json`` keeps the per-tool
+    display meta (``tools``). When no modes file exists the old
+    ``freeda_tools.json`` keys are honoured, so a checkout without the new file
+    behaves exactly as before. ``MODE_TOOL_NAMES`` is mutated in place because
+    ``agent.py`` imports the dict object. A broken file keeps the last good
+    config, so a typo never takes the agent down.
     """
-    path = active_tool_config_path()
-    stamp = _stamp(path)
+    global HIDDEN_MODES, VISIBLE_MODES, DEFAULT_MODE, MODELS
+
+    modes_path = active_modes_config_path()
+    tools_path = active_tool_config_path()
+    stamp = (_stamp(modes_path), _stamp(tools_path))
     if not force and _CONFIG_CACHE["loaded"] and stamp == _CONFIG_CACHE["stamp"]:
         return _CONFIG_CACHE["data"]
 
-    data: dict[str, Any] = {}
     warnings: list[str] = []
-    if path is not None:
-        try:
-            data = json.loads(path.read_text())
-            if not isinstance(data, dict):
-                raise ValueError("top level must be an object")
-        except (OSError, ValueError) as exc:
-            warnings.append(f"{path}: {exc}")
-            if _CONFIG_CACHE["loaded"]:
-                _CONFIG_CACHE["stamp"] = stamp
-                _CONFIG_CACHE["warnings"] = tuple(warnings)
-                print(f"[tools] keeping last good config: {exc}", flush=True)
-                return _CONFIG_CACHE["data"]
-            data = {}
+    modes_data, modes_failed = _read_config(modes_path)
+    tools_data, tools_failed = _read_config(tools_path)
+    if modes_path is not None and modes_path == tools_path:
+        tools_data = modes_data
+    if modes_failed or tools_failed:
+        broken = modes_path if modes_failed else tools_path
+        warnings.append(f"{broken}: unreadable")
+        if _CONFIG_CACHE["loaded"]:
+            _CONFIG_CACHE["stamp"] = stamp
+            _CONFIG_CACHE["warnings"] = tuple(warnings)
+            print(f"[tools] keeping last good config: {broken}", flush=True)
+            return _CONFIG_CACHE["data"]
 
-    modes, mode_warnings = _normalize_modes(data.get("modes"))
-    meta, meta_warnings = _normalize_meta(data.get("tools"))
-    ui, ui_warnings = _normalize_ui(data.get("ui"))
-    tiers, escalate, tier_warnings = _normalize_tiers(data.get("tiers"))
-    router, router_warnings = _normalize_router(data.get("router"))
-    budget, budget_warnings = _normalize_budget(data.get("budget"))
-    warnings.extend(mode_warnings + meta_warnings + ui_warnings + tier_warnings
-                    + router_warnings + budget_warnings)
+    source = modes_data or tools_data
+    meta, meta_warnings = _normalize_meta(tools_data.get("tools"))
+    ui, ui_warnings = _normalize_ui(source.get("ui"))
+    warnings += meta_warnings + ui_warnings
+
+    if modes_data:
+        (modes, labels, hidden, default_mode, tiers, escalate, notes,
+         mode_warnings) = _normalize_modes_config(modes_data)
+        for mode, note in notes.items():
+            ui.setdefault(mode, {})["note"] = note
+    else:
+        modes, mode_warnings = _normalize_modes(tools_data.get("modes"))
+        tiers, escalate, tier_warnings = _normalize_tiers(tools_data.get("tiers"))
+        mode_warnings += tier_warnings
+        labels = dict(DEFAULT_MODE_LABELS)
+        hidden = set(DEFAULT_HIDDEN_MODES)
+        default_mode = BUILTIN_DEFAULT_MODE
+    router, router_warnings = _normalize_router(source.get("router"))
+    budget, budget_warnings = _normalize_budget(source.get("budget"))
+    warnings += mode_warnings + router_warnings + budget_warnings
 
     MODE_TOOL_NAMES.clear()
     MODE_TOOL_NAMES.update(modes)
@@ -514,21 +660,30 @@ def reload_tool_config(force: bool = False) -> dict[str, Any]:
     MODE_TIERS.update(tiers)
     MODE_ESCALATE.clear()
     MODE_ESCALATE.update(escalate)
+    MODE_LABELS.clear()
+    MODE_LABELS.update(labels)
     ROUTER.clear()
     ROUTER.update(router)
     BUDGET.clear()
     BUDGET.update(budget)
 
-    _CONFIG_CACHE.update({"stamp": stamp, "path": path, "loaded": True,
+    HIDDEN_MODES = frozenset(hidden)
+    VISIBLE_MODES = tuple(m for m in VALID_MODES if m not in HIDDEN_MODES)
+    DEFAULT_MODE = default_mode if default_mode in VALID_MODES else BUILTIN_DEFAULT_MODE
+    MODELS = [str(m) for m in (modes_data.get("models") or []) if str(m)]
+
+    data = {"modes": modes_data, "tools": tools_data}
+    _CONFIG_CACHE.update({"stamp": stamp, "path": modes_path, "loaded": True,
                           "warnings": tuple(warnings), "data": data})
     if warnings:
         print("[tools] " + "; ".join(warnings), flush=True)
-    if path is not None:
+    if modes_path is not None or tools_path is not None:
         summary = ", ".join(
             f"{mode}:{'*' if names is None else len(names)}"
             for mode, names in modes.items()
         )
-        print(f"[tools] config {path} · {summary}", flush=True)
+        print(f"[tools] modes {modes_path or '-'} · tools {tools_path or '-'} · {summary}",
+              flush=True)
     return data
 
 

@@ -3,7 +3,7 @@
 A tier (``main``/``deep``/``fast``/``utility``/``vision``) is a policy slot: it
 reads a core brain's chain until it is given its own block, and nothing selects
 a tier until a mode's config names one — so the defaults keep the historical
-routing. Every test that reads config points ``FREEDA_TOOLS_CONFIG`` at a
+routing. Every test that reads config points ``FREEDA_MODES_CONFIG`` at a
 throwaway file, so the real ``~/.freeda`` is never consulted.
 """
 from __future__ import annotations
@@ -18,15 +18,15 @@ import context
 
 @pytest.fixture
 def tools_config(tmp_path, monkeypatch):
-    """Write a throwaway ``freeda_tools.json`` and reload it for one test."""
+    """Write a throwaway ``freeda.modes.json`` and reload it for one test."""
     def write(body: dict) -> None:
-        path = tmp_path / "tools.json"
+        path = tmp_path / "modes.json"
         path.write_text(json.dumps({"version": 1, **body}), encoding="utf-8")
-        monkeypatch.setenv("FREEDA_TOOLS_CONFIG", str(path))
+        monkeypatch.setenv("FREEDA_MODES_CONFIG", str(path))
         context.reload_tool_config(force=True)
 
     yield write
-    monkeypatch.delenv("FREEDA_TOOLS_CONFIG", raising=False)
+    monkeypatch.delenv("FREEDA_MODES_CONFIG", raising=False)
     context.reload_tool_config(force=True)
 
 
