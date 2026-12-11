@@ -717,3 +717,18 @@ def test_home_html_has_the_inbox_widget(improved):
     assert 'id="email-inbox-card"' in page                  # the widget card is present
     assert "inboxDashboardFrame" not in page                # no embedded iframe
     assert "<!--FREEDA_INBOX_DASHBOARD-->" not in page
+
+
+def test_home_inbox_columns_are_hidden_by_default(improved):
+    """Folders, Categories and Filters start hidden; the pills start unpressed."""
+    import workspace
+
+    page = workspace._home_page()
+    assert 'id="inbox-col-folders" class="hidden"' in page
+    assert 'id="inbox-col-categories" class="hidden"' in page
+    assert 'id="inbox-col-filters" class="hidden"' in page
+    # The three toggles start in their off appearance and unpressed.
+    assert page.count('aria-pressed="false"') == 3
+    assert 'aria-pressed="true"' not in page
+    # "Needs a reply" is never toggled off, so the widget always shows something.
+    assert "Needs a reply" in page

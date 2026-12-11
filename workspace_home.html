@@ -566,9 +566,9 @@
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
               <div class="flex items-center gap-1.5" role="group" aria-label="Show or hide inbox columns">
-                <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-sky-400/30 bg-sky-500/15 text-[11px] font-medium text-sky-300 cursor-pointer transition-colors" data-inbox-col="folders" aria-pressed="true">Folders</button>
-                <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-sky-400/30 bg-sky-500/15 text-[11px] font-medium text-sky-300 cursor-pointer transition-colors" data-inbox-col="categories" aria-pressed="true">Categories</button>
-                <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-sky-400/30 bg-sky-500/15 text-[11px] font-medium text-sky-300 cursor-pointer transition-colors" data-inbox-col="filters" aria-pressed="true">Filters</button>
+                <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-[#1e294f] text-[11px] font-medium text-[#7f8ca8] cursor-pointer transition-colors" data-inbox-col="folders" aria-pressed="false">Folders</button>
+                <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-[#1e294f] text-[11px] font-medium text-[#7f8ca8] cursor-pointer transition-colors" data-inbox-col="categories" aria-pressed="false">Categories</button>
+                <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-[#1e294f] text-[11px] font-medium text-[#7f8ca8] cursor-pointer transition-colors" data-inbox-col="filters" aria-pressed="false">Filters</button>
               </div>
               <button
                 type="button"
@@ -582,9 +582,9 @@
             </div>
           </div>
 
-          <div class="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5">
+          <div class="mt-4 grid grid-cols-1 sm:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-x-8 gap-y-5">
             <!-- FOLDERS -->
-            <div id="inbox-col-folders">
+            <div id="inbox-col-folders" class="hidden">
               <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Folders</div>
               <div class="mt-2 divide-y divide-[#1e294f]">
                 <div class="flex items-center justify-between py-1.5 text-[13px] text-[#f8fafc]"><span>Inbox</span><span class="font-mono text-[12px] text-[#7f8ca8]">3</span></div>
@@ -597,7 +597,7 @@
             </div>
 
             <!-- CATEGORIES -->
-            <div id="inbox-col-categories">
+            <div id="inbox-col-categories" class="hidden">
               <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Categories</div>
               <div class="mt-2 divide-y divide-[#1e294f]">
                 <div class="flex items-center justify-between py-1.5 text-[13px] text-[#f8fafc]"><span>All</span><span class="font-mono text-[12px] text-[#7f8ca8]">3</span></div>
@@ -610,7 +610,7 @@
             </div>
 
             <!-- FILTERS -->
-            <div id="inbox-col-filters">
+            <div id="inbox-col-filters" class="hidden">
               <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Filters</div>
               <div class="mt-2 divide-y divide-[#1e294f]">
                 <div class="flex items-center justify-between py-1.5 text-[13px] text-[#f8fafc]"><span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-[#38bdf8]"></span>Unread</span><span class="font-mono text-[12px] text-[#7f8ca8]">3</span></div>
@@ -3217,6 +3217,7 @@
   </script>
   <script>
     // Inbox column toggles: show/hide Folders, Categories and Filters independently.
+    // All three columns start hidden; a click reveals one and lights its pill.
     (function () {
       var root = document.getElementById('email-inbox-card');
       if (!root) return;
