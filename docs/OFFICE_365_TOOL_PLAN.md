@@ -1,7 +1,7 @@
 # Freeda — Microsoft 365 tool via `office-connect` MCP (implementation plan)
 
 - Date: 2026-12-11 · Revision **0.1 (proposal for review)** · Owner: Fred Omollo
-- **Status: not built.** The prerequisite, an `office-connect` MCP server, is **not installed here and not verified** (see §4).
+- **Status: not built.** The prerequisite `office-connect` **is now installed and importable** here (0.1.9, 2026-12-11 — decision 0186); it is **not yet signed in** to Microsoft Graph, and the tool itself is not built (see §4).
 - Basis: a pasted draft that spawns `office-connect` as a PyClaw `BaseTool`; §2 assesses it against the repo.
 - Companion documents: `docs/TOOLS.md` (the tool registry and entry template), `freeda_memory.py` (the repo's own stdio-MCP-as-BaseTool pattern).
 - Authority: this plan overrides nothing. Where it disagrees with the code, **the code wins** — verify and record.
@@ -24,27 +24,56 @@ Give Freeda read/act access to Microsoft 365 (Mail, Calendar, Files) through the
 4. **No `tools/list` discovery.** The model gets a free-text `action` with guessed names (`o365_list_mail`). Discover the real names (or ship a curated map).
 5. **Blocking `readline()` on a turn thread, no timeout.** `freeda_memory.py` runs the session on its own event loop with `future.result(timeout=60)`.
 6. **No approval gate.** As written the model could `send_mail` directly. The repo's invariant is that side effects go through `approvals.py` cards (`email_tool`/`gmail_tool` do this). `office-connect`'s own "permission tier" is external and **UNKNOWN** — it must not be the only gate.
-7. **Wrong paths.** `~/.freeda/venv/bin/office-connect` does not exist; this repo's venv is `.venv/`, and `office-connect` is not on `PATH` (checked 2026-12-11).
+7. **Wrong paths.** `~/.freeda/venv/bin/office-connect` does not exist; this repo's venv is `.venv/`, and `office-connect` was not on `PATH` (checked 2026-12-11). It is now installed under its own Python 3.14 environment — see §4.
 8. **Principal isolation.** A process-wide singleton session shared by all principals leaks across users. Gate M365 to the owner (`freeda_core/access.py`).
 9. **Vocabulary.** The draft says "Cora"; this repo's assistant is **Freeda**.
 
 ## 3. The in-repo pattern to copy
 `freeda_memory.py` is a working stdio-MCP-as-BaseTool wrapper: one background event loop (`_MCPLoop`), one long-lived `ClientSession` (`_MemorySession`) via `mcp` `stdio_client`, reconnect-once on a wedged session, `_run_blocking(coro, timeout=60)`, and `_flatten(result)` for the text blocks. Use it verbatim as the session layer for `office-connect`. (`mcp` is already installed; it is the SDK `freeda_memory` imports.)
 
-## 4. Prerequisites — verify before any code (all UNKNOWN today)
-1. **`office-connect` exists and is installable**, and its real stdio entry point (the draft assumes `office-connect serve`).
-2. **Its MCP tool names and argument schemas** (`tools/list`).
-3. **Its permission-tier behaviour and flags** (the draft says `--permission-level drafts|all`).
-4. **Auth:** the Entra ID app registration (public client, device-code flow) and **where it stores the token** (the draft says `~/.config/office-connect/token.json` — outside `$FREEDA_HOME`; a residency/privacy note).
-5. **Which identity it authenticates as** — a tenant user, not necessarily the owner; this drives principal isolation.
+## 4. Prerequisites
 
-Until 1–5 are confirmed, this plan is a proposal, not a build.
+**Resolved 2026-12-11 (decision 0186).** `office-connect` is installed and
+importable here, so the entry point, surface, tiers and token path are known:
+
+- **Package:** `office-connect` **0.1.9** from PyPI (published 2026-11-05). It
+  requires **Python ≥3.14**, so it cannot live in this repo's `.venv` (3.12). It
+  is installed isolated with pipx and Python 3.14.8:
+  `pipx install --python /opt/homebrew/bin/python3.14 office-connect` → CLI
+  `~/.local/bin/office-connect`, interpreter
+  `~/.local/pipx/venvs/office-connect/bin/python`.
+- **Stdio entry point — not `office-connect serve`:**
+  `office-connect --keyfile PATH/token.json [--permission-level read_only|drafts|all]`,
+  or `python -m office_con.mcp_server …`. Bare `office-connect` prints a banner
+  listing `login` / `import-token` / the server invocation.
+- **Surface:** 38 `o365_*` tools over MS Graph (Mail, Calendar, Teams, Chat,
+  Files/OneDrive, SharePoint, Directory, Profile).
+- **Tiers:** `read_only` < `drafts` (default) < `all`. A host-wide ceiling lives
+  in `~/.config/office-connect/policy.json` (`OFFICE_CONNECT_PERMISSION_LEVEL`
+  also works); tools above the effective tier are dropped from `list_tools` and
+  refused by `call_tool`.
+- **Auth and token path:** device-code `office-connect login --client-id
+  <APP_ID> --tenant-id <TENANT_ID>` (public-client flow), or `login --browser`,
+  or `office-connect import-token PATH`. Tokens and app config are written to
+  `~/.config/office-connect/token.json` and `config.json` (both mode 0600) —
+  **outside `$FREEDA_HOME`** (the residency/privacy note stands).
+
+**Still UNKNOWN — verify before building the tool:**
+1. The real `tools/list` names and argument schemas the model is handed.
+2. Runtime tier behaviour with our own approval gate on top.
+3. Whether the tenant needs Entra admin consent for the Graph scopes used.
+4. **Which identity it signs in as** — a tenant user, not necessarily the owner;
+   this drives the owner-only gate in §5. `login` has **not** been run.
+
+Until 1–4 are confirmed, this plan is a proposal, not a build.
 
 ## 5. Design
 - **Flag:** `FREEDA_OFFICE_365`, default **off**. The tool is not registered at all when off (the `career`/`app_tools` pattern in `agent.py`).
 - **Module `office_tools.py`:** `OfficeTool(BaseTool)`, `name = "office_365"`.
   - `action` — a **real** MCP tool name (from `tools/list`); `arguments` — the MCP args. Consider splitting **read** and **write** into two tools so the read tool is never approval-gated.
-- **Session:** reuse `freeda_memory._MCPLoop` / `_MemorySession`; spawn `office-connect` through the SDK. One session per process, owner-only.
+- **Session:** reuse `freeda_memory._MCPLoop` / `_MemorySession`; spawn
+  `~/.local/pipx/venvs/office-connect/bin/python -m office_con.mcp_server --keyfile ~/.config/office-connect/token.json [--permission-level …]`
+  (or the `office-connect` console script) through the SDK (§4). One session per process, owner-only.
 - **Approvals:** every write (send mail, create/update event, upload) runs **inside an `approvals.py` card** before the MCP call; reads go direct. Do **not** rely on the office-connect tier alone.
 - **Principal:** owner only; refuse for any other principal.
 - **Mode:** add the tool name to the relevant entries of `context.py` `MODE_TOOL_NAMES` (at least `work`; **not** `code`, which runs on OpenCode).
@@ -86,7 +115,7 @@ Until 1–5 are confirmed, this plan is a proposal, not a build.
 6. **Flag name:** `FREEDA_OFFICE_365` (proposed).
 
 ## 10. Risks and UNKNOWNs
-- **`office-connect` is external and unverified** — existence, entry point, tool surface, tiers, auth and token path are all UNKNOWN (§4).
+- **`office-connect` is external** — installed and importable (0.1.9, 2026-12-11), but not signed in; the tool surface, runtime tiers, Entra consent and the signed-in identity are still UNKNOWN (§4).
 - **Token outside `$FREEDA_HOME`** — a residency/privacy question, not just configuration.
 - **Entra admin consent** may be required for some Graph scopes.
 - **Cross-principal leakage** if the session is shared; the owner-only gate is mandatory.
@@ -94,6 +123,7 @@ Until 1–5 are confirmed, this plan is a proposal, not a build.
 
 ## 11. How to verify (planned)
 ```
+office-connect                                                   # subcommand banner (installed 2026-12-11)
 PYTHONPATH=. .venv/bin/python -c "import office_tools"           # imports cleanly
 PYTHONPATH=. .venv/bin/python -m pytest tests/test_office_tools.py -q
 ```
