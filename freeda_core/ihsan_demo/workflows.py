@@ -102,7 +102,7 @@ def draft_reply(mail: dict[str, Any], *, gate: Optional[AuthorityGate] = None,
     reply carrying Restricted content is blocked (``status='blocked'``) and never saved.
     """
     gate = gate or AuthorityGate()
-    body = writer(mail) if writer else _default_reply(mail)
+    body = (writer(mail) if writer else None) or _default_reply(mail)
     label = highest([classify_message(mail), classify_text(body)])
     allowed, reason = gate.egress(label, external=external, action="share_document_outside")
     if not allowed:
@@ -163,7 +163,7 @@ def screen_deal(deal: dict[str, Any], *, gate: Optional[AuthorityGate] = None,
     _guard(gate, "draft_deal_note")
     missing = list(deal.get("missing") or [])
     recommendation = "Park until the missing items are verified" if missing else "Proceed"
-    text = writer(deal) if writer else _default_screen(deal, recommendation)
+    text = (writer(deal) if writer else None) or _default_screen(deal, recommendation)
     label = str(deal.get("classification") or classify_text(text))
     text = f"Classification: {label}\n\n{text}"
     return {"title": deal.get("title"), "recommendation": recommendation,
@@ -171,11 +171,40 @@ def screen_deal(deal: dict[str, Any], *, gate: Optional[AuthorityGate] = None,
 
 
 # --------------------------------------------------------------- briefing
+def _default_summary(sections: dict[str, Any]) -> str:
+    """A deterministic one-line summary; the fallback when there is no model writer."""
+    fraud = len(sections.get("fraud") or [])
+    reply = len(sections.get("reply") or [])
+    deadlines = len(sections.get("deadlines") or [])
+    meetings = len(sections.get("meetings") or [])
+    overdue = sum(1 for row in sections.get("commitments") or []
+                  if str(row.get("status")) == "overdue")
+    parts: list[str] = []
+    if fraud:
+        parts.append(f"{fraud} urgent decision{'s' if fraud != 1 else ''}")
+    if reply:
+        parts.append(f"{reply} repl{'ies' if reply != 1 else 'y'} to draft")
+    if deadlines:
+        parts.append(f"{deadlines} deadline{'s' if deadlines != 1 else ''} in the next 7 days")
+    if meetings:
+        parts.append(f"{meetings} meeting{'s' if meetings != 1 else ''} today")
+    if overdue:
+        parts.append(f"{overdue} overdue commitment{'s' if overdue != 1 else ''}")
+    if not parts:
+        return "Nothing urgent today; the diary is clear."
+    return "Today: " + ", ".join(parts) + "."
+
+
 def briefing(messages: list[dict[str, Any]], events: list[dict[str, Any]],
              deal: Optional[dict[str, Any]], deadlines: list[dict[str, Any]],
              commitments: list[dict[str, Any]], *, gate: Optional[AuthorityGate] = None,
-             triage_result: Optional[dict[str, Any]] = None) -> dict[str, Any]:
-    """A one-page brief in the order Ihsan asked for."""
+             triage_result: Optional[dict[str, Any]] = None,
+             writer: Optional[Callable[[dict[str, Any]], str]] = None) -> dict[str, Any]:
+    """A one-page brief in the order Ihsan asked for.
+
+    ``writer`` (optional) produces the summary paragraph; an empty reply falls back to
+    the deterministic :func:`_default_summary`.
+    """
     gate = gate or AuthorityGate()
     _guard(gate, "prepare_briefing")
     result = triage_result or triage(messages, gate=gate)
@@ -199,8 +228,13 @@ def briefing(messages: list[dict[str, Any]], events: list[dict[str, Any]],
         for mail in reply) or "- None."
     deal_line = (f"- {deal.get('title')}: screened; recommendation: park until the "
                  "missing items are verified." if deal else "- No new deal.")
+    sections: dict[str, Any] = {"fraud": fraud, "reply": reply, "meetings": events,
+                                "deadlines": deadlines, "commitments": commitments,
+                                "deal": deal}
+    summary = (writer(sections) if writer else None) or _default_summary(sections)
     text = (
         "# Daily briefing (9:00 Nairobi)\n\n"
+        f"{summary}\n\n"
         f"## Urgent decisions today\n{fraud_lines}\n\n"
         "## Still waiting\n- None.\n\n"
         f"## Deadlines (next 7 days)\n{deadline_lines}\n\n"
@@ -210,7 +244,5 @@ def briefing(messages: list[dict[str, Any]], events: list[dict[str, Any]],
         f"## Deal updates\n{deal_line}\n\n"
         "## Alerts\n" + ("- Possible fraud email flagged." if fraud else "- None.")
     )
-    return {"text": text, "classification": CONFIDENTIAL,
-            "sections": {"fraud": fraud, "reply": reply,
-                         "meetings": events, "deadlines": deadlines,
-                         "commitments": commitments, "deal": deal}}
+    return {"text": text, "classification": CONFIDENTIAL, "summary": summary,
+            "sections": sections}

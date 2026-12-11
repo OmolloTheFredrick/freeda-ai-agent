@@ -29,17 +29,27 @@ from .policy import (DEFAULT_LEVELS, LEVEL_ACT, LEVEL_ASK, LEVEL_NEVER,
 from .ui import ask_via_ui
 from .workflows import (briefing, draft_reply, screen_deal, send_draft, triage,
                         voice_actions)
+from .writer import (briefing_writer, deal_note_writer, model_enabled,
+                     reply_writer, describe as writer_status)
 
 __all__ = [
     "BANNER", "CONFIDENTIAL", "DEMO_PRINCIPAL", "DEFAULT_LEVELS", "INTERNAL",
     "LEVEL_ACT", "LEVEL_ASK", "LEVEL_NEVER", "ORDER", "OUTCOME_APPROVED",
     "OUTCOME_DECLINED", "OUTCOME_DONE", "OUTCOME_HELD", "OUTCOME_REFUSED",
     "PUBLIC", "RANK", "RESTRICTED", "AuthorityGate", "Decision", "MockM365",
-    "append_audit", "ask_via_ui", "briefing", "classify_message", "classify_text",
-    "demo_root", "draft_reply", "entries", "highest", "load", "may_egress",
-    "outcome_phrase", "rank", "read_audit", "render_audit", "reset", "run_send",
-    "screen_deal", "send_draft", "triage", "voice_actions", "walkthrough",
+    "append_audit", "ask_via_ui", "briefing", "briefing_writer", "classify_message",
+    "classify_text", "deal_note_writer", "demo_root", "draft_reply", "entries",
+    "highest", "load", "may_egress", "model_enabled", "outcome_phrase", "rank",
+    "read_audit", "render_audit", "reply_writer", "reset", "run_send", "screen_deal",
+    "send_draft", "triage", "voice_actions", "walkthrough", "writer_status",
 ]
+
+
+def _writer_note(info: dict) -> str:
+    """Short label for the walkthrough: which writer produced an artifact."""
+    if info.get("writer") == "model":
+        return "model:" + (info.get("model") or "configured")
+    return "template"
 
 
 def run_send(mail_id: str = "mail-1") -> dict:
@@ -65,9 +75,17 @@ def walkthrough() -> None:
     tenant = MockM365()
     messages = tenant.messages()
     gate = AuthorityGate(audit=append_audit)
+    use_model = model_enabled()
+    reply_info: dict = {}
+    note_info: dict = {}
+    brief_info: dict = {}
+    reply_write = reply_writer(record=reply_info) if use_model else None
+    note_write = deal_note_writer(record=note_info) if use_model else None
+    brief_write = briefing_writer(record=brief_info) if use_model else None
 
     print(BANNER)
     print("Demo tenant:", summary["root"])
+    print("Drafting:", writer_status())
 
     print("\n1. Email triage (with classification labels)")
     result = triage(messages, gate=gate)
@@ -88,12 +106,12 @@ def walkthrough() -> None:
     print("\n3. Draft reply (held) and the approval gate")
     auditor = next((m for m in messages if "audit" in str(m.get("from", "")).lower()), None)
     if auditor:
-        draft = draft_reply(auditor, gate=gate)
+        draft = draft_reply(auditor, gate=gate, writer=reply_write)
         tenant.save_draft(str(draft["mail_id"]), draft["body"], draft["subject"],
                           classification=draft["classification"])
         print(f"   {draft['subject']}  [{draft['classification']}]  "
               f"status={draft['status']}  send allowed={draft['send']['allowed']} "
-              f"(L{draft['send']['level']})")
+              f"(L{draft['send']['level']})  writer={_writer_note(reply_info)}")
         approved = send_draft(tenant, draft["mail_id"], gate=AuthorityGate(ask=lambda req: True))
         tenant.save_draft(str(draft["mail_id"]), draft["body"], draft["subject"],
                           classification=draft["classification"])
@@ -104,14 +122,15 @@ def walkthrough() -> None:
     print("\n4. Deal screening note")
     deal = tenant.document("deal-cold-storage")
     if deal:
-        note = screen_deal(deal, gate=gate)
+        note = screen_deal(deal, gate=gate, writer=note_write)
         print(f"   {note['title']}  [{note['classification']}]  "
-              f"recommendation: {note['recommendation']}")
+              f"recommendation: {note['recommendation']}  writer={_writer_note(note_info)}")
 
     print("\n5. Daily briefing")
     brief = briefing(messages, tenant.calendar(), deal, tenant.deadlines(),
-                     tenant.commitments(), gate=gate, triage_result=result)
-    print(f"   classification: {brief['classification']}")
+                     tenant.commitments(), gate=gate, triage_result=result,
+                     writer=brief_write)
+    print(f"   classification: {brief['classification']}  writer={_writer_note(brief_info)}")
     print("\n".join("   " + line for line in brief["text"].splitlines() if line.strip()))
 
     print("\n6. Classification and DLP (restricted content never leaves)")
