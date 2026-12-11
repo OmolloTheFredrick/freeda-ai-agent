@@ -109,6 +109,13 @@ TERMINAL_PROMPT = prompts.get("terminal")
 
 _ENV_DROP = ("__FREEDA_CMD", "__FREEDA_STATE", "_", "SHLVL", "OLDPWD")
 
+# The terminal app runs with a ``PYTHONPATH`` pointing at its own interpreter's
+# site-packages (its launcher sets it). A different Python launched in the shell
+# — e.g. the Python 3.14 ``office-connect`` — would then import those wheels and
+# fail with a pydantic/pydantic_core mismatch. Strip the *inherited* value only,
+# so a login shell may still set its own PYTHONPATH if the user wants one.
+_ENV_INHERIT_DROP = ("PYTHONPATH", "PYTHONHOME")
+
 
 def _shell() -> str:
     for cand in (os.environ.get("SHELL"), shutil.which("zsh"), shutil.which("bash"), "/bin/sh"):
@@ -129,6 +136,8 @@ def _parse_env(blob: bytes) -> dict[str, str]:
 def _login_env(shell: str) -> dict[str, str]:
     """The environment a login shell would have (PATH from .zprofile, brew, nvm…)."""
     env = dict(os.environ)
+    for key in _ENV_INHERIT_DROP:
+        env.pop(key, None)
     try:
         out = subprocess.run([shell, "-l", "-c", "env -0"], capture_output=True, timeout=8,
                              stdin=subprocess.DEVNULL, env=env).stdout
