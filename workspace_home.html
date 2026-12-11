@@ -582,9 +582,9 @@
             </div>
           </div>
 
-          <!-- Demo body (FREEDA_HOME_INBOX off). The live Gmail list replaces it
-               when the flag is on. -->
-          <div id="inbox-demo" class="mt-4 grid grid-cols-1 sm:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-x-8 gap-y-5">
+          <!-- Folders / Categories / Filters columns. The "Needs a reply" column
+               shows the demo rows, or the live Gmail threads with the flag on. -->
+          <div class="mt-4 grid grid-cols-1 sm:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-x-8 gap-y-5">
             <!-- FOLDERS -->
             <div id="inbox-col-folders" class="hidden">
               <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Folders</div>
@@ -624,8 +624,17 @@
 
             <!-- UNREAD MAIL -->
             <div>
-              <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Needs a reply</div>
-              <div class="mt-2 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Needs a reply</span>
+                <button
+                  id="inboxRefreshBtn"
+                  type="button"
+                  class="hidden px-2 py-0.5 rounded btn-secondary text-[10px] font-medium cursor-pointer"
+                >
+                  Refresh
+                </button>
+              </div>
+              <div id="inbox-reply-demo" class="mt-2 space-y-3">
                 <div class="flex items-start gap-2.5">
                   <span class="w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>
                   <div class="min-w-0">
@@ -648,22 +657,11 @@
                   </div>
                 </div>
               </div>
+              <!-- Live body (FREEDA_HOME_INBOX on): the newest unread Gmail threads,
+                   in the same "Needs a reply" column, so the card's columns and
+                   toggles are untouched. -->
+              <div id="inbox-reply-live" class="hidden mt-2 divide-y divide-[#1e294f]"><!--FREEDA_INBOX--></div>
             </div>
-          </div>
-
-          <!-- Live body (FREEDA_HOME_INBOX on): the newest unread Gmail threads. -->
-          <div id="inbox-live" class="hidden mt-4">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-mono text-[#7f8ca8]">Unread</span>
-              <button
-                id="inboxRefreshBtn"
-                type="button"
-                class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer"
-              >
-                Refresh
-              </button>
-            </div>
-            <div id="inbox-list" class="mt-2 divide-y divide-[#1e294f]"><!--FREEDA_INBOX--></div>
           </div>
           <span id="inbox-state" hidden data-mode="<!--FREEDA_INBOX_MODE-->" data-refresh="<!--FREEDA_INBOX_REFRESH-->"></span>
         </article>
@@ -3257,9 +3255,10 @@
     })();
   </script>
   <script>
-    // Home inbox (FREEDA_HOME_INBOX). When the flag is on the live body replaces
-    // the demo body; Refresh (and a first load that still needs data) asks the
-    // host to fetch through the bridge, since the iframe has no bridge of its own.
+    // Home inbox (FREEDA_HOME_INBOX). When the flag is on the live Gmail rows
+    // fill the "Needs a reply" column (the card's columns and toggles stay put);
+    // Refresh (and a first load that still needs data) asks the host to fetch
+    // through the bridge, since the iframe has no bridge of its own.
     (function () {
       var state = document.getElementById('inbox-state');
       var card = document.getElementById('email-inbox-card');
@@ -3273,15 +3272,14 @@
           }
         } catch (e) {}
       }
+      var refreshBtn = document.getElementById('inboxRefreshBtn');
       if (mode === 'live') {
-        var demo = document.getElementById('inbox-demo');
-        var live = document.getElementById('inbox-live');
-        var toggles = document.getElementById('inbox-col-toggles');
+        var demo = document.getElementById('inbox-reply-demo');
+        var live = document.getElementById('inbox-reply-live');
         if (demo) demo.classList.add('hidden');
         if (live) live.classList.remove('hidden');
-        if (toggles) toggles.classList.add('hidden');
+        if (refreshBtn) refreshBtn.classList.remove('hidden');
       }
-      var refreshBtn = document.getElementById('inboxRefreshBtn');
       if (refreshBtn) {
         refreshBtn.addEventListener('click', function () { notifyInbox('refresh'); });
       }
