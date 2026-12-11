@@ -282,10 +282,64 @@
         <!-- Top Header Row: Connected, Weather/Date Widget, and Salutations on Separate Rows -->
         <div class="w-full flex items-start justify-between gap-4">
           <div class="flex flex-col items-start">
-            <!-- Row 1: Connected Indicator -->
+            <!-- Row 1: Connected Indicator + Notification Bell -->
             <div class="flex items-center gap-2 text-xs font-medium text-[#7fa4d4] mb-5">
               <span class="w-1.5 h-1.5 rounded-full bg-[#38bdf8]"></span>
               <span>Connected</span>
+
+              <!-- Notification bell: an all-white icon with a white unread-count
+                   bubble at its top-right. Clicking it opens the notifications
+                   panel below, with the widget's mark-as-read and delete actions. -->
+              <div id="notifBellWrap" class="relative ml-1.5">
+                <button
+                  id="notifBellBtn"
+                  type="button"
+                  aria-label="Open notifications"
+                  aria-haspopup="true"
+                  aria-expanded="false"
+                  class="relative flex items-center justify-center text-white hover:opacity-80 transition-opacity cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 rounded"
+                >
+                  <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                  </svg>
+                  <span
+                    id="notifBellBadge"
+                    class="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-white text-[#061634] text-[10px] font-bold leading-none flex items-center justify-center"
+                  ><!--FREEDA_NOTIF_BELL_BADGE--></span>
+                </button>
+
+                <!-- Notification panel (hidden until the bell is clicked) -->
+                <div id="notifBellPanel" class="hidden absolute left-0 top-full mt-3 w-[330px] max-w-[82vw] z-40">
+                  <article class="cos-card p-4 shadow-2xl">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#1e294f]">
+                      <div class="flex items-center gap-2.5">
+                        <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        </svg>
+                        <h3 class="text-[14px] font-semibold text-[#f8fafc]">Notifications</h3>
+                        <span id="notifBellCount" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300"> <!--FREEDA_NOTIF_BELL_COUNT--> </span>
+                      </div>
+                      <button
+                        id="notifBellMarkAll"
+                        type="button"
+                        class="px-2.5 py-1 rounded btn-secondary text-[11px] font-medium cursor-pointer"
+                      >
+                        Mark all read
+                      </button>
+                    </div>
+
+                    <div id="notifBellList" class="mt-2 max-h-[320px] overflow-y-auto divide-y divide-[#1e294f]">
+                      <!--FREEDA_NOTIF_BELL_ROWS-->
+                    </div>
+
+                    <div id="notifBellEmpty" class="hidden py-6 text-center text-xs text-[#7f8ca8]">
+                      You&rsquo;re all caught up.
+                    </div>
+                  </article>
+                </div>
+              </div>
             </div>
 
             <!-- Row 2: Mini Two-Column Date/Time & Weather/Location Widget (Separate Row) -->
@@ -2382,7 +2436,7 @@
         row.addEventListener('click', function (e) {
           if (e.target.closest('.notif-dismiss-btn')) return;
           if (row.dataset.notifUnread === 'false') return;
-          markNotificationRowRead(row);
+          readNotificationEverywhere(row.dataset.notifId);
           notifyHost('read', row.dataset.notifId);
         });
       });
@@ -2392,18 +2446,17 @@
           const row = btn.closest('.notif-row');
           if (row) {
             notifyHost('delete', row.dataset.notifId);
+            document.querySelectorAll('.notif-bell-row[data-notif-id="' + row.dataset.notifId + '"]').forEach(function (m) { m.remove(); });
             row.remove();
             syncNotificationsState();
+            syncBellState();
           }
         });
       });
 
       if (markAllNotifsReadBtn) {
         markAllNotifsReadBtn.addEventListener('click', function () {
-          document.querySelectorAll('.notif-row').forEach(function (row) {
-            markNotificationRowRead(row);
-          });
-          notifyHost('read_all', '');
+          markEveryNotificationRead();
         });
       }
 
@@ -2417,6 +2470,122 @@
           syncNotificationsState();
         });
       });
+
+      // 3b-ii. Notification Bell (header): opens the notifications panel and
+      // keeps the white unread bubble, the panel badge and the widget rows in step.
+      const notifBellBtn = document.getElementById('notifBellBtn');
+      const notifBellPanel = document.getElementById('notifBellPanel');
+      const notifBellBadge = document.getElementById('notifBellBadge');
+      const notifBellCount = document.getElementById('notifBellCount');
+      const notifBellList = document.getElementById('notifBellList');
+      const notifBellEmpty = document.getElementById('notifBellEmpty');
+      const notifBellMarkAll = document.getElementById('notifBellMarkAll');
+
+      function bellRows() {
+        return notifBellList ? notifBellList.querySelectorAll('.notif-bell-row') : [];
+      }
+
+      function syncBellState() {
+        if (!notifBellList) return;
+        const rows = bellRows();
+        let unread = 0;
+        rows.forEach(function (row) {
+          if (row.dataset.notifUnread === 'true') unread += 1;
+        });
+        if (notifBellBadge) {
+          notifBellBadge.textContent = unread > 99 ? '99+' : String(unread);
+          notifBellBadge.classList.toggle('hidden', unread === 0);
+        }
+        if (notifBellCount) {
+          notifBellCount.textContent = unread + ' unread';
+        }
+        if (notifBellEmpty) {
+          notifBellEmpty.classList.toggle('hidden', rows.length > 0);
+        }
+      }
+
+      function markBellRowRead(row) {
+        if (!row || row.dataset.notifUnread === 'false') return;
+        row.dataset.notifUnread = 'false';
+        row.classList.add('opacity-75');
+        const dot = row.querySelector('.notif-bell-dot');
+        if (dot) {
+          dot.className = 'notif-bell-dot w-2 h-2 rounded-full bg-[#334155] mt-1.5 shrink-0';
+        }
+      }
+
+      // Read one notification in whichever lists are on the page (the widget and
+      // the bell panel), so a single "mark read" clears both.
+      function readNotificationEverywhere(id) {
+        document.querySelectorAll('.notif-row[data-notif-id="' + id + '"]').forEach(markNotificationRowRead);
+        document.querySelectorAll('.notif-bell-row[data-notif-id="' + id + '"]').forEach(markBellRowRead);
+        syncNotificationsState();
+        syncBellState();
+      }
+
+      function markEveryNotificationRead() {
+        document.querySelectorAll('.notif-row').forEach(markNotificationRowRead);
+        bellRows().forEach(markBellRowRead);
+        syncNotificationsState();
+        syncBellState();
+        notifyHost('read_all', '');
+      }
+
+      function setBellOpen(open) {
+        if (!notifBellPanel || !notifBellBtn) return;
+        notifBellPanel.classList.toggle('hidden', !open);
+        notifBellBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+
+      if (notifBellBtn) {
+        notifBellBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          setBellOpen(notifBellPanel.classList.contains('hidden'));
+        });
+      }
+
+      bellRows().forEach(function (row) {
+        row.addEventListener('click', function (e) {
+          if (e.target.closest('.notif-bell-dismiss-btn')) return;
+          if (row.dataset.notifUnread === 'false') return;
+          readNotificationEverywhere(row.dataset.notifId);
+          notifyHost('read', row.dataset.notifId);
+        });
+      });
+
+      if (notifBellList) {
+        notifBellList.querySelectorAll('.notif-bell-dismiss-btn').forEach(function (btn) {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const row = btn.closest('.notif-bell-row');
+            if (!row) return;
+            notifyHost('delete', row.dataset.notifId);
+            document.querySelectorAll('.notif-row[data-notif-id="' + row.dataset.notifId + '"]').forEach(function (m) { m.remove(); });
+            row.remove();
+            syncNotificationsState();
+            syncBellState();
+          });
+        });
+      }
+
+      if (notifBellMarkAll) {
+        notifBellMarkAll.addEventListener('click', function (e) {
+          e.stopPropagation();
+          markEveryNotificationRead();
+        });
+      }
+
+      if (notifBellPanel) {
+        notifBellPanel.addEventListener('click', function (e) { e.stopPropagation(); });
+      }
+      document.addEventListener('click', function () {
+        if (notifBellPanel && !notifBellPanel.classList.contains('hidden')) setBellOpen(false);
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && notifBellPanel && !notifBellPanel.classList.contains('hidden')) setBellOpen(false);
+      });
+
+      syncBellState();
 
       // 3c. Reminders Widget Controls (Check-off, +1h Snooze, and Add Reminder)
       const remindersDueBadge = document.getElementById('remindersDueBadge');

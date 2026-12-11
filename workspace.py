@@ -4451,13 +4451,49 @@ def _relative_age(seconds: float) -> str:
     return f"{seconds // 86400}d ago"
 
 
+def _notif_row_html(item: dict[str, Any], now: float, prefix: str) -> str:
+    """One notification row; ``prefix`` namespaces the classes for each list.
+
+    The Home notifications widget uses the ``notif`` prefix; the header bell's
+    panel uses ``notif-bell`` so the two lists act independently.
+    """
+    import html as _html
+
+    level = str(item.get("level") or "info")
+    dot, tag_cls = _LEVEL_STYLE.get(level, _LEVEL_STYLE["info"])
+    read = not bool(item.get("unread"))
+    title = _html.escape(str(item.get("title") or ""))
+    body = _html.escape(str(item.get("body") or ""))
+    source = _html.escape(str(item.get("source") or "")) or level.capitalize()
+    when = _html.escape(_relative_age(now - float(item.get("created") or now)))
+    nid = _html.escape(str(item.get("id") or ""))
+    return (
+        '<div data-notif-id="' + nid + '" data-notif-unread="'
+        + ("false" if read else "true") + '" '
+        'class="' + prefix + '-row py-3 flex items-start justify-between gap-3'
+        + (" opacity-75" if read else "") + '">'
+        '<div class="flex items-start gap-3 min-w-0">'
+        '<span class="' + prefix + '-dot w-2 h-2 rounded-full ' + dot + ' mt-1.5 shrink-0"></span>'
+        '<div class="min-w-0"><div class="flex flex-wrap items-center gap-2">'
+        '<span class="text-[13.5px] font-medium text-[#f8fafc]">' + title + '</span>'
+        '<span class="px-1.5 py-0.5 rounded ' + tag_cls + ' text-[10px] font-mono">' + source + '</span>'
+        '</div>'
+        '<p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">' + body + '</p>'
+        '</div></div>'
+        '<div class="flex items-center gap-2.5 shrink-0">'
+        '<span class="text-[11px] font-mono text-[#64748b]">' + when + '</span>'
+        '<button type="button" class="' + prefix + '-dismiss-btn text-[11px] text-[#7f8ca8] '
+        'hover:text-white cursor-pointer" title="Dismiss notification">&times;</button>'
+        '</div></div>'
+    )
+
+
 def _notifications_html() -> tuple[str, int]:
     """The Home widget's rows and unread count, from the owner's notifications.
 
     Rendered server-side into the static Home page (the iframe has no bridge), so
     the widget shows the current list each time Home is opened.
     """
-    import html as _html
     import time
 
     try:
@@ -4470,35 +4506,29 @@ def _notifications_html() -> tuple[str, int]:
         return '<p class="py-3 text-xs text-[#7f8ca8]">No notifications yet.</p>', 0
     now = time.time()
     unread = sum(1 for item in rows if item.get("unread"))
-    parts = []
-    for item in rows:
-        level = str(item.get("level") or "info")
-        dot, tag_cls = _LEVEL_STYLE.get(level, _LEVEL_STYLE["info"])
-        read = not bool(item.get("unread"))
-        title = _html.escape(str(item.get("title") or ""))
-        body = _html.escape(str(item.get("body") or ""))
-        source = _html.escape(str(item.get("source") or "")) or level.capitalize()
-        when = _html.escape(_relative_age(now - float(item.get("created") or now)))
-        nid = _html.escape(str(item.get("id") or ""))
-        parts.append(
-            '<div data-notif-id="' + nid + '" data-notif-unread="' + ("false" if read else "true") + '" '
-            'class="notif-row py-3 flex items-start justify-between gap-3'
-            + (" opacity-75" if read else "") + '">'
-            '<div class="flex items-start gap-3 min-w-0">'
-            f'<span class="notif-dot w-2 h-2 rounded-full {dot} mt-1.5 shrink-0"></span>'
-            '<div class="min-w-0"><div class="flex flex-wrap items-center gap-2">'
-            f'<span class="text-[13.5px] font-medium text-[#f8fafc]">{title}</span>'
-            f'<span class="px-1.5 py-0.5 rounded {tag_cls} text-[10px] font-mono">{source}</span>'
-            '</div>'
-            f'<p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">{body}</p>'
-            '</div></div>'
-            '<div class="flex items-center gap-2.5 shrink-0">'
-            f'<span class="text-[11px] font-mono text-[#64748b]">{when}</span>'
-            '<button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] '
-            'hover:text-white cursor-pointer" title="Dismiss notification">&times;</button>'
-            '</div></div>'
-        )
-    return "\n".join(parts), unread
+    return "\n".join(_notif_row_html(item, now, "notif") for item in rows), unread
+
+
+def _notifications_bell_html() -> tuple[str, int]:
+    """The header bell panel's rows and unread count.
+
+    The same store rows as the widget, rendered with a ``notif-bell-`` class
+    namespace so the panel's controls never touch the widget's list. Empty when
+    there is nothing to show, so the panel's own empty state shows instead.
+    """
+    import time
+
+    try:
+        from freeda_core import notifications as store
+
+        rows = store.items()
+    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
+        return "", 0
+    if not rows:
+        return "", 0
+    now = time.time()
+    unread = sum(1 for item in rows if item.get("unread"))
+    return "\n".join(_notif_row_html(item, now, "notif-bell") for item in rows), unread
 
 
 def _human_due(epoch: Any) -> str:
@@ -6752,6 +6782,11 @@ class WorkspaceApi:
         badge = f"{unread} unread" if unread else "All read"
         page = page.replace("<!--FREEDA_NOTIFICATIONS-->", rows, 1)
         page = page.replace("<!--FREEDA_NOTIF_BADGE-->", badge, 1)
+        bell_rows, bell_unread = _notifications_bell_html()
+        page = page.replace("<!--FREEDA_NOTIF_BELL_ROWS-->", bell_rows, 1)
+        page = page.replace("<!--FREEDA_NOTIF_BELL_BADGE-->", str(bell_unread), 1)
+        page = page.replace("<!--FREEDA_NOTIF_BELL_COUNT-->",
+                            f"{bell_unread} unread" if bell_unread else "All read", 1)
         rrows, rdue = _reminders_html()
         page = page.replace("<!--FREEDA_REMINDERS-->", rrows, 1)
         page = page.replace("<!--FREEDA_REMINDERS_BADGE-->", f"{rdue} due", 1)

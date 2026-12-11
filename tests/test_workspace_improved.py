@@ -460,6 +460,45 @@ def test_notification_widget_actions_persist(improved, tmp_path, monkeypatch):
     assert "notifyHost('read_all'" in workspace._home_page()
 
 
+def test_home_header_bell_shows_unread_and_a_panel(improved, tmp_path, monkeypatch):
+    """The header bell pairs a white unread bubble with a namespaced panel."""
+    import workspace
+    from freeda_core import access, notifications as store
+
+    monkeypatch.setenv("FREEDA_NOTIFICATIONS_PATH", str(tmp_path / "notifications.json"))
+    store.add(access.OWNER_LOCAL, "Career briefing ready", "5 new matches",
+              level="success", source="Career")
+
+    html = workspace.WorkspaceApi().home_html()
+    # The bell and its bubble sit beside "Connected".
+    assert 'id="notifBellBtn"' in html
+    assert 'id="notifBellBadge"' in html
+    # Both markers were replaced: the bubble carries the count, the panel its label.
+    assert "<!--FREEDA_NOTIF_BELL_BADGE-->" not in html
+    assert "<!--FREEDA_NOTIF_BELL_ROWS-->" not in html
+    assert "1 unread" in html
+    # The panel rows are namespaced so they never collide with the widget's list.
+    assert 'id="notifBellList"' in html
+    assert 'notif-bell-row py-3' in html
+    assert 'data-notif-id="n_' in html
+    # The page's script drives the bell (open/close, read, delete, count).
+    page = workspace._home_page()
+    assert "getElementById('notifBellBtn')" in page
+    assert "function syncBellState()" in page
+    assert "function markEveryNotificationRead()" in page
+
+
+def test_home_header_bell_is_empty_when_there_is_nothing(improved, tmp_path, monkeypatch):
+    """With no notifications the bell renders no rows and an 'All read' label."""
+    import workspace
+
+    monkeypatch.setenv("FREEDA_NOTIFICATIONS_PATH", str(tmp_path / "notifications.json"))
+    html = workspace.WorkspaceApi().home_html()
+    assert "<!--FREEDA_NOTIF_BELL_ROWS-->" not in html
+    assert 'notif-bell-row py-3' not in html
+    assert "All read" in html
+
+
 def test_home_html_renders_the_owner_reminders(improved, tmp_path, monkeypatch):
     import workspace
     from freeda_core import access, reminders as store
