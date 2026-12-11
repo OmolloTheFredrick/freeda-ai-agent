@@ -21,6 +21,7 @@ Check `ls docs/` before relying on this list; it was written from the files know
 | `VISION_TOOL_PLAN.md` | Vision/camera track: draft plan for a phone-camera vision tool, for owner review. | Owner review; you when building it |
 | `MOBILE_LAUNCHER_PLAN.md` | Mobile launcher track: draft plan to replace the phone launch screen with the HTML design (orb + rings + app fan-out). | Owner review; you when building it |
 | `REMINDER_EVENTS_PLAN.md` | Event options: how a due reminder / new notification can fire a Python hook the owner writes against. | Owner review; you when building it |
+| `HOME_INBOX_WIDGET_PLAN.md` | Home Gmail inbox widget: proposal to render the owner's Gmail inbox in a Home widget (read-only, behind a flag). | Owner review; you when building it |
 | `HOSTED_FREEDA_PLAN.md` | Server hosting, accounts and tenancy track (H0–H5). H0 shipped behind `FREEDA_HOSTED_CORE`; H1–H5 proposed. | Owner review; you when building it |
 | `TASK_PLANNER_PLAN.md` | Goals/tasks track (TP1 built; TP2+ planned: due-task events, review tie-in, richer model, phone view). | Owner review; you when building it |
 | `CALENDAR_PLAN.md` | Calendar/agenda track (CAL1 built; CAL2+ planned: external sync, event recurrence, Join/prep, due-item events, phone view). | Owner review; you when building it |
