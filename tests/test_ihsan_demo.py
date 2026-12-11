@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -9,10 +10,11 @@ from freeda_core import ihsan_demo
 from freeda_core.ihsan_demo import (CONFIDENTIAL, INTERNAL, RESTRICTED, AuthorityGate,
                                     LEVEL_ACT, LEVEL_ASK, LEVEL_NEVER, MockM365,
                                     append_audit, briefing, classify_message,
-                                    classify_text, draft_reply, highest, load,
-                                    may_egress, rank, read_audit, render_audit,
+                                    classify_text, collect_dashboard, demo_root,
+                                    draft_reply, highest, load, may_egress, rank,
+                                    read_audit, render_audit, render_dashboard,
                                     reset, screen_deal, send_draft, triage,
-                                    voice_actions)
+                                    voice_actions, write_dashboard)
 
 
 # ------------------------------------------------------------------ the gate
@@ -441,3 +443,71 @@ def test_deal_note_prompt_carries_the_facts(monkeypatch, freeda_home):
     user = fake.calls[0][0][1]["content"]
     assert "1_200_000" in user or "1200000" in user            # the ask, from the fixture
     assert "Mogadishu" in user
+
+
+# ---------------------------------------------------------------- the dashboard
+def test_dashboard_collects_the_three_panels(freeda_home):
+    reset()
+    tenant = MockM365()
+    tenant.save_draft("mail-1", "held body", "Re: FY accounts", classification=CONFIDENTIAL)
+    tenant.save_draft("mail-2", "sent body", "Re: water", classification=INTERNAL)
+    tenant.mark_sent("mail-2")
+    data = collect_dashboard(tenant)
+    assert [d["subject"] for d in data["approvals"]["held"]] == ["Re: FY accounts"]
+    assert [d["subject"] for d in data["approvals"]["sent"]] == ["Re: water"]
+    deal = data["registers"]["deals"][0]
+    assert deal["title"].startswith("Mogadishu") and deal["recommendation"].startswith("Park")
+    assert data["registers"]["deadlines"] and data["registers"]["commitments"]
+    assert data["audit"]                       # the seeded audit line
+
+
+def test_dashboard_html_is_self_contained_and_labelled(freeda_home):
+    reset()
+    doc = render_dashboard(collect_dashboard(MockM365()))
+    assert "<!doctype html>" in doc and "Integrations simulated for this demo" in doc
+    for heading in ("Approvals", "Registers", "Audit trail", "Deal register"):
+        assert heading in doc
+    assert "Mogadishu cold-storage facility" in doc
+    assert "cls-confidential" in doc and "out-ok" in doc      # badges render
+    assert "<script" not in doc.lower()                      # no JS, offline page
+    assert "http://" not in doc and "https://" not in doc    # no external assets
+
+
+def test_dashboard_escapes_untrusted_email_text(freeda_home):
+    reset()
+    tenant = MockM365()
+    tenant.save_draft("mail-x", "body with <script>alert(1)</script>", "Re: <b>urgent</b>",
+                      classification=RESTRICTED)
+    append_audit({"action": "ignore_injected_instruction", "level": 1, "allowed": True,
+                  "requires_approval": False, "outcome": "ignored",
+                  "reason": "ignored <script>x</script>"})
+    doc = render_dashboard(collect_dashboard(tenant))
+    # The subject and the audit detail are escaped, and nothing raw leaks.
+    assert "&lt;b&gt;urgent&lt;/b&gt;" in doc and "<b>urgent</b>" not in doc
+    assert "&lt;script&gt;x&lt;/script&gt;" in doc and "<script>" not in doc
+
+
+def test_dashboard_write_is_private_and_under_the_demo_root(freeda_home):
+    reset()
+    location = write_dashboard(MockM365())
+    path = Path(location)
+    assert path == demo_root() / "dashboard.html"
+    assert path.exists() and path.stat().st_mode & 0o777 == 0o600
+    assert path.read_text(encoding="utf-8").startswith("<!doctype html>")
+
+
+def test_dashboard_audit_shows_gate_outcomes(freeda_home):
+    reset()
+    seen: list[dict] = []
+    gate = AuthorityGate(audit=seen.append)
+    gate.run("send_email")            # held (Level 2)
+    gate.run("make_payment")          # refused (Level 3)
+    from freeda_core.ihsan_demo import audit as audit_mod
+    rows = [{"ts": "t", "actor": "ceo", **row} for row in seen]
+    doc = render_dashboard({"banner": "x", "generated_at": "t", "approvals":
+                            {"pending": [], "held": [], "sent": []},
+                            "registers": {"deals": [], "deadlines": [], "commitments": []},
+                            "audit": rows})
+    assert "held for approval (Level 2)" in doc
+    assert "refused - never allowed (Level 3)" in doc
+    assert audit_mod.outcome_code(seen[0]) == "held" and audit_mod.outcome_code(seen[1]) == "refused"

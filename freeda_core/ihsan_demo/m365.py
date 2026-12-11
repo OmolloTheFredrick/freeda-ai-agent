@@ -57,6 +57,23 @@ class MockM365:
     def document(self, name: str) -> Optional[dict[str, Any]]:
         return self._read(f"documents/{name}")
 
+    def documents(self) -> list[dict[str, Any]]:
+        """Every stored document (the demo's registers source), id from the filename."""
+        out: list[dict[str, Any]] = []
+        try:
+            paths_ = sorted((self.root / "documents").glob("*.json"))
+        except OSError:
+            return []
+        for path in paths_:
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(data, dict):
+                data.setdefault("id", path.stem)
+                out.append(data)
+        return out
+
     def write_document(self, name: str, data: Any) -> str:
         self._write(f"documents/{name}", data)
         return f"documents/{name}.json"

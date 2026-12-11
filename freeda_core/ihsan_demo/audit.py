@@ -38,8 +38,13 @@ def _derive_outcome(row: dict[str, Any]) -> str:
 
 
 def outcome_phrase(row: dict[str, Any]) -> str:
-    outcome = str(row.get("outcome") or "") or _derive_outcome(row)
+    outcome = outcome_code(row)
     return PHRASES.get(outcome, outcome)
+
+
+def outcome_code(row: dict[str, Any]) -> str:
+    """The raw outcome code for a row (used for styling and for older rows)."""
+    return str(row.get("outcome") or "") or _derive_outcome(row)
 
 
 def entries(rows: Optional[list[dict[str, Any]]] = None) -> list[dict[str, Any]]:

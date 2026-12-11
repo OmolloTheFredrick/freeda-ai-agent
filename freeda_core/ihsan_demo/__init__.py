@@ -31,6 +31,10 @@ from .workflows import (briefing, draft_reply, screen_deal, send_draft, triage,
                         voice_actions)
 from .writer import (briefing_writer, deal_note_writer, model_enabled,
                      reply_writer, describe as writer_status)
+from .dashboard import (collect as collect_dashboard,
+                        open_in_browser as open_dashboard,
+                        render_html as render_dashboard,
+                        write as write_dashboard)
 
 __all__ = [
     "BANNER", "CONFIDENTIAL", "DEMO_PRINCIPAL", "DEFAULT_LEVELS", "INTERNAL",
@@ -38,10 +42,12 @@ __all__ = [
     "OUTCOME_DECLINED", "OUTCOME_DONE", "OUTCOME_HELD", "OUTCOME_REFUSED",
     "PUBLIC", "RANK", "RESTRICTED", "AuthorityGate", "Decision", "MockM365",
     "append_audit", "ask_via_ui", "briefing", "briefing_writer", "classify_message",
-    "classify_text", "deal_note_writer", "demo_root", "draft_reply", "entries",
-    "highest", "load", "may_egress", "model_enabled", "outcome_phrase", "rank",
-    "read_audit", "render_audit", "reply_writer", "reset", "run_send", "screen_deal",
-    "send_draft", "triage", "voice_actions", "walkthrough", "writer_status",
+    "classify_text", "collect_dashboard", "deal_note_writer", "demo_root",
+    "draft_reply", "entries", "highest", "load", "may_egress", "model_enabled",
+    "open_dashboard", "outcome_phrase", "rank", "read_audit", "render_audit",
+    "render_dashboard", "reply_writer", "reset", "run_send", "screen_deal",
+    "send_draft", "triage", "voice_actions", "walkthrough", "write_dashboard",
+    "writer_status",
 ]
 
 
@@ -149,6 +155,9 @@ def walkthrough() -> None:
 
     print("\n8. Audit view")
     print("\n".join("   " + line for line in render_audit().splitlines()))
+
+    print("\n9. Dashboard")
+    print(f"   wrote {write_dashboard()}  (open it in a browser)")
 
 
 if __name__ == "__main__":
