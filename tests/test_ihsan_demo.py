@@ -515,3 +515,75 @@ def test_dashboard_audit_shows_gate_outcomes(freeda_home):
     assert "held for approval (Level 2)" in doc
     assert "refused - never allowed (Level 3)" in doc
     assert audit_mod.outcome_code(seen[0]) == "held" and audit_mod.outcome_code(seen[1]) == "refused"
+
+
+# ------------------------------------------------- card wait + cleanup (hardened)
+def test_relay_sink_retries_a_transient_publish_failure(monkeypatch):
+    import approval_relay
+
+    from freeda_core.ihsan_demo import ui as ui_mod
+    calls: list[int] = []
+
+    def flaky(payload, surface, timeout):
+        calls.append(1)
+        return len(calls) >= 2                     # first publish "fails"
+
+    monkeypatch.setattr(approval_relay, "delegate", flaky)
+    monkeypatch.setattr(ui_mod, "PUBLISH_BACKOFF", 0)
+    assert ui_mod._relay_sink({"id": "ap-x", "kind": "ihsan_demo"}) is True
+    assert len(calls) == 2
+
+
+def test_relay_sink_gives_up_after_the_retries(monkeypatch):
+    import approval_relay
+
+    from freeda_core.ihsan_demo import ui as ui_mod
+    calls: list[int] = []
+
+    def always_fail(payload, surface, timeout):
+        calls.append(1)
+        return False
+
+    monkeypatch.setattr(approval_relay, "delegate", always_fail)
+    monkeypatch.setattr(ui_mod, "PUBLISH_BACKOFF", 0)
+    assert ui_mod._relay_sink({"id": "ap-x"}) is False
+    assert len(calls) == ui_mod.PUBLISH_RETRIES
+
+
+def test_clear_stale_cards_withdraws_only_demo_cards(monkeypatch):
+    import approval_relay
+
+    from freeda_core.ihsan_demo import ui as ui_mod
+    monkeypatch.setattr(approval_relay, "pending_for",
+                        lambda surface: [{"id": "ap-1", "kind": "ihsan_demo"},
+                                         {"id": "ap-2", "kind": "something_else"},
+                                         {"id": "", "kind": "ihsan_demo"}])
+    seen: list[str] = []
+    monkeypatch.setattr(approval_relay, "withdraw", lambda rid: seen.append(str(rid)))
+    assert ui_mod.clear_stale_cards() == 1
+    assert seen == ["ap-1"]
+
+
+def test_ask_via_ui_withdraws_its_own_card(monkeypatch, freeda_home):
+    import approval_relay
+    import approvals
+
+    from freeda_core.ihsan_demo import ui as ui_mod
+
+    withdrawn: list[str] = []
+    monkeypatch.setattr(approval_relay, "pending_for", lambda surface: [])
+    monkeypatch.setattr(approval_relay, "withdraw", lambda rid: withdrawn.append(str(rid)))
+
+    def fake_delegate(payload, surface, timeout):
+        approvals.BROKER.resolve(payload["id"], True, "ok")   # approve immediately
+        return True
+
+    monkeypatch.setattr(approval_relay, "delegate", fake_delegate)
+    monkeypatch.setattr(ui_mod, "PUBLISH_BACKOFF", 0)
+
+    approvals.BROKER.clear_sink()                # force the relay path
+    try:
+        assert ui_mod.ask_via_ui(AuthorityGate().request("send_email")) is True
+    finally:
+        approvals.BROKER.clear_sink()
+    assert withdrawn and withdrawn[0].startswith("ap-")   # its own card was withdrawn

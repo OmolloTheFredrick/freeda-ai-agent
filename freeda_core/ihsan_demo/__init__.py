@@ -26,7 +26,7 @@ from .m365 import MockM365
 from .policy import (DEFAULT_LEVELS, LEVEL_ACT, LEVEL_ASK, LEVEL_NEVER,
                      OUTCOME_APPROVED, OUTCOME_DECLINED, OUTCOME_DONE,
                      OUTCOME_HELD, OUTCOME_REFUSED, AuthorityGate, Decision)
-from .ui import ask_via_ui
+from .ui import ask_via_ui, clear_stale_cards
 from .workflows import (briefing, draft_reply, screen_deal, send_draft, triage,
                         voice_actions)
 from .writer import (briefing_writer, deal_note_writer, model_enabled,
@@ -42,12 +42,12 @@ __all__ = [
     "OUTCOME_DECLINED", "OUTCOME_DONE", "OUTCOME_HELD", "OUTCOME_REFUSED",
     "PUBLIC", "RANK", "RESTRICTED", "AuthorityGate", "Decision", "MockM365",
     "append_audit", "ask_via_ui", "briefing", "briefing_writer", "classify_message",
-    "classify_text", "collect_dashboard", "deal_note_writer", "demo_root",
-    "draft_reply", "entries", "highest", "load", "may_egress", "model_enabled",
-    "open_dashboard", "outcome_phrase", "rank", "read_audit", "render_audit",
-    "render_dashboard", "reply_writer", "reset", "run_send", "screen_deal",
-    "send_draft", "triage", "voice_actions", "walkthrough", "write_dashboard",
-    "writer_status",
+    "classify_text", "clear_stale_cards", "collect_dashboard", "deal_note_writer",
+    "demo_root", "draft_reply", "entries", "highest", "load", "may_egress",
+    "model_enabled", "open_dashboard", "outcome_phrase", "rank", "read_audit",
+    "render_audit", "render_dashboard", "reply_writer", "reset", "run_send",
+    "screen_deal", "send_draft", "triage", "voice_actions", "walkthrough",
+    "write_dashboard", "writer_status",
 ]
 
 
