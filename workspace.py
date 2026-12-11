@@ -4432,6 +4432,21 @@ def _home_page() -> str:
     return _HOME_PAGE
 
 
+def _inbox_dashboard_html() -> str:
+    """``inbox_dashboard.html`` escaped for an iframe ``srcdoc`` ('' if missing).
+
+    The dashboard stays its own file and is injected here, so Home owns no copy;
+    the iframe keeps its styles and scripts isolated from the Home page.
+    """
+    import html as _html
+
+    try:
+        source = Path(__file__).with_name("inbox_dashboard.html").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    return _html.escape(source, quote=True)
+
+
 _LEVEL_STYLE = {
     "info": ("bg-[#38bdf8]", "bg-sky-500/15 border border-sky-400/30 text-sky-300"),
     "success": ("bg-emerald-400", "bg-emerald-500/15 border border-emerald-400/30 text-emerald-400"),
@@ -6786,6 +6801,7 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_CALENDAR_BADGE-->", calendar["badge"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_DATE-->", calendar["date"], 1)
         page = page.replace("<!--FREEDA_HOME_ORB-->", _home_orb_page(), 1)
+        page = page.replace("<!--FREEDA_INBOX_DASHBOARD-->", _inbox_dashboard_html(), 1)
         return page
 
     def notifications_delete(self, nid: str = "") -> dict[str, Any]:

@@ -1,3 +1,18 @@
+## 2026-12-11 — the Home inbox widget becomes the embedded inbox dashboard
+
+- Why: the owner designed a standalone inbox dashboard (`inbox_dashboard.html`,
+  from Downloads) and asked for it in place of the small EMAIL INBOX card on Home.
+- What changed: `inbox_dashboard.html` is moved into the repo; the Home EMAIL
+  INBOX card is now a full-width `srcdoc` iframe of it, injected by
+  `WorkspaceApi.home_html()` (the file is read and HTML-escaped each render, so
+  Home owns no copy and the dashboard's CSS/JS/Tailwind stay isolated inside the
+  iframe). RECENT WORK and JIRA remain below the dashboard.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,457 passed / 5 failed** (the same five
+  pre-existing); a new test asserts `home_html` embeds the dashboard.
+- Rollback: revert the commit.
+- References: none.
+
 ## 2026-12-11 — the mode dropdown and the phone read one source (0184)
 
 - Why: the workspace dropdown hard-coded Chat/Plan/Work/Code and the phone kept

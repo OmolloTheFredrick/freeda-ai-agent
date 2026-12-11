@@ -669,3 +669,12 @@ def test_the_mode_selector_repaints_from_the_bridge(improved):
     js = improved._BRIDGE_JS
     assert "async function loadModes()" in js
     assert "bridgeCall('modes_info')" in js
+
+
+def test_home_html_embeds_the_inbox_dashboard(improved):
+    import workspace
+
+    page = workspace.WorkspaceApi().home_html()
+    assert "<!--FREEDA_INBOX_DASHBOARD-->" not in page        # marker replaced
+    assert 'id="inboxDashboardFrame"' in page                 # the iframe is present
+    assert "Futuristic Dark Inbox Dashboard" in page          # its content is inside

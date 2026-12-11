@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Futuristic Dark Inbox Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-outer: #030914;
+      --bg-panel: #081529;
+      --bg-sidebar: #071224;
+      --border-subtle: rgba(56, 139, 253, 0.16);
+      --border-active: rgba(56, 189, 248, 0.35);
+      --text-primary: #e6f0ff;
+      --text-secondary: #8ea5c6;
+      --text-muted: #5a7294;
+      --accent-cyan: #22b8ff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #091a34 0%, #030812 75%);
+      color: var(--text-primary);
+      min-height: 100vh;
+    }
+
+    /* Main futuristic frame */
+    .dashboard-shell {
+      background: linear-gradient(180deg, rgba(10, 24, 46, 0.96) 0%, rgba(6, 16, 32, 0.98) 100%);
+      border: 1px solid rgba(56, 163, 255, 0.24);
+      box-shadow:
+        0 24px 70px rgba(0, 0, 0, 0.75),
+        inset 0 1px 0 rgba(125, 211, 252, 0.14);
+    }
+
+    /* Active nav pill */
+    .nav-item-active {
+      background: linear-gradient(90deg, rgba(16, 68, 128, 0.55) 0%, rgba(12, 48, 94, 0.35) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      color: #38bdf8;
+      box-shadow: inset 0 0 14px rgba(34, 184, 255, 0.08);
+    }
+
+    .nav-item {
+      border: 1px solid transparent;
+      transition: all 0.18s ease;
+    }
+
+    .nav-item:hover:not(.nav-item-active) {
+      background: rgba(20, 46, 84, 0.36);
+      color: #dbeafe;
+    }
+
+    /* Unread badge in top right */
+    .unread-pill {
+      background: rgba(12, 45, 86, 0.45);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #38bdf8;
+      box-shadow: 0 0 16px rgba(34, 184, 255, 0.12);
+    }
+
+    /* Control buttons (Sort / Filter) */
+    .hud-btn {
+      background: rgba(11, 27, 52, 0.72);
+      border: 1px solid rgba(71, 126, 196, 0.28);
+      color: #b8cce8;
+      transition: all 0.18s ease;
+    }
+
+    .hud-btn:hover {
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #ffffff;
+      background: rgba(17, 40, 74, 0.85);
+    }
+
+    /* Category badges without CATEGORY_ prefix */
+    .badge-personal {
+      background: rgba(88, 56, 168, 0.26);
+      border: 1px solid rgba(139, 92, 246, 0.42);
+      color: #b49cff;
+    }
+
+    .badge-updates {
+      background: rgba(13, 116, 128, 0.26);
+      border: 1px solid rgba(45, 212, 191, 0.42);
+      color: #38e2d2;
+    }
+
+    .badge-social {
+      background: rgba(29, 92, 168, 0.28);
+      border: 1px solid rgba(96, 165, 250, 0.42);
+      color: #7cc4ff;
+    }
+
+    .badge-promotions {
+      background: rgba(168, 85, 24, 0.25);
+      border: 1px solid rgba(251, 146, 60, 0.4);
+      color: #fdba74;
+    }
+
+    .badge-forums {
+      background: rgba(34, 124, 88, 0.25);
+      border: 1px solid rgba(74, 222, 128, 0.38);
+      color: #86efac;
+    }
+
+    /* Email row hover & selection */
+    .email-row {
+      border-bottom: 1px solid rgba(56, 139, 253, 0.14);
+      transition: background-color 0.18s ease;
+    }
+
+    .email-row:hover {
+      background: rgba(18, 43, 80, 0.35);
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(56, 139, 253, 0.24);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-5 md:p-7 flex items-center justify-center">
+
+  <!-- Main Dashboard Container -->
+  <div class="dashboard-shell w-full max-w-[1440px] min-h-[760px] rounded-2xl flex flex-col overflow-hidden">
+
+    <!-- Top Header Bar -->
+    <header class="flex items-center justify-between px-6 py-4 border-b border-[#388bfd]/15">
+      <div class="flex items-center gap-3">
+        <!-- Mobile Sidebar Toggle -->
+        <button
+          id="mobileMenuBtn"
+          type="button"
+          class="lg:hidden p-2 rounded-lg hud-btn text-slate-300"
+          aria-label="Toggle navigation"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <h1 class="text-[15px] font-semibold tracking-[0.06em] uppercase text-[#c7d9f2]">
+          EMAIL INBOX
+        </h1>
+      </div>
+
+      <button
+        id="unreadCounterBtn"
+        type="button"
+        class="unread-pill px-4 py-1.5 rounded-lg text-[13px] font-medium tracking-wide cursor-pointer hover:brightness-110 transition"
+        title="Filter unread emails"
+      >
+        <span id="unreadBadgeCount">3</span> Unread
+      </button>
+    </header>
+
+    <!-- 3-Column Body Layout -->
+    <div class="flex-1 flex flex-col lg:flex-row relative">
+
+      <!-- Column 1: Folders & Filters -->
+      <aside
+        id="sidebarCol1"
+        class="w-full lg:w-[235px] shrink-0 border-b lg:border-b-0 lg:border-r border-[#388bfd]/15 px-4 py-5 flex flex-col justify-between bg-[#071326]/60"
+      >
+        <div>
+          <!-- FOLDERS -->
+          <div class="mb-6">
+            <h2 class="px-3 mb-2.5 text-[11px] font-semibold tracking-[0.08em] uppercase text-[#7b93b5]">
+              FOLDERS
+            </h2>
+            <ul id="folderList" class="space-y-1 text-[13px] font-medium">
+              <li>
+                <button data-folder="INBOX" class="folder-btn nav-item-active w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <!-- Inbox tray icon -->
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 13l2.4-7.2A2 2 0 017.3 4.5h9.4a2 2 0 011.9 1.3L21 13v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 13h5.5l1.5 2h4l1.5-2H21" />
+                    </svg>
+                    <span>INBOX</span>
+                  </span>
+                  <span class="text-[12px] font-semibold">3</span>
+                </button>
+              </li>
+              <li>
+                <button data-folder="SENT" class="folder-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <!-- Paper plane icon -->
+                    <svg class="w-4 h-4 shrink-0 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M21 3L3 10.5l7.5 3L18 6l-7.5 7.5 3 7.5L21 3z" />
+                    </svg>
+                    <span>SENT</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">128</span>
+                </button>
+              </li>
+              <li>
+                <button data-folder="DRAFT" class="folder-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <!-- Document icon -->
+                    <svg class="w-4 h-4 shrink-0 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l5 5v11a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M14 3v5h5" />
+                    </svg>
+                    <span>DRAFT</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">12</span>
+                </button>
+              </li>
+              <li>
+                <button data-folder="SPAM" class="folder-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <!-- Shield alert icon -->
+                    <svg class="w-4 h-4 shrink-0 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v6c0 4.5-3 8.2-7 9.5-4-1.3-7-5-7-9.5V6l7-3z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 3h.01" />
+                    </svg>
+                    <span>SPAM</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">4</span>
+                </button>
+              </li>
+              <li>
+                <button data-folder="TRASH" class="folder-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <!-- Trash icon -->
+                    <svg class="w-4 h-4 shrink-0 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3" />
+                    </svg>
+                    <span>TRASH</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">18</span>
+                </button>
+              </li>
+              <li>
+                <button data-folder="CHAT" class="folder-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <!-- Chat bubble icon -->
+                    <svg class="w-4 h-4 shrink-0 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
+                    </svg>
+                    <span>CHAT</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">7</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <div class="border-t border-[#388bfd]/15 my-4"></div>
+
+          <!-- FILTERS -->
+          <div>
+            <h2 class="px-3 mb-2.5 text-[11px] font-semibold tracking-[0.08em] uppercase text-[#7b93b5]">
+              FILTERS
+            </h2>
+            <ul id="filterList" class="space-y-1 text-[12.5px] font-medium">
+              <li>
+                <button data-filter="UNREAD" class="filter-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#22b8ff] shadow-[0_0_8px_#22b8ff] ml-0.5 mr-0.5"></span>
+                    <span>UNREAD</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">3</span>
+                </button>
+              </li>
+              <li>
+                <button data-filter="STARRED" class="filter-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <svg class="w-4 h-4 shrink-0 text-[#facc15]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 3z" />
+                    </svg>
+                    <span>STARRED</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">9</span>
+                </button>
+              </li>
+              <li>
+                <button data-filter="IMPORTANT" class="filter-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <svg class="w-4 h-4 shrink-0 text-[#8ea5c6]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="9" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01" />
+                    </svg>
+                    <span>IMPORTANT</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">6</span>
+                </button>
+              </li>
+              <li>
+                <button data-filter="YELLOW_STAR" class="filter-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <svg class="w-4 h-4 shrink-0 text-[#facc15]" fill="#facc15" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 3z" />
+                    </svg>
+                    <span>YELLOW_STAR</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">4</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Column 2: Categories, Tags & Search -->
+      <aside
+        class="w-full lg:w-[270px] shrink-0 border-b lg:border-b-0 lg:border-r border-[#388bfd]/15 px-4 py-5 flex flex-col justify-between bg-[#071428]/45"
+      >
+        <div>
+          <!-- CATEGORIES (CATEGORY_* prefix removed) -->
+          <div class="mb-5">
+            <h2 class="px-3 mb-2.5 text-[11px] font-semibold tracking-[0.08em] uppercase text-[#7b93b5]">
+              CATEGORIES
+            </h2>
+            <ul id="categoryList" class="space-y-1 text-[12.5px] font-medium">
+              <li>
+                <button data-category="ALL" class="category-btn nav-item-active w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 13l2.4-7.2A2 2 0 017.3 4.5h9.4a2 2 0 011.9 1.3L21 13v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 13h5.5l1.5 2h4l1.5-2H21" />
+                    </svg>
+                    <span>ALL</span>
+                  </span>
+                  <span class="text-[12px] font-semibold">3</span>
+                </button>
+              </li>
+              <li>
+                <button data-category="PERSONAL" class="category-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <!-- User icon -->
+                    <svg class="w-4 h-4 shrink-0 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM4 20a8 8 0 0116 0" />
+                    </svg>
+                    <span>PERSONAL</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">2</span>
+                </button>
+              </li>
+              <li>
+                <button data-category="SOCIAL" class="category-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <!-- Users group icon -->
+                    <svg class="w-4 h-4 shrink-0 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M17 20v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1m18 0v-1a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                    </svg>
+                    <span>SOCIAL</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">1</span>
+                </button>
+              </li>
+              <li>
+                <button data-category="PROMOTIONS" class="category-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <!-- Tag icon -->
+                    <svg class="w-4 h-4 shrink-0 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M3 11l8.586 8.586a2 2 0 002.828 0l6.172-6.172a2 2 0 000-2.828L12 2H5a2 2 0 00-2 2v7z" />
+                    </svg>
+                    <span>PROMOTIONS</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">0</span>
+                </button>
+              </li>
+              <li>
+                <button data-category="FORUMS" class="category-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <!-- Chat square icon -->
+                    <svg class="w-4 h-4 shrink-0 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M7 8h10M7 12h6m-8 8l4-4h10a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v14z" />
+                    </svg>
+                    <span>FORUMS</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">0</span>
+                </button>
+              </li>
+              <li>
+                <button data-category="UPDATES" class="category-btn nav-item text-[#8ea5c6] w-full flex items-center justify-between px-3 py-2 rounded-lg">
+                  <span class="flex items-center gap-3">
+                    <!-- Bell icon -->
+                    <svg class="w-4 h-4 shrink-0 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                    <span>UPDATES</span>
+                  </span>
+                  <span class="text-[12px] text-[#7b93b5]">0</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <div class="border-t border-[#388bfd]/15 my-4"></div>
+
+          <!-- TAGS -->
+          <div class="mb-5">
+            <h2 class="px-3 mb-2 text-[11px] font-semibold tracking-[0.08em] uppercase text-[#7b93b5]">
+              TAGS
+            </h2>
+            <div id="customTagsWrap" class="px-3 flex flex-wrap gap-1.5 mb-2"></div>
+            <button
+              id="newTagBtn"
+              type="button"
+              class="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[13px] text-[#7b93b5] hover:text-[#dbeafe] hover:bg-[#142e54]/35 transition"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14" />
+              </svg>
+              <span>New tag</span>
+            </button>
+
+            <!-- Inline tag creator (hidden by default) -->
+            <div id="newTagInputBox" class="hidden mt-2 px-3 flex items-center gap-1.5">
+              <input
+                id="newTagInput"
+                type="text"
+                placeholder="Tag name..."
+                class="w-full bg-[#09182e] border border-[#388bfd]/30 rounded-md px-2.5 py-1 text-[12px] text-white placeholder-[#5a7294] focus:outline-none focus:border-[#38bdf8]"
+              />
+              <button
+                id="saveTagBtn"
+                type="button"
+                class="px-2.5 py-1 rounded-md bg-[#165299] text-[11px] font-medium text-white hover:bg-[#1d66bd]"
+              >
+                Add
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Search Input at Bottom of Column 2 -->
+        <div class="pt-2">
+          <div class="relative flex items-center">
+            <svg class="w-4 h-4 text-[#6982a6] absolute left-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="7" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20 20l-3.5-3.5" />
+            </svg>
+            <input
+              id="searchInput"
+              type="text"
+              placeholder="Search emails..."
+              class="w-full bg-[#061021]/90 border border-[#388bfd]/22 rounded-lg pl-9 pr-3 py-2 text-[13px] text-[#e6f0ff] placeholder-[#5a7294] focus:outline-none focus:border-[#38bdf8]/60 transition"
+            />
+          </div>
+        </div>
+      </aside>
+
+      <!-- Column 3: Main Email Thread List & Bottom Action -->
+      <main class="flex-1 flex flex-col justify-between px-6 sm:px-8 py-5 min-w-0">
+
+        <div>
+          <!-- Top Right Controls (Sort & Filter) -->
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#388bfd]/15">
+            <div id="activeBreadcrumb" class="text-[12px] text-[#6982a6] font-medium">
+              Showing <span class="text-[#b8cce8]">INBOX · ALL</span>
+            </div>
+
+            <div class="flex items-center gap-2.5 ml-auto">
+              <!-- Sort Dropdown -->
+              <div class="relative">
+                <button
+                  id="sortBtn"
+                  type="button"
+                  class="hud-btn flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-[12.5px] font-medium"
+                >
+                  <span id="sortLabel">Sort: Newest</span>
+                  <svg class="w-3.5 h-3.5 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                <div
+                  id="sortMenu"
+                  class="hidden absolute right-0 mt-1.5 w-40 rounded-lg bg-[#0b1b34] border border-[#388bfd]/30 shadow-xl py-1 z-30 text-[12.5px]"
+                >
+                  <button data-sort="newest" class="sort-option w-full text-left px-3.5 py-1.5 text-[#38bdf8] hover:bg-[#142e54]/50">Sort: Newest</button>
+                  <button data-sort="oldest" class="sort-option w-full text-left px-3.5 py-1.5 text-[#b8cce8] hover:bg-[#142e54]/50">Sort: Oldest</button>
+                  <button data-sort="unread" class="sort-option w-full text-left px-3.5 py-1.5 text-[#b8cce8] hover:bg-[#142e54]/50">Unread First</button>
+                </div>
+              </div>
+
+              <!-- Filter Dropdown -->
+              <div class="relative">
+                <button
+                  id="filterBtn"
+                  type="button"
+                  class="hud-btn flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-[12.5px] font-medium"
+                >
+                  <svg class="w-3.5 h-3.5 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18l-7 8v6l-4 2v-8L3 4z" />
+                  </svg>
+                  <span id="filterLabel">Filter</span>
+                  <svg class="w-3.5 h-3.5 text-[#7b93b5]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                <div
+                  id="filterMenu"
+                  class="hidden absolute right-0 mt-1.5 w-44 rounded-lg bg-[#0b1b34] border border-[#388bfd]/30 shadow-xl py-1 z-30 text-[12.5px]"
+                >
+                  <button data-quickfilter="ALL" class="quick-filter-opt w-full text-left px-3.5 py-1.5 text-[#38bdf8] hover:bg-[#142e54]/50">All Messages</button>
+                  <button data-quickfilter="UNREAD" class="quick-filter-opt w-full text-left px-3.5 py-1.5 text-[#b8cce8] hover:bg-[#142e54]/50">Unread Only</button>
+                  <button data-quickfilter="STARRED" class="quick-filter-opt w-full text-left px-3.5 py-1.5 text-[#b8cce8] hover:bg-[#142e54]/50">Starred Only</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Email Rows Container -->
+          <div id="emailListContainer" class="divide-y divide-[#388bfd]/15">
+            <!-- Populated dynamically by JS; initial rows match screenshot exactly -->
+          </div>
+        </div>
+
+        <!-- Bottom Action & AI Summary Drawer -->
+        <div class="pt-6">
+          <!-- Expandable AI Summary Output -->
+          <div
+            id="summaryBox"
+            class="hidden mb-4 p-4 rounded-xl bg-[#0a1c38]/90 border border-[#38bdf8]/30 text-[13px] text-[#cfe2ff] shadow-lg"
+          >
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-[#38bdf8]">AI Inbox Digest</span>
+              <button id="closeSummaryBtn" type="button" class="text-[#7b93b5] hover:text-white text-xs">Dismiss</button>
+            </div>
+            <p id="summaryContent" class="leading-relaxed text-[#b8cce8]"></p>
+          </div>
+
+          <button
+            id="summarizeBtn"
+            type="button"
+            class="inline-flex items-center gap-2 text-[14px] font-medium text-[#22b8ff] hover:text-[#7dd3fc] transition group cursor-pointer"
+          >
+            <span>Summarize all</span>
+            <svg class="w-4 h-4 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </button>
+        </div>
+
+      </main>
+
+    </div>
+  </div>
+
+  <!-- Email Preview Modal -->
+  <div id="emailModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="dashboard-shell w-full max-w-lg rounded-2xl p-6">
+      <div class="flex items-start justify-between gap-4 pb-4 border-b border-[#388bfd]/20">
+        <div>
+          <span id="modalCategory" class="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold tracking-wider uppercase mb-2">PERSONAL</span>
+          <h3 id="modalSubject" class="text-[18px] font-semibold text-white">Product Design Sync</h3>
+          <p id="modalMeta" class="text-[12.5px] text-[#8ea5c6] mt-0.5">From: Maya Lin · 11:34 AM</p>
+        </div>
+        <button id="closeModalBtn" type="button" class="p-1.5 rounded-lg hud-btn text-[#8ea5c6] hover:text-white" aria-label="Close modal">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="modalBody" class="py-5 text-[14px] leading-relaxed text-[#cfe2ff]"></div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-[#388bfd]/15">
+        <button id="toggleReadModalBtn" type="button" class="hud-btn px-3.5 py-1.5 rounded-lg text-[12.5px] font-medium">
+          Mark as Read
+        </button>
+        <button id="closeModalFooterBtn" type="button" class="unread-pill px-4 py-1.5 rounded-lg text-[12.5px] font-medium">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // Email dataset with CATEGORY_* prefix stripped from all categories
+      const emails = [
+        {
+          id: 1,
+          folder: 'INBOX',
+          category: 'PERSONAL',
+          subject: 'Product Design Sync',
+          snippet: 'Tokens ready for sign-off.',
+          sender: 'Maya Lin <maya@design.io>',
+          body: 'Hi team, all updated spacing, elevation, and color tokens for the Q4 dark dashboard release are ready for final sign-off in Figma. Let me know if anything needs adjustment before handoff.',
+          time: '11:34 AM',
+          timestamp: 1733916840,
+          unread: true,
+          starred: false,
+          important: true
+        },
+        {
+          id: 2,
+          folder: 'INBOX',
+          category: 'UPDATES',
+          subject: 'Q4 Infrastructure Review',
+          snippet: 'Latency benchmarks improved.',
+          sender: 'Devon Patel <infra@core-ops.net>',
+          body: 'Following last night’s edge cache rollout, p95 API latency dropped by 34% across all regions. Full telemetry charts and capacity recommendations are attached for tomorrow’s architecture sync.',
+          time: '9:16 AM',
+          timestamp: 1733908560,
+          unread: true,
+          starred: true,
+          important: true
+        },
+        {
+          id: 3,
+          folder: 'INBOX',
+          category: 'SOCIAL',
+          subject: 'Design Systems Summit Invite',
+          snippet: 'Speaker lineup & backstage pass confirmed.',
+          sender: 'Elena Rostova <events@summit.dev>',
+          body: 'Your speaker credentials for next week’s Design Systems Summit are confirmed. Join the pre-event reception on Thursday evening to meet fellow panelists.',
+          time: 'Yesterday',
+          timestamp: 1733842000,
+          unread: true,
+          starred: false,
+          important: false,
+          hiddenInDefaultView: true // Keeps the exact 2 visible rows from the screenshot on initial load while preserving the 3 unread count
+        }
+      ];
+
+      let state = {
+        folder: 'INBOX',
+        category: 'ALL',
+        filter: null,
+        search: '',
+        sort: 'newest',
+        showAllInbox: false,
+        activeEmailId: null
+      };
+
+      const categoryBadgeClass = {
+        PERSONAL: 'badge-personal',
+        UPDATES: 'badge-updates',
+        SOCIAL: 'badge-social',
+        PROMOTIONS: 'badge-promotions',
+        FORUMS: 'badge-forums'
+      };
+
+      const emailListContainer = document.getElementById('emailListContainer');
+      const unreadBadgeCount = document.getElementById('unreadBadgeCount');
+      const activeBreadcrumb = document.getElementById('activeBreadcrumb');
+
+      function updateUnreadCount() {
+        const count = emails.filter((e) => e.folder === 'INBOX' && e.unread).length;
+        unreadBadgeCount.textContent = count;
+      }
+
+      function renderEmails() {
+        let filtered = emails.filter((email) => {
+          if (state.folder && email.folder !== state.folder) return false;
+          if (state.category !== 'ALL' && email.category !== state.category) return false;
+          if (state.filter === 'UNREAD' && !email.unread) return false;
+          if ((state.filter === 'STARRED' || state.filter === 'YELLOW_STAR') && !email.starred) return false;
+          if (state.filter === 'IMPORTANT' && !email.important) return false;
+          if (state.search.trim()) {
+            const q = state.search.toLowerCase();
+            const match =
+              email.subject.toLowerCase().includes(q) ||
+              email.snippet.toLowerCase().includes(q) ||
+              email.category.toLowerCase().includes(q);
+            if (!match) return false;
+          } else if (
+            !state.showAllInbox &&
+            state.folder === 'INBOX' &&
+            state.category === 'ALL' &&
+            !state.filter &&
+            email.hiddenInDefaultView
+          ) {
+            return false;
+          }
+          return true;
+        });
+
+        if (state.sort === 'newest') {
+          filtered.sort((a, b) => b.timestamp - a.timestamp);
+        } else if (state.sort === 'oldest') {
+          filtered.sort((a, b) => a.timestamp - b.timestamp);
+        } else if (state.sort === 'unread') {
+          filtered.sort((a, b) => Number(b.unread) - Number(a.unread));
+        }
+
+        const filterLabel = state.filter ? ` · ${state.filter}` : '';
+        activeBreadcrumb.innerHTML = `Showing <span class="text-[#b8cce8]">${state.folder} · ${state.category}${filterLabel}</span>`;
+
+        if (filtered.length === 0) {
+          emailListContainer.innerHTML = `
+            <div class="py-16 text-center text-[#6982a6] text-[13.5px]">
+              No messages match the current view.
+            </div>
+          `;
+          return;
+        }
+
+        emailListContainer.innerHTML = filtered
+          .map((email) => {
+            const badgeCls = categoryBadgeClass[email.category] || 'badge-personal';
+            const starSvg = email.starred
+              ? `<svg class="w-[18px] h-[18px] text-[#facc15]" fill="#facc15" stroke="#facc15" stroke-width="1.6" viewBox="0 0 24 24">
+                   <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 3z" />
+                 </svg>`
+              : `<svg class="w-[18px] h-[18px] text-[#7b93b5] hover:text-[#facc15] transition-colors" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                   <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 3z" />
+                 </svg>`;
+
+            return `
+              <div
+                data-id="${email.id}"
+                class="email-row group flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-5 px-2 cursor-pointer"
+              >
+                <div class="flex items-start gap-3.5 min-w-0">
+                  <span
+                    class="mt-2 w-2.5 h-2.5 rounded-full shrink-0 transition-opacity ${
+                      email.unread
+                        ? 'bg-[#22b8ff] shadow-[0_0_8px_#22b8ff] opacity-100'
+                        : 'bg-[#388bfd]/30 opacity-35'
+                    }"
+                  ></span>
+                  <div class="min-w-0">
+                    <h3 class="text-[16px] font-semibold text-[#eef5ff] group-hover:text-[#38bdf8] transition-colors truncate">
+                      ${email.subject}
+                    </h3>
+                    <p class="text-[13.5px] text-[#8ea5c6] mt-1 truncate">
+                      ${email.snippet}
+                    </p>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-5 sm:gap-6 shrink-0 pl-6 sm:pl-0">
+                  <span class="${badgeCls} px-3 py-1 rounded-md text-[11px] font-semibold tracking-[0.04em] uppercase">
+                    ${email.category}
+                  </span>
+                  <span class="text-[13px] text-[#9fb4d1] tabular-nums w-[64px] text-right">
+                    ${email.time}
+                  </span>
+                  <button
+                    type="button"
+                    data-star-id="${email.id}"
+                    class="star-toggle p-1 rounded-md hover:bg-[#142e54]/50"
+                    aria-label="Toggle star"
+                  >
+                    ${starSvg}
+                  </button>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      // Sidebar Folder selection
+      document.querySelectorAll('.folder-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.folder-btn').forEach((b) => {
+            b.classList.remove('nav-item-active');
+            b.classList.add('nav-item', 'text-[#8ea5c6]');
+          });
+          btn.classList.add('nav-item-active');
+          btn.classList.remove('nav-item', 'text-[#8ea5c6]');
+          state.folder = btn.dataset.folder;
+          state.filter = null;
+          document.querySelectorAll('.filter-btn').forEach((b) => {
+            b.classList.remove('nav-item-active');
+            b.classList.add('nav-item', 'text-[#8ea5c6]');
+          });
+          renderEmails();
+        });
+      });
+
+      // Sidebar Filter selection
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const clicked = btn.dataset.filter;
+          const isSame = state.filter === clicked;
+          document.querySelectorAll('.filter-btn').forEach((b) => {
+            b.classList.remove('nav-item-active');
+            b.classList.add('nav-item', 'text-[#8ea5c6]');
+          });
+          if (isSame) {
+            state.filter = null;
+          } else {
+            btn.classList.add('nav-item-active');
+            btn.classList.remove('nav-item', 'text-[#8ea5c6]');
+            state.filter = clicked;
+            state.showAllInbox = true;
+          }
+          renderEmails();
+        });
+      });
+
+      // Category selection (PERSONAL, SOCIAL, PROMOTIONS, FORUMS, UPDATES)
+      document.querySelectorAll('.category-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.category-btn').forEach((b) => {
+            b.classList.remove('nav-item-active');
+            b.classList.add('nav-item', 'text-[#8ea5c6]');
+          });
+          btn.classList.add('nav-item-active');
+          btn.classList.remove('nav-item', 'text-[#8ea5c6]');
+          state.category = btn.dataset.category;
+          if (state.category !== 'ALL') state.showAllInbox = true;
+          renderEmails();
+        });
+      });
+
+      // Search input
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        state.search = e.target.value;
+        renderEmails();
+      });
+
+      // Top-right "3 Unread" pill
+      document.getElementById('unreadCounterBtn').addEventListener('click', () => {
+        state.showAllInbox = !state.showAllInbox;
+        renderEmails();
+      });
+
+      // Star toggle & Email row modal open
+      emailListContainer.addEventListener('click', (e) => {
+        const starBtn = e.target.closest('.star-toggle');
+        if (starBtn) {
+          e.stopPropagation();
+          const id = Number(starBtn.dataset.starId);
+          const item = emails.find((em) => em.id === id);
+          if (item) {
+            item.starred = !item.starred;
+            renderEmails();
+          }
+          return;
+        }
+
+        const row = e.target.closest('.email-row');
+        if (row) {
+          const id = Number(row.dataset.id);
+          const item = emails.find((em) => em.id === id);
+          if (item) openEmailModal(item);
+        }
+      });
+
+      // Modal logic
+      const emailModal = document.getElementById('emailModal');
+      function openEmailModal(email) {
+        state.activeEmailId = email.id;
+        const badge = document.getElementById('modalCategory');
+        badge.textContent = email.category;
+        badge.className = `${categoryBadgeClass[email.category] || 'badge-personal'} inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold tracking-wider uppercase mb-2`;
+        document.getElementById('modalSubject').textContent = email.subject;
+        document.getElementById('modalMeta').textContent = `From: ${email.sender} · ${email.time}`;
+        document.getElementById('modalBody').textContent = email.body;
+        document.getElementById('toggleReadModalBtn').textContent = email.unread ? 'Mark as Read' : 'Mark as Unread';
+        emailModal.classList.remove('hidden');
+      }
+
+      document.getElementById('toggleReadModalBtn').addEventListener('click', () => {
+        const item = emails.find((em) => em.id === state.activeEmailId);
+        if (item) {
+          item.unread = !item.unread;
+          document.getElementById('toggleReadModalBtn').textContent = item.unread ? 'Mark as Read' : 'Mark as Unread';
+          updateUnreadCount();
+          renderEmails();
+        }
+      });
+
+      ['closeModalBtn', 'closeModalFooterBtn'].forEach((id) => {
+        document.getElementById(id).addEventListener('click', () => {
+          emailModal.classList.add('hidden');
+        });
+      });
+
+      // Sort & Filter Dropdowns
+      const sortMenu = document.getElementById('sortMenu');
+      const filterMenu = document.getElementById('filterMenu');
+
+      document.getElementById('sortBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        sortMenu.classList.toggle('hidden');
+        filterMenu.classList.add('hidden');
+      });
+
+      document.getElementById('filterBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        filterMenu.classList.toggle('hidden');
+        sortMenu.classList.add('hidden');
+      });
+
+      document.querySelectorAll('.sort-option').forEach((opt) => {
+        opt.addEventListener('click', () => {
+          state.sort = opt.dataset.sort;
+          document.getElementById('sortLabel').textContent = opt.textContent;
+          sortMenu.classList.add('hidden');
+          renderEmails();
+        });
+      });
+
+      document.querySelectorAll('.quick-filter-opt').forEach((opt) => {
+        opt.addEventListener('click', () => {
+          const val = opt.dataset.quickfilter;
+          state.filter = val === 'ALL' ? null : val;
+          document.getElementById('filterLabel').textContent = val === 'ALL' ? 'Filter' : opt.textContent;
+          filterMenu.classList.add('hidden');
+          renderEmails();
+        });
+      });
+
+      document.addEventListener('click', () => {
+        sortMenu.classList.add('hidden');
+        filterMenu.classList.add('hidden');
+      });
+
+      // New Tag Creator
+      const newTagInputBox = document.getElementById('newTagInputBox');
+      const newTagInput = document.getElementById('newTagInput');
+      const customTagsWrap = document.getElementById('customTagsWrap');
+
+      document.getElementById('newTagBtn').addEventListener('click', () => {
+        newTagInputBox.classList.toggle('hidden');
+        if (!newTagInputBox.classList.contains('hidden')) newTagInput.focus();
+      });
+
+      function addTag() {
+        const val = newTagInput.value.trim();
+        if (!val) return;
+        const pill = document.createElement('span');
+        pill.className = 'px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-[#123261] text-[#7dd3fc] border border-[#38bdf8]/30';
+        pill.textContent = `#${val}`;
+        customTagsWrap.appendChild(pill);
+        newTagInput.value = '';
+        newTagInputBox.classList.add('hidden');
+      }
+
+      document.getElementById('saveTagBtn').addEventListener('click', addTag);
+      newTagInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') addTag();
+      });
+
+      // Summarize All action
+      const summaryBox = document.getElementById('summaryBox');
+      const summaryContent = document.getElementById('summaryContent');
+
+      document.getElementById('summarizeBtn').addEventListener('click', () => {
+        summaryContent.textContent =
+          'You have 3 unread messages in Inbox: Maya Lin shared final design tokens for sign-off (PERSONAL), and Devon Patel reported a 34% p95 latency improvement ahead of tomorrow’s Q4 Infrastructure Review (UPDATES).';
+        summaryBox.classList.remove('hidden');
+      });
+
+      document.getElementById('closeSummaryBtn').addEventListener('click', () => {
+        summaryBox.classList.add('hidden');
+      });
+
+      // Initial render
+      updateUnreadCount();
+      renderEmails();
+    })();
+  </script>
+</body>
+</html>
