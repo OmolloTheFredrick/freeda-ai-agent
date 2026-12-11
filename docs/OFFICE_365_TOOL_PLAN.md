@@ -1,7 +1,7 @@
 # Freeda — Microsoft 365 tool via `office-connect` MCP (implementation plan)
 
 - Date: 2026-12-11 · Revision **0.1 (proposal for review)** · Owner: Fred Omollo
-- **Status: partly built.** `office-connect` is installed and **signed in** (2026-12-11 — decisions 0186–0189). The **middle path** shipped, inside the existing tools: the Outlook account in `email` (`account=outlook`: reads + card-gated writes) and the Microsoft 365 calendars in `calendar` (`source=outlook|all`, `action=calendars`) — behind `FREEDA_OFFICE_365`, owner-only (decisions 0187–0189). Only the separate `office_365` tool (Teams / files) is **not built** (see §5).
+- **Status: partly built.** `office-connect` is installed and **signed in** (2026-12-11 — decisions 0186–0190). The **middle path** shipped, inside the existing tools: the Outlook account in `email` (`account=outlook`: reads + card-gated writes) and the Microsoft 365 calendars in `calendar` (`source=outlook|all`, `action=calendars`, card-gated add/edit) plus the merged agenda in the Home calendar widget — behind `FREEDA_OFFICE_365`, owner-only (decisions 0187–0190). Only the separate `office_365` tool (Teams / files) is **not built** (see §5).
 - Basis: a pasted draft that spawns `office-connect` as a PyClaw `BaseTool`; §2 assesses it against the repo.
 - Companion documents: `docs/TOOLS.md` (the tool registry and entry template), `freeda_memory.py` (the repo's own stdio-MCP-as-BaseTool pattern).
 - Authority: this plan overrides nothing. Where it disagrees with the code, **the code wins** — verify and record.
@@ -79,11 +79,12 @@ Until 1–4 are confirmed, this plan is a proposal, not a build.
 - **Mode:** add the tool name to the relevant entries of `context.py` `MODE_TOOL_NAMES` (at least `work`; **not** `code`, which runs on OpenCode).
 - **Taint:** M365 content is external → mark the turn tainted so it cannot commit to memory or self.
 
-**Middle path (shipped 2026-12-11, decisions 0187–0189).** Rather than a separate
+**Middle path (shipped 2026-12-11, decisions 0187–0190).** Rather than a separate
 tool first, the M365 transport was built **once** (`mcp_stdio.py` +
 `m365_session.py`) and wired into the existing tools: the Outlook account in
-`email` (`account=outlook`: reads and **card-gated writes**) and the Microsoft 365
-calendars in `calendar` (`source=outlook|all`, `action=calendars`). Only the
+`email` (`account=outlook`: reads and **card-gated writes**), and the Microsoft 365
+calendars in `calendar` (`source=outlook|all`, `action=calendars`, **card-gated
+add/edit**) with the merged agenda in the Home calendar widget. Only the
 `office_365` tool above (Teams / files) remains to be built — it reuses the same
 `m365_session`.
 

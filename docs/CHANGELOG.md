@@ -1,3 +1,19 @@
+## 2026-12-11 — Outlook event writes and the merged Home calendar
+
+- Why: write events behind the approval card, and show all calendars in the Home
+  Calendar & Meetings widget.
+- What changed: `calendar` `add`/`edit` with `source=outlook` create/update an M365
+  event behind `approvals.request_approval` (kind `office_calendar`; `delete` has no
+  office-connect tool, so it is refused). The Home widget merges today's Outlook
+  events (kind `outlook`, violet chip) from a 120 s cache, refreshed via the host
+  bridge like the inbox. Owner-only, behind `FREEDA_OFFICE_365`. Commit `2f6968a`.
+- Flags: `FREEDA_OFFICE_365` (default 0).
+- Verification (2026-12-11): `tests/test_m365_calendar.py` (**19**) plus
+  `tests/test_workspace_improved.py` additions; full suite **1,526 passed / 5
+  failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decisions 0187–0190.
+
 ## 2026-12-11 — the calendar tool reads the Microsoft 365 calendars
 
 - Why: read all calendars (local + Outlook) from one common place.

@@ -87,6 +87,7 @@ Format follows the spec: question, finding, consequence.
 - `0187-outlook-mail-in-email-tool.md` — middle path: build the M365 transport once (`mcp_stdio.py` + `m365_session.py`) and wire read-only Outlook into the `email` tool as `account=outlook` (behind `FREEDA_OFFICE_365`, owner-only); writes and a broader `office_365` tool come later on the same session; `mcp` pinned `<2` in the pipx venv.
 - `0188-outlook-writes-card-gated.md` — Outlook `send`/`draft`/`reply`/`apply` shipped, each write confirmed on an approval card (like Gmail); `reply` is send-only, `thread` is unsupported (no conversation listing), `profile` uses `o365_check_connection` (office-connect's `o365_get_profile` is broken), and `star`/`unstar` are unsupported.
 - `0189-outlook-calendar-in-calendar-tool.md` — the `calendar` tool reads the Microsoft 365 calendars too (`source=local|outlook|all`, default all; `action=calendars`), via a read-only `m365_calendar.py` that renders local-time lines without bodies; the shared M365 gate moved to `m365_session`.
+- `0190-outlook-calendar-writes-and-home-widget.md` — Outlook `add`/`edit` with `source=outlook` create/update an M365 event behind an approval card (no delete tool); the Home Calendar widget merges today's Outlook events from a 120 s cache, refreshed via the host bridge.
 
 ## Template
 
