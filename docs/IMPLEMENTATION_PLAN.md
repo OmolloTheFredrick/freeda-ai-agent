@@ -1621,9 +1621,10 @@ Status: built 2026-12-11 behind `FREEDA_HOME_INBOX` (default off). Plan:
   `EMAIL_NEEDS_ACTION_QUERY`). `workspace.py` renders the card from a 120 s module
   cache (`_gmail_inbox_html`, `_inbox_cache_fetch`, `WorkspaceApi.inbox_refresh`)
   so `home_html()` never calls Gmail on the UI thread. The existing
-  `email-inbox-card` gains a live body — unread rows (subject, sender · snippet,
-  relative age, link to Gmail), a Refresh button, and loading / setup / "all caught
-  up" notes — selected by the `<!--FREEDA_INBOX_MODE-->` marker; the host
+  `email-inbox-card` gains a live body in its **"Needs a reply" column** — real
+  unread rows (subject, sender · snippet, relative age, link to Gmail), a Refresh
+  button, and loading / setup / "all caught up" notes — while the card's
+  Folders/Categories/Filters columns and toggles stay in place; the host
   (`workspace_improvements.html`) bridges the iframe's `inbox` message to
   `inbox_refresh` and re-renders.
 - Verification (2026-12-11): `tests/test_home_inbox.py` **12 passed** plus additions

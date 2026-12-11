@@ -1,3 +1,17 @@
+## 2026-12-11 — the Home inbox live mode keeps the card's columns and toggles
+
+- Why: with `FREEDA_HOME_INBOX=1`, the live mode also hid the card's other
+  columns and the Folders/Categories/Filters toggles (the owner asked why they
+  were removed).
+- What changed: the live Gmail rows now fill the card's **"Needs a reply"
+  column**; the Folders/Categories/Filters columns and their toggles are always
+  left in place. Commit `d8fd99a`.
+- Flags: `FREEDA_HOME_INBOX` (default 0).
+- Verification (2026-12-11): `tests/test_home_inbox.py` + `tests/test_workspace_improved.py`
+  **63 passed, 3 failed** (the same three pre-existing).
+- Rollback: revert the commit.
+- References: decision 0185, `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
 ## 2026-12-11 — the Home inbox card can read the owner's real Gmail
 
 - Why: the owner asked to implement `docs/HOME_INBOX_WIDGET_PLAN.md`, turning the
