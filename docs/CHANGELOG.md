@@ -1,3 +1,23 @@
+## 2026-12-11 — Outlook mail reads in the email tool (FREEDA_OFFICE_365)
+
+- Why: after the office-connect sign-in, add Microsoft 365 mail to the `email`
+  tool's mailboxes; the owner chose the middle path (build the M365 transport
+  once, wire it into `email`).
+- What changed: new `mcp_stdio.py` (shared stdio MCP session), `m365_session.py`
+  (the M365 transport), `m365_mail.py` (`OutlookMail`, read-only); `email_tool`
+  gains `account=gmail|outlook`; `email_providers.availability()` gains `outlook`.
+  Read-only slice: search / read / labels / profile; writes come later behind the
+  approval card. Owner-only; flag off by default. Commit `37eeb3c`.
+- Flags: `FREEDA_OFFICE_365` (default 0).
+- Prerequisite fix: the office-connect MCP server crashed with `mcp` 2.3.0
+  (`'Server' object has no attribute 'list_tools'`); the pipx venv's `mcp` is
+  pinned to `<2` (→ 1.30.0).
+- Verification (2026-12-11): `tests/test_m365_mail.py` (13) with a stubbed
+  transport; one live read-only smoke (`o365_check_connection`, 46 tools); full
+  suite **1,494 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decisions 0186, 0187; `docs/OFFICE_365_TOOL_PLAN.md`.
+
 ## 2026-12-11 — Freeda Terminal stops leaking the app's PYTHONPATH into the shell
 
 - Why: a tool with its own interpreter — the Python 3.14 `office-connect` MCP —

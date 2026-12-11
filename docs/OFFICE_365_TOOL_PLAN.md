@@ -1,7 +1,7 @@
 # Freeda — Microsoft 365 tool via `office-connect` MCP (implementation plan)
 
 - Date: 2026-12-11 · Revision **0.1 (proposal for review)** · Owner: Fred Omollo
-- **Status: not built.** The prerequisite `office-connect` **is now installed and importable** here (0.1.9, 2026-12-11 — decision 0186); it is **not yet signed in** to Microsoft Graph, and the tool itself is not built (see §4).
+- **Status: partly built.** `office-connect` is installed and **signed in** (2026-12-11 — decisions 0186, 0187). The **middle path** shipped a **read-only** Outlook slice inside the `email` tool (`account=outlook`: search/read/labels/profile), behind `FREEDA_OFFICE_365`, owner-only (decision 0187). The separate `office_365` tool (calendar/Teams/files) and every write are **not built** (see §5).
 - Basis: a pasted draft that spawns `office-connect` as a PyClaw `BaseTool`; §2 assesses it against the repo.
 - Companion documents: `docs/TOOLS.md` (the tool registry and entry template), `freeda_memory.py` (the repo's own stdio-MCP-as-BaseTool pattern).
 - Authority: this plan overrides nothing. Where it disagrees with the code, **the code wins** — verify and record.
@@ -78,6 +78,12 @@ Until 1–4 are confirmed, this plan is a proposal, not a build.
 - **Principal:** owner only; refuse for any other principal.
 - **Mode:** add the tool name to the relevant entries of `context.py` `MODE_TOOL_NAMES` (at least `work`; **not** `code`, which runs on OpenCode).
 - **Taint:** M365 content is external → mark the turn tainted so it cannot commit to memory or self.
+
+**Middle path (shipped 2026-12-11, decision 0187).** Rather than a separate tool
+first, the M365 transport was built **once** (`mcp_stdio.py` + `m365_session.py`)
+and a **read-only** Outlook account was wired into the `email` tool
+(`account=outlook`: search / read / labels / profile). The `office_365` tool
+above, and all writes, are still to come — they reuse the same `m365_session`.
 
 ## 6. Files to change
 | File | Change |
