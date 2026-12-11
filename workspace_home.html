@@ -510,20 +510,27 @@
               <h3 class="text-[15px] font-semibold text-[#f8fafc]">Email Inbox</h3>
               <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300">3 Unread</span>
             </div>
-            <button
-              type="button"
-              data-trigger-prompt="Summarize my inbox"
-              data-trigger-tool="Gmail"
-              class="telemetry-action-btn inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer"
-            >
-              <span>Summarize all</span>
-              <span aria-hidden="true">&rarr;</span>
-            </button>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div class="flex items-center gap-1.5" role="group" aria-label="Show or hide inbox columns">
+                <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-sky-400/30 bg-sky-500/15 text-[11px] font-medium text-sky-300 cursor-pointer transition-colors" data-inbox-col="folders" aria-pressed="true">Folders</button>
+                <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-sky-400/30 bg-sky-500/15 text-[11px] font-medium text-sky-300 cursor-pointer transition-colors" data-inbox-col="categories" aria-pressed="true">Categories</button>
+                <button type="button" class="inbox-col-toggle px-2.5 py-0.5 rounded-full border border-sky-400/30 bg-sky-500/15 text-[11px] font-medium text-sky-300 cursor-pointer transition-colors" data-inbox-col="filters" aria-pressed="true">Filters</button>
+              </div>
+              <button
+                type="button"
+                data-trigger-prompt="Summarize my inbox"
+                data-trigger-tool="Gmail"
+                class="telemetry-action-btn inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer"
+              >
+                <span>Summarize all</span>
+                <span aria-hidden="true">&rarr;</span>
+              </button>
+            </div>
           </div>
 
           <div class="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5">
             <!-- FOLDERS -->
-            <div>
+            <div id="inbox-col-folders">
               <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Folders</div>
               <div class="mt-2 divide-y divide-[#1e294f]">
                 <div class="flex items-center justify-between py-1.5 text-[13px] text-[#f8fafc]"><span>Inbox</span><span class="font-mono text-[12px] text-[#7f8ca8]">3</span></div>
@@ -536,7 +543,7 @@
             </div>
 
             <!-- CATEGORIES -->
-            <div>
+            <div id="inbox-col-categories">
               <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Categories</div>
               <div class="mt-2 divide-y divide-[#1e294f]">
                 <div class="flex items-center justify-between py-1.5 text-[13px] text-[#f8fafc]"><span>All</span><span class="font-mono text-[12px] text-[#7f8ca8]">3</span></div>
@@ -549,7 +556,7 @@
             </div>
 
             <!-- FILTERS -->
-            <div>
+            <div id="inbox-col-filters">
               <div class="text-[11px] font-medium uppercase tracking-wider text-[#7f8ca8]">Filters</div>
               <div class="mt-2 divide-y divide-[#1e294f]">
                 <div class="flex items-center justify-between py-1.5 text-[13px] text-[#f8fafc]"><span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-[#38bdf8]"></span>Unread</span><span class="font-mono text-[12px] text-[#7f8ca8]">3</span></div>
@@ -3027,6 +3034,28 @@
         });
       }
 
+    })();
+  </script>
+  <script>
+    // Inbox column toggles: show/hide Folders, Categories and Filters independently.
+    (function () {
+      var root = document.getElementById('email-inbox-card');
+      if (!root) return;
+      var cols = { folders: 'inbox-col-folders', categories: 'inbox-col-categories', filters: 'inbox-col-filters' };
+      root.querySelectorAll('.inbox-col-toggle').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var col = document.getElementById(cols[btn.getAttribute('data-inbox-col')] || '');
+          if (!col) return;
+          var hidden = col.classList.toggle('hidden');
+          var on = !hidden;
+          btn.setAttribute('aria-pressed', String(on));
+          btn.classList.toggle('border-sky-400/30', on);
+          btn.classList.toggle('bg-sky-500/15', on);
+          btn.classList.toggle('text-sky-300', on);
+          btn.classList.toggle('border-[#1e294f]', !on);
+          btn.classList.toggle('text-[#7f8ca8]', !on);
+        });
+      });
     })();
   </script>
 </body>
