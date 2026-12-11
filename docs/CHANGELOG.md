@@ -1,3 +1,19 @@
+## 2026-12-11 — Freeda Terminal stops leaking the app's PYTHONPATH into the shell
+
+- Why: a tool with its own interpreter — the Python 3.14 `office-connect` MCP —
+  run in Freeda Terminal failed with `cannot import name 'ArgsKwargs' from
+  'pydantic_core._pydantic_core'`, because the shell inherited the app's
+  `PYTHONPATH` (pointing at the repo `.venv`, Python 3.12) and the 3.14 launcher
+  imported 3.12 wheels.
+- What changed: `terminal.py`'s `_login_env` strips the inherited `PYTHONPATH`
+  and `PYTHONHOME` (`_ENV_INHERIT_DROP`) before handing the env to the shell; a
+  login shell may still set its own. Commit `b7b6877`.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,481 passed / 5 failed** (the same five
+  pre-existing); `tests/test_terminal_env.py` (2) pins the strip and the keep.
+- Rollback: revert the commit.
+- References: decision 0186 (the `office-connect` install).
+
 ## 2026-12-11 — the Home inbox live mode keeps the card's columns and toggles
 
 - Why: with `FREEDA_HOME_INBOX=1`, the live mode also hid the card's other
