@@ -7,7 +7,7 @@ Our response to the Ihsan Fund AI-agent documents. **Confidential · engagement 
 - `IHSAN_DEMO_PLAN.md` — quick demo/MVP: what to build (and fake) to prove the concept and the three-level controls in about a week.
 - `IHSAN_DEMO_SCRIPT.md` — the 8–10 minute presenter script (scene by scene, with contingencies).
 - `IHSAN_REAL_VS_SIMULATED.md` — the one-page handout stating what is real in the demo vs simulated.
-- `IHSAN_DEMO_PROGRESS.md` — build progress: gate + mock tenant + workflows + the Level 2 approval card + classification/DLP + audit view (Days 1–4) and the model writer, tests, and what is next.
+- `IHSAN_DEMO_PROGRESS.md` — build progress: gate + mock tenant + workflows + the Level 2 approval card + classification/DLP + audit view (Days 1–4), the model writer and the dashboard, tests, and what is next.
 
 Source material (not committed here): the three `Ihsan_Fund_*.docx` provided by the client — `About_Us`, `AI_Agent_Workflows_and_Controls`, `AI_Agents_Discovery_Responses`. Summaries only; nothing confidential is reproduced verbatim.
 
