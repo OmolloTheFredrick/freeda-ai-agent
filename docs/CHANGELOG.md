@@ -1,3 +1,20 @@
+## 2026-12-11 — Home weather/orb text and a native Ihsan Fund section
+
+- Why: the owner asked to top-align the weather H/L text, centre the orb wordmark,
+  and add an Ihsan Fund section holding the `ihsan-demo-dashboard` widgets (no
+  iframes).
+- What changed: `workspace_home.html` — the weather `H … L …` line is top-aligned
+  with the temperature; the `Freeda` wordmark is centred vertically (`top-1/2`);
+  and a new native `#ihsan-fund` section after the Reminders widget holds the
+  dashboard's widgets as `cos-card`s (metrics, briefing, pipeline, commitments,
+  approvals, risk, data labels, activity). `ihsan-demo-dashboard.html` is restyled
+  to the widget conventions (cos-card palette/radius). Commit `2ef336f`.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,526 passed / 5 failed** (the same five
+  pre-existing); `home_html()` renders the section.
+- Rollback: revert the commit.
+- References: none.
+
 ## 2026-12-11 — Outlook event writes and the merged Home calendar
 
 - Why: write events behind the approval card, and show all calendars in the Home
