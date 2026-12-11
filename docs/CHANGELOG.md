@@ -1,3 +1,19 @@
+## 2026-12-11 — Outlook writes in the email tool (send/draft/reply/apply)
+
+- Why: complete the Outlook slice — the write actions, each confirmed on a card.
+- What changed: `m365_mail.OutlookMail` gains `send`/`draft`/`reply`/`apply`
+  behind `approvals.request_approval` (kind `office_send` / `office_apply`);
+  `email_tool` routes `account=outlook` for them (`send_bulk` refused). `reply`
+  is send-only; `thread` is refused; `profile` uses `o365_check_connection`
+  (office-connect's `o365_get_profile` is broken); `star`/`unstar` unsupported.
+  Commit `7fd0f07`.
+- Flags: `FREEDA_OFFICE_365` (default 0).
+- Verification (2026-12-11): `tests/test_m365_mail.py` (**25**) with a stubbed
+  transport and approvals; a live read smoke (search, profile) through the email
+  tool; full suite **1,506 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decisions 0187, 0188.
+
 ## 2026-12-11 — Outlook mail reads in the email tool (FREEDA_OFFICE_365)
 
 - Why: after the office-connect sign-in, add Microsoft 365 mail to the `email`

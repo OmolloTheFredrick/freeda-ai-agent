@@ -1642,36 +1642,40 @@ Status: built 2026-12-11 behind `FREEDA_HOME_INBOX` (default off). Plan:
   counts are not fetched from Gmail.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py tests/test_workspace_improved.py -q`.
 
-### Outlook mail in the email tool (middle path) — read-only done (0187)
+### Outlook mail in the email tool (middle path) — reads + card-gated writes done (0187, 0188)
 
-Status: slices 1–2 built 2026-12-11 behind `FREEDA_OFFICE_365` (default off):
-the M365 transport once, and read-only Outlook in the `email` tool. Writes and
-the broader `office_365` tool remain. Plan: `docs/OFFICE_365_TOOL_PLAN.md`
-(§5 middle path). Prerequisite `office-connect` signed in (decisions 0186, 0187).
+Status: built 2026-12-11 behind `FREEDA_OFFICE_365` (default off): the M365
+transport once, and the Outlook account in the `email` tool — reads and
+card-gated writes. Only the broader `office_365` tool remains. Plan:
+`docs/OFFICE_365_TOOL_PLAN.md` (§5 middle path). Prerequisite `office-connect`
+signed in (decisions 0186–0188).
 
 - Flag: `FREEDA_OFFICE_365` (default 0) · Branch: `feat/config-modes-json` ·
-  Commits: `37eeb3c`
+  Commits: `37eeb3c`, `7fd0f07`
 - What shipped: `mcp_stdio.py` (one shared stdio `MCPSession`: loop +
   `ClientSession`, reconnect-once, `run_blocking`, `flatten`), `m365_session.py`
   (the M365 transport: `enabled`/`available`/`keyfile`/`launcher`/`call`/
   `call_text`/`tools`, spawning `office-connect … --permission-level all` with a
-  clean env), `m365_mail.py` (`OutlookMail`, read-only: search / read / labels /
-  profile; writes and `thread` refused for now). `email_providers.availability()`
-  gains `outlook`; `email_tool` gains `account=gmail|outlook` and routes
-  interactive reads to the Outlook backend (owner-only; `recipient` stays on Gmail).
+  clean env), `m365_mail.py` (`OutlookMail`: reads search/read/labels/profile and
+  writes send/draft/reply/apply, each write behind `approvals.request_approval`).
+  `email_providers.availability()` gains `outlook`; `email_tool` gains
+  `account=gmail|outlook` and routes reads/writes to the Outlook backend
+  (owner-only; `recipient` stays on Gmail). `reply` is send-only, `thread` is
+  refused, `profile` uses `o365_check_connection` (get_profile is broken),
+  `star`/`unstar` unsupported.
 - Prerequisite fix: the office-connect MCP server crashed under `mcp` 2.3.0
   (`'Server' object has no attribute 'list_tools'`); the pipx venv's `mcp` is
   pinned to `<2` (→ 1.30.0).
-- Verification (2026-12-11): `tests/test_m365_mail.py` (**13 passed**) with a
-  stubbed transport; one live read-only smoke (`o365_check_connection`,
-  `o365_unread_counts`, 46 tools); full suite **1,494 passed, 5 failed** (the same
-  five pre-existing).
+- Verification (2026-12-11): `tests/test_m365_mail.py` (**25 passed**) with a
+  stubbed transport + approvals; live read smokes through the email tool
+  (connection, search, profile; 46 tools); full suite **1,506 passed, 5 failed**
+  (the same five pre-existing).
 - Flag-off behaviour: unchanged — `account=outlook` is refused with an "off" hint;
   the `email` tool's Gmail/Brevo paths are untouched.
-- Decisions: 0186, 0187.
-- Open items: write actions (reply / draft / send / apply) behind the approval
-  card; a `thread` lookup (needs a conversation id); the broader `office_365` tool
-  (calendar / Teams / files) on the same session; taint marking for M365 content;
-  the plan's §8 decisions (query language, send tier, account default).
+- Decisions: 0186, 0187, 0188.
+- Open items: the broader `office_365` tool (calendar / Teams / files) on the same
+  session; a `thread` lookup (office-connect has no conversation endpoint); taint
+  marking for M365 content; the plan's §8 decisions (query language, send tier,
+  account default).
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_m365_mail.py -q`;
   then with `FREEDA_OFFICE_365=1`, `email(action=search, account=outlook, query=…)`.

@@ -85,6 +85,7 @@ Format follows the spec: question, finding, consequence.
 - `0185-home-gmail-inbox-widget.md` — the Home inbox card reads the owner's real Gmail behind `FREEDA_HOME_INBOX` (default off): a new `gmail_inbox` read layer (shared with `recent_updates`), a server-side cache so `home_html` never blocks, and a pull-based Refresh through the host bridge; it reuses the existing card rather than adding a second one.
 - `0186-office-connect-installed.md` — the Microsoft 365 prerequisite `office-connect` (0.1.9, Python ≥3.14) is installed isolated via pipx; entry point is `office-connect --keyfile …` (not `serve`), token at `~/.config/office-connect/token.json` (0600, outside `$FREEDA_HOME`); not yet signed in.
 - `0187-outlook-mail-in-email-tool.md` — middle path: build the M365 transport once (`mcp_stdio.py` + `m365_session.py`) and wire read-only Outlook into the `email` tool as `account=outlook` (behind `FREEDA_OFFICE_365`, owner-only); writes and a broader `office_365` tool come later on the same session; `mcp` pinned `<2` in the pipx venv.
+- `0188-outlook-writes-card-gated.md` — Outlook `send`/`draft`/`reply`/`apply` shipped, each write confirmed on an approval card (like Gmail); `reply` is send-only, `thread` is unsupported (no conversation listing), `profile` uses `o365_check_connection` (office-connect's `o365_get_profile` is broken), and `star`/`unstar` are unsupported.
 
 ## Template
 
