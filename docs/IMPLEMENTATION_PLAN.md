@@ -1606,3 +1606,108 @@ un-tailored roles and multi-page forms remain. Plan: `docs/CAREER_AGENT_PLAN.md`
   `career_tailor draft` from the modal) is not built; multi-page forms; optional
   auto-preview on modal open; model-drafted suggestions for blank free-text.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_career_home.py tests/test_career_form.py -q`.
+
+### Home Gmail inbox widget — done (0185)
+
+Status: built 2026-12-11 behind `FREEDA_HOME_INBOX` (default off). Plan:
+`docs/HOME_INBOX_WIDGET_PLAN.md` (revision 0.1; two deviations recorded below).
+
+- Flag: `FREEDA_HOME_INBOX` (default 0) · Branch: `feat/config-modes-json` ·
+  Commits: `4e32f1f`
+- What shipped: new `gmail_inbox.py` (`enabled` / `available` / `setup_hint` /
+  `items` / `fetch`; newest unread, `in:inbox is:unread`; metadata only; never
+  raises, returning `([], reason)`). `recent_updates.EmailSource.fetch` reads
+  through it, so there is one list-and-get implementation (it keeps its own
+  `EMAIL_NEEDS_ACTION_QUERY`). `workspace.py` renders the card from a 120 s module
+  cache (`_gmail_inbox_html`, `_inbox_cache_fetch`, `WorkspaceApi.inbox_refresh`)
+  so `home_html()` never calls Gmail on the UI thread. The existing
+  `email-inbox-card` gains a live body in its **"Needs a reply" column** — real
+  unread rows (subject, sender · snippet, relative age, link to Gmail), a Refresh
+  button, and loading / setup / "all caught up" notes — while the card's
+  Folders/Categories/Filters columns and toggles stay in place; the host
+  (`workspace_improvements.html`) bridges the iframe's `inbox` message to
+  `inbox_refresh` and re-renders.
+- Verification (2026-12-11): `tests/test_home_inbox.py` **12 passed** plus additions
+  to `tests/test_workspace_improved.py`; full suite **1,479 passed, 5 failed** (the
+  same five pre-existing). No live Gmail call in the suite.
+- Flag-off behaviour: unchanged — the card keeps its demo body ("3 Unread", the
+  Folders/Categories/Filters columns) and `inbox_refresh` is a no-op.
+- Decisions: 0185.
+- Deviations from the plan: the real list fills the existing card rather than a new
+  `#inbox-widget-card` (§4.4), and refresh is pull-based through the host bridge
+  rather than a server-side background thread (§4.3). Both are the owner's choice
+  (0185).
+- Open items: the hero chip / `/inbox` slash item / telemetry link keep their mock
+  popups (not converted); no in-app read (a row opens Gmail); the folder/category
+  counts are not fetched from Gmail.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py tests/test_workspace_improved.py -q`.
+
+### Outlook mail in the email tool (middle path) — reads + card-gated writes done (0187, 0188)
+
+Status: built 2026-12-11 behind `FREEDA_OFFICE_365` (default off): the M365
+transport once, and the Outlook account in the `email` tool — reads and
+card-gated writes. Only the broader `office_365` tool remains. Plan:
+`docs/OFFICE_365_TOOL_PLAN.md` (§5 middle path). Prerequisite `office-connect`
+signed in (decisions 0186–0188).
+
+- Flag: `FREEDA_OFFICE_365` (default 0) · Branch: `feat/config-modes-json` ·
+  Commits: `37eeb3c`, `7fd0f07`
+- What shipped: `mcp_stdio.py` (one shared stdio `MCPSession`: loop +
+  `ClientSession`, reconnect-once, `run_blocking`, `flatten`), `m365_session.py`
+  (the M365 transport: `enabled`/`available`/`keyfile`/`launcher`/`call`/
+  `call_text`/`tools`, spawning `office-connect … --permission-level all` with a
+  clean env), `m365_mail.py` (`OutlookMail`: reads search/read/labels/profile and
+  writes send/draft/reply/apply, each write behind `approvals.request_approval`).
+  `email_providers.availability()` gains `outlook`; `email_tool` gains
+  `account=gmail|outlook` and routes reads/writes to the Outlook backend
+  (owner-only; `recipient` stays on Gmail). `reply` is send-only, `thread` is
+  refused, `profile` uses `o365_check_connection` (get_profile is broken),
+  `star`/`unstar` unsupported.
+- Prerequisite fix: the office-connect MCP server crashed under `mcp` 2.3.0
+  (`'Server' object has no attribute 'list_tools'`); the pipx venv's `mcp` is
+  pinned to `<2` (→ 1.30.0).
+- Verification (2026-12-11): `tests/test_m365_mail.py` (**25 passed**) with a
+  stubbed transport + approvals; live read smokes through the email tool
+  (connection, search, profile; 46 tools); full suite **1,506 passed, 5 failed**
+  (the same five pre-existing).
+- Flag-off behaviour: unchanged — `account=outlook` is refused with an "off" hint;
+  the `email` tool's Gmail/Brevo paths are untouched.
+- Decisions: 0186, 0187, 0188.
+- Open items: the broader `office_365` tool (calendar / Teams / files) on the same
+  session; a `thread` lookup (office-connect has no conversation endpoint); taint
+  marking for M365 content; the plan's §8 decisions (query language, send tier,
+  account default).
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_m365_mail.py -q`;
+  then with `FREEDA_OFFICE_365=1`, `email(action=search, account=outlook, query=…)`.
+
+### Outlook calendar in the calendar tool — reads, card-gated writes, Home widget done (0189, 0190)
+
+Status: built 2026-12-11 behind `FREEDA_OFFICE_365` (default off). The `calendar`
+tool reads and writes (behind a card) the Microsoft 365 calendars, and the Home
+Calendar & Meetings widget shows the merged agenda. Plan:
+`docs/OFFICE_365_TOOL_PLAN.md` (§5 middle path).
+
+- Flag: `FREEDA_OFFICE_365` (default 0) · Branch: `feat/config-modes-json` ·
+  Commits: `040c93a`, `2f6968a`
+- What shipped: `calendar_tools.CalendarTool` gains `source=local|outlook|all`
+  (default all) and `action=calendars`; `today`/`upcoming`/`list` merge the local
+  agenda with the Outlook events (flag off → local only). `add`/`edit` with
+  `source=outlook` create/update an M365 event behind `approvals.request_approval`
+  (kind `office_calendar`); `delete` is refused (no office-connect tool). New
+  `m365_calendar.py` (reads `o365_list_calendars` / `o365_get_events`; writes
+  `o365_create_event` / `o365_update_event`), rendering local-time lines and never
+  the body (converted from UTC). The Home widget (`workspace._calendar_html`)
+  merges today's Outlook events from a 120 s cache, refreshed via the host bridge
+  (`WorkspaceApi.outlook_calendar_refresh`).
+- Verification (2026-12-11): `tests/test_m365_calendar.py` (**19 passed**) plus
+  `tests/test_workspace_improved.py`; a live read (calendars, `today` merged); full
+  suite **1,526 passed, 5 failed** (the same five pre-existing).
+- Flag-off behaviour: unchanged — `source=all` stays local; `source=outlook` /
+  `action=calendars` and Outlook writes are refused with an "off" hint; the widget
+  shows no Outlook rows.
+- Decisions: 0187, 0188, 0189, 0190.
+- Open items: delete / recurrence for Outlook events (no office-connect tool); the
+  widget covers today only; the broader `office_365` tool (Teams / files).
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_m365_calendar.py -q`;
+  then with `FREEDA_OFFICE_365=1`, `calendar(action=today)` / `calendar(action=calendars)`
+  / `calendar(action=add, source=outlook, …)`.

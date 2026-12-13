@@ -218,6 +218,8 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Vision / camera track | `docs/VISION_TOOL_PLAN.md` |
 | Mobile launcher / home screen | `docs/MOBILE_LAUNCHER_PLAN.md` |
 | Reminder & notification events | `docs/REMINDER_EVENTS_PLAN.md` |
+| Microsoft 365 tool (proposed) | `docs/OFFICE_365_TOOL_PLAN.md`; `office_tools.py` (planned) |
+| Home inbox widget (proposed) | `docs/HOME_INBOX_WIDGET_PLAN.md`; `workspace.py` (`home_html`), `workspace_home.html` |
 | Narration retention brief (shipped: decisions 0135, 0136) | `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` |
 | Desktop app control | `docs/APP_CONTROL_PLAN.md`; `apps.py`, `app_tools.py` |
 | Voice fingerprinting (proposed) | `docs/VOICE_FINGERPRINT_PLAN.md`; `transcribe_mobile.py`, `mobile_bridge.py` (`transcribe_mobile_audio`) |

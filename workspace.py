@@ -28,6 +28,9 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Optional
 
+import gmail_inbox
+import m365_calendar
+import m365_session
 import macos_app
 import inplace_restart
 import webview
@@ -4468,13 +4471,50 @@ def _relative_age(seconds: float) -> str:
     return f"{seconds // 86400}d ago"
 
 
-def _notifications_html() -> tuple[str, int]:
-    """The Home widget's rows and unread count, from the owner's notifications.
+def _notif_row_html(item: dict[str, Any], now: float, prefix: str) -> str:
+    """One notification row; ``prefix`` namespaces the classes for each list.
 
-    Rendered server-side into the static Home page (the iframe has no bridge), so
-    the widget shows the current list each time Home is opened.
+    The Home notifications widget uses the ``notif`` prefix; the header bell's
+    panel uses ``notif-bell`` so the two lists act independently.
     """
     import html as _html
+
+    level = str(item.get("level") or "info")
+    dot, tag_cls = _LEVEL_STYLE.get(level, _LEVEL_STYLE["info"])
+    read = not bool(item.get("unread"))
+    title = _html.escape(str(item.get("title") or ""))
+    body = _html.escape(str(item.get("body") or ""))
+    source = _html.escape(str(item.get("source") or "")) or level.capitalize()
+    when = _html.escape(_relative_age(now - float(item.get("created") or now)))
+    nid = _html.escape(str(item.get("id") or ""))
+    return (
+        '<div data-notif-id="' + nid + '" data-notif-unread="'
+        + ("false" if read else "true") + '" '
+        'class="' + prefix + '-row py-3 flex items-start justify-between gap-3'
+        + (" opacity-75" if read else "") + '">'
+        '<div class="flex items-start gap-3 min-w-0">'
+        '<span class="' + prefix + '-dot w-2 h-2 rounded-full ' + dot + ' mt-1.5 shrink-0"></span>'
+        '<div class="min-w-0"><div class="flex flex-wrap items-center gap-2">'
+        '<span class="text-[13.5px] font-medium text-[#f8fafc]">' + title + '</span>'
+        '<span class="px-1.5 py-0.5 rounded ' + tag_cls + ' text-[10px] font-mono">' + source + '</span>'
+        '</div>'
+        '<p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">' + body + '</p>'
+        '</div></div>'
+        '<div class="flex items-center gap-2.5 shrink-0">'
+        '<span class="text-[11px] font-mono text-[#64748b]">' + when + '</span>'
+        '<button type="button" class="' + prefix + '-dismiss-btn text-[11px] text-[#7f8ca8] '
+        'hover:text-white cursor-pointer" title="Dismiss notification">&times;</button>'
+        '</div></div>'
+    )
+
+
+def _notifications_bell_html() -> tuple[str, int]:
+    """The header bell panel's rows and unread count.
+
+    The owner's notifications rendered with a ``notif-bell-`` class namespace
+    so the panel's controls never collide with anything else. Empty when there
+    is nothing to show, so the panel's own empty state shows instead.
+    """
     import time
 
     try:
@@ -4484,43 +4524,154 @@ def _notifications_html() -> tuple[str, int]:
     except Exception:  # noqa: BLE001 - the Home view must render even if this fails
         return "", 0
     if not rows:
-        return '<p class="py-3 text-xs text-[#7f8ca8]">No notifications yet.</p>', 0
+        return "", 0
     now = time.time()
     unread = sum(1 for item in rows if item.get("unread"))
+    return "\n".join(_notif_row_html(item, now, "notif-bell") for item in rows), unread
+
+
+# ---------------------------------------------------------------------------
+# Home inbox (``FREEDA_HOME_INBOX``)
+#
+# ``home_html()`` renders from this cache so the UI thread never calls Gmail;
+# ``WorkspaceApi.inbox_refresh()`` (the card's Refresh, on a bridge thread) is
+# the only writer. The flag is off by default, so the card keeps its demo body.
+# ---------------------------------------------------------------------------
+_INBOX_LOCK = threading.Lock()
+_INBOX_CACHE: dict[str, Any] = {"at": 0.0, "rows": [], "error": "", "status": "cold"}
+_INBOX_TTL = 120.0
+_INBOX_LIMIT = 5
+
+
+def _inbox_note_html(text: str) -> str:
+    import html as _html
+
+    return ('<p class="py-3 text-xs text-[#7f8ca8] leading-relaxed">'
+            + _html.escape(text) + "</p>")
+
+
+def _inbox_rows_html(rows: list[dict[str, Any]], now: float) -> str:
+    """The unread threads as rows: subject, sender + snippet, and relative age."""
+    import html as _html
+
     parts = []
     for item in rows:
-        level = str(item.get("level") or "info")
-        dot, tag_cls = _LEVEL_STYLE.get(level, _LEVEL_STYLE["info"])
-        read = not bool(item.get("unread"))
-        title = _html.escape(str(item.get("title") or ""))
-        body = _html.escape(str(item.get("body") or ""))
-        source = _html.escape(str(item.get("source") or "")) or level.capitalize()
-        when = _html.escape(_relative_age(now - float(item.get("created") or now)))
-        nid = _html.escape(str(item.get("id") or ""))
+        mid = _html.escape(str(item.get("id") or ""))
+        sender = _html.escape(str(item.get("sender") or "")) or "(unknown sender)"
+        subject = _html.escape(str(item.get("subject") or "")) or "(no subject)"
+        snippet = _html.escape(str(item.get("snippet") or ""))
+        ts = float(item.get("ts") or 0.0)
+        when = _html.escape(_relative_age(now - ts)) if ts else ""
+        detail = sender + ((" &middot; " + snippet) if snippet else "")
         parts.append(
-            '<div data-notif-id="' + nid + '" data-notif-unread="' + ("false" if read else "true") + '" '
-            'class="notif-row py-3 flex items-start justify-between gap-3'
-            + (" opacity-75" if read else "") + '">'
+            '<a href="https://mail.google.com/mail/u/0/#inbox/' + mid + '" target="_blank" '
+            'rel="noopener" class="inbox-mail-row py-3 flex items-start justify-between gap-3 '
+            'hover:bg-[#0d2650]/40 rounded transition-colors">'
             '<div class="flex items-start gap-3 min-w-0">'
-            f'<span class="notif-dot w-2 h-2 rounded-full {dot} mt-1.5 shrink-0"></span>'
-            '<div class="min-w-0"><div class="flex flex-wrap items-center gap-2">'
-            f'<span class="text-[13.5px] font-medium text-[#f8fafc]">{title}</span>'
-            f'<span class="px-1.5 py-0.5 rounded {tag_cls} text-[10px] font-mono">{source}</span>'
-            '</div>'
-            f'<p class="mt-0.5 text-xs text-[#94a3b8] leading-relaxed">{body}</p>'
+            '<span class="w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>'
+            '<div class="min-w-0">'
+            '<div class="text-[13px] font-medium text-[#f8fafc] truncate">' + subject + '</div>'
+            '<div class="text-xs text-[#7f8ca8] truncate">' + detail + '</div>'
             '</div></div>'
-            '<div class="flex items-center gap-2.5 shrink-0">'
-            f'<span class="text-[11px] font-mono text-[#64748b]">{when}</span>'
-            '<button type="button" class="notif-dismiss-btn text-[11px] text-[#7f8ca8] '
-            'hover:text-white cursor-pointer" title="Dismiss notification">&times;</button>'
-            '</div></div>'
+            '<span class="text-[11px] font-mono text-[#64748b] shrink-0">' + when + '</span>'
+            '</a>'
         )
-    return "\n".join(parts), unread
+    return "\n".join(parts)
+
+
+def _gmail_inbox_html() -> dict[str, str]:
+    """The Home inbox card's live state, or the demo mode when the flag is off.
+
+    Never touches the network. A cold or stale cache shows the last rows (or a
+    short loading note) and asks the page to refresh through the bridge.
+    """
+    if not gmail_inbox.enabled():
+        return {"mode": "demo", "badge": "3 Unread", "rows": "", "refresh": "0"}
+    if not gmail_inbox.available():
+        hint = gmail_inbox.setup_hint() or "Gmail is not connected."
+        return {"mode": "live", "badge": "Not set up",
+                "rows": _inbox_note_html(hint), "refresh": "0"}
+
+    with _INBOX_LOCK:
+        snap = dict(_INBOX_CACHE)
+    now = time.time()
+    ready = snap.get("status") == "ready"
+    rows = list(snap.get("rows") or [])
+    error = str(snap.get("error") or "")
+    fresh = ready and (now - float(snap.get("at") or 0.0)) < _INBOX_TTL
+
+    if rows:
+        body = _inbox_rows_html(rows, now)
+        if error:
+            body += _inbox_note_html("Showing the last list; the refresh failed: " + error)
+        return {"mode": "live", "badge": f"{len(rows)} unread",
+                "rows": body, "refresh": "0" if fresh else "1"}
+    if ready and error:
+        return {"mode": "live", "badge": "Inbox",
+                "rows": _inbox_note_html("Could not read Gmail: " + error), "refresh": "0"}
+    if ready:
+        return {"mode": "live", "badge": "All caught up",
+                "rows": _inbox_note_html("You're all caught up."),
+                "refresh": "0" if fresh else "1"}
+    return {"mode": "live", "badge": "\u2026",
+            "rows": _inbox_note_html("Loading your inbox\u2026"), "refresh": "1"}
+
+
+def _inbox_cache_fetch() -> dict[str, Any]:
+    """Read Gmail into the cache and return the new snapshot (bridge thread only)."""
+    try:
+        rows, error = gmail_inbox.fetch(limit=_INBOX_LIMIT, query=gmail_inbox.DEFAULT_QUERY)
+    except Exception as exc:  # noqa: BLE001 - a read must never break the bridge
+        rows, error = [], f"{type(exc).__name__}: {exc}"
+    with _INBOX_LOCK:
+        _INBOX_CACHE.update({"at": time.time(), "rows": rows, "error": error,
+                             "status": "ready"})
+        return dict(_INBOX_CACHE)
+
+
+_OUTLOOK_CAL_LOCK = threading.Lock()
+_OUTLOOK_CAL_CACHE: dict[str, Any] = {"at": 0.0, "rows": [], "error": "", "status": "cold"}
+_OUTLOOK_CAL_TTL = 120.0
+
+
+def _outlook_calendar_state() -> dict[str, Any]:
+    """Today's Outlook events from the cache: the rows and whether to refresh."""
+    if not (m365_session.enabled() and m365_session.available()):
+        return {"rows": [], "refresh": "0"}
+    with _OUTLOOK_CAL_LOCK:
+        snap = dict(_OUTLOOK_CAL_CACHE)
+    fresh = (snap.get("status") == "ready"
+             and (time.time() - float(snap.get("at") or 0.0)) < _OUTLOOK_CAL_TTL)
+    return {"rows": list(snap.get("rows") or []), "refresh": "0" if fresh else "1"}
+
+
+def _outlook_calendar_fetch() -> dict[str, Any]:
+    """Read today's Outlook events into the cache (bridge thread only)."""
+    import datetime as _dt
+
+    today = _dt.date.today().isoformat()
+    try:
+        rows, error = m365_calendar.fetch_events(today, today, limit=50)
+    except Exception as exc:  # noqa: BLE001 - a read must never break the bridge
+        rows, error = [], f"{type(exc).__name__}: {exc}"
+    with _OUTLOOK_CAL_LOCK:
+        _OUTLOOK_CAL_CACHE.update({"at": time.time(), "rows": rows, "error": error,
+                                   "status": "ready"})
+        return dict(_OUTLOOK_CAL_CACHE)
+
+
+def _outlook_calendar_row(row: dict[str, Any]) -> dict[str, Any]:
+    """One Outlook event as a widget row (kind 'outlook')."""
+    detail = " · ".join(t for t in (str(row.get("location") or ""),
+                                    "Teams" if row.get("teams") else "") if t)
+    return {"kind": "outlook", "id": str(row.get("id") or ""),
+            "title": str(row.get("subject") or "(no subject)"),
+            "start": int(row.get("start") or 0), "end": int(row.get("end") or 0),
+            "all_day": bool(row.get("all_day")), "detail": detail, "notes": ""}
 
 
 def _human_due(epoch: Any) -> str:
     import time as _time
-
     try:
         ts = int(epoch)
     except (TypeError, ValueError):
@@ -4644,7 +4795,7 @@ def _calendar_html() -> dict[str, Any]:
     import time
 
     empty = {"rows": '<p class="py-3 text-xs text-[#7f8ca8]">Nothing scheduled today.</p>',
-             "badge": "Nothing today", "date": ""}
+             "badge": "Nothing today", "date": "", "refresh": "0"}
     try:
         from freeda_core import calendar as store
 
@@ -4679,9 +4830,11 @@ def _calendar_html() -> dict[str, Any]:
             "event": "bg-sky-500/15 border border-sky-400/30 text-sky-300",
             "reminder": "bg-amber-500/15 border border-amber-400/30 text-amber-300",
             "task": "bg-emerald-500/15 border border-emerald-400/30 text-emerald-300",
+            "outlook": "bg-violet-500/15 border border-violet-400/30 text-violet-300",
         }[kind]
         time_cls = ("text-sky-300" if kind == "event"
-                    else "text-amber-300" if kind == "reminder" else "text-emerald-300")
+                    else "text-amber-300" if kind == "reminder"
+                    else "text-emerald-300" if kind == "task" else "text-violet-300")
         next_chip = ('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border '
                      'border-emerald-400/30 text-[10px] font-mono text-emerald-400 shrink-0">'
                      'Next</span>' if row["id"] == next_event else "")
@@ -4710,10 +4863,14 @@ def _calendar_html() -> dict[str, Any]:
             '</div>'
         )
 
+    outlook = _outlook_calendar_state()
+    rows = rows + [_outlook_calendar_row(r) for r in outlook["rows"]]
+
     return {
-        "rows": "".join(row_html(r) for r in rows[:12]),
+        "rows": "".join(row_html(r) for r in rows[:16]),
         "badge": f"{len(rows)} today" if rows else "Nothing today",
         "date": date_label,
+        "refresh": outlook["refresh"],
     }
 
 
@@ -6762,13 +6919,20 @@ class WorkspaceApi:
 
         The page is rendered in an iframe that covers the centre column; it has
         no prompt box, so the view is display-only. The owner's notifications are
-        rendered into the widget here, so it shows the current list each open.
+        rendered into the header bell panel here, so the bell shows the current
+        list each open.
         """
         page = _home_page()
-        rows, unread = _notifications_html()
-        badge = f"{unread} unread" if unread else "All read"
-        page = page.replace("<!--FREEDA_NOTIFICATIONS-->", rows, 1)
-        page = page.replace("<!--FREEDA_NOTIF_BADGE-->", badge, 1)
+        bell_rows, bell_unread = _notifications_bell_html()
+        page = page.replace("<!--FREEDA_NOTIF_BELL_ROWS-->", bell_rows, 1)
+        page = page.replace("<!--FREEDA_NOTIF_BELL_BADGE-->", str(bell_unread), 1)
+        page = page.replace("<!--FREEDA_NOTIF_BELL_COUNT-->",
+                            f"{bell_unread} unread" if bell_unread else "All read", 1)
+        inbox = _gmail_inbox_html()
+        page = page.replace("<!--FREEDA_INBOX-->", inbox["rows"], 1)
+        page = page.replace("<!--FREEDA_INBOX_BADGE-->", inbox["badge"], 1)
+        page = page.replace("<!--FREEDA_INBOX_MODE-->", inbox["mode"], 1)
+        page = page.replace("<!--FREEDA_INBOX_REFRESH-->", inbox["refresh"], 1)
         rrows, rdue = _reminders_html()
         page = page.replace("<!--FREEDA_REMINDERS-->", rrows, 1)
         page = page.replace("<!--FREEDA_REMINDERS_BADGE-->", f"{rdue} due", 1)
@@ -6802,6 +6966,7 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_CALENDAR-->", calendar["rows"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_BADGE-->", calendar["badge"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_DATE-->", calendar["date"], 1)
+        page = page.replace("<!--FREEDA_CALENDAR_REFRESH-->", calendar.get("refresh", "0"), 1)
         page = page.replace("<!--FREEDA_HOME_ORB-->", _home_orb_page(), 1)
         page = page.replace("<!--FREEDA_IHSAN_DEMO-->", _ihsan_demo_banner(), 1)
         return page
@@ -6826,6 +6991,32 @@ class WorkspaceApi:
     def notifications_mark_all_read(self) -> dict[str, Any]:
         """Mark every Home notification read (owner only)."""
         return self._notification_action("read_all", "")
+
+    def outlook_calendar_refresh(self) -> dict[str, Any]:
+        """Refresh today's Outlook events for the Home calendar widget (owner only)."""
+        if not m365_session.enabled():
+            return {"ok": False, "error": "the Microsoft 365 account is off"}
+        if not m365_session.available() or m365_session.owner_only_error():
+            return {"ok": False, "error": m365_session.setup_hint() or "not ready"}
+        snap = _outlook_calendar_fetch()
+        return {"ok": not snap.get("error"), "count": len(snap.get("rows") or []),
+                "error": snap.get("error") or ""}
+
+    def inbox_refresh(self) -> dict[str, Any]:
+        """Refresh the Home inbox cache (owner only); the card's Refresh calls this.
+
+        Runs on a bridge thread, so the Gmail call never blocks the UI. A no-op
+        when the feature flag is off or Gmail is not configured.
+        """
+        if not gmail_inbox.enabled():
+            return {"ok": False, "error": "the Home inbox is off (FREEDA_HOME_INBOX=0)"}
+        if not gmail_inbox.available():
+            return {"ok": False,
+                    "error": gmail_inbox.setup_hint() or "Gmail is not connected."}
+        snap = _inbox_cache_fetch()
+        return {"ok": not snap.get("error"),
+                "count": len(snap.get("rows") or []),
+                "error": snap.get("error") or ""}
 
     @staticmethod
     def _notification_action(action: str, nid: str) -> dict[str, Any]:
@@ -9590,7 +9781,36 @@ class WorkspaceApi:
                 "error": "" if models else (status.get("error") or "Copilot did not list models")}
 
     # -- modes -------------------------------------------------------------
-    _MODE_LABELS = {"chat": "Chat", "plan": "Plan", "work": "Work", "code": "Code"}
+    @property
+    def _MODE_LABELS(self) -> dict[str, str]:
+        """Mode display names, from the shared config (freeda.modes.json)."""
+        try:
+            import context as _ctx
+
+            return dict(_ctx.MODE_LABELS)
+        except Exception:  # noqa: BLE001 - a broken config must not block a switch
+            return {"chat": "Chat Mode", "plan": "Brain Mode",
+                    "work": "Work Mode", "code": "Code Mode"}
+
+    def modes_info(self) -> dict[str, Any]:
+        """The selectable modes and models, from the one shared config.
+
+        The set is what this window can switch to (``_TOGGLES``); the labels,
+        tiers and model names come from ``context`` (``freeda.modes.json``), so
+        the mode dropdown and the phone read one source.
+        """
+        try:
+            import context as ctx
+
+            ctx.reload_tool_config()
+            return {
+                "default": ctx.DEFAULT_MODE,
+                "modes": [{"id": m, "label": ctx.label_for_mode(m),
+                           "tier": ctx.MODE_TIERS.get(m, "")} for m in self._TOGGLES],
+                "models": list(ctx.MODELS),
+            }
+        except Exception as exc:  # noqa: BLE001 - never break the header
+            return {"modes": [], "models": [], "error": f"{type(exc).__name__}: {exc}"}
 
     def _set_mode(self, mode: str) -> None:
         mode = str(mode or "").strip().lower()

@@ -17,15 +17,15 @@ from freeda_core import access, policy
 
 @pytest.fixture
 def tools_config(tmp_path, monkeypatch):
-    """Write a throwaway ``freeda_tools.json`` and reload it for one test."""
+    """Write a throwaway ``freeda.modes.json`` and reload it for one test."""
     def write(body: dict) -> None:
-        path = tmp_path / "tools.json"
+        path = tmp_path / "modes.json"
         path.write_text(json.dumps({"version": 1, **body}), encoding="utf-8")
-        monkeypatch.setenv("FREEDA_TOOLS_CONFIG", str(path))
+        monkeypatch.setenv("FREEDA_MODES_CONFIG", str(path))
         context.reload_tool_config(force=True)
 
     yield write
-    monkeypatch.delenv("FREEDA_TOOLS_CONFIG", raising=False)
+    monkeypatch.delenv("FREEDA_MODES_CONFIG", raising=False)
     context.reload_tool_config(force=True)
 
 
@@ -164,13 +164,14 @@ def test_phone_modes_cover_the_new_modes(tools_config):
     tools_config({})
     import mobile_bridge as mb
 
-    assert len(set(mb.PHONE_MODES)) == len(mb.PHONE_MODES)
-    assert set(mb.PHONE_MODES) <= set(context.VALID_MODES)
+    modes = mb.phone_modes()
+    assert len(set(modes)) == len(modes)
+    assert set(modes) <= set(context.VALID_MODES)
     for mode in ("research", "review", "voice", "guest"):
-        assert mode in mb.PHONE_MODES
+        assert mode in modes
     # ambient stays hidden; the terminal is its own surface.
-    assert "ambient" not in mb.PHONE_MODES
-    assert "terminal" not in mb.PHONE_MODES
+    assert "ambient" not in modes
+    assert "terminal" not in modes
     info = mb.modes_info()
-    assert [m["id"] for m in info["modes"]] == list(mb.PHONE_MODES)
+    assert [m["id"] for m in info["modes"]] == list(modes)
     assert all(m["label"] for m in info["modes"])

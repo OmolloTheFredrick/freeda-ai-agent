@@ -1,3 +1,254 @@
+## 2026-12-11 — Full-width Home widgets and the notifications-widget removal
+
+- Why: the owner asked for the Ihsan Fund section, the Calendar & Meetings widget
+  and the Reminders widget to span the full page width, and for the in-page
+  Notifications widget to go because the header bell already covers notifications.
+- What changed: `workspace_home.html` — Calendar, Reminders and the `#ihsan-fund`
+  section were lifted out of the left 8-column column into a full-width
+  `space-y-5` block placed after the main cockpit grid and before the Daily
+  Rhythm (each card now spans all 12 columns); the in-page Notifications widget
+  article and its widget-only script (filter, mark-all-read, per-row read and
+  dismiss) were removed. `workspace.py` drops the now-unused `_notifications_html`
+  helper and its two marker substitutions; the header bell keeps rendering the
+  owner's notifications (`_notifications_bell_html`). The Home notification bell
+  is unchanged in behaviour.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,526 passed / 5 failed** (the same five
+  pre-existing); `tests/test_workspace_improved.py` **48 passed / 3 failed** (the
+  same three pre-existing); `home_html()` renders Calendar/Reminders/`#ihsan-fund`
+  exactly once each, in that order, after the main grid, and no
+  `notifications-widget-card` or `<!--FREEDA_NOTIFICATIONS-->` remains; all five
+  `<script>` blocks pass `node --check`.
+- Rollback: revert the commit.
+- References: none.
+
+## 2026-12-11 — Home weather/orb text and a native Ihsan Fund section
+
+- Why: the owner asked to top-align the weather H/L text, centre the orb wordmark,
+  and add an Ihsan Fund section holding the `ihsan-demo-dashboard` widgets (no
+  iframes).
+- What changed: `workspace_home.html` — the weather `H … L …` line is top-aligned
+  with the temperature; the `Freeda` wordmark is centred vertically (`top-1/2`);
+  and a new native `#ihsan-fund` section after the Reminders widget holds the
+  dashboard's widgets as `cos-card`s (metrics, briefing, pipeline, commitments,
+  approvals, risk, data labels, activity). `ihsan-demo-dashboard.html` is restyled
+  to the widget conventions (cos-card palette/radius). Commit `2ef336f`.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,526 passed / 5 failed** (the same five
+  pre-existing); `home_html()` renders the section.
+- Rollback: revert the commit.
+- References: none.
+
+## 2026-12-11 — Outlook event writes and the merged Home calendar
+
+- Why: write events behind the approval card, and show all calendars in the Home
+  Calendar & Meetings widget.
+- What changed: `calendar` `add`/`edit` with `source=outlook` create/update an M365
+  event behind `approvals.request_approval` (kind `office_calendar`; `delete` has no
+  office-connect tool, so it is refused). The Home widget merges today's Outlook
+  events (kind `outlook`, violet chip) from a 120 s cache, refreshed via the host
+  bridge like the inbox. Owner-only, behind `FREEDA_OFFICE_365`. Commit `2f6968a`.
+- Flags: `FREEDA_OFFICE_365` (default 0).
+- Verification (2026-12-11): `tests/test_m365_calendar.py` (**19**) plus
+  `tests/test_workspace_improved.py` additions; full suite **1,526 passed / 5
+  failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decisions 0187–0190.
+
+## 2026-12-11 — the calendar tool reads the Microsoft 365 calendars
+
+- Why: read all calendars (local + Outlook) from one common place.
+- What changed: `calendar_tools` gains `source=local|outlook|all` (default all)
+  and `action=calendars`; new `m365_calendar.py` (read-only) formats events as
+  local-time lines (subject · time · location · Teams) without bodies; the shared
+  M365 gate moved to `m365_session`. Read-only, owner-only, behind
+  `FREEDA_OFFICE_365`. Commit `040c93a`.
+- Flags: `FREEDA_OFFICE_365` (default 0).
+- Verification (2026-12-11): `tests/test_m365_calendar.py` (**11**) with a stubbed
+  transport; a live read (calendars, `today` merged) through the tool; full suite
+  **1,517 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decisions 0187, 0188, 0189.
+
+## 2026-12-11 — Outlook writes in the email tool (send/draft/reply/apply)
+
+- Why: complete the Outlook slice — the write actions, each confirmed on a card.
+- What changed: `m365_mail.OutlookMail` gains `send`/`draft`/`reply`/`apply`
+  behind `approvals.request_approval` (kind `office_send` / `office_apply`);
+  `email_tool` routes `account=outlook` for them (`send_bulk` refused). `reply`
+  is send-only; `thread` is refused; `profile` uses `o365_check_connection`
+  (office-connect's `o365_get_profile` is broken); `star`/`unstar` unsupported.
+  Commit `7fd0f07`.
+- Flags: `FREEDA_OFFICE_365` (default 0).
+- Verification (2026-12-11): `tests/test_m365_mail.py` (**25**) with a stubbed
+  transport and approvals; a live read smoke (search, profile) through the email
+  tool; full suite **1,506 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decisions 0187, 0188.
+
+## 2026-12-11 — Outlook mail reads in the email tool (FREEDA_OFFICE_365)
+
+- Why: after the office-connect sign-in, add Microsoft 365 mail to the `email`
+  tool's mailboxes; the owner chose the middle path (build the M365 transport
+  once, wire it into `email`).
+- What changed: new `mcp_stdio.py` (shared stdio MCP session), `m365_session.py`
+  (the M365 transport), `m365_mail.py` (`OutlookMail`, read-only); `email_tool`
+  gains `account=gmail|outlook`; `email_providers.availability()` gains `outlook`.
+  Read-only slice: search / read / labels / profile; writes come later behind the
+  approval card. Owner-only; flag off by default. Commit `37eeb3c`.
+- Flags: `FREEDA_OFFICE_365` (default 0).
+- Prerequisite fix: the office-connect MCP server crashed with `mcp` 2.3.0
+  (`'Server' object has no attribute 'list_tools'`); the pipx venv's `mcp` is
+  pinned to `<2` (→ 1.30.0).
+- Verification (2026-12-11): `tests/test_m365_mail.py` (13) with a stubbed
+  transport; one live read-only smoke (`o365_check_connection`, 46 tools); full
+  suite **1,494 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decisions 0186, 0187; `docs/OFFICE_365_TOOL_PLAN.md`.
+
+## 2026-12-11 — Freeda Terminal stops leaking the app's PYTHONPATH into the shell
+
+- Why: a tool with its own interpreter — the Python 3.14 `office-connect` MCP —
+  run in Freeda Terminal failed with `cannot import name 'ArgsKwargs' from
+  'pydantic_core._pydantic_core'`, because the shell inherited the app's
+  `PYTHONPATH` (pointing at the repo `.venv`, Python 3.12) and the 3.14 launcher
+  imported 3.12 wheels.
+- What changed: `terminal.py`'s `_login_env` strips the inherited `PYTHONPATH`
+  and `PYTHONHOME` (`_ENV_INHERIT_DROP`) before handing the env to the shell; a
+  login shell may still set its own. Commit `b7b6877`.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,481 passed / 5 failed** (the same five
+  pre-existing); `tests/test_terminal_env.py` (2) pins the strip and the keep.
+- Rollback: revert the commit.
+- References: decision 0186 (the `office-connect` install).
+
+## 2026-12-11 — the Home inbox live mode keeps the card's columns and toggles
+
+- Why: with `FREEDA_HOME_INBOX=1`, the live mode also hid the card's other
+  columns and the Folders/Categories/Filters toggles (the owner asked why they
+  were removed).
+- What changed: the live Gmail rows now fill the card's **"Needs a reply"
+  column**; the Folders/Categories/Filters columns and their toggles are always
+  left in place. Commit `d8fd99a`.
+- Flags: `FREEDA_HOME_INBOX` (default 0).
+- Verification (2026-12-11): `tests/test_home_inbox.py` + `tests/test_workspace_improved.py`
+  **63 passed, 3 failed** (the same three pre-existing).
+- Rollback: revert the commit.
+- References: decision 0185, `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
+## 2026-12-11 — the Home inbox card can read the owner's real Gmail
+
+- Why: the owner asked to implement `docs/HOME_INBOX_WIDGET_PLAN.md`, turning the
+  Home inbox card from placeholder data into a read-only view of Gmail.
+- What changed: new `gmail_inbox.py` (`enabled`/`available`/`setup_hint`/`items`/
+  `fetch`) behind `FREEDA_HOME_INBOX` (default off); `recent_updates.EmailSource.fetch`
+  now reads through it (one list-and-get implementation); `workspace.py` renders the
+  card from a 120 s cache (`_gmail_inbox_html`, `_inbox_cache_fetch`,
+  `WorkspaceApi.inbox_refresh`) so `home_html()` never blocks; the existing
+  `email-inbox-card` gains a live body (unread rows, Refresh, loading / setup /
+  "all caught up" notes) selected by a `<!--FREEDA_INBOX_MODE-->` marker, and the
+  host bridges the iframe's `inbox` message to `inbox_refresh`. Flag off → the card
+  keeps its demo body, unchanged. Deviations from the plan (owner's choice): reuse
+  the existing card rather than add a new one, and pull-based Refresh rather than a
+  server-side background thread.
+- Flags: `FREEDA_HOME_INBOX` (default 0).
+- Verification (2026-12-11): full suite **1,479 passed / 5 failed** (the same five
+  pre-existing); `tests/test_home_inbox.py` (12) with a scripted fake service.
+- Rollback: revert the commit.
+- References: decision 0185, `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
+## 2026-12-11 — the Home header gains a notifications bell
+
+- Why: the owner asked for a bell beside "Connected", with a white bubble showing
+  the unread count, that opens the notifications list with mark-as-read and delete.
+- What changed: `workspace_home.html` adds a white bell and white unread bubble to
+  the "Connected" row, plus a `cos-card` panel (hidden until clicked) listing the
+  notifications with the widget's read (click) and delete (×) actions and "Mark all
+  read"; the panel's rows use a `notif-bell-` class namespace so they never collide
+  with the widget's own list. `workspace.py` refactors the row markup into
+  `_notif_row_html(item, now, prefix)`, adds `_notifications_bell_html()` and fills
+  the `<!--FREEDA_NOTIF_BELL_ROWS-->`, `..._BADGE-->` and `..._COUNT-->` markers in
+  `WorkspaceApi.home_html()`. Design choice: a bell popover rather than scrolling to
+  the Notifications widget; the two lists stay in step via `readNotificationEverywhere()`
+  and `markEveryNotificationRead()`.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,460 passed / 5 failed** (the same five
+  pre-existing); `tests/test_workspace_improved.py` covers the bell's bubble, panel
+  rows and empty state.
+- Rollback: revert the commit.
+- References: none.
+
+## 2026-12-11 — the Home inbox widget is a native card, not an iframe
+
+- Why: the first cut embedded the inbox dashboard as a full-width iframe, which
+  did not match the other Home widgets and clipped the dashboard's columns.
+- What changed: the EMAIL INBOX card is rebuilt as a native `cos-card` like
+  Notifications/Reminders — header (title + unread badge + "Summarize all"), then
+  Folders, Filters and the unread threads in a 3-column inner grid; the
+  `home_html()` iframe injection is removed. `inbox_dashboard.html` stays in the
+  repo as the design source.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,458 passed / 5 failed** (the same five).
+- Rollback: revert the commit.
+- References: none.
+
+## 2026-12-11 — the Home inbox widget becomes the embedded inbox dashboard
+
+- Why: the owner designed a standalone inbox dashboard (`inbox_dashboard.html`,
+  from Downloads) and asked for it in place of the small EMAIL INBOX card on Home.
+- What changed: `inbox_dashboard.html` is moved into the repo; the Home EMAIL
+  INBOX card is now a full-width `srcdoc` iframe of it, injected by
+  `WorkspaceApi.home_html()` (the file is read and HTML-escaped each render, so
+  Home owns no copy and the dashboard's CSS/JS/Tailwind stay isolated inside the
+  iframe). RECENT WORK and JIRA remain below the dashboard.
+- Flags: none.
+- Verification (2026-12-11): full suite **1,457 passed / 5 failed** (the same five
+  pre-existing); a new test asserts `home_html` embeds the dashboard.
+- Rollback: revert the commit.
+- References: none.
+
+## 2026-12-11 — the mode dropdown and the phone read one source (0184)
+
+- Why: the workspace dropdown hard-coded Chat/Plan/Work/Code and the phone kept
+  its own mode tuple, so the labels and the model names could drift from
+  `freeda.modes.json`.
+- What changed: `WorkspaceApi.modes_info()` returns the selectable modes (labels
+  and tiers from `context`, the set from the workspace's own `_TOGGLES`) plus
+  `context.MODELS`; the improved workspace repaints its dropdown from
+  `bridgeCall('modes_info')` (labels shortened for the compact menu, so the
+  selector's key stays stable). The phone derives its modes from
+  `context.VISIBLE_MODES` minus `terminal`, and `modes_info()` now carries
+  `MODELS`. The `plan` label reads "Brain" (from "Brain Mode") in both places.
+- Flags: none; with the shared config the phone's mode set is unchanged.
+- Verification (2026-12-11): full suite **1,391 passed / 5 failed** (the same five
+  pre-existing); `tests/test_modes_config.py` and `tests/test_workspace_improved.py`
+  cover the payload and the repaint hook.
+- Rollback: revert the commit.
+- References: decision 0184.
+
+## 2026-12-11 — one `freeda.modes.json` for modes and models (0184)
+
+- Why: modes and models were split across `context.py` defaults,
+  `freeda_tools.json`, `freeda.config.json`, the provider tables and
+  `freeda_core/models.py`, so the mode dropdown, tier badges and tool allowlists
+  could drift; the owner asked for one file as the first step of a UI/UX cleanup.
+- What changed: a committed `freeda.modes.json` at the repo root now owns the
+  modes and models — labels, hidden modes, the default mode, each mode's
+  tier/tools/note, and the model (brain/tier) names — loaded by
+  `context.reload_tool_config()` with the same env → `~/.freeda` → repo
+  precedence and keep-last-good-config on a parse error. `freeda_tools.json`
+  keeps only the per-tool display meta; `freeda.config.json` keeps the local-server
+  settings (the chains stay there). Re-labelled: `workspace.py` now reads
+  `context.MODE_LABELS`. A checkout without the file falls back to the old
+  `freeda_tools.json` keys, so behaviour is unchanged.
+- Flags: none; the committed file reproduces the previous effective values.
+- Verification (2026-12-11): focused suites (modes/tiers/router/cost/models)
+  **63 passed**; full suite **5 failed / 1,388 passed** (the same five
+  pre-existing failures).
+- Rollback: revert the commit; the five test fixtures moved from
+  `FREEDA_TOOLS_CONFIG` to `FREEDA_MODES_CONFIG`.
+- References: decision 0184.
+
 ## 2026-12-09 — headless form preview with owner overrides (CA8.4, 0183)
 
 - Why: the role modal could tailor and apply, but the owner could not see or

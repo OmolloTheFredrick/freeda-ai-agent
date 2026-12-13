@@ -416,7 +416,7 @@ def test_home_html_is_the_static_homepage(improved):
 
 
 def test_home_html_renders_the_owner_notifications(improved, tmp_path, monkeypatch):
-    """The Home widget shows the store's notifications, not the demo rows."""
+    """The header bell shows the store's notifications now the widget is gone."""
     import workspace
     from freeda_core import access, notifications as store
 
@@ -426,11 +426,13 @@ def test_home_html_renders_the_owner_notifications(improved, tmp_path, monkeypat
 
     html = workspace.WorkspaceApi().home_html()
     assert "Career briefing ready" in html
-    assert "<!--FREEDA_NOTIFICATIONS-->" not in html  # marker was replaced
+    # The in-page notifications widget was removed; the header bell carries it.
+    assert 'id="notifications-widget-card"' not in html
+    assert "<!--FREEDA_NOTIFICATIONS-->" not in html
     assert "1 unread" in html
-    # The demo rows are gone: the widget is driven by the store.
-    assert 'notif-row' in html
-    # Each row carries its id so the widget can act on it.
+    # The demo rows are gone: the bell is driven by the store.
+    assert 'notif-bell-row' in html
+    # Each row carries its id so the bell can act on it.
     assert 'data-notif-id="n_' in html
 
 
@@ -458,6 +460,45 @@ def test_notification_widget_actions_persist(improved, tmp_path, monkeypatch):
     assert "bridgeCall('notifications_mark_all_read')" in page
     assert "notifyHost('delete'" in workspace._home_page()
     assert "notifyHost('read_all'" in workspace._home_page()
+
+
+def test_home_header_bell_shows_unread_and_a_panel(improved, tmp_path, monkeypatch):
+    """The header bell pairs a white unread bubble with a namespaced panel."""
+    import workspace
+    from freeda_core import access, notifications as store
+
+    monkeypatch.setenv("FREEDA_NOTIFICATIONS_PATH", str(tmp_path / "notifications.json"))
+    store.add(access.OWNER_LOCAL, "Career briefing ready", "5 new matches",
+              level="success", source="Career")
+
+    html = workspace.WorkspaceApi().home_html()
+    # The bell and its bubble sit beside "Connected".
+    assert 'id="notifBellBtn"' in html
+    assert 'id="notifBellBadge"' in html
+    # Both markers were replaced: the bubble carries the count, the panel its label.
+    assert "<!--FREEDA_NOTIF_BELL_BADGE-->" not in html
+    assert "<!--FREEDA_NOTIF_BELL_ROWS-->" not in html
+    assert "1 unread" in html
+    # The panel rows are namespaced so they never collide with the widget's list.
+    assert 'id="notifBellList"' in html
+    assert 'notif-bell-row py-3' in html
+    assert 'data-notif-id="n_' in html
+    # The page's script drives the bell (open/close, read, delete, count).
+    page = workspace._home_page()
+    assert "getElementById('notifBellBtn')" in page
+    assert "function syncBellState()" in page
+    assert "function markEveryNotificationRead()" in page
+
+
+def test_home_header_bell_is_empty_when_there_is_nothing(improved, tmp_path, monkeypatch):
+    """With no notifications the bell renders no rows and an 'All read' label."""
+    import workspace
+
+    monkeypatch.setenv("FREEDA_NOTIFICATIONS_PATH", str(tmp_path / "notifications.json"))
+    html = workspace.WorkspaceApi().home_html()
+    assert "<!--FREEDA_NOTIF_BELL_ROWS-->" not in html
+    assert 'notif-bell-row py-3' not in html
+    assert "All read" in html
 
 
 def test_home_html_renders_the_owner_reminders(improved, tmp_path, monkeypatch):
@@ -687,3 +728,76 @@ def test_the_demo_dashboard_bridge_is_a_noop_when_off(improved, monkeypatch):
 
     monkeypatch.delenv("FREEDA_IHSAN_DEMO", raising=False)
     assert workspace.WorkspaceApi().ihsan_demo_dashboard()["ok"] is False
+
+
+def test_the_mode_dropdown_reads_the_shared_config(improved):
+    import context
+    import workspace
+
+    info = workspace.WorkspaceApi().modes_info()
+    assert [m["id"] for m in info["modes"]] == ["chat", "plan", "work", "code"]
+    assert info["modes"][1]["label"] == context.MODE_LABELS["plan"]   # "Brain Mode"
+    assert info["models"] == list(context.MODELS)
+
+
+def test_the_mode_selector_repaints_from_the_bridge(improved):
+    js = improved._BRIDGE_JS
+    assert "async function loadModes()" in js
+    assert "bridgeCall('modes_info')" in js
+
+
+def test_home_html_has_the_inbox_widget(improved):
+    import workspace
+
+    page = workspace.WorkspaceApi().home_html()
+    assert 'id="email-inbox-card"' in page                  # the widget card is present
+    assert "inboxDashboardFrame" not in page                # no embedded iframe
+    assert "<!--FREEDA_INBOX_DASHBOARD-->" not in page
+
+
+def test_home_inbox_columns_are_hidden_by_default(improved):
+    """Folders, Categories and Filters start hidden; the pills start unpressed."""
+    import workspace
+
+    page = workspace._home_page()
+    assert 'id="inbox-col-folders" class="hidden"' in page
+    assert 'id="inbox-col-categories" class="hidden"' in page
+    assert 'id="inbox-col-filters" class="hidden"' in page
+    # The three toggles start in their off appearance and unpressed.
+    assert page.count('aria-pressed="false"') == 3
+    assert 'aria-pressed="true"' not in page
+    # "Needs a reply" is never toggled off, so the widget always shows something.
+    assert "Needs a reply" in page
+
+
+def test_home_inbox_is_off_by_default(improved, monkeypatch):
+    """With FREEDA_HOME_INBOX unset, the card keeps its demo body."""
+    import workspace
+
+    monkeypatch.delenv("FREEDA_HOME_INBOX", raising=False)
+    page = workspace.WorkspaceApi().home_html()
+    assert 'data-mode="demo"' in page
+    assert "<!--FREEDA_INBOX" not in page          # every inbox marker was replaced
+    assert 'id="email-inbox-card"' in page
+
+
+def test_home_inbox_refresh_is_wired_through_the_host(improved):
+    """The Home page posts an inbox refresh; the host bridges it to the API."""
+    import workspace
+
+    page = improved.build_page()
+    assert "msg.freeda !== 'inbox'" in page
+    assert "bridgeCall('inbox_refresh')" in page
+    assert "notifyInbox('refresh')" in workspace._home_page()
+
+
+def test_home_outlook_calendar_refresh_is_wired_through_the_host(improved):
+    """The calendar widget posts an Outlook refresh; the host bridges it."""
+    import workspace
+
+    page = improved.build_page()
+    assert "msg.freeda !== 'outlook_calendar'" in page
+    assert "bridgeCall('outlook_calendar_refresh')" in page
+    assert "outlook_calendar" in workspace._home_page()
+    # The widget's refresh marker is always replaced on render.
+    assert "<!--FREEDA_CALENDAR_REFRESH-->" not in workspace.WorkspaceApi().home_html()

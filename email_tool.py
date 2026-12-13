@@ -55,7 +55,8 @@ class EmailTool(BaseTool):
         "to a girlfriend should not read like one to a recruiter or a delivery "
         "service); action=labels lists labels; action=profile shows the signed-in "
         "address; action=providers shows which transports are configured and how "
-        "a message would be routed. "
+        "a message would be routed. Pass account='outlook' to use the Microsoft "
+        "365 mailbox instead of Gmail (owner-only; every write is card-confirmed). "
         "action=reply answers a message in its thread (mode='draft' or 'send'); "
         "action=draft creates a Gmail draft; action=send sends a new message, or "
         "sends an existing draft when you pass draft_id; action=send_bulk sends "
@@ -82,6 +83,16 @@ class EmailTool(BaseTool):
                     "providers", "reply", "draft", "send", "send_bulk", "apply",
                 ],
                 "description": "What to do.",
+            },
+            "account": {
+                "type": "string",
+                "enum": ["gmail", "outlook"],
+                "description": (
+                    "Which mailbox a read or write acts on (search/read/thread/"
+                    "labels/profile/reply/draft/send/apply). Default 'gmail'. "
+                    "'outlook' is the Microsoft 365 mailbox: owner-only, behind "
+                    "FREEDA_OFFICE_365, and every write is confirmed on a card."
+                ),
             },
             "query": {
                 "type": "string",
@@ -207,6 +218,14 @@ class EmailTool(BaseTool):
     def __init__(self):
         super().__init__()
         self._gmail = GmailTool()
+        self._outlook = None  # m365_mail.OutlookMail, created on first use
+
+    def _outlook_backend(self):
+        if self._outlook is None:
+            from m365_mail import OutlookMail
+
+            self._outlook = OutlookMail()
+        return self._outlook
 
     # -- helpers -----------------------------------------------------------
     @staticmethod
@@ -231,10 +250,14 @@ class EmailTool(BaseTool):
         for name, ok in available.items():
             lines.append(f"  {name}: {'ready' if ok else 'not configured'}")
             if not ok:
-                hint = (
-                    brevo_client.setup_hint() if name == email_providers.BREVO
-                    else "run `python gmail_client.py auth` once"
-                )
+                if name == email_providers.BREVO:
+                    hint = brevo_client.setup_hint()
+                elif name == email_providers.OUTLOOK:
+                    import m365_session
+
+                    hint = m365_session.setup_hint() or "set FREEDA_OFFICE_365=1 to enable"
+                else:
+                    hint = "run `python gmail_client.py auth` once"
                 if hint:
                     lines.append(f"    {hint}")
         gmail_ready = available[email_providers.GMAIL]
@@ -248,6 +271,8 @@ class EmailTool(BaseTool):
 
     # -- sending -----------------------------------------------------------
     async def _send(self, args: dict) -> ToolResult:
+        if str(args.get("account") or "").strip().lower() == email_providers.OUTLOOK:
+            return await self._outlook_backend().execute("send", {**args, "action": "send"})
         if str(args.get("draft_id") or "").strip():
             # An existing draft lives in Gmail; hand it over for its own card.
             forwarded = dict(args)
@@ -416,6 +441,8 @@ class EmailTool(BaseTool):
         return None, prepared
 
     async def _send_bulk(self, args: dict) -> ToolResult:
+        if str(args.get("account") or "").strip().lower() == email_providers.OUTLOOK:
+            return ToolResult.text("Outlook bulk send is not available yet.", is_error=True)
         items = self._bulk_items(args)
         if not items:
             return ToolResult.text(
@@ -516,6 +543,10 @@ class EmailTool(BaseTool):
                     is_error=True,
                 )
             if action in _INTERACTIVE_ACTIONS:
+                account = str(args.get("account") or "").strip().lower()
+                # 'recipient' is a local relationship lookup, never a mailbox read.
+                if account == email_providers.OUTLOOK and action != "recipient":
+                    return await self._outlook_backend().execute(call_id, dict(args))
                 forwarded = dict(args)
                 if action in ("reply", "draft") and not forwarded.get("to"):
                     to = self._to(args)
