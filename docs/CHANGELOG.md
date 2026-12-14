@@ -1,3 +1,23 @@
+## 2026-12-14 — The music player resolves an HLS stream and skips the SABR-blocked Android attempt
+
+- Why: the owner reported some songs loading slowly and one queued video
+  (`4CsJPrHcaBs`) that would not play. Every resolve first ran the tuned Android
+  client, which now fails against YouTube's SABR-only experiment (a wasted
+  extraction), and the music path then picked an itag-140 DASH track that WKWebView
+  cannot play in a bare `<audio>` element.
+- What changed: `media_player.py` — `Resolver.AUDIO_FMT` now prefers an audio-only
+  HLS rendition (`bestaudio[protocol^=m3u8]/bestaudio[ext=m4a]/bestaudio/best`);
+  `resolve_audio` tries the default clients first (`order=(1, 0)`, matching
+  `resolve_video`), keeping the tuned config as a fallback; its fallback ranking also
+  prefers HLS. No flag.
+- Flags: none.
+- Verification (2026-12-14): `tests/test_media_resolve.py` (**3**); the media suite
+  (**59**); a live re-resolve of `4CsJPrHcaBs` and a working track both return an HLS
+  (`manifest.googlevideo.com`) URL, the working track ~3.5 s → ~1.5 s; full suite
+  **1,529 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0191; commit `e349944`.
+
 ## 2026-12-11 — Full-width Home widgets and the notifications-widget removal
 
 - Why: the owner asked for the Ihsan Fund section, the Calendar & Meetings widget

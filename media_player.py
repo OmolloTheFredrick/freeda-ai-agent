@@ -218,13 +218,15 @@ def _entry(info: Dict[str, Any]) -> Dict[str, Any]:
 # yt-dlp resolver (cached, retries with a plain config if the tuned one fails)
 # ---------------------------------------------------------------------------
 class Resolver:
-    AUDIO_FMT = "bestaudio[ext=m4a]/bestaudio/best"   # AAC plays everywhere in WebKit
-    DEFAULT_VIDEO_MAX = 720                           # safe starting height for video-only DASH
     # WKWebView plays an HLS rendition in a standalone <audio> element, but
     # cannot play a DASH fMP4 track (itag 140, ``proto=https``/``audio/mp4``):
-    # the element never leaves HAVE_NOTHING and stays silent. Pick the best HLS
-    # audio instead, letting yt-dlp rank the renditions by the bandwidth the
-    # master advertises.
+    # the element never leaves HAVE_NOTHING and stays silent (commit e349944).
+    # The music player feeds a bare <audio>, so prefer HLS, then AAC, then best.
+    AUDIO_FMT = "bestaudio[protocol^=m3u8]/bestaudio[ext=m4a]/bestaudio/best"
+    DEFAULT_VIDEO_MAX = 720                           # safe starting height for video-only DASH
+    # The best audio-only HLS rendition yt-dlp selects from an already-extracted
+    # format list, letting it rank the renditions by the bandwidth the master
+    # advertises. Used for the video player's paired <audio> element.
     WEBKIT_AUDIO_FMT = "bestaudio[protocol^=m3u8]"
 
     def __init__(self) -> None:
@@ -477,11 +479,17 @@ class Resolver:
             hit = self._get(key)
             if hit:
                 return hit
-        info = self._single(url, self.AUDIO_FMT)
+        # Default clients first, as ``resolve_video`` does: the tuned Android
+        # config is caught by YouTube's SABR-only experiment often enough that
+        # leading with it only wastes a whole extraction before this fallback.
+        info = self._single(url, self.AUDIO_FMT, order=(1, 0))
         stream = info.get("url")
         if not stream:
+            # A DASH fMP4 track (itag 140) never plays in the music <audio>
+            # element, so prefer an HLS rendition, then m4a, then bitrate.
             cands = [f for f in (info.get("formats") or []) if f.get("url") and f.get("acodec") not in (None, "none")]
-            cands.sort(key=lambda f: (f.get("ext") == "m4a", f.get("abr") or 0), reverse=True)
+            cands.sort(key=lambda f: ("m3u8" in str(f.get("protocol") or ""),
+                                      f.get("ext") == "m4a", f.get("abr") or 0), reverse=True)
             stream = cands[0]["url"] if cands else ""
         if not stream:
             raise RuntimeError("No playable audio stream was found. Try updating yt-dlp.")
