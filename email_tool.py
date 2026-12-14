@@ -60,8 +60,9 @@ class EmailTool(BaseTool):
         "action=reply answers a message in its thread (mode='draft' or 'send'); "
         "action=draft creates a Gmail draft; action=send sends a new message, or "
         "sends an existing draft when you pass draft_id; action=send_bulk sends "
-        "many messages (a 'messages' list, or one subject/body to a comma-separated "
-        "'to') on a single approval card; action=apply archives, marks read/unread, "
+        "many messages on one approval card (a 'messages' list, or one subject/body "
+        "to a comma-separated 'to'; Gmail, Brevo, or account=outlook); action=apply "
+        "archives, marks read/unread, "
         "stars, labels or trashes known message ids "
         "(op=archive|read|unread|star|unstar|trash|label). "
         "Sending to a conversation goes out through Gmail so the thread and Sent "
@@ -89,7 +90,7 @@ class EmailTool(BaseTool):
                 "enum": ["gmail", "outlook"],
                 "description": (
                     "Which mailbox a read or write acts on (search/read/thread/"
-                    "labels/profile/reply/draft/send/apply). Default 'gmail'. "
+                    "labels/profile/reply/draft/send/send_bulk/apply). Default 'gmail'. "
                     "'outlook' is the Microsoft 365 mailbox: owner-only, behind "
                     "FREEDA_OFFICE_365, and every write is confirmed on a card."
                 ),
@@ -441,9 +442,22 @@ class EmailTool(BaseTool):
         return None, prepared
 
     async def _send_bulk(self, args: dict) -> ToolResult:
-        if str(args.get("account") or "").strip().lower() == email_providers.OUTLOOK:
-            return ToolResult.text("Outlook bulk send is not available yet.", is_error=True)
         items = self._bulk_items(args)
+        if str(args.get("account") or "").strip().lower() == email_providers.OUTLOOK:
+            if not items:
+                return ToolResult.text(
+                    "Error: give 'messages' (a list of to/subject/body), or 'to' as a "
+                    "comma-separated list with one subject and body.",
+                    is_error=True,
+                )
+            if len(items) > _MAX_BULK:
+                return ToolResult.text(
+                    f"Error: {len(items)} messages is more than the {_MAX_BULK} I will "
+                    "send under one approval; split the batch.",
+                    is_error=True,
+                )
+            return await self._outlook_backend().execute(
+                "send_bulk", {"action": "send_bulk", "messages": items})
         if not items:
             return ToolResult.text(
                 "Error: give 'messages' (a list of to/subject/body), or 'to' as a "

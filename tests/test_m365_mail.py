@@ -71,7 +71,7 @@ def test_off_flag_refuses(m365_on, monkeypatch):
 
 def test_writes_are_supported_but_gated():
     # send/draft/reply/apply are handled; only genuinely unknown actions are not.
-    assert set(m365_mail.WRITES) == {"send", "draft", "reply", "apply"}
+    assert set(m365_mail.WRITES) == {"send", "draft", "reply", "send_bulk", "apply"}
 
 
 class _Decision:
@@ -297,10 +297,58 @@ def test_send_with_account_outlook_routes_to_outlook(m365_on, monkeypatch):
     assert _text(out) == "OK" and seen.get("action") == "send"
 
 
-def test_send_bulk_outlook_is_refused(m365_on):
+def test_send_bulk_with_account_outlook_routes_to_outlook(m365_on, monkeypatch):
     import email_tool
 
     tool = email_tool.EmailTool()
+    seen = {}
+
+    class _Stub:
+        async def execute(self, call_id, args):
+            seen.update(args)
+            return ToolResult.text("OK")
+
+    monkeypatch.setattr(tool, "_outlook_backend", lambda: _Stub())
     out = _run(tool.execute("c", {"action": "send_bulk", "account": "outlook",
-                                  "to": "a@b.c", "subject": "x", "body": "y"}))
-    assert out.is_error and "bulk" in _text(out)
+                                  "messages": [{"to": "a@b.c", "subject": "x", "body": "y"}]}))
+    assert _text(out) == "OK"
+    assert seen.get("action") == "send_bulk"          # the backend handles it now
+    assert seen.get("messages")[0]["to"] == "a@b.c"
+
+
+# ---------------------------------------------------------------------------
+# Bulk send (the Outlook backend)
+# ---------------------------------------------------------------------------
+_BULK = {"action": "send_bulk", "messages": [
+    {"to": "a@b.c", "subject": "One", "body": "first"},
+    {"to": "d@e.f", "subject": "Two", "body": "second"},
+]}
+
+
+def test_bulk_send_confirms_then_sends_each(m365_on, monkeypatch):
+    cards = _patch_approval(monkeypatch, approved=True)
+    calls = _patch_transport(monkeypatch)
+    out = _run(m365_mail.OutlookMail().execute("c", dict(_BULK)))
+    assert [t for t, _ in calls] == ["o365_send_mail", "o365_send_mail"]
+    assert calls[0][1]["to"] == ["a@b.c"] and calls[1][1]["to"] == ["d@e.f"]
+    assert len(cards) == 1                       # one card for the whole batch
+    assert _text(out).startswith("Sent 2 Outlook")
+
+
+def test_bulk_send_is_refused_without_approval(m365_on, monkeypatch):
+    _patch_approval(monkeypatch, approved=False)
+    calls = _patch_transport(monkeypatch)
+    out = _run(m365_mail.OutlookMail().execute("c", dict(_BULK)))
+    assert calls == [] and "Not sent" in _text(out)
+
+
+def test_bulk_send_needs_messages(m365_on):
+    out = _run(m365_mail.OutlookMail().execute("c", {"action": "send_bulk"}))
+    assert out.is_error and "messages" in _text(out)
+
+
+def test_bulk_send_caps_the_batch(m365_on):
+    msgs = [{"to": f"x{i}@y.z", "subject": "s", "body": "b"}
+            for i in range(m365_mail._MAX_BULK + 1)]
+    out = _run(m365_mail.OutlookMail().execute("c", {"action": "send_bulk", "messages": msgs}))
+    assert out.is_error and "split the batch" in _text(out)

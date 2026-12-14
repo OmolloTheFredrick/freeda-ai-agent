@@ -1,9 +1,9 @@
 """The Outlook account behind the ``email`` tool (Microsoft 365 via office-connect).
 
 Reads (search / read / labels / profile) go straight through. **Writes** — send,
-draft, reply and apply — are each confirmed on an approval card first, exactly as
-the Gmail path does, so nothing here changes the mailbox unasked. Every call goes
-through the one MCP session in :mod:`m365_session`.
+draft, reply, bulk send and apply — are each confirmed on an approval card first,
+exactly as the Gmail path does, so nothing here changes the mailbox unasked. Every
+call goes through the one MCP session in :mod:`m365_session`.
 
 Message ids are Graph ids (``email_id``). office-connect exposes no conversation
 listing, so ``thread`` is not supported: read the message by id (or search the
@@ -25,8 +25,10 @@ import m365_session
 #: Supported without a card.
 READONLY = ("search", "read", "labels", "profile")
 #: Supported behind an approval card.
-WRITES = ("send", "draft", "reply", "apply")
+WRITES = ("send", "draft", "reply", "send_bulk", "apply")
 _APPLY_OPS = ("archive", "read", "unread", "trash", "label")
+#: Cap on one bulk send, mirroring ``email_tool._MAX_BULK``.
+_MAX_BULK = 25
 
 
 class OutlookMail:
@@ -44,6 +46,8 @@ class OutlookMail:
         try:
             if action == "send":
                 return await self._send(args)
+            if action == "send_bulk":
+                return await self._send_bulk(args)
             if action == "draft":
                 return await self._draft(args)
             if action == "reply":
@@ -187,6 +191,51 @@ class OutlookMail:
             question="Send this reply?", approve="Send reply", kind="office_send",
             run=lambda: m365_session.call_text("o365_reply_to_mail", payload),
         )
+
+    async def _send_bulk(self, args: dict) -> ToolResult:
+        """Send several independent Outlook messages under one approval card."""
+        items = [m for m in (args.get("messages") or []) if isinstance(m, dict)]
+        if not items:
+            return ToolResult.text(
+                "Error: give 'messages' (a list of to/subject/body) for action=send_bulk.",
+                is_error=True)
+        if len(items) > _MAX_BULK:
+            return ToolResult.text(
+                f"Error: {len(items)} messages is more than the {_MAX_BULK} I will send "
+                "under one approval; split the batch.", is_error=True)
+        payloads: List[dict] = []
+        preview: List[str] = []
+        for i, item in enumerate(items, 1):
+            to = self._recipients(item.get("to") or item.get("to_email") or item.get("email"))
+            body = str(item.get("body") or "")
+            if not to or not body:
+                return ToolResult.text(
+                    f"Error: message {i} needs both 'to' and 'body'.", is_error=True)
+            subject = str(item.get("subject") or "(no subject)")
+            who = email_signature.style_from(item) or email_signature.FREDA
+            signed = email_signature.text_body(body, self._register(to[0]), who)
+            payloads.append({"to": to, "subject": subject, "body": signed})
+            preview.append(f"--- {i}. Outlook \u2192 {', '.join(to)} \u00b7 '{subject}' "
+                           f"[{email_signature.card_note(who)}] ---\n{signed}")
+        return await self._card(
+            title="Freeda wants to send Outlook emails",
+            summary=f"Send {len(payloads)} Outlook message(s)",
+            code="\n\n".join(preview),
+            meta=[{"label": "Account", "value": "Outlook", "icon": "mail"},
+                  {"label": "Count", "value": str(len(payloads)), "icon": "mail"}],
+            question=f"Send these {len(payloads)} emails?", approve="Send all",
+            kind="office_send", run=lambda: self._run_bulk(payloads))
+
+    @staticmethod
+    def _run_bulk(payloads: List[dict]) -> str:
+        lines = []
+        for payload in payloads:
+            try:
+                lines.append(m365_session.call_text("o365_send_mail", payload))
+            except Exception as exc:  # noqa: BLE001 - report per message, never abort
+                lines.append(f"failed {', '.join(payload.get('to') or [])}: "
+                             f"{type(exc).__name__}: {exc}")
+        return f"Sent {len(payloads)} Outlook message(s):\n" + "\n".join(lines)
 
     async def _apply(self, args: dict) -> ToolResult:
         ids = [str(x).strip() for x in (args.get("message_ids") or []) if str(x).strip()]
