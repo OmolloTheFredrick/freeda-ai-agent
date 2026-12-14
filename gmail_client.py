@@ -52,6 +52,11 @@ SCOPES = [
 CLIENT_SECRET_ENV = "FREEDA_GMAIL_CLIENT_SECRET"
 TOKEN_ENV = "FREEDA_GMAIL_TOKEN"
 
+#: Seconds a Gmail HTTP call may block before it fails. Without this a stalled
+#: socket read raises an unbounded TimeoutError (the Home widget and the notice
+#: loop then wedge); with it, a read fails fast and the caller can retry.
+HTTP_TIMEOUT = 20.0
+
 # The Gmail discovery document is large; build the service once per process.
 _SERVICE_LOCK = threading.Lock()
 _SERVICE = None
@@ -241,15 +246,28 @@ def authorize(interactive: bool = True, port: int = 0):
 
 
 def build_service():
-    """A Gmail v1 service object, built once and cached per process."""
+    """A Gmail v1 service object, built once and cached per process.
+
+    Uses the bundled (static) discovery document so ``build`` never downloads the
+    large discovery document on a slow link, and an explicit socket timeout so a
+    stalled Gmail call fails in ``HTTP_TIMEOUT`` seconds instead of hanging the
+    calling thread (the Home widget and the notice loop must not wedge).
+    """
     global _SERVICE
     with _SERVICE_LOCK:
         if _SERVICE is not None:
             return _SERVICE
+        import httplib2
+        from google_auth_httplib2 import AuthorizedHttp
         from googleapiclient.discovery import build
 
         creds = authorize(interactive=False)
-        _SERVICE = build("gmail", "v1", credentials=creds, cache_discovery=False)
+        http = AuthorizedHttp(creds, http=httplib2.Http(timeout=HTTP_TIMEOUT))
+        try:
+            _SERVICE = build("gmail", "v1", http=http, static_discovery=True,
+                             cache_discovery=False)
+        except Exception:  # noqa: BLE001 - fall back to the cached discovery doc
+            _SERVICE = build("gmail", "v1", http=http, cache_discovery=True)
         return _SERVICE
 
 

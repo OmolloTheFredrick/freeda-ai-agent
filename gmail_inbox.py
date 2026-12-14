@@ -24,6 +24,9 @@ DEFAULT_QUERY = "in:inbox is:unread"
 
 #: A widget never needs a long list; keep the API call bounded.
 MAX_LIMIT = 25
+#: One retry absorbs a transient socket read (a stalled Gmail call now times out;
+#: the second attempt usually succeeds).
+_FETCH_ATTEMPTS = 2
 
 
 def enabled() -> bool:
@@ -85,38 +88,42 @@ def fetch(limit: int = 5, query: str = "", *, service=None) -> tuple[list[dict[s
     """List the newest matching threads as rows, plus an error string.
 
     Each row is ``{id, sender, subject, snippet, when, ts}`` (metadata only, no
-    message bodies). Never raises: a failure returns ``([], "<reason>")``.
+    message bodies). Retries once on a transient failure (a stalled Gmail read).
+    Never raises: a failure returns ``([], "<reason>")``.
     """
     try:
         count = max(1, min(int(limit or 5), MAX_LIMIT))
     except (TypeError, ValueError):
         count = 5
     q = str(query or DEFAULT_QUERY)
-    try:
-        users = _users(service)
-        listing = users.messages().list(userId="me", q=q, maxResults=count).execute()
-        rows: list[dict[str, Any]] = []
-        for message in (listing.get("messages") or []):
-            mid = message.get("id")
-            if not mid:
-                continue
-            full = users.messages().get(
-                userId="me", id=mid, format="metadata",
-                metadataHeaders=["From", "Subject", "Date"],
-            ).execute()
-            payload = full.get("payload") or {}
-            date = _header(payload, "Date")
-            rows.append({
-                "id": str(mid),
-                "sender": _header(payload, "From"),
-                "subject": _header(payload, "Subject") or "(no subject)",
-                "snippet": str(full.get("snippet") or ""),
-                "when": date,
-                "ts": _epoch(date),
-            })
-        return rows, ""
-    except Exception as exc:  # noqa: BLE001 - a read must never break the caller
-        return [], f"{type(exc).__name__}: {exc}"
+    last = ""
+    for _ in range(_FETCH_ATTEMPTS):
+        try:
+            users = _users(service)
+            listing = users.messages().list(userId="me", q=q, maxResults=count).execute()
+            rows: list[dict[str, Any]] = []
+            for message in (listing.get("messages") or []):
+                mid = message.get("id")
+                if not mid:
+                    continue
+                full = users.messages().get(
+                    userId="me", id=mid, format="metadata",
+                    metadataHeaders=["From", "Subject", "Date"],
+                ).execute()
+                payload = full.get("payload") or {}
+                date = _header(payload, "Date")
+                rows.append({
+                    "id": str(mid),
+                    "sender": _header(payload, "From"),
+                    "subject": _header(payload, "Subject") or "(no subject)",
+                    "snippet": str(full.get("snippet") or ""),
+                    "when": date,
+                    "ts": _epoch(date),
+                })
+            return rows, ""
+        except Exception as exc:  # noqa: BLE001 - a read must never break the caller
+            last = f"{type(exc).__name__}: {exc}"
+    return [], last
 
 
 def items(limit: int = 5, query: str = "", *, service=None) -> list[dict[str, Any]]:
