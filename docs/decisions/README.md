@@ -90,6 +90,7 @@ Format follows the spec: question, finding, consequence.
 - `0190-outlook-calendar-writes-and-home-widget.md` — Outlook `add`/`edit` with `source=outlook` create/update an M365 event behind an approval card (no delete tool); the Home Calendar widget merges today's Outlook events from a 120 s cache, refreshed via the host bridge.
 - `0191-music-player-hls-audio.md` — the music player resolves an audio-only HLS rendition (not the DASH itag-140 stream WKWebView cannot play in a bare `<audio>`), and `resolve_audio` tries the default yt-dlp clients before the SABR-blocked Android config.
 - `0193-outlook-mail-in-home-inbox.md` — the Home inbox widget also reads the Outlook inbox (`outlook_inbox.py` over `o365_list_mail`), merged beside Gmail with a violet "Outlook" chip when `FREEDA_HOME_INBOX` and `FREEDA_OFFICE_365` are both on.
+- `0194-home-inbox-expandable.md` — the Home inbox lists the newest messages across Gmail + Outlook (unread first, then read), showing 5 with a "Show more" button that expands to a scrollable 15 (state remembered) — read rows dimmed.
 
 ## Template
 

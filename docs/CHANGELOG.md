@@ -1,3 +1,18 @@
+## 2026-12-14 — The Home inbox list expands from 5 to 15
+
+- Why: the owner asked the inbox widget to show the newest 5 across all inboxes with a "Show more"
+  button that expands to a scrollable 15, including newest read mail.
+- What changed: one merged Gmail + Outlook list, **unread first then read**, capped at 15
+  (`_INBOX_EXPANDED`); mini shows 5 (`_INBOX_PREVIEW`); per-source fetch 15 with `in:inbox` (so
+  read mail is included). New `<!--FREEDA_INBOX_MORE-->` "Show more" button; the iframe JS reveals
+  the `inbox-extra` rows, scrolls the list, toggles "Show less", and remembers the state in
+  `localStorage` across a re-render. No network on expand; owner-only, metadata only.
+- Flags: none new (`FREEDA_HOME_INBOX` + `FREEDA_OFFICE_365`).
+- Verification (2026-12-14): `tests/test_home_inbox.py` (**29**, +6); full suite **1,542 passed /
+  5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0194; plan §13 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
 ## 2026-12-14 — Outlook mail in the Home inbox widget
 
 - Why: the owner clarified that the **Home inbox widget** (not the `email` tool)
