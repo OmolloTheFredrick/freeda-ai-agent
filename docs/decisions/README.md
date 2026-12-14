@@ -89,6 +89,7 @@ Format follows the spec: question, finding, consequence.
 - `0189-outlook-calendar-in-calendar-tool.md` — the `calendar` tool reads the Microsoft 365 calendars too (`source=local|outlook|all`, default all; `action=calendars`), via a read-only `m365_calendar.py` that renders local-time lines without bodies; the shared M365 gate moved to `m365_session`.
 - `0190-outlook-calendar-writes-and-home-widget.md` — Outlook `add`/`edit` with `source=outlook` create/update an M365 event behind an approval card (no delete tool); the Home Calendar widget merges today's Outlook events from a 120 s cache, refreshed via the host bridge.
 - `0191-music-player-hls-audio.md` — the music player resolves an audio-only HLS rendition (not the DASH itag-140 stream WKWebView cannot play in a bare `<audio>`), and `resolve_audio` tries the default yt-dlp clients before the SABR-blocked Android config.
+- `0195-gmail-read-timeout.md` — Gmail reads are bounded (`AuthorizedHttp` + `httplib2.Http(timeout=20)`, `static_discovery=True`) and retried once, so a stalled socket read no longer fails as "read operation timed out".
 
 ## Template
 
