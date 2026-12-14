@@ -4524,7 +4524,15 @@ def _notifications_bell_html() -> tuple[str, int]:
 _INBOX_LOCK = threading.Lock()
 _INBOX_CACHE: dict[str, Any] = {"at": 0.0, "rows": [], "error": "", "status": "cold"}
 _INBOX_TTL = 120.0
-_INBOX_LIMIT = 5
+# The expandable list (§13): the newest messages across sources, unread first
+# then read. `_INBOX_PREVIEW` show in the mini card; the rest sit behind
+# "Show more" up to `_INBOX_EXPANDED`. `_INBOX_FETCH` is the newest fetched per
+# source, and `_INBOX_QUERY` reads the inbox (read + unread) so the expanded view
+# can include the newest read mail.
+_INBOX_PREVIEW = 5
+_INBOX_EXPANDED = 15
+_INBOX_FETCH = 15
+_INBOX_QUERY = "in:inbox"
 
 # The Outlook leg of the same card (scope §12): its own cache + TTL, merged in
 # only when both FREEDA_HOME_INBOX and FREEDA_OFFICE_365 are on.
@@ -4541,15 +4549,16 @@ def _inbox_note_html(text: str) -> str:
 
 
 def _inbox_rows_html(rows: list[dict[str, Any]], now: float) -> str:
-    """The unread threads as rows: subject, sender + snippet, and relative age.
+    """The newest threads as rows: subject, sender + snippet, and relative age.
 
     Gmail rows link to Gmail with a sky dot; Outlook rows (``source == "outlook"``)
-    link to Outlook with a violet chip.
+    link to Outlook with a violet chip. Read rows are dimmed with a grey dot. Rows
+    past ``_INBOX_PREVIEW`` carry ``inbox-extra hidden`` so "Show more" reveals them.
     """
     import html as _html
 
     parts = []
-    for item in rows:
+    for i, item in enumerate(rows):
         mid = _html.escape(str(item.get("id") or ""))
         sender = _html.escape(str(item.get("sender") or "")) or "(unknown sender)"
         subject = _html.escape(str(item.get("subject") or "")) or "(no subject)"
@@ -4557,6 +4566,7 @@ def _inbox_rows_html(rows: list[dict[str, Any]], now: float) -> str:
         ts = float(item.get("ts") or 0.0)
         when = _html.escape(_relative_age(now - ts)) if ts else ""
         detail = sender + ((" &middot; " + snippet) if snippet else "")
+        is_read = bool(item.get("read"))
         if str(item.get("source") or "") == "outlook":
             href = str(item.get("url") or "") or "https://outlook.office.com/mail/"
             dot = "bg-violet-400"
@@ -4567,10 +4577,15 @@ def _inbox_rows_html(rows: list[dict[str, Any]], now: float) -> str:
             href = "https://mail.google.com/mail/u/0/#inbox/" + mid
             dot = "bg-[#38bdf8]"
             tag = ""
+        if is_read:
+            dot = "bg-[#3b4a63]"
+        row_class = ("inbox-mail-row py-3 flex items-start justify-between gap-3 "
+                     "hover:bg-[#0d2650]/40 rounded transition-colors"
+                     + (" inbox-extra hidden" if i >= _INBOX_PREVIEW else "")
+                     + (" opacity-70" if is_read else ""))
         parts.append(
             '<a href="' + _html.escape(href) + '" target="_blank" '
-            'rel="noopener" class="inbox-mail-row py-3 flex items-start justify-between gap-3 '
-            'hover:bg-[#0d2650]/40 rounded transition-colors">'
+            'rel="noopener" class="' + row_class + '">'
             '<div class="flex items-start gap-3 min-w-0">'
             '<span class="w-2 h-2 rounded-full ' + dot + ' mt-1.5 shrink-0"></span>'
             '<div class="min-w-0">'
@@ -4583,15 +4598,26 @@ def _inbox_rows_html(rows: list[dict[str, Any]], now: float) -> str:
     return "\n".join(parts)
 
 
+def _inbox_more_html() -> str:
+    """The "Show more" button the page toggles (only when rows exceed the preview)."""
+    return ('<button type="button" id="inboxMoreBtn" aria-expanded="false" '
+            'class="inbox-more w-full mt-2 py-1.5 rounded-full border border-[#194b8c] '
+            'text-[11px] font-medium text-[#38bdf8] hover:text-white hover:border-[#2d88ff] '
+            'transition-colors cursor-pointer">Show more</button>')
+
+
 def _gmail_inbox_html() -> dict[str, str]:
     """The Home inbox card's live state, or the demo mode when the flag is off.
 
-    Never touches the network. Merges the owner's Outlook inbox beside Gmail's
-    when ``FREEDA_OFFICE_365`` is also on; a cold or stale cache shows the last
-    rows (or a short loading note) and asks the page to refresh through the bridge.
+    Never touches the network. Merges the owner's Gmail and (when
+    ``FREEDA_OFFICE_365`` is on) Outlook, newest first. The mini card shows the
+    first ``_INBOX_PREVIEW``; a "Show more" button (``more``) reveals the rest up
+    to ``_INBOX_EXPANDED``. Unread rows come before recently-read ones. A cold or
+    stale cache shows the last rows (or a short loading note) and asks the page to
+    refresh through the bridge.
     """
     if not gmail_inbox.enabled():
-        return {"mode": "demo", "badge": "3 Unread", "rows": "", "refresh": "0"}
+        return {"mode": "demo", "badge": "3 Unread", "rows": "", "refresh": "0", "more": ""}
 
     now = time.time()
     use_outlook = outlook_inbox.enabled()
@@ -4600,9 +4626,9 @@ def _gmail_inbox_html() -> dict[str, str]:
     if not gmail_ready and not outlook_ready:
         hint = gmail_inbox.setup_hint() or "Gmail is not connected."
         return {"mode": "live", "badge": "Not set up",
-                "rows": _inbox_note_html(hint), "refresh": "0"}
+                "rows": _inbox_note_html(hint), "refresh": "0", "more": ""}
 
-    rows: list[dict[str, Any]] = []
+    sourced: list[dict[str, Any]] = []
     notes: list[str] = []
     stale = False
     cold = False
@@ -4612,7 +4638,7 @@ def _gmail_inbox_html() -> dict[str, str]:
             snap = dict(_INBOX_CACHE)
         grown = list(snap.get("rows") or [])
         gerr = str(snap.get("error") or "")
-        rows += grown
+        sourced += grown
         gcold = snap.get("status") != "ready"
         cold = cold or gcold
         stale = stale or gcold or (now - float(snap.get("at") or 0.0)) >= _INBOX_TTL
@@ -4628,7 +4654,7 @@ def _gmail_inbox_html() -> dict[str, str]:
             osnap = dict(_OUTLOOK_INBOX_CACHE)
         orows = list(osnap.get("rows") or [])
         oerr = str(osnap.get("error") or "")
-        rows += orows
+        sourced += orows
         ocold = osnap.get("status") != "ready"
         cold = cold or ocold
         stale = stale or ocold or (now - float(osnap.get("at") or 0.0)) >= _OUTLOOK_INBOX_TTL
@@ -4639,27 +4665,35 @@ def _gmail_inbox_html() -> dict[str, str]:
     elif use_outlook:
         notes.append(outlook_inbox.setup_hint() or "Outlook is not connected.")
 
-    rows.sort(key=lambda row: float(row.get("ts") or 0.0), reverse=True)
+    unread = sorted((r for r in sourced if not r.get("read")),
+                    key=lambda r: float(r.get("ts") or 0.0), reverse=True)
+    read = sorted((r for r in sourced if r.get("read")),
+                  key=lambda r: float(r.get("ts") or 0.0), reverse=True)
+    rows = (unread + read)[:_INBOX_EXPANDED]
+    unread_shown = sum(1 for r in rows if not r.get("read"))
     refresh = "1" if (stale or cold) else "0"
 
     if rows:
         body = _inbox_rows_html(rows, now) + "".join(_inbox_note_html(n) for n in notes)
-        return {"mode": "live", "badge": f"{len(rows)} unread", "rows": body,
-                "refresh": refresh}
+        badge = f"{unread_shown} unread" if unread_shown else "Recent"
+        more = _inbox_more_html() if len(rows) > _INBOX_PREVIEW else ""
+        return {"mode": "live", "badge": badge, "rows": body, "refresh": refresh,
+                "more": more}
     if notes:
         return {"mode": "live", "badge": "Inbox",
-                "rows": "".join(_inbox_note_html(n) for n in notes), "refresh": refresh}
+                "rows": "".join(_inbox_note_html(n) for n in notes),
+                "refresh": refresh, "more": ""}
     if cold:
         return {"mode": "live", "badge": "\u2026",
-                "rows": _inbox_note_html("Loading your inbox\u2026"), "refresh": "1"}
+                "rows": _inbox_note_html("Loading your inbox\u2026"), "refresh": "1", "more": ""}
     return {"mode": "live", "badge": "All caught up",
-            "rows": _inbox_note_html("You're all caught up."), "refresh": refresh}
+            "rows": _inbox_note_html("You're all caught up."), "refresh": refresh, "more": ""}
 
 
 def _inbox_cache_fetch() -> dict[str, Any]:
     """Read Gmail into the cache and return the new snapshot (bridge thread only)."""
     try:
-        rows, error = gmail_inbox.fetch(limit=_INBOX_LIMIT, query=gmail_inbox.DEFAULT_QUERY)
+        rows, error = gmail_inbox.fetch(limit=_INBOX_FETCH, query=_INBOX_QUERY)
     except Exception as exc:  # noqa: BLE001 - a read must never break the bridge
         rows, error = [], f"{type(exc).__name__}: {exc}"
     with _INBOX_LOCK:
@@ -4671,7 +4705,7 @@ def _inbox_cache_fetch() -> dict[str, Any]:
 def _outlook_inbox_fetch() -> dict[str, Any]:
     """Read the Outlook inbox into its cache (bridge thread only)."""
     try:
-        rows, error = outlook_inbox.fetch(limit=_INBOX_LIMIT)
+        rows, error = outlook_inbox.fetch(limit=_INBOX_FETCH)
     except Exception as exc:  # noqa: BLE001 - a read must never break the bridge
         rows, error = [], f"{type(exc).__name__}: {exc}"
     with _OUTLOOK_INBOX_LOCK:
@@ -6984,6 +7018,7 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_INBOX_BADGE-->", inbox["badge"], 1)
         page = page.replace("<!--FREEDA_INBOX_MODE-->", inbox["mode"], 1)
         page = page.replace("<!--FREEDA_INBOX_REFRESH-->", inbox["refresh"], 1)
+        page = page.replace("<!--FREEDA_INBOX_MORE-->", inbox.get("more", ""), 1)
         rrows, rdue = _reminders_html()
         page = page.replace("<!--FREEDA_REMINDERS-->", rrows, 1)
         page = page.replace("<!--FREEDA_REMINDERS_BADGE-->", f"{rdue} due", 1)

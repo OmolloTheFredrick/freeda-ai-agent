@@ -256,7 +256,7 @@ def _o_msg(subject, ts="2026-12-14 09:00:00", is_read=False,
             "is_read": is_read, "outlook_url": url}
 
 
-def test_outlook_fetch_returns_unread_rows_newest_first():
+def test_outlook_fetch_returns_rows_newest_first_keeping_read():
     msgs = [
         _o_msg("Older", ts="2026-12-14 08:00:00"),
         _o_msg("Read one", ts="2026-12-14 10:00:00", is_read=True),
@@ -266,7 +266,8 @@ def test_outlook_fetch_returns_unread_rows_newest_first():
     rows, error = outlook_inbox.fetch(limit=5, session=_o365(msgs, seen))
     assert error == ""
     assert seen == ["o365_list_mail"]                              # the lists tool, not search
-    assert [r["subject"] for r in rows] == ["Newer", "Older"]      # read one dropped
+    assert [r["subject"] for r in rows] == ["Read one", "Newer", "Older"]   # newest first
+    assert [r["read"] for r in rows] == [True, False, False]               # read kept + flagged
     assert rows[0]["source"] == "outlook"
     assert rows[0]["url"].startswith("https://outlook")
 
@@ -348,3 +349,70 @@ def test_inbox_refresh_counts_outlook_too(inbox_cache, monkeypatch):
                                "source": "outlook", "url": ""}])
     out = inbox_cache.WorkspaceApi().inbox_refresh()
     assert out["ok"] is True and out["count"] == 2
+
+
+# ---------------------------------------------------------------------------
+# The expandable list (scope §13): 5 in mini, "Show more" to a scrollable 15
+# ---------------------------------------------------------------------------
+def _rows(n, *, read_after=None):
+    out = []
+    for i in range(n):
+        out.append({"id": f"m{i}", "sender": f"s{i}@x.com", "subject": f"Subject {i}",
+                    "snippet": "", "when": "", "ts": float(1000 - i),
+                    "read": read_after is not None and i >= read_after})
+    return out
+
+
+def test_show_more_button_and_hidden_extras(inbox_cache, monkeypatch):
+    _on(monkeypatch, _rows(7))
+    inbox_cache._inbox_cache_fetch()
+    out = inbox_cache._gmail_inbox_html()
+    assert out["rows"].count("inbox-mail-row") == 7
+    assert out["rows"].count("inbox-extra hidden") == 2      # 7 - preview 5
+    assert 'id="inboxMoreBtn"' in out["more"] and "Show more" in out["more"]
+
+
+def test_five_or_fewer_has_no_show_more(inbox_cache, monkeypatch):
+    _on(monkeypatch, _rows(3))
+    inbox_cache._inbox_cache_fetch()
+    out = inbox_cache._gmail_inbox_html()
+    assert out["rows"].count("inbox-mail-row") == 3
+    assert out["more"] == ""
+
+
+def test_the_list_is_capped_at_fifteen(inbox_cache, monkeypatch):
+    _on(monkeypatch, _rows(20))
+    inbox_cache._inbox_cache_fetch()
+    out = inbox_cache._gmail_inbox_html()
+    assert out["rows"].count("inbox-mail-row") == 15
+    assert out["rows"].count("inbox-extra hidden") == 10     # 15 - preview 5
+
+
+def test_newest_read_is_included_but_unread_come_first(inbox_cache, monkeypatch):
+    rows = _rows(3) + [{"id": "r1", "sender": "r@x.com", "subject": "Read offer",
+                        "snippet": "", "when": "", "ts": 9999.0, "read": True}]
+    _on(monkeypatch, rows)
+    inbox_cache._inbox_cache_fetch()
+    out = inbox_cache._gmail_inbox_html()
+    body = out["rows"]
+    assert "Read offer" in body                               # read mail is included
+    assert "opacity-70" in body                               # ... and dimmed
+    assert body.index("Subject 0") < body.index("Read offer")  # unread before read
+    assert out["badge"] == "3 unread"
+
+
+def test_home_html_replaces_the_more_marker(inbox_cache, monkeypatch):
+    _on(monkeypatch, _rows(8))
+    inbox_cache._inbox_cache_fetch()
+    page = inbox_cache.WorkspaceApi().home_html()
+    assert "<!--FREEDA_INBOX_MORE-->" not in page
+    assert 'id="inboxMoreBtn"' in page
+
+
+def test_the_toggle_and_persistence_are_wired(inbox_cache):
+    page = inbox_cache._home_page()
+    assert "<!--FREEDA_INBOX_MORE-->" in page
+    assert "getElementById('inboxMoreBtn')" in page
+    assert "function setInboxExpanded" in page
+    assert "freedaInboxExpanded" in page                      # remembered across a render
+    assert "inbox-expanded" in page

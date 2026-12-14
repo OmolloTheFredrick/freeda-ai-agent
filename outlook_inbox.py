@@ -1,4 +1,4 @@
-"""Read-only Outlook inbox: the newest unread messages, as plain rows.
+"""Read-only Outlook inbox: the newest inbox messages, as plain rows.
 
 The Home inbox widget shows the owner's Gmail; this layers the **Outlook**
 inbox beside it (scope §12 of ``docs/HOME_INBOX_WIDGET_PLAN.md``) when both
@@ -7,10 +7,10 @@ session in :mod:`m365_session` (via ``o365_list_mail``) and never sends or
 changes anything. Metadata only — sender, subject, preview, age — never bodies.
 Never raises: a failure returns ``([], "<reason>")``.
 
-Rows normalise to the same shape ``gmail_inbox`` uses, plus a ``source`` tag and
-a ``url``:
+Rows normalise to the same shape ``gmail_inbox`` uses, plus a ``read`` flag, a
+``source`` tag and a ``url``:
 
-    {id, sender, subject, snippet, ts, source: "outlook", url}
+    {id, sender, subject, snippet, ts, read, source: "outlook", url}
 """
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ def fetch(limit: int = 5, *, session: Optional[Callable[[str, dict], str]] = Non
         return [], ""
     rows: List[dict[str, Any]] = []
     for event in elements:
-        if not isinstance(event, dict) or event.get("is_read"):
+        if not isinstance(event, dict):
             continue
         rows.append({
             "id": str(event.get("email_id") or ""),
@@ -102,6 +102,7 @@ def fetch(limit: int = 5, *, session: Optional[Callable[[str, dict], str]] = Non
             "subject": str(event.get("subject") or "(no subject)"),
             "snippet": str(event.get("body_preview") or ""),
             "ts": _epoch(event.get("local_timestamp")),
+            "read": bool(event.get("is_read")),
             "source": "outlook",
             "url": str(event.get("outlook_url") or event.get("web_link") or ""),
         })

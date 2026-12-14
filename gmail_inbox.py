@@ -84,8 +84,8 @@ def _epoch(date_header: str) -> float:
 def fetch(limit: int = 5, query: str = "", *, service=None) -> tuple[list[dict[str, Any]], str]:
     """List the newest matching threads as rows, plus an error string.
 
-    Each row is ``{id, sender, subject, snippet, when, ts}`` (metadata only, no
-    message bodies). Never raises: a failure returns ``([], "<reason>")``.
+    Each row is ``{id, sender, subject, snippet, when, ts, read}`` (metadata only,
+    no message bodies). Never raises: a failure returns ``([], "<reason>")``.
     """
     try:
         count = max(1, min(int(limit or 5), MAX_LIMIT))
@@ -113,6 +113,7 @@ def fetch(limit: int = 5, query: str = "", *, service=None) -> tuple[list[dict[s
                 "snippet": str(full.get("snippet") or ""),
                 "when": date,
                 "ts": _epoch(date),
+                "read": "UNREAD" not in (full.get("labelIds") or []),
             })
         return rows, ""
     except Exception as exc:  # noqa: BLE001 - a read must never break the caller
