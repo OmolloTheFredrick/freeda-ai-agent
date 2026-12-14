@@ -6,21 +6,17 @@
     <title>Freeda — Tools & Modes</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Freeda Typography: Plus Jakarta Sans, Inter & JetBrains Mono -->
+    <!-- Freeda Typography: Inter (matches the workspace Home) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <script>
         tailwind.config = {
             darkMode: 'class',
             theme: {
                 extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'system-ui', 'sans-serif'],
-                        display: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
-                    }
+                    fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], display: ['Inter', 'system-ui', 'sans-serif'], mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'] }
                 }
             }
         }
@@ -28,11 +24,13 @@
 
     <style>
         :root {
-            --bg-void: #020817;
-            --modal-bg: rgba(3, 12, 32, 0.78);
-            --panel-bg: rgba(3, 10, 28, 0.56);
-            --border-cyan: rgba(0, 174, 255, 0.42);
-            --border-subtle: rgba(56, 189, 248, 0.14);
+            --bg-void: #061634;
+            --modal-bg: linear-gradient(170deg, rgba(9, 32, 72, 0.97) 0%, rgba(6, 22, 52, 0.99) 100%);
+            --sidebar-bg: rgba(6, 22, 52, 0.55);
+            --panel-bg: rgba(9, 32, 72, 0.55);
+            --editor-bg: rgba(6, 22, 52, 0.92);
+            --border-cyan: #154078;
+            --border-subtle: rgba(45, 136, 255, 0.16);
         }
 
         * {
@@ -43,29 +41,30 @@
             margin: 0;
             padding: 0;
             background-color: var(--bg-void);
-            color: #EAF4FF;
+            color: #f0f6ff;
             font-family: 'Inter', sans-serif;
             -webkit-font-smoothing: antialiased;
         }
 
         /* Freeda Twilight Ambient Backdrop */
         .freeda-void {
-            background:
-                radial-gradient(ellipse 65% 50% at 50% 10%, rgba(0, 145, 255, 0.22) 0%, transparent 65%),
-                radial-gradient(ellipse 45% 40% at 90% 92%, rgba(0, 163, 255, 0.18) 0%, transparent 60%),
-                linear-gradient(180deg, #020612 0%, #04122B 55%, #020817 100%);
+            background-color: #061634;
+            background-image:
+                linear-gradient(90deg, rgba(45, 136, 255, 0.055) 1px, transparent 1px),
+                linear-gradient(180deg, rgba(45, 136, 255, 0.035) 1px, transparent 1px),
+                radial-gradient(ellipse at 50% 0%, rgba(16, 62, 138, 0.42) 0%, rgba(6, 22, 52, 0.96) 72%);
+            background-size: 96px 100%, 100% 96px, 100% 100%;
         }
 
         /* Main Neon-Edged Translucent Modal Shell */
         .freeda-modal-shell {
-            background: var(--modal-bg);
-            backdrop-filter: blur(32px) saturate(135%);
-            -webkit-backdrop-filter: blur(32px) saturate(135%);
-            border: 1.5px solid rgba(0, 174, 255, 0.45);
+            background: linear-gradient(170deg, rgba(9, 32, 72, 0.97) 0%, rgba(6, 22, 52, 0.99) 100%);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid #154078;
             box-shadow:
-                0 0 38px rgba(0, 163, 255, 0.20),
-                0 32px 90px rgba(0, 0, 0, 0.88),
-                inset 0 1px 0 rgba(125, 211, 252, 0.26);
+                0 24px 60px -12px rgba(2, 10, 26, 0.88),
+                inset 0 1px 0 rgba(86, 175, 255, 0.10);
             position: relative;
         }
 
@@ -76,9 +75,9 @@
             top: -1px;
             left: 22%;
             right: 22%;
-            height: 2px;
-            background: linear-gradient(90deg, transparent, #38BDF8, #BAE6FD, #38BDF8, transparent);
-            box-shadow: 0 0 18px #38BDF8;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #2d88ff, transparent);
+            opacity: 0.7;
             pointer-events: none;
         }
 
@@ -95,11 +94,11 @@
             color: #FFFFFF;
         }
         .mode-tab-pill.active {
-            background: linear-gradient(180deg, rgba(14, 116, 244, 0.32) 0%, rgba(3, 46, 108, 0.50) 100%);
-            border: 1.5px solid #00B4FF;
+            background: linear-gradient(180deg, rgba(45, 136, 255, 0.32) 0%, rgba(4, 40, 92, 0.50) 100%);
+            border: 1.5px solid #2d88ff;
             color: #FFFFFF;
             box-shadow:
-                0 0 22px rgba(0, 180, 255, 0.34),
+                0 0 22px rgba(45, 136, 255, 0.34),
                 inset 0 1px 0 rgba(186, 230, 253, 0.32);
         }
 
@@ -121,7 +120,7 @@
             border-bottom: none;
         }
         .tool-row:hover {
-            background: rgba(14, 165, 233, 0.08);
+            background: rgba(45, 136, 255, 0.08);
         }
 
         /* Electric Cyan Pill Switch (Matching Reference Screenshot) */
@@ -147,9 +146,9 @@
             transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, box-shadow 0.2s ease;
         }
         .neon-switch.on {
-            background: linear-gradient(90deg, #0284C7 0%, #00B4FF 100%);
+            background: linear-gradient(90deg, #1677ff 0%, #2d88ff 100%);
             border-color: #38BDF8;
-            box-shadow: 0 0 14px rgba(0, 180, 255, 0.45);
+            box-shadow: 0 0 14px rgba(45, 136, 255, 0.45);
         }
         .neon-switch.on::after {
             transform: translateX(18px);
@@ -162,14 +161,16 @@
 
         /* Primary Glowing Save Button */
         .btn-save-neon {
-            background: linear-gradient(180deg, #19C6FF 0%, #0095EB 100%);
-            color: #021024;
-            box-shadow: 0 0 22px rgba(0, 180, 255, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+            background: linear-gradient(135deg, #2d9cff 0%, #1677ff 100%);
+            color: #ffffff;
+            border: 1px solid rgba(135, 212, 255, 0.48);
+            box-shadow: 0 0 16px -4px rgba(45, 156, 255, 0.55);
             transition: all 0.16s ease;
         }
+        
         .btn-save-neon:hover {
             filter: brightness(1.08);
-            box-shadow: 0 0 28px rgba(0, 195, 255, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+            box-shadow: 0 0 28px rgba(45, 156, 255, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.65);
         }
 
         /* Sleek Cyan Scrollbar */
@@ -182,11 +183,11 @@
             border-radius: 9999px;
         }
         ::-webkit-scrollbar-thumb {
-            background: rgba(14, 165, 233, 0.42);
+            background: rgba(45, 136, 255, 0.42);
             border-radius: 9999px;
         }
         ::-webkit-scrollbar-thumb:hover {
-            background: rgba(56, 189, 248, 0.75);
+            background: #1f549e;
         }
     </style>
 </head>
@@ -200,8 +201,8 @@
         <header class="flex items-start justify-between gap-4 shrink-0">
             <div class="flex items-center gap-3.5 min-w-0">
                 <!-- Glowing Cyan Wrench Emblem -->
-                <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-400/35 flex items-center justify-center shrink-0 shadow-[0_0_24px_rgba(0,180,255,0.32)]">
-                    <svg class="w-5 h-5 text-[#19C6FF] drop-shadow-[0_0_8px_rgba(0,180,255,0.85)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-400/35 flex items-center justify-center shrink-0 shadow-[0_0_24px_rgba(45,136,255,0.32)]">
+                    <svg class="w-5 h-5 text-[#38bdf8] drop-shadow-[0_0_8px_rgba(45,136,255,0.85)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
                     </svg>
                 </div>
@@ -218,7 +219,7 @@
             <!-- Right Header Controls -->
             <div class="flex items-center gap-2.5 shrink-0">
                 <!-- Compact View Switcher Pills (Tools & Modes | Tiers & Router | JSON) -->
-                <div class="hidden sm:flex items-center bg-[#030C20]/90 border border-sky-400/20 rounded-full p-0.5 text-[11px] font-medium">
+                <div class="hidden sm:flex items-center bg-[#071c40]/90 border border-sky-400/20 rounded-full p-0.5 text-[11px] font-medium">
                     <button id="viewBtnTools" onclick="switchView('tools')" class="px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/30 transition">
                         Tools
                     </button>
@@ -231,7 +232,7 @@
                 </div>
 
                 <!-- CONFIGURATION · v1 Badge -->
-                <span class="font-mono text-[10.5px] tracking-wider uppercase px-3 py-1 rounded-full bg-[#061838]/90 text-sky-300 border border-sky-400/30 shadow-[0_0_12px_rgba(14,165,233,0.16)]">
+                <span class="font-mono text-[10.5px] tracking-wider uppercase px-3 py-1 rounded-full bg-[#0a2a5c]/90 text-sky-300 border border-sky-400/30 shadow-[0_0_12px_rgba(14,165,233,0.16)]">
                     CONFIGURATION &middot; v<span id="schemaVersionTag">1</span>
                 </span>
 
@@ -248,8 +249,8 @@
         <!-- Mobile View Switcher (visible only on narrow screens) -->
         <div class="flex sm:hidden items-center gap-1.5 mt-3">
             <button onclick="switchView('tools')" id="mobViewTools" class="flex-1 py-1 rounded-lg bg-sky-500/20 text-sky-200 border border-sky-400/30 text-[11px] font-medium">Tools</button>
-            <button onclick="switchView('tiers')" id="mobViewTiers" class="flex-1 py-1 rounded-lg bg-[#041028] text-slate-400 border border-sky-400/15 text-[11px] font-medium">Tiers &amp; Router</button>
-            <button onclick="switchView('json')" id="mobViewJson" class="flex-1 py-1 rounded-lg bg-[#041028] text-slate-400 border border-sky-400/15 text-[11px] font-mono">{ } JSON</button>
+            <button onclick="switchView('tiers')" id="mobViewTiers" class="flex-1 py-1 rounded-lg bg-[#071c40] text-slate-400 border border-sky-400/15 text-[11px] font-medium">Tiers &amp; Router</button>
+            <button onclick="switchView('json')" id="mobViewJson" class="flex-1 py-1 rounded-lg bg-[#071c40] text-slate-400 border border-sky-400/15 text-[11px] font-mono">{ } JSON</button>
         </div>
 
         <!-- ==================== PRIMARY VIEW: TOOLS & MODES ==================== -->
@@ -273,7 +274,7 @@
                         <div class="flex items-center gap-2">
                             <span class="text-[11px] text-slate-400">Tier:</span>
                             <select id="activeModeTierSelect" onchange="updateModeTier(this.value)"
-                                    class="bg-[#04112B]/80 border border-sky-400/25 focus:border-sky-400 rounded-lg px-2 py-0.5 font-mono text-[11px] text-sky-300 outline-none">
+                                    class="bg-[#071c40]/80 border border-sky-400/25 focus:border-sky-400 rounded-lg px-2 py-0.5 font-mono text-[11px] text-sky-300 outline-none">
                                 <option value="base">base</option>
                                 <option value="think">think</option>
                                 <option value="terminal">terminal</option>
@@ -294,11 +295,11 @@
                             </svg>
                             <input id="toolSearchInput" type="text" placeholder="Search tools..."
                                    oninput="renderToolRows()"
-                                   class="w-full bg-[#041028]/75 border border-sky-400/25 focus:border-[#00B4FF] rounded-xl pl-10 pr-3.5 py-2 text-[13px] text-white placeholder-slate-400/75 outline-none transition">
+                                   class="w-full bg-[#071c40]/75 border border-sky-400/25 focus:border-[#2d88ff] rounded-xl pl-10 pr-3.5 py-2 text-[13px] text-white placeholder-slate-400/75 outline-none transition">
                         </div>
 
                         <button id="enableAllBtn" onclick="handleEnableAllClick()"
-                                class="px-3.5 py-2 rounded-xl bg-[#061635]/80 hover:bg-[#0B224D] border border-sky-400/30 text-slate-100 text-[12.5px] font-medium flex items-center gap-2 shrink-0 transition">
+                                class="px-3.5 py-2 rounded-xl bg-[#071c40]/80 hover:bg-[#0d2f66] border border-sky-400/30 text-slate-100 text-[12.5px] font-medium flex items-center gap-2 shrink-0 transition">
                             <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/>
                             </svg>
@@ -359,7 +360,7 @@
                             Escalate after turns (<span class="font-mono text-sky-300">escalate_after</span>)
                         </label>
                         <input id="escalateAfterInput" type="number" min="1" max="20" onchange="updateRouterFields()"
-                               class="w-20 bg-[#030C20] border border-sky-400/30 focus:border-[#00B4FF] rounded-lg px-2.5 py-1 font-mono text-[12px] text-white text-right outline-none">
+                               class="w-20 bg-[#071c40] border border-sky-400/30 focus:border-[#2d88ff] rounded-lg px-2.5 py-1 font-mono text-[12px] text-white text-right outline-none">
                     </div>
 
                     <div class="flex items-center justify-between gap-3 pt-1">
@@ -387,7 +388,7 @@
                         <div class="relative w-28">
                             <span class="font-mono text-[12px] text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2">$</span>
                             <input id="budgetUsdInput" type="number" step="0.5" min="0" onchange="updateBudgetField(this.value)"
-                                   class="w-full bg-[#030C20] border border-sky-400/30 focus:border-[#00B4FF] rounded-lg pl-6 pr-2.5 py-1 font-mono text-[12px] text-white text-right outline-none">
+                                   class="w-full bg-[#071c40] border border-sky-400/30 focus:border-[#2d88ff] rounded-lg pl-6 pr-2.5 py-1 font-mono text-[12px] text-white text-right outline-none">
                         </div>
                     </div>
 
@@ -423,7 +424,7 @@
                     </div>
                     <div class="flex items-center gap-2">
                         <input id="tierToolSearch" type="text" placeholder="Filter tools..." oninput="renderTierToolChips()"
-                               class="bg-[#030C20] border border-sky-400/25 focus:border-[#00B4FF] rounded-lg px-2.5 py-1 text-[11.5px] text-white placeholder-slate-400/70 outline-none">
+                               class="bg-[#071c40] border border-sky-400/25 focus:border-[#2d88ff] rounded-lg px-2.5 py-1 text-[11.5px] text-white placeholder-slate-400/70 outline-none">
                         <button onclick="openContextInMainMatrix()" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-200 text-[11px] font-medium transition">
                             Open in Matrix &rarr;
                         </button>
@@ -440,7 +441,7 @@
             <div class="flex items-center justify-between">
                 <span class="font-mono text-[12px] text-sky-300">freeda_tools.json</span>
                 <div class="flex items-center gap-2">
-                    <button onclick="copyStrictJson()" class="px-3 py-1 rounded-lg bg-[#06183A] hover:bg-[#0B2554] border border-sky-400/30 text-sky-200 text-[11.5px] font-medium transition">
+                    <button onclick="copyStrictJson()" class="px-3 py-1 rounded-lg bg-[#0a2a5c] hover:bg-[#0d2f66] border border-sky-400/30 text-sky-200 text-[11.5px] font-medium transition">
                         Copy JSON
                     </button>
                     <button onclick="applyStrictJson()" class="px-3 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-white text-[11.5px] font-medium transition">
@@ -449,7 +450,7 @@
                 </div>
             </div>
             <textarea id="jsonEditorBox" spellcheck="false"
-                      class="flex-1 w-full rounded-xl bg-[#020919] border border-sky-400/25 focus:border-[#00B4FF] p-3.5 font-mono text-[11.5px] leading-relaxed text-sky-200 outline-none resize-none select-text"></textarea>
+                      class="flex-1 w-full rounded-xl bg-[#061634] border border-sky-400/25 focus:border-[#2d88ff] p-3.5 font-mono text-[11.5px] leading-relaxed text-sky-200 outline-none resize-none select-text"></textarea>
         </div>
 
         <!-- 4. MODAL FOOTER (Info Note + Reset Changes + Save Configuration) -->
@@ -464,7 +465,7 @@
 
             <div class="flex items-center gap-2.5">
                 <span id="statusToast" class="hidden text-[11.5px] font-medium px-2.5 py-1 rounded-lg"></span>
-                <button onclick="resetToStrictDefaults()" class="px-4 py-2 rounded-xl bg-[#061533]/90 hover:bg-[#0B214D] border border-sky-400/25 text-slate-200 hover:text-white text-[12.5px] font-medium transition">
+                <button onclick="resetToStrictDefaults()" class="px-4 py-2 rounded-xl bg-[#071c40]/90 hover:bg-[#0d2f66] border border-sky-400/25 text-slate-200 hover:text-white text-[12.5px] font-medium transition">
                     Reset changes
                 </button>
                 <button onclick="saveStrictConfiguration()" class="btn-save-neon px-5 py-2 rounded-xl text-[12.5px] font-semibold">
@@ -491,7 +492,8 @@
                 "review": "deep",
                 "voice": "fast",
                 "ambient": "utility",
-                "guest": "base"
+                "guest": "base",
+                "vision": "vision"
             },
             "router": {
                 "escalate_after": 2,
@@ -531,7 +533,12 @@
                 ],
                 "work": "*",
                 "terminal": "*",
-                "code": []
+                "code": [],
+                "research": ["switch_mode", "simple_web_search", "exa_search", "exa_fetch", "exa_agent", "memory_search", "memory_inspect", "recall", "memory_snapshot", "project_chronicle", "session_search", "session_recall", "session_read", "session_list", "read", "ls", "grep", "find", "list_all_tools", "list_all_skills", "context_status", "status_get"],
+                "review": ["switch_mode", "read", "ls", "grep", "find", "memory_search", "memory_inspect", "recall", "memory_snapshot", "project_chronicle", "session_search", "session_recall", "session_read", "session_list", "context_status", "status_get"],
+                "guest": [],
+                "ambient": [],
+                "voice": ["identity_get", "identity_add", "master_get", "master_set", "self_get", "self_set", "relationship_get", "relationship_set", "contacts_set", "skill_read", "skill_add", "skill_used", "skill_suggest", "skill_stats", "list_all_tools", "list_all_skills", "contacts_search", "contacts_get", "exa_search", "exa_fetch", "memory_search", "memory_add", "remember", "recall", "memory_update", "memory_inspect", "forget", "memory_inbox_list", "memory_inbox_resolve", "memory_snapshot", "project_chronicle", "working_add", "working_get", "working_update", "working_done", "working_clear", "context_pin", "context_status", "working_memory_add", "working_memory_clear", "working_memory_get", "session_search", "session_recall", "session_read", "session_list", "compact_now", "recent_updates", "app", "system_diagnostics", "status_set", "status_get", "notifications", "reminders", "task_planner", "calendar", "career_jobs", "career_briefing"]
             },
             "tools": {
                 "switch_mode": { "cmd": "/mode", "desc": "Switch Freeda's operating mode", "source": "mode_tool" },
@@ -629,7 +636,7 @@
         let activeMode = "chat";
         let activeTierContext = "chat";
 
-        const TIER_CHOICES = ["base", "think", "terminal", "code", "main", "deep", "fast", "utility"];
+        const TIER_CHOICES = ["base", "think", "terminal", "code", "main", "deep", "fast", "utility", "vision"];
 
         const MODE_META = {
             chat: {
@@ -651,6 +658,26 @@
             code: {
                 label: "Code",
                 icon: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>`
+            },
+            research: {
+                label: "Research",
+                icon: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`
+            },
+            review: {
+                label: "Review",
+                icon: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></svg>`
+            },
+            guest: {
+                label: "Guest",
+                icon: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`
+            },
+            ambient: {
+                label: "Ambient",
+                icon: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`
+            },
+            voice: {
+                label: "Voice",
+                icon: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>`
             }
         };
 
@@ -904,14 +931,14 @@
 
                 return `
                     <div onclick="selectTierContext('${ctx}')"
-                         class="cursor-pointer rounded-xl p-2.5 space-y-1.5 transition ${isSelected ? 'bg-sky-500/15 border border-[#00B4FF] shadow-[0_0_16px_rgba(0,180,255,0.2)]' : 'bg-[#04112B]/90 border border-sky-400/20 hover:border-sky-400/45'}">
+                         class="cursor-pointer rounded-xl p-2.5 space-y-1.5 transition ${isSelected ? 'bg-sky-500/15 border border-[#2d88ff] shadow-[0_0_16px_rgba(45,136,255,0.2)]' : 'bg-[#071c40]/90 border border-sky-400/20 hover:border-sky-400/45'}">
                         <div class="flex items-center justify-between">
                             <span class="font-mono text-[12px] font-semibold text-white">${ctx}</span>
                             <span class="font-mono text-[10px] px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-300">${badgeText}</span>
                         </div>
                         <select onchange="event.stopPropagation(); updateTierKey('${ctx}', this.value)"
                                 onclick="event.stopPropagation()"
-                                class="w-full bg-[#020817] border border-sky-400/25 focus:border-[#00B4FF] rounded-lg px-2 py-1 font-mono text-[11px] text-sky-200 outline-none">
+                                class="w-full bg-[#061634] border border-sky-400/25 focus:border-[#2d88ff] rounded-lg px-2 py-1 font-mono text-[11px] text-sky-200 outline-none">
                             ${TIER_CHOICES.map(t => `<option value="${t}" ${t === current ? "selected" : ""}>${t}</option>`).join("")}
                         </select>
                     </div>
@@ -975,8 +1002,8 @@
                     <button onclick="toggleToolForContext('${ctx}', '${k}')"
                             title="${t.desc}"
                             class="px-2.5 py-1 rounded-lg font-mono text-[11px] flex items-center gap-1.5 border transition ${active
-                                ? 'bg-sky-500/20 border-[#00B4FF] text-white shadow-[0_0_10px_rgba(0,180,255,0.2)]'
-                                : 'bg-[#030C20]/90 border-sky-400/15 text-slate-400 hover:border-sky-400/40 hover:text-slate-200'}">
+                                ? 'bg-sky-500/20 border-[#2d88ff] text-white shadow-[0_0_10px_rgba(45,136,255,0.2)]'
+                                : 'bg-[#071c40]/90 border-sky-400/15 text-slate-400 hover:border-sky-400/40 hover:text-slate-200'}">
                         <span class="${active ? 'text-[#38BDF8]' : 'text-slate-500'}">${active ? '✓' : '+'}</span>
                         <span>${t.cmd}</span>
                     </button>
