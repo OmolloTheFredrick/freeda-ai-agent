@@ -1,3 +1,20 @@
+## 2026-12-14 — Outlook bulk send in the `email` tool
+
+- Why: the `email` tool advertised `action=send_bulk` but `account=outlook`
+  refused it ("not available yet"). Everything else Outlook (reads +
+  card-gated send/draft/reply/apply) already shipped (decisions 0187–0189).
+- What changed: `email_tool._send_bulk` routes `account=outlook` to the Outlook
+  backend, and `m365_mail.OutlookMail` gains `send_bulk` — each message signed,
+  **one** approval card (`office_send`) for the whole batch, one `o365_send_mail`
+  per message (a denied card sends nothing). No flag; owner-only as before.
+  Still unsupported for Outlook: `thread`, `star`/`unstar`, `reply` draft mode.
+- Flags: none.
+- Verification (2026-12-14): `tests/test_m365_mail.py` (**29**, +4 with a stubbed
+  transport and approvals); full suite **1,533 passed / 5 failed** (the same five
+  pre-existing).
+- Rollback: revert the commit.
+- References: decision 0192; decisions 0187–0189.
+
 ## 2026-12-14 — The music player resolves an HLS stream and skips the SABR-blocked Android attempt
 
 - Why: the owner reported some songs loading slowly and one queued video
