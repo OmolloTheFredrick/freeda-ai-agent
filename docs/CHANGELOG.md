@@ -1,3 +1,22 @@
+## 2026-12-14 — Outlook mail in the Home inbox widget
+
+- Why: the owner clarified that the **Home inbox widget** (not the `email` tool)
+  should also read Outlook; the widget was Gmail-only.
+- What changed: new `outlook_inbox.py` read layer over `o365_list_mail`
+  (unread, newest first, metadata only); `workspace.py` merges the Outlook rows
+  beside Gmail's in `_gmail_inbox_html` (its own 120 s cache), makes
+  `_inbox_rows_html` source-aware (Outlook rows link out with a violet "Outlook"
+  chip), sorts by time, shows the combined unread badge, and has `inbox_refresh`
+  refresh both. Rows appear only when `FREEDA_HOME_INBOX` **and**
+  `FREEDA_OFFICE_365` are on; flag off = today's Gmail-only widget.
+- Flags: none new (`FREEDA_HOME_INBOX` + `FREEDA_OFFICE_365`).
+- Verification (2026-12-14): `tests/test_home_inbox.py` (**23**, +5) with fake
+  Gmail + Outlook; a live read renders 5 Gmail + 5 Outlook rows (badge "10
+  unread"); full suite **1,536 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0193; plan §12 of `docs/HOME_INBOX_WIDGET_PLAN.md`;
+  decision 0185 (the Gmail widget).
+
 ## 2026-12-14 — The music player resolves an HLS stream and skips the SABR-blocked Android attempt
 
 - Why: the owner reported some songs loading slowly and one queued video
