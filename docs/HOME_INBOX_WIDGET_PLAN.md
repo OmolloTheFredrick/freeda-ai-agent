@@ -215,3 +215,97 @@ mobile bridge (both load `workspace.py`).
 Not a mailbox manager (no send/archive/reply from Home), not a change to the
 `email`/`gmail`/Outlook tools, and not write-back. It reuses the existing
 read-only Outlook transport.
+
+## 13. Expandable inbox: 5 in mini, "Show More" to a scrollable 15 (scope, 2026-12-14)
+
+- Status: **scope only — nothing built.** Builds on §12 (Outlook merged in). Where
+  it disagrees with the code, the code wins.
+- Basis: the owner asked the inbox widget to show **5** of the latest unread/new
+  messages from **all** inboxes, with a **"Show More"** button that expands to a
+  **scrollable 15**.
+
+### 13.1 Current state (evidence)
+
+- The widget renders rows server-side into `<!--FREEDA_INBOX-->` inside
+  `#inbox-reply-live` (`workspace_home.html:663`), with `#inbox-state`
+  (`data-mode`/`data-refresh`, `:666`). `_gmail_inbox_html` returns
+  `{mode, badge, rows, refresh}` and `_inbox_rows_html` builds one `<a>` per row.
+- Both sources fetch **`_INBOX_LIMIT = 5`** (`workspace.py`), merged, time-sorted,
+  and the badge is the combined count (≤10 today). So the card already shows ~5
+  **per source**, not 5 **in total**.
+- The live/demo switch and Refresh are pure client JS
+  (`workspace_home.html:3278-3306`): `#inbox-reply-demo` is hidden, `#inbox-reply-live`
+  shown, and Refresh posts `{freeda:'inbox', action:'refresh'}` to the host (the
+  iframe has **no read bridge**; the host re-renders `home_html`).
+
+### 13.2 Design
+
+- **One merged list, not per-source blocks.** Fetch up to **15 per source**
+  (`_INBOX_FETCH = 15`), merge Gmail + Outlook, sort by time desc, cap **15**
+  (`_INBOX_EXPANDED = 15`). This gives "5 of the latest across all inboxes" in
+  mini, and the newest 15 when expanded.
+- **Render all 15 up front; hide the tail client-side.** Rows with index ≥
+  `_INBOX_PREVIEW` (**5**) carry a class `inbox-extra` (hidden by default). No
+  network call on expand — it keeps the "Home never blocks" rule (§4.3).
+- **"Show More" button** at the bottom of the live body, via a new marker
+  `<!--FREEDA_INBOX_MORE-->` (filled with the button when rows > 5, else `""`).
+  Clicking it reveals `.inbox-extra`, adds `inbox-expanded` to `#inbox-reply-live`
+  (a `max-height` + `overflow-y:auto` scroll region), and toggles the label to
+  "Show less" with `aria-expanded`.
+- **"unread/new" = unread, newest first** (today's query). The alternative —
+  include the newest **read** mail too — is §13.5 q2.
+- **Badge:** the count of unread rows shown (≤15), as today. A true unread total
+  (`o365_unread_counts` + Gmail labels) is §13.5 q3.
+
+### 13.3 Files to change
+
+| File | Change |
+| --- | --- |
+| `workspace.py` | `_INBOX_PREVIEW`/`_INBOX_EXPANDED`/`_INBOX_FETCH`; cap the merged list; tag rows ≥ preview as `inbox-extra`; fill `<!--FREEDA_INBOX_MORE-->` in `home_html` |
+| `workspace_home.html` | the `<!--FREEDA_INBOX_MORE-->` container under `#inbox-reply-live`; the Show More/less toggle JS; `.inbox-extra` + `inbox-expanded` CSS |
+| `tests/test_home_inbox.py` | >5 renders hidden extras + the button; ≤5 renders none; the 15 cap; the toggle hook strings |
+
+No change to `gmail_inbox.py`/`outlook_inbox.py` (only their callers' limits), and
+no host/bridge change.
+
+### 13.4 Phases
+
+- **E1** — render 15, hide the tail, the `FREEDA_INBOX_MORE` marker; tests.
+- **E2** — the toggle JS + CSS; the string-hook test (as `test_workspace_improved.py` does).
+- **E3** — decision record + CHANGELOG.
+- **E4** — **live**: Home shows 5; "Show More" expands to a scrollable 15.
+
+### 13.5 Open decisions (owner)
+
+1. **Counts:** 5 preview / 15 expanded (proposed)?
+2. **"unread/new":** unread only, or include the newest **read** mail too?
+3. **Badge:** the count of rows shown, or the true unread total?
+4. **Fetch:** 15 per source, or more so a chatty mailbox does not crowd the other?
+5. **Collapse:** a two-way "Show less", or one-way expand?
+6. **Persistence:** remember the expanded state across a Home re-render, or reset to 5?
+
+### 13.6 Risks and UNKNOWNs
+
+- **Layout:** the scrollable `max-height` must not disturb the card's
+  "Needs a reply" column or its Folders/Categories/Filters toggles.
+- **Fetch cost:** 15 per source on each 120 s refresh (Office's first call ~1–2 s,
+  cached) — bounded and off the UI thread.
+- **Re-render resets the state:** a host `home_html` re-render (e.g. after a
+  refresh) re-creates the widget, so the expanded state is lost unless persisted
+  (§13.5 q6).
+- **UNKNOWN:** whether the owner wants the **read** newest mail included
+  (§13.5 q2).
+
+### 13.7 How to verify (planned)
+
+```
+PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py -q
+```
+Then live with both flags on: Home shows the newest 5; "Show More" reveals the
+newest 15 in a scroll region; the desktop workspace and the mobile bridge are
+restarted (both load `workspace.py`).
+
+### 13.8 What this is not
+
+Not pagination or fetch-on-demand (all 15 render up front), not a per-account
+filter or search, and not a mailbox manager — it stays read-only metadata.
