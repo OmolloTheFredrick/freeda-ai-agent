@@ -7,10 +7,12 @@ the way ``tests/test_career_inbox.py`` does.
 from __future__ import annotations
 
 import time
+import json
 
 import pytest
 
 import gmail_inbox
+import outlook_inbox
 
 
 # ---------------------------------------------------------------------------
@@ -139,13 +141,23 @@ def test_the_email_source_uses_the_read_layer(monkeypatch):
 # The widget render
 # ---------------------------------------------------------------------------
 @pytest.fixture()
-def inbox_cache():
-    """Reset the module cache so a test never sees another test's rows."""
+def inbox_cache(monkeypatch):
+    """Reset the module caches; default the widget to Gmail-only.
+
+    ``.env`` turns ``FREEDA_OFFICE_365`` on, so clear it here — a test that wants
+    the merged Outlook view calls ``_on_outlook``.
+    """
     import workspace
+    import m365_session
+
+    monkeypatch.delenv(m365_session.ENV_FLAG, raising=False)
 
     def reset():
         with workspace._INBOX_LOCK:
             workspace._INBOX_CACHE.update(
+                {"at": 0.0, "rows": [], "error": "", "status": "cold"})
+        with workspace._OUTLOOK_INBOX_LOCK:
+            workspace._OUTLOOK_INBOX_CACHE.update(
                 {"at": 0.0, "rows": [], "error": "", "status": "cold"})
 
     reset()
@@ -223,3 +235,116 @@ def test_inbox_refresh_fills_the_cache(inbox_cache, monkeypatch):
     out = inbox_cache.WorkspaceApi().inbox_refresh()
     assert out["ok"] is True and out["count"] == 1
     assert "Hi" in inbox_cache.WorkspaceApi().home_html()
+
+
+# ---------------------------------------------------------------------------
+# Outlook read layer
+# ---------------------------------------------------------------------------
+def _o365(messages, seen=None):
+    """A fake ``call_text`` returning an ``o365_list_mail`` payload."""
+    def call(tool, args):
+        if seen is not None:
+            seen.append(tool)
+        return json.dumps({"elements": messages, "total_mails": len(messages)})
+    return call
+
+
+def _o_msg(subject, ts="2026-12-14 09:00:00", is_read=False,
+           url="https://outlook.office.com/mail/id/1"):
+    return {"email_id": "o1", "from_name": "Outlook Sender", "from_email": "s@outlook.com",
+            "subject": subject, "body_preview": "preview", "local_timestamp": ts,
+            "is_read": is_read, "outlook_url": url}
+
+
+def test_outlook_fetch_returns_unread_rows_newest_first():
+    msgs = [
+        _o_msg("Older", ts="2026-12-14 08:00:00"),
+        _o_msg("Read one", ts="2026-12-14 10:00:00", is_read=True),
+        _o_msg("Newer", ts="2026-12-14 09:30:00"),
+    ]
+    seen = []
+    rows, error = outlook_inbox.fetch(limit=5, session=_o365(msgs, seen))
+    assert error == ""
+    assert seen == ["o365_list_mail"]                              # the lists tool, not search
+    assert [r["subject"] for r in rows] == ["Newer", "Older"]      # read one dropped
+    assert rows[0]["source"] == "outlook"
+    assert rows[0]["url"].startswith("https://outlook")
+
+
+def test_outlook_fetch_never_raises():
+    def boom(tool, args):
+        raise RuntimeError("no session")
+
+    rows, error = outlook_inbox.fetch(session=boom)
+    assert rows == [] and "no session" in error
+
+
+def test_outlook_needs_both_flags(monkeypatch):
+    import m365_session
+
+    monkeypatch.setenv(gmail_inbox.ENV_FLAG, "1")
+    monkeypatch.delenv(m365_session.ENV_FLAG, raising=False)
+    assert outlook_inbox.enabled() is False
+    monkeypatch.setenv(m365_session.ENV_FLAG, "1")
+    assert outlook_inbox.enabled() is True
+
+
+# ---------------------------------------------------------------------------
+# The merged widget
+# ---------------------------------------------------------------------------
+def _on_outlook(monkeypatch, rows):
+    monkeypatch.setenv("FREEDA_OFFICE_365", "1")
+    monkeypatch.setattr(outlook_inbox, "enabled", lambda: True)
+    monkeypatch.setattr(outlook_inbox, "available", lambda: True)
+    monkeypatch.setattr(outlook_inbox, "fetch", lambda **kw: (rows, ""))
+
+
+def test_outlook_rows_merge_when_both_flags_are_on(inbox_cache, monkeypatch):
+    _on(monkeypatch, [{"id": "m1", "sender": "g@x.com", "subject": "Gmail one",
+                       "snippet": "", "when": "", "ts": time.time()}])
+    _on_outlook(monkeypatch, [{"id": "o1", "sender": "o@x.com", "subject": "Outlook one",
+                               "snippet": "", "when": "", "ts": time.time() + 1,
+                               "source": "outlook",
+                               "url": "https://outlook.office.com/mail/id/1"}])
+    inbox_cache._inbox_cache_fetch()
+    inbox_cache._outlook_inbox_fetch()
+    page = inbox_cache.WorkspaceApi().home_html()
+    assert "Gmail one" in page and "Outlook one" in page
+    assert "https://outlook.office.com/mail/id/1" in page
+    assert ">Outlook</span>" in page
+    assert "2 unread" in page
+
+
+def test_outlook_off_keeps_the_gmail_only_view(inbox_cache, monkeypatch):
+    import m365_session
+
+    monkeypatch.delenv(m365_session.ENV_FLAG, raising=False)
+    _on(monkeypatch, [{"id": "m1", "sender": "g@x.com", "subject": "Only gmail",
+                       "snippet": "", "when": "", "ts": time.time()}])
+    inbox_cache._inbox_cache_fetch()
+    page = inbox_cache.WorkspaceApi().home_html()
+    assert "Only gmail" in page
+    assert ">Outlook</span>" not in page
+    assert "1 unread" in page
+
+
+def test_outlook_rows_are_escaped(inbox_cache, monkeypatch):
+    _on(monkeypatch, [])
+    _on_outlook(monkeypatch, [{"id": "o1", "sender": "e@x.com",
+                               "subject": "<b>hi</b>", "snippet": "",
+                               "when": "", "ts": 0.0, "source": "outlook",
+                               "url": "https://outlook.office.com/mail/id/x"}])
+    inbox_cache._inbox_cache_fetch()
+    inbox_cache._outlook_inbox_fetch()
+    page = inbox_cache.WorkspaceApi().home_html()
+    assert "&lt;b&gt;hi&lt;/b&gt;" in page and "<b>hi</b>" not in page
+
+
+def test_inbox_refresh_counts_outlook_too(inbox_cache, monkeypatch):
+    _on(monkeypatch, [{"id": "m1", "sender": "a@b.c", "subject": "Hi",
+                       "snippet": "", "when": "", "ts": 0.0}])
+    _on_outlook(monkeypatch, [{"id": "o1", "sender": "o@x.com", "subject": "Yo",
+                               "snippet": "", "when": "", "ts": 0.0,
+                               "source": "outlook", "url": ""}])
+    out = inbox_cache.WorkspaceApi().inbox_refresh()
+    assert out["ok"] is True and out["count"] == 2

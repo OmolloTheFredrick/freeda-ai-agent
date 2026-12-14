@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import gmail_inbox
+import outlook_inbox
 import m365_calendar
 import m365_session
 import macos_app
@@ -4525,6 +4526,12 @@ _INBOX_CACHE: dict[str, Any] = {"at": 0.0, "rows": [], "error": "", "status": "c
 _INBOX_TTL = 120.0
 _INBOX_LIMIT = 5
 
+# The Outlook leg of the same card (scope §12): its own cache + TTL, merged in
+# only when both FREEDA_HOME_INBOX and FREEDA_OFFICE_365 are on.
+_OUTLOOK_INBOX_LOCK = threading.Lock()
+_OUTLOOK_INBOX_CACHE: dict[str, Any] = {"at": 0.0, "rows": [], "error": "", "status": "cold"}
+_OUTLOOK_INBOX_TTL = 120.0
+
 
 def _inbox_note_html(text: str) -> str:
     import html as _html
@@ -4534,7 +4541,11 @@ def _inbox_note_html(text: str) -> str:
 
 
 def _inbox_rows_html(rows: list[dict[str, Any]], now: float) -> str:
-    """The unread threads as rows: subject, sender + snippet, and relative age."""
+    """The unread threads as rows: subject, sender + snippet, and relative age.
+
+    Gmail rows link to Gmail with a sky dot; Outlook rows (``source == "outlook"``)
+    link to Outlook with a violet chip.
+    """
     import html as _html
 
     parts = []
@@ -4546,14 +4557,24 @@ def _inbox_rows_html(rows: list[dict[str, Any]], now: float) -> str:
         ts = float(item.get("ts") or 0.0)
         when = _html.escape(_relative_age(now - ts)) if ts else ""
         detail = sender + ((" &middot; " + snippet) if snippet else "")
+        if str(item.get("source") or "") == "outlook":
+            href = str(item.get("url") or "") or "https://outlook.office.com/mail/"
+            dot = "bg-violet-400"
+            tag = ('<span class="ml-2 px-1.5 py-0.5 rounded bg-violet-500/15 '
+                   'border border-violet-400/30 text-[10px] font-mono text-violet-300 '
+                   'align-middle">Outlook</span>')
+        else:
+            href = "https://mail.google.com/mail/u/0/#inbox/" + mid
+            dot = "bg-[#38bdf8]"
+            tag = ""
         parts.append(
-            '<a href="https://mail.google.com/mail/u/0/#inbox/' + mid + '" target="_blank" '
+            '<a href="' + _html.escape(href) + '" target="_blank" '
             'rel="noopener" class="inbox-mail-row py-3 flex items-start justify-between gap-3 '
             'hover:bg-[#0d2650]/40 rounded transition-colors">'
             '<div class="flex items-start gap-3 min-w-0">'
-            '<span class="w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>'
+            '<span class="w-2 h-2 rounded-full ' + dot + ' mt-1.5 shrink-0"></span>'
             '<div class="min-w-0">'
-            '<div class="text-[13px] font-medium text-[#f8fafc] truncate">' + subject + '</div>'
+            '<div class="text-[13px] font-medium text-[#f8fafc] truncate">' + subject + tag + '</div>'
             '<div class="text-xs text-[#7f8ca8] truncate">' + detail + '</div>'
             '</div></div>'
             '<span class="text-[11px] font-mono text-[#64748b] shrink-0">' + when + '</span>'
@@ -4565,39 +4586,74 @@ def _inbox_rows_html(rows: list[dict[str, Any]], now: float) -> str:
 def _gmail_inbox_html() -> dict[str, str]:
     """The Home inbox card's live state, or the demo mode when the flag is off.
 
-    Never touches the network. A cold or stale cache shows the last rows (or a
-    short loading note) and asks the page to refresh through the bridge.
+    Never touches the network. Merges the owner's Outlook inbox beside Gmail's
+    when ``FREEDA_OFFICE_365`` is also on; a cold or stale cache shows the last
+    rows (or a short loading note) and asks the page to refresh through the bridge.
     """
     if not gmail_inbox.enabled():
         return {"mode": "demo", "badge": "3 Unread", "rows": "", "refresh": "0"}
-    if not gmail_inbox.available():
+
+    now = time.time()
+    use_outlook = outlook_inbox.enabled()
+    gmail_ready = gmail_inbox.available()
+    outlook_ready = use_outlook and outlook_inbox.available()
+    if not gmail_ready and not outlook_ready:
         hint = gmail_inbox.setup_hint() or "Gmail is not connected."
         return {"mode": "live", "badge": "Not set up",
                 "rows": _inbox_note_html(hint), "refresh": "0"}
 
-    with _INBOX_LOCK:
-        snap = dict(_INBOX_CACHE)
-    now = time.time()
-    ready = snap.get("status") == "ready"
-    rows = list(snap.get("rows") or [])
-    error = str(snap.get("error") or "")
-    fresh = ready and (now - float(snap.get("at") or 0.0)) < _INBOX_TTL
+    rows: list[dict[str, Any]] = []
+    notes: list[str] = []
+    stale = False
+    cold = False
+
+    if gmail_ready:
+        with _INBOX_LOCK:
+            snap = dict(_INBOX_CACHE)
+        grown = list(snap.get("rows") or [])
+        gerr = str(snap.get("error") or "")
+        rows += grown
+        gcold = snap.get("status") != "ready"
+        cold = cold or gcold
+        stale = stale or gcold or (now - float(snap.get("at") or 0.0)) >= _INBOX_TTL
+        if gerr and grown:
+            notes.append("Gmail refresh failed: " + gerr)
+        elif gerr:
+            notes.append("Could not read Gmail: " + gerr)
+    else:
+        notes.append(gmail_inbox.setup_hint() or "Gmail is not connected.")
+
+    if outlook_ready:
+        with _OUTLOOK_INBOX_LOCK:
+            osnap = dict(_OUTLOOK_INBOX_CACHE)
+        orows = list(osnap.get("rows") or [])
+        oerr = str(osnap.get("error") or "")
+        rows += orows
+        ocold = osnap.get("status") != "ready"
+        cold = cold or ocold
+        stale = stale or ocold or (now - float(osnap.get("at") or 0.0)) >= _OUTLOOK_INBOX_TTL
+        if oerr and orows:
+            notes.append("Outlook refresh failed: " + oerr)
+        elif oerr:
+            notes.append("Could not read Outlook: " + oerr)
+    elif use_outlook:
+        notes.append(outlook_inbox.setup_hint() or "Outlook is not connected.")
+
+    rows.sort(key=lambda row: float(row.get("ts") or 0.0), reverse=True)
+    refresh = "1" if (stale or cold) else "0"
 
     if rows:
-        body = _inbox_rows_html(rows, now)
-        if error:
-            body += _inbox_note_html("Showing the last list; the refresh failed: " + error)
-        return {"mode": "live", "badge": f"{len(rows)} unread",
-                "rows": body, "refresh": "0" if fresh else "1"}
-    if ready and error:
+        body = _inbox_rows_html(rows, now) + "".join(_inbox_note_html(n) for n in notes)
+        return {"mode": "live", "badge": f"{len(rows)} unread", "rows": body,
+                "refresh": refresh}
+    if notes:
         return {"mode": "live", "badge": "Inbox",
-                "rows": _inbox_note_html("Could not read Gmail: " + error), "refresh": "0"}
-    if ready:
-        return {"mode": "live", "badge": "All caught up",
-                "rows": _inbox_note_html("You're all caught up."),
-                "refresh": "0" if fresh else "1"}
-    return {"mode": "live", "badge": "\u2026",
-            "rows": _inbox_note_html("Loading your inbox\u2026"), "refresh": "1"}
+                "rows": "".join(_inbox_note_html(n) for n in notes), "refresh": refresh}
+    if cold:
+        return {"mode": "live", "badge": "\u2026",
+                "rows": _inbox_note_html("Loading your inbox\u2026"), "refresh": "1"}
+    return {"mode": "live", "badge": "All caught up",
+            "rows": _inbox_note_html("You're all caught up."), "refresh": refresh}
 
 
 def _inbox_cache_fetch() -> dict[str, Any]:
@@ -4610,6 +4666,18 @@ def _inbox_cache_fetch() -> dict[str, Any]:
         _INBOX_CACHE.update({"at": time.time(), "rows": rows, "error": error,
                              "status": "ready"})
         return dict(_INBOX_CACHE)
+
+
+def _outlook_inbox_fetch() -> dict[str, Any]:
+    """Read the Outlook inbox into its cache (bridge thread only)."""
+    try:
+        rows, error = outlook_inbox.fetch(limit=_INBOX_LIMIT)
+    except Exception as exc:  # noqa: BLE001 - a read must never break the bridge
+        rows, error = [], f"{type(exc).__name__}: {exc}"
+    with _OUTLOOK_INBOX_LOCK:
+        _OUTLOOK_INBOX_CACHE.update({"at": time.time(), "rows": rows, "error": error,
+                                     "status": "ready"})
+        return dict(_OUTLOOK_INBOX_CACHE)
 
 
 _OUTLOOK_CAL_LOCK = threading.Lock()
@@ -6976,9 +7044,9 @@ class WorkspaceApi:
                 "error": snap.get("error") or ""}
 
     def inbox_refresh(self) -> dict[str, Any]:
-        """Refresh the Home inbox cache (owner only); the card's Refresh calls this.
+        """Refresh the Home inbox caches (Gmail, and Outlook when enabled).
 
-        Runs on a bridge thread, so the Gmail call never blocks the UI. A no-op
+        Runs on a bridge thread, so a network read never blocks the UI. A no-op
         when the feature flag is off or Gmail is not configured.
         """
         if not gmail_inbox.enabled():
@@ -6987,9 +7055,13 @@ class WorkspaceApi:
             return {"ok": False,
                     "error": gmail_inbox.setup_hint() or "Gmail is not connected."}
         snap = _inbox_cache_fetch()
-        return {"ok": not snap.get("error"),
-                "count": len(snap.get("rows") or []),
-                "error": snap.get("error") or ""}
+        count = len(snap.get("rows") or [])
+        error = snap.get("error") or ""
+        if outlook_inbox.enabled() and outlook_inbox.available():
+            osnap = _outlook_inbox_fetch()
+            count += len(osnap.get("rows") or [])
+            error = error or (osnap.get("error") or "")
+        return {"ok": not error, "count": count, "error": error}
 
     @staticmethod
     def _notification_action(action: str, nid: str) -> dict[str, Any]:
