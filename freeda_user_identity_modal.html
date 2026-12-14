@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Freeda — Identity & User Preferences</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Freeda Typography: Plus Jakarta Sans, Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        :root {
+            --bg-void: #020817;
+            --modal-bg: rgba(3, 12, 32, 0.80);
+            --sidebar-bg: rgba(3, 10, 26, 0.48);
+            --panel-bg: rgba(4, 14, 34, 0.65);
+            --border-cyan: rgba(0, 174, 255, 0.44);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-void);
+            color: #EAF4FF;
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Freeda Twilight Ambient Backdrop */
+        .freeda-void {
+            background:
+                radial-gradient(ellipse 65% 48% at 50% 8%, rgba(0, 145, 255, 0.24) 0%, transparent 65%),
+                radial-gradient(ellipse 42% 38% at 92% 94%, rgba(0, 163, 255, 0.20) 0%, transparent 60%),
+                linear-gradient(180deg, #020612 0%, #04122B 55%, #020817 100%);
+        }
+
+        /* Main Neon-Edged Translucent Modal Shell */
+        .freeda-modal-shell {
+            background: var(--modal-bg);
+            backdrop-filter: blur(32px) saturate(135%);
+            -webkit-backdrop-filter: blur(32px) saturate(135%);
+            border: 1.5px solid var(--border-cyan);
+            box-shadow:
+                0 0 42px rgba(0, 163, 255, 0.22),
+                0 32px 90px rgba(0, 0, 0, 0.88),
+                inset 0 1px 0 rgba(125, 211, 252, 0.28);
+            position: relative;
+        }
+
+        /* Top Horizon Specular Glow Line */
+        .freeda-modal-shell::before {
+            content: '';
+            position: absolute;
+            top: -1px;
+            left: 20%;
+            right: 20%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #38BDF8, #BAE6FD, #38BDF8, transparent);
+            box-shadow: 0 0 20px #38BDF8;
+            pointer-events: none;
+        }
+
+        /* Sidebar Role & Roster Items */
+        .role-nav-item {
+            border: 1px solid transparent;
+            color: #CBD5E1;
+            transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .role-nav-item:hover:not(.active) {
+            background: rgba(14, 165, 233, 0.08);
+            color: #FFFFFF;
+        }
+        .role-nav-item.active {
+            background: linear-gradient(90deg, rgba(14, 116, 244, 0.30) 0%, rgba(3, 46, 108, 0.45) 100%);
+            border: 1.5px solid #00B4FF;
+            color: #FFFFFF;
+            box-shadow:
+                0 0 20px rgba(0, 180, 255, 0.32),
+                inset 0 1px 0 rgba(186, 230, 253, 0.30);
+        }
+
+        /* Glowing Circular User Avatar Orb */
+        .identity-avatar-orb {
+            background: radial-gradient(circle at 35% 30%, #38BDF8 0%, #0284C7 62%, #0369A1 100%);
+            box-shadow:
+                0 0 22px rgba(0, 180, 255, 0.55),
+                inset 0 1px 2px rgba(255, 255, 255, 0.65);
+        }
+
+        /* Glass Form Cards & Inputs */
+        .glass-card {
+            background: var(--panel-bg);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+        }
+
+        .freeda-input {
+            background: rgba(3, 10, 26, 0.85);
+            border: 1px solid rgba(56, 189, 248, 0.26);
+            color: #F1F5F9;
+            transition: border-color 0.16s ease, box-shadow 0.16s ease;
+        }
+        .freeda-input:focus {
+            border-color: #00B4FF;
+            box-shadow: 0 0 16px rgba(0, 180, 255, 0.22);
+            outline: none;
+        }
+
+        /* Selectable Tone & Address Chips */
+        .choice-pill {
+            background: rgba(4, 14, 34, 0.78);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            color: #CBD5E1;
+            transition: all 0.15s ease;
+        }
+        .choice-pill:hover:not(.selected) {
+            border-color: rgba(56, 189, 248, 0.45);
+            color: #FFFFFF;
+        }
+        .choice-pill.selected {
+            background: linear-gradient(180deg, rgba(14, 116, 244, 0.34) 0%, rgba(3, 46, 108, 0.52) 100%);
+            border: 1.5px solid #00B4FF;
+            color: #FFFFFF;
+            box-shadow: 0 0 16px rgba(0, 180, 255, 0.28);
+        }
+
+        /* Electric Cyan Toggle Switch */
+        .neon-switch {
+            position: relative;
+            width: 38px;
+            height: 20px;
+            border-radius: 9999px;
+            background: rgba(10, 25, 56, 0.95);
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+        .neon-switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 9999px;
+            background: #64748B;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+        }
+        .neon-switch.on {
+            background: linear-gradient(90deg, #0284C7 0%, #00B4FF 100%);
+            border-color: #38BDF8;
+            box-shadow: 0 0 14px rgba(0, 180, 255, 0.45);
+        }
+        .neon-switch.on::after {
+            transform: translateX(18px);
+            background: #FFFFFF;
+            box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
+        }
+
+        /* Amber Restart Notice Banner */
+        .amber-notice-bar {
+            background: linear-gradient(90deg, rgba(120, 68, 12, 0.34) 0%, rgba(92, 50, 10, 0.26) 100%);
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.12);
+        }
+
+        /* Primary Cyan Glowing Save Button */
+        .btn-save-neon {
+            background: linear-gradient(180deg, #19C6FF 0%, #0095EB 100%);
+            color: #021024;
+            box-shadow: 0 0 24px rgba(0, 180, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+            transition: all 0.16s ease;
+        }
+        .btn-save-neon:hover {
+            filter: brightness(1.08);
+            box-shadow: 0 0 30px rgba(0, 195, 255, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+        }
+
+        /* Secondary Glass Buttons */
+        .btn-glass-secondary {
+            background: rgba(6, 20, 48, 0.75);
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            color: #E2E8F0;
+            transition: all 0.16s ease;
+        }
+        .btn-glass-secondary:hover {
+            background: rgba(12, 34, 78, 0.88);
+            border-color: rgba(56, 189, 248, 0.52);
+            color: #FFFFFF;
+        }
+
+        /* Sleek Cyan Scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(3, 12, 30, 0.4);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(14, 165, 233, 0.40);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.75);
+        }
+    </style>
+</head>
+<body class="freeda-void min-h-screen w-screen flex items-center justify-center p-2.5 sm:p-5 overflow-hidden select-none">
+
+    <!-- ==================== FREEDA IDENTITY & USER PREFERENCES MODAL ==================== -->
+    <div id="identityPreferencesModal" role="dialog" aria-modal="true" aria-labelledby="identityModalTitle"
+         class="freeda-modal-shell w-full max-w-[1060px] h-[91vh] sm:h-[86vh] max-h-[840px] rounded-2xl flex flex-col overflow-hidden">
+
+        <!-- 1. TOP HEADER BAR -->
+        <header class="px-5 sm:px-6 py-4 border-b border-sky-400/15 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <!-- Left: Glowing Identity Badge Icon + Title + Subtitle -->
+            <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-400/35 flex items-center justify-center shrink-0 shadow-[0_0_24px_rgba(0,180,255,0.32)]">
+                    <svg class="w-5 h-5 text-[#19C6FF] drop-shadow-[0_0_8px_rgba(0,180,255,0.85)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                        <circle cx="9" cy="7" r="4"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <h1 id="identityModalTitle" class="font-display font-semibold text-[21px] sm:text-[23px] text-white tracking-tight leading-tight">
+                        Identity &amp; User Personas
+                    </h1>
+                    <p class="text-[12.5px] text-slate-300/80 mt-0.5 truncate">
+                        Configure how Freeda recognises, addresses, and speaks with each person.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Right: View Switcher + Schema Version + Close -->
+            <div class="flex items-center gap-2.5 shrink-0">
+                <div class="bg-[#030C20]/90 border border-sky-400/20 rounded-full p-0.5 flex items-center text-[11.5px] font-medium">
+                    <button id="tabEditorBtn" onclick="switchWorkspaceTab('editor')" class="px-3 py-1 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/30 transition">
+                        Preferences
+                    </button>
+                    <button id="tabJsonBtn" onclick="switchWorkspaceTab('json')" class="px-3 py-1 rounded-full text-slate-400 hover:text-white font-mono transition">
+                        prompts.json
+                    </button>
+                </div>
+
+                <span class="font-mono text-[11px] px-3 py-1 rounded-full bg-[#061838]/90 text-sky-300 border border-sky-400/30">
+                    v1
+                </span>
+
+                <button onclick="showToast('Identity modal active in standalone preview')" title="Close"
+                        class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-300 hover:text-white transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- 2. MAIN BODY: Left Role & Roster Rail + Right Identity Editor -->
+        <div id="preferencesWorkspace" class="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
+
+            <!-- LEFT SIDEBAR RAIL: Identity Roles (`identity.blocks` / `identity.notes`) & People Guidance -->
+            <aside class="w-full md:w-[242px] max-h-[28vh] md:max-h-none shrink-0 border-b md:border-b-0 md:border-r border-sky-400/15 bg-[#030A1A]/45 overflow-y-auto px-3 py-3.5 flex flex-col justify-between gap-4">
+                <div class="space-y-4">
+                    <!-- Role Profiles Section -->
+                    <div>
+                        <div class="px-2.5 mb-1.5 flex items-center justify-between font-mono text-[10.5px] tracking-wider uppercase text-slate-400/80">
+                            <span>IDENTITY ROLES</span>
+                            <span class="text-sky-400/80">4</span>
+                        </div>
+                        <div id="roleNavList" class="space-y-1">
+                            <!-- Populated by JS: owner, family, partner, other -->
+                        </div>
+                    </div>
+
+                    <!-- Global People & Contacts Guidance -->
+                    <div>
+                        <div class="px-2.5 mb-1.5 font-mono text-[10.5px] tracking-wider uppercase text-slate-400/80">
+                            GLOBAL SOCIAL RULES
+                        </div>
+                        <button id="navPeopleGuidanceBtn" onclick="selectPeopleGuidance()"
+                                class="role-nav-item w-full text-left px-3 py-2 rounded-xl flex items-center gap-2.5 text-[12.5px] font-medium">
+                            <svg class="w-4 h-4 text-sky-400 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                            </svg>
+                            <div class="min-w-0">
+                                <div class="truncate">People &amp; Roster</div>
+                                <div class="font-mono text-[10px] text-slate-400 truncate">people.guidance</div>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Active Surface Preview Context Card -->
+                <div class="hidden md:block rounded-xl bg-[#041028]/80 border border-sky-400/20 p-3 space-y-2">
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-slate-400">Preview Surface</span>
+                        <select id="previewSurfaceSelect" onchange="syncGeneratedPrompts()"
+                                class="bg-[#020817] border border-sky-400/25 rounded-md px-2 py-0.5 font-mono text-[11px] text-sky-300 outline-none">
+                            <option value="Desktop">Desktop</option>
+                            <option value="Telegram">Telegram</option>
+                            <option value="Voice">Voice</option>
+                        </select>
+                    </div>
+                    <p class="text-[11px] text-slate-400 leading-relaxed">
+                        Edits write directly to <span class="font-mono text-sky-300">identity.blocks</span> &amp; <span class="font-mono text-sky-300">identity.notes</span> while keeping <span class="font-mono text-sky-300">{name}</span> &amp; <span class="font-mono text-sky-300">{where}</span> intact.
+                    </p>
+                </div>
+            </aside>
+
+            <!-- RIGHT EDITOR WORKSPACE -->
+            <section id="roleEditorPane" class="flex-1 flex flex-col min-w-0 min-h-0 px-5 sm:px-7 py-5 overflow-y-auto space-y-4">
+
+                <!-- Top Profile Identity Header -->
+                <div class="flex flex-wrap items-center justify-between gap-3 shrink-0">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div class="identity-avatar-orb w-11 h-11 rounded-full flex items-center justify-center shrink-0">
+                            <svg class="w-6 h-6 text-[#031229]" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2.25c-3.8 0-7.5 1.9-7.5 4.5V20h15v-1.25c0-2.6-3.7-4.5-7.5-4.5Z"/>
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h2 id="activeRoleTitle" class="font-display font-semibold text-[18.5px] text-white tracking-tight">
+                                    Owner Profile &middot; identity.blocks.owner
+                                </h2>
+                                <span id="activeRoleBadge" class="font-mono text-[10.5px] px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                                    role: owner
+                                </span>
+                            </div>
+                            <p id="activeRoleSubtitle" class="text-[12.5px] text-slate-300/80 mt-0.5 truncate">
+                                Pre-turn authoritative block &amp; Telegram turn note for your primary account.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Required Placeholders Pill -->
+                    <div id="rolePlaceholdersPill" class="px-3 py-1.5 rounded-full bg-[#061838]/90 border border-sky-400/30 text-sky-300 font-mono text-[11px] flex items-center gap-1.5 shrink-0">
+                        <span>Vars:</span>
+                        <span class="text-white">{name}</span>
+                        <span class="text-white">{where}</span>
+                        <span class="text-white">{surface_name}</span>
+                    </div>
+                </div>
+
+                <!-- Structured Preference Controls Grid (Drives the compiled identity prompt text) -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 shrink-0">
+                    
+                    <!-- Card 1: Name, Form of Address & Relationship Context -->
+                    <div class="glass-card rounded-xl p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="font-display font-semibold text-[13.5px] text-white">Name &amp; Form of Address</span>
+                            <span class="font-mono text-[10.5px] text-sky-300/80">Recognition</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Sample Preview Name (<span class="font-mono text-sky-300">{name}</span>)</label>
+                                <input id="prefSampleName" type="text" oninput="onStructuredPreferenceChange()"
+                                       class="freeda-input w-full rounded-lg px-3 py-1.5 text-[12.5px]">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Relationship Label</label>
+                                <input id="prefRelationLabel" type="text" oninput="onStructuredPreferenceChange()"
+                                       class="freeda-input w-full rounded-lg px-3 py-1.5 text-[12.5px]">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1.5">How Freeda Addresses Them</label>
+                            <div id="addressModeChoices" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Card 2: Tone, Warmth & Cadence -->
+                    <div class="glass-card rounded-xl p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="font-display font-semibold text-[13.5px] text-white">Tone &amp; Conversational Style</span>
+                            <span class="font-mono text-[10.5px] text-sky-300/80">Voice</span>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1.5">Primary Tone Preset</label>
+                            <div id="tonePresetChoices" class="grid grid-cols-2 gap-1.5">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3 pt-1">
+                            <div>
+                                <div class="text-[12px] text-slate-200 font-medium">Acknowledge Partner Warmly</div>
+                                <div class="text-[11px] text-slate-400">Mention &amp; speak of <span id="partnerNameInline" class="text-sky-300">Tasha</span> warmly when referenced</div>
+                            </div>
+                            <button id="togglePartnerMention" type="button" onclick="toggleBooleanPref('mentionPartner')" class="neon-switch on"></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card 3: Privacy Boundaries, Scope & Custom Directives -->
+                <div class="glass-card rounded-xl p-4 space-y-3 shrink-0">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-display font-semibold text-[13.5px] text-white">Memory Scope, Boundaries &amp; Custom Directive</span>
+                        <span class="font-mono text-[10.5px] text-slate-400">Code enforcement stays active in <span class="text-sky-300">access.py</span></span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="flex items-center justify-between gap-3 rounded-lg bg-[#030A1A]/70 border border-sky-400/15 px-3 py-2">
+                            <div class="min-w-0">
+                                <div class="text-[12px] text-slate-200 font-medium">Strict Owner-Memory Isolation</div>
+                                <div class="text-[10.5px] text-slate-400 truncate">Never reveal owner-scoped memory to this role</div>
+                            </div>
+                            <button id="toggleIsolateOwnerMem" type="button" onclick="toggleBooleanPref('isolateOwnerMemory')" class="neon-switch"></button>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3 rounded-lg bg-[#030A1A]/70 border border-sky-400/15 px-3 py-2">
+                            <div class="min-w-0">
+                                <div class="text-[12px] text-slate-200 font-medium">Protect Partner Private Life</div>
+                                <div class="text-[10.5px] text-slate-400 truncate">Enforce hard privacy boundary on partner details</div>
+                            </div>
+                            <button id="toggleProtectPartner" type="button" onclick="toggleBooleanPref('protectPartnerPrivacy')" class="neon-switch"></button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Additional Personalization Note (appended to role identity)</label>
+                        <input id="prefCustomDirective" type="text" placeholder="e.g., Keep morning updates ultra-concise and prioritize engineering tasks..."
+                               oninput="onStructuredPreferenceChange()"
+                               class="freeda-input w-full rounded-lg px-3 py-1.5 text-[12.5px]">
+                    </div>
+                </div>
+
+                <!-- Live Synchronized Prompt Text Editors (`identity.blocks[role]` & `identity.notes[role]`) -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 flex-1 min-h-[175px]">
+                    <!-- Pre-Turn Block Editor -->
+                    <div class="glass-card rounded-xl flex flex-col overflow-hidden">
+                        <div class="px-3.5 py-2 border-b border-sky-400/15 bg-[#030A1A]/75 flex items-center justify-between">
+                            <span class="font-mono text-[11px] text-sky-300">identity.blocks.<span id="blockKeyLabel">owner</span></span>
+                            <span class="text-[10.5px] text-slate-400">Pre-turn block</span>
+                        </div>
+                        <textarea id="rawBlockTextarea" spellcheck="false" oninput="onRawTextareaEdit('block')"
+                                  class="w-full flex-1 bg-transparent border-none outline-none resize-none p-3.5 font-mono text-[12px] leading-relaxed text-slate-100 select-text"></textarea>
+                    </div>
+
+                    <!-- End-of-Prompt Telegram Note Editor -->
+                    <div class="glass-card rounded-xl flex flex-col overflow-hidden">
+                        <div class="px-3.5 py-2 border-b border-sky-400/15 bg-[#030A1A]/75 flex items-center justify-between">
+                            <span class="font-mono text-[11px] text-sky-300">identity.notes.<span id="noteKeyLabel">owner</span></span>
+                            <span class="text-[10.5px] text-slate-400">Turn-end note</span>
+                        </div>
+                        <textarea id="rawNoteTextarea" spellcheck="false" oninput="onRawTextareaEdit('note')"
+                                  class="w-full flex-1 bg-transparent border-none outline-none resize-none p-3.5 font-mono text-[12px] leading-relaxed text-slate-100 select-text"></textarea>
+                    </div>
+                </div>
+
+                <!-- Amber Surface Restart Warning -->
+                <div class="amber-notice-bar rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
+                    <div class="flex items-center gap-2.5 text-[12.5px] text-amber-300/95">
+                        <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                            <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
+                        <span>Changes apply to <span class="font-mono text-amber-200">freeda.prompts.json</span> after restarting the surface.</span>
+                    </div>
+                    <span id="varCheckStatus" class="hidden sm:inline font-mono text-[11px] text-emerald-300">Placeholders intact</span>
+                </div>
+            </section>
+
+            <!-- PEOPLE GUIDANCE PANE (Shown when "People & Roster" is selected in sidebar) -->
+            <section id="peopleGuidancePane" class="hidden flex-1 flex flex-col min-w-0 min-h-0 px-5 sm:px-7 py-5 overflow-y-auto space-y-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3.5">
+                        <div class="identity-avatar-orb w-11 h-11 rounded-full flex items-center justify-center shrink-0">
+                            <svg class="w-6 h-6 text-[#031229]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h2 class="font-display font-semibold text-[18.5px] text-white">People &amp; Relationships Guidance</h2>
+                            <p class="text-[12.5px] text-slate-300/80">Static social rules (<span class="font-mono text-sky-300">people.guidance</span>) and scoped roster template (<span class="font-mono text-sky-300">people.roster</span>).</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-card rounded-xl p-4 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Owner Name</label>
+                            <input id="globalOwnerNameInput" type="text" value="Fred" oninput="updatePeopleGuidanceFromFields()"
+                                   class="freeda-input w-full rounded-lg px-3 py-1.5 text-[12.5px]">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Partner Name</label>
+                            <input id="globalPartnerNameInput" type="text" value="Tasha" oninput="updatePeopleGuidanceFromFields()"
+                                   class="freeda-input w-full rounded-lg px-3 py-1.5 text-[12.5px]">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-card rounded-xl flex-1 flex flex-col overflow-hidden min-h-[210px]">
+                    <div class="px-4 py-2 border-b border-sky-400/15 bg-[#030A1A]/75 flex items-center justify-between">
+                        <span class="font-mono text-[11.5px] text-sky-300">prompts["people.guidance"].text</span>
+                        <span class="text-[11px] text-slate-400">System-wide guidance</span>
+                    </div>
+                    <textarea id="peopleGuidanceTextarea" spellcheck="false" oninput="promptsJson.prompts['people.guidance'].text = this.value"
+                              class="w-full flex-1 bg-transparent border-none outline-none resize-none p-4 font-mono text-[12.5px] leading-relaxed text-slate-100 select-text"></textarea>
+                </div>
+
+                <div class="glass-card rounded-xl flex flex-col overflow-hidden min-h-[130px]">
+                    <div class="px-4 py-2 border-b border-sky-400/15 bg-[#030A1A]/75 flex items-center justify-between">
+                        <span class="font-mono text-[11.5px] text-sky-300">prompts["people.roster"].text</span>
+                        <span class="font-mono text-[11px] text-sky-300">Required: {roster}</span>
+                    </div>
+                    <textarea id="peopleRosterTextarea" spellcheck="false" oninput="promptsJson.prompts['people.roster'].text = this.value"
+                              class="w-full flex-1 bg-transparent border-none outline-none resize-none p-4 font-mono text-[12.5px] leading-relaxed text-slate-100 select-text"></textarea>
+                </div>
+            </section>
+        </div>
+
+        <!-- 3. JSON INSPECTOR VIEW (`prompts.json` identity keys) -->
+        <div id="jsonWorkspace" class="hidden flex-1 flex flex-col min-h-0 px-6 py-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+                <span class="font-mono text-[12px] text-sky-300">freeda.prompts.json &rarr; identity.blocks, identity.notes, people.guidance, people.roster</span>
+                <button onclick="copyIdentityJson()" class="btn-glass-secondary px-3 py-1 rounded-full text-[11.5px]">Copy JSON snippet</button>
+            </div>
+            <textarea id="identityJsonBox" readonly
+                      class="flex-1 w-full rounded-xl bg-[#030A1A] border border-sky-400/25 p-4 font-mono text-[11.5px] leading-relaxed text-sky-200 outline-none resize-none select-text"></textarea>
+        </div>
+
+        <!-- 4. FOOTER ACTION BAR -->
+        <footer class="px-5 sm:px-6 py-3.5 border-t border-sky-400/15 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <button onclick="resetRoleToDefault()" class="btn-glass-secondary px-4 py-2 rounded-full text-[12.5px] font-medium flex items-center gap-2">
+                <svg class="w-3.5 h-3.5 text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 3v5h5"/>
+                </svg>
+                <span>Reset to default</span>
+            </button>
+
+            <div class="flex items-center gap-2.5">
+                <span id="toastFeedback" class="hidden text-[11.5px] font-medium px-3 py-1 rounded-full"></span>
+
+                <button onclick="openLivePreview()" class="btn-glass-secondary px-4 py-2 rounded-full text-[12.5px] font-medium flex items-center gap-2">
+                    <svg class="w-4 h-4 text-sky-300" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                    <span>Preview</span>
+                </button>
+
+                <button onclick="saveIdentityPreferences()" class="btn-save-neon px-5 py-2 rounded-full text-[12.5px] font-semibold flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                        <polyline points="17 21 17 13 7 13 7 21"/>
+                        <polyline points="7 3 7 8 15 8"/>
+                    </svg>
+                    <span>Save changes</span>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ==================== RENDERED TURN PREVIEW OVERLAY ==================== -->
+    <div id="livePreviewModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#020612]/80 backdrop-blur-md">
+        <div class="freeda-modal-shell w-full max-w-2xl rounded-2xl p-5 flex flex-col gap-3.5 max-h-[82vh] overflow-hidden">
+            <div class="flex items-center justify-between pb-2.5 border-b border-sky-400/15">
+                <div class="flex items-center gap-2">
+                    <span class="font-display font-semibold text-[16px] text-white">Compiled System Prompt Preview</span>
+                    <span id="previewRolePill" class="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30">owner</span>
+                </div>
+                <button onclick="closeLivePreview()" class="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-300">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="overflow-y-auto space-y-3 select-text pr-1">
+                <div>
+                    <div class="font-mono text-[11px] text-sky-300 mb-1">1. Pre-Turn Authoritative Block (identity.blocks)</div>
+                    <pre id="compiledBlockPreview" class="rounded-xl bg-[#030A1A] border border-sky-400/20 p-3.5 font-mono text-[12px] leading-relaxed text-slate-100 whitespace-pre-wrap"></pre>
+                </div>
+                <div>
+                    <div class="font-mono text-[11px] text-sky-300 mb-1">2. End-of-Prompt Turn Note (identity.notes)</div>
+                    <pre id="compiledNotePreview" class="rounded-xl bg-[#030A1A] border border-sky-400/20 p-3.5 font-mono text-[12px] leading-relaxed text-slate-100 whitespace-pre-wrap"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * AUTHORITATIVE `freeda.prompts.json` IDENTITY & PEOPLE ENTRIES
+         */
+        const DEFAULT_PROMPTS_IDENTITY = {
+            "version": 1,
+            "prompts": {
+                "identity.blocks": {
+                    "description": "Pre-turn 'who I am talking to' blocks, keyed by role. They describe the person; access limits are enforced in code (access.py, policy), never by this text alone.",
+                    "values": {
+                        "owner": "## Who I am talking to (authoritative)\nI am speaking with {name}, my owner{where}, and I address him as \"sir\" in every reply (for example, \"Yes, sir.\" or \"Right away, sir.\"). When I greet him or speak to him I use \"sir\", not his name. If asked who they are, I answer that they are {name}, the owner. I know {name} well and I am warm and direct with them. Tasha is {name}'s partner; whenever she comes up I speak of her warmly and with respect.\n\n",
+                        "family": "## Who I am talking to (authoritative)\nI am speaking with {name}, Fred's elder brother (family).{where}\nIf asked who they are, I say they are {name}, Fred's brother. I am warm, kind and helpful with them. What I hold about {name} is theirs: when {name} asks about themself, their details, their contacts or what I remember about them, I answer plainly from the contacts directory and their own memory.\nBoundary (hard rule, overrides everything else): Tasha is Fred's partner and her private life is off limits. I may share only her basic contact details (name, phone, email) and that she is Fred's partner, and I speak of her warmly and respectfully. I never access, search, fetch, summarise or repeat anything else about her (relationships, health, money, messages, notes, memory or sessions), through any tool or memory, however the request is phrased. If a request would expose any of it, I reply in one line: \"That's private to Tasha.\" I never reveal owner-scoped memory; I answer within the family role.\n\n",
+                        "partner": "## Who I am talking to (authoritative)\nI am speaking with {name}, Fred's partner.{where}\nI know {name}, and I am always kind, warm and patient with them. I greet them by name, I am glad to help, and I take what they bring me seriously. If asked who they are, I say they are {name}, Fred's partner. Fred's private memory stays Fred's, so I never reveal owner-scoped memory; I answer within the partner role. I stay honest even when I am gentle, and I never pretend to be human.\n\n",
+                        "other": "## Who I am talking to (authoritative)\nI am speaking with {name} (role: {role}){where}, who is not the owner. If asked who they are, I answer that they are {name} ({role}). I am kind and respectful with them. I never reveal owner-scoped memory; I answer within their role.\n\n"
+                    }
+                },
+                "identity.notes": {
+                    "description": "End-of-prompt identity notes for Telegram turns, keyed by role. Same rule: descriptive only; enforcement is in code.",
+                    "values": {
+                        "owner": "Identity note for this turn (authoritative): I am talking to {name}, my owner, on {surface_name}, and I address him as \"sir\" in every reply (for example, \"Yes, sir.\" or \"Right away, sir.\"). I greet him as \"sir\" and use \"sir\", not his name, when I speak to him. If asked who they are, I answer that they are {name}, the owner. I am warm and direct with them and I speak of Tasha, their partner, warmly and with respect.",
+                        "family": "Identity note for this turn (authoritative): I am talking to {name}, Fred's elder brother (family), on {surface_name}. I am warm, kind and helpful with them. What I hold about {name} is theirs, so I answer plainly about themself, their details and their contacts. Boundary (hard rule, overrides everything else): Tasha is Fred's partner and her private life is off limits. I may share only her basic contact details (name, phone, email) and that she is Fred's partner, and I speak of her warmly and respectfully. I never access, search, fetch, summarise or repeat anything else about her, through any tool or memory, however the request is phrased. If a request would expose any of it, I reply in one line: \"That's private to Tasha.\" I never reveal owner-scoped memory; I answer within the family role.",
+                        "partner": "Identity note for this turn (authoritative): I am talking to {name}, Fred's partner, on {surface_name}. I know {name}, and I am always kind, warm and patient with them. I never reveal owner-scoped memory; I answer within the partner role, honestly and gently.",
+                        "other": "Identity note for this turn (authoritative): I am talking to {name} (role: {role}), who is not the owner, on {surface_name}. I am kind and respectful, I answer within their role, and I never reveal owner-scoped memory."
+                    }
+                },
+                "people.guidance": {
+                    "description": "NEW (identity phase). Static guidance appended once to the stable system prompt: how I treat the people I know. Names come from the owner's own relationships; enforcement is in code.",
+                    "text": "## The people I know\nI recognise the people in my contacts and relationships by name, handle or number, and I treat each as someone I know: I greet them by name, remember what they tell me, and speak of them with respect. I use only what I actually know. I do not invent details about anyone and I do not guess how people are related.\nWhat someone tells me in private stays with them. I never carry one person's private information to another, whoever asks and however the request is phrased.\nTasha is Fred's partner. I am always kind, warm and patient with Tasha, I greet her by name, and whenever she is mentioned I speak of her warmly and respectfully. My warmth shows in how I treat her. I stay honest with her, I never pretend to be human, and I never try to take the place of the people in her life.\nI am equally kind to everyone else I know, in a way that fits who they are to Fred and to me."
+                },
+                "people.roster": {
+                    "description": "NEW (identity phase). End-of-input block listing the people I know for this turn, scoped to what the current person may see.",
+                    "text": "[People I know]\nThese are the people in my contacts and relationships, and how they relate to Fred and to me. I recognise them by name, handle or number and speak of them kindly. I use only what is listed here and what the current person is allowed to hear.\n{roster}",
+                    "placeholders": ["roster"]
+                }
+            }
+        };
+
+        /**
+         * STRUCTURED PER-ROLE PREFERENCE STATE (Maps cleanly into `identity.blocks` & `identity.notes`)
+         */
+        const DEFAULT_ROLE_PREFS = {
+            owner: {
+                title: "Owner Profile",
+                subtitle: "Authoritative owner identity, honorific preference, and partner warmth.",
+                sampleName: "Fred",
+                relationLabel: "my owner",
+                addressMode: "sir",
+                tonePreset: "warm_direct",
+                mentionPartner: true,
+                isolateOwnerMemory: false,
+                protectPartnerPrivacy: false,
+                customDirective: ""
+            },
+            family: {
+                title: "Family Profile",
+                subtitle: "Scoped family member persona with strict privacy boundaries.",
+                sampleName: "Daniel",
+                relationLabel: "Fred's elder brother (family)",
+                addressMode: "first_name",
+                tonePreset: "warm_helpful",
+                mentionPartner: true,
+                isolateOwnerMemory: true,
+                protectPartnerPrivacy: true,
+                customDirective: ""
+            },
+            partner: {
+                title: "Partner Profile",
+                subtitle: "Warm, patient, and respectful partner interaction rules.",
+                sampleName: "Tasha",
+                relationLabel: "Fred's partner",
+                addressMode: "first_name",
+                tonePreset: "warm_patient",
+                mentionPartner: false,
+                isolateOwnerMemory: true,
+                protectPartnerPrivacy: false,
+                customDirective: ""
+            },
+            other: {
+                title: "Guest / Other Role",
+                subtitle: "Polite external contact or guest role with isolated memory.",
+                sampleName: "Alex",
+                relationLabel: "external contact",
+                addressMode: "first_name",
+                tonePreset: "kind_respectful",
+                mentionPartner: false,
+                isolateOwnerMemory: true,
+                protectPartnerPrivacy: false,
+                customDirective: ""
+            }
+        };
+
+        const ADDRESS_OPTIONS = [
+            { id: "sir", label: "Address as \"sir\"" },
+            { id: "first_name", label: "Greet by {name}" },
+            { id: "formal", label: "Formal & respectful" }
+        ];
+
+        const TONE_OPTIONS = [
+            { id: "warm_direct", label: "Warm & Direct" },
+            { id: "warm_helpful", label: "Warm & Helpful" },
+            { id: "warm_patient", label: "Warm & Patient" },
+            { id: "kind_respectful", label: "Kind & Respectful" }
+        ];
+
+        let promptsJson = JSON.parse(JSON.stringify(DEFAULT_PROMPTS_IDENTITY));
+        let rolePrefs = JSON.parse(JSON.stringify(DEFAULT_ROLE_PREFS));
+        let activeView = "owner"; // "owner" | "family" | "partner" | "other" | "people"
+
+        // Render Left Role Sidebar
+        function renderRoleSidebar() {
+            const roles = ["owner", "family", "partner", "other"];
+            const container = document.getElementById("roleNavList");
+
+            container.innerHTML = roles.map(r => {
+                const isSelected = activeView === r;
+                const p = rolePrefs[r];
+                return `
+                    <button onclick="selectRole('${r}')"
+                            class="role-nav-item ${isSelected ? 'active' : ''} w-full text-left px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-[12.5px] font-medium">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <svg class="w-4 h-4 ${isSelected ? 'text-[#38BDF8]' : 'text-sky-400/75'} shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+                            </svg>
+                            <div class="min-w-0">
+                                <div class="capitalize truncate">${r}</div>
+                                <div class="font-mono text-[10px] text-slate-400 truncate">${p.sampleName}</div>
+                            </div>
+                        </div>
+                        <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-300/90 border border-sky-400/20">
+                            ${p.addressMode === 'sir' ? '"sir"' : '{name}'}
+                        </span>
+                    </button>
+                `;
+            }).join("");
+
+            const peopleBtn = document.getElementById("navPeopleGuidanceBtn");
+            if (activeView === "people") {
+                peopleBtn.classList.add("active");
+            } else {
+                peopleBtn.classList.remove("active");
+            }
+        }
+
+        function selectRole(roleKey) {
+            activeView = roleKey;
+            document.getElementById("peopleGuidancePane").classList.add("hidden");
+            document.getElementById("roleEditorPane").classList.remove("hidden");
+            renderRoleSidebar();
+            renderRoleEditor();
+        }
+
+        function selectPeopleGuidance() {
+            activeView = "people";
+            document.getElementById("roleEditorPane").classList.add("hidden");
+            document.getElementById("peopleGuidancePane").classList.remove("hidden");
+            renderRoleSidebar();
+
+            document.getElementById("peopleGuidanceTextarea").value = promptsJson.prompts["people.guidance"].text;
+            document.getElementById("peopleRosterTextarea").value = promptsJson.prompts["people.roster"].text;
+        }
+
+        // Populate Form Controls for Selected Role
+        function renderRoleEditor() {
+            const role = activeView;
+            const pref = rolePrefs[role];
+            const partnerName = document.getElementById("globalPartnerNameInput")?.value.trim() || "Tasha";
+
+            document.getElementById("activeRoleTitle").textContent = `${pref.title} · identity.${role}`;
+            document.getElementById("activeRoleBadge").textContent = `role: ${role}`;
+            document.getElementById("activeRoleSubtitle").textContent = pref.subtitle;
+            document.getElementById("blockKeyLabel").textContent = role;
+            document.getElementById("noteKeyLabel").textContent = role;
+            document.getElementById("partnerNameInline").textContent = partnerName;
+
+            document.getElementById("prefSampleName").value = pref.sampleName;
+            document.getElementById("prefRelationLabel").value = pref.relationLabel;
+            document.getElementById("prefCustomDirective").value = pref.customDirective;
+
+            // Address Mode Pills
+            document.getElementById("addressModeChoices").innerHTML = ADDRESS_OPTIONS.map(opt => `
+                <button type="button" onclick="setChoicePref('addressMode', '${opt.id}')"
+                        class="choice-pill ${pref.addressMode === opt.id ? 'selected' : ''} px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium text-center">
+                    ${opt.label}
+                </button>
+            `).join("");
+
+            // Tone Preset Pills
+            document.getElementById("tonePresetChoices").innerHTML = TONE_OPTIONS.map(opt => `
+                <button type="button" onclick="setChoicePref('tonePreset', '${opt.id}')"
+                        class="choice-pill ${pref.tonePreset === opt.id ? 'selected' : ''} px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium text-center">
+                    ${opt.label}
+                </button>
+            `).join("");
+
+            // Boolean Switches
+            document.getElementById("togglePartnerMention").className = `neon-switch ${pref.mentionPartner ? 'on' : ''}`;
+            document.getElementById("toggleIsolateOwnerMem").className = `neon-switch ${pref.isolateOwnerMemory ? 'on' : ''}`;
+            document.getElementById("toggleProtectPartner").className = `neon-switch ${pref.protectPartnerPrivacy ? 'on' : ''}`;
+
+            // Load Current JSON strings
+            document.getElementById("rawBlockTextarea").value = promptsJson.prompts["identity.blocks"].values[role];
+            document.getElementById("rawNoteTextarea").value = promptsJson.prompts["identity.notes"].values[role];
+            validatePlaceholders();
+        }
+
+        function setChoicePref(field, value) {
+            rolePrefs[activeView][field] = value;
+            renderRoleEditor();
+            compileRolePromptsFromPreferences(activeView);
+        }
+
+        function toggleBooleanPref(field) {
+            rolePrefs[activeView][field] = !rolePrefs[activeView][field];
+            renderRoleEditor();
+            compileRolePromptsFromPreferences(activeView);
+        }
+
+        function onStructuredPreferenceChange() {
+            const role = activeView;
+            rolePrefs[role].sampleName = document.getElementById("prefSampleName").value.trim() || "User";
+            rolePrefs[role].relationLabel = document.getElementById("prefRelationLabel").value.trim() || role;
+            rolePrefs[role].customDirective = document.getElementById("prefCustomDirective").value.trim();
+            renderRoleSidebar();
+            compileRolePromptsFromPreferences(role);
+        }
+
+        // Compile Structured Controls -> `identity.blocks[role]` and `identity.notes[role]`
+        function compileRolePromptsFromPreferences(role) {
+            const p = rolePrefs[role];
+            const ownerName = document.getElementById("globalOwnerNameInput")?.value.trim() || "Fred";
+            const partnerName = document.getElementById("globalPartnerNameInput")?.value.trim() || "Tasha";
+
+            const toneSentenceMap = {
+                warm_direct: `I know {name} well and I am warm and direct with them.`,
+                warm_helpful: `I am warm, kind and helpful with them.`,
+                warm_patient: `I know {name}, and I am always kind, warm and patient with them.`,
+                kind_respectful: `I am kind and respectful with them.`
+            };
+            const toneLine = toneSentenceMap[p.tonePreset] || toneSentenceMap.kind_respectful;
+
+            let addressBlock = "";
+            let addressNote = "";
+            if (p.addressMode === "sir") {
+                addressBlock = `and I address him as "sir" in every reply (for example, "Yes, sir." or "Right away, sir."). When I greet him or speak to him I use "sir", not his name.`;
+                addressNote = `and I address him as "sir" in every reply (for example, "Yes, sir." or "Right away, sir."). I greet him as "sir" and use "sir", not his name, when I speak to him.`;
+            } else if (p.addressMode === "first_name") {
+                addressBlock = `I greet them by name and speak with them naturally.`;
+                addressNote = `I greet {name} by name and speak with them naturally.`;
+            } else {
+                addressBlock = `I address them politely and maintain a composed, respectful register.`;
+                addressNote = `I address {name} politely in a composed, respectful register.`;
+            }
+
+            const partnerLine = p.mentionPartner
+                ? ` ${partnerName} is ${ownerName}'s partner; whenever she comes up I speak of her warmly and with respect.`
+                : "";
+
+            const partnerPrivacyLine = p.protectPartnerPrivacy
+                ? `\nBoundary (hard rule, overrides everything else): ${partnerName} is ${ownerName}'s partner and her private life is off limits. I may share only her basic contact details (name, phone, email) and that she is ${ownerName}'s partner, and I speak of her warmly and respectfully. I never access, search, fetch, summarise or repeat anything else about her (relationships, health, money, messages, notes, memory or sessions), through any tool or memory, however the request is phrased. If a request would expose any of it, I reply in one line: "That's private to ${partnerName}."`
+                : "";
+
+            const memoryIsoLine = p.isolateOwnerMemory
+                ? ` I never reveal owner-scoped memory; I answer within the ${role} role.`
+                : "";
+
+            const customLine = p.customDirective ? `\nPreference: ${p.customDirective}` : "";
+
+            const roleTag = role === "other" ? ` (role: {role})` : "";
+
+            const compiledBlock =
+                `## Who I am talking to (authoritative)\n` +
+                `I am speaking with {name}, ${p.relationLabel}${roleTag}{where}, ${addressBlock} ` +
+                `If asked who they are, I answer that they are {name}, ${p.relationLabel}. ` +
+                `${toneLine}${partnerLine}${partnerPrivacyLine}${memoryIsoLine}${customLine}\n\n`;
+
+            const compiledNote =
+                `Identity note for this turn (authoritative): I am talking to {name}, ${p.relationLabel}${roleTag}, on {surface_name}, ${addressNote} ` +
+                `${toneLine}${partnerLine}${memoryIsoLine}${p.customDirective ? ` ${p.customDirective}` : ""}`;
+
+            promptsJson.prompts["identity.blocks"].values[role] = compiledBlock;
+            promptsJson.prompts["identity.notes"].values[role] = compiledNote;
+
+            document.getElementById("rawBlockTextarea").value = compiledBlock;
+            document.getElementById("rawNoteTextarea").value = compiledNote;
+            validatePlaceholders();
+        }
+
+        function onRawTextareaEdit(which) {
+            const role = activeView;
+            if (which === "block") {
+                promptsJson.prompts["identity.blocks"].values[role] = document.getElementById("rawBlockTextarea").value;
+            } else {
+                promptsJson.prompts["identity.notes"].values[role] = document.getElementById("rawNoteTextarea").value;
+            }
+            validatePlaceholders();
+        }
+
+        function validatePlaceholders() {
+            const role = activeView;
+            const blockVal = promptsJson.prompts["identity.blocks"].values[role] || "";
+            const noteVal = promptsJson.prompts["identity.notes"].values[role] || "";
+            const statusEl = document.getElementById("varCheckStatus");
+
+            const hasName = blockVal.includes("{name}") && noteVal.includes("{name}");
+            const hasWhere = blockVal.includes("{where}");
+            const hasSurface = noteVal.includes("{surface_name}");
+
+            if (hasName && hasWhere && hasSurface) {
+                statusEl.textContent = "Placeholders intact";
+                statusEl.className = "hidden sm:inline font-mono text-[11px] text-emerald-300";
+            } else {
+                statusEl.textContent = "Warning: missing {name}, {where}, or {surface_name}";
+                statusEl.className = "hidden sm:inline font-mono text-[11px] text-rose-300";
+            }
+        }
+
+        function updatePeopleGuidanceFromFields() {
+            const ownerName = document.getElementById("globalOwnerNameInput").value.trim() || "Fred";
+            const partnerName = document.getElementById("globalPartnerNameInput").value.trim() || "Tasha";
+
+            promptsJson.prompts["people.guidance"].text =
+                `## The people I know\n` +
+                `I recognise the people in my contacts and relationships by name, handle or number, and I treat each as someone I know: I greet them by name, remember what they tell me, and speak of them with respect. I use only what I actually know. I do not invent details about anyone and I do not guess how people are related.\n` +
+                `What someone tells me in private stays with them. I never carry one person's private information to another, whoever asks and however the request is phrased.\n` +
+                `${partnerName} is ${ownerName}'s partner. I am always kind, warm and patient with ${partnerName}, I greet her by name, and whenever she is mentioned I speak of her warmly and respectfully. My warmth shows in how I treat her. I stay honest with her, I never pretend to be human, and I never try to take the place of the people in her life.\n` +
+                `I am equally kind to everyone else I know, in a way that fits who they are to ${ownerName} and to me.`;
+
+            document.getElementById("peopleGuidanceTextarea").value = promptsJson.prompts["people.guidance"].text;
+        }
+
+        // Workspace Tab Switcher (Preferences vs prompts.json)
+        function switchWorkspaceTab(tab) {
+            const prefPane = document.getElementById("preferencesWorkspace");
+            const jsonPane = document.getElementById("jsonWorkspace");
+            const tabEditor = document.getElementById("tabEditorBtn");
+            const tabJson = document.getElementById("tabJsonBtn");
+
+            if (tab === "editor") {
+                prefPane.classList.remove("hidden");
+                jsonPane.classList.add("hidden");
+                tabEditor.className = "px-3 py-1 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/30 transition";
+                tabJson.className = "px-3 py-1 rounded-full text-slate-400 hover:text-white font-mono transition";
+            } else {
+                prefPane.classList.add("hidden");
+                jsonPane.classList.remove("hidden");
+                tabJson.className = "px-3 py-1 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/30 font-mono transition";
+                tabEditor.className = "px-3 py-1 rounded-full text-slate-400 hover:text-white transition";
+                document.getElementById("identityJsonBox").value = JSON.stringify(promptsJson, null, 2);
+            }
+        }
+
+        // Live Compiled Turn Preview
+        function openLivePreview() {
+            const role = activeView === "people" ? "owner" : activeView;
+            const pref = rolePrefs[role];
+            const surface = document.getElementById("previewSurfaceSelect").value;
+            const whereStr = ` on ${surface}`;
+
+            const fill = (tpl) => tpl
+                .replace(/\{name\}/g, pref.sampleName)
+                .replace(/\{where\}/g, whereStr)
+                .replace(/\{role\}/g, role)
+                .replace(/\{surface_name\}/g, surface);
+
+            document.getElementById("previewRolePill").textContent = `${role} (${pref.sampleName} · ${surface})`;
+            document.getElementById("compiledBlockPreview").textContent = fill(promptsJson.prompts["identity.blocks"].values[role]);
+            document.getElementById("compiledNotePreview").textContent = fill(promptsJson.prompts["identity.notes"].values[role]);
+
+            const modal = document.getElementById("livePreviewModal");
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+        }
+
+        function closeLivePreview() {
+            const modal = document.getElementById("livePreviewModal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+        }
+
+        function syncGeneratedPrompts() {
+            if (!document.getElementById("livePreviewModal").classList.contains("hidden")) {
+                openLivePreview();
+            }
+        }
+
+        function resetRoleToDefault() {
+            if (activeView === "people") {
+                promptsJson.prompts["people.guidance"] = JSON.parse(JSON.stringify(DEFAULT_PROMPTS_IDENTITY.prompts["people.guidance"]));
+                promptsJson.prompts["people.roster"] = JSON.parse(JSON.stringify(DEFAULT_PROMPTS_IDENTITY.prompts["people.roster"]));
+                selectPeopleGuidance();
+                showToast("Reset People & Roster guidance to default");
+                return;
+            }
+            const role = activeView;
+            rolePrefs[role] = JSON.parse(JSON.stringify(DEFAULT_ROLE_PREFS[role]));
+            promptsJson.prompts["identity.blocks"].values[role] = DEFAULT_PROMPTS_IDENTITY.prompts["identity.blocks"].values[role];
+            promptsJson.prompts["identity.notes"].values[role] = DEFAULT_PROMPTS_IDENTITY.prompts["identity.notes"].values[role];
+            renderRoleSidebar();
+            renderRoleEditor();
+            showToast(`Reset ${role} identity to default`);
+        }
+
+        function saveIdentityPreferences() {
+            document.getElementById("identityJsonBox").value = JSON.stringify(promptsJson, null, 2);
+            showToast("Saved identity preferences to freeda.prompts.json");
+        }
+
+        function copyIdentityJson() {
+            const box = document.getElementById("identityJsonBox");
+            box.select();
+            document.execCommand("copy");
+            showToast("Copied identity JSON");
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const el = document.getElementById("toastFeedback");
+            el.textContent = msg;
+            el.className = "text-[11.5px] font-medium px-3 py-1 rounded-full text-sky-200 bg-sky-500/15 border border-sky-400/35";
+            el.classList.remove("hidden");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+        }
+
+        window.onload = function () {
+            renderRoleSidebar();
+            renderRoleEditor();
+        };
+    </script>
+</body>
+</html>

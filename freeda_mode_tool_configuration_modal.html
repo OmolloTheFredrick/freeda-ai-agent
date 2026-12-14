@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Freeda — Tools & Modes</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Freeda Typography: Plus Jakarta Sans, Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        :root {
+            --bg-void: #020817;
+            --modal-bg: rgba(3, 12, 32, 0.78);
+            --panel-bg: rgba(3, 10, 28, 0.56);
+            --border-cyan: rgba(0, 174, 255, 0.42);
+            --border-subtle: rgba(56, 189, 248, 0.14);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-void);
+            color: #EAF4FF;
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Freeda Twilight Ambient Backdrop */
+        .freeda-void {
+            background:
+                radial-gradient(ellipse 65% 50% at 50% 10%, rgba(0, 145, 255, 0.22) 0%, transparent 65%),
+                radial-gradient(ellipse 45% 40% at 90% 92%, rgba(0, 163, 255, 0.18) 0%, transparent 60%),
+                linear-gradient(180deg, #020612 0%, #04122B 55%, #020817 100%);
+        }
+
+        /* Main Neon-Edged Translucent Modal Shell */
+        .freeda-modal-shell {
+            background: var(--modal-bg);
+            backdrop-filter: blur(32px) saturate(135%);
+            -webkit-backdrop-filter: blur(32px) saturate(135%);
+            border: 1.5px solid rgba(0, 174, 255, 0.45);
+            box-shadow:
+                0 0 38px rgba(0, 163, 255, 0.20),
+                0 32px 90px rgba(0, 0, 0, 0.88),
+                inset 0 1px 0 rgba(125, 211, 252, 0.26);
+            position: relative;
+        }
+
+        /* Top Center Horizon Specular Glow */
+        .freeda-modal-shell::before {
+            content: '';
+            position: absolute;
+            top: -1px;
+            left: 22%;
+            right: 22%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #38BDF8, #BAE6FD, #38BDF8, transparent);
+            box-shadow: 0 0 18px #38BDF8;
+            pointer-events: none;
+        }
+
+        /* Horizontal Mode Tab Pills */
+        .mode-tab-pill {
+            background: rgba(5, 17, 42, 0.58);
+            border: 1px solid rgba(56, 189, 248, 0.18);
+            color: #CBD5E1;
+            transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .mode-tab-pill:hover:not(.active) {
+            background: rgba(10, 30, 70, 0.72);
+            border-color: rgba(56, 189, 248, 0.36);
+            color: #FFFFFF;
+        }
+        .mode-tab-pill.active {
+            background: linear-gradient(180deg, rgba(14, 116, 244, 0.32) 0%, rgba(3, 46, 108, 0.50) 100%);
+            border: 1.5px solid #00B4FF;
+            color: #FFFFFF;
+            box-shadow:
+                0 0 22px rgba(0, 180, 255, 0.34),
+                inset 0 1px 0 rgba(186, 230, 253, 0.32);
+        }
+
+        /* Inner List & Right Card Containers */
+        .inner-panel {
+            background: var(--panel-bg);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(56, 189, 248, 0.20);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+        }
+
+        /* Tool Row Styling */
+        .tool-row {
+            border-bottom: 1px solid rgba(56, 189, 248, 0.11);
+            transition: background-color 0.14s ease;
+        }
+        .tool-row:last-child {
+            border-bottom: none;
+        }
+        .tool-row:hover {
+            background: rgba(14, 165, 233, 0.08);
+        }
+
+        /* Electric Cyan Pill Switch (Matching Reference Screenshot) */
+        .neon-switch {
+            position: relative;
+            width: 38px;
+            height: 20px;
+            border-radius: 9999px;
+            background: rgba(10, 25, 56, 0.95);
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+        .neon-switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 9999px;
+            background: #64748B;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .neon-switch.on {
+            background: linear-gradient(90deg, #0284C7 0%, #00B4FF 100%);
+            border-color: #38BDF8;
+            box-shadow: 0 0 14px rgba(0, 180, 255, 0.45);
+        }
+        .neon-switch.on::after {
+            transform: translateX(18px);
+            background: #FFFFFF;
+            box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
+        }
+        .neon-switch.locked {
+            opacity: 0.85;
+        }
+
+        /* Primary Glowing Save Button */
+        .btn-save-neon {
+            background: linear-gradient(180deg, #19C6FF 0%, #0095EB 100%);
+            color: #021024;
+            box-shadow: 0 0 22px rgba(0, 180, 255, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+            transition: all 0.16s ease;
+        }
+        .btn-save-neon:hover {
+            filter: brightness(1.08);
+            box-shadow: 0 0 28px rgba(0, 195, 255, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+        }
+
+        /* Sleek Cyan Scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(3, 12, 30, 0.5);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(14, 165, 233, 0.42);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.75);
+        }
+    </style>
+</head>
+<body class="freeda-void min-h-screen w-screen flex items-center justify-center p-2.5 sm:p-5 overflow-hidden select-none">
+
+    <!-- ==================== FREEDA TOOLS & MODES MODAL DIALOG ==================== -->
+    <div id="freedaToolsModal" role="dialog" aria-modal="true" aria-labelledby="modalHeading"
+         class="freeda-modal-shell w-full max-w-[1040px] h-[90vh] sm:h-[84vh] max-h-[820px] rounded-2xl flex flex-col overflow-hidden px-5 sm:px-7 py-5">
+
+        <!-- 1. TOP HEADER: Glowing Wrench + Title + CONFIGURATION · v1 + Sub-views + Close -->
+        <header class="flex items-start justify-between gap-4 shrink-0">
+            <div class="flex items-center gap-3.5 min-w-0">
+                <!-- Glowing Cyan Wrench Emblem -->
+                <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-400/35 flex items-center justify-center shrink-0 shadow-[0_0_24px_rgba(0,180,255,0.32)]">
+                    <svg class="w-5 h-5 text-[#19C6FF] drop-shadow-[0_0_8px_rgba(0,180,255,0.85)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <h1 id="modalHeading" class="font-display font-semibold text-[21px] sm:text-[23px] text-white tracking-tight leading-tight">
+                        Tools &amp; modes
+                    </h1>
+                    <p class="text-[12.5px] sm:text-[13px] text-slate-300/80 mt-0.5 truncate">
+                        Configure what Freeda can access in each mode.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Right Header Controls -->
+            <div class="flex items-center gap-2.5 shrink-0">
+                <!-- Compact View Switcher Pills (Tools & Modes | Tiers & Router | JSON) -->
+                <div class="hidden sm:flex items-center bg-[#030C20]/90 border border-sky-400/20 rounded-full p-0.5 text-[11px] font-medium">
+                    <button id="viewBtnTools" onclick="switchView('tools')" class="px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/30 transition">
+                        Tools
+                    </button>
+                    <button id="viewBtnTiers" onclick="switchView('tiers')" class="px-2.5 py-1 rounded-full text-slate-400 hover:text-slate-200 transition">
+                        Tiers &amp; Router
+                    </button>
+                    <button id="viewBtnJson" onclick="switchView('json')" class="px-2.5 py-1 rounded-full text-slate-400 hover:text-slate-200 font-mono transition">
+                        JSON
+                    </button>
+                </div>
+
+                <!-- CONFIGURATION · v1 Badge -->
+                <span class="font-mono text-[10.5px] tracking-wider uppercase px-3 py-1 rounded-full bg-[#061838]/90 text-sky-300 border border-sky-400/30 shadow-[0_0_12px_rgba(14,165,233,0.16)]">
+                    CONFIGURATION &middot; v<span id="schemaVersionTag">1</span>
+                </span>
+
+                <!-- Close (X) Button -->
+                <button onclick="showToast('Modal stays active in standalone preview')" title="Close"
+                        class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-300 hover:text-white transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Mobile View Switcher (visible only on narrow screens) -->
+        <div class="flex sm:hidden items-center gap-1.5 mt-3">
+            <button onclick="switchView('tools')" id="mobViewTools" class="flex-1 py-1 rounded-lg bg-sky-500/20 text-sky-200 border border-sky-400/30 text-[11px] font-medium">Tools</button>
+            <button onclick="switchView('tiers')" id="mobViewTiers" class="flex-1 py-1 rounded-lg bg-[#041028] text-slate-400 border border-sky-400/15 text-[11px] font-medium">Tiers &amp; Router</button>
+            <button onclick="switchView('json')" id="mobViewJson" class="flex-1 py-1 rounded-lg bg-[#041028] text-slate-400 border border-sky-400/15 text-[11px] font-mono">{ } JSON</button>
+        </div>
+
+        <!-- ==================== PRIMARY VIEW: TOOLS & MODES ==================== -->
+        <div id="panelTools" class="flex-1 flex flex-col min-h-0 mt-4">
+            
+            <!-- 2. HORIZONTAL 5-MODE TAB BAR (Chat, Plan, Work, Terminal, Code) -->
+            <div id="horizontalModeTabs" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 shrink-0">
+                <!-- Populated dynamically from freeda_tools.json -> modes -->
+            </div>
+
+            <!-- 3. TWO-COLUMN BODY: Left Tool Search & List + Right Mode Access Sidebar -->
+            <div class="flex-1 flex flex-col lg:flex-row gap-4 min-h-0 mt-4">
+                
+                <!-- LEFT COLUMN (Main Tool Table) -->
+                <div class="flex-1 flex flex-col min-w-0 min-h-0">
+                    <!-- Mode Instruction Subtitle + Tier Pill -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 shrink-0">
+                        <p id="modePromptSubtitle" class="text-[13px] text-slate-200/90">
+                            Select the tools available while Freeda is in Chat mode.
+                        </p>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] text-slate-400">Tier:</span>
+                            <select id="activeModeTierSelect" onchange="updateModeTier(this.value)"
+                                    class="bg-[#04112B]/80 border border-sky-400/25 focus:border-sky-400 rounded-lg px-2 py-0.5 font-mono text-[11px] text-sky-300 outline-none">
+                                <option value="base">base</option>
+                                <option value="think">think</option>
+                                <option value="terminal">terminal</option>
+                                <option value="code">code</option>
+                                <option value="main">main</option>
+                                <option value="deep">deep</option>
+                                <option value="fast">fast</option>
+                                <option value="utility">utility</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Clean 2-Element Search + Enable All Row (Matching Screenshot) -->
+                    <div class="flex items-center gap-2.5 mb-3 shrink-0">
+                        <div class="relative flex-1">
+                            <svg class="w-4 h-4 text-sky-400/80 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                            </svg>
+                            <input id="toolSearchInput" type="text" placeholder="Search tools..."
+                                   oninput="renderToolRows()"
+                                   class="w-full bg-[#041028]/75 border border-sky-400/25 focus:border-[#00B4FF] rounded-xl pl-10 pr-3.5 py-2 text-[13px] text-white placeholder-slate-400/75 outline-none transition">
+                        </div>
+
+                        <button id="enableAllBtn" onclick="handleEnableAllClick()"
+                                class="px-3.5 py-2 rounded-xl bg-[#061635]/80 hover:bg-[#0B224D] border border-sky-400/30 text-slate-100 text-[12.5px] font-medium flex items-center gap-2 shrink-0 transition">
+                            <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/>
+                            </svg>
+                            <span id="enableAllBtnLabel">Enable all</span>
+                        </button>
+
+                        <button id="wildcardResetBtn" onclick="setModeWildcard()" class="hidden px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-300 font-mono text-[12px] shrink-0 transition" title="Restore unrestricted wildcard '*'">
+                            Set *
+                        </button>
+                    </div>
+
+                    <!-- Scrollable Inner Tool Rows Box -->
+                    <div id="toolsListContainer" class="inner-panel flex-1 rounded-xl overflow-y-auto divide-y divide-sky-400/10 select-text">
+                        <!-- Rendered dynamically from freeda_tools.json -> tools -->
+                    </div>
+                </div>
+
+                <!-- RIGHT COLUMN: "Mode access" Summary Card (Exact Match to Screenshot) -->
+                <aside class="w-full lg:w-[275px] shrink-0 inner-panel rounded-xl p-4 flex flex-col justify-between overflow-y-auto">
+                    <div>
+                        <div class="flex items-center justify-between mb-3.5">
+                            <h2 class="font-display font-semibold text-[15px] text-white tracking-tight">Mode access</h2>
+                            <span class="w-4 h-4 rounded-full border border-sky-400/45 text-sky-300 flex items-center justify-center font-mono text-[10px]">i</span>
+                        </div>
+
+                        <!-- 5 Mode Access Status Rows -->
+                        <div id="modeAccessSummaryList" class="space-y-3">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- Bottom Callout Note Box -->
+                    <div class="mt-4 pt-3 border-t border-sky-400/15 flex items-start gap-2.5 text-[11.5px] leading-relaxed text-slate-300/85">
+                        <span class="w-4 h-4 rounded-full border border-sky-400/45 text-sky-300 flex items-center justify-center font-mono text-[10px] shrink-0 mt-0.5">i</span>
+                        <p id="modeAccessFooterNote">
+                            Work and Terminal have unrestricted access to all tools. Code currently has no tools configured.
+                        </p>
+                    </div>
+                </aside>
+            </div>
+        </div>
+
+        <!-- ==================== SECONDARY VIEW: TIERS, ROUTER & BUDGET ==================== -->
+        <div id="panelTiers" class="hidden flex-1 overflow-y-auto mt-4 pr-1 space-y-4 select-text">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Router Configuration (`config.router`) -->
+                <div class="inner-panel rounded-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="font-display font-semibold text-[14px] text-white">Escalation Router</h3>
+                            <p class="font-mono text-[11px] text-sky-300/80">freeda_tools.json &rarr; router</p>
+                        </div>
+                        <span class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30">Active</span>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 pt-1">
+                        <label for="escalateAfterInput" class="text-[12.5px] text-slate-300">
+                            Escalate after turns (<span class="font-mono text-sky-300">escalate_after</span>)
+                        </label>
+                        <input id="escalateAfterInput" type="number" min="1" max="20" onchange="updateRouterFields()"
+                               class="w-20 bg-[#030C20] border border-sky-400/30 focus:border-[#00B4FF] rounded-lg px-2.5 py-1 font-mono text-[12px] text-white text-right outline-none">
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 pt-1">
+                        <span class="text-[12.5px] text-slate-300">
+                            Downgrade trivial prompts (<span class="font-mono text-sky-300">downgrade_trivial</span>)
+                        </span>
+                        <button id="downgradeTrivialBtn" type="button" onclick="toggleDowngradeTrivial()" class="neon-switch" aria-label="Toggle downgrade_trivial"></button>
+                    </div>
+                </div>
+
+                <!-- Budget Configuration (`config.budget`) -->
+                <div class="inner-panel rounded-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="font-display font-semibold text-[14px] text-white">Budget Guard</h3>
+                            <p class="font-mono text-[11px] text-sky-300/80">freeda_tools.json &rarr; budget</p>
+                        </div>
+                        <span class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30">USD</span>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 pt-1">
+                        <label for="budgetUsdInput" class="text-[12.5px] text-slate-300">
+                            Spend limit (<span class="font-mono text-sky-300">budget.usd</span>) · <span class="text-slate-400 text-[11px]">0 = unlimited</span>
+                        </label>
+                        <div class="relative w-28">
+                            <span class="font-mono text-[12px] text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2">$</span>
+                            <input id="budgetUsdInput" type="number" step="0.5" min="0" onchange="updateBudgetField(this.value)"
+                                   class="w-full bg-[#030C20] border border-sky-400/30 focus:border-[#00B4FF] rounded-lg pl-6 pr-2.5 py-1 font-mono text-[12px] text-white text-right outline-none">
+                        </div>
+                    </div>
+
+                    <div class="text-[11.5px] text-slate-400 pt-1">
+                        Custom price overrides (<span class="font-mono text-slate-300">budget.prices</span>): <span id="pricesCountLabel" class="font-mono text-sky-300">0 entries</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- All 10 Context Tiers (`config.tiers`) -->
+            <div class="inner-panel rounded-xl p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/15 pb-2.5">
+                    <div>
+                        <h3 class="font-display font-semibold text-[14px] text-white">Model Tiers &amp; Tool Routing by Context</h3>
+                        <p class="text-[11.5px] text-slate-400">Assign model tier and add/remove tools for all 10 contexts in <span class="font-mono text-sky-300">tiers</span></p>
+                    </div>
+                    <span class="font-mono text-[11px] text-sky-300">10 contexts</span>
+                </div>
+                <div id="tiersMatrixGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                    <!-- Rendered dynamically -->
+                </div>
+            </div>
+
+            <!-- Interactive Tier Tool Manager Drawer (Add/Remove tools for any selected context tier) -->
+            <div id="tierToolAssignPanel" class="inner-panel rounded-xl p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/15 pb-2.5">
+                    <div>
+                        <h3 class="font-display font-semibold text-[14px] text-white">
+                            Tools for Context: <span id="selectedTierContextLabel" class="font-mono text-[#38BDF8]">chat</span>
+                            <span class="text-slate-400 font-normal text-[12px]">(tier: <span id="selectedTierModelLabel" class="font-mono text-sky-300">base</span>)</span>
+                        </h3>
+                        <p id="tierContextNote" class="text-[11.5px] text-slate-400">Add or remove tools active when Freeda routes to this context/tier.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input id="tierToolSearch" type="text" placeholder="Filter tools..." oninput="renderTierToolChips()"
+                               class="bg-[#030C20] border border-sky-400/25 focus:border-[#00B4FF] rounded-lg px-2.5 py-1 text-[11.5px] text-white placeholder-slate-400/70 outline-none">
+                        <button onclick="openContextInMainMatrix()" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-200 text-[11px] font-medium transition">
+                            Open in Matrix &rarr;
+                        </button>
+                    </div>
+                </div>
+                <div id="tierToolChipsContainer" class="max-h-52 overflow-y-auto flex flex-wrap gap-1.5 pr-1">
+                    <!-- Interactive add/remove tool chips for the selected tier/context -->
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== TERTIARY VIEW: STRICT JSON INSPECTOR ==================== -->
+        <div id="panelJson" class="hidden flex-1 flex flex-col min-h-0 mt-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+                <span class="font-mono text-[12px] text-sky-300">freeda_tools.json</span>
+                <div class="flex items-center gap-2">
+                    <button onclick="copyStrictJson()" class="px-3 py-1 rounded-lg bg-[#06183A] hover:bg-[#0B2554] border border-sky-400/30 text-sky-200 text-[11.5px] font-medium transition">
+                        Copy JSON
+                    </button>
+                    <button onclick="applyStrictJson()" class="px-3 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-white text-[11.5px] font-medium transition">
+                        Apply Edits
+                    </button>
+                </div>
+            </div>
+            <textarea id="jsonEditorBox" spellcheck="false"
+                      class="flex-1 w-full rounded-xl bg-[#020919] border border-sky-400/25 focus:border-[#00B4FF] p-3.5 font-mono text-[11.5px] leading-relaxed text-sky-200 outline-none resize-none select-text"></textarea>
+        </div>
+
+        <!-- 4. MODAL FOOTER (Info Note + Reset Changes + Save Configuration) -->
+        <footer class="pt-4 mt-3 border-t border-sky-400/15 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-2 text-[12px] text-slate-300/80">
+                <span class="w-4 h-4 rounded-full border border-sky-400/45 text-sky-300 flex items-center justify-center font-mono text-[10px] shrink-0">i</span>
+                <span>Changes apply to new sessions.</span>
+                <span id="footerModeCountPill" class="hidden sm:inline-block font-mono text-[11px] px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-300 border border-sky-400/20 ml-1">
+                    chat: 55 / 78
+                </span>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+                <span id="statusToast" class="hidden text-[11.5px] font-medium px-2.5 py-1 rounded-lg"></span>
+                <button onclick="resetToStrictDefaults()" class="px-4 py-2 rounded-xl bg-[#061533]/90 hover:bg-[#0B214D] border border-sky-400/25 text-slate-200 hover:text-white text-[12.5px] font-medium transition">
+                    Reset changes
+                </button>
+                <button onclick="saveStrictConfiguration()" class="btn-save-neon px-5 py-2 rounded-xl text-[12.5px] font-semibold">
+                    Save configuration
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        /**
+         * STRICT `freeda_tools.json` SCHEMA
+         * Exact keys, tool definitions, mode arrays/wildcards, tiers, router, budget, and ui notes.
+         */
+        const STRICT_FREEDA_CONFIG = {
+            "version": 1,
+            "tiers": {
+                "chat": "base",
+                "plan": "think",
+                "work": "think",
+                "terminal": "terminal",
+                "code": "code",
+                "research": "main",
+                "review": "deep",
+                "voice": "fast",
+                "ambient": "utility",
+                "guest": "base"
+            },
+            "router": {
+                "escalate_after": 2,
+                "downgrade_trivial": false
+            },
+            "budget": {
+                "usd": 0.0,
+                "prices": {}
+            },
+            "modes": {
+                "chat": [
+                    "switch_mode", "identity_get", "identity_add", "skill_read", "skill_add",
+                    "skill_used", "skill_suggest", "skill_stats", "list_all_tools", "list_all_skills",
+                    "contacts_search", "contacts_get", "master_get", "master_set", "self_get",
+                    "self_set", "relationship_get", "relationship_set", "contacts_set", "exa_search",
+                    "exa_fetch", "memory_search", "memory_add", "remember", "recall",
+                    "memory_update", "memory_inspect", "forget", "memory_inbox_list", "memory_inbox_resolve",
+                    "exec", "email", "media", "mpesa_transactions", "recent_updates",
+                    "app", "session_search", "session_recall", "session_read", "session_list",
+                    "compact_now", "status_set", "status_get", "reflection_run", "reflection_get",
+                    "working_add", "working_get", "working_update", "working_done", "working_clear",
+                    "context_pin", "context_status", "working_memory_add", "working_memory_clear", "working_memory_get"
+                ],
+                "plan": [
+                    "switch_mode", "identity_get", "identity_add", "skill_read", "skill_add",
+                    "skill_used", "skill_suggest", "skill_stats", "list_all_tools", "list_all_skills",
+                    "contacts_search", "contacts_get", "master_get", "master_set", "self_get",
+                    "self_set", "relationship_get", "relationship_set", "contacts_set", "read",
+                    "ls", "grep", "find", "exa_search", "exa_fetch",
+                    "exa_agent", "working_memory_add", "working_memory_clear", "working_memory_get", "memory_search",
+                    "memory_add", "remember", "recall", "memory_update", "memory_inspect",
+                    "forget", "memory_inbox_list", "memory_inbox_resolve", "media", "mpesa_transactions",
+                    "email", "recent_updates", "session_search", "session_recall", "session_read",
+                    "session_list", "compact_now", "working_add", "working_get", "working_update",
+                    "working_done", "working_clear", "context_pin", "context_status", "reflection_run",
+                    "reflection_get"
+                ],
+                "work": "*",
+                "terminal": "*",
+                "code": []
+            },
+            "tools": {
+                "switch_mode": { "cmd": "/mode", "desc": "Switch Freeda's operating mode", "source": "mode_tool" },
+                "read": { "cmd": "/read", "desc": "Read a file with line numbers", "source": "file_tools" },
+                "write": { "cmd": "/write", "desc": "Create or overwrite a file", "source": "file_tools" },
+                "edit": { "cmd": "/edit", "desc": "Replace an exact string in a file", "source": "file_tools" },
+                "apply_patch": { "cmd": "/patch", "desc": "Apply a unified diff patch", "source": "patch_tool" },
+                "ls": { "cmd": "/ls", "desc": "List a directory", "source": "fs_tools" },
+                "grep": { "cmd": "/grep", "desc": "Search file contents with a regex", "source": "fs_tools" },
+                "find": { "cmd": "/find", "desc": "Find files by glob pattern", "source": "fs_tools" },
+                "exec": { "cmd": "/exec", "desc": "Run a shell command", "source": "exec_tool" },
+                "process": { "cmd": "/process", "desc": "Manage background exec sessions", "source": "process_tool" },
+                "web_search": { "cmd": "/web", "desc": "Search the web", "source": "web_tools" },
+                "web_fetch": { "cmd": "/fetch", "desc": "Fetch a URL as readable text", "source": "web_tools" },
+                "simple_web_search": { "cmd": "/search", "desc": "Fast built-in web search for quick facts", "source": "simple_web_search_tool" },
+                "exa_search": { "cmd": "/exa", "desc": "Semantic web search via Exa AI", "source": "exa_tool" },
+                "exa_fetch": { "cmd": "/exa_fetch", "desc": "Fetch a URL as clean Markdown via Exa's crawler", "source": "exa_tool" },
+                "exa_agent": { "cmd": "/exa_agent", "desc": "Run a deep research task with Exa's Agent", "source": "exa_tool" },
+                "jira_search": { "cmd": "/jira", "desc": "Search Jira issues with JQL", "source": "jira_tools" },
+                "jira_get": { "cmd": "/jira_get", "desc": "Read one Jira issue", "source": "jira_tools" },
+                "jira_create": { "cmd": "/jira_create", "desc": "Create a Jira issue", "source": "jira_tools" },
+                "email": { "cmd": "/email", "desc": "Read and send email: Gmail for conversations, Brevo for one-off no-reply sends (all changes confirmed)", "source": "email_tool" },
+                "mpesa_transactions": { "cmd": "/mpesa", "desc": "Search or summarize locally received M-PESA transactions", "source": "mpesa_tool" },
+                "recent_updates": { "cmd": "/recent", "desc": "One digest of news, Jira, email, recent work and banking", "source": "recent_updates_tool" },
+                "memory_search": { "cmd": "/memory", "desc": "Search long-term memory", "source": "memory_tools" },
+                "memory_add": { "cmd": "/remember", "desc": "Save a fact or decision to memory", "source": "memory_tools" },
+                "remember": { "cmd": "/remember", "desc": "Save a durable fact, preference or lesson", "source": "memory_tier_tools" },
+                "recall": { "cmd": "/recall", "desc": "Search memory and past episodes, with pointers", "source": "memory_tier_tools" },
+                "memory_update": { "cmd": "/memory_update", "desc": "Edit or supersede one memory item", "source": "memory_tier_tools" },
+                "memory_inspect": { "cmd": "/memory_inspect", "desc": "Show an item's source, history and usage", "source": "memory_tier_tools" },
+                "forget": { "cmd": "/forget", "desc": "Forget matching items and turns (preview, then confirm)", "source": "memory_tier_tools" },
+                "memory_inbox_list": { "cmd": "/inbox", "desc": "List the memory proposals waiting for review", "source": "memory_tier_tools" },
+                "memory_inbox_resolve": { "cmd": "/inbox_resolve", "desc": "Accept or reject one memory proposal", "source": "memory_tier_tools" },
+                "memory_get": { "cmd": "/memory_get", "desc": "Read a memory snippet by id", "source": "memory_tools" },
+                "memory_forget": { "cmd": "/forget", "desc": "Delete a memory entry by id", "source": "memory_tools" },
+                "identity_get": { "cmd": "/whoami", "desc": "Read the user's identity file", "source": "identity_tools" },
+                "identity_add": { "cmd": "/identity_add", "desc": "Append a fact or preference to the identity file", "source": "identity_tools" },
+                "skill_read": { "cmd": "/skill", "desc": "Read the full recipe for one skill", "source": "skill_tools" },
+                "skill_add": { "cmd": "/skill_add", "desc": "Record a new procedure as a draft skill", "source": "skill_tools" },
+                "skill_used": { "cmd": "/skill_used", "desc": "Log that a skill ran, with evidence", "source": "skill_tools" },
+                "skill_suggest": { "cmd": "/skill_suggest", "desc": "Suggest a skill, draft or repeated procedure for a task", "source": "skill_connection_tools" },
+                "skill_stats": { "cmd": "/skill_stats", "desc": "Show skill uses, successes, failures and revision flags", "source": "skill_connection_tools" },
+                "list_all_tools": { "cmd": "/all_tools", "desc": "List every tool Freeda can access, grouped by mode", "source": "meta_tools" },
+                "list_all_skills": { "cmd": "/all_skills", "desc": "List every skill with its trigger, drafts included", "source": "meta_tools" },
+                "contacts_search": { "cmd": "/contact", "desc": "Search contacts", "source": "identity_tools" },
+                "contacts_get": { "cmd": "/contact_get", "desc": "Read one contact record", "source": "memory_file_tools" },
+                "master_get": { "cmd": "/master", "desc": "Read the owner's private master memory", "source": "memory_file_tools" },
+                "master_set": { "cmd": "/master_set", "desc": "Add a lasting fact or preference to master memory", "source": "memory_file_tools" },
+                "contacts_set": { "cmd": "/contact_set", "desc": "Add or replace a contact record", "source": "memory_file_tools" },
+                "self_get": { "cmd": "/self", "desc": "Read Freeda's own memory", "source": "memory_file_tools" },
+                "self_set": { "cmd": "/self_set", "desc": "Propose an edit to Freeda's own memory", "source": "memory_file_tools" },
+                "relationship_get": { "cmd": "/relationships", "desc": "Read relationship edges on file", "source": "memory_file_tools" },
+                "relationship_set": { "cmd": "/relationship_set", "desc": "Propose a relationship edge for approval", "source": "memory_file_tools" },
+                "working_add": { "cmd": "/work_add", "desc": "Add one entry to the session's working notebook", "source": "working_tools" },
+                "working_get": { "cmd": "/work", "desc": "Read the session's working notebook", "source": "working_tools" },
+                "working_update": { "cmd": "/work_update", "desc": "Edit or close one working entry by id", "source": "working_tools" },
+                "working_done": { "cmd": "/work_done", "desc": "Close the task, archive and clear the notebook", "source": "working_tools" },
+                "working_clear": { "cmd": "/work_clear", "desc": "Clear the working notebook without archiving", "source": "working_tools" },
+                "context_pin": { "cmd": "/pin", "desc": "Pin a note for the rest of the task", "source": "working_tools" },
+                "context_status": { "cmd": "/context", "desc": "Context usage, threshold and turns to compaction", "source": "working_tools" },
+                "working_memory_add": { "cmd": "/note", "desc": "Append a line to working memory", "source": "working_tools" },
+                "working_memory_get": { "cmd": "/notes", "desc": "Read the working memory", "source": "working_tools" },
+                "working_memory_clear": { "cmd": "/notes_clear", "desc": "Clear the working memory", "source": "working_tools" },
+                "status_set": { "cmd": "/status_set", "desc": "Set the owner's shared status line", "source": "status_tools" },
+                "status_get": { "cmd": "/status_get", "desc": "Read the owner's shared status line", "source": "status_tools" },
+                "reflection_run": { "cmd": "/reflection_run", "desc": "Write the owner's daily reflection", "source": "reflection_tools" },
+                "reflection_get": { "cmd": "/reflection_get", "desc": "Read the owner's daily reflection", "source": "reflection_tools" },
+                "read_pdf": { "cmd": "/pdf", "desc": "Extract text from a PDF", "source": "office_tools" },
+                "read_docx": { "cmd": "/docx", "desc": "Extract text from a Word document", "source": "office_tools" },
+                "read_xlsx": { "cmd": "/xlsx", "desc": "Read an Excel spreadsheet", "source": "office_tools" },
+                "read_pptx": { "cmd": "/pptx", "desc": "Extract text from a PowerPoint deck", "source": "office_tools" },
+                "browser": { "cmd": "/browser", "desc": "Drive a headless browser", "source": "browser_tool" },
+                "desktop_screenshot": { "cmd": "/screenshot", "desc": "Capture the desktop", "source": "desktop_screenshot" },
+                "clipboard_read": { "cmd": "/clipboard", "desc": "Read the system clipboard", "source": "clipboard_tool" },
+                "clipboard_write": { "cmd": "/clipboard_set", "desc": "Write to the system clipboard", "source": "clipboard_tool" },
+                "cron": { "cmd": "/cron", "desc": "Manage reminders and scheduled wakes", "source": "cron_tool" },
+                "sessions_list": { "cmd": "/sessions", "desc": "List sessions and sub-agents", "source": "session_tools" },
+                "sessions_spawn": { "cmd": "/spawn", "desc": "Spawn a sub-agent session", "source": "subagent_tools" },
+                "session_status": { "cmd": "/status", "desc": "Show model, tokens and context use", "source": "subagent_tools" },
+                "image": { "cmd": "/image", "desc": "Analyze an image file", "source": "tts_tool" },
+                "tts": { "cmd": "/tts", "desc": "Generate speech audio", "source": "tts_tool" }
+            },
+            "ui": {
+                "terminal": {
+                    "note": "Terminal mode runs on the Mac: full shell and file tools, no approval prompt (same trust as Work mode)."
+                },
+                "code": {
+                    "note": "The selected code backend (OpenCode, Copilot or Codex) runs this turn with its own tools.",
+                    "tools": []
+                }
+            }
+        };
+
+        let config = JSON.parse(JSON.stringify(STRICT_FREEDA_CONFIG));
+        let activeMode = "chat";
+        let activeTierContext = "chat";
+
+        const TIER_CHOICES = ["base", "think", "terminal", "code", "main", "deep", "fast", "utility"];
+
+        const MODE_META = {
+            chat: {
+                label: "Chat",
+                icon: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`
+            },
+            plan: {
+                label: "Plan",
+                icon: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg>`
+            },
+            work: {
+                label: "Work",
+                icon: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="7" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>`
+            },
+            terminal: {
+                label: "Terminal",
+                icon: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="m7 9 3 3-3 3m5 0h5"/></svg>`
+            },
+            code: {
+                label: "Code",
+                icon: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>`
+            }
+        };
+
+        function getToolRowIcon(key, source) {
+            if (key === "switch_mode") {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
+            }
+            if (key === "identity_get" || key === "identity_add") {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+            }
+            if (key.includes("contact")) {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+            }
+            if (key === "master_get" || key === "master_set") {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+            }
+            if (key === "remember" || key === "memory_add" || key === "context_pin") {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>`;
+            }
+            if (key === "mpesa_transactions") {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
+            }
+            if (key === "recent_updates" || key === "list_all_tools" || key === "list_all_skills") {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path stroke-linecap="round" d="M8 8h8M8 12h8M8 16h5"/></svg>`;
+            }
+            if (key === "context_status") {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
+            }
+            if (source.includes("skill") || source.includes("patch")) {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>`;
+            }
+            if (source.includes("exec") || source.includes("process")) {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m4 17 6-6-6-6M12 19h8"/></svg>`;
+            }
+            if (source.includes("exa") || source.includes("web") || key.includes("search")) {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" d="m21 21-4.3-4.3"/></svg>`;
+            }
+            if (source.includes("memory")) {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>`;
+            }
+            if (source.includes("email")) {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`;
+            }
+            if (source.includes("file") || source.includes("fs") || source.includes("office") || source.includes("working")) {
+                return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
+            }
+            return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>`;
+        }
+
+        function populateSourceDropdown() {
+            // Kept as a safe no-op to preserve compatibility with JSON apply/reset handlers
+        }
+
+        // 1. Horizontal 5-Mode Tab Pills
+        function renderHorizontalModeTabs() {
+            const container = document.getElementById("horizontalModeTabs");
+            if (!container) return;
+            const modeKeys = Object.keys(config.modes);
+            container.innerHTML = modeKeys.map(modeKey => {
+                const meta = MODE_META[modeKey] || { label: modeKey, icon: MODE_META.chat.icon };
+                const isActive = modeKey === activeMode;
+                return `
+                    <button onclick="selectMode('${modeKey}')"
+                            class="mode-tab-pill ${isActive ? "active" : ""} rounded-xl px-4 py-2.5 flex items-center justify-center gap-2 font-display font-medium text-[13.5px]">
+                        <span class="${isActive ? "text-[#38BDF8]" : "text-sky-400/75"}">${meta.icon}</span>
+                        <span>${meta.label}</span>
+                    </button>
+                `;
+            }).join("");
+        }
+
+        // Master UI Re-render Orchestrator
+        function renderAll() {
+            document.getElementById("schemaVersionTag").textContent = config.version || 1;
+            renderHorizontalModeTabs();
+            renderModePromptAndControls();
+            renderToolRows();
+            renderModeAccessSidebar();
+            renderTiersAndRouter();
+            updateFooterPill();
+            syncJsonEditor();
+        }
+
+        // 2. Subtitle, Tier Selector & "Enable all" Button State
+        function renderModePromptAndControls() {
+            const meta = MODE_META[activeMode] || { label: activeMode };
+            const modeVal = config.modes[activeMode];
+            const isWildcard = modeVal === "*";
+            const uiNote = config.ui && config.ui[activeMode] && config.ui[activeMode].note ? config.ui[activeMode].note : "";
+
+            const subtitleEl = document.getElementById("modePromptSubtitle");
+            if (uiNote) {
+                subtitleEl.innerHTML = `Select the tools available while Freeda is in ${meta.label} mode. <span class="text-sky-300/80 text-[12px]">(${uiNote})</span>`;
+            } else if (isWildcard) {
+                subtitleEl.innerHTML = `${meta.label} mode has unrestricted access (<span class="font-mono text-sky-300">*</span>). Toggle any tool below to customize.`;
+            } else {
+                subtitleEl.textContent = `Select the tools available while Freeda is in ${meta.label} mode.`;
+            }
+
+            document.getElementById("activeModeTierSelect").value = config.tiers[activeMode] || "base";
+
+            const enableBtn = document.getElementById("enableAllBtn");
+            const enableLabel = document.getElementById("enableAllBtnLabel");
+            const wildcardResetBtn = document.getElementById("wildcardResetBtn");
+
+            if (isWildcard) {
+                enableLabel.textContent = "Customize list";
+                enableBtn.title = "Convert wildcard '*' into an explicit list so you can add/remove individual tools";
+                wildcardResetBtn.classList.add("hidden");
+            } else {
+                const allKeys = Object.keys(config.tools);
+                const allEnabled = Array.isArray(modeVal) && allKeys.every(k => modeVal.includes(k));
+                enableLabel.textContent = allEnabled ? "Disable all" : "Enable all";
+                enableBtn.title = allEnabled ? "Remove all visible tools" : "Enable all visible tools";
+                if (activeMode === "work" || activeMode === "terminal") {
+                    wildcardResetBtn.classList.remove("hidden");
+                } else {
+                    wildcardResetBtn.classList.add("hidden");
+                }
+            }
+        }
+
+        // 3. Single-Column Tool Rows (`Icon` | `/cmd` | `desc` | `neon toggle`)
+        function renderToolRows() {
+            const container = document.getElementById("toolsListContainer");
+            const modeVal = config.modes[activeMode];
+            const isWildcard = modeVal === "*";
+            const search = document.getElementById("toolSearchInput").value.trim().toLowerCase();
+
+            const filteredKeys = Object.keys(config.tools).filter(key => {
+                const t = config.tools[key];
+                if (search) {
+                    const hay = `${key} ${t.cmd} ${t.desc} ${t.source}`.toLowerCase();
+                    if (!hay.includes(search)) return false;
+                }
+                return true;
+            });
+
+            if (filteredKeys.length === 0) {
+                container.innerHTML = `
+                    <div class="py-12 text-center text-slate-400 text-[13px]">
+                        No tools match "<span class="text-sky-300 font-mono">${search}</span>".
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filteredKeys.map(key => {
+                const tool = config.tools[key];
+                const enabled = isWildcard || (Array.isArray(modeVal) && modeVal.includes(key));
+
+                return `
+                    <div onclick="toggleTool('${key}')"
+                         title="${key} · ${tool.source}"
+                         class="tool-row px-4 py-2.5 flex items-center justify-between gap-3 cursor-pointer">
+                        
+                        <div class="flex items-center gap-3.5 min-w-0 flex-1">
+                            <!-- Left Tool Icon -->
+                            <span class="${enabled ? "text-[#38BDF8]" : "text-slate-500"} shrink-0">
+                                ${getToolRowIcon(key, tool.source)}
+                            </span>
+
+                            <!-- Slash Command Column (Fixed Width for Crisp Alignment) -->
+                            <span class="font-mono text-[13px] font-medium ${enabled ? "text-white" : "text-slate-400"} w-[136px] sm:w-[152px] shrink-0 truncate">
+                                ${tool.cmd}
+                            </span>
+
+                            <!-- Description Column -->
+                            <span class="text-[13px] ${enabled ? "text-slate-200/90" : "text-slate-500"} truncate">
+                                ${tool.desc}
+                            </span>
+                        </div>
+
+                        <!-- Right Toggle Switch -->
+                        <div class="flex items-center shrink-0">
+                            <div role="switch" aria-checked="${enabled}"
+                                 class="neon-switch ${enabled ? "on" : ""}">
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        }
+
+        // 4. Right Column "Mode access" Summary Card
+        function renderModeAccessSidebar() {
+            const listEl = document.getElementById("modeAccessSummaryList");
+            const modeKeys = Object.keys(config.modes);
+
+            listEl.innerHTML = modeKeys.map(modeKey => {
+                const val = config.modes[modeKey];
+                const meta = MODE_META[modeKey] || { label: modeKey, icon: MODE_META.chat.icon };
+                const isSelected = modeKey === activeMode;
+
+                let accessText = "";
+                if (val === "*") {
+                    accessText = "All tools (*)";
+                } else if (Array.isArray(val) && val.length === 0) {
+                    accessText = "No tools configured ([])";
+                } else if (Array.isArray(val)) {
+                    accessText = "Uses explicitly listed tools<br>(from above)";
+                }
+
+                return `
+                    <button onclick="selectMode('${modeKey}')"
+                            class="w-full text-left flex items-start gap-3 p-1.5 rounded-lg transition ${isSelected ? "bg-sky-500/10" : "hover:bg-white/5"}">
+                        <span class="${isSelected ? "text-[#38BDF8]" : "text-sky-400/80"} mt-0.5 shrink-0">
+                            ${meta.icon}
+                        </span>
+                        <div class="min-w-0">
+                            <div class="font-display font-medium text-[13.5px] ${isSelected ? "text-white" : "text-slate-100"} leading-snug">
+                                ${meta.label}
+                            </div>
+                            <div class="text-[11px] text-slate-400 leading-snug mt-0.5">
+                                ${accessText}
+                            </div>
+                        </div>
+                    </button>
+                `;
+            }).join("");
+
+            // Update bottom note dynamically based on current config state
+            const wildcardModes = modeKeys.filter(m => config.modes[m] === "*").map(m => MODE_META[m]?.label || m);
+            const emptyModes = modeKeys.filter(m => Array.isArray(config.modes[m]) && config.modes[m].length === 0).map(m => MODE_META[m]?.label || m);
+            const parts = [];
+            if (wildcardModes.length) {
+                parts.push(`${wildcardModes.join(" and ")} ${wildcardModes.length > 1 ? "have" : "has"} unrestricted access to all tools.`);
+            }
+            if (emptyModes.length) {
+                parts.push(`${emptyModes.join(", ")} currently ${emptyModes.length > 1 ? "have" : "has"} no tools configured.`);
+            }
+            document.getElementById("modeAccessFooterNote").textContent = parts.join(" ") || "All modes use explicit tool allowlists.";
+        }
+
+        // 5. Tiers, Router & Budget Tab
+        function renderTiersAndRouter() {
+            document.getElementById("escalateAfterInput").value = config.router.escalate_after;
+            const dBtn = document.getElementById("downgradeTrivialBtn");
+            dBtn.className = `neon-switch ${config.router.downgrade_trivial ? "on" : ""}`;
+
+            document.getElementById("budgetUsdInput").value = config.budget.usd;
+            document.getElementById("pricesCountLabel").textContent = `${Object.keys(config.budget.prices || {}).length} entries`;
+
+            const grid = document.getElementById("tiersMatrixGrid");
+            const allToolCount = Object.keys(config.tools).length;
+            grid.innerHTML = Object.keys(config.tiers).map(ctx => {
+                const current = config.tiers[ctx];
+                const isSelected = ctx === activeTierContext;
+                const modeTools = getToolsForContext(ctx);
+                const badgeText = modeTools === "*" ? `* (${allToolCount})` : `${modeTools.length} tools`;
+
+                return `
+                    <div onclick="selectTierContext('${ctx}')"
+                         class="cursor-pointer rounded-xl p-2.5 space-y-1.5 transition ${isSelected ? 'bg-sky-500/15 border border-[#00B4FF] shadow-[0_0_16px_rgba(0,180,255,0.2)]' : 'bg-[#04112B]/90 border border-sky-400/20 hover:border-sky-400/45'}">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono text-[12px] font-semibold text-white">${ctx}</span>
+                            <span class="font-mono text-[10px] px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-300">${badgeText}</span>
+                        </div>
+                        <select onchange="event.stopPropagation(); updateTierKey('${ctx}', this.value)"
+                                onclick="event.stopPropagation()"
+                                class="w-full bg-[#020817] border border-sky-400/25 focus:border-[#00B4FF] rounded-lg px-2 py-1 font-mono text-[11px] text-sky-200 outline-none">
+                            ${TIER_CHOICES.map(t => `<option value="${t}" ${t === current ? "selected" : ""}>${t}</option>`).join("")}
+                        </select>
+                    </div>
+                `;
+            }).join("");
+
+            renderTierToolChips();
+        }
+
+        function getToolsForContext(ctx) {
+            if (Object.prototype.hasOwnProperty.call(config.modes, ctx)) {
+                return config.modes[ctx];
+            }
+            // Extra contexts (research, review, voice, ambient, guest) inherit from their mapped tier's primary mode or explicit override
+            const mappedTier = config.tiers[ctx];
+            const tierToDefaultMode = {
+                base: "chat",
+                think: "plan",
+                terminal: "terminal",
+                code: "code",
+                main: "plan",
+                deep: "plan",
+                fast: "chat",
+                utility: "chat"
+            };
+            const fallbackMode = tierToDefaultMode[mappedTier] || "chat";
+            return config.modes[fallbackMode];
+        }
+
+        function selectTierContext(ctx) {
+            activeTierContext = ctx;
+            renderTiersAndRouter();
+        }
+
+        function renderTierToolChips() {
+            const ctx = activeTierContext;
+            const tierModel = config.tiers[ctx];
+            const isDirectMode = Object.prototype.hasOwnProperty.call(config.modes, ctx);
+            const toolList = getToolsForContext(ctx);
+            const isWildcard = toolList === "*";
+
+            document.getElementById("selectedTierContextLabel").textContent = ctx;
+            document.getElementById("selectedTierModelLabel").textContent = tierModel;
+            document.getElementById("tierContextNote").innerHTML = isDirectMode
+                ? `Directly editing <span class="font-mono text-sky-300">modes.${ctx}</span> (routed via <span class="font-mono text-sky-300">${tierModel}</span> tier). Click chips to add/remove.`
+                : `Context <span class="font-mono text-sky-300">${ctx}</span> uses tier <span class="font-mono text-sky-300">${tierModel}</span> &mdash; clicking a tool will promote <span class="font-mono text-sky-300">${ctx}</span> into an explicit mode allowlist.`;
+
+            const q = (document.getElementById("tierToolSearch").value || "").trim().toLowerCase();
+            const container = document.getElementById("tierToolChipsContainer");
+
+            const keys = Object.keys(config.tools).filter(k => {
+                if (!q) return true;
+                const t = config.tools[k];
+                return `${k} ${t.cmd} ${t.desc}`.toLowerCase().includes(q);
+            });
+
+            container.innerHTML = keys.map(k => {
+                const t = config.tools[k];
+                const active = isWildcard || (Array.isArray(toolList) && toolList.includes(k));
+                return `
+                    <button onclick="toggleToolForContext('${ctx}', '${k}')"
+                            title="${t.desc}"
+                            class="px-2.5 py-1 rounded-lg font-mono text-[11px] flex items-center gap-1.5 border transition ${active
+                                ? 'bg-sky-500/20 border-[#00B4FF] text-white shadow-[0_0_10px_rgba(0,180,255,0.2)]'
+                                : 'bg-[#030C20]/90 border-sky-400/15 text-slate-400 hover:border-sky-400/40 hover:text-slate-200'}">
+                        <span class="${active ? 'text-[#38BDF8]' : 'text-slate-500'}">${active ? '✓' : '+'}</span>
+                        <span>${t.cmd}</span>
+                    </button>
+                `;
+            }).join("");
+        }
+
+        function toggleToolForContext(ctx, toolKey) {
+            if (!Object.prototype.hasOwnProperty.call(config.modes, ctx)) {
+                const inherited = getToolsForContext(ctx);
+                config.modes[ctx] = inherited === "*" ? Object.keys(config.tools) : [...inherited];
+            } else if (config.modes[ctx] === "*") {
+                config.modes[ctx] = Object.keys(config.tools);
+            }
+
+            const arr = config.modes[ctx];
+            const idx = arr.indexOf(toolKey);
+            if (idx >= 0) {
+                arr.splice(idx, 1);
+            } else {
+                arr.push(toolKey);
+            }
+
+            if (ctx === "code" && config.ui && config.ui.code) {
+                config.ui.code.tools = [...arr];
+            }
+            renderAll();
+        }
+
+        function openContextInMainMatrix() {
+            if (!Object.prototype.hasOwnProperty.call(config.modes, activeTierContext)) {
+                const inherited = getToolsForContext(activeTierContext);
+                config.modes[activeTierContext] = inherited === "*" ? Object.keys(config.tools) : [...inherited];
+            }
+            activeMode = activeTierContext;
+            switchView("tools");
+            renderAll();
+        }
+
+        // State Handlers
+        function selectMode(modeKey) {
+            activeMode = modeKey;
+            activeTierContext = modeKey;
+            renderAll();
+        }
+
+        function toggleTool(toolKey) {
+            // If currently wildcard "*", convert to explicit list of all tools and toggle off the clicked tool
+            if (config.modes[activeMode] === "*") {
+                config.modes[activeMode] = Object.keys(config.tools).filter(k => k !== toolKey);
+                showToast(`Converted "${activeMode}" from "*" and removed ${toolKey}`);
+                renderAll();
+                return;
+            }
+
+            const list = config.modes[activeMode];
+            if (!Array.isArray(list)) return;
+
+            const idx = list.indexOf(toolKey);
+            if (idx >= 0) {
+                list.splice(idx, 1);
+            } else {
+                list.push(toolKey);
+            }
+            if (activeMode === "code" && config.ui && config.ui.code) {
+                config.ui.code.tools = [...list];
+            }
+            renderAll();
+        }
+
+        function setModeWildcard() {
+            config.modes[activeMode] = "*";
+            renderAll();
+            showToast(`Restored "${activeMode}" to unrestricted "*"`);
+        }
+
+        function toggleNewToolDrawer() {
+            document.getElementById("newToolDrawer").classList.toggle("hidden");
+        }
+
+        function addCustomToolToRegistry() {
+            const rawKey = document.getElementById("newToolKey").value.trim().replace(/\s+/g, "_");
+            let rawCmd = document.getElementById("newToolCmd").value.trim();
+            const rawDesc = document.getElementById("newToolDesc").value.trim();
+            const rawSource = document.getElementById("newToolSource").value.trim() || "custom_tool";
+
+            if (!rawKey) {
+                showToast("Enter a valid tool_key first", true);
+                return;
+            }
+            if (!rawCmd) rawCmd = `/${rawKey}`;
+            if (!rawCmd.startsWith("/")) rawCmd = `/${rawCmd}`;
+
+            config.tools[rawKey] = {
+                cmd: rawCmd,
+                desc: rawDesc || `Custom tool (${rawKey})`,
+                source: rawSource,
+                _custom: true
+            };
+
+            if (Array.isArray(config.modes[activeMode]) && !config.modes[activeMode].includes(rawKey)) {
+                config.modes[activeMode].push(rawKey);
+            }
+
+            document.getElementById("newToolKey").value = "";
+            document.getElementById("newToolCmd").value = "";
+            document.getElementById("newToolDesc").value = "";
+            document.getElementById("newToolSource").value = "";
+            document.getElementById("newToolDrawer").classList.add("hidden");
+
+            populateSourceDropdown();
+            renderAll();
+            showToast(`Added ${rawKey} (${rawCmd}) to ${activeMode}`);
+        }
+
+        function deleteCustomTool(toolKey) {
+            delete config.tools[toolKey];
+            Object.keys(config.modes).forEach(m => {
+                if (Array.isArray(config.modes[m])) {
+                    config.modes[m] = config.modes[m].filter(k => k !== toolKey);
+                }
+            });
+            populateSourceDropdown();
+            renderAll();
+            showToast(`Removed custom tool ${toolKey}`);
+        }
+
+        function handleEnableAllClick() {
+            const current = config.modes[activeMode];
+            if (current === "*") {
+                config.modes[activeMode] = Object.keys(config.tools);
+                renderAll();
+                showToast(`Converted "${activeMode}" from "*" to explicit array`);
+                return;
+            }
+
+            const search = document.getElementById("toolSearchInput").value.trim().toLowerCase();
+            const visibleKeys = Object.keys(config.tools).filter(key => {
+                const t = config.tools[key];
+                if (search && !`${key} ${t.cmd} ${t.desc} ${t.source}`.toLowerCase().includes(search)) return false;
+                return true;
+            });
+
+            const allVisibleOn = visibleKeys.every(k => current.includes(k));
+            if (allVisibleOn) {
+                const drop = new Set(visibleKeys);
+                config.modes[activeMode] = current.filter(k => !drop.has(k));
+            } else {
+                config.modes[activeMode] = [...new Set([...current, ...visibleKeys])];
+            }
+
+            if (activeMode === "code" && config.ui && config.ui.code) {
+                config.ui.code.tools = [...config.modes.code];
+            }
+            renderAll();
+        }
+
+        function updateModeTier(val) {
+            config.tiers[activeMode] = val;
+            renderAll();
+        }
+
+        function updateTierKey(ctx, val) {
+            config.tiers[ctx] = val;
+            renderAll();
+        }
+
+        function updateRouterFields() {
+            const num = parseInt(document.getElementById("escalateAfterInput").value, 10);
+            if (!isNaN(num) && num >= 1) {
+                config.router.escalate_after = num;
+                syncJsonEditor();
+            }
+        }
+
+        function toggleDowngradeTrivial() {
+            config.router.downgrade_trivial = !config.router.downgrade_trivial;
+            renderTiersAndRouter();
+            syncJsonEditor();
+        }
+
+        function updateBudgetField(val) {
+            const num = parseFloat(val);
+            config.budget.usd = isNaN(num) || num < 0 ? 0.0 : num;
+            syncJsonEditor();
+        }
+
+        // View Switching
+        function switchView(viewName) {
+            const panels = {
+                tools: document.getElementById("panelTools"),
+                tiers: document.getElementById("panelTiers"),
+                json: document.getElementById("panelJson")
+            };
+            const desktopBtns = {
+                tools: document.getElementById("viewBtnTools"),
+                tiers: document.getElementById("viewBtnTiers"),
+                json: document.getElementById("viewBtnJson")
+            };
+
+            Object.keys(panels).forEach(k => {
+                if (k === viewName) {
+                    panels[k].classList.remove("hidden");
+                    desktopBtns[k].className = "px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/30 transition" + (k === "json" ? " font-mono" : "");
+                } else {
+                    panels[k].classList.add("hidden");
+                    desktopBtns[k].className = "px-2.5 py-1 rounded-full text-slate-400 hover:text-slate-200 transition" + (k === "json" ? " font-mono" : "");
+                }
+            });
+
+            if (viewName === "json") syncJsonEditor();
+            if (viewName === "tiers") renderTiersAndRouter();
+        }
+
+        // JSON Sync & Clipboard
+        function syncJsonEditor() {
+            const cleanExport = JSON.parse(JSON.stringify(config));
+            Object.keys(cleanExport.tools).forEach(k => delete cleanExport.tools[k]._custom);
+            document.getElementById("jsonEditorBox").value = JSON.stringify(cleanExport, null, 2);
+        }
+
+        function copyStrictJson() {
+            const box = document.getElementById("jsonEditorBox");
+            box.select();
+            document.execCommand("copy");
+            showToast("Copied freeda_tools.json");
+        }
+
+        function applyStrictJson() {
+            try {
+                const parsed = JSON.parse(document.getElementById("jsonEditorBox").value);
+                if (!parsed.modes || !parsed.tools || !parsed.tiers) {
+                    throw new Error("Missing modes, tools, or tiers keys.");
+                }
+                config = parsed;
+                if (!config.modes[activeMode]) {
+                    activeMode = Object.keys(config.modes)[0];
+                }
+                populateSourceDropdown();
+                renderAll();
+                showToast("Applied JSON updates");
+            } catch (err) {
+                showToast("Invalid JSON: " + err.message, true);
+            }
+        }
+
+        function updateFooterPill() {
+            const total = Object.keys(config.tools).length;
+            const val = config.modes[activeMode];
+            const pill = document.getElementById("footerModeCountPill");
+            pill.textContent = val === "*"
+                ? `${activeMode}: * (${total} tools)`
+                : `${activeMode}: ${Array.isArray(val) ? val.length : 0} / ${total}`;
+        }
+
+        function resetToStrictDefaults() {
+            config = JSON.parse(JSON.stringify(STRICT_FREEDA_CONFIG));
+            activeMode = "chat";
+            populateSourceDropdown();
+            renderAll();
+            showToast("Reset to default freeda_tools.json");
+        }
+
+        function saveStrictConfiguration() {
+            syncJsonEditor();
+            showToast(`Saved ${activeMode} & freeda_tools.json`);
+        }
+
+        let toastTimer = null;
+        function showToast(msg, isError = false) {
+            const el = document.getElementById("statusToast");
+            el.textContent = msg;
+            el.className = isError
+                ? "text-[11.5px] font-medium px-2.5 py-1 rounded-lg text-rose-300 bg-rose-500/15 border border-rose-400/35"
+                : "text-[11.5px] font-medium px-2.5 py-1 rounded-lg text-sky-200 bg-sky-500/15 border border-sky-400/35";
+            el.classList.remove("hidden");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+        }
+
+        window.onload = function () {
+            populateSourceDropdown();
+            renderAll();
+        };
+    </script>
+</body>
+</html>
