@@ -223,3 +223,54 @@ def test_inbox_refresh_fills_the_cache(inbox_cache, monkeypatch):
     out = inbox_cache.WorkspaceApi().inbox_refresh()
     assert out["ok"] is True and out["count"] == 1
     assert "Hi" in inbox_cache.WorkspaceApi().home_html()
+
+
+class _FlakyMessages:
+    """Fails the first list with a socket read timeout, then succeeds."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def list(self, **kwargs):
+        self.calls += 1
+        attempt = self.calls
+
+        class _Exec:
+            def execute(self):
+                if attempt == 1:
+                    raise TimeoutError("The read operation timed out")
+                return {"messages": [{"id": "m1"}]}
+
+        return _Exec()
+
+    def get(self, userId, id, format, metadataHeaders):
+        class _Exec:
+            def execute(self):
+                return {"snippet": "hi", "payload": {"headers": [
+                    {"name": "From", "value": "a@b.c"},
+                    {"name": "Subject", "value": "Retried"},
+                    {"name": "Date", "value": "Wed, 26 Nov 2026 10:00:00 +0300"}]}}
+
+        return _Exec()
+
+
+class _FlakyUsers:
+    def __init__(self):
+        self._messages = _FlakyMessages()
+
+    def messages(self):
+        return self._messages
+
+
+class _FlakyService:
+    def __init__(self):
+        self._users = _FlakyUsers()
+
+    def users(self):
+        return self._users
+
+
+def test_fetch_retries_once_after_a_transient_timeout():
+    rows, error = gmail_inbox.fetch(limit=5, service=_FlakyService())
+    assert error == ""
+    assert [r["subject"] for r in rows] == ["Retried"]
