@@ -13,6 +13,21 @@
 - Rollback: revert the commit.
 - References: decision 0194; plan §13 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
 
+## 2026-12-14 — Gmail reads are bounded and retried (no more "read operation timed out")
+
+- Why: the owner hit "Could not read Gmail: TimeoutError: The read operation timed out" in the
+  Home inbox widget — the Gmail service had no HTTP timeout and no retry, so a stalled socket read
+  failed unbounded.
+- What changed: `gmail_client.build_service()` builds with an explicit
+  `AuthorizedHttp(creds, httplib2.Http(timeout=HTTP_TIMEOUT))` (20 s) and `static_discovery=True`
+  (no discovery download); `gmail_inbox.fetch()` retries once. Applies to the widget, the `email`
+  tool and the notice loop.
+- Flags: none.
+- Verification (2026-12-14): `tests/test_gmail_auth.py` + `tests/test_home_inbox.py` (**20**); a
+  live fetch (3.7 s, 5 rows); full suite **1,531 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0195.
+
 ## 2026-12-14 — Outlook mail in the Home inbox widget
 
 - Why: the owner clarified that the **Home inbox widget** (not the `email` tool)
