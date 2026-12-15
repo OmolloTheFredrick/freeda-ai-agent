@@ -46,9 +46,17 @@ def _patch_dead_token(monkeypatch, tmp_path):
     return token
 
 
-def test_dead_token_is_treated_as_no_token(monkeypatch, tmp_path):
-    """interactive=False raises FileNotFoundError, not RefreshError."""
+def test_a_rejected_refresh_asks_for_reconnect(monkeypatch, tmp_path):
+    """interactive=False raises ReauthRequired (a reconnect hint), not RefreshError."""
     _patch_dead_token(monkeypatch, tmp_path)
+    with pytest.raises(gmail_client.ReauthRequired) as exc:
+        gmail_client.authorize(interactive=False)
+    assert "gmail_client.py auth" in str(exc.value)
+
+
+def test_a_missing_token_is_a_plain_file_not_found(monkeypatch, tmp_path):
+    """No token at all stays FileNotFoundError (there is nothing to reconnect)."""
+    monkeypatch.setattr(gmail_client, "token_path", lambda: tmp_path / "missing.json")
     with pytest.raises(FileNotFoundError) as exc:
         gmail_client.authorize(interactive=False)
     assert "gmail_client.py auth" in str(exc.value)

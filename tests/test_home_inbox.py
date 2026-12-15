@@ -418,6 +418,100 @@ def test_the_toggle_and_persistence_are_wired(inbox_cache):
     assert "inbox-expanded" in page
 
 
+# ---------------------------------------------------------------------------
+# Fair merge (2026-12-15): both inboxes show, each newest-first
+# ---------------------------------------------------------------------------
+def _gmail_rows(n, *, start_ts=5000.0):
+    return [{"id": f"g{i}", "sender": f"g{i}@x.com", "subject": f"Gmail {i}",
+             "snippet": "", "when": "", "ts": start_ts - i, "read": False}
+            for i in range(n)]
+
+
+def _outlook_rows(n, *, start_ts=1000.0):
+    return [{"id": f"o{i}", "sender": f"o{i}@x.com", "subject": f"Outlook {i}",
+             "snippet": "", "when": "", "ts": start_ts - i, "read": False,
+             "source": "outlook",
+             "url": f"https://outlook.office.com/mail/id/o{i}"}
+            for i in range(n)]
+
+
+def test_merge_interleaves_the_two_sources():
+    import workspace
+
+    merged = workspace._merge_inbox_sources(
+        [_gmail_rows(2, start_ts=5000.0), _outlook_rows(2, start_ts=1000.0)], 15)
+    assert [r["id"] for r in merged] == ["g0", "o0", "g1", "o1"]
+
+
+def test_merge_keeps_a_single_source_in_its_own_order():
+    import workspace
+
+    merged = workspace._merge_inbox_sources([_gmail_rows(3, start_ts=5000.0)], 15)
+    assert [r["id"] for r in merged] == ["g0", "g1", "g2"]
+
+
+def test_merge_orders_unread_before_read_within_a_source():
+    import workspace
+
+    rows = [{"id": "read-newer", "ts": 9000.0, "read": True},
+            {"id": "unread", "ts": 1000.0, "read": False}]
+    merged = workspace._merge_inbox_sources([rows], 5)
+    assert [r["id"] for r in merged] == ["unread", "read-newer"]
+
+
+def test_both_inboxes_show_even_when_gmail_is_newer(inbox_cache, monkeypatch):
+    # 15 newer Gmail rows would crowd 3 older Outlook rows out of a pure time sort.
+    _on(monkeypatch, _gmail_rows(15, start_ts=5000.0))
+    _on_outlook(monkeypatch, _outlook_rows(3, start_ts=1000.0))
+    inbox_cache._inbox_cache_fetch()
+    inbox_cache._outlook_inbox_fetch()
+    page = inbox_cache.WorkspaceApi().home_html()
+    assert page.count(">Outlook</span>") == 3        # the quiet inbox is not hidden
+    assert "Gmail 0" in page
+    assert "15 unread" in page                        # 12 Gmail + 3 Outlook shown
+
+
+def test_the_merged_list_still_caps_at_fifteen(inbox_cache, monkeypatch):
+    _on(monkeypatch, _gmail_rows(15, start_ts=5000.0))
+    _on_outlook(monkeypatch, _outlook_rows(15, start_ts=1000.0))
+    inbox_cache._inbox_cache_fetch()
+    inbox_cache._outlook_inbox_fetch()
+    out = inbox_cache._gmail_inbox_html()
+    assert out["rows"].count("inbox-mail-row") == 15
+    assert out["rows"].count(">Outlook</span>") >= 7  # interleaved, not crowded out
+
+
+# ---------------------------------------------------------------------------
+# A rejected sign-in shows a reconnect hint, not a raw read error
+# ---------------------------------------------------------------------------
+def test_error_note_passes_the_reconnect_hint_through():
+    assert gmail_inbox.error_note(gmail_inbox.REAUTH_HINT) == gmail_inbox.REAUTH_HINT
+    assert gmail_inbox.error_note("TimeoutError: boom").startswith("Could not read Gmail:")
+
+
+def test_fetch_maps_a_rejected_token_to_the_hint(monkeypatch):
+    import gmail_client
+
+    def boom():
+        raise gmail_client.ReauthRequired(gmail_client.REAUTH_HINT)
+
+    monkeypatch.setattr(gmail_client, "build_service", boom)
+    rows, error = gmail_inbox.fetch()
+    assert rows == [] and error == gmail_inbox.REAUTH_HINT
+
+
+def test_a_rejected_sign_in_shows_the_reconnect_hint(inbox_cache, monkeypatch):
+    monkeypatch.setenv(gmail_inbox.ENV_FLAG, "1")
+    monkeypatch.setattr(gmail_inbox, "available", lambda: True)
+    monkeypatch.setattr(gmail_inbox, "fetch",
+                        lambda **kw: ([], gmail_inbox.REAUTH_HINT))
+    inbox_cache._inbox_cache_fetch()
+    page = inbox_cache.WorkspaceApi().home_html()
+    assert "Gmail needs reconnecting" in page
+    assert "gmail_client.py auth" in page
+    assert "Could not read Gmail:" not in page
+
+
 class _FlakyMessages:
     """Fails the first list with a socket read timeout, then succeeds."""
 

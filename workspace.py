@@ -4606,6 +4606,36 @@ def _inbox_more_html() -> str:
             'transition-colors cursor-pointer">Show more</button>')
 
 
+def _inbox_source_order(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One inbox's rows, unread first then newest first within each group."""
+    unread = sorted((r for r in rows if not r.get("read")),
+                    key=lambda r: float(r.get("ts") or 0.0), reverse=True)
+    read = sorted((r for r in rows if r.get("read")),
+                  key=lambda r: float(r.get("ts") or 0.0), reverse=True)
+    return unread + read
+
+
+def _merge_inbox_sources(buckets: list[list[dict[str, Any]]], cap: int) -> list[dict[str, Any]]:
+    """Interleave the inboxes so no single source crowds the others off the card.
+
+    Each bucket is one source's rows; it is ordered unread-first, newest-first by
+    :func:`_inbox_source_order`. We take one row per source in turn until ``cap`` is
+    reached, so a chatty inbox (many newer messages) cannot hide another inbox's
+    newest mail. A single non-empty source keeps its own order.
+    """
+    orders = [_inbox_source_order(b) for b in buckets if b]
+    merged: list[dict[str, Any]] = []
+    i = 0
+    while len(merged) < cap and any(i < len(order) for order in orders):
+        for order in orders:
+            if i < len(order):
+                merged.append(order[i])
+                if len(merged) >= cap:
+                    break
+        i += 1
+    return merged
+
+
 def _gmail_inbox_html() -> dict[str, str]:
     """The Home inbox card's live state, or the demo mode when the flag is off.
 
@@ -4628,7 +4658,8 @@ def _gmail_inbox_html() -> dict[str, str]:
         return {"mode": "live", "badge": "Not set up",
                 "rows": _inbox_note_html(hint), "refresh": "0", "more": ""}
 
-    sourced: list[dict[str, Any]] = []
+    gmail_rows: list[dict[str, Any]] = []
+    outlook_rows: list[dict[str, Any]] = []
     notes: list[str] = []
     stale = False
     cold = False
@@ -4638,14 +4669,14 @@ def _gmail_inbox_html() -> dict[str, str]:
             snap = dict(_INBOX_CACHE)
         grown = list(snap.get("rows") or [])
         gerr = str(snap.get("error") or "")
-        sourced += grown
+        gmail_rows = grown
         gcold = snap.get("status") != "ready"
         cold = cold or gcold
         stale = stale or gcold or (now - float(snap.get("at") or 0.0)) >= _INBOX_TTL
         if gerr and grown:
             notes.append("Gmail refresh failed: " + gerr)
         elif gerr:
-            notes.append("Could not read Gmail: " + gerr)
+            notes.append(gmail_inbox.error_note(gerr))
     else:
         notes.append(gmail_inbox.setup_hint() or "Gmail is not connected.")
 
@@ -4654,7 +4685,7 @@ def _gmail_inbox_html() -> dict[str, str]:
             osnap = dict(_OUTLOOK_INBOX_CACHE)
         orows = list(osnap.get("rows") or [])
         oerr = str(osnap.get("error") or "")
-        sourced += orows
+        outlook_rows = orows
         ocold = osnap.get("status") != "ready"
         cold = cold or ocold
         stale = stale or ocold or (now - float(osnap.get("at") or 0.0)) >= _OUTLOOK_INBOX_TTL
@@ -4665,11 +4696,7 @@ def _gmail_inbox_html() -> dict[str, str]:
     elif use_outlook:
         notes.append(outlook_inbox.setup_hint() or "Outlook is not connected.")
 
-    unread = sorted((r for r in sourced if not r.get("read")),
-                    key=lambda r: float(r.get("ts") or 0.0), reverse=True)
-    read = sorted((r for r in sourced if r.get("read")),
-                  key=lambda r: float(r.get("ts") or 0.0), reverse=True)
-    rows = (unread + read)[:_INBOX_EXPANDED]
+    rows = _merge_inbox_sources([gmail_rows, outlook_rows], _INBOX_EXPANDED)
     unread_shown = sum(1 for r in rows if not r.get("read"))
     refresh = "1" if (stale or cold) else "0"
 

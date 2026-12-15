@@ -49,6 +49,22 @@ SCOPES = [
     "https://www.googleapis.com/auth/gmail.modify",
 ]
 
+
+class ReauthRequired(RuntimeError):
+    """The saved token exists but its sign-in was rejected (revoked or expired).
+
+    Raised by :func:`authorize` when signing in again is the only fix, so a caller
+    can show a "reconnect Gmail" hint instead of a raw read error. A missing token
+    is still a plain :class:`FileNotFoundError`.
+    """
+
+
+#: The user-facing text for :class:`ReauthRequired` (shown by the Home inbox).
+REAUTH_HINT = (
+    "Gmail needs reconnecting: the saved sign-in was rejected or expired. "
+    "Run `python gmail_client.py auth` on the Mac to sign in again."
+)
+
 CLIENT_SECRET_ENV = "FREEDA_GMAIL_CLIENT_SECRET"
 TOKEN_ENV = "FREEDA_GMAIL_TOKEN"
 
@@ -198,7 +214,8 @@ def authorize(interactive: bool = True, port: int = 0):
     """Run the installed-app OAuth flow and persist the token.
 
     ``interactive=False`` only loads an existing token (refreshing it when
-    needed) and raises ``FileNotFoundError`` when there is none.
+    needed); it raises :class:`ReauthRequired` when the saved sign-in was rejected,
+    and :class:`FileNotFoundError` when there is no token at all.
     """
     from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
@@ -207,6 +224,7 @@ def authorize(interactive: bool = True, port: int = 0):
 
     token = token_path()
     creds = None
+    reauth = False
     # Only reuse a token whose recorded scopes cover what we need; a token from
     # before a scope change is still "valid", but cannot do the new work.
     if token.is_file() and _scopes_ok():
@@ -219,15 +237,18 @@ def authorize(interactive: bool = True, port: int = 0):
         try:
             creds.refresh(Request())
         except RefreshError:
-            # Expired, revoked, or issued for a different OAuth client: treat
-            # the saved token as absent so `auth` can start a fresh login
-            # instead of crashing before the browser step.
+            # Expired, revoked, or issued for a different OAuth client: the saved
+            # token is unusable, so surface a reconnect hint (interactively, fall
+            # through to a fresh login rather than dying before the browser step).
             creds = None
+            reauth = True
     if creds and creds.valid:
         _save_token(creds)
         return creds
 
     if not interactive:
+        if reauth:
+            raise ReauthRequired(REAUTH_HINT)
         raise FileNotFoundError(
             f"no usable Gmail token at {token} for scopes {SCOPES}; "
             "run `python gmail_client.py auth`"

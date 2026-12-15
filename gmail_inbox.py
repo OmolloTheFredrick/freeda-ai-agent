@@ -14,9 +14,15 @@ from __future__ import annotations
 import os
 from typing import Any, Optional
 
+import gmail_client
+
 #: The Home inbox flag. Off means the widget keeps its demo body.
 ENV_FLAG = "FREEDA_HOME_INBOX"
 _TRUE = {"1", "true", "yes", "on"}
+
+#: Shown by the widget when the saved Gmail sign-in was rejected (see
+#: :class:`gmail_client.ReauthRequired`): re-running ``auth`` is the only fix.
+REAUTH_HINT = gmail_client.REAUTH_HINT
 
 #: Newest unread inbox mail. The owner chose this over the needs-action
 #: heuristic in ``recent_updates.EMAIL_NEEDS_ACTION_QUERY`` (2026-12-11).
@@ -89,7 +95,8 @@ def fetch(limit: int = 5, query: str = "", *, service=None) -> tuple[list[dict[s
 
     Each row is ``{id, sender, subject, snippet, when, ts, read}`` (metadata only,
     no message bodies). Retries once on a transient failure (a stalled Gmail read).
-    Never raises: a failure returns ``([], "<reason>")``.
+    Never raises: a failure returns ``([], "<reason>")``, and a rejected sign-in
+    returns ``([], REAUTH_HINT)``.
     """
     try:
         count = max(1, min(int(limit or 5), MAX_LIMIT))
@@ -122,6 +129,10 @@ def fetch(limit: int = 5, query: str = "", *, service=None) -> tuple[list[dict[s
                     "read": "UNREAD" not in (full.get("labelIds") or []),
                 })
             return rows, ""
+        except gmail_client.ReauthRequired:
+            # A revoked/expired sign-in will not fix itself on retry; surface the
+            # reconnect hint as the reason so the widget can show it verbatim.
+            return [], REAUTH_HINT
         except Exception as exc:  # noqa: BLE001 - a read must never break the caller
             last = f"{type(exc).__name__}: {exc}"
     return [], last
@@ -130,3 +141,15 @@ def fetch(limit: int = 5, query: str = "", *, service=None) -> tuple[list[dict[s
 def items(limit: int = 5, query: str = "", *, service=None) -> list[dict[str, Any]]:
     """The rows only; a failure is an empty list (see :func:`fetch` for the reason)."""
     return fetch(limit=limit, query=query, service=service)[0]
+
+
+def error_note(error: str) -> str:
+    """A short, user-facing note for a Gmail read failure.
+
+    A rejected sign-in (:data:`REAUTH_HINT`) is actionable, so it is shown verbatim
+    as a "reconnect" hint; any other failure keeps its reason after a label.
+    """
+    text = str(error or "")
+    if text == REAUTH_HINT:
+        return text
+    return "Could not read Gmail: " + text
