@@ -1,3 +1,15 @@
+## 2026-12-15 — Gmail rows get a source chip like the Outlook ones
+
+- Why: the merged list showed a violet "Outlook" chip but Gmail rows had none, so a
+  mixed list was hard to scan by source.
+- What changed: `workspace._inbox_rows_html` now gives Gmail rows a sky "Gmail" chip
+  (`bg-sky-500/15 border-sky-400/30 text-sky-300`) mirroring the Outlook one.
+- Flags: none.
+- Verification (2026-12-15): `tests/test_home_inbox.py` + `tests/test_gmail_auth.py`
+  (**43**).
+- Rollback: revert the commit.
+- References: decision 0196; plan §14 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
 ## 2026-12-15 — The Home inbox shows both accounts, and a rejected Gmail sign-in says so
 
 - Why: after re-authorizing Gmail the owner saw only Outlook rows; and once Gmail

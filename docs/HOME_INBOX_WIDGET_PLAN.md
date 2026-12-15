@@ -339,6 +339,8 @@ filter or search, and not a mailbox manager — it stays read-only metadata.
   rejected saved sign-in from a missing token (still `FileNotFoundError`).
   `gmail_inbox.fetch` returns `REAUTH_HINT`, and `gmail_inbox.error_note` renders it
   verbatim as a "reconnect" hint.
+- **Label both sources.** Gmail rows now carry a sky "Gmail" chip mirroring the
+  violet "Outlook" one, so a mixed list reads at a glance.
 
 ### 14.3 Files changed
 
