@@ -4551,9 +4551,10 @@ def _inbox_note_html(text: str) -> str:
 def _inbox_rows_html(rows: list[dict[str, Any]], now: float) -> str:
     """The newest threads as rows: subject, sender + snippet, and relative age.
 
-    Gmail rows link to Gmail with a sky dot; Outlook rows (``source == "outlook"``)
-    link to Outlook with a violet chip. Read rows are dimmed with a grey dot. Rows
-    past ``_INBOX_PREVIEW`` carry ``inbox-extra hidden`` so "Show more" reveals them.
+    Gmail rows link to Gmail with a sky dot and a sky "Gmail" chip; Outlook rows
+    (``source == "outlook"``) link to Outlook with a violet dot and chip. Read rows
+    are dimmed with a grey dot. Rows past ``_INBOX_PREVIEW`` carry ``inbox-extra
+    hidden`` so "Show more" reveals them.
     """
     import html as _html
 
@@ -4576,7 +4577,9 @@ def _inbox_rows_html(rows: list[dict[str, Any]], now: float) -> str:
         else:
             href = "https://mail.google.com/mail/u/0/#inbox/" + mid
             dot = "bg-[#38bdf8]"
-            tag = ""
+            tag = ('<span class="ml-2 px-1.5 py-0.5 rounded bg-sky-500/15 '
+                   'border border-sky-400/30 text-[10px] font-mono text-sky-300 '
+                   'align-middle">Gmail</span>')
         if is_read:
             dot = "bg-[#3b4a63]"
         row_class = ("inbox-mail-row py-3 flex items-start justify-between gap-3 "

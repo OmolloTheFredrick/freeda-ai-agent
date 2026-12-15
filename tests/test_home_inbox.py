@@ -329,6 +329,15 @@ def test_outlook_off_keeps_the_gmail_only_view(inbox_cache, monkeypatch):
     assert "1 unread" in page
 
 
+def test_gmail_rows_carry_a_gmail_pill(inbox_cache, monkeypatch):
+    _on(monkeypatch, [{"id": "m1", "sender": "g@x.com", "subject": "Pill me",
+                       "snippet": "", "when": "", "ts": time.time()}])
+    inbox_cache._inbox_cache_fetch()
+    page = inbox_cache.WorkspaceApi().home_html()
+    assert ">Gmail</span>" in page                 # a pill like the Outlook rows
+    assert ">Outlook</span>" not in page
+
+
 def test_outlook_rows_are_escaped(inbox_cache, monkeypatch):
     _on(monkeypatch, [])
     _on_outlook(monkeypatch, [{"id": "o1", "sender": "e@x.com",
