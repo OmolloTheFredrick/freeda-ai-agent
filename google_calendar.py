@@ -130,13 +130,16 @@ def fetch_events(start_iso: str, end_iso: str, limit: int = 50, *, service=None
 def _line(row: dict[str, Any]) -> str:
     import time
 
+    start = int(row.get("start") or 0)
+    day = time.strftime("%a %d %b", time.localtime(start)) if start else ""
+    prefix = f"{day} " if (day and day != time.strftime("%a %d %b", time.localtime())) else ""
     if row.get("all_day"):
         when = "All day"
     else:
-        when = time.strftime("%H:%M", time.localtime(int(row.get("start") or 0)))
+        when = time.strftime("%H:%M", time.localtime(start))
         if row.get("end"):
             when += "–" + time.strftime("%H:%M", time.localtime(int(row["end"])))
-    bits = [when, str(row.get("subject") or "")]
+    bits = [prefix + when, str(row.get("subject") or "")]
     if row.get("location"):
         bits.append(str(row["location"]))
     if row.get("meet"):

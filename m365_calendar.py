@@ -104,13 +104,20 @@ def events_text(start_iso: str, end_iso: str, limit: int = 50) -> str:
 
 
 def _line(row: dict[str, Any]) -> str:
+    start = row["start"]
+    day = time.strftime("%a %d %b", time.localtime(start)) if start else ""
+    prefix = f"{day} " if (day and day != _day_today()) else ""
     if row["all_day"]:
-        when = time.strftime("%Y-%m-%d", time.localtime(row["start"])) if row["start"] else ""
+        when = "All day" if start else ""
     else:
         when = f"{_hhmm(row['start'])}–{_hhmm(row['end'])}"
     tags = [t for t in (row["location"], "Teams" if row["teams"] else "") if t]
-    line = f"- {when} {row['subject']}"
+    line = f"- {prefix}{when} {row['subject']}"
     return line + ("  (" + " · ".join(tags) + ")" if tags else "")
+
+
+def _day_today() -> str:
+    return time.strftime("%a %d %b", time.localtime(time.time()))
 
 
 # -- writes (the tool runs these only after an approval card) ---------------

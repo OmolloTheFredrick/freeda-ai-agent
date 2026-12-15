@@ -91,7 +91,10 @@ def _human(epoch: Any, *, clock_only: bool = False) -> str:
 
 
 def _line(row: dict[str, Any]) -> str:
-    when = "All day" if row.get("all_day") else _human(row.get("start"), clock_only=True)
+    start = row.get("start")
+    day = _day_label(start)
+    prefix = f"{day} " if (day and day != _day_label(time.time())) else ""
+    when = "All day" if row.get("all_day") else _human(start, clock_only=True)
     label = {"event": "Event", "reminder": "Reminder", "task": "Task"}[row["kind"]]
     extra = []
     if row.get("end") and not row.get("all_day"):
@@ -99,7 +102,7 @@ def _line(row: dict[str, Any]) -> str:
     if row.get("detail"):
         extra.append(str(row["detail"]))
     tail = f" ({', '.join(extra)})" if extra else ""
-    return f"- {when} [{label}] {row['title']}{tail}"
+    return f"- {prefix}{when} [{label}] {row['title']}{tail}"
 
 
 def _source(args: dict) -> str:
