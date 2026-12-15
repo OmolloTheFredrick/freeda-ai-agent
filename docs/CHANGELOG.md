@@ -1,3 +1,17 @@
+## 2026-12-15 — Home refreshes on a visibility-gated 60 s timer
+
+- Why: the inbox and calendar caches were pull-only, so an open Home could show
+  data older than the 120 s TTL indefinitely (nothing re-rendered it).
+- What changed: `workspace_improvements.html` re-renders Home every 60 s
+  (`HOME_REFRESH_MS`) **only** while the Home view is visible and the window is not
+  backgrounded, pulling `home_html` through the existing bridge and restoring the
+  iframe scroll position. No backend scheduler, no new flag.
+- Flags: none.
+- Verification (2026-12-15): `tests/test_workspace_improved.py` (+1); full suite
+  **1,555 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0197; plan §15 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
 ## 2026-12-15 — Gmail rows get a source chip like the Outlook ones
 
 - Why: the merged list showed a violet "Outlook" chip but Gmail rows had none, so a

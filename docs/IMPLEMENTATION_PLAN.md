@@ -1642,30 +1642,34 @@ Status: built 2026-12-11 behind `FREEDA_HOME_INBOX` (default off). Plan:
   counts are not fetched from Gmail.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py tests/test_workspace_improved.py -q`.
 
-### Home inbox follow-ons — Outlook, expandable list, Gmail fix, fair merge — done (0193–0196)
+### Home inbox follow-ons — Outlook, expandable list, Gmail fix, fair merge, periodic Home refresh — done (0193–0197)
 
 Status: built 2026-12-14 → 2026-12-15 on `feat/home-inbox` — the inbox branches
 (`feat/home-inbox-widget`, `feat/home-inbox-outlook`, `feat/home-inbox-expandable`,
 `fix/gmail-read-timeout`, the two `docs/home-inbox-*` plan branches) consolidated
-into this one branch. Plan: `docs/HOME_INBOX_WIDGET_PLAN.md` §12–§14.
+into this one branch. Plan: `docs/HOME_INBOX_WIDGET_PLAN.md` §12–§15.
 
 - Flags: none new (`FREEDA_HOME_INBOX` + `FREEDA_OFFICE_365`).
 - Commits: `7487e13`, `d447098` (Outlook, 0193); `61102cf`, `0e8c1f1` (expandable,
   0194); `a156511`, `42cdd9e` (Gmail read fix, 0195); `4e00783` (fair merge +
-  reconnect hint, 0196); consolidation merges `072cbdb`, `8fa5518`.
+  reconnect hint, 0196); the Home refresh timer (0197); consolidation merges
+  `072cbdb`, `8fa5518`.
 - What shipped: the card reads the Outlook inbox too (`outlook_inbox.py` over
   `o365_list_mail`); the merged list expands 5 → "Show more" → scrollable 15 with
-  the state remembered; Gmail reads are bounded and retried; and the two inboxes
-  are interleaved so neither crowds the other off the cap, while a rejected Gmail
-  sign-in shows a "Gmail needs reconnecting" hint (`gmail_client.ReauthRequired`).
+  the state remembered; Gmail reads are bounded and retried; the two inboxes are
+  interleaved so neither crowds the other off the cap; a rejected Gmail sign-in
+  shows a "Gmail needs reconnecting" hint (`gmail_client.ReauthRequired`); and the
+  Home view re-renders on a visibility-gated 60 s timer so the pull-based caches
+  are re-read while it is open.
 - Verification (2026-12-15): `tests/test_home_inbox.py` + `tests/test_gmail_auth.py`
-  **42 passed**; full suite **1,553 passed, 5 failed** (the same five pre-existing).
+  **42 passed**, `tests/test_workspace_improved.py` +1; full suite **1,555 passed,
+  5 failed** (the same five pre-existing).
 - Flag-off behaviour: unchanged.
-- Decisions: 0193, 0194, 0195, 0196.
+- Decisions: 0193, 0194, 0195, 0196, 0197.
 - Deviations from the plan: §14 supersedes §13.2's "sort by time, cap 15" merge with
   a fair per-source interleave (0196).
 - Open items: none from these; the widget stays owner-only, read-only metadata.
-- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py tests/test_gmail_auth.py -q`.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py tests/test_gmail_auth.py tests/test_workspace_improved.py -q`.
 
 ### Outlook mail in the email tool (middle path) — reads + card-gated writes done (0187, 0188)
 

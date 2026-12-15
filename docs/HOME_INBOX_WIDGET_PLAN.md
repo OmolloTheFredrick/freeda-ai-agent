@@ -366,3 +366,27 @@ PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py tests/test_gmai
 Not a change to the fetch window or the 15 cap, and not a live re-auth from the card —
 the hint still points at `python gmail_client.py auth` on the Mac.
 
+## 15. Periodic Home refresh (2026-12-15)
+
+- Status: **built** (decision 0197).
+- Why: the widget caches are pull-based with a 120 s TTL, and `showHome` renders
+  Home only once, so an open Home could show stale data indefinitely.
+
+### 15.1 Design
+
+- `workspace_improvements.html` runs `setInterval(refreshHomeIfVisible, 60000)`
+  (`HOME_REFRESH_MS`). It returns early unless the Home view is displayed
+  (`homeView.style.display !== 'none'`) and the window is not backgrounded
+  (`!document.hidden`), so a hidden Home does no work.
+- On a tick it re-fetches `home_html` through the existing bridge and swaps the
+  iframe, so the 120 s TTL is re-evaluated and a stale cache is pulled. The iframe
+  scroll position is restored after the reload.
+- No backend change and no flag: this is the desktop workspace page (the Home iframe
+  host), not the mobile bridge.
+
+### 15.2 Verification (2026-12-15)
+
+`tests/test_workspace_improved.py` string-hook test
+(`test_home_refreshes_on_a_visibility_gated_timer`); full suite **1,555 passed /
+5 failed** (the same five pre-existing).
+
