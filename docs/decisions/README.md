@@ -92,6 +92,7 @@ Format follows the spec: question, finding, consequence.
 - `0193-outlook-mail-in-home-inbox.md` — the Home inbox widget also reads the Outlook inbox (`outlook_inbox.py` over `o365_list_mail`), merged beside Gmail with a violet "Outlook" chip when `FREEDA_HOME_INBOX` and `FREEDA_OFFICE_365` are both on.
 - `0194-home-inbox-expandable.md` — the Home inbox lists the newest messages across Gmail + Outlook (unread first, then read), showing 5 with a "Show more" button that expands to a scrollable 15 (state remembered) — read rows dimmed.
 - `0195-gmail-read-timeout.md` — Gmail reads are bounded (`AuthorizedHttp` + `httplib2.Http(timeout=20)`, `static_discovery=True`) and retried once, so a stalled socket read no longer fails as "read operation timed out".
+- `0196-home-inbox-fair-merge-and-reconnect-hint.md` — the Home inbox interleaves Gmail and Outlook so neither crowds the other off the 15-row cap, and a rejected Gmail sign-in shows a "Gmail needs reconnecting" hint (`gmail_client.ReauthRequired`) instead of a raw read error.
 
 ## Template
 

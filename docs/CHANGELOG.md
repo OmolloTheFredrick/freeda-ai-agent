@@ -1,3 +1,20 @@
+## 2026-12-15 — The Home inbox shows both accounts, and a rejected Gmail sign-in says so
+
+- Why: after re-authorizing Gmail the owner saw only Outlook rows; and once Gmail
+  worked, a pure time sort let 15 newer Gmail rows hide 3 older Outlook rows.
+- What changed: `workspace._merge_inbox_sources` interleaves Gmail and Outlook one
+  row per source in turn (each unread-first, newest-first) up to `_INBOX_EXPANDED`,
+  so a chatty inbox no longer crowds the other off the card. `gmail_client`
+  gains `ReauthRequired` + `REAUTH_HINT` to tell a rejected saved sign-in apart from
+  a missing token (still `FileNotFoundError`); `gmail_inbox.error_note` shows the
+  hint verbatim, so the card reads "Gmail needs reconnecting: … run
+  `python gmail_client.py auth`" instead of a raw read error.
+- Flags: none new (`FREEDA_HOME_INBOX` + `FREEDA_OFFICE_365`).
+- Verification (2026-12-15): `tests/test_home_inbox.py` + `tests/test_gmail_auth.py`
+  (**42**); full suite **1,553 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0196; plan §14 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
 ## 2026-12-14 — The Home inbox list expands from 5 to 15
 
 - Why: the owner asked the inbox widget to show the newest 5 across all inboxes with a "Show more"

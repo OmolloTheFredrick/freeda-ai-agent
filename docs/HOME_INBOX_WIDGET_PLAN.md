@@ -309,3 +309,58 @@ restarted (both load `workspace.py`).
 
 Not pagination or fetch-on-demand (all 15 render up front), not a per-account
 filter or search, and not a mailbox manager — it stays read-only metadata.
+
+## 14. A fair merge across inboxes + a reconnect hint (scope, 2026-12-15)
+
+- Status: **built 2026-12-15** (decision 0196). This **deviates from §13.2**
+  ("merge, sort by time desc, cap 15"); it supersedes that merge rule.
+- Basis: the owner saw the card show only Outlook after re-authorizing Gmail, then
+  asked why newer Gmail mail was missing.
+
+### 14.1 Current state (evidence)
+
+- `_gmail_inbox_html` (`workspace.py`) built one flat list, sorted purely by time and
+  capped at `_INBOX_EXPANDED = 15`. A live check (2026-12-15) with 15 Gmail + 15
+  Outlook unread rows produced **15 Gmail, 0 Outlook**, because every Gmail row was
+  newer than every Outlook row.
+- `gmail_client.is_configured()` reads the token **file and scopes** only, so a saved
+  token with a revoked refresh token still counts as configured; the read then raised
+  `FileNotFoundError: no usable Gmail token …` (`authorize(interactive=False)`), shown
+  as a raw "Could not read Gmail: …".
+
+### 14.2 Design
+
+- **Interleave the sources.** `_merge_inbox_sources` takes one row per source in turn
+  (each source ordered unread-first, newest-first by `_inbox_source_order`) until
+  `_INBOX_EXPANDED`, so a chatty inbox cannot hide another's newest mail. One
+  non-empty source keeps its own order; the total still caps at 15 and the mini still
+  shows the first `_INBOX_PREVIEW`.
+- **Name the rejection.** `gmail_client.ReauthRequired` (with `REAUTH_HINT`) separates a
+  rejected saved sign-in from a missing token (still `FileNotFoundError`).
+  `gmail_inbox.fetch` returns `REAUTH_HINT`, and `gmail_inbox.error_note` renders it
+  verbatim as a "reconnect" hint.
+
+### 14.3 Files changed
+
+| File | Change |
+| --- | --- |
+| `gmail_client.py` | `ReauthRequired`, `REAUTH_HINT`; `authorize(interactive=False)` raises `ReauthRequired` on a rejected refresh |
+| `gmail_inbox.py` | `error_note`; `fetch` maps `ReauthRequired` → `REAUTH_HINT`; re-exports `REAUTH_HINT` |
+| `workspace.py` | `_inbox_source_order`, `_merge_inbox_sources`; `_gmail_inbox_html` interleaves sources and uses `gmail_inbox.error_note` |
+| `tests/test_home_inbox.py` | fair-merge + reconnect-hint tests |
+| `tests/test_gmail_auth.py` | a rejected refresh raises `ReauthRequired`; a missing token stays `FileNotFoundError` |
+
+### 14.4 Verification (2026-12-15)
+
+```
+PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py tests/test_gmail_auth.py -q
+```
+
+`tests/test_home_inbox.py` + `tests/test_gmail_auth.py` **42 passed**; full suite
+**1,553 passed / 5 failed** (the same five pre-existing). Flag off = unchanged.
+
+### 14.5 What this is not
+
+Not a change to the fetch window or the 15 cap, and not a live re-auth from the card —
+the hint still points at `python gmail_client.py auth` on the Mac.
+
