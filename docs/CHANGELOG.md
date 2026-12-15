@@ -1,3 +1,20 @@
+## 2026-12-15 — The calendar tool's multi-day output shows the day
+
+- Why: `calendar today/upcoming/list` printed only the time, so a 7-day window
+  (`upcoming`) was ambiguous — two "Test StandUp" lines looked identical across days.
+- What changed: the local, Outlook and Google line formatters prefix the day
+  (`Thu 17 Dec`) for any event that is **not today**; today's lines are unchanged.
+  Local: `calendar_tools._line`; Outlook: `m365_calendar._line`; Google:
+  `google_calendar._line`. Tests: `tests/conftest.py` now resets the Home calendar's
+  Outlook/Google module caches per test (and pins Google off, since `.env` turns it
+  on) so a test that fills a cache cannot leak into the next.
+- Flags: none.
+- Verification (2026-12-15): `tests/test_calendar.py`, `tests/test_m365_calendar.py`,
+  `tests/test_google_calendar.py` (**54 passed**); full suite **1,576 passed / 5 failed**
+  (the same five pre-existing).
+- Rollback: revert the commit.
+- References: plan §5 of `docs/CALENDAR_PLAN.md`.
+
 ## 2026-12-15 — Google Calendar (CAL2): read-only into the calendar tool and Home widget
 
 - Why: the owner asked to add Google Calendar events to the `calendar` tool and the
