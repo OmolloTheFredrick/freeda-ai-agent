@@ -530,6 +530,28 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   Join/Confirm controls were removed rather than left dead). Due-item Python
   events remain unbuilt (`docs/REMINDER_EVENTS_PLAN.md`).
 
+### 2026-12-15 — `google_calendar` read layer → `calendar source=google` + Home widget [status: shipped]
+
+- **Goal.** Read the owner's Google Calendar into the same "common place" as local
+  and Outlook: the `calendar` tool (`source=google`, and `all`) and the Home
+  Calendar & Meetings widget. Read-only — never writes back to Google (CAL2 §5).
+- **Design.** New `google_calendar.py` (`fetch_events` / `events_text`; rows
+  `{id, subject, start, end, all_day, location, meet}`; `primary` calendar,
+  `singleEvents=True`, `orderBy='startTime'`; never raises). `gmail_client` gains
+  `CALENDAR_SCOPES` / `ALL_SCOPES`, `calendar_scopes_ok` / `calendar_configured` /
+  `calendar_setup_hint`, `build_calendar_service()`, and `authorize(scopes=…)`;
+  `auth` requests both scopes. The Calendar scope is separate from Gmail's, so a
+  Gmail-only token keeps working. `calendar_tools` gains `source=google`; Google
+  writes are refused. `workspace.py` merges Google rows (kind `google`, rose chip)
+  in `_calendar_html`, with `WorkspaceApi.google_calendar_refresh()`; the host's
+  calendar refresh calls both refreshers.
+- **Gate.** `FREEDA_GOOGLE_CALENDAR` (default off); owner-only; read-only (no
+  approval card, like any read). Flag off → no Google rows; `all` = local + Outlook.
+- **Tests.** `tests/test_google_calendar.py` (**18**). Live read **UNKNOWN** — needs
+  the Calendar API enabled and `python gmail_client.py auth` (re-consent).
+- **Open items.** CalDAV, Google writes, multiple calendars, the Meet Join tie-in
+  (CAL5).
+
 ### 2026-12-05 — `task_planner` (+ Home tasks widget) [status: shipped]
 
 - **Goal.** One place for the owner's goals (product/project/personal, with

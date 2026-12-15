@@ -1,3 +1,131 @@
+## 2026-12-15 — The calendar tool's multi-day output shows the day
+
+- Why: `calendar today/upcoming/list` printed only the time, so a 7-day window
+  (`upcoming`) was ambiguous — two "Test StandUp" lines looked identical across days.
+- What changed: the local, Outlook and Google line formatters prefix the day
+  (`Thu 17 Dec`) for any event that is **not today**; today's lines are unchanged.
+  Local: `calendar_tools._line`; Outlook: `m365_calendar._line`; Google:
+  `google_calendar._line`. Tests: `tests/conftest.py` now resets the Home calendar's
+  Outlook/Google module caches per test (and pins Google off, since `.env` turns it
+  on) so a test that fills a cache cannot leak into the next.
+- Flags: none.
+- Verification (2026-12-15): `tests/test_calendar.py`, `tests/test_m365_calendar.py`,
+  `tests/test_google_calendar.py` (**54 passed**); full suite **1,576 passed / 5 failed**
+  (the same five pre-existing).
+- Rollback: revert the commit.
+- References: plan §5 of `docs/CALENDAR_PLAN.md`.
+
+## 2026-12-15 — Google Calendar (CAL2): read-only into the calendar tool and Home widget
+
+- Why: the owner asked to add Google Calendar events to the `calendar` tool and the
+  Home Calendar & Meetings widget (scope §5 of `docs/CALENDAR_PLAN.md`).
+- What changed: new read-only `google_calendar.py` (rows `{id, subject, start, end,
+  all_day, location, meet}`, `primary` calendar, `singleEvents=True`); the tool
+  gains `source=google` (and `all` = local + Outlook + Google; Google writes are
+  refused); the Home widget merges Google rows with a rose "Google" chip via
+  `_google_calendar_state`, refreshed by `google_calendar_refresh`. Calendar scope
+  is kept separate from Gmail's (`CALENDAR_SCOPES`) so a Gmail-only token keeps
+  working; `python gmail_client.py auth` now requests both scopes in one consent.
+  Behind `FREEDA_GOOGLE_CALENDAR` (default off; read-only).
+- Flags: `FREEDA_GOOGLE_CALENDAR` (default 0, new).
+- Verification (2026-12-15): `tests/test_google_calendar.py` (**18**); full suite
+  **1,573 passed / 5 failed** (the same five pre-existing). Live read **not run** —
+  needs the owner to enable the Calendar API and re-consent.
+- Rollback: revert the commit.
+- References: decision 0198; plan §5/§5.11 of `docs/CALENDAR_PLAN.md`.
+
+## 2026-12-15 — Home refreshes on a visibility-gated 60 s timer
+
+- Why: the inbox and calendar caches were pull-only, so an open Home could show
+  data older than the 120 s TTL indefinitely (nothing re-rendered it).
+- What changed: `workspace_improvements.html` re-renders Home every 60 s
+  (`HOME_REFRESH_MS`) **only** while the Home view is visible and the window is not
+  backgrounded, pulling `home_html` through the existing bridge and restoring the
+  iframe scroll position. No backend scheduler, no new flag.
+- Flags: none.
+- Verification (2026-12-15): `tests/test_workspace_improved.py` (+1); full suite
+  **1,555 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0197; plan §15 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
+## 2026-12-15 — Gmail rows get a source chip like the Outlook ones
+
+- Why: the merged list showed a violet "Outlook" chip but Gmail rows had none, so a
+  mixed list was hard to scan by source.
+- What changed: `workspace._inbox_rows_html` now gives Gmail rows a sky "Gmail" chip
+  (`bg-sky-500/15 border-sky-400/30 text-sky-300`) mirroring the Outlook one.
+- Flags: none.
+- Verification (2026-12-15): `tests/test_home_inbox.py` + `tests/test_gmail_auth.py`
+  (**43**).
+- Rollback: revert the commit.
+- References: decision 0196; plan §14 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
+## 2026-12-15 — The Home inbox shows both accounts, and a rejected Gmail sign-in says so
+
+- Why: after re-authorizing Gmail the owner saw only Outlook rows; and once Gmail
+  worked, a pure time sort let 15 newer Gmail rows hide 3 older Outlook rows.
+- What changed: `workspace._merge_inbox_sources` interleaves Gmail and Outlook one
+  row per source in turn (each unread-first, newest-first) up to `_INBOX_EXPANDED`,
+  so a chatty inbox no longer crowds the other off the card. `gmail_client`
+  gains `ReauthRequired` + `REAUTH_HINT` to tell a rejected saved sign-in apart from
+  a missing token (still `FileNotFoundError`); `gmail_inbox.error_note` shows the
+  hint verbatim, so the card reads "Gmail needs reconnecting: … run
+  `python gmail_client.py auth`" instead of a raw read error.
+- Flags: none new (`FREEDA_HOME_INBOX` + `FREEDA_OFFICE_365`).
+- Verification (2026-12-15): `tests/test_home_inbox.py` + `tests/test_gmail_auth.py`
+  (**42**); full suite **1,553 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0196; plan §14 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
+## 2026-12-14 — The Home inbox list expands from 5 to 15
+
+- Why: the owner asked the inbox widget to show the newest 5 across all inboxes with a "Show more"
+  button that expands to a scrollable 15, including newest read mail.
+- What changed: one merged Gmail + Outlook list, **unread first then read**, capped at 15
+  (`_INBOX_EXPANDED`); mini shows 5 (`_INBOX_PREVIEW`); per-source fetch 15 with `in:inbox` (so
+  read mail is included). New `<!--FREEDA_INBOX_MORE-->` "Show more" button; the iframe JS reveals
+  the `inbox-extra` rows, scrolls the list, toggles "Show less", and remembers the state in
+  `localStorage` across a re-render. No network on expand; owner-only, metadata only.
+- Flags: none new (`FREEDA_HOME_INBOX` + `FREEDA_OFFICE_365`).
+- Verification (2026-12-14): `tests/test_home_inbox.py` (**29**, +6); full suite **1,542 passed /
+  5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0194; plan §13 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
+## 2026-12-14 — Gmail reads are bounded and retried (no more "read operation timed out")
+
+- Why: the owner hit "Could not read Gmail: TimeoutError: The read operation timed out" in the
+  Home inbox widget — the Gmail service had no HTTP timeout and no retry, so a stalled socket read
+  failed unbounded.
+- What changed: `gmail_client.build_service()` builds with an explicit
+  `AuthorizedHttp(creds, httplib2.Http(timeout=HTTP_TIMEOUT))` (20 s) and `static_discovery=True`
+  (no discovery download); `gmail_inbox.fetch()` retries once. Applies to the widget, the `email`
+  tool and the notice loop.
+- Flags: none.
+- Verification (2026-12-14): `tests/test_gmail_auth.py` + `tests/test_home_inbox.py` (**20**); a
+  live fetch (3.7 s, 5 rows); full suite **1,531 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0195.
+
+## 2026-12-14 — Outlook mail in the Home inbox widget
+
+- Why: the owner clarified that the **Home inbox widget** (not the `email` tool)
+  should also read Outlook; the widget was Gmail-only.
+- What changed: new `outlook_inbox.py` read layer over `o365_list_mail`
+  (unread, newest first, metadata only); `workspace.py` merges the Outlook rows
+  beside Gmail's in `_gmail_inbox_html` (its own 120 s cache), makes
+  `_inbox_rows_html` source-aware (Outlook rows link out with a violet "Outlook"
+  chip), sorts by time, shows the combined unread badge, and has `inbox_refresh`
+  refresh both. Rows appear only when `FREEDA_HOME_INBOX` **and**
+  `FREEDA_OFFICE_365` are on; flag off = today's Gmail-only widget.
+- Flags: none new (`FREEDA_HOME_INBOX` + `FREEDA_OFFICE_365`).
+- Verification (2026-12-14): `tests/test_home_inbox.py` (**23**, +5) with fake
+  Gmail + Outlook; a live read renders 5 Gmail + 5 Outlook rows (badge "10
+  unread"); full suite **1,536 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0193; plan §12 of `docs/HOME_INBOX_WIDGET_PLAN.md`;
+  decision 0185 (the Gmail widget).
+
 ## 2026-12-14 — The music player resolves an HLS stream and skips the SABR-blocked Android attempt
 
 - Why: the owner reported some songs loading slowly and one queued video

@@ -1284,6 +1284,36 @@ Status: built 2026-12-05, no flag. Plan: `docs/CALENDAR_PLAN.md` (CAL2+ open).
   generation, due-item events, phone glance view.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_calendar.py tests/test_workspace_improved.py -q -k "calendar"`.
 
+### CAL2 Google Calendar (read-only tool source + Home widget) — done (0198)
+
+Status: built 2026-12-15 behind `FREEDA_GOOGLE_CALENDAR` (default off), read-only.
+Plan: `docs/CALENDAR_PLAN.md` §5 (r3).
+
+- Flag: `FREEDA_GOOGLE_CALENDAR` (default 0) · Branch: `feat/home-inbox`.
+- What shipped: new `google_calendar.py` (`fetch_events` / `events_text`; rows
+  `{id, subject, start, end, all_day, location, meet}`; `primary` calendar,
+  `singleEvents=True`; never raises). `calendar_tools` gains `source=google`
+  (`all` = local + Outlook + Google; Google writes refused — read-only).
+  `workspace.py` merges Google rows into `_calendar_html` (kind `google`, rose chip)
+  via `_google_calendar_state/_fetch/_row` and `WorkspaceApi.google_calendar_refresh()`;
+  the host's calendar refresh calls both the Outlook and Google refreshers.
+  `gmail_client` splits scopes: `CALENDAR_SCOPES`/`ALL_SCOPES`, `calendar_scopes_ok`,
+  `calendar_configured`, `calendar_setup_hint`, `build_calendar_service`, and
+  `authorize(scopes=...)`; `auth` requests both scopes so a Gmail-only token keeps
+  working.
+- Verification (2026-12-15): `tests/test_google_calendar.py` **18 passed**; full
+  suite **1,573 passed, 5 failed** (the same five pre-existing). Live read not run
+  (needs the owner's re-consent).
+- Flag-off behaviour: unchanged — no Google rows, and `source=all` reads local +
+  Outlook only.
+- Decisions: 0198.
+- Deviations from the plan: the Calendar scope is kept separate from Gmail's
+  (not added to the shared `SCOPES`), so Gmail is not broken by the missing scope
+  (§5.11).
+- Open items: CalDAV (still CAL2's later half); Google writes (read-only here);
+  multiple calendars / a `calendars` action; the Meet Join tie-in (CAL5).
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_google_calendar.py -q`.
+
 ### Temporary OpenCode delegated-report wait UX — implemented, verification pending (0159)
 
 Incident 017. Temporary adapter-side guard until native code-mode C6 (`code_wait`)
@@ -1641,6 +1671,35 @@ Status: built 2026-12-11 behind `FREEDA_HOME_INBOX` (default off). Plan:
   popups (not converted); no in-app read (a row opens Gmail); the folder/category
   counts are not fetched from Gmail.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py tests/test_workspace_improved.py -q`.
+
+### Home inbox follow-ons — Outlook, expandable list, Gmail fix, fair merge, periodic Home refresh — done (0193–0197)
+
+Status: built 2026-12-14 → 2026-12-15 on `feat/home-inbox` — the inbox branches
+(`feat/home-inbox-widget`, `feat/home-inbox-outlook`, `feat/home-inbox-expandable`,
+`fix/gmail-read-timeout`, the two `docs/home-inbox-*` plan branches) consolidated
+into this one branch. Plan: `docs/HOME_INBOX_WIDGET_PLAN.md` §12–§15.
+
+- Flags: none new (`FREEDA_HOME_INBOX` + `FREEDA_OFFICE_365`).
+- Commits: `7487e13`, `d447098` (Outlook, 0193); `61102cf`, `0e8c1f1` (expandable,
+  0194); `a156511`, `42cdd9e` (Gmail read fix, 0195); `4e00783` (fair merge +
+  reconnect hint, 0196); the Home refresh timer (0197); consolidation merges
+  `072cbdb`, `8fa5518`.
+- What shipped: the card reads the Outlook inbox too (`outlook_inbox.py` over
+  `o365_list_mail`); the merged list expands 5 → "Show more" → scrollable 15 with
+  the state remembered; Gmail reads are bounded and retried; the two inboxes are
+  interleaved so neither crowds the other off the cap; a rejected Gmail sign-in
+  shows a "Gmail needs reconnecting" hint (`gmail_client.ReauthRequired`); and the
+  Home view re-renders on a visibility-gated 60 s timer so the pull-based caches
+  are re-read while it is open.
+- Verification (2026-12-15): `tests/test_home_inbox.py` + `tests/test_gmail_auth.py`
+  **42 passed**, `tests/test_workspace_improved.py` +1; full suite **1,555 passed,
+  5 failed** (the same five pre-existing).
+- Flag-off behaviour: unchanged.
+- Decisions: 0193, 0194, 0195, 0196, 0197.
+- Deviations from the plan: §14 supersedes §13.2's "sort by time, cap 15" merge with
+  a fair per-source interleave (0196).
+- Open items: none from these; the widget stays owner-only, read-only metadata.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py tests/test_gmail_auth.py tests/test_workspace_improved.py -q`.
 
 ### Outlook mail in the email tool (middle path) — reads + card-gated writes done (0187, 0188)
 

@@ -270,6 +270,10 @@
     .career-about > summary { list-style: none; }
     .career-about > summary::-webkit-details-marker { display: none; }
     .career-about[open] > summary { color: #7dd3fc; }
+
+    /* Home inbox: the expandable list (scope §13). "Show more" reveals the
+       .inbox-extra rows; the scroll region keeps the card from growing tall. */
+    #inbox-reply-live.inbox-expanded { max-height: 320px; overflow-y: auto; }
   </style>
 </head>
 <body class="min-h-screen w-full bg-[#061634] relative flex flex-col justify-between selection:bg-sky-500/25 selection:text-sky-100">
@@ -661,6 +665,8 @@
                    in the same "Needs a reply" column, so the card's columns and
                    toggles are untouched. -->
               <div id="inbox-reply-live" class="hidden mt-2 divide-y divide-[#1e294f]"><!--FREEDA_INBOX--></div>
+              <!-- "Show more": expands the mini list to the newest 15 (scope §13). -->
+              <!--FREEDA_INBOX_MORE-->
             </div>
           </div>
           <span id="inbox-state" hidden data-mode="<!--FREEDA_INBOX_MODE-->" data-refresh="<!--FREEDA_INBOX_REFRESH-->"></span>
@@ -3289,13 +3295,36 @@
         } catch (e) {}
       }
       var refreshBtn = document.getElementById('inboxRefreshBtn');
+      var live = document.getElementById('inbox-reply-live');
       if (mode === 'live') {
         var demo = document.getElementById('inbox-reply-demo');
-        var live = document.getElementById('inbox-reply-live');
         if (demo) demo.classList.add('hidden');
         if (live) live.classList.remove('hidden');
         if (refreshBtn) refreshBtn.classList.remove('hidden');
       }
+      // "Show more": reveal the .inbox-extra rows and remember the state across a
+      // Home re-render (localStorage survives the iframe being rebuilt).
+      var moreBtn = document.getElementById('inboxMoreBtn');
+      function setInboxExpanded(on) {
+        if (live) live.classList.toggle('inbox-expanded', on);
+        card.querySelectorAll('.inbox-extra').forEach(function (el) {
+          el.classList.toggle('hidden', !on);
+        });
+        if (moreBtn) {
+          moreBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
+          moreBtn.textContent = on ? 'Show less' : 'Show more';
+        }
+        try { localStorage.setItem('freedaInboxExpanded', on ? '1' : '0'); } catch (e) {}
+      }
+      var wantExpanded = false;
+      try { wantExpanded = localStorage.getItem('freedaInboxExpanded') === '1'; } catch (e) {}
+      if (moreBtn) {
+        moreBtn.addEventListener('click', function () {
+          wantExpanded = !wantExpanded;
+          setInboxExpanded(wantExpanded);
+        });
+      }
+      if (wantExpanded) setInboxExpanded(true);
       if (refreshBtn) {
         refreshBtn.addEventListener('click', function () { notifyInbox('refresh'); });
       }

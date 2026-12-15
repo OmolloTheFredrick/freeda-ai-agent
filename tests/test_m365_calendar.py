@@ -130,6 +130,21 @@ def test_events_text_formats_lines_without_the_body(m365_on, monkeypatch):
     assert "secret" not in text  # the HTML body is never shown
 
 
+def test_line_shows_the_day_only_when_it_is_not_today():
+    import time
+
+    import m365_calendar
+
+    far = int(time.time()) + 3 * 86400
+    row = {"subject": "Later", "start": far, "end": far + 1800, "all_day": False,
+           "location": "", "teams": False}
+    assert time.strftime("%a %d %b", time.localtime(far)) in m365_calendar._line(row)
+    today = int(time.time()) + 3600
+    row_today = {"subject": "Soon", "start": today, "end": today + 600,
+                 "all_day": False, "location": "", "teams": False}
+    assert time.strftime("%a %d %b", time.localtime(today)) not in m365_calendar._line(row_today)
+
+
 def test_calendars_text_formats_names(m365_on, monkeypatch):
     import json
 

@@ -34,6 +34,19 @@ def _text(result):
     return result.content[0]["text"]
 
 
+def test_line_shows_the_day_only_when_it_is_not_today():
+    import time
+
+    far = int(time.time()) + 3 * DAY
+    line = calendar_tools._line({"kind": "event", "title": "Later", "start": far,
+                                 "end": far + 3600, "all_day": False, "detail": ""})
+    assert time.strftime("%a %d %b", time.localtime(far)) in line
+    today = int(time.time()) + 3600
+    line_today = calendar_tools._line({"kind": "event", "title": "Soon", "start": today,
+                                       "end": today + 600, "all_day": False, "detail": ""})
+    assert time.strftime("%a %d %b", time.localtime(today)) not in line_today
+
+
 # ---------------------------------------------------------------------------
 # Events
 # ---------------------------------------------------------------------------

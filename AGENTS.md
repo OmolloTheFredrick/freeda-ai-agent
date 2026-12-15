@@ -14,22 +14,19 @@ verify it, then record the finding in `docs/decisions/`.
 - Record the baseline (pass counts, eval scores) before you start, and re-run after you finish.
   Counts in the docs go stale: the docs' numbers are hints, your own run is the baseline.
 
-## 2. Restart after code changes (required)
+## 2. Restarts are the owner's job — do not restart anything
 
-The mobile bridge and the desktop workspace both load the modules you change. A change is not
-live until both have restarted.
+The mobile bridge and the desktop workspace both load the modules you change, but **you do not
+restart either one** — not the bridge, not the workspace, not any other process. The owner does all
+restarts himself (2026-12-14). After a code change, commit it and **tell the owner which process
+needs a restart and why**; never run `mobile_bridge.py --restart`, never send it a SIGHUP, and never
+kill or relaunch the workspace. A change is live only once the owner has restarted the affected
+process — say that, and do not claim it is live yourself.
 
-- **Mobile bridge.** Once the change is committed, run `.venv/bin/python mobile_bridge.py --restart`.
-  It sends SIGHUP; the bridge finishes the current turn, then re-executes in place
-  (`os.execv`, same PID). The restart waits for the in-flight turn, so it completes as the turn
-  that triggered it returns.
-- **Verify it took.** The PID does not change, so compare `startedAt` and `uptime` from
-  `bridge.info` (or watch the pidfile and port) before saying the new code is live.
-- **Desktop workspace.** The owner restarts the desktop workspace himself (2026-12-06); do not
-  restart, kill or relaunch that process. Tell him when a change needs a workspace restart and let
-  him do it. (If he ever asks you to restart it, the procedure is in
-  `docs/FREEDA_MASTER_DEVELOPMENT_PLAN.md` section 0.6; a restart that would cut a streaming turn
-  is queued.)
+- **Bridge.** The owner restarts the mobile bridge. (Its own procedure, for reference only, and to be
+  run only if the owner explicitly asks: `.venv/bin/python mobile_bridge.py --restart` — SIGHUP,
+  re-exec in place, same PID, waits for the in-flight turn.)
+- **Workspace.** The owner restarts the desktop workspace; never kill or relaunch that process.
 - **Live UI steps.** Restarting the launcher, killing an orb, opening a probe window or posting
   synthetic clicks to the owner's screen is a live step, not a test. Do it once per verification,
   say in the turn that it is about to happen, and stop the process you started afterwards.
@@ -37,7 +34,8 @@ live until both have restarted.
   stopped. Before starting a "Proceed" continuation, check for a live run of the same conversation
   (`ps` for the `opencode run` child, and the last row of its session) so two turns never share
   one working tree.
-- Say in your report which processes you restarted and how you verified each one.
+- Say in your report which processes need a restart so the owner can do them — you never restart
+  anything yourself (§2).
 
 ## 3. Check the model route before and during work
 
@@ -237,7 +235,8 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 
 A task is done when the code is committed, the tests and evals are green against your own
 baseline, the flag-off path is unchanged, the plan doc, a decision record and a
-`docs/CHANGELOG.md` entry are written, and both processes are restarted and verified.
+`docs/CHANGELOG.md` entry are written, and you have told the owner which processes need a restart
+(you never restart them yourself — §2).
 
 End every task with a report that has:
 

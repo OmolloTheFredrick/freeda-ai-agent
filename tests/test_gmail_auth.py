@@ -46,9 +46,17 @@ def _patch_dead_token(monkeypatch, tmp_path):
     return token
 
 
-def test_dead_token_is_treated_as_no_token(monkeypatch, tmp_path):
-    """interactive=False raises FileNotFoundError, not RefreshError."""
+def test_a_rejected_refresh_asks_for_reconnect(monkeypatch, tmp_path):
+    """interactive=False raises ReauthRequired (a reconnect hint), not RefreshError."""
     _patch_dead_token(monkeypatch, tmp_path)
+    with pytest.raises(gmail_client.ReauthRequired) as exc:
+        gmail_client.authorize(interactive=False)
+    assert "gmail_client.py auth" in str(exc.value)
+
+
+def test_a_missing_token_is_a_plain_file_not_found(monkeypatch, tmp_path):
+    """No token at all stays FileNotFoundError (there is nothing to reconnect)."""
+    monkeypatch.setattr(gmail_client, "token_path", lambda: tmp_path / "missing.json")
     with pytest.raises(FileNotFoundError) as exc:
         gmail_client.authorize(interactive=False)
     assert "gmail_client.py auth" in str(exc.value)
@@ -77,3 +85,40 @@ def test_dead_token_starts_a_fresh_login(monkeypatch, tmp_path):
     creds = gmail_client.authorize(interactive=True)
     assert isinstance(creds, _GoodCreds)
     assert written["path"] == token  # the fresh token is persisted
+
+
+def test_build_service_sets_a_timeout_and_uses_static_discovery(monkeypatch):
+    """The Gmail service must bound the socket read and not download discovery."""
+    sentinel = object()
+    seen = {"calls": 0}
+
+    class _Http:
+        def __init__(self, timeout=None):
+            seen["timeout"] = timeout
+
+    class _Auth:
+        def __init__(self, creds, http=None):
+            seen["http"] = http
+
+    def fake_build(name, version, **kwargs):
+        seen["calls"] += 1
+        seen["build"] = (name, version, kwargs)
+        return sentinel
+
+    import httplib2
+
+    monkeypatch.setattr(httplib2, "Http", _Http)
+    monkeypatch.setattr("google_auth_httplib2.AuthorizedHttp", _Auth)
+    monkeypatch.setattr("googleapiclient.discovery.build", fake_build)
+    monkeypatch.setattr(gmail_client, "authorize", lambda interactive=False: "CREDS")
+    monkeypatch.setattr(gmail_client, "_SERVICE", None)
+
+    first = gmail_client.build_service()
+    second = gmail_client.build_service()          # cached per process
+
+    assert first is sentinel and second is sentinel
+    assert seen["calls"] == 1
+    assert seen["timeout"] == gmail_client.HTTP_TIMEOUT     # a bound on the read
+    assert seen["build"][2].get("static_discovery") is True
+    assert seen["build"][2].get("cache_discovery") is False
+    assert isinstance(seen["build"][2].get("http"), _Auth)  # the AuthorizedHttp
