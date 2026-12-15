@@ -1284,6 +1284,36 @@ Status: built 2026-12-05, no flag. Plan: `docs/CALENDAR_PLAN.md` (CAL2+ open).
   generation, due-item events, phone glance view.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_calendar.py tests/test_workspace_improved.py -q -k "calendar"`.
 
+### CAL2 Google Calendar (read-only tool source + Home widget) — done (0198)
+
+Status: built 2026-12-15 behind `FREEDA_GOOGLE_CALENDAR` (default off), read-only.
+Plan: `docs/CALENDAR_PLAN.md` §5 (r3).
+
+- Flag: `FREEDA_GOOGLE_CALENDAR` (default 0) · Branch: `feat/home-inbox`.
+- What shipped: new `google_calendar.py` (`fetch_events` / `events_text`; rows
+  `{id, subject, start, end, all_day, location, meet}`; `primary` calendar,
+  `singleEvents=True`; never raises). `calendar_tools` gains `source=google`
+  (`all` = local + Outlook + Google; Google writes refused — read-only).
+  `workspace.py` merges Google rows into `_calendar_html` (kind `google`, rose chip)
+  via `_google_calendar_state/_fetch/_row` and `WorkspaceApi.google_calendar_refresh()`;
+  the host's calendar refresh calls both the Outlook and Google refreshers.
+  `gmail_client` splits scopes: `CALENDAR_SCOPES`/`ALL_SCOPES`, `calendar_scopes_ok`,
+  `calendar_configured`, `calendar_setup_hint`, `build_calendar_service`, and
+  `authorize(scopes=...)`; `auth` requests both scopes so a Gmail-only token keeps
+  working.
+- Verification (2026-12-15): `tests/test_google_calendar.py` **18 passed**; full
+  suite **1,573 passed, 5 failed** (the same five pre-existing). Live read not run
+  (needs the owner's re-consent).
+- Flag-off behaviour: unchanged — no Google rows, and `source=all` reads local +
+  Outlook only.
+- Decisions: 0198.
+- Deviations from the plan: the Calendar scope is kept separate from Gmail's
+  (not added to the shared `SCOPES`), so Gmail is not broken by the missing scope
+  (§5.11).
+- Open items: CalDAV (still CAL2's later half); Google writes (read-only here);
+  multiple calendars / a `calendars` action; the Meet Join tie-in (CAL5).
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_google_calendar.py -q`.
+
 ### Temporary OpenCode delegated-report wait UX — implemented, verification pending (0159)
 
 Incident 017. Temporary adapter-side guard until native code-mode C6 (`code_wait`)

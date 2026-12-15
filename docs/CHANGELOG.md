@@ -1,3 +1,22 @@
+## 2026-12-15 — Google Calendar (CAL2): read-only into the calendar tool and Home widget
+
+- Why: the owner asked to add Google Calendar events to the `calendar` tool and the
+  Home Calendar & Meetings widget (scope §5 of `docs/CALENDAR_PLAN.md`).
+- What changed: new read-only `google_calendar.py` (rows `{id, subject, start, end,
+  all_day, location, meet}`, `primary` calendar, `singleEvents=True`); the tool
+  gains `source=google` (and `all` = local + Outlook + Google; Google writes are
+  refused); the Home widget merges Google rows with a rose "Google" chip via
+  `_google_calendar_state`, refreshed by `google_calendar_refresh`. Calendar scope
+  is kept separate from Gmail's (`CALENDAR_SCOPES`) so a Gmail-only token keeps
+  working; `python gmail_client.py auth` now requests both scopes in one consent.
+  Behind `FREEDA_GOOGLE_CALENDAR` (default off; read-only).
+- Flags: `FREEDA_GOOGLE_CALENDAR` (default 0, new).
+- Verification (2026-12-15): `tests/test_google_calendar.py` (**18**); full suite
+  **1,573 passed / 5 failed** (the same five pre-existing). Live read **not run** —
+  needs the owner to enable the Calendar API and re-consent.
+- Rollback: revert the commit.
+- References: decision 0198; plan §5/§5.11 of `docs/CALENDAR_PLAN.md`.
+
 ## 2026-12-15 — Home refreshes on a visibility-gated 60 s timer
 
 - Why: the inbox and calendar caches were pull-only, so an open Home could show

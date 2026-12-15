@@ -94,6 +94,7 @@ Format follows the spec: question, finding, consequence.
 - `0195-gmail-read-timeout.md` — Gmail reads are bounded (`AuthorizedHttp` + `httplib2.Http(timeout=20)`, `static_discovery=True`) and retried once, so a stalled socket read no longer fails as "read operation timed out".
 - `0196-home-inbox-fair-merge-and-reconnect-hint.md` — the Home inbox interleaves Gmail and Outlook so neither crowds the other off the 15-row cap, and a rejected Gmail sign-in shows a "Gmail needs reconnecting" hint (`gmail_client.ReauthRequired`) instead of a raw read error.
 - `0197-home-visibility-gated-refresh.md` — the Home view re-renders every 60 s (`HOME_REFRESH_MS`) only while it is visible and the window is not backgrounded, so the pull-based 120 s caches are re-read; the iframe scroll is preserved and there is no backend scheduler or flag.
+- `0198-google-calendar-read.md` — CAL2: a read-only `google_calendar.py` read layer feeds `calendar source=google` and the Home Calendar widget (rose chip), behind `FREEDA_GOOGLE_CALENDAR` (default off); the Calendar scope is separate from Gmail's so a Gmail-only token keeps working, and `auth` now requests both.
 
 ## Template
 

@@ -1,8 +1,10 @@
 # Calendar: events, agenda and the Home widget
 
 - Status: **built** — CAL1 (tool + store + widget) shipped 2026-12-05, no flag;
-  CAL2+ are planned. Phase status lives in `docs/IMPLEMENTATION_PLAN.md`.
-- Date / revision: 2026-12-05, r1; **r2, 2026-12-14 — CAL2 Google Calendar scoped (§5)**
+  CAL2 (Google Calendar, read-only) shipped 2026-12-15 (§5); CAL2's CalDAV half and
+  CAL3+ are planned. Phase status lives in `docs/IMPLEMENTATION_PLAN.md`.
+- Date / revision: 2026-12-05, r1; r2, 2026-12-14 — CAL2 scoped (§5);
+  **r3, 2026-12-15 — CAL2 built (§5.11)**
 - Owner: Fred
 - Basis: "create a calendar tool that works with the calendars widget on the
   homepage. It should reuse task planner, reminders where necessary. Also add
@@ -53,10 +55,12 @@ code backend runs its own tools). `tests/test_calendar.py` pins this.
 3. Should completing a task from the calendar row be allowed, or stay in the
    tasks widget as it is today?
 
-## 5. CAL2 — Google Calendar (scope, 2026-12-14)
+## 5. CAL2 — Google Calendar (scope, 2026-12-14; built 2026-12-15)
 
-- Status: **scope only — nothing built.** This section expands the one-line CAL2
-  note in §3. Where it disagrees with the code, the code wins; verify and record.
+- Status: **built 2026-12-15** (decision 0198), read-only. G1–G3 shipped on
+  `feat/home-inbox`; G4 (owner re-consent) is the live step. This section expands
+  the one-line CAL2 note in §3. Where it disagrees with the code, the code wins;
+  verify and record.
 - Basis: the owner asked to scope a Google Calendar integration; grounded in the
   code at `main` `a50cb5d`.
 - Companion documents: `gmail_client.py` (the existing Google OAuth),
@@ -184,3 +188,31 @@ the `google` rows (and nothing changes when the flag is off).
 
 Not a write-back to Google, not a background sync, not CalDAV (still CAL2's later
 half), and not a change to the Gmail tool's own behavior beyond the added scope.
+
+### 5.11 What shipped (2026-12-15, decision 0198)
+
+Read-only, behind `FREEDA_GOOGLE_CALENDAR` (default off):
+
+- **`google_calendar.py`** (new): `fetch_events(start_iso, end_iso, limit)` and
+  `events_text(...)`, mirroring `m365_calendar.py`. Rows are
+  `{id, subject, start, end, all_day, location, meet}`; reads the `primary`
+  calendar with `singleEvents=True, orderBy='startTime'`; never raises.
+- **Tool:** `source=google` reads Google in the `calendar` tool and `all` = local +
+  Outlook + Google. Writes with `source=google` are refused (read-only).
+- **Home widget:** `_google_calendar_state/_fetch/_row` (kind `google`, a rose
+  chip, "Google Meet" in the detail) merged in `_calendar_html`, with
+  `WorkspaceApi.google_calendar_refresh()`; the host's calendar refresh now calls
+  both `outlook_calendar_refresh` and `google_calendar_refresh`.
+- **Deviation from §5.3/§5.5 (OAuth):** instead of adding `calendar.readonly` to
+  the shared `SCOPES` (which would make the existing Gmail token fail
+  `_scopes_ok()` and break Gmail until re-consent), the code keeps `SCOPES` = Gmail
+  and adds `CALENDAR_SCOPES` with its own readiness check (`calendar_configured`)
+  and hint. `python gmail_client.py auth` now requests `ALL_SCOPES`, so one
+  consent grants both. This keeps Gmail working on a Gmail-only token.
+- **Live step (G4):** the Google Cloud project must have the **Calendar API
+  enabled** and the consent screen must allow `calendar.readonly`; then run
+  `python gmail_client.py auth` and set `FREEDA_GOOGLE_CALENDAR=1`.
+
+Verified (2026-12-15): `tests/test_google_calendar.py` (**18**); full suite
+**1,573 passed, 5 failed** (the same five pre-existing). Live read **UNKNOWN** —
+not run, because it needs the owner's re-consent.
