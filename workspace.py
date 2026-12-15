@@ -32,6 +32,7 @@ import gmail_inbox
 import outlook_inbox
 import m365_calendar
 import m365_session
+import google_calendar
 import macos_app
 import inplace_restart
 import webview
@@ -4785,6 +4786,47 @@ def _outlook_calendar_row(row: dict[str, Any]) -> dict[str, Any]:
             "all_day": bool(row.get("all_day")), "detail": detail, "notes": ""}
 
 
+def _google_calendar_row(row: dict[str, Any]) -> dict[str, Any]:
+    """One Google Calendar event as a widget row (kind 'google')."""
+    detail = " · ".join(t for t in (str(row.get("location") or ""),
+                                    "Google Meet" if row.get("meet") else "") if t)
+    return {"kind": "google", "id": str(row.get("id") or ""),
+            "title": str(row.get("subject") or "(no subject)"),
+            "start": int(row.get("start") or 0), "end": int(row.get("end") or 0),
+            "all_day": bool(row.get("all_day")), "detail": detail, "notes": ""}
+
+
+_GOOGLE_CAL_LOCK = threading.Lock()
+_GOOGLE_CAL_CACHE: dict[str, Any] = {"at": 0.0, "rows": [], "error": "", "status": "cold"}
+_GOOGLE_CAL_TTL = 120.0
+
+
+def _google_calendar_state() -> dict[str, Any]:
+    """Today's Google Calendar events from the cache: the rows and whether to refresh."""
+    if not (google_calendar.enabled() and google_calendar.available()):
+        return {"rows": [], "refresh": "0"}
+    with _GOOGLE_CAL_LOCK:
+        snap = dict(_GOOGLE_CAL_CACHE)
+    fresh = (snap.get("status") == "ready"
+             and (time.time() - float(snap.get("at") or 0.0)) < _GOOGLE_CAL_TTL)
+    return {"rows": list(snap.get("rows") or []), "refresh": "0" if fresh else "1"}
+
+
+def _google_calendar_fetch() -> dict[str, Any]:
+    """Read today's Google Calendar events into the cache (bridge thread only)."""
+    import datetime as _dt
+
+    today = _dt.date.today().isoformat()
+    try:
+        rows, error = google_calendar.fetch_events(today, today, limit=50)
+    except Exception as exc:  # noqa: BLE001 - a read must never break the bridge
+        rows, error = [], f"{type(exc).__name__}: {exc}"
+    with _GOOGLE_CAL_LOCK:
+        _GOOGLE_CAL_CACHE.update({"at": time.time(), "rows": rows, "error": error,
+                                  "status": "ready"})
+        return dict(_GOOGLE_CAL_CACHE)
+
+
 def _human_due(epoch: Any) -> str:
     import time as _time
     try:
@@ -4946,10 +4988,12 @@ def _calendar_html() -> dict[str, Any]:
             "reminder": "bg-amber-500/15 border border-amber-400/30 text-amber-300",
             "task": "bg-emerald-500/15 border border-emerald-400/30 text-emerald-300",
             "outlook": "bg-violet-500/15 border border-violet-400/30 text-violet-300",
+            "google": "bg-rose-500/15 border border-rose-400/30 text-rose-300",
         }[kind]
         time_cls = ("text-sky-300" if kind == "event"
                     else "text-amber-300" if kind == "reminder"
-                    else "text-emerald-300" if kind == "task" else "text-violet-300")
+                    else "text-emerald-300" if kind == "task"
+                    else "text-violet-300" if kind == "outlook" else "text-rose-300")
         next_chip = ('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border '
                      'border-emerald-400/30 text-[10px] font-mono text-emerald-400 shrink-0">'
                      'Next</span>' if row["id"] == next_event else "")
@@ -4979,13 +5023,16 @@ def _calendar_html() -> dict[str, Any]:
         )
 
     outlook = _outlook_calendar_state()
-    rows = rows + [_outlook_calendar_row(r) for r in outlook["rows"]]
+    google = _google_calendar_state()
+    rows = (rows + [_outlook_calendar_row(r) for r in outlook["rows"]]
+            + [_google_calendar_row(r) for r in google["rows"]])
+    refresh = "1" if (outlook["refresh"] == "1" or google["refresh"] == "1") else "0"
 
     return {
         "rows": "".join(row_html(r) for r in rows[:16]),
         "badge": f"{len(rows)} today" if rows else "Nothing today",
         "date": date_label,
-        "refresh": outlook["refresh"],
+        "refresh": refresh,
     }
 
 
@@ -7105,6 +7152,17 @@ class WorkspaceApi:
         if not m365_session.available() or m365_session.owner_only_error():
             return {"ok": False, "error": m365_session.setup_hint() or "not ready"}
         snap = _outlook_calendar_fetch()
+        return {"ok": not snap.get("error"), "count": len(snap.get("rows") or []),
+                "error": snap.get("error") or ""}
+
+    def google_calendar_refresh(self) -> dict[str, Any]:
+        """Refresh today's Google Calendar events for the Home calendar widget."""
+        if not google_calendar.enabled():
+            return {"ok": False, "error": "Google Calendar is off (FREEDA_GOOGLE_CALENDAR=0)"}
+        if not google_calendar.available():
+            return {"ok": False,
+                    "error": google_calendar.setup_hint() or "Google Calendar is not connected."}
+        snap = _google_calendar_fetch()
         return {"ok": not snap.get("error"), "count": len(snap.get("rows") or []),
                 "error": snap.get("error") or ""}
 

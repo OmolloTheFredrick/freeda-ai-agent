@@ -49,6 +49,16 @@ SCOPES = [
     "https://www.googleapis.com/auth/gmail.modify",
 ]
 
+#: Google Calendar needs its own (read-only) scope. Kept separate from ``SCOPES``
+#: so a Gmail-only token keeps working; Calendar shows a reconnect hint until the
+#: owner re-consents (``python gmail_client.py auth`` grants both).
+CALENDAR_SCOPES = [
+    "https://www.googleapis.com/auth/calendar.readonly",
+]
+
+#: What ``python gmail_client.py auth`` asks for: one consent grants both surfaces.
+ALL_SCOPES = SCOPES + CALENDAR_SCOPES
+
 
 class ReauthRequired(RuntimeError):
     """The saved token exists but its sign-in was rejected (revoked or expired).
@@ -65,6 +75,13 @@ REAUTH_HINT = (
     "Run `python gmail_client.py auth` on the Mac to sign in again."
 )
 
+#: The user-facing text when the saved token lacks the Calendar scope (shown by the
+#: Home calendar widget / the `calendar` tool's Google source).
+CALENDAR_REAUTH_HINT = (
+    "Google Calendar needs connecting: the saved Google sign-in does not include "
+    "calendar.readonly. Run `python gmail_client.py auth` on the Mac to grant it."
+)
+
 CLIENT_SECRET_ENV = "FREEDA_GMAIL_CLIENT_SECRET"
 TOKEN_ENV = "FREEDA_GMAIL_TOKEN"
 
@@ -76,6 +93,10 @@ HTTP_TIMEOUT = 20.0
 # The Gmail discovery document is large; build the service once per process.
 _SERVICE_LOCK = threading.Lock()
 _SERVICE = None
+
+# The Calendar v3 service is separate (its own scope and discovery document).
+_CALENDAR_LOCK = threading.Lock()
+_CALENDAR_SERVICE = None
 
 
 def _repo_dir() -> Path:
@@ -151,6 +172,11 @@ def _scopes_ok() -> bool:
     return set(SCOPES).issubset(token_scopes())
 
 
+def calendar_scopes_ok() -> bool:
+    """True when the saved token carries the Calendar read scope."""
+    return set(CALENDAR_SCOPES).issubset(token_scopes())
+
+
 def _save_token(creds) -> None:
     """Persist a token without letting our scope list overwrite what was granted."""
     fresh = json.loads(creds.to_json())
@@ -200,6 +226,43 @@ def setup_hint() -> str:
     return ""
 
 
+def calendar_configured() -> bool:
+    """True when the Google libraries, a client secret and the Calendar scope exist."""
+    ok, _ = _libraries_available()
+    if not ok or client_secret_path() is None:
+        return False
+    return token_path().is_file() and calendar_scopes_ok()
+
+
+def calendar_setup_hint() -> str:
+    """A short, actionable reason Google Calendar cannot be read yet."""
+    ok, why = _libraries_available()
+    if not ok:
+        return why
+    if client_secret_path() is None:
+        wanted = client_secret_candidates()[0]
+        return (
+            "Google is not set up yet: no OAuth client-secret file found. "
+            f"Download a Desktop-app client secret from Google Cloud Console "
+            f"(Gmail and Calendar APIs enabled) and save it as {wanted}, then run "
+            "`python gmail_client.py auth` once."
+        )
+    if not token_path().is_file():
+        return (
+            "Google has no saved token yet. Run `python gmail_client.py auth` once "
+            "to authorize; the token is written to "
+            f"{token_path()}."
+        )
+    if not calendar_scopes_ok():
+        granted = ", ".join(sorted(token_scopes())) or "none recorded"
+        return (
+            "Google Calendar needs the calendar.readonly scope "
+            f"({', '.join(CALENDAR_SCOPES)}). Granted: {granted}. Run "
+            "`python gmail_client.py auth` once to grant it."
+        )
+    return ""
+
+
 def _write_private(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
@@ -210,26 +273,33 @@ def _write_private(path: Path, text: str) -> None:
     os.chmod(path, 0o600)
 
 
-def authorize(interactive: bool = True, port: int = 0):
+def authorize(interactive: bool = True, port: int = 0, scopes: Optional[list[str]] = None):
     """Run the installed-app OAuth flow and persist the token.
 
     ``interactive=False`` only loads an existing token (refreshing it when
     needed); it raises :class:`ReauthRequired` when the saved sign-in was rejected,
     and :class:`FileNotFoundError` when there is no token at all.
+
+    ``scopes`` selects what the token must cover (default :data:`SCOPES`, Gmail).
+    Pass :data:`CALENDAR_SCOPES` for the Calendar service, or :data:`ALL_SCOPES`
+    (as ``auth`` does) to grant both in one consent.
     """
     from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
 
+    requested = list(scopes) if scopes else list(SCOPES)
     token = token_path()
     creds = None
     reauth = False
     # Only reuse a token whose recorded scopes cover what we need; a token from
     # before a scope change is still "valid", but cannot do the new work.
-    if token.is_file() and _scopes_ok():
+    reuse = (_scopes_ok() if requested == list(SCOPES)
+             else set(requested).issubset(token_scopes()))
+    if token.is_file() and reuse:
         try:
-            creds = Credentials.from_authorized_user_file(str(token), SCOPES)
+            creds = Credentials.from_authorized_user_file(str(token), requested)
         except (OSError, ValueError):
             creds = None
 
@@ -250,7 +320,7 @@ def authorize(interactive: bool = True, port: int = 0):
         if reauth:
             raise ReauthRequired(REAUTH_HINT)
         raise FileNotFoundError(
-            f"no usable Gmail token at {token} for scopes {SCOPES}; "
+            f"no usable Google token at {token} for scopes {requested}; "
             "run `python gmail_client.py auth`"
         )
 
@@ -260,7 +330,7 @@ def authorize(interactive: bool = True, port: int = 0):
             "no OAuth client-secret file found; checked: "
             + ", ".join(str(p) for p in client_secret_candidates())
         )
-    flow = InstalledAppFlow.from_client_secrets_file(str(secret), SCOPES)
+    flow = InstalledAppFlow.from_client_secrets_file(str(secret), requested)
     creds = flow.run_local_server(port=port, prompt="consent")
     _write_private(token, creds.to_json())
     return creds
@@ -292,6 +362,30 @@ def build_service():
         return _SERVICE
 
 
+def build_calendar_service():
+    """A Google Calendar v3 service object, built once and cached per process.
+
+    Uses the Calendar read scope and the same bounded HTTP client and static
+    discovery document as :func:`build_service`, so a Calendar read never hangs.
+    """
+    global _CALENDAR_SERVICE
+    with _CALENDAR_LOCK:
+        if _CALENDAR_SERVICE is not None:
+            return _CALENDAR_SERVICE
+        import httplib2
+        from google_auth_httplib2 import AuthorizedHttp
+        from googleapiclient.discovery import build
+
+        creds = authorize(interactive=False, scopes=CALENDAR_SCOPES)
+        http = AuthorizedHttp(creds, http=httplib2.Http(timeout=HTTP_TIMEOUT))
+        try:
+            _CALENDAR_SERVICE = build("calendar", "v3", http=http,
+                                      static_discovery=True, cache_discovery=False)
+        except Exception:  # noqa: BLE001 - fall back to the cached discovery doc
+            _CALENDAR_SERVICE = build("calendar", "v3", http=http, cache_discovery=True)
+        return _CALENDAR_SERVICE
+
+
 def profile() -> dict:
     """The authenticated user's Gmail profile (mainly ``emailAddress``)."""
     return build_service().users().getProfile(userId="me").execute()
@@ -311,7 +405,7 @@ def _cmd_auth() -> int:
         )
         return 1
     print(f"Using client secret: {secret}", flush=True)
-    creds = authorize(interactive=True)
+    creds = authorize(interactive=True, scopes=ALL_SCOPES)
     who = ""
     try:
         who = profile().get("emailAddress", "")

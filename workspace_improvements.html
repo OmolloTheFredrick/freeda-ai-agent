@@ -1936,7 +1936,10 @@
       } else if (msg.freeda === 'inbox') {
         if (msg.action === 'refresh') await bridgeCall('inbox_refresh');
       } else if (msg.freeda === 'outlook_calendar') {
-        if (msg.action === 'refresh') await bridgeCall('outlook_calendar_refresh');
+        if (msg.action === 'refresh') {
+          await bridgeCall('outlook_calendar_refresh');
+          await bridgeCall('google_calendar_refresh');   // Google Calendar, read-only
+        }
       } else {
         if (msg.action === 'add') await bridgeCall('reminders_add', String(msg.text || ''), String(msg.due || ''));
         else if (msg.action === 'done' && msg.id) await bridgeCall('reminders_done', String(msg.id));
