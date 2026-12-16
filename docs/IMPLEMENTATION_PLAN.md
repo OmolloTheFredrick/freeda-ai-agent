@@ -1777,7 +1777,7 @@ Status: built 2026-12-16. Fixes the recurring
 "Could not read Gmail: SSLError: [SSL] record layer failure (_ssl.c:2580)".
 
 - Flag: none (a fix to the existing `FREEDA_HOME_INBOX` feature) · Branch:
-  `fix/home-inbox-gmail-ssl` · Commits: pending
+  `fix/home-inbox-gmail-ssl` · Commits: `2fa20ab`
 - What shipped: `gmail_inbox.fetch` serialises every Gmail read under a
   process-wide `_FETCH_LOCK` and, on a transport error, calls the new
   `gmail_client.reset_service()` (closes the cached HTTP client, clears the cache)
