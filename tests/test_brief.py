@@ -267,6 +267,17 @@ def test_home_bullets_html_empty_without_the_flag(freeda_home, monkeypatch):
     assert workspace._brief_bullets_html() == ""
 
 
+def test_approvals_counts_use_live_data(monkeypatch):
+    import approvals
+    import workspace
+    from freeda_core import mem
+
+    monkeypatch.setattr(approvals.BROKER, "pending_count", lambda: 2, raising=False)
+    monkeypatch.setattr(mem, "proposed", lambda *a, **k: [1, 2, 3])
+    assert workspace._approvals_counts() == {"actions": 2, "weekly": 3, "plan": 0,
+                                             "ihsan": 0}
+
+
 def test_home_card_is_empty_without_the_flag(freeda_home, monkeypatch):
     import workspace
 
@@ -295,4 +306,5 @@ def test_home_page_fills_every_marker(tmp_path, freeda_home, monkeypatch):
     assert not re.findall(r"<!--FREEDA_[A-Z0-9_]+-->", page)
     assert "Daily brief" in page
     assert "window.__freedaBriefHtml" in page       # the design card is wired
+    assert "window.__freedaApprovals" in page       # the approvals placeholder is wired
     assert "across 3 projects" not in page          # the design's mock brief is gone

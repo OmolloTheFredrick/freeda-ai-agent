@@ -4981,6 +4981,25 @@ def _tasks_html() -> dict[str, Any]:
     return fragment
 
 
+def _approvals_counts() -> dict[str, int]:
+    """Live approvals-hub counts: pending cards + memory-inbox proposals."""
+    actions = 0
+    try:
+        import approvals
+
+        actions = int(approvals.BROKER.pending_count())
+    except Exception:  # noqa: BLE001 - a missing broker is simply zero
+        actions = 0
+    weekly = 0
+    try:
+        from freeda_core import mem
+
+        weekly = len(mem.proposed("owner", k=100))
+    except Exception:  # noqa: BLE001
+        weekly = 0
+    return {"actions": actions, "weekly": weekly, "plan": 0, "ihsan": 0}
+
+
 def _brief_saved() -> Optional[dict[str, Any]]:
     """Today's saved brief (``FREEDA_DAILY_BRIEF``), or ``None``. Never raises."""
     try:
@@ -7251,6 +7270,8 @@ class WorkspaceApi:
                             _brief_row_text("Career Discovery"), 1)
         page = page.replace("<!--FREEDA_BRIEF_REFLECTION-->",
                             _brief_row_text("Yesterday's Reflection"), 1)
+        page = page.replace("<!--FREEDA_APPROVALS_JSON-->",
+                            json.dumps(_approvals_counts()).replace("<", "\\u003c"), 1)
         calendar = _calendar_html()
         page = page.replace("<!--FREEDA_CALENDAR-->", calendar["rows"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_BADGE-->", calendar["badge"], 1)

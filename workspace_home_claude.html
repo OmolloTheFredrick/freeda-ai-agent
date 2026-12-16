@@ -402,6 +402,8 @@
 <body class="min-h-screen w-full bg-[#061634] relative flex flex-col justify-between selection:bg-sky-500/25 selection:text-sky-100">
   <!-- Real daily brief for the "Your brief" tool card (JSON-encoded by home_html) -->
   <script>window.__freedaBriefHtml = <!--FREEDA_BRIEF_JSON-->;</script>
+  <!-- Live approvals-hub counts (JSON-encoded by home_html) -->
+  <script>window.__freedaApprovals = <!--FREEDA_APPROVALS_JSON-->;</script>
 
   <!-- Page bar: appears on the Your Brief / Your Assistant pages, with the back-to-home button -->
   <div id="pageBar" class="hidden fixed top-0 inset-x-0 z-30 backdrop-blur-md bg-[#061634]/80 border-b border-[#143d75]/70">
@@ -2218,6 +2220,11 @@
       // APPROVALS HUB: live counts across every place a decision can be waiting
       // =========================================================================
       function countApprovals() {
+        if (window.__freedaApprovals) {
+          const r = window.__freedaApprovals;
+          const a = r.actions | 0, w = r.weekly | 0, p = r.plan | 0;
+          return { actions: a, weekly: w, plan: p, ihsan: 0, total: a + w + p };
+        }
         const actions = document.querySelectorAll('#approvals-actions article:not([data-resolved="true"])').length;
         const weekly = document.querySelectorAll('#sunday-review-card .retro-item:not([data-decided="true"])').length;
         const plan = document.querySelectorAll('#view-brief .plan-approve-btn:not(:disabled)').length;

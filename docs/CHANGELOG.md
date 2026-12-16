@@ -1,3 +1,16 @@
+## 2026-12-16 — Approvals hub wired to live counts
+
+- Why: the homepage's `{{approvals}}` "Needs you" line and the approvals-hub badges
+  counted the design's **static mock** items (2 actions + 3 weekly = "5 waiting").
+- What changed: `home_html` injects the live counts into `window.__freedaApprovals`
+  (`approvals.BROKER.pending_count()` + `mem.proposed()`); the page's `countApprovals()`
+  uses them, falling back to the DOM count only when the payload is absent.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_brief.py` (**29 passed**); the payload renders
+  `{"actions": 0, "weekly": 2, "plan": 0, "ihsan": 0}` — matching the brief's Approvals line.
+- Rollback: revert the commit.
+- References: decision 0202.
+
 ## 2026-12-16 — Daily brief wired into the homepage's "Your Brief" cards
 
 - Why: the Claude homepage's "Your brief for today is ready (5 items)" card and the
