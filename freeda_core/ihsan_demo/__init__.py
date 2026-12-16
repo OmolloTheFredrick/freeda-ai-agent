@@ -24,6 +24,7 @@ from .classification import (CONFIDENTIAL, INTERNAL, ORDER, PUBLIC, RESTRICTED,
 from .fixtures import (BANNER, DEMO_PRINCIPAL, append_audit, demo_root, load,
                        read_audit, reset)
 from .m365 import MockM365
+from .live import LiveInbox, build_tenant, enabled as live_enabled
 from .policy import (DEFAULT_LEVELS, LEVEL_ACT, LEVEL_ASK, LEVEL_NEVER,
                      OUTCOME_APPROVED, OUTCOME_DECLINED, OUTCOME_DONE,
                      OUTCOME_HELD, OUTCOME_REFUSED, AuthorityGate, Decision)
@@ -42,7 +43,8 @@ __all__ = [
     "LEVEL_ACT", "LEVEL_ASK", "LEVEL_NEVER", "ORDER", "OUTCOME_APPROVED",
     "OUTCOME_DECLINED", "OUTCOME_DONE", "OUTCOME_HELD", "OUTCOME_REFUSED",
     "PUBLIC", "RANK", "RESTRICTED", "AuthorityGate", "Decision", "MockM365",
-    "append_audit", "ask_via_ui", "briefing", "briefing_writer", "classify_message",
+    "LiveInbox", "build_tenant", "live_enabled", "append_audit", "ask_via_ui",
+    "briefing", "briefing_writer", "classify_message",
     "classify_text", "clear_stale_cards", "collect_dashboard", "deal_note_writer",
     "demo_root", "draft_reply", "entries", "highest", "load", "may_egress",
     "model_enabled", "open_dashboard", "outcome_phrase", "rank", "read_audit",
@@ -61,7 +63,7 @@ def _writer_note(info: dict) -> str:
 
 def run_send(mail_id: str = "mail-1") -> dict:
     """Fire a real Level 2 approval card for a held draft (desktop/phone)."""
-    tenant = MockM365()
+    tenant = build_tenant()
     if str(mail_id) not in tenant.drafts():
         mail = tenant.message(mail_id)
         if mail is None:
@@ -79,7 +81,7 @@ def run_send(mail_id: str = "mail-1") -> dict:
 def walkthrough() -> None:
     """Print the demo scenario end to end (for the presenter)."""
     summary = reset()
-    tenant = MockM365()
+    tenant = build_tenant()
     messages = tenant.messages()
     gate = AuthorityGate(audit=append_audit)
     use_model = model_enabled()
@@ -93,6 +95,7 @@ def walkthrough() -> None:
     print(BANNER)
     print("Demo tenant:", summary["root"])
     print("Drafting:", writer_status())
+    print("Inbox:", "live (Gmail + Outlook)" if live_enabled() else "fixtures")
 
     print("\n1. Email triage (with classification labels)")
     result = triage(messages, gate=gate)

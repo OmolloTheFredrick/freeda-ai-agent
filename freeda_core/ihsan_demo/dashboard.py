@@ -17,6 +17,7 @@ from .. import paths
 from . import fixtures
 from .audit import outcome_code, outcome_phrase
 from .m365 import MockM365
+from .live import build_tenant
 
 BANNER = fixtures.BANNER
 
@@ -52,7 +53,7 @@ def _deal_row(deal: dict[str, Any]) -> dict[str, Any]:
 
 def collect(tenant: Optional[MockM365] = None) -> dict[str, Any]:
     """Gather the dashboard data from the demo tenant and the log."""
-    tenant = tenant or MockM365()
+    tenant = tenant or build_tenant()
     held = sorted((tenant.drafts() or {}).values(), key=lambda d: str(d.get("mail_id")))
     sent = sorted((tenant.sent() or {}).values(), key=lambda d: str(d.get("mail_id")))
     return {
