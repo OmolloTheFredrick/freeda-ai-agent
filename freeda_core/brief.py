@@ -155,10 +155,15 @@ def _section_inbox() -> dict[str, Any]:
 
 
 def _section_calendar(now: Optional[float] = None) -> dict[str, Any]:
-    """Today's sessions: local events plus Google and Outlook when enabled."""
+    """Today's sessions: local events plus Google and Outlook when configured.
+
+    When a remote calendar is refused, the failure is kept so the brief can say
+    "unavailable" instead of a misleading "0 sessions".
+    """
     day = local_day(now)
     starts: list[float] = []
     count = 0
+    failed: list[str] = []
     try:
         from . import calendar as cal
 
@@ -170,25 +175,29 @@ def _section_calendar(now: Optional[float] = None) -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - the local calendar is best-effort
         pass
     for module in ("google_calendar", "m365_calendar"):
+        name = "Google" if module.startswith("google") else "Outlook"
         try:
             mod = __import__(module)
-            rows, _err = mod.fetch_events(day, day, limit=20)
+            rows, err = mod.fetch_events(day, day, limit=20)
+            if err:
+                failed.append(name)
             for row in (rows or []):
                 count += 1
                 if row.get("start"):
                     starts.append(float(row["start"]))
         except Exception:  # noqa: BLE001 - an unconfigured source is simply skipped
-            pass
+            failed.append(name)
     first = ""
     if starts:
         live = [s for s in starts if s > 0]
         if live:
             first = time.strftime("%H:%M", time.localtime(min(live)))
-    return {"count": count, "first": first}
+    return {"count": count, "first": first,
+            "error": "" if count else ", ".join(dict.fromkeys(failed))}
 
 
 def _section_career(now: Optional[float] = None) -> dict[str, Any]:
-    """Today's career briefing: new matches, the top role, drafts ready."""
+    """Today's career briefing: matches (roles above threshold), new postings, drafts."""
     try:
         from .career import briefing
 
@@ -196,7 +205,7 @@ def _section_career(now: Optional[float] = None) -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         data = None
     if not data:
-        return {"ready": False, "new": 0, "top": "", "drafts": 0}
+        return {"ready": False, "matches": 0, "new": 0, "top": "", "drafts": 0}
     counts = data.get("counts") or {}
     jobs = data.get("jobs") or []
     top = ""
@@ -214,8 +223,8 @@ def _section_career(now: Optional[float] = None) -> dict[str, Any]:
         drafts = len(career_store.list_jobs(state="tailored"))
     except Exception:  # noqa: BLE001
         drafts = 0
-    return {"ready": True, "new": int(counts.get("new") or 0), "top": top,
-            "drafts": drafts}
+    return {"ready": True, "matches": len(jobs), "new": int(counts.get("new") or 0),
+            "top": top, "drafts": drafts}
 
 
 def _section_reflection(now: Optional[float] = None) -> dict[str, Any]:
@@ -266,8 +275,8 @@ def compose(now: Optional[float] = None, *,
         bits.append(f"{inbox['count']} inbox")
     if calendar.get("count"):
         bits.append(f"{calendar['count']} today")
-    if career.get("new"):
-        bits.append(f"{career['new']} career")
+    if career.get("matches"):
+        bits.append(f"{career['matches']} matches")
     return {
         "day": local_day(now),
         "timezone": timezone_name(),
@@ -304,16 +313,32 @@ def render(data: dict[str, Any]) -> str:
         lines.append(f"- **Inbox:** {inbox.get('count', 0)} priority threads "
                      "awaiting review.")
 
-    first = calendar.get("first")
-    when = f", the first at {first}" if first else ""
-    lines.append(f"- **Calendar:** {calendar.get('count', 0)} sessions today{when}.")
+    cal_count = int(calendar.get("count") or 0)
+    if cal_count:
+        first = calendar.get("first")
+        when = f", the first at {first}" if first else ""
+        lines.append(f"- **Calendar:** {cal_count} session"
+                     f"{'s' if cal_count != 1 else ''} today{when}.")
+    elif calendar.get("error"):
+        lines.append(f"- **Calendar:** unavailable ({calendar['error']}).")
+    else:
+        lines.append("- **Calendar:** no sessions today.")
 
     if not career.get("ready"):
         lines.append("- **Career Discovery:** no briefing today.")
     else:
-        top = f" Top: {career.get('top')}." if career.get("top") else ""
-        lines.append(f"- **Career Discovery:** {career.get('new', 0)} new matches."
-                     f"{top} {career.get('drafts', 0)} drafts ready.")
+        matches = int(career.get("matches") or 0)
+        new = int(career.get("new") or 0)
+        drafts = int(career.get("drafts") or 0)
+        drafts_txt = f"{drafts} draft{'s' if drafts != 1 else ''} ready"
+        if matches:
+            top = f" Top: {career.get('top')}." if career.get("top") else ""
+            lines.append(f"- **Career Discovery:** {matches} "
+                         f"match{'es' if matches != 1 else ''} today.{top} "
+                         f"{drafts_txt}.")
+        else:
+            lines.append(f"- **Career Discovery:** no role met the threshold today "
+                         f"({new} new posting{'s' if new != 1 else ''}). {drafts_txt}.")
 
     if not reflection.get("ready"):
         lines.append("- **Yesterday's Reflection:** none saved.")

@@ -26,7 +26,7 @@ def _sources(**over):
         "approvals": lambda: {"actions": 2, "proposals": 3, "total": 5},
         "inbox": lambda: {"count": 3, "items": [], "error": ""},
         "calendar": lambda: {"count": 2, "first": "10:30"},
-        "career": lambda: {"ready": True, "new": 5,
+        "career": lambda: {"ready": True, "matches": 5, "new": 5,
                            "top": "Senior AI Engineer @ TechCorp (9.2)", "drafts": 3},
         "reflection": lambda: {"ready": True, "turns": 14, "learned": "Pin mcp<2",
                                "open": 2},
@@ -81,8 +81,21 @@ def test_render_has_the_five_lines():
     assert "**Approvals:** 5 waiting (2 actions, 3 proposals)." in text
     assert "**Inbox:** 3 priority threads awaiting review." in text
     assert "**Calendar:** 2 sessions today, the first at 10:30." in text
-    assert "**Career Discovery:** 5 new matches." in text
+    assert ("**Career Discovery:** 5 matches today. Top: Senior AI Engineer @ "
+            "TechCorp (9.2). 3 drafts ready.") in text
     assert "**Yesterday's Reflection:** 14 turns." in text
+
+
+def test_calendar_failure_is_surfaced_not_hidden():
+    text = brief.render(brief.compose(now=_eat(2026, 12, 16, 9), sources=_sources(
+        calendar=lambda: {"count": 0, "first": "", "error": "Google"})))
+    assert "**Calendar:** unavailable (Google)." in text
+
+
+def test_career_without_matches_says_so():
+    text = brief.render(brief.compose(now=_eat(2026, 12, 16, 9), sources=_sources(
+        career=lambda: {"ready": True, "matches": 0, "new": 4, "top": "", "drafts": 1})))
+    assert "no role met the threshold today (4 new postings). 1 draft ready." in text
 
 
 def test_render_degrades_per_section():
