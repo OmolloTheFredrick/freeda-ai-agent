@@ -570,3 +570,174 @@ def test_fetch_retries_once_after_a_transient_timeout():
     rows, error = gmail_inbox.fetch(limit=5, service=_FlakyService())
     assert error == ""
     assert [r["subject"] for r in rows] == ["Retried"]
+
+
+# ---------------------------------------------------------------------------
+# Transport resilience: serialise, rebuild on error, batch the gets
+# ---------------------------------------------------------------------------
+def test_fetch_rebuilds_the_client_after_a_transport_error(monkeypatch):
+    import ssl
+
+    import gmail_client
+
+    good = _service({"m1": _msg("a@b.c", "Hi")})
+    state = {"builds": 0, "resets": 0}
+
+    class _SslBoom:
+        def users(self):
+            raise ssl.SSLError("[SSL] record layer failure (_ssl.c:2580)")
+
+    def fake_build():
+        state["builds"] += 1
+        return _SslBoom() if state["builds"] == 1 else good
+
+    monkeypatch.setattr(gmail_client, "build_service", fake_build)
+    monkeypatch.setattr(
+        gmail_client, "reset_service",
+        lambda: state.__setitem__("resets", state["resets"] + 1))
+
+    rows, error = gmail_inbox.fetch(limit=5)
+    assert error == ""
+    assert [r["subject"] for r in rows] == ["Hi"]
+    assert state["builds"] == 2   # a fresh client was built for the retry
+    assert state["resets"] == 1   # the stale one was dropped first
+
+
+class _BatchRequest:
+    def __init__(self, mid, msgs):
+        self._mid, self._msgs = mid, msgs
+
+
+class _Batch:
+    def __init__(self, callback, msgs):
+        self._callback, self._msgs = callback, msgs
+        self.ids: list[str] = []
+        self.executed = 0
+
+    def add(self, request, request_id=None, callback=None):
+        self.ids.append(request_id)
+
+    def execute(self):
+        self.executed += 1
+        for mid in self.ids:
+            self._callback(mid, self._msgs[mid], None)
+
+
+class _BatchMessages(_Messages):
+    def get(self, userId, id, format, metadataHeaders):
+        return _BatchRequest(id, self._msgs)
+
+
+class _BatchUsers:
+    def __init__(self, listing, msgs):
+        self._messages = _BatchMessages(listing, msgs)
+        self.batch = None
+
+    def messages(self):
+        return self._messages
+
+    def new_batch_http_request(self, callback=None):
+        self.batch = _Batch(callback, self._messages._msgs)
+        return self.batch
+
+
+class _BatchService:
+    def __init__(self, listing, msgs):
+        self._users = _BatchUsers(listing, msgs)
+
+    def users(self):
+        return self._users
+
+
+def test_fetch_batches_the_metadata_gets_into_one_request():
+    listing = {"messages": [{"id": "m1"}, {"id": "m2"}, {"id": "m3"}]}
+    msgs = {"m1": _msg("a@b.c", "One"), "m2": _msg("d@e.f", "Two"),
+            "m3": _msg("g@h.i", "Three")}
+    svc = _BatchService(listing, msgs)
+    rows, error = gmail_inbox.fetch(limit=5, service=svc)
+    assert error == ""
+    assert [r["subject"] for r in rows] == ["One", "Two", "Three"]
+    assert svc.users().batch.executed == 1          # one batch, not three gets
+    assert svc.users().batch.ids == ["m1", "m2", "m3"]
+
+
+def test_fetch_uses_one_get_each_without_batch_support():
+    svc = _service({"m1": _msg("a@b.c", "Hi")})      # no new_batch_http_request
+    rows, error = gmail_inbox.fetch(limit=5, service=svc)
+    assert error == "" and [r["subject"] for r in rows] == ["Hi"]
+
+
+def test_gmail_reads_are_serialized(monkeypatch):
+    import threading
+
+    monkeypatch.setattr(gmail_inbox, "_FETCH_ATTEMPTS", 1)
+    svc = _service({"m1": _msg("a@b.c", "Hi")})
+    first_in = threading.Event()
+    release = threading.Event()
+    active = {"n": 0}
+    overlaps = []
+
+    def blocking(users, ids):
+        if active["n"] > 0:
+            overlaps.append("overlap")   # a second read entered while one was active
+        active["n"] += 1
+        try:
+            first_in.set()
+            release.wait(3)
+        finally:
+            active["n"] -= 1
+        return []
+
+    monkeypatch.setattr(gmail_inbox, "_messages_metadata", blocking)
+
+    first = threading.Thread(target=gmail_inbox.fetch, kwargs={"service": svc})
+    first.start()
+    assert first_in.wait(2)              # the first read holds the critical section
+    second = threading.Thread(target=gmail_inbox.fetch, kwargs={"service": svc})
+    second.start()
+    time.sleep(0.2)                      # give the second read a chance to (wrongly) enter
+    release.set()
+    first.join(3)
+    second.join(3)
+    assert overlaps == []                # the lock kept the reads from overlapping
+
+
+def test_a_failed_read_keeps_the_last_good_rows(inbox_cache, monkeypatch):
+    _on(monkeypatch, [{"id": "m1", "sender": "a@b.c", "subject": "Kept",
+                       "snippet": "", "when": "", "ts": time.time()}])
+    inbox_cache._inbox_cache_fetch()
+    assert "Kept" in inbox_cache.WorkspaceApi().home_html()
+
+    monkeypatch.setattr(
+        gmail_inbox, "fetch",
+        lambda **kw: ([], "SSLError: [SSL] record layer failure (_ssl.c:2580)"))
+    inbox_cache._inbox_cache_fetch()
+    page = inbox_cache.WorkspaceApi().home_html()
+    assert "Kept" in page                        # the row is not blanked
+    assert "Gmail refresh failed" in page        # the failure is noted softly
+    assert "Could not read Gmail:" not in page
+
+
+def test_reset_service_closes_and_clears_the_cached_client(monkeypatch):
+    import gmail_client
+
+    class _Http:
+        def __init__(self):
+            self.closed = 0
+
+        def close(self):
+            self.closed += 1
+
+    class _Auth:
+        def __init__(self, http):
+            self.http = http
+
+    inner = _Http()
+    monkeypatch.setattr(gmail_client, "_SERVICE", object())
+    monkeypatch.setattr(gmail_client, "_SERVICE_HTTP", _Auth(inner))
+
+    gmail_client.reset_service()
+
+    assert gmail_client._SERVICE is None
+    assert gmail_client._SERVICE_HTTP is None
+    assert inner.closed == 1

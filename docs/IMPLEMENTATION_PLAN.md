@@ -1770,3 +1770,54 @@ Calendar & Meetings widget shows the merged agenda. Plan:
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_m365_calendar.py -q`;
   then with `FREEDA_OFFICE_365=1`, `calendar(action=today)` / `calendar(action=calendars)`
   / `calendar(action=add, source=outlook, …)`.
+
+### Home inbox Gmail read resilience — serialize, rebuild, batch — done (0200)
+
+Status: built 2026-12-16. Fixes the recurring
+"Could not read Gmail: SSLError: [SSL] record layer failure (_ssl.c:2580)".
+
+- Flag: none (a fix to the existing `FREEDA_HOME_INBOX` feature) · Branch:
+  `fix/home-inbox-gmail-ssl` · Commits: `2fa20ab`
+- What shipped: `gmail_inbox.fetch` serialises every Gmail read under a
+  process-wide `_FETCH_LOCK` and, on a transport error, calls the new
+  `gmail_client.reset_service()` (closes the cached HTTP client, clears the cache)
+  before the retry, so attempt 2 opens a fresh connection. `gmail_inbox._messages_metadata`
+  batches the per-message metadata gets into one request via
+  `users.new_batch_http_request()` (falls back to one `get` each without batch
+  support). `workspace._inbox_cache_fetch` keeps the last good rows on a failed
+  read and records the reason ("Gmail refresh failed: …").
+- Verification (2026-12-16): `tests/test_home_inbox.py` (**+6**);
+  `tests/test_gmail_auth.py`; full suite **1,581 passed, 6 failed** (the same six
+  pre-existing on `main`). Live read **not run** — needs the network and the timing.
+- Flag-off behaviour: unchanged (no flag; the feature's flag-off path is untouched).
+- Decisions: 0200.
+- Deviations from the plan: none.
+- Open items: the `email` tool and the career inbox still build their own service
+  without the lock; Outlook's inbox cache keeps its old behaviour.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py -q`;
+  then with `FREEDA_HOME_INBOX=1`, tap Refresh and confirm the rows stay on failure.
+
+### AK0–AK4 — AK5 as Freeda's internal project-management tool   [status: in progress]
+
+- Flag: `FREEDA_AK5` (default 0) · Branch: `feat/task-planner-enhancements` · Commits: `60cce80`
+- What shipped: AK1 `freeda_core/tasks.py` stores an optional ticket link;
+  `freeda_core/ak5.py` wraps the AK5 CLI (argument arrays, no shell, bounded calls,
+  redacted output, exit-code mapping, deliverable staging); `task_planner` gains the
+  gated `board`, `ticket`, `next`, `claim`, `heartbeat`, `release`, `submit`,
+  `delegate`, `block`, `link` and `unlink` actions. AK2 adds ticket badges and an
+  opt-in read-only board card to the existing Home tasks widget. AK3 adds an opt-in
+  daily private board briefing and one bridge notice. No new tool or mode.
+- Verification (2026-12-16): new `tests/test_ak5.py` (**32 passed**); full suite
+  **1,608 passed, 5 failed** (the same five pre-existing). Live AK5 commands were
+  **not** run — `command -v ak5` finds no executable, so live CLI 2.x behavior and
+  role checks are UNKNOWN.
+- Flag-off behaviour: unchanged — AK5 actions return an off hint, ticket fields stay
+  optional, and the Home/bridge AK5 surfaces are empty/inactive with `FREEDA_AK5=0`.
+- Decisions: 0199, 0201.
+- Deviations from the plan: AK4 is deferred (decision 0201) — the local approvals
+  broker cannot supply AK5's human credential and Freeda must remain a worker.
+- Open items: AK0 (install/start AK5 and register the worker profile); live CLI 2.x
+  argument/JSON compatibility; an auditable human-approval path for AK4.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_ak5.py -q`; then,
+  with AK5 configured, use a scripted fake CLI first, compare `FREEDA_AK5=0` vs `=1`,
+  and run live checks only with the owner-approved worker profile.
