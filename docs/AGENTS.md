@@ -18,7 +18,7 @@ Check `ls docs/` before relying on this list; it was written from the files know
 | Track plans: `FREEDA_MEMORY_TIERS.md`, `MEMORY_TIERS_PLAN.md`, `FREEDA_SELF_DEVELOPMENT_PLAN.md`, `MODEL_ROUTING_PLAN.md`, `LIVE_STEERING_PLAN.md`, `LIVE_TURNS_AND_CHAT_FOLDS.md`, `ROTATION_APPROVALS_PLAN.md`, `MPESA_SMS_PLAN.md`, `APP_CONTROL_PLAN.md`, `VOICE_FINGERPRINT_PLAN.md` | Detail and rationale for one track each | You, for the track you are building |
 | `FREEDA_IDEAS_MASTER.md` | Idea catalog (25 ideas, six pillars: Learn, Rhythm, Self, Know, Act, Care) collected for analysis; not approved or scheduled. | You; not an authority |
 | `CAREER_AGENT_PLAN.md` | Career-agent track: draft plan for a job-hunt agent, for owner review. | Owner review; you when building it |
-| `VISION_TOOL_PLAN.md` | Vision/camera track: draft plan for a phone-camera vision tool, for owner review. | Owner review; you when building it |
+| `VISION_TOOL_PLAN.md` | Vision/camera track (r2) + Sentry mode: the phone-camera `request_mobile_camera` tool (`VIS0`–`VIS4`) and an armed YOLO/"Laya" watcher (`SEN0`–`SEN3`), for owner review. | Owner review; you when building it |
 | `MOBILE_LAUNCHER_PLAN.md` | Mobile launcher track: draft plan to replace the phone launch screen with the HTML design (orb + rings + app fan-out). | Owner review; you when building it |
 | `REMINDER_EVENTS_PLAN.md` | Event options: how a due reminder / new notification can fire a Python hook the owner writes against. | Owner review; you when building it |
 | `OFFICE_365_TOOL_PLAN.md` | Microsoft 365 track: proposal to wrap an `office-connect` MCP server as a PyClaw tool, approval-gated. Prerequisite unverified. | Owner review; you when building it |

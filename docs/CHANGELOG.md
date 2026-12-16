@@ -1,3 +1,20 @@
+## 2026-12-16 — Plan: vision tool + Sentry mode (r2)
+
+- Why: a second agent brief added `vision_tools.py` (re-deriving the existing
+  camera plan) and a new `sentry_tools.py` (an armed YOLO/"Laya" watcher); the
+  owner asked to ground both into one plan.
+- What shipped: `docs/VISION_TOOL_PLAN.md` extended to **r2** ("Vision tool and
+  Sentry mode") — the r1 `request_mobile_camera` plan kept; a new Sentry track
+  `SEN0`–`SEN3` with flags `FREEDA_SENTRY`/`FREEDA_SENTRY_DETECT`/
+  `FREEDA_SENTRY_CONFIRM` (default off), the watch→notice wake path, and owner
+  decisions `DSn1`–`DSn6`.
+- Flags: none implemented (`FREEDA_VISION*`, `FREEDA_SENTRY*` all default off).
+- Verification (2026-12-16): grounded the brief against the tree — `push_event`
+  broadcasts to phones only (`mobile_bridge.py:404`), `recent_notices.emit` takes
+  a list (`:257`), `cv2` present / `ultralytics` missing, `expo-camera` absent.
+  No code changed; nothing armed.
+- Rollback: n/a (docs only).
+- References: decision 0213.
 ## 2026-12-16 — Plan: voice-triggered computer use via Open Skydive
 
 - Why: the owner asked to make voice-triggered computer use seamless and to ground

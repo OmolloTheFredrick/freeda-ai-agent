@@ -213,7 +213,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Ideas master (reflection, curiosity, autonomy catalog) | `docs/FREEDA_IDEAS_MASTER.md` |
 | Career agent track | `docs/CAREER_AGENT_PLAN.md` |
 | Ihsan Fund engagement (client proposal + internal build plan) | `docs/ihsan/` (engagement docs, not a Freeda product plan) |
-| Vision / camera track | `docs/VISION_TOOL_PLAN.md` |
+| Vision / camera + Sentry mode track | `docs/VISION_TOOL_PLAN.md` (r2; `VIS0`–`VIS4`, `SEN0`–`SEN3`) |
 | Mobile launcher / home screen | `docs/MOBILE_LAUNCHER_PLAN.md` |
 | Reminder & notification events | `docs/REMINDER_EVENTS_PLAN.md` |
 | Microsoft 365 tool (proposed) | `docs/OFFICE_365_TOOL_PLAN.md`; `office_tools.py` (planned) |
