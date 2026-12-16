@@ -71,6 +71,55 @@ def refresh_label() -> str:
     return "Executive overview · refreshed " + time.strftime("%I:%M %p").lstrip("0") + " EAT"
 
 
+# --------------------------------------------------------- approvals hub widget
+def _approvals_data(tenant: Optional[Any] = None) -> dict[str, Any]:
+    """The demo's approvals/registers/audit (no inbox read, so it is UI-thread safe)."""
+    return collect_dashboard(tenant or build_tenant())
+
+
+def _approval_row(text: Any, color: str, badge: str) -> str:
+    return ('<div class="flex items-center justify-between gap-2">'
+            f'<span class="text-[#f8fafc] truncate">{_esc(text)}</span>'
+            + _badge(badge, color) + "</div>")
+
+
+def approvals_count(tenant: Optional[Any] = None) -> int:
+    """How many Ihsan Fund actions are waiting (held drafts + live cards)."""
+    data = _approvals_data(tenant)
+    return len(data["approvals"]["held"]) + len(data["approvals"]["pending"])
+
+
+def approvals(tenant: Optional[Any] = None) -> str:
+    """The inner HTML for the Home "Ihsan Fund approvals" card."""
+    data = _approvals_data(tenant)
+    held = list(data["approvals"]["held"])
+    pending = list(data["approvals"]["pending"])
+    sent = list(data["approvals"]["sent"])
+    if held or pending:
+        rows = [_approval_row(card.get("title") or "Approval waiting", "sky", "Waiting")
+                for card in pending]
+        rows += [_approval_row(draft.get("subject") or "Held draft", "amber", "Held")
+                 for draft in held]
+        waiting = ('<div class="mt-3 p-3 rounded-md bg-[#091128]/85 border border-[#1e294f] '
+                   'text-xs text-[#cbd5e1] space-y-2">' + "".join(rows) + "</div>")
+    else:
+        waiting = ('<div class="mt-3 p-3 rounded-md bg-[#091128]/85 border border-[#1e294f] '
+                   'text-xs text-[#cbd5e1]"><span class="text-[#f8fafc] font-medium">'
+                   "No actions waiting for approval.</span><br>Sending email or sharing a "
+                   "document would require your approval first.</div>")
+    if sent:
+        recent_subject = str(sent[-1].get("subject") or "Approved action")
+        recent_badge = _badge("Approved", "emerald")
+    else:
+        recent_subject = "No approved actions yet"
+        recent_badge = _badge("None", "slate")
+    return (waiting
+            + '<div class="mt-3 text-[11px] text-[#7f8ca8]">Recent approved action</div>'
+            + '<div class="mt-1 flex items-center justify-between gap-2 text-xs">'
+            + f'<span class="text-[#f8fafc] truncate">{_esc(recent_subject)}</span>'
+            + recent_badge + "</div>")
+
+
 # --------------------------------------------------------------- fragment parts
 def _counts(needs: int, approvals: int, deadlines: int, overdue: int) -> str:
     def cell(label: str, value: int, note: str, hot: bool = False) -> str:

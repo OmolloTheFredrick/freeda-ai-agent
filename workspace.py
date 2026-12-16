@@ -4443,27 +4443,14 @@ def _home_page() -> str:
     return _HOME_PAGE
 
 
-def _ihsan_demo_banner() -> str:
-    """The Ihsan demo banner for Home, or "" (demo mode off / demo unavailable).
-
-    Behind ``FREEDA_IHSAN_DEMO`` so the normal Home is unchanged, and guarded so a
-    broken demo can never take the Home page down.
-    """
-    if not _ihsan_demo_on():
-        return ""
-    try:
-        from freeda_core.ihsan_demo import wiring
-
-        return wiring.banner_html()
-    except Exception:  # noqa: BLE001 - a broken demo must never break Home
-        return ""
-
-
 #: The Ihsan header line when the demo is off (identical to the static design).
 _IHSAN_REFRESH_STATIC = "Executive overview · refreshed 9:49 A.M. EAT"
 #: Markers around the Ihsan Fund section body in the Home page.
 _IHSAN_BODY_START = "<!--IHSAN_FUND_BODY_START-->"
 _IHSAN_BODY_END = "<!--IHSAN_FUND_BODY_END-->"
+#: Markers around the "Ihsan Fund approvals" card body in the Approvals page.
+_IHSAN_APPROVALS_START = "<!--IHSAN_APPROVALS_START-->"
+_IHSAN_APPROVALS_END = "<!--IHSAN_APPROVALS_END-->"
 
 
 def _ihsan_demo_on() -> bool:
@@ -4496,20 +4483,42 @@ def _ihsan_demo_body() -> str:
         return ""
 
 
-def _ihsan_fund_body(page: str) -> str:
-    """Swap the Ihsan Fund body for the demo's widgets when the demo is on.
+def _ihsan_approvals_body() -> str:
+    """The "Ihsan Fund approvals" card rendered from the demo, or "" if off."""
+    if not _ihsan_demo_on():
+        return ""
+    try:
+        from freeda_core.ihsan_demo import home
 
-    With the demo off the markers are removed and the static design is left
-    exactly as it was, so the flag-off Home is unchanged.
+        return home.approvals()
+    except Exception:  # noqa: BLE001 - a broken demo must never break Home
+        return ""
+
+
+def _ihsan_region(page: str, start: str, end: str, demo: str) -> str:
+    """Swap a marked region for ``demo`` when it is non-empty, else keep the static.
+
+    With the demo off (``demo == ""``) the markers are removed and the static
+    design is left exactly as it was, so the flag-off Home is unchanged.
     """
-    if _IHSAN_BODY_START not in page or _IHSAN_BODY_END not in page:
+    if start not in page or end not in page:
         return page
-    head, _, rest = page.partition(_IHSAN_BODY_START)
-    static, _, tail = rest.partition(_IHSAN_BODY_END)
-    demo = _ihsan_demo_body()
+    head, _, rest = page.partition(start)
+    static, _, tail = rest.partition(end)
     if not demo:
         return head + static + tail
     return head + "\n" + demo + "\n" + tail
+
+
+def _ihsan_fund_body(page: str) -> str:
+    """Swap the Ihsan Fund body for the demo's widgets when the demo is on."""
+    return _ihsan_region(page, _IHSAN_BODY_START, _IHSAN_BODY_END, _ihsan_demo_body())
+
+
+def _ihsan_approvals(page: str) -> str:
+    """Swap the "Ihsan Fund approvals" card body for the demo's when on."""
+    return _ihsan_region(page, _IHSAN_APPROVALS_START, _IHSAN_APPROVALS_END,
+                         _ihsan_approvals_body())
 
 
 _LEVEL_STYLE = {
@@ -5066,7 +5075,15 @@ def _approvals_counts() -> dict[str, int]:
         weekly = len(mem.proposed("owner", k=100))
     except Exception:  # noqa: BLE001
         weekly = 0
-    return {"actions": actions, "weekly": weekly, "plan": 0, "ihsan": 0}
+    ihsan = 0
+    if _ihsan_demo_on():
+        try:
+            from freeda_core.ihsan_demo import home
+
+            ihsan = int(home.approvals_count())
+        except Exception:  # noqa: BLE001 - a broken demo is simply zero
+            ihsan = 0
+    return {"actions": actions, "weekly": weekly, "plan": 0, "ihsan": ihsan}
 
 
 def _brief_saved() -> Optional[dict[str, Any]]:
@@ -7347,9 +7364,9 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_CALENDAR_DATE-->", calendar["date"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_REFRESH-->", calendar.get("refresh", "0"), 1)
         page = page.replace("<!--FREEDA_HOME_ORB-->", _home_orb_page(), 1)
-        page = page.replace("<!--FREEDA_IHSAN_DEMO-->", _ihsan_demo_banner(), 1)
         page = page.replace("<!--IHSAN_REFRESH-->", _ihsan_refresh_html(), 1)
         page = _ihsan_fund_body(page)
+        page = _ihsan_approvals(page)
         return page
 
     def ihsan_demo_dashboard(self) -> dict[str, Any]:

@@ -400,9 +400,6 @@
   </style>
 </head>
 <body class="min-h-screen w-full bg-[#061634] relative flex flex-col justify-between selection:bg-sky-500/25 selection:text-sky-100">
-  <!-- Ihsan demo banner: replaced with "" unless FREEDA_IHSAN_DEMO is on. -->
-  <!--FREEDA_IHSAN_DEMO-->
-
   <!-- Real daily brief for the "Your brief" tool card (JSON-encoded by home_html) -->
   <script>window.__freedaBriefHtml = <!--FREEDA_BRIEF_JSON-->;</script>
   <!-- Live approvals-hub counts (JSON-encoded by home_html) -->
@@ -1387,6 +1384,7 @@
               <article class="cos-card p-5">
                 <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Human control</div>
                 <h3 class="mt-1 text-[15px] font-semibold text-[#f8fafc]">Ihsan Fund approvals</h3>
+                <!--IHSAN_APPROVALS_START-->
                 <div class="mt-3 p-3 rounded-md bg-[#091128]/85 border border-[#1e294f] text-xs text-[#cbd5e1]">
                   <span class="text-[#f8fafc] font-medium">No actions waiting for approval.</span><br>Sending email or sharing a document would require your approval first.
                 </div>
@@ -1395,6 +1393,7 @@
                   <span class="text-[#f8fafc] truncate">Reply to the auditor&rsquo;s FY accounts email</span>
                   <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300 shrink-0">Approved</span>
                 </div>
+                <!--IHSAN_APPROVALS_END-->
               </article>
             </div>
           </div>
@@ -2227,13 +2226,13 @@
       function countApprovals() {
         if (window.__freedaApprovals) {
           const r = window.__freedaApprovals;
-          const a = r.actions | 0, w = r.weekly | 0, p = r.plan | 0;
-          return { actions: a, weekly: w, plan: p, ihsan: 0, total: a + w + p };
+          const a = r.actions | 0, w = r.weekly | 0, p = r.plan | 0, i = r.ihsan | 0;
+          return { actions: a, weekly: w, plan: p, ihsan: i, total: a + w + p + i };
         }
         const actions = document.querySelectorAll('#approvals-actions article:not([data-resolved="true"])').length;
         const weekly = document.querySelectorAll('#sunday-review-card .retro-item:not([data-decided="true"])').length;
         const plan = document.querySelectorAll('#view-brief .plan-approve-btn:not(:disabled)').length;
-        const ihsan = 0; // Ihsan Fund never acts without approval; nothing queued right now
+        const ihsan = 0; // only the demo puts Ihsan Fund items here; the server sends the count
         return { actions: actions, weekly: weekly, plan: plan, ihsan: ihsan, total: actions + weekly + plan + ihsan };
       }
       function approvalsSummary() {
@@ -2243,6 +2242,7 @@
         if (c.actions) parts.push(c.actions + ' action' + (c.actions === 1 ? '' : 's'));
         if (c.weekly) parts.push(c.weekly + ' weekly proposal' + (c.weekly === 1 ? '' : 's'));
         if (c.plan) parts.push(c.plan + ' plan run' + (c.plan === 1 ? '' : 's'));
+        if (c.ihsan) parts.push(c.ihsan + ' Ihsan Fund item' + (c.ihsan === 1 ? '' : 's'));
         return c.total + ' waiting (' + parts.join(', ') + ')';
       }
       function refreshApprovals() {

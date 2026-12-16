@@ -699,19 +699,19 @@ def test_the_orb_card_role_is_orb_only_and_centred():
 # ---------------------------------------------------------------------------
 # Ihsan demo wiring (behind FREEDA_IHSAN_DEMO)
 # ---------------------------------------------------------------------------
-def test_home_html_shows_the_demo_banner_only_in_demo_mode(improved, monkeypatch):
+def test_home_html_has_no_demo_banner(improved, monkeypatch):
     import workspace
 
     monkeypatch.delenv("FREEDA_IHSAN_DEMO", raising=False)
+    monkeypatch.delenv("FREEDA_IHSAN_DEMO_LIVE", raising=False)
     off = workspace.WorkspaceApi().home_html()
-    assert "<!--FREEDA_IHSAN_DEMO-->" not in off          # marker replaced
+    assert "<!--FREEDA_IHSAN_DEMO-->" not in off
     assert "ihsanDemoBanner" not in off
 
     monkeypatch.setenv("FREEDA_IHSAN_DEMO", "1")
     on = workspace.WorkspaceApi().home_html()
-    assert "ihsanDemoBanner" in on
-    assert "Integrations simulated for this demo" in on
-    assert "ihsan_dashboard" in on                        # the button posts to the host
+    assert "ihsanDemoBanner" not in on                     # the banner is gone
+    assert "IHSAN_FUND_BODY" not in on                     # widgets render instead
 
 
 def test_the_workspace_has_the_demo_dashboard_bridge(improved):
