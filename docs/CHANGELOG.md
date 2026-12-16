@@ -1,18 +1,23 @@
-## 2026-12-16 — AK5 task-planner integration (implementation in progress)
+## 2026-12-16 — AK5 task-planner integration (AK1–AK3; AK4 deferred)
 
 - Why: implement the approved AK5 plan as an extension to the existing task planner.
 - What changed: `freeda_core.tasks` supports optional ticket links; new
-  `freeda_core.ak5` wraps the worker CLI behind `FREEDA_AK5` (default off);
+  `freeda_core.ak5` wraps the worker CLI behind `FREEDA_AK5` (default off), with
+  argument arrays (no shell), bounded calls, redacted output and exit-code mapping;
   `task_planner` exposes the gated worker and link actions; the Home tasks widget
-  renders linked ticket badges and a read-only board summary; `mobile_bridge`
-  schedules an optional private daily board briefing with one notice. No new tool,
-  mode, login or service setup was added. The human-only verdict remains deferred.
+  renders linked ticket badges and a read-only board card; `mobile_bridge` schedules an
+  optional private daily board briefing with one notice. No new tool, mode, login or
+  service setup was added.
 - Flags: `FREEDA_AK5` (default `0`), `FREEDA_AK5_BOARD`, `FREEDA_AK5_URL`,
   `FREEDA_AK5_PROFILE`, `FREEDA_AK5_PM_HOUR`.
-- Verification: not run in this pass. `command -v ak5` returned no executable, so no
-  live AK5 commands were issued. See `docs/IMPLEMENTATION_PLAN.md` (track AK) and
-  decision 0200 for remaining prerequisites and the AK4 boundary.
+- Verification (2026-12-16): new `tests/test_ak5.py` (**32**: flag/env parsing; the CLI
+  adapter's off / missing-CLI / exit-code / untrusted-output paths; deliverable staging;
+  board counts; the daily briefing; the gated `task_planner` board/link/unlink actions;
+  the store's ticket field; the Home board card and ticket badge; and the flag-off path);
+  full suite **1,608 passed, 5 failed** (the same five pre-existing). Live AK5 commands
+  were **not** run — `command -v ak5` finds no executable here.
 - Rollback: revert the feature changes on `feat/task-planner-enhancements`.
+- References: decision 0199 (the plan); decision 0201 (the AK4 human-verdict boundary).
 
 ## 2026-12-16 — AK5 project-management plan (documentation)
 

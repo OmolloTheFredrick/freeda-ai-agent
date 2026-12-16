@@ -586,7 +586,7 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   is unverified until the workspace is exercised. The task card is Home-only;
   there is no phone view yet.
 
-### 2026-12-16 — `task_planner` AK5 extension [status: in progress]
+### 2026-12-16 — `task_planner` AK5 extension [status: shipped]
 
 - **Goal.** Let the existing owner-only planner link tasks to AK5 tickets and, when
   explicitly enabled, operate Freeda's AK5 worker queue without a new tool or mode.
@@ -607,9 +607,15 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
 - **Gate and owner boundary.** Existing task actions remain available with the flag
   off; AK5 actions return an off hint. All actions remain owner-only. AK5 credentials
   stay with AK5. No AK5 login, profile registration, service start or restart was done.
-- **Verification.** Not run in this pass. The CLI was not installed in this environment;
-  scripted CLI coverage and repository suites remain open before marking this shipped.
-- **Decisions.** 0199 grounds the plan; 0200 defers the human verdict because the local
+- **Verification (2026-12-16).** `tests/test_ak5.py` (**32 passed**): flag/env parsing;
+  the CLI adapter's off / missing-CLI / exit-code / untrusted-output paths; deliverable
+  staging; board counts (stages, counts object, unknown schema, off); the daily
+  briefing (before/after the hour, once-a-day, off); the gated `task_planner`
+  board/link/unlink actions; the store's ticket field and validation; the Home board
+  card and ticket badge; and the flag-off path. Full suite **1,608 passed, 5 failed**
+  (the same five pre-existing). Live AK5 commands were **not** run (`ak5` is not
+  installed here); a live worker-profile check remains open.
+- **Decisions.** 0199 grounds the plan; 0201 defers the human verdict because the local
   approval broker does not provide a distinct AK5 human credential.
 - **Open questions / UNKNOWN.** The exact AK5 2.x JSON output shape and live command
   compatibility; AK0 worker setup; an auditable human approval mechanism for AK4.

@@ -1774,21 +1774,24 @@ Calendar & Meetings widget shows the merged agenda. Plan:
 ### AK0–AK4 — AK5 as Freeda's internal project-management tool   [status: in progress]
 
 - Flag: `FREEDA_AK5` (default 0) · Branch: `feat/task-planner-enhancements` · Commits: pending
-- What shipped: AK1 implementation in progress: `freeda_core/tasks.py` stores an optional
-  ticket link; `freeda_core/ak5.py` wraps the AK5 CLI; `task_planner` gains gated board,
-  ticket, pull/claim/lease/submit/delegate/block and link actions. AK2 adds ticket badges
-  and an opt-in read-only board summary to the existing Home tasks widget. AK3 adds an
-  opt-in daily private board briefing and one bridge notice. No new tool or mode.
-- Verification: not run in this implementation pass; this entry is in progress, not a
-  shipped status. `command -v ak5` returned no executable, so live AK5 commands and role
-  behavior are UNKNOWN here. Code changes are on top of `df32ce7` (2026-12-16).
-- Flag-off behaviour: new AK5 actions return an off hint; task ticket additions remain
-  optional; Home and bridge AK5 surfaces remain empty/inactive when `FREEDA_AK5=0`.
-- Decisions: 0199, 0200.
-- Deviations from the plan: AK4 is deferred. The local approvals broker cannot provide
-  AK5's human credential, and Freeda must remain a worker; see decision 0200.
+- What shipped: AK1 `freeda_core/tasks.py` stores an optional ticket link;
+  `freeda_core/ak5.py` wraps the AK5 CLI (argument arrays, no shell, bounded calls,
+  redacted output, exit-code mapping, deliverable staging); `task_planner` gains the
+  gated `board`, `ticket`, `next`, `claim`, `heartbeat`, `release`, `submit`,
+  `delegate`, `block`, `link` and `unlink` actions. AK2 adds ticket badges and an
+  opt-in read-only board card to the existing Home tasks widget. AK3 adds an opt-in
+  daily private board briefing and one bridge notice. No new tool or mode.
+- Verification (2026-12-16): new `tests/test_ak5.py` (**32 passed**); full suite
+  **1,608 passed, 5 failed** (the same five pre-existing). Live AK5 commands were
+  **not** run — `command -v ak5` finds no executable, so live CLI 2.x behavior and
+  role checks are UNKNOWN.
+- Flag-off behaviour: unchanged — AK5 actions return an off hint, ticket fields stay
+  optional, and the Home/bridge AK5 surfaces are empty/inactive with `FREEDA_AK5=0`.
+- Decisions: 0199, 0201.
+- Deviations from the plan: AK4 is deferred (decision 0201) — the local approvals
+  broker cannot supply AK5's human credential and Freeda must remain a worker.
 - Open items: AK0 (install/start AK5 and register the worker profile); live CLI 2.x
-  argument/JSON compatibility; tests; AK4 human-verdict authorization path.
-- How to verify: after AK5 is configured, use a scripted fake CLI first; then check
-  `FREEDA_AK5=0` and `FREEDA_AK5=1` behavior, run the task/widget/bridge suites, and
-  perform live AK5 checks only with the owner-approved worker profile.
+  argument/JSON compatibility; an auditable human-approval path for AK4.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_ak5.py -q`; then,
+  with AK5 configured, use a scripted fake CLI first, compare `FREEDA_AK5=0` vs `=1`,
+  and run live checks only with the owner-approved worker profile.

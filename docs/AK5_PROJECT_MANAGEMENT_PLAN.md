@@ -243,7 +243,7 @@ is the only Freeda-triggerable path to `done`.
 - **Tests:** the loop writes and notifies once a day; it opens no approval card.
 - **Acceptance:** the briefing exists after `FREEDA_AK5_PM_HOUR`; no card is raised.
 
-### AK4 — The approval bridge [planned]
+### AK4 — The approval bridge [deferred — decision 0201]
 - A `human_review` ticket raises an `approvals.ApprovalRequest`; approve/deny run the
   human verdict. Optionally switch from polling to `ak5 subscribe`
   `HUMAN_ACTION_REQUIRED`.

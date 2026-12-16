@@ -59,7 +59,7 @@ def _call(*args: str, timeout: float = 20.0) -> tuple[int, str]:
         "PATH": os.environ.get("PATH", ""),
         "HOME": str(Path.home()),
         "AK5_PROFILE": str(os.environ.get("FREEDA_AK5_PROFILE") or "freeda"),
-        "AK5_URL": str(os.environ.get("FREEDA_AK5_URL") or DEFAULT_URL),
+        "AK5_API_URL": str(os.environ.get("FREEDA_AK5_URL") or DEFAULT_URL),
         "NO_COLOR": "1",
     }
     for name in ("LANG", "LC_ALL", "AK5_DATA_DIR"):

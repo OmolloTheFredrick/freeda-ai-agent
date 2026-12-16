@@ -96,7 +96,7 @@ Format follows the spec: question, finding, consequence.
 - `0197-home-visibility-gated-refresh.md` — the Home view re-renders every 60 s (`HOME_REFRESH_MS`) only while it is visible and the window is not backgrounded, so the pull-based 120 s caches are re-read; the iframe scroll is preserved and there is no backend scheduler or flag.
 - `0198-google-calendar-read.md` — CAL2: a read-only `google_calendar.py` read layer feeds `calendar source=google` and the Home Calendar widget (rose chip), behind `FREEDA_GOOGLE_CALENDAR` (default off); the Calendar scope is separate from Gmail's so a Gmail-only token keeps working, and `auth` now requests both.
 - `0199-ak5-project-management-plan.md` — AK0 pre-check: AK5 (PyPI `ak5` 2.0.3, `fritzprix/ak5`) is real; the owner's draft is corrected and grounded as `docs/AK5_PROJECT_MANAGEMENT_PLAN.md` (naming Cora→Freeda, `ak5 up`/`serve --ui` not `ak5 web`, stdio MCP agent verbs not an SSE `/mcp/sse`, repo paths `context.py`/`surface.py`/`mcp_stdio.py`), delivered by extending `task_planner` (no new tool or mode), track AK, behind `FREEDA_AK5` (default off).
-- `0200-ak5-human-verdict-boundary.md` — keep the AK5 human verdict outside Freeda's worker integration until a supported approval mechanism can authorize it without granting or storing human credentials.
+- `0201-ak5-human-verdict-boundary.md` — keep the AK5 human verdict outside Freeda's worker integration until a supported approval mechanism can authorize it without granting or storing human credentials. (Renumbered from 0200, which the merged Gmail-fix decision owns.)
 
 ## Template
 
