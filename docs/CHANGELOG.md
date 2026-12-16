@@ -1,3 +1,21 @@
+## 2026-12-17 — EV0: reminder & notification events design settled (0216)
+
+- Why: EV0 of the reminder-events plan (owner "Proceed"); settle the design before any
+  code, including the plan's two open UNKNOWNs.
+- What shipped: a decision record only — `docs/decisions/0216-reminder-events-ev0.md`.
+  `docs/REMINDER_EVENTS_PLAN.md` §10 marks both UNKNOWNs resolved and §5 EV0 points to
+  the decision. No code.
+- Settled: turns/tools run in the surface's own process (workspace `:10410`, launcher
+  `:2712`, bridge `:2188`) → hooks load in bridge + workspace + launcher; the
+  reminders loop is bridge-only and reads the shared `reminders.json`; emit
+  `notification.added` at the store; repo root is on `sys.path` so `module:function`
+  resolves; guarded sync handlers dispatched via `asyncio.to_thread`; a `notified_at`
+  marker reset on snooze/edit.
+- Flags: none implemented; `FREEDA_EVENTS`/`FREEDA_REMINDERS_LOOP` still default off.
+- Verification (2026-12-17, `844302f`): read the five turn paths and the loops; no
+  process sets `sys.path` (grep). No code changed.
+- Rollback: n/a (docs only).
+- References: decision 0216.
 ## 2026-12-16 — Plan: reminder & notification events (r2)
 
 - Why: the owner asked to ground `REMINDER_EVENTS_PLAN.md` r1 into an implementation.

@@ -111,6 +111,7 @@ Format follows the spec: question, finding, consequence.
 - `0212-voice-computer-use.md` — a phone voice turn already carries tools (`chat` ∪ `voice`), so v1 adds no intent classifier; the capability and gate live in the `desktop_control` tool.
 - `0213-vision-sentry-plan-r2.md` — a second brief (`vision_tools.py` + `sentry_tools.py`) is grounded: the camera half re-derives `VISION_TOOL_PLAN.md` r1 (kept), and a new Sentry track (`SEN0`–`SEN3`, flags off) is added to that doc; corrects the approvals tuples, `recent_notices.emit` list, the missing wake hook, the bridge-process constraint, and the webcam-vs-screen fork.
 - `0215-reminder-events-plan-r2.md` — `REMINDER_EVENTS_PLAN.md` r1 is grounded into an implementation plan (r2): r1's claims stand (`94cc149` is an ancestor), with five additions — emit `notification.added` at the store, the in-process/process-boundary caveat, a `notified_at` marker reset on snooze/edit, delivery via the existing `recent_notices.emit` sinks, and no fire-once field today; phases `EV0`–`EV2`, flags off.
+- `0216-reminder-events-ev0.md` — EV0 settled: turns/tools run in the surface's own process (workspace vs launcher vs bridge), so the per-process hook bus loads in bridge + workspace + launcher while the reminders loop stays bridge-only (it reads the shared reminders file); the repo root is on `sys.path` so `module:function` hooks resolve; emit at the store; synchronous guarded handlers dispatched via `asyncio.to_thread`; a `notified_at` marker reset on snooze/edit.
 
 ## Template
 

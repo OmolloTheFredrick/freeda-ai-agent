@@ -99,6 +99,9 @@ emits `notification.added`. Skip D (HTTP webhook).
 Pin down, and record in a decision: where events are emitted (store vs tool, and the
 cross-process answer in §3.3), the hook loading (env vs a config file), sync vs async
 handlers, and the fire-once marker (`notified_at`, reset on snooze/edit). No code.
+**Settled (2026-12-17): decision 0216** — tools run in the surface's own process, so
+hooks load in bridge + workspace + launcher; the reminders loop stays bridge-only and
+reads the shared reminders file.
 
 ### EV1 — the bus and `notification.added`  [flag: `FREEDA_EVENTS`, default off]
 
@@ -169,9 +172,11 @@ boolean flag.
 
 ## 10. Deviations and UNKNOWN
 
-- **UNKNOWN — which process executes the `notifications` tool per surface.** Whether a
-  desktop-turn `notifications add` runs in the bridge or the workspace process decides
-  §3.3. Check `mobile_bridge.run_turn` and the workspace's turn path before EV1.
-- **UNKNOWN — hook import path.** Whether the bridge's `sys.path` includes the repo root
-  (so `module:function` resolves) or needs an explicit path. Check before EV1.
+- **Resolved (2026-12-17) — which process executes the `notifications` tool per
+  surface.** Each surface runs its own turns: the workspace process for desktop
+  (`workspace.py:10410`), the launcher for orb/mini (`freeda.py:2712`), the bridge for
+  phone/Telegram/hosted (`mobile_bridge.py:2188`). See decision 0216.
+- **Resolved (2026-12-17) — hook import path.** No process sets `sys.path`; the repo
+  root is on it in practice (bare `import assistant` etc.), so `module:function`
+  resolves. Hooks outside the repo need `PYTHONPATH`. See decision 0216.
 - **Deviation — none yet.** No code has changed; this is a plan only.
