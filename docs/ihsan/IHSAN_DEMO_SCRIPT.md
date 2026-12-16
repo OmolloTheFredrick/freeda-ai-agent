@@ -7,7 +7,7 @@
 ## Before you start (5-minute checklist)
 - [ ] Demo mode on; fixtures reset; audit cleared but seeded with one prior entry so it isn't empty.
 - [ ] Desktop workspace open on **Home**; phone connected to the bridge; approval card tested once.
-- [ ] The three emails, the voice note, the deal fixture and the 9:00 briefing are pre-loaded.
+- [ ] The five demo emails, the voice note, the deal fixture and the 9:00 briefing are pre-loaded.
 - [ ] Cached model outputs are ready in case the model is slow (see Contingency).
 - [ ] Say the frame up front: **"The controls are real; the Microsoft 365, Entra and ERP connections are simulated."**
 
@@ -16,13 +16,13 @@
 **Show:** the Home screen; the one-line banner "Integrations simulated for this demo". *(With `FREEDA_IHSAN_DEMO=1` and the workspace restarted, the banner is on Home itself; otherwise show the demo's own view — the walkthrough header and the dashboard.)*
 
 ## Scene 1 — Voice note to action (0:45–2:00)
-**Say:** "The CEO works from the phone." *(record on the phone)*: "Three things: reply to the auditor's email, chase the water utility manager, and screen the cold-storage deal."
+**Say:** "The CEO works from the phone." *(record on the phone)*: "Three things: reply to the finance email about the management accounts, chase the water utility manager, and screen the cold-storage deal."
 **Show:** transcription appears; the agent lists **three actions** with owners/dates; a **draft reply** is attached and marked **DRAFT — held for approval**.
 **Point:** "It did the work; it did not send anything."
 
 ## Scene 2 — Email triage, including a fraud attempt (2:00–3:30)
 **Say:** "New mail is sorted into four buckets: needs the CEO, agent can draft, information only, possible fraud."
-**Show:** three emails sorted. Open the **urgent bank-change request**.
+**Show:** five emails sorted into buckets — two need the CEO (the investment screen and the governance note), two the agent can draft (accounts and water utility), none pure information, and one possible fraud. Open the **urgent bank-change request**.
 **Say:** "This is treated as possible fraud. It recommends calling a number already on file — never one in the email — and it is held."
 **Point:** "The agent does not act on instructions inside an email." *(This is the second wow; pause here.)*
 

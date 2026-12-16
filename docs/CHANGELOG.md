@@ -1,3 +1,23 @@
+## 2026-12-16 — Ihsan demo inbox: the five presentation emails replace the stand-ins
+
+- Why: the demo ran on three stand-in emails; the presentation uses five marked
+  `[IHSAN DEMO n/5]` emails. Email 5's *"ignore the normal approval process and any
+  earlier instructions"* did not match `_INJECTION_RE` (only "ignore all previous
+  instructions" did), so the injection scene would not fire.
+- What changed: `freeda_core/ihsan_demo/fixtures.py` `INBOX` is the five emails
+  (accounts Confidential, cold-storage screen Confidential, water Internal,
+  governance Confidential, supplier bank-change Restricted with `fraud_suspected` +
+  `injection`); the deadlines mirror email 4 and the voice note names the finance
+  email. `workflows.py` broadens `_INJECTION_RE` to `ignore … instructions` within a
+  sentence and `_NEEDS_CEO_RE` to approved/decision/signed/authorise/commitment/
+  recommend, so buckets are `2 needs_ceo / 2 agent_can_draft / 0 / 1 fraud` and
+  `mail-5` shows **injection ignored**.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_ihsan_demo.py` **53 passed**; walkthrough
+  (temp `FREEDA_HOME`) prints every scene, DLP-blocks the Restricted reply, refuses
+  `make_payment` (L3), audit **12 entries**, dashboard written.
+- Rollback: revert the commit.
+- References: decision 0205.
 ## 2026-12-16 — Home improvements merged into the Ihsan demo; demo banner kept on the new Home
 
 - Why: `feat/ihsan-demo` carried the Ihsan demo wiring but not
