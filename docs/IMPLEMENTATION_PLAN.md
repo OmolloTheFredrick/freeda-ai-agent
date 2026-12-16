@@ -1770,3 +1770,24 @@ Calendar & Meetings widget shows the merged agenda. Plan:
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_m365_calendar.py -q`;
   then with `FREEDA_OFFICE_365=1`, `calendar(action=today)` / `calendar(action=calendars)`
   / `calendar(action=add, source=outlook, …)`.
+
+### AK0–AK5 — AK5 as Freeda's internal project-management tool   [status: planned]
+
+- Flag: `FREEDA_AK5` (default 0) · Branch: `docs/ak5-pm-plan` · Commits: — (documentation only)
+- What shipped: **nothing yet.** This entry records the plan: `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`
+  gives Freeda her own AK5 board (agent pulls work `next → claim → submit`; the owner
+  holds the final verdict), behind `FREEDA_AK5`. Phases AK0 pre-checks, AK1 the `ak5`
+  tool, AK2 the `pm` mode, AK3 the daily PM loop, AK4 the Home panel, AK5 the approval
+  bridge. AK5 is real (PyPI `ak5` 2.0.3, `fritzprix/ak5`; Apache-2.0).
+- Verification: documentation only — no code, no tests. AK5 facts from the PyPI JSON
+  and the project README/`docs/MANUAL.md`; repo symbols re-checked on `main`
+  (`2f9b5d3`); date 2026-12-16.
+- Flag-off behaviour: unchanged (nothing is built; the plan ships behind the flag).
+- Decisions: 0199.
+- Deviations from the plan: none.
+- Open items: the exact `/api/v1` board-ticket and event-stream payloads (UNKNOWN);
+  CLI-vs-MCP transport; board topology; whether the phone gets a `pm` view; the
+  `--caps` Freeda claims on registration; pin `ak5>=2.0,<3` and honour exit 7.
+- How to verify: read `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`; when built,
+  `FREEDA_AK5=1` → `list_all_tools` shows `ak5` and `FREEDA_AK5=0` leaves the toolset
+  unchanged.

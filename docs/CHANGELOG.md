@@ -1,4 +1,26 @@
-## 2026-12-15 — The calendar tool's multi-day output shows the day
+## 2026-12-16 — AK5 project-management plan (documentation)
+
+- Why: the owner asked that a draft AK5 integration plan be examined, corrected,
+  grounded and written to `docs/`. AK5 (PyPI `ak5` 2.0.3, Apache-2.0, `fritzprix/ak5`)
+  is a self-hosted Kanban where agents pull work and a person gives the final verdict.
+- What changed (docs only): new `docs/AK5_PROJECT_MANAGEMENT_PLAN.md` — track **AK**,
+  phases AK0–AK5, behind `FREEDA_AK5` (default off). The draft's errors are corrected:
+  the assistant is **Freeda**, not "Cora" (decision 2026-12-02); the server starts with
+  `ak5 up` or `ak5 serve --ui`, not `ak5 web`; the MCP adapter is a **stdio** agent-verb
+  server (`ak5 mcp`), not an SSE `/mcp/sse` carrying the draft's invented tool names;
+  the **human** verdict is the only human-only step (the gatekeeper verdict is an agent
+  verb). Repo symbols named and grounded: `context.py:45/189/223` (mode lists),
+  `agent.py:186` (`select_tools`), `freeda_core/policy.py:33` (`SIDE_EFFECT_PATTERNS`),
+  `approvals.py:337` (`request_approval`, fail-closed), `recent_notices.py:257` (`emit`),
+  `mobile_bridge.py:1711` (`_reflection_loop`), `mcp_stdio.py:59` (`MCPSession`),
+  `surface.py:185` (`current_mode`). New decision 0199; the decisions index, the
+  `docs/AGENTS.md` file map and the root `AGENTS.md` "Where things are" table updated.
+- Flags: none (documentation only).
+- Verification (2026-12-16): docs only — no code, no tests. AK5 facts from the PyPI JSON
+  and the project's README / `docs/MANUAL.md`; repo references re-checked on `main`
+  (`2f9b5d3`).
+- Rollback: revert the commit.
+- References: decision 0199; `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`.
 
 - Why: `calendar today/upcoming/list` printed only the time, so a 7-day window
   (`upcoming`) was ambiguous — two "Test StandUp" lines looked identical across days.
