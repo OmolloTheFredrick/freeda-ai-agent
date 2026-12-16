@@ -4,14 +4,16 @@
   grounded and written to `docs/`. AK5 (PyPI `ak5` 2.0.3, Apache-2.0, `fritzprix/ak5`)
   is a self-hosted Kanban where agents pull work and a person gives the final verdict.
 - What changed (docs only): new `docs/AK5_PROJECT_MANAGEMENT_PLAN.md` — track **AK**,
-  phases AK0–AK5, behind `FREEDA_AK5` (default off). The draft's errors are corrected:
-  the assistant is **Freeda**, not "Cora" (decision 2026-12-02); the server starts with
-  `ak5 up` or `ak5 serve --ui`, not `ak5 web`; the MCP adapter is a **stdio** agent-verb
-  server (`ak5 mcp`), not an SSE `/mcp/sse` carrying the draft's invented tool names;
-  the **human** verdict is the only human-only step (the gatekeeper verdict is an agent
-  verb). Repo symbols named and grounded: `context.py:45/189/223` (mode lists),
-  `agent.py:186` (`select_tools`), `freeda_core/policy.py:33` (`SIDE_EFFECT_PATTERNS`),
-  `approvals.py:337` (`request_approval`, fail-closed), `recent_notices.py:257` (`emit`),
+  phases AK0–AK4, delivered by **extending `task_planner`** (no new tool, no new mode;
+  owner, 2026-12-16), behind `FREEDA_AK5` (default off). The draft's errors are
+  corrected: the assistant is **Freeda**, not "Cora" (decision 2026-12-02); the server
+  starts with `ak5 up` or `ak5 serve --ui`, not `ak5 web`; the MCP adapter is a
+  **stdio** agent-verb server (`ak5 mcp`), not an SSE `/mcp/sse` carrying the draft's
+  invented tool names; the **human** verdict is the only human-only step (the gatekeeper
+  verdict is an agent verb). Repo symbols named and grounded: `task_planner_tools.py`
+  and `freeda_core/tasks.py` (the extended tool/store), `freeda_core/policy.py:42`
+  (`task_planner` is already side-effect-classed), `approvals.py:337`
+  (`request_approval`, fail-closed), `recent_notices.py:257` (`emit`),
   `mobile_bridge.py:1711` (`_reflection_loop`), `mcp_stdio.py:59` (`MCPSession`),
   `surface.py:185` (`current_mode`). New decision 0199; the decisions index, the
   `docs/AGENTS.md` file map and the root `AGENTS.md` "Where things are" table updated.

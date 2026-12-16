@@ -39,23 +39,27 @@ and in this repository?
   `docs/OFFICE_365_TOOL_PLAN.md:218`); `context.py` and `surface.py` are at the repo
   root (`surface.py:185`, `current_mode`). Real precedents: the stdio MCP client
   `mcp_stdio.py:59` (`MCPSession`) and the CLI-subprocess pattern (`exa_tool.py` via
-  `mcporter`, `career_tools.py`). A new mode is added to `DEFAULT_MODE_TOOL_NAMES`
-  (`context.py:45`), `DEFAULT_MODE_LABELS` (`:189`) and `DEFAULT_MODE_TIERS` (`:223`);
-  the tool joins `SIDE_EFFECT_PATTERNS` (`freeda_core/policy.py:33`); the approval card
-  is `approvals.request_approval` (`approvals.py:337`, broker 55/116, fail-closed); the
+  `mcporter`, `career_tools.py`). The delivery is by **extending `task_planner`**
+  (owner, 2026-12-16), so no new tool and no new mode are needed: it is already
+  owner-only (`freeda_core/tasks.py` `_owner_only`), already in `SIDE_EFFECT_PATTERNS`
+  (`freeda_core/policy.py:42`) and already carried by chat, plan and voice
+  (`freeda.modes.json`) plus work and terminal. The approval card is
+  `approvals.request_approval` (`approvals.py:337`, broker 55/116, fail-closed); the
   daily loop mirrors `_reflection_loop` (`mobile_bridge.py:1711`) and notifies through
   `recent_notices.emit` (`recent_notices.py:257`).
-- **Draft gaps.** No tier for the mode, no side-effect class for the tool, no
-  owner-only guard, no flag-off regression; the daily loop must not open an approval
-  card (root `AGENTS.md` §7, "jobs propose; they do not ask").
+- **Draft gaps.** The new actions need a `FREEDA_AK5` gate and a flag-off regression
+  (`task_planner` must be unchanged with the flag off); the daily loop must not open an
+  approval card (root `AGENTS.md` §7, "jobs propose; they do not ask").
 
 ## Consequence
 
 - Ship `docs/AK5_PROJECT_MANAGEMENT_PLAN.md` as the grounded, corrected plan (track
-  **AK**, phases AK0–AK5). Status is tracked in `docs/IMPLEMENTATION_PLAN.md` under
-  AK; the plan is `planned` and ships behind `FREEDA_AK5` (default off).
-- The `ak5` tool is recorded in `docs/TOOLS.md`; a `docs/CHANGELOG.md` entry records
-  this docs change.
+  **AK**, phases AK0–AK4). It is delivered by **extending `task_planner`** — no new
+  tool and no new mode (owner, 2026-12-16); the plan is `planned` and ships behind
+  `FREEDA_AK5` (default off). **r1** (2026-12-16) proposed a standalone `ak5` tool plus
+  a `pm` mode; **r2** folds that surface into `task_planner`.
+- When it is built, the `task_planner` change is recorded in `docs/TOOLS.md` (§1, a
+  change to an existing tool); this docs change is recorded in `docs/CHANGELOG.md`.
 - **UNKNOWN carried:** the exact `/api/v1` board-ticket and event-stream payloads; and
   the CLI-vs-MCP transport choice (AK5's documented path is the CLI). Highest decision
   was 0198.
