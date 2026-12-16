@@ -341,6 +341,11 @@
       "desc": "Read the owner's daily reflection",
       "source": "reflection_tools"
     },
+    "brief": {
+      "cmd": "/brief",
+      "desc": "Read the owner's daily brief",
+      "source": "brief_tools"
+    },
     "read_pdf": {
       "cmd": "/pdf",
       "desc": "Extract text from a PDF",
