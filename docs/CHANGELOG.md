@@ -1,3 +1,278 @@
+## 2026-12-16 — AK5 2.x CLI: fix the board command, JSON output and the API path
+
+- Why: setting AK5 up (AK0) exposed that `freeda_core.ak5` called the CLI wrongly for
+  AK5 2.0.3 — a per-command `--json`, `ak5 board <id>`, and an API url missing `/api/v1`.
+- What changed: `_call` sets `AK5_OUTPUT=json` and a normalised `AK5_API_URL`
+  (`_api_url()` appends `/api/v1`); the `board` action uses `ticket list --board`; and
+  `board_counts` reads the `ticket list` list, deriving the stage from `column_id`
+  (`_stage_of`, stripping the `<board>_` prefix).
+- Flags: `FREEDA_AK5_URL` now accepts a url with or without `/api/v1`.
+- Verification (2026-12-16): `tests/test_ak5.py` (**34 passed**); live against AK5 2.0.3
+  on `127.0.0.1:8787` (`board` returns the ticket; `board_counts` reads the board).
+- Rollback: revert the commit.
+- References: decision 0203; `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`.
+
+## 2026-12-16 — Daily brief: accurate career line and surfaced calendar failures
+
+- Why: the generated brief said "4 new matches" when zero roles matched, "1 drafts", and
+  a misleading "Calendar: 0 sessions" while the Google Calendar read was being refused.
+- What changed: `freeda_core/brief.py` reports **matches** (roles above the threshold)
+  separately from **new postings**, says "no role met the threshold today" when none
+  match, pluralises drafts correctly, and shows "Calendar: unavailable (Google/Outlook)"
+  when a remote read fails instead of "0 sessions".
+- Flags: none (a fix to the `FREEDA_DAILY_BRIEF` output).
+- Verification (2026-12-16): `tests/test_brief.py` (**25 passed**); the full suite is
+  unaffected by a wording change.
+- Rollback: revert the commit.
+- References: decision 0202.
+
+## 2026-12-16 — Test isolation fix (daily brief)
+
+- Why: `tests/test_brief.py::test_home_page_fills_every_marker` omitted the
+  `freeda_home` fixture, so it wrote a brief into the **real**
+  `~/.freeda/principals/owner/briefs/` while running.
+- What changed: the test now takes `freeda_home`, so it writes only to a throwaway
+  home (the same isolation every other state-touching test uses).
+- Verification (2026-12-16): `tests/test_brief.py` (**23 passed**); running it no
+  longer creates `~/.freeda/principals/owner/briefs/`.
+- Rollback: revert the commit.
+- References: decision 0202.
+
+## 2026-12-16 — Daily brief (deterministic, 08:00 EAT)
+
+- Why: give the owner a daily brief (Approvals, Inbox, Calendar, Career Discovery,
+  Yesterday's Reflection) generated at 08:00 EAT on a schedule.
+- What changed: new `freeda_core/brief.py` composes the five sections from existing
+  readers (approvals + memory proposals, needs-action mail, today's calendar, the career
+  briefing, yesterday's reflection) and writes
+  `<principal_root>/briefs/YYYY-MM-DD.md` (0600) once a day; `mobile_bridge._brief_loop`
+  runs it after `FREEDA_BRIEF_HOUR` (default 8, Africa/Nairobi), running the career agent
+  first when it is due and emitting one banner notice; a `<!--FREEDA_BRIEF-->` Home card
+  (`workspace._brief_card_html`); a read-only owner-only `brief` tool reads it back;
+  `approvals.ApprovalBroker.pending_count` supplies the live-card count. No model call.
+  Behind `FREEDA_DAILY_BRIEF` (default off).
+- Flags: `FREEDA_DAILY_BRIEF` (default `0`), `FREEDA_BRIEF_HOUR` (default `8`).
+- Verification (2026-12-16): `tests/test_brief.py` (**23 passed**); full suite **1,636
+  passed, 6 failed** (the same six pre-existing on `main`). Live 08:00 run **not** run
+  (deterministic; needs the clock).
+- Rollback: revert the commit.
+- References: decision 0202; `docs/DAILY_BRIEF_PLAN.md`.
+
+## 2026-12-16 — Daily brief plan (documentation)
+
+- Why: the owner asked for a daily brief (Approvals, Inbox, Calendar, Career Discovery,
+  Yesterday's Reflection) generated at 08:00 EAT on a schedule.
+- What changed (docs only): new `docs/DAILY_BRIEF_PLAN.md` — track **DB**, phases
+  DB0–DB4, behind `FREEDA_DAILY_BRIEF` (default off). It grounds each item in an existing
+  reader, schedules an 08:00 loop in the bridge (mirroring `_reflection_loop`), runs the
+  career agent first if it is due, and delivers a banner plus a Home card —
+  deterministically (no model call). New decision 0202; the decisions index, the
+  `docs/AGENTS.md` file map and the root `AGENTS.md` "Where things are" table updated.
+- Flags: none (documentation only).
+- Verification (2026-12-16): docs only — no code, no tests. Sources re-checked on `main`
+  (`e8546aa`).
+- Rollback: revert the commit.
+- References: decision 0202; `docs/DAILY_BRIEF_PLAN.md`.
+
+## 2026-12-16 — Home inbox Gmail reads survive an SSL "record layer failure"
+
+- Why: the Home inbox showed
+  "Could not read Gmail: SSLError: [SSL] record layer failure (_ssl.c:2580)" on
+  repeat, cleared only by clicking Refresh by hand.
+- What changed: the Gmail read is now resilient. `gmail_inbox.fetch` serialises
+  every read under a process-wide `_FETCH_LOCK` (one long-lived, non-thread-safe
+  `httplib2` client is shared by the Home refresh, the notices loop and the
+  `email`/career readers); on a transport error it calls the new
+  `gmail_client.reset_service()` — which closes the cached HTTP client and clears
+  it — before the retry, so attempt 2 opens a fresh connection instead of reusing
+  a dead keep-alive socket; `gmail_inbox._messages_metadata` batches the per-message
+  metadata gets with `users.new_batch_http_request()` (one request instead of up to
+  15, falling back to one `get` each when the service has no batch support); and
+  `workspace._inbox_cache_fetch` keeps the **last good rows** on a failed read
+  (shown as "Gmail refresh failed: …") instead of blanking the card.
+- Flags: none (a fix to the existing `FREEDA_HOME_INBOX` feature).
+- Verification (2026-12-16): `tests/test_home_inbox.py` (**+6**) and
+  `tests/test_gmail_auth.py`; full suite **1,581 passed, 6 failed** (the same six
+  pre-existing on `main`). Live read **not run** — it needs the network and the
+  timing.
+- Rollback: revert the commit.
+- References: decision 0200; decisions 0185, 0195, 0196 (the inbox history).
+
+## 2026-12-16 — AK5 task-planner integration (AK1–AK3; AK4 deferred)
+
+- Why: implement the approved AK5 plan as an extension to the existing task planner.
+- What changed: `freeda_core.tasks` supports optional ticket links; new
+  `freeda_core.ak5` wraps the worker CLI behind `FREEDA_AK5` (default off), with
+  argument arrays (no shell), bounded calls, redacted output and exit-code mapping;
+  `task_planner` exposes the gated worker and link actions; the Home tasks widget
+  renders linked ticket badges and a read-only board card; `mobile_bridge` schedules an
+  optional private daily board briefing with one notice. No new tool, mode, login or
+  service setup was added.
+- Flags: `FREEDA_AK5` (default `0`), `FREEDA_AK5_BOARD`, `FREEDA_AK5_URL`,
+  `FREEDA_AK5_PROFILE`, `FREEDA_AK5_PM_HOUR`.
+- Verification (2026-12-16): new `tests/test_ak5.py` (**32**: flag/env parsing; the CLI
+  adapter's off / missing-CLI / exit-code / untrusted-output paths; deliverable staging;
+  board counts; the daily briefing; the gated `task_planner` board/link/unlink actions;
+  the store's ticket field; the Home board card and ticket badge; and the flag-off path);
+  full suite **1,608 passed, 5 failed** (the same five pre-existing). Live AK5 commands
+  were **not** run — `command -v ak5` finds no executable here.
+- Rollback: revert the feature changes on `feat/task-planner-enhancements`.
+- References: decision 0199 (the plan); decision 0201 (the AK4 human-verdict boundary).
+
+## 2026-12-16 — AK5 project-management plan (documentation)
+
+- Why: the owner asked that a draft AK5 integration plan be examined, corrected,
+  grounded and written to `docs/`. AK5 (PyPI `ak5` 2.0.3, Apache-2.0, `fritzprix/ak5`)
+  is a self-hosted Kanban where agents pull work and a person gives the final verdict.
+- What changed (docs only): new `docs/AK5_PROJECT_MANAGEMENT_PLAN.md` — track **AK**,
+  phases AK0–AK4, delivered by **extending `task_planner`** (no new tool, no new mode;
+  owner, 2026-12-16), behind `FREEDA_AK5` (default off). The draft's errors are
+  corrected: the assistant is **Freeda**, not "Cora" (decision 2026-12-02); the server
+  starts with `ak5 up` or `ak5 serve --ui`, not `ak5 web`; the MCP adapter is a
+  **stdio** agent-verb server (`ak5 mcp`), not an SSE `/mcp/sse` carrying the draft's
+  invented tool names; the **human** verdict is the only human-only step (the gatekeeper
+  verdict is an agent verb). Repo symbols named and grounded: `task_planner_tools.py`
+  and `freeda_core/tasks.py` (the extended tool/store), `freeda_core/policy.py:42`
+  (`task_planner` is already side-effect-classed), `approvals.py:337`
+  (`request_approval`, fail-closed), `recent_notices.py:257` (`emit`),
+  `mobile_bridge.py:1711` (`_reflection_loop`), `mcp_stdio.py:59` (`MCPSession`),
+  `surface.py:185` (`current_mode`). New decision 0199; the decisions index, the
+  `docs/AGENTS.md` file map and the root `AGENTS.md` "Where things are" table updated.
+- Flags: none (documentation only).
+- Verification (2026-12-16): docs only — no code, no tests. AK5 facts from the PyPI JSON
+  and the project's README / `docs/MANUAL.md`; repo references re-checked on `main`
+  (`2f9b5d3`).
+- Rollback: revert the commit.
+- References: decision 0199; `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`.
+
+## 2026-12-15 — The calendar tool's multi-day output shows the day
+
+- Why: `calendar today/upcoming/list` printed only the time, so a 7-day window
+  (`upcoming`) was ambiguous — two "Test StandUp" lines looked identical across days.
+- What changed: the local, Outlook and Google line formatters prefix the day
+  (`Thu 17 Dec`) for any event that is **not today**; today's lines are unchanged.
+  Local: `calendar_tools._line`; Outlook: `m365_calendar._line`; Google:
+  `google_calendar._line`. Tests: `tests/conftest.py` now resets the Home calendar's
+  Outlook/Google module caches per test (and pins Google off, since `.env` turns it
+  on) so a test that fills a cache cannot leak into the next.
+- Flags: none.
+- Verification (2026-12-15): `tests/test_calendar.py`, `tests/test_m365_calendar.py`,
+  `tests/test_google_calendar.py` (**54 passed**); full suite **1,576 passed / 5 failed**
+  (the same five pre-existing).
+- Rollback: revert the commit.
+- References: plan §5 of `docs/CALENDAR_PLAN.md`.
+
+## 2026-12-15 — Google Calendar (CAL2): read-only into the calendar tool and Home widget
+
+- Why: the owner asked to add Google Calendar events to the `calendar` tool and the
+  Home Calendar & Meetings widget (scope §5 of `docs/CALENDAR_PLAN.md`).
+- What changed: new read-only `google_calendar.py` (rows `{id, subject, start, end,
+  all_day, location, meet}`, `primary` calendar, `singleEvents=True`); the tool
+  gains `source=google` (and `all` = local + Outlook + Google; Google writes are
+  refused); the Home widget merges Google rows with a rose "Google" chip via
+  `_google_calendar_state`, refreshed by `google_calendar_refresh`. Calendar scope
+  is kept separate from Gmail's (`CALENDAR_SCOPES`) so a Gmail-only token keeps
+  working; `python gmail_client.py auth` now requests both scopes in one consent.
+  Behind `FREEDA_GOOGLE_CALENDAR` (default off; read-only).
+- Flags: `FREEDA_GOOGLE_CALENDAR` (default 0, new).
+- Verification (2026-12-15): `tests/test_google_calendar.py` (**18**); full suite
+  **1,573 passed / 5 failed** (the same five pre-existing). Live read **not run** —
+  needs the owner to enable the Calendar API and re-consent.
+- Rollback: revert the commit.
+- References: decision 0198; plan §5/§5.11 of `docs/CALENDAR_PLAN.md`.
+
+## 2026-12-15 — Home refreshes on a visibility-gated 60 s timer
+
+- Why: the inbox and calendar caches were pull-only, so an open Home could show
+  data older than the 120 s TTL indefinitely (nothing re-rendered it).
+- What changed: `workspace_improvements.html` re-renders Home every 60 s
+  (`HOME_REFRESH_MS`) **only** while the Home view is visible and the window is not
+  backgrounded, pulling `home_html` through the existing bridge and restoring the
+  iframe scroll position. No backend scheduler, no new flag.
+- Flags: none.
+- Verification (2026-12-15): `tests/test_workspace_improved.py` (+1); full suite
+  **1,555 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0197; plan §15 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
+## 2026-12-15 — Gmail rows get a source chip like the Outlook ones
+
+- Why: the merged list showed a violet "Outlook" chip but Gmail rows had none, so a
+  mixed list was hard to scan by source.
+- What changed: `workspace._inbox_rows_html` now gives Gmail rows a sky "Gmail" chip
+  (`bg-sky-500/15 border-sky-400/30 text-sky-300`) mirroring the Outlook one.
+- Flags: none.
+- Verification (2026-12-15): `tests/test_home_inbox.py` + `tests/test_gmail_auth.py`
+  (**43**).
+- Rollback: revert the commit.
+- References: decision 0196; plan §14 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
+## 2026-12-15 — The Home inbox shows both accounts, and a rejected Gmail sign-in says so
+
+- Why: after re-authorizing Gmail the owner saw only Outlook rows; and once Gmail
+  worked, a pure time sort let 15 newer Gmail rows hide 3 older Outlook rows.
+- What changed: `workspace._merge_inbox_sources` interleaves Gmail and Outlook one
+  row per source in turn (each unread-first, newest-first) up to `_INBOX_EXPANDED`,
+  so a chatty inbox no longer crowds the other off the card. `gmail_client`
+  gains `ReauthRequired` + `REAUTH_HINT` to tell a rejected saved sign-in apart from
+  a missing token (still `FileNotFoundError`); `gmail_inbox.error_note` shows the
+  hint verbatim, so the card reads "Gmail needs reconnecting: … run
+  `python gmail_client.py auth`" instead of a raw read error.
+- Flags: none new (`FREEDA_HOME_INBOX` + `FREEDA_OFFICE_365`).
+- Verification (2026-12-15): `tests/test_home_inbox.py` + `tests/test_gmail_auth.py`
+  (**42**); full suite **1,553 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0196; plan §14 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
+## 2026-12-14 — The Home inbox list expands from 5 to 15
+
+- Why: the owner asked the inbox widget to show the newest 5 across all inboxes with a "Show more"
+  button that expands to a scrollable 15, including newest read mail.
+- What changed: one merged Gmail + Outlook list, **unread first then read**, capped at 15
+  (`_INBOX_EXPANDED`); mini shows 5 (`_INBOX_PREVIEW`); per-source fetch 15 with `in:inbox` (so
+  read mail is included). New `<!--FREEDA_INBOX_MORE-->` "Show more" button; the iframe JS reveals
+  the `inbox-extra` rows, scrolls the list, toggles "Show less", and remembers the state in
+  `localStorage` across a re-render. No network on expand; owner-only, metadata only.
+- Flags: none new (`FREEDA_HOME_INBOX` + `FREEDA_OFFICE_365`).
+- Verification (2026-12-14): `tests/test_home_inbox.py` (**29**, +6); full suite **1,542 passed /
+  5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0194; plan §13 of `docs/HOME_INBOX_WIDGET_PLAN.md`.
+
+## 2026-12-14 — Gmail reads are bounded and retried (no more "read operation timed out")
+
+- Why: the owner hit "Could not read Gmail: TimeoutError: The read operation timed out" in the
+  Home inbox widget — the Gmail service had no HTTP timeout and no retry, so a stalled socket read
+  failed unbounded.
+- What changed: `gmail_client.build_service()` builds with an explicit
+  `AuthorizedHttp(creds, httplib2.Http(timeout=HTTP_TIMEOUT))` (20 s) and `static_discovery=True`
+  (no discovery download); `gmail_inbox.fetch()` retries once. Applies to the widget, the `email`
+  tool and the notice loop.
+- Flags: none.
+- Verification (2026-12-14): `tests/test_gmail_auth.py` + `tests/test_home_inbox.py` (**20**); a
+  live fetch (3.7 s, 5 rows); full suite **1,531 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0195.
+
+## 2026-12-14 — Outlook mail in the Home inbox widget
+
+- Why: the owner clarified that the **Home inbox widget** (not the `email` tool)
+  should also read Outlook; the widget was Gmail-only.
+- What changed: new `outlook_inbox.py` read layer over `o365_list_mail`
+  (unread, newest first, metadata only); `workspace.py` merges the Outlook rows
+  beside Gmail's in `_gmail_inbox_html` (its own 120 s cache), makes
+  `_inbox_rows_html` source-aware (Outlook rows link out with a violet "Outlook"
+  chip), sorts by time, shows the combined unread badge, and has `inbox_refresh`
+  refresh both. Rows appear only when `FREEDA_HOME_INBOX` **and**
+  `FREEDA_OFFICE_365` are on; flag off = today's Gmail-only widget.
+- Flags: none new (`FREEDA_HOME_INBOX` + `FREEDA_OFFICE_365`).
+- Verification (2026-12-14): `tests/test_home_inbox.py` (**23**, +5) with fake
+  Gmail + Outlook; a live read renders 5 Gmail + 5 Outlook rows (badge "10
+  unread"); full suite **1,536 passed / 5 failed** (the same five pre-existing).
+- Rollback: revert the commit.
+- References: decision 0193; plan §12 of `docs/HOME_INBOX_WIDGET_PLAN.md`;
+  decision 0185 (the Gmail widget).
+
 ## 2026-12-14 — The music player resolves an HLS stream and skips the SABR-blocked Android attempt
 
 - Why: the owner reported some songs loading slowly and one queued video

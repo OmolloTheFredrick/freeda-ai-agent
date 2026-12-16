@@ -65,6 +65,7 @@ from task_planner_tools import TaskPlannerTool
 from calendar_tools import CalendarTool
 from system_tools import SystemDiagnosticsTool
 from reflection_tools import ReflectionRunTool, ReflectionGetTool
+from brief_tools import BriefGetTool
 # Phase C2 (§22): native code mode's jailed project tools and code-task family.
 from freeda_core.codetools import (
     CodeReadTool, CodeSearchTool, CodeDiffTool, GitStatusTool, CodePatchTool,
@@ -273,7 +274,7 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     ordered.extend([TaskPlannerTool()])
     ordered.extend([CalendarTool()])
     # The owner's daily self-reflection ("what did I do today/yesterday?").
-    ordered.extend([ReflectionRunTool(), ReflectionGetTool()])
+    ordered.extend([ReflectionRunTool(), ReflectionGetTool(), BriefGetTool()])
     # Freeda search tools
     ordered.extend([
         SimpleWebSearchTool(),    # Fast, built-in

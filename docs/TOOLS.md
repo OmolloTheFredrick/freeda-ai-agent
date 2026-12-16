@@ -63,6 +63,22 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
 
 ## 3. Entries
 
+### 2026-12-16 — `brief` [status: shipped]
+
+- **Goal.** Read back the owner's deterministic daily brief.
+- **Evidence (checked on `feat/daily-brief`, from `docs/daily-brief-plan`).**
+  `freeda_core/brief.py` composes and writes the brief; `mobile_bridge._brief_loop`
+  schedules it; `workspace._brief_card_html` renders the Home card;
+  `approvals.ApprovalBroker.pending_count` is the live-card count.
+- **Design.** A read-only `BaseTool` (`brief_tools.BriefGetTool`, `name="brief"`),
+  owner-only, one `day` argument ('today' / 'yesterday' / YYYY-MM-DD); it never writes a
+  brief (the 08:00 loop does). Registered in `agent.py`; offered in chat/plan/voice
+  (`freeda.modes.json`, `context.py`). No side effect.
+- **Verification (2026-12-16).** `tests/test_brief.py` (**23 passed**); full suite
+  **1,636 passed, 6 failed** (the same six pre-existing on `main`).
+- **Decisions.** 0202.
+- **Open questions / UNKNOWN.** Phone delivery depends on the open R2.1 notice handler.
+
 ### 2026-12-06 — career tools (`career_profile`, `career_briefing`, `career_jobs`, `career_tailor`, `career_apply`) [status: shipped — all five tools built]
 
 - **Goal.** A daily, honest career briefing (new roles scored against the owner's
@@ -530,6 +546,28 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   Join/Confirm controls were removed rather than left dead). Due-item Python
   events remain unbuilt (`docs/REMINDER_EVENTS_PLAN.md`).
 
+### 2026-12-15 — `google_calendar` read layer → `calendar source=google` + Home widget [status: shipped]
+
+- **Goal.** Read the owner's Google Calendar into the same "common place" as local
+  and Outlook: the `calendar` tool (`source=google`, and `all`) and the Home
+  Calendar & Meetings widget. Read-only — never writes back to Google (CAL2 §5).
+- **Design.** New `google_calendar.py` (`fetch_events` / `events_text`; rows
+  `{id, subject, start, end, all_day, location, meet}`; `primary` calendar,
+  `singleEvents=True`, `orderBy='startTime'`; never raises). `gmail_client` gains
+  `CALENDAR_SCOPES` / `ALL_SCOPES`, `calendar_scopes_ok` / `calendar_configured` /
+  `calendar_setup_hint`, `build_calendar_service()`, and `authorize(scopes=…)`;
+  `auth` requests both scopes. The Calendar scope is separate from Gmail's, so a
+  Gmail-only token keeps working. `calendar_tools` gains `source=google`; Google
+  writes are refused. `workspace.py` merges Google rows (kind `google`, rose chip)
+  in `_calendar_html`, with `WorkspaceApi.google_calendar_refresh()`; the host's
+  calendar refresh calls both refreshers.
+- **Gate.** `FREEDA_GOOGLE_CALENDAR` (default off); owner-only; read-only (no
+  approval card, like any read). Flag off → no Google rows; `all` = local + Outlook.
+- **Tests.** `tests/test_google_calendar.py` (**18**). Live read **UNKNOWN** — needs
+  the Calendar API enabled and `python gmail_client.py auth` (re-consent).
+- **Open items.** CalDAV, Google writes, multiple calendars, the Meet Join tie-in
+  (CAL5).
+
 ### 2026-12-05 — `task_planner` (+ Home tasks widget) [status: shipped]
 
 - **Goal.** One place for the owner's goals (product/project/personal, with
@@ -563,6 +601,40 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   demo card's `$` chips were dropped rather than faked. Live on-screen behaviour
   is unverified until the workspace is exercised. The task card is Home-only;
   there is no phone view yet.
+
+### 2026-12-16 — `task_planner` AK5 extension [status: shipped]
+
+- **Goal.** Let the existing owner-only planner link tasks to AK5 tickets and, when
+  explicitly enabled, operate Freeda's AK5 worker queue without a new tool or mode.
+- **Evidence (checked on `feat/task-planner-enhancements`, based on `df32ce7`).**
+  `TaskPlannerTool._run` is the existing action dispatcher; `freeda_core.tasks.add`
+  and `edit` write the owner's private task store; `workspace._tasks_html` renders
+  that store; `mobile_bridge._career_loop` is the daily-loop precedent. `command -v
+  ak5` returned no executable, so no live AK5 behavior was verified.
+- **Design.** `FREEDA_AK5` (default `0`) gates the new `task_planner` actions
+  `board`, `ticket`, `next`, `claim`, `heartbeat`, `release`, `submit`, `delegate`,
+  `block`, `link`, and `unlink`. `freeda_core.ak5` calls the documented CLI with
+  argument arrays (no shell), bounds calls, redacts output, maps exit codes and stages
+  deliverables under the owner's private state directory. Task links are optional
+  strings in the existing task record. Home shows linked ticket badges and a
+  read-only count card. The bridge's `_pm_loop` writes a private daily digest and
+  emits one notice after the configured hour. AK5 descriptions/results are untrusted
+  data. The worker integration never exposes a human verdict.
+- **Gate and owner boundary.** Existing task actions remain available with the flag
+  off; AK5 actions return an off hint. All actions remain owner-only. AK5 credentials
+  stay with AK5. No AK5 login, profile registration, service start or restart was done.
+- **Verification (2026-12-16).** `tests/test_ak5.py` (**32 passed**): flag/env parsing;
+  the CLI adapter's off / missing-CLI / exit-code / untrusted-output paths; deliverable
+  staging; board counts (stages, counts object, unknown schema, off); the daily
+  briefing (before/after the hour, once-a-day, off); the gated `task_planner`
+  board/link/unlink actions; the store's ticket field and validation; the Home board
+  card and ticket badge; and the flag-off path. Full suite **1,608 passed, 5 failed**
+  (the same five pre-existing). Live AK5 commands were **not** run (`ak5` is not
+  installed here); a live worker-profile check remains open.
+- **Decisions.** 0199 grounds the plan; 0201 defers the human verdict because the local
+  approval broker does not provide a distinct AK5 human credential.
+- **Open questions / UNKNOWN.** The exact AK5 2.x JSON output shape and live command
+  compatibility; AK0 worker setup; an auditable human approval mechanism for AK4.
 
 ## 4. Grounding log (2026-11-30, commit `b601131`)
 

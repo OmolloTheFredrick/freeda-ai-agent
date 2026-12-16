@@ -1939,7 +1939,10 @@
       } else if (msg.freeda === 'inbox') {
         if (msg.action === 'refresh') await bridgeCall('inbox_refresh');
       } else if (msg.freeda === 'outlook_calendar') {
-        if (msg.action === 'refresh') await bridgeCall('outlook_calendar_refresh');
+        if (msg.action === 'refresh') {
+          await bridgeCall('outlook_calendar_refresh');
+          await bridgeCall('google_calendar_refresh');   // Google Calendar, read-only
+        }
       } else {
         if (msg.action === 'add') await bridgeCall('reminders_add', String(msg.text || ''), String(msg.due || ''));
         else if (msg.action === 'done' && msg.id) await bridgeCall('reminders_done', String(msg.id));
@@ -1966,6 +1969,31 @@
   }
   window.addEventListener('pywebviewready', bootHomeView);
   window.addEventListener('load', function () { setTimeout(bootHomeView, 0); });
+
+  // Keep the Home widgets current: while the Home view is on screen, re-render it
+  // on a slow timer so the server-side caches (120 s TTL) are re-read and pulled
+  // when stale. Hidden or backgrounded Home does no work, and the reader's scroll
+  // position is restored so the periodic rebuild is not jarring.
+  const HOME_REFRESH_MS = 60000;
+  async function refreshHomeIfVisible() {
+    const view = document.getElementById('homeView');
+    const frame = document.getElementById('homeFrame');
+    if (!view || !frame) return;
+    if (view.style.display === 'none') return;   // Home is not the visible view
+    if (document.hidden) return;                 // window is backgrounded
+    if (frame.dataset.loaded !== '1') return;    // never loaded yet
+    let y = 0;
+    try { y = frame.contentWindow ? (frame.contentWindow.scrollY || 0) : 0; } catch (e) {}
+    let html = null;
+    try { html = await bridgeCall('home_html'); } catch (e) { return; }
+    if (!html) return;
+    frame.onload = function () {
+      try { frame.contentWindow.scrollTo(0, y); } catch (e) {}
+      frame.onload = null;
+    };
+    frame.srcdoc = html;
+  }
+  setInterval(refreshHomeIfVisible, HOME_REFRESH_MS);
 </script>
 </body>
 </html>

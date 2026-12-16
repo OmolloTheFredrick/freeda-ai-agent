@@ -801,3 +801,16 @@ def test_home_outlook_calendar_refresh_is_wired_through_the_host(improved):
     assert "outlook_calendar" in workspace._home_page()
     # The widget's refresh marker is always replaced on render.
     assert "<!--FREEDA_CALENDAR_REFRESH-->" not in workspace.WorkspaceApi().home_html()
+
+
+def test_home_refreshes_on_a_visibility_gated_timer(improved):
+    """Home re-renders on a slow timer, but only while it is actually on screen."""
+    page = improved.build_page()
+    assert "HOME_REFRESH_MS" in page
+    assert "setInterval(refreshHomeIfVisible, HOME_REFRESH_MS)" in page
+    # Gated: nothing happens when Home is hidden or the window is backgrounded.
+    assert "view.style.display === 'none'" in page
+    assert "document.hidden" in page
+    # Re-renders through the existing bridge path, keeping the reader's place.
+    assert "bridgeCall('home_html')" in page
+    assert "frame.contentWindow.scrollTo(0, y)" in page

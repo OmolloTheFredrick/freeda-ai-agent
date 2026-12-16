@@ -61,6 +61,8 @@ def pytest_configure(config: pytest.Config) -> None:
     # `.env` in via `load_dotenv()` during collection; pin it off so a test run
     # never reaches Gmail (a test that wants it sets it with monkeypatch).
     os.environ["FREEDA_CAREER_EMAIL"] = "0"
+    # The Google Calendar source is likewise on in `.env`; leave it for the
+    # per-test autouse fixture below, which resets it (and the calendar caches).
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
@@ -113,6 +115,33 @@ def _reset_module_state():
             working.reset_injection_state()
         except Exception:  # noqa: BLE001 - a missing module is not a failure
             pass
+
+    reset()
+    yield
+    reset()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_external_calendar(monkeypatch):
+    """Keep the Home calendar's Outlook/Google caches out of unrelated tests.
+
+    ``home_html`` merges both module-global caches, so a test that fills one would
+    otherwise poison the next. `.env` also turns Google on; pin it off here so a
+    test that wants it enables it itself with ``monkeypatch``.
+    """
+    import sys
+
+    monkeypatch.delenv("FREEDA_GOOGLE_CALENDAR", raising=False)
+    cold = {"at": 0.0, "rows": [], "error": "", "status": "cold"}
+
+    def reset() -> None:
+        workspace = sys.modules.get("workspace")
+        if workspace is None:
+            return
+        with workspace._OUTLOOK_CAL_LOCK:
+            workspace._OUTLOOK_CAL_CACHE.update(cold)
+        with workspace._GOOGLE_CAL_LOCK:
+            workspace._GOOGLE_CAL_CACHE.update(cold)
 
     reset()
     yield

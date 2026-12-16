@@ -17,6 +17,7 @@ from pyclaw.agents.types import ToolResult
 
 import m365_calendar
 import m365_session
+import google_calendar
 from freeda_core import access
 from freeda_core import calendar as store
 
@@ -90,7 +91,10 @@ def _human(epoch: Any, *, clock_only: bool = False) -> str:
 
 
 def _line(row: dict[str, Any]) -> str:
-    when = "All day" if row.get("all_day") else _human(row.get("start"), clock_only=True)
+    start = row.get("start")
+    day = _day_label(start)
+    prefix = f"{day} " if (day and day != _day_label(time.time())) else ""
+    when = "All day" if row.get("all_day") else _human(start, clock_only=True)
     label = {"event": "Event", "reminder": "Reminder", "task": "Task"}[row["kind"]]
     extra = []
     if row.get("end") and not row.get("all_day"):
@@ -98,13 +102,22 @@ def _line(row: dict[str, Any]) -> str:
     if row.get("detail"):
         extra.append(str(row["detail"]))
     tail = f" ({', '.join(extra)})" if extra else ""
-    return f"- {when} [{label}] {row['title']}{tail}"
+    return f"- {prefix}{when} [{label}] {row['title']}{tail}"
 
 
 def _source(args: dict) -> str:
-    """Which calendars a read covers: local, outlook, or both (default)."""
+    """Which calendars a read covers: local, outlook, google, or all (default)."""
     src = str(args.get("source") or "").strip().lower()
-    return src if src in ("local", "outlook", "all") else "all"
+    return src if src in ("local", "outlook", "google", "all") else "all"
+
+
+def _google_gate() -> str:
+    """Why the Google source cannot run, or "" when it can."""
+    if not google_calendar.enabled():
+        return "Google Calendar is off (FREEDA_GOOGLE_CALENDAR=0)."
+    if not google_calendar.available():
+        return google_calendar.setup_hint() or "Google Calendar is not connected."
+    return ""
 
 
 def _range_for(action: str, args: dict) -> tuple[str, str]:
@@ -143,8 +156,9 @@ class CalendarTool(BaseTool):
         "in_minutes/in_hours/in_days; duration_minutes (60); all_day; location; "
         "link; notes), edit (id plus any field), delete (id), today, upcoming "
         "(days=7), list (date=today|YYYY-MM-DD, days=1), calendars (list the "
-        "Microsoft 365 calendars). source=local|outlook|all (default all) also "
-        "reads the Microsoft 365 calendars (owner-only, FREEDA_OFFICE_365); "
+        "Microsoft 365 calendars). source=local|outlook|google|all (default all) "
+        "also reads the Microsoft 365 calendars (owner-only, FREEDA_OFFICE_365) and "
+        "Google Calendar (owner-only, FREEDA_GOOGLE_CALENDAR, read-only); "
         "source=outlook on add/edit writes an Outlook event, behind an approval card."
     )
     parameters = {
@@ -153,9 +167,10 @@ class CalendarTool(BaseTool):
             "action": {"type": "string",
                        "enum": ["add", "edit", "delete", "today", "upcoming", "list",
                                 "calendars"]},
-            "source": {"type": "string", "enum": ["local", "outlook", "all"],
+            "source": {"type": "string", "enum": ["local", "outlook", "google", "all"],
                        "description": ("Which calendars a read covers (default all): "
-                                       "local, outlook (Microsoft 365), or both.")},
+                                       "local, outlook (Microsoft 365), google "
+                                       "(Google Calendar), or all.")},
             "id": {"type": "string", "description": "Event id (edit/delete)."},
             "title": {"type": "string"},
             "start": {"type": "string", "description": "ISO 8601, YYYY-MM-DD, HH:MM or epoch."},
@@ -180,6 +195,10 @@ class CalendarTool(BaseTool):
             if action == "calendars":
                 return await self._calendars()
             source = _source(args)
+            if action in ("add", "edit", "delete") and source == "google":
+                return ToolResult.text(
+                    "Google Calendar is read-only here; Freeda does not write back "
+                    "to Google.", is_error=True)
             if action in ("add", "edit", "delete") and source == "outlook":
                 return await self._outlook_write(action, args)
             if action in ("today", "upcoming", "list") and source != "local":
@@ -199,21 +218,34 @@ class CalendarTool(BaseTool):
         return ToolResult.text("Microsoft 365 calendars:\n" + text)
 
     async def _agenda(self, action: str, args: dict, source: str) -> ToolResult:
-        """The local agenda, the Outlook events, or both (the common place)."""
-        gate = m365_session.gate()
-        if source == "outlook" and gate:
-            return ToolResult.text(gate, is_error=True)
+        """The local agenda, the Outlook/Google events, or all (the common place)."""
         parts: list[str] = []
-        if source != "outlook":
+        if source in ("local", "all"):
             parts.append(self._run(action, args).content[0]["text"])
-        if source == "outlook" or not gate:
-            start, end = _range_for(action, args)
-            try:
-                text = await asyncio.to_thread(m365_calendar.events_text, start, end)
-            except Exception as exc:  # noqa: BLE001 - one source must not blank the rest
-                text = f"failed: {type(exc).__name__}: {exc}"
-            parts.append("Outlook:\n" + text)
+        if source in ("outlook", "all"):
+            gate = m365_session.gate()
+            if source == "outlook" and gate:
+                return ToolResult.text(gate, is_error=True)
+            if not gate:
+                text = await self._external_text(action, args, m365_calendar)
+                parts.append("Outlook:\n" + text)
+        if source in ("google", "all"):
+            gate = _google_gate()
+            if source == "google" and gate:
+                return ToolResult.text(gate, is_error=True)
+            if not gate:
+                text = await self._external_text(action, args, google_calendar)
+                parts.append("Google:\n" + text)
         return ToolResult.text("\n\n".join(p for p in parts if p))
+
+    @staticmethod
+    async def _external_text(action: str, args: dict, module) -> str:
+        """One external source's agenda text; a failure must not blank the rest."""
+        start, end = _range_for(action, args)
+        try:
+            return await asyncio.to_thread(module.events_text, start, end)
+        except Exception as exc:  # noqa: BLE001 - one source must not blank the rest
+            return f"failed: {type(exc).__name__}: {exc}"
 
     async def _outlook_write(self, action: str, args: dict) -> ToolResult:
         """Create/update an Outlook event, behind an approval card (delete: none)."""
