@@ -1,3 +1,17 @@
+## 2026-12-16 — Daily brief: accurate career line and surfaced calendar failures
+
+- Why: the generated brief said "4 new matches" when zero roles matched, "1 drafts", and
+  a misleading "Calendar: 0 sessions" while the Google Calendar read was being refused.
+- What changed: `freeda_core/brief.py` reports **matches** (roles above the threshold)
+  separately from **new postings**, says "no role met the threshold today" when none
+  match, pluralises drafts correctly, and shows "Calendar: unavailable (Google/Outlook)"
+  when a remote read fails instead of "0 sessions".
+- Flags: none (a fix to the `FREEDA_DAILY_BRIEF` output).
+- Verification (2026-12-16): `tests/test_brief.py` (**25 passed**); the full suite is
+  unaffected by a wording change.
+- Rollback: revert the commit.
+- References: decision 0202.
+
 ## 2026-12-16 — Test isolation fix (daily brief)
 
 - Why: `tests/test_brief.py::test_home_page_fills_every_marker` omitted the
