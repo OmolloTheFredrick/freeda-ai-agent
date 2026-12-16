@@ -234,7 +234,7 @@ def test_home_card_renders_the_saved_brief(freeda_home, monkeypatch):
     assert "Daily brief" in card and "Senior AI Engineer" in card
 
 
-def test_home_page_fills_every_marker(tmp_path, monkeypatch):
+def test_home_page_fills_every_marker(tmp_path, freeda_home, monkeypatch):
     import re
 
     import workspace

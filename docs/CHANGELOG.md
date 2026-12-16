@@ -1,3 +1,15 @@
+## 2026-12-16 — Test isolation fix (daily brief)
+
+- Why: `tests/test_brief.py::test_home_page_fills_every_marker` omitted the
+  `freeda_home` fixture, so it wrote a brief into the **real**
+  `~/.freeda/principals/owner/briefs/` while running.
+- What changed: the test now takes `freeda_home`, so it writes only to a throwaway
+  home (the same isolation every other state-touching test uses).
+- Verification (2026-12-16): `tests/test_brief.py` (**23 passed**); running it no
+  longer creates `~/.freeda/principals/owner/briefs/`.
+- Rollback: revert the commit.
+- References: decision 0202.
+
 ## 2026-12-16 — Daily brief (deterministic, 08:00 EAT)
 
 - Why: give the owner a daily brief (Approvals, Inbox, Calendar, Career Discovery,
