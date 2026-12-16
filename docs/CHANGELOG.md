@@ -1,3 +1,19 @@
+## 2026-12-16 — Home Calendar hides an event once it has ended
+
+- Why: the Home Calendar & Meetings widget rendered every event on today's agenda,
+  including ones whose end time had already passed.
+- What changed: `workspace._calendar_event_over(row, now)` reports an
+  `event`/`outlook`/`google` row whose `end <= now`; `_calendar_html()` filters those
+  out after merging the store, Outlook and Google rows. It is hidden, not deleted —
+  the event stays in `calendar.json`; reminders and tasks (`end` is None) are kept and
+  the badge counts the remaining rows.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_calendar.py` adds the helper and widget
+  tests (ended hidden; in-progress/upcoming/reminder kept; badge `3 today`); two
+  tests with now-past seed times were made deterministic. Full suite **1,717 passed
+  / 5 pre-existing failed**.
+- Rollback: revert the commit.
+- References: decision 0209.
 ## 2026-12-16 — Ihsan demo: Ihsan Fund approvals wired; demo banner removed
 
 - Why: the Approvals page counted Ihsan Fund items as a literal `0` (and ignored
