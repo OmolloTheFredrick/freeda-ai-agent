@@ -1,3 +1,19 @@
+## 2026-12-16 — Plan: voice-triggered computer use via Open Skydive
+
+- Why: the owner asked to make voice-triggered computer use seamless and to ground
+  wrapping "openskydive" as a base tool.
+- What shipped: a plan only — `docs/DESKTOP_CONTROL_PLAN.md`. Confirmed decisions:
+  Open Skydive-first (its `desktop/mcp.mjs` MCP surface), one plan card, local
+  `VALEN_API_URL`, `exec` in voice unchanged for v1, first live scenario a safe
+  local one, flag `FREEDA_DESKTOP_CONTROL` (default off), checkout pinned at
+  `~/.freeda/open-skydive`.
+- Flags: `FREEDA_DESKTOP_CONTROL` (default off; not implemented yet).
+- Verification (2026-12-16): Open Skydive source read directly (six `skydive_*`
+  tools, dry-run default; live needs `SKYDIVE_MCP_PORT`/`TOKEN`); DC0 prereqs —
+  Node v24.3.0 ✓, git ✓, `mcp` package ✓, Tesseract missing, checkout absent.
+  No code changed; nothing was run against the desktop.
+- Rollback: n/a (docs only).
+- References: decisions 0211, 0212.
 ## 2026-12-16 — Calendar agenda: tasks and reminders get a block, title, time and details
 
 - Why: in the Home Calendar & Meetings widget, task and reminder rows had

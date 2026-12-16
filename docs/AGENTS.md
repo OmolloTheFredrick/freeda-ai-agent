@@ -28,6 +28,7 @@ Check `ls docs/` before relying on this list; it was written from the files know
 | `HOSTED_FREEDA_PLAN.md` | Server hosting, accounts and tenancy track (H0–H5). H0 shipped behind `FREEDA_HOSTED_CORE`; H1–H5 proposed. | Owner review; you when building it |
 | `TASK_PLANNER_PLAN.md` | Goals/tasks track (TP1 built; TP2+ planned: due-task events, review tie-in, richer model, phone view). | Owner review; you when building it |
 | `CALENDAR_PLAN.md` | Calendar/agenda track (CAL1 built; CAL2+ planned: external sync, event recurrence, Join/prep, due-item events, phone view). | Owner review; you when building it |
+| `DESKTOP_CONTROL_PLAN.md` | Voice-triggered computer use (DC0–DC3): one gated `desktop_control` tool wrapping Open Skydive's MCP server; planned. | Owner review; you when building it |
 | `ihsan/` | Ihsan Fund engagement: client proposal (`IHSAN_FUND_PROPOSAL.md`) and internal build plan (`IHSAN_BUILD_PLAN.md`). An engagement, **not** a Freeda product plan. | You, for the engagement |
 | `NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` | Implementation brief for keeping turn narration in the fold; shipped (decisions 0135, 0136). | History; kept for reference |
 | `decisions/` | One resolved question per file, with evidence | You; append-only (section 4) |
