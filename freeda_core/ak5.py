@@ -49,6 +49,12 @@ def _validate_id(value: Any, label: str = "ticket") -> str:
     return result
 
 
+def _api_url() -> str:
+    """The AK5 API base url, with ``/api/v1`` appended when the flag omits it."""
+    url = str(os.environ.get("FREEDA_AK5_URL") or DEFAULT_URL).strip().rstrip("/")
+    return url if url.endswith("/api/v1") else url + "/api/v1"
+
+
 def _call(*args: str, timeout: float = 20.0) -> tuple[int, str]:
     """Run one AK5 CLI verb; return a safe message instead of raising."""
     binary = shutil.which("ak5")
@@ -59,7 +65,8 @@ def _call(*args: str, timeout: float = 20.0) -> tuple[int, str]:
         "PATH": os.environ.get("PATH", ""),
         "HOME": str(Path.home()),
         "AK5_PROFILE": str(os.environ.get("FREEDA_AK5_PROFILE") or "freeda"),
-        "AK5_API_URL": str(os.environ.get("FREEDA_AK5_URL") or DEFAULT_URL),
+        "AK5_API_URL": _api_url(),
+        "AK5_OUTPUT": "json",
         "NO_COLOR": "1",
     }
     for name in ("LANG", "LC_ALL", "AK5_DATA_DIR"):
@@ -99,9 +106,12 @@ def run_action(action: str, args: dict[str, Any]) -> str:
     ticket = lambda label="ticket": _validate_id(args.get("id"), label)
     board = _validate_id(args.get("board") or default_board(), "board")
     commands: dict[str, Callable[[], list[str]]] = {
-        "board": lambda: ["board", board, "--json"],
-        "ticket": lambda: ["ticket", "view", ticket(), "--json"],
-        "next": lambda: ["next", "--board", board, "--json"],
+        # AK5 2.x has no per-command --json; JSON comes from AK5_OUTPUT=json (_call).
+        # ``ak5 board <id>`` is a text view that breaks under AK5_OUTPUT=json, so the
+        # structured board is ``ticket list``.
+        "board": lambda: ["ticket", "list", "--board", board],
+        "ticket": lambda: ["ticket", "view", ticket()],
+        "next": lambda: ["next", "--board", board],
         "claim": lambda: ["ticket", "claim", ticket()],
         "heartbeat": lambda: ["ticket", "heartbeat", ticket()],
         "release": lambda: ["ticket", "release", ticket()],
@@ -155,8 +165,19 @@ def _decode_board(raw: str) -> dict[str, Any]:
     return data
 
 
+def _stage_of(row: dict[str, Any], board_id: str = "") -> str:
+    """A ticket's workflow stage, from its column id (``<board>_<stage>``)."""
+    column = str(row.get("column_id") or "")
+    prefix = f"{board_id}_" if board_id else ""
+    if column and prefix and column.startswith(prefix):
+        return column[len(prefix):].strip().lower()
+    if column:
+        return column.rsplit("_", 1)[-1].strip().lower()
+    return str(row.get("stage") or row.get("status") or "").strip().lower()
+
+
 def board_counts() -> dict[str, int]:
-    """Best-effort live board counts; unknown AK5 schemas return zero counts."""
+    """Best-effort live board counts from ``ticket list``; unknown shapes are zero."""
     empty = {"assigned": 0, "blocked": 0, "awaiting_review": 0}
     if not enabled():
         return empty
@@ -166,36 +187,38 @@ def board_counts() -> dict[str, int]:
     if cached.get("board") == board_id and cached.get("counts") is not None \
             and time.time() - float(cached.get("at") or 0) < 60:
         return dict(cached["counts"])
-    code, raw = _call("board", board_id, "--json", timeout=4.0)
+    code, raw = _call("ticket", "list", "--board", board_id, timeout=6.0)
     if code:
         return empty
-    data = _decode_board(raw)
-    supplied = data.get("counts") if isinstance(data.get("counts"), dict) else data
-    rows = data.get("tickets") or data.get("items") or []
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        data = None
+    rows = data if isinstance(data, list) else (
+        (data.get("tickets") or data.get("items")) if isinstance(data, dict) else None)
+    counts = None
     if isinstance(rows, list) and rows:
-        stages = [str(row.get("stage") or row.get("status") or "").lower()
-                  for row in rows if isinstance(row, dict)]
+        stages = [_stage_of(row, board_id) for row in rows if isinstance(row, dict)]
         counts = {
-            "assigned": sum(stage in {"in_progress", "in progress"} for stage in stages),
+            "assigned": sum(stage == "in_progress" for stage in stages),
             "blocked": sum(stage == "blocked" for stage in stages),
-            "awaiting_review": sum(stage in {"human_review", "human review"}
-                                   for stage in stages),
+            "awaiting_review": sum(stage == "human_review" for stage in stages),
         }
-        with _BOARD_LOCK:
-            _BOARD_CACHE.update({"at": time.time(), "board": board_id, "counts": counts})
-        return counts
-    aliases = {
-        "assigned": ("assigned", "in_progress", "in_progress_count"),
-        "blocked": ("blocked", "blocked_count"),
-        "awaiting_review": ("awaiting_review", "human_review", "human_review_count"),
-    }
-    out = {}
-    for key, names in aliases.items():
-        out[key] = next((int(supplied[name]) for name in names
-                         if isinstance(supplied.get(name), (int, float))), 0)
+    if counts is None:
+        supplied = (data.get("counts")
+                    if isinstance(data, dict) and isinstance(data.get("counts"), dict)
+                    else (data if isinstance(data, dict) else {}))
+        aliases = {
+            "assigned": ("assigned", "in_progress", "in_progress_count"),
+            "blocked": ("blocked", "blocked_count"),
+            "awaiting_review": ("awaiting_review", "human_review", "human_review_count"),
+        }
+        counts = {key: next((int(supplied[name]) for name in names
+                             if isinstance(supplied.get(name), (int, float))), 0)
+                  for key, names in aliases.items()}
     with _BOARD_LOCK:
-        _BOARD_CACHE.update({"at": time.time(), "board": board_id, "counts": out})
-    return out
+        _BOARD_CACHE.update({"at": time.time(), "board": board_id, "counts": counts})
+    return counts
 
 
 def maybe_write_pm_briefing(*, notify: Optional[Callable[[dict[str, str]], None]] = None,

@@ -1,3 +1,17 @@
+## 2026-12-16 — AK5 2.x CLI: fix the board command, JSON output and the API path
+
+- Why: setting AK5 up (AK0) exposed that `freeda_core.ak5` called the CLI wrongly for
+  AK5 2.0.3 — a per-command `--json`, `ak5 board <id>`, and an API url missing `/api/v1`.
+- What changed: `_call` sets `AK5_OUTPUT=json` and a normalised `AK5_API_URL`
+  (`_api_url()` appends `/api/v1`); the `board` action uses `ticket list --board`; and
+  `board_counts` reads the `ticket list` list, deriving the stage from `column_id`
+  (`_stage_of`, stripping the `<board>_` prefix).
+- Flags: `FREEDA_AK5_URL` now accepts a url with or without `/api/v1`.
+- Verification (2026-12-16): `tests/test_ak5.py` (**34 passed**); live against AK5 2.0.3
+  on `127.0.0.1:8787` (`board` returns the ticket; `board_counts` reads the board).
+- Rollback: revert the commit.
+- References: decision 0203; `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`.
+
 ## 2026-12-16 — Daily brief: accurate career line and surfaced calendar failures
 
 - Why: the generated brief said "4 new matches" when zero roles matched, "1 drafts", and
