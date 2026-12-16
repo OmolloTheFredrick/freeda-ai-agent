@@ -1773,7 +1773,7 @@ Calendar & Meetings widget shows the merged agenda. Plan:
 
 ### AK0–AK5 — AK5 as Freeda's internal project-management tool   [status: planned]
 
-- Flag: `FREEDA_AK5` (default 0) · Branch: `docs/ak5-pm-plan` · Commits: — (documentation only)
+- Flag: `FREEDA_AK5` (default 0) · Branch: `docs/ak5-pm-plan` · Commits: `810f002`
 - What shipped: **nothing yet.** This entry records the plan: `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`
   gives Freeda her own AK5 board (agent pulls work `next → claim → submit`; the owner
   holds the final verdict), behind `FREEDA_AK5`. Phases AK0 pre-checks, AK1 the `ak5`
