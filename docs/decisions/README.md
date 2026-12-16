@@ -95,6 +95,7 @@ Format follows the spec: question, finding, consequence.
 - `0196-home-inbox-fair-merge-and-reconnect-hint.md` — the Home inbox interleaves Gmail and Outlook so neither crowds the other off the 15-row cap, and a rejected Gmail sign-in shows a "Gmail needs reconnecting" hint (`gmail_client.ReauthRequired`) instead of a raw read error.
 - `0197-home-visibility-gated-refresh.md` — the Home view re-renders every 60 s (`HOME_REFRESH_MS`) only while it is visible and the window is not backgrounded, so the pull-based 120 s caches are re-read; the iframe scroll is preserved and there is no backend scheduler or flag.
 - `0198-google-calendar-read.md` — CAL2: a read-only `google_calendar.py` read layer feeds `calendar source=google` and the Home Calendar widget (rose chip), behind `FREEDA_GOOGLE_CALENDAR` (default off); the Calendar scope is separate from Gmail's so a Gmail-only token keeps working, and `auth` now requests both.
+- `0200-gmail-ssl-record-layer-failure.md` — the Home inbox Gmail read is serialised (`gmail_inbox._FETCH_LOCK`), rebuilt after a transport error (`gmail_client.reset_service`), batched into one request (`new_batch_http_request`), and a failed read keeps the last good rows, so an SSL "record layer failure" no longer sticks or blanks the card. (0199 is held by the in-flight `feat/task-planner-enhancements` branch.)
 
 ## Template
 
