@@ -1,3 +1,19 @@
+## 2026-12-16 — Plan: reminder & notification events (r2)
+
+- Why: the owner asked to ground `REMINDER_EVENTS_PLAN.md` r1 into an implementation.
+- What shipped: a plan only — `REMINDER_EVENTS_PLAN.md` extended to **r2**. r1's
+  options kept; §2 corrected to `844302f`; §3 adds five grounding points (emit at
+  the store; the in-process/process-boundary caveat; a `notified_at` marker reset on
+  snooze/edit; delivery via the existing `recent_notices.emit` sinks; no fire-once
+  field today); phases `EV0`–`EV2`, flags `FREEDA_EVENTS`/`FREEDA_REMINDERS_LOOP`.
+- Flags: none implemented (`FREEDA_EVENTS`, `FREEDA_REMINDERS_LOOP` default off).
+- Verification (2026-12-16, `844302f`): re-checked every r1 claim — `reminders.due`
+  (`reminders.py:197`), `recent_notices.emit` (`recent_notices.py:257`), `push_event`
+  (`mobile_bridge.py:404`), `_notices_loop` (`:1866`) started in `serve()`
+  (`:2709-2719`), no event bus, no `notified_at`; `94cc149` confirmed an ancestor.
+  No code changed.
+- Rollback: n/a (docs only).
+- References: decision 0215.
 ## 2026-12-16 — Plan: vision tool + Sentry mode (r2)
 
 - Why: a second agent brief added `vision_tools.py` (re-deriving the existing

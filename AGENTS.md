@@ -215,7 +215,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Ihsan Fund engagement (client proposal + internal build plan) | `docs/ihsan/` (engagement docs, not a Freeda product plan) |
 | Vision / camera + Sentry mode track | `docs/VISION_TOOL_PLAN.md` (r2; `VIS0`–`VIS4`, `SEN0`–`SEN3`) |
 | Mobile launcher / home screen | `docs/MOBILE_LAUNCHER_PLAN.md` |
-| Reminder & notification events | `docs/REMINDER_EVENTS_PLAN.md` |
+| Reminder & notification events | `docs/REMINDER_EVENTS_PLAN.md` (r2; `EV0`–`EV2`) |
 | Microsoft 365 tool (proposed) | `docs/OFFICE_365_TOOL_PLAN.md`; `office_tools.py` (planned) |
 | Daily brief (proposed) | `docs/DAILY_BRIEF_PLAN.md`; new `freeda_core/brief.py`, `mobile_bridge.py` (`_brief_loop`) |
 | AK5 project management (implementation underway; `FREEDA_AK5` off by default) | `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`; extends `task_planner` (`task_planner_tools.py`, `freeda_core/ak5.py`) |
