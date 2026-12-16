@@ -262,6 +262,13 @@ def reset() -> dict[str, Any]:
     _write(root / "commitments.json", COMMITMENTS)
     # A non-empty audit trail, so the audit view is not blank on first open.
     paths.write_private(root / "audit.jsonl", json.dumps(SEED_AUDIT) + "\n")
+    # The Home widgets cache the rendered body; a reset makes it stale.
+    try:
+        from . import home
+
+        home.clear_cache()
+    except Exception:  # noqa: BLE001 - clearing a cache must never fail a reset
+        pass
     return {"root": str(root), "inbox": len(INBOX), "calendar": len(CALENDAR),
             "documents": 1, "voice_note": True, "deadlines": len(DEADLINES),
             "commitments": len(COMMITMENTS), "banner": BANNER}

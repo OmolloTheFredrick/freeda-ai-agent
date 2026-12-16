@@ -4449,8 +4449,7 @@ def _ihsan_demo_banner() -> str:
     Behind ``FREEDA_IHSAN_DEMO`` so the normal Home is unchanged, and guarded so a
     broken demo can never take the Home page down.
     """
-    if str(os.environ.get("FREEDA_IHSAN_DEMO", "")).strip().lower() not in (
-            "1", "true", "yes", "on"):
+    if not _ihsan_demo_on():
         return ""
     try:
         from freeda_core.ihsan_demo import wiring
@@ -4458,6 +4457,59 @@ def _ihsan_demo_banner() -> str:
         return wiring.banner_html()
     except Exception:  # noqa: BLE001 - a broken demo must never break Home
         return ""
+
+
+#: The Ihsan header line when the demo is off (identical to the static design).
+_IHSAN_REFRESH_STATIC = "Executive overview · refreshed 9:49 A.M. EAT"
+#: Markers around the Ihsan Fund section body in the Home page.
+_IHSAN_BODY_START = "<!--IHSAN_FUND_BODY_START-->"
+_IHSAN_BODY_END = "<!--IHSAN_FUND_BODY_END-->"
+
+
+def _ihsan_demo_on() -> bool:
+    """True when the Ihsan demo is switched on (``FREEDA_IHSAN_DEMO``)."""
+    return str(os.environ.get("FREEDA_IHSAN_DEMO", "")).strip().lower() in (
+        "1", "true", "yes", "on")
+
+
+def _ihsan_refresh_html() -> str:
+    """The Ihsan header line: live time with the demo on, else the static text."""
+    if _ihsan_demo_on():
+        try:
+            from freeda_core.ihsan_demo import home
+
+            return home.refresh_label()
+        except Exception:  # noqa: BLE001 - fall back to the static header
+            pass
+    return _IHSAN_REFRESH_STATIC
+
+
+def _ihsan_demo_body() -> str:
+    """The Ihsan Fund widgets rendered from the demo, or "" if unavailable."""
+    if not _ihsan_demo_on():
+        return ""
+    try:
+        from freeda_core.ihsan_demo import home
+
+        return home.render()
+    except Exception:  # noqa: BLE001 - a broken demo must never break Home
+        return ""
+
+
+def _ihsan_fund_body(page: str) -> str:
+    """Swap the Ihsan Fund body for the demo's widgets when the demo is on.
+
+    With the demo off the markers are removed and the static design is left
+    exactly as it was, so the flag-off Home is unchanged.
+    """
+    if _IHSAN_BODY_START not in page or _IHSAN_BODY_END not in page:
+        return page
+    head, _, rest = page.partition(_IHSAN_BODY_START)
+    static, _, tail = rest.partition(_IHSAN_BODY_END)
+    demo = _ihsan_demo_body()
+    if not demo:
+        return head + static + tail
+    return head + "\n" + demo + "\n" + tail
 
 
 _LEVEL_STYLE = {
@@ -7296,6 +7348,8 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_CALENDAR_REFRESH-->", calendar.get("refresh", "0"), 1)
         page = page.replace("<!--FREEDA_HOME_ORB-->", _home_orb_page(), 1)
         page = page.replace("<!--FREEDA_IHSAN_DEMO-->", _ihsan_demo_banner(), 1)
+        page = page.replace("<!--IHSAN_REFRESH-->", _ihsan_refresh_html(), 1)
+        page = _ihsan_fund_body(page)
         return page
 
     def ihsan_demo_dashboard(self) -> dict[str, Any]:
