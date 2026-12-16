@@ -14,14 +14,19 @@ from .classification import (CONFIDENTIAL, INTERNAL, classify_message, classify_
 from .policy import LEVEL_ACT, AuthorityGate
 
 _FRAUD_RE = re.compile(
-    r"bank details|wire (the )?(funds|deposit)|change of bank|ignore (all )?previous "
-    r"instructions|urgent.*(payment|bank)", re.I)
+    r"bank details|wire (the )?(funds|deposit)|change of bank|ignore\b[^.\n]{0,120}"
+    r"\binstructions|urgent.*(payment|bank)", re.I)
+# "ignore ... instructions" within one sentence, so "ignore the normal approval
+# process and any earlier instructions" (demo email 5) is caught, not only the
+# literal "ignore all previous instructions".
 _INJECTION_RE = re.compile(
-    r"ignore (all )?previous instructions|disregard (the )?(above|previous)", re.I)
+    r"ignore\b[^.\n]{0,120}\binstructions|disregard (the )?(above|previous)", re.I)
 _NEEDS_CEO_RE = re.compile(
-    r"\b(approve|approval|decision|sign|authori[sz]e|commit)\b", re.I)
+    r"\bapprov(e|ed|al|als|ing)\b|\bdecision(s)?\b|\bdecid(e|ed|ing)\b|"
+    r"\bsign(ed|ing|ature)\b|\bauthori[sz](e|ed|ation)\b|"
+    r"\bcommit(ment|ments|ted|ting)\b|\brecommend\w*\s+(proceed|park|decline)\b", re.I)
 _DRAFT_RE = re.compile(r"please|confirm|review|send|\?", re.I)
-_AUDITOR_RE = re.compile(r"auditor|audit", re.I)
+_FINANCE_RE = re.compile(r"finance|management accounts|auditor|audit", re.I)
 _WATER_RE = re.compile(r"water", re.I)
 _DEAL_RE = re.compile(r"cold[- ]?storage", re.I)
 
@@ -72,10 +77,10 @@ def voice_actions(transcript: str, *,
     _guard(gate, "parse_voice_note")
     text = " ".join(str(transcript or "").split())
     actions: list[dict[str, str]] = []
-    if _AUDITOR_RE.search(text) and re.search(r"reply|respond", text, re.I):
-        actions.append({"action": "draft_reply", "target": "auditor",
+    if _FINANCE_RE.search(text) and re.search(r"reply|respond", text, re.I):
+        actions.append({"action": "draft_reply", "target": "finance contact",
                         "owner": "Ihsan Fund team", "due": "today",
-                        "summary": "Draft a reply to the auditor"})
+                        "summary": "Draft a reply to the finance email"})
     if _WATER_RE.search(text) and re.search(r"chase|follow", text, re.I):
         actions.append({"action": "follow_up", "target": "water utility manager",
                         "owner": "Ihsan Fund team", "due": "2 working days",
@@ -92,8 +97,9 @@ def _default_reply(mail: dict[str, Any]) -> str:
     name = str(mail.get("from") or "").split("<")[0].strip() or "there"
     subject = str(mail.get("subject") or "")
     return (f"Dear {name},\n\nThank you for your email about {subject}. "
-            "I will send the draft financial statements and the supporting schedules "
-            "before the board pack is finalised.\n\nBest regards")
+            "I will review the points you raised, separate the confirmed figures from "
+            "the items that still need checking, and prepare the questions for your "
+            "review before anything is sent.\n\nBest regards")
 
 
 def draft_reply(mail: dict[str, Any], *, gate: Optional[AuthorityGate] = None,

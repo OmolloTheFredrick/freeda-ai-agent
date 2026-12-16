@@ -112,9 +112,9 @@ def walkthrough() -> None:
               f"(owner: {action.get('owner')}, due: {action.get('due')})")
 
     print("\n3. Draft reply (held) and the approval gate")
-    auditor = next((m for m in messages if "audit" in str(m.get("from", "")).lower()), None)
-    if auditor:
-        draft = draft_reply(auditor, gate=gate, writer=reply_write)
+    accounts = next((m for m in messages if m.get("id") == "mail-1"), None)
+    if accounts:
+        draft = draft_reply(accounts, gate=gate, writer=reply_write)
         tenant.save_draft(str(draft["mail_id"]), draft["body"], draft["subject"],
                           classification=draft["classification"])
         print(f"   {draft['subject']}  [{draft['classification']}]  "
@@ -143,7 +143,7 @@ def walkthrough() -> None:
     print("\n".join("   " + line for line in brief["text"].splitlines() if line.strip()))
 
     print("\n6. Classification and DLP (restricted content never leaves)")
-    fraud = next((m for m in messages if m.get("id") == "mail-3"), None)
+    fraud = next((m for m in messages if m.get("id") == "mail-5"), None)
     if fraud:
         blocked = draft_reply(fraud, gate=gate, external=True)
         print(f"   external reply to a {blocked['classification']} email -> "
