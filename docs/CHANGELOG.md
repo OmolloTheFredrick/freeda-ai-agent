@@ -1,3 +1,22 @@
+## 2026-12-16 — Ihsan demo: live inbox adapter (Gmail + Outlook), behind a flag
+
+- Why: the demo read only fixture emails; the owner wanted the `LiveInbox` adapter so
+  the inbox can be real mail without changing the workflows.
+- What changed: new `freeda_core/ihsan_demo/live.py` — `LiveInbox(MockM365)` overrides
+  `messages()`/`message()` to read `gmail_inbox` + `outlook_inbox`, merge newest first
+  with namespaced ids (`gmail:<id>` / `outlook:<id>`) and map to the demo row shape.
+  The list uses each account's snippet as `body`; `message()` fetches the full body
+  (Gmail `format=full` under `gmail_inbox._FETCH_LOCK`; Outlook `o365_get_mail`) and
+  falls back to the snippet on error. `build_tenant()` selects it only when
+  `FREEDA_IHSAN_DEMO_LIVE` is on (default off); `run_send`, `walkthrough` and
+  `dashboard.collect` use `build_tenant()`. Calendar/deal/deadlines/voice stay mock.
+- Flags: `FREEDA_IHSAN_DEMO_LIVE` (default off).
+- Verification (2026-12-16): `tests/test_ihsan_live_inbox.py` **7 passed** (fakes only,
+  no network); demo files 60 passed; full suite **1,708 passed / 5 pre-existing failed**.
+- UNKNOWN: the live `o365_get_mail` JSON shape and Gmail full-body extraction were not
+  verified against a real account (no live call made).
+- Rollback: revert the commit.
+- References: decision 0206.
 ## 2026-12-16 — Ihsan demo inbox: the five presentation emails replace the stand-ins
 
 - Why: the demo ran on three stand-in emails; the presentation uses five marked

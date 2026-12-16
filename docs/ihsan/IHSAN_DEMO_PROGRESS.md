@@ -11,6 +11,14 @@
 - **Verification (2026-12-16):** `tests/test_ihsan_demo.py` **53 passed**; walkthrough in a temp `FREEDA_HOME` prints every scene — draft held (L2), deal Park (Confidential), briefing Confidential, **external reply to the Restricted email → blocked (DLP)**, `make_payment` refused (L3), audit **12 entries**, dashboard written.
 - **Decision:** 0205. **Restart:** the desktop workspace loads the new fixtures only after the owner restarts it.
 
+## Live inbox (2026-12-16)
+
+- **What changed:** `freeda_core/ihsan_demo/live.py` adds `LiveInbox(MockM365)`, which overrides only `messages()`/`message()` and reads the owner's real mail through `gmail_inbox.fetch` and `outlook_inbox.fetch`, merging newest-first and mapping to the demo row shape. Ids are namespaced `gmail:<id>` / `outlook:<id>`; classification/fraud/injection come from content, as with fixtures. Calendar, deal, deadlines, commitments and the voice note stay the mock.
+- **Flag:** `FREEDA_IHSAN_DEMO_LIVE` (default off). `build_tenant()` returns `LiveInbox` only when it is on; `run_send`, `walkthrough` and `dashboard.collect` use `build_tenant()`. With the flag off the demo is byte-for-byte the mock.
+- **Bodies:** the list read uses each account's preview/snippet as `body`; `message(id)` fetches the full body (Gmail `format=full` under `gmail_inbox._FETCH_LOCK`; Outlook `o365_get_mail` `body_format=text`) and falls back to the snippet. A read failure is recorded in `last_errors`, never raised; nothing is ever sent or changed.
+- **Verification (2026-12-16):** `tests/test_ihsan_live_inbox.py` **7 passed** (all fakes, no network); demo files **60 passed**; full suite **1,708 passed / 5 pre-existing failed**. UNKNOWN (not verified live): the exact `o365_get_mail` JSON shape and Gmail full-body extraction.
+- **Decision:** 0206.
+
 ## Shipped
 - **`policy.py` — the authority gate.** Level 1 (act), Level 2 (prepare, then ask), Level 3 (never). Unknown actions default to **Level 3**; Level 3 is refused even when `approved=True`; Level 3 **never reaches the CEO**. An optional `ask` seam raises the card for Level 2; a `record` seam logs non-decision events; an `egress` seam applies DLP before content leaves.
 - **`fixtures.py` — a disposable mock Microsoft 365 tenant** under `$FREEDA_HOME/ihsan-demo`: three inbox emails (one a **bank-change fraud carrying an injected instruction**), two calendar events, a cold-storage deal, the CEO voice note, a compliance deadline and an overdue commitment. Each artifact carries a **classification**; `reset()` is idempotent and seeds one audit line.
@@ -78,6 +86,7 @@ The demo is reachable from the running workspace, behind **`FREEDA_IHSAN_DEMO`**
 ```
 PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo            # the walkthrough (templates); writes the dashboard
 FREEDA_IHSAN_DEMO_MODEL=1 PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo   # with the model writer
+FREEDA_IHSAN_DEMO_LIVE=1 PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo    # live Gmail + Outlook inbox (reads only)
 PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --dashboard [--open]         # write (and optionally open) the dashboard
 PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --send mail-1   # a real card (desktop/phone)
 FREEDA_IHSAN_DEMO=1 PYTHONPATH=. .venv/bin/python -m workspace-improved   # the workspace with the demo on Home (then restart it)
