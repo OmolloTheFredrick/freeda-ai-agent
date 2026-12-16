@@ -106,6 +106,7 @@ Format follows the spec: question, finding, consequence.
 - `0207-ihsan-home-widgets.md` — the Home "Ihsan Fund" section renders the demo's own data (counts, briefing, deal, commitments, risk, labels, audit) via `freeda_core/ihsan_demo/home.py`, injected between `<!--IHSAN_FUND_BODY_START/END-->` only when `FREEDA_IHSAN_DEMO` is on (flag-off Home unchanged); the body is cached 120 s so the UI thread does not read live mail on every refresh.
 - `0208-ihsan-approvals-and-banner-removal.md` — the Approvals page's Ihsan Fund count and card are wired to `home.approvals()`/`approvals_count()` (from `dashboard.collect`, no inbox read) behind `FREEDA_IHSAN_DEMO`, and the demo banner (`wiring.banner_html`, `_ihsan_demo_banner`, the `<!--FREEDA_IHSAN_DEMO-->` marker) is removed; supersedes 0204.
 - `0209-calendar-hides-ended-events.md` — the Home Calendar & Meetings widget hides an `event`/`outlook`/`google` row once its `end` has passed (`workspace._calendar_event_over`), without deleting it from `calendar.json`; reminders and tasks are unaffected.
+- `0210-calendar-task-blocks.md` — tasks and reminders store a `duration_minutes` (default/minimum 15); `calendar.agenda()` sets their row `end = start + block` and a task's detail is `cadence · goal · note · owner`, so every Home agenda row has a title, time range and details like a meeting.
 
 ## Template
 

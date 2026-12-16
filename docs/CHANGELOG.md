@@ -1,3 +1,19 @@
+## 2026-12-16 — Calendar agenda: tasks and reminders get a block, title, time and details
+
+- Why: in the Home Calendar & Meetings widget, task and reminder rows had
+  `end: None` and a thin detail (`me`), so they showed a start time alone —
+  unlike events/meetings which show a range and a detail line.
+- What changed: `freeda_core/tasks.py` and `freeda_core/reminders.py` store a
+  `duration_minutes` (default and minimum 15); `calendar.agenda()` sets
+  `end = start + block` on task/reminder rows, and a task's detail is
+  `cadence · goal · note · owner`. The `task_planner`/`reminders` tools accept
+  `duration_minutes`.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_calendar.py`, `tests/test_tasks.py`,
+  `tests/test_reminders.py`; full suite **1,721 passed / 5 pre-existing failed**.
+  Manual render: `22:37 – 22:52 · weekly · Ship v2 · with the team · freeda`.
+- Rollback: revert the commit.
+- References: decision 0210.
 ## 2026-12-16 — Home Calendar hides an event once it has ended
 
 - Why: the Home Calendar & Meetings widget rendered every event on today's agenda,
