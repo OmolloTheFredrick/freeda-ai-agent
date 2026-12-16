@@ -223,6 +223,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Narration retention brief (shipped: decisions 0135, 0136) | `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` |
 | Desktop app control | `docs/APP_CONTROL_PLAN.md`; `apps.py`, `app_tools.py` |
 | Voice-triggered computer use (planned) | `docs/DESKTOP_CONTROL_PLAN.md` (DC0–DC3); `desktop_control_tool.py` (planned) |
+| Voice pipeline latency (planned) | `docs/VOICE_LATENCY_PLAN.md` (VL0–VL5); `assistant.py`, `dictate.py`, `transcribe_mobile.py`, `mobile_bridge.py`, `freeda-mobile/.../index.tsx` |
 | Voice fingerprinting (proposed) | `docs/VOICE_FINGERPRINT_PLAN.md`; `transcribe_mobile.py`, `mobile_bridge.py` (`transcribe_mobile_audio`) |
 | Code mode | `freeda_core/coding_agents/`, `code_task_tools.py`, `freeda_core/codetools.py`, `code_backend.py` |
 | Approvals | `approvals.py`, `approval_relay.py` |

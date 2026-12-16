@@ -110,6 +110,7 @@ Format follows the spec: question, finding, consequence.
 - `0211-desktop-control-open-skydive.md` — desktop control wraps Open Skydive's `desktop/mcp.mjs` (six `skydive_*` tools, dry-run default) through `mcp_stdio.MCPSession` as one owner-only side-effect tool, every call approved; local Valen endpoint, pin the checkout, flag `FREEDA_DESKTOP_CONTROL` off. (Freefall unverified.)
 - `0212-voice-computer-use.md` — a phone voice turn already carries tools (`chat` ∪ `voice`), so v1 adds no intent classifier; the capability and gate live in the `desktop_control` tool.
 - `0213-vision-sentry-plan-r2.md` — a second brief (`vision_tools.py` + `sentry_tools.py`) is grounded: the camera half re-derives `VISION_TOOL_PLAN.md` r1 (kept), and a new Sentry track (`SEN0`–`SEN3`, flags off) is added to that doc; corrects the approvals tuples, `recent_notices.emit` list, the missing wake hook, the bridge-process constraint, and the webcam-vs-screen fork.
+- `0214-voice-latency-plan.md` — a second brief's seven-step TTS/STT latency plan is grounded: every finding is confirmed (Kokoro plays only `chunks[0]`; TTS waits for the whole reply; the orb stays busy while speaking on the desktop path; `dictate.py` reloads cold; the phone cap is a fixed 5 s timer with a per-utterance ASR process), with two refinements, and a new track `docs/VOICE_LATENCY_PLAN.md` (`VL0`–`VL5`, flags off) is planned.
 
 ## Template
 

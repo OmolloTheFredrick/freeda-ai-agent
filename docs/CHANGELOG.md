@@ -1,3 +1,26 @@
+## 2026-12-16 — Plan: voice-pipeline latency (`VL0`–`VL5`)
+
+- Why: a second agent's seven-step plan for the slow voice loop (a slow first
+  use, a hard listening cap, slow transcription) the owner asked to check; the
+  owner then chose to write the plan first, no code.
+- What shipped: a plan only — `docs/VOICE_LATENCY_PLAN.md` (r1). Track `VL0`–`VL5`:
+  VL0 timing, VL1 one warm speech worker (Whisper + Kokoro), VL2 end-of-speech
+  detection replacing the phone's 5 s cap, VL3 streamed/complete Kokoro playback,
+  VL4 speak-while-thinking, VL5 interruption. Owner decisions `DV1`–`DV6`.
+- Flags: none implemented (`FREEDA_VOICE_TIMING`, `FREEDA_SPEECH_WORKER`,
+  `FREEDA_VOICE_VAD`, `FREEDA_TTS_STREAM`, `FREEDA_TTS_EARLY`,
+  `FREEDA_VOICE_INTERRUPT` all default off).
+- Verification (2026-12-16, `844302f`): every finding re-checked against the tree —
+  `_speak_kokoro` plays only `chunks[0]` (`assistant.py:592`, `:596`) and
+  `KokoroPipeline.en_tokenize` splits at 510 phonemes; speech starts after
+  `s.c.chat` returns (`:513`, `:539`); busy clears only in `B.si` (`:654-655`);
+  `dictate.py` imports `mlx_whisper` cold (`:24`); the phone cap is
+  `setTimeout(…, 5000)` (`index.tsx:2190-2193`) and `transcribe_mobile.py:19`
+  reloads the model per call under `ASR_LOCK` (`mobile_bridge.py:1963`, `:2020`).
+  `expo-audio@58.0.12` exposes `RecordingStatus.metering` and `useAudioStream`.
+  No code changed; nothing warmed or restarted.
+- Rollback: n/a (docs only).
+- References: decision 0214.
 ## 2026-12-16 — Plan: vision tool + Sentry mode (r2)
 
 - Why: a second agent brief added `vision_tools.py` (re-deriving the existing
