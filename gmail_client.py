@@ -93,6 +93,9 @@ HTTP_TIMEOUT = 20.0
 # The Gmail discovery document is large; build the service once per process.
 _SERVICE_LOCK = threading.Lock()
 _SERVICE = None
+# The cached service's HTTP client, kept so reset_service() can close its
+# keep-alive sockets before a fresh one is built.
+_SERVICE_HTTP: object = None
 
 # The Calendar v3 service is separate (its own scope and discovery document).
 _CALENDAR_LOCK = threading.Lock()
@@ -344,7 +347,7 @@ def build_service():
     stalled Gmail call fails in ``HTTP_TIMEOUT`` seconds instead of hanging the
     calling thread (the Home widget and the notice loop must not wedge).
     """
-    global _SERVICE
+    global _SERVICE, _SERVICE_HTTP
     with _SERVICE_LOCK:
         if _SERVICE is not None:
             return _SERVICE
@@ -354,12 +357,33 @@ def build_service():
 
         creds = authorize(interactive=False)
         http = AuthorizedHttp(creds, http=httplib2.Http(timeout=HTTP_TIMEOUT))
+        _SERVICE_HTTP = http
         try:
             _SERVICE = build("gmail", "v1", http=http, static_discovery=True,
                              cache_discovery=False)
         except Exception:  # noqa: BLE001 - fall back to the cached discovery doc
             _SERVICE = build("gmail", "v1", http=http, cache_discovery=True)
         return _SERVICE
+
+
+def reset_service() -> None:
+    """Drop the cached Gmail service so the next call opens a fresh connection.
+
+    A long-lived ``httplib2`` keep-alive socket can be closed by the server while
+    it sits idle; reusing it raises an SSL "record layer failure" and httplib2
+    does not always recover on its own, so every later read fails until a new
+    client is built. Closing the cached HTTP client and clearing the cache makes
+    the caller's next attempt start a new connection. Never raises.
+    """
+    global _SERVICE, _SERVICE_HTTP
+    with _SERVICE_LOCK:
+        http, _SERVICE, _SERVICE_HTTP = _SERVICE_HTTP, None, None
+    closer = getattr(getattr(http, "http", http), "close", None)
+    if callable(closer):
+        try:
+            closer()
+        except Exception:  # noqa: BLE001 - closing is best-effort
+            pass
 
 
 def build_calendar_service():

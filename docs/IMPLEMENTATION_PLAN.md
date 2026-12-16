@@ -1770,3 +1770,29 @@ Calendar & Meetings widget shows the merged agenda. Plan:
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_m365_calendar.py -q`;
   then with `FREEDA_OFFICE_365=1`, `calendar(action=today)` / `calendar(action=calendars)`
   / `calendar(action=add, source=outlook, …)`.
+
+### Home inbox Gmail read resilience — serialize, rebuild, batch — done (0200)
+
+Status: built 2026-12-16. Fixes the recurring
+"Could not read Gmail: SSLError: [SSL] record layer failure (_ssl.c:2580)".
+
+- Flag: none (a fix to the existing `FREEDA_HOME_INBOX` feature) · Branch:
+  `fix/home-inbox-gmail-ssl` · Commits: pending
+- What shipped: `gmail_inbox.fetch` serialises every Gmail read under a
+  process-wide `_FETCH_LOCK` and, on a transport error, calls the new
+  `gmail_client.reset_service()` (closes the cached HTTP client, clears the cache)
+  before the retry, so attempt 2 opens a fresh connection. `gmail_inbox._messages_metadata`
+  batches the per-message metadata gets into one request via
+  `users.new_batch_http_request()` (falls back to one `get` each without batch
+  support). `workspace._inbox_cache_fetch` keeps the last good rows on a failed
+  read and records the reason ("Gmail refresh failed: …").
+- Verification (2026-12-16): `tests/test_home_inbox.py` (**+6**);
+  `tests/test_gmail_auth.py`; full suite **1,581 passed, 6 failed** (the same six
+  pre-existing on `main`). Live read **not run** — needs the network and the timing.
+- Flag-off behaviour: unchanged (no flag; the feature's flag-off path is untouched).
+- Decisions: 0200.
+- Deviations from the plan: none.
+- Open items: the `email` tool and the career inbox still build their own service
+  without the lock; Outlook's inbox cache keeps its old behaviour.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_home_inbox.py -q`;
+  then with `FREEDA_HOME_INBOX=1`, tap Refresh and confirm the rows stay on failure.

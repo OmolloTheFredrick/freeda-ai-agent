@@ -4722,14 +4722,21 @@ def _gmail_inbox_html() -> dict[str, str]:
 
 
 def _inbox_cache_fetch() -> dict[str, Any]:
-    """Read Gmail into the cache and return the new snapshot (bridge thread only)."""
+    """Read Gmail into the cache and return the new snapshot (bridge thread only).
+
+    A failed read keeps the last good rows and just records the reason, so a
+    transient failure (an SSL "record layer failure" on a reused connection) never
+    blanks the card; the next successful read replaces them.
+    """
     try:
         rows, error = gmail_inbox.fetch(limit=_INBOX_FETCH, query=_INBOX_QUERY)
     except Exception as exc:  # noqa: BLE001 - a read must never break the bridge
         rows, error = [], f"{type(exc).__name__}: {exc}"
     with _INBOX_LOCK:
-        _INBOX_CACHE.update({"at": time.time(), "rows": rows, "error": error,
-                             "status": "ready"})
+        previous = list(_INBOX_CACHE.get("rows") or [])
+        keep = bool(error) and not rows and bool(previous)
+        _INBOX_CACHE.update({"at": time.time(), "rows": previous if keep else rows,
+                             "error": error, "status": "ready"})
         return dict(_INBOX_CACHE)
 
 

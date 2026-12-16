@@ -1,3 +1,27 @@
+## 2026-12-16 — Home inbox Gmail reads survive an SSL "record layer failure"
+
+- Why: the Home inbox showed
+  "Could not read Gmail: SSLError: [SSL] record layer failure (_ssl.c:2580)" on
+  repeat, cleared only by clicking Refresh by hand.
+- What changed: the Gmail read is now resilient. `gmail_inbox.fetch` serialises
+  every read under a process-wide `_FETCH_LOCK` (one long-lived, non-thread-safe
+  `httplib2` client is shared by the Home refresh, the notices loop and the
+  `email`/career readers); on a transport error it calls the new
+  `gmail_client.reset_service()` — which closes the cached HTTP client and clears
+  it — before the retry, so attempt 2 opens a fresh connection instead of reusing
+  a dead keep-alive socket; `gmail_inbox._messages_metadata` batches the per-message
+  metadata gets with `users.new_batch_http_request()` (one request instead of up to
+  15, falling back to one `get` each when the service has no batch support); and
+  `workspace._inbox_cache_fetch` keeps the **last good rows** on a failed read
+  (shown as "Gmail refresh failed: …") instead of blanking the card.
+- Flags: none (a fix to the existing `FREEDA_HOME_INBOX` feature).
+- Verification (2026-12-16): `tests/test_home_inbox.py` (**+6**) and
+  `tests/test_gmail_auth.py`; full suite **1,581 passed, 6 failed** (the same six
+  pre-existing on `main`). Live read **not run** — it needs the network and the
+  timing.
+- Rollback: revert the commit.
+- References: decision 0200; decisions 0185, 0195, 0196 (the inbox history).
+
 ## 2026-12-15 — The calendar tool's multi-day output shows the day
 
 - Why: `calendar today/upcoming/list` printed only the time, so a 7-day window
