@@ -142,6 +142,38 @@ def write_session_modes(modes: dict[str, str]) -> None:
         print(f"[workspace-improved] session modes: {exc}", flush=True)
 
 
+UI_STATE_STORE = Path.home() / ".freeda" / "workspace_ui_state.json"
+UI_STATE_KEYS = {"last_view": ("home", "chats", "projects")}
+
+
+def _ui_state_path() -> Path:
+    override = os.environ.get("FREEDA_UI_STATE_PATH", "").strip()
+    return Path(override) if override else UI_STATE_STORE
+
+
+def read_ui_state() -> dict[str, str]:
+    """Remembered UI choices (for now the last sidebar view), ignoring junk."""
+    try:
+        data = json.loads(_ui_state_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: str(data[k]) for k, allowed in UI_STATE_KEYS.items()
+            if str(data.get(k) or "") in allowed}
+
+
+def write_ui_state(state: dict[str, str]) -> None:
+    path = _ui_state_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        tmp.replace(path)
+    except OSError as exc:  # a widget never fails the window
+        print(f"[workspace-improved] ui state: {exc}", flush=True)
+
+
 def remember_session_mode(key: str, mode: str) -> None:
     """Record ``mode`` as the mode of ``key``, moving it to the newest slot."""
     key, mode = str(key or "").strip(), str(mode or "").strip().lower()
@@ -4157,6 +4189,19 @@ class ImprovedApi(WorkspaceApi):
                     print(f"[workspace-improved] project recovery {conv}: {exc}", flush=True)
             self._restore_mode(_session_key("code", conv))
         return data
+
+    def ui_state_get(self) -> dict[str, str]:
+        """The view the owner was on when the window last closed."""
+        return read_ui_state()
+
+    def ui_state_set(self, key: str = "", value: str = "") -> bool:
+        """Remember one UI choice; unknown keys and values are ignored."""
+        if str(value or "") not in UI_STATE_KEYS.get(str(key or ""), ()):
+            return False
+        state = read_ui_state()
+        state[str(key)] = str(value)
+        write_ui_state(state)
+        return True
 
     def sync_state(self) -> None:
         """Populate the page and bring back the active session's own mode."""
