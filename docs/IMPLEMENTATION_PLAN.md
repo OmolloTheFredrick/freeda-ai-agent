@@ -1868,7 +1868,7 @@ Status: built 2026-12-16. Fixes the recurring
 
 ### S0–S8 — Self-development (reflection → research → autonomy)   [status: partial — S2 reflection slice only]
 
-- Flag: `FREEDA_REFLECTION` (on; `0` disables) · Branch: `docs/self-development-status` · Commits: PENDING
+- Flag: `FREEDA_REFLECTION` (on; `0` disables) · Branch: `docs/self-development-status` · Commits: `ac5fb4d`
 - What shipped: the deterministic daily reflection (`freeda_core/reflection.py`,
   decision 0027) — an owner-only per-day page gathered from turns, git, media,
   memories, tool calls and working notes, written 0600, with the headline as an
