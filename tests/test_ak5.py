@@ -108,7 +108,7 @@ def test_call_uses_the_documented_env_and_leaks_nothing(monkeypatch):
     monkeypatch.setattr(ak5.subprocess, "run", fake_run)
     code, _message = ak5._call("next", "--board", "b")
     assert code == 0
-    assert captured["env"]["AK5_API_URL"] == "http://example.test:9000"   # the real name
+    assert captured["env"]["AK5_API_URL"] == "http://example.test:9000/api/v1"   # normalised
     assert captured["env"]["AK5_PROFILE"] == "someone"
     assert "FREEDA_ANTHROPIC_API_KEY" not in captured["env"]             # secrets stay out
 
@@ -204,6 +204,25 @@ def test_board_counts_unknown_schema_is_zero(monkeypatch):
 def test_board_counts_off_is_zero(monkeypatch):
     monkeypatch.delenv("FREEDA_AK5", raising=False)
     assert ak5.board_counts() == {"assigned": 0, "blocked": 0, "awaiting_review": 0}
+
+
+def test_board_counts_reads_ticket_list_columns(monkeypatch):
+    # The real ``ak5 ticket list`` returns a list whose stage is in ``column_id``.
+    rows = [{"ticket_id": "TK-1", "column_id": "proj-core-engine_in_progress"},
+            {"ticket_id": "TK-2", "column_id": "proj-core-engine_human_review"},
+            {"ticket_id": "TK-3", "column_id": "proj-core-engine_backlog"}]
+    _online(monkeypatch, (0, json.dumps(rows)))
+    assert ak5.board_counts() == {"assigned": 1, "blocked": 0, "awaiting_review": 1}
+
+
+def test_board_action_lists_tickets(monkeypatch):
+    seen = {}
+    monkeypatch.setenv("FREEDA_AK5", "1")
+    monkeypatch.setattr(ak5.shutil, "which", lambda name: "/usr/bin/ak5")
+    monkeypatch.setattr(ak5, "_call",
+                        lambda *a, **k: (seen.__setitem__("args", a), (0, "ok"))[1])
+    ak5.run_action("board", {})
+    assert seen["args"] == ("ticket", "list", "--board", ak5.default_board())
 
 
 # ---------------------------------------------------------------------------

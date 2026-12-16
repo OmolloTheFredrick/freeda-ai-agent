@@ -99,6 +99,7 @@ Format follows the spec: question, finding, consequence.
 - `0200-gmail-ssl-record-layer-failure.md` — the Home inbox Gmail read is serialised (`gmail_inbox._FETCH_LOCK`), rebuilt after a transport error (`gmail_client.reset_service`), batched into one request (`new_batch_http_request`), and a failed read keeps the last good rows, so an SSL "record layer failure" no longer sticks or blanks the card.
 - `0201-ak5-human-verdict-boundary.md` — keep the AK5 human verdict outside Freeda's worker integration until a supported approval mechanism can authorize it without granting or storing human credentials. (Renumbered from 0200, which the merged Gmail-fix decision owns.)
 - `0202-daily-brief-design.md` — the daily brief is deterministic and generated at 08:00 Africa/Nairobi by a bridge loop from existing readers (approvals + proposals, inbox, calendar, career briefing, yesterday's reflection); delivered as one banner and a Home card, behind `FREEDA_DAILY_BRIEF` (default off).
+- `0203-ak5-cli-2x-invocation.md` — AK5 2.0.3 has no per-command `--json` (uses `AK5_OUTPUT=json`), needs `/api/v1` in the CLI URL, and its board is read via `ticket list`; `freeda_core.ak5` is fixed accordingly (`_api_url`, `_stage_of`).
 
 ## Template
 
