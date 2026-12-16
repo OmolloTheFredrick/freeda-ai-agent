@@ -1845,7 +1845,7 @@ Status: built 2026-12-16. Fixes the recurring
 
 ### EV0–EV2 — Reminder & notification events (owner hooks)   [status: done]
 
-- Flag: `FREEDA_EVENTS`, `FREEDA_REMINDERS_LOOP` (both default 0) · Branch: `feat/ev1-events-bus` · Commits: PENDING
+- Flag: `FREEDA_EVENTS`, `FREEDA_REMINDERS_LOOP` (both default 0) · Branch: `feat/ev1-events-bus` · Commits: `002ca7f`
 - What shipped: `freeda_core/events.py` — an in-process bus (`subscribe`/`emit`/
   `load_hooks`, handlers `fn(kind, payload)`, a `"*"` wildcard), off unless
   `FREEDA_EVENTS` is a true word; `freeda_core.notifications.add()` emits
