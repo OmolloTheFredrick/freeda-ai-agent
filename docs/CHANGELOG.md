@@ -22,6 +22,53 @@
 - Rollback: revert the commit.
 - References: decision 0200; decisions 0185, 0195, 0196 (the inbox history).
 
+## 2026-12-16 — AK5 task-planner integration (AK1–AK3; AK4 deferred)
+
+- Why: implement the approved AK5 plan as an extension to the existing task planner.
+- What changed: `freeda_core.tasks` supports optional ticket links; new
+  `freeda_core.ak5` wraps the worker CLI behind `FREEDA_AK5` (default off), with
+  argument arrays (no shell), bounded calls, redacted output and exit-code mapping;
+  `task_planner` exposes the gated worker and link actions; the Home tasks widget
+  renders linked ticket badges and a read-only board card; `mobile_bridge` schedules an
+  optional private daily board briefing with one notice. No new tool, mode, login or
+  service setup was added.
+- Flags: `FREEDA_AK5` (default `0`), `FREEDA_AK5_BOARD`, `FREEDA_AK5_URL`,
+  `FREEDA_AK5_PROFILE`, `FREEDA_AK5_PM_HOUR`.
+- Verification (2026-12-16): new `tests/test_ak5.py` (**32**: flag/env parsing; the CLI
+  adapter's off / missing-CLI / exit-code / untrusted-output paths; deliverable staging;
+  board counts; the daily briefing; the gated `task_planner` board/link/unlink actions;
+  the store's ticket field; the Home board card and ticket badge; and the flag-off path);
+  full suite **1,608 passed, 5 failed** (the same five pre-existing). Live AK5 commands
+  were **not** run — `command -v ak5` finds no executable here.
+- Rollback: revert the feature changes on `feat/task-planner-enhancements`.
+- References: decision 0199 (the plan); decision 0201 (the AK4 human-verdict boundary).
+
+## 2026-12-16 — AK5 project-management plan (documentation)
+
+- Why: the owner asked that a draft AK5 integration plan be examined, corrected,
+  grounded and written to `docs/`. AK5 (PyPI `ak5` 2.0.3, Apache-2.0, `fritzprix/ak5`)
+  is a self-hosted Kanban where agents pull work and a person gives the final verdict.
+- What changed (docs only): new `docs/AK5_PROJECT_MANAGEMENT_PLAN.md` — track **AK**,
+  phases AK0–AK4, delivered by **extending `task_planner`** (no new tool, no new mode;
+  owner, 2026-12-16), behind `FREEDA_AK5` (default off). The draft's errors are
+  corrected: the assistant is **Freeda**, not "Cora" (decision 2026-12-02); the server
+  starts with `ak5 up` or `ak5 serve --ui`, not `ak5 web`; the MCP adapter is a
+  **stdio** agent-verb server (`ak5 mcp`), not an SSE `/mcp/sse` carrying the draft's
+  invented tool names; the **human** verdict is the only human-only step (the gatekeeper
+  verdict is an agent verb). Repo symbols named and grounded: `task_planner_tools.py`
+  and `freeda_core/tasks.py` (the extended tool/store), `freeda_core/policy.py:42`
+  (`task_planner` is already side-effect-classed), `approvals.py:337`
+  (`request_approval`, fail-closed), `recent_notices.py:257` (`emit`),
+  `mobile_bridge.py:1711` (`_reflection_loop`), `mcp_stdio.py:59` (`MCPSession`),
+  `surface.py:185` (`current_mode`). New decision 0199; the decisions index, the
+  `docs/AGENTS.md` file map and the root `AGENTS.md` "Where things are" table updated.
+- Flags: none (documentation only).
+- Verification (2026-12-16): docs only — no code, no tests. AK5 facts from the PyPI JSON
+  and the project's README / `docs/MANUAL.md`; repo references re-checked on `main`
+  (`2f9b5d3`).
+- Rollback: revert the commit.
+- References: decision 0199; `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`.
+
 ## 2026-12-15 — The calendar tool's multi-day output shows the day
 
 - Why: `calendar today/upcoming/list` printed only the time, so a 7-day window

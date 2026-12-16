@@ -19,6 +19,7 @@ from __future__ import annotations
 import calendar
 import json
 import os
+import re
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -34,6 +35,14 @@ CADENCES = ("once", "daily", "weekly", "monthly")
 ASSIGNEES = ("me", "freeda")
 GOAL_KINDS = ("product", "project", "personal")
 STATUSES = ("open", "done")
+TICKET_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def _ticket(value: Any) -> str:
+    text = _clean(value, 64)
+    if text and not TICKET_ID.fullmatch(text):
+        raise ValueError("ticket must be a short AK5 ticket id")
+    return text
 
 
 def tasks_path() -> Path:
@@ -225,7 +234,7 @@ def goals() -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 def add(principal: Any, title: str, *, assignee: str = "me", cadence: str = "once",
         due: Any = None, goal: str = "", project: str = "", priority: str = "normal",
-        notes: str = "", now: Optional[float] = None) -> dict[str, Any]:
+        notes: str = "", ticket: str = "", now: Optional[float] = None) -> dict[str, Any]:
     """Add one task. A recurring task may have no due time yet."""
     _owner_only(principal)
     clean = _clean(title, MAX_TEXT)
@@ -243,6 +252,7 @@ def add(principal: Any, title: str, *, assignee: str = "me", cadence: str = "onc
         "due": _epoch(due) if due not in (None, "") else None,
         "goal_id": resolve_goal(goal),
         "project": _clean(project, 80),
+        "ticket": _ticket(ticket),
         "completions": 0,
         "created": ts,
         "updated": ts,
@@ -257,7 +267,7 @@ def add(principal: Any, title: str, *, assignee: str = "me", cadence: str = "onc
 def edit(principal: Any, tid: str, *, title: Optional[str] = None,
          assignee: Any = None, cadence: Any = None, due: Any = None,
          priority: Any = None, project: Optional[str] = None, notes: Optional[str] = None,
-         goal: Any = None, now: Optional[float] = None) -> dict[str, Any]:
+         goal: Any = None, ticket: Any = None, now: Optional[float] = None) -> dict[str, Any]:
     """Change a task. A field left as ``None`` is unchanged; ``goal=''`` unlinks."""
     _owner_only(principal)
     data = _read_all()
@@ -285,6 +295,8 @@ def edit(principal: Any, tid: str, *, title: Optional[str] = None,
         task["notes"] = _clean(notes, MAX_NOTES)
     if goal is not None:
         task["goal_id"] = resolve_goal(goal)
+    if ticket is not None:
+        task["ticket"] = _ticket(ticket)
     task["updated"] = _now(now)
     data["tasks"][index] = task
     _write_all(data)
