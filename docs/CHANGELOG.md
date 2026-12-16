@@ -1,3 +1,19 @@
+## 2026-12-16 — AK5 task-planner integration (implementation in progress)
+
+- Why: implement the approved AK5 plan as an extension to the existing task planner.
+- What changed: `freeda_core.tasks` supports optional ticket links; new
+  `freeda_core.ak5` wraps the worker CLI behind `FREEDA_AK5` (default off);
+  `task_planner` exposes the gated worker and link actions; the Home tasks widget
+  renders linked ticket badges and a read-only board summary; `mobile_bridge`
+  schedules an optional private daily board briefing with one notice. No new tool,
+  mode, login or service setup was added. The human-only verdict remains deferred.
+- Flags: `FREEDA_AK5` (default `0`), `FREEDA_AK5_BOARD`, `FREEDA_AK5_URL`,
+  `FREEDA_AK5_PROFILE`, `FREEDA_AK5_PM_HOUR`.
+- Verification: not run in this pass. `command -v ak5` returned no executable, so no
+  live AK5 commands were issued. See `docs/IMPLEMENTATION_PLAN.md` (track AK) and
+  decision 0200 for remaining prerequisites and the AK4 boundary.
+- Rollback: revert the feature changes on `feat/task-planner-enhancements`.
+
 ## 2026-12-16 — AK5 project-management plan (documentation)
 
 - Why: the owner asked that a draft AK5 integration plan be examined, corrected,

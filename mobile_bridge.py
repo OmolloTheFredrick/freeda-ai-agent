@@ -1764,6 +1764,30 @@ async def _career_loop() -> None:
         await asyncio.sleep(900)
 
 
+async def _pm_loop() -> None:
+    """Write the optional daily AK5 board briefing and send one notice."""
+    from freeda_core import ak5
+
+    await asyncio.sleep(30)
+    while True:
+        try:
+            if ak5.enabled():
+                def _notify(notice: dict) -> None:
+                    import recent_notices
+
+                    recent_notices.emit([notice], push=push_event)
+
+                written = await asyncio.to_thread(
+                    ak5.maybe_write_pm_briefing, notify=_notify)
+                if written:
+                    log("📋 Project-management briefing saved")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - optional scheduler must not die
+            log(f"Project-management briefing skipped: {type(exc).__name__}: {exc}")
+        await asyncio.sleep(900)
+
+
 async def _on_mpesa_ingest(row) -> None:
     """A live banner for a freshly stored M-PESA transaction (R2).
 
@@ -2630,6 +2654,7 @@ async def main():
     telegram_task = None
     reflection_task = None
     career_task = None
+    pm_task = None
     notices_task = None
     try:
         await api_runner.setup()
@@ -2646,6 +2671,8 @@ async def main():
         reflection_task = asyncio.create_task(_reflection_loop())
         # The owner's daily career briefing (FREEDA_CAREER, off by default).
         career_task = asyncio.create_task(_career_loop())
+        # AK5 project-management digest; disabled unless FREEDA_AK5=1.
+        pm_task = asyncio.create_task(_pm_loop())
         # R2: live banners for new mail, Jira and (event-driven) M-PESA.
         notices_task = asyncio.create_task(_notices_loop())
         # Photos and documents arrive as base64 inside chat.send.
@@ -2668,6 +2695,10 @@ async def main():
             with contextlib.suppress(Exception):
                 career_task.cancel()
                 await career_task
+        if pm_task is not None:
+            with contextlib.suppress(Exception):
+                pm_task.cancel()
+                await pm_task
         if reflection_task is not None:
             with contextlib.suppress(Exception):
                 reflection_task.cancel()

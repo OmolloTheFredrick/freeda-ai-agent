@@ -4848,7 +4848,8 @@ def _tasks_html() -> dict[str, Any]:
 
     empty = {"counts": {"all": 0, "open": 0, "freeda": 0, "me": 0, "overdue": 0,
                         "goals": 0},
-             "goals": "", "freeda": "", "me": "", "goal_options": ""}
+             "goals": "", "freeda": "", "me": "", "goal_options": "",
+             "ak5_board": ""}
     try:
         from freeda_core import tasks as store
 
@@ -4857,6 +4858,25 @@ def _tasks_html() -> dict[str, Any]:
         grouped = store.groups()
     except Exception:  # noqa: BLE001 - the Home view must render even if this fails
         return empty
+
+    ak5_board = ""
+    try:
+        from freeda_core import ak5
+        if ak5.enabled():
+            board_counts = ak5.board_counts()
+            ak5_board = (
+                '<div class="mt-3 p-2.5 rounded bg-[#091128]/90 border border-[#1e294f]">'
+                '<div class="flex items-center justify-between gap-2">'
+                '<span class="text-[11px] font-semibold uppercase tracking-wider text-sky-300">'
+                'AK5 board · ' + _html.escape(ak5.default_board()) + '</span>'
+                '<span class="text-[10px] font-mono text-[#7f8ca8]">Snapshot · read only</span>'
+                '</div><div class="mt-1.5 flex flex-wrap gap-3 text-[11px] text-[#94a3b8]">'
+                '<span>Assigned ' + str(board_counts["assigned"]) + '</span>'
+                '<span>Blocked ' + str(board_counts["blocked"]) + '</span>'
+                '<span>Awaiting review ' + str(board_counts["awaiting_review"]) + '</span>'
+                '</div></div>')
+    except Exception:  # noqa: BLE001 - optional board must not break Home
+        pass
 
     now = time.time()
 
@@ -4878,6 +4898,10 @@ def _tasks_html() -> dict[str, Any]:
         cls, when = tag(task)
         other = "freeda" if task.get("assignee") == "me" else "me"
         notes = _html.escape(str(task.get("notes") or ""))
+        ticket = _html.escape(str(task.get("ticket") or ""), quote=True)
+        ticket_badge = ('<span class="px-1.5 py-0.5 rounded bg-sky-500/10 border '
+                        'border-sky-400/25 text-sky-300 text-[10px] font-mono">'
+                        + ticket + '</span>') if ticket else ""
         return (
             '<div class="plan-task-row py-2.5" data-task-id="' + tid
             + '" data-task-done="' + ("true" if done else "false") + '">'
@@ -4891,6 +4915,7 @@ def _tasks_html() -> dict[str, Any]:
             '<div class="flex items-center gap-1.5 shrink-0">'
             '<span class="task-tag px-2 py-0.5 rounded ' + cls + ' text-[10px] font-mono">'
             + when + '</span>'
+            + ticket_badge +
             '<button type="button" class="task-assign-btn px-1.5 py-0.5 rounded btn-secondary '
             'text-[10px] cursor-pointer" data-task-assign="' + other
             + '" title="Assign to ' + other + '">→ ' + other.capitalize() + '</button>'
@@ -4938,6 +4963,7 @@ def _tasks_html() -> dict[str, Any]:
         "goal_options": "".join(
             '<option value="' + _html.escape(str(g["id"]), quote=True) + '">'
             + _html.escape(str(g["title"])) + '</option>' for g in goal_rows),
+        "ak5_board": ak5_board,
     }
     return fragment
 
@@ -7125,6 +7151,7 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_TASKS_FREEDA-->", tasks["freeda"], 1)
         page = page.replace("<!--FREEDA_TASKS_ME-->", tasks["me"], 1)
         page = page.replace("<!--FREEDA_GOAL_OPTIONS-->", tasks["goal_options"], 1)
+        page = page.replace("<!--FREEDA_AK5_BOARD_CARD-->", tasks["ak5_board"], 1)
         calendar = _calendar_html()
         page = page.replace("<!--FREEDA_CALENDAR-->", calendar["rows"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_BADGE-->", calendar["badge"], 1)

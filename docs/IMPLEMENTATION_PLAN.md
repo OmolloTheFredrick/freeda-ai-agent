@@ -1771,28 +1771,24 @@ Calendar & Meetings widget shows the merged agenda. Plan:
   then with `FREEDA_OFFICE_365=1`, `calendar(action=today)` / `calendar(action=calendars)`
   / `calendar(action=add, source=outlook, …)`.
 
-### AK0–AK4 — AK5 as Freeda's internal project-management tool   [status: planned]
+### AK0–AK4 — AK5 as Freeda's internal project-management tool   [status: in progress]
 
-- Flag: `FREEDA_AK5` (default 0) · Branch: `docs/ak5-pm-plan` · Commits: `810f002`
-- What shipped: **nothing yet.** This entry records the plan:
-  `docs/AK5_PROJECT_MANAGEMENT_PLAN.md` gives Freeda her own AK5 board (agent pulls
-  work `next → claim → submit`; the owner holds the final verdict), delivered by
-  **extending `task_planner`** — no new tool, no new mode — behind `FREEDA_AK5`. Phases
-  AK0 pre-checks, AK1 extend `task_planner` (store `ticket` field + `freeda_core/ak5.py`
-  CLI runner + new actions), AK2 the Home tasks widget (ticket badge + board card), AK3
-  the daily PM loop, AK4 the approval bridge. AK5 is real (PyPI `ak5` 2.0.3,
-  `fritzprix/ak5`; Apache-2.0).
-- Verification: documentation only — no code, no tests. AK5 facts from the PyPI JSON
-  and the project README/`docs/MANUAL.md`; repo symbols re-checked on `main`
-  (`2f9b5d3`); date 2026-12-16.
-- Flag-off behaviour: unchanged (`task_planner` is today's tool; with `FREEDA_AK5=0`
-  the new actions are refused and the existing actions are byte-identical).
-- Decisions: 0199.
-- Deviations from the plan: none.
-- Open items: the exact `/api/v1` board-ticket and event-stream payloads (UNKNOWN);
-  CLI-vs-MCP transport; whether to add a dedicated `pm` mode later; board topology;
-  whether the phone gets a view; the `--caps` Freeda claims on registration; pin
-  `ak5>=2.0,<3` and honour exit 7.
-- How to verify: read `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`; when built,
-  `FREEDA_AK5=1` → `task_planner(action=board)` works and `FREEDA_AK5=0` leaves the
-  tool unchanged.
+- Flag: `FREEDA_AK5` (default 0) · Branch: `feat/task-planner-enhancements` · Commits: pending
+- What shipped: AK1 implementation in progress: `freeda_core/tasks.py` stores an optional
+  ticket link; `freeda_core/ak5.py` wraps the AK5 CLI; `task_planner` gains gated board,
+  ticket, pull/claim/lease/submit/delegate/block and link actions. AK2 adds ticket badges
+  and an opt-in read-only board summary to the existing Home tasks widget. AK3 adds an
+  opt-in daily private board briefing and one bridge notice. No new tool or mode.
+- Verification: not run in this implementation pass; this entry is in progress, not a
+  shipped status. `command -v ak5` returned no executable, so live AK5 commands and role
+  behavior are UNKNOWN here. Code changes are on top of `df32ce7` (2026-12-16).
+- Flag-off behaviour: new AK5 actions return an off hint; task ticket additions remain
+  optional; Home and bridge AK5 surfaces remain empty/inactive when `FREEDA_AK5=0`.
+- Decisions: 0199, 0200.
+- Deviations from the plan: AK4 is deferred. The local approvals broker cannot provide
+  AK5's human credential, and Freeda must remain a worker; see decision 0200.
+- Open items: AK0 (install/start AK5 and register the worker profile); live CLI 2.x
+  argument/JSON compatibility; tests; AK4 human-verdict authorization path.
+- How to verify: after AK5 is configured, use a scripted fake CLI first; then check
+  `FREEDA_AK5=0` and `FREEDA_AK5=1` behavior, run the task/widget/bridge suites, and
+  perform live AK5 checks only with the owner-approved worker profile.

@@ -586,6 +586,34 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   is unverified until the workspace is exercised. The task card is Home-only;
   there is no phone view yet.
 
+### 2026-12-16 — `task_planner` AK5 extension [status: in progress]
+
+- **Goal.** Let the existing owner-only planner link tasks to AK5 tickets and, when
+  explicitly enabled, operate Freeda's AK5 worker queue without a new tool or mode.
+- **Evidence (checked on `feat/task-planner-enhancements`, based on `df32ce7`).**
+  `TaskPlannerTool._run` is the existing action dispatcher; `freeda_core.tasks.add`
+  and `edit` write the owner's private task store; `workspace._tasks_html` renders
+  that store; `mobile_bridge._career_loop` is the daily-loop precedent. `command -v
+  ak5` returned no executable, so no live AK5 behavior was verified.
+- **Design.** `FREEDA_AK5` (default `0`) gates the new `task_planner` actions
+  `board`, `ticket`, `next`, `claim`, `heartbeat`, `release`, `submit`, `delegate`,
+  `block`, `link`, and `unlink`. `freeda_core.ak5` calls the documented CLI with
+  argument arrays (no shell), bounds calls, redacts output, maps exit codes and stages
+  deliverables under the owner's private state directory. Task links are optional
+  strings in the existing task record. Home shows linked ticket badges and a
+  read-only count card. The bridge's `_pm_loop` writes a private daily digest and
+  emits one notice after the configured hour. AK5 descriptions/results are untrusted
+  data. The worker integration never exposes a human verdict.
+- **Gate and owner boundary.** Existing task actions remain available with the flag
+  off; AK5 actions return an off hint. All actions remain owner-only. AK5 credentials
+  stay with AK5. No AK5 login, profile registration, service start or restart was done.
+- **Verification.** Not run in this pass. The CLI was not installed in this environment;
+  scripted CLI coverage and repository suites remain open before marking this shipped.
+- **Decisions.** 0199 grounds the plan; 0200 defers the human verdict because the local
+  approval broker does not provide a distinct AK5 human credential.
+- **Open questions / UNKNOWN.** The exact AK5 2.x JSON output shape and live command
+  compatibility; AK0 worker setup; an auditable human approval mechanism for AK4.
+
 ## 4. Grounding log (2026-11-30, commit `b601131`)
 
 Commands and observations behind the evidence above; re-run before relying on a
