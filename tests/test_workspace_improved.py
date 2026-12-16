@@ -803,14 +803,17 @@ def test_home_outlook_calendar_refresh_is_wired_through_the_host(improved):
     assert "<!--FREEDA_CALENDAR_REFRESH-->" not in workspace.WorkspaceApi().home_html()
 
 
-def test_home_refreshes_on_a_visibility_gated_timer(improved):
-    """Home re-renders on a slow timer, but only while it is actually on screen."""
+def test_home_refreshes_one_widget_at_a_time(improved):
+    """Home re-syncs per widget on a slow timer, only while it is on screen."""
     page = improved.build_page()
     assert "HOME_REFRESH_MS" in page
     assert "setInterval(refreshHomeIfVisible, HOME_REFRESH_MS)" in page
     # Gated: nothing happens when Home is hidden or the window is backgrounded.
     assert "view.style.display === 'none'" in page
     assert "document.hidden" in page
-    # Re-renders through the existing bridge path, keeping the reader's place.
-    assert "bridgeCall('home_html')" in page
-    assert "frame.contentWindow.scrollTo(0, y)" in page
+    # Refreshes through HomeSync (a per-widget merge), not a full iframe replace.
+    assert "const HomeSync" in page
+    assert "await HomeSync.sync();" in page
+    assert "data-widget" in page
+    # Catches up once when the window comes back into focus.
+    assert "visibilitychange" in page

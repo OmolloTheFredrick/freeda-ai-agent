@@ -186,28 +186,19 @@ def test_home_host_routes_the_role_detail_request(freeda_home):
     assert "msg.action === 'detail'" in js
     assert "career_role_detail" in js
     assert "career_detail" in js
-    # A read-only detail must return before the home_html re-render; otherwise
-    # reloading the iframe tears down the open role modal (0179 bug, 0180).
-    detail = js.index("msg.action === 'detail'")
-    rerender = js.index("bridgeCall('home_html')", detail)
-    assert "return;" in js[detail:rerender]
-    # Generate is read-only too: route it and keep the modal in place.
-    assert "msg.action === 'generate'" in js
-    assert "career_generate_insights" in js
-    generate = js.index("msg.action === 'generate'")
-    rerender2 = js.index("bridgeCall('home_html')", generate)
-    assert "return;" in js[generate:rerender2]
-    # Save and Apply are also routed and must not reload the iframe.
-    assert "career_save_drafts" in js and "career_apply_start" in js
-    for action in ("save_draft", "apply"):
+    # A read-only detail must return before the Home re-render (HomeSync.sync), so
+    # the merge does not tear down the open role modal (0179 bug, 0180).
+    for action in ("detail", "generate", "save_draft", "apply"):
         assert "msg.action === '%s'" % action in js
         start = js.index("msg.action === '%s'" % action)
-        rr = js.index("bridgeCall('home_html')", start)
-        assert "return;" in js[start:rr]
+        sync = js.index("HomeSync.sync()", start)
+        assert "return;" in js[start:sync]
+    assert "career_generate_insights" in js
+    assert "career_save_drafts" in js and "career_apply_start" in js
     assert "msg.action === 'preview_form'" in js and "career_preview_form" in js
     pv = js.index("msg.action === 'preview_form'")
-    rr3 = js.index("bridgeCall('home_html')", pv)
-    assert "return;" in js[pv:rr3]
+    pv_sync = js.index("HomeSync.sync()", pv)
+    assert "return;" in js[pv:pv_sync]
 
 
 # ------------------------------------------------------- generated insights (CA8.2)

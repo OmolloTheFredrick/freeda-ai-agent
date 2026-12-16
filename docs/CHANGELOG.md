@@ -11,6 +11,50 @@
   on `127.0.0.1:8787` (`board` returns the ticket; `board_counts` reads the board).
 - Rollback: revert the commit.
 - References: decision 0203; `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`.
+## 2026-12-16 — Approvals "ACTION APPROVALS" badge wired; tests follow the HomeSync design
+
+- Why: the Pending Approvals "ACTION APPROVALS" badge was a hardcoded `2`
+  (`pendingApprovalsCount = 2`) that never reflected the live count; two tests still
+  asserted the old full-iframe reload (`frame.contentWindow.scrollTo`,
+  `bridgeCall('home_html')`) and broke once Home refreshed per widget.
+- What changed: `pendingApprovalsCount` now initialises from
+  `window.__freedaApprovals.actions` (0 when unknown) and sets the badge;
+  `test_home_refreshes_one_widget_at_a_time` and the career-routing test now assert the
+  new HomeSync per-widget merge and the early `return;` before `HomeSync.sync()`.
+- Flags: none.
+- Verification (2026-12-16): full suite **1,643 passed, 5 pre-existing failed** (the same
+  five); the two previously-regressed tests pass.
+- Rollback: revert the commit.
+- References: decision 0202.
+
+## 2026-12-16 — Approvals hub wired to live counts
+
+- Why: the homepage's `{{approvals}}` "Needs you" line and the approvals-hub badges
+  counted the design's **static mock** items (2 actions + 3 weekly = "5 waiting").
+- What changed: `home_html` injects the live counts into `window.__freedaApprovals`
+  (`approvals.BROKER.pending_count()` + `mem.proposed()`); the page's `countApprovals()`
+  uses them, falling back to the DOM count only when the payload is absent.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_brief.py` (**29 passed**); the payload renders
+  `{"actions": 0, "weekly": 2, "plan": 0, "ihsan": 0}` — matching the brief's Approvals line.
+- Rollback: revert the commit.
+- References: decision 0202.
+
+## 2026-12-16 — Daily brief wired into the homepage's "Your Brief" cards
+
+- Why: the Claude homepage's "Your brief for today is ready (5 items)" card and the
+  "Today's Briefing" rows were **static mock text**, not the real brief.
+- What changed: `freeda_core/brief.py` gains `brief_lines()` (one shared wording source
+  for the Markdown and the cards); `home_html` injects the real brief into
+  `window.__freedaBriefHtml` (JSON-encoded) for the design's "Your brief" tool card, and
+  fills `<!--FREEDA_BRIEF_CAREER-->` / `<!--FREEDA_BRIEF_REFLECTION-->` in the "Today's
+  Briefing" rows; `workspace_home_claude.html` uses the payload and the markers instead
+  of the hardcoded sample.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_brief.py` (**28 passed**); rendering `home_html`
+  shows the real brief in both cards and leaves no unfilled markers.
+- Rollback: revert the commit.
+- References: decision 0202.
 
 ## 2026-12-16 — Daily brief: accurate career line and surfaced calendar failures
 

@@ -1645,10 +1645,18 @@
     }
   });
 
+  // Remember which sidebar view the owner was on so a restart reopens it. Stored
+  // by Python (webview localStorage does not survive a restart).
+  function rememberView(view) {
+    try { bridgeCall('ui_state_set', 'last_view', String(view)); } catch (e) {}
+  }
+  window.rememberView = rememberView;
+
   // Left Sidebar Navigation Selection (Chats vs Projects vs Files)
   let activeSidebarTab = 'chats';
   function selectNav(btn, tab) {
     activeSidebarTab = tab || 'chats';
+    rememberView(activeSidebarTab);
     document.querySelectorAll('.nav-btn').forEach(b => {
       b.classList.remove('nav-pill-active');
       b.classList.add('text-[#b5c7ea]');
@@ -1835,16 +1843,71 @@
 </script>
 <script>
   // Home view: swap the centre column to the static homepage (display only).
+  // HomeSync: refresh Home one widget at a time. The Home page merges new markup
+  // into its live DOM (FreedaHome.refreshWidget), so open drawers, typed text,
+  // focus, collapse state and scroll position survive, and only widgets whose
+  // markup actually changed are touched. The iframe is never reloaded after the
+  // first load.
+  const HomeSync = (function () {
+    const last = new Map();                 // widget name -> markup last applied
+    let inflight = null;
+    function topWidgets(html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const out = new Map();
+      doc.querySelectorAll('[data-widget]').forEach(function (el) {
+        if (el.parentElement && el.parentElement.closest('[data-widget]')) return; // nested: covered by its parent
+        out.set(el.getAttribute('data-widget'), el.outerHTML);
+      });
+      return out;
+    }
+    function prime(html) {
+      last.clear();
+      try { topWidgets(html).forEach(function (v, k) { last.set(k, v); }); } catch (e) {}
+    }
+    function apply(frame, changed) {
+      const names = Object.keys(changed);
+      if (!names.length) return;
+      let home = null;
+      try { home = frame.contentWindow && frame.contentWindow.FreedaHome; } catch (e) {}
+      if (home && typeof home.refreshWidget === 'function') {
+        names.forEach(function (n) { try { home.refreshWidget(n, changed[n]); } catch (e) {} });
+      } else if (frame.contentWindow) {
+        frame.contentWindow.postMessage({ freeda: 'widgets', widgets: changed }, '*');
+      }
+    }
+    async function sync() {
+      if (inflight) return inflight;          // coalesce overlapping requests
+      inflight = (async function () {
+        const frame = document.getElementById('homeFrame');
+        if (!frame || frame.dataset.loaded !== '1') return;
+        let html = null;
+        try { html = await bridgeCall('home_html'); } catch (e) { return; }
+        if (!html) return;
+        let next;
+        try { next = topWidgets(html); } catch (e) { return; }
+        const changed = {};
+        next.forEach(function (markup, name) {
+          if (last.get(name) !== markup) { changed[name] = markup; last.set(name, markup); }
+        });
+        apply(frame, changed);
+      })().finally(function () { inflight = null; });
+      return inflight;
+    }
+    return { prime: prime, sync: sync };
+  })();
+  window.HomeSync = HomeSync;
+
   async function showHome(btn) {
     const view = document.getElementById('homeView');
     const frame = document.getElementById('homeFrame');
     if (frame && frame.dataset.loaded !== '1') {
       try {
         const html = await bridgeCall('home_html');
-        if (html) { frame.srcdoc = html; frame.dataset.loaded = '1'; }
+        if (html) { HomeSync.prime(html); frame.srcdoc = html; frame.dataset.loaded = '1'; }
       } catch (e) { /* leave the view blank if the bridge is unavailable */ }
     }
     if (view) view.style.display = 'block';
+    rememberView('home');
     document.querySelectorAll('.nav-btn').forEach(b => {
       b.classList.remove('nav-pill-active');
       b.classList.add('text-[#b5c7ea]');
@@ -1951,12 +2014,9 @@
         else if (msg.action === 'delete' && msg.id) await bridgeCall('reminders_delete', String(msg.id));
       }
     } catch (err) { return; }
-    try {
-      const html = await bridgeCall('home_html');
-      if (html && frame) frame.srcdoc = html;
-    } catch (err) { /* leave the optimistic UI in place */ }
+    try { await HomeSync.sync(); } catch (err) { /* leave the optimistic UI in place */ }
   });
-  // The improved workspace opens on Home; Chats/Projects are one click away.
+  // The improved workspace reopens on the last view (Home on first run).
   let homeBootTries = 0;
   function bootHomeView() {
     if (document.body.dataset.homeBooted === '1') return;
@@ -1965,35 +2025,39 @@
       return;
     }
     document.body.dataset.homeBooted = '1';
+    restoreLastView();
+  }
+  // Reopen the view the owner was on; Home is the first-run default.
+  async function restoreLastView() {
+    let last = 'home';
+    try {
+      const st = await bridgeCall('ui_state_get');
+      if (st && typeof st.last_view === 'string') last = st.last_view;
+    } catch (e) {}
+    if (last === 'chats' || last === 'projects') {
+      const btn = Array.from(document.querySelectorAll('.nav-btn')).find(function (b) {
+        return (b.getAttribute('onclick') || '').indexOf("'" + last + "'") !== -1;
+      });
+      if (btn) { selectNav(btn, last); hideHome(); return; }
+    }
     showHome(document.getElementById('homeNavBtn'));
   }
   window.addEventListener('pywebviewready', bootHomeView);
   window.addEventListener('load', function () { setTimeout(bootHomeView, 0); });
 
-  // Keep the Home widgets current: while the Home view is on screen, re-render it
-  // on a slow timer so the server-side caches (120 s TTL) are re-read and pulled
-  // when stale. Hidden or backgrounded Home does no work, and the reader's scroll
-  // position is restored so the periodic rebuild is not jarring.
+  // Keep the Home widgets current: while Home is on screen, re-read it on a slow
+  // timer (server caches have a 120 s TTL) and merge in only the widgets whose
+  // markup changed. No iframe reload, so nothing flashes or loses state.
   const HOME_REFRESH_MS = 60000;
   async function refreshHomeIfVisible() {
     const view = document.getElementById('homeView');
-    const frame = document.getElementById('homeFrame');
-    if (!view || !frame) return;
-    if (view.style.display === 'none') return;   // Home is not the visible view
-    if (document.hidden) return;                 // window is backgrounded
-    if (frame.dataset.loaded !== '1') return;    // never loaded yet
-    let y = 0;
-    try { y = frame.contentWindow ? (frame.contentWindow.scrollY || 0) : 0; } catch (e) {}
-    let html = null;
-    try { html = await bridgeCall('home_html'); } catch (e) { return; }
-    if (!html) return;
-    frame.onload = function () {
-      try { frame.contentWindow.scrollTo(0, y); } catch (e) {}
-      frame.onload = null;
-    };
-    frame.srcdoc = html;
+    if (!view || view.style.display === 'none') return;   // Home is not the visible view
+    if (document.hidden) return;                          // window is backgrounded
+    await HomeSync.sync();
   }
   setInterval(refreshHomeIfVisible, HOME_REFRESH_MS);
+  // Catch up once when the window or the Home view comes back into focus.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshHomeIfVisible(); });
 </script>
 </body>
 </html>
