@@ -100,6 +100,7 @@ Format follows the spec: question, finding, consequence.
 - `0201-ak5-human-verdict-boundary.md` — keep the AK5 human verdict outside Freeda's worker integration until a supported approval mechanism can authorize it without granting or storing human credentials. (Renumbered from 0200, which the merged Gmail-fix decision owns.)
 - `0202-daily-brief-design.md` — the daily brief is deterministic and generated at 08:00 Africa/Nairobi by a bridge loop from existing readers (approvals + proposals, inbox, calendar, career briefing, yesterday's reflection); delivered as one banner and a Home card, behind `FREEDA_DAILY_BRIEF` (default off).
 - `0203-ak5-cli-2x-invocation.md` — AK5 2.0.3 has no per-command `--json` (uses `AK5_OUTPUT=json`), needs `/api/v1` in the CLI URL, and its board is read via `ticket list`; `freeda_core.ak5` is fixed accordingly (`_api_url`, `_stage_of`).
+- `0204-ihsan-banner-on-claude-homepage.md` — the Claude homepage (`workspace_home_claude.html`) carries the `<!--FREEDA_IHSAN_DEMO-->` marker too, so the demo banner still renders now that it is the default Home; the injection replaces it with `""` when the flag is off.
 
 ## Template
 

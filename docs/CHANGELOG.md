@@ -1,3 +1,19 @@
+## 2026-12-16 — Home improvements merged into the Ihsan demo; demo banner kept on the new Home
+
+- Why: `feat/ihsan-demo` carried the Ihsan demo wiring but not
+  `feat/workspace-home-improvements` (Claude homepage, per-widget Home refresh,
+  live approvals/brief cards). Merging it in switched the default Home to
+  `workspace_home_claude.html`, which lacked the `<!--FREEDA_IHSAN_DEMO-->`
+  marker, so the demo banner stopped rendering.
+- What changed: merged `feat/workspace-home-improvements` into `feat/ihsan-demo`
+  (`10c786e`, no conflicts); added the `<!--FREEDA_IHSAN_DEMO-->` marker at the
+  top of `<body>` in `workspace_home_claude.html` (`b4534f6`), which
+  `home_html` replaces with `""` unless `FREEDA_IHSAN_DEMO` is on.
+- Flags: none.
+- Verification (2026-12-16): full suite **1,701 passed, 5 pre-existing failed**
+  (the same five) after the fix, up from the merged 1,700/6.
+- Rollback: revert the commits.
+- References: decision 0204.
 ## 2026-12-16 — AK5 2.x CLI: fix the board command, JSON output and the API path
 
 - Why: setting AK5 up (AK0) exposed that `freeda_core.ak5` called the CLI wrongly for
