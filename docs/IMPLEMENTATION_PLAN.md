@@ -1824,7 +1824,7 @@ Status: built 2026-12-16. Fixes the recurring
 
 ### DB0–DB4 — Daily brief (08:00 EAT, deterministic)   [status: done]
 
-- Flag: `FREEDA_DAILY_BRIEF` (default 0) · Branch: `feat/daily-brief` · Commits: pending
+- Flag: `FREEDA_DAILY_BRIEF` (default 0) · Branch: `feat/daily-brief` · Commits: `f7ca7d0`
 - What shipped: `freeda_core/brief.py` composes a deterministic brief (approvals, inbox,
   calendar, career, reflection) and writes it to `<principal_root>/briefs/<day>.md` (0600)
   once a day after `FREEDA_BRIEF_HOUR` (default 8, `Africa/Nairobi`); `mobile_bridge._brief_loop`
