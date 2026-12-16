@@ -2717,6 +2717,13 @@ async def main():
         brief_task = asyncio.create_task(_brief_loop())
         # R2: live banners for new mail, Jira and (event-driven) M-PESA.
         notices_task = asyncio.create_task(_notices_loop())
+        # Owner event hooks (FREEDA_EVENTS, off by default).
+        try:
+            from freeda_core import events as _events
+
+            _events.load_hooks()
+        except Exception:  # noqa: BLE001 - a bad hook must not stop startup
+            pass
         # Photos and documents arrive as base64 inside chat.send.
         async with websockets.serve(handle_client, "0.0.0.0", PORT,
                                     max_size=MAX_FRAME_BYTES) as server:

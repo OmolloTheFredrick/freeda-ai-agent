@@ -1,3 +1,20 @@
+## 2026-12-17 — feat: owner event bus + `notification.added` (EV1, 0217)
+
+- Why: EV1 of the reminder-events plan — the first code slice of the owner-hook track.
+- What changed: new `freeda_core/events.py` (a tiny in-process bus: `subscribe`/`emit`/
+  `load_hooks`, handlers `fn(kind, payload)`, a `"*"` wildcard, off unless
+  `FREEDA_EVENTS` is a true word); `freeda_core.notifications.add()` emits
+  `notification.added` after the write; hooks load at startup in the bridge
+  (`mobile_bridge.serve`), the desktop (`workspace.main`) and the launcher
+  (`freeda.main`). New `tests/test_events.py` (9 tests).
+- Flags: `FREEDA_EVENTS` (default off); `FREEDA_EVENT_HOOKS` (a `module:function,…`
+  list, configuration).
+- Verification (2026-12-17, `feat/ev1-events-bus`): targeted `tests/test_events.py` +
+  `tests/test_notifications.py` → **16 passed**; full suite **1,730 passed, 5 failed**
+  vs baseline **1,721 passed, 5 failed** (the same 5 pre-existing; +9 new).
+- Flag-off behaviour: unchanged — `emit` is a no-op and `load_hooks` returns [].
+- Rollback: delete `freeda_core/events.py`, revert the emit and the three startup calls.
+- References: decisions 0215, 0216, 0217.
 ## 2026-12-17 — EV0: reminder & notification events design settled (0216)
 
 - Why: EV0 of the reminder-events plan (owner "Proceed"); settle the design before any

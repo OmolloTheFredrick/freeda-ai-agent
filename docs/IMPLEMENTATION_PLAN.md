@@ -1842,3 +1842,24 @@ Status: built 2026-12-16. Fixes the recurring
 - Open items: the phone banner depends on the open R2.1 notice handler; retention; one
   total vs the card+proposal split for Approvals.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_brief.py -q`.
+
+### EV0–EV2 — Reminder & notification events (owner hooks)   [status: in progress]
+
+- Flag: `FREEDA_EVENTS` (default 0) · Branch: `feat/ev1-events-bus` · Commits: PENDING
+- What shipped: **EV0** (design, decision 0216) and **EV1** (this branch):
+  `freeda_core/events.py` — an in-process bus (`subscribe`/`emit`/`load_hooks`,
+  handlers `fn(kind, payload)`, a `"*"` wildcard), off unless `FREEDA_EVENTS` is a true
+  word; `freeda_core.notifications.add()` emits `notification.added` after the write;
+  hooks load at startup in the bridge (`mobile_bridge.serve`), the desktop
+  (`workspace.main`) and the launcher (`freeda.main`). Hook specs come from
+  `FREEDA_EVENT_HOOKS` (`module:function,…`).
+- Verification (2026-12-17): new `tests/test_events.py` (**9 passed**) + existing
+  `tests/test_notifications.py` (**7 passed**) = **16 passed**; full suite
+  **1,730 passed, 5 failed** vs baseline **1,721 passed, 5 failed** (the same 5
+  pre-existing on this branch).
+- Flag-off behaviour: unchanged — `emit` is a no-op and `load_hooks` returns [].
+- Decisions: 0215, 0216, 0217.
+- Deviations from the plan: none.
+- Open items: **EV2** (the due-reminder loop, `FREEDA_REMINDERS_LOOP`) is not built;
+  the cross-process journal (option C) stays deferred.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_events.py tests/test_notifications.py -q`.

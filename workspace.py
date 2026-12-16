@@ -10645,6 +10645,13 @@ if __name__ == "__main__":
 
     # The orb window is optional here; assistant tolerates orb_window() -> None.
     assistant.configure(client=_client, orb_window=lambda: None)
+    # Owner event hooks (FREEDA_EVENTS, off by default).
+    try:
+        from freeda_core import events as _events
+
+        _events.load_hooks()
+    except Exception:  # noqa: BLE001 - a bad hook must not stop startup
+        pass
 
     api = WorkspaceApi()
     geo = {"width": 1280, "height": 850}

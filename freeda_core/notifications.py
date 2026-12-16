@@ -103,6 +103,12 @@ def add(principal: Any, title: str, body: str = "", *, level: str = "info",
     items = _read()
     items.append(item)
     _write(items[-MAX_ITEMS:])
+    try:
+        from . import events
+
+        events.emit("notification.added", notification=item)
+    except Exception:  # noqa: BLE001 - an event must never fail the write
+        pass
     return item
 
 

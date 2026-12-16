@@ -2784,6 +2784,13 @@ def main() -> None:
     print(f"[layout] fan marker face: {'dock icon' if face else 'drawn glyph'} ({len(face)} chars)",
           flush=True)
     WINDOW_MODE = mode
+    # Owner event hooks (FREEDA_EVENTS, off by default).
+    try:
+        from freeda_core import events as _events
+
+        _events.load_hooks()
+    except Exception:  # noqa: BLE001 - a bad hook must not stop startup
+        pass
     if mode == "mini":
         _main_mini()
         return
