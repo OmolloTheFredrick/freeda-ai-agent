@@ -124,6 +124,8 @@ class TaskPlannerTool(BaseTool):
             "priority": {"type": "string", "enum": ["low", "normal", "high"]},
             "kind": {"type": "string", "enum": ["product", "project", "personal"]},
             "notes": {"type": "string"},
+            "duration_minutes": {"type": "integer", "minimum": 15,
+                                 "description": "Calendar block for the task (minimum 15 minutes)."},
             "ticket": {"type": "string", "description": "Optional AK5 ticket id for a local task."},
             "board": {"type": "string", "description": "AK5 board id; defaults to FREEDA_AK5_BOARD."},
             "block_kind": {"type": "string", "enum": ["needs_human", "dependency", "external"]},
@@ -191,6 +193,7 @@ class TaskPlannerTool(BaseTool):
                 project=str(args.get("project") or ""),
                 priority=str(args.get("priority") or "normal"),
                 notes=str(args.get("notes") or ""),
+                duration_minutes=args.get("duration_minutes"),
                 ticket=str(args.get("ticket") or ""))
             when = _human(task["due"]) if task.get("due") else task["cadence"]
             return ToolResult.text(
@@ -204,7 +207,8 @@ class TaskPlannerTool(BaseTool):
                 assignee=args.get("assignee"), cadence=args.get("cadence"),
                 due=_due_epoch(args), priority=args.get("priority"),
                 project=args.get("project"), notes=args.get("notes"),
-                goal=args.get("goal"), ticket=args.get("ticket"))
+                goal=args.get("goal"), ticket=args.get("ticket"),
+                duration_minutes=args.get("duration_minutes"))
             return ToolResult.text(f"Updated task {task['id']}: {task['title']}")
         if action == "delete":
             tid = str(args.get("id") or "").strip()

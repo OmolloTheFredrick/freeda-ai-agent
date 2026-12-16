@@ -109,7 +109,32 @@ def test_agenda_merges_events_reminders_and_open_tasks(cal_paths):
     rows = store.agenda(NOON - 3600, NOON + DAY)
     assert [r["kind"] for r in rows] == ["event", "reminder", "task"]
     assert [r["title"] for r in rows] == ["Sync", "Call the bank", "Review PR"]
-    assert rows[2]["detail"] == "me"          # the task's assignee
+    # A task reads like a meeting: cadence · owner, with a 15-minute block.
+    assert rows[2]["detail"] == "once · me"
+    assert rows[2]["duration_minutes"] == 15
+    assert rows[2]["end"] == rows[2]["start"] + 15 * 60
+    # Reminders get a block too (their default is 15 minutes).
+    assert rows[1]["duration_minutes"] == 15
+    assert rows[1]["end"] == rows[1]["start"] + 15 * 60
+
+
+def test_a_task_block_is_floored_at_fifteen_minutes(cal_paths):
+    reminder = reminders.add(OWNER, "Short", NOON, duration_minutes=5)
+    task = tasks.add(OWNER, "Tiny", due=NOON, duration_minutes=5)
+    assert reminder["duration_minutes"] == 15        # stored floored
+    assert task["duration_minutes"] == 15
+    rows = store.agenda(NOON - 60, NOON + 60)
+    for row in rows:
+        assert row["end"] == row["start"] + 15 * 60
+
+
+def test_task_detail_shows_cadence_goal_note_and_owner(cal_paths):
+    goal = tasks.add_goal(OWNER, "Ship v2")
+    tasks.add(OWNER, "Review PR", due=NOON, cadence="weekly", goal=goal["id"],
+              notes="with the team", assignee="freeda")
+    row = store.agenda(NOON - 60, NOON + 60)[0]
+    assert row["kind"] == "task"
+    assert row["detail"] == "weekly · Ship v2 · with the team · freeda"
 
 
 def test_agenda_can_skip_the_other_stores(cal_paths):

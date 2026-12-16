@@ -73,6 +73,8 @@ class RemindersTool(BaseTool):
             "in_minutes": {"type": "number", "description": "Due this many minutes from now."},
             "minutes": {"type": "number", "description": "snooze: push due out by this many minutes."},
             "source": {"type": "string", "description": "Short origin label."},
+            "duration_minutes": {"type": "integer", "minimum": 15,
+                                 "description": "Calendar block for the reminder (minimum 15 minutes)."},
         },
         "required": ["action"],
     }
@@ -94,13 +96,15 @@ class RemindersTool(BaseTool):
             if due is None:
                 return ToolResult.text("add needs a due time (due= or in_minutes=)", is_error=True)
             item = store.add(principal, str(args.get("text") or ""), due,
-                             source=str(args.get("source") or ""))
+                             source=str(args.get("source") or ""),
+                             duration_minutes=args.get("duration_minutes"))
             return ToolResult.text(f"Reminder {item['id']} due {_human(item['due'])}: {item['text']}")
         if action == "edit":
             rid = str(args.get("id") or "").strip()
             if not rid:
                 return ToolResult.text("edit needs an id", is_error=True)
-            item = store.edit(principal, rid, text=args.get("text"), due=_due_epoch(args))
+            item = store.edit(principal, rid, text=args.get("text"), due=_due_epoch(args),
+                              duration_minutes=args.get("duration_minutes"))
             return ToolResult.text(f"Updated reminder {item['id']}: {item['text']}")
         if action == "delete":
             rid = str(args.get("id") or "").strip()
