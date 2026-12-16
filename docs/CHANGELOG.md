@@ -1,3 +1,19 @@
+## 2026-12-16 — Daily brief plan (documentation)
+
+- Why: the owner asked for a daily brief (Approvals, Inbox, Calendar, Career Discovery,
+  Yesterday's Reflection) generated at 08:00 EAT on a schedule.
+- What changed (docs only): new `docs/DAILY_BRIEF_PLAN.md` — track **DB**, phases
+  DB0–DB4, behind `FREEDA_DAILY_BRIEF` (default off). It grounds each item in an existing
+  reader, schedules an 08:00 loop in the bridge (mirroring `_reflection_loop`), runs the
+  career agent first if it is due, and delivers a banner plus a Home card —
+  deterministically (no model call). New decision 0202; the decisions index, the
+  `docs/AGENTS.md` file map and the root `AGENTS.md` "Where things are" table updated.
+- Flags: none (documentation only).
+- Verification (2026-12-16): docs only — no code, no tests. Sources re-checked on `main`
+  (`e8546aa`).
+- Rollback: revert the commit.
+- References: decision 0202; `docs/DAILY_BRIEF_PLAN.md`.
+
 ## 2026-12-16 — Home inbox Gmail reads survive an SSL "record layer failure"
 
 - Why: the Home inbox showed

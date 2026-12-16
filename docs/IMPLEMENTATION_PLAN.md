@@ -1821,3 +1821,22 @@ Status: built 2026-12-16. Fixes the recurring
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_ak5.py -q`; then,
   with AK5 configured, use a scripted fake CLI first, compare `FREEDA_AK5=0` vs `=1`,
   and run live checks only with the owner-approved worker profile.
+
+### DB0–DB4 — Daily brief (08:00 EAT, deterministic)   [status: planned]
+
+- Flag: `FREEDA_DAILY_BRIEF` (default 0) · Branch: `docs/daily-brief-plan` · Commits: pending
+- What shipped: **nothing yet.** This entry records the plan: `docs/DAILY_BRIEF_PLAN.md`
+  gives a deterministic daily brief (Approvals, Inbox, Calendar, Career Discovery,
+  Yesterday's Reflection) written at 08:00 `Africa/Nairobi` by a new `_brief_loop()` in
+  `mobile_bridge.py` (mirroring `_reflection_loop`), composed in `freeda_core/brief.py`
+  from existing readers, delivered as one banner and a Home card. Phases DB1 the module,
+  DB2 the loop (+career-first), DB3 the Home card, DB4 the read-back action.
+- Verification: documentation only — no code, no tests. Sources re-checked on `main`
+  (`e8546aa`); date 2026-12-16.
+- Flag-off behaviour: unchanged (nothing is built; the plan ships behind the flag).
+- Decisions: 0202.
+- Deviations from the plan: none.
+- Open items: the read-back surface (DB4); one total vs the card+proposal split for
+  Approvals; the phone banner depends on the open R2.1 notice handler; retention.
+- How to verify: read `docs/DAILY_BRIEF_PLAN.md`; when built, `FREEDA_DAILY_BRIEF=1` →
+  `<principal_root>/briefs/<day>.md` appears after 08:00 and `=0` changes nothing.
