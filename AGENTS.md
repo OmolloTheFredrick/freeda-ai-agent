@@ -216,6 +216,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Mobile launcher / home screen | `docs/MOBILE_LAUNCHER_PLAN.md` |
 | Reminder & notification events | `docs/REMINDER_EVENTS_PLAN.md` |
 | Microsoft 365 tool (proposed) | `docs/OFFICE_365_TOOL_PLAN.md`; `office_tools.py` (planned) |
+| Daily brief (proposed) | `docs/DAILY_BRIEF_PLAN.md`; new `freeda_core/brief.py`, `mobile_bridge.py` (`_brief_loop`) |
 | AK5 project management (implementation underway; `FREEDA_AK5` off by default) | `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`; extends `task_planner` (`task_planner_tools.py`, `freeda_core/ak5.py`) |
 | Home inbox widget (proposed) | `docs/HOME_INBOX_WIDGET_PLAN.md`; `workspace.py` (`home_html`), `workspace_home.html` |
 | Narration retention brief (shipped: decisions 0135, 0136) | `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` |

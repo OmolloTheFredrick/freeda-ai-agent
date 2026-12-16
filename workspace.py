@@ -4981,6 +4981,37 @@ def _tasks_html() -> dict[str, Any]:
     return fragment
 
 
+def _brief_card_html() -> str:
+    """The Home daily-brief card: today's saved brief (``FREEDA_DAILY_BRIEF``).
+
+    Read-only and never touches the network: it shows what the 08:00 loop already
+    wrote, or nothing when the feature is off or no brief exists yet.
+    """
+    import html as _html
+
+    try:
+        from freeda_core import brief
+
+        if not brief.enabled():
+            return ""
+        saved = brief.read()
+    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
+        return ""
+    if not saved:
+        return ""
+    day = _html.escape(str(saved.get("day") or ""))
+    body = _html.escape(str(saved.get("text") or ""))
+    return (
+        '<article class="cos-card p-5">'
+        '<div class="flex items-center justify-between gap-2">'
+        '<span class="text-[11px] font-semibold uppercase tracking-wider text-sky-300">'
+        'Daily brief</span>'
+        '<span class="text-[10px] font-mono text-[#7f8ca8]">' + day + '</span>'
+        '</div>'
+        '<pre class="mt-2 whitespace-pre-wrap text-[12px] leading-relaxed '
+        'text-[#cbd5e1] font-sans">' + body + '</pre></article>')
+
+
 def _calendar_html() -> dict[str, Any]:
     """The Calendar & Meetings widget: today's agenda and its badge/date.
 
@@ -7165,6 +7196,7 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_TASKS_ME-->", tasks["me"], 1)
         page = page.replace("<!--FREEDA_GOAL_OPTIONS-->", tasks["goal_options"], 1)
         page = page.replace("<!--FREEDA_AK5_BOARD_CARD-->", tasks["ak5_board"], 1)
+        page = page.replace("<!--FREEDA_BRIEF-->", _brief_card_html(), 1)
         calendar = _calendar_html()
         page = page.replace("<!--FREEDA_CALENDAR-->", calendar["rows"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_BADGE-->", calendar["badge"], 1)

@@ -63,6 +63,22 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
 
 ## 3. Entries
 
+### 2026-12-16 — `brief` [status: shipped]
+
+- **Goal.** Read back the owner's deterministic daily brief.
+- **Evidence (checked on `feat/daily-brief`, from `docs/daily-brief-plan`).**
+  `freeda_core/brief.py` composes and writes the brief; `mobile_bridge._brief_loop`
+  schedules it; `workspace._brief_card_html` renders the Home card;
+  `approvals.ApprovalBroker.pending_count` is the live-card count.
+- **Design.** A read-only `BaseTool` (`brief_tools.BriefGetTool`, `name="brief"`),
+  owner-only, one `day` argument ('today' / 'yesterday' / YYYY-MM-DD); it never writes a
+  brief (the 08:00 loop does). Registered in `agent.py`; offered in chat/plan/voice
+  (`freeda.modes.json`, `context.py`). No side effect.
+- **Verification (2026-12-16).** `tests/test_brief.py` (**23 passed**); full suite
+  **1,636 passed, 6 failed** (the same six pre-existing on `main`).
+- **Decisions.** 0202.
+- **Open questions / UNKNOWN.** Phone delivery depends on the open R2.1 notice handler.
+
 ### 2026-12-06 — career tools (`career_profile`, `career_briefing`, `career_jobs`, `career_tailor`, `career_apply`) [status: shipped — all five tools built]
 
 - **Goal.** A daily, honest career briefing (new roles scored against the owner's

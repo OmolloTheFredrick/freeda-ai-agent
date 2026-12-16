@@ -142,6 +142,11 @@ class ApprovalBroker:
         with self._lock:
             return bool(self._sinks)
 
+    def pending_count(self) -> int:
+        """How many approval requests are awaiting an answer right now."""
+        with self._lock:
+            return len(self._pending)
+
     def on_close(self, fn: Callable[[str, str], None]) -> None:
         """Register ``fn(request_id, reason)``, told when a request is withdrawn."""
         with self._lock:

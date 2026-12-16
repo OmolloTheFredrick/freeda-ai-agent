@@ -1788,6 +1788,45 @@ async def _pm_loop() -> None:
         await asyncio.sleep(900)
 
 
+async def _brief_loop() -> None:
+    """Write the optional daily brief at its hour and send one notice.
+
+    Before composing, it runs the career agent if it is due, so "Career
+    Discovery" reflects today. The brief is built from state Freeda already keeps,
+    so it needs no model call and no session; a failure is logged and retried on
+    the next tick, never fatal.
+    """
+    from freeda_core import brief
+
+    await asyncio.sleep(20)
+    while True:
+        try:
+            if brief.enabled():
+                try:
+                    from freeda_core import career as career_agent
+
+                    if career_agent.enabled():
+                        from freeda_core.career import daily
+
+                        await asyncio.to_thread(daily.maybe_run)
+                except Exception as exc:  # noqa: BLE001 - the brief must still be written
+                    log(f"Daily-brief career trigger skipped: {type(exc).__name__}: {exc}")
+
+                def _notify(notice: dict) -> None:
+                    import recent_notices
+
+                    recent_notices.emit([notice], push=push_event)
+
+                written = await asyncio.to_thread(brief.maybe_run, notify=_notify)
+                if written:
+                    log(f"🌅 Daily brief saved for {written.get('day')}")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the scheduler must never die
+            log(f"Daily brief skipped: {type(exc).__name__}: {exc}")
+        await asyncio.sleep(900)
+
+
 async def _on_mpesa_ingest(row) -> None:
     """A live banner for a freshly stored M-PESA transaction (R2).
 
@@ -2656,6 +2695,7 @@ async def main():
     career_task = None
     pm_task = None
     notices_task = None
+    brief_task = None
     try:
         await api_runner.setup()
         api_site = web.TCPSite(api_runner, "0.0.0.0", PORT + 1)
@@ -2673,6 +2713,8 @@ async def main():
         career_task = asyncio.create_task(_career_loop())
         # AK5 project-management digest; disabled unless FREEDA_AK5=1.
         pm_task = asyncio.create_task(_pm_loop())
+        # The owner's daily brief (FREEDA_DAILY_BRIEF, off by default).
+        brief_task = asyncio.create_task(_brief_loop())
         # R2: live banners for new mail, Jira and (event-driven) M-PESA.
         notices_task = asyncio.create_task(_notices_loop())
         # Photos and documents arrive as base64 inside chat.send.
@@ -2699,6 +2741,10 @@ async def main():
             with contextlib.suppress(Exception):
                 pm_task.cancel()
                 await pm_task
+        if brief_task is not None:
+            with contextlib.suppress(Exception):
+                brief_task.cancel()
+                await brief_task
         if reflection_task is not None:
             with contextlib.suppress(Exception):
                 reflection_task.cancel()

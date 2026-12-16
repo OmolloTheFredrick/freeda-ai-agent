@@ -22,6 +22,7 @@ Check `ls docs/` before relying on this list; it was written from the files know
 | `MOBILE_LAUNCHER_PLAN.md` | Mobile launcher track: draft plan to replace the phone launch screen with the HTML design (orb + rings + app fan-out). | Owner review; you when building it |
 | `REMINDER_EVENTS_PLAN.md` | Event options: how a due reminder / new notification can fire a Python hook the owner writes against. | Owner review; you when building it |
 | `OFFICE_365_TOOL_PLAN.md` | Microsoft 365 track: proposal to wrap an `office-connect` MCP server as a PyClaw tool, approval-gated. Prerequisite unverified. | Owner review; you when building it |
+| `DAILY_BRIEF_PLAN.md` | Daily-brief track: a deterministic 08:00 EAT brief (approvals, inbox, calendar, career, reflection) behind `FREEDA_DAILY_BRIEF`. Plan only. | Owner review; you when building it |
 | `AK5_PROJECT_MANAGEMENT_PLAN.md` | AK5 project-management track: extend `task_planner` behind `FREEDA_AK5`; worker actions, Home board summary and daily briefing are in progress. AK0 setup and the human-verdict bridge remain open. | You, with status in `IMPLEMENTATION_PLAN.md` |
 | `HOME_INBOX_WIDGET_PLAN.md` | Home Gmail inbox widget: proposal to render the owner's Gmail inbox in a Home widget (read-only, behind a flag). | Owner review; you when building it |
 | `HOSTED_FREEDA_PLAN.md` | Server hosting, accounts and tenancy track (H0–H5). H0 shipped behind `FREEDA_HOSTED_CORE`; H1–H5 proposed. | Owner review; you when building it |

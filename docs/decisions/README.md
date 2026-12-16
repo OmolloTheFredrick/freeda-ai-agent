@@ -98,6 +98,7 @@ Format follows the spec: question, finding, consequence.
 - `0199-ak5-project-management-plan.md` — AK0 pre-check: AK5 (PyPI `ak5` 2.0.3, `fritzprix/ak5`) is real; the owner's draft is corrected and grounded as `docs/AK5_PROJECT_MANAGEMENT_PLAN.md` (naming Cora→Freeda, `ak5 up`/`serve --ui` not `ak5 web`, stdio MCP agent verbs not an SSE `/mcp/sse`, repo paths `context.py`/`surface.py`/`mcp_stdio.py`), delivered by extending `task_planner` (no new tool or mode), track AK, behind `FREEDA_AK5` (default off).
 - `0200-gmail-ssl-record-layer-failure.md` — the Home inbox Gmail read is serialised (`gmail_inbox._FETCH_LOCK`), rebuilt after a transport error (`gmail_client.reset_service`), batched into one request (`new_batch_http_request`), and a failed read keeps the last good rows, so an SSL "record layer failure" no longer sticks or blanks the card.
 - `0201-ak5-human-verdict-boundary.md` — keep the AK5 human verdict outside Freeda's worker integration until a supported approval mechanism can authorize it without granting or storing human credentials. (Renumbered from 0200, which the merged Gmail-fix decision owns.)
+- `0202-daily-brief-design.md` — the daily brief is deterministic and generated at 08:00 Africa/Nairobi by a bridge loop from existing readers (approvals + proposals, inbox, calendar, career briefing, yesterday's reflection); delivered as one banner and a Home card, behind `FREEDA_DAILY_BRIEF` (default off).
 
 ## Template
 
