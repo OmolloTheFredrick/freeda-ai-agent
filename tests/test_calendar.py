@@ -190,3 +190,55 @@ def test_reminders_and_calendar_mode_placement(monkeypatch):
     for mode in ("research", "review", "guest", "ambient", "code"):
         assert "reminders" not in names(mode), mode
         assert "calendar" not in names(mode), mode
+
+
+# ---------------------------------------------------------------------------
+# Ended events drop off the Home Calendar & Meetings widget (hidden, not deleted)
+# ---------------------------------------------------------------------------
+def test_calendar_event_over_helper():
+    import workspace
+
+    now = 1_000
+    assert workspace._calendar_event_over(
+        {"kind": "event", "start": 900, "end": 999}, now) is True       # ended
+    assert workspace._calendar_event_over(
+        {"kind": "event", "start": 900, "end": 1000}, now) is True      # ends now
+    assert workspace._calendar_event_over(
+        {"kind": "event", "start": 900, "end": 1100}, now) is False     # in progress
+    assert workspace._calendar_event_over(
+        {"kind": "outlook", "start": 900, "end": 999}, now) is True     # external event
+    assert workspace._calendar_event_over(
+        {"kind": "reminder", "start": 900, "end": 0}, now) is False     # no end
+    assert workspace._calendar_event_over(
+        {"kind": "task", "start": 900, "end": None}, now) is False
+
+
+def test_home_calendar_hides_an_ended_event(monkeypatch):
+    import time as _time
+
+    import workspace
+    from freeda_core import calendar as store
+
+    now = 1_760_000_000
+    monkeypatch.setattr(_time, "time", lambda: now)
+    monkeypatch.setattr(store, "today", lambda now_=None: [
+        {"kind": "event", "id": "e-ended", "title": "Finished standup",
+         "start": now - 3600, "end": now - 60, "all_day": False, "detail": "", "notes": ""},
+        {"kind": "event", "id": "e-live", "title": "Board pack review",
+         "start": now - 600, "end": now + 600, "all_day": False, "detail": "", "notes": ""},
+        {"kind": "event", "id": "e-next", "title": "Partner call",
+         "start": now + 3600, "end": now + 5400, "all_day": False, "detail": "", "notes": ""},
+        {"kind": "reminder", "id": "r1", "title": "Take the pill",
+         "start": now, "end": None, "all_day": False, "detail": "", "notes": ""},
+    ])
+    monkeypatch.setattr(workspace, "_outlook_calendar_state",
+                        lambda: {"rows": [], "refresh": "0"})
+    monkeypatch.setattr(workspace, "_google_calendar_state",
+                        lambda: {"rows": [], "refresh": "0"})
+
+    out = workspace._calendar_html()
+    assert "Finished standup" not in out["rows"]        # over -> hidden
+    assert "Board pack review" in out["rows"]           # in progress -> kept
+    assert "Partner call" in out["rows"]                # upcoming -> kept
+    assert "Take the pill" in out["rows"]               # reminder -> kept
+    assert out["badge"] == "3 today"

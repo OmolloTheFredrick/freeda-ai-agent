@@ -600,6 +600,7 @@ def test_task_widget_actions_persist(improved, tmp_path, monkeypatch):
 
 def test_home_html_renders_the_calendar_agenda(improved, tmp_path, monkeypatch):
     import time
+    from datetime import datetime
 
     import workspace
     from freeda_core import access, calendar as store, reminders, tasks
@@ -607,7 +608,11 @@ def test_home_html_renders_the_calendar_agenda(improved, tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_CALENDAR_PATH", str(tmp_path / "calendar.json"))
     monkeypatch.setenv("FREEDA_REMINDERS_PATH", str(tmp_path / "reminders.json"))
     monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
-    noon = store.day_bounds(time.time())[0] + 12 * 3600
+    # Freeze the clock at 09:00 so the 12:00 event is always still ahead; an
+    # ended event is now hidden from the widget.
+    fixed = int(datetime(2026, 12, 16, 9, 0).timestamp())
+    monkeypatch.setattr(time, "time", lambda: fixed)
+    noon = store.day_bounds(fixed)[0] + 12 * 3600
     store.add(access.OWNER_LOCAL, "Architecture sync", noon, duration_minutes=30,
               location="Google Meet", notes="Agenda: review the PR")
     reminders.add(access.OWNER_LOCAL, "Call the bank", noon + 3600)

@@ -185,11 +185,14 @@ def test_all_skips_google_when_it_is_off(monkeypatch):
 # The Home Calendar & Meetings widget
 # ---------------------------------------------------------------------------
 def test_home_calendar_shows_google_rows(monkeypatch):
+    import time
+
+    now = int(time.time())
     monkeypatch.setattr(google_calendar, "enabled", lambda: True)
     monkeypatch.setattr(google_calendar, "available", lambda: True)
     monkeypatch.setattr(google_calendar, "fetch_events",
                         lambda s, e, limit=50: ([{"id": "g1", "subject": "Google Sync",
-                                                 "start": 1000, "end": 2800,
+                                                 "start": now, "end": now + 1800,
                                                  "all_day": False, "location": "",
                                                  "meet": True}], ""))
     workspace._google_calendar_fetch()

@@ -5165,6 +5165,24 @@ def _brief_card_html() -> str:
         'text-[#cbd5e1] font-sans">' + body + '</pre></article>')
 
 
+def _calendar_event_over(row: dict[str, Any], now: float) -> bool:
+    """True for a calendar event whose end time has passed.
+
+    The Home Calendar & Meetings widget hides these instead of deleting them, so
+    an event drops off as soon as it is over but stays in the store. Reminders and
+    tasks (``end`` is None) are never hidden this way.
+    """
+    if str(row.get("kind")) not in ("event", "outlook", "google"):
+        return False
+    end = row.get("end")
+    if not end:
+        return False
+    try:
+        return int(end) <= float(now)
+    except (TypeError, ValueError):
+        return False
+
+
 def _calendar_html() -> dict[str, Any]:
     """The Calendar & Meetings widget: today's agenda and its badge/date.
 
@@ -5249,6 +5267,8 @@ def _calendar_html() -> dict[str, Any]:
     google = _google_calendar_state()
     rows = (rows + [_outlook_calendar_row(r) for r in outlook["rows"]]
             + [_google_calendar_row(r) for r in google["rows"]])
+    # An event that has already ended drops off the widget (it stays in the store).
+    rows = [row for row in rows if not _calendar_event_over(row, now)]
     refresh = "1" if (outlook["refresh"] == "1" or google["refresh"] == "1") else "0"
 
     return {
