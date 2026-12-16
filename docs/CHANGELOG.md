@@ -1,3 +1,20 @@
+## 2026-12-16 — Ihsan demo: Home "Ihsan Fund" widgets render the demo data
+
+- Why: the demo's data lived only in the external dashboard HTML; the Home page's
+  Ihsan Fund section was a static mock.
+- What changed: new `freeda_core/ihsan_demo/home.py` `render()` builds the section
+  body as native widgets (priority counts, daily briefing, deal card, commitments,
+  risk watch, data labels, recent audit activity) from the demo tenant + workflows,
+  HTML-escaped. `workspace_home_claude.html` wraps the static body in
+  `<!--IHSAN_FUND_BODY_START/END-->` and the header timestamp in `<!--IHSAN_REFRESH-->`;
+  `workspace.py` swaps them for `home.render()` only when `FREEDA_IHSAN_DEMO` is on,
+  and leaves the static design untouched when off. The body is cached 120 s per demo
+  root so a live inbox read happens at most once per window; `reset()` clears it.
+- Flags: none new (`FREEDA_IHSAN_DEMO`).
+- Verification (2026-12-16): `tests/test_ihsan_home.py` **5 passed**; full suite
+  **1,713 passed / 5 pre-existing failed**.
+- Rollback: revert the commit.
+- References: decision 0207.
 ## 2026-12-16 — Ihsan demo: live inbox adapter (Gmail + Outlook), behind a flag
 
 - Why: the demo read only fixture emails; the owner wanted the `LiveInbox` adapter so

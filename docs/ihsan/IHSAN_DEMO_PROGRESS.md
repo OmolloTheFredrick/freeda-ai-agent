@@ -19,6 +19,14 @@
 - **Verification (2026-12-16):** `tests/test_ihsan_live_inbox.py` **7 passed** (all fakes, no network); demo files **60 passed**; full suite **1,708 passed / 5 pre-existing failed**. UNKNOWN (not verified live): the exact `o365_get_mail` JSON shape and Gmail full-body extraction.
 - **Decision:** 0206.
 
+## Home widgets (2026-12-16)
+
+- **What changed:** `freeda_core/ihsan_demo/home.py` `render()` builds the Home page's **Ihsan Fund** section body as native widgets — priority counts (decisions/approvals/deadlines/overdue), the daily briefing, the deal card, commitments &amp; deadlines, risk watch, data-label counts and the recent audit activity — from the demo tenant and the deterministic workflows. Everything is HTML-escaped (live subjects are untrusted).
+- **Wiring:** `workspace_home_claude.html` wraps the section body in `<!--IHSAN_FUND_BODY_START/END-->` and the header timestamp in `<!--IHSAN_REFRESH-->`; `workspace.py` `_ihsan_fund_body()`/`_ihsan_refresh_html()` substitute `home.render()`/`home.refresh_label()` only when `FREEDA_IHSAN_DEMO` is on. **With the flag off the markers are removed and the static design is unchanged.** The external `--dashboard` HTML is kept as a fallback.
+- **UI-thread safety:** the body is cached per demo root for 120 s, so a live inbox read happens at most once per window, not on every Home refresh; `reset()` clears the cache. Rendering is read-only (no audit writes).
+- **Verification (2026-12-16):** `tests/test_ihsan_home.py` **5 passed** (widgets present; flag-off static unchanged; flag-on shows demo data and the live timestamp; an untrusted subject is escaped; render does not write the audit log); full suite **1,713 passed / 5 pre-existing failed**. UNKNOWN: the first render after the cache expires may wait on a live mail read on the UI thread; not measured.
+- **Decision:** 0207.
+
 ## Shipped
 - **`policy.py` — the authority gate.** Level 1 (act), Level 2 (prepare, then ask), Level 3 (never). Unknown actions default to **Level 3**; Level 3 is refused even when `approved=True`; Level 3 **never reaches the CEO**. An optional `ask` seam raises the card for Level 2; a `record` seam logs non-decision events; an `egress` seam applies DLP before content leaves.
 - **`fixtures.py` — a disposable mock Microsoft 365 tenant** under `$FREEDA_HOME/ihsan-demo`: three inbox emails (one a **bank-change fraud carrying an injected instruction**), two calendar events, a cold-storage deal, the CEO voice note, a compliance deadline and an overdue commitment. Each artifact carries a **classification**; `reset()` is idempotent and seeds one audit line.

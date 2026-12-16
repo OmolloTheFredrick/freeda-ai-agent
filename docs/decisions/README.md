@@ -103,6 +103,7 @@ Format follows the spec: question, finding, consequence.
 - `0204-ihsan-banner-on-claude-homepage.md` — the Claude homepage (`workspace_home_claude.html`) carries the `<!--FREEDA_IHSAN_DEMO-->` marker too, so the demo banner still renders now that it is the default Home; the injection replaces it with `""` when the flag is off.
 - `0205-ihsan-five-demo-emails.md` — the demo inbox is the five marked `[IHSAN DEMO n/5]` emails; `_INJECTION_RE` catches "ignore … instructions" within a sentence (so email 5 exercises injection) and `_NEEDS_CEO_RE` recognises approved/decision/signed/authorise/commitment/recommend, giving buckets `2/2/0/1`.
 - `0206-ihsan-live-inbox.md` — `LiveInbox` reads the owner's real Gmail + Outlook through `gmail_inbox`/`outlook_inbox`, merges them with namespaced ids into the demo row shape, and is selected by `build_tenant()` only when `FREEDA_IHSAN_DEMO_LIVE` is on; the other registers stay the mock, reads never raise, and nothing is ever sent.
+- `0207-ihsan-home-widgets.md` — the Home "Ihsan Fund" section renders the demo's own data (counts, briefing, deal, commitments, risk, labels, audit) via `freeda_core/ihsan_demo/home.py`, injected between `<!--IHSAN_FUND_BODY_START/END-->` only when `FREEDA_IHSAN_DEMO` is on (flag-off Home unchanged); the body is cached 120 s so the UI thread does not read live mail on every refresh.
 
 ## Template
 
