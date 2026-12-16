@@ -1822,21 +1822,23 @@ Status: built 2026-12-16. Fixes the recurring
   with AK5 configured, use a scripted fake CLI first, compare `FREEDA_AK5=0` vs `=1`,
   and run live checks only with the owner-approved worker profile.
 
-### DB0–DB4 — Daily brief (08:00 EAT, deterministic)   [status: planned]
+### DB0–DB4 — Daily brief (08:00 EAT, deterministic)   [status: done]
 
-- Flag: `FREEDA_DAILY_BRIEF` (default 0) · Branch: `docs/daily-brief-plan` · Commits: pending
-- What shipped: **nothing yet.** This entry records the plan: `docs/DAILY_BRIEF_PLAN.md`
-  gives a deterministic daily brief (Approvals, Inbox, Calendar, Career Discovery,
-  Yesterday's Reflection) written at 08:00 `Africa/Nairobi` by a new `_brief_loop()` in
-  `mobile_bridge.py` (mirroring `_reflection_loop`), composed in `freeda_core/brief.py`
-  from existing readers, delivered as one banner and a Home card. Phases DB1 the module,
-  DB2 the loop (+career-first), DB3 the Home card, DB4 the read-back action.
-- Verification: documentation only — no code, no tests. Sources re-checked on `main`
-  (`e8546aa`); date 2026-12-16.
-- Flag-off behaviour: unchanged (nothing is built; the plan ships behind the flag).
+- Flag: `FREEDA_DAILY_BRIEF` (default 0) · Branch: `feat/daily-brief` · Commits: pending
+- What shipped: `freeda_core/brief.py` composes a deterministic brief (approvals, inbox,
+  calendar, career, reflection) and writes it to `<principal_root>/briefs/<day>.md` (0600)
+  once a day after `FREEDA_BRIEF_HOUR` (default 8, `Africa/Nairobi`); `mobile_bridge._brief_loop`
+  runs it (career agent first when due) and emits one banner notice; the Home page gains a
+  `<!--FREEDA_BRIEF-->` card (`workspace._brief_card_html`); a read-only owner-only `brief`
+  tool reads it back; `approvals.ApprovalBroker.pending_count` feeds the Approvals line.
+- Verification (2026-12-16): new `tests/test_brief.py` (**23 passed**); full suite
+  **1,636 passed, 6 failed** (the same six pre-existing on `main`, confirmed on the clean
+  plan branch). No live run needed (deterministic, no model call).
+- Flag-off behaviour: unchanged — with `FREEDA_DAILY_BRIEF=0` the loop does nothing, no
+  banner is sent, and the Home card is empty (`_brief_card_html()` returns "").
 - Decisions: 0202.
-- Deviations from the plan: none.
-- Open items: the read-back surface (DB4); one total vs the card+proposal split for
-  Approvals; the phone banner depends on the open R2.1 notice handler; retention.
-- How to verify: read `docs/DAILY_BRIEF_PLAN.md`; when built, `FREEDA_DAILY_BRIEF=1` →
-  `<principal_root>/briefs/<day>.md` appears after 08:00 and `=0` changes nothing.
+- Deviations from the plan: the read-back surface (plan §9 Q1) is a new read-only `brief`
+  tool rather than an action on an existing tool.
+- Open items: the phone banner depends on the open R2.1 notice handler; retention; one
+  total vs the card+proposal split for Approvals.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_brief.py -q`.

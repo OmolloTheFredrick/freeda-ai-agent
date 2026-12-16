@@ -67,6 +67,7 @@
         "notifications",
         "reminders",
         "task_planner",
+        "brief",
         "calendar",
         "career_jobs",
         "career_briefing",
@@ -148,6 +149,7 @@
         "notifications",
         "reminders",
         "task_planner",
+        "brief",
         "calendar"
       ]
     },
@@ -286,6 +288,7 @@
         "notifications",
         "reminders",
         "task_planner",
+        "brief",
         "calendar",
         "career_jobs",
         "career_briefing"

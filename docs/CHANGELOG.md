@@ -1,3 +1,23 @@
+## 2026-12-16 — Daily brief (deterministic, 08:00 EAT)
+
+- Why: give the owner a daily brief (Approvals, Inbox, Calendar, Career Discovery,
+  Yesterday's Reflection) generated at 08:00 EAT on a schedule.
+- What changed: new `freeda_core/brief.py` composes the five sections from existing
+  readers (approvals + memory proposals, needs-action mail, today's calendar, the career
+  briefing, yesterday's reflection) and writes
+  `<principal_root>/briefs/YYYY-MM-DD.md` (0600) once a day; `mobile_bridge._brief_loop`
+  runs it after `FREEDA_BRIEF_HOUR` (default 8, Africa/Nairobi), running the career agent
+  first when it is due and emitting one banner notice; a `<!--FREEDA_BRIEF-->` Home card
+  (`workspace._brief_card_html`); a read-only owner-only `brief` tool reads it back;
+  `approvals.ApprovalBroker.pending_count` supplies the live-card count. No model call.
+  Behind `FREEDA_DAILY_BRIEF` (default off).
+- Flags: `FREEDA_DAILY_BRIEF` (default `0`), `FREEDA_BRIEF_HOUR` (default `8`).
+- Verification (2026-12-16): `tests/test_brief.py` (**23 passed**); full suite **1,636
+  passed, 6 failed** (the same six pre-existing on `main`). Live 08:00 run **not** run
+  (deterministic; needs the clock).
+- Rollback: revert the commit.
+- References: decision 0202; `docs/DAILY_BRIEF_PLAN.md`.
+
 ## 2026-12-16 — Daily brief plan (documentation)
 
 - Why: the owner asked for a daily brief (Approvals, Inbox, Calendar, Career Discovery,

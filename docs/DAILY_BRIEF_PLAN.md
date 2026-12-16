@@ -123,8 +123,8 @@ A thin, never-raising module (the loop stays thin):
 
 ## 9. Open questions / UNKNOWN
 
-1. **Read-back surface:** a new `brief` tool, or an action on an existing tool — decide in
-   DB4.
+1. **Read-back surface:** resolved — a read-only owner-only `brief` tool
+   (`brief_tools.BriefGetTool`), decided in DB4.
 2. **Approvals detail:** the sample said "2 actions, 3 weekly proposals"; render the live
    card count and the proposal count separately (my default) or one total.
 3. **Phone:** the notice path reaches phones, but the R2.1 phone notice handler is still
