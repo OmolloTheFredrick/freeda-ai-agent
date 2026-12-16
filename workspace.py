@@ -4416,9 +4416,15 @@ def _embed_avatar(html: str) -> str:
 
 _HOME_PAGE: Optional[str] = None
 
+#: Which Home page the workspace serves (a file beside this module). The
+#: workspace-home-improvements work serves the Claude-designed homepage; set
+#: ``FREEDA_HOME_PAGE=workspace_home.html`` to go back to the original without a
+#: code edit. Read once at import.
+_HOME_PAGE_FILE = os.environ.get("FREEDA_HOME_PAGE") or "workspace_home_claude.html"
+
 
 def _home_page() -> str:
-    """The static homepage HTML (``workspace_home.html``), read once.
+    """The static homepage HTML (``_HOME_PAGE_FILE``), read once.
 
     Shown in the workspace's own Home view (an iframe over the centre column),
     not a separate window.
@@ -4426,14 +4432,14 @@ def _home_page() -> str:
     global _HOME_PAGE
     if _HOME_PAGE is None:
         try:
-            _HOME_PAGE = Path(__file__).with_name("workspace_home.html").read_text(
+            _HOME_PAGE = Path(__file__).with_name(_HOME_PAGE_FILE).read_text(
                 encoding="utf-8")
         except OSError:
             _HOME_PAGE = (
                 "<!doctype html><meta charset='utf-8'>"
                 "<body style='background:#061634;color:#e2e8f0;"
                 "font-family:Inter,sans-serif;padding:2rem'><h1>Freeda Home</h1>"
-                "<p>workspace_home.html is missing.</p></body>")
+                f"<p>{_HOME_PAGE_FILE} is missing.</p></body>")
     return _HOME_PAGE
 
 
