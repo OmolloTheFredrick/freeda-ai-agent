@@ -1,3 +1,19 @@
+## 2026-12-16 — Approvals "ACTION APPROVALS" badge wired; tests follow the HomeSync design
+
+- Why: the Pending Approvals "ACTION APPROVALS" badge was a hardcoded `2`
+  (`pendingApprovalsCount = 2`) that never reflected the live count; two tests still
+  asserted the old full-iframe reload (`frame.contentWindow.scrollTo`,
+  `bridgeCall('home_html')`) and broke once Home refreshed per widget.
+- What changed: `pendingApprovalsCount` now initialises from
+  `window.__freedaApprovals.actions` (0 when unknown) and sets the badge;
+  `test_home_refreshes_one_widget_at_a_time` and the career-routing test now assert the
+  new HomeSync per-widget merge and the early `return;` before `HomeSync.sync()`.
+- Flags: none.
+- Verification (2026-12-16): full suite **1,643 passed, 5 pre-existing failed** (the same
+  five); the two previously-regressed tests pass.
+- Rollback: revert the commit.
+- References: decision 0202.
+
 ## 2026-12-16 — Approvals hub wired to live counts
 
 - Why: the homepage's `{{approvals}}` "Needs you" line and the approvals-hub badges

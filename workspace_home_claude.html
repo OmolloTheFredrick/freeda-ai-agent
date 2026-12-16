@@ -3435,7 +3435,10 @@
 
       // 4. Pending Approvals (Approve / Deny)
       const approvalsPendingBadge = document.getElementById('approvalsPendingBadge');
-      let pendingApprovalsCount = 2;
+      // Live count (0 when unknown); the design's per-card decrement stays for the mock cards.
+      let pendingApprovalsCount = (window.__freedaApprovals
+        && (Number(window.__freedaApprovals.actions) || 0)) || 0;
+      if (approvalsPendingBadge) approvalsPendingBadge.textContent = String(pendingApprovalsCount);
 
       document.querySelectorAll('.gate-decision-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
