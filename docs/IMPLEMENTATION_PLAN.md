@@ -1773,7 +1773,7 @@ Calendar & Meetings widget shows the merged agenda. Plan:
 
 ### AK0–AK4 — AK5 as Freeda's internal project-management tool   [status: in progress]
 
-- Flag: `FREEDA_AK5` (default 0) · Branch: `feat/task-planner-enhancements` · Commits: pending
+- Flag: `FREEDA_AK5` (default 0) · Branch: `feat/task-planner-enhancements` · Commits: `60cce80`
 - What shipped: AK1 `freeda_core/tasks.py` stores an optional ticket link;
   `freeda_core/ak5.py` wraps the AK5 CLI (argument arrays, no shell, bounded calls,
   redacted output, exit-code mapping, deliverable staging); `task_planner` gains the
