@@ -26,6 +26,7 @@
 - **UI-thread safety:** the body is cached per demo root for 120 s, so a live inbox read happens at most once per window, not on every Home refresh; `reset()` clears the cache. Rendering is read-only (no audit writes).
 - **Verification (2026-12-16):** `tests/test_ihsan_home.py` **5 passed** (widgets present; flag-off static unchanged; flag-on shows demo data and the live timestamp; an untrusted subject is escaped; render does not write the audit log); full suite **1,713 passed / 5 pre-existing failed**. UNKNOWN: the first render after the cache expires may wait on a live mail read on the UI thread; not measured.
 - **Decision:** 0207.
+- **Approvals + banner (0208):** the Approvals page's Ihsan Fund count and card now render from `home.approvals()`/`approvals_count()` (`FREEDA_IHSAN_DEMO` on; `__freedaApprovals.ihsan` and the card list held drafts / live cards / the last approved action). The **demo banner and its "Open demo dashboard" button were removed**; `wiring.open_dashboard()` and the `--dashboard` CLI remain as a fallback.
 
 ## Shipped
 - **`policy.py` — the authority gate.** Level 1 (act), Level 2 (prepare, then ask), Level 3 (never). Unknown actions default to **Level 3**; Level 3 is refused even when `approved=True`; Level 3 **never reaches the CEO**. An optional `ask` seam raises the card for Level 2; a `record` seam logs non-decision events; an `egress` seam applies DLP before content leaves.

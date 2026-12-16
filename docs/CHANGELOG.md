@@ -1,3 +1,23 @@
+## 2026-12-16 — Ihsan demo: Ihsan Fund approvals wired; demo banner removed
+
+- Why: the Approvals page counted Ihsan Fund items as a literal `0` (and ignored
+  the `ihsan` key the server already sent), its card was a static mock, and the
+  Home banner (and its "Open demo dashboard" button) was no longer wanted now that
+  the data is in the Home widgets.
+- What changed: `freeda_core/ihsan_demo/home.py` gains `approvals()` /
+  `approvals_count()` (from `dashboard.collect`, no inbox read); the approvals card
+  body is wrapped in `<!--IHSAN_APPROVALS_START/END-->` and
+  `workspace._ihsan_approvals()` substitutes it only when `FREEDA_IHSAN_DEMO` is on;
+  `_approvals_counts()` sets `ihsan` and the JS `countApprovals()` reads `r.ihsan`.
+  The banner marker is removed from both Home pages and
+  `wiring.banner_html()`/`BANNER_ID`/`workspace._ihsan_demo_banner()` are deleted;
+  `wiring.open_dashboard()` and `--dashboard` remain.
+- Flags: none new (`FREEDA_IHSAN_DEMO`).
+- Verification (2026-12-16): smoke in a temp `FREEDA_HOME` (off: static card, no
+  banner; on: held draft in the card, `__freedaApprovals.ihsan == 1`); full suite
+  **1,715 passed / 5 pre-existing failed**.
+- Rollback: revert the commit.
+- References: decision 0208 (supersedes 0204).
 ## 2026-12-16 — Ihsan demo: Home "Ihsan Fund" widgets render the demo data
 
 - Why: the demo's data lived only in the external dashboard HTML; the Home page's

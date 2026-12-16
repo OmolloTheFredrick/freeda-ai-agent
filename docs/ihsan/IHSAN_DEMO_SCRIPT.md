@@ -13,7 +13,7 @@
 
 ## Scene 0 — Frame (0:00–0:45)
 **Say:** "This is a concept demo, not a finished product. What you'll see is the control model that matters: the agent prepares, people decide. The Microsoft 365 and Entra links are simulated today; the authority gate is real code."
-**Show:** the Home screen; the one-line banner "Integrations simulated for this demo". *(With `FREEDA_IHSAN_DEMO=1` and the workspace restarted, the banner is on Home itself; otherwise show the demo's own view — the walkthrough header and the dashboard.)*
+**Show:** the Home screen, then **Your Assistant → Ihsan Assistant**, where the Ihsan Fund widgets are rendered from the demo tenant. *(With `FREEDA_IHSAN_DEMO=1` and the workspace restarted, the widgets carry the demo data and insights; otherwise show the walkthrough header and the standalone dashboard.)*
 
 ## Scene 1 — Voice note to action (0:45–2:00)
 **Say:** "The CEO works from the phone." *(record on the phone)*: "Three things: reply to the finance email about the management accounts, chase the water utility manager, and screen the cold-storage deal."

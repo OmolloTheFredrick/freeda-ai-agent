@@ -1,7 +1,7 @@
 # 0204: The Ihsan demo banner follows the Claude homepage
 
 - Date: 2026-12-16
-- Status: confirmed
+- Status: superseded by 0208 (the demo banner was removed on 2026-12-16)
 - Source: merging `feat/workspace-home-improvements` into `feat/ihsan-demo`
   (commit `10c786e`), which regressed one test.
 
