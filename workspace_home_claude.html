@@ -344,6 +344,59 @@
       font-weight: 500;
       text-align: center;
     }
+
+    /* Collapsible side panel (desktop) */
+    .side-toggle { display: none; }
+    @media (min-width: 1024px) {
+      #briefSide { width: 15rem; transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+      #briefSide.side-collapsed { width: 3.75rem; }
+      .side-toggle {
+        display: flex; align-items: center; justify-content: space-between; width: 100%;
+        padding: 0.45rem 0.8rem; margin-bottom: 0.2rem; border-radius: 6px; border: 1px solid transparent;
+        background: transparent; color: #7f8ca8; cursor: pointer;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.68rem;
+        letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; overflow: hidden;
+        transition: color 160ms ease, background-color 160ms ease;
+      }
+    }
+    .side-toggle:hover { color: #ffffff; background: rgba(13, 45, 99, 0.45); }
+    .side-toggle:focus-visible { outline: 2px solid rgba(56, 189, 248, 0.6); outline-offset: 1px; }
+    .side-toggle-icon { flex-shrink: 0; transition: transform 220ms ease; }
+    #briefSide.side-collapsed .side-toggle { justify-content: center; padding-left: 0; padding-right: 0; }
+    #briefSide.side-collapsed .side-toggle-label { display: none; }
+    #briefSide.side-collapsed .side-toggle-icon { transform: rotate(180deg); }
+    .side-item { overflow: hidden; }
+    .side-item > span:not(.side-badge) { overflow: hidden; text-overflow: ellipsis; }
+    #briefSide.side-collapsed .side-item { justify-content: center; padding-left: 0; padding-right: 0; }
+    #briefSide.side-collapsed .side-item > span:not(.side-badge) { display: none; }
+    #briefSide.side-collapsed .side-badge {
+      position: absolute; top: 3px; right: 5px; margin: 0; min-width: 1rem; padding: 0 0.25rem; font-size: 0.6rem; line-height: 1.1rem;
+    }
+
+    /* At-a-glance chips */
+    .glance-chip { cursor: pointer; text-decoration: none; }
+    .glance-chip:focus-visible { outline: 2px solid rgba(56, 189, 248, 0.6); outline-offset: 2px; }
+    .glance-chip.glance-zero [data-glance-value] { color: #64748b; }
+
+    /* Collapsible widgets (state remembered in localStorage) */
+    .collapse-body {
+      display: grid; grid-template-rows: 1fr; opacity: 1;
+      transition: grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+    }
+    .collapse-inner { min-height: 0; overflow: hidden; padding: 10px; margin: -10px; }
+    .collapsible.collapsed > .collapse-body {
+      grid-template-rows: 0fr; opacity: 0; visibility: hidden; margin-top: 0 !important;
+      transition: grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, visibility 0s linear 280ms;
+    }
+    .collapse-summary { display: none; }
+    .collapsible.collapsed > .collapse-summary { display: flex; }
+    .collapse-chevron { transition: transform 220ms ease; }
+    .collapsible:not(.collapsed) > * .collapse-chevron,
+    .collapsible:not(.collapsed) > .collapse-toggle .collapse-chevron { transform: rotate(180deg); }
+    .no-anim .collapse-body, .no-anim #briefSide { transition: none !important; }
+    @media (prefers-reduced-motion: reduce) {
+      .collapse-body, .collapse-chevron, #briefSide { transition: none !important; }
+    }
   </style>
 </head>
 <body class="min-h-screen w-full bg-[#061634] relative flex flex-col justify-between selection:bg-sky-500/25 selection:text-sky-100">
@@ -383,7 +436,7 @@
               <!-- Notification bell: an all-white icon with a white unread-count
                    bubble at its top-right. Clicking it opens the notifications
                    panel below, with the widget's mark-as-read and delete actions. -->
-              <div id="notifBellWrap" class="relative ml-1.5">
+              <div id="notifBellWrap" data-widget="notifications" class="relative ml-1.5">
                 <button
                   id="notifBellBtn"
                   type="button"
@@ -586,22 +639,51 @@
         </div>
 
       </div>
+      <!-- At a glance: live chips that jump to the widget -->
+      <div id="briefGlance" role="group" aria-label="At a glance" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <a href="#email-inbox-card" data-glance="mail" class="glance-chip cos-card p-4 block min-w-0">
+          <div class="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]"><span class="text-[#38bdf8]"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></svg></span>Unread mail</div>
+          <div data-glance-value class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">&mdash;</div>
+          <div data-glance-sub class="mt-1 text-[11px] text-[#7f8ca8] truncate">&nbsp;</div>
+        </a>
+        <a href="#calendar-meetings-card" data-glance="meeting" class="glance-chip cos-card p-4 block min-w-0">
+          <div class="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]"><span class="text-[#38bdf8]"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg></span>Next meeting</div>
+          <div data-glance-value class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">&mdash;</div>
+          <div data-glance-sub class="mt-1 text-[11px] text-[#7f8ca8] truncate">&nbsp;</div>
+        </a>
+        <a href="#plan-today-card" data-glance="tasks" class="glance-chip cos-card p-4 block min-w-0">
+          <div class="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]"><span class="text-[#38bdf8]"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg></span>Tasks due</div>
+          <div data-glance-value class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">&mdash;</div>
+          <div data-glance-sub class="mt-1 text-[11px] text-[#7f8ca8] truncate">&nbsp;</div>
+        </a>
+        <a href="#reminders-widget-card" data-glance="reminders" class="glance-chip cos-card p-4 block min-w-0">
+          <div class="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]"><span class="text-[#38bdf8]"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg></span>Reminders due</div>
+          <div data-glance-value class="mt-1.5 text-[22px] font-semibold text-[#f8fafc] leading-none">&mdash;</div>
+          <div data-glance-sub class="mt-1 text-[11px] text-[#7f8ca8] truncate">&nbsp;</div>
+        </a>
+      </div>
       <div class="flex flex-col lg:flex-row gap-5 lg:gap-8 items-start">
-        <aside class="w-full lg:w-60 shrink-0 lg:sticky lg:top-20 lg:self-start">
+        <aside id="briefSide" class="w-full shrink-0 lg:sticky lg:top-20 lg:self-start">
           <nav id="briefSideNav" aria-label="Your Brief sections" class="side-nav flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible">
-          <button type="button" class="side-item" data-sub="brief" aria-current="page">
+          <button type="button" id="sideCollapseBtn" class="side-toggle" aria-expanded="true" aria-controls="briefSideNav" aria-label="Collapse side panel" title="Collapse side panel">
+            <span class="side-toggle-label">Sections</span><svg class="side-toggle-icon w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7" /><polyline points="18 17 13 12 18 7" /></svg>
+          </button>
+          <button type="button" class="side-item" data-sub="brief" title="Brief" aria-current="page">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="9" y1="21" x2="9" y2="9" /></svg><span>Brief</span>
           </button>
-          <button type="button" class="side-item" data-sub="calendar" >
+          <button type="button" class="side-item" data-sub="calendar" title="Calendar and Reminders" >
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg><span>Calendar and Reminders</span>
           </button>
-          <button type="button" class="side-item" data-sub="inbox" >
+          <button type="button" class="side-item" data-sub="inbox" title="Inbox" >
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></svg><span>Inbox</span>
           </button>
-          <button type="button" class="side-item" data-sub="approvals" >
+          <button type="button" class="side-item" data-sub="approvals" title="Pending Approvals" >
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg><span>Pending Approvals</span><span id="sideApprovalsBadge" class="side-badge" data-appr-total>5</span>
           </button>
-          <button type="button" class="side-item" data-sub="ihsan" >
+          <button type="button" class="side-item" data-sub="career" title="Career Assistant" >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></svg><span>Career Assistant</span>
+          </button>
+          <button type="button" class="side-item" data-sub="ihsan" title="Ihsan Assistant" >
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg><span>Ihsan Assistant</span>
           </button>
           </nav>
@@ -609,100 +691,10 @@
         <div id="briefPanels" class="flex-1 min-w-0 w-full">
 
         <section data-subview="brief" class="sub-panel space-y-5" aria-label="brief">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <!-- 2. RECENT WORK -->
-        <article class="cos-card p-5 flex flex-col justify-between">
-          <div>
-            <div class="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-[#7f8ca8]">
-              <span>RECENT WORK</span>
-              <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-              </svg>
-            </div>
-
-            <div class="mt-3.5 space-y-3">
-              <div class="flex items-start gap-2.5">
-                <svg class="w-4 h-4 text-[#38bdf8] mt-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                </svg>
-                <div class="min-w-0">
-                  <div class="text-[13px] font-mono text-[#f8fafc] truncate">agent.py</div>
-                  <div class="text-xs text-[#7f8ca8]">Modified 10m ago</div>
-                </div>
-              </div>
-
-              <div class="flex items-start gap-2.5">
-                <svg class="w-4 h-4 text-amber-400 mt-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                </svg>
-                <div class="min-w-0">
-                  <div class="text-[13px] font-mono text-[#f8fafc] truncate">local_qwen_client.py</div>
-                  <div class="text-xs text-[#7f8ca8]">Modified 2h ago</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="mt-4 pt-1">
-            <a href="#daily-rhythm" class="inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors">
-              <span>Reveal all</span>
-              <span aria-hidden="true">&rarr;</span>
-            </a>
-          </div>
-        </article>
-
-        <!-- 3. JIRA -->
-        <article class="cos-card p-5 flex flex-col justify-between">
-          <div>
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-medium uppercase tracking-wider text-[#7f8ca8]">JIRA</span>
-              <span class="px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/30 text-[11px] font-mono text-indigo-300">
-                Sprint 42
-              </span>
-            </div>
-
-            <div class="mt-3.5 space-y-3">
-              <div class="flex items-start gap-2.5">
-                <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-mono text-emerald-400 shrink-0">
-                  Done
-                </span>
-                <div class="min-w-0">
-                  <div class="text-[13px] font-semibold text-[#f8fafc]">CORE-412</div>
-                  <div class="text-xs text-[#7f8ca8] truncate">Live turn refresh state</div>
-                </div>
-              </div>
-
-              <div class="flex items-start gap-2.5">
-                <span class="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/30 text-[11px] font-mono text-amber-300 shrink-0">
-                  In Rev
-                </span>
-                <div class="min-w-0">
-                  <div class="text-[13px] font-semibold text-[#f8fafc]">CORE-419</div>
-                  <div class="text-xs text-[#7f8ca8] truncate">Slash tool command p...</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="mt-4 pt-1">
-            <button
-              type="button"
-              data-trigger-prompt="Check Jira updates"
-              data-trigger-tool="Jira"
-              class="telemetry-action-btn inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer"
-            >
-              <span>View board</span>
-              <span aria-hidden="true">&rarr;</span>
-            </button>
-          </div>
-        </article>
-          </div>
           <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
             <div class="xl:col-span-7 space-y-5">
           <!-- TODAY'S BRIEFING SUMMARY CARD -->
-          <article class="cos-card p-5 sm:p-6">
+          <article data-widget="todays-briefing" class="cos-card p-5 sm:p-6">
             <div class="flex items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
               <div class="flex items-center gap-2.5">
                 <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -757,103 +749,97 @@
               </div>
             </div>
           </article>
-          <!-- 06:00 Career Briefing Card -->
-          <article id="career-briefing-card" class="cos-card p-5 flex flex-col justify-between">
-            <div>
-              <!-- Header Row: 06:00 CAREER BRIEFING + Ready for review -->
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2.5 text-xs tracking-wider uppercase">
-                  <span class="font-mono text-[#7f8ca8]">06:00</span>
-                  <span class="font-medium text-[#7f8ca8]">CAREER BRIEFING</span>
-                </div>
-                <!--FREEDA_CAREER_STATUS-->
-              </div>
-
-              <!-- Ring Score + Role Details Row -->
-              <div class="mt-5 flex items-center gap-4">
-                <!-- Segmented Circular Gauge (9.2 match) -->
-                <div class="relative w-[76px] h-[76px] shrink-0 flex items-center justify-center">
-                  <svg class="w-full h-full -rotate-90" viewBox="0 0 84 84" aria-hidden="true">
-                    <circle cx="42" cy="42" r="35" fill="none" stroke="#18274d" stroke-width="4.5" stroke-dasharray="220" stroke-linecap="round" />
-                    <circle cx="42" cy="42" r="35" fill="none" stroke="#1d8cf8" stroke-width="4.5" stroke-dasharray="<!--FREEDA_CAREER_ARC-->" stroke-dashoffset="0" stroke-linecap="round" />
-                  </svg>
-                  <div class="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
-                    <span id="careerMatchScore" class="text-[19px] font-semibold text-[#f8fafc] tracking-tight"><!--FREEDA_CAREER_SCORE--></span>
-                    <span class="mt-1 text-[11px] font-normal text-[#7f8ca8]">match</span>
-                  </div>
-                </div>
-
-                <!-- Match Metadata -->
-                <div class="min-w-0">
-                  <div id="careerMatchCount" class="text-xs text-[#94a3b8]"><!--FREEDA_CAREER_COUNT--></div>
-                  <h4 id="careerRoleHeading" class="mt-1 text-[16px] font-semibold text-[#f8fafc] leading-snug truncate"><!--FREEDA_CAREER_ROLE--></h4>
-                  <p id="careerRoleSubtext" class="mt-1 text-xs text-[#7f8ca8] leading-relaxed"><!--FREEDA_CAREER_SUBTEXT--></p>
-                </div>
-              </div>
-
-              <!-- Expandable Matches / Draft Drawer inside Card -->
-              <div id="careerDrawer" class="hidden mt-4 p-3 rounded-md bg-[#091128]/90 border border-[#1e294f] text-xs space-y-2.5"><!--FREEDA_CAREER_DRAWER--></div>
+        <!-- 2. RECENT WORK -->
+        <article data-widget="recent-work" class="cos-card p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-[#7f8ca8]">
+              <span>RECENT WORK</span>
+              <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+              </svg>
             </div>
 
-            <!-- Shortlisted roles live inside the briefing widget (0179). -->
-            <div id="careerShortlisted" class="mt-4">
-              <div class="flex items-center justify-between gap-2 mb-2">
-                <h5 class="text-[11px] uppercase tracking-wider text-[#7f8ca8]">Shortlisted roles</h5>
-                <span class="text-[11px] text-[#7f8ca8]"><!--FREEDA_CAREER_ACTIVE_BADGE--></span>
-              </div>
-              <div class="space-y-3">
-                <!--FREEDA_CAREER_CARDS-->
-              </div>
-            </div>
-
-            <!-- Bottom Outlined Action Buttons -->
-            <div class="mt-5 flex items-center gap-2.5">
-              <button
-                id="reviewMatchesBtn"
-                type="button"
-                class="px-3.5 py-2 rounded-md bg-[#0c1636] hover:bg-[#12214f] border border-[#1d5ba8] text-xs font-medium text-[#38bdf8] transition-colors cursor-pointer"
-              >
-                Review matches
-              </button>
-              <button
-                id="viewPipelineBtn"
-                type="button"
-                class="px-3.5 py-2 rounded-md bg-[#0d1530] hover:bg-[#152047] border border-[#243261] text-xs font-medium text-[#cbd5e1] transition-colors cursor-pointer"
-              >
-                View pipeline
-              </button>
-            </div>
-          </article>
-          <!-- CAREER PIPELINE WIDGET (new in CA6) -->
-          <article id="career-pipeline-card" class="cos-card p-5 sm:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
-              <div class="flex items-center gap-2.5">
-                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M3 7h18M6 12h12M10 17h4" />
+            <div class="mt-3.5 space-y-3">
+              <div class="flex items-start gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8] mt-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
                 </svg>
-                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Career pipeline</h3>
-                <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300"><!--FREEDA_CAREER_BADGE--></span>
+                <div class="min-w-0">
+                  <div class="text-[13px] font-mono text-[#f8fafc] truncate">agent.py</div>
+                  <div class="text-xs text-[#7f8ca8]">Modified 10m ago</div>
+                </div>
+              </div>
+
+              <div class="flex items-start gap-2.5">
+                <svg class="w-4 h-4 text-amber-400 mt-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+                <div class="min-w-0">
+                  <div class="text-[13px] font-mono text-[#f8fafc] truncate">local_qwen_client.py</div>
+                  <div class="text-xs text-[#7f8ca8]">Modified 2h ago</div>
+                </div>
               </div>
             </div>
-            <div id="careerPipelineList" class="mt-4 divide-y divide-[#1e294f]">
-              <!--FREEDA_CAREER_ROWS-->
+          </div>
+
+          <div class="mt-4 pt-1">
+            <a href="#daily-rhythm" class="inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors">
+              <span>Reveal all</span>
+              <span aria-hidden="true">&rarr;</span>
+            </a>
+          </div>
+        </article>
+        <!-- 3. JIRA -->
+        <article data-widget="jira" class="cos-card p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium uppercase tracking-wider text-[#7f8ca8]">JIRA</span>
+              <span class="px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/30 text-[11px] font-mono text-indigo-300">
+                Sprint 42
+              </span>
             </div>
-            <form id="careerLinkForm" class="mt-4 flex items-center gap-2">
-              <input
-                id="careerLinkInput"
-                type="url"
-                placeholder="Paste a job link to score and add…"
-                class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]"
-              />
-              <button type="submit" class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0">
-                Add link
-              </button>
-            </form>
-          </article>
+
+            <div class="mt-3.5 space-y-3">
+              <div class="flex items-start gap-2.5">
+                <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-mono text-emerald-400 shrink-0">
+                  Done
+                </span>
+                <div class="min-w-0">
+                  <div class="text-[13px] font-semibold text-[#f8fafc]">CORE-412</div>
+                  <div class="text-xs text-[#7f8ca8] truncate">Live turn refresh state</div>
+                </div>
+              </div>
+
+              <div class="flex items-start gap-2.5">
+                <span class="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/30 text-[11px] font-mono text-amber-300 shrink-0">
+                  In Rev
+                </span>
+                <div class="min-w-0">
+                  <div class="text-[13px] font-semibold text-[#f8fafc]">CORE-419</div>
+                  <div class="text-xs text-[#7f8ca8] truncate">Slash tool command p...</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-1">
+            <button
+              type="button"
+              data-trigger-prompt="Check Jira updates"
+              data-trigger-tool="Jira"
+              class="telemetry-action-btn inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors cursor-pointer"
+            >
+              <span>View board</span>
+              <span aria-hidden="true">&rarr;</span>
+            </button>
+          </div>
+        </article>
             </div>
             <div class="xl:col-span-5 space-y-5">
           <!-- 08:00 Plan for Today Card -->
-          <article id="plan-today-card" class="cos-card p-5 flex flex-col justify-between">
+          <article id="plan-today-card" data-widget="plan-today" class="cos-card p-5 flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2.5 text-xs tracking-wider uppercase">
@@ -907,6 +893,8 @@
                 </form>
               </div>
 
+              <div id="ak5BoardCard"><!--FREEDA_AK5_BOARD_CARD--></div>
+
               <!-- GOALS -->
               <div class="mt-4">
                 <div class="flex items-center justify-between pb-1.5 border-b border-[#1e294f]">
@@ -952,35 +940,12 @@
           </article>
             </div>
           </div>
-          <!-- CAREER ROLE MODAL (CA8.1): opened by "+ About This Role" -->
-          <div id="careerRoleModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="careerRoleModalTitle">
-            <div id="careerRoleBackdrop" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
-            <div class="relative mx-auto my-6 w-[min(780px,94vw)] max-h-[88vh] overflow-hidden rounded-xl border border-[#243261] bg-[#0b1330] shadow-2xl flex flex-col">
-              <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#1e294f]">
-                <div class="min-w-0">
-                  <p class="text-[11px] uppercase tracking-wider text-[#7f8ca8]">About this role</p>
-                  <h3 id="careerRoleModalTitle" class="text-[17px] font-semibold text-[#f8fafc] truncate">Role</h3>
-                </div>
-                <button id="careerRoleClose" type="button" aria-label="Close" class="w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">✕</button>
-              </div>
-              <div class="px-5 pt-2 border-b border-[#1e294f]">
-                <div role="tablist" class="flex gap-1">
-                  <button id="careerTabAbout" type="button" role="tab" aria-selected="true" class="px-3 py-2 text-xs font-medium text-[#38bdf8] border-b-2 border-sky-400">About This Role</button>
-                  <button id="careerTabTailored" type="button" role="tab" aria-selected="false" class="hidden px-3 py-2 text-xs font-medium text-[#7f8ca8] hover:text-[#cbd5e1]">Tailored</button>
-                  <button id="careerTabForm" type="button" role="tab" aria-selected="false" class="hidden px-3 py-2 text-xs font-medium text-[#7f8ca8] hover:text-[#cbd5e1]">Form</button>
-                </div>
-              </div>
-              <div id="careerRoleBody" class="px-5 py-4 overflow-y-auto text-sm text-[#cbd5e1]">
-                <p class="text-xs text-[#7f8ca8]">Loading…</p>
-              </div>
-            </div>
-          </div>
         </section>
 
         <section data-subview="calendar" class="sub-panel hidden space-y-5" aria-label="calendar">
           <div class="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
           <!-- CALENDAR & MEETINGS WIDGET -->
-          <article id="calendar-meetings-card" class="cos-card p-5 sm:p-6">
+          <article id="calendar-meetings-card" data-widget="calendar" class="cos-card p-5 sm:p-6">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
               <div class="flex items-center gap-2.5">
                 <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1030,7 +995,7 @@
             <span id="cal-state" hidden data-refresh="<!--FREEDA_CALENDAR_REFRESH-->"></span>
           </article>
           <!-- REMINDERS WIDGET -->
-          <article id="reminders-widget-card" class="cos-card p-5 sm:p-6">
+          <article id="reminders-widget-card" data-widget="reminders" class="cos-card p-5 sm:p-6">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
               <div class="flex items-center gap-2.5">
                 <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1088,7 +1053,7 @@
 
         <section data-subview="inbox" class="sub-panel hidden space-y-5" aria-label="inbox">
         <!-- 1. EMAIL INBOX — native widget, matching the other cos-cards -->
-        <article id="email-inbox-card" class="cos-card p-5 sm:p-6 sm:col-span-2 lg:col-span-4">
+        <article id="email-inbox-card" data-widget="inbox" class="cos-card p-5 sm:p-6 sm:col-span-2 lg:col-span-4">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
             <div class="flex items-center gap-2.5">
               <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1244,7 +1209,7 @@
           </a>
           </div>
 
-          <div id="approvals-actions" class="space-y-3">
+          <div id="approvals-actions" data-widget="approvals-actions" class="space-y-3">
           <!-- PENDING APPROVALS (2) WITH STRAIGHT EDGES & BLUE APPROVE BUTTONS -->
           <div class="space-y-3">
             <div class="flex items-center justify-between">
@@ -1322,7 +1287,7 @@
               <span class="text-xs font-medium uppercase tracking-wider text-[#94a3b8]">WEEKLY RATIFICATION</span>
               <span class="text-xs text-sky-300 font-medium">Sundays @ 08:00</span>
             </div>
-          <article id="sunday-review-card" class="cos-card p-5 sm:p-6 flex flex-col justify-between">
+          <article id="sunday-review-card" data-widget="sunday-review" class="cos-card p-5 sm:p-6 flex flex-col justify-between">
             <div>
               <!-- Compact Header Matching Screenshot -->
               <div class="flex items-center justify-between gap-4">
@@ -1407,7 +1372,7 @@
                 <a href="#plan-today-card" class="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors">Open plan <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" /></svg></a>
               </article>
             </div>
-            <div id="approvals-ihsan" class="space-y-3">
+            <div id="approvals-ihsan" data-widget="ihsan-approvals" class="space-y-3">
               <span class="text-xs font-medium uppercase tracking-wider text-[#94a3b8]">IHSAN FUND</span>
               <article class="cos-card p-5">
                 <div class="text-[11px] font-mono uppercase tracking-wider text-[#7f8ca8]">Human control</div>
@@ -1425,9 +1390,135 @@
           </div>
         </section>
 
+        <section data-subview="career" class="sub-panel hidden space-y-5" aria-label="career">
+          <p class="text-xs text-[#7f8ca8]">Applications and follow-ups are only sent once you approve them in <a href="#approvals-actions" class="font-medium text-[#38bdf8] hover:text-sky-300 transition-colors">Pending Approvals &rarr;</a></p>
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            <div class="xl:col-span-7 space-y-5">
+          <!-- 06:00 Career Briefing Card -->
+          <article id="career-briefing-card" data-widget="career-briefing" class="cos-card p-5 flex flex-col justify-between">
+            <div>
+              <!-- Header Row: 06:00 CAREER BRIEFING + Ready for review -->
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 text-xs tracking-wider uppercase">
+                  <span class="font-mono text-[#7f8ca8]">06:00</span>
+                  <span class="font-medium text-[#7f8ca8]">CAREER BRIEFING</span>
+                </div>
+                <!--FREEDA_CAREER_STATUS-->
+              </div>
+
+              <!-- Ring Score + Role Details Row -->
+              <div class="mt-5 flex items-center gap-4">
+                <!-- Segmented Circular Gauge (9.2 match) -->
+                <div class="relative w-[76px] h-[76px] shrink-0 flex items-center justify-center">
+                  <svg class="w-full h-full -rotate-90" viewBox="0 0 84 84" aria-hidden="true">
+                    <circle cx="42" cy="42" r="35" fill="none" stroke="#18274d" stroke-width="4.5" stroke-dasharray="220" stroke-linecap="round" />
+                    <circle cx="42" cy="42" r="35" fill="none" stroke="#1d8cf8" stroke-width="4.5" stroke-dasharray="<!--FREEDA_CAREER_ARC-->" stroke-dashoffset="0" stroke-linecap="round" />
+                  </svg>
+                  <div class="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
+                    <span id="careerMatchScore" class="text-[19px] font-semibold text-[#f8fafc] tracking-tight"><!--FREEDA_CAREER_SCORE--></span>
+                    <span class="mt-1 text-[11px] font-normal text-[#7f8ca8]">match</span>
+                  </div>
+                </div>
+
+                <!-- Match Metadata -->
+                <div class="min-w-0">
+                  <div id="careerMatchCount" class="text-xs text-[#94a3b8]"><!--FREEDA_CAREER_COUNT--></div>
+                  <h4 id="careerRoleHeading" class="mt-1 text-[16px] font-semibold text-[#f8fafc] leading-snug truncate"><!--FREEDA_CAREER_ROLE--></h4>
+                  <p id="careerRoleSubtext" class="mt-1 text-xs text-[#7f8ca8] leading-relaxed"><!--FREEDA_CAREER_SUBTEXT--></p>
+                </div>
+              </div>
+
+              <!-- Expandable Matches / Draft Drawer inside Card -->
+              <div id="careerDrawer" class="hidden mt-4 p-3 rounded-md bg-[#091128]/90 border border-[#1e294f] text-xs space-y-2.5"><!--FREEDA_CAREER_DRAWER--></div>
+            </div>
+
+            <!-- Shortlisted roles live inside the briefing widget (0179). -->
+            <div id="careerShortlisted" class="mt-4">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h5 class="text-[11px] uppercase tracking-wider text-[#7f8ca8]">Shortlisted roles</h5>
+                <span class="text-[11px] text-[#7f8ca8]"><!--FREEDA_CAREER_ACTIVE_BADGE--></span>
+              </div>
+              <div class="space-y-3">
+                <!--FREEDA_CAREER_CARDS-->
+              </div>
+            </div>
+
+            <!-- Bottom Outlined Action Buttons -->
+            <div class="mt-5 flex items-center gap-2.5">
+              <button
+                id="reviewMatchesBtn"
+                type="button"
+                class="px-3.5 py-2 rounded-md bg-[#0c1636] hover:bg-[#12214f] border border-[#1d5ba8] text-xs font-medium text-[#38bdf8] transition-colors cursor-pointer"
+              >
+                Review matches
+              </button>
+              <button
+                id="viewPipelineBtn"
+                type="button"
+                class="px-3.5 py-2 rounded-md bg-[#0d1530] hover:bg-[#152047] border border-[#243261] text-xs font-medium text-[#cbd5e1] transition-colors cursor-pointer"
+              >
+                View pipeline
+              </button>
+            </div>
+          </article>
+            </div>
+            <div class="xl:col-span-5 space-y-5">
+          <!-- CAREER PIPELINE WIDGET (new in CA6) -->
+          <article id="career-pipeline-card" data-widget="career-pipeline" class="cos-card p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 7h18M6 12h12M10 17h4" />
+                </svg>
+                <h3 class="text-[15px] font-semibold text-[#f8fafc]">Career pipeline</h3>
+                <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300"><!--FREEDA_CAREER_BADGE--></span>
+              </div>
+            </div>
+            <div id="careerPipelineList" class="mt-4 divide-y divide-[#1e294f]">
+              <!--FREEDA_CAREER_ROWS-->
+            </div>
+            <form id="careerLinkForm" class="mt-4 flex items-center gap-2">
+              <input
+                id="careerLinkInput"
+                type="url"
+                placeholder="Paste a job link to score and add…"
+                class="flex-1 px-3 py-1.5 rounded bg-[#061634] border border-[#1e294f] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#2d88ff]"
+              />
+              <button type="submit" class="px-3 py-1.5 rounded btn-approve text-xs font-medium cursor-pointer shrink-0">
+                Add link
+              </button>
+            </form>
+          </article>
+            </div>
+          </div>
+          <!-- CAREER ROLE MODAL (CA8.1): opened by "+ About This Role" -->
+          <div id="careerRoleModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="careerRoleModalTitle">
+            <div id="careerRoleBackdrop" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+            <div class="relative mx-auto my-6 w-[min(780px,94vw)] max-h-[88vh] overflow-hidden rounded-xl border border-[#243261] bg-[#0b1330] shadow-2xl flex flex-col">
+              <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#1e294f]">
+                <div class="min-w-0">
+                  <p class="text-[11px] uppercase tracking-wider text-[#7f8ca8]">About this role</p>
+                  <h3 id="careerRoleModalTitle" class="text-[17px] font-semibold text-[#f8fafc] truncate">Role</h3>
+                </div>
+                <button id="careerRoleClose" type="button" aria-label="Close" class="w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">✕</button>
+              </div>
+              <div class="px-5 pt-2 border-b border-[#1e294f]">
+                <div role="tablist" class="flex gap-1">
+                  <button id="careerTabAbout" type="button" role="tab" aria-selected="true" class="px-3 py-2 text-xs font-medium text-[#38bdf8] border-b-2 border-sky-400">About This Role</button>
+                  <button id="careerTabTailored" type="button" role="tab" aria-selected="false" class="hidden px-3 py-2 text-xs font-medium text-[#7f8ca8] hover:text-[#cbd5e1]">Tailored</button>
+                  <button id="careerTabForm" type="button" role="tab" aria-selected="false" class="hidden px-3 py-2 text-xs font-medium text-[#7f8ca8] hover:text-[#cbd5e1]">Form</button>
+                </div>
+              </div>
+              <div id="careerRoleBody" class="px-5 py-4 overflow-y-auto text-sm text-[#cbd5e1]">
+                <p class="text-xs text-[#7f8ca8]">Loading…</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section data-subview="ihsan" class="sub-panel hidden space-y-5" aria-label="ihsan">
           <!-- IHSAN FUND SECTION — the ihsan-demo-dashboard rebuilt as native widgets -->
-          <section id="ihsan-fund" aria-label="Ihsan Fund" class="space-y-4">
+          <section id="ihsan-fund" data-widget="ihsan-fund" data-collapsible="ihsan" data-default="closed" aria-label="Ihsan Fund" class="collapsible collapsed space-y-4">
             <div class="flex flex-wrap items-center gap-2.5">
               <svg class="w-5 h-5 text-[#38bdf8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
@@ -1435,8 +1526,10 @@
               <h2 class="text-[15px] font-semibold text-[#f8fafc]">Ihsan Fund</h2>
               <span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">Demo data</span>
               <span class="text-[11px] font-mono text-[#7f8ca8]">Executive overview · refreshed 9:49 A.M. EAT</span>
+            <button type="button" data-collapse-toggle aria-expanded="false" aria-controls="ihsan-body" class="collapse-toggle btn-secondary ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer"><span data-collapse-label>Show details</span><svg class="collapse-chevron w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg></button>
             </div>
-
+            <div data-collapse-summary class="collapse-summary flex flex-wrap items-center gap-2"></div>
+            <div id="ihsan-body" class="collapse-body"><div class="collapse-inner space-y-4">
             <!-- Priority counts -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div class="cos-card p-4">
@@ -1548,6 +1641,8 @@
                 <p class="mt-3 text-[10px] text-[#7f8ca8]">Activity is illustrative. Production audit retention is not implemented in this demo.</p>
               </article>
             </div>
+          
+            </div></div>
           </section>
         </section>
         </div>
@@ -1581,7 +1676,7 @@
         <!-- LEFT/CENTER COLUMN (8 cols) -->
         <div class="lg:col-span-8 space-y-5">
           <!-- LIVE SITUATION 3-COLUMN CARD -->
-          <article class="cos-card accent-left-blue p-5 sm:p-6">
+          <article data-widget="live-situation" class="cos-card accent-left-blue p-5 sm:p-6">
             <div class="flex items-center justify-between gap-2 pb-4 border-b border-[#1e294f]">
               <div class="flex items-center gap-2.5">
                 <span class="w-2 h-2 rounded-full bg-[#38bdf8]"></span>
@@ -1634,7 +1729,7 @@
         <!-- RIGHT GOVERNANCE RAIL (4 cols): WEEKLY REVIEW, LESSONS LEARNED, BUDGET, SELF DIGEST -->
         <aside class="lg:col-span-4 space-y-5">
           <!-- WEEKLY REVIEW CALLOUT CARD -->
-          <article class="cos-card p-5 border-[#2d88ff]/45">
+          <article data-widget="weekly-review" class="cos-card p-5 border-[#2d88ff]/45">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-semibold uppercase tracking-wider text-[#38bdf8]">WEEKLY REVIEW</span>
               <span class="text-xs font-mono text-[#7fa4d4]">Sunday 08:00</span>
@@ -1651,7 +1746,7 @@
           </article>
 
           <!-- LESSONS LEARNED (5 ACTIVE) -->
-          <div class="space-y-2.5">
+          <div data-widget="lessons-learned" class="space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-medium uppercase tracking-wider text-[#94a3b8]">LESSONS LEARNED</span>
               <span class="px-2 py-0.5 rounded-md bg-[#131c3d] border border-[#2b3867] text-[11px] font-mono text-[#cbd5e1]">
@@ -1682,7 +1777,7 @@
           </div>
 
           <!-- BUDGET CARD ($0.42 / $0.50) -->
-          <div class="space-y-2.5">
+          <div data-widget="budget" class="space-y-2.5">
             <div class="text-xs font-medium uppercase tracking-wider text-[#94a3b8]">BUDGET</div>
             <article class="cos-card p-4">
               <div class="flex items-center justify-between text-xs">
@@ -1704,7 +1799,7 @@
           </div>
 
           <!-- SELF DIGEST CARD -->
-          <div class="space-y-2.5">
+          <div data-widget="self-digest" class="space-y-2.5">
             <div class="text-xs font-medium uppercase tracking-wider text-[#94a3b8]">SELF DIGEST</div>
             <article class="cos-card p-4 space-y-2.5 text-xs">
               <div class="flex items-center justify-between">
@@ -1746,7 +1841,7 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <!-- 07:00 Daily Reflection Card -->
-          <article id="daily-reflection-card" class="cos-card p-5 flex flex-col justify-between">
+          <article id="daily-reflection-card" data-widget="daily-reflection" class="cos-card p-5 flex flex-col justify-between">
             <div>
               <div class="flex items-center gap-2.5 text-xs tracking-wider uppercase">
                 <span class="font-mono text-[#7f8ca8]">07:00</span>
@@ -1807,7 +1902,7 @@
           </article>
           <div class="lg:col-span-2 flex [&>*]:flex-1">
         <!-- 23:00 Lessons Sweep Bar -->
-        <div class="cos-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div data-widget="lessons-sweep" class="cos-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="flex items-start sm:items-center gap-3.5">
             <div class="px-2.5 py-1.5 rounded bg-[#091128] border border-[#1e294f] text-xs font-mono font-semibold text-sky-400 shrink-0">
               23:00
@@ -1832,22 +1927,23 @@
       <!-- =================================================================== -->
       <!-- 2. THE WEEKLY RHYTHM (SUNDAY RETROSPECTIVE, WONDERS & BUDGET)       -->
       <!-- =================================================================== -->
-      <div id="weekly-rhythm" class="space-y-4">
+      <div id="weekly-rhythm" data-widget="weekly-rhythm" data-collapsible="weekly" data-default="closed" class="collapsible collapsed space-y-4">
         <div class="flex items-center justify-between">
           <h3 class="text-base sm:text-lg font-semibold text-white flex items-center gap-2">
             <span>The Weekly Rhythm</span>
             <span class="text-xs font-normal text-[#7f8ca8]">Every Sunday @ 08:00</span>
           </h3>
-          <a href="#sunday-review-card" class="text-xs text-sky-300 hover:text-sky-200 font-medium transition-colors">Ratify in Pending Approvals &rarr;</a>
+          <div class="flex items-center gap-3"><a href="#sunday-review-card" class="text-xs text-sky-300 hover:text-sky-200 font-medium transition-colors">Ratify in Pending Approvals &rarr;</a><button type="button" data-collapse-toggle aria-expanded="false" aria-controls="weekly-body" class="collapse-toggle btn-secondary  inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer"><span data-collapse-label>Show details</span><svg class="collapse-chevron w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg></button></div>
         </div>
 
-
+<div data-collapse-summary class="collapse-summary flex flex-wrap items-center gap-2"></div>
+        <div id="weekly-body" class="collapse-body"><div class="collapse-inner space-y-4">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <!-- Sunday Review moved to Your Brief > Pending Approvals -->
           <!-- Right Column: Weekly Research Digest (Wonders) + Weekly Budget Panel (5 cols) -->
           <div class="lg:col-span-12 grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
             <!-- Wonders Widget -->
-            <article class="cos-card p-5 flex-1 flex flex-col justify-between">
+            <article data-widget="wonders" class="cos-card p-5 flex-1 flex flex-col justify-between">
               <div>
                 <!-- Header: Four-point sparkle icon + WONDERS -->
                 <div class="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[#94a3b8]">
@@ -1947,7 +2043,7 @@
             </article>
 
             <!-- Weekly Budget Panel -->
-            <article class="cos-card p-5">
+            <article data-widget="weekly-budget" class="cos-card p-5">
               <div class="flex items-center justify-between">
                 <span class="px-2.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-medium text-emerald-300">
                   Router Budget Panel
@@ -1973,6 +2069,7 @@
             </article>
           </div>
         </div>
+        </div></div>
       </div>
     </section>
   </main>
@@ -2171,7 +2268,7 @@
       const pageViews = { home: 'view-home', brief: 'view-brief', assistant: 'view-assistant' };
       const pageTitles = { brief: 'Your Brief', assistant: 'Your Assistant' };
       const subLabels = {
-        brief: 'Brief', calendar: 'Calendar & Reminders', inbox: 'Inbox',
+        brief: 'Brief', calendar: 'Calendar & Reminders', inbox: 'Inbox', career: 'Career Assistant',
         approvals: 'Pending Approvals', ihsan: 'Ihsan Assistant'
       };
       const pageBar = document.getElementById('pageBar');
@@ -2307,7 +2404,8 @@
         go(host ? host.getAttribute('data-view') : 'home',
            subEl ? subEl.getAttribute('data-subview') : undefined,
            { keepScroll: true, after: function () {
-               target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+               const wait = expandAround(target) ? 300 : 0;
+               setTimeout(function () { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, wait);
              } });
       });
 
@@ -2433,10 +2531,12 @@
           window.parent.postMessage({ freeda: 'career', action: action, id: id || '', url: url || '' }, '*');
         }
       }
-      document.querySelectorAll('.career-action-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
+      document.addEventListener('click', function (e) {
+        const btn = e.target.closest && e.target.closest('.career-action-btn');
+        if (!btn || btn.disabled) return;
+        (function () {
           careerAction(btn.dataset.careerAction, btn.dataset.careerId);
-        });
+        })();
       });
       const careerLinkForm = document.getElementById('careerLinkForm');
       const careerLinkInput = document.getElementById('careerLinkInput');
@@ -2705,8 +2805,9 @@
         const msg = Object.assign({ freeda: 'career', action: action, req: roleReq }, extra || {});
         if (window.parent && window.parent !== window) window.parent.postMessage(msg, '*');
       }
-      document.querySelectorAll('.career-about-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () { openRoleModal(btn.dataset.careerRole); });
+      document.addEventListener('click', function (e) {
+        const btn = e.target.closest && e.target.closest('.career-about-btn');
+        if (btn) openRoleModal(btn.dataset.careerRole);
       });
       // Tab switching and the delegated actions (Generate / Save / Apply). The
       // buttons are re-rendered after each reply, so listen on the container.
@@ -2791,8 +2892,10 @@
       });
 
       // 2. Plan Card Background Sub-Agent Execution Approvals
-      document.querySelectorAll('.plan-approve-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
+      document.addEventListener('click', function (e) {
+        const btn = e.target.closest && e.target.closest('.plan-approve-btn');
+        if (!btn || btn.disabled) return;
+        (function () {
           const row = btn.closest('.plan-task-row');
           const ring = row ? row.querySelector('.plan-status-ring') : null;
           btn.disabled = true;
@@ -2811,16 +2914,18 @@
               ring.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>';
             }
           }, 800);
-        });
+        })();
       });
 
-      document.querySelectorAll('.plan-expand-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
+      document.addEventListener('click', function (e) {
+        const btn = e.target.closest && e.target.closest('.plan-expand-btn');
+        if (!btn || btn.disabled) return;
+        (function () {
           const detailEl = document.getElementById(btn.dataset.planDetail);
           if (detailEl) {
             detailEl.classList.toggle('hidden');
           }
-        });
+        })();
       });
 
       // Assignee Filter Tabs & Show More Toggles in Plan for Today
@@ -2852,14 +2957,16 @@
         });
       });
 
-      document.querySelectorAll('.my-task-checkbox').forEach(function (checkbox) {
-        checkbox.addEventListener('change', function () {
+      document.addEventListener('change', function (e) {
+        const checkbox = e.target.closest && e.target.closest('.my-task-checkbox');
+        if (!checkbox || checkbox.disabled) return;
+        (function () {
           const label = checkbox.parentElement ? checkbox.parentElement.querySelector('.my-task-label') : null;
           if (label) {
             label.classList.toggle('line-through', checkbox.checked);
             label.classList.toggle('text-[#64748b]', checkbox.checked);
           }
-        });
+        })();
       });
 
       // 3. Calendar & Meetings Prep Brief, Join, and Confirm Slot Controls
@@ -2869,14 +2976,16 @@
       const closeMeetingDrawerBtn = document.getElementById('closeMeetingDrawerBtn');
       const confirmAppointmentBtn = document.getElementById('confirmAppointmentBtn');
 
-      document.querySelectorAll('.meeting-prep-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
+      document.addEventListener('click', function (e) {
+        const btn = e.target.closest && e.target.closest('.meeting-prep-btn');
+        if (!btn || btn.disabled) return;
+        (function () {
           if (meetingBriefDrawer && meetingBriefTitle && meetingBriefNotes) {
             meetingBriefTitle.textContent = 'Pre-Meeting Brief · ' + btn.dataset.meetingPrep;
             meetingBriefNotes.textContent = btn.dataset.meetingNotes || '';
             meetingBriefDrawer.classList.remove('hidden');
           }
-        });
+        })();
       });
 
       if (closeMeetingDrawerBtn && meetingBriefDrawer) {
@@ -2885,11 +2994,13 @@
         });
       }
 
-      document.querySelectorAll('.meeting-join-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
+      document.addEventListener('click', function (e) {
+        const btn = e.target.closest && e.target.closest('.meeting-join-btn');
+        if (!btn || btn.disabled) return;
+        (function () {
           btn.textContent = 'In Session';
           btn.className = 'meeting-join-btn px-3 py-1.5 rounded bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-xs font-medium';
-        });
+        })();
       });
 
       if (confirmAppointmentBtn) {
@@ -2987,27 +3098,24 @@
         });
       }
 
-      bellRows().forEach(function (row) {
+      function bindBellRow(row) {
         row.addEventListener('click', function (e) {
           if (e.target.closest('.notif-bell-dismiss-btn')) return;
           if (row.dataset.notifUnread === 'false') return;
           readNotificationEverywhere(row.dataset.notifId);
           notifyHost('read', row.dataset.notifId);
         });
-      });
-
-      if (notifBellList) {
-        notifBellList.querySelectorAll('.notif-bell-dismiss-btn').forEach(function (btn) {
+        const btn = row.querySelector('.notif-bell-dismiss-btn');
+        if (btn) {
           btn.addEventListener('click', function (e) {
             e.stopPropagation();
-            const row = btn.closest('.notif-bell-row');
-            if (!row) return;
             notifyHost('delete', row.dataset.notifId);
             row.remove();
             syncBellState();
           });
-        });
+        }
       }
+      bellRows().forEach(bindBellRow);
 
       if (notifBellMarkAll) {
         notifBellMarkAll.addEventListener('click', function (e) {
@@ -3170,11 +3278,13 @@
 
       document.querySelectorAll('.plan-task-row').forEach(bindTaskRowEvents);
 
-      document.querySelectorAll('.goal-delete-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
+      document.addEventListener('click', function (e) {
+        const btn = e.target.closest && e.target.closest('.goal-delete-btn');
+        if (!btn || btn.disabled) return;
+        (function () {
           const row = btn.closest('.goal-row');
           if (row) { notifyTasks('delete_goal', row.dataset.goalId); row.remove(); }
-        });
+        })();
       });
 
       const toggleAddTaskBtn = document.getElementById('toggleAddTaskBtn');
@@ -3654,6 +3764,355 @@
         });
       }
 
+      // =========================================================================
+      // AT A GLANCE chips (Your Brief): read live from the widgets themselves
+      // =========================================================================
+      function textOf(el) { return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : ''; }
+      function firstNum(str) { const m = /(\d+)/.exec(str || ''); return m ? Number(m[1]) : null; }
+      function firstText(root, sels) {
+        for (let i = 0; i < sels.length; i++) {
+          const el = root.querySelector(sels[i]);
+          if (el && textOf(el)) return textOf(el);
+        }
+        return textOf(root);
+      }
+      function readGlance() {
+        const g = {};
+        // Unread mail
+        const state = document.getElementById('inbox-state');
+        const live = state && state.getAttribute('data-mode') === 'live';
+        const box = document.getElementById(live ? 'inbox-reply-live' : 'inbox-reply-demo');
+        const rows = box ? Array.prototype.filter.call(box.children, function (c) { return c.nodeType === 1; }) : [];
+        const badgeN = firstNum(textOf(document.getElementById('inboxBadge')));
+        const mailN = badgeN !== null ? badgeN : rows.length;
+        g.mail = { value: String(mailN), zero: mailN === 0,
+          sub: mailN === 0 ? 'Inbox is clear' : (rows[0] ? firstText(rows[0], ['.truncate']).slice(0, 48) : 'Waiting for review') };
+        // Next meeting
+        const cal = document.querySelectorAll('#calendarList .cal-row');
+        if (!cal.length) {
+          g.meeting = { value: 'None', zero: true, sub: 'No meetings today' };
+        } else {
+          const t = textOf(cal[0]);
+          const tm = /\b\d{1,2}(?::\d{2})?\s?(?:AM|PM)\b/i.exec(t);
+          const title = firstText(cal[0], ['.cal-title', '.meeting-title', '.font-medium', '.truncate']);
+          g.meeting = { value: tm ? tm[0].toUpperCase() : 'Next', zero: false,
+            sub: (tm ? title.replace(tm[0], '') : title).replace(/^[\s\u00b7\-\u2013\u2014]+/, '').trim().slice(0, 48) };
+        }
+        // Tasks due (open tasks in the plan)
+        const trows = document.querySelectorAll('.plan-task-row');
+        let open = 0, firstTask = '';
+        trows.forEach(function (r) {
+          if (r.dataset.taskDone !== 'true') {
+            open += 1;
+            if (!firstTask) firstTask = firstText(r, ['.task-title']).slice(0, 48);
+          }
+        });
+        if (!trows.length) { const n = firstNum(textOf(document.getElementById('tasksCountLabel'))); open = n === null ? 0 : n; }
+        g.tasks = { value: String(open), zero: open === 0, sub: open ? (firstTask || 'Open in your plan') : 'Nothing open' };
+        // Reminders due
+        const rrows = document.querySelectorAll('.reminder-row[data-reminder-done="false"]');
+        let due = rrows.length;
+        if (!document.querySelectorAll('.reminder-row').length) {
+          const n = firstNum(textOf(document.getElementById('remindersDueBadge'))); due = n === null ? 0 : n;
+        }
+        g.reminders = { value: String(due), zero: due === 0,
+          sub: due ? (rrows[0] ? firstText(rrows[0], ['.reminder-title']).slice(0, 48) : 'Due today') : 'Nothing due' };
+        return g;
+      }
+      function refreshGlance() {
+        const g = readGlance();
+        Object.keys(g).forEach(function (key) {
+          const chip = document.querySelector('#briefGlance [data-glance="' + key + '"]');
+          if (!chip) return;
+          chip.querySelector('[data-glance-value]').textContent = g[key].value;
+          chip.querySelector('[data-glance-sub]').textContent = g[key].sub || '\u00a0';
+          chip.classList.toggle('glance-zero', !!g[key].zero);
+        });
+      }
+      let glanceTimer = null;
+      function queueGlance() { clearTimeout(glanceTimer); glanceTimer = setTimeout(refreshGlance, 60); }
+      if (window.MutationObserver) {
+        const glanceObs = new MutationObserver(queueGlance);
+        ['email-inbox-card', 'calendar-meetings-card', 'reminders-widget-card', 'plan-today-card'].forEach(function (id) {
+          const el = document.getElementById(id);
+          if (el) glanceObs.observe(el, { subtree: true, childList: true, characterData: true,
+            attributes: true, attributeFilter: ['data-task-done', 'data-reminder-done', 'data-mode'] });
+        });
+      }
+      refreshGlance();
+
+      // =========================================================================
+      // COLLAPSIBLE WIDGETS: Ihsan Fund, Weekly Rhythm (state remembered)
+      // =========================================================================
+      const summaryBuilders = {
+        ihsan: function (root) {
+          const out = [];
+          root.querySelectorAll('.collapse-inner .grid.grid-cols-2 > .cos-card').forEach(function (c) {
+            if (c.children.length >= 2) out.push([textOf(c.children[0]), textOf(c.children[1])]);
+          });
+          return out;
+        },
+        weekly: function (root) {
+          const t = textOf(root);
+          const out = [];
+          const wk = /This week:\s*(\$[\d.,]+)/i.exec(t);
+          if (wk) out.push(['Router budget this week', wk[1]]);
+          const cap = /(?:Flat-rate cap|cap):\s*(\$[\d.,]+)/i.exec(t);
+          if (cap) out.push(['Cap', cap[1]]);
+          const wonders = root.querySelectorAll('.wonder-source-btn').length;
+          if (wonders) out.push(['Wonders', String(wonders)]);
+          return out;
+        }
+      };
+      function refreshSummaries() {
+        document.querySelectorAll('[data-collapsible]').forEach(function (el) {
+          const box = el.querySelector(':scope > [data-collapse-summary]');
+          const build = summaryBuilders[el.getAttribute('data-collapsible')];
+          if (!box || !build) return;
+          box.textContent = '';
+          build(el).forEach(function (pair) {
+            const chip = document.createElement('span');
+            chip.className = 'px-2.5 py-1 rounded bg-[#091128] border border-[#1e294f] text-[11px] text-[#94a3b8]';
+            chip.appendChild(document.createTextNode(pair[0] + ' '));
+            const v = document.createElement('span');
+            v.className = 'text-white font-medium';
+            v.textContent = pair[1];
+            chip.appendChild(v);
+            box.appendChild(chip);
+          });
+        });
+      }
+      function setCollapsed(el, collapsed, persist) {
+        el.classList.toggle('collapsed', collapsed);
+        const btn = el.querySelector('[data-collapse-toggle]');
+        const body = el.querySelector(':scope > .collapse-body');
+        if (btn) {
+          btn.setAttribute('aria-expanded', String(!collapsed));
+          const label = btn.querySelector('[data-collapse-label]');
+          if (label) label.textContent = collapsed ? 'Show details' : 'Hide details';
+        }
+        if (body) { if (collapsed) body.setAttribute('inert', ''); else body.removeAttribute('inert'); }
+        if (persist) {
+          try { localStorage.setItem('freedaCollapse:' + el.getAttribute('data-collapsible'), collapsed ? '1' : '0'); } catch (e) {}
+        }
+      }
+      // Open a collapsed widget that contains `target` (not remembered: it's a jump, not a choice).
+      function expandAround(target) {
+        const host = target.closest ? target.closest('[data-collapsible].collapsed') : null;
+        if (!host) return false;
+        setCollapsed(host, false, false);
+        return true;
+      }
+      document.documentElement.classList.add('no-anim');
+      document.querySelectorAll('[data-collapsible]').forEach(function (el) {
+        let stored = null;
+        try { stored = localStorage.getItem('freedaCollapse:' + el.getAttribute('data-collapsible')); } catch (e) {}
+        const collapsed = stored === null ? el.getAttribute('data-default') !== 'open' : stored === '1';
+        setCollapsed(el, collapsed, false);
+      });
+      refreshSummaries();
+      setTimeout(function () { document.documentElement.classList.remove('no-anim'); }, 80);
+      document.addEventListener('click', function (e) {
+        const btn = e.target.closest && e.target.closest('[data-collapse-toggle]');
+        if (!btn) return;
+        const el = btn.closest('[data-collapsible]');
+        if (el) setCollapsed(el, !el.classList.contains('collapsed'), true);
+      });
+
+      // =========================================================================
+      // SIDE PANEL collapse (desktop), remembered
+      // =========================================================================
+      const briefSide = document.getElementById('briefSide');
+      const sideCollapseBtn = document.getElementById('sideCollapseBtn');
+      function setSideCollapsed(c, persist) {
+        if (!briefSide || !sideCollapseBtn) return;
+        briefSide.classList.toggle('side-collapsed', c);
+        sideCollapseBtn.setAttribute('aria-expanded', String(!c));
+        const label = c ? 'Expand side panel' : 'Collapse side panel';
+        sideCollapseBtn.setAttribute('aria-label', label);
+        sideCollapseBtn.title = label;
+        if (persist) { try { localStorage.setItem('freedaSideCollapsed', c ? '1' : '0'); } catch (e) {} }
+      }
+      (function () {
+        let c = false;
+        try { c = localStorage.getItem('freedaSideCollapsed') === '1'; } catch (e) {}
+        setSideCollapsed(c, false);
+      })();
+      if (sideCollapseBtn) {
+        sideCollapseBtn.addEventListener('click', function () {
+          setSideCollapsed(!briefSide.classList.contains('side-collapsed'), true);
+        });
+      }
+
+      // =========================================================================
+      // PER-WIDGET REFRESH: the host can update one [data-widget] in place.
+      // The new markup is merged into the live DOM (not swapped in), so
+      // existing nodes keep their handlers, focus, typed text, open drawers,
+      // collapse state and scroll position. Only genuinely new nodes are bound.
+      //   window.parent.postMessage({ freeda: 'widget', name: 'reminders', html: '<article data-widget="reminders">...' }, '*')
+      //   window.parent.postMessage({ freeda: 'widgets', widgets: { inbox: '...', calendar: '...' } }, '*')
+      //   or call FreedaHome.refreshWidget(name, html) directly
+      // =========================================================================
+      const srvAttrs = new WeakMap();   // what the host last rendered for each element
+      function snapAttrs(el) {
+        const o = {};
+        for (let i = 0; i < el.attributes.length; i++) o[el.attributes[i].name] = el.attributes[i].value;
+        srvAttrs.set(el, o);
+      }
+      function snapTree(root) {
+        if (root.nodeType !== 1) return;
+        snapAttrs(root);
+        root.querySelectorAll('*').forEach(snapAttrs);
+      }
+      document.querySelectorAll('[data-widget]').forEach(snapTree);
+
+      const KEY_ATTRS = ['id', 'data-task-id', 'data-reminder-id', 'data-cal-id', 'data-notif-id', 'data-goal-id', 'data-career-id', 'data-gate-id'];
+      function keyOf(n) {
+        if (n.nodeType !== 1) return '';
+        for (let i = 0; i < KEY_ATTRS.length; i++) {
+          const v = n.getAttribute(KEY_ATTRS[i]);
+          if (v) return KEY_ATTRS[i] + '=' + v;
+        }
+        return '';
+      }
+      function sameKind(a, b) {
+        return a.nodeType === b.nodeType && (a.nodeType !== 1 || a.tagName === b.tagName);
+      }
+      function classSet(str) { return new Set(String(str || '').split(/\s+/).filter(Boolean)); }
+      // Three-way merge: server's new value wins unless the page changed that attribute itself.
+      function mergeAttrs(oldEl, newEl) {
+        const snap = srvAttrs.get(oldEl) || {};
+        const names = {};
+        for (let i = 0; i < oldEl.attributes.length; i++) names[oldEl.attributes[i].name] = 1;
+        for (let i = 0; i < newEl.attributes.length; i++) names[newEl.attributes[i].name] = 1;
+        Object.keys(names).forEach(function (name) {
+          const cur = oldEl.getAttribute(name);
+          const next = newEl.getAttribute(name);
+          if (name === 'class') {
+            const base = classSet(snap['class'] !== undefined ? snap['class'] : next);
+            const have = classSet(cur), want = classSet(next);
+            const out = new Set(want);
+            have.forEach(function (c) { if (!base.has(c)) out.add(c); });      // page added it
+            base.forEach(function (c) { if (!have.has(c)) out.delete(c); });   // page removed it
+            const val = Array.from(out).join(' ');
+            if (val !== (cur || '')) oldEl.setAttribute('class', val);
+            return;
+          }
+          const pageChanged = snap[name] !== undefined ? cur !== snap[name] : false;
+          if (pageChanged) return;
+          if (next === null) { if (cur !== null) oldEl.removeAttribute(name); }
+          else if (cur !== next) oldEl.setAttribute(name, next);
+        });
+        snapAttrs(newEl);
+        srvAttrs.set(oldEl, srvAttrs.get(newEl));
+      }
+      function syncControl(oldEl, newEl) {
+        const tag = oldEl.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return;
+        if (document.activeElement === oldEl) return;
+        if (tag === 'INPUT' && (oldEl.type === 'checkbox' || oldEl.type === 'radio')) {
+          if (oldEl.checked === oldEl.defaultChecked) oldEl.checked = newEl.checked;
+        } else if (oldEl.value === oldEl.defaultValue) {
+          oldEl.value = newEl.value;
+        }
+      }
+      function morphNode(oldN, newN, added) {
+        if (oldN.nodeType === 3 || oldN.nodeType === 8) {
+          if (oldN.nodeValue !== newN.nodeValue) oldN.nodeValue = newN.nodeValue;
+          return;
+        }
+        if (oldN.nodeType !== 1) return;
+        if (oldN.tagName === 'SCRIPT' || oldN.tagName === 'IFRAME' || oldN.hasAttribute('data-morph-skip')) return;
+        mergeAttrs(oldN, newN);
+        syncControl(oldN, newN);
+        morphChildren(oldN, newN, added);
+      }
+      function morphChildren(oldP, newP, added) {
+        const oldKids = Array.prototype.slice.call(oldP.childNodes);
+        const newKids = Array.prototype.slice.call(newP.childNodes);
+        const keyed = {};
+        oldKids.forEach(function (n) { const k = keyOf(n); if (k && !keyed[k]) keyed[k] = n; });
+        const used = new Set();
+        let cursor = 0, anchor = null;
+        newKids.forEach(function (nn) {
+          const k = keyOf(nn);
+          let match = null;
+          if (k) {
+            if (keyed[k] && !used.has(keyed[k])) match = keyed[k];
+          } else {
+            while (cursor < oldKids.length && (used.has(oldKids[cursor]) || keyOf(oldKids[cursor]))) cursor += 1;
+            const c = oldKids[cursor];
+            if (c && sameKind(c, nn)) { match = c; cursor += 1; }
+          }
+          let node;
+          if (match) { used.add(match); morphNode(match, nn, added); node = match; }
+          else { node = nn; if (nn.nodeType === 1) added.push(nn); }
+          const before = anchor ? anchor.nextSibling : oldP.firstChild;
+          if (before !== node) oldP.insertBefore(node, before);
+          anchor = node;
+        });
+        oldKids.forEach(function (n) { if (!used.has(n) && n.parentNode === oldP) oldP.removeChild(n); });
+      }
+      function eachMatch(root, sel, fn) {
+        if (root.nodeType !== 1) return;
+        if (root.matches(sel)) fn(root);
+        root.querySelectorAll(sel).forEach(fn);
+      }
+      // Rows that carry their own handlers are bound when they first appear.
+      function bindNewNodes(nodes) {
+        nodes.forEach(function (n) {
+          snapTree(n);
+          eachMatch(n, '.reminder-row', bindReminderRowEvents);
+          eachMatch(n, '.plan-task-row', bindTaskRowEvents);
+          eachMatch(n, '.cal-row', bindCalDelete);
+          eachMatch(n, '.notif-bell-row', bindBellRow);
+        });
+      }
+      function widgetNames() {
+        return Array.prototype.map.call(document.querySelectorAll('[data-widget]'), function (el) {
+          const v = el.closest('[data-view]');
+          const s = el.closest('[data-subview]');
+          return { name: el.getAttribute('data-widget'), view: v ? v.getAttribute('data-view') : 'home', section: s ? s.getAttribute('data-subview') : null };
+        });
+      }
+      function refreshWidget(name, html) {
+        const el = document.querySelector('[data-widget="' + String(name).replace(/"/g, '') + '"]');
+        if (!el || typeof html !== 'string') return false;
+        const tpl = document.createElement('template');
+        tpl.innerHTML = html.trim();
+        const incoming = tpl.content.firstElementChild;
+        if (!incoming || incoming.tagName !== el.tagName) return false;
+        const added = [];
+        morphNode(el, incoming, added);
+        bindNewNodes(added);
+        refreshApprovals();
+        refreshGlance();
+        refreshSummaries();
+        if (name === 'inbox' && window.__freedaInboxApply) window.__freedaInboxApply();
+        if (name === 'notifications') syncBellState();
+        document.dispatchEvent(new CustomEvent('freeda:widget-updated', { detail: { name: name } }));
+        return true;
+      }
+      window.addEventListener('message', function (e) {
+        if (e.source !== window.parent && e.source !== window) return;
+        const m = e.data;
+        if (!m || typeof m !== 'object') return;
+        if (m.freeda === 'widget' && m.name) refreshWidget(m.name, m.html);
+        else if (m.freeda === 'widgets' && m.widgets && typeof m.widgets === 'object') {
+          Object.keys(m.widgets).forEach(function (k) { refreshWidget(k, m.widgets[k]); });
+        }
+      });
+      window.FreedaHome = {
+        widgets: widgetNames,
+        refreshWidget: refreshWidget,
+        refreshWidgets: function (map) { return Object.keys(map || {}).map(function (k) { return refreshWidget(k, map[k]); }); },
+        go: function (view, section) { go(view, section); },
+        setCollapsed: function (key, collapsed) {
+          const el = document.querySelector('[data-collapsible="' + key + '"]');
+          if (el) setCollapsed(el, !!collapsed, true);
+        }
+      };
+
     })();
   </script>
   <script>
@@ -3699,12 +4158,15 @@
       }
       var refreshBtn = document.getElementById('inboxRefreshBtn');
       var live = document.getElementById('inbox-reply-live');
-      if (mode === 'live') {
+      function applyInboxMode() {
+        mode = state.getAttribute('data-mode') || 'demo';
+        var on = mode === 'live';
         var demo = document.getElementById('inbox-reply-demo');
-        if (demo) demo.classList.add('hidden');
-        if (live) live.classList.remove('hidden');
-        if (refreshBtn) refreshBtn.classList.remove('hidden');
+        if (demo) demo.classList.toggle('hidden', on);
+        if (live) live.classList.toggle('hidden', !on);
+        if (refreshBtn) refreshBtn.classList.toggle('hidden', !on);
       }
+      applyInboxMode();
       // "Show more": reveal the .inbox-extra rows and remember the state across a
       // Home re-render (localStorage survives the iframe being rebuilt).
       var moreBtn = document.getElementById('inboxMoreBtn');
@@ -3728,6 +4190,7 @@
         });
       }
       if (wantExpanded) setInboxExpanded(true);
+      window.__freedaInboxApply = function () { applyInboxMode(); setInboxExpanded(wantExpanded); };
       if (refreshBtn) {
         refreshBtn.addEventListener('click', function () { notifyInbox('refresh'); });
       }
