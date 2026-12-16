@@ -1,3 +1,19 @@
+## 2026-12-16 — Daily brief wired into the homepage's "Your Brief" cards
+
+- Why: the Claude homepage's "Your brief for today is ready (5 items)" card and the
+  "Today's Briefing" rows were **static mock text**, not the real brief.
+- What changed: `freeda_core/brief.py` gains `brief_lines()` (one shared wording source
+  for the Markdown and the cards); `home_html` injects the real brief into
+  `window.__freedaBriefHtml` (JSON-encoded) for the design's "Your brief" tool card, and
+  fills `<!--FREEDA_BRIEF_CAREER-->` / `<!--FREEDA_BRIEF_REFLECTION-->` in the "Today's
+  Briefing" rows; `workspace_home_claude.html` uses the payload and the markers instead
+  of the hardcoded sample.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_brief.py` (**28 passed**); rendering `home_html`
+  shows the real brief in both cards and leaves no unfilled markers.
+- Rollback: revert the commit.
+- References: decision 0202.
+
 ## 2026-12-16 — Daily brief: accurate career line and surfaced calendar failures
 
 - Why: the generated brief said "4 new matches" when zero roles matched, "1 drafts", and

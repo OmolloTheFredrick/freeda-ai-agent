@@ -231,6 +231,42 @@ def _write_today_brief() -> None:
         "Top: Senior AI Engineer @ TechCorp (9.2).\n")
 
 
+def _write_structured_brief() -> None:
+    """Write today's brief with full sections (bullets/rows need real values)."""
+    day = brief.local_day()
+    data = brief.compose(sources=_sources())
+    data["day"] = day
+    paths.write_private(paths.principal_root("owner") / "briefs" / f"{day}.md",
+                        brief.render(data))
+    paths.write_private(paths.principal_root("owner") / "briefs" / f"{day}.json",
+                        json.dumps(data))
+
+
+def test_brief_lines_shared_wording():
+    rows = dict(brief.brief_lines(brief.compose(now=_eat(hour=9), sources=_sources())))
+    assert rows["Approvals"] == "5 waiting (2 actions, 3 proposals)."
+    assert rows["Inbox"] == "3 priority threads awaiting review."
+    assert rows["Calendar"] == "2 sessions today, the first at 10:30."
+
+
+def test_home_bullets_html_renders_the_brief(freeda_home, monkeypatch):
+    import workspace
+
+    monkeypatch.setenv("FREEDA_DAILY_BRIEF", "1")
+    _write_structured_brief()
+    html = workspace._brief_bullets_html()
+    assert "Your brief for today is ready (" in html
+    assert "5 items" in html
+    assert "Senior AI Engineer @ TechCorp (9.2)" in html
+
+
+def test_home_bullets_html_empty_without_the_flag(freeda_home, monkeypatch):
+    import workspace
+
+    monkeypatch.delenv("FREEDA_DAILY_BRIEF", raising=False)
+    assert workspace._brief_bullets_html() == ""
+
+
 def test_home_card_is_empty_without_the_flag(freeda_home, monkeypatch):
     import workspace
 
@@ -258,3 +294,5 @@ def test_home_page_fills_every_marker(tmp_path, freeda_home, monkeypatch):
     page = workspace.WorkspaceApi().home_html()
     assert not re.findall(r"<!--FREEDA_[A-Z0-9_]+-->", page)
     assert "Daily brief" in page
+    assert "window.__freedaBriefHtml" in page       # the design card is wired
+    assert "across 3 projects" not in page          # the design's mock brief is gone

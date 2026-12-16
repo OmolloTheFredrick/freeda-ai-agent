@@ -400,6 +400,8 @@
   </style>
 </head>
 <body class="min-h-screen w-full bg-[#061634] relative flex flex-col justify-between selection:bg-sky-500/25 selection:text-sky-100">
+  <!-- Real daily brief for the "Your brief" tool card (JSON-encoded by home_html) -->
+  <script>window.__freedaBriefHtml = <!--FREEDA_BRIEF_JSON-->;</script>
 
   <!-- Page bar: appears on the Your Brief / Your Assistant pages, with the back-to-home button -->
   <div id="pageBar" class="hidden fixed top-0 inset-x-0 z-30 backdrop-blur-md bg-[#061634]/80 border-b border-[#143d75]/70">
@@ -718,7 +720,7 @@
                   <div class="min-w-0">
                     <div class="text-[14px] font-medium text-[#f8fafc]">Career Discovery</div>
                     <p class="text-xs text-[#7f8ca8] truncate">
-                      5 new matches. Top: Senior AI Engineer @ TechCorp (9.2). 3 drafts ready.
+                      <!--FREEDA_BRIEF_CAREER-->
                     </p>
                   </div>
                 </div>
@@ -739,7 +741,7 @@
                   <div class="min-w-0">
                     <div class="text-[14px] font-medium text-[#f8fafc]">Yesterday&rsquo;s Reflection</div>
                     <p class="text-xs text-[#7f8ca8] truncate">
-                      14 turns across 3 projects. Learned: Pin mcp&lt;2. 2 open items remain.
+                      <!--FREEDA_BRIEF_REFLECTION-->
                     </p>
                   </div>
                 </div>
@@ -2133,14 +2135,8 @@
         brief: {
           badge: 'Your Brief',
           page: 'brief', sub: 'brief',
-          html: '<p class="text-[#cbd5e1]">Your brief for today is ready (<span class="text-white font-medium">5 items</span>):</p>' +
-                '<ul class="list-disc pl-5 space-y-1 text-xs text-[#94a3b8]">' +
-                '<li><span class="text-slate-200">Approvals:</span> {{approvals}}.</li>' +
-                '<li><span class="text-slate-200">Inbox:</span> 3 priority threads awaiting review.</li>' +
-                '<li><span class="text-slate-200">Calendar:</span> 2 sessions today, the first at 10:30 AM.</li>' +
-                '<li><span class="text-slate-200">Career Discovery:</span> 5 new matches. Top: Senior AI Engineer @ TechCorp (9.2). 3 drafts ready.</li>' +
-                '<li><span class="text-slate-200">Yesterday\'s Reflection:</span> 14 turns across 3 projects. Learned: Pin mcp&lt;2. 2 open items remain.</li>' +
-                '</ul>'
+          html: (window.__freedaBriefHtml
+                 || '<p class="text-[#cbd5e1]">Your brief is not ready yet.</p>')
         },
         inbox: {
           badge: 'Gmail Summary',

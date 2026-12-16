@@ -290,42 +290,38 @@ def compose(now: Optional[float] = None, *,
     }
 
 
-def render(data: dict[str, Any]) -> str:
-    """The brief as Markdown."""
-    day = str(data.get("day") or "")
+def brief_lines(data: dict[str, Any]) -> list[tuple[str, str]]:
+    """The five ``(label, text)`` lines — the one place the wording lives.
+
+    Both the Markdown render and the Home/design cards build from this, so the
+    wording never drifts between surfaces.
+    """
     approvals = data.get("approvals") or {}
     inbox = data.get("inbox") or {}
     calendar = data.get("calendar") or {}
     career = data.get("career") or {}
     reflection = data.get("reflection") or {}
 
-    lines = [f"# Daily brief — {day} ({data.get('timezone') or timezone_name()})",
-             f"_{data.get('headline') or ''}_", ""]
-
-    approvals_line = (f"- **Approvals:** {approvals.get('total', 0)} waiting "
+    approvals_text = (f"{approvals.get('total', 0)} waiting "
                       f"({approvals.get('actions', 0)} actions, "
                       f"{approvals.get('proposals', 0)} proposals).")
-    lines.append(approvals_line)
-
     if inbox.get("error") and not inbox.get("count"):
-        lines.append(f"- **Inbox:** unavailable ({_one_line(inbox.get('error'))}).")
+        inbox_text = f"unavailable ({_one_line(inbox.get('error'))})."
     else:
-        lines.append(f"- **Inbox:** {inbox.get('count', 0)} priority threads "
-                     "awaiting review.")
+        inbox_text = f"{inbox.get('count', 0)} priority threads awaiting review."
 
     cal_count = int(calendar.get("count") or 0)
     if cal_count:
         first = calendar.get("first")
         when = f", the first at {first}" if first else ""
-        lines.append(f"- **Calendar:** {cal_count} session"
-                     f"{'s' if cal_count != 1 else ''} today{when}.")
+        calendar_text = f"{cal_count} session{'s' if cal_count != 1 else ''} today{when}."
     elif calendar.get("error"):
-        lines.append(f"- **Calendar:** unavailable ({calendar['error']}).")
+        calendar_text = f"unavailable ({calendar['error']})."
     else:
-        lines.append("- **Calendar:** no sessions today.")
+        calendar_text = "no sessions today."
 
     if not career.get("ready"):
-        lines.append("- **Career Discovery:** no briefing today.")
+        career_text = "no briefing today."
     else:
         matches = int(career.get("matches") or 0)
         new = int(career.get("new") or 0)
@@ -333,20 +329,31 @@ def render(data: dict[str, Any]) -> str:
         drafts_txt = f"{drafts} draft{'s' if drafts != 1 else ''} ready"
         if matches:
             top = f" Top: {career.get('top')}." if career.get("top") else ""
-            lines.append(f"- **Career Discovery:** {matches} "
-                         f"match{'es' if matches != 1 else ''} today.{top} "
-                         f"{drafts_txt}.")
+            career_text = (f"{matches} match{'es' if matches != 1 else ''} today."
+                           f"{top} {drafts_txt}.")
         else:
-            lines.append(f"- **Career Discovery:** no role met the threshold today "
-                         f"({new} new posting{'s' if new != 1 else ''}). {drafts_txt}.")
+            career_text = (f"no role met the threshold today ({new} new posting"
+                           f"{'s' if new != 1 else ''}). {drafts_txt}.")
 
     if not reflection.get("ready"):
-        lines.append("- **Yesterday's Reflection:** none saved.")
+        reflection_text = "none saved."
     else:
-        learned = f" Learned: {reflection.get('learned')}." if reflection.get("learned") else ""
-        lines.append(f"- **Yesterday's Reflection:** {reflection.get('turns', 0)} turns."
-                     f"{learned} {reflection.get('open', 0)} open items remain.")
-    return "\n".join(lines) + "\n"
+        learned = (f" Learned: {reflection.get('learned')}."
+                   if reflection.get("learned") else "")
+        reflection_text = (f"{reflection.get('turns', 0)} turns.{learned} "
+                           f"{reflection.get('open', 0)} open items remain.")
+    return [("Approvals", approvals_text), ("Inbox", inbox_text),
+            ("Calendar", calendar_text), ("Career Discovery", career_text),
+            ("Yesterday's Reflection", reflection_text)]
+
+
+def render(data: dict[str, Any]) -> str:
+    """The brief as Markdown."""
+    day = str(data.get("day") or "")
+    out = [f"# Daily brief — {day} ({data.get('timezone') or timezone_name()})",
+           f"_{data.get('headline') or ''}_", ""]
+    out += [f"- **{label}:** {text}" for label, text in brief_lines(data)]
+    return "\n".join(out) + "\n"
 
 
 def maybe_run(now: Optional[float] = None, *,

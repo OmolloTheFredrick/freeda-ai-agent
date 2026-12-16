@@ -4981,6 +4981,61 @@ def _tasks_html() -> dict[str, Any]:
     return fragment
 
 
+def _brief_saved() -> Optional[dict[str, Any]]:
+    """Today's saved brief (``FREEDA_DAILY_BRIEF``), or ``None``. Never raises."""
+    try:
+        from freeda_core import brief
+
+        if not brief.enabled():
+            return None
+        return brief.read()
+    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
+        return None
+
+
+def _brief_lines_map() -> dict[str, str]:
+    """The brief's lines keyed by label (empty when there is no brief)."""
+    saved = _brief_saved()
+    if not saved:
+        return {}
+    try:
+        from freeda_core import brief
+
+        return {label: text for label, text in brief.brief_lines(saved)}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _brief_bullets_html() -> str:
+    """The brief as the Home design's bullet list, for the "Your brief" card."""
+    saved = _brief_saved()
+    if not saved:
+        return ""
+    import html as _html
+
+    try:
+        from freeda_core import brief
+
+        rows = brief.brief_lines(saved)
+    except Exception:  # noqa: BLE001
+        return ""
+    items = "".join(
+        '<li><span class="text-slate-200">' + _html.escape(label) + ':</span> '
+        + _html.escape(text) + '</li>' for label, text in rows)
+    return ('<p class="text-[#cbd5e1]">Your brief for today is ready '
+            '(<span class="text-white font-medium">' + str(len(rows))
+            + ' items</span>):</p>'
+            '<ul class="list-disc pl-5 space-y-1 text-xs text-[#94a3b8]">'
+            + items + '</ul>')
+
+
+def _brief_row_text(label: str) -> str:
+    """One brief line's text (escaped) for a design card row."""
+    import html as _html
+
+    return _html.escape(_brief_lines_map().get(label, ""))
+
+
 def _brief_card_html() -> str:
     """The Home daily-brief card: today's saved brief (``FREEDA_DAILY_BRIEF``).
 
@@ -4989,14 +5044,7 @@ def _brief_card_html() -> str:
     """
     import html as _html
 
-    try:
-        from freeda_core import brief
-
-        if not brief.enabled():
-            return ""
-        saved = brief.read()
-    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
-        return ""
+    saved = _brief_saved()
     if not saved:
         return ""
     day = _html.escape(str(saved.get("day") or ""))
@@ -7197,6 +7245,12 @@ class WorkspaceApi:
         page = page.replace("<!--FREEDA_GOAL_OPTIONS-->", tasks["goal_options"], 1)
         page = page.replace("<!--FREEDA_AK5_BOARD_CARD-->", tasks["ak5_board"], 1)
         page = page.replace("<!--FREEDA_BRIEF-->", _brief_card_html(), 1)
+        page = page.replace("<!--FREEDA_BRIEF_JSON-->",
+                            json.dumps(_brief_bullets_html()).replace("<", "\\u003c"), 1)
+        page = page.replace("<!--FREEDA_BRIEF_CAREER-->",
+                            _brief_row_text("Career Discovery"), 1)
+        page = page.replace("<!--FREEDA_BRIEF_REFLECTION-->",
+                            _brief_row_text("Yesterday's Reflection"), 1)
         calendar = _calendar_html()
         page = page.replace("<!--FREEDA_CALENDAR-->", calendar["rows"], 1)
         page = page.replace("<!--FREEDA_CALENDAR_BADGE-->", calendar["badge"], 1)
