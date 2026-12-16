@@ -14,7 +14,7 @@ import os
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from . import paths, redact
 
@@ -23,6 +23,12 @@ MAX_TEXT = 280
 DEFAULT_SNOOZE_MINUTES = 60
 #: The shortest calendar block a reminder may occupy (the Home agenda floors here).
 MIN_BLOCK_MINUTES = 15
+_TRUE = {"1", "true", "yes", "on"}
+
+
+def loop_enabled() -> bool:
+    """The due-reminder loop is off unless ``FREEDA_REMINDERS_LOOP`` is a true word."""
+    return str(os.environ.get("FREEDA_REMINDERS_LOOP") or "").strip().lower() in _TRUE
 
 
 def _block_minutes(value: Any) -> int:
@@ -139,6 +145,7 @@ def edit(principal: Any, rid: str, *, text: Optional[str] = None,
         item["text"] = clean
     if due is not None:
         item["due"] = _epoch(due)
+        item.pop("notified_at", None)  # a new due time fires again
     if done is not None:
         item["done"] = bool(done)
     if duration_minutes is not None:
@@ -182,6 +189,7 @@ def snooze(principal: Any, rid: str, minutes: int = DEFAULT_SNOOZE_MINUTES,
     item = items[index]
     item["due"] = now_ts + max(1, int(minutes)) * 60
     item["done"] = False
+    item.pop("notified_at", None)  # a snoozed reminder fires again
     item["updated"] = now_ts
     items[index] = item
     _write(items)
@@ -203,3 +211,34 @@ def due(*, now: Optional[float] = None) -> list[dict[str, Any]]:
 
 def due_count(*, now: Optional[float] = None) -> int:
     return len([item for item in _read() if not item.get("done")])
+
+
+def fire_due(*, announce: Optional[Callable[[dict], None]] = None,
+             deliver: Optional[Callable[[dict], None]] = None,
+             now: Optional[float] = None) -> list[dict[str, Any]]:
+    """Fire each due, un-notified reminder exactly once (the scheduler's writer).
+
+    ``announce`` publishes the event and ``deliver`` pushes it to the surfaces;
+    either may be ``None``. Delivery runs before the reminder is stamped
+    ``notified_at`` (and ``updated``), so a fired reminder never fires twice;
+    :func:`snooze` and a changed ``due`` clear the stamp so it fires again.
+    Returns the items fired.
+    """
+    now_ts = float(now if now is not None else time.time())
+    items = _read()
+    fired: list[dict[str, Any]] = []
+    for item in items:
+        if item.get("done") or item.get("notified_at"):
+            continue
+        if float(item.get("due") or 0) > now_ts:
+            continue
+        if announce is not None:
+            announce(item)
+        if deliver is not None:
+            deliver(item)
+        item["notified_at"] = int(now_ts)
+        item["updated"] = int(now_ts)
+        fired.append(item)
+    if fired:
+        _write(items)
+    return fired

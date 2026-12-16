@@ -117,6 +117,9 @@ tick, `freeda_core.reminders.due(now)`, emit `reminder.due`, deliver one notice 
 `recent_notices.emit([notice], push=push_event, notify=recent_notices.desktop_notify)`,
 and stamp `notified_at`. `snooze`/`edit(due=…)` clear `notified_at`. Tests with a frozen
 clock prove fire-once and the snooze reset.
+**Shipped (2026-12-17): decision 0218** — implemented as `reminders.fire_due` (one
+read + deliver + stamp) called by `mobile_bridge._reminders_loop`; the loop announces
+`reminder.due` on the EV1 bus and delivers through `recent_notices.emit`.
 
 Each phase: tests green against your own baseline, `CHANGELOG.md` + a decision record,
 `docs/TOOLS.md` if a tool changes, and the **owner restarts** the bridge afterwards.

@@ -1890,6 +1890,57 @@ async def _notices_loop() -> None:
         await asyncio.sleep(recent_notices.interval())
 
 
+# ---------------------------------------------------------------------------
+# Owner reminders (EV2): fire each due reminder once, through the notice sinks.
+# ---------------------------------------------------------------------------
+_REMINDERS_INTERVAL = 30.0
+
+
+def _announce_reminder(item: dict) -> None:
+    """Publish ``reminder.due`` to the owner's hooks (the bus is off by default)."""
+    from freeda_core import events
+
+    events.emit("reminder.due", reminder=item)
+
+
+def _deliver_reminder(item: dict) -> None:
+    """Banner + phone push for one due reminder."""
+    import recent_notices
+
+    notice = {
+        "label": "Reminder",
+        "detail": str(item.get("text") or "")[:120],
+        "tone": "warning",
+        "icon": "bell",
+        "source": "Reminder",
+    }
+    recent_notices.emit([notice], push=push_event,
+                        notify=recent_notices.desktop_notify)
+
+
+async def _reminders_loop() -> None:
+    """Fire each due reminder once: an event + a banner + a phone push (EV2).
+
+    Off unless ``FREEDA_REMINDERS_LOOP`` is on. The reminders file is shared, so a
+    reminder added on any surface fires here, in the bridge, whichever process
+    created it.
+    """
+    from freeda_core import reminders
+
+    await asyncio.sleep(45)  # let startup settle, like _notices_loop
+    while True:
+        try:
+            if reminders.loop_enabled():
+                await asyncio.to_thread(
+                    reminders.fire_due,
+                    announce=_announce_reminder, deliver=_deliver_reminder)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the loop must never die
+            log(f"Reminders skipped: {type(exc).__name__}: {exc}")
+        await asyncio.sleep(_REMINDERS_INTERVAL)
+
+
 def request_restart(reason: str = "requested", delay: float = 1.0) -> bool:
     """Schedule an in-place restart. False if one is already on its way."""
     global RESTARTING
@@ -2696,6 +2747,7 @@ async def main():
     pm_task = None
     notices_task = None
     brief_task = None
+    reminders_task = None
     try:
         await api_runner.setup()
         api_site = web.TCPSite(api_runner, "0.0.0.0", PORT + 1)
@@ -2724,6 +2776,8 @@ async def main():
             _events.load_hooks()
         except Exception:  # noqa: BLE001 - a bad hook must not stop startup
             pass
+        # EV2: fire each due reminder once (FREEDA_REMINDERS_LOOP, off by default).
+        reminders_task = asyncio.create_task(_reminders_loop())
         # Photos and documents arrive as base64 inside chat.send.
         async with websockets.serve(handle_client, "0.0.0.0", PORT,
                                     max_size=MAX_FRAME_BYTES) as server:
@@ -2760,6 +2814,10 @@ async def main():
             with contextlib.suppress(Exception):
                 notices_task.cancel()
                 await notices_task
+        if reminders_task is not None:
+            with contextlib.suppress(Exception):
+                reminders_task.cancel()
+                await reminders_task
         if api_started:
             await api_runner.cleanup()
 

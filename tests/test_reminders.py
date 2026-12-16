@@ -86,3 +86,46 @@ def test_tool_round_trip(rem_path):
     assert reminders_tools.RemindersTool._run(
         "delete", {"action": "delete", "id": rows[0]["id"]}).is_error is False
     assert store.items() == []
+
+
+def test_loop_enabled_reads_the_flag(monkeypatch):
+    monkeypatch.delenv("FREEDA_REMINDERS_LOOP", raising=False)
+    assert store.loop_enabled() is False
+    monkeypatch.setenv("FREEDA_REMINDERS_LOOP", "1")
+    assert store.loop_enabled() is True
+
+
+def test_fire_due_fires_once(rem_path):
+    item = store.add(OWNER, "Standup", NOW + 60, now=NOW)
+    seen = []
+    fired = store.fire_due(
+        announce=lambda i: seen.append(("event", i["id"])),
+        deliver=lambda i: seen.append(("notice", i["id"])),
+        now=NOW + 120)
+    assert [i["id"] for i in fired] == [item["id"]]
+    assert seen == [("event", item["id"]), ("notice", item["id"])]
+    assert store.fire_due(now=NOW + 120) == []  # already stamped
+
+
+def test_fire_due_skips_done_and_future(rem_path):
+    done = store.add(OWNER, "Done", NOW + 60, now=NOW)
+    store.set_done(OWNER, done["id"])
+    future = store.add(OWNER, "Future", NOW + 3600, now=NOW)
+    assert store.fire_due(now=NOW + 120) == []
+    assert {r["id"] for r in store.items()} == {done["id"], future["id"]}
+
+
+def test_snooze_and_edit_reset_the_fire_once_marker(rem_path):
+    item = store.add(OWNER, "Pill", NOW + 60, now=NOW)
+    store.fire_due(now=NOW + 120)
+    assert store.fire_due(now=NOW + 120) == []
+    store.snooze(OWNER, item["id"], 30, now=NOW + 120)
+    assert [i["id"] for i in store.fire_due(now=NOW + 2000)] == [item["id"]]
+    # a changed due time resets the marker too
+    store.edit(OWNER, item["id"], due=NOW + 5000)
+    assert [i["id"] for i in store.fire_due(now=NOW + 6000)] == [item["id"]]
+
+
+def test_fire_due_works_without_sinks(rem_path):
+    store.add(OWNER, "Quiet", NOW + 60, now=NOW)
+    assert len(store.fire_due(now=NOW + 120)) == 1

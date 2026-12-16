@@ -1,3 +1,20 @@
+## 2026-12-17 — feat: due-reminder loop (EV2, 0218)
+
+- Why: EV2 of the reminder-events plan — make a due reminder actually reach the owner
+  (event + banner + phone push), once.
+- What changed: `freeda_core.reminders.fire_due()` (single read, deliver, stamp
+  `notified_at`) and `loop_enabled()`; `snooze` and `edit(due=…)` clear the marker so a
+  snoozed/re-dated reminder fires again; `mobile_bridge._reminders_loop` (30 s tick,
+  45 s settle) delivers through `recent_notices.emit(push=push_event,
+  notify=desktop_notify)` and emits `reminder.due` on the EV1 bus; the task is created in
+  `serve()` and cancelled in `finally`. New `tests/test_reminders.py` cases (5).
+- Flags: `FREEDA_REMINDERS_LOOP` (default off).
+- Verification (2026-12-17, `feat/ev1-events-bus`): targeted `test_reminders` +
+  `test_events` + `test_notifications` → **28 passed**; full suite **1,735 passed,
+  5 failed** vs baseline **1,730 passed, 5 failed** (same five pre-existing; +5 new).
+- Flag-off behaviour: unchanged — the loop does nothing.
+- Rollback: revert the loop, `fire_due`, `loop_enabled` and the marker pops.
+- References: decisions 0215, 0216, 0217, 0218.
 ## 2026-12-17 — feat: owner event bus + `notification.added` (EV1, 0217)
 
 - Why: EV1 of the reminder-events plan — the first code slice of the owner-hook track.
