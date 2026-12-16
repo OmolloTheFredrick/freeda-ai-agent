@@ -3,6 +3,11 @@
 Implementation plan v1, for a coding agent
 Date: 2026-11-25
 Builds on: Spec v2 (phases 0 to 7 built; 8a built; code-mode C1 to C5a built), FREEDA_MEMORY_TIERS.md, section 22 of the spec.
+
+Status (2026-12-17): **partial** — only the deterministic daily reflection (S2
+slice) is built; the scheduler, lessons engine, self-model/persona, user models and
+research engine are not. Status lives in `docs/IMPLEMENTATION_PLAN.md`; see
+decisions 0219 (status) and 0220 (CUR0).
 Scope of this document: a new track of work (called Track S below) that is independent of the numbered phases but depends on them.
 
 ---

@@ -1,3 +1,18 @@
+## 2026-12-17 — Docs: self-development status + CUR0 scope (0219, 0220)
+
+- Why: the owner asked how far self-learning/self-research had gone; the answer lived
+  only in code, and the S0–S8 track had no status entry.
+- What shipped: a status record and a scoped next slice — no code.
+  `docs/decisions/0219-self-development-track-status.md` (only the deterministic
+  reflection/S2 slice is built), `docs/decisions/0220-cur0-wonders-slice.md` (CUR0:
+  proposal-only wonders behind `FREEDA_CURIOSITY`, off, no research/loop), an S0–S8
+  entry in `IMPLEMENTATION_PLAN.md`, and a status pointer in the plan header.
+- Flags: none implemented (`FREEDA_CURIOSITY` is proposed, default off).
+- Verification (2026-12-17): checked the plan's §4 module list against the tree —
+  every module except `reflection.py` is absent; `tests/test_reflection.py` exists.
+  No code changed.
+- Rollback: n/a (docs only).
+- References: decisions 0027, 0219, 0220.
 ## 2026-12-17 — feat: due-reminder loop (EV2, 0218)
 
 - Why: EV2 of the reminder-events plan — make a due reminder actually reach the owner

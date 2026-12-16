@@ -1865,3 +1865,27 @@ Status: built 2026-12-16. Fixes the recurring
 - Open items: the owner flips `FREEDA_EVENTS`/`FREEDA_REMINDERS_LOOP` when ready; the
   cross-process event journal (option C) stays deferred.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_events.py tests/test_reminders.py tests/test_notifications.py -q`.
+
+### S0–S8 — Self-development (reflection → research → autonomy)   [status: partial — S2 reflection slice only]
+
+- Flag: `FREEDA_REFLECTION` (on; `0` disables) · Branch: `docs/self-development-status` · Commits: PENDING
+- What shipped: the deterministic daily reflection (`freeda_core/reflection.py`,
+  decision 0027) — an owner-only per-day page gathered from turns, git, media,
+  memories, tool calls and working notes, written 0600, with the headline as an
+  `event` and lessons as `lesson` memories; tools `reflection_run`/`reflection_get`,
+  loop `mobile_bridge._reflection_loop`, read by the daily brief. Adjacent tracks
+  that are not S: `freeda_core/tasks.py` (0157) and `freeda_core/sessions_store.py`
+  (0142).
+- Not built: S0 scheduler/autonomy, the S2 model-candidate lessons engine, S3
+  self-model/persona, S4 user models, S5 curiosity/research/`world.db`, S6 YouTube,
+  S7 planner/autonomous execution and S8 evals (`scripts/eval_self.py` absent).
+- Verification (2026-12-17): module presence checked against the plan's §4 list
+  (`scheduler`, `autonomy`, `lessons`, `self_model`, `persona`, `user_model`,
+  `curiosity`, `research`, `sources`, `graph`, `youtube`, `planner`, `briefing` —
+  all absent); no code changed in this status pass.
+- Flag-off behaviour: unchanged (no code touched).
+- Decisions: 0027, 0219, 0220.
+- Deviations from the plan: none shipped; CUR0 (0220) would run ahead of the plan's
+  S0-first order (owner decision DI1).
+- Open items: CUR0 scoped in 0220, not built; the S0 scheduler; the research engine.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_reflection.py -q`.
