@@ -1,3 +1,20 @@
+## 2026-12-17 — Launcher: minimize the big orb, first-click, dismiss-first
+
+- Why: the orb took two clicks to act (the first only focused the window) and could only be
+  closed, not tucked away; the external agent's drop had the fix.
+- What changed: `mini_orb` gains `set_minimized` (stacking skips a minimized widget),
+  `hide_panel`/`dismiss`/`orb_click` (dismiss-first), and `enable_first_mouse`
+  (`acceptsFirstMouse` for "Freeda"/"Freeda Launcher*"). `orb_widget` gets Minimize (**M**)
+  and Close icon buttons and hides the dev controls (**T** toggles). `freeda._minimize_orb`
+  hides the big orb while the launcher stays (or minimizes to the Dock with no launcher),
+  wired via `assistant.minimize`. The Home "Linked" section now calls `spec.links()` once
+  (it is a function, so `.length` was always 0).
+- Flags: none new.
+- Verification (2026-12-17): `tests/test_orb_minimize.py` (6 new); orb/launcher suites 67
+  passed; full suite **1,751 passed / 5 pre-existing failed**; `py_compile` + `ruff` clean.
+- Rollback: revert this commit.
+- References: decision 0227.
+
 ## 2026-12-17 — Home: the bell picks up a new notification within ~3 s, no restart
 
 - Why: the macOS banner fired on the bridge's first tick, but the Home bell only updated
