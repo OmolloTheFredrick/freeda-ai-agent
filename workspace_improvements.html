@@ -1897,6 +1897,13 @@
   })();
   window.HomeSync = HomeSync;
 
+  // Streamed Freeda replies for the Home reader modals: Python pushes batches
+  // here; they are relayed into the Home iframe, which owns the panels.
+  window.__freedaAssist = function (batch) {
+    const f = document.getElementById('homeFrame');
+    if (f && f.contentWindow) f.contentWindow.postMessage({ freeda: 'assist_event', batch: batch }, '*');
+  };
+
   async function showHome(btn) {
     const view = document.getElementById('homeView');
     const frame = document.getElementById('homeFrame');
@@ -1933,7 +1940,7 @@
     const msg = e && e.data;
     if (!msg || (msg.freeda !== 'notifications' && msg.freeda !== 'reminders'
                  && msg.freeda !== 'tasks' && msg.freeda !== 'calendar'
-                 && msg.freeda !== 'career' && msg.freeda !== 'inbox'
+                 && msg.freeda !== 'career' && msg.freeda !== 'inbox' && msg.freeda !== 'assist'
                  && msg.freeda !== 'outlook_calendar')) return;
     const frame = document.getElementById('homeFrame');
     if (frame && e.source && frame.contentWindow && e.source !== frame.contentWindow) return;
@@ -1996,6 +2003,35 @@
             { freeda: 'career_apply', req: msg.req, data: data || {} }, '*');
           return;   // the approval cards come through the broker, not a re-render
         }
+      } else if (msg.freeda === 'assist') {
+        // Reader-modal AI panel + full-email fetch. Read-only: never re-render Home.
+        const toFrame = function (m) {
+          if (frame && frame.contentWindow) frame.contentWindow.postMessage(m, '*');
+        };
+        if (msg.action === 'ask') {
+          let r = null;
+          try {
+            r = await bridgeCall('assist_ask', String(msg.sid || ''), String(msg.text || ''),
+              String(msg.context || ''), String(msg.selection || ''), String(msg.kind || 'item'));
+          } catch (err) { r = { ok: false, error: String(err) }; }
+          if (!r || !r.ok) {
+            toFrame({ freeda: 'assist_event', batch: [
+              ['chat', { id: msg.sid, type: 'error', error: (r && r.error) || 'Freeda did not answer' }],
+              ['chat', { id: msg.sid, type: 'done' }]] });
+          } else if (r.turn != null) {
+            toFrame({ freeda: 'assist_event', batch: [['turn', { id: msg.sid, turn: r.turn }]] });
+          }
+        } else if (msg.action === 'stop') {
+          await bridgeCall('assist_stop', String(msg.sid || ''));
+        } else if (msg.action === 'close') {
+          await bridgeCall('assist_close', String(msg.sid || ''));
+        } else if (msg.action === 'mail') {
+          let data = null;
+          try { data = await bridgeCall('inbox_message', msg.ref || {}); }
+          catch (err) { data = { ok: false, error: String(err) }; }
+          toFrame({ freeda: 'mail_detail', req: msg.req, data: data || {} });
+        }
+        return;
       } else if (msg.freeda === 'inbox') {
         if (msg.action === 'refresh') await bridgeCall('inbox_refresh');
       } else if (msg.freeda === 'outlook_calendar') {

@@ -1,3 +1,23 @@
+## 2026-12-17 — Home reader modals + Ask Freeda panel (merged)
+
+- Why: merge the `claude-workspace-home-modal-improv` UI/UX improvements onto
+  `feat/workspace-home-improvements`.
+- What changed: `workspace_home_claude.html` gains the email, review and role reader
+  modals, the reusable Freeda panel (streaming, Markdown, selection "Ask Freeda"),
+  the brief toolbar (Fold all / Review / Plan my day), per-row open affordances and
+  motion. `workspace-improved.py` gains `assist_ask/stop/close` and a source-aware
+  `inbox_message`. `workspace_improvements.html` gains the `__freedaAssist` relay and
+  the `assist`/`mail_detail` routing.
+- Safety: the item panel runs `chat_modes={"guest"}` (no tools, no memory), not
+  `chat` — the item is untrusted data.
+- Verification (2026-12-17): `tests/test_workspace_improved.py` **49 passed / 3
+  failed** (the same three pre-existing at baseline); Home-related tests
+  (`home_inbox`, `career_home`, `brief`, `m365_calendar`) **117 passed**; full suite
+  **1,645 passed / 5 failed** — the same five pre-existing (3 in
+  `test_workspace_improved.py`, proven identical at baseline, plus
+  `test_turn_recovery` and `test_coding_agents`).
+- Restart: the improved workspace (owner).
+- References: decision 0221.
 ## 2026-12-16 — AK5 2.x CLI: fix the board command, JSON output and the API path
 
 - Why: setting AK5 up (AK0) exposed that `freeda_core.ak5` called the CLI wrongly for
