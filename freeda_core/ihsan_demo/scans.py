@@ -10,8 +10,12 @@ Engagement demo material, not a Freeda product feature.
 """
 from __future__ import annotations
 
+import json
+import time
+from pathlib import Path
 from typing import Any, Optional
 
+from .. import paths
 from . import classification, fixtures, workflows
 from .policy import AuthorityGate
 
@@ -125,3 +129,90 @@ def current() -> dict[str, Any]:
     if isinstance(data, dict):
         return {"scans": data.get("scans") or {}, "deals": data.get("deals") or []}
     return {"scans": {}, "deals": []}
+
+
+#: The buckets that count as "flagged" — the ones a notice or pool entry is for.
+FLAGGED = ("needs_ceo", "possible_fraud")
+
+
+def _path() -> Path:
+    return fixtures.demo_root() / "scans.json"
+
+
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def save(data: dict[str, Any]) -> None:
+    """Write the scan set to ``scans.json`` (0600, under the demo root)."""
+    paths.write_private(_path(), json.dumps(data, indent=2) + "\n")
+
+
+def meta() -> dict[str, Any]:
+    """The saved scan metadata (last scan time, counts, read errors), or ``{}``."""
+    data = fixtures.load("scans")
+    if isinstance(data, dict) and isinstance(data.get("meta"), dict):
+        return dict(data["meta"])
+    return {}
+
+
+def scan_once(tenant: Any, *, deals: Optional[list[dict[str, Any]]] = None,
+              limit: Optional[int] = None) -> dict[str, Any]:
+    """Read the tenant's inbox, build records, merge them into ``scans.json``.
+
+    Reads ``tenant.messages()`` (the live inbox when the tenant is a
+    :class:`~freeda_core.ihsan_demo.live.LiveInbox`, the fixtures otherwise),
+    builds one record per email with the audit-silent :func:`build_scans`, and
+    merges them into the saved set so a rescan is idempotent:
+
+    - an email already recorded keeps its ``first_seen`` and gains a fresh
+      ``scanned_at``; only ids not previously saved are reported in ``added``;
+    - previously saved ids that have dropped out of the read window are kept
+      (pruning is a later slice), so the record does not shrink.
+
+    ``limit`` caps how many of the read messages are considered. ``deals``
+    defaults to ``tenant.documents()`` (the mock registers). Nothing here writes
+    the audit log: building records is not a gate decision.
+
+    Returns ``{"added", "flagged", "scanned_at", "errors"}`` — ``added`` is the
+    new ids, ``flagged`` the subset in a :data:`FLAGGED` bucket (the ids a later
+    slice announces), and ``errors`` the tenant's per-source read errors.
+    """
+    messages = list(tenant.messages() or [])
+    if limit:
+        messages = messages[:limit]
+    if deals is None:
+        deals = list(tenant.documents()) if hasattr(tenant, "documents") else None
+    built = build_scans(messages, deals)
+    errors = dict(getattr(tenant, "last_errors", None) or {})
+    saved = current()
+    previous = saved["scans"]
+
+    now = _now()
+    scans: dict[str, Any] = dict(previous)
+    added: list[str] = []
+    for mid, record in built["scans"].items():
+        row = dict(record)
+        row["scanned_at"] = now
+        prior = previous.get(mid)
+        if isinstance(prior, dict):
+            row["first_seen"] = prior.get("first_seen") or now
+        else:
+            row["first_seen"] = now
+            added.append(mid)
+        scans[mid] = row
+
+    counts = {name: sum(1 for row in scans.values()
+                        if str(row.get("bucket") or "") == name)
+              for name in ("needs_ceo", "agent_can_draft",
+                           "information_only", "possible_fraud")}
+    save({
+        "scans": scans,
+        "deals": built["deals"] or saved["deals"],
+        "meta": {"last_scan": now, "added": len(added), "counts": counts,
+                 "errors": errors},
+    })
+    flagged = [mid for mid in added
+               if str(scans[mid].get("bucket") or "") in FLAGGED]
+    return {"added": added, "flagged": flagged, "scanned_at": now,
+            "errors": errors}
