@@ -1827,6 +1827,37 @@ async def _brief_loop() -> None:
         await asyncio.sleep(900)
 
 
+async def _ihsan_scan_loop() -> None:
+    """Scan the live inbox for the Ihsan demo on a timer (FREEDA_IHSAN_SCAN_CYCLE).
+
+    One tick reads, records and — for new mail in a flagged bucket — raises a
+    notice and adds a Home notification; the first tick after a reset seeds
+    silently. Reads only: no approval card, no send. A failure is logged and
+    retried on the next tick, never fatal to the bridge.
+    """
+    from freeda_core.ihsan_demo import scan_cycle
+
+    # Let startup settle (API, telegram, the phone socket) before the first ask.
+    await asyncio.sleep(30)
+    while True:
+        try:
+            def _notify(notices: list) -> None:
+                import recent_notices
+
+                recent_notices.emit(notices, push=push_event,
+                                    notify=recent_notices.desktop_notify)
+
+            result = await asyncio.to_thread(scan_cycle.maybe_run, notify=_notify)
+            if result and result.get("added"):
+                log(f"🛡️ Ihsan scan: +{len(result['added'])} email(s), "
+                    f"{result.get('notices', 0)} flagged")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the scheduler must never die
+            log(f"Ihsan scan skipped: {type(exc).__name__}: {exc}")
+        await asyncio.sleep(scan_cycle.interval())
+
+
 async def _on_mpesa_ingest(row) -> None:
     """A live banner for a freshly stored M-PESA transaction (R2).
 
@@ -2696,6 +2727,7 @@ async def main():
     pm_task = None
     notices_task = None
     brief_task = None
+    ihsan_task = None
     try:
         await api_runner.setup()
         api_site = web.TCPSite(api_runner, "0.0.0.0", PORT + 1)
@@ -2717,6 +2749,8 @@ async def main():
         brief_task = asyncio.create_task(_brief_loop())
         # R2: live banners for new mail, Jira and (event-driven) M-PESA.
         notices_task = asyncio.create_task(_notices_loop())
+        # Ihsan demo: timed live-inbox scan (FREEDA_IHSAN_SCAN_CYCLE, off by default).
+        ihsan_task = asyncio.create_task(_ihsan_scan_loop())
         # Photos and documents arrive as base64 inside chat.send.
         async with websockets.serve(handle_client, "0.0.0.0", PORT,
                                     max_size=MAX_FRAME_BYTES) as server:
@@ -2753,6 +2787,10 @@ async def main():
             with contextlib.suppress(Exception):
                 notices_task.cancel()
                 await notices_task
+        if ihsan_task is not None:
+            with contextlib.suppress(Exception):
+                ihsan_task.cancel()
+                await ihsan_task
         if api_started:
             await api_runner.cleanup()
 

@@ -54,6 +54,22 @@ def _clean(text: Any, limit: int) -> str:
     return " ".join(safe.split())[:limit].strip()
 
 
+def _target(value: Any) -> Any:
+    """A small, safe click target (``{"widget": ..., "mail_id": ...}``) or ``""``.
+
+    The Home bell uses it to route a click to the right widget; every value is
+    redacted and length-capped like the rest of the item. A target is optional, so
+    an item written before targets existed stays valid ("").
+    """
+    if not value:
+        return ""
+    if isinstance(value, dict):
+        out = {str(k): _clean(v, 120) for k, v in value.items()
+               if isinstance(k, str) and v}
+        return out or ""
+    return _clean(value, 200)
+
+
 def _role_of(principal: Any) -> str:
     if principal is None:
         return "owner"
@@ -83,7 +99,8 @@ def _find(items: list[dict[str, Any]], nid: Any) -> int:
 
 
 def add(principal: Any, title: str, body: str = "", *, level: str = "info",
-        source: str = "", now: Optional[float] = None) -> dict[str, Any]:
+        source: str = "", now: Optional[float] = None,
+        target: Any = None) -> dict[str, Any]:
     """Add one notification. Owner only; empty title is refused."""
     _owner_only(principal)
     clean_title = _clean(title, MAX_TITLE)
@@ -96,6 +113,7 @@ def add(principal: Any, title: str, body: str = "", *, level: str = "info",
         "body": _clean(body, MAX_BODY),
         "level": _level(level),
         "source": _clean(source, 60),
+        "target": _target(target),
         "unread": True,
         "created": now_ts,
         "updated": now_ts,
@@ -109,7 +127,7 @@ def add(principal: Any, title: str, body: str = "", *, level: str = "info",
 def edit(principal: Any, nid: str, *, title: Optional[str] = None,
          body: Optional[str] = None, level: Optional[str] = None,
          unread: Optional[bool] = None,
-         now: Optional[float] = None) -> dict[str, Any]:
+         now: Optional[float] = None, target: Any = None) -> dict[str, Any]:
     """Change an existing notification. A field left as ``None`` is unchanged."""
     _owner_only(principal)
     items = _read()
@@ -128,6 +146,8 @@ def edit(principal: Any, nid: str, *, title: Optional[str] = None,
         item["level"] = _level(level)
     if unread is not None:
         item["unread"] = bool(unread)
+    if target is not None:
+        item["target"] = _target(target)
     item["updated"] = int(now if now is not None else time.time())
     items[index] = item
     _write(items)
