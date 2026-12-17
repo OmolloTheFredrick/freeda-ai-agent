@@ -8,7 +8,9 @@ is on **and** the demo is on (``FREEDA_IHSAN_DEMO``) **and** the live inbox is o
 2. records it with :func:`freeda_core.ihsan_demo.scans.scan_once` (idempotent);
 3. for genuinely new mail in a :data:`~freeda_core.ihsan_demo.scans.FLAGGED` bucket,
    raises one notice (D5) and adds one owner notification with a click target
-   (D7/D8).
+   (D7/D8);
+4. with ``FREEDA_IHSAN_SCAN_REMINDERS`` on, adds one owner reminder per flagged
+   scan so a follow-up lands in the agenda.
 
 The first scan after a reset **seeds silently** — it records the inbox and
 announces nothing — so enabling the cycle never replays the backlog. A job
@@ -19,6 +21,7 @@ Reads only. Engagement demo material, not a Freeda product feature.
 """
 from __future__ import annotations
 
+import datetime as _dt
 import os
 import time
 from typing import Any, Callable, Optional
@@ -31,6 +34,8 @@ ENV_FLAG = "FREEDA_IHSAN_SCAN_CYCLE"
 ENV_INTERVAL = "FREEDA_IHSAN_SCAN_INTERVAL"
 #: How many recent messages a tick considers (clamped to the live adapter's range).
 ENV_LIMIT = "FREEDA_IHSAN_SCAN_LIMIT"
+#: Let a flagged scan also add an owner reminder (default off).
+ENV_REMINDERS = "FREEDA_IHSAN_SCAN_REMINDERS"
 
 DEFAULT_INTERVAL = 300
 MIN_INTERVAL = 120
@@ -62,6 +67,11 @@ def limit() -> int:
     except (TypeError, ValueError):
         raw = DEFAULT_LIMIT
     return max(live.DEFAULT_LIMIT, min(raw, live.MAX_LIMIT))
+
+
+def reminders_enabled() -> bool:
+    """Whether a flagged scan may also add an owner reminder (flag, default off)."""
+    return _flag(ENV_REMINDERS)
 
 
 def _subject(record: dict[str, Any]) -> str:
@@ -99,6 +109,61 @@ def _pool(record: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _due_for(record: dict[str, Any], now_ts: int) -> int:
+    """When a follow-up for one flagged scan should land.
+
+    A suspected fraud is urgent (two hours); a needs-the-CEO mail waits for the
+    next 09:00 in the brief's timezone, falling back to twelve hours out.
+    """
+    if _is_fraud(record):
+        return now_ts + 2 * 3600
+    try:
+        from zoneinfo import ZoneInfo
+
+        tz = ZoneInfo(os.environ.get("FREEDA_BRIEF_TZ") or "Africa/Nairobi")
+        local = _dt.datetime.fromtimestamp(now_ts, tz)
+        target = local.replace(hour=9, minute=0, second=0, microsecond=0)
+        if target <= local:
+            target += _dt.timedelta(days=1)
+        return int(target.timestamp())
+    except Exception:  # noqa: BLE001 - a missing tz database is not fatal
+        return now_ts + 12 * 3600
+
+
+def _reminder(record: dict[str, Any], *, now: Optional[float] = None) -> dict[str, Any]:
+    """The reminder one flagged scan warrants (derived text, deduped by source)."""
+    now_ts = int(now if now is not None else time.time())
+    mid = str(record.get("id") or "")
+    fraud = _is_fraud(record)
+    return {
+        "text": (f"Follow up: suspected fraud — {_subject(record)}" if fraud
+                 else f"CEO decision: {_subject(record)}"),
+        "due": _due_for(record, now_ts),
+        "source": f"ihsan:{mid}:{'fraud' if fraud else 'ceo'}",
+    }
+
+
+def _remind(flagged: list[dict[str, Any]]) -> int:
+    """Add an owner reminder for each flagged scan not already reminded."""
+    if not reminders_enabled() or not flagged:
+        return 0
+    from freeda_core import access, reminders as store
+
+    existing = {str(row.get("source") or "") for row in store.items()}
+    added = 0
+    for record in flagged:
+        row = _reminder(record)
+        if row["source"] in existing:
+            continue
+        try:
+            store.add(access.OWNER_LOCAL, row["text"], row["due"], source=row["source"])
+            existing.add(row["source"])
+            added += 1
+        except Exception:  # noqa: BLE001 - a reminder must not fail the scan
+            pass
+    return added
+
+
 def run_once(tenant: Any = None, *,
              notify: Optional[Callable[[list[dict[str, Any]]], None]] = None) -> dict[str, Any]:
     """One scan tick: read, record, then notice/pool the new flagged mail.
@@ -109,8 +174,8 @@ def run_once(tenant: Any = None, *,
     emits them. The first run after a reset records the inbox but announces
     nothing (``seeded``), so enabling the cycle never replays the backlog.
 
-    Returns ``scans.scan_once``'s summary plus ``seeded``, ``notices`` and
-    ``pooled`` counts.
+    Returns ``scans.scan_once``'s summary plus ``seeded``, ``notices``,
+    ``pooled`` and ``reminded`` counts.
     """
     tenant = tenant or live.build_tenant(limit=limit())
     seeded = not bool(scans.meta())
@@ -119,7 +184,7 @@ def run_once(tenant: Any = None, *,
     flagged = [records[mid] for mid in result.get("flagged") or [] if mid in records]
 
     if seeded or not flagged:
-        return {**result, "seeded": seeded, "notices": 0, "pooled": 0}
+        return {**result, "seeded": seeded, "notices": 0, "pooled": 0, "reminded": 0}
 
     notices = [_notice(record) for record in flagged]
     if notify is not None:
@@ -135,7 +200,9 @@ def run_once(tenant: Any = None, *,
             pooled += 1
         except Exception:  # noqa: BLE001 - a pool write must not fail the scan
             pass
-    return {**result, "seeded": False, "notices": len(notices), "pooled": pooled}
+    reminded = _remind(flagged)
+    return {**result, "seeded": False, "notices": len(notices), "pooled": pooled,
+            "reminded": reminded}
 
 
 def maybe_run(tenant: Any = None, *,

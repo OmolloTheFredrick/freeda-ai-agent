@@ -1794,7 +1794,8 @@ async def _brief_loop() -> None:
     Before composing, it runs the career agent if it is due, so "Career
     Discovery" reflects today. The brief is built from state Freeda already keeps,
     so it needs no model call and no session; a failure is logged and retried on
-    the next tick, never fatal.
+    the next tick, never fatal. With ``FREEDA_BRIEF_REFRESH`` on, each tick also
+    re-composes the brief and rewrites it only when its content changed.
     """
     from freeda_core import brief
 
@@ -1820,11 +1821,15 @@ async def _brief_loop() -> None:
                 written = await asyncio.to_thread(brief.maybe_run, notify=_notify)
                 if written:
                     log(f"🌅 Daily brief saved for {written.get('day')}")
+                if brief.refresh_enabled():
+                    updated = await asyncio.to_thread(brief.refresh)
+                    if updated:
+                        log(f"🌅 Daily brief refreshed for {updated.get('day')}")
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - the scheduler must never die
             log(f"Daily brief skipped: {type(exc).__name__}: {exc}")
-        await asyncio.sleep(900)
+        await asyncio.sleep(brief.loop_interval())
 
 
 async def _ihsan_scan_loop() -> None:
