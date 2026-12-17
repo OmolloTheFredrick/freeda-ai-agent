@@ -36,6 +36,15 @@
 - **Verification (2026-12-17):** `tests/test_ihsan_scans.py` **8 → 14** (6 new: writes a new email, idempotent, flags only `needs_ceo`/`possible_fraud`, keeps prior records and records errors, `limit`, audit-silent); the four demo suites **75 → 81**; `ruff check` clean. **No live call** — Slice A does not touch the network.
 - **Restart:** none for Slice A (no wiring changed). Slice B will need an owner **bridge** restart; Slice C a **workspace** restart.
 
+## Scan cycle — Slice B (2026-12-17)
+
+- **What shipped:** `freeda_core/ihsan_demo/scan_cycle.py` (the cycle), `_ihsan_scan_loop` in `mobile_bridge.py` (started in `serve()`, cancelled in `finally`), and `--scan` / `--scan-loop` on the demo CLI. `freeda_core/notifications.py` gains an optional `target` on `add`/`edit` (redacted, capped).
+- **Behaviour:** with `FREEDA_IHSAN_SCAN_CYCLE` + `FREEDA_IHSAN_DEMO` + `FREEDA_IHSAN_DEMO_LIVE` all on, the bridge reads the recent live inbox every `FREEDA_IHSAN_SCAN_INTERVAL` s (default 300, floor 120), records it (`scan_once`), and for **new** `needs_ceo`/`possible_fraud` mail raises one notice (macOS + Home; the phone is the R2.1 follow-up) and adds one owner notification (`source="ihsan"`, `target={"widget":"ihsan-scans","mail_id":…}`). The first scan after a reset **seeds silently** — it records the inbox and announces nothing, so enabling never replays the backlog. No approval card, no send.
+- **Flags:** `FREEDA_IHSAN_SCAN_CYCLE` (off), `FREEDA_IHSAN_SCAN_INTERVAL` (300), `FREEDA_IHSAN_SCAN_LIMIT` (10, clamped 5–25).
+- **Verification (2026-12-17):** `tests/test_ihsan_scan_cycle.py` **7 new**; `tests/test_notifications.py` **+1**; the seven targeted suites **103 passed**; full suite **1,743 passed / 5 pre-existing failed**; a no-network `--scan` in a throwaway `FREEDA_HOME` wrote `scans.json` (0600) and returned `seeded: true`. **No live mail read.**
+- **Decision:** 0223. **Deviation:** `notifications.target` landed in Slice B (the pool entry writes it), not Slice C as the plan listed; Slice C only consumes it.
+- **Restart:** the owner must restart the **mobile bridge** to load the loop; it is inert until `FREEDA_IHSAN_SCAN_CYCLE` is set.
+
 ## Shipped
 - **`policy.py` — the authority gate.** Level 1 (act), Level 2 (prepare, then ask), Level 3 (never). Unknown actions default to **Level 3**; Level 3 is refused even when `approved=True`; Level 3 **never reaches the CEO**. An optional `ask` seam raises the card for Level 2; a `record` seam logs non-decision events; an `egress` seam applies DLP before content leaves.
 - **`fixtures.py` — a disposable mock Microsoft 365 tenant** under `$FREEDA_HOME/ihsan-demo`: three inbox emails (one a **bank-change fraud carrying an injected instruction**), two calendar events, a cold-storage deal, the CEO voice note, a compliance deadline and an overdue commitment. Each artifact carries a **classification**; `reset()` is idempotent and seeds one audit line.
@@ -98,7 +107,7 @@ The demo is reachable from the running workspace, behind **`FREEDA_IHSAN_DEMO`**
 ## Not done yet / next
 1. **The writer is a stand-in**, not Claude: production replaces the `utility` tier with the client's enterprise, no-training route (`IHSAN_BUILD_PLAN.md` §6). The demo should name the stand-in out loud.
 2. **Owner restart:** the desktop workspace loads the new wiring only after the owner restarts it; the bridge is already restarted.
-3. **Scan cycle** (`IHSAN_SCAN_CYCLE_PLAN.md`): **Slice A shipped** (the record store). Slices **B** (the `FREEDA_IHSAN_SCAN_CYCLE` bridge loop + D5 notice) and **C** (the Home inbox from `scans.json` + the clickable notification, D7/D8) are next; the owner decisions **D1–D8** are still open.
+3. **Scan cycle** (`IHSAN_SCAN_CYCLE_PLAN.md`): **Slices A and B shipped** (the record store; the bridge loop + notice + pool entry). Slice **C** (the Home inbox from `scans.json` + the clickable notification, D8) is next; decisions **0223** settle D1–D7, the D8 Home wiring is the remaining work.
 
 ## How to run
 ```

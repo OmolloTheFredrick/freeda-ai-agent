@@ -1,3 +1,26 @@
+## 2026-12-17 — Ihsan demo: scan cycle Slice B (the bridge loop, notice + pool entry)
+
+- Why: Slice A added the record store; Slice B makes the demo read the live inbox on a timer,
+  announce new flagged mail, and put it in the Home notifications pool.
+- What changed:
+  - `freeda_core/ihsan_demo/scan_cycle.py` (new): `enabled` (all three flags), `interval` (default
+    300 s, floor 120), `limit` (default 10, clamped 5–25), `run_once` (read → record → notice + pool
+    for new `needs_ceo`/`possible_fraud` ids; the first run after a reset **seeds silently**),
+    `maybe_run`, `serve_forever`.
+  - `mobile_bridge.py`: a new `_ihsan_scan_loop()` (modelled on `_brief_loop`), started in `serve()`
+    and cancelled in `finally`.
+  - `freeda_core/ihsan_demo/__main__.py`: `--scan` (one tick) and `--scan-loop` (foreground).
+  - `freeda_core/notifications.py`: an optional `target` on `add`/`edit` (redacted, capped), carried
+    in the item; written by the pool entry and consumed by the Home bell in Slice C.
+- Flags: `FREEDA_IHSAN_SCAN_CYCLE` (new, off), `FREEDA_IHSAN_SCAN_INTERVAL` (300),
+  `FREEDA_IHSAN_SCAN_LIMIT` (10).
+- Verification (2026-12-17): `tests/test_ihsan_scan_cycle.py` (new, 7); `tests/test_notifications.py`
+  +1; the seven targeted suites **103 passed**; full suite **1,743 passed / 5 pre-existing failed**;
+  a no-network `--scan` in a throwaway `FREEDA_HOME` wrote `scans.json` (0600) and returned
+  `seeded: true`. `ruff` clean.
+- Rollback: unset `FREEDA_IHSAN_SCAN_CYCLE` (the loop is inert), or revert this commit.
+- References: decision 0223; `docs/ihsan/IHSAN_SCAN_CYCLE_PLAN.md` (Slice B).
+
 ## 2026-12-17 — Ihsan demo: scan cycle Slice A (the record store)
 
 - Why: the demo scan was one-shot over the fixtures; `docs/ihsan/IHSAN_SCAN_CYCLE_PLAN.md`
