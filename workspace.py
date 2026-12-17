@@ -4601,8 +4601,14 @@ def _notif_row_html(item: dict[str, Any], now: float, prefix: str) -> str:
     source = _html.escape(str(item.get("source") or "")) or level.capitalize()
     when = _html.escape(_relative_age(now - float(item.get("created") or now)))
     nid = _html.escape(str(item.get("id") or ""))
+    target = item.get("target") if isinstance(item.get("target"), dict) else {}
+    twidget = _html.escape(str(target.get("widget") or ""))
+    tmail = _html.escape(str(target.get("mail_id") or ""))
     return (
-        '<div data-notif-id="' + nid + '" data-notif-unread="'
+        '<div data-notif-id="' + nid + '"'
+        ' data-notif-target-widget="' + twidget + '"'
+        ' data-notif-target-mail="' + tmail + '"'
+        ' data-notif-unread="'
         + ("false" if read else "true") + '" '
         'class="' + prefix + '-row py-3 flex items-start justify-between gap-3'
         + (" opacity-75" if read else "") + '">'

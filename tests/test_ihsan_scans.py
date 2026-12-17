@@ -151,3 +151,10 @@ def test_scan_once_does_not_append_audit(freeda_home):
     before = len(read_audit())
     scans.scan_once(_FakeTenant([_mail("gmail:f1", "Hi", "hello")]))
     assert len(read_audit()) == before
+
+
+def test_current_includes_the_scan_meta(freeda_home):
+    reset()
+    scans.scan_once(_FakeTenant([_mail("gmail:f1", "Hi", "hello")]))
+    meta = scans.current()["meta"]
+    assert meta["last_scan"] and meta["counts"]["information_only"] >= 1

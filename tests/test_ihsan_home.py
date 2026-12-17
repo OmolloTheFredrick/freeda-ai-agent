@@ -5,6 +5,7 @@ import workspace
 
 from freeda_core.ihsan_demo import CONFIDENTIAL, LiveInbox, MockM365, read_audit, reset
 from freeda_core.ihsan_demo import home as home_mod
+from freeda_core.ihsan_demo import scans as scans_mod
 
 
 def test_render_has_the_widgets(freeda_home):
@@ -76,3 +77,51 @@ def test_rendering_does_not_write_the_audit_log(freeda_home):
     before = len(read_audit())
     home_mod.render()
     assert len(read_audit()) == before
+
+
+# ------------------------------------------------ Slice C: inbox + bell target
+def test_inbox_rows_use_the_live_scans_when_live(monkeypatch, freeda_home):
+    reset()
+    monkeypatch.setenv("FREEDA_IHSAN_DEMO_LIVE", "1")
+    data = scans_mod.build_scans([
+        {"id": "gmail:g1", "from": "Real <r@x>", "subject": "Live subject",
+         "received": "2026-12-17T10:00:00+03:00", "body": "live snippet"}])
+    scans_mod.save({**data, "meta": {"last_scan": "2026-12-17T10:00:00+0300"}})
+    rows = home_mod.inbox_rows()
+    assert 'data-mail-id="gmail:g1"' in rows
+    assert "Live subject" in rows
+    assert "mail-5" not in rows                 # the fixtures stay out while live
+
+
+def test_inbox_rows_keep_the_mock_when_live_off(monkeypatch, freeda_home):
+    reset()
+    monkeypatch.delenv("FREEDA_IHSAN_DEMO_LIVE", raising=False)
+    rows = home_mod.inbox_rows()
+    assert 'data-mail-id="mail-5"' in rows
+    assert "URGENT: supplier payment details changed" in rows
+
+
+def test_bell_row_carries_the_notification_target(freeda_home):
+    row = workspace._notif_row_html(
+        {"id": "n1", "title": "Ihsan · possible fraud", "body": "x · Restricted",
+         "level": "critical", "source": "ihsan", "unread": True, "created": 0,
+         "target": {"widget": "ihsan-scans", "mail_id": "gmail:g1"}}, 0.0, "notif-bell")
+    assert 'data-notif-target-widget="ihsan-scans"' in row
+    assert 'data-notif-target-mail="gmail:g1"' in row
+
+
+def test_bell_row_without_a_target_has_empty_attrs(freeda_home):
+    row = workspace._notif_row_html(
+        {"id": "n2", "title": "plain", "created": 0}, 0.0, "notif-bell")
+    assert 'data-notif-target-widget=""' in row
+    assert 'data-notif-target-mail=""' in row
+
+
+def test_bell_region_shows_a_clickable_target(freeda_home):
+    from freeda_core import access, notifications
+
+    notifications.add(access.OWNER_LOCAL, "Ihsan · needs the CEO", "Live subject",
+                      source="ihsan",
+                      target={"widget": "ihsan-scans", "mail_id": "gmail:g1"})
+    rows, unread = workspace._notifications_bell_html()
+    assert 'data-notif-target-mail="gmail:g1"' in rows and unread == 1

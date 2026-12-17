@@ -3257,12 +3257,32 @@
         });
       }
 
+      // A notification that carries a target opens what it points at: an Ihsan
+      // scan record opens its modal; any widget id scrolls the page there. A
+      // notification without a target just marks read (the original behaviour).
+      function routeNotification(row) {
+        var api = window.FreedaIhsan;
+        var mail = row.dataset.notifTargetMail || '';
+        if (mail && api && typeof api.openScan === 'function' && api.openScan(mail)) {
+          setBellOpen(false);
+          return true;
+        }
+        var widget = row.dataset.notifTargetWidget || '';
+        if (widget && api && typeof api.navigate === 'function' && api.navigate(widget)) {
+          setBellOpen(false);
+          return true;
+        }
+        return false;
+      }
+
       function bindBellRow(row) {
         row.addEventListener('click', function (e) {
           if (e.target.closest('.notif-bell-dismiss-btn')) return;
-          if (row.dataset.notifUnread === 'false') return;
-          readNotificationEverywhere(row.dataset.notifId);
-          notifyHost('read', row.dataset.notifId);
+          if (row.dataset.notifUnread !== 'false') {
+            readNotificationEverywhere(row.dataset.notifId);
+            notifyHost('read', row.dataset.notifId);
+          }
+          routeNotification(row);
         });
         const btn = row.querySelector('.notif-bell-dismiss-btn');
         if (btn) {
@@ -5417,7 +5437,7 @@
       var LABEL_TONE = { Restricted: 'rose', Confidential: 'sky', Internal: 'slate', Public: 'emerald' };
 
       // ================= data =================
-      var scans = {}, deals = [], isDemo = false;
+      var scans = {}, deals = [], isDemo = false, scanMeta = {};
       function ingest(raw, into) {
         if (!raw || typeof raw !== 'object') return;
         if (raw.scans && typeof raw.scans === 'object') {
@@ -5442,6 +5462,7 @@
           });
         }
         if (Array.isArray(raw.deals)) deals = raw.deals.filter(function (d) { return d && typeof d === 'object'; });
+        if (raw.meta && typeof raw.meta === 'object') scanMeta = raw.meta;
       }
       function readLive() {
         var out = {};
@@ -5927,6 +5948,7 @@
         if (isDemo) head.appendChild(pill('Demo data', 'amber'));
         head.appendChild(pill(list.length + ' scanned', 'sky'));
         card.appendChild(head);
+        if (scanMeta && scanMeta.last_scan) card.appendChild(note('Last scanned ' + String(scanMeta.last_scan).replace('T', ' ').slice(0, 19)));
         if (!list.length) {
           card.appendChild(note('No scan records yet. When Ihsan screens an email it appears here with its classification, data label and a modal with the details.'));
           return;
@@ -6030,7 +6052,13 @@
       if (inbox && window.MutationObserver) new MutationObserver(function () { decoratePills(); }).observe(inbox, { childList: true, subtree: true });
       refreshAll();
       window.FreedaIhsan = { open: function (kind, key) { return kind === 'risk' ? openRisk() : kind === 'deal' ? openDeal() : kind === 'commitment' ? openCommit(key) : false; },
-        scans: function () { return scans; }, navigate: function (id) { return navigate(id, null); } };
+        scans: function () { return scans; }, navigate: function (id) { return navigate(id, null); },
+        openScan: function (id) {
+          var key = String(id), r = scans[key] || scanList().filter(function (x) { return String(x.id) === key; })[0];
+          if (!r) return false;
+          openScan(r);
+          return true;
+        } };
     })();
   </script>
   <script>

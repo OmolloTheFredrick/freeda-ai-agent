@@ -19,11 +19,11 @@ import threading
 import time
 from typing import Any, Optional
 
-from . import fixtures
+from . import fixtures, scans
 from .audit import entries as audit_entries
 from .classification import ORDER
 from .dashboard import collect as collect_dashboard
-from .live import build_tenant
+from .live import build_tenant, enabled as live_enabled
 from .workflows import briefing, screen_deal, triage
 
 #: The text the Home shows when the demo flag is off (kept identical to the
@@ -307,13 +307,34 @@ def _activity_card(limit: int = 5) -> str:
     )
 
 
+#: The id prefixes the live adapter mints, so the inbox can tell live from fixture rows.
+_LIVE_PREFIXES = ("gmail:", "outlook:")
+
+
+def _inbox_source() -> list[dict[str, Any]]:
+    """The rows the inbox widget shows: the live scans when live, else the fixtures.
+
+    With ``FREEDA_IHSAN_DEMO_LIVE`` on, the rows come from the saved scan records
+    (``scans.json``) so their ids match the scan pills exactly. That is disk-only,
+    never a network read: ``inbox_rows`` runs on the UI thread inside
+    ``home_html``. With live off, it is the mock inbox, so the offline demo (and
+    the flag-off behaviour) is unchanged.
+    """
+    if live_enabled():
+        records = list((scans.current().get("scans") or {}).values())
+        live_rows = [row for row in records
+                     if str(row.get("id") or "").startswith(_LIVE_PREFIXES)]
+        return sorted(live_rows, key=lambda row: str(row.get("date") or ""), reverse=True)
+    return list(fixtures.load("inbox") or [])
+
+
 def inbox_rows(limit: int = 5) -> str:
     """The demo inbox rows for the Home inbox widget, each with ``data-mail-id``.
 
     The scan pills attach to these ids; the static design rows are kept when the
     demo is off (the host swaps the marked region only when the flag is on).
     """
-    rows = list(fixtures.load("inbox") or [])[:limit]
+    rows = _inbox_source()[:limit]
     out: list[str] = []
     for mail in rows:
         mid = _esc(str(mail.get("id") or ""))

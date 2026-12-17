@@ -127,8 +127,10 @@ def current() -> dict[str, Any]:
     """The saved scan records, or an empty set when none were written."""
     data = fixtures.load("scans")
     if isinstance(data, dict):
-        return {"scans": data.get("scans") or {}, "deals": data.get("deals") or []}
-    return {"scans": {}, "deals": []}
+        meta = data.get("meta")
+        return {"scans": data.get("scans") or {}, "deals": data.get("deals") or [],
+                "meta": meta if isinstance(meta, dict) else {}}
+    return {"scans": {}, "deals": [], "meta": {}}
 
 
 #: The buckets that count as "flagged" — the ones a notice or pool entry is for.
