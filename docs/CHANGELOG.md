@@ -1,3 +1,24 @@
+## 2026-12-17 — Ihsan demo: scan cycle Slice A (the record store)
+
+- Why: the demo scan was one-shot over the fixtures; `docs/ihsan/IHSAN_SCAN_CYCLE_PLAN.md`
+  turns it into a live-inbox cycle. The owner asked to start on Slice A.
+- What changed: `freeda_core/ihsan_demo/scans.py` gains `scan_once(tenant)`, `save()`
+  and `meta()`. `scan_once` reads `tenant.messages()` (the live inbox when the tenant
+  is a `LiveInbox`), builds one record per email with the audit-silent `build_scans`,
+  and merges them into `scans.json` — a rescan is idempotent (an existing record keeps
+  its `first_seen` and gains a fresh `scanned_at`; only ids not previously saved are
+  "added"), prior records are kept (no pruning yet), and a `meta` block records the
+  last scan time, per-bucket counts and the tenant's per-source read errors. `FLAGGED`
+  names the two buckets a later slice announces.
+- Flags: none new (`FREEDA_IHSAN_SCAN_CYCLE` arrives with Slice B; off by default).
+  `scan_once` is not called by any runtime path yet, so nothing reads live mail.
+- Verification (2026-12-17): `tests/test_ihsan_scans.py` **8 → 14** (6 new: writes a new
+  email, idempotent, flags only `needs_ceo`/`possible_fraud`, keeps prior records and
+  records read errors, `limit`, audit-silent); the four Ihsan suites **75 → 81**;
+  `ruff check` clean.
+- Rollback: revert this commit; `scans.json` is rewritten by `reset()` either way.
+- References: `docs/ihsan/IHSAN_SCAN_CYCLE_PLAN.md` (Slice A).
+
 ## 2026-12-16 — Plan: vision tool + Sentry mode (r2)
 
 - Why: a second agent brief added `vision_tools.py` (re-deriving the existing

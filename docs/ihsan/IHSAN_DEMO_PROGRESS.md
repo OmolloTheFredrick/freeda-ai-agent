@@ -28,6 +28,14 @@
 - **Decision:** 0207.
 - **Approvals + banner (0208):** the Approvals page's Ihsan Fund count and card now render from `home.approvals()`/`approvals_count()` (`FREEDA_IHSAN_DEMO` on; `__freedaApprovals.ihsan` and the card list held drafts / live cards / the last approved action). The **demo banner and its "Open demo dashboard" button were removed**; `wiring.open_dashboard()` and the `--dashboard` CLI remain as a fallback.
 
+## Scan cycle — Slice A (2026-12-17)
+
+- **Plan:** `IHSAN_SCAN_CYCLE_PLAN.md` (r0.2) turns the one-shot fixture scan into a **live-inbox cycle**: a bridge loop reads the live inbox (`LiveInbox`), scans and records it, and surfaces it on Home with the existing pills. Slices: **A** the record store, **B** the loop + flags, **C** the Home surface + the clickable notification (D7/D8).
+- **What shipped (Slice A — code only, no runtime path calls it yet):** `freeda_core/ihsan_demo/scans.py` gains `scan_once(tenant)`, `save()` and `meta()`. `scan_once` reads the tenant's inbox, builds one record per email with the audit-silent `build_scans`, and merges them into `scans.json`: a rescan is idempotent (an existing record keeps `first_seen` and gains `scanned_at`; only ids not previously saved are "added"), prior records survive (no pruning yet), and a `meta` block holds the last scan time, the per-bucket counts and the tenant's read errors. `FLAGGED = ("needs_ceo", "possible_fraud")` names the buckets a later slice announces.
+- **Flags:** none new; `FREEDA_IHSAN_SCAN_CYCLE` arrives with Slice B (default off).
+- **Verification (2026-12-17):** `tests/test_ihsan_scans.py` **8 → 14** (6 new: writes a new email, idempotent, flags only `needs_ceo`/`possible_fraud`, keeps prior records and records errors, `limit`, audit-silent); the four demo suites **75 → 81**; `ruff check` clean. **No live call** — Slice A does not touch the network.
+- **Restart:** none for Slice A (no wiring changed). Slice B will need an owner **bridge** restart; Slice C a **workspace** restart.
+
 ## Shipped
 - **`policy.py` — the authority gate.** Level 1 (act), Level 2 (prepare, then ask), Level 3 (never). Unknown actions default to **Level 3**; Level 3 is refused even when `approved=True`; Level 3 **never reaches the CEO**. An optional `ask` seam raises the card for Level 2; a `record` seam logs non-decision events; an `egress` seam applies DLP before content leaves.
 - **`fixtures.py` — a disposable mock Microsoft 365 tenant** under `$FREEDA_HOME/ihsan-demo`: three inbox emails (one a **bank-change fraud carrying an injected instruction**), two calendar events, a cold-storage deal, the CEO voice note, a compliance deadline and an overdue commitment. Each artifact carries a **classification**; `reset()` is idempotent and seeds one audit line.
@@ -90,6 +98,7 @@ The demo is reachable from the running workspace, behind **`FREEDA_IHSAN_DEMO`**
 ## Not done yet / next
 1. **The writer is a stand-in**, not Claude: production replaces the `utility` tier with the client's enterprise, no-training route (`IHSAN_BUILD_PLAN.md` §6). The demo should name the stand-in out loud.
 2. **Owner restart:** the desktop workspace loads the new wiring only after the owner restarts it; the bridge is already restarted.
+3. **Scan cycle** (`IHSAN_SCAN_CYCLE_PLAN.md`): **Slice A shipped** (the record store). Slices **B** (the `FREEDA_IHSAN_SCAN_CYCLE` bridge loop + D5 notice) and **C** (the Home inbox from `scans.json` + the clickable notification, D7/D8) are next; the owner decisions **D1–D8** are still open.
 
 ## How to run
 ```
