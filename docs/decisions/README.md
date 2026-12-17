@@ -111,6 +111,7 @@ Format follows the spec: question, finding, consequence.
 - `0212-voice-computer-use.md` — a phone voice turn already carries tools (`chat` ∪ `voice`), so v1 adds no intent classifier; the capability and gate live in the `desktop_control` tool.
 - `0213-vision-sentry-plan-r2.md` — a second brief (`vision_tools.py` + `sentry_tools.py`) is grounded: the camera half re-derives `VISION_TOOL_PLAN.md` r1 (kept), and a new Sentry track (`SEN0`–`SEN3`, flags off) is added to that doc; corrects the approvals tuples, `recent_notices.emit` list, the missing wake hook, the bridge-process constraint, and the webcam-vs-screen fork.
 - `0222-ihsan-scan-records.md` — the Home "Ihsan" integration gets one scan record per email: `freeda_core/ihsan_demo/scans.py::build_scans()` (bucket, label, checks, links, brief, status, progress; audit-silent), seeded to `scans.json` by `fixtures.reset()`, emitted by `workspace.py` into a new `<!--IHSAN_SCANS_START/END-->` slot as escaped JSON, and the demo inbox rows gain `data-mail-id` so a pill can attach; flag off → static page unchanged.
+- `0221-home-reader-modals-merge.md` — the Downloads `claude-workspace-home-modal-improv` folder is merged onto `feat/workspace-home-improvements`: reader modals + the Ask Freeda panel on the Home; the panel runs `chat_modes={"guest"}` (no tools, no memory) and `inbox_message` is a real Gmail/Outlook reader with a snippet fallback.
 
 ## Template
 

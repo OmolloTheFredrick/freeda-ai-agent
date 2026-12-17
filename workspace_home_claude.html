@@ -271,6 +271,38 @@
     .career-about > summary::-webkit-details-marker { display: none; }
     .career-about[open] > summary { color: #7dd3fc; }
 
+    /* ---- Home motion + reader chrome (additive; honours prefers-reduced-motion) ---- */
+    @keyframes riseIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    @keyframes popIn { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: none; } }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    @keyframes toastOut { to { opacity: 0; transform: translateY(6px); } }
+    @keyframes foldOut { to { opacity: 0; transform: translateY(-6px); } }
+    @keyframes unfoldIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+    .cos-card.is-folded > :not(:first-child) { display: none !important; }
+    .cos-card.is-folded > :first-child { margin-bottom: 0; padding-bottom: 0; border-bottom-color: transparent; }
+    .fold-chev { transition: transform 200ms ease; }
+    .cos-card.is-folded .fold-chev { transform: rotate(-90deg); }
+    .cal-row, .reminder-row, .plan-task-row { transition: background-color 160ms ease; border-radius: 6px; margin-inline: -6px; padding-inline: 6px; }
+    .cal-row:hover, .reminder-row:hover, .plan-task-row:hover { background-color: rgba(13, 45, 99, 0.28); }
+    .row-open-btn { transition: opacity 160ms ease, transform 160ms ease, background 160ms ease, border-color 160ms ease; }
+    .row-open-btn:not(.always) { opacity: 0; transform: translateX(4px); }
+    :is(.cal-row, .reminder-row, .plan-task-row, [data-widget="jira"] .space-y-3 > div, [data-widget="recent-work"] .space-y-3 > div):hover .row-open-btn,
+    .row-open-btn:focus-visible { opacity: 1; transform: none; }
+    @media (hover: none) { .row-open-btn:not(.always) { opacity: 0.85; transform: none; } }
+    .widget-ask-btn, .fold-btn { transition: all 160ms ease; }
+    .toast-in { animation: toastIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+    .toast-out { animation: toastOut 200ms ease forwards; }
+    @media (prefers-reduced-motion: no-preference) {
+      .sub-panel:not(.hidden) .cos-card { animation: riseIn 420ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: calc(var(--rise, 0) * 45ms); }
+      .reader-pop { animation: popIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+      .reader-fade { animation: fadeIn 200ms ease both; }
+      .cos-card.is-folding > :not(:first-child) { animation: foldOut 160ms ease both; }
+      .cos-card.is-unfolding > :not(:first-child) { animation: unfoldIn 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+    }
+
+    /* Reader modals: .mail-more-btn opens the email modal; panels are built by the reader script. */
+    .mail-more-btn:focus-visible { outline: 1px solid #2d88ff; outline-offset: 1px; }
+
     /* Home inbox: the expandable list (scope §13). "Show more" reveals the
        .inbox-extra rows; the scroll region keeps the card from growing tall. */
     #inbox-reply-live.inbox-expanded { max-height: 320px; overflow-y: auto; }
@@ -641,7 +673,11 @@
           <h2 class="text-2xl sm:text-[28px] font-semibold text-white tracking-[-0.015em]">Your Brief</h2>
           <p class="mt-1 text-sm text-[#7fa4d4] max-w-2xl">Your briefing, calendar, inbox, every decision waiting on you, and the Ihsan assistant &mdash; one section at a time.</p>
         </div>
-
+        <div id="briefTools" class="flex items-center gap-2 shrink-0">
+          <button id="foldAllBtn" type="button" class="hidden px-3 py-1.5 rounded-md btn-secondary text-xs font-medium cursor-pointer" title="Collapse or expand every card in this section">Fold all</button>
+          <button id="reviewQueueBtn" type="button" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md btn-secondary text-xs font-medium cursor-pointer" title="Review everything waiting for your decision">&#9673; Review <span id="reviewQueueCount" class="px-1.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">0</span></button>
+          <button id="planDayBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md btn-approve text-xs font-medium cursor-pointer" title="Let Freeda plan your day from what is on this page">&#10022; Plan my day</button>
+        </div>
       </div>
       <!-- At a glance: live chips that jump to the widget -->
       <div id="briefGlance" role="group" aria-label="At a glance" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1504,8 +1540,9 @@
           </div>
           <!-- CAREER ROLE MODAL (CA8.1): opened by "+ About This Role" -->
           <div id="careerRoleModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="careerRoleModalTitle">
-            <div id="careerRoleBackdrop" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
-            <div class="relative mx-auto my-6 w-[min(780px,94vw)] max-h-[88vh] overflow-hidden rounded-xl border border-[#243261] bg-[#0b1330] shadow-2xl flex flex-col">
+            <div id="careerRoleBackdrop" class="reader-fade absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+            <div class="reader-pop relative mx-auto my-6 w-[min(1180px,96vw)] h-[88vh] overflow-hidden rounded-xl border border-[#243261] bg-[#0b1330] shadow-2xl flex flex-col lg:flex-row">
+              <section class="flex flex-col min-w-0 min-h-0 flex-1">
               <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#1e294f]">
                 <div class="min-w-0">
                   <p class="text-[11px] uppercase tracking-wider text-[#7f8ca8]">About this role</p>
@@ -1520,9 +1557,11 @@
                   <button id="careerTabForm" type="button" role="tab" aria-selected="false" class="hidden px-3 py-2 text-xs font-medium text-[#7f8ca8] hover:text-[#cbd5e1]">Form</button>
                 </div>
               </div>
-              <div id="careerRoleBody" class="px-5 py-4 overflow-y-auto text-sm text-[#cbd5e1]">
+              <div id="careerRoleBody" class="px-5 py-4 overflow-y-auto flex-1 min-h-0 text-sm text-[#cbd5e1]">
                 <p class="text-xs text-[#7f8ca8]">Loading…</p>
               </div>
+              </section>
+              <aside id="careerRoleAssist" aria-label="Ask Freeda about this role" class="flex flex-col min-h-0 h-[42%] lg:h-auto lg:w-[400px] shrink-0 border-t lg:border-t-0 lg:border-l border-[#1e294f] bg-[#091128]/85"></aside>
             </div>
           </div>
         </section>
@@ -2090,6 +2129,63 @@
     </section>
   </main>
 
+  <!-- EMAIL MODAL: opened by the per-row "Show more" in the inbox widget. Lives outside
+       every data-widget so a widget refresh never closes it or clears the chat. -->
+  <div id="freedaMailModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="mailModalTitle">
+    <div id="mailModalBackdrop" class="reader-fade absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+    <div class="reader-pop relative mx-auto my-6 w-[min(1180px,96vw)] h-[88vh] overflow-hidden rounded-xl border border-[#243261] bg-[#0b1330] shadow-2xl flex flex-col lg:flex-row">
+      <section class="flex flex-col min-w-0 min-h-0 flex-1">
+        <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#1e294f]">
+          <div class="min-w-0">
+            <p id="mailModalEyebrow" class="text-[11px] uppercase tracking-wider text-[#7f8ca8]">Email</p>
+            <h3 id="mailModalTitle" class="text-[17px] font-semibold text-[#f8fafc] truncate">Email</h3>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span id="readerCount" class="hidden mr-1 text-[11px] font-mono text-[#7f8ca8]"></span>
+            <button id="readerPrev" type="button" aria-label="Previous" title="Previous (←)" class="hidden w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">‹</button>
+            <button id="readerNext" type="button" aria-label="Next" title="Next (→)" class="hidden w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">›</button>
+            <button id="readerCopy" type="button" class="px-2.5 h-8 rounded-md border border-[#243261] text-[11px] font-medium text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">Copy</button>
+            <button id="mailModalClose" type="button" aria-label="Close" class="w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">✕</button>
+          </div>
+        </div>
+        <div id="mailModalMeta" class="px-5 py-3 space-y-1 text-xs text-[#cbd5e1] border-b border-[#1e294f]"></div>
+        <div class="px-5 py-4 overflow-y-auto flex-1 min-h-0">
+          <p id="mailModalNote" class="mb-2 text-[11px] text-[#7f8ca8]"></p>
+          <div id="mailModalBody" class="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#cbd5e1]"></div>
+        </div>
+      </section>
+      <aside id="mailAssist" aria-label="Ask Freeda about this email" class="flex flex-col min-h-0 h-[42%] lg:h-auto lg:w-[400px] shrink-0 border-t lg:border-t-0 lg:border-l border-[#1e294f] bg-[#091128]/85"></aside>
+    </div>
+  </div>
+
+  <!-- REVIEW MODAL: focused approvals, weekly ratification and digests. Decisions click the
+       original card buttons, so every existing handler still runs. Outside every data-widget. -->
+  <div id="freedaReviewModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+    <div id="reviewBackdrop" class="reader-fade absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+    <div class="reader-pop relative mx-auto my-6 w-[min(1180px,96vw)] h-[88vh] overflow-hidden rounded-xl border border-[#243261] bg-[#0b1330] shadow-2xl flex flex-col lg:flex-row">
+      <section class="flex flex-col min-w-0 min-h-0 flex-1">
+        <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#1e294f]">
+          <div class="min-w-0">
+            <p id="reviewEyebrow" class="text-[11px] uppercase tracking-wider text-[#7f8ca8]">Review</p>
+            <h3 id="reviewTitle" class="text-[17px] font-semibold text-[#f8fafc] truncate">Review</h3>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span id="reviewStatus" class="px-2 py-0.5 rounded border text-[11px] font-mono"></span>
+            <span id="reviewCount" class="hidden mx-1 text-[11px] font-mono text-[#7f8ca8]"></span>
+            <button id="reviewPrev" type="button" aria-label="Previous" title="Previous (←)" class="hidden w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">‹</button>
+            <button id="reviewNext" type="button" aria-label="Next" title="Next (→)" class="hidden w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">›</button>
+            <button id="reviewClose" type="button" aria-label="Close" class="w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">✕</button>
+          </div>
+        </div>
+        <div class="hidden h-1 bg-[#091128]"><div id="reviewProgress" class="h-full bg-gradient-to-r from-[#2d9cff] to-[#38bdf8] transition-all duration-500" style="width:0%"></div></div>
+        <div id="reviewDots" class="flex flex-wrap items-center gap-2 px-5 pt-3 empty:hidden"></div>
+        <div id="reviewBody" class="px-5 py-4 overflow-y-auto flex-1 min-h-0"></div>
+        <div id="reviewActions" class="flex items-center gap-2.5 px-5 py-3.5 border-t border-[#1e294f] bg-[#091128]/60"></div>
+      </section>
+      <aside id="reviewAssist" aria-label="Ask Freeda to review this" class="flex flex-col min-h-0 h-[42%] lg:h-auto lg:w-[400px] shrink-0 border-t lg:border-t-0 lg:border-l border-[#1e294f] bg-[#091128]/85"></aside>
+    </div>
+  </div>
+
   <!-- Slash Command Modal Palette (Triggered when pressing '/' or clicking 'Type / to use a tool.') -->
   <div
     id="slashPalette"
@@ -2586,13 +2682,17 @@
           return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
         });
       }
-      function closeRoleModal() { if (roleModal) roleModal.classList.add('hidden'); }
+      function closeRoleModal() {
+        if (roleModal) roleModal.classList.add('hidden');
+        if (window.FreedaRoleAssist) window.FreedaRoleAssist.stop();
+      }
       function openRoleModal(id) {
         if (!roleModal) return;
         roleReq += 1;
         rolePending = roleReq;
         roleData = null;
         roleTab = 'about';
+        if (window.FreedaRoleAssist) window.FreedaRoleAssist.reset();
         setTabs();
         if (roleTitle) roleTitle.textContent = 'Loading…';
         if (roleBody) roleBody.innerHTML = '<p class="text-xs text-[#7f8ca8]">Loading role details…</p>';
@@ -2811,6 +2911,7 @@
       }
       function renderRole(data) {
         roleData = data || null;
+        if (window.FreedaRoleAssist) window.FreedaRoleAssist.update(data);
         if (roleTitle && data && data.ok) roleTitle.textContent = data.title || 'Role';
         renderRoleTab();
       }
@@ -4158,6 +4259,1080 @@
     })();
   </script>
   <script>
+    // Reader modals (email + role): a left "item" panel and a right Freeda panel.
+    // The page is display-only and has no bridge, so questions go to the host
+    // (freeda:'assist'), which runs the conversation in Python and streams the
+    // reply back as freeda:'assist_event', as terminal.py does for its tabs.
+    (function () {
+      'use strict';
+      var panels = {};
+      var seq = 0;
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+      function mk(tag, cls, txt) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (txt != null) n.textContent = txt;
+        return n;
+      }
+      function post(msg) {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage(Object.assign({ freeda: 'assist' }, msg), '*');
+          }
+        } catch (e) {}
+      }
+      // --- tiny markdown renderer (escaped first; code, lists, bold, headings) ---
+      function inl(s) {
+        return esc(s)
+          .replace(/`([^`\n]+)`/g, '<code class="px-1 rounded bg-[#061634] border border-[#1e294f] text-[11px] font-mono text-[#7dd3fc]">$1</code>')
+          .replace(/\*\*([^*\n]+)\*\*/g, '<strong class="text-[#f8fafc] font-semibold">$1</strong>');
+      }
+      function md(src) {
+        var out = [];
+        String(src || '').split('```').forEach(function (part, i) {
+          if (i % 2 === 1) {
+            out.push('<pre class="my-2 p-2.5 rounded-md bg-[#061634] border border-[#1e294f] text-[11px] font-mono text-[#e2e8f0] overflow-x-auto whitespace-pre-wrap">' +
+              esc(part.replace(/^[^\n]*\n/, '').replace(/\n$/, '')) + '</pre>');
+            return;
+          }
+          var list = null, para = [];
+          function flushP() { if (para.length) { out.push('<p class="leading-relaxed">' + inl(para.join(' ')) + '</p>'); para = []; } }
+          function flushL() {
+            if (!list) return;
+            out.push('<' + list.t + ' class="' + (list.t === 'ul' ? 'list-disc' : 'list-decimal') + ' pl-5 space-y-1">' +
+              list.items.map(function (x) { return '<li>' + inl(x) + '</li>'; }).join('') + '</' + list.t + '>');
+            list = null;
+          }
+          part.split('\n').forEach(function (line) {
+            var m = /^\s*([-*\u2022]|\d+[.)])\s+(.*)$/.exec(line);
+            var h = /^#{1,4}\s+(.*)$/.exec(line);
+            if (m) {
+              flushP();
+              var t = /\d/.test(m[1]) ? 'ol' : 'ul';
+              if (!list || list.t !== t) { flushL(); list = { t: t, items: [] }; }
+              list.items.push(m[2]);
+            } else if (!line.trim()) { flushP(); flushL(); }
+            else if (h) { flushP(); flushL(); out.push('<p class="font-semibold text-[#f8fafc]">' + inl(h[1]) + '</p>'); }
+            else { flushL(); para.push(line.trim()); }
+          });
+          flushP(); flushL();
+        });
+        return out.join('');
+      }
+
+      // --- the Freeda panel -------------------------------------------------------
+      function Panel(mount, o) {
+        var sid = 'ra' + (++seq) + Date.now().toString(36);
+        var ctxText = '', selText = '', busy = false, ans = null, turn = null;
+        mount.textContent = '';
+        var head = mk('div', 'flex items-center gap-2.5 px-4 py-3 border-b border-[#1e294f]');
+        head.appendChild(mk('span', 'w-2 h-2 rounded-full bg-[#38bdf8] shadow-[0_0_8px_#38bdf8] shrink-0'));
+        var ht = mk('div', 'min-w-0 flex-1');
+        ht.appendChild(mk('p', 'text-[13px] font-semibold text-[#f8fafc]', 'Freeda'));
+        var sub = mk('p', 'text-[11px] text-[#7f8ca8] truncate', o.subtitle || '');
+        ht.appendChild(sub);
+        head.appendChild(ht);
+        var newBtn = mk('button', 'px-2 py-0.5 rounded btn-secondary text-[10px] font-medium cursor-pointer', 'New chat');
+        newBtn.type = 'button';
+        head.appendChild(newBtn);
+        var list = mk('div', 'flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3 text-[13px] text-[#cbd5e1]');
+        var intro = mk('div', 'space-y-2.5');
+        intro.appendChild(mk('p', 'text-xs text-[#7f8ca8] leading-relaxed', o.intro || ''));
+        var chipBox = mk('div', 'flex flex-wrap gap-1.5');
+        intro.appendChild(chipBox);
+        list.appendChild(intro);
+        var selBar = mk('div', 'hidden mx-3 mt-2 px-2.5 py-1.5 rounded-md bg-sky-500/10 border border-sky-400/30 text-[11px] text-[#cbd5e1] items-start gap-2');
+        var selTxt = mk('span', 'min-w-0 flex-1 break-words');
+        var selX = mk('button', 'shrink-0 text-[#7f8ca8] hover:text-[#f8fafc] cursor-pointer', '\u2715');
+        selX.type = 'button';
+        selBar.appendChild(selTxt); selBar.appendChild(selX);
+        var comp = mk('div', 'p-3 border-t border-[#1e294f] space-y-2');
+        var ta = document.createElement('textarea');   // built here so the static page has no editable field
+        ta.rows = 2;
+        ta.placeholder = o.placeholder || 'Ask Freeda\u2026';
+        ta.className = 'w-full resize-none p-2 rounded bg-[#061634] border border-[#1e294f] text-xs text-[#e2e8f0] focus:outline-none focus:border-[#2d88ff]';
+        var row = mk('div', 'flex items-center justify-between gap-2');
+        row.appendChild(mk('span', 'text-[10px] text-[#7f8ca8]', 'Enter to send \u00b7 Shift+Enter for a new line'));
+        var sendBtn = mk('button', 'px-3 py-1.5 rounded-md btn-approve text-xs font-medium cursor-pointer', 'Send');
+        sendBtn.type = 'button';
+        row.appendChild(sendBtn);
+        comp.appendChild(ta); comp.appendChild(row);
+        mount.appendChild(head); mount.appendChild(list); mount.appendChild(selBar); mount.appendChild(comp);
+
+        function scroll(force) {
+          var near = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+          if (force || near) list.scrollTop = list.scrollHeight;
+        }
+        function paintBtn() {
+          sendBtn.textContent = busy ? 'Stop' : 'Send';
+          sendBtn.className = busy
+            ? 'px-3 py-1.5 rounded-md btn-secondary text-xs font-medium cursor-pointer'
+            : 'px-3 py-1.5 rounded-md btn-approve text-xs font-medium cursor-pointer';
+        }
+        function showSel() {
+          selTxt.textContent = selText ? '\u201c' + (selText.length > 160 ? selText.slice(0, 160) + '\u2026' : selText) + '\u201d' : '';
+          selBar.classList.toggle('hidden', !selText);
+          selBar.classList.toggle('flex', !!selText);
+        }
+        function addUser(text, quote) {
+          var d = mk('div', 'ml-6 px-3 py-2 rounded-lg bg-[#12214f] border border-[#1d5ba8] text-[#e2e8f0] space-y-1.5');
+          if (quote) d.appendChild(mk('div', 'pl-2 border-l-2 border-sky-400/60 text-[11px] text-[#9fb4d6] break-words',
+            quote.length > 240 ? quote.slice(0, 240) + '\u2026' : quote));
+          d.appendChild(mk('div', 'whitespace-pre-wrap break-words', text));
+          list.appendChild(d);
+        }
+        function newAnswer() {
+          var d = mk('div', 'mr-2 space-y-1.5');
+          d.appendChild(mk('div', 'text-[10px] font-mono uppercase tracking-wider text-[#7f8ca8]', 'Freeda'));
+          var bd = mk('div', 'space-y-2 break-words');
+          var dots = mk('span', 'text-[11px] text-[#7f8ca8]', 'thinking\u2026');
+          d.appendChild(bd); d.appendChild(dots);
+          list.appendChild(d);
+          return { el: d, bd: bd, dots: dots, text: '', seg: null, rs: null, tools: {}, raf: 0 };
+        }
+        function paintSeg() {
+          if (!ans) return;
+          ans.raf = 0;
+          if (ans.seg) ans.seg.el.innerHTML = md(ans.seg.text);
+          scroll();
+        }
+        function chatEv(p) {
+          if (!ans) return;
+          if (p.turn != null && turn != null && p.turn !== turn) return;
+          if (p.type === 'text') {
+            if (!ans.seg) { ans.seg = { el: mk('div', 'space-y-2'), text: '' }; ans.bd.appendChild(ans.seg.el); ans.rs = null; }
+            ans.seg.text += p.text || ''; ans.text += p.text || ''; ans.dots.textContent = '';
+            if (!ans.raf) ans.raf = requestAnimationFrame(paintSeg);
+          } else if (p.type === 'reasoning') {
+            if (!p.text) return;
+            if (!ans.rs) {
+              ans.rs = mk('details', 'text-[11px] text-[#7f8ca8]');
+              ans.rs.appendChild(mk('summary', 'cursor-pointer', 'Thinking\u2026'));
+              ans.rs.appendChild(mk('div', 'mt-1 whitespace-pre-wrap'));
+              ans.bd.appendChild(ans.rs); ans.seg = null;
+            }
+            ans.rs.lastChild.textContent += p.text;
+          } else if (p.type === 'tool_start') {
+            var c = mk('span', 'inline-block mr-1 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300', '\u2699 ' + p.name);
+            ans.bd.appendChild(c); ans.tools[p.id || p.name] = c; ans.seg = null; ans.rs = null;
+          } else if (p.type === 'tool_end') {
+            var t = ans.tools[p.id || p.name];
+            if (t) t.textContent = (p.error ? '\u2715 ' : '\u2713 ') + p.name;
+          } else if (p.type === 'notice') {
+            ans.bd.appendChild(mk('div', 'text-[11px] text-[#7f8ca8]', '\u21bb ' + (p.label || p.detail || p.error || '')));
+            ans.seg = null;
+          } else if (p.type === 'error') {
+            ans.bd.appendChild(mk('div', 'text-xs ' + (p.stopped ? 'text-[#7f8ca8]' : 'text-rose-300'), p.stopped ? 'stopped' : (p.error || 'Something went wrong')));
+            ans.seg = null;
+          } else if (p.type === 'done') {
+            if (ans.raf) { cancelAnimationFrame(ans.raf); paintSeg(); }
+            ans.dots.remove(); ans = null; busy = false; paintBtn();
+          }
+          scroll();
+        }
+        function send(text) {
+          text = String(text == null ? ta.value : text).trim();
+          if (!text || busy) return;
+          intro.classList.add('hidden');
+          addUser(text, selText);
+          var sel = selText;
+          selText = ''; showSel(); ta.value = '';
+          ans = newAnswer(); busy = true; turn = null; paintBtn(); scroll(true);
+          post({ action: 'ask', sid: sid, text: text, context: ctxText, selection: sel, kind: o.kind });
+        }
+        function stop() { if (busy) post({ action: 'stop', sid: sid }); }
+        sendBtn.addEventListener('click', function () { if (busy) stop(); else send(); });
+        ta.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+        });
+        selX.addEventListener('click', function () { selText = ''; showSel(); });
+        var api = {
+          setContext: function (text, chips, subtitle) {
+            ctxText = String(text || '');
+            if (subtitle != null) sub.textContent = subtitle;
+            chipBox.textContent = '';
+            (chips || []).forEach(function (c) {
+              var b = mk('button', 'px-2.5 py-1 rounded-full border border-[#1e294f] text-[11px] font-medium text-[#7f8ca8] hover:border-[#2d88ff] hover:text-[#cbd5e1] cursor-pointer', c.label);
+              b.type = 'button';
+              b.addEventListener('click', function () { send(c.prompt); });
+              chipBox.appendChild(b);
+            });
+          },
+          setSelection: function (t) { selText = String(t || '').trim().slice(0, 4000); showSel(); ta.focus(); },
+          reset: function () {
+            stop(); post({ action: 'close', sid: sid });
+            delete panels[sid]; sid = 'ra' + (++seq) + Date.now().toString(36); panels[sid] = api;
+            ans = null; busy = false; turn = null; selText = ''; showSel(); paintBtn();
+            Array.prototype.slice.call(list.children).forEach(function (n) { if (n !== intro) n.remove(); });
+            intro.classList.remove('hidden');
+          },
+          stop: stop,
+          chatEv: chatEv,
+          setTurn: function (t) { if (turn == null) turn = t; },
+          setKind: function (k) { if (k) o.kind = k; },
+          focus: function () { ta.focus(); }
+        };
+        newBtn.addEventListener('click', function () { api.reset(); });
+        intro.firstChild.textContent = o.intro || '';
+        panels[sid] = api;
+        paintBtn();
+        return api;
+      }
+
+      window.addEventListener('message', function (e) {
+        var m = e && e.data;
+        if (!m || m.freeda !== 'assist_event') return;
+        (m.batch || []).forEach(function (it) {
+          var p = it && it[1] && panels[it[1].id];
+          if (!p) return;
+          if (it[0] === 'chat') p.chatEv(it[1]);
+          else if (it[0] === 'turn') p.setTurn(it[1].turn);
+        });
+      });
+
+      // --- "Ask Freeda" chip over selected text --------------------------------------
+      var pick = mk('button', 'fixed z-[60] hidden px-2.5 py-1 rounded-md btn-approve text-[11px] font-medium cursor-pointer shadow-lg', 'Ask Freeda \u2197');
+      pick.type = 'button';
+      document.body.appendChild(pick);
+      var pending = null;
+      function hidePick() { pick.classList.add('hidden'); pending = null; }
+      function bindPick(src, getPanel) {
+        function check() {
+          var sel = window.getSelection();
+          if (!sel || sel.isCollapsed || !sel.rangeCount) { hidePick(); return; }
+          var text = String(sel.toString()).trim();
+          if (text.length < 2 || !src.contains(sel.anchorNode) || !src.contains(sel.focusNode)) { hidePick(); return; }
+          var r = sel.getRangeAt(0).getBoundingClientRect();
+          pending = { text: text, panel: getPanel() };
+          pick.style.top = Math.max(8, r.top - 36) + 'px';
+          pick.style.left = Math.min(window.innerWidth - 130, Math.max(8, r.left + r.width / 2 - 50)) + 'px';
+          pick.classList.remove('hidden');
+        }
+        src.addEventListener('mouseup', function () { setTimeout(check, 0); });
+        src.addEventListener('keyup', function (e) { if (e.shiftKey || (e.key || '').indexOf('Arrow') === 0) check(); });
+        src.addEventListener('scroll', hidePick);
+      }
+      pick.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      pick.addEventListener('click', function () {
+        if (pending) pending.panel.setSelection(pending.text);
+        hidePick();
+        var s = window.getSelection(); if (s) s.removeAllRanges();
+      });
+      document.addEventListener('mousedown', function (e) { if (e.target !== pick) hidePick(); });
+
+      // --- Reader modal: emails, events, reminders, tasks, approvals, whole sections ---
+      // One modal, many sources: openItem({kind, eyebrow, title, meta, body, note, chips,
+      // context, subtitle, after}, nav). nav = {rows, index, build} adds prev/next.
+      var mailModal = document.getElementById('freedaMailModal');
+      var mailPanel = null, mailReq = 0, mailPending = 0, cur = null;
+      var MAIL_CHIPS = [
+        { label: 'Summarize', prompt: 'Summarize this email in a few lines.' },
+        { label: 'What do they want?', prompt: 'What does the sender want from me, and by when?' },
+        { label: 'Action items', prompt: 'List the action items and deadlines in this email.' },
+        { label: 'Draft a reply', prompt: 'Draft a short, polite reply to this email. Leave anything you do not know in [brackets].' }
+      ];
+      var ROLE_CHIPS = [
+        { label: 'Summarize', prompt: 'Summarize this role and what the employer is looking for.' },
+        { label: 'How strong is my fit?', prompt: 'How strong is my fit for this role, and where is it weakest?' },
+        { label: 'Improve my CV', prompt: 'What should I change in my CV for this role?' },
+        { label: 'Cover letter opening', prompt: 'Draft a strong two-sentence opening for my cover letter for this role.' }
+      ];
+      function toast(m) { if (window.FreedaToast) window.FreedaToast.show(m); }
+      function mailContext(i) {
+        var L = ['Subject: ' + (i.subject || '(no subject)')];
+        if (i.from || i.sender) L.push('From: ' + (i.from || i.sender));
+        if (i.to) L.push('To: ' + i.to);
+        if (i.date) L.push('Date: ' + i.date);
+        L.push('', i.body || i.snippet || '');
+        if (!i.body) L.push('', '(Only the inbox preview is available, not the full message.)');
+        return L.join('\n');
+      }
+      function mailMeta(i) { return [['From', i.from || i.sender], ['To', i.to], ['Date', i.date]]; }
+      function renderItem(o) {
+        var e = document.getElementById('mailModalEyebrow'); if (e) e.textContent = o.eyebrow || 'Details';
+        var t = document.getElementById('mailModalTitle'); if (t) t.textContent = o.title || '(untitled)';
+        var meta = document.getElementById('mailModalMeta');
+        if (meta) {
+          var rows = (o.meta || []).filter(function (r) { return r[1]; });
+          meta.classList.toggle('hidden', !rows.length);
+          meta.innerHTML = rows.map(function (r) {
+            return '<p class="flex gap-2"><span class="text-[#7f8ca8] shrink-0">' + esc(r[0]) + ':</span><span class="min-w-0 break-words">' + esc(r[1]) + '</span></p>';
+          }).join('');
+        }
+        var body = document.getElementById('mailModalBody'); if (body) body.textContent = o.body || '';
+        var n = document.getElementById('mailModalNote'); if (n) n.textContent = o.note || '';
+      }
+      function updateNav() {
+        var nav = cur && cur.nav, many = !!(nav && nav.rows.length > 1);
+        var p = document.getElementById('readerPrev'), nx = document.getElementById('readerNext'), c = document.getElementById('readerCount');
+        [p, nx, c].forEach(function (x) { if (x) x.classList.toggle('hidden', !many); });
+        if (!many) return;
+        p.disabled = nav.index <= 0; nx.disabled = nav.index >= nav.rows.length - 1;
+        c.textContent = (nav.index + 1) + ' / ' + nav.rows.length;
+      }
+      function openItem(o, nav) {
+        if (!mailModal || !mailPanel || !o) return;
+        cur = { o: o, nav: nav || null };
+        mailReq += 1; mailPending = mailReq;
+        mailPanel.reset();
+        mailPanel.setKind(o.kind);
+        renderItem(o);
+        mailPanel.setContext(o.context || '', o.chips || [], o.subtitle || o.title || '');
+        mailModal.classList.remove('hidden');
+        updateNav();
+        if (o.after) o.after(o, mailReq);
+      }
+      function step(d) {
+        var n = cur && cur.nav; if (!n) return;
+        var i = n.index + d;
+        if (i < 0 || i >= n.rows.length) return;
+        openItem(n.build(n.rows[i]), { rows: n.rows, index: i, build: n.build });
+      }
+      function closeMail() {
+        if (!mailModal || mailModal.classList.contains('hidden')) return;
+        mailModal.classList.add('hidden');
+        if (mailPanel) mailPanel.stop();
+      }
+      function copyItem() {
+        if (!cur) return;
+        var o = cur.o;
+        var text = [o.title].concat((o.meta || []).filter(function (r) { return r[1]; }).map(function (r) { return r[0] + ': ' + r[1]; }), ['', o.body || '']).join('\n');
+        function done() { toast('Copied to clipboard'); }
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done, fallback); return; }
+        } catch (e) {}
+        fallback();
+        function fallback() {
+          var ta = document.createElement('textarea');
+          ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); done(); } catch (e) { toast('Could not copy'); }
+          ta.remove();
+        }
+      }
+      function rowInfo(row) {
+        var tr = row.querySelectorAll('.truncate');
+        var subject = tr[0] ? tr[0].textContent.trim() : '';
+        var second = tr[1] ? tr[1].textContent.trim() : '';
+        var sender = '', snippet = second, k = second.indexOf(' \u00b7 ');
+        if (k > -1) { sender = second.slice(0, k); snippet = second.slice(k + 3); }
+        var ref = {};
+        [row].concat(Array.prototype.slice.call(row.querySelectorAll('[data-thread-id],[data-thread],[data-message-id],[data-id]'), 0, 4))
+          .forEach(function (n) { Object.keys(n.dataset || {}).forEach(function (key) { if (!(key in ref)) ref[key] = n.dataset[key]; }); });
+        return { subject: subject, sender: sender, snippet: snippet, ref: ref };
+      }
+      function mailItem(row) {
+        var info = rowInfo(row), haveRef = Object.keys(info.ref).length > 0;
+        return {
+          kind: 'email', eyebrow: 'Email', title: info.subject || '(no subject)', meta: mailMeta(info),
+          body: info.snippet, note: haveRef ? 'Loading the full message\u2026' : 'Showing the inbox preview.',
+          chips: MAIL_CHIPS, context: mailContext(info), subtitle: info.subject, info: info,
+          after: function (o, req) { if (haveRef) post({ action: 'mail', ref: info.ref, req: req }); }
+        };
+      }
+      function openMail(row) {
+        var rows = Array.prototype.filter.call(row.parentElement.children, function (r) {
+          return r.nodeType === 1 && r.querySelector('.truncate');
+        });
+        openItem(mailItem(row), { rows: rows, index: Math.max(0, rows.indexOf(row)), build: mailItem });
+      }
+      window.addEventListener('message', function (e) {
+        var m = e && e.data;
+        if (!m || m.freeda !== 'mail_detail' || !cur || cur.o.kind !== 'email' || m.req !== mailPending) return;
+        var d = m.data || {}, info = cur.o.info;
+        if (d.ok && d.body) {
+          ['subject', 'from', 'to', 'date', 'body'].forEach(function (k) { if (d[k]) info[k] = d[k]; });
+          cur.o.title = info.subject || cur.o.title; cur.o.meta = mailMeta(info); cur.o.body = info.body; cur.o.note = '';
+        } else {
+          cur.o.note = 'Showing the inbox preview \u2014 the full message could not be loaded.';
+        }
+        renderItem(cur.o);
+        mailPanel.setContext(mailContext(info), MAIL_CHIPS, info.subject);
+      });
+      if (mailModal) {
+        mailPanel = Panel(document.getElementById('mailAssist'), {
+          kind: 'item', subtitle: 'Ask about this',
+          intro: 'Ask anything about this. Select any text on the left and choose \u201cAsk Freeda\u201d to question that passage.',
+          placeholder: 'Ask Freeda\u2026'
+        });
+        bindPick(document.getElementById('mailModalBody'), function () { return mailPanel; });
+        document.getElementById('mailModalClose').addEventListener('click', closeMail);
+        document.getElementById('mailModalBackdrop').addEventListener('click', closeMail);
+        document.getElementById('readerPrev').addEventListener('click', function () { step(-1); });
+        document.getElementById('readerNext').addEventListener('click', function () { step(1); });
+        document.getElementById('readerCopy').addEventListener('click', copyItem);
+      }
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { closeMail(); return; }
+        if (!mailModal || mailModal.classList.contains('hidden')) return;
+        var tag = (e.target && e.target.tagName) || '';
+        if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+        if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1);
+      });
+      window.FreedaReader = { open: openItem, close: closeMail };
+
+      // --- Review modal: approvals, weekly ratification, digests ------------------------
+      // Decisions are made by clicking the ORIGINAL buttons on the cards, so every existing
+      // handler (counters, versions, host notifications) runs exactly as before. The modal
+      // adds focus, a confirm step for Approve, a queue, and Freeda's second opinion.
+      var rvModal = document.getElementById('freedaReviewModal');
+      var rv = null, rvPanel = null, rvConfirm = null, rvTimer = 0;
+      var RV_CHIPS = {
+        approval: [
+          { label: 'Review this for me', prompt: 'Review this approval request: what approving would do, the risks, and what I should check first. I will decide.' },
+          { label: 'What could go wrong?', prompt: 'What could go wrong if I approve this?' },
+          { label: 'For and against', prompt: 'Give me the case for and against approving this.' }
+        ],
+        proposal: [
+          { label: 'Review this for me', prompt: 'Review this proposed change to how Freeda behaves: what it changes, and whether it looks sound. I will decide.' },
+          { label: 'What changes if I approve?', prompt: 'What would change in practice if I approve this?' },
+          { label: 'For and against', prompt: 'Give me the case for and against ratifying this.' }
+        ],
+        digest: [
+          { label: 'Summarize', prompt: 'Summarize this digest in a few lines.' },
+          { label: 'What needs me?', prompt: 'What in this digest needs a decision or action from me?' },
+          { label: 'Anything unusual?', prompt: 'Is anything in this digest unusual or worth a closer look?' }
+        ]
+      };
+      var RV_KIND = { approval: 'approval request', proposal: 'proposed change to Freeda', digest: 'digest' };
+      function TL(el) { return window.FreedaText ? window.FreedaText.rowLines(el).slice(0, 160) : []; }
+      function mkItem(kind, el, name) {
+        var L = TL(el), title = L[0] || 'Item', rest = L.slice(1), step = '';
+        if (rest[0] && /^step\s+\d+\s*\/\s*\d+$/i.test(rest[0])) step = rest.shift();
+        return { kind: kind, el: el, name: name || '', title: title, step: step, body: rest };
+      }
+      function approvalItems() {
+        return Array.prototype.filter.call(document.querySelectorAll('#approvals-actions article.cos-card'), function (a) {
+          return a.querySelector('.gate-decision-btn') || a.dataset.resolved === 'true';
+        }).map(function (a) { return mkItem('approval', a); });
+      }
+      function proposalItems() {
+        return Array.prototype.map.call(document.querySelectorAll('#sundayReviewList .retro-item'), function (a) { return mkItem('proposal', a); });
+      }
+      function stateOf(it) {
+        if (it.kind === 'digest') return 'digest';
+        if (it.kind === 'approval') {
+          if (it.el.dataset.resolved !== 'true') return 'pending';
+          var sp = it.el.querySelector('.mt-4 span');
+          return sp && /deny|denied/i.test(sp.textContent) ? 'denied' : 'approved';
+        }
+        if (it.el.dataset.decided !== 'true') return 'pending';
+        var all = it.el.querySelectorAll('span'), last = all[all.length - 1];
+        return last && /dismiss/i.test(last.textContent) ? 'denied' : 'approved';
+      }
+      function pendingCount() {
+        return approvalItems().concat(proposalItems()).filter(function (i) { return stateOf(i) === 'pending'; }).length;
+      }
+      function rvContext(it) {
+        var L = [(it.kind === 'digest' ? 'Digest: ' : it.kind === 'approval' ? 'Approval request: ' : 'Proposed change: ') + it.title];
+        if (it.step) L.push(it.step);
+        return L.concat(it.body).join('\n');
+      }
+      var PILL = {
+        pending: ['Awaiting your decision', 'bg-amber-500/15 border-amber-400/30 text-amber-300'],
+        approved: ['Approved', 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'],
+        denied: ['Denied', 'bg-rose-500/15 border-rose-400/30 text-rose-300'],
+        digest: ['Digest', 'bg-sky-500/15 border-sky-400/30 text-sky-300']
+      };
+      function reviewedKey(name) { return 'freedaReviewed:' + name; }
+      function today() { return new Date().toISOString().slice(0, 10); }
+      var reviewedMem = {};   // fallback when storage is unavailable (the mark then lasts this session)
+      function isReviewed(name) {
+        if (name in reviewedMem) return reviewedMem[name] === today();
+        try { return localStorage.getItem(reviewedKey(name)) === today(); } catch (e) { return false; }
+      }
+      function setReviewed(name, on) {
+        reviewedMem[name] = on ? today() : '';
+        try { if (on) localStorage.setItem(reviewedKey(name), today()); else localStorage.removeItem(reviewedKey(name)); } catch (e) {}
+      }
+      function el$(id) { return document.getElementById(id); }
+
+      function rvDots() {
+        var box = el$('reviewDots'); if (!box) return;
+        box.textContent = '';
+        if (rv.items.length < 2) return;
+        rv.items.forEach(function (it, i) {
+          var st = stateOf(it);
+          var col = st === 'approved' ? 'bg-emerald-400' : st === 'denied' ? 'bg-rose-400' : 'bg-[#38bdf8]/40';
+          var d = mk('button', 'w-2.5 h-2.5 rounded-full transition-all duration-200 cursor-pointer ' + col + (i === rv.index ? ' ring-2 ring-sky-300/70 scale-125' : ''));
+          d.type = 'button'; d.title = it.title; d.setAttribute('aria-label', 'Item ' + (i + 1) + ': ' + it.title);
+          d.addEventListener('click', function () { rvGo(i); });
+          box.appendChild(d);
+        });
+      }
+      function rvActions(it, st) {
+        var bar = el$('reviewActions'); if (!bar) return;
+        bar.textContent = '';
+        if (it.kind === 'digest') {
+          var on = isReviewed(it.name);
+          var mb = mk('button', 'px-4 py-2 rounded-md text-xs font-medium cursor-pointer ' + (on ? 'btn-secondary' : 'btn-approve'), on ? 'Reviewed today \u2713' : 'Mark as reviewed');
+          mb.type = 'button';
+          mb.addEventListener('click', function () {
+            setReviewed(it.name, !isReviewed(it.name));
+            toast(isReviewed(it.name) ? 'Marked as reviewed' : 'Marked as not reviewed');
+            renderReview(false);
+          });
+          bar.appendChild(mb);
+          if (it.name === 'weekly-review' && proposalItems().length) {
+            var go = mk('button', 'px-4 py-2 rounded-md btn-secondary text-xs font-medium cursor-pointer', 'Go to ratification \u2192');
+            go.type = 'button';
+            go.addEventListener('click', function () { openProposals(); });
+            bar.appendChild(go);
+          }
+          return;
+        }
+        if (st === 'pending') {
+          var confirming = rvConfirm === it;
+          var ap = mk('button', 'flex-1 py-2.5 px-4 rounded-md btn-approve text-xs font-medium text-center cursor-pointer' + (confirming ? ' animate-pulse' : ''),
+            confirming ? 'Confirm \u2014 approve now' : (it.kind === 'proposal' ? 'Approve change' : 'Approve'));
+          ap.type = 'button';
+          ap.addEventListener('click', function () {
+            if (rvConfirm !== it) {
+              rvConfirm = it; clearTimeout(rvTimer);
+              rvTimer = setTimeout(function () { rvConfirm = null; if (rv) renderActions(); }, 4000);
+              renderActions(); return;
+            }
+            decide('approved');
+          });
+          var dn = mk('button', 'py-2.5 px-5 rounded-md btn-secondary text-xs font-medium cursor-pointer', 'Deny');
+          dn.type = 'button';
+          dn.addEventListener('click', function () { decide('denied'); });
+          bar.appendChild(ap); bar.appendChild(dn);
+          if (rv.items.length > 1) {
+            var sk = mk('button', 'py-2.5 px-3 rounded-md text-xs text-[#7f8ca8] hover:text-white cursor-pointer', 'Skip \u203a');
+            sk.type = 'button';
+            sk.addEventListener('click', function () { rvStep(1); });
+            bar.appendChild(sk);
+          }
+        } else {
+          var left = rv.items.some(function (i) { return stateOf(i) === 'pending'; });
+          var nx = mk('button', 'px-4 py-2.5 rounded-md ' + (left ? 'btn-approve' : 'btn-secondary') + ' text-xs font-medium cursor-pointer', left ? 'Next pending \u203a' : 'Close');
+          nx.type = 'button';
+          nx.addEventListener('click', function () { if (left) advance(); else closeReview(); });
+          bar.appendChild(nx);
+        }
+      }
+      function renderActions() { if (!rv) return; rvActions(rv.items[rv.index], stateOf(rv.items[rv.index])); }
+      function renderReview(fresh) {
+        if (!rv || !rvModal) return;
+        var it = rv.items[rv.index], st = stateOf(it), proposal = it.kind === 'proposal';
+        var ey = it.kind === 'digest' ? 'Digest review' : proposal ? 'Weekly ratification' : 'Approval review';
+        el$('reviewEyebrow').textContent = ey;
+        el$('reviewTitle').textContent = it.title;
+        var pill = el$('reviewStatus'), p = PILL[st] || PILL.pending;
+        var label = st === 'approved' && proposal ? 'Ratified' : st === 'denied' && proposal ? 'Dismissed' : st === 'digest' && isReviewed(it.name) ? 'Reviewed today' : p[0];
+        pill.textContent = label; pill.className = 'px-2 py-0.5 rounded border text-[11px] font-mono ' + p[1];
+        var many = rv.items.length > 1;
+        ['reviewPrev', 'reviewNext', 'reviewCount'].forEach(function (id) { el$(id).classList.toggle('hidden', !many); });
+        if (many) {
+          el$('reviewPrev').disabled = rv.index <= 0; el$('reviewNext').disabled = rv.index >= rv.items.length - 1;
+          el$('reviewCount').textContent = (rv.index + 1) + ' / ' + rv.items.length;
+        }
+        var done = rv.items.filter(function (i) { return stateOf(i) !== 'pending'; }).length;
+        var bar = el$('reviewProgress');
+        bar.parentElement.classList.toggle('hidden', it.kind === 'digest' || !many);
+        bar.style.width = (rv.items.length ? Math.round(done / rv.items.length * 100) : 0) + '%';
+        var body = el$('reviewBody'); body.textContent = '';
+        var allDone = it.kind !== 'digest' && rv.items.every(function (i) { return stateOf(i) !== 'pending'; });
+        if (allDone) body.appendChild(mk('div', 'mb-4 px-3 py-2.5 rounded-md bg-emerald-500/10 border border-emerald-400/30 text-xs text-emerald-300', 'All reviewed \u2014 nothing is waiting for your decision.'));
+        if (it.step) body.appendChild(mk('span', 'inline-block mb-3 px-2 py-0.5 rounded bg-[#131c3d] border border-[#2b3867] text-[11px] font-mono text-[#cbd5e1]', it.step));
+        var txt = mk('div', 'space-y-2.5 text-sm leading-relaxed text-[#cbd5e1]');
+        if (it.body.length) it.body.forEach(function (l) { txt.appendChild(mk('p', 'break-words', l)); });
+        else txt.appendChild(mk('p', 'text-xs text-[#7f8ca8]', 'No further detail is stored for this item.'));
+        body.appendChild(txt);
+        if (st === 'pending') body.appendChild(mk('p', 'mt-5 pt-3 border-t border-[#1e294f] text-[11px] text-[#7f8ca8] leading-relaxed',
+          'You decide. Freeda can explain this and weigh the risks on the right, but nothing is approved or denied unless you click.'));
+        rvDots();
+        rvActions(it, st);
+        if (fresh) {
+          rvPanel.reset(); rvPanel.setKind(RV_KIND[it.kind]);
+          rvPanel.setContext(rvContext(it), RV_CHIPS[it.kind], it.title);
+          body.scrollTop = 0;
+        }
+      }
+      function openReview(items, index, mode) {
+        if (!rvModal || !rvPanel || !items.length) return false;
+        closeMail();
+        rv = { items: items, index: Math.max(0, Math.min(index || 0, items.length - 1)), mode: mode };
+        rvConfirm = null;
+        rvModal.classList.remove('hidden');
+        renderReview(true);
+        return true;
+      }
+      function rvGo(i) {
+        if (!rv || i < 0 || i >= rv.items.length || i === rv.index) return;
+        rv.index = i; rvConfirm = null; renderReview(true);
+      }
+      function rvStep(d) { if (rv) rvGo(rv.index + d); }
+      function advance() {
+        if (!rv) return;
+        for (var k = 1; k <= rv.items.length; k++) {
+          var j = (rv.index + k) % rv.items.length;
+          if (stateOf(rv.items[j]) === 'pending') { rvGo(j); return; }
+        }
+        renderReview(false);
+      }
+      function decide(act) {
+        if (!rv) return;
+        var it = rv.items[rv.index];
+        var sel = it.kind === 'approval' ? '.gate-decision-btn[data-gate-action="' + act + '"]' : '.retro-btn[data-decision="' + act + '"]';
+        var btn = it.el.isConnected !== false ? it.el.querySelector(sel) : null;
+        rvConfirm = null; clearTimeout(rvTimer);
+        if (!btn) { toast('This item can no longer be decided'); renderReview(false); return; }
+        btn.click();                                   // the card's own handler does the work
+        var left = rv.items.filter(function (i) { return stateOf(i) === 'pending'; }).length;
+        toast((act === 'approved' ? (it.kind === 'proposal' ? 'Approved' : 'Approved') : 'Denied') + (left ? ' \u00b7 ' + left + ' left' : ' \u00b7 all reviewed'));
+        renderReview(false);
+        if (left) setTimeout(function () { if (rv && rv.items[rv.index] === it) advance(); }, 700);
+      }
+      function closeReview() {
+        if (!rvModal || rvModal.classList.contains('hidden')) return;
+        rvModal.classList.add('hidden'); rvConfirm = null; clearTimeout(rvTimer);
+        if (rvPanel) rvPanel.stop();
+        rv = null;
+      }
+      function openApprovals(el) {
+        var items = approvalItems(), i = items.findIndex(function (x) { return x.el === el; });
+        return openReview(items, i < 0 ? 0 : i, 'approvals');
+      }
+      function openProposals(el) {
+        var items = proposalItems(), i = items.findIndex(function (x) { return x.el === el; });
+        if (i < 0) i = Math.max(0, items.findIndex(function (x) { return stateOf(x) === 'pending'; }));
+        return openReview(items, i, 'proposals');
+      }
+      function openQueue() {
+        var items = approvalItems().concat(proposalItems()).filter(function (i) { return stateOf(i) === 'pending'; });
+        if (!items.length) { toast('Nothing is waiting for your review'); return false; }
+        return openReview(items, 0, 'queue');
+      }
+      function openDigest(el, name) { return openReview([mkItem('digest', el, name)], 0, 'digest'); }
+      if (rvModal) {
+        rvPanel = Panel(el$('reviewAssist'), {
+          kind: 'approval request', subtitle: 'Ask Freeda to review this',
+          intro: 'Freeda can explain this, weigh the risks and answer questions. The decision stays with you.',
+          placeholder: 'Ask Freeda about this\u2026'
+        });
+        bindPick(el$('reviewBody'), function () { return rvPanel; });
+        el$('reviewClose').addEventListener('click', closeReview);
+        el$('reviewBackdrop').addEventListener('click', closeReview);
+        el$('reviewPrev').addEventListener('click', function () { rvStep(-1); });
+        el$('reviewNext').addEventListener('click', function () { rvStep(1); });
+        document.addEventListener('keydown', function (e) {
+          if (!rv || rvModal.classList.contains('hidden')) return;
+          if (e.key === 'Escape') { closeReview(); return; }
+          var tag = (e.target && e.target.tagName) || '';
+          if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+          if (e.key === 'ArrowLeft') rvStep(-1); else if (e.key === 'ArrowRight') rvStep(1);
+        });
+        // A widget refresh can rebuild the cards under an open modal: re-read them, keep the place.
+        document.addEventListener('freeda:widget-updated', function (e) {
+          var n = e && e.detail && e.detail.name;
+          if (!rv || rvModal.classList.contains('hidden') || rv.mode === 'digest') return;
+          if (n !== 'approvals-actions' && n !== 'sunday-review') return;
+          var title = rv.items[rv.index] && rv.items[rv.index].title;
+          var fresh = rv.mode === 'approvals' ? approvalItems() : rv.mode === 'proposals' ? proposalItems()
+            : approvalItems().concat(proposalItems()).filter(function (i) { return stateOf(i) === 'pending'; });
+          if (!fresh.length) { closeReview(); return; }
+          var at = fresh.findIndex(function (x) { return x.title === title; });
+          rv.items = fresh; rv.index = at < 0 ? Math.min(rv.index, fresh.length - 1) : at;
+          renderReview(at < 0);
+        });
+      }
+      window.FreedaReview = { openApprovals: openApprovals, openProposals: openProposals, openQueue: openQueue, openDigest: openDigest, close: closeReview, pendingCount: pendingCount };
+
+      // Per-row "Show more" buttons. The rows are rendered by the host, so the
+      // buttons are added here, and again whenever a widget refresh rebuilds a row.
+      function decorate() {
+        ['inbox-reply-live', 'inbox-reply-demo'].forEach(function (id) {
+          var box = document.getElementById(id);
+          if (!box) return;
+          Array.prototype.forEach.call(box.children, function (row) {
+            if (row.nodeType !== 1 || row.querySelector('.mail-more-btn') || !row.querySelector('.truncate')) return;
+            var b = mk('button', 'mail-more-btn ml-auto shrink-0 self-center px-2 py-0.5 rounded btn-secondary text-[10px] font-medium cursor-pointer', 'Show more');
+            b.type = 'button';
+            b.title = 'Open this email with Freeda';
+            row.appendChild(b);
+          });
+        });
+      }
+      document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('.mail-more-btn');
+        if (!b) return;
+        e.preventDefault(); e.stopPropagation();
+        openMail(b.parentElement);
+      }, true);
+      var card = document.getElementById('email-inbox-card');
+      if (card && window.MutationObserver) {
+        var queued = false;
+        new MutationObserver(function () {
+          if (queued) return; queued = true;
+          requestAnimationFrame(function () { queued = false; decorate(); });
+        }).observe(card, { childList: true, subtree: true });
+      }
+      decorate();
+      window.FreedaMail = { decorate: decorate, close: closeMail };
+
+      // --- Role modal: right-hand Freeda panel -----------------------------------------
+      var rolePanel = null;
+      var roleMount = document.getElementById('careerRoleAssist');
+      if (roleMount) {
+        rolePanel = Panel(roleMount, {
+          kind: 'job role', subtitle: 'Ask about this role',
+          intro: 'Ask about the role, your fit, or your CV. Select any text on the left and choose \u201cAsk Freeda\u201d to question that passage.',
+          placeholder: 'Ask Freeda about this role\u2026'
+        });
+        bindPick(document.getElementById('careerRoleBody'), function () { return rolePanel; });
+      }
+      function list(label, items) {
+        return items && items.length ? [label + ':'].concat(items.map(function (x) { return '- ' + x; })) : [];
+      }
+      window.FreedaRoleAssist = {
+        reset: function () { if (rolePanel) rolePanel.reset(); },
+        stop: function () { if (rolePanel) rolePanel.stop(); },
+        update: function (d) {
+          if (!rolePanel || !d || !d.ok) return;
+          var ins = d.insights || {}, sal = ins.salary || {}, dr = d.drafts || {};
+          var L = ['Role: ' + (d.title || ''), 'Company: ' + (d.company || ''), 'Location: ' + (d.location || ''),
+            'Source: ' + (d.source || ''), 'Posted: ' + (d.posted_at || ''), 'Link: ' + (d.url || ''),
+            'Status: ' + (d.state || '') + (d.score == null ? '' : ' \u00b7 ' + d.score + ' match')]
+            .concat(list('Why it matches', d.reasons))
+            .concat(sal.range ? ['Salary to expect: ' + sal.range] : [])
+            .concat(ins.day_in_life ? ['A day in this role: ' + ins.day_in_life] : [])
+            .concat(list('Gaps in my CV and skills', ins.gaps), list('What to learn', ins.learn),
+              list('Pros', ins.pros), list('Cons', ins.cons))
+            .concat(dr['cv.md'] ? ['', 'My tailored CV draft:', String(dr['cv.md']).slice(0, 3500)] : [])
+            .concat(dr['cover.md'] ? ['', 'My cover letter draft:', String(dr['cover.md']).slice(0, 2500)] : []);
+          rolePanel.setContext(L.join('\n'), ROLE_CHIPS, d.title || '');
+        }
+      };
+    })();
+  </script>
+  <script>
+    // Home enhancements: details + "Ask Freeda" on every widget, fold/unfold, a day
+    // planner, toasts and motion. Everything here is additive: it decorates the
+    // server-rendered widgets after each render/merge and never changes their markup
+    // contract, so the host's per-widget refresh keeps working untouched.
+    (function () {
+      'use strict';
+      var reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      function mk(tag, cls, txt) { var n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; }
+      function store(k, v) {
+        try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+        return null;
+      }
+
+      // ---- toasts -------------------------------------------------------------------
+      var tbox = mk('div', 'fixed bottom-5 right-5 z-[80] flex flex-col gap-2 items-end pointer-events-none');
+      tbox.setAttribute('aria-live', 'polite');
+      document.body.appendChild(tbox);
+      window.FreedaToast = {
+        show: function (msg) {
+          var t = mk('div', 'toast-in px-3.5 py-2 rounded-md border border-[#1d5ba8] bg-[#0b1330]/95 text-xs text-[#e2e8f0] shadow-2xl', msg);
+          tbox.appendChild(t);
+          setTimeout(function () { t.classList.add('toast-out'); setTimeout(function () { t.remove(); }, 220); }, 2200);
+        }
+      };
+
+      // ---- text helpers -------------------------------------------------------------
+      var BLOCK = /^(DIV|P|LI|UL|OL|H[1-6]|TR|ARTICLE|SECTION|BR|LABEL|FORM)$/;
+      function rowLines(root) {
+        var c = root.cloneNode(true);
+        c.querySelectorAll('button,svg,script,style,form,input,textarea,select,.row-open-btn,.widget-ask-btn,.fold-btn').forEach(function (n) { n.remove(); });
+        var out = [], buf = '';
+        function flush() { var t = buf.replace(/\s+/g, ' ').trim(); if (t) out.push(t); buf = ''; }
+        (function walk(n) {
+          if (n.nodeType === 3) { buf += n.nodeValue; return; }
+          if (n.nodeType !== 1) return;
+          var b = BLOCK.test(n.tagName) || !!(n.classList && n.classList.contains('block'));
+          if (b) flush();
+          Array.prototype.forEach.call(n.childNodes, walk);
+          if (b) flush();
+        })(c);
+        flush();
+        return out;
+      }
+      var TITLE_SEL = 'h3,h2,h4,.uppercase';
+      function sectionTitle(card) {
+        var T = card && card.querySelector(TITLE_SEL);
+        return T ? (rowLines(T)[0] || '') : '';
+      }
+
+      window.FreedaText = { rowLines: rowLines };
+
+      // ---- prompts per kind ----------------------------------------------------------
+      var EVENT_CHIPS = [
+        { label: 'Prep me', prompt: 'Help me prepare for this meeting: what should I read, decide or ask?' },
+        { label: 'Draft an agenda', prompt: 'Draft a short agenda for this meeting.' },
+        { label: 'Anything clashing?', prompt: 'Does this event clash with anything else in my day, and what should I move?' }
+      ];
+      var REMINDER_CHIPS = [
+        { label: 'What is this about?', prompt: 'What is this reminder about and what is the next concrete step?' },
+        { label: 'Break it down', prompt: 'Break this into small steps I can do today.' },
+        { label: 'Best time to do it', prompt: 'When in my day is the best time to handle this, and why?' }
+      ];
+      var TASK_CHIPS = [
+        { label: 'Break it down', prompt: 'Break this task into concrete steps.' },
+        { label: 'Can Freeda do this?', prompt: 'Which parts of this task can Freeda do for me, and which need me?' },
+        { label: 'Draft the first step', prompt: 'Draft whatever the first step needs (a note, an email, an outline).' }
+      ];
+      var WORK_CHIPS = [
+        { label: 'Explain this', prompt: 'Explain what this item is and where it stands.' },
+        { label: 'What is blocking it?', prompt: 'What could be blocking this and what should I do next?' }
+      ];
+      var APPROVAL_CHIPS = [
+        { label: 'Explain this request', prompt: 'Explain what approving this would do, in plain language.' },
+        { label: 'What could go wrong?', prompt: 'What are the risks of approving this, and what should I check first?' },
+        { label: 'Should I approve?', prompt: 'Give me the case for and against approving this. I will decide.' }
+      ];
+      var SECTION_CHIPS = [
+        { label: 'Summarize', prompt: 'Summarize this section in a few lines.' },
+        { label: 'What needs me first?', prompt: 'What in this section needs my attention first, and why?' },
+        { label: 'What can Freeda handle?', prompt: 'What here can Freeda handle for me, and what needs me?' }
+      ];
+      var DAY_CHIPS = [
+        { label: 'Plan my day', prompt: 'Plan my day: an ordered list with rough times, built from my meetings, tasks, reminders and inbox.' },
+        { label: 'What is most urgent?', prompt: 'What is the single most urgent thing right now, and why?' },
+        { label: 'What can Freeda take?', prompt: 'Which of my open items can Freeda take off my plate today?' },
+        { label: 'End-of-day summary', prompt: 'Draft my end-of-day summary from what is on my plate.' }
+      ];
+
+      // ---- row details ---------------------------------------------------------------
+      function rowItem(kind, eyebrow, chips) {
+        return function (row) {
+          var L = rowLines(row), title = L[0] || eyebrow, when = '', rest;
+          if (/^\d{1,2}(:\d{2})?\s?(AM|PM)?\b/i.test(title) && L[1]) { when = title; title = L[1]; rest = L.slice(2); }
+          else rest = L.slice(1);
+          var sec = sectionTitle(row.closest('[data-widget]') || row.parentElement);
+          var meta = []; if (when) meta.push(['When', when]); if (sec) meta.push(['Section', sec]);
+          return {
+            kind: kind, eyebrow: eyebrow, title: title, meta: meta, body: rest.join('\n'),
+            note: rest.length ? '' : 'Nothing more is stored for this item.', chips: chips, subtitle: title,
+            context: [eyebrow + ': ' + title].concat(when ? ['When: ' + when] : [], sec ? ['Section: ' + sec] : [], rest).join('\n')
+          };
+        };
+      }
+      var ROWS = [
+        { sel: '#calendarList .cal-row', place: 'beforeLast', label: '\u2922 Details', build: rowItem('event', 'Event', EVENT_CHIPS) },
+        { sel: '#remindersList .reminder-row', place: 'beforeLast', label: '\u2922 Details', build: rowItem('reminder', 'Reminder', REMINDER_CHIPS) },
+        { sel: '.plan-task-row', place: 'beforeLast', label: '\u2922 Details', build: rowItem('task', 'Task', TASK_CHIPS) },
+        { sel: '[data-widget="jira"] .space-y-3 > div', place: 'append', label: '\u2922 Details', build: rowItem('ticket', 'Ticket', WORK_CHIPS) },
+        { sel: '[data-widget="recent-work"] .space-y-3 > div', place: 'append', label: '\u2922 Details', build: rowItem('work', 'Recent work', WORK_CHIPS) }
+      ];
+      function decorateRows() {
+        ROWS.forEach(function (spec) {
+          Array.prototype.forEach.call(document.querySelectorAll(spec.sel), function (row) {
+            if (row.querySelector('.row-open-btn')) return;
+            var host = spec.target ? row.querySelector(spec.target) : row;
+            if (!host || !rowLines(row).length) return;
+            var b = mk('button', 'row-open-btn' + (spec.always ? ' always' : '') + ' ml-auto shrink-0 self-center px-2 py-0.5 rounded btn-secondary text-[10px] font-medium cursor-pointer', spec.label);
+            b.type = 'button';
+            b.title = 'Open with Freeda';
+            b.__row = row; b.__spec = spec;
+            if (spec.place === 'beforeLast') {
+              var L = host.matches('.flex') ? host : (host.firstElementChild || host);
+              L.insertBefore(b, L.lastElementChild);
+            } else host.appendChild(b);
+          });
+        });
+      }
+      document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('.row-open-btn');
+        if (!b || !b.__spec || !window.FreedaReader) return;
+        e.preventDefault(); e.stopPropagation();
+        var spec = b.__spec;
+        var rows = Array.prototype.filter.call(document.querySelectorAll(spec.sel), function (r) { return !r.closest('.hidden') && rowLines(r).length; });
+        var i = rows.indexOf(b.__row);
+        if (i < 0) { rows = [b.__row]; i = 0; }
+        window.FreedaReader.open(spec.build(b.__row), { rows: rows, index: i, build: spec.build });
+      }, true);
+
+      // ---- section buttons: Ask Freeda + fold ---------------------------------------------
+      var SECTIONS = ['todays-briefing', 'calendar', 'reminders', 'plan-today', 'inbox', 'jira', 'recent-work',
+                      'approvals-actions', 'career-briefing', 'career-pipeline',
+                      'weekly-review', 'self-digest', 'daily-reflection', 'lessons-learned', 'budget'];
+      var DIGESTS = ['weekly-review', 'self-digest', 'daily-reflection', 'lessons-learned', 'budget'];
+      var folds = store('freedaFold') || {};
+      var NS = 'http://www.w3.org/2000/svg';
+      function chevron() {
+        var s = document.createElementNS(NS, 'svg');
+        s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
+        s.setAttribute('stroke-width', '2'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round');
+        s.setAttribute('class', 'w-3.5 h-3.5 fold-chev'); s.setAttribute('aria-hidden', 'true');
+        var p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'm6 9 6 6 6-6'); s.appendChild(p);
+        return s;
+      }
+      function setFold(card, on, silent) {
+        var name = card.getAttribute('data-widget');
+        var btn = card.querySelector('.fold-btn');
+        if (btn) { btn.setAttribute('aria-expanded', on ? 'false' : 'true'); btn.title = on ? 'Expand' : 'Collapse'; }
+        if (on) {
+          if (silent || reduce) { card.classList.add('is-folded'); }
+          else { card.classList.add('is-folding'); setTimeout(function () { card.classList.remove('is-folding'); card.classList.add('is-folded'); }, 160); }
+        } else {
+          card.classList.remove('is-folded', 'is-folding');
+          if (!silent && !reduce) { card.classList.add('is-unfolding'); setTimeout(function () { card.classList.remove('is-unfolding'); }, 300); }
+        }
+        if (name) { if (on) folds[name] = 1; else delete folds[name]; store('freedaFold', folds); }
+      }
+      function sectionItem(card, name) {
+        var title = sectionTitle(card) || name, L = rowLines(card).slice(0, 140);
+        var chips = SECTION_CHIPS;
+        return {
+          kind: 'section', eyebrow: 'Section', title: title, meta: [['Items shown', String(Math.max(0, L.length - 1))]],
+          body: L.join('\n'), note: 'This is what Freeda sees in this section.', chips: chips, subtitle: title,
+          context: 'Section: ' + title + '\n' + L.join('\n')
+        };
+      }
+      function decorateSections() {
+        SECTIONS.forEach(function (name) {
+          var card = document.querySelector('[data-widget="' + name + '"]');
+          if (!card) return;
+          var T = card.querySelector(TITLE_SEL);
+          if (!T) return;
+          if (!T.querySelector('.widget-ask-btn')) {
+            var digest = DIGESTS.indexOf(name) > -1;
+            var ask = mk('button', 'widget-ask-btn ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#194b8c] bg-[#0b2654]/80 text-[10px] font-medium normal-case tracking-normal text-[#7dd3fc] hover:border-[#2d88ff] hover:text-white cursor-pointer align-middle', digest ? '\u25c9 Review' : '\u2726 Ask');
+            ask.type = 'button'; ask.title = digest ? 'Review this digest with Freeda' : 'Ask Freeda about this section';
+            ask.addEventListener('click', function (e) {
+              e.preventDefault(); e.stopPropagation();
+              if (digest && window.FreedaReview) window.FreedaReview.openDigest(card, name);
+              else if (window.FreedaReader) window.FreedaReader.open(sectionItem(card, name));
+            });
+            T.appendChild(ask);
+          }
+          var foldable = card.classList.contains('cos-card') && card.firstElementChild && card.firstElementChild.contains(T) && card.children.length > 1;
+          if (foldable && !T.querySelector('.fold-btn')) {
+            var fb = mk('button', 'fold-btn ml-1 inline-flex items-center justify-center w-5 h-5 rounded text-[#7f8ca8] hover:text-white hover:bg-[#12214f] cursor-pointer align-middle normal-case');
+            fb.type = 'button'; fb.setAttribute('aria-expanded', 'true'); fb.title = 'Collapse';
+            fb.appendChild(chevron());
+            fb.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); setFold(card, !card.classList.contains('is-folded')); syncFoldAll(); });
+            T.appendChild(fb);
+            card.classList.add('has-fold');
+            if (folds[name] && !card.dataset.foldInit) { card.dataset.foldInit = '1'; setFold(card, true, true); }
+          }
+        });
+      }
+
+      // ---- plan my day + fold all ----------------------------------------------------------
+      var DAY_PARTS = [['todays-briefing', 'Briefing'], ['calendar', 'Calendar'], ['reminders', 'Reminders'], ['plan-today', 'Tasks'], ['inbox', 'Inbox']];
+      var GLANCE = { mail: 'Unread mail', meeting: 'Next meeting', tasks: 'Tasks due', reminders: 'Reminders due' };
+      function openDay() {
+        if (!window.FreedaReader) return;
+        var meta = [], parts = [];
+        document.querySelectorAll('#briefGlance [data-glance]').forEach(function (c) {
+          var k = c.getAttribute('data-glance'), v = c.querySelector('[data-glance-value]'), s = c.querySelector('[data-glance-sub]');
+          if (v) meta.push([GLANCE[k] || k, (v.textContent || '').trim() + (s && s.textContent.trim() ? ' \u00b7 ' + s.textContent.trim() : '')]);
+        });
+        DAY_PARTS.forEach(function (p) {
+          var card = document.querySelector('[data-widget="' + p[0] + '"]');
+          if (card) parts.push(p[1].toUpperCase() + '\n' + rowLines(card).slice(0, 18).join('\n'));
+        });
+        var body = parts.join('\n\n');
+        window.FreedaReader.open({
+          kind: 'day', eyebrow: 'Your day', title: 'Plan my day', meta: meta, body: body,
+          note: 'This is the snapshot Freeda plans from.', chips: DAY_CHIPS, subtitle: 'Your day at a glance',
+          context: 'The owner\u2019s day, as shown on their Home page:\n\n' + body
+        });
+      }
+      function foldables() { return Array.prototype.slice.call(document.querySelectorAll('.sub-panel:not(.hidden) .cos-card.has-fold')); }
+      function syncFoldAll() {
+        var b = document.getElementById('foldAllBtn'); if (!b) return;
+        var f = foldables();
+        b.classList.toggle('hidden', !f.length);
+        b.textContent = f.length && f.every(function (c) { return c.classList.contains('is-folded'); }) ? 'Unfold all' : 'Fold all';
+      }
+      var plan = document.getElementById('planDayBtn'); if (plan) plan.addEventListener('click', openDay);
+      var all = document.getElementById('foldAllBtn');
+      if (all) all.addEventListener('click', function () {
+        var f = foldables(), fold = !f.every(function (c) { return c.classList.contains('is-folded'); });
+        f.forEach(function (c) { setFold(c, fold); });
+        setTimeout(syncFoldAll, 200);
+      });
+
+      // ---- motion: staggered entrance + count-up --------------------------------------------
+      document.querySelectorAll('.sub-panel').forEach(function (p) {
+        new MutationObserver(function () {
+          if (p.classList.contains('hidden')) return;
+          var i = 0;
+          p.querySelectorAll('.cos-card').forEach(function (c) { c.style.setProperty('--rise', Math.min(i++, 8)); });
+          syncFoldAll();
+        }).observe(p, { attributes: true, attributeFilter: ['class'] });
+      });
+      function tween(el) {
+        var to = parseInt(el.textContent, 10);
+        if (isNaN(to)) return;
+        var from = el.dataset.prev === undefined ? 0 : +el.dataset.prev;
+        el.dataset.prev = String(to);
+        if (from === to || reduce) return;
+        var t0 = performance.now();
+        el.__tw = true;
+        (function stepFn(t) {
+          var k = Math.min(1, (t - t0) / 500);
+          el.textContent = String(Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))));
+          if (k < 1) requestAnimationFrame(stepFn); else el.__tw = false;
+        })(t0);
+      }
+      document.querySelectorAll('#briefGlance [data-glance-value]').forEach(function (el) {
+        el.dataset.prev = String(parseInt(el.textContent, 10) || 0);
+        new MutationObserver(function () { if (!el.__tw) tween(el); }).observe(el, { childList: true, characterData: true, subtree: true });
+      });
+
+
+      // ---- review entry points -------------------------------------------------------------
+      function decorateReview() {
+        Array.prototype.forEach.call(document.querySelectorAll('#approvals-actions article.cos-card'), function (card) {
+          var bar = card.querySelector('.mt-4');
+          if (!bar || !bar.querySelector('.gate-decision-btn') || bar.querySelector('.review-open-btn')) return;
+          var b = mk('button', 'review-open-btn py-2 px-3.5 rounded-md border border-[#194b8c] bg-[#0b2654]/80 text-xs font-medium text-[#7dd3fc] hover:border-[#2d88ff] hover:text-white cursor-pointer', '\u25c9 Review');
+          b.type = 'button'; b.title = 'Review this request with Freeda before deciding';
+          b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); if (window.FreedaReview) window.FreedaReview.openApprovals(card); });
+          bar.appendChild(b);
+        });
+        var sub = document.getElementById('sundayPendingSubtitle');
+        if (sub && !document.querySelector('#sunday-review-card .review-open-btn')) {
+          var sb = mk('button', 'review-open-btn mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#194b8c] bg-[#0b2654]/80 text-[10px] font-medium text-[#7dd3fc] hover:border-[#2d88ff] hover:text-white cursor-pointer', '\u25c9 Review one by one');
+          sb.type = 'button';
+          sb.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); if (window.FreedaReview) window.FreedaReview.openProposals(); });
+          sub.insertAdjacentElement('afterend', sb);
+        }
+      }
+      function syncReviewCount() {
+        var b = document.getElementById('reviewQueueBtn'); if (!b || !window.FreedaReview) return;
+        var n = window.FreedaReview.pendingCount();
+        b.classList.toggle('hidden', n === 0);
+        var c = document.getElementById('reviewQueueCount'); if (c) c.textContent = String(n);
+      }
+      var rq = document.getElementById('reviewQueueBtn');
+      if (rq) rq.addEventListener('click', function () { if (window.FreedaReview) window.FreedaReview.openQueue(); });
+      document.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('.gate-decision-btn, .retro-btn')) setTimeout(syncReviewCount, 0);
+      });
+
+      // ---- keep decorations current ---------------------------------------------------------
+      var queued = false;
+      function decorateAll() {
+        if (queued) return; queued = true;
+        requestAnimationFrame(function () { queued = false; decorateRows(); decorateSections(); decorateReview(); syncReviewCount(); syncFoldAll(); });
+      }
+      document.addEventListener('freeda:widget-updated', function (e) {
+        decorateAll();
+        if (e && e.detail && e.detail.name === 'inbox' && window.__freedaUserRefresh && Date.now() - window.__freedaUserRefresh < 6000) {
+          window.__freedaUserRefresh = 0; window.FreedaToast.show('Inbox updated');
+        }
+      });
+      document.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('#inboxRefreshBtn')) window.__freedaUserRefresh = Date.now();
+      }, true);
+      var root = document.getElementById('view-brief') || document.body;
+      if (window.MutationObserver) new MutationObserver(decorateAll).observe(root, { childList: true, subtree: true });
+      decorateAll();
+    })();
+  </script>
+  <script>
     // Home inbox (FREEDA_HOME_INBOX). When the flag is on the live Gmail rows
     // fill the "Needs a reply" column (the card's columns and toggles stay put);
     // Refresh (and a first load that still needs data) asks the host to fetch
@@ -4209,7 +5384,10 @@
         });
       }
       if (wantExpanded) setInboxExpanded(true);
-      window.__freedaInboxApply = function () { applyInboxMode(); setInboxExpanded(wantExpanded); };
+      window.__freedaInboxApply = function () {
+        applyInboxMode(); setInboxExpanded(wantExpanded);
+        if (window.FreedaMail) window.FreedaMail.decorate();
+      };
       if (refreshBtn) {
         refreshBtn.addEventListener('click', function () { notifyInbox('refresh'); });
       }
