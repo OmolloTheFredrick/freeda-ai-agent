@@ -2306,7 +2306,7 @@ def _main_orb() -> None:
     )
     assistant.configure(
         client=_client, orb_window=lambda: orb_window, system_prompt=SYSTEM_PROMPT,
-        close_all=_close_all_soon, relayout=_relayout_orb,
+        close_all=_close_all_soon, relayout=_relayout_orb, minimize=_minimize_orb,
     )
     threading.Thread(target=lambda: assistant.Z._kokoro_model(), daemon=True).start()
 
@@ -2575,11 +2575,34 @@ def _start_mini_app(name: str, script: str) -> subprocess.Popen:
     return proc
 
 
+def _minimize_orb() -> None:
+    """Minimize the large orb (its top-right button, or the M key).
+
+    With the launcher orb running (`full` / `dashboard`) the big orb is hidden
+    and the launcher stays on screen: its fan's Freeda marker brings the big orb
+    back (`_present_orb`). The launcher's stacking is told to leave it alone so a
+    stack change cannot pop it back up. With no launcher (`freeda wake`) there
+    would be no way back, so it minimizes to the Dock instead.
+    """
+    win = orb_window
+    if win is None:
+        return
+    try:
+        if mini_window is not None and WINDOW_MODE in ("full", "dashboard"):
+            mini_orb.set_minimized("orb", True)
+            win.hide()
+        else:
+            win.minimize()
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+
+
 def _present_orb() -> None:
     """Show and raise this process's own big orb (the dashboard's)."""
     win = orb_window
     if win is None:
         return
+    mini_orb.set_minimized("orb", False)
     try:
         win.show()
         mini_orb.raise_window(win, mini_orb.LEVEL_ORB)
@@ -2784,6 +2807,8 @@ def main() -> None:
     print(f"[layout] fan marker face: {'dock icon' if face else 'drawn glyph'} ({len(face)} chars)",
           flush=True)
     WINDOW_MODE = mode
+    # The first click on a launcher or large-orb window acts instead of only focusing it.
+    mini_orb.enable_first_mouse()
     if mode == "mini":
         _main_mini()
         return
@@ -2889,7 +2914,7 @@ def _main_desktop(mode: str) -> None:
         mini_orb.on_layout = None
     assistant.configure(
         client=_client, orb_window=lambda: orb_window, system_prompt=SYSTEM_PROMPT,
-        close_all=_close_all_soon, relayout=apply_layout,
+        close_all=_close_all_soon, relayout=apply_layout, minimize=_minimize_orb,
     )
     threading.Thread(target=lambda: assistant.Z._kokoro_model(), daemon=True).start()
 

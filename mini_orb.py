@@ -76,6 +76,9 @@ on_app: Optional[Callable[[str], Dict[str, Any]]] = None
 on_app_states: Optional[Callable[[], Dict[str, Dict[str, bool]]]] = None
 on_layout: Optional[Callable[[], None]] = None
 _widgets: Callable[[], List[Tuple[str, Any]]] = lambda: []
+# Stackable widgets the user minimized (e.g. the large orb): `apply()` must not
+# order them back to the front while they are tucked away.
+_minimized: set = set()
 _geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
 _surface_geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
 _panel_geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
@@ -556,6 +559,75 @@ def toggle_panel() -> bool:
     return opening
 
 
+def hide_panel() -> bool:
+    """Hide the prompt box at the user's request. Returns True if it was up."""
+    global _panel_hidden
+    with _panel_lock:
+        if not panel_open:
+            return False
+        _panel_hidden = True
+    refresh_panel()
+    return True
+
+
+def dismiss() -> bool:
+    """Close whatever the launcher has open (box first, then the fan).
+
+    Bound to Escape in every launcher window, so it works whichever window
+    holds the keyboard. Returns True if something was closed.
+    """
+    closed = hide_panel()
+    if radial_open:
+        set_radial(False)
+        closed = True
+    return closed
+
+
+def orb_click() -> str:
+    """The orb's left click: dismiss-first, so one click always does the obvious thing.
+
+    1. the prompt box is up  -> close it
+    2. otherwise             -> flip the app fan
+    The box is opened explicitly (Ask marker, right click), never by this click.
+    """
+    if hide_panel():
+        return "panel-closed"
+    return "fan-open" if toggle_radial() else "fan-closed"
+
+
+def enable_first_mouse() -> bool:
+    """Let the first click on a launcher window reach the page.
+
+    macOS spends the first click on a window that is not key just making it
+    key, unless the view answers YES to ``acceptsFirstMouse:``. pywebview's
+    WKWebView subclass does not, so the orb needed one click to take focus and a
+    second to act, and again every time the prompt box or the fan had taken key
+    status. Call once at startup, before ``webview.start``. Only the launcher
+    windows ("Freeda Launcher*") and the large orb ("Freeda") opt in; the other
+    widgets behave as before.
+    """
+    try:
+        import objc  # type: ignore
+        from webview.platforms import cocoa  # type: ignore
+        host = cocoa.BrowserView.WebKitHost
+
+        def acceptsFirstMouse_(self, event):  # noqa: N802
+            try:
+                win = self.window()
+                title = str(win.title()) if win is not None else ""
+                return title == "Freeda" or title.startswith("Freeda Launcher")
+            except Exception:  # noqa: BLE001
+                return False
+
+        sel = objc.selector(acceptsFirstMouse_, selector=b"acceptsFirstMouse:",
+                            signature=objc._C_NSBOOL + b"@:@")
+        objc.classAddMethods(host, [sel])
+        return True
+    except Exception as exc:  # noqa: BLE001
+        print(f"[focus] first-click passthrough unavailable: {type(exc).__name__}: {exc}", flush=True)
+        return False
+
+
 # ---------------------------------------------------------------------------
 # Orb state, activity log, input
 # ---------------------------------------------------------------------------
@@ -784,7 +856,8 @@ def apply(new_mode: int) -> None:
             ns = _ns_window(win)
             if ns is None:
                 continue
-            front = new_mode == STACK_ALL or (new_mode == STACK_ORB and name == "orb")
+            front = (new_mode == STACK_ALL or (new_mode == STACK_ORB and name == "orb")) \
+                and name not in _minimized
             ns.setCollectionBehavior_(_BEHAVIOR)
             ns.setLevel_(LEVEL_FRONT if front else LEVEL_DESKTOP)
             if front:
@@ -803,6 +876,14 @@ def apply(new_mode: int) -> None:
 
     _on_main(work)
     refresh_panel()
+
+
+def set_minimized(name: str, on: bool) -> None:
+    """Mark a stackable widget minimized (or restored) so stacking leaves it alone."""
+    if on:
+        _minimized.add(name)
+    else:
+        _minimized.discard(name)
 
 
 def cycle() -> int:
@@ -847,6 +928,12 @@ class Api:
 
     def toggle_radial(self) -> bool:
         return toggle_radial()
+
+    def orb_click(self) -> str:
+        return orb_click()
+
+    def dismiss(self) -> bool:
+        return dismiss()
 
     def toggle_panel(self) -> bool:
         return toggle_panel()
@@ -2328,7 +2415,9 @@ document.addEventListener('click', (ev) => {
   const opening = !radialOn;
   // The orb is the launcher: a left click swings the app fan open or shut and
   // leaves the prompt box alone, so the panel and the fan can share the window.
-  if (a && a.toggle_radial) a.toggle_radial();
+  // Dismiss-first: Python closes the prompt box if it is up, else flips the fan.
+  if (a && a.orb_click) a.orb_click();
+  else if (a && a.toggle_radial) a.toggle_radial();
   else setRadial(opening);
 });
 document.addEventListener('contextmenu', (ev) => {
@@ -2339,10 +2428,12 @@ document.addEventListener('contextmenu', (ev) => {
   togglePrompt();
 });
 document.addEventListener('keydown', (ev) => {
-  if (ev.key !== 'Escape' || !radialOn) return;
+  // Escape closes the prompt box and the fan from any launcher window. The
+  // input's own handler only blurs; the event then bubbles up to here.
+  if (ev.key !== 'Escape') return;
   const a = api();
-  if (a && a.toggle_radial) a.toggle_radial();
-  else setRadial(false);
+  if (a && a.dismiss) a.dismiss();
+  else if (radialOn) setRadial(false);
 });
 
 const WAVE_LEVEL = { idle: 0.1, listening: 0.55, thinking: 0.3, speaking: 0.9 };

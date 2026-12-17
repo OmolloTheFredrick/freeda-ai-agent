@@ -5649,7 +5649,10 @@
         (spec.pills || []).forEach(function (p) { pills.appendChild(pill(p.t, p.tone, p.title)); });
         var body = byId('ihsanBody'); body.textContent = '';
         spec.sections.forEach(function (s) { if (!s.when || s.when()) body.appendChild(secNode(s)); });
-        if (spec.links && spec.links.length) body.appendChild(secNode({ title: 'Linked', build: function () { return chipRow(spec.links()); } }));
+        if (spec.links) {
+          var linked = spec.links();
+          if (linked.length) body.appendChild(secNode({ title: 'Linked', build: function () { return chipRow(linked); } }));
+        }
         byId('ihsanGo').classList.toggle('hidden', !spec.goId);
         if (spec.goId) byId('ihsanGo').textContent = spec.goLabel || 'Show on page \u2192';
         byId('ihsanBack').classList.toggle('hidden', !hist.length);

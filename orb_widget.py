@@ -15,6 +15,12 @@ Research, Review, Voice, Guest); a tap switches the active mode through
 with the Ring / Dots / Orb / Face / Orbit buttons in the top bar, the keys
 R D O F B, or cycle presets with V. Needs freeda-face.png and freeda-rings.png
 next to this file.
+
+The state dots and the layer buttons are hidden by default (press T to bring
+them back while tuning). The top-right corner holds Minimize (M) and Close.
+One click on the orb always does the obvious thing: it closes the fan if it is
+open, else collapses the prompt bar if that is open, else opens the fan.
+Escape does the same, and a click on empty stage closes the fan.
 """
 from __future__ import annotations
 
@@ -23,7 +29,7 @@ from assistant import OrbApi, set_close_callback  # noqa: F401  (re-exported for
 ORB_PAGE = r"""<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script>if (location.search.indexOf('mobile') !== -1) window.__freedaMobile = true;</script>
+<script>if (location.search.indexOf('mobile') !== -1) { window.__freedaMobile = true; document.documentElement.classList.add('is-mobile'); }</script>
 <style>
 :root { --h: 214; --R: 120px; }
 * { box-sizing: border-box; }
@@ -36,19 +42,22 @@ html, body {
 }
 #wrap { display: flex; flex-direction: column; height: 100vh; padding: 0 14px 14px 14px; }
 #top {
-  position: absolute; top: 0; left: 0; right: 0; height: 32px; z-index: 6;
-  display: flex; align-items: center; justify-content: flex-end; gap: 8px;
-  padding: 6px 12px; opacity: 0; transition: opacity .25s;
+  position: absolute; top: 0; left: 0; right: 0; height: 36px; z-index: 6;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+  padding: 8px 12px 6px; opacity: 0; transition: opacity .25s;
 }
-body:hover #top { opacity: 1; }
+body:hover #top, #top:focus-within { opacity: 1; }
 #top .grow { flex: 1; height: 100%; }
 .mode {
   width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35);
   cursor: pointer; padding: 0; background: var(--c); opacity: .55; transition: all .2s;
+  display: none;   /* state dots: hidden by default, T shows them (body.dev-controls) */
 }
 .mode:hover { opacity: 1; }
 .mode.on { opacity: 1; box-shadow: 0 0 8px var(--c), 0 0 0 2px rgba(255,255,255,.25); }
-#lyrs { display: flex; gap: 4px; margin: 0 2px; }
+#lyrs { display: none; gap: 4px; margin: 0 2px; }   /* layer buttons: hidden by default */
+body.dev-controls .mode { display: block; }
+body.dev-controls #lyrs { display: flex; }
 .lyr {
   height: 22px; padding: 0 8px; border-radius: 6px; cursor: pointer;
   font-size: 10px; font-family: inherit; letter-spacing: .02em;
@@ -58,11 +67,17 @@ body:hover #top { opacity: 1; }
 .lyr:hover { color: #fff; background: rgba(40,100,200,.45); }
 .lyr.on { color: #dff0ff; border-color: hsla(var(--h), 100%, 72%, .75); background: rgba(30,80,170,.45);
           box-shadow: 0 0 10px hsla(var(--h), 100%, 62%, .35); }
-#close {
-  width: 22px; height: 22px; border-radius: 6px; cursor: pointer; font-size: 10px;
-  color: #9fb4d8; background: rgba(8,16,36,.7); border: 1px solid rgba(120,170,255,.3);
+.wbtn {
+  width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border-radius: 7px;
+  cursor: pointer; color: #9fb4d8; background: rgba(8,16,36,.7);
+  border: 1px solid rgba(120,170,255,.3);
+  transition: color .18s, background .18s, border-color .18s, box-shadow .18s;
 }
-#close:hover { color: #fff; background: rgba(248,113,113,.4); }
+.wbtn svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.wbtn:focus-visible { outline: none; box-shadow: 0 0 0 2px hsla(var(--h), 100%, 72%, .6); }
+#minimize:hover { color: #fff; background: rgba(250,204,21,.32); border-color: rgba(250,204,21,.6); }
+#close:hover { color: #fff; background: rgba(248,113,113,.4); border-color: rgba(248,113,113,.65); }
+.is-mobile #minimize { display: none; }
 #stage { flex: 1; position: relative; min-height: 0; }
 #c { position: absolute; inset: 0; display: block; z-index: 2; pointer-events: none; }
 #core {
@@ -257,7 +272,8 @@ body.radial-open .mode-option:disabled { opacity: 1; }
     <button class="lyr" data-l="face"  onclick="toggleLayer('face')"  title="Freeda (F)">Face</button>
     <button class="lyr" data-l="orbit" onclick="toggleLayer('orbit')" title="Orbit belt (B)">Orbit</button>
   </div>
-  <button id="close" onclick="pywebview.api.close_all()" title="Close">✕</button>
+  <button id="minimize" class="wbtn" type="button" onclick="minimizeOrb()" title="Minimize (M)" aria-label="Minimize Freeda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+  <button id="close" class="wbtn" type="button" onclick="pywebview.api.close_all()" title="Close" aria-label="Close Freeda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 </div>
 
 <div id="wrap">
@@ -564,9 +580,27 @@ stage.addEventListener('pointerup', (ev) => {
   const cy = GY || CY || H * 0.42;
   const hitR = (GR || R || 100) * 1.18;
   if (Math.hypot(ev.clientX - cx, ev.clientY - cy) <= hitR) {
-    toggleRadial();
+    orbClick();
+  } else if (radialOn) {
+    setRadial(false);      // a click on empty stage closes the fan
   }
 });
+stage.addEventListener('pointermove', (ev) => {
+  const cx = GX || CX || W / 2, cy = GY || CY || H * 0.42;
+  const over = Math.hypot(ev.clientX - cx, ev.clientY - cy) <= (GR || R || 100) * 1.18;
+  stage.style.cursor = over ? 'pointer' : '';
+});
+// Dismiss-first, so one click always does the obvious thing: close the fan if it
+// is open, else collapse the prompt bar if it is open, else open the fan.
+function orbClick() {
+  if (radialOn) { setRadial(false); return; }
+  if (promptPresentation !== 'compact') { dictationGeneration += 1; collapsePrompt(); return; }
+  setRadial(true);
+}
+function minimizeOrb() {
+  setRadial(false);
+  try { pywebview.api.minimize(); } catch (e) { /* no bridge (static preview) */ }
+}
 
 const faceImg = new Image(), ringImg = new Image();
 let faceReady = false, ringReady = false;
@@ -1542,8 +1576,10 @@ $('q').addEventListener('keydown', (e) => {
 document.querySelectorAll('.chip').forEach(c =>
   c.addEventListener('click', () => submit(c.textContent)));
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && radialOn) {
-    setRadial(false);
+  if (e.key === 'Escape') {
+    // Same order as an orb click: the fan first, then the prompt bar.
+    if (radialOn) setRadial(false);
+    else if (promptPresentation !== 'compact') { dictationGeneration += 1; collapsePrompt(); }
     return;
   }
   if (document.activeElement === $('q')) return;
@@ -1552,6 +1588,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '0') { demo = !demo; demoT = 0; }
   const k = e.key.toLowerCase();
   if (k === 'a') toggleRadial();
+  if (k === 'm') minimizeOrb();
+  if (k === 't') document.body.classList.toggle('dev-controls');
   if (k === 'v') cycleView();
   if (k === 'r') toggleLayer('ring');
   if (k === 'd') toggleLayer('dots');
