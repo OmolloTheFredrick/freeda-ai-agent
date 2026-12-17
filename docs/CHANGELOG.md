@@ -1,3 +1,19 @@
+## 2026-12-17 — Ihsan demo: scan limit reaches the live reader; test flags isolated
+
+- Why: `FREEDA_IHSAN_SCAN_LIMIT=10` still scanned only 5 (the live reader was built with its
+  default limit), so the oldest of the owner's 6 test emails — the fraud one — was never
+  scanned. Separately, adding `FREEDA_IHSAN_DEMO_LIVE=1` to `.env` turned the suite red
+  because a test import's `load_dotenv(override=True)` leaked it into the process.
+- What changed: `live.build_tenant()` takes an optional `limit` (forwarded to `LiveInbox`,
+  which clamps it to 5–25) and `scan_cycle.run_once` passes `limit()`. `tests/conftest.py`
+  gains an autouse `_isolate_ihsan_flags` fixture that pins `FREEDA_IHSAN_DEMO` /
+  `FREEDA_IHSAN_DEMO_LIVE` / `FREEDA_IHSAN_SCAN_CYCLE` off per test.
+- Flags: none new.
+- Verification (2026-12-17): `tests/test_ihsan_scan_cycle.py` **+2**; full suite **1,751
+  passed / 5 pre-existing failed**; `ruff` clean. No live call.
+- Rollback: revert this commit.
+- References: decision 0225.
+
 ## 2026-12-17 — Ihsan demo: scan cycle Slice C (the Home inbox + clickable notification)
 
 - Why: after Slice B the loop scans and pools flagged mail, but the Home inbox still showed

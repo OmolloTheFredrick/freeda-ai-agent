@@ -52,6 +52,13 @@
 - **Verification (2026-12-17):** `tests/test_ihsan_home.py` **+5**, `tests/test_ihsan_scans.py` **+1**; the six Ihsan/notifications suites **102 passed**; full suite **1,748 passed / 5 pre-existing failed**; all 10 inline `<script>` blocks in `workspace_home_claude.html` parse under `node --check`; `ruff` clean. **No live call.**
 - **Decision:** 0224. **Restart:** the owner must restart the **workspace** to load `home.py` + `workspace_home_claude.html` (and the **bridge** for Slice B's loop).
 
+## Scan cycle — limit fix (2026-12-17)
+
+- **What changed:** `live.build_tenant()` forwards an optional `limit` to `LiveInbox`, and `scan_cycle.run_once` passes `limit()`, so `FREEDA_IHSAN_SCAN_LIMIT` now actually controls how many messages a tick reads (still clamped 5–25). `tests/conftest.py` also pins `FREEDA_IHSAN_DEMO` / `_LIVE` / `_SCAN_CYCLE` off per test (autouse), so a developer's `.env` cannot leak into the suite.
+- **Why:** the reader was built with its default limit (5), so the oldest of the owner's 6 test emails (the `[IHSAN DEMO 5/5]` fraud one) was never scanned; and `FREEDA_IHSAN_DEMO_LIVE=1` in `.env` turned the full suite red via a test import's `load_dotenv`.
+- **Verification (2026-12-17):** `tests/test_ihsan_scan_cycle.py` **+2**; full suite **1,751 passed / 5 pre-existing failed**; `ruff` clean. **No live call.**
+- **Decision:** 0225. **Restart:** the owner must restart the **bridge** to load the new limit.
+
 ## Shipped
 - **`policy.py` — the authority gate.** Level 1 (act), Level 2 (prepare, then ask), Level 3 (never). Unknown actions default to **Level 3**; Level 3 is refused even when `approved=True`; Level 3 **never reaches the CEO**. An optional `ask` seam raises the card for Level 2; a `record` seam logs non-decision events; an `egress` seam applies DLP before content leaves.
 - **`fixtures.py` — a disposable mock Microsoft 365 tenant** under `$FREEDA_HOME/ihsan-demo`: three inbox emails (one a **bank-change fraud carrying an injected instruction**), two calendar events, a cold-storage deal, the CEO voice note, a compliance deadline and an overdue commitment. Each artifact carries a **classification**; `reset()` is idempotent and seeds one audit line.
