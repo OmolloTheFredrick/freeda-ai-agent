@@ -307,6 +307,29 @@ def _activity_card(limit: int = 5) -> str:
     )
 
 
+def inbox_rows(limit: int = 5) -> str:
+    """The demo inbox rows for the Home inbox widget, each with ``data-mail-id``.
+
+    The scan pills attach to these ids; the static design rows are kept when the
+    demo is off (the host swaps the marked region only when the flag is on).
+    """
+    rows = list(fixtures.load("inbox") or [])[:limit]
+    out: list[str] = []
+    for mail in rows:
+        mid = _esc(str(mail.get("id") or ""))
+        subject = _esc(str(mail.get("subject") or ""))
+        who = _esc(str(mail.get("from") or ""))
+        snippet = _esc(" ".join(str(mail.get("body") or "").split())[:80])
+        out.append(
+            '<div class="flex items-start gap-2.5" data-mail-id="' + mid + '">'
+            '<span class="w-2 h-2 rounded-full bg-[#38bdf8] mt-1.5 shrink-0"></span>'
+            '<div class="min-w-0">'
+            '<div class="text-[13px] font-medium text-[#f8fafc] truncate">' + subject + '</div>'
+            '<div class="text-xs text-[#7f8ca8] truncate">' + who + ' &middot; ' + snippet + '</div>'
+            '</div></div>')
+    return "".join(out)
+
+
 def render(tenant: Optional[Any] = None) -> str:
     """The inner HTML for the Home "Ihsan Fund" section body.
 

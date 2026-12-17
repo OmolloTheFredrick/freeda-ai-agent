@@ -4451,6 +4451,11 @@ _IHSAN_BODY_END = "<!--IHSAN_FUND_BODY_END-->"
 #: Markers around the "Ihsan Fund approvals" card body in the Approvals page.
 _IHSAN_APPROVALS_START = "<!--IHSAN_APPROVALS_START-->"
 _IHSAN_APPROVALS_END = "<!--IHSAN_APPROVALS_END-->"
+#: Markers around the scan-record JSON slot and the demo inbox rows.
+_IHSAN_SCANS_START = "<!--IHSAN_SCANS_START-->"
+_IHSAN_SCANS_END = "<!--IHSAN_SCANS_END-->"
+_IHSAN_INBOX_START = "<!--IHSAN_INBOX_START-->"
+_IHSAN_INBOX_END = "<!--IHSAN_INBOX_END-->"
 
 
 def _ihsan_demo_on() -> bool:
@@ -4495,6 +4500,34 @@ def _ihsan_approvals_body() -> str:
         return ""
 
 
+def _ihsan_scans_body() -> str:
+    """The demo scan records as escaped JSON for the Home slot, or "" when off.
+
+    The ``<`` is escaped exactly as the brief/approvals JSON is, so a record can
+    never break out of its ``<script type="application/json">`` block.
+    """
+    if not _ihsan_demo_on():
+        return ""
+    try:
+        from freeda_core.ihsan_demo import scans
+
+        return json.dumps(scans.current()).replace("<", "\\u003c")
+    except Exception:  # noqa: BLE001 - a broken demo must never break Home
+        return ""
+
+
+def _ihsan_inbox_body() -> str:
+    """The demo inbox rows (with ``data-mail-id``) when the demo is on, else ""."""
+    if not _ihsan_demo_on():
+        return ""
+    try:
+        from freeda_core.ihsan_demo import home
+
+        return home.inbox_rows()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _ihsan_region(page: str, start: str, end: str, demo: str) -> str:
     """Swap a marked region for ``demo`` when it is non-empty, else keep the static.
 
@@ -4519,6 +4552,18 @@ def _ihsan_approvals(page: str) -> str:
     """Swap the "Ihsan Fund approvals" card body for the demo's when on."""
     return _ihsan_region(page, _IHSAN_APPROVALS_START, _IHSAN_APPROVALS_END,
                          _ihsan_approvals_body())
+
+
+def _ihsan_scans(page: str) -> str:
+    """Fill the scan-record JSON slot for the Home integration (empty when off)."""
+    return _ihsan_region(page, _IHSAN_SCANS_START, _IHSAN_SCANS_END,
+                         _ihsan_scans_body())
+
+
+def _ihsan_inbox(page: str) -> str:
+    """Swap the demo inbox rows (with ids) for the static ones when the demo is on."""
+    return _ihsan_region(page, _IHSAN_INBOX_START, _IHSAN_INBOX_END,
+                         _ihsan_inbox_body())
 
 
 _LEVEL_STYLE = {
@@ -7387,6 +7432,8 @@ class WorkspaceApi:
         page = page.replace("<!--IHSAN_REFRESH-->", _ihsan_refresh_html(), 1)
         page = _ihsan_fund_body(page)
         page = _ihsan_approvals(page)
+        page = _ihsan_scans(page)
+        page = _ihsan_inbox(page)
         return page
 
     def ihsan_demo_dashboard(self) -> dict[str, Any]:

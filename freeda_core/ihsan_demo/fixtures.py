@@ -262,6 +262,13 @@ def reset() -> dict[str, Any]:
     _write(root / "commitments.json", COMMITMENTS)
     # A non-empty audit trail, so the audit view is not blank on first open.
     paths.write_private(root / "audit.jsonl", json.dumps(SEED_AUDIT) + "\n")
+    # The scan records the Home integration reads (built from this tenant).
+    try:
+        from . import scans
+
+        _write(root / "scans.json", scans.build_scans(INBOX, [DEAL]))
+    except Exception:  # noqa: BLE001 - a scan build must never fail a reset
+        pass
     # The Home widgets cache the rendered body; a reset makes it stale.
     try:
         from . import home

@@ -155,6 +155,24 @@
   (the same five) after the fix, up from the merged 1,700/6.
 - Rollback: revert the commits.
 - References: decision 0204.
+## 2026-12-17 — feat(ihsan): scan records for the Home integration
+
+- Why: the Home "Ihsan" integration needs one scan record per email; nothing
+  produced one, and the demo inbox rows carried no ids for a pill to attach to.
+- What changed: `freeda_core/ihsan_demo/scans.py` builds one record per email
+  (bucket, label, checks, links, brief, status, progress) with an audit-silent gate
+  and `current()`; `fixtures.reset()` writes `scans.json` (0600); `workspace.py`
+  fills a new `<!--IHSAN_SCANS_START/END-->` slot with escaped JSON and swaps the
+  demo inbox for `home.inbox_rows()` (rows carry `data-mail-id`);
+  `workspace_home_claude.html` gains the JSON slot and the inbox markers. New
+  `tests/test_ihsan_scans.py` (8).
+- Flags: `FREEDA_IHSAN_DEMO` (unchanged, off by default).
+- Verification (2026-12-17): new tests **8 passed**; Ihsan suites **60 passed**;
+  full suite **1,729 passed / 5 failed** — the same five pre-existing
+  (`test_workspace_improved.py` ×3, `test_turn_recovery.py`,
+  `test_coding_agents.py`).
+- Restart: the workspace/demo process (owner).
+- References: decision 0222.
 ## 2026-12-16 — AK5 2.x CLI: fix the board command, JSON output and the API path
 
 - Why: setting AK5 up (AK0) exposed that `freeda_core.ak5` called the CLI wrongly for
