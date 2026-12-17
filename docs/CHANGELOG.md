@@ -1,3 +1,28 @@
+## 2026-12-17 — Ihsan demo: scan cycle Slice C (the Home inbox + clickable notification)
+
+- Why: after Slice B the loop scans and pools flagged mail, but the Home inbox still showed
+  the mock rows (so pills never attached to live mail) and the notification had no link.
+- What changed:
+  - `freeda_core/ihsan_demo/home.py`: `inbox_rows()` now sources the saved `scans.json`
+    records when `FREEDA_IHSAN_DEMO_LIVE` is on (ordered by date, disk-only so the UI thread
+    never reads the network); the mock inbox stays when live is off. `_inbox_source()` holds
+    that choice.
+  - `freeda_core/ihsan_demo/scans.py`: `current()` also returns the `meta` block (last scan,
+    counts, errors).
+  - `workspace.py`: `_notif_row_html` emits `data-notif-target-widget` /
+    `data-notif-target-mail`.
+  - `workspace_home_claude.html`: the bell click routes a targeted notification to
+    `window.FreedaIhsan.openScan(mail_id)` (falling back to `navigate(widget)`) and always
+    marks it read; `openScan` is exposed on `window.FreedaIhsan`; the `#ihsan-scans` card
+    shows "Last scanned …" from the slot's `meta`.
+- Flags: none new.
+- Verification (2026-12-17): `test_ihsan_home` **+5**, `test_ihsan_scans` **+1**; the six
+  Ihsan/notifications suites **102 passed**; full suite **1,748 passed / 5 pre-existing
+  failed**; all 10 inline `<script>` blocks in `workspace_home_claude.html` parse under
+  `node --check`; `ruff` clean.
+- Rollback: revert this commit; the flags-off Home is unchanged.
+- References: decision 0224; `docs/ihsan/IHSAN_SCAN_CYCLE_PLAN.md` (Slice C).
+
 ## 2026-12-17 — Ihsan demo: scan cycle Slice B (the bridge loop, notice + pool entry)
 
 - Why: Slice A added the record store; Slice B makes the demo read the live inbox on a timer,

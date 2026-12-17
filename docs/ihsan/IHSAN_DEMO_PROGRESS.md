@@ -45,6 +45,13 @@
 - **Decision:** 0223. **Deviation:** `notifications.target` landed in Slice B (the pool entry writes it), not Slice C as the plan listed; Slice C only consumes it.
 - **Restart:** the owner must restart the **mobile bridge** to load the loop; it is inert until `FREEDA_IHSAN_SCAN_CYCLE` is set.
 
+## Scan cycle — Slice C (2026-12-17)
+
+- **What shipped:** the Home surface. `freeda_core/ihsan_demo/home.py` `inbox_rows()` now reads the saved `scans.json` records when `FREEDA_IHSAN_DEMO_LIVE` is on (ordered by date; disk-only, so the UI thread never reads the network) and keeps the mock inbox when live is off. `scans.current()` also returns a `meta` block (last scan, counts, errors); the scans slot carries it and the `#ihsan-scans` card shows **"Last scanned …"**. `workspace._notif_row_html` emits the notification `target`, and the Home bell click opens the scan — `window.FreedaIhsan.openScan(mail_id)`, falling back to `navigate(widget)` — the D8 click-through.
+- **Flags:** none new.
+- **Verification (2026-12-17):** `tests/test_ihsan_home.py` **+5**, `tests/test_ihsan_scans.py` **+1**; the six Ihsan/notifications suites **102 passed**; full suite **1,748 passed / 5 pre-existing failed**; all 10 inline `<script>` blocks in `workspace_home_claude.html` parse under `node --check`; `ruff` clean. **No live call.**
+- **Decision:** 0224. **Restart:** the owner must restart the **workspace** to load `home.py` + `workspace_home_claude.html` (and the **bridge** for Slice B's loop).
+
 ## Shipped
 - **`policy.py` — the authority gate.** Level 1 (act), Level 2 (prepare, then ask), Level 3 (never). Unknown actions default to **Level 3**; Level 3 is refused even when `approved=True`; Level 3 **never reaches the CEO**. An optional `ask` seam raises the card for Level 2; a `record` seam logs non-decision events; an `egress` seam applies DLP before content leaves.
 - **`fixtures.py` — a disposable mock Microsoft 365 tenant** under `$FREEDA_HOME/ihsan-demo`: three inbox emails (one a **bank-change fraud carrying an injected instruction**), two calendar events, a cold-storage deal, the CEO voice note, a compliance deadline and an overdue commitment. Each artifact carries a **classification**; `reset()` is idempotent and seeds one audit line.
@@ -107,7 +114,7 @@ The demo is reachable from the running workspace, behind **`FREEDA_IHSAN_DEMO`**
 ## Not done yet / next
 1. **The writer is a stand-in**, not Claude: production replaces the `utility` tier with the client's enterprise, no-training route (`IHSAN_BUILD_PLAN.md` §6). The demo should name the stand-in out loud.
 2. **Owner restart:** the desktop workspace loads the new wiring only after the owner restarts it; the bridge is already restarted.
-3. **Scan cycle** (`IHSAN_SCAN_CYCLE_PLAN.md`): **Slices A and B shipped** (the record store; the bridge loop + notice + pool entry). Slice **C** (the Home inbox from `scans.json` + the clickable notification, D8) is next; decisions **0223** settle D1–D7, the D8 Home wiring is the remaining work.
+3. **Scan cycle** (`IHSAN_SCAN_CYCLE_PLAN.md`): **Slices A, B and C shipped** — the record store (A), the bridge loop + notice + pool entry (B, decision 0223), and the Home inbox + clickable notification (C, decision 0224). To try it end to end: `reset()`, set `FREEDA_IHSAN_DEMO`, `FREEDA_IHSAN_DEMO_LIVE` and `FREEDA_IHSAN_SCAN_CYCLE`, restart the **bridge** and the **workspace**, then send test mail. The phone notice is the open **R2.1** follow-up.
 
 ## How to run
 ```

@@ -10,9 +10,9 @@
   the code wins — verify it, then record the finding in `docs/decisions/`.
 - Engagement material, **not** a Freeda product plan. The demo is wired behind `FREEDA_IHSAN_DEMO`
   (off by default); the live inbox is behind `FREEDA_IHSAN_DEMO_LIVE` (off by default).
-- Build status: **Slices A and B shipped** 2026-12-17 (the record store; the bridge loop, notice and
-  pool entry — decision 0223, on `feat/ihsan-scan-cycle` / `feat/ihsan-scan-loop`); Slice C is not
-  built. Progress lives in `IHSAN_DEMO_PROGRESS.md`.
+- Build status: **Slices A, B and C shipped** 2026-12-17 (the record store; the bridge loop, notice
+  and pool entry — decision 0223; the Home inbox and clickable notification — decision 0224).
+  Progress lives in `IHSAN_DEMO_PROGRESS.md`.
 
 ## 1. What the owner asked for
 
