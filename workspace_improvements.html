@@ -2081,10 +2081,12 @@
   window.addEventListener('pywebviewready', bootHomeView);
   window.addEventListener('load', function () { setTimeout(bootHomeView, 0); });
 
-  // Keep the Home widgets current: while Home is on screen, re-read it on a slow
-  // timer (server caches have a 120 s TTL) and merge in only the widgets whose
-  // markup changed. No iframe reload, so nothing flashes or loses state.
-  const HOME_REFRESH_MS = 60000;
+  // Keep the Home widgets current: while Home is on screen, re-read it on a short
+  // timer and merge in only the widgets whose markup changed. No iframe reload, so
+  // nothing flashes or loses state. Short enough that a notification written by
+  // another process (the bridge) reaches the bell within a few seconds; a render is
+  // ~6 ms and the 120 s server caches keep it cheap.
+  const HOME_REFRESH_MS = 3000;
   async function refreshHomeIfVisible() {
     const view = document.getElementById('homeView');
     if (!view || view.style.display === 'none') return;   // Home is not the visible view

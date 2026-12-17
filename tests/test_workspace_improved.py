@@ -812,6 +812,7 @@ def test_home_refreshes_one_widget_at_a_time(improved):
     """Home re-syncs per widget on a slow timer, only while it is on screen."""
     page = improved.build_page()
     assert "HOME_REFRESH_MS" in page
+    assert "const HOME_REFRESH_MS = 3000" in page     # prompt enough for a new bell item
     assert "setInterval(refreshHomeIfVisible, HOME_REFRESH_MS)" in page
     # Gated: nothing happens when Home is hidden or the window is backgrounded.
     assert "view.style.display === 'none'" in page
