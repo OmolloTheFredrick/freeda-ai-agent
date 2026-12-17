@@ -1842,3 +1842,27 @@ Status: built 2026-12-16. Fixes the recurring
 - Open items: the phone banner depends on the open R2.1 notice handler; retention; one
   total vs the card+proposal split for Approvals.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_brief.py -q`.
+
+### DB5 — Daily-brief clocked refresh, Home notification and reminders   [status: done]
+- Flag: `FREEDA_BRIEF_REFRESH` / `FREEDA_BRIEF_NOTIFY` / `FREEDA_BRIEF_REMINDERS` (default `0`), plus
+  `FREEDA_IHSAN_SCAN_REMINDERS` (default `0`) · Branch: `feat/brief-refresh-notify` · Commits: `b3505fd`
+- What shipped: `brief.refresh()` re-composes today's brief on the loop's tick and rewrites
+  `briefs/<day>.md` only when a fingerprint of the meaningful sections changes; `brief.maybe_run()`
+  can raise one Home notification (`notifications.add`) and add a `source`-deduped reminder for the
+  approvals backlog; `mobile_bridge._brief_loop` calls the refresh and sleeps `brief.loop_interval()`;
+  the Ihsan scan adds one reminder per new flagged mail behind `FREEDA_IHSAN_SCAN_REMINDERS`.
+- Verification (2026-12-17): new `tests/test_brief_refresh.py` (**11 passed**) +
+  `tests/test_ihsan_scan_reminders.py` (**6 passed**); full suite **1,775 passed / 5 pre-existing
+  failed** (baseline 1,758 / 5 at `f6e0fa0`); `ruff` clean; no live run (deterministic, no model call).
+- Flag-off behaviour: unchanged — with the master or capability flags off the brief writes once a day
+  as before, the loop sleeps 900 s, and the scan adds no reminder
+  (`test_master_flag_off_writes_and_capabilities_stay_quiet`, `test_no_capability_flags_changes_nothing`,
+  `test_flag_off_adds_no_reminder`).
+- Decisions: 0229, 0230.
+- Deviations from the plan: the brief's notification and reminder are separate default-off flags rather
+  than folded into the refresh flag; the calendar "prep" reminder rule is deferred (the calendar section
+  carries no start times).
+- Open items: a due reminder still needs the `_reminders_loop` (EV2, `docs/REMINDER_EVENTS_PLAN.md`) to
+  banner; the approvals backlog is the only brief rule shipped so far; refresh network cost is bounded by
+  the 900 s default.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_brief_refresh.py tests/test_ihsan_scan_reminders.py -q`.

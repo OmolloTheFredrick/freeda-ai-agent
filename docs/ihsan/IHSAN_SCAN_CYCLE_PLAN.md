@@ -12,7 +12,8 @@
   (off by default); the live inbox is behind `FREEDA_IHSAN_DEMO_LIVE` (off by default).
 - Build status: **Slices A, B and C shipped** 2026-12-17 (the record store; the bridge loop, notice
   and pool entry — decision 0223; the Home inbox and clickable notification — decision 0224).
-  Progress lives in `IHSAN_DEMO_PROGRESS.md`.
+  The optional reminder (§4.6, D9) shipped 2026-12-17 behind `FREEDA_IHSAN_SCAN_REMINDERS` — decision
+  **0230**. Progress lives in `IHSAN_DEMO_PROGRESS.md`.
 
 ## 1. What the owner asked for
 
@@ -188,6 +189,16 @@ bell renders (`freeda_core/notifications.py`; `_notifications_bell_html`, `works
   alternative — a separate demo list rendered into the same bell — costs more code; not recommended for the
   demo. Listed as a risk in §8.
 
+### 4.6 The reminder (D9)
+
+The same flagged mail may also add one owner reminder, so a follow-up lands in the Home agenda rather than
+only a transient banner. Behind `FREEDA_IHSAN_SCAN_REMINDERS` (default off), `scan_cycle.run_once` adds one
+reminder per new flagged id through `freeda_core.reminders.add` (owner-only), deduped by `source`
+(`ihsan:<mail_id>:fraud|ceo`): a suspected fraud is due in two hours, a needs-the-CEO mail the next 09:00
+(brief timezone). Text is derived only (the short subject). Firing a banner when the reminder comes due
+still waits on the `_reminders_loop` (EV2, `docs/REMINDER_EVENTS_PLAN.md`); until then it shows in the
+widget/agenda only.
+
 ## 5. Decisions to confirm before building
 
 | # | Question | Recommendation |
@@ -200,6 +211,7 @@ bell renders (`freeda_core/notifications.py`; `_notifications_bell_html`, `works
 | **D6** | Should the demo cycle also scan when the workspace is the only surface? | Yes — `scans.json` is the shared handoff; the workspace reads it, so no second reader is needed for the Ihsan widgets. (Open: the Ihsan Fund widgets still do their own live read; see §8.) |
 | **D7** | Does a flagged scan also enter the owner notifications pool? | Yes — `notifications.add(owner, …, source="ihsan")` for the same flagged ids; the Home bell shows it. Demo entries land in the owner pool (source-tagged); see the §4.5 isolation caveat. |
 | **D8** | Should the notification be clickable through to its widget? | Yes — add an optional `target` to `notifications.add(...)` and a bell-click branch that navigates (`window.FreedaIhsan.navigate` / a newly exposed `openScan`). Small, generic, useful beyond Ihsan. |
+| **D9** | Should a flagged scan also add a reminder? | Yes, optional behind `FREEDA_IHSAN_SCAN_REMINDERS` (default off): fraud due +2 h, needs-the-CEO due next 09:00, deduped by `source`. Confirmed by decision **0230**. |
 
 Record the confirmed choices as decision records **0223+** at build time (highest existing is `0222`;
 see `ls docs/decisions | sort | tail`). Do not renumber `0221`/`0222`.
@@ -278,6 +290,7 @@ see `ls docs/decisions | sort | tail`). Do not renumber `0221`/`0222`.
 | `FREEDA_IHSAN_SCAN_CYCLE` | off | **new** (D4): run the timed scan loop in the bridge. |
 | `FREEDA_IHSAN_SCAN_INTERVAL` | `300` | **new** (D3): seconds between ticks; clamped ≥ 120. |
 | `FREEDA_IHSAN_SCAN_LIMIT` | `10` | **new** (D3): messages read per tick; clamped to `live`'s range. |
+| `FREEDA_IHSAN_SCAN_REMINDERS` | off | **new** (D9): also add one owner reminder per new flagged mail. |
 | `FREEDA_IHSAN_DEMO_MODEL` | off | existing: optional model-written brief. |
 
 ## 8. Risks and open items

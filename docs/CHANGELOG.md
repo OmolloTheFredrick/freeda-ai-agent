@@ -1,3 +1,22 @@
+## 2026-12-17 — Daily brief: clocked refresh, Home notification and reminders
+
+- Why: the brief was frozen at its 08:00 write, so a later approval never showed; and
+  neither loop could add a reminder. The owner asked for the brief to capture the true
+  case through the day and for both the brief and the Ihsan scan to add notifications and
+  reminders where necessary.
+- What changed: `freeda_core/brief.py` gains `refresh()` (re-composes and rewrites
+  `briefs/<day>.md` only when a fingerprint of the meaningful sections changes),
+  `reminders_for()`, one Home notification at the first write, and `loop_interval()`;
+  `mobile_bridge._brief_loop` calls the refresh and sleeps `brief.loop_interval()`. The
+  Ihsan scan (`scan_cycle`) adds one `source`-deduped owner reminder per new flagged mail.
+- Flags: `FREEDA_BRIEF_REFRESH`, `FREEDA_BRIEF_REFRESH_INTERVAL`, `FREEDA_BRIEF_NOTIFY`,
+  `FREEDA_BRIEF_REMINDERS`, `FREEDA_IHSAN_SCAN_REMINDERS` — all new, all default off.
+- Verification (2026-12-17): new `tests/test_brief_refresh.py` + `tests/test_ihsan_scan_reminders.py`
+  **17 passed**; full suite **1,775 passed / 5 pre-existing failed** (baseline 1,758 / 5);
+  `ruff` clean.
+- Rollback: revert this commit; with the flags off nothing changes.
+- References: decisions 0229, 0230.
+
 ## 2026-12-17 — Home: the Ihsan script no longer leaks as page text
 
 - Why: a literal `</script>` inside a JavaScript comment ended the integration script
