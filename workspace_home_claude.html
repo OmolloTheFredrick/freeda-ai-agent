@@ -5406,9 +5406,9 @@
     //  - GENERATED = produced on request by the Freeda panel; never stored, always labelled.
     //  - SUGGESTED = generic safe-handling guidance, not from the assistant.
     // Scan records are optional input. Accepted shapes (any of them):
-    //   <script type="application/json" data-ihsan-scans>{"scans":{"mail-5":{...}}}</script>
-    //   the same block with workflows.triage() output: {"buckets":{...},"labels":{...},"injections":[...]}
-    //   window.postMessage({freeda:'ihsan_scans', scans:{...}})   (host -> page)
+    //   a JSON script element carrying the data-ihsan-scans attribute, holding {"scans":{"mail-5":{...}}}
+    //   the same element holding workflows.triage() output: {"buckets":{...},"labels":{...},"injections":[...]}
+    //   a host message: {freeda:'ihsan_scans', scans:{...}}   (host -> page)
     // Record fields (all optional except id): subject, from, date, bucket (possible_fraud |
     // needs_ceo | agent_can_draft | information_only), label, injection, brief, checks[{name,status,detail}],
     // links{deal,commitment}, body, status. Optional extras: "deals":[register rows], "documents":[...].

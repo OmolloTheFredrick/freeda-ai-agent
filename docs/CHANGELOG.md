@@ -1,3 +1,18 @@
+## 2026-12-17 — Home: the Ihsan script no longer leaks as page text
+
+- Why: a literal `</script>` inside a JavaScript comment ended the integration script
+  early, so the rest rendered as text under the Home and the scans card/pills/modal never
+  ran. The server-rendered widgets (bell, inbox) still worked, which is why it looked
+  partial.
+- What changed: reworded the comment in `workspace_home_claude.html` to avoid literal
+  script tags; added `test_home_integration_script_is_not_cut_short`.
+- Flags: none.
+- Verification (2026-12-17): `test_ihsan_home` + `test_ihsan_scans` **28 passed**; all 10
+  Home `<script>` blocks parse under `node --check`; full suite **1,752 passed / 5
+  pre-existing failed**.
+- Rollback: revert this commit.
+- References: decision 0228.
+
 ## 2026-12-17 — Launcher: minimize the big orb, first-click, dismiss-first
 
 - Why: the orb took two clicks to act (the first only focused the window) and could only be

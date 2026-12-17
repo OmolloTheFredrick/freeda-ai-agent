@@ -117,6 +117,7 @@ Format follows the spec: question, finding, consequence.
 - `0225-ihsan-scan-limit-and-test-isolation.md` — `build_tenant` forwards an optional `limit` to `LiveInbox` and `run_once` passes `limit()`, so `FREEDA_IHSAN_SCAN_LIMIT` actually controls the read (clamped 5–25); a conftest autouse fixture pins the Ihsan flags off per test so a developer's `.env` cannot leak into the suite.
 - `0226-home-bell-fast-refresh.md` — the Home re-syncs every **3 s** (was 60 s, amending 0197) so a notification written by another process (the bridge) reaches the bell within a few seconds; the existing `HomeSync` diff morph keeps it cheap and handler-preserving.
 - `0227-launcher-orb-minimize.md` — the launcher orb gains **minimize** (`M`, big orb hidden while the launcher stays, or Dock with no launcher), **first-click passthrough** (`acceptsFirstMouse` for "Freeda"/"Freeda Launcher*") and a **dismiss-first** click/Escape; `orb_widget` gets Minimize+Close icons and hides dev controls (T). Also fixes the Home "Linked" section (`spec.links` is a function).
+- `0228-home-script-comment-truncation.md` — a literal `</script>` in a Home JS comment ended the Ihsan integration script early, so the rest rendered as page text and the scans card/pills/modal never ran; the comment is reworded and a regression test guards it.
 
 ## Template
 
