@@ -118,6 +118,8 @@ Format follows the spec: question, finding, consequence.
 - `0226-home-bell-fast-refresh.md` — the Home re-syncs every **3 s** (was 60 s, amending 0197) so a notification written by another process (the bridge) reaches the bell within a few seconds; the existing `HomeSync` diff morph keeps it cheap and handler-preserving.
 - `0227-launcher-orb-minimize.md` — the launcher orb gains **minimize** (`M`, big orb hidden while the launcher stays, or Dock with no launcher), **first-click passthrough** (`acceptsFirstMouse` for "Freeda"/"Freeda Launcher*") and a **dismiss-first** click/Escape; `orb_widget` gets Minimize+Close icons and hides dev controls (T). Also fixes the Home "Linked" section (`spec.links` is a function).
 - `0228-home-script-comment-truncation.md` — a literal `</script>` in a Home JS comment ended the Ihsan integration script early, so the rest rendered as page text and the scans card/pills/modal never ran; the comment is reworded and a regression test guards it.
+- `0229-brief-refresh-notify-reminders.md` — the daily brief gains a clocked refresh (`brief.refresh()` rewrites only when a section fingerprint changes; `FREEDA_BRIEF_REFRESH`), one Home notification (`FREEDA_BRIEF_NOTIFY`) and `source`-deduped reminders (`FREEDA_BRIEF_REMINDERS`); amends 0202's "once a day, no second call".
+- `0230-ihsan-scan-reminders.md` — the timed Ihsan scan adds one owner reminder per new flagged mail (fraud due +2 h, needs-the-CEO due next 09:00; `source=ihsan:<id>:fraud|ceo`) behind `FREEDA_IHSAN_SCAN_REMINDERS`; seeded and flag-off paths unchanged.
 
 ## Template
 
