@@ -1,3 +1,17 @@
+## 2026-12-17 — Launcher: the mini orb's Workspace icon opens the improved workspace
+
+- Why: the fan's Workspace marker launched `workspace.py` (the old workspace) even
+  though the improved workspace (`workspace-improved.py`) is the one in use.
+- What changed: `freeda.MINI_APP_SCRIPTS["workspace"]` and `apps.APPS["workspace"]`
+  now point at `workspace-improved.py`, so the icon opens the improved workspace or
+  raises it when it is already running (no second copy).
+- Flags: none.
+- Verification (2026-12-17): `test_app_tool` + `test_mini_orb_fan` +
+  `test_mini_orb_face_app` **47 passed**; full suite **1,775 passed / 5 pre-existing
+  failed**; the running improved workspace (pid 9424) is detected and raised.
+- Rollback: revert this commit.
+- References: none (wiring change).
+
 ## 2026-12-17 — Daily brief: clocked refresh, Home notification and reminders
 
 - Why: the brief was frozen at its 08:00 write, so a later approval never showed; and
