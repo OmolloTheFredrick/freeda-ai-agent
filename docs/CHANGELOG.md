@@ -1,3 +1,15 @@
+## 2026-12-17 — Demo Home: hide the daily-brief card and the AK5 board
+
+- Why: neither is part of this demo.
+- What changed: `workspace_home_claude.html` hides `#briefCard` (the Daily Brief
+  card) and `#ak5BoardCard` (the AK5 board inside the planner) with `display:none`.
+  The elements stay in the DOM, so their markers still fill.
+- Flags: none.
+- Verification (2026-12-17): full suite **1,775 passed / 5 pre-existing failed** (no
+  new tests; the change is CSS only).
+- Rollback: revert this commit.
+- References: none (demo styling).
+
 ## 2026-12-17 — Demo Home: hide JIRA / Recent Work, and drop the brief's career line
 
 - Why: the demo only needs the Ihsan, approvals, calendar, inbox and reflection
