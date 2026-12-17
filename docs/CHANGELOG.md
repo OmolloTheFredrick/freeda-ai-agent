@@ -1,3 +1,17 @@
+## 2026-12-17 — Home: the bell picks up a new notification within ~3 s, no restart
+
+- Why: the macOS banner fired on the bridge's first tick, but the Home bell only updated
+  after a workspace restart — the Home re-synced every 60 s.
+- What changed: `workspace_improvements.html` `HOME_REFRESH_MS` **60000 → 3000**. The
+  existing `HomeSync` fetch/diff morphs only the changed widgets and rebinds the bell
+  rows, so nothing flashes and handlers survive. `home_html()` measured ≈6 ms; the 120 s
+  caches are unchanged.
+- Flags: none new.
+- Verification (2026-12-17): `tests/test_workspace_improved.py` asserts the 3 s interval
+  (52 passed / 3 pre-existing failed); full suite **1,751 passed / 5 pre-existing failed**.
+- Rollback: raise `HOME_REFRESH_MS` back to `60000`.
+- References: decision 0226 (amends 0197).
+
 ## 2026-12-17 — Ihsan demo: scan limit reaches the live reader; test flags isolated
 
 - Why: `FREEDA_IHSAN_SCAN_LIMIT=10` still scanned only 5 (the live reader was built with its

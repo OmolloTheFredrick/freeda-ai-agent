@@ -59,6 +59,13 @@
 - **Verification (2026-12-17):** `tests/test_ihsan_scan_cycle.py` **+2**; full suite **1,751 passed / 5 pre-existing failed**; `ruff` clean. **No live call.**
 - **Decision:** 0225. **Restart:** the owner must restart the **bridge** to load the new limit.
 
+## Scan cycle — bell refresh (2026-12-17)
+
+- **What changed:** the improved Home's `HOME_REFRESH_MS` drops from 60 s to **3 s** (`workspace_improvements.html`), so a notification the bridge writes reaches the bell within a few seconds instead of needing a workspace restart. The existing `HomeSync` diff morphs only changed widgets and rebinds the bell rows.
+- **Why:** there is no live channel from the bridge into the workspace, so the bell is poll-based; at 60 s the Ihsan notice felt like it needed a restart. `home_html()` is ~6 ms, so the faster tick is cheap.
+- **Verification (2026-12-17):** `tests/test_workspace_improved.py` asserts the 3 s interval (52 passed / 3 pre-existing failed); full suite **1,751 passed / 5 pre-existing failed**.
+- **Decision:** 0226 (amends 0197). **Restart:** the owner must restart the **workspace** to load the page.
+
 ## Shipped
 - **`policy.py` — the authority gate.** Level 1 (act), Level 2 (prepare, then ask), Level 3 (never). Unknown actions default to **Level 3**; Level 3 is refused even when `approved=True`; Level 3 **never reaches the CEO**. An optional `ask` seam raises the card for Level 2; a `record` seam logs non-decision events; an `egress` seam applies DLP before content leaves.
 - **`fixtures.py` — a disposable mock Microsoft 365 tenant** under `$FREEDA_HOME/ihsan-demo`: three inbox emails (one a **bank-change fraud carrying an injected instruction**), two calendar events, a cold-storage deal, the CEO voice note, a compliance deadline and an overdue commitment. Each artifact carries a **classification**; `reset()` is idempotent and seeds one audit line.
