@@ -148,6 +148,21 @@ def _isolate_external_calendar(monkeypatch):
     reset()
 
 
+@pytest.fixture(autouse=True)
+def _isolate_ihsan_flags(monkeypatch):
+    """Pin the Ihsan demo flags off so a developer's ``.env`` cannot leak in.
+
+    ``mobile_bridge`` and ``workspace`` call ``load_dotenv(override=True)`` at
+    import/startup, so once the real ``.env`` carries ``FREEDA_IHSAN_DEMO_LIVE=1``
+    (or the cycle flag) it would otherwise apply to every test — for example
+    ``home.inbox_rows`` would serve live rows where a test expects fixtures. A
+    test that wants the demo sets the flags itself with ``monkeypatch``.
+    """
+    for name in ("FREEDA_IHSAN_DEMO", "FREEDA_IHSAN_DEMO_LIVE",
+                 "FREEDA_IHSAN_SCAN_CYCLE"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def access_config(freeda_home):
     """Write ``config/access.toml`` under the temp home and bust the cache."""

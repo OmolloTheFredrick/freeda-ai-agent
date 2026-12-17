@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from freeda_core import access, notifications
-from freeda_core.ihsan_demo import reset, scans, scan_cycle
+from freeda_core.ihsan_demo import live, reset, scans, scan_cycle
 
 OWNER = access.OWNER_LOCAL
 
@@ -108,3 +108,24 @@ def test_maybe_run_is_none_when_disabled(monkeypatch, freeda_home):
                  "FREEDA_IHSAN_SCAN_CYCLE"):
         monkeypatch.delenv(name, raising=False)
     assert scan_cycle.maybe_run() is None
+
+
+def test_build_tenant_forwards_the_limit(monkeypatch, freeda_home):
+    monkeypatch.setenv("FREEDA_IHSAN_DEMO_LIVE", "1")
+    assert live.build_tenant(limit=12).limit == 12
+    assert live.build_tenant().limit == live.DEFAULT_LIMIT
+    assert live.build_tenant(limit=1000).limit == live.MAX_LIMIT
+
+
+def test_run_once_builds_the_reader_with_the_configured_limit(monkeypatch, freeda_home):
+    reset()
+    monkeypatch.setenv(scan_cycle.ENV_LIMIT, "12")
+    seen = {}
+
+    def fake_build(*, limit=None):
+        seen["limit"] = limit
+        return _FakeTenant([INFO])
+
+    monkeypatch.setattr(scan_cycle.live, "build_tenant", fake_build)
+    scan_cycle.run_once()
+    assert seen["limit"] == 12          # SCAN_LIMIT reaches the live reader

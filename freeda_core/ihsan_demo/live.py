@@ -225,12 +225,15 @@ class LiveInbox(MockM365):
             return ""
 
 
-def build_tenant(root: Optional[Any] = None) -> MockM365:
+def build_tenant(root: Optional[Any] = None, *,
+                 limit: Optional[int] = None) -> MockM365:
     """The demo tenant: live when ``FREEDA_IHSAN_DEMO_LIVE`` is on, else the mock.
 
+    ``limit`` caps how many recent messages the live reader returns (clamped by
+    :class:`LiveInbox`); it is ignored by the mock, which has its own fixtures.
     Tests always get the mock (the flag is off unless a test sets it) and every
     live read is injectable through :class:`LiveInbox`.
     """
     if enabled():
-        return LiveInbox(root=root)
+        return LiveInbox(root=root, limit=limit if limit is not None else DEFAULT_LIMIT)
     return MockM365(root)

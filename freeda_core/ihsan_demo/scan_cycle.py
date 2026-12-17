@@ -112,7 +112,7 @@ def run_once(tenant: Any = None, *,
     Returns ``scans.scan_once``'s summary plus ``seeded``, ``notices`` and
     ``pooled`` counts.
     """
-    tenant = tenant or live.build_tenant()
+    tenant = tenant or live.build_tenant(limit=limit())
     seeded = not bool(scans.meta())
     result = scans.scan_once(tenant, limit=limit())
     records = scans.current()["scans"]
