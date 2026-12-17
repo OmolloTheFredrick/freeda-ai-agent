@@ -125,3 +125,18 @@ def test_bell_region_shows_a_clickable_target(freeda_home):
                       target={"widget": "ihsan-scans", "mail_id": "gmail:g1"})
     rows, unread = workspace._notifications_bell_html()
     assert 'data-notif-target-mail="gmail:g1"' in rows and unread == 1
+
+
+def test_home_integration_script_is_not_cut_short(freeda_home):
+    """A literal ``</script>`` inside a comment ends the block early."""
+    import pathlib
+
+    html = pathlib.Path(workspace.__file__).with_name(
+        "workspace_home_claude.html").read_text(encoding="utf-8")
+    bad = [line for line in html.splitlines()
+           if line.lstrip().startswith("//") and "</script>" in line.lower()]
+    assert bad == [], bad
+    start = html.index("// Scan records are optional input")
+    end = html.index("window.FreedaIhsan =")
+    assert end > start
+    assert "</script>" not in html[start:end]
