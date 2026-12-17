@@ -264,7 +264,7 @@ class A:
 # ---------------------------------------------------------------------------
 class B:
     def __init__(s):
-        s.c = None; s.sp = S; s.ow = lambda: None; s.ca = None; s.rl = None
+        s.c = None; s.sp = S; s.ow = lambda: None; s.ca = None; s.rl = None; s.mz = None
         s.m = s.lm(); s.l = A(); s.b = False; s.t = 0
         s.g = T.Lock(); s.pl = T.Lock(); s.lp = 0.; s.pt = None
         s.an = False; s.e = None
@@ -272,9 +272,9 @@ class B:
         s._kokoro = None
         s._kokoro_lock = T.Lock()
 
-    def cf(s, *, client, orb_window, system_prompt=S, close_all=None, relayout=None):
+    def cf(s, *, client, orb_window, system_prompt=S, close_all=None, relayout=None, minimize=None):
         s.c = client; s.ow = orb_window; s.sp = system_prompt
-        s.ca = close_all; s.rl = relayout
+        s.ca = close_all; s.rl = relayout; s.mz = minimize
 
     # -- mode helpers delegate to context.py --------------------------------
     def lm(s):
@@ -660,6 +660,9 @@ class B:
     def ca(s):
         if s.ca: s.ca()
 
+    def mn(s):
+        if s.mz: s.mz()
+
 
 Z = B()
 configure = Z.cf
@@ -711,6 +714,7 @@ class OrbApi:
     def state_changed(s, n): mini_orb.set_state(n)
     def relayout(s): Z.rl()
     def close_all(s): Z.ca()
+    def minimize(s): Z.mn()
 
 
 def set_close_callback(cb): Z.ca = cb
