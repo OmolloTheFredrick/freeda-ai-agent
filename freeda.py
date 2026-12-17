@@ -2361,7 +2361,7 @@ MINI_APP_SCRIPTS: Dict[str, str] = {
     # The movie player is the video player in its catalogue mode, so the two are
     # told apart by the flag the icon passes (the same one `freeda movie` uses).
     "movie": "video_player.py",
-    "workspace": "workspace.py",
+    "workspace": "workspace-improved.py",
     "ide": "ide.py",
     "github": "github.py",
 }
