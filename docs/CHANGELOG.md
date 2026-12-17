@@ -155,6 +155,25 @@
   (the same five) after the fix, up from the merged 1,700/6.
 - Rollback: revert the commits.
 - References: decision 0204.
+## 2026-12-17 — feat(ihsan): fold the Home "Ihsan" integration onto the demo branch
+
+- Why: the scan-record emitter landed (0222) but the page that consumes it (row
+  pills, item modal, linked deal/commitment/risk, navigation, the "Ihsan today"
+  strip) was only in the Downloads folder, and it reuses the reader modals.
+- What changed: merged `feat/workspace-home-improvements` (reader modals) into
+  `feat/ihsan-demo` (`f9a0d75`), keeping both `ihsan_dashboard` and the new
+  `assist` relay in `workspace_improvements.html`. Then `workspace_home_claude.html`
+  takes the integration page (`freedaIhsanModal`, the `ihsanScansData` slot, pill
+  decoration, `go()` navigation), with the `<!--IHSAN_INBOX_START/END-->` markers
+  re-applied so the demo inbox keeps its `data-mail-id`s; `workspace-improved.py`'s
+  item-panel prompt gains the data-label rule and the "your own reading, not a
+  record" caveat.
+- Flags: `FREEDA_IHSAN_DEMO` (unchanged).
+- Verification (2026-12-17): Ihsan + Home + improved suites **237 passed / 3
+  pre-existing failures** (`test_workspace_improved.py`); full suite **1,729 passed
+  / 5 failed** — the same five pre-existing.
+- Restart: the workspace/demo process (owner).
+- References: decision 0222.
 ## 2026-12-17 — feat(ihsan): scan records for the Home integration
 
 - Why: the Home "Ihsan" integration needs one scan record per email; nothing
