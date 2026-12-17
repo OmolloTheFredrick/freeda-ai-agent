@@ -1,6 +1,8 @@
 # Ihsan Demo — Live Inbox Scan Cycle (implementation plan)
 
-- Date: 2026-12-17 · Revision **0.1 (plan, not built)** · Owner: Fred Omollo
+- Date: 2026-12-17 · Revision **0.2 (plan, not built)** · Owner: Fred Omollo
+- 0.2 folds in the notification question: a flagged scan may also enter the owner notifications pool and
+  appear in the Home bell, clickable through to the scan (§4.5, D5, D7, D8).
 - Basis: the shipped live-inbox adapter (`freeda_core/ihsan_demo/live.py`) and the shipped scan records
   (`freeda_core/ihsan_demo/scans.py`), both on branch `feat/ihsan-demo` (HEAD `78cbbd4`, 2026-12-17).
 - Companion to `IHSAN_DEMO_PLAN.md`, `IHSAN_DEMO_PROGRESS.md`, `IHSAN_BUILD_PLAN.md`.
@@ -53,12 +55,15 @@ email, data label), the one-line brief, and the status. A model-written brief st
 
 ## 3. The gap, precisely
 
-Three missing links turn "reads my inbox" into "reads my inbox on a cycle and shows the result":
+Three core links turn "reads my inbox" into "reads my inbox on a cycle and shows the result":
 
 1. a **scheduler** that reads the live inbox and calls `build_scans` (today: neither exists for the demo);
 2. a **persistence step** that merges new records into `scans.json` without duplicating or re-notifying;
 3. a **Home surface** whose inbox rows use the saved records' ids, so pills attach to real mail
    (today `inbox_rows()` shows the mock).
+
+A fourth, optional link makes a flagged scan **announce itself** in the owner notifications pool and be
+clickable through to the scan (§4.5). It is additive to the three above.
 
 ## 4. Design
 
@@ -82,17 +87,18 @@ if not enabled(): return                      # FREEDA_IHSAN_SCAN_CYCLE off, or 
 tenant = build_tenant()                        # LiveInbox when FREEDA_IHSAN_DEMO_LIVE is on
 new = scans.scan_once(tenant, limit=limit())   # read + build + merge + write (audit-silent)
 if new["flagged"]: emit one notice             # propose, never ask
+if new["flagged"]: add one pool entry          # D7: the Home bell, clickable (D8)
 ```
 
 - **Window and limit.** Read the recent window each tick via `LiveInbox(limit=...)`; clamp the limit to
   `live.DEFAULT_LIMIT`/`MAX_LIMIT` (`live.py:32`–`33`). Rebuilding the same window is idempotent.
 - **Persistence and idempotency.** `scan_once` merges the built records into `scans.json`, keeping each
   record's existing `first_seen` and adding a `scanned_at`, so a tick that sees the same mail changes only
-  `scanned_at`. A `meta` block (last scan time, counts, per-source `last_errors`) is written beside
-  `scans`/`deals`; `current()` already tolerates extra keys (`scans.py:122`).
+  `scanned_at`. A `meta` block (last scan time, counts, per-source `last_errors`, and the `notified` map)
+  is written beside `scans`/`deals`; `current()` already tolerates extra keys (`scans.py:122`).
 - **"New" detection.** A message whose id was not in the saved set is *new this tick*; only new messages
   in `needs_ceo` or `possible_fraud` raise a notice, so a re-read never re-notifies and an
-  `information_only` item never pings.
+  `information_only` item never pings. The same `notified` map gates the pool entry (§4.5, D5).
 - **Failure handling.** A read failure is already swallowed to `last_errors` (`live.py:167`–`172`); the
   tick keeps the previous records and writes only the error into `meta`. The loop never dies.
 
@@ -117,7 +123,7 @@ if new["flagged"]: emit one notice             # propose, never ask
 - **Reads only.** No new write path to mail; `LiveInbox` never sends, labels or archives (`live.py`,
   docstring). The scan is a record, not an action.
 - **Jobs propose; they do not ask.** The loop opens **no** approval card; a flagged email raises a notice
-  only. Sending a held draft stays where it is: `send_draft` behind the Level 2 card.
+  and a pool entry only (§4.5). Sending a held draft stays where it is: `send_draft` behind the Level 2 card.
 - **Untrusted text is data.** Live mail stays untrusted input to the deterministic triage; any model brief
   keeps the existing fencing (`writer.py`), and a scan is not committed to memory or self.
 - **Persisted content.** The live record stores the listing **snippet** (what `LiveInbox.messages()`
@@ -127,6 +133,58 @@ if new["flagged"]: emit one notice             # propose, never ask
 - **Secrets.** None are logged or written; ids are account-namespaced content ids, and `meta` carries only
   counts, timestamps and a masked error string.
 
+### 4.5 The notification (D5) and the owner pool (D7/D8)
+
+The cycle raises **two** signals for the same new flagged mail — a transient **notice** and a durable
+**pool entry**. Both are derived fields only (subject + bucket + label, never the body), and both are
+gated by the same `notified` map, so a mail id fires once.
+
+**The notice (D5).** Delivered through the bridge's existing pipe, exactly as the other loops do
+(`mobile_bridge.py:1815`):
+
+```python
+import recent_notices
+recent_notices.emit([notice], push=push_event, notify=recent_notices.desktop_notify)
+```
+
+- `recent_notices.emit` is a pure fan-out with **no** dedupe (`recent_notices.py:257`) — dedupe is ours
+  (`notified`), not the helper's.
+- `push_event` sends `{type:"event", name:"notice", data}` to every connected phone
+  (`mobile_bridge.py:404`); `desktop_notify` posts a macOS banner, gated by `FREEDA_NOTIFY_DESKTOP`
+  (`recent_notices.py:323`).
+- **Delivery reality (the honest catch).** The phone app's global push handler covers only `approval`,
+  `approval_closed`, `bridge_restarting`, `offline`, `media` and `modes`; anything else is dropped
+  (`freeda-mobile/.../index.tsx:1563`–`1592`, `gateway.ts:477`–`507`). So an **outside-turn notice reaches
+  macOS and Home today, not the phone** — the open **R2.1** item recorded in decision **0080**. Two options:
+  - **A (ship now):** macOS banner + Home card; no phone ping until R2.1.
+  - **B (phone first):** add a global `notice` branch to the app's push listener, then D5 works on both
+    surfaces. Recommended follow-up, not a blocker for the demo.
+- **Seed silently.** Like `recent_notices.poll` (`recent_notices.py:227`, `243`), the first scan after
+  enabling records the inbox as seen and announces nothing, so turning the cycle on never replays banners.
+
+**The pool entry (D7) and its click (D8).** The durable surface is the owner notifications pool the Home
+bell renders (`freeda_core/notifications.py`; `_notifications_bell_html`, `workspace.py:4625`).
+
+- **Add it (D7).** `notifications.add(None, title=…, body=…, level="warning"|"critical",
+  source="ihsan")` writes `<home>/principals/owner/notifications.json` (0600).
+  - **Owner-only nuance:** `add` calls `_owner_only(principal)`, and `_role_of` treats a non-`"owner"`
+    *string* as a role (`notifications.py:57`–`69`) — so the demo principal `ihsan-ceo` **cannot** write
+    the pool; passing `None` (or the owner principal) is treated as owner. The cycle adds **as the owner**,
+    which is correct: the pool is the owner's and this is the owner's opt-in demo.
+  - Caps: `MAX_ITEMS = 100`, title 120 / body 500 chars (`notifications.py:21`).
+- **Make it clickable (D8).** Notifications carry no link today (`notifications.py:93`), and the bell row's
+  click only marks read (`workspace_home_claude.html:3260`). Two additive changes: an optional `target`
+  on `add(...)` persisted and emitted by `_notif_row_html` (`workspace.py:4588`) as `data-notif-target` /
+  `data-notif-mail-id`; and a bell-click branch that resolves the target and navigates — the Ihsan
+  integration already exposes `window.FreedaIhsan.navigate('ihsan-scans')` (`workspace_home_claude.html:5660`,
+  proven by the scan modal's "Show on Ihsan page →", lines 5677/6021), and `openScan(r)` exists internally
+  (line 5875) to be exposed for a direct landing on the email. A click then = mark read (+ persist via the
+  existing `notifyHost('read', id)`) **and** navigate to / open the scan.
+- **Isolation caveat.** This puts demo entries in the owner's real pool. Mitigation: `source="ihsan"` + a
+  distinct level so they are obvious, and only ever when `FREEDA_IHSAN_SCAN_CYCLE` is on. The stricter
+  alternative — a separate demo list rendered into the same bell — costs more code; not recommended for the
+  demo. Listed as a risk in §8.
+
 ## 5. Decisions to confirm before building
 
 | # | Question | Recommendation |
@@ -135,8 +193,10 @@ if new["flagged"]: emit one notice             # propose, never ask
 | **D2** | What is persisted per live email. | The snippet + derived fields only; full body fetched on demand. |
 | **D3** | Interval and limit. | `FREEDA_IHSAN_SCAN_INTERVAL` default `300` s (clamp ≥ 120 s, matching the Home refresh); limit from `FREEDA_IHSAN_SCAN_LIMIT` default `10`, clamped to `live.DEFAULT_LIMIT`…`MAX_LIMIT`. |
 | **D4** | Its own flag, or implied by demo + live? | A dedicated `FREEDA_IHSAN_SCAN_CYCLE` (default off), so reading live mail on a timer is always explicit. |
-| **D5** | Which new items raise a notice. | `needs_ceo` and `possible_fraud` only, once each. |
+| **D5** | Which new items raise a notice, and where it lands. | `needs_ceo` and `possible_fraud` only, once each, via `recent_notices.emit`. **Today it reaches macOS + Home, not the phone** (the app has no outside-turn `notice` handler — R2.1, decision 0080). Ship option **A** (macOS + Home); phone (**B**) is a follow-up. |
 | **D6** | Should the demo cycle also scan when the workspace is the only surface? | Yes — `scans.json` is the shared handoff; the workspace reads it, so no second reader is needed for the Ihsan widgets. (Open: the Ihsan Fund widgets still do their own live read; see §8.) |
+| **D7** | Does a flagged scan also enter the owner notifications pool? | Yes — `notifications.add(owner, …, source="ihsan")` for the same flagged ids; the Home bell shows it. Demo entries land in the owner pool (source-tagged); see the §4.5 isolation caveat. |
+| **D8** | Should the notification be clickable through to its widget? | Yes — add an optional `target` to `notifications.add(...)` and a bell-click branch that navigates (`window.FreedaIhsan.navigate` / a newly exposed `openScan`). Small, generic, useful beyond Ihsan. |
 
 Record the confirmed choices as decision records **0223+** at build time (highest existing is `0222`;
 see `ls docs/decisions | sort | tail`). Do not renumber `0221`/`0222`.
@@ -167,9 +227,13 @@ see `ls docs/decisions | sort | tail`). Do not renumber `0221`/`0222`.
   `--scan-loop` (foreground loop) so the owner can exercise it without restarting the bridge.
 - `mobile_bridge.py` — add `_ihsan_scan_loop()` modelled on `_brief_loop` (`mobile_bridge.py:1791`):
   `await asyncio.sleep(30)` settle, then loop `maybe_run` via `asyncio.to_thread`, emit a notice for
-  `flagged` ids through `recent_notices.emit([...], push=push_event)`, `except Exception: log`, sleep
-  `scan_cycle.interval()`. Start it in `serve()` beside the others (`mobile_bridge.py:2711`–`2719`) and
-  cancel it in the `finally` block like the rest.
+  `flagged` ids through `recent_notices.emit([...], push=push_event, notify=recent_notices.desktop_notify)`
+  (D5), `except Exception: log`, sleep `scan_cycle.interval()`. Start it in `serve()` beside the others
+  (`mobile_bridge.py:2711`–`2719`) and cancel it in the `finally` block like the rest.
+- **the pool entry (D7)** — for the same flagged ids, `freeda_core.notifications.add(None, title=…,
+  body=…, level=…, source="ihsan", target=…)`. Put this in `scan_cycle.run_once` (not the loop) so the
+  `--scan` CLI and the tests exercise it too; add **as the owner** (`None`), never as `ihsan-ceo`
+  (`notifications.py:66`, §4.5).
 - Tests: `tests/test_ihsan_scan_cycle.py` (fake `LiveInbox`; no network).
 
 ### Slice C — the Home surface
@@ -180,11 +244,20 @@ see `ls docs/decisions | sort | tail`). Do not renumber `0221`/`0222`.
     behaviour;
   - add a "last scanned" line (from `scans.meta()`), rendered with the existing card style; put the value
     in the scans JSON slot rather than a new marker if a new marker is avoidable.
+- **the clickable notification (D8)** — three additive edits outside the demo package:
+  - `freeda_core/notifications.py` — an optional `target` (default `""`) on `add`/`edit`, carried in the
+    stored item; backward compatible with the `notifications` tool.
+  - `workspace.py` `_notif_row_html` (`workspace.py:4588`) — emit `data-notif-target` (and
+    `data-notif-mail-id` when present) on the row.
+  - `workspace_home_claude.html` `bindBellRow` (`:3260`) — after marking read, if the row has a target,
+    navigate: `window.FreedaIhsan.navigate(target.widget)` and, when a mail id is present, open that scan.
+    Expose `openScan` on `window.FreedaIhsan` (`:6032`).
 - `freeda_core/ihsan_demo/scans.py::current()` — no shape change needed; extra keys are ignored.
 - Optional: a `workspace.py` marker only if a separate "last scanned" element is chosen; prefer reusing the
   slot.
 - Tests: `tests/test_ihsan_home.py` + `tests/test_ihsan_scans.py` (pills attach to live ids; flag-off
-  static page unchanged).
+  static page unchanged); `tests/test_notifications.py` (the `target` round-trips); a Home test that the
+  bell row carries the target.
 
 ### Docs (with the build, not this plan)
 
@@ -214,6 +287,13 @@ see `ls docs/decisions | sort | tail`). Do not renumber `0221`/`0222`.
 - **Read cost / rate limits.** Each tick lists mail from two accounts. The interval and limit clamps keep
   this small; a per-source failure is recorded, not retried in a loop.
 - **Duplicate notices.** Handled by `first_seen` tracking; verify a re-read raises none.
+- **Outside-turn phone notice (known gap).** D5's notice reaches macOS + Home but **not** the phone, until
+  the app gains an outside-turn `notice` handler (R2.1, decision 0080). Option B in §4.5; not a demo
+  blocker.
+- **Demo entries in the owner pool.** D7 writes `source="ihsan"` notifications into the owner's **real**
+  pool (`principals/owner/notifications.json`), which is not isolated from genuine owner notifications. It
+  only happens while `FREEDA_IHSAN_SCAN_CYCLE` is on, and every entry is source-tagged; a fully separate
+  demo list is the stricter alternative (§4.5). Decide at build.
 - **Stale records.** `scans.json` grows with the window; consider pruning ids older than the window
   (keep the newest N). Low priority for a demo; note it.
 - **Not a real DLP or retention engine.** Unchanged from the demo's honesty statement
@@ -226,8 +306,10 @@ see `ls docs/decisions | sort | tail`). Do not renumber `0221`/`0222`.
 
 - `tests/test_ihsan_scan_cycle.py` (new): flag off → `maybe_run` is a no-op and never reads mail;
   `run_once` with an injected `LiveInbox` (fake listers) writes records; a second run adds none and
-  preserves `first_seen`; one notice per new flagged id, none for `information_only`; a failing source
-  keeps prior records and records the error; the interval/limit clamps.
+  preserves `first_seen`; one notice **and one pool entry** per new flagged id, none for `information_only`;
+  a failing source keeps prior records and records the error; the interval/limit clamps.
+- `tests/test_notifications.py` (extend): the optional `target` round-trips through `add`/`edit`/`items`;
+  an old item without a target still renders.
 - `tests/test_ihsan_scans.py` (extend): `scan_once` is audit-silent (`read_audit` length unchanged);
   `inbox_rows()` uses saved live ids when the cycle path is on and the mock rows when off; the JSON slot
   still escapes `</script>` and `<!--`.
@@ -248,7 +330,8 @@ page. A test asserts each.
 ## 11. Restart requirements (owner's job — never run here)
 
 - **Bridge** restart to load `_ihsan_scan_loop` and its wiring.
-- **Workspace** restart to load the `home.py` `inbox_rows()` change.
+- **Workspace** restart to load the `home.py` `inbox_rows()` change and the bell-click change
+  (`workspace_home_claude.html`).
 Both are the owner's; a change is live only after the owner restarts the affected process.
 
 ## 12. How to run (after the build)
@@ -271,8 +354,12 @@ PYTHONPATH=. .venv/bin/python scripts/send_ihsan_demo_emails.py
 
 - [ ] Send a test email; within about one Home refresh it appears as a scanned row with its label and
       bucket, and the pill opens its modal.
-- [ ] A fraud/injection email lands in `possible_fraud` / `Restricted` and raises exactly one notice.
-- [ ] An already-scanned email does not re-notify on the next tick and keeps its `first_seen`.
+- [ ] A fraud/injection email lands in `possible_fraud` / `Restricted` and raises exactly one notice
+      (macOS + Home; the phone gap is accepted under D5 option A).
+- [ ] The same email appears once in the Home bell (`source: ihsan`), and clicking it opens the scan
+      (D7/D8).
+- [ ] An already-scanned email does not re-notify and adds no second pool entry on the next tick, and keeps
+      its `first_seen`.
 - [ ] A Gmail or Outlook read failure keeps the previous records and logs the error (no blank card).
 - [ ] With the flags off, the bridge reads no live mail and Home is unchanged (regression test).
 - [ ] No approval card is ever raised by the cycle; the only card is the existing Level 2 send path.
