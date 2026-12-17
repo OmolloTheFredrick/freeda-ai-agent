@@ -76,14 +76,13 @@ def test_compose_uses_the_injected_sources():
     assert "5 waiting" in data["headline"]
 
 
-def test_render_has_the_five_lines():
+def test_render_has_the_four_lines():
     text = brief.render(brief.compose(now=_eat(2026, 12, 16, 9), sources=_sources()))
     assert "**Approvals:** 5 waiting (2 actions, 3 proposals)." in text
     assert "**Inbox:** 3 priority threads awaiting review." in text
     assert "**Calendar:** 2 sessions today, the first at 10:30." in text
-    assert ("**Career Discovery:** 5 matches today. Top: Senior AI Engineer @ "
-            "TechCorp (9.2). 3 drafts ready.") in text
     assert "**Yesterday's Reflection:** 14 turns." in text
+    assert "Career Discovery" not in text
 
 
 def test_calendar_failure_is_surfaced_not_hidden():
@@ -92,10 +91,12 @@ def test_calendar_failure_is_surfaced_not_hidden():
     assert "**Calendar:** unavailable (Google)." in text
 
 
-def test_career_without_matches_says_so():
+def test_the_brief_has_no_career_line():
+    """The demo drops the career line; a career source does not reappear in the text."""
     text = brief.render(brief.compose(now=_eat(2026, 12, 16, 9), sources=_sources(
         career=lambda: {"ready": True, "matches": 0, "new": 4, "top": "", "drafts": 1})))
-    assert "no role met the threshold today (4 new postings). 1 draft ready." in text
+    assert "Career Discovery" not in text
+    assert "matches today" not in text
 
 
 def test_render_degrades_per_section():
@@ -105,7 +106,6 @@ def test_render_degrades_per_section():
         reflection=lambda: {"ready": False, "turns": 0, "learned": "", "open": 0}))
     text = brief.render(data)
     assert "unavailable" in text
-    assert "no briefing today" in text
     assert "none saved" in text
 
 
@@ -256,8 +256,8 @@ def test_home_bullets_html_renders_the_brief(freeda_home, monkeypatch):
     _write_structured_brief()
     html = workspace._brief_bullets_html()
     assert "Your brief for today is ready (" in html
-    assert "5 items" in html
-    assert "Senior AI Engineer @ TechCorp (9.2)" in html
+    assert "4 items" in html
+    assert "Senior AI Engineer @ TechCorp (9.2)" not in html
 
 
 def test_home_bullets_html_empty_without_the_flag(freeda_home, monkeypatch):

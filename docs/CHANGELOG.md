@@ -1,3 +1,20 @@
+## 2026-12-17 — Demo Home: hide JIRA / Recent Work, and drop the brief's career line
+
+- Why: the demo only needs the Ihsan, approvals, calendar, inbox and reflection
+  surfaces.
+- What changed: the demo CSS rule now also hides the **JIRA** and **Recent Work**
+  cards (`[data-widget="jira"]`, `[data-widget="recent-work"]`). The daily brief no
+  longer has a **Career Discovery** line: `brief.brief_lines` returns four lines, the
+  career "matches" bit is out of the headline, and `career` is no longer in the
+  content fingerprint. Career data is still composed (the sidecar keeps it) but is not
+  displayed.
+- Flags: none.
+- Verification (2026-12-17): `test_brief` (updated: four lines, no career) +
+  `test_brief_refresh` + `test_career_home` **63 passed**; full suite **1,775 passed /
+  5 pre-existing failed**.
+- Rollback: revert this commit.
+- References: none (demo styling/content).
+
 ## 2026-12-17 — Demo Home: hide the Career Assistant and its test approvals
 
 - Why: the Career Assistant is not part of this demo.

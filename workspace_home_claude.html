@@ -271,12 +271,14 @@
     .career-about > summary::-webkit-details-marker { display: none; }
     .career-about[open] > summary { color: #7dd3fc; }
 
-    /* Demo: the Career Assistant is not part of this demo, so its nav button, its
-       widgets (the briefing/pipeline cards and their modal) and the Brief "Career
-       Discovery" row stay hidden. The elements stay in the DOM for the tests. */
+    /* Demo: the Career Assistant, JIRA and Recent Work are not part of this demo,
+       so their widgets (plus the career nav button and Brief "Career Discovery"
+       row) stay hidden. The elements stay in the DOM for the tests. */
     .side-item[data-sub="career"],
     #briefPanels section[data-subview="career"],
-    [data-demo-hide="career-discovery"] { display: none !important; }
+    [data-demo-hide="career-discovery"],
+    [data-widget="jira"],
+    [data-widget="recent-work"] { display: none !important; }
 
     /* ---- Ihsan integration ---- */
     @keyframes navPulse { 0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55); } 100% { box-shadow: 0 0 0 16px rgba(56, 189, 248, 0); } }
