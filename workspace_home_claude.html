@@ -271,6 +271,13 @@
     .career-about > summary::-webkit-details-marker { display: none; }
     .career-about[open] > summary { color: #7dd3fc; }
 
+    /* Demo: the Career Assistant is not part of this demo, so its nav button, its
+       widgets (the briefing/pipeline cards and their modal) and the Brief "Career
+       Discovery" row stay hidden. The elements stay in the DOM for the tests. */
+    .side-item[data-sub="career"],
+    #briefPanels section[data-subview="career"],
+    [data-demo-hide="career-discovery"] { display: none !important; }
+
     /* ---- Ihsan integration ---- */
     @keyframes navPulse { 0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55); } 100% { box-shadow: 0 0 0 16px rgba(56, 189, 248, 0); } }
     .nav-pulse { animation: navPulse 900ms ease-out 2; border-radius: 12px; }
@@ -758,8 +765,8 @@
             </div>
 
             <div class="mt-4 space-y-3">
-              <!-- Row 1: Career Discovery -->
-              <div class="p-3.5 rounded-md bg-[#091128]/85 border border-[#1e294f] flex items-center justify-between gap-3">
+              <!-- Row 1: Career Discovery (hidden for the demo) -->
+              <div data-demo-hide="career-discovery" class="p-3.5 rounded-md bg-[#091128]/85 border border-[#1e294f] flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3.5 min-w-0">
                   <div class="w-9 h-9 rounded-md bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center shrink-0">
                     <svg class="w-4 h-4 text-indigo-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1272,70 +1279,12 @@
             <div class="flex items-center justify-between">
               <span class="text-xs font-medium uppercase tracking-wider text-[#94a3b8]">ACTION APPROVALS</span>
               <span id="approvalsPendingBadge" class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-xs font-mono font-medium text-amber-300">
-                2
+                0
               </span>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <!-- Approval Card 1: Career Apply -->
-              <article class="cos-card p-5 flex flex-col justify-between">
-                <div>
-                  <div class="flex items-center justify-between gap-2">
-                    <h4 class="text-[15px] font-semibold text-[#f8fafc]">Career Apply</h4>
-                    <span class="text-xs font-mono text-[#7f8ca8]">Step 2/2</span>
-                  </div>
-                  <p class="mt-2 text-xs text-[#94a3b8] leading-relaxed">
-                    Submit application for Senior AI Engineer @ TechCorp.
-                  </p>
-                </div>
-
-                <div class="mt-4 flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    data-gate-action="approved"
-                    class="gate-decision-btn flex-1 py-2 px-4 rounded-md btn-approve text-xs font-medium text-center cursor-pointer"
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    data-gate-action="denied"
-                    class="gate-decision-btn py-2 px-3.5 rounded-md btn-secondary text-xs font-medium cursor-pointer"
-                  >
-                    Deny
-                  </button>
-                </div>
-              </article>
-
-              <!-- Approval Card 2: Follow-up Email -->
-              <article class="cos-card p-5 flex flex-col justify-between">
-                <div>
-                  <div class="flex items-center justify-between gap-2">
-                    <h4 class="text-[15px] font-semibold text-[#f8fafc]">Follow-up Email</h4>
-                  </div>
-                  <p class="mt-2 text-xs text-[#94a3b8] leading-relaxed">
-                    Send drafted response to recruiter sync.
-                  </p>
-                </div>
-
-                <div class="mt-4 flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    data-gate-action="approved"
-                    class="gate-decision-btn flex-1 py-2 px-4 rounded-md btn-approve text-xs font-medium text-center cursor-pointer"
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    data-gate-action="denied"
-                    class="gate-decision-btn py-2 px-3.5 rounded-md btn-secondary text-xs font-medium cursor-pointer"
-                  >
-                    Deny
-                  </button>
-                </div>
-              </article>
-            </div>
+            <!-- Career test approvals (Career Apply / Follow-up Email) removed:
+                   not relevant to this demo. -->
           </div>
           </div>
 

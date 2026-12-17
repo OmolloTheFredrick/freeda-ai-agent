@@ -1,3 +1,17 @@
+## 2026-12-17 — Demo Home: hide the Career Assistant and its test approvals
+
+- Why: the Career Assistant is not part of this demo.
+- What changed: `workspace_home_claude.html` gains a CSS rule hiding the career nav
+  button, the career subview (briefing/pipeline cards + role modal) and the Brief
+  "Career Discovery" row; the two static action-approval cards (Career Apply,
+  Follow-up Email) are removed. The career elements stay in the DOM so
+  `test_career_home` still passes.
+- Flags: none.
+- Verification (2026-12-17): `test_career_home` + `test_brief` pass; full suite
+  **1,775 passed / 5 pre-existing failed**; the career ids remain in the page.
+- Rollback: revert this commit.
+- References: none (demo styling).
+
 ## 2026-12-17 — Launcher: the mini orb's Workspace icon opens the improved workspace
 
 - Why: the fan's Workspace marker launched `workspace.py` (the old workspace) even
