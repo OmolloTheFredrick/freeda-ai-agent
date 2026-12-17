@@ -116,6 +116,7 @@ Format follows the spec: question, finding, consequence.
 - `0224-ihsan-scan-cycle-slice-c.md` — the Home surface: `home.inbox_rows()` reads the saved `scans.json` records when `FREEDA_IHSAN_DEMO_LIVE` is on (disk-only; mock inbox when off), `scans.current()` carries a `meta` block shown as "Last scanned …", and `_notif_row_html` emits the notification `target` so the Home bell click opens the scan (`window.FreedaIhsan.openScan` / `navigate`).
 - `0225-ihsan-scan-limit-and-test-isolation.md` — `build_tenant` forwards an optional `limit` to `LiveInbox` and `run_once` passes `limit()`, so `FREEDA_IHSAN_SCAN_LIMIT` actually controls the read (clamped 5–25); a conftest autouse fixture pins the Ihsan flags off per test so a developer's `.env` cannot leak into the suite.
 - `0226-home-bell-fast-refresh.md` — the Home re-syncs every **3 s** (was 60 s, amending 0197) so a notification written by another process (the bridge) reaches the bell within a few seconds; the existing `HomeSync` diff morph keeps it cheap and handler-preserving.
+- `0228-home-script-comment-truncation.md` — a literal `</script>` in a Home JS comment ended the Ihsan integration script early, so the rest rendered as page text and the scans card/pills/modal never ran; the comment is reworded and a regression test guards it.
 
 ## Template
 
