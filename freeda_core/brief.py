@@ -1,10 +1,9 @@
 """One deterministic, owner-only daily brief, assembled from Freeda's own stores.
 
 Sections: **Approvals** (live pending cards + memory-inbox proposals), **Inbox**
-(needs-action mail), **Calendar** (today), **Career Discovery** (today's career
-briefing) and **Yesterday's Reflection**. No model call — it assembles known
-values, so it is cheap and repeatable, and a source that fails degrades to a line
-rather than raising.
+(needs-action mail), **Calendar** (today) and **Yesterday's Reflection**. No model
+call — it assembles known values, so it is cheap and repeatable, and a source that
+fails degrades to a line rather than raising.
 
 Written once per local day after ``FREEDA_BRIEF_HOUR`` (default 8) in
 ``FREEDA_BRIEF_TZ`` (default ``Africa/Nairobi``) to
@@ -48,7 +47,7 @@ _TRUE = {"1", "true", "yes", "on"}
 #: Keep ticket/mail titles short in the digest.
 _SNIPPET = 120
 #: The fields a content fingerprint covers — everything but the timestamps.
-_STABLE_KEYS = ("headline", "approvals", "inbox", "calendar", "career", "reflection")
+_STABLE_KEYS = ("headline", "approvals", "inbox", "calendar", "reflection")
 
 
 def _flag(name: str) -> bool:
@@ -326,8 +325,6 @@ def compose(now: Optional[float] = None, *,
         bits.append(f"{inbox['count']} inbox")
     if calendar.get("count"):
         bits.append(f"{calendar['count']} today")
-    if career.get("matches"):
-        bits.append(f"{career['matches']} matches")
     return {
         "day": local_day(now),
         "timezone": timezone_name(),
@@ -342,7 +339,7 @@ def compose(now: Optional[float] = None, *,
 
 
 def brief_lines(data: dict[str, Any]) -> list[tuple[str, str]]:
-    """The five ``(label, text)`` lines — the one place the wording lives.
+    """The four ``(label, text)`` lines — the one place the wording lives.
 
     Both the Markdown render and the Home/design cards build from this, so the
     wording never drifts between surfaces.
@@ -350,7 +347,6 @@ def brief_lines(data: dict[str, Any]) -> list[tuple[str, str]]:
     approvals = data.get("approvals") or {}
     inbox = data.get("inbox") or {}
     calendar = data.get("calendar") or {}
-    career = data.get("career") or {}
     reflection = data.get("reflection") or {}
 
     approvals_text = (f"{approvals.get('total', 0)} waiting "
@@ -371,21 +367,6 @@ def brief_lines(data: dict[str, Any]) -> list[tuple[str, str]]:
     else:
         calendar_text = "no sessions today."
 
-    if not career.get("ready"):
-        career_text = "no briefing today."
-    else:
-        matches = int(career.get("matches") or 0)
-        new = int(career.get("new") or 0)
-        drafts = int(career.get("drafts") or 0)
-        drafts_txt = f"{drafts} draft{'s' if drafts != 1 else ''} ready"
-        if matches:
-            top = f" Top: {career.get('top')}." if career.get("top") else ""
-            career_text = (f"{matches} match{'es' if matches != 1 else ''} today."
-                           f"{top} {drafts_txt}.")
-        else:
-            career_text = (f"no role met the threshold today ({new} new posting"
-                           f"{'s' if new != 1 else ''}). {drafts_txt}.")
-
     if not reflection.get("ready"):
         reflection_text = "none saved."
     else:
@@ -394,8 +375,7 @@ def brief_lines(data: dict[str, Any]) -> list[tuple[str, str]]:
         reflection_text = (f"{reflection.get('turns', 0)} turns.{learned} "
                            f"{reflection.get('open', 0)} open items remain.")
     return [("Approvals", approvals_text), ("Inbox", inbox_text),
-            ("Calendar", calendar_text), ("Career Discovery", career_text),
-            ("Yesterday's Reflection", reflection_text)]
+            ("Calendar", calendar_text), ("Yesterday's Reflection", reflection_text)]
 
 
 def render(data: dict[str, Any]) -> str:
