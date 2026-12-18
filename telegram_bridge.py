@@ -102,15 +102,15 @@ def telegram_mode(chat_id: str = "") -> str:
     mode = None
     if chat_id:
         mode = (state.get("modes") or {}).get(str(chat_id))
-    if mode not in mb.PHONE_MODES:
+    if mode not in mb.phone_modes():
         mode = state.get("mode") or DEFAULT_MODE
-    return mode if mode in mb.PHONE_MODES else "chat"
+    return mode if mode in mb.phone_modes() else "chat"
 
 
 def set_telegram_mode(mode: str, chat_id: str = "") -> str:
     import mobile_bridge as mb
     mode = str(mode or "").lower()
-    if mode not in mb.PHONE_MODES:
+    if mode not in mb.phone_modes():
         raise ValueError(f"unknown mode: {mode!r}")
     changes: dict = {"mode": mode}
     if chat_id:

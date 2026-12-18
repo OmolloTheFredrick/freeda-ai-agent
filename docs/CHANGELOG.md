@@ -1,3 +1,18 @@
+## 2026-12-18 — Telegram: fix `PHONE_MODES` AttributeError on every turn
+
+- Why: commit `1d48ed3` (0184) replaced `mobile_bridge.PHONE_MODES` with the
+  `phone_modes()` function, but `telegram_bridge` still read the constant, so every
+  Telegram message raised `AttributeError: module mobile_bridge has no attribute
+  PHONE_MODES` and the turn never ran.
+- What changed: `telegram_bridge.telegram_mode` / `set_telegram_mode` now call
+  `mobile_bridge.phone_modes()`; added `tests/test_telegram_modes.py` as a guard.
+- Flags: none.
+- Verification (2026-12-18): new `test_telegram_modes` **3 passed**; standalone
+  `test_telegram_bridge.py` **FAILURES: none**; full suite **1,778 passed / 5
+  pre-existing failed**.
+- Rollback: revert this commit.
+- References: none (bug fix).
+
 ## 2026-12-17 — Demo Home: hide the daily-brief card and the AK5 board
 
 - Why: neither is part of this demo.
