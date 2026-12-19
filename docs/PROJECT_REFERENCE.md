@@ -184,18 +184,36 @@ Modules: profile (CV + preferences), search, score, tailor, briefing, daily, inb
 - Tests isolated from the real approval broker; scripted fakes for subprocess backends; at most one trivial live call per backend in a scratch repo.
 - Route checks (`freeda brain` health/usage) before and during long tasks.
 
-## 14b. Package layout (migration in progress)
+## 14b. Package layout
 
-Since 2026-12-19 (`feat/repo-structure`): the installable package `freeda/` exists
-with `freeda_app/integrations/` holding the mpesa and jira families; migration of the
-remaining root modules continues per `docs/PYTHON_ROBUSTNESS_PLAN.md` phase R4.
-`prototypes/` holds non-production experiments, `scripts/` dev utilities and
-`scripts/icons/` the icon generators, `tests/harness/` the standalone harness
-scripts (driven by `tests/test_harnesses.py`), `assets/` production HTML.
+Since 2026-12-19 (`feat/repo-structure`): **the root holds zero loose Python modules.**
+Every former root module lives in the installable `freeda_app` package:
+
+- `freeda_app/surfaces/` — the pywebview surfaces: `freeda.py` (orb launcher),
+  `workspace.py`, `workspace-improved.py`, orbs and widgets, media players,
+  `terminal.py`, `ide.py`, `github.py`, `notes.py`, `tv_radio.py`
+- `freeda_app/bridges/` — `mobile_bridge.py`, `telegram_bridge.py`, `freeda_server.py`
+- `freeda_app/workers/` — spawn-target workers: `transcribe_mobile.py`, `dictate.py`,
+  `lyric_search.py`, `notify_helper.py`
+- `freeda_app/cli/` — `agent.py` (the PyClaw terminal agent), `freeda_tui.py`
+- `freeda_app/runtime/` — the turn machinery: `assistant.py`, `approvals.py`,
+  `live_turn.py`, `context.py`, `router.py`, `brains.py`, `local_qwen_client.py`, ...
+- `freeda_app/tools/` — the agent tool layer; `freeda_app/integrations/` — jira,
+  gmail/brevo/m365, mpesa, career, media support, device clients
+- `freeda_app/shared/` — surface/apps/macos helpers; `freeda_app/data/` — the JSON
+  tool/mode configs as package data; `freeda_app/paths.py` — the repo-root resolver
+
+Execution model: surfaces and workers still run as scripts (`python
+freeda_app/surfaces/freeda.py` or through the `freeda` cli, which resolves them via
+`package_file()`); console scripts exist for entries exposing `main()`
+(`freeda-server`, `freeda-orb`). Intra-package imports are absolute throughout
+because several modules are also loaded by path. `prototypes/` holds non-production
+experiments, `scripts/` dev utilities and `scripts/icons/` the icon generators,
+`tests/harness/` the standalone harness scripts, `assets/` production HTML.
 
 ## 15. Known weak points / cleanup
 
-- ~180 flat modules at repo root with some overlap (`workspace-improved.py`, root-level `test_*.py`, `hello_iskg.py`, `g4vtest.py`, icon-generation scripts). Tracked in `docs/REPO_CLEANUP_TODO.md`.
+- The giant modules survive inside the package (`freeda_app/surfaces/workspace.py` ~10k lines, `workspace-improved.py` a parallel duplicate); splitting them is phase R4 slices 5+ in `docs/PYTHON_ROBUSTNESS_PLAN.md`. The flat-root problem itself is solved (2026-12-19): zero loose root modules.
 - `docs/PROJECT_ATLAS.md` is structural-only and stale on status — this document supersedes it as the structural reference; the Atlas is kept for history.
 - `requirements.txt` README note is stale: the file is now a full pinned lock (hundreds of packages), not "only iskg" as the README claims — README §Setup predates the lock.
 

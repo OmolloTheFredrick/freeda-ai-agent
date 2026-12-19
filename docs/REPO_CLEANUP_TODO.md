@@ -32,6 +32,13 @@
 
 ## Still to do
 
+> **2026-12-19 update (branch `feat/repo-structure`):** the structural migration this
+> file anticipated is done — the root holds zero loose Python modules; everything lives
+> in the installable `freeda_app` package (see `docs/PYTHON_ROBUSTNESS_PLAN.md` execution
+> log and `docs/PROJECT_REFERENCE.md` §14b). The items below are about branches,
+> worktrees and scratch files, not module layout, and remain open.
+
+
 1. **Remote-branch prune.** 96 remote heads; ~93 are deletable (86 ancestors of `main` + 7
    absorbed offshoots). Keep `origin/main`, `origin/backup/model-tiers-pre-rebase`,
    `origin/backup/pre-cli-split`. A ready draft (`93` `git push origin --delete …` lines) was

@@ -147,3 +147,25 @@ Ordered by risk, each its own branch + owner approval:
   `freeda_app/integrations/` created with the mpesa (7 modules) and jira (2 modules)
   families migrated without shims. Requirements split (rest of R1) not yet done.
   Remaining root `.py` count and test counts: see the final commit's report.
+- **2026-12-19 (later), branch `feat/repo-structure`, through commit `d1912b8`+:** the R4
+  migration completed. Every remaining root module moved into `freeda_app/`
+  (`bridges/`, `workers/`, `surfaces/`, `cli/` joined the earlier subpackages);
+  **the checkout root now holds zero loose Python modules**. The package is
+  pip-installable (build-system + package list in `pyproject.toml`; editable
+  install verified; `freeda-server` and `freeda-orb` console scripts for the two
+  entries exposing `main()`). Migration-required fixes, all in the migration
+  commits: intra-package imports are absolute throughout (surfaces and cli entries
+  still execute as scripts or load by path, where relative imports cannot
+  resolve); freeda-cli resolves scripts through the package (`package_file()` in
+  `freeda_cli_utils.py`); `brains._repo_dir` scans for the package layout; the
+  apps registry spawns from `freeda_app/surfaces/`; `macos_app` icon lookup falls
+  back to the repo root; `workspace_improvements.html` joined `assets/`.
+  Verification (2026-12-19): pytest **6 failed / 1644 passed** — the identical
+  pre-existing baseline failures on main (3 incomplete workspace-improved, codex
+  adapter, mini-orb dock icon, turn-recovery continue; the 3 midnight-flaky
+  calendar tests pass outside midnight); harnesses 7/7 applicable pass (the
+  telegram harness fails on pristine main too); eval_memory 41/41, eval_recall
+  11/11; ruff clean. Still open from R1: the requirements split (G25). Still open
+  from R4: console-script `main()` wrappers for the remaining entries, the
+  `workspace.py`/`workspace-improved.py` giants (slices 5+), lazy path resolution
+  (G20), the sys.path audit (G21), logging decision (G18), env registry (G19).
