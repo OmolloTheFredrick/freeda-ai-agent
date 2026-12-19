@@ -18,7 +18,6 @@
   "freeda_app/runtime/freeda_sessions.py": 863,
   "freeda_app/runtime/live_turn.py": 1496,
   "freeda_app/runtime/local_qwen_client.py": 3548,
-  "freeda_app/shared/gitkit.py": 1006,
   "freeda_app/surfaces/freeda.py": 2009,
   "freeda_app/surfaces/media_player.py": 2024,
   "freeda_app/surfaces/mini_orb.py": 947,
