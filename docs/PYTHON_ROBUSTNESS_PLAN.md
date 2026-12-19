@@ -169,3 +169,16 @@ Ordered by risk, each its own branch + owner approval:
   from R4: console-script `main()` wrappers for the remaining entries, the
   `workspace.py`/`workspace-improved.py` giants (slices 5+), lazy path resolution
   (G20), the sys.path audit (G21), logging decision (G18), env registry (G19).
+
+- **2026-12-20, same branch:** the loose non-Python entries followed the layout
+  (G22/G23 slice). `freeda-avatar.jpg` moved to `assets/`; `pyclaw-use` moved to
+  `scripts/` (it is invoked by bare name through PATH, so the repo-internal move
+  changes no resolution; the freeda-cli subcommand idea stays open). The image
+  lookups fixed properly rather than patched per module: `asset_path()` in
+  `freeda_app/paths.py` is the single resolver (assets/ first, repo root as the
+  legacy fallback for icons generated before the move), used by all three
+  surface embedders — this also repaired the avatar, which the module migration
+  had silently broken (the lookups resolved beside the module). Icon generators
+  in `scripts/icons/` now write into `assets/`; `macos_app` probes assets/.
+  Verification: pytest unchanged at 6 failed / 1644 passed (the pre-existing
+  baseline set).

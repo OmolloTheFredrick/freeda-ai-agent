@@ -4388,7 +4388,9 @@ def _embed_asset(html: str, filename: str, needle: Optional[str] = None,
     URI, letting callers keep surrounding markup (such as ``src="..."``) intact.
     A missing file is left untouched; callers keep a fallback for that case.
     """
-    path = Path(__file__).with_name(filename)
+    from freeda_app.paths import asset_path
+
+    path = asset_path(filename) or Path(__file__).with_name(filename)
     if not path.is_file():
         return html
     if mime is None:

@@ -3210,7 +3210,9 @@ _LUCIDE = ('<script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js
 
 def _data_uri(filename: str) -> str:
     """Inline a local image as a data URI (pywebview has no base URL)."""
-    path = HERE / filename
+    from freeda_app.paths import asset_path
+
+    path = asset_path(filename) or HERE / filename
     try:
         raw = path.read_bytes()
     except OSError:

@@ -1676,10 +1676,13 @@ def _embed_asset(html: str, filename: str, mime: str = "image/png") -> str:
     import base64
     from pathlib import Path
 
+    from freeda_app.paths import asset_path
+
+    path = asset_path(filename) or Path(__file__).with_name(filename)
     try:
-        data = base64.b64encode(Path(__file__).with_name(filename).read_bytes()).decode("ascii")
+        data = base64.b64encode(path.read_bytes()).decode("ascii")
     except OSError:
-        print(f"[orb] {filename} not found next to {Path(__file__).name}; that layer will stay empty", flush=True)
+        print(f"[orb] {filename} not found in assets/ or at the repo root; that layer will stay empty", flush=True)
         return html
     return html.replace(filename, f"data:{mime};base64,{data}")
 

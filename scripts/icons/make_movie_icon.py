@@ -11,6 +11,12 @@ from PIL import Image, ImageDraw
 
 from freeda_app.shared.icon_kit import WHITE, tile
 
+from pathlib import Path
+
+# The repo root, so generated icons land in assets/ wherever the script runs from.
+_ROOT = Path(__file__).resolve().parents[2]
+
+
 
 def _glyph(d: ImageDraw.ImageDraw) -> None:
     # Film strip frame.
@@ -28,5 +34,5 @@ def build() -> Image.Image:
 
 
 if __name__ == "__main__":
-    build().save("movie-icon.png")
+    build().save(str(_ROOT / "assets" / "movie-icon.png"))
     print("wrote movie-icon.png")

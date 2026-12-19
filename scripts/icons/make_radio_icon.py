@@ -10,6 +10,12 @@ from PIL import Image, ImageDraw
 
 from freeda_app.shared.icon_kit import GLYPH_BLUE, WHITE, tile
 
+from pathlib import Path
+
+# The repo root, so generated icons land in assets/ wherever the script runs from.
+_ROOT = Path(__file__).resolve().parents[2]
+
+
 
 def _glyph(d: ImageDraw.ImageDraw) -> None:
     # Antenna (drawn first so the body hides its foot).
@@ -40,5 +46,5 @@ def build() -> Image.Image:
 
 
 if __name__ == "__main__":
-    build().save("radio-icon.png")
+    build().save(str(_ROOT / "assets" / "radio-icon.png"))
     print("wrote radio-icon.png")

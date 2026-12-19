@@ -120,7 +120,7 @@ class Identity:
         try:
             from freeda_app.paths import repo_root
 
-            roots = (here, repo_root())
+            roots = (here, repo_root() / "assets", repo_root())
         except Exception:
             roots = (here,)
         for name in self.icons:
