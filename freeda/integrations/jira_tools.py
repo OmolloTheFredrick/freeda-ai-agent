@@ -1,7 +1,7 @@
 
 """Native PyClaw tools for Jira.
 
-These wrap jira_client.py so Freeda can search, read, and create Jira issues
+These wrap ``freeda.integrations.jira_client`` so Freeda can search, read, and create Jira issues
 without an MCP server. The env vars (JIRA_SITE, JIRA_EMAIL, JIRA_TOKEN) are read
 by jira_client, not here.
 
@@ -13,7 +13,7 @@ Three tools:
 Register them from agent.py by appending to the ordered tool list in
 select_tools():
 
-    from jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
+    from freeda.integrations.jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
     ordered.extend([JiraSearchTool(), JiraGetTool(), JiraCreateTool()])
 """
 from __future__ import annotations
