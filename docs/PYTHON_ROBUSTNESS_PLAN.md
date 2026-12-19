@@ -226,3 +226,19 @@ Ordered by risk, each its own branch + owner approval:
   dependency-group; `github-copilot-sdk` was found missing by a lazy-import
   audit and added; missing `pathlib` imports in two icon scripts fixed.
   Verification: see the conversion commit's report.
+- **2026-12-20 (workspace consolidation):** everything the application uses now
+  lives inside the workspace members. `assets/` moved into
+  `app/freeda_app/assets/` as declared package data — the frontend the surfaces
+  embed ships inside the distribution; resolution centralised on `assets_dir()`
+  (24 read sites, 13 surfaces, the freeda-tv builder, the icon generators and
+  the asset tests all follow). `pyclaw-use` is a real freeda-cli console script
+  instead of a loose script on PATH. The frozen root pin files
+  (`requirements.txt`, `constraints.txt`, `requirements-dev.txt`) are superseded
+  by the workspace and moved into `requirements/` as `legacy-*` with a
+  do-not-install notice. Stale `freeda_assistant.egg-info` and root
+  `__pycache__` removed. What deliberately stays at root: tests/ (owner's call),
+  `scripts/` (repo-level dev utilities), `prototypes/` (nothing production
+  references it), `docs/`, `config/`, user state (`.env`, `freeda.config.json`),
+  and the three non-Python apps (`freeda-mobile/`, `freeda-tv/`, `website/` —
+  uv workspaces are Python-only). Verification: pytest 6 failed / 1645 passed
+  (baseline set only), harnesses pass, eval_memory 41/41, ruff clean.
