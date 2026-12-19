@@ -1,3 +1,6 @@
+# SUPERSEDED 2026-12-20: historical constraints companion to the frozen
+# requirements.txt, kept for reference only. See requirements/README.md.
+
 # jcode's MCP server does `from mcp.server.fastmcp import FastMCP` (the mcp 1.x
 # API), so mcp has to stay <2. That in turn pins fastmcp to the 2.x line:
 # fastmcp>=3 requires mcp>=2.2 and leaves aimemory-mcp-server unable to start,

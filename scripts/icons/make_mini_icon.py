@@ -11,7 +11,7 @@ from freeda_app.shared.icon_kit import WHITE, tile
 
 from pathlib import Path
 
-# The repo root, so generated icons land in assets/ wherever the script runs from.
+# The repo root, so generated icons land in the package assets wherever the script runs from.
 _ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -30,5 +30,5 @@ def build() -> Image.Image:
 
 
 if __name__ == "__main__":
-    build().save(str(_ROOT / "assets" / "mini-icon.png"))
+    build().save(str(_ROOT / "app" / "freeda_app" / "assets" / "mini-icon.png"))
     print("wrote mini-icon.png")

@@ -1,3 +1,8 @@
+# SUPERSEDED 2026-12-20: this is the historical `pip freeze` pin set, kept for
+# reference only. It is internally inconsistent (the mlx conflict, decision 0206)
+# and carries a pyclaw pin that never matched reality (decision 0205). Use
+# requirements/core.txt / app.txt or uv sync instead. Do not install from this file.
+
 adb_shell==0.4.4
 addict==2.4.0
 aimemory-mcp-server==1.7.0

@@ -41,7 +41,7 @@ from typing import Any, Optional
 from freeda_app.shared import macos_app
 from freeda_app.runtime import inplace_restart
 from freeda_app.runtime import prompts
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -579,7 +579,7 @@ class Api:
             self.win.destroy()
 
 
-PAGE = (repo_root() / "assets" / "terminal.html").read_text(encoding="utf-8")
+PAGE = (assets_dir() / "terminal.html").read_text(encoding="utf-8")
 
 
 def main() -> None:

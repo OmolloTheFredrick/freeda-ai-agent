@@ -33,7 +33,8 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(scriptDir, '..');
 const repoRoot = path.resolve(appDir, '..');
 
-const ORB_SOURCE = path.join(repoRoot, 'assets', 'orb_widget.html');
+const ASSETS_DIR = path.join(repoRoot, 'app', 'freeda_app', 'assets');
+const ORB_SOURCE = path.join(ASSETS_DIR, 'orb_widget.html');
 const ASSETS = ['freeda-face.png', 'freeda-rings.png'];
 const OUT = path.join(appDir, 'src', 'launcher', 'orb', 'orbPage.generated.ts');
 
@@ -77,7 +78,7 @@ replaceOnce('</style></head>', `${CSS}</style></head>`, 'style');
 
 // Inline the art exactly like orb_widget._embed_asset does.
 for (const file of ASSETS) {
-  let abs = path.join(repoRoot, 'assets', file);
+  let abs = path.join(ASSETS_DIR, file);
   if (!fs.existsSync(abs)) abs = path.join(repoRoot, file);
   const b64 = fs.readFileSync(abs).toString('base64');
   const before = html.length;

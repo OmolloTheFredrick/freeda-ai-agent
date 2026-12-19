@@ -155,7 +155,7 @@ def _player_src(page: str) -> str:
     stem = page[:-3]
     src = (repo / "app" / "freeda_app" / "surfaces" / page).read_text()
     for suffix in (".js", ".css", ".html"):
-        asset = repo / "assets" / f"{stem}{suffix}"
+        asset = repo / "app" / "freeda_app" / "assets" / f"{stem}{suffix}"
         if asset.is_file():
             src += "\n" + asset.read_text()
     return src

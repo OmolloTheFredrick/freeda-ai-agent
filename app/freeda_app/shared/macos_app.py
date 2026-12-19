@@ -118,9 +118,9 @@ class Identity:
         """
         here = self.entry_script.parent
         try:
-            from freeda_app.paths import repo_root
+            from freeda_app.paths import assets_dir, repo_root
 
-            roots = (here, repo_root() / "assets", repo_root())
+            roots = (here, assets_dir(), repo_root())
         except Exception:
             roots = (here,)
         for name in self.icons:

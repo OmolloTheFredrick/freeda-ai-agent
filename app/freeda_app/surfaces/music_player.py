@@ -22,7 +22,7 @@ from typing import List, Optional
 
 from freeda_app.shared import macos_app
 from freeda_app.integrations.media_core import _page
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 
 # Dock identity (macOS): re-exec into a real "Freeda Music.app" so the tile is
 # named and iconed instead of showing the generic Python rocket.
@@ -34,7 +34,7 @@ IDENTITY = macos_app.Identity(
 )
 
 
-MUSIC_CSS = (repo_root() / "assets" / "music_player.css").read_text(encoding="utf-8")
+MUSIC_CSS = (assets_dir() / "music_player.css").read_text(encoding="utf-8")
 
 MUSIC_BODY = r"""
 <div id="wrap">
@@ -112,7 +112,7 @@ MUSIC_BODY = r"""
 """
 
 
-MUSIC_JS = (repo_root() / "assets" / "music_player.js").read_text(encoding="utf-8")
+MUSIC_JS = (assets_dir() / "music_player.js").read_text(encoding="utf-8")
 
 
 MUSIC_PAGE = _page("Freeda Music", MUSIC_CSS, MUSIC_BODY, MUSIC_JS)

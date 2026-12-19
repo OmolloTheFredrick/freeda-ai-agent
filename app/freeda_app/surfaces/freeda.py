@@ -65,7 +65,7 @@ from freeda_app.runtime import assistant  # noqa: E402
 from freeda_app.surfaces import workspace  # noqa: E402
 from freeda_app.runtime.local_qwen_client import APIError, LocalLMClient  # noqa: E402
 from freeda_core import sysinfo as _sysinfo  # noqa: E402
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 
 # One macOS Dock identity for both orbs (decision 0076): the launcher and the
 # big orb adopt the same bundle, so the Dock holds a single Freeda tile with the
@@ -216,27 +216,27 @@ def _is_thinking_leak(value: str) -> bool:
 # ===========================================================================
 # CLOCK & WEATHER — page
 # ===========================================================================
-BAR_PAGE = (repo_root() / "assets" / "freeda_bar.html").read_text(encoding="utf-8")
+BAR_PAGE = (assets_dir() / "freeda_bar.html").read_text(encoding="utf-8")
 
 
 # ===========================================================================
 # SYSTEM — page
 # ===========================================================================
-SYS_PAGE = (repo_root() / "assets" / "freeda_sys.html").read_text(encoding="utf-8")
+SYS_PAGE = (assets_dir() / "freeda_sys.html").read_text(encoding="utf-8")
 
 
 # ===========================================================================
 # JIRA — page
 # ===========================================================================
-JIRA_CSS = (repo_root() / "assets" / "freeda_jira.css").read_text(encoding="utf-8")
+JIRA_CSS = (assets_dir() / "freeda_jira.css").read_text(encoding="utf-8")
 
-JIRA_PAGE = (repo_root() / "assets" / "freeda_jira.html").read_text(encoding="utf-8")
+JIRA_PAGE = (assets_dir() / "freeda_jira.html").read_text(encoding="utf-8")
 
 
 # ===========================================================================
 # NEWS — page
 # ===========================================================================
-NEWS_CSS = (repo_root() / "assets" / "freeda_news.css").read_text(encoding="utf-8")
+NEWS_CSS = (assets_dir() / "freeda_news.css").read_text(encoding="utf-8")
 
 NEWS_RIBBON_SVG = (
     '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">'

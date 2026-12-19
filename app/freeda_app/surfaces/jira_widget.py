@@ -30,7 +30,7 @@ load_dotenv()
 from freeda_app.integrations import jira_client  # noqa: E402
 
 from freeda_app.shared import apps  # noqa: E402 - the command mailbox this widget is driven through
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -90,7 +90,7 @@ def sort_by_priority(issues: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # HTML / CSS
 # ---------------------------------------------------------------------------
-PAGE = (repo_root() / "assets" / "jira_widget.html").read_text(encoding="utf-8")
+PAGE = (assets_dir() / "jira_widget.html").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------

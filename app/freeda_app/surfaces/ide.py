@@ -25,7 +25,7 @@ from typing import Any, Callable, Optional
 import webview
 
 from freeda_app.runtime import prompts
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 
 try:  # shared git helpers; without them the git panel hides itself and the tree stays plain
     from freeda_app.shared import gitkit
@@ -617,7 +617,7 @@ def _clip(value: Any, limit: int = 1200) -> str:
     return text if len(text) <= limit else text[:limit] + "…"
 
 
-_PAGE_TEMPLATE = (repo_root() / "assets" / "ide.html").read_text(encoding="utf-8")
+_PAGE_TEMPLATE = (assets_dir() / "ide.html").read_text(encoding="utf-8")
 
 PAGE = (_PAGE_TEMPLATE
         .replace("/*GITKIT_CSS*/", (gitkit.GRAPH_CSS + gitkit.PANEL_CSS) if gitkit else "")

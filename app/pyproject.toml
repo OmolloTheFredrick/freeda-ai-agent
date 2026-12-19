@@ -73,7 +73,7 @@ packages = [
 ]
 
 [tool.setuptools.package-data]
-freeda_app = ["data/*.json"]
+freeda_app = ["data/*.json", "assets/*.html", "assets/*.css", "assets/*.js", "assets/*.jpg", "assets/*.png", "assets/*.json"]
 
 [tool.uv.sources]
 freeda-core = { workspace = true }

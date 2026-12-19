@@ -16,7 +16,7 @@ import os
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 
 # ---------------------------------------------------------------------------
 # Window levels
@@ -899,7 +899,7 @@ class Api:
 # ---------------------------------------------------------------------------
 # Page
 # ---------------------------------------------------------------------------
-_PAGE = (repo_root() / "assets" / "mini_orb.html").read_text(encoding="utf-8")
+_PAGE = (assets_dir() / "mini_orb.html").read_text(encoding="utf-8")
 
 
 def _role_page(role: str) -> str:

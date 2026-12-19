@@ -98,7 +98,7 @@ import re
 import subprocess
 import sys
 import threading
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 import time
 import urllib.parse
 import urllib.request
@@ -899,7 +899,7 @@ class Resolver:
 # ---------------------------------------------------------------------------
 # Video page
 # ---------------------------------------------------------------------------
-VIDEO_CSS = (repo_root() / "assets" / "media_player.css").read_text(encoding="utf-8")
+VIDEO_CSS = (assets_dir() / "media_player.css").read_text(encoding="utf-8")
 
 VIDEO_BODY = r"""
 <div id="wrap">
@@ -974,7 +974,7 @@ VIDEO_BODY = r"""
 </div>
 """
 
-VIDEO_JS = (repo_root() / "assets" / "media_player.js").read_text(encoding="utf-8")
+VIDEO_JS = (assets_dir() / "media_player.js").read_text(encoding="utf-8")
 
 
 DOCK_CSS = r"""

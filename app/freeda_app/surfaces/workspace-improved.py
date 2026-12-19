@@ -70,11 +70,11 @@ import webview
 from freeda_app.surfaces import workspace
 from freeda_app.runtime import response_feedback
 from freeda_app.surfaces.workspace import WorkspaceApi
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 
 
 HERE = Path(__file__).resolve().parent
-SOURCE = repo_root() / "assets" / "workspace_improvements.html"
+SOURCE = assets_dir() / "workspace_improvements.html"
 SURFACE = "workspace-improved"
 
 
@@ -246,12 +246,12 @@ def _lucide_icons(html: str) -> str:
 # ---------------------------------------------------------------------------
 # The bridge adapter: maps the mockup's harness onto the real WorkspaceApi
 # ---------------------------------------------------------------------------
-_BRIDGE_JS = (repo_root() / "assets" / "workspace_improved_bridge.js").read_text(encoding="utf-8")
+_BRIDGE_JS = (assets_dir() / "workspace_improved_bridge.js").read_text(encoding="utf-8")
 
 # Keep the window see-through like workspace.py: transparent html/body, a
 # translucent (not opaque) centre so chat text stays readable, and the header
 # as the drag region.
-_TRANSPARENCY_CSS = (repo_root() / "assets" / "workspace_improved_transparency.css").read_text(encoding="utf-8")
+_TRANSPARENCY_CSS = (assets_dir() / "workspace_improved_transparency.css").read_text(encoding="utf-8")
 
 
 # The live orb dock styles, scoped to the preview. The mockup has no #orbDock
@@ -295,7 +295,7 @@ _ORB_CSS = r"""
 # The live face / particles / belt engine, ported from workspace.py. It expects
 # the global helpers `$`, `log`, `lsGet` and `lsSet`, which the small preamble
 # installs; the face image itself is embedded in the dock markup.
-_ORB_JS = (repo_root() / "assets" / "workspace_improved_orb.js").read_text(encoding="utf-8")
+_ORB_JS = (assets_dir() / "workspace_improved_orb.js").read_text(encoding="utf-8")
 
 _LUCIDE = ('<script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>')
 

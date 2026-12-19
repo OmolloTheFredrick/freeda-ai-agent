@@ -31,6 +31,14 @@ python3.12 -m venv .venv
 With uv (the normal flow) none of this is needed: `uv sync --all-packages
 --all-extras` resolves the workspace directly.
 
+## Legacy files
+
+`legacy-freeze-requirements.txt`, `legacy-freeze-constraints.txt` and
+`legacy-requirements-dev.txt` are the historical root-level pin files, moved
+here and superseded on 2026-12-20. They are kept for reference only — the
+freeze is internally inconsistent and its pyclaw pin never matched reality
+(decisions 0205/0206). Do not install from them.
+
 ## Why mlx-overrides.txt exists
 
 `mlx-openai-server` 1.8.1 requires `mlx-lm<0.32` (via `mflux`) while

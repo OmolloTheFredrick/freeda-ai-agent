@@ -19,9 +19,9 @@ next to this file.
 from __future__ import annotations
 
 from freeda_app.runtime.assistant import OrbApi, set_close_callback  # noqa: F401  (re-exported for freeda.py)
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 
-ORB_PAGE = (repo_root() / "assets" / "orb_widget.html").read_text(encoding="utf-8")
+ORB_PAGE = (assets_dir() / "orb_widget.html").read_text(encoding="utf-8")
 
 
 def _embed_asset(html: str, filename: str, mime: str = "image/png") -> str:

@@ -19,7 +19,7 @@ from typing import Any, Deque, Dict, List, Optional
 
 import psutil
 import webview
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -175,7 +175,7 @@ def read_top_processes(n: int = 4) -> Dict[str, List[Dict[str, Any]]]:
 # ---------------------------------------------------------------------------
 # HTML (built once). Plain string — not an f-string — so JS braces are safe.
 # ---------------------------------------------------------------------------
-PAGE = (repo_root() / "assets" / "metrics_widget.html").read_text(encoding="utf-8")
+PAGE = (assets_dir() / "metrics_widget.html").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------

@@ -23,7 +23,7 @@ from typing import Any, Deque, Dict, List, Optional
 
 import psutil
 import webview
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 
 # ---------------------------------------------------------------------------
 # Config
@@ -171,7 +171,7 @@ def read_top_processes(n: int = 4) -> Dict[str, List[Dict[str, Any]]]:
 # ---------------------------------------------------------------------------
 # HTML / CSS
 # ---------------------------------------------------------------------------
-PAGE = (repo_root() / "assets" / "system_widget.html").read_text(encoding="utf-8")
+PAGE = (assets_dir() / "system_widget.html").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------

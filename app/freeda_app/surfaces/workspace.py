@@ -28,7 +28,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Optional
 
-from freeda_app.paths import repo_root
+from freeda_app.paths import assets_dir, repo_root
 from freeda_app.integrations import gmail_inbox
 from freeda_app.integrations import outlook_inbox
 from freeda_app.integrations import m365_calendar
@@ -72,7 +72,7 @@ IDENTITY = macos_app.Identity(
 # The UI (Your HTML)
 # ---------------------------------------------------------------------------
 # (This is the exact HTML you provided, just wrapped in a Python string)
-PAGE = (repo_root() / "assets" / "workspace.html").read_text(encoding="utf-8")
+PAGE = (assets_dir() / "workspace.html").read_text(encoding="utf-8")
 
 
 def _embed_asset(html: str, filename: str, needle: Optional[str] = None,
@@ -127,7 +127,7 @@ def _home_page() -> str:
     global _HOME_PAGE
     if _HOME_PAGE is None:
         try:
-            _HOME_PAGE = (repo_root() / "assets" / "workspace_home.html").read_text(
+            _HOME_PAGE = (assets_dir() / "workspace_home.html").read_text(
                 encoding="utf-8")
         except OSError:
             _HOME_PAGE = (
