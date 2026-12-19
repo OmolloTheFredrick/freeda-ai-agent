@@ -97,8 +97,8 @@ def cached(hit: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 def _present(rec: Dict[str, Any], url: str) -> Dict[str, Any]:
     """A cache record as callers see it: tidy genres (older notes), plus ``facets`` and ``links``."""
-    info = {**rec["info"], "genres": tags(rec["info"])}
-    return {**rec, "info": info, "facets": facets(info), "links": links(info, url)}
+    info = {**rec["info"], "genres": _facade().tags(rec["info"])}
+    return {**rec, "info": info, "facets": _facade().facets(info), "links": _facade().links(info, url)}
 
 
 def status() -> Dict[str, int]:
@@ -221,203 +221,6 @@ _UPPER = {"r&b": "R&B", "edm": "EDM", "uk": "UK", "us": "US", "lofi": "Lo-Fi", "
           "dj": "DJ", "idm": "IDM", "rnb": "R&B", "r and b": "R&B", "hip hop": "Hip-Hop", "hiphop": "Hip-Hop"}
 
 
-def tag(genre: str) -> str:
-    """One spelling per genre: "contemporary r&b" / "Contemporary R&B" -> "Contemporary R&B"."""
-    low = re.sub(r"[\s_-]+", " ", str(genre or "").strip().lower()).strip(" .")
-    if not low:
-        return ""
-    for k, v in _UPPER.items():
-        low = re.sub(rf"(?<![\w&]){re.escape(k)}(?![\w&])", v, low)
-    return " ".join(w if w[:1].isupper() else w.capitalize() for w in low.split(" "))
-
-
-def tags(info: Optional[Dict[str, Any]]) -> List[str]:
-    out: List[str] = []
-    for g in (info or {}).get("genres") or []:
-        t = tag(g)
-        if t and t not in out:
-            out.append(t)
-    return out
-
-
-def tag_matches(want: str, have: List[str]) -> bool:
-    """Whether a song tagged ``have`` belongs under ``want``. Broader tags include narrower ones:
-    "R&B" covers "Contemporary R&B", "Soul" covers "Neo Soul"."""
-    w = tag(want).lower()
-    if not w:
-        return False
-    pat = re.compile(rf"(?<![\w&]){re.escape(w)}(?![\w&])")
-    return any(pat.search(h.lower()) for h in have)
-
-
-# -- groups ("facets"): genre, mood, artist, album, label, producer, decade, year, country, language ----------
-FACETS = (("genre", "Genre"), ("mood", "Mood"), ("artist", "Artist"), ("album", "Album"), ("label", "Label"),
-          ("producer", "Producer"), ("decade", "Decade"), ("year", "Year"), ("country", "Country"),
-          ("language", "Language"))
-FACET_KINDS = tuple(k for k, _ in FACETS)
-# A fixed vocabulary keeps moods groupable.
-MOODS = ("Upbeat", "Chill", "Romantic", "Sensual", "Melancholic", "Reflective", "Energetic", "Party", "Happy",
-         "Empowering", "Nostalgic", "Spiritual", "Dark", "Dreamy", "Angry")
-_MOOD_ALIAS = {"sad": "Melancholic", "heartbroken": "Melancholic", "somber": "Melancholic", "calm": "Chill",
-               "relaxed": "Chill", "mellow": "Chill", "laid back": "Chill", "laid-back": "Chill", "love": "Romantic",
-               "intimate": "Sensual", "sexy": "Sensual", "uplifting": "Empowering", "inspirational": "Empowering",
-               "confident": "Empowering", "joyful": "Happy", "feel good": "Happy", "fun": "Party", "danceable": "Party",
-               "intense": "Energetic", "introspective": "Reflective", "contemplative": "Reflective",
-               "worship": "Spiritual", "ethereal": "Dreamy", "moody": "Dark", "aggressive": "Angry"}
-_JUNK = {"", "unknown", "n/a", "na", "none", "null", "various", "various artists", "-", "single", "non-album single",
-         "not applicable", "instrumental"}
-_COUNTRY = {"usa": "United States", "us": "United States", "u.s.": "United States", "u.s.a.": "United States",
-            "america": "United States", "united states of america": "United States", "uk": "United Kingdom",
-            "u.k.": "United Kingdom", "britain": "United Kingdom", "great britain": "United Kingdom",
-            "england": "United Kingdom", "scotland": "United Kingdom", "wales": "United Kingdom",
-            "south korea": "South Korea", "korea": "South Korea", "republic of korea": "South Korea",
-            "drc": "DR Congo", "democratic republic of the congo": "DR Congo", "uae": "United Arab Emirates"}
-
-
-def _name(x: Any) -> str:
-    v = re.sub(r"\s+", " ", str(x or "")).strip(" .,;")
-    return "" if v.lower() in _JUNK else v
-
-
-def _country(x: Any) -> str:
-    v = _name(x)
-    if "/" in v or "," in v:  # "Nigeria/UK": the first is the origin
-        v = _name(re.split(r"[/,]", v)[0])
-    return _COUNTRY.get(v.lower(), v[:1].upper() + v[1:] if v else "")
-
-
-def _label(x: Any) -> str:
-    """"Def Jam Recordings" and "Def Jam" are one label."""
-    v, prev = _name(x), None
-    while v != prev:
-        prev, v = v, re.sub(r"(?i)[\s,]+(records|recordings|music group|inc\.?|llc|ltd\.?)$", "", v).strip(" ,.")
-    return _name(v)
-
-
-def _key(v: str) -> str:
-    """Compare names without case or accents ("GIVĒON" is "Giveon")."""
-    return "".join(c for c in unicodedata.normalize("NFKD", v) if not unicodedata.combining(c)).casefold()
-
-
-def _extra(info: Dict[str, Any]) -> Dict[str, Any]:
-    """The fields added after the first notes were written: country, language, moods, album details."""
-    moods = info.get("moods") or []
-    moods = [_MOOD_ALIAS.get(str(m).strip().lower(), tag(m)) for m in (moods if isinstance(moods, list) else [moods])]
-    moods = [m for m in moods if m in MOODS]
-    return {"country": _country(info.get("country")), "language": tag(_name(info.get("language"))),
-            "moods": list(dict.fromkeys(moods))[:3], "album_info": _album_info(info.get("album_info"))}
-
-
-ALBUM_TYPES = ("Album", "EP", "Single", "Mixtape", "Compilation", "Live", "Soundtrack")
-
-
-def _album_info(a: Any) -> Dict[str, Any]:
-    a = a if isinstance(a, dict) else {}
-    kind = next((t for t in ALBUM_TYPES if t.lower() == str(a.get("type") or "").strip().lower()), "")
-    y, n = a.get("year"), a.get("tracks")
-    y = int(y) if isinstance(y, (int, float)) or (isinstance(y, str) and y.isdigit()) else None
-    n = int(n) if isinstance(n, (int, float)) or (isinstance(n, str) and n.isdigit()) else None
-    return {"type": kind, "year": y if y and 1880 <= y <= time.gmtime().tm_year + 1 else None,
-            "tracks": n if n and 0 < n < 200 else None, "about": str(a.get("about") or "").strip()[:400]}
-
-
-def _album(x: Any) -> str:
-    """One album across editions: "11:11 (Deluxe)" and "11:11 - Remastered 2011" group with "11:11"."""
-    v, prev = _name(x), None
-    ed = r"super|deluxe|expanded|remaster(ed)?|anniversary|special|bonus|extended|complete|edition|version|reissue|\d{4}|\s"
-    while v != prev:
-        prev = v
-        v = re.sub(rf"(?i)\s*[\(\[]((?:{ed})+)[\)\]]$", "", v)
-        v = re.sub(rf"(?i)\s+-\s+((?:{ed})+)$", "", v).strip()
-    return _name(v)
-
-
-def _uniq(vals: Any) -> List[str]:
-    out: Dict[str, str] = {}
-    for v in vals:
-        if v and _key(v) not in out:
-            out[_key(v)] = v
-    return list(out.values())
-
-
-def facets(info: Optional[Dict[str, Any]]) -> Dict[str, List[str]]:
-    """Every group a song belongs to, by kind: {"genre": ["R&B"], "decade": ["2010s"], "artist": [...], ...}."""
-    i = info or {}
-    y = i.get("year")
-    album = _album(i.get("album"))
-    out = {
-        "genre": tags(i),
-        "mood": _extra({"moods": i.get("moods")})["moods"],
-        "artist": _uniq(_name(a) for a in [i.get("artist"), *(i.get("featuring") or [])]),
-        "album": [album] if album else [],
-        "label": _uniq(_label(x) for x in i.get("labels") or []),
-        "producer": _uniq(_name(x) for x in i.get("producers") or []),
-        "decade": [f"{y // 10 * 10}s"] if y else [],
-        "year": [str(y)] if y else [],
-        "country": _uniq([_country(i.get("country"))]),
-        "language": _uniq([tag(_name(i.get("language")))]),
-    }
-    return {k: v for k, v in out.items() if v}
-
-
-def facet_matches(kind: str, want: str, have: List[str]) -> bool:
-    """Genres and moods nest ("Soul" covers "Neo Soul"); every other group is an exact (case-blind) name."""
-    if kind in ("genre", "mood"):
-        return tag_matches(want, have)
-    w = _key(_label(want) if kind == "label" else _country(want) if kind == "country"
-             else _album(want) if kind == "album" else _name(want))
-    return bool(w) and any(_key(h) == w for h in have)
-
-
-# Search links are built from the notes, never written by the model, so they can't be made up.
-def links(info: Dict[str, Any], url: str = "") -> List[Dict[str, str]]:
-    title, artist = _name(info.get("title")), _name(info.get("artist"))
-    both = f"{artist} {title}".strip()
-    if not both:
-        return []
-    q, qp = quote(both), quote_plus(both)
-    out = []
-    if "youtu" in url:
-        out.append(("listen", "YouTube", url))
-    out += [("listen", "Spotify", f"https://open.spotify.com/search/{q}"),
-            ("listen", "Apple Music", f"https://music.apple.com/us/search?term={qp}"),
-            ("listen", "YouTube Music", f"https://music.youtube.com/search?q={qp}"),
-            ("read", "Lyrics · Genius", f"https://genius.com/search?q={qp}"),
-            ("read", "Song · Wikipedia", "https://en.wikipedia.org/wiki/Special:Search?go=Go&search="
-             + quote_plus(f"{title} {artist} song"))]
-    if artist:
-        out.append(("read", "Artist · Wikipedia", "https://en.wikipedia.org/wiki/Special:Search?go=Go&search="
-                    + quote_plus(artist)))
-    out += [("read", "Credits · Discogs", f"https://www.discogs.com/search/?q={qp}&type=all"),
-            ("read", "MusicBrainz", f"https://musicbrainz.org/search?query={qp}&type=recording"),
-            ("read", "Last.fm", f"https://www.last.fm/search?q={qp}")]
-    return [{"group": g, "label": lab, "url": u} for g, lab, u in out]
-
-
-def _clean(info: Dict[str, Any], hit: Dict[str, Any]) -> Dict[str, Any]:
-    out: Dict[str, Any] = {}
-    for k in ("title", "artist", "album", "released", "summary", "story", "artist_bio", "charts", "confidence"):
-        v = info.get(k)
-        out[k] = str(v).strip() if v not in (None, "null") else ""
-    for k in _LIST_KEYS:
-        v = info.get(k) or []
-        out[k] = [str(x).strip() for x in (v if isinstance(v, list) else [v]) if str(x).strip()][:8]
-    out["genres"] = tags(out)
-    out.update(_extra(info))
-    y = info.get("year")
-    out["year"] = int(y) if isinstance(y, (int, float)) or (isinstance(y, str) and y.isdigit()) else None
-    if out["year"] and not 1880 <= out["year"] <= time.gmtime().tm_year + 1:
-        out["year"] = None
-    sim = info.get("similar") or []
-    out["similar"] = [{"title": str(s.get("title", "")), "artist": str(s.get("artist", ""))}
-                      for s in sim if isinstance(s, dict) and s.get("title")][:6]
-    out["title"] = out["title"] or str(hit.get("title") or "")
-    out["artist"] = out["artist"] or str(hit.get("artist") or hit.get("subtitle") or "")
-    if out["confidence"] not in ("high", "medium", "low"):
-        out["confidence"] = "medium"
-    return out
-
-
 def _claim(url: str) -> bool:
     """Mark ``url`` as being generated here; False if it's done or claimed elsewhere."""
     now = time.time()
@@ -436,17 +239,17 @@ def _analyze_info(hit: Dict[str, Any], lyrics: str = "", research: str = "") -> 
     """Generate song notes, using retrieved lyrics as bounded analysis context."""
     lyrics_context = (lyrics or "").strip()[:LYRICS_CONTEXT_LIMIT] or "(Lyrics were not available.)"
     prompt = INFO_PROMPT.format(title=hit.get("title") or "", artist=hit.get("artist") or hit.get("subtitle") or "",
-                                album=hit.get("album") or "", moods=", ".join(MOODS), lyrics=lyrics_context,
+                                album=hit.get("album") or "", moods=", ".join(_facade().MOODS), lyrics=lyrics_context,
                                 research=(research or "(No Exa source evidence was available.)")[:16000])
     text, model = _complete([{"role": "user", "content": prompt}])
-    return _clean(_json(text), hit), model
+    return _facade()._clean(_json(text), hit), model
 
 
 def generate(hit: Dict[str, Any]) -> Dict[str, Any]:
     """Research the track, analyze it, then cache the notes and their sources."""
     url = _url(hit)
-    research, sources = _exa_research(hit)
-    lyrics, lyrics_status = _fetch_lyrics(hit, {})
+    research, sources = _facade()._exa_research(hit)
+    lyrics, lyrics_status = _facade()._fetch_lyrics(hit, {})
     try:
         info, model = _analyze_info(hit, lyrics, research)
     except Exception as e:  # noqa: BLE001
@@ -467,249 +270,12 @@ def generate(hit: Dict[str, Any]) -> Dict[str, Any]:
     return rec
 
 
-def _mcporter_path() -> Optional[str]:
-    """Find the same configured Exa MCP CLI used by Freeda's Exa tools."""
-    found = shutil.which("mcporter")
-    if found:
-        return found
-    for candidate in (Path("/opt/homebrew/bin/mcporter"), Path("/usr/local/bin/mcporter"),
-                      Path.home() / ".local/bin/mcporter"):
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
-    return None
-
-
-_LYRIC_HOSTS = ("genius.com", "azlyrics.com", "lyrics.com", "musixmatch.com", "songlyrics.com")
-
-
-def _exa_research(hit: Dict[str, Any]) -> Tuple[str, List[Dict[str, str]]]:
-    """Search Exa and fetch a few non-lyrics pages as evidence for song facts.
-
-    Exa is optional at runtime: a missing CLI, server or network response leaves
-    song-info generation working, but notes will carry no research sources.
-    """
-    binary = _mcporter_path()
-    title = str(hit.get("title") or "").strip()
-    artist = str(hit.get("artist") or hit.get("subtitle") or "").strip()
-    if not binary or not title or not artist:
-        return "", []
-    env = os.environ.copy()
-    env["PATH"] = os.pathsep.join(dict.fromkeys(
-        [str(Path(binary).parent), "/opt/homebrew/bin", "/usr/local/bin", *env.get("PATH", "").split(os.pathsep)]
-    ))
-    query = f'"{title}" "{artist}" song original release date album credits'
-    try:
-        result = subprocess.run([binary, "call", "exa.web_search_exa", f"query={query}", "numResults=5"],
-                                capture_output=True, text=True, timeout=25, check=False, env=env,
-                                stdin=subprocess.DEVNULL)
-        search = (result.stdout or "").strip()
-        if result.returncode or not search:
-            return "", []
-    except Exception:  # noqa: BLE001 - web research must not break song info
-        return "", []
-
-    urls: List[str] = []
-    for raw in re.findall(r"https?://[^\s<>\"'`]+", search):
-        url = raw.rstrip(".,);]}")
-        host = (urlparse(url).hostname or "").lower()
-        if not host or any(host == d or host.endswith("." + d) for d in _LYRIC_HOSTS):
-            continue
-        if url not in urls:
-            urls.append(url)
-        if len(urls) >= 3:
-            break
-
-    pages: List[str] = []
-    sources: List[Dict[str, str]] = [
-        {"title": (urlparse(url).hostname or url).removeprefix("www."), "url": url} for url in urls
-    ]
-    for url in urls:
-        try:
-            fetched = subprocess.run([binary, "call", "exa.web_fetch_exa", f"urls={url}", "maxCharacters=4500"],
-                                     capture_output=True, text=True, timeout=20, check=False, env=env,
-                                     stdin=subprocess.DEVNULL)
-            content = (fetched.stdout or "").strip()
-            if fetched.returncode or not content:
-                continue
-            host = urlparse(url).hostname or url
-            pages.append(f"SOURCE: {host}\nURL: {url}\n{content[:4500]}")
-        except Exception:  # noqa: BLE001
-            continue
-    research = "Exa search results:\n" + search[:6000]
-    if pages:
-        research += "\n\nFetched source pages:\n" + "\n\n---\n\n".join(pages)
-    return research[:16000], sources
-
-
-def _fetch_lyrics(hit: Dict[str, Any], info: Dict[str, Any]) -> Tuple[str, str]:
-    """Fetch Genius lyrics only when Genius identifies the requested title and artist."""
-    from freeda_app.paths import repo_root
-    script = Path(__file__).resolve().parent.parent / "workers" / "lyric_search.py"
-    if not script.is_file():
-        return "", "unavailable"
-    query = {
-        "title": info.get("title") or hit.get("title") or "",
-        "artist": info.get("artist") or hit.get("artist") or hit.get("subtitle") or "",
-        "album": info.get("album") or hit.get("album") or "",
-        "year": info.get("year") or "",
-    }
-    if not query["title"] or not query["artist"]:
-        return "", "unavailable"
-    try:
-        result = subprocess.run(
-            [sys.executable, str(script), json.dumps(query, ensure_ascii=False), "--json"],
-            cwd=str(script.parent), capture_output=True, text=True, timeout=75, check=False,
-        )
-        if result.returncode == 0 and result.stdout.strip():
-            match = json.loads(result.stdout)
-            requested_title = _match_key(query["title"], title=True)
-            matched_title = _match_key(str(match.get("title") or ""), title=True)
-            requested_artist = _match_key(query["artist"])
-            matched_artist = _match_key(str(match.get("artist") or ""))
-            if not requested_title or requested_title != matched_title:
-                return "", "title_mismatch"
-            if not requested_artist or requested_artist != matched_artist:
-                return "", "artist_mismatch"
-            lyrics = str(match.get("lyrics") or "").strip()
-            if lyrics:
-                return lyrics[:100_000], "found"
-        return "", "unavailable"
-    except Exception:  # noqa: BLE001
-        return "", "unavailable"
-
-
-def _match_key(value: str, title: bool = False) -> str:
-    """Normalize Genius labels while keeping title and performer matching strict."""
-    value = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode().lower()
-    if title:
-        value = re.sub(r"\s*[\[(](?:official\s+)?(?:music\s+)?video[\])]|\s*[\[(]lyrics?[\])]|\s*[\[(]cover[\])]?", " ", value)
-        value = re.sub(r"\s*[-–—]\s*(?:official\s+)?(?:music\s+)?video\b.*$", " ", value)
-    return " ".join(re.findall(r"[a-z0-9]+", value))
-
-
-def _ensure_lyrics(hit: Dict[str, Any], rec: Dict[str, Any]) -> Dict[str, Any]:
-    """Fill older cache records and reanalyze once when lyrics become available."""
-    url, now = _url(hit), time.time()
-    stored = _read().get(url) or {}
-    info = stored.get("info") or rec.get("info") or {}
-    lyrics = str(info.get("lyrics") or "").strip()
-    # Older cache entries were accepted without checking Genius' matched song.
-    # Drop them before retrying, so an incorrect match cannot remain visible.
-    if lyrics and not stored.get("lyrics_match"):
-        with _locked() as data:
-            current = data.get(url) or stored
-            current_info = current.get("info")
-            if isinstance(current_info, dict):
-                current_info.pop("lyrics", None)
-            current.pop("lyrics_match", None)
-            current["lyrics_checked_at"] = 0
-            current["lyrics_status"] = "unverified"
-            current["lyrics_analysis_version"] = 0
-            current["research_version"] = 0
-            current["research_checked_at"] = 0
-            data[url] = current
-            stored = current
-            info = current_info or {}
-        lyrics = ""
-    if not lyrics and now - stored.get("lyrics_checked_at", 0) >= LYRICS_RETRY_S:
-        lyrics, status = _fetch_lyrics(hit, info)
-        now = time.time()
-        with _locked() as data:
-            current = data.get(url) or stored
-            current_info = current.get("info")
-            if isinstance(current_info, dict):
-                if lyrics and not current_info.get("lyrics"):
-                    current_info["lyrics"] = lyrics
-                elif not lyrics:
-                    current_info.pop("lyrics", None)
-            if lyrics:
-                current["lyrics_match"] = {
-                    "title": str(hit.get("title") or ""),
-                    "artist": str(hit.get("artist") or hit.get("subtitle") or ""),
-                }
-            else:
-                current.pop("lyrics_match", None)
-            current["lyrics_status"] = "found" if lyrics else status
-            current["lyrics_checked_at"] = now
-            data[url] = current
-            stored = current
-            info = current_info
-    if not lyrics:
-        return {**_present(stored, url), "cached": True} if stored.get("info") else rec
-    if stored.get("lyrics_analysis_version", 0) >= LYRICS_ANALYSIS_VERSION:
-        return {**_present(stored, url), "cached": True}
-    if now < stored.get("lyrics_analysis_retry_at", 0):
-        return {**_present(stored, url), "cached": True}
-    try:
-        analyzed, model = _analyze_info(hit, lyrics)
-    except Exception:  # noqa: BLE001
-        with _locked() as data:
-            current = data.get(url) or stored
-            current["lyrics_analysis_retry_at"] = time.time() + LYRICS_RETRY_S
-            data[url] = current
-            stored = current
-        return {**_present(stored, url), "cached": True}
-    analyzed["lyrics"] = lyrics
-    with _locked() as data:
-        current = data.get(url) or stored
-        current["info"] = analyzed
-        current["model"] = model
-        current["lyrics_analysis_version"] = LYRICS_ANALYSIS_VERSION
-        current.pop("lyrics_analysis_retry_at", None)
-        data[url] = current
-        stored = current
-    return {**_present(stored, url), "cached": True}
-
-
-def _ensure_researched(hit: Dict[str, Any], rec: Dict[str, Any]) -> Dict[str, Any]:
-    """Backfill Exa evidence on older cached notes and reanalyze from sources."""
-    url, now = _url(hit), time.time()
-    with _locked() as data:
-        stored = data.get(url) or {}
-        if not stored.get("info"):
-            return rec
-        if stored.get("research_version", 0) >= RESEARCH_VERSION:
-            return {**_present(stored, url), "cached": True}
-        if (now - stored.get("research_checked_at", 0) < RESEARCH_RETRY_S
-                or now - stored.get("research_claimed", 0) < CLAIM_S):
-            return {**_present(stored, url), "cached": True}
-        stored["research_claimed"] = now
-        data[url] = stored
-
-    def release_claim() -> Dict[str, Any]:
-        with _locked() as data:
-            current = data.get(url) or stored
-            current.pop("research_claimed", None)
-            current["research_checked_at"] = time.time()
-            data[url] = current
-        return current
-
-    research, sources = _exa_research(hit)
-    if not research:
-        current = release_claim()
-        return {**_present(current, url), "cached": True}
-    try:
-        info, model = _analyze_info(hit, str(stored["info"].get("lyrics") or ""), research)
-    except Exception:  # noqa: BLE001 - retain the old notes if source reanalysis fails
-        current = release_claim()
-        return {**_present(current, url), "cached": True}
-    if stored["info"].get("lyrics"):
-        info["lyrics"] = stored["info"]["lyrics"]
-    with _locked() as data:
-        current = data.get(url) or stored
-        current.pop("research_claimed", None)
-        current.update(info=info, model=model, research_sources=sources,
-                       research_version=RESEARCH_VERSION, research_checked_at=time.time())
-        data[url] = current
-    return {**_present(current, url), "cached": True}
-
-
 def related(url: str, f: Dict[str, List[str]]) -> Dict[str, Dict[str, int]]:
     """How many *other* saved songs share each of this song's group values: {kind: {value: count}}."""
     data = _read()
-    others = [facets(data[e["url"]]["info"]) for e in _wanted()
+    others = [_facade().facets(data[e["url"]]["info"]) for e in _wanted()
               if e["url"] != url and (data.get(e["url"]) or {}).get("info")]
-    return {k: {v: sum(1 for o in others if facet_matches(k, v, o.get(k, []))) for v in vals} for k, vals in f.items()}
+    return {k: {v: sum(1 for o in others if _facade().facet_matches(k, v, o.get(k, []))) for v in vals} for k, vals in f.items()}
 
 
 def for_ui(rec: Dict[str, Any], url: str) -> Dict[str, Any]:
@@ -728,7 +294,7 @@ def get(hit: Dict[str, Any], refresh: bool = False) -> Dict[str, Any]:
     if not refresh:
         rec = cached(hit)
         if rec:
-            return {**_ensure_researched(hit, _ensure_lyrics(hit, rec)), "cached": True}
+            return {**_facade()._ensure_researched(hit, _facade()._ensure_lyrics(hit, rec)), "cached": True}
         # The warmer may be on it right now: wait briefly rather than pay twice.
         rec0 = _read().get(url) or {}
         if time.time() - rec0.get("claimed", 0) < CLAIM_S:
@@ -736,7 +302,7 @@ def get(hit: Dict[str, Any], refresh: bool = False) -> Dict[str, Any]:
                 time.sleep(1)
                 rec = cached(hit)
                 if rec:
-                    return {**_ensure_researched(hit, _ensure_lyrics(hit, rec)), "cached": True}
+                    return {**_facade()._ensure_researched(hit, _facade()._ensure_lyrics(hit, rec)), "cached": True}
     with _locked() as data:
         rec = data.get(url) or {}
         rec["claimed"] = time.time()
@@ -805,15 +371,15 @@ def library_tags() -> Dict[str, Any]:
     for e in _wanted():
         rec = data.get(e["url"]) or {}
         if rec.get("info"):
-            f = facets(rec["info"])
+            f = _facade().facets(rec["info"])
             if f:
                 songs_by[e["url"]] = f
     groups: Dict[str, List[Dict[str, Any]]] = {}
-    for kind in FACET_KINDS:
+    for kind in _facade().FACET_KINDS:
         have = [f.get(kind, []) for f in songs_by.values()]
-        names = _uniq(v for h in have for v in h)
+        names = _facade()._uniq(v for h in have for v in h)
         # Genres and moods: a broad tag counts every song it covers ("R&B" includes "Contemporary R&B").
-        rows = [{"tag": n, "count": sum(1 for h in have if facet_matches(kind, n, h))} for n in names]
+        rows = [{"tag": n, "count": sum(1 for h in have if _facade().facet_matches(kind, n, h))} for n in names]
         if kind in ("decade", "year"):
             rows.sort(key=lambda r: r["tag"], reverse=True)
         else:
@@ -821,7 +387,7 @@ def library_tags() -> Dict[str, Any]:
         if rows:
             groups[kind] = rows
     return {"groups": groups, "songsBy": songs_by,
-            "kinds": [{"kind": k, "label": lab} for k, lab in FACETS if k in groups],
+            "kinds": [{"kind": k, "label": lab} for k, lab in _facade().FACETS if k in groups],
             "tags": groups.get("genre", []),
             "songs": {u: f["genre"] for u, f in songs_by.items() if f.get("genre")}}
 
@@ -829,7 +395,7 @@ def library_tags() -> Dict[str, Any]:
 def by_facet(kind: str, value: str, exclude: str = "") -> Dict[str, Any]:
     """Library songs (queue, Liked, playlists) in one group. Each entry has its genre ``tags`` and where it lives (``in``)."""
     from freeda_app.integrations import media_store
-    kind = kind if kind in FACET_KINDS else "genre"
+    kind = kind if kind in _facade().FACET_KINDS else "genre"
     d, data = media_store.read(), _read()
     where: Dict[str, List[str]] = {}
     for e in d["queue"]:
@@ -842,11 +408,11 @@ def by_facet(kind: str, value: str, exclude: str = "") -> Dict[str, Any]:
         if e["url"] == exclude:
             continue
         info = (data.get(e["url"]) or {}).get("info")
-        if info and facet_matches(kind, value, facets(info).get(kind, [])):
-            out.append({**e, "tags": tags(info), "in": sorted(set(where.get(e["url"], [])), key=lambda n: n != "Queue")})
-    shown = (tag(value) if kind in ("genre", "mood") else _label(value) if kind == "label"
-             else _album(value) if kind == "album"
-             else _country(value) if kind == "country" else _name(value))
+        if info and _facade().facet_matches(kind, value, _facade().facets(info).get(kind, [])):
+            out.append({**e, "tags": _facade().tags(info), "in": sorted(set(where.get(e["url"], [])), key=lambda n: n != "Queue")})
+    shown = (_facade().tag(value) if kind in ("genre", "mood") else _facade()._label(value) if kind == "label"
+             else _facade()._album(value) if kind == "album"
+             else _facade()._country(value) if kind == "country" else _facade()._name(value))
     return {"kind": kind, "tag": shown, "entries": out}
 
 
@@ -858,7 +424,7 @@ def facet_summary(limit: int = 8) -> str:
     """One line per group kind, for prompts: "Genre: R&B (35), Pop (22)..."."""
     g = library_tags()["groups"]
     return "\n".join(f"{lab}: " + ", ".join(f"{r['tag']} ({r['count']})" for r in g[k][:limit])
-                     for k, lab in FACETS if g.get(k))
+                     for k, lab in _facade().FACETS if g.get(k))
 
 
 def _missing() -> List[Dict[str, Any]]:
@@ -899,7 +465,7 @@ def _upgrade_batch() -> bool:
                       + (f" [album: {i['album']}]" if i.get("album") else "")
                       for n, (_, i) in enumerate(picked, 1))
     try:
-        text, _ = _complete([{"role": "user", "content": UPGRADE_PROMPT.format(moods=", ".join(MOODS), tracks=lines)}],
+        text, _ = _complete([{"role": "user", "content": UPGRADE_PROMPT.format(moods=", ".join(_facade().MOODS), tracks=lines)}],
                             max_tokens=3000)
         got = {int(t.get("n")): t for t in _json(text).get("tracks") or []
                if isinstance(t, dict) and str(t.get("n", "")).isdigit()}
@@ -912,9 +478,9 @@ def _upgrade_batch() -> bool:
                 continue
             rec.pop("up_claim", None)
             if n in got:
-                rec["info"].update(_extra(got[n]))
-                if not _name(rec["info"].get("album")) and _name(got[n].get("album")):
-                    rec["info"]["album"] = _name(got[n]["album"])
+                rec["info"].update(_facade()._extra(got[n]))
+                if not _facade()._name(rec["info"].get("album")) and _facade()._name(got[n].get("album")):
+                    rec["info"]["album"] = _facade()._name(got[n]["album"])
             else:
                 rec["up_at"] = time.time()
     if not got:
@@ -1059,3 +625,24 @@ def _act(act: Dict[str, Any], kind: str, item: Optional[Dict[str, Any]], result:
         return
     result["actions"].append(act)
     nudge()
+
+# Re-exported lazily (PEP 562): the enrichment leaf reaches the model chain and
+# the store back in this module, so top-level imports here would circularly
+# break a direct leaf import.
+_LEAF_NAMES = {'FACETS': 'freeda_app.integrations.song_info_tags', 'FACET_KINDS': 'freeda_app.integrations.song_info_tags', 'MOODS': 'freeda_app.integrations.song_info_tags', '_album': 'freeda_app.integrations.song_info_tags', '_album_info': 'freeda_app.integrations.song_info_tags', '_clean': 'freeda_app.integrations.song_info_tags', '_country': 'freeda_app.integrations.song_info_tags', '_extra': 'freeda_app.integrations.song_info_tags', '_key': 'freeda_app.integrations.song_info_tags', '_label': 'freeda_app.integrations.song_info_tags', '_name': 'freeda_app.integrations.song_info_tags', '_uniq': 'freeda_app.integrations.song_info_tags', 'facet_matches': 'freeda_app.integrations.song_info_tags', 'facets': 'freeda_app.integrations.song_info_tags', 'links': 'freeda_app.integrations.song_info_tags', 'tag': 'freeda_app.integrations.song_info_tags', 'tag_matches': 'freeda_app.integrations.song_info_tags', 'tags': 'freeda_app.integrations.song_info_tags', '_ensure_lyrics': 'freeda_app.integrations.song_info_enrich', '_ensure_researched': 'freeda_app.integrations.song_info_enrich', '_exa_research': 'freeda_app.integrations.song_info_enrich', '_fetch_lyrics': 'freeda_app.integrations.song_info_enrich', '_match_key': 'freeda_app.integrations.song_info_enrich', '_mcporter_path': 'freeda_app.integrations.song_info_enrich'}
+
+
+def __getattr__(name):
+    leaf = _LEAF_NAMES.get(name)
+    if leaf is not None:
+        import importlib
+        return getattr(importlib.import_module(leaf), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _facade():
+    """This module as a module object: internal calls to the leaves'
+    re-exported names resolve through the facade so tests that monkeypatch
+    them keep working."""
+    import sys
+    return sys.modules[__name__]

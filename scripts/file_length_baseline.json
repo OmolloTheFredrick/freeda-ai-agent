@@ -5,7 +5,6 @@
   "app/freeda_app/cli/agent.py": 1140,
   "app/freeda_app/cli/freeda_tui.py": 1291,
   "app/freeda_app/integrations/gmail_tool.py": 784,
-  "app/freeda_app/integrations/song_info.py": 1061,
   "app/freeda_app/runtime/brains.py": 2406,
   "app/freeda_app/runtime/code_backend.py": 1391,
   "app/freeda_app/runtime/codex_agent.py": 1034,
@@ -18,7 +17,6 @@
   "app/freeda_app/surfaces/workspace-improved.py": 1385,
   "app/freeda_app/surfaces/workspace.py": 6172,
   "app/freeda_app/tools/code_task_tools.py": 982,
-  "core/freeda_core/archive.py": 1049,
   "tests/test_home_inbox.py": 743
  }
 }
