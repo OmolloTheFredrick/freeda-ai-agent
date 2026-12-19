@@ -174,6 +174,12 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 - **The approvals broker denies when there is no UI and no TTY.** Use it as designed.
 - **Narrowing only.** A sub-agent's grant is the intersection of its tier and its parent's grant.
   It can never widen it.
+- **Files stay under 700 lines.** No Python file may exceed 700 lines. Files that already did
+  when the rule was adopted (2026-12-20) are pinned in `scripts/file_length_baseline.json` at
+  that size and may only shrink; everything else is held to 700. Enforced by
+  `scripts/check_file_length.py` — it runs in CI and as `tests/test_file_length.py`. When a
+  grandfathered file shrinks, run `python scripts/check_file_length.py --shrink` and commit
+  the lowered pin with the change. Never raise a pin; split the file instead.
 
 ## 8. Tests
 

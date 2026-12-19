@@ -28,6 +28,9 @@ jobs:
       - name: Lint (ruff)
         run: ruff check .
 
+      - name: File length ratchet
+        run: python scripts/check_file_length.py
+
       - name: Compile tracked Python modules
         run: python -m compileall -q .
 
