@@ -1,7 +1,8 @@
 # 0211: Desktop control wraps Open Skydive (grounded)
 
 - Date: 2026-12-16
-- Status: confirmed
+- Status: superseded by 0231
+- Superseded by: `0231-deskdive-desktop-control.md` (2026-12-18)
 - Source: the owner's plan to implement "openskydive" as a base tool; asked to
   ground it, then approved the recommended defaults.
 

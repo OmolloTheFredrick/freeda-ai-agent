@@ -1,3 +1,15 @@
+## 2026-12-18 — docs: DeskDive desktop-control plan (DD0–DD5)
+
+- Why: the owner wants desktop control through DeskDive; grounded an implementation
+  plan against the current code.
+- What changed: added `docs/DESKDIVE_PLAN.md` and decision 0231; marked
+  `docs/DESKTOP_CONTROL_PLAN.md` (Open Skydive) superseded (nothing there was built);
+  updated the plan maps and `IMPLEMENTATION_PLAN.md`.
+- Flags: none (planned `FREEDA_DESKDIVE`, default off).
+- Verification (2026-12-18): read-only grounding at `734ffbd`; no tests added.
+- Rollback: revert this commit.
+- References: decision 0231 (supersedes 0211).
+
 ## 2026-12-18 — Telegram: fix `PHONE_MODES` AttributeError on every turn
 
 - Why: commit `1d48ed3` (0184) replaced `mobile_bridge.PHONE_MODES` with the

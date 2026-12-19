@@ -1,6 +1,11 @@
 # Freeda: voice-triggered computer use — unified implementation plan
 
-Date: 2026-12-16 (rev 1) · Status: **planned** (DC0 in progress)
+> **Superseded by `docs/DESKDIVE_PLAN.md` (2026-12-18, decision 0231).** The owner
+> chose DeskDive as the desktop-control provider; nothing in this plan was built
+> (no `desktop_control_tool.py`, no `FREEDA_DESKTOP_CONTROL` in code). Kept for
+> history.
+
+Date: 2026-12-16 (rev 1) · Status: **superseded** (DC0 in progress)
 Basis: the owner's request to make voice-triggered computer use seamless, plus the
 grounded review of wrapping **Open Skydive** (`Valen-Team/open-skydive`) as a
 `BaseTool`.
