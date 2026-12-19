@@ -7,7 +7,6 @@
   "app/freeda_app/integrations/career_browser.py": 829,
   "app/freeda_app/integrations/gmail_tool.py": 784,
   "app/freeda_app/integrations/song_info.py": 1061,
-  "app/freeda_app/runtime/assistant.py": 717,
   "app/freeda_app/runtime/brains.py": 2406,
   "app/freeda_app/runtime/code_backend.py": 1391,
   "app/freeda_app/runtime/codex_agent.py": 1034,
