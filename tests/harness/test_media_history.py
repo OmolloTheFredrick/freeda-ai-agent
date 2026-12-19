@@ -190,7 +190,10 @@ check("a window reads naturally", mct._hours_text(4) == "4 hours" and mct._hours
 
 print()
 print("=== the phone and TV reporters and their bridge line up ===")
-mb = (repo / "app" / "freeda_app" / "bridges" / "mobile_bridge.py").read_text()
+mb = "".join((repo / "app" / "freeda_app" / "bridges" / f).read_text()
+             for f in ("mobile_bridge.py", "mobile_bridge_requests.py", "mobile_bridge_modes.py",
+                       "mobile_bridge_history.py", "mobile_bridge_paging.py", "mobile_bridge_chats.py",
+                       "mobile_bridge_loops.py", "mobile_bridge_port.py", "mobile_bridge_transcribe.py"))
 mm = (repo / "app" / "freeda_app" / "integrations" / "mobile_media.py").read_text()
 check("the bridge routes media.progress", '"media.progress"' in mb)
 check("the bridge routes media.resume", '"media.resume"' in mb)
