@@ -27,7 +27,7 @@ from dotenv import load_dotenv
 # Load .env before importing jira_client (it reads env vars at module level)
 load_dotenv()
 
-from freeda.integrations import jira_client  # noqa: E402
+from freeda_app.integrations import jira_client  # noqa: E402
 
 import apps  # noqa: E402 - the command mailbox this widget is driven through
 

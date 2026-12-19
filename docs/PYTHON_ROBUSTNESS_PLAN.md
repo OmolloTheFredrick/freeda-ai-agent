@@ -42,6 +42,7 @@ What is still missing or weak, measured against mainstream Python best practice:
 | G22 | **Loose HTML assets at root** mix production (`workspace_home.html`) with demos (`ihsan-demo-dashboard.html`, `inbox_dashboard.html`, `workspace_improvements.html`); no `assets/` or template separation. | `git ls-files '*.html'`, 2026-12-19. |
 | G23 | **Odd tracked entries at root**: `pyclaw-use` (an extensionless executable Python script), `music-player-isolated/` (a standalone player prototype), `freeda-avatar.jpg`. | `git ls-files`, 2026-12-19. |
 | G24 | **31 silent `except Exception: pass` in `freeda_core`** — many are deliberate best-effort design (retrieval must never delay a turn), but none are individually justified; an audit should mark intentional ones with a comment or narrow the catch. | grep count, 2026-12-19. |
+| G25 | **`requirements.txt` is not cleanly installable**: uv's resolver reports it unsatisfiable (`fsspec==2026.9.0` pinned while a dependency caps `fsspec<=2026.6.0`), and it pins **editable Git URLs of this very repository** (`-e git+...freeda-ai-agent.git#egg=freeda_cli` and `-e git+...pyclaw.git`) — a fresh install should use `-e ./freeda-cli` locally and a pinned pyclaw, never the repo's own GitHub remote. Discovered while building the venv on 2026-12-19; pip (lenient resolver) installs it with warnings, uv (strict) refuses. |
 
 ## 2. Target shape (mainstream best practice, adapted to this project)
 
@@ -51,7 +52,9 @@ freeda-ai-agent/
 ├── requirements/           # split pins: core.txt, desktop.txt, media.txt, mlx.txt, dev.txt
 │   (or extras in pyproject + one constraints.txt — decide in R1)
 ├── freeda_core/            # already a package — stays the kernel
-├── freeda/                 # NEW package, root modules migrate here in phases
+├── freeda_app/             # NEW package, root modules migrate here in phases
+│                           # (NOT `freeda/`: that collides with the `freeda.py`
+│                           # launcher module — decision 0204)
 │   ├── surfaces/           # freeda.py, workspace, orbs, widgets, media players
 │   ├── bridges/            # mobile_bridge, telegram_bridge, server
 │   ├── tools/              # the *_tools.py / *_tool.py layer
@@ -131,3 +134,16 @@ Ordered by risk, each its own branch + owner approval:
 - `freeda.config.json` untracked; no machine-absolute paths in any tracked file (`git grep` guard in CI).
 - Zero `sys.path.insert` in runtime modules; zero import-time `~/.freeda` resolution outside `freeda_core/paths.py`.
 - Every `FREEDA_*` flag listed in the generated registry; long-running processes log through the chosen framework.
+
+---
+
+## Execution log (status notes — detail in IMPLEMENTATION_PLAN.md when merged)
+
+- **2026-12-19, branch `feat/repo-structure`:** R1 partially landed (pyproject
+  config home, `.python-version`, `freeda.config.json` untracked). R4 slices 1–4
+  landed: prototypes/scripts/assets reorganised; the eight root harnesses moved
+  to `tests/harness/` and are now all driven by `tests/test_harnesses.py`
+  (previously three of nine); `test_jira.py` became `scripts/check_jira_connection.py`;
+  `freeda_app/integrations/` created with the mpesa (7 modules) and jira (2 modules)
+  families migrated without shims. Requirements split (rest of R1) not yet done.
+  Remaining root `.py` count and test counts: see the final commit's report.

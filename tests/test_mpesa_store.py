@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from freeda.integrations import mpesa_store
+from freeda_app.integrations import mpesa_store
 
 _OLD_DDL = """CREATE TABLE transactions (
     id INTEGER PRIMARY KEY,

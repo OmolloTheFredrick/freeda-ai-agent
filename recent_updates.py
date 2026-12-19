@@ -217,7 +217,7 @@ class JiraSource(Source):
         return all(os.environ.get(k) for k in ("JIRA_SITE", "JIRA_EMAIL", "JIRA_TOKEN"))
 
     def fetch(self, spec: QuerySpec) -> SourceResult:
-        from freeda.integrations import jira_client
+        from freeda_app.integrations import jira_client
         import jira_widget
 
         search = self._search or jira_client.search_issues
@@ -323,8 +323,8 @@ class BankingSource(Source):
         query = self._query
         balances = self._balances
         if query is None or balances is None:
-            from freeda.integrations import mpesa_balances
-            from freeda.integrations import mpesa_store
+            from freeda_app.integrations import mpesa_balances
+            from freeda_app.integrations import mpesa_store
 
             query = query or mpesa_store.query
             balances = balances or mpesa_balances.latest

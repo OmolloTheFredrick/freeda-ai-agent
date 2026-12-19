@@ -117,7 +117,7 @@ Registry documentation convention: `docs/TOOLS.md` (per-tool: what it does, wiri
 
 ## 8. Integrations in detail
 
-### 8.1 M-PESA (`mpesa_*.py`, `docs/MPESA_SMS_PLAN.md`)
+### 8.1 M-PESA (`freeda_app/integrations/mpesa_*.py` since 2026-12-19, `docs/MPESA_SMS_PLAN.md`)
 SMS parsing (`mpesa_parser.py`), local store, balance tracking across M-PESA/Pochi/KCB M-PESA/M-Shwari/ZIIDI, iOS backup ingestion (`mpesa_ios_backup.py`), phone-forwarded SMS gateway (`mpesa_gateway.py`). The agent tool is read-only.
 
 ### 8.2 Career agent (`freeda_core/career/`, `career_tools.py`, `career_browser.py`)
@@ -130,7 +130,7 @@ Modules: profile (CV + preferences), search, score, tailor, briefing, daily, inb
 - `freeda_core/reminders.py`, `freeda_core/notifications.py` — small owner-managed 0600 JSON stores feeding Home widgets.
 
 ### 8.4 Other
-- `github.py`, `gitkit.py` — git/GitHub helpers. `jira*.py` — Jira client, tools, widget. `rss.py`, `news_widget.py` — news. `weather_widget.py`, `display_time.py` — widgets. `dictate.py` — dictation. `lyric_search.py`, `song_info.py` — music metadata. `ide.py` — IDE integration. `mcp_stdio.py` — MCP stdio plumbing.
+- `github.py`, `gitkit.py` — git/GitHub helpers. Jira: `freeda_app/integrations/jira_client.py` + `jira_tools.py` (since 2026-12-19), `jira_widget.py` surface. `rss.py`, `news_widget.py` — news. `weather_widget.py`, `display_time.py` — widgets. `dictate.py` — dictation. `lyric_search.py`, `song_info.py` — music metadata. `ide.py` — IDE integration. `mcp_stdio.py` — MCP stdio plumbing.
 
 ## 9. Background intelligence (jobs propose; they never ask)
 
@@ -183,6 +183,15 @@ Modules: profile (CV + preferences), search, score, tailor, briefing, daily, inb
 - Never work on `main`; branches per phase (`feat/<id>-<slug>`); stage only task files.
 - Tests isolated from the real approval broker; scripted fakes for subprocess backends; at most one trivial live call per backend in a scratch repo.
 - Route checks (`freeda brain` health/usage) before and during long tasks.
+
+## 14b. Package layout (migration in progress)
+
+Since 2026-12-19 (`feat/repo-structure`): the installable package `freeda/` exists
+with `freeda_app/integrations/` holding the mpesa and jira families; migration of the
+remaining root modules continues per `docs/PYTHON_ROBUSTNESS_PLAN.md` phase R4.
+`prototypes/` holds non-production experiments, `scripts/` dev utilities and
+`scripts/icons/` the icon generators, `tests/harness/` the standalone harness
+scripts (driven by `tests/test_harnesses.py`), `assets/` production HTML.
 
 ## 15. Known weak points / cleanup
 

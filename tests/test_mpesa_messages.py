@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from freeda.integrations import mpesa_balances
-from freeda.integrations import mpesa_messages
-from freeda.integrations import mpesa_store
+from freeda_app.integrations import mpesa_balances
+from freeda_app.integrations import mpesa_messages
+from freeda_app.integrations import mpesa_store
 
 SENT = ("QGH7ABCD12 Confirmed. Kshs500.00 sent to JOHN DOE 0712345678 "
         "on 25/11/26 at 11:30 AM. New M-PESA balance is Kshs1,234.00.")
@@ -145,7 +145,7 @@ def test_missing_database_is_not_an_error(wired):
 def test_tool_syncs_only_when_enabled(wired, monkeypatch):
     import asyncio
 
-    from freeda.integrations import mpesa_tool
+    from freeda_app.integrations import mpesa_tool
 
     calls: list[int] = []
     monkeypatch.setattr(

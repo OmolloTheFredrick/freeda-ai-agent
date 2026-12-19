@@ -184,7 +184,7 @@ def transaction_notices(references: list[str],
     wake-from-sleep does not replay history. Already-seen references are
     skipped outright.
     """
-    from freeda.integrations import mpesa_store
+    from freeda_app.integrations import mpesa_store
 
     if max_age is None:
         max_age = max(3600.0, float(interval()) * 4)

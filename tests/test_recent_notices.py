@@ -10,8 +10,8 @@ from datetime import datetime, timedelta, timezone
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from freeda.integrations import mpesa_gateway
-from freeda.integrations import mpesa_store
+from freeda_app.integrations import mpesa_gateway
+from freeda_app.integrations import mpesa_store
 import recent_notices as rn
 import recent_updates as ru
 

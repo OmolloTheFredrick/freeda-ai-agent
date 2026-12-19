@@ -76,7 +76,7 @@ def _pick_issue(key: str) -> Any:
     Returns a row dict, or a string when there is nothing to show or the board
     could not be read.
     """
-    from freeda.integrations import jira_client
+    from freeda_app.integrations import jira_client
     import jira_widget
 
     try:

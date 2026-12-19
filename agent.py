@@ -17,7 +17,7 @@ from pyclaw.agents.runner import run_agent as _run_agent
 from pyclaw.agents.session import SessionManager
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ModelConfig
-from freeda.integrations.jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
+from freeda_app.integrations.jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
 from email_tool import EmailTool
 from reach_tools import ReachTranscribeTool, ReachFormatTool, ReachDoctorTool
 from freeda_memory import MemorySearchTool, MemoryAddTool
@@ -30,7 +30,7 @@ from exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
 from simple_web_search_tool import SimpleWebSearchTool
 from mode_tool import SwitchModeTool
 from media_control_tool import MediaControlTool
-from freeda.integrations.mpesa_tool import MpesaTransactionsTool
+from freeda_app.integrations.mpesa_tool import MpesaTransactionsTool
 import recent_updates
 import app_tools
 from freeda_core import career

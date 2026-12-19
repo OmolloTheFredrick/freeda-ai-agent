@@ -2,7 +2,7 @@ import sys as _sys, pathlib as _pl
 _sys.path.insert(0, str(_pl.Path(__file__).resolve().parents[1]))
 from dotenv import load_dotenv
 load_dotenv()
-from freeda.integrations import jira_client
+from freeda_app.integrations import jira_client
 
 print("=== Test 1: board 1, no filter ===")
 try:
@@ -27,7 +27,7 @@ print()
 print("=== Test 3: board 1 configuration ===")
 try:
     import requests, json
-    from freeda.integrations.jira_client import SITE, _auth_header
+    from freeda_app.integrations.jira_client import SITE, _auth_header
     r = requests.get(
         f"https://{SITE}/rest/agile/1.0/board/1/configuration",
         headers={**_auth_header(), "Accept": "application/json"},

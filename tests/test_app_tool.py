@@ -148,7 +148,7 @@ def test_show_picks_the_most_important_ticket_and_summarises(monkeypatch):
     monkeypatch.setattr(apps, "open_app", lambda name: {"app": name, "open": True})
     monkeypatch.setattr(apps, "send_command", lambda name, cmd: sent.update({name: cmd}))
 
-    from freeda.integrations import jira_client
+    from freeda_app.integrations import jira_client
     import jira_widget
 
     monkeypatch.setattr(jira_client, "get_board_issues", lambda **kw: _board())
@@ -173,7 +173,7 @@ def test_show_with_a_key_focuses_that_ticket(monkeypatch):
     monkeypatch.setattr(apps, "open_app", lambda name: {"app": name, "open": True})
     monkeypatch.setattr(apps, "send_command", lambda name, cmd: sent.update({name: cmd}))
 
-    from freeda.integrations import jira_client
+    from freeda_app.integrations import jira_client
     import jira_widget
 
     monkeypatch.setattr(jira_client, "get_board_issues", lambda **kw: _board())
@@ -187,7 +187,7 @@ def test_show_with_a_key_focuses_that_ticket(monkeypatch):
 
 
 def test_show_reports_an_empty_board(monkeypatch):
-    from freeda.integrations import jira_client
+    from freeda_app.integrations import jira_client
 
     monkeypatch.setattr(jira_client, "get_board_issues", lambda **kw: [])
     out = asyncio.run(app_tools.AppTool().execute("id", {"action": "show", "app": "jira"}))
