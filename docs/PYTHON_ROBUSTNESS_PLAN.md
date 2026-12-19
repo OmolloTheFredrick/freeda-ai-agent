@@ -242,3 +242,18 @@ Ordered by risk, each its own branch + owner approval:
   and the three non-Python apps (`freeda-mobile/`, `freeda-tv/`, `website/` —
   uv workspaces are Python-only). Verification: pytest 6 failed / 1645 passed
   (baseline set only), harnesses pass, eval_memory 41/41, ruff clean.
+- **2026-12-20 (giant-splitting, phase 2 continued — 3 graduations):**
+  `media_store` 717 -> 649 (video/movie families to `media_store_av`),
+  `skill_tools` 784 -> 683 (skills.md format layer to `skill_format`),
+  `assistant` 717 -> 537 (markdown/speech rendering to `assistant_formatting`).
+  **29 files remain pinned.** The session refined the extraction checklist
+  after the dropped-dependency regression bit three times (gitkit constants,
+  skill_tools constants, assistant functools). The checklist for every future
+  split: (1) cut on section banners or coherent pure-function blocks;
+  (2) carry or explicitly re-home every module-header constant and import the
+  moved block uses — check *usage*, not just the top of the file;
+  (3) run an undefined-name scan over the new module (AST walk or pyflakes);
+  (4) run the file's own tests before touching anything else;
+  (5) keep the facade import at the *end* of the original module when the
+  extracted module imports back from it. pytest 6 failed / 1645 passed
+  throughout — baseline only.
