@@ -11,9 +11,9 @@ import asyncio
 
 import pytest
 
-import brains
+from freeda_app.runtime import brains
 from freeda_app.runtime import local_qwen_client as lqc
-from brains import Candidate
+from freeda_app.runtime.brains import Candidate
 
 
 def _cand(provider: str, model: str) -> Candidate:
@@ -102,7 +102,7 @@ def test_session_summary_requests_utility(monkeypatch, tmp_path):
 
 
 def test_news_summary_requests_utility(monkeypatch):
-    import news_widget
+    from freeda_app.surfaces import news_widget
 
     seen: dict = {}
 

@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pytest
 
-import agent
+from freeda_app.cli import agent
 from freeda_app.runtime import code_backend
 from freeda_app.runtime import codex_accounts
 from freeda_app.runtime import copilot_agent

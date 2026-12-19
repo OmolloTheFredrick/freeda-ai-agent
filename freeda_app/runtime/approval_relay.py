@@ -74,7 +74,7 @@ def owner(principal: Any = None) -> str:
     own face; with no principal this is the owner's turn.
     """
     try:
-        from . import live_turn
+        from freeda_app.runtime import live_turn
         return live_turn.owner(principal)
     except Exception:  # noqa: BLE001 - routing must never break a tool call
         return ""
@@ -128,7 +128,7 @@ def delegate(payload: dict[str, Any], surface: str, timeout: float) -> bool:
         if not answer:
             return
         try:
-            from . import approvals
+            from freeda_app.runtime import approvals
             approvals.resolve(request_id, bool(answer.get("approved")),
                               str(answer.get("reason") or ""),
                               str(answer.get("option") or ""),

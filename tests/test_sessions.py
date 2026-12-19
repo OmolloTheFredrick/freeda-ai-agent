@@ -309,7 +309,7 @@ def test_project_conversations_backfill_and_filter(freeda_home, code_env):
 
 
 def test_one_project_session_per_folder(freeda_home, code_env):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     folder = "/proj"
     _seed_conversation(code_env, "c-1-aaa", folder, ts=100.0)
@@ -323,7 +323,7 @@ def test_one_project_session_per_folder(freeda_home, code_env):
 
 def test_project_conversation_title_prefers_the_stored_name(freeda_home, code_env):
     from freeda_app.runtime import code_backend
-    import workspace
+    from freeda_app.surfaces import workspace
 
     folder = "/proj"
     _seed_conversation(code_env, "c-1-aaa", folder, ts=100.0)

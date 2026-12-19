@@ -149,7 +149,7 @@ def test_agent_select_tools_registers_new_modes(tools_config):
     # The second seam: the per-mode filter must know the new names, or it
     # silently falls back to chat's allowlist.
     tools_config({})
-    import agent
+    from freeda_app.cli import agent
 
     research, _ = agent.select_tools({}, {}, mode="research")
     names = {t.name for t in research}
@@ -162,7 +162,7 @@ def test_agent_select_tools_registers_new_modes(tools_config):
 
 def test_phone_modes_cover_the_new_modes(tools_config):
     tools_config({})
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     modes = mb.phone_modes()
     assert len(set(modes)) == len(modes)

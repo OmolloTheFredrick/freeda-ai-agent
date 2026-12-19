@@ -66,7 +66,7 @@ def backfill_legacy(session_key: str, anchor: str, raw_prompt: str) -> dict[str,
     text = str(raw_prompt or "")
     injected = ""
     try:
-        from . import attachments
+        from freeda_app.runtime import attachments
         from freeda_core import inject
 
         visible, _files = attachments.split(text)

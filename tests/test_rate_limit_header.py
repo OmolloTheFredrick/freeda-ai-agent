@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 
 from freeda_app.runtime import local_qwen_client as lq
-from brains import reset_at_from_error
+from freeda_app.runtime.brains import reset_at_from_error
 
 
 class _Resp:

@@ -254,7 +254,7 @@ def test_mini_bundle_also_wears_the_portrait(monkeypatch, tmp_path):
 
 
 def test_notify_helper_rejects_missing_arguments():
-    import notify_helper
+    from freeda_app.workers import notify_helper
 
     assert notify_helper.main(["notify_helper.py"]) == 2
 

@@ -650,7 +650,7 @@ def brains_complete(system: str, user: str, tier: str = "utility") -> str:
     Uses only calls the IDE already makes (``brains.current``, ``next_available``, ``report_success``,
     ``report_failure``, ``classify_error``, ``should_rotate``). Tries ``tier`` first, then ``base``.
     """
-    import brains  # type: ignore
+    from freeda_app.runtime import brains  # type: ignore
     import openai  # type: ignore
 
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]

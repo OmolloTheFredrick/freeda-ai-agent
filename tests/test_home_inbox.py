@@ -147,7 +147,7 @@ def inbox_cache(monkeypatch):
     ``.env`` turns ``FREEDA_OFFICE_365`` on, so clear it here — a test that wants
     the merged Outlook view calls ``_on_outlook``.
     """
-    import workspace
+    from freeda_app.surfaces import workspace
     from freeda_app.integrations import m365_session
 
     monkeypatch.delenv(m365_session.ENV_FLAG, raising=False)
@@ -445,7 +445,7 @@ def _outlook_rows(n, *, start_ts=1000.0):
 
 
 def test_merge_interleaves_the_two_sources():
-    import workspace
+    from freeda_app.surfaces import workspace
 
     merged = workspace._merge_inbox_sources(
         [_gmail_rows(2, start_ts=5000.0), _outlook_rows(2, start_ts=1000.0)], 15)
@@ -453,14 +453,14 @@ def test_merge_interleaves_the_two_sources():
 
 
 def test_merge_keeps_a_single_source_in_its_own_order():
-    import workspace
+    from freeda_app.surfaces import workspace
 
     merged = workspace._merge_inbox_sources([_gmail_rows(3, start_ts=5000.0)], 15)
     assert [r["id"] for r in merged] == ["g0", "g1", "g2"]
 
 
 def test_merge_orders_unread_before_read_within_a_source():
-    import workspace
+    from freeda_app.surfaces import workspace
 
     rows = [{"id": "read-newer", "ts": 9000.0, "read": True},
             {"id": "unread", "ts": 1000.0, "read": False}]

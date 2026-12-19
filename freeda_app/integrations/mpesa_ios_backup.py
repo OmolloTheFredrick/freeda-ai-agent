@@ -38,7 +38,7 @@ from typing import Any, Iterator
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.keywrap import InvalidUnwrap, aes_key_unwrap
 
-from . import mpesa_messages
+from freeda_app.integrations import mpesa_messages
 from freeda_core import paths
 
 ENV_FLAG = "FREEDA_MPESA_IOS_BACKUP"

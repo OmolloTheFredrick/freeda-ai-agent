@@ -278,7 +278,7 @@ class CopilotCodeAgent:
             models.append({"id": str(info.id), "name": str(_val(info, "name", info.id)), "context": int(window)})
             if window:
                 try:
-                    from . import context_utils
+                    from freeda_app.runtime import context_utils
                     context_utils.CONTEXT_WINDOWS.setdefault("copilot", {})[str(info.id)] = int(window)
                 except Exception:
                     pass
@@ -315,7 +315,7 @@ class CopilotCodeAgent:
 
     def session_for(self, conversation: str, cwd: str) -> str:
         """The Copilot session id stored for a conversation (or "")."""
-        from . import code_backend
+        from freeda_app.runtime import code_backend
         return code_backend.session_for(conversation, "copilot", cwd)
 
     async def _session(self, conversation: str, cwd: str, model: str, emit: Emit,
@@ -344,7 +344,7 @@ class CopilotCodeAgent:
                 emit("notice", {"tone": "warn", "icon": "history", "label": "Could not resume Copilot session",
                                 "detail": f"{exc} — starting a new one"})
                 session = None
-        from . import code_backend
+        from freeda_app.runtime import code_backend
         if session is None:
             # A fresh session has seen nothing: seed it with the whole
             # conversation via the system prompt, keeping the first user
@@ -387,7 +387,7 @@ class CopilotCodeAgent:
                    record: str = "", grant: Any = None,
                    max_cost: float = 0.0,
                    approved_tools: tuple[str, ...] = ()) -> dict[str, Any]:
-        from . import code_backend
+        from freeda_app.runtime import code_backend
         raw_emit = emit
         event_blocks: list[dict[str, Any]] = []
         active_blocks = event_blocks
@@ -687,7 +687,7 @@ class CopilotCodeAgent:
         return fields, target
 
     def _ask(self, fields: dict[str, Any]) -> tuple[bool, bool, str]:
-        from . import approvals
+        from freeda_app.runtime import approvals
         req = approvals.ApprovalRequest(kind="copilot_permission", **fields)
         req.id = f"cp-{int(time.time() * 1000)}-{os.urandom(2).hex()}"
         with self._ask_lock:
@@ -702,7 +702,7 @@ class CopilotCodeAgent:
 
     def _cancel_pending(self, _sid: str) -> None:
         try:
-            from . import approvals
+            from freeda_app.runtime import approvals
         except Exception:
             return
         for rid in list(getattr(self, "_pending_ids", set())):
@@ -753,7 +753,7 @@ class CopilotCodeAgent:
         if target in allowed or f"{kind}:*" in allowed:
             return PermissionDecisionApproveOnce()
         try:
-            from . import approvals
+            from freeda_app.runtime import approvals
             has_ui = approvals.BROKER.has_sink()
         except Exception:
             has_ui = False

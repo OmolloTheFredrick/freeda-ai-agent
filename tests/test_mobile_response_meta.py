@@ -1,7 +1,7 @@
 """Mobile history keeps response provenance and derives a safe throughput estimate."""
 from __future__ import annotations
 
-import mobile_bridge
+from freeda_app.bridges import mobile_bridge
 from freeda_app.runtime import response_feedback
 
 

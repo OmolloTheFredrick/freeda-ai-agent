@@ -56,7 +56,7 @@ def _ago(iso: str) -> str:
 def _browse_url(key: str) -> str:
     """The ``/browse/<key>`` link when the Jira site is configured, else ''."""
     try:
-        import jira_widget
+        from freeda_app.surfaces import jira_widget
 
         return f"{jira_widget._jira_base_url()}/browse/{key}"
     except Exception:  # noqa: BLE001 - the link is a nicety, never required
@@ -77,7 +77,7 @@ def _pick_issue(key: str) -> Any:
     could not be read.
     """
     from freeda_app.integrations import jira_client
-    import jira_widget
+    from freeda_app.surfaces import jira_widget
 
     try:
         raw = jira_client.get_board_issues(
@@ -124,7 +124,7 @@ def _next_steps(picked: Dict[str, Any], comment: Any) -> list:
 
 def _jira_show(key: str) -> str:
     """Open the Jira widget, focus the ticket, and return the summary."""
-    import jira_widget
+    from freeda_app.surfaces import jira_widget
 
     picked = _pick_issue(key)
     if isinstance(picked, str):

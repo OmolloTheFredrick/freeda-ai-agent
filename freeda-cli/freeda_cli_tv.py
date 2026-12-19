@@ -82,6 +82,8 @@ def find_root() -> Path | None:
     for candidate in candidates:
         if (candidate / "media_player.py").is_file():
             return candidate
+        if (candidate / "freeda_app" / "surfaces" / "media_player.py").is_file():
+            return candidate
     return None
 
 
@@ -735,7 +737,7 @@ _RESOLVE_SCRIPT = r"""
 import json, sys
 root, kind, target = sys.argv[1:4]
 sys.path.insert(0, root)
-from media_player import HUB
+from freeda_app.surfaces.media_player import HUB
 
 page = target
 if not target.lower().startswith(("http://", "https://")):

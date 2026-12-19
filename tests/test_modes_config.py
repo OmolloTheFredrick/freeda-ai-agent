@@ -87,7 +87,7 @@ def test_falls_back_to_defaults_without_a_modes_file(monkeypatch):
 
 
 def test_the_phone_and_desktop_share_the_mode_source():
-    import mobile_bridge
+    from freeda_app.bridges import mobile_bridge
 
     context.reload_tool_config(force=True)
     expected = tuple(m for m in ("chat", "plan", "work", "research", "review",

@@ -13,14 +13,14 @@ import json, os, re, threading as T, time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-import mini_orb
+from freeda_app.surfaces import mini_orb
 import markdown as md_lib
 import html as html_lib
 
-from . import prompts
-from . import context as ctx
+from freeda_app.runtime import prompts
+from freeda_app.runtime import context as ctx
 from freeda_app.shared import surface
-from .audio_client import speak as fish_speak
+from freeda_app.runtime.audio_client import speak as fish_speak
 
 
 P = Path.home() / ".pyclaw/freeda_modes.json"
@@ -430,7 +430,7 @@ class B:
             carried = s._carried()
             if carried:
                 modes = set(modes) | {carried}
-        from . import live_turn
+        from freeda_app.runtime import live_turn
         import freeda_core.access as access
         mode_name = ctx.winning_mode(modes)
         try:
@@ -482,7 +482,7 @@ class B:
                 if callable(prompt_observer):
                     injected = ""
                     try:
-                        from . import attachments as _attachments
+                        from freeda_app.runtime import attachments as _attachments
                         visible, _files = _attachments.split(user_content)
                     except Exception:
                         visible = user_content
@@ -688,7 +688,7 @@ class OrbApi:
         try:
             print("[Freeda] Recording (subprocess)...", flush=1)
             from freeda_app.paths import repo_root
-            worker = repo_root() / "dictate.py"
+            worker = Path(__file__).resolve().parent.parent / "workers" / "dictate.py"
             r = subprocess.run(
                 [sys.executable, str(worker)],
                 capture_output=True, text=True, timeout=None,

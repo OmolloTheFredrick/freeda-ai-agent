@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from . import recent_updates
+from freeda_app.shared import recent_updates
 
 ENV_STATE = "FREEDA_RECENT_NOTICES"
 ENV_SOURCES = "FREEDA_RECENT_NOTICES_SOURCES"
@@ -39,7 +39,7 @@ ENV_DESKTOP = "FREEDA_NOTIFY_DESKTOP"
 _NOTIFIER_BUNDLES = ("Freeda.app", "Freeda Mini.app",
                      "Freeda Terminal.app", "Freeda Workspace.app")
 from freeda_app.paths import repo_root as _repo_root
-_NOTIFY_HELPER = _repo_root() / "notify_helper.py"
+_NOTIFY_HELPER = Path(__file__).resolve().parent.parent / "workers" / "notify_helper.py"
 
 #: Sources worth a live banner. News and work are pull-only: they have no
 #: stable "new event", so they stay in the digest and out of the banners.

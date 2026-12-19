@@ -19,7 +19,7 @@ from freeda_core.memory_files import (  # noqa: F401
 
 # Working memory now lives in freeda_core.working / working_tools.
 from freeda_core.working import begin_session, set_session, session  # noqa: F401
-from .working_tools import (  # noqa: F401
+from freeda_app.tools.working_tools import (  # noqa: F401
     WorkingAddTool,
     WorkingGetTool,
     WorkingUpdateTool,

@@ -15,9 +15,9 @@ import subprocess
 import pytest
 
 from freeda_app.shared import gitkit
-import github
-import ide
-import workspace
+from freeda_app.surfaces import github
+from freeda_app.surfaces import ide
+from freeda_app.surfaces import workspace
 
 
 def _git(repo, *args: str) -> None:

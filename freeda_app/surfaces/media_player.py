@@ -111,9 +111,9 @@ from freeda_app.runtime import inplace_restart
 from freeda_app.shared import macos_app
 from freeda_app.integrations import media_store
 from freeda_app.integrations.media_core import _page, destroy_soon
-from music_player import MUSIC_PAGE
+from freeda_app.surfaces.music_player import MUSIC_PAGE
 
-import movie_providers
+from freeda_app.surfaces import movie_providers
 from freeda_app.runtime import provider_urls
 
 # Dock identity (macOS): re-exec into a real "Freeda Media.app" so the hub's
@@ -1757,7 +1757,7 @@ class MediaHub:
         if self.standalone:
             return
         try:
-            import mini_orb
+            from freeda_app.surfaces import mini_orb
             level = mini_orb.LEVEL_ORB + 1 if role == "dock" else mini_orb.LEVEL_FRONT
             ns = mini_orb._ns_window(win)
             if ns is None:

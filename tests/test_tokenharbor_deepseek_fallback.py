@@ -6,7 +6,7 @@ import time
 import asyncio
 from types import SimpleNamespace
 
-import brains
+from freeda_app.runtime import brains
 from freeda_app.runtime import local_qwen_client as lqc
 
 

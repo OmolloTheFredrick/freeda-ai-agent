@@ -145,7 +145,7 @@ def test_an_unknown_action_is_an_error(freeda_home):
 
 def test_the_flag_gates_registration(monkeypatch):
     """Off: the tool is not registered at all. On: work gets it, chat does not."""
-    import agent
+    from freeda_app.cli import agent
 
     def names(mode: str) -> set[str]:
         found, modules, _skipped = agent.discover_tools()

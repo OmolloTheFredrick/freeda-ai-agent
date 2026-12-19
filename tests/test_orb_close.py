@@ -13,7 +13,7 @@ import types
 
 import pytest
 
-import freeda
+from freeda_app.surfaces import freeda
 
 
 @pytest.fixture

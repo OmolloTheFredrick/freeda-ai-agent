@@ -31,7 +31,7 @@ import sys
 import threading
 import time
 
-from . import relay_config
+from freeda_app.runtime import relay_config
 
 DEFAULT_PORT = 58235
 BINARY_CANDIDATES = ("cloudflared", "/opt/homebrew/bin/cloudflared",

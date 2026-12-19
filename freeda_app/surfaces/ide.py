@@ -55,7 +55,7 @@ def _opencode_model() -> str:
     if override:
         return override
     try:
-        import brains
+        from freeda_app.runtime import brains
 
         with open(brains._opencode_path(), encoding="utf-8") as fh:
             return str(json.load(fh).get("model") or "")
@@ -218,7 +218,7 @@ class Api(_GitMixin):
         out = [{"id": "opencode", "label": "OpenCode", "model": _opencode_model() or "default",
                 "session": self._oc_session}]
         try:
-            import brains
+            from freeda_app.runtime import brains
 
             for brain, label in (("base", "Freeda · Chat"), ("think", "Freeda · Think"),
                                  ("code", "Freeda · Code")):
@@ -300,7 +300,7 @@ class Api(_GitMixin):
         model = _opencode_model()
         self._chat_event(turn, "start", backend="opencode", model=model or "default")
         try:
-            import agent
+            from freeda_app.cli import agent
         except Exception as exc:  # noqa: BLE001
             self._chat_event(turn, "error", error=f"OpenCode is unavailable: {exc}")
             self._chat_event(turn, "done")
@@ -439,7 +439,7 @@ class Api(_GitMixin):
 
     def _run_freeda(self, turn: int, text: str, ctx: dict, brain: str) -> None:
         try:
-            import brains
+            from freeda_app.runtime import brains
             import openai
         except Exception as exc:  # noqa: BLE001
             self._chat_event(turn, "error", error=f"Freeda's models are unavailable: {exc}")

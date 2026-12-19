@@ -328,7 +328,7 @@ def test_workspace_publisher_journals_a_watched_session(tmp_path, monkeypatch):
     # No conversation claims the native session, so the journal is keyed by the
     # native session id (what a phone would ask for).
     from freeda_app.runtime import code_backend
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setattr(code_backend, "conversation_for",
                         lambda backend, session_id: "")
@@ -372,7 +372,7 @@ def test_workspace_publisher_journals_a_watched_session(tmp_path, monkeypatch):
 
 def _desktop_api(monkeypatch):
     """A WorkspaceApi with no real model client and no usage warming."""
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setattr(workspace, "_warm_usage", lambda: None)
     return workspace.WorkspaceApi()
@@ -675,7 +675,7 @@ def test_workspace_closes_its_turns_before_a_restart(monkeypatch, tmp_path):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
     from freeda_app.runtime import code_backend
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setattr(code_backend, "conversation_for",
                         lambda backend, session_id: "")
@@ -710,7 +710,7 @@ def test_workspace_restart_waits_for_a_running_turn(monkeypatch, tmp_path):
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
     from freeda_app.runtime import code_backend
     import threading
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setattr(code_backend, "conversation_for",
                         lambda backend, session_id: "")

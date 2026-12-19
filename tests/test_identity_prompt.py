@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import mobile_bridge as mb
+from freeda_app.bridges import mobile_bridge as mb
 from freeda_core import access
 from freeda_app.runtime.local_qwen_client import _identity_block
 

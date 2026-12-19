@@ -568,7 +568,7 @@ COMMANDS = [
 HOME_COMMANDS = [("/help", "show help"), ("/new", "new session"), ("/tools", "list tools"), ("/model", "show model"), ("/think", "reasoning mode"), ("/exit", "exit the app")]
 
 def provider_label(model) -> str:
-    from agent import _is_opencode
+    from freeda_app.cli.agent import _is_opencode
     if _is_opencode(model): return "OpenCode"
     base = (getattr(model, "base_url", "") or "").lower()
     host = urlparse(base).hostname or ""
@@ -843,7 +843,7 @@ class FreedaTUI:
         self.app.timeoutlen = 0.25
 
     def toggle_think(self) -> None:
-        import agent
+        from freeda_app.cli import agent
         agent.THINK_MODE = "stream" if agent.THINK_MODE != "stream" else "hold"
         self.flash("Think mode on (reasoning held)" if agent.THINK_MODE == "hold" else "Fast mode (streaming, no hold)")
 
@@ -1068,7 +1068,7 @@ class FreedaTUI:
         self.task = asyncio.ensure_future(self.run_turn(text))
 
     def command(self, text: str) -> None:
-        import agent
+        from freeda_app.cli import agent
         name, _, arg = text.partition(" ")
         name, arg = name.lower(), arg.strip()
         if name in ("/exit", "/quit"): self.app.exit()
@@ -1141,7 +1141,7 @@ class FreedaTUI:
         target.finish(result, is_error)
 
     async def run_turn(self, prompt: str) -> None:
-        import agent
+        from freeda_app.cli import agent
         self.busy, self.t0, self.activity = True, time.monotonic(), "Thinking"
         self.blocks.append(UserBlock(prompt))
         ticker = asyncio.ensure_future(self._tick())

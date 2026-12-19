@@ -143,7 +143,7 @@ class NewsSource(Source):
     def _choose_feeds(self, spec: QuerySpec) -> list[tuple[str, str]]:
         if self._feeds is not None:
             return list(self._feeds)
-        import news_widget as nw
+        from freeda_app.surfaces import news_widget as nw
 
         loc = str((spec.location or {}).get("name") or "").strip().lower()
         nearby = loc in {"", "kenya", "nairobi"}
@@ -166,7 +166,7 @@ class NewsSource(Source):
         return unique
 
     def fetch(self, spec: QuerySpec) -> SourceResult:
-        import news_widget as nw
+        from freeda_app.surfaces import news_widget as nw
 
         fetch = self._fetch_feed or nw.fetch_feed
         summarize = self._summarize or nw.summarize
@@ -218,7 +218,7 @@ class JiraSource(Source):
 
     def fetch(self, spec: QuerySpec) -> SourceResult:
         from freeda_app.integrations import jira_client
-        import jira_widget
+        from freeda_app.surfaces import jira_widget
 
         search = self._search or jira_client.search_issues
         rows = search(jira_client.DEFAULT_JQL, max_results=max(spec.limit * 3, 15))
@@ -290,7 +290,7 @@ class WorkSource(Source):
         return True
 
     def fetch(self, spec: QuerySpec) -> SourceResult:
-        import recent_work_widget as rw
+        from freeda_app.surfaces import recent_work_widget as rw
 
         scan = self._scan or rw.scan_recent
         root = self._root or rw.SCAN_ROOT

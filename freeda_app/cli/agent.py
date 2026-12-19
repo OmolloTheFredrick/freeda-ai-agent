@@ -80,7 +80,7 @@ from freeda_app.runtime.context import (
 )
 
 # Import the TUI implementation
-from freeda_tui import FreedaTUI
+from freeda_app.cli.freeda_tui import FreedaTUI
 
 # ---------------------------------------------------------------------------
 # Configuration & Model Setup

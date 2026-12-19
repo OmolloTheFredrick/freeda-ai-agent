@@ -64,10 +64,10 @@ def _candidate_roots() -> list[Path]:
 
 
 def _locate_workspace() -> Optional[Path]:
-    """The freeda-ai checkout (the dir holding agent.py and brains.py)."""
+    """The freeda-ai checkout (the dir holding the freeda_app package)."""
     for root in _candidate_roots():
         try:
-            if (root / "agent.py").is_file() and (root / "brains.py").is_file():
+            if (root / "freeda_app" / "runtime" / "brains.py").is_file():
                 return root
         except OSError:
             continue

@@ -47,7 +47,7 @@ _MODE_WORDS = {"mini", "--mini", "-m"}
 
 def main(argv: Optional[List[str]] = None) -> None:
     """Open the video player. ``mini``/``--mini`` opens the compact bar."""
-    import media_player          # local import keeps this module a thin shell
+    from freeda_app.surfaces import media_player          # local import keeps this module a thin shell
     import webview
 
     parser = argparse.ArgumentParser(prog="video_player.py", description="Freeda standalone video player.")

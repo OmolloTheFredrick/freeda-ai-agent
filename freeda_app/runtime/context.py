@@ -40,7 +40,7 @@ import os
 from pathlib import Path
 from typing import Any, List, Optional
 
-from . import prompts
+from freeda_app.runtime import prompts
 
 DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
     "chat": [
@@ -892,7 +892,7 @@ _CODE_BACKEND_NAMES = {"opencode": "OpenCode", "copilot": "Copilot", "codex": "C
 def code_label() -> str:
     """Code-mode label naming the selected code backend."""
     try:
-        from . import code_backend
+        from freeda_app.runtime import code_backend
 
         name = _CODE_BACKEND_NAMES.get(code_backend.backend(), "OpenCode")
     except Exception:

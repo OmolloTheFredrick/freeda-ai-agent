@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-import workspace
+from freeda_app.surfaces import workspace
 
 
 def _rows(raw: dict) -> list[dict]:
@@ -93,7 +93,7 @@ class _FakeService:
 
 def test_bridge_list_projects_folds_and_keeps_ids(monkeypatch):
     from freeda_app.runtime import code_backend
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     fake = _FakeService([
         {"id": "aaa", "ids": ["aaa", "bbb"], "name": "demo", "path": "/tmp/x/demo"},
@@ -109,8 +109,8 @@ def test_bridge_list_projects_folds_and_keeps_ids(monkeypatch):
 
 
 def test_bridge_project_sessions_asks_every_id(monkeypatch):
-    import mobile_bridge as mb
-    import workspace
+    from freeda_app.bridges import mobile_bridge as mb
+    from freeda_app.surfaces import workspace
 
     fake = _FakeService([], sessions=[{"id": "s1", "title": "A"}])
     monkeypatch.setattr(mb, "_project_service", lambda: fake)
@@ -127,7 +127,7 @@ def test_bridge_project_sessions_asks_every_id(monkeypatch):
 def test_open_project_session_refuses_a_child_session(monkeypatch):
     """Opening a subagent session must not link it and move the pointer."""
     from freeda_app.runtime import code_backend
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     class _Svc:
         def session_transcript(self, session_id):

@@ -34,6 +34,9 @@ _TRUE = {"1", "true", "yes", "on"}
 
 from freeda_app.paths import repo_root as _repo_root
 _ROOT = str(_repo_root())
+#: App scripts migrated into freeda_app/surfaces; the launcher fan, process
+#: matching and spawns all resolve them there.
+_SURFACES = os.path.join(_ROOT, "freeda_app", "surfaces")
 _LOG_DIR = os.path.join(os.path.expanduser("~"), ".freeda", "logs")
 _COMMAND_DIR = os.path.join(os.path.expanduser("~"), ".freeda")
 _FREEDA_SCRIPT = "freeda.py"
@@ -91,7 +94,7 @@ def _app_pids(name: str) -> List[int]:
     spec = APPS.get(name)
     if spec is None or psutil is None:
         return []
-    want = os.path.join(_ROOT, spec["script"])
+    want = os.path.join(_SURFACES, spec["script"])
     args = list(spec.get("args") or [])
     exclude = list(spec.get("exclude") or [])
     # An app that shares its script with a sibling (video/movie) is told apart by
@@ -160,7 +163,7 @@ def _start(name: str) -> subprocess.Popen:
         env["PATH"] = os.pathsep.join([*extra, env.get("PATH", "")])
     log = open(os.path.join(_LOG_DIR, f"{name}.log"), "ab")
     proc = subprocess.Popen(
-        [sys.executable, os.path.join(_ROOT, spec["script"]), *spec.get("args", [])],
+        [sys.executable, os.path.join(_SURFACES, spec["script"]), *spec.get("args", [])],
         env=env, cwd=_ROOT,
         stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
         start_new_session=True,

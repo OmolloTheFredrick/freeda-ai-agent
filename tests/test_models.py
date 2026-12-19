@@ -11,7 +11,7 @@ import types
 
 import pytest
 
-import brains
+from freeda_app.runtime import brains
 from freeda_app.runtime import context
 from freeda_core import extract, models, snapshot
 

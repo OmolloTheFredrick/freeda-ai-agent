@@ -28,7 +28,7 @@ import requests
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-from . import jira_client
+from freeda_app.integrations import jira_client
 
 
 # ---------------------------------------------------------------------------
@@ -155,7 +155,7 @@ class JiraGetTool(BaseTool):
         # in freeda.py, not agent.py. Import lazily so this file is usable both
         # from the REPL and from the widget.
         try:
-            from freeda import _jira_adf_to_text, _jira_clean_text  # type: ignore
+            from freeda_app.surfaces.freeda import _jira_adf_to_text, _jira_clean_text  # type: ignore
         except Exception:
             def _jira_adf_to_text(node):  # type: ignore
                 return json.dumps(node) if node else ""

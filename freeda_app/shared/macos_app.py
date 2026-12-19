@@ -111,12 +111,23 @@ class Identity:
         return self.support_root / f".{self.bundle_id}.source"
 
     def icon_path(self) -> Optional[Path]:
-        """The first existing icon beside the entry script."""
+        """The first existing icon beside the entry script or at the repo root.
+
+        Entry scripts migrated into freeda_app/surfaces while the generated
+        icon PNGs are written at the checkout root by scripts/icons/*.
+        """
         here = self.entry_script.parent
+        try:
+            from freeda_app.paths import repo_root
+
+            roots = (here, repo_root())
+        except Exception:
+            roots = (here,)
         for name in self.icons:
-            candidate = here / name
-            if candidate.is_file():
-                return candidate
+            for base in roots:
+                candidate = base / name
+                if candidate.is_file():
+                    return candidate
         return None
 
     # -- bundle build / re-exec -------------------------------------------

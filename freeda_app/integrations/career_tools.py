@@ -22,7 +22,7 @@ from freeda_core.career import profile as prof
 from freeda_core.career import briefing as briefing_store
 from freeda_core.career import daily, search, store, tailor
 
-from . import career_browser
+from freeda_app.integrations import career_browser
 
 MAX_INLINE = 12_000
 

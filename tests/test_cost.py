@@ -13,8 +13,8 @@ import pytest
 from freeda_app.runtime import context
 from freeda_app.runtime import context_utils
 from freeda_app.runtime import cost
-import brains
-from brains import Candidate
+from freeda_app.runtime import brains
+from freeda_app.runtime.brains import Candidate
 
 
 @pytest.fixture

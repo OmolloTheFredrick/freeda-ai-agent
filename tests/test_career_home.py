@@ -9,7 +9,7 @@ import pytest
 
 from freeda_core import career
 from freeda_core.career import briefing, store
-import workspace
+from freeda_app.surfaces import workspace
 
 
 def _job(url: str, title: str = "Staff ML Engineer", company: str = "Northwind",
@@ -181,7 +181,7 @@ def test_role_detail_refuses_flag_off_and_unknown(freeda_home, monkeypatch):
 def test_home_host_routes_the_role_detail_request(freeda_home):
     from pathlib import Path
 
-    js = (Path(workspace.__file__).with_name("workspace_improvements.html")
+    js = ((Path(workspace.__file__).parent.parent.parent / "assets" / "workspace_improvements.html")
           .read_text(encoding="utf-8"))
     assert "msg.action === 'detail'" in js
     assert "career_role_detail" in js

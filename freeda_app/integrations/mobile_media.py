@@ -57,7 +57,7 @@ def warm_movie_relay() -> str:
     base = relay_config.public_base()
     if not base:
         return ""
-    import movie_providers
+    from freeda_app.surfaces import movie_providers
     movie_providers.RELAY.expose(base)
     movie_providers.RELAY.start()
     return movie_providers.RELAY._external_base(movie_providers.RELAY._port)
@@ -82,7 +82,7 @@ def radio_stations() -> dict:
 
 
 def _hub():
-    import media_player  # heavy import (webview, yt-dlp): keep it lazy
+    from freeda_app.surfaces import media_player  # heavy import (webview, yt-dlp): keep it lazy
     return media_player.HUB
 
 
@@ -111,7 +111,7 @@ def search(kind: str, query: str) -> dict:
     if not query:
         raise RuntimeError("Tell me what to search for.")
     if kind == "movie":
-        import movie_providers
+        from freeda_app.surfaces import movie_providers
         items = movie_providers.search_titles(query, SEARCH_N)
         return {"items": [{
             "title": f"{t['title']} ({t['year']})" if t.get("year") else t["title"],
@@ -133,7 +133,7 @@ def play(kind: str, target: str) -> dict:
     if kind == "radio":
         return play_radio(target)
     if kind == "movie":
-        import movie_providers
+        from freeda_app.surfaces import movie_providers
         movie_providers.RELAY.expose(_relay_base())
     res = _hub().res
     page = _first_hit(target)
@@ -147,7 +147,7 @@ def play(kind: str, target: str) -> dict:
         # The phone has its own video player and can switch between separate
         # yt-dlp renditions. Resolve the full format list so quality controls
         # are available for playlist items and one-off plays alike.
-        import movie_providers
+        from freeda_app.surfaces import movie_providers
         data = res.resolve_video(page)
 
         def _fix(u: str) -> str:
@@ -223,7 +223,7 @@ def _browser_link(kind: str, page: str, item: dict) -> tuple[str, bool]:
     master = str(item.get("hlsMaster") or "")
     if kind in ("video", "movie") and "/p/" in master:
         try:
-            import movie_providers
+            from freeda_app.surfaces import movie_providers
             return movie_providers.RELAY.page_for(master), True
         except Exception:  # noqa: BLE001 - fall back to the raw stream
             pass

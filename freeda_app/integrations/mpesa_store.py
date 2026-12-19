@@ -50,7 +50,7 @@ def _migrate_dedupe(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
     if conn.execute("SELECT 1 FROM meta WHERE key = 'dedupe_scheme'").fetchone():
         return
-    from .mpesa_parser import dedupe_key
+    from freeda_app.integrations.mpesa_parser import dedupe_key
 
     rows = conn.execute("SELECT id, reference FROM transactions ORDER BY id").fetchall()
     seen: set[str] = set()
@@ -91,7 +91,7 @@ def insert_transaction(row: dict[str, Any]) -> bool:
 
 
 def ingest(sender: str, body: str, received_at_ms: int | None = None) -> dict[str, Any]:
-    from .mpesa_parser import parse_mpesa_sms
+    from freeda_app.integrations.mpesa_parser import parse_mpesa_sms
 
     row = parse_mpesa_sms(sender, body, received_at_ms)
     if row is None:

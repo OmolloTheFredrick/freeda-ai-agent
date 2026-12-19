@@ -33,7 +33,7 @@ def _begin(session: str = "c-1", prompt: str = "do the thing") -> str:
 
 
 def _improved_workspace():
-    source = Path(__file__).resolve().parents[1] / "workspace-improved.py"
+    source = Path(__file__).resolve().parents[1] / "freeda_app" / "surfaces" / "workspace-improved.py"
     spec = importlib.util.spec_from_file_location("workspace_improved_recovery_test", source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -232,7 +232,7 @@ def test_a_stale_turns_end_is_recorded_once_not_once_per_read():
 
 
 def test_workspace_routes_history_through_the_recovery():
-    import workspace
+    from freeda_app.surfaces import workspace
 
     turn = _begin()
     live_turn.event(turn, "text", {"text": "recovered reply"})
@@ -335,7 +335,7 @@ def test_desktop_recovery_restores_prompt_when_append_failed_before_transcript()
 
 def test_phone_history_recovers_a_stopped_turn(monkeypatch):
     from freeda_app.runtime import code_backend
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     turn = _begin()
     live_turn.event(turn, "tool_start", {"name": "shell", "args": {"cmd": "ls"}})
@@ -359,7 +359,7 @@ def test_phone_history_recovers_a_stopped_turn(monkeypatch):
 
 
 def test_mobile_history_pages_are_eight_whole_turns(monkeypatch):
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     rows = []
     for index in range(17):
@@ -391,7 +391,7 @@ def test_mobile_history_pages_are_eight_whole_turns(monkeypatch):
 
 
 def test_mobile_recovery_status_survives_live_and_history_refreshes(monkeypatch):
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
     turn_id = live_turn.begin("recover this request", "desktop", "code", session="session-recovery")
@@ -457,7 +457,7 @@ def test_late_duplicate_finish_does_not_erase_recovery_status(monkeypatch):
 
 
 def test_mobile_live_session_key_resolves_to_workspace_journal(monkeypatch):
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     assert mb._live_session({"session": "conv:code-conversation"}) == "code-conversation"
     assert mb._live_session({"session": "chat:chat-transcript.jsonl"}) == "chat-transcript.jsonl"
@@ -465,7 +465,7 @@ def test_mobile_live_session_key_resolves_to_workspace_journal(monkeypatch):
 
 def test_mobile_history_restores_missing_failed_turn_at_its_original_position(monkeypatch):
     from freeda_app.runtime import live_turn
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
     from freeda_app.runtime import prompt_store
 
     monkeypatch.setattr(live_turn, "session_history", lambda *_: [{
@@ -511,7 +511,7 @@ def test_session_history_keeps_every_turn_and_delayed_finish():
 
 def test_phone_history_backfills_full_turn_timeline(monkeypatch):
     from freeda_app.runtime import code_backend
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     turn = _begin()
     live_turn.event(turn, "route", {"label": "code model"})
@@ -548,7 +548,7 @@ def test_phone_history_backfills_full_turn_timeline(monkeypatch):
 
 def test_phone_chat_mode_also_backfills_turn_events(tmp_path, monkeypatch):
     import json
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     session_path = tmp_path / "session-1.jsonl"
     session_path.write_text("\n".join(json.dumps(row) for row in (
@@ -583,7 +583,7 @@ def test_phone_chat_mode_also_backfills_turn_events(tmp_path, monkeypatch):
 
 def test_phone_chat_history_attaches_saved_prompts_to_the_user_turn(tmp_path, monkeypatch):
     import json
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
     from freeda_app.runtime import prompt_store
 
     session_path = tmp_path / "session-with-prompts.jsonl"

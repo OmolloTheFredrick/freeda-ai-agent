@@ -1171,7 +1171,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     IDENTITY.adopt(raw[1:])
     IDENTITY.prepare()
 
-    import media_player          # local import keeps this module a thin shell
+    from freeda_app.surfaces import media_player          # local import keeps this module a thin shell
     import webview
 
     mini = bool(flags & {"mini", "--mini", "-m"})

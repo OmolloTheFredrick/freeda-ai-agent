@@ -230,7 +230,7 @@ def test_outlook_write_refused_when_off(monkeypatch):
 # The Home calendar widget
 # ---------------------------------------------------------------------------
 def _reset_cal_cache():
-    import workspace
+    from freeda_app.surfaces import workspace
 
     with workspace._OUTLOOK_CAL_LOCK:
         workspace._OUTLOOK_CAL_CACHE.update(
@@ -241,7 +241,7 @@ def test_home_widget_merges_outlook_events(m365_on, monkeypatch):
     import time
 
     from freeda_app.integrations import m365_calendar as cal
-    import workspace
+    from freeda_app.surfaces import workspace
 
     _reset_cal_cache()
     monkeypatch.setattr(m365_session, "available", lambda: True)
@@ -258,7 +258,7 @@ def test_home_widget_merges_outlook_events(m365_on, monkeypatch):
 
 
 def test_home_widget_has_no_outlook_rows_when_off(monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     _reset_cal_cache()
     monkeypatch.delenv(m365_session.ENV_FLAG, raising=False)

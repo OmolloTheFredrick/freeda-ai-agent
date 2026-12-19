@@ -186,9 +186,9 @@ def test_mode_notes_come_from_the_store():
 
 
 def test_widget_prompts_are_bound_from_the_store():
-    import freeda
-    import main
-    import news_widget
+    from freeda_app.surfaces import freeda
+    from freeda_app.surfaces import main
+    from freeda_app.surfaces import news_widget
 
     assert news_widget.SYSTEM_PROMPT == prompts.get("widget.news.terse")
     assert freeda.NEWS_SYSTEM_PROMPT == prompts.get("widget.news.terse")
@@ -205,7 +205,7 @@ def test_music_prompts_are_bound_from_the_store():
 
 def test_identity_blocks_come_from_the_store():
     from freeda_app.runtime import local_qwen_client as lqc
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     assert lqc.IDENTITY_BLOCKS == prompts.values("identity.blocks")
     assert mb.PRINCIPAL_NOTES == prompts.values("identity.notes")

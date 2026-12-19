@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-import agent
+from freeda_app.cli import agent
 from freeda_app.runtime import live_turn
 
 

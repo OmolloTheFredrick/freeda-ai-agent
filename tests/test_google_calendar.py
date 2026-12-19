@@ -12,7 +12,7 @@ import pytest
 from freeda_app.tools import calendar_tools
 from freeda_app.integrations import gmail_client
 from freeda_app.integrations import google_calendar
-import workspace
+from freeda_app.surfaces import workspace
 
 
 @pytest.fixture(autouse=True)

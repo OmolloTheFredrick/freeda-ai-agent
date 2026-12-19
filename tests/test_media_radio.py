@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from freeda_app.shared import apps
 from freeda_app.integrations import media_control_tool as mct
-import radio_player
+from freeda_app.surfaces import radio_player
 from freeda_app.shared import surface
 
 SAVED = {"kiss", "nrg", "nation", "classic", "capital", "homeboyz"}

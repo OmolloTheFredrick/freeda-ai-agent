@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "workspace-improved.py"
+SOURCE = ROOT / "freeda_app" / "surfaces" / "workspace-improved.py"
 
 
 def _module():
@@ -391,7 +391,7 @@ def test_completion_recovers_the_saved_final_reply_before_closing(improved):
     assert "updatedAt >= activeTurnStartedAt - 2000" in matcher
     done = js.split("else if (kind === 'done') {", 1)[1].split("else if (kind === 'mode')", 1)[0]
     assert "settleAssistantFromBridge.call(this, finishing, true)" in done
-    source = (ROOT / "workspace.py").read_text()
+    source = (ROOT / "freeda_app" / "surfaces" / "workspace.py").read_text()
     run = source.split("    def _run(self, text: str) -> None:", 1)[1].split(
         "    def set_mode(", 1)[0]
     assert run.index("self._finish_chat_journal(\"error\" if error else \"complete\"") < run.index(
@@ -407,7 +407,7 @@ def test_status_label_also_updates_the_header_pill(improved):
 
 
 def test_home_html_is_the_static_homepage(improved):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     html = workspace._home_page()
     assert "AI Assistant Workspace" in html
@@ -417,7 +417,7 @@ def test_home_html_is_the_static_homepage(improved):
 
 def test_home_html_renders_the_owner_notifications(improved, tmp_path, monkeypatch):
     """The header bell shows the store's notifications now the widget is gone."""
-    import workspace
+    from freeda_app.surfaces import workspace
     from freeda_core import access, notifications as store
 
     monkeypatch.setenv("FREEDA_NOTIFICATIONS_PATH", str(tmp_path / "notifications.json"))
@@ -438,7 +438,7 @@ def test_home_html_renders_the_owner_notifications(improved, tmp_path, monkeypat
 
 def test_notification_widget_actions_persist(improved, tmp_path, monkeypatch):
     """The widget's dismiss / read actions reach the store through the bridge."""
-    import workspace
+    from freeda_app.surfaces import workspace
     from freeda_core import access, notifications as store
 
     monkeypatch.setenv("FREEDA_NOTIFICATIONS_PATH", str(tmp_path / "notifications.json"))
@@ -464,7 +464,7 @@ def test_notification_widget_actions_persist(improved, tmp_path, monkeypatch):
 
 def test_home_header_bell_shows_unread_and_a_panel(improved, tmp_path, monkeypatch):
     """The header bell pairs a white unread bubble with a namespaced panel."""
-    import workspace
+    from freeda_app.surfaces import workspace
     from freeda_core import access, notifications as store
 
     monkeypatch.setenv("FREEDA_NOTIFICATIONS_PATH", str(tmp_path / "notifications.json"))
@@ -492,7 +492,7 @@ def test_home_header_bell_shows_unread_and_a_panel(improved, tmp_path, monkeypat
 
 def test_home_header_bell_is_empty_when_there_is_nothing(improved, tmp_path, monkeypatch):
     """With no notifications the bell renders no rows and an 'All read' label."""
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setenv("FREEDA_NOTIFICATIONS_PATH", str(tmp_path / "notifications.json"))
     html = workspace.WorkspaceApi().home_html()
@@ -502,7 +502,7 @@ def test_home_header_bell_is_empty_when_there_is_nothing(improved, tmp_path, mon
 
 
 def test_home_html_renders_the_owner_reminders(improved, tmp_path, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
     from freeda_core import access, reminders as store
 
     monkeypatch.setenv("FREEDA_REMINDERS_PATH", str(tmp_path / "reminders.json"))
@@ -517,7 +517,7 @@ def test_home_html_renders_the_owner_reminders(improved, tmp_path, monkeypatch):
 
 def test_reminder_widget_actions_persist(improved, tmp_path, monkeypatch):
     """The Reminders widget's actions reach the store through the bridge."""
-    import workspace
+    from freeda_app.surfaces import workspace
     from freeda_core import access, reminders as store
 
     monkeypatch.setenv("FREEDA_REMINDERS_PATH", str(tmp_path / "reminders.json"))
@@ -542,7 +542,7 @@ def test_reminder_widget_actions_persist(improved, tmp_path, monkeypatch):
 
 
 def test_home_html_renders_the_task_planner(improved, tmp_path, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
     from freeda_core import access, tasks as store
 
     monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
@@ -564,7 +564,7 @@ def test_home_html_renders_the_task_planner(improved, tmp_path, monkeypatch):
 
 def test_task_widget_actions_persist(improved, tmp_path, monkeypatch):
     """The tasks widget's actions reach the store through the bridge."""
-    import workspace
+    from freeda_app.surfaces import workspace
     from freeda_core import access, tasks as store
 
     monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
@@ -601,7 +601,7 @@ def test_task_widget_actions_persist(improved, tmp_path, monkeypatch):
 def test_home_html_renders_the_calendar_agenda(improved, tmp_path, monkeypatch):
     import time
 
-    import workspace
+    from freeda_app.surfaces import workspace
     from freeda_core import access, calendar as store, reminders, tasks
 
     monkeypatch.setenv("FREEDA_CALENDAR_PATH", str(tmp_path / "calendar.json"))
@@ -630,7 +630,7 @@ def test_calendar_widget_actions_persist(improved, tmp_path, monkeypatch):
     import time
     from datetime import datetime
 
-    import workspace
+    from freeda_app.surfaces import workspace
     from freeda_core import access, calendar as store
 
     monkeypatch.setenv("FREEDA_CALENDAR_PATH", str(tmp_path / "calendar.json"))
@@ -662,8 +662,8 @@ def test_the_home_orb_is_the_mini_orb_card(improved):
     """The Home card mounts the launcher's own orb, not the old bespoke canvas."""
     import base64
 
-    import mini_orb
-    import workspace
+    from freeda_app.surfaces import mini_orb
+    from freeda_app.surfaces import workspace
 
     page = workspace.WorkspaceApi().home_html()
     assert 'id="homeOrbFrame"' in page
@@ -681,7 +681,7 @@ def test_the_home_orb_is_the_mini_orb_card(improved):
 
 
 def test_the_orb_card_role_is_orb_only_and_centred():
-    import mini_orb
+    from freeda_app.surfaces import mini_orb
 
     page = mini_orb.ORBCARD_PAGE
     assert 'window.MINI_ROLE = "orbcard"' in page
@@ -698,7 +698,7 @@ def test_the_orb_card_role_is_orb_only_and_centred():
 
 def test_the_mode_dropdown_reads_the_shared_config(improved):
     from freeda_app.runtime import context
-    import workspace
+    from freeda_app.surfaces import workspace
 
     info = workspace.WorkspaceApi().modes_info()
     assert [m["id"] for m in info["modes"]] == ["chat", "plan", "work", "code"]
@@ -713,7 +713,7 @@ def test_the_mode_selector_repaints_from_the_bridge(improved):
 
 
 def test_home_html_has_the_inbox_widget(improved):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     page = workspace.WorkspaceApi().home_html()
     assert 'id="email-inbox-card"' in page                  # the widget card is present
@@ -723,7 +723,7 @@ def test_home_html_has_the_inbox_widget(improved):
 
 def test_home_inbox_columns_are_hidden_by_default(improved):
     """Folders, Categories and Filters start hidden; the pills start unpressed."""
-    import workspace
+    from freeda_app.surfaces import workspace
 
     page = workspace._home_page()
     assert 'id="inbox-col-folders" class="hidden"' in page
@@ -738,7 +738,7 @@ def test_home_inbox_columns_are_hidden_by_default(improved):
 
 def test_home_inbox_is_off_by_default(improved, monkeypatch):
     """With FREEDA_HOME_INBOX unset, the card keeps its demo body."""
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.delenv("FREEDA_HOME_INBOX", raising=False)
     page = workspace.WorkspaceApi().home_html()
@@ -749,7 +749,7 @@ def test_home_inbox_is_off_by_default(improved, monkeypatch):
 
 def test_home_inbox_refresh_is_wired_through_the_host(improved):
     """The Home page posts an inbox refresh; the host bridges it to the API."""
-    import workspace
+    from freeda_app.surfaces import workspace
 
     page = improved.build_page()
     assert "msg.freeda !== 'inbox'" in page
@@ -759,7 +759,7 @@ def test_home_inbox_refresh_is_wired_through_the_host(improved):
 
 def test_home_outlook_calendar_refresh_is_wired_through_the_host(improved):
     """The calendar widget posts an Outlook refresh; the host bridges it."""
-    import workspace
+    from freeda_app.surfaces import workspace
 
     page = improved.build_page()
     assert "msg.freeda !== 'outlook_calendar'" in page

@@ -1311,7 +1311,7 @@ _SESSION_FIELDS = ("id", "title", "subtitle", "age", "updated", "kind", "directo
 def _project_service():
     global _PROJECTS
     if _PROJECTS is None:
-        import workspace
+        from freeda_app.surfaces import workspace
         _PROJECTS = workspace._OpenCodeProjectService()
     return _PROJECTS
 
@@ -1455,7 +1455,7 @@ def list_projects() -> dict:
 
 def project_sessions(project_id: str, path: str, limit: int = 40, ids: str = "") -> dict:
     from freeda_app.runtime import code_backend
-    import workspace
+    from freeda_app.surfaces import workspace
     wanted = str(ids or "").strip() or str(project_id or "").strip()
     data = {"sessions": []}
     if wanted:
@@ -1478,7 +1478,7 @@ def project_sessions(project_id: str, path: str, limit: int = 40, ids: str = "")
 def open_project_session(session_id: str, path: str) -> dict:
     """Continue a project session in code mode (shared with the desktop)."""
     from freeda_app.runtime import code_backend
-    import workspace
+    from freeda_app.surfaces import workspace
     session_id = str(session_id or "")
     if session_id.startswith(workspace.CONV_PREFIX):
         code_backend.adopt_conversation(session_id[len(workspace.CONV_PREFIX):], path)
@@ -1918,7 +1918,7 @@ def _approval_sink(payload: dict) -> bool:
         if owner == approval_relay.SURFACE_TELEGRAM:
             # Telegram runs in this process, so its card goes straight out
             # rather than through the relay files.
-            import telegram_bridge
+            from freeda_app.bridges import telegram_bridge
             if telegram_bridge.show_card(payload, _access.effective()):
                 log(f"Approval sent to Telegram: {payload.get('title')!r} "
                     f"({payload['id']})")
@@ -1959,7 +1959,7 @@ except Exception as e:
     log(f"WARNING: approval cards unavailable: {e}")
 
 
-ASR_WORKER = Path(__file__).with_name("transcribe_mobile.py")
+ASR_WORKER = Path(__file__).resolve().parent.parent / "workers" / "transcribe_mobile.py"
 ASR_LOCK = threading.Lock()
 _asr_python = None
 
@@ -2705,7 +2705,7 @@ async def main():
             f"({'configured' if len(MPESA_TOKEN) >= 24 else 'disabled: set a 24+ character FREEDA_MPESA_TOKEN'})")
         # Telegram long-polls in this same process, so one start brings up the
         # phone socket, the M-PESA API and the bot together.
-        import telegram_bridge
+        from freeda_app.bridges import telegram_bridge
         telegram_task = asyncio.create_task(telegram_bridge.serve())
         # The owner's daily self-reflection, written at its scheduled local hour.
         reflection_task = asyncio.create_task(_reflection_loop())

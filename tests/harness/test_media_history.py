@@ -144,14 +144,14 @@ print("=== the players' bridge and the tool formatting line up ===")
 import ast
 
 repo = Path(__file__).resolve().parents[2]
-mp = ast.parse((repo / "media_player.py").read_text())
+mp = ast.parse((repo / "freeda_app" / "surfaces" / "media_player.py").read_text())
 common = next((n for n in mp.body if isinstance(n, ast.ClassDef) and n.name == "_CommonApi"), None)
 methods = {n.name for n in (common.body if common else []) if isinstance(n, ast.FunctionDef)}
 check("the bridge exposes progress()", "progress" in methods, methods)
 check("the bridge exposes resume()", "resume" in methods, methods)
 
 for page in ("music_player.py", "media_player.py"):
-    src = (repo / page).read_text()
+    src = (repo / "freeda_app" / "surfaces" / page).read_text()
     check(f"{page} reports progress", "api().progress(" in src)
     check(f"{page} asks for the resume point", "api().resume(" in src)
 
@@ -179,7 +179,7 @@ check("a window reads naturally", mct._hours_text(4) == "4 hours" and mct._hours
 
 print()
 print("=== the phone and TV reporters and their bridge line up ===")
-mb = (repo / "mobile_bridge.py").read_text()
+mb = (repo / "freeda_app" / "bridges" / "mobile_bridge.py").read_text()
 mm = (repo / "freeda_app" / "integrations" / "mobile_media.py").read_text()
 check("the bridge routes media.progress", '"media.progress"' in mb)
 check("the bridge routes media.resume", '"media.resume"' in mb)
@@ -201,11 +201,11 @@ for page in ("freeda-mobile/expo-freda-mobile/src/components/MediaPlayer.tsx",
 
 print()
 print("=== the desktop device-view fix ===")
-mp = (repo / "media_player.py").read_text()
+mp = (repo / "freeda_app" / "surfaces" / "media_player.py").read_text()
 check("_CommonApi.progress writes devices.desktop", 'set_now("desktop"' in mp)
 check("MusicApi.sync reads HUB._playing", '_playing.get(self._kind)' in mp)
-check("music player play handler flushes", 'reportProgress(true)' in (repo / "music_player.py").read_text())
-check("video player play handler flushes", 'reportProgress(true)' in (repo / "media_player.py").read_text())
+check("music player play handler flushes", 'reportProgress(true)' in (repo / "freeda_app" / "surfaces" / "music_player.py").read_text())
+check("video player play handler flushes", 'reportProgress(true)' in (repo / "freeda_app" / "surfaces" / "media_player.py").read_text())
 
 print()
 print("FAILURES:", FAILURES or "none")

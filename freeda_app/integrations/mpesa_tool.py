@@ -7,8 +7,8 @@ from typing import Any, Dict
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-from . import mpesa_balances
-from . import mpesa_store
+from freeda_app.integrations import mpesa_balances
+from freeda_app.integrations import mpesa_store
 
 
 class MpesaTransactionsTool(BaseTool):
@@ -44,7 +44,7 @@ class MpesaTransactionsTool(BaseTool):
         the reader is off. Enabled by ``FREEDA_MPESA_MESSAGES`` (default off).
         """
         try:
-            from . import mpesa_messages
+            from freeda_app.integrations import mpesa_messages
             if not mpesa_messages.enabled():
                 return ""
             result = mpesa_messages.sync()

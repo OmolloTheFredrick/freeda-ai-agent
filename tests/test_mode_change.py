@@ -24,7 +24,7 @@ def assistant_stub(monkeypatch):
 
 @pytest.fixture
 def api(freeda_home, assistant_stub, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setattr(workspace, "_warm_usage", lambda: None)
     inst = workspace.WorkspaceApi()

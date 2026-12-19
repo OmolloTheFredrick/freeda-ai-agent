@@ -7,7 +7,7 @@ def test_tv_orb_page_uses_reduced_render_budget_without_changing_phone_profile()
     generated = (root / "freeda-tv/src/launcher/orb/orbPage.generated.ts").read_text(
         encoding="utf-8"
     )
-    source = (root / "orb_widget.py").read_text(encoding="utf-8")
+    source = (root / "freeda_app" / "surfaces" / "orb_widget.py").read_text(encoding="utf-8")
     builder = (root / "freeda-tv/scripts/build-orb-page.mjs").read_text(encoding="utf-8")
 
     assert "window.__freedaMobile = true; window.__freedaTV = true;" in builder

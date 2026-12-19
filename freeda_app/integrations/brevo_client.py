@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional
 
 import requests
 
-from . import email_signature
+from freeda_app.integrations import email_signature
 
 API_URL = "https://api.brevo.com/v3/smtp/email"
 TIMEOUT = 30

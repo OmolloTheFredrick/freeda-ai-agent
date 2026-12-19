@@ -18,7 +18,7 @@ from typing import Any, Dict
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-import media_player
+from freeda_app.surfaces import media_player
 
 
 class PlayMusicTool(BaseTool):

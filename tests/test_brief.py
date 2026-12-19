@@ -232,14 +232,14 @@ def _write_today_brief() -> None:
 
 
 def test_home_card_is_empty_without_the_flag(freeda_home, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.delenv("FREEDA_DAILY_BRIEF", raising=False)
     assert workspace._brief_card_html() == ""
 
 
 def test_home_card_renders_the_saved_brief(freeda_home, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setenv("FREEDA_DAILY_BRIEF", "1")
     _write_today_brief()
@@ -250,7 +250,7 @@ def test_home_card_renders_the_saved_brief(freeda_home, monkeypatch):
 def test_home_page_fills_every_marker(tmp_path, freeda_home, monkeypatch):
     import re
 
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
     monkeypatch.setenv("FREEDA_DAILY_BRIEF", "1")

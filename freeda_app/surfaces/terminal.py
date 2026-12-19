@@ -515,7 +515,7 @@ class Api:
     # ------------------------------------------------------------- Freeda
     def backends(self) -> dict:
         try:
-            import ide
+            from freeda_app.surfaces import ide
             return ide.Api(root=self.start_cwd).chat_backends()
         except Exception as exc:  # noqa: BLE001
             return {"backends": [], "error": f"{type(exc).__name__}: {exc}"}
@@ -525,7 +525,7 @@ class Api:
         if not s:
             return {"ok": False, "error": "no such tab"}
         try:
-            import ide
+            from freeda_app.surfaces import ide
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": f"Freeda is unavailable: {type(exc).__name__}: {exc}"}
         root = _project_root(s.cwd)

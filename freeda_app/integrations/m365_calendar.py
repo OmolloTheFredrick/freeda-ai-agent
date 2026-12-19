@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
-from . import m365_session
+from freeda_app.integrations import m365_session
 
 
 def _epoch(value: Any) -> int:

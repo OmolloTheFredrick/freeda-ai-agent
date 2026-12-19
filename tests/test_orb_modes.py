@@ -88,7 +88,7 @@ def test_orb_api_offers_set_mode():
 
 
 def test_orb_page_has_the_wired_mode_fan():
-    import orb_widget
+    from freeda_app.surfaces import orb_widget
 
     page = orb_widget.ORB_PAGE
     assert "id=\"mode-options\"" in page

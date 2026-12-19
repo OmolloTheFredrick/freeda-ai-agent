@@ -10,8 +10,8 @@ report. The player close paths defer the destroy through
 from __future__ import annotations
 
 from freeda_app.integrations import media_core
-import media_player
-import radio_player
+from freeda_app.surfaces import media_player
+from freeda_app.surfaces import radio_player
 
 
 class _FakeWindow:

@@ -110,7 +110,7 @@ def status() -> Dict[str, int]:
 # -- models -------------------------------------------------------------------
 def _keys(provider: str) -> List[str]:
     try:
-        import brains
+        from freeda_app.runtime import brains
         pcfg = brains._providers().get(provider) or {}
         keys = brains._provider_keys(provider, pcfg)
     except Exception:  # noqa: BLE001
@@ -149,7 +149,7 @@ def _utility_chain() -> List[Tuple[str, str]]:
     keep the historical fixed chain.
     """
     try:
-        import brains
+        from freeda_app.runtime import brains
         out = [(c.provider, c.model) for c in brains.chain("utility")
                if c.provider in ("openrouter", "tokenharbor")]
         if out:
@@ -544,7 +544,7 @@ def _exa_research(hit: Dict[str, Any]) -> Tuple[str, List[Dict[str, str]]]:
 def _fetch_lyrics(hit: Dict[str, Any], info: Dict[str, Any]) -> Tuple[str, str]:
     """Fetch Genius lyrics only when Genius identifies the requested title and artist."""
     from freeda_app.paths import repo_root
-    script = repo_root() / "lyric_search.py"
+    script = Path(__file__).resolve().parent.parent / "workers" / "lyric_search.py"
     if not script.is_file():
         return "", "unavailable"
     query = {
@@ -781,7 +781,7 @@ _wake = threading.Event()
 
 def _wanted() -> List[Dict[str, Any]]:
     """Tracks that should have info: the shared queue first, then playlists."""
-    from . import media_store
+    from freeda_app.integrations import media_store
     d = media_store.read()
     seen, out = set(), []
     for e in d["queue"]:
@@ -828,7 +828,7 @@ def library_tags() -> Dict[str, Any]:
 
 def by_facet(kind: str, value: str, exclude: str = "") -> Dict[str, Any]:
     """Library songs (queue, Liked, playlists) in one group. Each entry has its genre ``tags`` and where it lives (``in``)."""
-    from . import media_store
+    from freeda_app.integrations import media_store
     kind = kind if kind in FACET_KINDS else "genre"
     d, data = media_store.read(), _read()
     where: Dict[str, List[str]] = {}
@@ -976,7 +976,7 @@ def ask(question: str, kind: str = "music", item: Optional[Dict[str, Any]] = Non
 
     Returns {answer, actions, done: [what happened], play: hit|None, station: id|None}.
     """
-    from . import media_store
+    from freeda_app.integrations import media_store
     question = (question or "").strip()
     if not question:
         raise RuntimeError("Ask something.")
@@ -1026,7 +1026,7 @@ def ask(question: str, kind: str = "music", item: Optional[Dict[str, Any]] = Non
 
 
 def _act(act: Dict[str, Any], kind: str, item: Optional[Dict[str, Any]], result: Dict[str, Any]) -> None:
-    from . import media_store
+    from freeda_app.integrations import media_store
     from freeda_app.integrations import mobile_media
     t = act.get("type")
     if kind == "radio":

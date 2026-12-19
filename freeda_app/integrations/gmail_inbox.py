@@ -15,7 +15,7 @@ import os
 import threading
 from typing import Any, Optional
 
-from . import gmail_client
+from freeda_app.integrations import gmail_client
 
 #: The Home inbox flag. Off means the widget keeps its demo body.
 ENV_FLAG = "FREEDA_HOME_INBOX"
@@ -55,7 +55,7 @@ def enabled() -> bool:
 def available() -> bool:
     """True when Gmail is authorized and usable. Never raises."""
     try:
-        from . import gmail_client
+        from freeda_app.integrations import gmail_client
 
         return gmail_client.is_configured()
     except Exception:  # noqa: BLE001 - an unimportable client is simply unavailable
@@ -65,7 +65,7 @@ def available() -> bool:
 def setup_hint() -> str:
     """A short, actionable reason Gmail cannot be read yet. Never raises."""
     try:
-        from . import gmail_client
+        from freeda_app.integrations import gmail_client
 
         return gmail_client.setup_hint()
     except Exception as exc:  # noqa: BLE001 - a missing client must not break Home
@@ -78,7 +78,7 @@ def _users(service):
         return service().users()
     if service is not None:
         return service.users()
-    from . import gmail_client
+    from freeda_app.integrations import gmail_client
 
     return gmail_client.build_service().users()
 

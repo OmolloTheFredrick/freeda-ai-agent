@@ -89,7 +89,7 @@ def load_config(path: str | os.PathLike | None) -> dict[str, Any]:
 
 def _bridge_module():
     """Import the bridge lazily so a flag-off run imports nothing it needs."""
-    import mobile_bridge  # noqa: PLC0415 - deliberate: the flag is checked first
+    from freeda_app.bridges import mobile_bridge  # noqa: PLC0415 - deliberate: the flag is checked first
 
     return mobile_bridge
 

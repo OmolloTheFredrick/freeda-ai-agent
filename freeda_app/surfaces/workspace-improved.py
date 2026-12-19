@@ -67,13 +67,13 @@ from freeda_app.runtime import inplace_restart
 from freeda_app.shared import macos_app
 import webview
 
-import workspace
+from freeda_app.surfaces import workspace
 from freeda_app.runtime import response_feedback
-from workspace import WorkspaceApi
+from freeda_app.surfaces.workspace import WorkspaceApi
 
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE / "workspace_improvements.html"
+SOURCE = HERE.parent.parent / "assets" / "workspace_improvements.html"
 SURFACE = "workspace-improved"
 
 
@@ -3325,7 +3325,7 @@ def _embed_ide(html: str) -> str:
     import html as _html
 
     try:
-        import ide
+        from freeda_app.surfaces import ide
 
         source = _html.escape(ide.PAGE, quote=False)
     except Exception as exc:  # pragma: no cover - the preview must still load
@@ -3701,7 +3701,7 @@ class ImprovedApi(WorkspaceApi):
             with os.fdopen(fd, "wb") as audio_file:
                 audio_file.write(raw)
             result = subprocess.run(
-                [sys.executable, str(HERE / "transcribe_mobile.py"), path],
+                [sys.executable, str(HERE.parent / "workers" / "transcribe_mobile.py"), path],
                 capture_output=True, text=True, timeout=180, check=False,
             )
             if result.returncode:
@@ -4095,7 +4095,7 @@ class ImprovedApi(WorkspaceApi):
                             slot = ((code_backend._load_sessions().get(conv) or {}).get("backends") or {}).get("opencode") or {}
                             native_id = str(slot.get("session") or "")
                             if native_id:
-                                import workspace as _workspace
+                                from freeda_app.surfaces import workspace as _workspace
                                 service = getattr(self, "_opencode_projects", None) or _workspace._OpenCodeProjectService()
                                 first_page = service.session_transcript(native_id)
                                 native_items = list(first_page.get("items") or [])

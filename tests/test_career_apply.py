@@ -321,7 +321,7 @@ def test_a_non_owner_is_refused(job, ui):
 
 
 def test_the_flag_gates_registration(monkeypatch):
-    import agent
+    from freeda_app.cli import agent
 
     def names(mode: str) -> set[str]:
         found, modules, _skipped = agent.discover_tools()

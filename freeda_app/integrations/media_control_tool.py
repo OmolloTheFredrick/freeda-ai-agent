@@ -16,7 +16,7 @@ from typing import Any, Dict
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-from . import media_store
+from freeda_app.integrations import media_store
 from freeda_app.integrations import mobile_media
 from freeda_app.shared import surface
 
@@ -248,7 +248,7 @@ class MediaControlTool(BaseTool):
                     rows = groups.get(group) or []
                     return (f"{group.capitalize()} groups in the library: " + ", ".join(
                         f"{r['tag']} ({r['count']})" for r in rows[:30]) + ".") if rows else f"No {group} groups yet."
-                from . import song_info
+                from freeda_app.integrations import song_info
                 return "The user's saved songs grouped (song counts):\n" + song_info.facet_summary(12)
             r = mobile_media.genre(genre, "", group)
             items = r["items"]
@@ -261,7 +261,7 @@ class MediaControlTool(BaseTool):
             hits = mobile_media.search("music", query)["items"][:1] if query else MediaControlTool._playing()
             if not hits:
                 return f"No songs found for {query!r}." if query else "Nothing is playing; tell me which song."
-            from . import song_info
+            from freeda_app.integrations import song_info
             return song_info.describe(song_info.get(hits[0]))
 
         if action == "history":
@@ -303,7 +303,7 @@ class MediaControlTool(BaseTool):
                 if not hits:
                     return f"No songs found for {query!r}."
                 media_store.enqueue(hits)
-                from . import song_info
+                from freeda_app.integrations import song_info
                 song_info.nudge()
                 said = f"Added {hits[0]['title']} to the shared queue (every Freeda device sees it)."
             here.emit("media", {"action": "sync"})
@@ -334,7 +334,7 @@ class MediaControlTool(BaseTool):
                 return _open_desktop_radio(key)
             if action != "play" or kind == "radio" or playlist or genre:
                 return f"On {here.label} I can only play music or video by search; {action} isn't available here."
-            import media_player
+            from freeda_app.surfaces import media_player
             return (media_player.play_music(query) if kind == "music" else media_player.play_video(query))
 
         if action == "play":

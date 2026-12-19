@@ -530,7 +530,7 @@ async def _stop(runner: asyncio.Future) -> None:
 
 def _mark_tainted(value: bool) -> None:
     try:
-        from . import memory_file_tools
+        from freeda_app.tools import memory_file_tools
 
         memory_file_tools.set_tainted(value)
     except Exception:  # noqa: BLE001 - taint is best effort

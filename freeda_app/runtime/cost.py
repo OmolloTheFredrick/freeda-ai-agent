@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 from typing import Any, Callable, Optional
 
-from . import context as ctx
+from freeda_app.runtime import context as ctx
 
 #: Output tokens to assume when a turn sets no ``max_tokens``.
 DEFAULT_OUT_TOKENS = 1000
@@ -69,7 +69,7 @@ def estimate_tokens(messages: list[dict[str, Any]],
     when available); the output side is the turn's ``max_tokens``, or a small
     default. It is deliberately an estimate — the cap is a guardrail, not a bill.
     """
-    from . import context_utils
+    from freeda_app.runtime import context_utils
 
     prompt = 0
     for message in messages or []:
@@ -104,7 +104,7 @@ def cheapest_candidate(brain: str) -> Optional[tuple[str, str]]:
     the chain has a price — the cap then stays out of the way.
     """
     try:
-        import brains
+        from freeda_app.runtime import brains
 
         candidates = brains.chain(brain)
     except Exception:  # noqa: BLE001 - a missing chain is not a cost problem
@@ -160,7 +160,7 @@ def gate(brain: str, messages: list[dict[str, Any]],
     if not info.get("needs_approval"):
         return info
     if ask is None:
-        from . import approvals
+        from freeda_app.runtime import approvals
 
         ask = approvals.request_approval
     approved = bool(ask(

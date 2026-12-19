@@ -18,7 +18,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import brains
+from freeda_app.runtime import brains
 
 TMP = Path(tempfile.mkdtemp(prefix="freeda-brain-rotation-"))
 CACHE = TMP / "brain-usage-cache.json"
@@ -279,7 +279,7 @@ check("a missing reader is not an error", brains.refresh_usage([cand("rf_off")])
 print()
 print("=== the wiring is in place ===")
 repo = Path(__file__).resolve().parents[2]
-b_src = (repo / "brains.py").read_text()
+b_src = (repo / "freeda_app" / "runtime" / "brains.py").read_text()
 l_src = (repo / "freeda_app" / "runtime" / "local_qwen_client.py").read_text()
 check("order ranks by recorded usage", "_usage_rank" in b_src)
 check("a 429 feeds the usage pool", "_record_usage_reset" in b_src)

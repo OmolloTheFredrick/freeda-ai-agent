@@ -49,7 +49,7 @@ class ListAllToolsTool(BaseTool):
     async def execute(self, call_id: str, args: dict) -> ToolResult:
         # Imported here so the agent can import this module at discovery time
         # without a circular import.
-        import agent
+        from freeda_app.cli import agent
         from freeda_app.runtime.context import MODE_TOOL_NAMES, VALID_MODES
         from freeda_app.shared import surface
 
@@ -121,7 +121,7 @@ class ListAllSkillsTool(BaseTool):
 
     async def execute(self, call_id: str, args: dict) -> ToolResult:
         try:
-            from . import skill_tools
+            from freeda_app.tools import skill_tools
         except ImportError:
             return ToolResult.text("skill catalog is not available", is_error=True)
 

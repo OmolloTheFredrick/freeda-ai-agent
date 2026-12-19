@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import context as ctx
+from freeda_app.runtime import context as ctx
 
 # A short, bare prompt with none of these markers is "trivial": a greeting or
 # acknowledgement that needs no reasoning. Only consulted when the downgrade

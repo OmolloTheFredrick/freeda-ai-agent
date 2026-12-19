@@ -19,8 +19,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from . import mpesa_balances
-from . import mpesa_store
+from freeda_app.integrations import mpesa_balances
+from freeda_app.integrations import mpesa_store
 from freeda_core import paths
 
 ENV_FLAG = "FREEDA_MPESA_MESSAGES"

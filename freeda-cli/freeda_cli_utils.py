@@ -25,6 +25,25 @@ def run(
             print(stderr, file=sys.stderr)
         raise
 
+def package_file(name: str, sub: str = "surfaces") -> "Path":
+    """The file ``freeda_app/<sub>/<name>`` regardless of layout.
+
+    Root scripts migrated into the package; the cli still launches several of
+    them as scripts. Resolving through the package means an editable install
+    needs no path guessing at all. Always returns a path — possibly one that
+    does not exist — so it can sit in a candidate list without a None check.
+    """
+    import importlib.util
+    try:
+        spec = importlib.util.find_spec(f"freeda_app.{sub}")
+    except Exception:
+        spec = None
+    if spec and spec.submodule_search_locations:
+        return Path(list(spec.submodule_search_locations)[0]) / name
+    # Checkout-layout fallback: the cli lives in <root>/freeda-cli/.
+    return Path(__file__).resolve().parent.parent / "freeda_app" / sub / name
+
+
 def port_listening(port: int, host: str = "127.0.0.1", timeout: float = 0.5) -> bool:
     try:
         with socket.create_connection((host, port), timeout=timeout):

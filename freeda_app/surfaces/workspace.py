@@ -28,6 +28,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Optional
 
+from freeda_app.paths import repo_root
 from freeda_app.integrations import gmail_inbox
 from freeda_app.integrations import outlook_inbox
 from freeda_app.integrations import m365_calendar
@@ -4426,7 +4427,7 @@ def _home_page() -> str:
     global _HOME_PAGE
     if _HOME_PAGE is None:
         try:
-            _HOME_PAGE = (Path(__file__).parent / "assets" / "workspace_home.html").read_text(
+            _HOME_PAGE = (repo_root() / "assets" / "workspace_home.html").read_text(
                 encoding="utf-8")
         except OSError:
             _HOME_PAGE = (
@@ -5113,7 +5114,7 @@ def _home_orb_page() -> str:
     import base64
 
     try:
-        import mini_orb
+        from freeda_app.surfaces import mini_orb
 
         return base64.b64encode(mini_orb.ORBCARD_PAGE.encode("utf-8")).decode("ascii")
     except Exception:  # noqa: BLE001 - the Home view must render without the orb
@@ -5423,7 +5424,7 @@ def _embed_ide(html: str) -> str:
     import html as _html
 
     try:
-        import ide
+        from freeda_app.surfaces import ide
 
         source = _html.escape(ide.PAGE, quote=False)
     except Exception as exc:  # pragma: no cover - the workspace must still load
@@ -7820,7 +7821,7 @@ class WorkspaceApi:
         the OpenCode model instead; Copilot and Codex models come from the
         backend chip, which the page already tracks.
         """
-        import brains
+        from freeda_app.runtime import brains
         from freeda_app.runtime import context as ctx
 
         mode = str(mode or "").strip().lower()
@@ -7873,7 +7874,7 @@ class WorkspaceApi:
         ``terminal`` brain and the terminal mode's tool list without moving the
         workspace's mode.
         """
-        import brains
+        from freeda_app.runtime import brains
         from freeda_app.runtime import context as ctx
 
         data: dict[str, Any] = {
@@ -7927,7 +7928,7 @@ class WorkspaceApi:
     def set_terminal_brain(self, provider: str, model: str = "") -> dict[str, Any]:
         """Make a chain candidate the terminal brain's head."""
         try:
-            import brains
+            from freeda_app.runtime import brains
 
             brains.set_head("terminal", str(provider or "").strip(),
                             model=(str(model or "").strip() or None))
@@ -7938,7 +7939,7 @@ class WorkspaceApi:
     def reset_terminal_brain(self) -> dict[str, Any]:
         """Clear the terminal brain's failure cooldowns."""
         try:
-            import brains
+            from freeda_app.runtime import brains
 
             brains.reset_cooldowns("terminal")
             return {"ok": True, **self.terminal_info()}
@@ -9375,7 +9376,7 @@ class WorkspaceApi:
 
     def _ide_api(self) -> Any:
         if self._ide is None:
-            import ide
+            from freeda_app.surfaces import ide
 
             self._ide = ide.Api(push=lambda kind, payload: self._emit(
                 "ide", {"kind": kind, "payload": payload}))

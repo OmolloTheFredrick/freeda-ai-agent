@@ -97,7 +97,7 @@ def _save_state(**changes) -> None:
 
 
 def telegram_mode(chat_id: str = "") -> str:
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
     state = _state()
     mode = None
     if chat_id:
@@ -108,7 +108,7 @@ def telegram_mode(chat_id: str = "") -> str:
 
 
 def set_telegram_mode(mode: str, chat_id: str = "") -> str:
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
     mode = str(mode or "").lower()
     if mode not in mb.PHONE_MODES:
         raise ValueError(f"unknown mode: {mode!r}")
@@ -356,7 +356,7 @@ async def _on_command(session: aiohttp.ClientSession, chat_id, text: str) -> Non
             await _send(session, chat_id,
                         f"Mode set to <b>{telegram_mode(chat)}</b>.")
     elif command == "/status":
-        import mobile_bridge as mb
+        from freeda_app.bridges import mobile_bridge as mb
         busy = "yes" if mb.any_turn_active() else "no"
         name = f"@{BOT_USERNAME}" if BOT_USERNAME else "this bot"
         await _send(session, chat_id,
@@ -474,7 +474,7 @@ class _StatusMessage:
 
 async def _run_turn(session: aiohttp.ClientSession, chat_id, text: str,
                     principal=None) -> None:
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
     if mb.client is None:
         await _send(session, chat_id, "⚠️ The model client failed to start.")
         return

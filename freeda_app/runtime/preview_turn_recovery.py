@@ -9,7 +9,7 @@ from __future__ import annotations
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from .turn_recovery_component import render_preview_document
+from freeda_app.runtime.turn_recovery_component import render_preview_document
 
 
 class PreviewHandler(BaseHTTPRequestHandler):

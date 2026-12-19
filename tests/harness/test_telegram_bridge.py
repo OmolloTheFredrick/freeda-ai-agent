@@ -31,9 +31,9 @@ import aiohttp  # noqa: E402
 from freeda_app.runtime import approvals  # noqa: E402
 from freeda_app.runtime import approval_relay  # noqa: E402
 from freeda_app.runtime import live_turn  # noqa: E402
-import mobile_bridge as mb  # noqa: E402
+from freeda_app.bridges import mobile_bridge as mb  # noqa: E402
 from freeda_app.shared import surface  # noqa: E402
-import telegram_bridge as tb  # noqa: E402
+from freeda_app.bridges import telegram_bridge as tb  # noqa: E402
 
 FAILURES: list[str] = []
 
@@ -414,7 +414,7 @@ import shutil  # noqa: E402
 import subprocess  # noqa: E402
 
 env_dir = Path(tempfile.mkdtemp(prefix="tg-env-reload-"))
-shutil.copy(Path(__file__).resolve().parents[2] / "telegram_bridge.py", env_dir / "telegram_bridge.py")
+shutil.copy(Path(__file__).resolve().parents[2] / "freeda_app" / "bridges" / "telegram_bridge.py", env_dir / "telegram_bridge.py")
 (env_dir / ".env").write_text("TELEGRAM_ALLOWED_USER_ID=111,222\n", encoding="utf-8")
 stale = {**os.environ, "TELEGRAM_ALLOWED_USER_ID": "999"}
 proc = subprocess.run(

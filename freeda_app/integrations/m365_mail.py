@@ -18,9 +18,9 @@ from typing import Any, Callable, List
 from pyclaw.agents.types import ToolResult
 
 from freeda_app.runtime import approvals
-from . import email_recipients
-from . import email_signature
-from . import m365_session
+from freeda_app.integrations import email_recipients
+from freeda_app.integrations import email_signature
+from freeda_app.integrations import m365_session
 
 #: Supported without a card.
 READONLY = ("search", "read", "labels", "profile")

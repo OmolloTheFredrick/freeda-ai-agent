@@ -258,7 +258,7 @@ def _repo_tools_config(monkeypatch):
 def test_agent_hides_the_tool_when_the_flag_is_off(monkeypatch):
     _repo_tools_config(monkeypatch)
     monkeypatch.delenv(ru.ENV_FLAG, raising=False)
-    import agent
+    from freeda_app.cli import agent
 
     names = {t.name for t in agent.select_tools({}, {}, mode="chat")[0]}
     assert "recent_updates" not in names
@@ -267,7 +267,7 @@ def test_agent_hides_the_tool_when_the_flag_is_off(monkeypatch):
 def test_agent_offers_the_tool_when_the_flag_is_on(monkeypatch):
     _repo_tools_config(monkeypatch)
     monkeypatch.setenv(ru.ENV_FLAG, "1")
-    import agent
+    from freeda_app.cli import agent
 
     names = {t.name for t in agent.select_tools({}, {}, mode="chat")[0]}
     assert "recent_updates" in names

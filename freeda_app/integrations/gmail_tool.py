@@ -30,9 +30,9 @@ from freeda_app.runtime import approvals
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-from . import email_recipients
-from . import email_signature
-from . import gmail_client
+from freeda_app.integrations import email_recipients
+from freeda_app.integrations import email_signature
+from freeda_app.integrations import gmail_client
 
 # Keep responses small enough to read in a chat turn.
 _MAX_RESULTS_CAP = 25
