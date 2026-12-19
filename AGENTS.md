@@ -230,6 +230,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Repository cleanup history | `docs/REPOCLEANUP.md` (2026-10-19 proposal, superseded) |
 | Machine and local model specs | `docs/machine-specs.txt` (owner's hardware and LM Studio note) |
 | Repository cleanup status and remaining tasks | `docs/REPO_CLEANUP_TODO.md` |
+| Structural project reference (what each part is and uses) | `docs/PROJECT_REFERENCE.md` |
 
 `docs/PROJECT_ATLAS.md` is a structural map only and is out of date on status. Do not cite it for status.
 
