@@ -10,6 +10,8 @@ by ``POST .../form/{fid}/reply`` carrying the user's answer -- and that a skip,
 a non-question form, or no UI forwards the cancel unchanged.
 """
 from __future__ import annotations
+import sys as _sys, pathlib as _pl
+_sys.path.insert(0, str(_pl.Path(__file__).resolve().parents[2]))
 
 import base64
 import http.client

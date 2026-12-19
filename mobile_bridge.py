@@ -1847,7 +1847,7 @@ def _poll_banking_notices() -> int:
     Runs in a worker thread from the notices loop: read-only on the Messages
     database, idempotent on the store. Returns how many banners were emitted.
     """
-    import mpesa_messages
+    from freeda.integrations import mpesa_messages
     import recent_notices
 
     if not mpesa_messages.enabled():
@@ -2684,7 +2684,7 @@ async def main():
             log(f"🎬 Movie link relay ready at {warmed}")
     except Exception as exc:  # noqa: BLE001 - a warm-up must not block startup
         log(f"Movie relay warm-up skipped: {type(exc).__name__}: {exc}")
-    from mpesa_gateway import create_app
+    from freeda.integrations.mpesa_gateway import create_app
     import recent_notices
     api = create_app(MPESA_TOKEN,
                      on_ingest=_on_mpesa_ingest if recent_notices.enabled() else None)

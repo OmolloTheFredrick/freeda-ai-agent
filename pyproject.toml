@@ -20,6 +20,7 @@ select = ["E9", "F63", "F7", "F82"]
 
 [tool.pytest.ini_options]
 testpaths = "tests"
+addopts = "--ignore=tests/harness"
 # Freeda's Python app is macOS-targeted: requirements.txt pins mlx*/pyobjc* and
 # cannot be installed on Linux CI runners, so Python CI jobs run static checks
 # only until the requirements split (phase R1/R3) lands.

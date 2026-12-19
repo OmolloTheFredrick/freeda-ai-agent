@@ -48,7 +48,7 @@ def create_app(token: str, on_ingest=None) -> web.Application:
         if (not isinstance(sender, str) or not isinstance(body, str) or len(body) > 4096
                 or (received_at_ms is not None and not isinstance(received_at_ms, (int, float)))):
             raise web.HTTPBadRequest(text="sender and body are required; body must be under 4096 characters")
-        import mpesa_store
+        from . import mpesa_store
         result = await asyncio.to_thread(mpesa_store.ingest, sender, body, received_at_ms)
         # A fresh transaction earns a live notice (R2). Duplicates and
         # unparsed messages do not; the phone still gets the JSON result.

@@ -55,7 +55,7 @@ load_dotenv()
 
 import prompts  # noqa: E402
 import cache  # noqa: E402
-import jira_client  # noqa: E402
+from freeda.integrations import jira_client  # noqa: E402
 import recent_work  # noqa: E402
 import mini_orb  # noqa: E402
 import macos_app  # noqa: E402

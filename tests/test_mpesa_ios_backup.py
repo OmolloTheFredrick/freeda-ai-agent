@@ -19,9 +19,9 @@ import pytest
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.keywrap import aes_key_wrap
 
-import mpesa_balances
-import mpesa_ios_backup
-import mpesa_store
+from freeda.integrations import mpesa_balances
+from freeda.integrations import mpesa_ios_backup
+from freeda.integrations import mpesa_store
 
 SENT = ("QGH7ABCD12 Confirmed. Kshs500.00 sent to JOHN DOE 0712345678 "
         "on 25/11/26 at 11:30 AM. New M-PESA balance is Kshs1,234.00.")

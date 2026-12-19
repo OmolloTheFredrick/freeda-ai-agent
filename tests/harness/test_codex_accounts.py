@@ -9,6 +9,8 @@ Run with the project venv:  .venv/bin/python test_codex_accounts.py
 Points the state file at a throwaway path so it never touches the live store.
 """
 from __future__ import annotations
+import sys as _sys, pathlib as _pl
+_sys.path.insert(0, str(_pl.Path(__file__).resolve().parents[2]))
 
 import json
 import tempfile

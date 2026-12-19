@@ -9,6 +9,8 @@ Points the usage cache and the cooldown state at throwaway files and fakes the
 chain, so it never reads provider config or touches the live stores.
 """
 from __future__ import annotations
+import sys as _sys, pathlib as _pl
+_sys.path.insert(0, str(_pl.Path(__file__).resolve().parents[2]))
 
 import json
 import tempfile

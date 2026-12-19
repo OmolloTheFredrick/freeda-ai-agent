@@ -9,6 +9,8 @@ sends SIGHUP and checks the worker came back as the *same* PID (a real in-place
 restart, not a fresh process) with its window geometry remembered.
 """
 from __future__ import annotations
+import sys as _sys, pathlib as _pl
+_sys.path.insert(0, str(_pl.Path(__file__).resolve().parents[2]))
 
 import json
 import os

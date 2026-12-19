@@ -1,7 +1,7 @@
 """Balances read out of M-PESA ecosystem SMS (M-PESA, M-Shwari, KCB, ZIIDI)."""
 from __future__ import annotations
 
-import mpesa_balances
+from freeda.integrations import mpesa_balances
 
 
 def _accounts(body: str) -> dict[str, str]:
