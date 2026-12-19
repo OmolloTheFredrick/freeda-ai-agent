@@ -29,6 +29,8 @@ Check `ls docs/` before relying on this list; it was written from the files know
 | `TASK_PLANNER_PLAN.md` | Goals/tasks track (TP1 built; TP2+ planned: due-task events, review tie-in, richer model, phone view). | Owner review; you when building it |
 | `CALENDAR_PLAN.md` | Calendar/agenda track (CAL1 built; CAL2+ planned: external sync, event recurrence, Join/prep, due-item events, phone view). | Owner review; you when building it |
 | `NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` | Implementation brief for keeping turn narration in the fold; shipped (decisions 0135, 0136). | History; kept for reference |
+| `DESKTOP_CONTROL_PLAN.md` | Voice-triggered computer use (DC0–DC3): one gated `desktop_control` tool wrapping Open Skydive's MCP server; **superseded by `DESKDIVE_PLAN.md`** (0231), nothing built. | History only |
+| `DESKDIVE_PLAN.md` | DeskDive desktop-control track (DD0–DD5): one owner-gated `deskdive` tool over DeskDive's stdio MCP server, approval per call, never bypassing DeskDive's local Confirm gate, flag `FREEDA_DESKDIVE` off. Planned. | Owner review; you when building it |
 | `decisions/` | One resolved question per file, with evidence | You; append-only (section 4) |
 | `TOOLS.md` | Registry of new tools and changes to existing tools: each entry states what it does, how it is wired, its gate, its tests, and what is UNKNOWN. | You, per tool |
 | `docs/PROJECT_ATLAS.md` | Structural map only. It is out of date on status. | Refresh structure when asked; never cite it for status |

@@ -1842,3 +1842,13 @@ Status: built 2026-12-16. Fixes the recurring
 - Open items: the phone banner depends on the open R2.1 notice handler; retention; one
   total vs the card+proposal split for Approvals.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_brief.py -q`.
+
+### DD0–DD5 — DeskDive desktop control   [status: planned]
+- Flag: `FREEDA_DESKDIVE` (default `0`) · Branch: `docs/deskdive-plan` (plan only; no code yet) · Commits: none
+- What shipped: plan only — `docs/DESKDIVE_PLAN.md` (grounded 2026-12-18 at `734ffbd`, line numbers re-checked unchanged on `main` at `b66c3ff`): one owner-gated `deskdive` tool over DeskDive's stdio MCP server via `mcp_stdio.MCPSession`, approval per call, never bypassing DeskDive's local Confirm gate; Mac surfaces only in v1; supersedes the Open Skydive plan.
+- Verification (2026-12-19): read-only grounding; no tests yet (nothing built).
+- Flag-off behaviour: unchanged (no code).
+- Decisions: 0231 (supersedes 0211).
+- Deviations from the plan: none (plan not started).
+- Open items: DD0 probe (DeskDive install, `tools/list`, Confirm-gate shape, macOS/arm64 permissions); owner answers to plan §11 Q1–Q5.
+- How to verify: read `docs/DESKDIVE_PLAN.md`.

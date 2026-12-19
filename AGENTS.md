@@ -221,6 +221,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Home inbox widget (proposed) | `docs/HOME_INBOX_WIDGET_PLAN.md`; `workspace.py` (`home_html`), `workspace_home.html` |
 | Narration retention brief (shipped: decisions 0135, 0136) | `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` |
 | Desktop app control | `docs/APP_CONTROL_PLAN.md`; `apps.py`, `app_tools.py` |
+| Voice-triggered computer use (planned; Open Skydive plan superseded by DeskDive) | `docs/DESKTOP_CONTROL_PLAN.md` (DC0–DC3; superseded), `docs/DESKDIVE_PLAN.md` (DD0–DD5); `deskdive_session.py`, `deskdive_tools.py` (planned) |
 | Voice fingerprinting (proposed) | `docs/VOICE_FINGERPRINT_PLAN.md`; `transcribe_mobile.py`, `mobile_bridge.py` (`transcribe_mobile_audio`) |
 | Code mode | `freeda_core/coding_agents/`, `code_task_tools.py`, `freeda_core/codetools.py`, `code_backend.py` |
 | Approvals | `approvals.py`, `approval_relay.py` |

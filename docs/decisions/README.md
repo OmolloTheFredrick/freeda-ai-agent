@@ -100,6 +100,9 @@ Format follows the spec: question, finding, consequence.
 - `0201-ak5-human-verdict-boundary.md` — keep the AK5 human verdict outside Freeda's worker integration until a supported approval mechanism can authorize it without granting or storing human credentials. (Renumbered from 0200, which the merged Gmail-fix decision owns.)
 - `0202-daily-brief-design.md` — the daily brief is deterministic and generated at 08:00 Africa/Nairobi by a bridge loop from existing readers (approvals + proposals, inbox, calendar, career briefing, yesterday's reflection); delivered as one banner and a Home card, behind `FREEDA_DAILY_BRIEF` (default off).
 - `0203-ak5-cli-2x-invocation.md` — AK5 2.0.3 has no per-command `--json` (uses `AK5_OUTPUT=json`), needs `/api/v1` in the CLI URL, and its board is read via `ticket list`; `freeda_core.ak5` is fixed accordingly (`_api_url`, `_stage_of`).
+- `0211-desktop-control-open-skydive.md` — desktop control wraps Open Skydive's `desktop/mcp.mjs` (six `skydive_*` tools, dry-run default) through `mcp_stdio.MCPSession` as one owner-only side-effect tool, every call approved; local Valen endpoint, pin the checkout, flag `FREEDA_DESKTOP_CONTROL` off. (Freefall unverified.)
+- `0212-voice-computer-use.md` — a phone voice turn already carries tools (`chat` ∪ `voice`), so v1 adds no intent classifier; the capability and gate live in the `desktop_control` tool.
+- `0231-deskdive-desktop-control.md` — DeskDive is Freeda's desktop-control provider (`docs/DESKDIVE_PLAN.md`, DD0–DD5), superseding 0211 (Open Skydive, never built); grounded in `mcp_stdio`/`m365_session`/`agent.select_tools`/`freeda.modes.json`/`policy`/`approvals`, with the retry hazard and the unverified macOS/Confirm-gate facts flagged.
 
 ## Template
 
