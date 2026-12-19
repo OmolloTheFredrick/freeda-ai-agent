@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>__CSS__</style></head>
+<body>
+<div id="wrap">
+  <div id="head">
+    <div style="flex:1">
+      <h1>JIRA · GTV</h1>
+      <div id="sub">starting…</div>
+    </div>
+    <div class="btns">
+      <button id="refresh" class="iconbtn" onclick="pywebview.api.refresh()" title="Refresh now"><span id="ricon">↻</span></button>
+      <button class="iconbtn" onclick="pywebview.api.close_all()" title="Close">✕</button>
+    </div>
+  </div>
+  <div id="status-bar">
+    <div class="grow" id="status">Loading…</div>
+    <div id="count" style="font-variant-numeric:tabular-nums"></div>
+  </div>
+  <div id="summary"></div>
+  <div id="scroll"></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function statusClass(cat, statusName) {
+  const name = (statusName || '').toLowerCase();
+  const c = (cat || '').toLowerCase();
+  if (c === 'done') return 'done';
+  if (name.includes('hold') || name.includes('block')) return 'hold';
+  if (name.includes('review')) return 'review';
+  if (c === 'in-flight' || c === 'indeterminate' || c === 'in progress') return 'inprogress';
+  return 'todo';
+}
+
+function priorityClass(p) {
+  const l = (p || '').toLowerCase();
+  if (l === 'highest' || l.includes('blocker') || l.includes('critical')) return 'highest';
+  if (l === 'high' || l === 'major') return 'high';
+  if (l === 'medium') return 'medium';
+  if (l === 'low' || l === 'lowest' || l === 'minor' || l === 'trivial') return 'low';
+  return '';
+}
+
+function setRefreshing(on) {
+  const b = $('refresh');
+  if (!b) return;
+  b.disabled = on;
+  b.classList.toggle('spin', on);
+}
+
+function render(data) {
+  setRefreshing(false);
+  $('sub').textContent = data.board + ' · ' + data.time;
+  $('status').textContent = data.status || '';
+  $('count').textContent = data.issues.length + ' issue' + (data.issues.length === 1 ? '' : 's');
+
+  const box = $('scroll');
+  const sum = $('summary');
+  sum.innerHTML = '';
+
+  if (data.error) {
+    box.innerHTML = '<div class="error">' + esc(data.error) + '</div>';
+    return;
+  }
+  if (!data.issues.length) {
+    box.innerHTML = '<div class="empty">Nothing in progress and assigned to you in the active sprint.</div>';
+    return;
+  }
+
+  const counts = {};
+  data.issues.forEach(it => {
+    const p = it.priority || 'None';
+    counts[p] = (counts[p] || 0) + 1;
+  });
+  sum.innerHTML = Object.entries(counts).map(([p, n]) => {
+    const pc = priorityClass(p);
+    return '<span class="pill ' + pc + '">' + esc(p) + ' · ' + n + '</span>';
+  }).join('');
+
+  let lastPriority = null;
+  box.innerHTML = data.issues.map(it => {
+    const sc = statusClass(it.status_category, it.status);
+    const pc = priorityClass(it.priority);
+
+    let divider = '';
+    if (it.priority !== lastPriority) {
+      lastPriority = it.priority;
+      divider = '<div class="divider">' + esc(it.priority || 'No priority') + '</div>';
+    }
+
+    const card =
+      '<div class="issue" data-key="' + esc(it.key) + '">' +
+        '<div class="row1"><span class="key">' + esc(it.key) + '</span>' +
+        '<span class="type">' + esc(it.type) + '</span><span class="chev">▸</span></div>' +
+        '<div class="summary">' + esc(it.summary) + '</div>' +
+        '<div class="row2">' +
+          '<span class="pill ' + sc + '">' + esc(it.status) + '</span>' +
+          (pc ? '<span class="pill ' + pc + '">' + esc(it.priority) + '</span>' : '') +
+          '<span class="pill assignee">' + esc(it.assignee) + '</span>' +
+        '</div>' +
+        '<div class="details" hidden></div>' +
+      '</div>';
+
+    return divider + card;
+  }).join('');
+
+  detailsCache = {};
+  Array.from(expanded).forEach(k => {
+    const card = document.querySelector('.issue[data-key="' + k.replace(/"/g, '') + '"]');
+    if (card) openCard(card, true); else expanded.delete(k);
+  });
+}
+
+const expanded = new Set();
+let detailsCache = {};
+
+function relTime(iso) {
+  const t = Date.parse(iso);
+  if (isNaN(t)) return '';
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + 'm ago';
+  if (s < 86400) return Math.round(s / 3600) + 'h ago';
+  if (s < 86400 * 30) return Math.round(s / 86400) + 'd ago';
+  return new Date(t).toLocaleDateString();
+}
+
+function sec(label, meta, bodyHtml) {
+  return '<div class="sec"><div class="lbl"><span>' + label + '</span>' +
+         (meta ? '<span class="meta">' + meta + '</span>' : '') +
+         '</div><div class="txt">' + bodyHtml + '</div></div>';
+}
+
+function detailsHTML(d) {
+  if (d.error) return '<div class="derr">' + esc(d.error) + '</div>';
+  const none = (t) => '<span class="none">' + t + '</span>';
+  const desc = d.description ? esc(d.description) : none('No description');
+  let comment;
+  if (d.comment) {
+    const meta = esc(d.comment.author || 'Unknown') +
+                 (d.comment.created ? ' · ' + esc(relTime(d.comment.created)) : '');
+    comment = sec('LAST COMMENT', meta, d.comment.body ? esc(d.comment.body) : none('(empty comment)'));
+  } else {
+    comment = sec('LAST COMMENT', '', none('No comments yet'));
+  }
+  return sec('DESCRIPTION', '', desc) + comment;
+}
+
+async function loadDetails(key, el) {
+  if (detailsCache[key]) { el.innerHTML = detailsHTML(detailsCache[key]); return; }
+  el.innerHTML = '<div class="loading">Loading…</div>';
+  let d;
+  try { d = await pywebview.api.get_details(key); }
+  catch (e) { d = { error: String(e) }; }
+  if (d && !d.error) detailsCache[key] = d;
+  if (expanded.has(key)) el.innerHTML = detailsHTML(d || { error: 'No response' });
+}
+
+function openCard(card, open) {
+  const key = card.dataset.key;
+  const el = card.querySelector('.details');
+  card.classList.toggle('open', open);
+  el.hidden = !open;
+  if (open) { expanded.add(key); loadDetails(key, el); }
+  else { expanded.delete(key); }
+}
+
+$('scroll').addEventListener('click', (ev) => {
+  if (ev.target.closest('.details')) return;
+  const card = ev.target.closest('.issue');
+  if (card) openCard(card, !card.classList.contains('open'));
+});
+</script>
+</body></html>

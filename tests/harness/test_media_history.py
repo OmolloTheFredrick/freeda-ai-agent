@@ -150,8 +150,19 @@ methods = {n.name for n in (common.body if common else []) if isinstance(n, ast.
 check("the bridge exposes progress()", "progress" in methods, methods)
 check("the bridge exposes resume()", "resume" in methods, methods)
 
-for page in ("music_player.py", "media_player.py"):
+def _player_src(page: str) -> str:
+    """The player's python source plus the JS/CSS assets extracted from it."""
+    stem = page[:-3]
     src = (repo / "freeda_app" / "surfaces" / page).read_text()
+    for suffix in (".js", ".css", ".html"):
+        asset = repo / "assets" / f"{stem}{suffix}"
+        if asset.is_file():
+            src += "\n" + asset.read_text()
+    return src
+
+
+for page in ("music_player.py", "media_player.py"):
+    src = _player_src(page)
     check(f"{page} reports progress", "api().progress(" in src)
     check(f"{page} asks for the resume point", "api().resume(" in src)
 
@@ -204,8 +215,8 @@ print("=== the desktop device-view fix ===")
 mp = (repo / "freeda_app" / "surfaces" / "media_player.py").read_text()
 check("_CommonApi.progress writes devices.desktop", 'set_now("desktop"' in mp)
 check("MusicApi.sync reads HUB._playing", '_playing.get(self._kind)' in mp)
-check("music player play handler flushes", 'reportProgress(true)' in (repo / "freeda_app" / "surfaces" / "music_player.py").read_text())
-check("video player play handler flushes", 'reportProgress(true)' in (repo / "freeda_app" / "surfaces" / "media_player.py").read_text())
+check("music player play handler flushes", 'reportProgress(true)' in _player_src("music_player.py"))
+check("video player play handler flushes", 'reportProgress(true)' in _player_src("media_player.py"))
 
 print()
 print("FAILURES:", FAILURES or "none")
