@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 import approvals
-import career_browser
-import career_tools
+from freeda_app.integrations import career_browser
+from freeda_app.integrations import career_tools
 from freeda_core import access, career
 from freeda_core.career import profile as prof, store, tailor
 

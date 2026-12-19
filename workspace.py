@@ -7422,7 +7422,7 @@ class WorkspaceApi:
         try:
             from freeda_core import career
             from freeda_core.career import store
-            import career_browser
+            from freeda_app.integrations import career_browser
         except Exception as exc:  # noqa: BLE001 - never break the widget
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         if not career.enabled():
@@ -7452,7 +7452,7 @@ class WorkspaceApi:
         try:
             from freeda_core import career
             from freeda_core.career import store, tailor
-            import career_browser
+            from freeda_app.integrations import career_browser
         except Exception as exc:  # noqa: BLE001 - never break the widget
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         if not career.enabled():

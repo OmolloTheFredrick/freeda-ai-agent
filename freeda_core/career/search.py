@@ -100,7 +100,7 @@ def parse_results(text: str, *, source: str = "exa", limit: int = 30) -> list[di
 async def search(query: str, *, num_results: int = 10,
                  tool: Any = None) -> list[dict[str, Any]]:
     """One Exa query through the existing tool, returned as postings."""
-    from exa_tool import ExaSearchTool  # imported lazily: subprocess wrapper
+    from freeda_app.integrations.exa_tool import ExaSearchTool  # imported lazily: subprocess wrapper
 
     runner = tool or ExaSearchTool()
     result = await runner.execute("career_search", {"query": query,

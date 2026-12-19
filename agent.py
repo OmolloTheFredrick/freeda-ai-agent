@@ -26,8 +26,8 @@ from memory_tier_tools import (  # M2: long-term memory store; M4: inbox
     MemoryInboxListTool, MemoryInboxResolveTool,
     MemorySnapshotTool, MemoryChronicleTool,
 )
-from exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
-from simple_web_search_tool import SimpleWebSearchTool
+from freeda_app.integrations.exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
+from freeda_app.integrations.simple_web_search_tool import SimpleWebSearchTool
 from mode_tool import SwitchModeTool
 from media_control_tool import MediaControlTool
 from freeda_app.integrations.mpesa_tool import MpesaTransactionsTool
@@ -224,14 +224,14 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     # Career agent (FREEDA_CAREER, default off): the tool is not registered at
     # all when the flag is off, so no mode's allowlist can offer it.
     if career.enabled():
-        from career_tools import (CareerApplyTool, CareerBriefingTool,
+        from freeda_app.integrations.career_tools import (CareerApplyTool, CareerBriefingTool,
                                   CareerJobsTool, CareerProfileTool, CareerTailorTool)
 
         ordered.extend([CareerProfileTool(), CareerJobsTool(), CareerBriefingTool(),
                         CareerTailorTool()])
         # Apply drives a real browser and submits, so it is separately gated
         # (FREEDA_CAREER_APPLY, default off).
-        import career_browser
+        from freeda_app.integrations import career_browser
 
         if career_browser.enabled():
             ordered.append(CareerApplyTool())

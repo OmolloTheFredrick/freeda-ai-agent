@@ -20,7 +20,7 @@ import webview
 import prompts
 import cache
 from local_qwen_client import APIError, LocalLMClient
-from rss import Article, fetch_techcrunch
+from freeda_app.integrations.rss import Article, fetch_techcrunch
 
 # ---------------------------------------------------------------------------
 # Configuration

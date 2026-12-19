@@ -308,7 +308,7 @@ def test_apply_start_gates_and_starts_a_thread(freeda_home, monkeypatch):
     assert api.career_apply_start(jid)["ok"] is False           # still not tailored
     _tailored(jid)
     started: list[dict] = []
-    monkeypatch.setattr("career_browser.start",
+    monkeypatch.setattr("freeda_app.integrations.career_browser.start",
                         lambda job_id, **kwargs: started.append({"job": job_id, **kwargs}))
     out = api.career_apply_start(jid, overrides={"phone": "+254711111111"})
     assert out["ok"] is True and out["status"] == "started"
@@ -318,7 +318,7 @@ def test_apply_start_gates_and_starts_a_thread(freeda_home, monkeypatch):
 
 
 def test_preview_form_returns_the_detail(freeda_home, monkeypatch):
-    import career_browser
+    from freeda_app.integrations import career_browser
 
     monkeypatch.setenv("FREEDA_CAREER", "1")
     jid = _job("https://jobs.example.com/pf", title="Senior Web Engineer", score=75)

@@ -119,7 +119,7 @@ def _from_text(url: str, text: str) -> dict[str, Any]:
 
 async def _exa_text(url: str, tool: Any) -> str:
     if tool is None:
-        from exa_tool import ExaFetchTool
+        from freeda_app.integrations.exa_tool import ExaFetchTool
 
         tool = ExaFetchTool()
     result = await tool.execute("career_link", {"url": url})
