@@ -257,3 +257,41 @@ Ordered by risk, each its own branch + owner approval:
   (5) keep the facade import at the *end* of the original module when the
   extracted module imports back from it. pytest 6 failed / 1645 passed
   throughout — baseline only.
+- **2026-12-20 (giant-splitting, phase 2 continued — the circular-pair pattern
+  replaces end-of-file imports):** eight more graduations: `mem` 932 -> 663
+  (read family to `mem_read`, aimemory migration to `mem_migrate`),
+  `freeda_cli_tv` 935 -> 646 (probe/parse pipeline to `freeda_cli_tv_probe`),
+  `context` 987 -> 685 (config discovery/normalisation to `context_config`),
+  `career_browser` 829 -> 657 (field-plan family to `career_fill`, pure and
+  acyclic), `movie_providers` 912 -> 658 (vidy cipher + provider resolution to
+  `movie_providers_upstream`), `archive` 1,049 -> 658 (read family to
+  `archive_read`, the forgetting cascade to `archive_forget`), `song_info`
+  1,061 -> 648 (tags/facets to `song_info_tags`, lyrics/research enrichment to
+  `song_info_enrich`), `gmail_tool` 784 -> 629 (MIME parsing to `gmail_mime`,
+  the tool spec as data to `gmail_spec`), `copilot_agent` 798 -> 685
+  (sdk-translation helpers + `_Turn` to `copilot_translate`) and the last
+  pinned test file `test_home_inbox` 743 -> 672 (flag + gmail-source tests to
+  `test_home_inbox_sources`). **14 files remain pinned**, all production code.
+  The session's architectural lesson, now the standard pattern: the ordered
+  end-of-file facade import breaks whenever the *leaf* is imported first
+  (partially-initialized-module ImportError), and any internal facade call to a
+  moved name bypasses the suite's monkeypatching (`test_tv_state` and
+  `test_modes_config` caught both). The codified replacement: (1) the facade
+  re-exports leaf names **lazily via PEP 562** (`__getattr__` + a name->leaf
+  map), so neither import order can circularly break; (2) leaves static-import
+  what they need back from the facade — safe because the facade never imports
+  leaves at module level; (3) internal facade calls to moved names resolve
+  through `sys.modules[__name__]` so `monkeypatch.setattr(facade, ...)`
+  keeps working — monkeypatching facade names is an established suite-wide
+  test pattern; (4) constants swept into a leaf that tests patch must move
+  back or be read through the facade at call time; (5) pure leaves with no
+  back-dependency (career_fill, gmail_mime/gmail_spec) need none of this —
+  plain top-level imports. Also: never run `ruff --fix` broadly — a
+  speculative autofix stripped needed imports across nine files and was
+  reverted wholesale; the project's lint selects only E9/F63/F7/F82 anyway.
+  (6) extracting a decorated method must carry the decorator — a stranded
+  `@staticmethod` silently corrupted the next method and dropped the class
+  attribute tests bind directly (`CopilotCodeAgent._describe`; rebind with
+  `_describe = staticmethod(_describe)` in the class body).
+  pytest 6 failed / 1645 passed throughout — baseline set only; eval_memory
+  41/41 after the archive split.
