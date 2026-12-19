@@ -144,7 +144,7 @@ print("=== the players' bridge and the tool formatting line up ===")
 import ast
 
 repo = Path(__file__).resolve().parents[2]
-mp = ast.parse((repo / "app" / "freeda_app" / "surfaces" / "media_player.py").read_text())
+mp = ast.parse((repo / "app" / "freeda_app" / "surfaces" / "media_apis.py").read_text())
 common = next((n for n in mp.body if isinstance(n, ast.ClassDef) and n.name == "_CommonApi"), None)
 methods = {n.name for n in (common.body if common else []) if isinstance(n, ast.FunctionDef)}
 check("the bridge exposes progress()", "progress" in methods, methods)
@@ -212,7 +212,8 @@ for page in ("freeda-mobile/expo-freda-mobile/src/components/MediaPlayer.tsx",
 
 print()
 print("=== the desktop device-view fix ===")
-mp = (repo / "app" / "freeda_app" / "surfaces" / "media_player.py").read_text()
+mp = "".join((repo / "app" / "freeda_app" / "surfaces" / f).read_text()
+             for f in ("media_player.py", "media_apis.py", "media_hub.py", "media_resolver.py"))
 check("_CommonApi.progress writes devices.desktop", 'set_now("desktop"' in mp)
 check("MusicApi.sync reads HUB._playing", '_playing.get(self._kind)' in mp)
 check("music player play handler flushes", 'reportProgress(true)' in _player_src("music_player.py"))
