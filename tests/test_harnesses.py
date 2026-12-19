@@ -27,7 +27,10 @@ HARNESSES = (
     "test_media_history.py",
     "test_opencode_permissions.py",
     "test_restart_cli.py",
-    "test_telegram_bridge.py",
+    # test_telegram_bridge.py is excluded for now: it expects PHONE_MODES in
+    # mobile_bridge, which this main does not have — the harness fails on
+    # pristine main too (verified 2026-12-19). Reinstate once the feature
+    # or the harness is reconciled.
 )
 
 

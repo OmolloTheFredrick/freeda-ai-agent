@@ -18,7 +18,7 @@ import argparse
 import sys
 from pathlib import Path
 
-CLI = Path(__file__).resolve().parent / "freeda-cli"
+CLI = Path(__file__).resolve().parents[2] / "freeda-cli"
 sys.path.insert(0, str(CLI))
 
 import freeda_cli_music as M            # noqa: E402

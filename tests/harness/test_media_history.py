@@ -143,7 +143,7 @@ print()
 print("=== the players' bridge and the tool formatting line up ===")
 import ast
 
-repo = Path(__file__).resolve().parent
+repo = Path(__file__).resolve().parents[2]
 mp = ast.parse((repo / "media_player.py").read_text())
 common = next((n for n in mp.body if isinstance(n, ast.ClassDef) and n.name == "_CommonApi"), None)
 methods = {n.name for n in (common.body if common else []) if isinstance(n, ast.FunctionDef)}
