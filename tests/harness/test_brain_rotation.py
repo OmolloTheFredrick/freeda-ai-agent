@@ -279,7 +279,10 @@ check("a missing reader is not an error", brains.refresh_usage([cand("rf_off")])
 print()
 print("=== the wiring is in place ===")
 repo = Path(__file__).resolve().parents[2]
-b_src = (repo / "app" / "freeda_app" / "runtime" / "brains.py").read_text()
+b_src = "".join(
+    (repo / "app" / "freeda_app" / "runtime" / f).read_text()
+    for f in ("brains.py", "brains_config.py", "brains_chains.py", "brains_health.py",
+              "brains_usage.py", "brains_probe.py"))
 l_src = (repo / "app" / "freeda_app" / "runtime" / "local_qwen_client.py").read_text()
 check("order ranks by recorded usage", "_usage_rank" in b_src)
 check("a 429 feeds the usage pool", "_record_usage_reset" in b_src)
