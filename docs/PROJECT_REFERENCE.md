@@ -186,6 +186,13 @@ Modules: profile (CV + preferences), search, score, tailor, briefing, daily, inb
 
 ## 14b. Package layout
 
+Since 2026-12-20 the repository is a **uv workspace**: the packages live in
+member directories — `core/freeda_core/`, `app/freeda_app/`, `freeda-cli/` — each
+with its own `pyproject.toml`; the root `pyproject.toml` is the virtual workspace
+root. `uv sync --all-packages --all-extras` builds the full environment; pip users
+install the compiled layers in `requirements/` (see `requirements/README.md`).
+Import paths are unchanged (`freeda_core.…`, `freeda_app.…`).
+
 Since 2026-12-19 (`feat/repo-structure`): **the root holds zero loose Python modules.**
 Every former root module lives in the installable `freeda_app` package:
 
