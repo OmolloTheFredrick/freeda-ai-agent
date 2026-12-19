@@ -2,7 +2,6 @@
  "_comment": "File-length ratchet pins (2026-12-20). Grandfathered files may only shrink; regenerate downward with scripts/check_file_length.py --shrink. Never raise a pin.",
  "pins": {
   "app/freeda_app/bridges/mobile_bridge.py": 2774,
-  "app/freeda_app/cli/agent.py": 1140,
   "app/freeda_app/cli/freeda_tui.py": 1291,
   "app/freeda_app/runtime/brains.py": 2406,
   "app/freeda_app/runtime/code_backend.py": 1391,

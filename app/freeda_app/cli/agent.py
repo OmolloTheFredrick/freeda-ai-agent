@@ -136,213 +136,6 @@ def make_model() -> "ModelConfig":
         raise
 
 # ---------------------------------------------------------------------------
-# Tool Discovery
-# ---------------------------------------------------------------------------
-SKIP_MODULES = {"base", "registry", "namespace", "runtime_context", "mcp_wrapper"}
-OPT_IN_MODULES = {"exec_tool", "process_tool", "browser_tool", "cron_tool", "message_tool", "social_tools", "send_file", "subagent_tools", "desktop_screenshot", "clipboard_tool", "memory_tools", "session_tools"}
-RISKY_NAME_WORDS = ("exec", "bash", "shell", "process", "spawn", "kill", "browser", "cron", "send")
-PREFERRED_ORDER = ("read", "write", "edit", "ls", "find", "grep", "web_fetch", "web_search")
-FACTORY_RE = re.compile(r"^(create|build|make|load|get)_\w*tools?$")
-PYCLAW_MEMORY_TOOL_NAMES = {
-    "memory_search", "memory_add", "memory_get", "memory_update_preference",
-    "memory_forget", "memory_stats",
-}
-
-def _env_set(name: str) -> set: return {x.strip().lower() for x in os.environ.get(name, "").split(",") if x.strip()}
-
-def _no_required_args(fn) -> bool:
-    try: params = inspect.signature(fn).parameters.values()
-    except (TypeError, ValueError): return False
-    return all(p.default is not p.empty or p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD) for p in params)
-
-def discover_tools():
-    found, modules, skipped = {}, {}, []
-    def add(tool, module_name):
-        name = getattr(tool, "name", None)
-        if isinstance(name, str) and name and name not in found:
-            found[name] = tool
-            modules[name] = module_name
-    for info in pkgutil.walk_packages(tools_pkg.__path__, tools_pkg.__name__ + "."):
-        short = info.name.rsplit(".", 1)[-1]
-        if short in SKIP_MODULES: continue
-        try: module = importlib.import_module(info.name)
-        except Exception as exc:
-            skipped.append((short, f"import failed: {type(exc).__name__}: {exc}"))
-            continue
-        for fname, fn in inspect.getmembers(module, inspect.isfunction):
-            if fn.__module__ != module.__name__ or not FACTORY_RE.match(fname) or not _no_required_args(fn): continue
-            try: made = fn()
-            except Exception as exc:
-                skipped.append((f"{short}.{fname}()", f"{type(exc).__name__}: {exc}"))
-                continue
-            for tool in (made if isinstance(made, (list, tuple)) else [made]):
-                if isinstance(tool, BaseTool): add(tool, short)
-        for cname, cls in inspect.getmembers(module, inspect.isclass):
-            if (cls.__module__ != module.__name__ or cls is BaseTool or inspect.isabstract(cls) or not issubclass(cls, BaseTool)): continue
-            if any(type(t) is cls for t in found.values()): continue
-            try: add(cls(), short)
-            except Exception as exc: skipped.append((f"{short}.{cname}", f"needs setup: {type(exc).__name__}: {exc}"))
-    return found, modules, skipped
-
-def select_tools(found: dict, modules: dict, mode: str = None):
-    reload_tool_config()
-    allow, exclude, only = _env_set("FREEDA_ALLOW"), _env_set("FREEDA_EXCLUDE"), _env_set("FREEDA_ONLY")
-    active, left_out = {}, []
-    for name, tool in found.items():
-        lname, mod = name.lower(), modules[name]
-        # Freeda's adapters use aimemory-mcp-server and recall/aimemory.db.
-        # Exclude PyClaw's same-named and companion memory tools so search and
-        # writes cannot silently land in ~/.pyclaw/workspace/memory.db instead.
-        if lname in PYCLAW_MEMORY_TOOL_NAMES:
-            continue
-        if only:
-            if lname in only: active[name] = tool
-            continue
-        if lname in exclude: continue
-        opt_in = mod in OPT_IN_MODULES or any(w in lname for w in RISKY_NAME_WORDS)
-        if opt_in and not any(a in lname or a in mod for a in allow):
-            left_out.append((name, mod))
-            continue
-        active[name] = tool
-    order = {n: i for i, n in enumerate(PREFERRED_ORDER)}
-    ordered = [active[n] for n in sorted(active, key=lambda n: (order.get(n, len(order)), n))]
-    # Always offer the mode switcher first (it still passes the per-mode filter).
-    ordered.insert(0, SwitchModeTool())
-    ordered.extend([JiraSearchTool(), JiraGetTool(), JiraCreateTool(), EmailTool(), MediaControlTool(),
-                    MpesaTransactionsTool()])
-    # R1 recent-updates digest. Inert unless FREEDA_RECENT_UPDATES is on: the
-    # tool is not registered at all, so no mode's allowlist can offer it.
-    if recent_updates.enabled():
-        from freeda_app.tools.recent_updates_tool import RecentUpdatesTool
-
-        ordered.append(RecentUpdatesTool())
-    # App control (FREEDA_APP_TOOL, default off): one tool to open, focus, close
-    # and inspect the desktop apps, starting with the Jira widget. When the flag
-    # is off it is not registered, so the toolset is unchanged.
-    if app_tools.enabled():
-        ordered.append(app_tools.AppTool())
-    # Career agent (FREEDA_CAREER, default off): the tool is not registered at
-    # all when the flag is off, so no mode's allowlist can offer it.
-    if career.enabled():
-        from freeda_app.integrations.career_tools import (CareerApplyTool, CareerBriefingTool,
-                                  CareerJobsTool, CareerProfileTool, CareerTailorTool)
-
-        ordered.extend([CareerProfileTool(), CareerJobsTool(), CareerBriefingTool(),
-                        CareerTailorTool()])
-        # Apply drives a real browser and submits, so it is separately gated
-        # (FREEDA_CAREER_APPLY, default off).
-        from freeda_app.integrations import career_browser
-
-        if career_browser.enabled():
-            ordered.append(CareerApplyTool())
-    # System diagnostics (FREEDA_SYSTEM_TOOL, default off): read-only vitals from
-    # the same collector the desktop System panel uses (freeda_core.sysinfo).
-    # Off means the tool is not registered, so no mode's toolset changes.
-    if sysinfo.enabled():
-        ordered.append(SystemDiagnosticsTool())
-    # Freeda memory tools
-    ordered.extend([MemorySearchTool(), MemoryAddTool()])
-    # M2 long-term memory store: the new surface beside the aliases above.
-    ordered.extend([RememberTool(), RecallTool(), MemoryUpdateTool(),
-                    MemoryInspectTool(), ForgetTool()])
-    # M4 inbox: review the proposals the extractor queues.
-    ordered.extend([MemoryInboxListTool(), MemoryInboxResolveTool()])
-    # Phase 7 (§14): on-demand snapshot and project chronicle, cached with a TTL.
-    ordered.extend([MemorySnapshotTool(), MemoryChronicleTool()])
-    # Freeda contact / working-memory tools
-    ordered.extend([
-        MasterGetTool(), MasterSetTool(),
-        ContactsSearchTool(), ContactsGetTool(), ContactsSetTool(),
-        RelationshipGetTool(), RelationshipSetTool(),
-        SelfGetTool(), SelfSetTool(),
-        # Deprecated aliases, kept for one release and logged on use.
-        IdentityGetTool(), IdentityAddTool(),
-        # M0 working memory: the new surface plus the logged legacy aliases.
-        WorkingAddTool(), WorkingGetTool(), WorkingUpdateTool(),
-        WorkingDoneTool(), WorkingClearTool(),
-        # M1 turn context.
-        ContextPinTool(), ContextStatusTool(),
-        WorkingMemoryAddTool(), WorkingMemoryGetTool(), WorkingMemoryClearTool(),
-    ])
-    # Freeda procedural memory: the reviewed skill catalog
-    ordered.extend([SkillReadTool(), SkillAddTool(), SkillUsedTool(),
-                    SkillSuggestTool(), SkillStatsTool()])
-    # Freeda meta tools: self-inspection of the toolset and skill catalog
-    ordered.extend([ListAllToolsTool(), ListAllSkillsTool()])
-    # The owner's shared status line ("what is Fred doing?") for partner/family.
-    ordered.extend([StatusSetTool(), StatusGetTool(), NotificationsTool(), RemindersTool()])
-    ordered.extend([TaskPlannerTool()])
-    ordered.extend([CalendarTool()])
-    # The owner's daily self-reflection ("what did I do today/yesterday?").
-    ordered.extend([ReflectionRunTool(), ReflectionGetTool(), BriefGetTool()])
-    # Freeda search tools
-    ordered.extend([
-        SimpleWebSearchTool(),    # Fast, built-in
-        ExaSearchTool(),       # Semantic
-        ExaFetchTool(),        # Deep page fetch
-        ExaAgentTool(),        # Deep research agent
-    ])
-    # Agent Reach tools
-    ordered.extend([
-        ReachTranscribeTool(),
-        ReachFormatTool(),
-        ReachDoctorTool(),
-    ])
-    #Freeda session management tools
-    ordered.extend([
-        SessionSummariseTool(),
-        # Phase 4: archive-backed recall takes over these names.
-        RecallSessionListTool(),
-        RecallSessionReadTool(),
-        RecallSessionSearchTool(),
-        SessionRecallTool(),
-        # Phase 5: on-demand compaction.
-        CompactNowTool(),
-    ])
-    # Phase C2 (§22): native code mode's direct project tools + the code-task
-    # family. They are inert unless FREEDA_CODE_NATIVE=1 narrows a code turn to
-    # the native toolset in combined_tools().
-    ordered.extend([
-        CodeReadTool(), CodeSearchTool(), CodeDiffTool(), GitStatusTool(),
-        CodePatchTool(),
-        CodeTaskTool(), CodeStatusTool(), CodeCancelTool(),
-    ])
-
-    # Deduplicate by name (keep first occurrence)
-    seen_names = set()
-    deduped = []
-    for t in ordered:
-        n = getattr(t, "name", "")
-        if n in seen_names:
-            continue
-        seen_names.add(n)
-        deduped.append(t)
-    ordered = deduped
-
-    mode = mode or current_mode()
-    wanted = MODE_TOOL_NAMES.get(mode, MODE_TOOL_NAMES["chat"])
-    if mode == "code" and code_native():
-        # Native code mode (§22 C2) runs on PyClaw, so the code tools must clear
-        # the empty mode allowlist; combined_tools() narrows them afterwards.
-        wanted = None
-    if wanted is not None:
-        wanted_set = set(wanted)
-        kept = []
-        for tool in ordered:
-            name = getattr(tool, "name", "")
-            if name in wanted_set:
-                kept.append(tool)
-            else:
-                left_out.append((name, f"mode:{mode}"))
-        ordered = kept
-
-    return ordered, sorted(left_out)
-
-def _describe(tool, limit: int = 70) -> str:
-    lines = (getattr(tool, "description", "") or "").strip().splitlines()
-    return (lines[0] if lines else "")[:limit]
-
-# ---------------------------------------------------------------------------
 # Prompting & OpenCode
 # ---------------------------------------------------------------------------
 def _skills_block() -> str:
@@ -357,7 +150,7 @@ TOOLS_SYSTEM_TEMPLATE = prompts.get("assistant.tools")
 
 
 def build_system_prompt(tools) -> str:
-    listing = "\n".join(f"- `{t.name}`: {_describe(t)}" for t in tools)
+    listing = "\n".join(f"- `{t.name}`: {_facade()._describe(t)}" for t in tools)
     skills = _skills_block()
     return TOOLS_SYSTEM_TEMPLATE.format(listing=listing, skills=skills)
 
@@ -409,205 +202,6 @@ def _permission_proxy(on_notice=None):
         return None
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 
-def strip_ansi(text: str) -> str: return ANSI_RE.sub("", text)
-
-# Warnings OpenCode prints to stderr but then says it is continuing past. They
-# are not why a run failed, so they must not be reported as the failure.
-# Today that is the server/client version mismatch (a bundled desktop CLI
-# serving an older server than the ``opencode`` binary on PATH).
-OPENCODE_STDERR_NOISE = re.compile(
-    r"^\s*Warning: Server at \S+ has version \S+; this client is \S+\.\s*"
-    r"Continuing anyway\.\s*$",
-    re.I)
-
-
-def opencode_stderr_detail(text: str) -> str:
-    """The part of an OpenCode stderr log that is not a "continuing" warning."""
-    lines = [ln for ln in strip_ansi(str(text or "")).splitlines()
-             if ln.strip() and not OPENCODE_STDERR_NOISE.match(ln)]
-    return "\n".join(lines).strip()
-
-# TokenHarbor's free tier rejects a single request over 4 MB (a topped-up
-# account gets 100 MB). OpenCode surfaces it as an ``AI.Error`` event or a
-# stderr line reading "This request is larger than 4 MB ...". Rotating the
-# provider key cannot help -- every key shares the cap and the whole session is
-# resent -- so the code adapter starts a fresh session instead. The markers are
-# deliberately size-specific: a bare "InvalidRequest" or "Failed to drain
-# Session" also fronts a rate limit, which is a rotation problem, not an
-# oversize one.
-OPENCODE_TOO_LARGE_MARKERS = (
-    "larger than 4 mb",
-    "larger than 100 mb",
-    "request is too large",
-    "request too large",
-    "request entity too large",
-    "payload too large",
-)
-
-
-def opencode_request_too_large(text: str) -> bool:
-    """True when an OpenCode error says the request exceeded the size cap.
-
-    Covers the provider's HTTP 413 wording ("larger than 4 MB") and the generic
-    "request too large" phrasing, whether it arrived as a JSON error event or on
-    stderr. "Failed to drain Session" is matched only next to a size hint, since
-    the same wording reports a rate limit.
-    """
-    lower = strip_ansi(str(text or "")).lower()
-    if not lower:
-        return False
-    if any(marker in lower for marker in OPENCODE_TOO_LARGE_MARKERS):
-        return True
-    return ("failed to drain session" in lower
-            and ("4 mb" in lower or "too large" in lower
-                 or "request entity" in lower))
-
-
-def _is_opencode(model: ModelConfig) -> bool:
-    mid = (getattr(model, "model_id", "") or "").lower()
-    base = (getattr(model, "base_url", "") or "").lower().strip()
-    return mid.startswith("opencode/") or base == "opencode"
-
-_ATTACH_BLOCK_RE = re.compile(r"\s*<attachments>\n(.*?)\n?</attachments>\s*$", re.S)
-_ATTACH_PATH_RE = re.compile(r'<file\b[^>]*?\bpath="([^"]*)"')
-
-def split_attachments(prompt: str) -> tuple[str, list[str]]:
-    """Pull the workspace's trailing <attachments> block out of a prompt.
-
-    Returns the prompt without the block and the attached paths that still
-    exist, so OpenCode receives them as real file parts (``--file``).
-    """
-    import html as _html
-    match = _ATTACH_BLOCK_RE.search(prompt or "")
-    if not match:
-        return prompt, []
-    paths = [_html.unescape(p) for p in _ATTACH_PATH_RE.findall(match.group(1))]
-    paths = [p for p in dict.fromkeys(paths) if p and os.path.isfile(p)][:100]
-    text = prompt[:match.start()].rstrip()
-    return (text or "See the attached files."), paths
-
-class _OpenCodeStalled(Exception):
-    """No OpenCode output within OPENCODE_IDLE_TIMEOUT."""
-
-
-class OpenCodeProcessError(RuntimeError):
-    """The local OpenCode process exited without reporting a provider error."""
-
-
-def _part_delta(seen: dict[str, str], key: str, text: str) -> str:
-    """New suffix of one cumulative per-part stream.
-
-    ``opencode run --format json`` re-sends a text/reasoning part's whole text on
-    every event, while every consumer (the phone's merge, the server journal, the
-    answer blocks) appends each payload -- so a cumulative payload doubles the
-    text. Emit only what this part has not reported yet, and nothing for a
-    re-send that adds no characters.
-    """
-    prev = seen.get(key, "")
-    if text.startswith(prev):
-        new = text[len(prev):]
-    elif prev.endswith(text):
-        new = ""
-    else:
-        new = text
-    seen[key] = text
-    return new
-
-
-def _child_session_update(event: dict) -> bool:
-    """Whether a ``run`` event belongs to a subagent's *child* session.
-
-    ``opencode run --format json`` reports every line under the prompt's own
-    session id, but a build that forwards child-session updates tags them
-    ``opencode/child-session`` (the ACP marker) or carries the child's
-    ``parentID``. A child's id must never be mistaken for the conversation's own
-    session: resuming it drops the project's file and shell tools (incident 001,
-    ``docs/INCIDENTS.md``).
-    """
-    meta = event.get("_meta")
-    if isinstance(meta, dict) and "opencode/child-session" in meta:
-        return True
-    if event.get("parentID") or event.get("parent_id") or event.get("parentId"):
-        return True
-    part = event.get("part")
-    if isinstance(part, dict):
-        pmeta = part.get("_meta")
-        if isinstance(pmeta, dict) and "opencode/child-session" in pmeta:
-            return True
-        if part.get("parentID") or part.get("parent_id") or part.get("parentId"):
-            return True
-    return False
-
-
-#: Normalized OpenCode events that mean the run's final step is done. A step
-#: that stopped only to call a tool is *not* final; its reason says so.
-STEP_FINISH_KINDS = {"step_finish", "step_finished", "session.step.ended"}
-STEP_DONE_KINDS = {"session.idle", "idle",
-                   "session.completed", "session.execution.succeeded"}
-#: Finish reasons that mean more work follows in the same run.
-STEP_CONTINUE_REASONS = {"tool-calls", "tool_calls", "unknown"}
-
-
-def _step_reason(part: dict, event: dict) -> str:
-    """The step's finish reason, from whichever slot OpenCode used."""
-    reason = part.get("reason", part.get("finish",
-                  event.get("reason", event.get("finish"))))
-    if isinstance(reason, dict):
-        reason = (reason.get("normalized") or reason.get("category")
-                  or reason.get("raw") or "")
-    return str(reason or "").lower().replace("_", "-")
-
-
-def _final_step(kind: str, part: dict, event: dict) -> bool:
-    """True when this OpenCode event ends the turn's final step."""
-    if kind in STEP_FINISH_KINDS:
-        return _step_reason(part, event) not in STEP_CONTINUE_REASONS
-    return kind in STEP_DONE_KINDS
-
-
-def _is_delegation_tool(name: str) -> bool:
-    """Recognise OpenCode's task/agent tools for the temporary wait barrier."""
-    normal = str(name or "").strip().lower().replace("-", "_")
-    return normal in {"task", "subagent", "sub_agent", "delegate", "spawn_agent"} or any(
-        marker in normal for marker in ("subagent", "sub_agent", "delegate_task"))
-
-
-def _signal_process_group(pid: int, sig: int) -> None:
-    """Signal a run's process group, ignoring a group that has already exited."""
-    try:
-        os.killpg(int(pid), sig)
-    except (ProcessLookupError, PermissionError):
-        pass
-    except (OSError, ValueError):
-        pass
-
-
-async def _stop_process_tree(proc, grace: float = OPENCODE_STOP_GRACE) -> bool:
-    """Stop a run and every process it spawned; True once its group is gone.
-
-    ``opencode`` spawns shell/tool children. Killing only the direct CLI child
-    left a descendant running after the UI had closed the turn (incident 009),
-    so the run is started as its own session/process-group leader (``pid`` is
-    the group id) and the whole group is signalled here: SIGTERM, a bounded
-    grace, then SIGKILL for anything that ignored the polite stop. Cancellation
-    is caught so the kill still happens while the enclosing turn is unwinding.
-    """
-    pid = getattr(proc, "pid", None)
-    if not pid:
-        return True
-    _signal_process_group(pid, signal.SIGTERM)
-    try:
-        await asyncio.wait_for(proc.wait(), grace)
-    except BaseException:  # noqa: BLE001 - timeout or this task being cancelled
-        pass
-    _signal_process_group(pid, signal.SIGKILL)
-    try:
-        await proc.wait()
-    except BaseException:  # noqa: BLE001
-        pass
-    return proc.returncode is not None
-
-
 async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                           cwd: str | None = None, session: str | None = None,
                           principal: str = "", tier: str = ""):
@@ -618,7 +212,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
     ``tier`` are handed to the child as ``FREEDA_PRINCIPAL``/``FREEDA_TIER`` for
     its own logging only -- enforcement lives in the adapters (spec 22.1).
     """
-    prompt, files = split_attachments(prompt)
+    prompt, files = _facade().split_attachments(prompt)
     cmd = ["opencode", "run"]
     if getattr(model, "model_id", ""):
         cmd += ["--model", model.model_id]
@@ -695,7 +289,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
     # carries only a "continuing" warning on stderr; this is the real reason.
     provider_error = ""
     # Whole text already reported per text/reasoning part, so a cumulative
-    # re-send is reduced to its new suffix (see ``_part_delta``).
+    # re-send is reduced to its new suffix (see ``_facade()._part_delta``).
     text_seen: dict[str, str] = {}
     reason_seen: dict[str, str] = {}
     # The prompt's own session id, taken from the first session the run reports.
@@ -720,7 +314,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             event = json.loads(line)
         except (TypeError, ValueError):
             # Older OpenCode builds may ignore --format and print plain text.
-            yield ("text", strip_ansi(line) + "\n")
+            yield ("text", _facade().strip_ansi(line) + "\n")
             return
         if not isinstance(event, dict):
             return
@@ -729,9 +323,9 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         part = event.get("part") if isinstance(event.get("part"), dict) else {}
         state = part.get("state") if isinstance(part.get("state"), dict) else {}
         session_id = event.get("sessionID") or event.get("session_id")
-        if session_id and not _child_session_update(event):
+        if session_id and not _facade()._child_session_update(event):
             # First-wins: the run's own session is the first id it reports; any
-            # later id belongs to a subagent child (see ``_child_session_update``).
+            # later id belongs to a subagent child (see ``_facade()._child_session_update``).
             if not root_session_id:
                 root_session_id = str(session_id)
                 yield ("session", root_session_id)
@@ -740,7 +334,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             part_text = part.get("text")
             if isinstance(part_text, str):
                 key = str(part.get("id") or event.get("partID") or "text")
-                text = _part_delta(text_seen, key, part_text)
+                text = _facade()._part_delta(text_seen, key, part_text)
             else:
                 # A true delta (no per-part cumulative text): pass it through.
                 raw_text = event.get("text", event.get("delta", ""))
@@ -751,7 +345,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             part_text = part.get("text")
             if isinstance(part_text, str):
                 key = str(part.get("id") or event.get("partID") or "reasoning")
-                text = _part_delta(reason_seen, key, part_text)
+                text = _facade()._part_delta(reason_seen, key, part_text)
             else:
                 raw_text = event.get("text", event.get("delta", ""))
                 text = raw_text if isinstance(raw_text, str) else ""
@@ -771,7 +365,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             args = state.get("input", part.get("input", event.get("input")))
             if call_id not in started_tools and call_id not in finished_tools:
                 started_tools.add(call_id)
-                if _is_delegation_tool(name):
+                if _facade()._is_delegation_tool(name):
                     active_delegations[call_id] = name
                     yield ("delegation_start", {
                         "call_id": call_id, "name": name,
@@ -806,7 +400,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                 error = error.get("message") or json.dumps(error, ensure_ascii=False)
             provider_error = f"opencode error: {error}"
             yield ("error", provider_error)
-        if not _child_session_update(event) and _final_step(kind, part, event):
+        if not _facade()._child_session_update(event) and _facade()._final_step(kind, part, event):
             # OpenCode finished its final step (or the session went idle): the
             # turn's answer is complete. Stop reading now and let the caller
             # close the turn, rather than waiting out the idle watchdog or the
@@ -836,7 +430,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                     if remaining <= 0:
                         raise asyncio.TimeoutError
                     if stalled():
-                        raise _OpenCodeStalled
+                        raise _facade()._OpenCodeStalled
                     if waker.done():
                         waker = asyncio.ensure_future(wake.wait())
                     await asyncio.wait({reader, waker}, timeout=min(remaining, 5.0),
@@ -874,11 +468,11 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
                 rc = await proc.wait()
         err = (await stderr_task).decode("utf-8", "replace") if not finished else ""
         if rc != 0:
-            detail = opencode_stderr_detail(err)[:300]
+            detail = _facade().opencode_stderr_detail(err)[:300]
             if detail:
                 yield ("error", f"opencode failed: {detail}")
             elif not provider_error:
-                raise OpenCodeProcessError(
+                raise _facade().OpenCodeProcessError(
                     f"OpenCode exited with code {rc} without stderr output. "
                     "This points to a local OpenCode or saved-session failure, "
                     "not an API-key failure."
@@ -888,7 +482,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             # error event; keep that, rather than the misleading warning.
     except asyncio.TimeoutError:
         yield ("error", f"opencode timed out after {OPENCODE_TIMEOUT:.0f}s")
-    except _OpenCodeStalled:
+    except _facade()._OpenCodeStalled:
         yield ("error", f"opencode timed out: no output for {OPENCODE_IDLE_TIMEOUT:.0f}s")
     finally:
         # Runs on normal end, timeout, and cancellation (Stop). Cancellation
@@ -900,7 +494,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
             proxy.close()
         # Stop the run's whole process group, not just the CLI child: a shell or
         # tool descendant must not survive the turn (incident 009).
-        await _stop_process_tree(proc)
+        await _facade()._stop_process_tree(proc)
 
 WORKING_TOOL_NAMES = {
     "working_add", "working_get", "working_update", "working_done",
@@ -912,7 +506,7 @@ WORKING_TOOL_NAMES = {
 def tool_result_text(result, limit=8000):
     """Flatten a PyClaw ``tool_end`` payload into ``(text, is_error)``."""
     if not isinstance(result, dict):
-        return _short("" if result is None else result, limit), False
+        return _facade()._short("" if result is None else result, limit), False
     is_error = bool(result.get("is_error"))
     blocks = result.get("content")
     parts = []
@@ -931,7 +525,7 @@ def tool_result_text(result, limit=8000):
         # plan_step-style payloads ({"step": ..., "progress": ...}) have no
         # content blocks; show the raw dict rather than nothing.
         text = json.dumps(result, indent=2, ensure_ascii=False)
-    return _short(text, limit), is_error
+    return _facade()._short(text, limit), is_error
 
 
 def tool_call_args(session, tool_call_id):
@@ -984,9 +578,9 @@ async def chat(prompt: str, session, tools, model, debug: bool = False) -> str:
     Routes to `opencode run` for the opencode provider, and to the PyClaw
     agent loop for every other provider (lmstudio, tokenharbor, openrouter).
     Returns the concatenated visible assistant text, with reasoning blocks
-    stripped by ReasoningFilter.
+    stripped by _facade().ReasoningFilter.
     """
-    if _is_opencode(model):
+    if _facade()._is_opencode(model):
         full_text = ""
         async for kind, payload in stream_opencode(prompt, model, cont=OPENCODE_CONTINUE):
             if kind == "text": full_text += payload
@@ -995,20 +589,20 @@ async def chat(prompt: str, session, tools, model, debug: bool = False) -> str:
 
     # PyClaw path: same event handling as the TUI's run_turn, but collecting
     # the final text into a single string for the caller.
-    filt = ReasoningFilter(hold=(THINK_MODE != "stream"))
+    filt = _facade().ReasoningFilter(hold=(_facade().THINK_MODE != "stream"))
     parts: list[str] = []
     system = build_system_prompt(tools)
     async for event in run_agent(prompt=prompt, session=session, model=model,
                                  system_prompt=system, tools=tools):
         etype = str(getattr(event, "type", "") or "").lower()
         if debug:
-            print(f"[event] {etype} {_short(_event_dict(event))}", flush=True)
-        delta = _first(event, "delta", "text")
-        if etype in TEXT_EVENTS and delta:
+            print(f"[event] {etype} {_facade()._short(_facade()._event_dict(event))}", flush=True)
+        delta = _facade()._first(event, "delta", "text")
+        if etype in _facade().TEXT_EVENTS and delta:
             visible = filt.feed(delta)
             if visible:
                 parts.append(visible)
-        elif etype in DONE_EVENTS:
+        elif etype in _facade().DONE_EVENTS:
             if delta and not parts:
                 parts.append(filt.feed(delta))
             parts.append(filt.end_segment())
@@ -1021,120 +615,23 @@ async def chat(prompt: str, session, tools, model, debug: bool = False) -> str:
 SESSION_DIR = Path.home() / ".pyclaw" / "sessions"
 SESSION_DIR.mkdir(parents=True, exist_ok=True)
 SESSION_FILE = SESSION_DIR / "freeda.jsonl"
-DEBUG_LOG = Path.home() / ".pyclaw" / "freeda_debug.log"
 
-def get_session(persist: bool = True) -> SessionManager:
-    if persist:
-        session = SessionManager.open(SESSION_FILE)
-        if not SESSION_FILE.exists() or SESSION_FILE.stat().st_size == 0: session.write_header()
-        return session
-    return SessionManager.in_memory()
-
-class ReasoningFilter:
-    OPEN, CLOSE = "<think>", "</think>"
-    def __init__(self, hold: bool) -> None:
-        self.hold = hold
-        self.reasoning_segments = 0
-        self.reset()
-    def reset(self) -> None:
-        self.buf = ""
-        self.inside = False
-        self.decided = False
-    @property
-    def holding(self) -> bool: return self.hold and not self.decided
-    @property
-    def hiding(self) -> bool: return self.holding or self.inside
-    @staticmethod
-    def _partial(buf: str, tag: str) -> int:
-        for n in range(min(len(tag) - 1, len(buf)), 0, -1):
-            if tag.startswith(buf[-n:]): return n
-        return 0
-    def feed(self, text: str) -> str:
-        self.buf += text
-        out = []
-        while True:
-            if self.holding:
-                i = self.buf.find(self.CLOSE)
-                if i == -1: break
-                self.buf = self.buf[i + len(self.CLOSE):]
-                self.decided = True
-                self.reasoning_segments += 1
-                continue
-            if self.inside:
-                i = self.buf.find(self.CLOSE)
-                if i == -1:
-                    self.buf = self.buf[len(self.buf) - self._partial(self.buf, self.CLOSE):]
-                    break
-                self.buf = self.buf[i + len(self.CLOSE):]
-                self.inside = False
-                continue
-            i, k = self.buf.find(self.OPEN), self.buf.find(self.CLOSE)
-            if k != -1 and (i == -1 or k < i):
-                out.append(self.buf[:k])
-                self.buf = self.buf[k + len(self.CLOSE):]
-                self.reasoning_segments += 1
-                continue
-            if i != -1:
-                out.append(self.buf[:i])
-                self.buf = self.buf[i + len(self.OPEN):]
-                self.inside = True
-                continue
-            keep = max(self._partial(self.buf, self.OPEN), self._partial(self.buf, self.CLOSE))
-            emit = self.buf[: len(self.buf) - keep]
-            if emit: out.append(emit)
-            self.buf = self.buf[len(self.buf) - keep:]
-            break
-        return "".join(out)
-    def end_segment(self) -> str:
-        rest = "" if self.inside else self.buf
-        self.reset()
-        return rest
-
-THINK_MODE = os.environ.get("FREEDA_THINK_MODE", "hold").lower()
-TEXT_EVENTS = {"message_update", "delta", "text_delta", "text", "content_delta"}
-TOOL_START = {"tool_start", "tool_call", "tool_use", "tool_execution_start"}
-TOOL_END = {"tool_result", "tool_end", "tool_execution_end"}
-ERROR_EVENTS = {"error"}
-DONE_EVENTS = {"done", "final", "message_complete", "turn_complete"}
-DEBUG = os.environ.get("FREEDA_DEBUG") == "1"
+# Re-exported lazily (PEP 562): the leaves reach helpers back in this module,
+# so top-level imports here would circularly break a direct leaf import.
+_LEAF_NAMES = {'FACTORY_RE': 'freeda_app.cli.agent_tools', 'OPT_IN_MODULES': 'freeda_app.cli.agent_tools', 'PREFERRED_ORDER': 'freeda_app.cli.agent_tools', 'PYCLAW_MEMORY_TOOL_NAMES': 'freeda_app.cli.agent_tools', 'RISKY_NAME_WORDS': 'freeda_app.cli.agent_tools', 'SKIP_MODULES': 'freeda_app.cli.agent_tools', '_describe': 'freeda_app.cli.agent_tools', '_env_set': 'freeda_app.cli.agent_tools', '_no_required_args': 'freeda_app.cli.agent_tools', 'discover_tools': 'freeda_app.cli.agent_tools', 'select_tools': 'freeda_app.cli.agent_tools', 'OpenCodeProcessError': 'freeda_app.cli.agent_opencode', '_OpenCodeStalled': 'freeda_app.cli.agent_opencode', '_child_session_update': 'freeda_app.cli.agent_opencode', '_final_step': 'freeda_app.cli.agent_opencode', '_is_delegation_tool': 'freeda_app.cli.agent_opencode', '_is_opencode': 'freeda_app.cli.agent_opencode', '_part_delta': 'freeda_app.cli.agent_opencode', '_signal_process_group': 'freeda_app.cli.agent_opencode', '_step_reason': 'freeda_app.cli.agent_opencode', '_stop_process_tree': 'freeda_app.cli.agent_opencode', 'opencode_request_too_large': 'freeda_app.cli.agent_opencode', 'opencode_stderr_detail': 'freeda_app.cli.agent_opencode', 'split_attachments': 'freeda_app.cli.agent_opencode', 'strip_ansi': 'freeda_app.cli.agent_opencode', 'DEBUG': 'freeda_app.cli.agent_session', 'DEBUG_LOG': 'freeda_app.cli.agent_session', 'DONE_EVENTS': 'freeda_app.cli.agent_session', 'ERROR_EVENTS': 'freeda_app.cli.agent_session', 'ReasoningFilter': 'freeda_app.cli.agent_session', 'TEXT_EVENTS': 'freeda_app.cli.agent_session', 'THINK_MODE': 'freeda_app.cli.agent_session', 'TOOL_END': 'freeda_app.cli.agent_session', 'TOOL_START': 'freeda_app.cli.agent_session', '_event_dict': 'freeda_app.cli.agent_session', '_first': 'freeda_app.cli.agent_session', '_short': 'freeda_app.cli.agent_session', 'get_session': 'freeda_app.cli.agent_session'}
 
 
-def _first(event, *attrs):
-    for a in attrs:
-        value = getattr(event, a, None)
-        if value:
-            return value
-    return None
+def __getattr__(name):
+    leaf = _LEAF_NAMES.get(name)
+    if leaf is not None:
+        import importlib
+        return getattr(importlib.import_module(leaf), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-def _event_dict(event) -> dict:
-    for attr in ("model_dump", "dict"):
-        fn = getattr(event, attr, None)
-        if callable(fn):
-            try:
-                return fn()
-            except Exception:
-                pass
-    return dict(getattr(event, "__dict__", {"repr": repr(event)}))
 
-def _short(value, limit: int = 160) -> str:
-    text = str(value)
-    return text if len(text) <= limit else text[:limit] + "…"
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
-async def main() -> None:
-    if not sys.stdout.isatty():
-        print("Freeda needs an interactive terminal.")
-        return
-    print("\033[2mStarting Freeda…\033[0m", flush=True)
-    found, modules, skipped = discover_tools()
-    tools, left_out = select_tools(found, modules)
-    model = make_model()
-    persist = os.environ.get("FREEDA_FRESH_SESSION", "0") != "1"
-    session = get_session(persist=persist)
-    await FreedaTUI(tools, left_out, model, session, persist).run()
-
-if __name__ == "__main__":
-    try: asyncio.run(main())
-    except KeyboardInterrupt: pass
+def _facade():
+    """This module as a module object: internal calls to the leaves'
+    re-exported names resolve through the facade so tests that monkeypatch
+    them keep working."""
+    import sys
+    return sys.modules[__name__]
