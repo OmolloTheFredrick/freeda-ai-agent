@@ -9,6 +9,8 @@ next turn after the file was written) and the block is restored.
     python backfill_attachments.py --write    # rewrite the logs
 """
 from __future__ import annotations
+import sys as _sys, pathlib as _pl
+_sys.path.insert(0, str(_pl.Path(__file__).resolve().parents[1]))
 
 import json
 import sys
