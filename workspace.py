@@ -7845,7 +7845,7 @@ class WorkspaceApi:
                     print(f"[workspace] opencode next model: {exc}", flush=True)
             if not info["opencode"]:
                 try:
-                    import opencode_model
+                    from freeda_app.runtime import opencode_model
 
                     info["opencode"] = opencode_model.get_opencode_model() or ""
                 except Exception as exc:
