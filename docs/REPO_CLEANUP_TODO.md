@@ -1,5 +1,12 @@
 # Repository cleanup — status and remaining work
 
+> **2026-12-19 update (branch `feat/repo-structure`, not yet merged):** root structure
+> pass one landed — prototypes/experiments/icon scripts moved out of root, harnesses
+> in `tests/harness/`, `freeda_app/integrations/` package started (mpesa + jira),
+> `freeda.config.json` untracked, `pyproject.toml` is the config home. Test counts:
+> 9 failed / 1641 passed, the same 9 failures as pristine main (all pre-existing).
+> See `docs/PYTHON_ROBUSTNESS_PLAN.md` execution log.
+
 **Prepared:** 2026-12-07 · **Basis:** the 2026-12-07 cleanup pass (main `e6e1eaf`)
 **Companion:** `docs/REPOCLEANUP.md` (superseded history), `docs/CHANGELOG.md`
 **Authority:** this is a working task list, not a plan of record. Phase status still lives in
