@@ -181,7 +181,9 @@ def test_role_detail_refuses_flag_off_and_unknown(freeda_home, monkeypatch):
 def test_home_host_routes_the_role_detail_request(freeda_home):
     from pathlib import Path
 
-    js = ((Path(workspace.__file__).parent.parent.parent / "assets" / "workspace_improvements.html")
+    from freeda_app.paths import repo_root
+
+    js = ((repo_root() / "assets" / "workspace_improvements.html")
           .read_text(encoding="utf-8"))
     assert "msg.action === 'detail'" in js
     assert "career_role_detail" in js

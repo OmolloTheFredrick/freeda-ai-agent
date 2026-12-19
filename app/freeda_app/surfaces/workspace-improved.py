@@ -74,7 +74,7 @@ from freeda_app.paths import repo_root
 
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parent.parent / "assets" / "workspace_improvements.html"
+SOURCE = repo_root() / "assets" / "workspace_improvements.html"
 SURFACE = "workspace-improved"
 
 

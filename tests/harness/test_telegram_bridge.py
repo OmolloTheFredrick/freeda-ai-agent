@@ -414,7 +414,7 @@ import shutil  # noqa: E402
 import subprocess  # noqa: E402
 
 env_dir = Path(tempfile.mkdtemp(prefix="tg-env-reload-"))
-shutil.copy(Path(__file__).resolve().parents[2] / "freeda_app" / "bridges" / "telegram_bridge.py", env_dir / "telegram_bridge.py")
+shutil.copy(Path(__file__).resolve().parents[2] / "app" / "freeda_app" / "bridges" / "telegram_bridge.py", env_dir / "telegram_bridge.py")
 (env_dir / ".env").write_text("TELEGRAM_ALLOWED_USER_ID=111,222\n", encoding="utf-8")
 stale = {**os.environ, "TELEGRAM_ALLOWED_USER_ID": "999"}
 proc = subprocess.run(

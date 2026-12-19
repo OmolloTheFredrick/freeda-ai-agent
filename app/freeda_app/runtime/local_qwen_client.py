@@ -771,7 +771,7 @@ def _agent() -> Any:
     with _agent_lock:
         if _agent_module is None:
             from freeda_app.paths import repo_root
-            path = Path(os.environ.get("FREEDA_AGENT_PATH") or (repo_root() / "freeda_app" / "cli" / "agent.py"))
+            path = Path(os.environ.get("FREEDA_AGENT_PATH") or (repo_root() / "app" / "freeda_app" / "cli" / "agent.py"))
             if not path.exists():
                 raise APIError(f"agent.py not found at {path} (set FREEDA_AGENT_PATH to its location).")
             spec = importlib.util.spec_from_file_location("freeda_agent", path)

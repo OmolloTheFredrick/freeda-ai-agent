@@ -33,7 +33,7 @@ def _begin(session: str = "c-1", prompt: str = "do the thing") -> str:
 
 
 def _improved_workspace():
-    source = Path(__file__).resolve().parents[1] / "freeda_app" / "surfaces" / "workspace-improved.py"
+    source = Path(__file__).resolve().parents[1] / "app" / "freeda_app" / "surfaces" / "workspace-improved.py"
     spec = importlib.util.spec_from_file_location("workspace_improved_recovery_test", source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

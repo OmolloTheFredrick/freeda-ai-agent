@@ -35,7 +35,7 @@ DEFAULT_OPENCODE_MODEL = "opencode/beam-free"
 ENV_VAR_NAME = "FREEDA_OPENCODE_MODEL"
 
 # Candidate locations for the project's .env, nearest first.
-_ENV_SEARCH = (Path.cwd(), Path(__file__).resolve().parent.parent.parent,
+_ENV_SEARCH = (Path.cwd(), Path(__file__).resolve().parents[3],
                Path.home() / "Documents" / "Agentic Work" / "freeda-ai")
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import struct
 import zlib
+from pathlib import Path
 
 
 def _chunks(data: bytes):

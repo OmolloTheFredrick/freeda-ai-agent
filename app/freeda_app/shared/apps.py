@@ -36,7 +36,7 @@ from freeda_app.paths import repo_root as _repo_root
 _ROOT = str(_repo_root())
 #: App scripts migrated into freeda_app/surfaces; the launcher fan, process
 #: matching and spawns all resolve them there.
-_SURFACES = os.path.join(_ROOT, "freeda_app", "surfaces")
+_SURFACES = os.path.join(_ROOT, "app", "freeda_app", "surfaces")
 _LOG_DIR = os.path.join(os.path.expanduser("~"), ".freeda", "logs")
 _COMMAND_DIR = os.path.join(os.path.expanduser("~"), ".freeda")
 _FREEDA_SCRIPT = "freeda.py"

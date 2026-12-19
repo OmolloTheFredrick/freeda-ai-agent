@@ -41,7 +41,7 @@ def package_file(name: str, sub: str = "surfaces") -> "Path":
     if spec and spec.submodule_search_locations:
         return Path(list(spec.submodule_search_locations)[0]) / name
     # Checkout-layout fallback: the cli lives in <root>/freeda-cli/.
-    return Path(__file__).resolve().parent.parent / "freeda_app" / sub / name
+    return Path(__file__).resolve().parent.parent / "app" / "freeda_app" / sub / name
 
 
 def port_listening(port: int, host: str = "127.0.0.1", timeout: float = 0.5) -> bool:

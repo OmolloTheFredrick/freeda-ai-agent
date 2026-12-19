@@ -58,7 +58,7 @@ def _load_opencode_model():
     for root in _candidate_roots():
         candidate = root / "opencode_model.py"
         if not candidate.is_file():
-            packaged = root / "freeda_app" / "runtime" / "opencode_model.py"
+            packaged = root / "app" / "freeda_app" / "runtime" / "opencode_model.py"
             if packaged.is_file():
                 candidate = packaged
         if candidate.is_file():

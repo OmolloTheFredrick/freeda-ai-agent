@@ -30,6 +30,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# Test modules import each other as flat siblings (``from test_access import
+# SAMPLE``). pytest's importlib import mode does not put the test directory on
+# sys.path, so add it here once; harmless under the default prepend mode.
+TESTS_DIR = str(Path(__file__).resolve().parent)
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
+
 #: Every ``~/.freeda``-rooted store the suite may reach, and its file under the
 #: throwaway state root. Each name is a documented env override on its module.
 _ISOLATED_STATE_ENV = {

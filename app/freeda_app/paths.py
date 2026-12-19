@@ -3,7 +3,7 @@
 A few things stay at the checkout root by design (the ``freeda-cli``
 directory, the ``.env`` file, the ``assets/`` folder). A module inside the
 package cannot find them relative to itself; this is the one place that
-knows the checkout root is the package's parent. ``FREEDA_REPO_ROOT``
+knows the checkout root is two levels up (app/freeda_app/paths.py). ``FREEDA_REPO_ROOT``
 overrides for unusual layouts.
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ def repo_root() -> Path:
     override = os.environ.get("FREEDA_REPO_ROOT")
     if override:
         return Path(override).expanduser().resolve()
-    return Path(__file__).resolve().parent.parent
+    return Path(__file__).resolve().parents[2]
 
 
 def asset_path(filename: str) -> "Path | None":

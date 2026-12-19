@@ -18,7 +18,7 @@ from pathlib import Path
 MAX_LINES = 700
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = Path(__file__).with_name("file_length_baseline.json")
-SCAN_DIRS = ("freeda_app", "freeda_core", "freeda-cli", "scripts", "tests", "prototypes")
+SCAN_DIRS = ("app", "core", "freeda-cli", "scripts", "tests", "prototypes")
 
 
 def _pins() -> dict[str, int]:

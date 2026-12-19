@@ -67,7 +67,7 @@ def _locate_workspace() -> Optional[Path]:
     """The freeda-ai checkout (the dir holding the freeda_app package)."""
     for root in _candidate_roots():
         try:
-            if (root / "freeda_app" / "runtime" / "brains.py").is_file():
+            if (root / "app" / "freeda_app" / "runtime" / "brains.py").is_file():
                 return root
         except OSError:
             continue
@@ -89,7 +89,7 @@ def _load_module(name: str) -> Optional[Any]:
         candidate = root / f"{name}.py"
         if not candidate.is_file():
             for sub in ("runtime", "shared", "tools", "integrations"):
-                packaged = root / "freeda_app" / sub / f"{name}.py"
+                packaged = root / "app" / "freeda_app" / sub / f"{name}.py"
                 if packaged.is_file():
                     candidate = packaged
                     break

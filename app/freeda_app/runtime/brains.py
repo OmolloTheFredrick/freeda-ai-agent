@@ -199,12 +199,12 @@ def _repo_dir() -> Path:
     here = Path(__file__).resolve()
     # The package layout: freeda_app/runtime/brains.py -> the checkout root is
     # two parents up and holds freeda_app/ plus the config files.
-    candidate = here.parents[2]
-    if (candidate / "freeda_app").is_dir():
+    candidate = here.parents[3]
+    if (candidate / "app" / "freeda_app").is_dir():
         return candidate
     start = Path.cwd().resolve()
     for base in (start, *start.parents):
-        if (base / "freeda_app").is_dir() and (base / "pyproject.toml").is_file():
+        if (base / "app" / "freeda_app").is_dir() and (base / "pyproject.toml").is_file():
             return base
     fallback = Path.home() / "Documents" / "Agentic Work" / "freeda-ai"
     return fallback if fallback.is_dir() else here

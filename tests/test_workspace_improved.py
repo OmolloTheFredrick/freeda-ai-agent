@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "freeda_app" / "surfaces" / "workspace-improved.py"
+SOURCE = ROOT / "app" / "freeda_app" / "surfaces" / "workspace-improved.py"
 
 
 def _module():
@@ -391,7 +391,7 @@ def test_completion_recovers_the_saved_final_reply_before_closing(improved):
     assert "updatedAt >= activeTurnStartedAt - 2000" in matcher
     done = js.split("else if (kind === 'done') {", 1)[1].split("else if (kind === 'mode')", 1)[0]
     assert "settleAssistantFromBridge.call(this, finishing, true)" in done
-    source = (ROOT / "freeda_app" / "surfaces" / "workspace.py").read_text()
+    source = (ROOT / "app" / "freeda_app" / "surfaces" / "workspace.py").read_text()
     run = source.split("    def _run(self, text: str) -> None:", 1)[1].split(
         "    def set_mode(", 1)[0]
     assert run.index("self._finish_chat_journal(\"error\" if error else \"complete\"") < run.index(

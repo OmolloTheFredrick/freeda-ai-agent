@@ -82,7 +82,7 @@ def find_root() -> Path | None:
     for candidate in candidates:
         if (candidate / "media_player.py").is_file():
             return candidate
-        if (candidate / "freeda_app" / "surfaces" / "media_player.py").is_file():
+        if (candidate / "app" / "freeda_app" / "surfaces" / "media_player.py").is_file():
             return candidate
     return None
 
