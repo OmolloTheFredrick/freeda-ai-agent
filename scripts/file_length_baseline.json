@@ -22,8 +22,6 @@
   "app/freeda_app/surfaces/workspace.py": 6172,
   "app/freeda_app/tools/code_task_tools.py": 982,
   "core/freeda_core/archive.py": 1049,
-  "core/freeda_core/mem.py": 932,
-  "freeda-cli/freeda_cli_tv.py": 935,
   "tests/test_home_inbox.py": 743
  }
 }
