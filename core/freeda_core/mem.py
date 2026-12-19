@@ -45,6 +45,16 @@ PROMOTABLE_KINDS = ("fact", "preference", "lesson")
 # ``sources`` table the facts draw their provenance from.
 
 
+def _facade():
+    """This module as a module object: internal calls to the read leaf's
+    re-exported names resolve through the facade so tests that monkeypatch
+    them keep working, and the leaf itself is imported lazily via PEP 562 —
+    it imports store helpers back from this module, so a top-level import
+    would circularly break a direct leaf import."""
+    import sys
+    return sys.modules[__name__]
+
+
 def enabled() -> bool:
     """Automatic memory (retrieval + extraction) is on unless ``FREEDA_MEMORY`` is off."""
     return os.environ.get("FREEDA_MEMORY", "on").strip().lower() not in ("0", "off", "no", "false")
@@ -275,7 +285,7 @@ def _row(principal: str, row: sqlite3.Row, *, score: float = 0.0) -> dict[str, A
         "repeat": bool(row["repeat"] or 0),
         "score": float(score),
     }
-    item["sources"] = sources(principal, item["id"])
+    item["sources"] = _facade().sources(principal, item["id"])
     return item
 
 
@@ -335,7 +345,7 @@ def remember(principal: str, *, kind: str = "fact", text: str = "",
                  note or (f"turn:{turn_id}" if turn_id is not None else source)))
     audit.record("remember", principal=principal, id=mem_id, kind=kind,
                  status=status, explicit=bool(explicit), tainted=bool(tainted))
-    return get(principal, mem_id) or {"id": mem_id, "kind": kind, "text": safe,
+    return _facade().get(principal, mem_id) or {"id": mem_id, "kind": kind, "text": safe,
                                       "status": status}
 
 
@@ -372,7 +382,7 @@ def promote(principal: str, mem_id: str, *, target: str = "master",
     queued as a pending proposal instead and is never auto-promoted (§13.4).
     Returns ``{"promoted", "target", "reason", "proposal"}``.
     """
-    item = get(principal, mem_id)
+    item = _facade().get(principal, mem_id)
     if item is None:
         return {"promoted": False, "reason": "unknown", "target": "",
                 "proposal": None}
@@ -399,7 +409,7 @@ def update(principal: str, mem_id: str, *, text: Optional[str] = None,
            status: Optional[str] = None, salience: Optional[float] = None,
            ts: Optional[float] = None) -> Optional[dict[str, Any]]:
     """Edit an item's text (with redaction) and/or status; ``text`` re-indexes."""
-    current = get(principal, mem_id)
+    current = _facade().get(principal, mem_id)
     if current is None:
         return None
     now = int(ts if ts is not None else time.time())
@@ -423,7 +433,7 @@ def update(principal: str, mem_id: str, *, text: Optional[str] = None,
         conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
                      "VALUES(?,?,?,?)",
                      (now, mem_id, "edited", str(status or "text")))
-    return get(principal, mem_id)
+    return _facade().get(principal, mem_id)
 
 
 def supersede(principal: str, old_id: str, new_id: str, *, ts: Optional[float] = None) -> bool:
@@ -475,7 +485,7 @@ def fire_intent(principal: str, mem_id: str, *, keep: Optional[bool] = None,
     being recalled (X5); ``keep=True`` (or ``repeat`` at write time) leaves it
     active. Returns the updated item, or ``None`` for a non-intent.
     """
-    current = get(principal, mem_id)
+    current = _facade().get(principal, mem_id)
     if current is None or current["kind"] != "intent":
         return None
     now = int(ts if ts is not None else time.time())
@@ -491,7 +501,7 @@ def fire_intent(principal: str, mem_id: str, *, keep: Optional[bool] = None,
             conn.execute("INSERT INTO fact_events(ts, fact_id, event, detail) "
                          "VALUES(?,?,?,?)", (now, mem_id, "done", "fired once"))
     audit.record("intent_fired", principal=principal, id=mem_id, kept=kept)
-    return get(principal, mem_id)
+    return _facade().get(principal, mem_id)
 
 
 # --------------------------------------------------------------------------- inbox
@@ -512,7 +522,7 @@ def proposed(principal: str, *, k: int = 100) -> list[dict[str, Any]]:
 
 def pending_supersede(principal: str, mem_id: str) -> str:
     """The id a proposal would supersede when accepted, or ``""``."""
-    for src in sources(principal, mem_id):
+    for src in _facade().sources(principal, mem_id):
         note = str(src.get("note") or "")
         if note.startswith("supersedes:"):
             return note[len("supersedes:"):].strip()
@@ -522,7 +532,7 @@ def pending_supersede(principal: str, mem_id: str) -> str:
 def accept(principal: str, mem_id: str, *, text: Optional[str] = None,
            ts: Optional[float] = None) -> Optional[dict[str, Any]]:
     """Accept a proposal: apply any pending supersede, then make it active."""
-    current = get(principal, mem_id)
+    current = _facade().get(principal, mem_id)
     if current is None:
         return None
     target = pending_supersede(principal, mem_id)
@@ -538,13 +548,13 @@ def accept(principal: str, mem_id: str, *, text: Optional[str] = None,
     audit.record("inbox_accept", principal=principal, id=mem_id,
                  superseded=target or None, edited=text is not None)
     _note_snapshot_change(principal, fact_ids=(mem_id, target) if target else (mem_id,))
-    return get(principal, mem_id)
+    return _facade().get(principal, mem_id)
 
 
 def reject(principal: str, mem_id: str, *, ts: Optional[float] = None
            ) -> Optional[dict[str, Any]]:
     """Reject a proposal, keeping it for the record but out of recall."""
-    current = get(principal, mem_id)
+    current = _facade().get(principal, mem_id)
     if current is None:
         return None
     item = update(principal, mem_id, status="rejected", ts=ts)
@@ -632,7 +642,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     mi.add_argument("--yes", action="store_true", help="commit (default dry-run)")
     args = parser.parse_args(argv)
     if args.command == "migrate":
-        result = migrate_aimemory(args.principal,
+        from freeda_core.mem_migrate import migrate_aimemory as _mig
+        result = _mig(args.principal,
                                   db_path=Path(args.db) if args.db else None,
                                   commit=bool(args.yes))
         print(json.dumps(result, indent=2))
@@ -644,20 +655,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 if __name__ == "__main__":  # pragma: no cover
     raise SystemExit(main())
 
-# Re-exported so callers keep using mem.search/mem.get/... after the read
-# family moved to mem_read; the imports sit at the end because those modules
-# import the store infrastructure back from this one.
-from freeda_core.mem_read import (  # noqa: E402,F401
-    get,
-    sources,
-    events,
-    _rank,
-    created_between,
-    search,
-    kinds_summary,
-    visible,
-    inspect,
-)
-from freeda_core.mem_migrate import (  # noqa: E402,F401
-    migrate_aimemory,
-)
+
+# Re-exported lazily (PEP 562) so callers keep using the facade's names after
+# these families moved into the leaf modules — lazy because the leaves import
+# helpers back from this module, and a top-level import here would circularly
+# break any direct import of a leaf.
+_LEAF_NAMES = {'_rank': 'freeda_core.mem_read', '_why': 'freeda_core.mem_read', 'created_between': 'freeda_core.mem_read', 'events': 'freeda_core.mem_read', 'get': 'freeda_core.mem_read', 'inspect': 'freeda_core.mem_read', 'kinds_summary': 'freeda_core.mem_read', 'migrate_aimemory': 'freeda_core.mem_migrate', 'search': 'freeda_core.mem_read', 'sources': 'freeda_core.mem_read', 'visible': 'freeda_core.mem_read'}
+
+
+def __getattr__(name):
+    leaf = _LEAF_NAMES.get(name)
+    if leaf is not None:
+        import importlib
+        return getattr(importlib.import_module(leaf), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -573,6 +573,16 @@ def print_status() -> int:
     return 1
 
 
+def _facade():
+    """This module as a module object: internal calls to the probe leaf's
+    re-exported names resolve through the facade so tests that monkeypatch
+    them (``tv_state``, ``state_text``) keep working, and the leaf itself is
+    imported lazily via PEP 562 — it imports the adb helpers back from this
+    module, so a top-level import would circularly break a direct leaf import."""
+    import sys
+    return sys.modules[__name__]
+
+
 def cmd_tv(args) -> int:
     """Entry point for ``freeda tv ...``."""
     rest = [str(token) for token in (getattr(args, "rest", None) or [])]
@@ -582,11 +592,11 @@ def cmd_tv(args) -> int:
         return print_status()
 
     if action == "state":
-        state = tv_state()
+        state = _facade().tv_state()
         if "--json" in rest:
             print(json.dumps(state, indent=2))
         else:
-            print(state_text(state))
+            print(_facade().state_text(state))
         return 0 if state["reachable"] else 1
 
     if action in ("connect", "on"):
@@ -629,18 +639,17 @@ if __name__ == "__main__":
     parser.add_argument("rest", nargs="*", default=[])
     raise SystemExit(cmd_tv(parser.parse_args()))
 
-# Re-exported so callers keep using freeda_cli_tv.tv_state/parse_state/...
-# after the probe family moved to freeda_cli_tv_probe; the import sits at the
-# end because the probe module imports the adb helpers back from this one.
-from freeda_cli_tv_probe import (  # noqa: E402,F401
-    _probe_script,
-    _sections,
-    _index_of,
-    _parse_sessions,
-    _pick_session,
-    _media_state,
-    _duration,
-    parse_state,
-    tv_state,
-    state_text,
-)
+
+# Re-exported lazily (PEP 562) so callers keep using the facade's names after
+# these families moved into the leaf modules — lazy because the leaves import
+# helpers back from this module, and a top-level import here would circularly
+# break any direct import of a leaf.
+_LEAF_NAMES = {'_duration': 'freeda_cli_tv_probe', '_index_of': 'freeda_cli_tv_probe', '_media_state': 'freeda_cli_tv_probe', '_parse_sessions': 'freeda_cli_tv_probe', '_pick_session': 'freeda_cli_tv_probe', '_probe_script': 'freeda_cli_tv_probe', '_sections': 'freeda_cli_tv_probe', 'parse_state': 'freeda_cli_tv_probe', 'state_text': 'freeda_cli_tv_probe', 'tv_state': 'freeda_cli_tv_probe'}
+
+
+def __getattr__(name):
+    leaf = _LEAF_NAMES.get(name)
+    if leaf is not None:
+        import importlib
+        return getattr(importlib.import_module(leaf), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

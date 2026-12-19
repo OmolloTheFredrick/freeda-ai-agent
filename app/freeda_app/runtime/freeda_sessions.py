@@ -127,6 +127,16 @@ def _provider_of(name: str) -> str:
     return "pyclaw" if DATE_RE.match(provider) else provider
 
 
+def _facade():
+    """This module as a module object: internal calls to the transcript leaf's
+    re-exported names resolve through the facade so tests that monkeypatch
+    them keep working, and the leaf itself is imported lazily via PEP 562 —
+    it imports session helpers back from this module, so a top-level import
+    would circularly break a direct leaf import."""
+    import sys
+    return sys.modules[__name__]
+
+
 def describe(path: Path, entries: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Summarize one transcript file without loading it into a session."""
     path = Path(path)
@@ -143,7 +153,7 @@ def describe(path: Path, entries: list[dict[str, Any]] | None = None) -> dict[st
             message = entry.get("message") or {}
             role = message.get("role")
             if role == "user":
-                users.append(inject.request(_without_attachments(
+                users.append(inject.request(_facade()._without_attachments(
                     _content_text(message.get("content")))))
             elif role == "assistant":
                 assistant += 1
@@ -508,7 +518,7 @@ def open_session(name: str, cursor: int = 0, turns_per_page: int = 8) -> dict[st
     path = session_path(name)
     if not path.exists():
         raise FileNotFoundError(f"no such session: {path.name}")
-    return read_transcript(path, cursor=cursor, turns_per_page=turns_per_page)
+    return _facade().read_transcript(path, cursor=cursor, turns_per_page=turns_per_page)
 
 
 def rename(name: str, title: str) -> bool:
@@ -551,16 +561,16 @@ def delete_session(name: str) -> bool:
                 break
     return True
 
-# Re-exported so consumers keep using freeda_sessions.read_transcript etc.; the
-# import sits at the end because the transcript module imports the store
-# helpers back from this module.
-from freeda_app.runtime.freeda_sessions_transcript import (
-    _timeline_error,
-    _context_for,
-    _without_attachments,
-    _with_reasoning,
-    _with_prompt_details,
-    read_transcript,
-    _entry_timestamp,
-    _attach_turn_metrics,
-)
+
+# Re-exported lazily (PEP 562): the leaf imports session helpers back from
+# this module, so a top-level import here would circularly break a direct
+# import of the leaf.
+_LEAF_NAMES = {'_attach_turn_metrics': 'freeda_app.runtime.freeda_sessions_transcript', '_context_for': 'freeda_app.runtime.freeda_sessions_transcript', '_entry_timestamp': 'freeda_app.runtime.freeda_sessions_transcript', '_timeline_error': 'freeda_app.runtime.freeda_sessions_transcript', '_with_prompt_details': 'freeda_app.runtime.freeda_sessions_transcript', '_with_reasoning': 'freeda_app.runtime.freeda_sessions_transcript', '_without_attachments': 'freeda_app.runtime.freeda_sessions_transcript', 'read_transcript': 'freeda_app.runtime.freeda_sessions_transcript'}
+
+
+def __getattr__(name):
+    leaf = _LEAF_NAMES.get(name)
+    if leaf is not None:
+        import importlib
+        return getattr(importlib.import_module(leaf), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

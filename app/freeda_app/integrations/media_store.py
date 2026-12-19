@@ -618,32 +618,16 @@ def toggle_like(url: str) -> bool:
         d["liked"].append(url)
         return True
 
-# Re-exported so attribute access (media_store.video_queue etc.) keeps working
-# after the video/movie families moved to media_store_av (the import sits at the
-# end because media_store_av imports the generic helpers from this module).
-from freeda_app.integrations.media_store_av import (  # noqa: E402,F401
-    video_queue,
-    video_queue_set,
-    video_queue_add,
-    video_queue_remove,
-    video_queue_clear,
-    video_library,
-    video_playlist,
-    video_playlist_add,
-    video_toggle_like,
-    video_playlist_remove,
-    video_playlist_create,
-    video_playlist_delete,
-    movie_queue,
-    movie_queue_set,
-    movie_queue_add,
-    movie_queue_remove,
-    movie_queue_clear,
-    movie_library,
-    movie_playlist,
-    movie_playlist_add,
-    movie_toggle_like,
-    movie_playlist_remove,
-    movie_playlist_create,
-    movie_playlist_delete,
-)
+
+# Re-exported lazily (PEP 562): the leaf imports store helpers back from this
+# module, so a top-level import here would circularly break a direct import of
+# the leaf.
+_LEAF_NAMES = {'movie_library': 'freeda_app.integrations.media_store_av', 'movie_playlist': 'freeda_app.integrations.media_store_av', 'movie_playlist_add': 'freeda_app.integrations.media_store_av', 'movie_playlist_create': 'freeda_app.integrations.media_store_av', 'movie_playlist_delete': 'freeda_app.integrations.media_store_av', 'movie_playlist_remove': 'freeda_app.integrations.media_store_av', 'movie_queue': 'freeda_app.integrations.media_store_av', 'movie_queue_add': 'freeda_app.integrations.media_store_av', 'movie_queue_clear': 'freeda_app.integrations.media_store_av', 'movie_queue_remove': 'freeda_app.integrations.media_store_av', 'movie_queue_set': 'freeda_app.integrations.media_store_av', 'movie_toggle_like': 'freeda_app.integrations.media_store_av', 'video_library': 'freeda_app.integrations.media_store_av', 'video_playlist': 'freeda_app.integrations.media_store_av', 'video_playlist_add': 'freeda_app.integrations.media_store_av', 'video_playlist_create': 'freeda_app.integrations.media_store_av', 'video_playlist_delete': 'freeda_app.integrations.media_store_av', 'video_playlist_remove': 'freeda_app.integrations.media_store_av', 'video_queue': 'freeda_app.integrations.media_store_av', 'video_queue_add': 'freeda_app.integrations.media_store_av', 'video_queue_clear': 'freeda_app.integrations.media_store_av', 'video_queue_remove': 'freeda_app.integrations.media_store_av', 'video_queue_set': 'freeda_app.integrations.media_store_av', 'video_toggle_like': 'freeda_app.integrations.media_store_av'}
+
+
+def __getattr__(name):
+    leaf = _LEAF_NAMES.get(name)
+    if leaf is not None:
+        import importlib
+        return getattr(importlib.import_module(leaf), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
