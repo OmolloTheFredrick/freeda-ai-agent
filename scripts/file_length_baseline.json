@@ -6,7 +6,6 @@
   "app/freeda_app/cli/freeda_tui.py": 1291,
   "app/freeda_app/runtime/brains.py": 2406,
   "app/freeda_app/runtime/code_backend.py": 1391,
-  "app/freeda_app/runtime/codex_agent.py": 1034,
   "app/freeda_app/runtime/live_turn.py": 1496,
   "app/freeda_app/runtime/local_qwen_client.py": 3548,
   "app/freeda_app/surfaces/freeda.py": 2009,
