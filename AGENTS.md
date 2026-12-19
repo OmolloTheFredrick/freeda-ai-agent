@@ -130,6 +130,8 @@ one probe per interval is enough.
 - Work on a branch named for the phase (for example `feat/code-native-c2`). Confirm the branch
   is based on the current `main` (`git merge-base`) before you start and before you commit.
 - Stage only the files that belong to your task. Never `git add -A` or `git add .`.
+- Commit messages carry no tool attribution: never add `Generated with [Devin](https://devin.ai)`,
+  `Co-Authored-By: Devin` or any similar AI-tool trailer.
 - Leave these pre-existing untracked paths alone: `freeda-cli/build/`, `scripts/probe_models.py`,
   `probe_models.json`.
 - **`probe_models.json` contains account emails and key prefixes. Never commit it.** It should be
@@ -231,6 +233,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Machine and local model specs | `docs/machine-specs.txt` (owner's hardware and LM Studio note) |
 | Repository cleanup status and remaining tasks | `docs/REPO_CLEANUP_TODO.md` |
 | Structural project reference (what each part is and uses) | `docs/PROJECT_REFERENCE.md` |
+| Python robustness & best-practices proposal (R0–R5) | `docs/PYTHON_ROBUSTNESS_PLAN.md` |
 
 `docs/PROJECT_ATLAS.md` is a structural map only and is out of date on status. Do not cite it for status.
 
