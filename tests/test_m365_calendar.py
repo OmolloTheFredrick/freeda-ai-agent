@@ -10,7 +10,7 @@ import asyncio
 import pytest
 
 import calendar_tools
-import m365_session
+from freeda_app.integrations import m365_session
 
 
 @pytest.fixture()
@@ -115,7 +115,7 @@ def test_non_owner_is_refused(m365_on, monkeypatch):
 def test_events_text_formats_lines_without_the_body(m365_on, monkeypatch):
     import json
 
-    import m365_calendar
+    from freeda_app.integrations import m365_calendar
 
     payload = {"events": [{
         "subject": "Standup", "start_time": "2026-12-11 13:30:00",
@@ -133,7 +133,7 @@ def test_events_text_formats_lines_without_the_body(m365_on, monkeypatch):
 def test_line_shows_the_day_only_when_it_is_not_today():
     import time
 
-    import m365_calendar
+    from freeda_app.integrations import m365_calendar
 
     far = int(time.time()) + 3 * 86400
     row = {"subject": "Later", "start": far, "end": far + 1800, "all_day": False,
@@ -148,7 +148,7 @@ def test_line_shows_the_day_only_when_it_is_not_today():
 def test_calendars_text_formats_names(m365_on, monkeypatch):
     import json
 
-    import m365_calendar
+    from freeda_app.integrations import m365_calendar
 
     monkeypatch.setattr(m365_session, "call_text",
                         lambda tool, args: json.dumps([{"name": "Calendar"}, {"name": "Holidays"}]))
@@ -240,7 +240,7 @@ def _reset_cal_cache():
 def test_home_widget_merges_outlook_events(m365_on, monkeypatch):
     import time
 
-    import m365_calendar as cal
+    from freeda_app.integrations import m365_calendar as cal
     import workspace
 
     _reset_cal_cache()

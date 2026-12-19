@@ -10,8 +10,8 @@ import asyncio
 import pytest
 
 import calendar_tools
-import gmail_client
-import google_calendar
+from freeda_app.integrations import gmail_client
+from freeda_app.integrations import google_calendar
 import workspace
 
 

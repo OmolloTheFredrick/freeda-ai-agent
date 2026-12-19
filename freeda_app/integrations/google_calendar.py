@@ -34,7 +34,7 @@ def enabled() -> bool:
 def available() -> bool:
     """True when the saved Google sign-in carries the ``calendar.readonly`` scope."""
     try:
-        import gmail_client
+        from . import gmail_client
 
         return gmail_client.calendar_configured()
     except Exception:  # noqa: BLE001 - an unimportable client is simply unavailable
@@ -44,7 +44,7 @@ def available() -> bool:
 def setup_hint() -> str:
     """A short, actionable reason Google Calendar cannot be read yet. Never raises."""
     try:
-        import gmail_client
+        from . import gmail_client
 
         return gmail_client.calendar_setup_hint()
     except Exception as exc:  # noqa: BLE001 - a missing client must not break a caller
@@ -78,7 +78,7 @@ def _epoch(value: Any) -> int:
 
 def _service():
     """The Calendar v3 service, built and cached by :mod:`gmail_client`."""
-    import gmail_client
+    from . import gmail_client
 
     return gmail_client.build_calendar_service()
 

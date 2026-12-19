@@ -18,9 +18,9 @@ from typing import Any, Callable, List
 from pyclaw.agents.types import ToolResult
 
 import approvals
-import email_recipients
-import email_signature
-import m365_session
+from . import email_recipients
+from . import email_signature
+from . import m365_session
 
 #: Supported without a card.
 READONLY = ("search", "read", "labels", "profile")

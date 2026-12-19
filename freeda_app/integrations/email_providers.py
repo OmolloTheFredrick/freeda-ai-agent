@@ -17,8 +17,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, NamedTuple, Optional
 
-import brevo_client
-import gmail_client
+from . import brevo_client
+from . import gmail_client
 
 GMAIL = "gmail"
 BREVO = "brevo"
@@ -50,7 +50,7 @@ class Choice(NamedTuple):
 
 def availability() -> Dict[str, bool]:
     """Which transports are configured right now."""
-    import m365_session
+    from . import m365_session
 
     return {
         GMAIL: gmail_client.is_configured(),

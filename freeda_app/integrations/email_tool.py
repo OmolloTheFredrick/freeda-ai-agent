@@ -28,11 +28,11 @@ import approvals
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-import brevo_client
-import email_providers
-import email_recipients
-import email_signature
-from gmail_tool import GmailTool
+from . import brevo_client
+from . import email_providers
+from . import email_recipients
+from . import email_signature
+from .gmail_tool import GmailTool
 
 # Actions that are pure Gmail (a conversation and its metadata live there).
 _INTERACTIVE_ACTIONS = (
@@ -222,7 +222,7 @@ class EmailTool(BaseTool):
 
     def _outlook_backend(self):
         if self._outlook is None:
-            from m365_mail import OutlookMail
+            from .m365_mail import OutlookMail
 
             self._outlook = OutlookMail()
         return self._outlook
@@ -253,7 +253,7 @@ class EmailTool(BaseTool):
                 if name == email_providers.BREVO:
                     hint = brevo_client.setup_hint()
                 elif name == email_providers.OUTLOOK:
-                    import m365_session
+                    from . import m365_session
 
                     hint = m365_session.setup_hint() or "set FREEDA_OFFICE_365=1 to enable"
                 else:

@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional
 
 import requests
 
-import email_signature
+from . import email_signature
 
 API_URL = "https://api.brevo.com/v3/smtp/email"
 TIMEOUT = 30

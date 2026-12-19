@@ -122,7 +122,7 @@ def lead_title(subject: str) -> str:
 
 
 def _service():
-    import gmail_client
+    from freeda_app.integrations import gmail_client
 
     return gmail_client.build_service()
 

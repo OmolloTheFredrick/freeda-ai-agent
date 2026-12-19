@@ -130,7 +130,7 @@ def _section_inbox() -> dict[str, Any]:
     items: list[dict[str, str]] = []
     error = ""
     try:
-        import gmail_inbox
+        from freeda_app.integrations import gmail_inbox
 
         rows, gerr = gmail_inbox.fetch(limit=15,
                                        query=recent_updates.EMAIL_NEEDS_ACTION_QUERY)
@@ -141,7 +141,7 @@ def _section_inbox() -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         error = f"{type(exc).__name__}: {exc}"
     try:
-        import outlook_inbox
+        from freeda_app.integrations import outlook_inbox
 
         if outlook_inbox.enabled():
             orows, oerr = outlook_inbox.fetch(limit=15)

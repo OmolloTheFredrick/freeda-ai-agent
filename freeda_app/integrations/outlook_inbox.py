@@ -19,7 +19,7 @@ import os
 from datetime import datetime
 from typing import Any, Callable, List, Optional
 
-import m365_session
+from . import m365_session
 
 #: Which inbox the profile reads.
 FOLDER = "inbox"
@@ -33,7 +33,7 @@ _SEARCH_WINDOW = 25
 def enabled() -> bool:
     """True when the Home inbox should also show Outlook (both flags on)."""
     try:
-        import gmail_inbox
+        from . import gmail_inbox
 
         return gmail_inbox.enabled() and m365_session.enabled()
     except Exception:  # noqa: BLE001 - a missing flag module is simply "off"

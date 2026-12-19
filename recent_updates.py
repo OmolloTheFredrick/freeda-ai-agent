@@ -251,14 +251,14 @@ class EmailSource(Source):
 
     def available(self) -> bool:
         try:
-            import gmail_client
+            from freeda_app.integrations import gmail_client
 
             return gmail_client.is_configured()
         except Exception:  # noqa: BLE001 - an unimportable client is simply unavailable
             return False
 
     def fetch(self, spec: QuerySpec) -> SourceResult:
-        import gmail_inbox
+        from freeda_app.integrations import gmail_inbox
 
         rows, error = gmail_inbox.fetch(
             limit=max(1, spec.limit),

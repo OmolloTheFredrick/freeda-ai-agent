@@ -30,9 +30,9 @@ import approvals
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-import email_recipients
-import email_signature
-import gmail_client
+from . import email_recipients
+from . import email_signature
+from . import gmail_client
 
 # Keep responses small enough to read in a chat turn.
 _MAX_RESULTS_CAP = 25

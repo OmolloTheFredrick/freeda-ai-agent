@@ -28,11 +28,11 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Optional
 
-import gmail_inbox
-import outlook_inbox
-import m365_calendar
-import m365_session
-import google_calendar
+from freeda_app.integrations import gmail_inbox
+from freeda_app.integrations import outlook_inbox
+from freeda_app.integrations import m365_calendar
+from freeda_app.integrations import m365_session
+from freeda_app.integrations import google_calendar
 import macos_app
 import inplace_restart
 import webview

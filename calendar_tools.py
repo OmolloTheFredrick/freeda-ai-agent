@@ -15,9 +15,9 @@ from typing import Any, Optional
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-import m365_calendar
-import m365_session
-import google_calendar
+from freeda_app.integrations import m365_calendar
+from freeda_app.integrations import m365_session
+from freeda_app.integrations import google_calendar
 from freeda_core import access
 from freeda_core import calendar as store
 

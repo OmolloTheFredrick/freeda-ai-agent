@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
-import m365_session
+from . import m365_session
 
 
 def _epoch(value: Any) -> int:

@@ -18,7 +18,7 @@ from pyclaw.agents.session import SessionManager
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ModelConfig
 from freeda_app.integrations.jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
-from email_tool import EmailTool
+from freeda_app.integrations.email_tool import EmailTool
 from reach_tools import ReachTranscribeTool, ReachFormatTool, ReachDoctorTool
 from freeda_memory import MemorySearchTool, MemoryAddTool
 from memory_tier_tools import (  # M2: long-term memory store; M4: inbox
