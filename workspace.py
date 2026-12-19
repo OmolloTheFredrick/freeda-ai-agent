@@ -4418,7 +4418,7 @@ _HOME_PAGE: Optional[str] = None
 
 
 def _home_page() -> str:
-    """The static homepage HTML (``workspace_home.html``), read once.
+    """The static homepage HTML (``assets/workspace_home.html``), read once.
 
     Shown in the workspace's own Home view (an iframe over the centre column),
     not a separate window.
@@ -4426,7 +4426,7 @@ def _home_page() -> str:
     global _HOME_PAGE
     if _HOME_PAGE is None:
         try:
-            _HOME_PAGE = Path(__file__).with_name("workspace_home.html").read_text(
+            _HOME_PAGE = (Path(__file__).parent / "assets" / "workspace_home.html").read_text(
                 encoding="utf-8")
         except OSError:
             _HOME_PAGE = (
