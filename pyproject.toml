@@ -1,13 +1,34 @@
 # Freeda project configuration — the single config home for Python tooling.
-# Packaging metadata is minimal on purpose: the app is not yet an installable
-# package (see docs/PYTHON_ROBUSTNESS_PLAN.md, phase R4); the freeda-cli package
-# keeps its own pyproject in freeda-cli/.
+# The app is a proper package (freeda_app + freeda_core); the freeda-cli
+# package keeps its own pyproject in freeda-cli/.
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "freeda-assistant"
 version = "0.1.0"
 description = "Freeda — personal AI agent and desktop assistant (macOS)"
 requires-python = ">=3.12"
+
+[project.scripts]
+# Entries whose modules expose a main(); the rest are launched as scripts
+# or through the freeda cli until they gain one.
+freeda-server = "freeda_app.bridges.freeda_server:main"
+freeda-orb = "freeda_app.surfaces.freeda:main"
+
+[tool.setuptools]
+# The two importable packages: freeda_app holds every former root module
+# (surfaces, bridges, workers, cli, runtime, tools, integrations, shared);
+# freeda_core is the kernel. Data files ship inside freeda_app/data.
+packages = ["freeda_app", "freeda_app.integrations", "freeda_app.tools",
+            "freeda_app.runtime", "freeda_app.shared", "freeda_app.surfaces",
+            "freeda_app.bridges", "freeda_app.workers", "freeda_app.cli",
+            "freeda_core", "freeda_core.career", "freeda_core.coding_agents"]
+
+[tool.setuptools.package-data]
+freeda_app = ["data/*.json"]
 
 [tool.ruff]
 target-version = "py312"

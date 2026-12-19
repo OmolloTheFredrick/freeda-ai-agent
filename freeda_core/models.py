@@ -245,7 +245,7 @@ def _candidates(role: str) -> list[Any]:
     fallback only matters for a role whose own chain is empty (for example a
     ``code`` brain that was never configured), so a summariser still has a model.
     """
-    import brains
+    from freeda_app.runtime import brains
 
     candidates = brains.chain(role)
     if not candidates and role != "base":
@@ -255,7 +255,7 @@ def _candidates(role: str) -> list[Any]:
 
 def _inherited(role: str) -> bool:
     try:
-        import brains
+        from freeda_app.runtime import brains
 
         return brains.inherited_from(role) is not None
     except Exception:  # noqa: BLE001 - provenance is cosmetic

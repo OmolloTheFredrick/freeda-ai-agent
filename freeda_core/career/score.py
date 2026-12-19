@@ -36,7 +36,7 @@ SYSTEM = (
 def route_ready(brain: str = TIER) -> tuple[bool, str]:
     """Whether any candidate on the tier is not cooling down (``brains.health``)."""
     try:
-        import brains
+        from freeda_app.runtime import brains
 
         snapshot = brains.health(brain)
     except Exception as exc:  # noqa: BLE001 - a broken check must not score blindly
