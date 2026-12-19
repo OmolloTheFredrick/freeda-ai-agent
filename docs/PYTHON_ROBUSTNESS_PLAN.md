@@ -34,6 +34,14 @@ What is still missing or weak, measured against mainstream Python best practice:
 | G14 | **Leftover cleanup items from 2026-12-07** still open: ~93 deletable remote branches, two worktrees with uncommitted work, two ignored scratch files to decide. | `docs/REPO_CLEANUP_TODO.md`. |
 | G15 | **Prototypes/experiments at root**: `hello_iskg.py`, `g4vtest.py`, `apply_freeda_patch.py`, `apply_mini_orb_patch.py`, nine `make_*_icon.py` scripts, `polish_dock_icons.py`, standalone HTML dashboards. | `ls` at root. |
 | G16 | **README is stale** (setup section predates the pinned requirements; describes `iskg`-only). | recorded in PROJECT_REFERENCE §15. |
+| G17 | **`freeda.config.json` is tracked in git and contains the owner's absolute machine paths** (`/Users/fredomollo/.lmstudio/...`). It is listed in `.gitignore`, but ignore rules do not apply to tracked files — so the repo's own rule (REPOCLEANUP priority 3 item 4: keep it local, commit only the example) is currently violated. | `git ls-files` includes it; content inspected 2026-12-19. No secrets in it, but machine-local paths leak and every clone fights the owner's local edits. |
+| G18 | **No logging framework anywhere.** 85 root files use `print()`; exactly 1 tracked file imports `logging`; `freeda_core` uses it nowhere — despite `loguru` already being pinned in `requirements.txt`. Diagnostics vanish into stdout of detached GUI processes. | grep counts, 2026-12-19. |
+| G19 | **260 distinct `FREEDA_*` environment variables** control behaviour with no central registry — discovering a flag means grepping. | `grep -rhoE "FREEDA_[A-Z_0-9]+"` sorted unique, 2026-12-19. |
+| G20 | **Import-time side effects.** Modules resolve `~/.freeda` paths at import time (`code_backend.SETTINGS`, `usage_metrics.LEDGER`, `freeda_sessions.INDEX_PATH`, ...), which already caused a real incident (tests rewrote live state; decision 0040, documented in `tests/conftest.py`). ~40 root files reference `Path.home()`. | `tests/conftest.py` docstring; grep, 2026-12-19. |
+| G21 | **`sys.path` manipulation in runtime modules** (`terminal.py`, `media_control_tool.py`, `brains.py`) — a symptom of the app not being an installed package. | grep `sys.path.insert`, 2026-12-19. |
+| G22 | **Loose HTML assets at root** mix production (`workspace_home.html`) with demos (`ihsan-demo-dashboard.html`, `inbox_dashboard.html`, `workspace_improvements.html`); no `assets/` or template separation. | `git ls-files '*.html'`, 2026-12-19. |
+| G23 | **Odd tracked entries at root**: `pyclaw-use` (an extensionless executable Python script), `music-player-isolated/` (a standalone player prototype), `freeda-avatar.jpg`. | `git ls-files`, 2026-12-19. |
+| G24 | **31 silent `except Exception: pass` in `freeda_core`** — many are deliberate best-effort design (retrieval must never delay a turn), but none are individually justified; an audit should mark intentional ones with a comment or narrow the catch. | grep count, 2026-12-19. |
 
 ## 2. Target shape (mainstream best practice, adapted to this project)
 
@@ -48,8 +56,9 @@ freeda-ai-agent/
 │   ├── bridges/            # mobile_bridge, telegram_bridge, server
 │   ├── tools/              # the *_tools.py / *_tool.py layer
 │   └── integrations/       # jira, gmail, mpesa, m365, career adapters
+├── assets/                 # production HTML/CSS/JS the surfaces embed, one owner per file
 ├── tests/                  # ALL tests, mirroring the package layout
-├── scripts/                # evals, smoke checks, dev utilities
+├── scripts/                # evals, smoke checks, dev utilities, icon generators
 ├── prototypes/             # clearly non-production experiments, own README
 └── docs/, freeda-cli/, freeda-mobile/, freeda-tv/   (unchanged)
 ```
@@ -69,6 +78,8 @@ Key adaptations: the migration is **incremental and compatibility-first** — ev
 - Add `.python-version` (3.12).
 - Split `requirements.txt` into layered pins: `requirements/core.txt` (everything `freeda_core` + tools need), `desktop.txt` (pywebview/pyobjc), `media.txt` (yt-dlp/av/opencv), `mlx.txt` (mlx/torch/transformers/spacy/TTS), `dev.txt` (pytest, coverage, ruff, mypy, pip-audit). Root `requirements.txt` becomes the full union for the owner's machine, generated or documented.
 - **Verify:** fresh venv from `core.txt` + `dev.txt` can run `pytest tests/ -q` — measure which imports fail; iterate until the suite passes. This is the evidence that the split is correct.
+- **Untrack `freeda.config.json` (G17):** `git rm --cached freeda.config.json`, confirm `freeda.config.example.json` is a valid template, note it in the changelog. The owner's local file stays on disk untouched. Owner approval first — this changes what a fresh clone sees.
+- **Logging decision (G18):** adopt `loguru` (already pinned) or stdlib `logging` — one decision record — starting with the long-running processes (`mobile_bridge`, `workspace`, `freeda.py`) where print output is already captured to `~/.freeda/logs/`. Not a rewrite sweep: new code uses the logger, old prints migrate opportunistically.
 
 ### R2 — Quality gates
 - Widen ruff in steps, one rule family per commit, fixing or ignoring-with-reason: first `F` rest (unused imports/variables — expect many real findings), then `I` (import sorting), then `UP` (pyupgrade), then `B`/`SIM` selective. Keep `line-length 120`.
@@ -76,6 +87,7 @@ Key adaptations: the migration is **incremental and compatibility-first** — ev
 - Add `.pre-commit-config.yaml`: ruff lint+format, compileall, the two CI repo guards as local hooks. Optional per developer — CI remains the enforcer.
 - Add mypy in **strictly gradual** mode: empty-ignore config, strict only for `freeda_core/` initially (the kernel is stdlib-only and small enough), everything else opted out per-module; tighten list over time. CI job alongside ruff.
 - Add coverage measurement to the test command and a floor ratchet (start at measured %, never decrease).
+- **Flag registry (G19):** one generated table (module or doc) of all 260 `FREEDA_*` vars with default, consumer module and plan reference — generated from the code by a script in `scripts/`, verified in CI so a new flag without a registry entry fails the build. No behaviour change.
 
 ### R3 — CI that actually tests
 - Add a `macos-14` GitHub runner job: install `core.txt` + `dev.txt` only, run pytest. If core tests genuinely need mlx/pyobjc, mark them and split the suite (`pytest -m "not mlx"`); most of `freeda_core` is stdlib-only by design, so a large fraction should run even on Linux — verify and use the cheaper runner where possible.
@@ -89,6 +101,10 @@ Ordered by risk, each its own branch + owner approval:
 3. **Package migration:** create `freeda/` and move modules in dependency order — integrations first (mpesa, jira, mail, media have no inbound deps from the core), then tools, then bridges/surfaces last. Each move: compat shim at old path, full test run, grep for subprocess/CLI references (`freeda-cli` invokes several scripts by path!), doc updates in the same commit.
 4. **Split the giants** (only after moves settle): `workspace.py` 10.5k lines is the worst offender — extract Home view, widgets, approval-card rendering, bridge API into modules; `mobile_bridge.py` split ingestion/telegram/turn-loop; `local_qwen_client.py` per REPOCLEANUP priority 4. Preserve facades.
 5. **Resolve the workspace duplication**: `workspace-improved.py` either replaces `workspace.py` properly or is deleted — the 4.3k-line parallel implementation cannot stay.
+6. **Kill `sys.path` hacks (G21)** as modules land in the package — they exist only because nothing is installed; an editable install (`pip install -e .`) removes the need.
+7. **Lazy path resolution (G20):** migrate import-time `Path.home()` resolution to accessor functions in `freeda_core/paths.py` (which already exists for this purpose). Slice by module; `tests/conftest.py` can then drop its pre-import env workaround for the migrated modules. This is the fix for the decision-0040 class of bug, not just tidying.
+8. **Assets and odd entries (G22, G23):** production HTML into `assets/` with the surface that embeds it; demo dashboards to `prototypes/`; decide `pyclaw-use` (move into `freeda-cli` proper as a subcommand or script entry point) and `music-player-isolated/`.
+9. **Silent-catch audit (G24):** one pass over the 31 `except Exception: pass` sites in `freeda_core`; intentional ones get a one-line justification comment, unintentional ones get logging or narrowing. No behaviour change in this pass.
 
 ### R5 — Documentation alignment
 - Rewrite README setup to match reality (pinned requirements, `.venv`, pyproject).
@@ -112,3 +128,6 @@ Ordered by risk, each its own branch + owner approval:
 - Ruff full `F`+`I`+`E`+`W` clean; mypy strict on `freeda_core`.
 - Largest root file under ~1,500 lines; `workspace.py` split into focused modules.
 - No test file outside `tests/`; no prototype mistaken for product.
+- `freeda.config.json` untracked; no machine-absolute paths in any tracked file (`git grep` guard in CI).
+- Zero `sys.path.insert` in runtime modules; zero import-time `~/.freeda` resolution outside `freeda_core/paths.py`.
+- Every `FREEDA_*` flag listed in the generated registry; long-running processes log through the chosen framework.
