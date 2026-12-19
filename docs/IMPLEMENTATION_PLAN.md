@@ -1866,3 +1866,17 @@ Status: built 2026-12-16. Fixes the recurring
   banner; the approvals backlog is the only brief rule shipped so far; refresh network cost is bounded by
   the 900 s default.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_brief_refresh.py tests/test_ihsan_scan_reminders.py -q`.
+
+### DD0–DD5 — DeskDive desktop control   [status: planned]
+- Flag: `FREEDA_DESKDIVE` (default `0`) · Branch: `docs/deskdive-plan` (plan only; no code yet) · Commits: none
+- What shipped: plan only — `docs/DESKDIVE_PLAN.md` (grounded 2026-12-18 at `734ffbd`): one owner-gated
+  `deskdive` tool over DeskDive's stdio MCP server via `mcp_stdio.MCPSession`, approval per call, never
+  bypassing DeskDive's local Confirm gate; Mac surfaces only in v1; supersedes the Open Skydive plan.
+- Verification (2026-12-18): read-only grounding; no tests yet (nothing built). Full suite at `734ffbd`:
+  **1,778 passed / 5 pre-existing failed**.
+- Flag-off behaviour: unchanged (no code).
+- Decisions: 0231 (supersedes 0211).
+- Deviations from the plan: none (plan not started).
+- Open items: DD0 probe (DeskDive install, `tools/list`, Confirm-gate shape, macOS/arm64 permissions);
+  owner answers to plan §11 Q1–Q5.
+- How to verify: read `docs/DESKDIVE_PLAN.md`.
