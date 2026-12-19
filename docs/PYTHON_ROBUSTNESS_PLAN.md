@@ -182,3 +182,17 @@ Ordered by risk, each its own branch + owner approval:
   in `scripts/icons/` now write into `assets/`; `macos_app` probes assets/.
   Verification: pytest unchanged at 6 failed / 1644 passed (the pre-existing
   baseline set).
+
+- **2026-12-20 (giant-splitting, phase 1 — asset extraction):** the surfaces carried
+  their frontends as inline string literals; all large blocks extracted verbatim
+  into `assets/` (byte-identical, ast-based), modules read them back at import.
+  `workspace.py` 10,474 -> 6,172; `workspace-improved.py` 4,293 -> 1,385;
+  `freeda.py` 2,970 -> 2,009; `media_player.py` 2,641 -> 2,024; `mini_orb.py`
+  2,427 -> 947; **six files graduated under the 700-line rule** (`orb_widget`,
+  `music_player`, `ide`, `jira_widget`, `system_widget`, `terminal`). The freeda-tv
+  orb builder now reads `assets/orb_widget.html` directly instead of regexing the
+  python module. Phase 2 — the pure-Python giants (`workspace.py` 6,172,
+  `local_qwen_client` 3,548, `mobile_bridge` 2,774, `brains` 2,406) — is
+  function-level surgery, one file per session: extract leaf helpers into
+  sibling modules, keep the original module as the API facade so imports and
+  by-path loading keep working.
