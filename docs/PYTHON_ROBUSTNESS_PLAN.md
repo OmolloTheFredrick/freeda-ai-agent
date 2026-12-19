@@ -196,3 +196,33 @@ Ordered by risk, each its own branch + owner approval:
   function-level surgery, one file per session: extract leaf helpers into
   sibling modules, keep the original module as the API facade so imports and
   by-path loading keep working.
+- **2026-12-20 (giant-splitting, phase 2 — first function-level split):** `gitkit.py`
+  (1,007 lines) split by its section banners into `gitkit_core` (Repo/validation),
+  `gitkit_github` (gh CLI client), `gitkit_ai` (AI actions), `gitkit_pages` (UI
+  fragments), with the original module as a thin re-exporting facade; graduated
+  under the 700-line rule. Process lesson recorded in the commit: carry the
+  module header constants explicitly when cutting by section banners — one
+  regression (dropped `MAX_OUT` etc.) was caught by tests and fixed the same
+  session. Verification: pytest 6 failed / 1645 passed, baseline set only.
+
+- **2026-12-20 (R1 completed — uv workspace):** the repository is now a full uv
+  workspace. `freeda_core/` moved to `core/` and `freeda_app/` to `app/` (import
+  names unchanged); the root `pyproject.toml` is the virtual workspace root
+  (`package = false`, members `core`, `app`, `freeda-cli`, `[tool.uv.sources]`
+  workspace wiring); each member carries its own `pyproject.toml` with real
+  per-member dependencies — `freeda-core` is pure-Python and installable on
+  Linux, which unblocks the R3 CI test job. Two dependency findings enforced by
+  the resolver, recorded as decisions: the `pyclaw` import package is the
+  `openclaw-py` PyPI distribution, not the `9v2/pyclaw` git pin the frozen
+  requirements.txt carried (0205); the mlx stack cannot resolve as published
+  (`mlx-openai-server` wants mlx < 0.32, `mlx-audio` wants >= 0.32.4) so it
+  lives in the `mlx` extra behind a documented resolver override (0206).
+  Pip compatibility is preserved as generated layers: `requirements/core.txt`
+  and `requirements/app.txt` compiled with `uv pip compile` (flow documented in
+  `requirements/README.md`); `pip install` of all three members verified.
+  `uv sync --all-packages --all-extras` builds the whole environment, mlx
+  included. Also in the conversion: `--import-mode=importlib` for pytest with
+  the sibling-import fix in `tests/conftest.py`; ruff joined the dev
+  dependency-group; `github-copilot-sdk` was found missing by a lazy-import
+  audit and added; missing `pathlib` imports in two icon scripts fixed.
+  Verification: see the conversion commit's report.
