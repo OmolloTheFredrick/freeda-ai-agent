@@ -121,7 +121,7 @@ class ListAllSkillsTool(BaseTool):
 
     async def execute(self, call_id: str, args: dict) -> ToolResult:
         try:
-            import skill_tools
+            from . import skill_tools
         except ImportError:
             return ToolResult.text("skill catalog is not available", is_error=True)
 

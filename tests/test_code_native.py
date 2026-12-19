@@ -17,10 +17,10 @@ import pytest
 
 import approvals
 import code_backend
-import code_task_tools
+from freeda_app.tools import code_task_tools
 import context
 import local_qwen_client as lqc
-import memory_file_tools
+from freeda_app.tools import memory_file_tools
 from freeda_core import access, coding_agents
 from freeda_core import codetools
 from freeda_core import opencode_abort

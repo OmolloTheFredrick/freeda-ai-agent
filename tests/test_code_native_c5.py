@@ -12,9 +12,9 @@ import asyncio
 
 import pytest
 
-import code_task_tools
+from freeda_app.tools import code_task_tools
 import freeda_sessions
-import memory_file_tools
+from freeda_app.tools import memory_file_tools
 from freeda_core import access, archive, session_model
 
 from test_code_native import _DummyClient, _FakeAdapter, _repo, _text, _wire

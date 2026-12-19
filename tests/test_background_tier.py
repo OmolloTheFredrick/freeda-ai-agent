@@ -77,7 +77,7 @@ def test_run_chat_threads_tier_to_every_resolution(monkeypatch):
 
 
 def test_session_summary_requests_utility(monkeypatch, tmp_path):
-    import session_tools
+    from freeda_app.tools import session_tools
 
     monkeypatch.setattr(
         session_tools, "_load_transcript",

@@ -12,7 +12,7 @@ import asyncio
 import pytest
 
 import agent
-import app_tools
+from freeda_app.tools import app_tools
 import apps
 
 

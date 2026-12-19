@@ -56,7 +56,7 @@ def main() -> int:
 
     import code_backend
     import freeda_sessions
-    import skill_tools
+    from freeda_app.tools import skill_tools
     from freeda_core import (access, archive, audit, compaction, consolidate,
                              mem, retrieve, session_model, snapshot, working)
 

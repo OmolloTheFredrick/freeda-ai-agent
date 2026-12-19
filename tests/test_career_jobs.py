@@ -6,7 +6,7 @@ import asyncio
 import pytest
 
 from freeda_app.integrations import career_tools
-import memory_file_tools
+from freeda_app.tools import memory_file_tools
 from freeda_core import access, career
 from freeda_core.career import profile as prof, search, store
 

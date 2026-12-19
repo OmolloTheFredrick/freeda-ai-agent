@@ -17,7 +17,7 @@ import agent
 import context
 import freeda_core.sysinfo as sysinfo
 from freeda_core import policy
-from system_tools import SystemDiagnosticsTool
+from freeda_app.tools.system_tools import SystemDiagnosticsTool
 
 
 def _text(result) -> str:

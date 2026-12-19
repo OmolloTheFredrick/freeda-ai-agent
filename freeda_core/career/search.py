@@ -141,7 +141,7 @@ def mark_read_tainted() -> None:
     at the start of the next turn.
     """
     try:
-        import memory_file_tools
+        from freeda_app.tools import memory_file_tools
 
         memory_file_tools.set_tainted(True)
     except Exception:  # noqa: BLE001 - taint is best effort

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import recent_updates as ru
-import recent_updates_tool as rut
+from freeda_app.tools import recent_updates_tool as rut
 
 
 # ---------------------------------------------------------------------------

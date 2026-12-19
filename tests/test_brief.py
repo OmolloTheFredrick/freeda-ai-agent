@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-import brief_tools
+from freeda_app.tools import brief_tools
 from freeda_core import access, brief, paths
 
 

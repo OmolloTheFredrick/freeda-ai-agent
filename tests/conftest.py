@@ -195,7 +195,7 @@ def isolated_transcripts(tmp_path, monkeypatch):
     monkeypatch.setattr(code_backend, "_sessions_sig", None)
 
     # M3 retrieval reads the skill catalog; keep it off the real ~/.pyclaw.
-    import skill_tools
+    from freeda_app.tools import skill_tools
 
     skills = tmp_path / "skills"
     skills.mkdir()

@@ -1019,7 +1019,7 @@ def reset_turn_taint() -> None:
     (decision 0162).
     """
     try:
-        import memory_file_tools
+        from freeda_app.tools import memory_file_tools
 
         memory_file_tools.set_tainted(False)
     except Exception:  # noqa: BLE001 - taint is best effort
@@ -2280,7 +2280,7 @@ class LocalLMClient:
             session_id = str(getattr(session, "session_id", "") or "")
             tainted = False
             try:
-                import memory_file_tools
+                from freeda_app.tools import memory_file_tools
 
                 tainted = bool(memory_file_tools._tainted())
             except Exception:  # noqa: BLE001 - no flag module means not tainted
@@ -2797,13 +2797,13 @@ class LocalLMClient:
         if not _code_native():
             return
         try:
-            import code_task_tools
+            from freeda_app.tools import code_task_tools
 
             code_task_tools.set_client(self)
         except Exception:  # noqa: BLE001 - the tools are optional
             pass
         try:
-            import memory_file_tools
+            from freeda_app.tools import memory_file_tools
 
             memory_file_tools.set_tainted(False)
         except Exception:  # noqa: BLE001

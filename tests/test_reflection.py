@@ -156,7 +156,7 @@ def _text(result) -> str:
 
 
 def test_reflection_tools_are_owner_only(freeda_home):
-    import reflection_tools
+    from freeda_app.tools import reflection_tools
     from freeda_core import access
 
     owner = asyncio.run(reflection_tools.ReflectionGetTool().execute("1", {}))

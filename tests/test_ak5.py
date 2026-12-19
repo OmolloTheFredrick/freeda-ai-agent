@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-import task_planner_tools
+from freeda_app.tools import task_planner_tools
 from freeda_core import access, ak5, paths, tasks as store
 
 OWNER = access.OWNER_LOCAL

@@ -9,7 +9,7 @@ import asyncio
 
 import pytest
 
-import calendar_tools
+from freeda_app.tools import calendar_tools
 from freeda_app.integrations import m365_session
 
 

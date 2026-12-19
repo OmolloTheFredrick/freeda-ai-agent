@@ -19,58 +19,58 @@ from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ModelConfig
 from freeda_app.integrations.jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
 from freeda_app.integrations.email_tool import EmailTool
-from reach_tools import ReachTranscribeTool, ReachFormatTool, ReachDoctorTool
+from freeda_app.tools.reach_tools import ReachTranscribeTool, ReachFormatTool, ReachDoctorTool
 from freeda_memory import MemorySearchTool, MemoryAddTool
-from memory_tier_tools import (  # M2: long-term memory store; M4: inbox
+from freeda_app.tools.memory_tier_tools import (  # M2: long-term memory store; M4: inbox
     RememberTool, RecallTool, MemoryUpdateTool, MemoryInspectTool, ForgetTool,
     MemoryInboxListTool, MemoryInboxResolveTool,
     MemorySnapshotTool, MemoryChronicleTool,
 )
 from freeda_app.integrations.exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
 from freeda_app.integrations.simple_web_search_tool import SimpleWebSearchTool
-from mode_tool import SwitchModeTool
+from freeda_app.tools.mode_tool import SwitchModeTool
 from freeda_app.integrations.media_control_tool import MediaControlTool
 from freeda_app.integrations.mpesa_tool import MpesaTransactionsTool
 import recent_updates
-import app_tools
+from freeda_app.tools import app_tools
 from freeda_core import career
 from freeda_core import sysinfo
-from working_tools import (  # M0: per-session working memory
+from freeda_app.tools.working_tools import (  # M0: per-session working memory
     WorkingAddTool, WorkingGetTool, WorkingUpdateTool, WorkingDoneTool,
     WorkingClearTool,
     ContextPinTool, ContextStatusTool,
     WorkingMemoryAddTool, WorkingMemoryGetTool, WorkingMemoryClearTool,
     begin_session,
 )
-from memory_file_tools import (
+from freeda_app.tools.memory_file_tools import (
     MasterGetTool, MasterSetTool, ContactsSearchTool, ContactsGetTool,
     ContactsSetTool, RelationshipGetTool, RelationshipSetTool,
     SelfGetTool, SelfSetTool, IdentityGetTool, IdentityAddTool,
 )
-from session_tools import SessionSummariseTool
-from recall_tools import (
+from freeda_app.tools.session_tools import SessionSummariseTool
+from freeda_app.tools.recall_tools import (
     SessionSearchTool as RecallSessionSearchTool,
     SessionRecallTool,
     SessionReadTool as RecallSessionReadTool,
     SessionListTool as RecallSessionListTool,
 )
-from compaction_tools import CompactNowTool
-from skill_tools import SkillReadTool, SkillAddTool, SkillUsedTool, prompt_block
-from skill_connection_tools import SkillSuggestTool, SkillStatsTool
-from meta_tools import ListAllToolsTool, ListAllSkillsTool
-from status_tools import StatusSetTool, StatusGetTool
-from notifications_tools import NotificationsTool
-from reminders_tools import RemindersTool
-from task_planner_tools import TaskPlannerTool
-from calendar_tools import CalendarTool
-from system_tools import SystemDiagnosticsTool
-from reflection_tools import ReflectionRunTool, ReflectionGetTool
-from brief_tools import BriefGetTool
+from freeda_app.tools.compaction_tools import CompactNowTool
+from freeda_app.tools.skill_tools import SkillReadTool, SkillAddTool, SkillUsedTool, prompt_block
+from freeda_app.tools.skill_connection_tools import SkillSuggestTool, SkillStatsTool
+from freeda_app.tools.meta_tools import ListAllToolsTool, ListAllSkillsTool
+from freeda_app.tools.status_tools import StatusSetTool, StatusGetTool
+from freeda_app.tools.notifications_tools import NotificationsTool
+from freeda_app.tools.reminders_tools import RemindersTool
+from freeda_app.tools.task_planner_tools import TaskPlannerTool
+from freeda_app.tools.calendar_tools import CalendarTool
+from freeda_app.tools.system_tools import SystemDiagnosticsTool
+from freeda_app.tools.reflection_tools import ReflectionRunTool, ReflectionGetTool
+from freeda_app.tools.brief_tools import BriefGetTool
 # Phase C2 (§22): native code mode's jailed project tools and code-task family.
 from freeda_core.codetools import (
     CodeReadTool, CodeSearchTool, CodeDiffTool, GitStatusTool, CodePatchTool,
 )
-from code_task_tools import CodeTaskTool, CodeStatusTool, CodeCancelTool
+from freeda_app.tools.code_task_tools import CodeTaskTool, CodeStatusTool, CodeCancelTool
 
 # Mode logic lives in context.py, shared with assistant.py and the orb.
 from context import (
@@ -213,7 +213,7 @@ def select_tools(found: dict, modules: dict, mode: str = None):
     # R1 recent-updates digest. Inert unless FREEDA_RECENT_UPDATES is on: the
     # tool is not registered at all, so no mode's allowlist can offer it.
     if recent_updates.enabled():
-        from recent_updates_tool import RecentUpdatesTool
+        from freeda_app.tools.recent_updates_tool import RecentUpdatesTool
 
         ordered.append(RecentUpdatesTool())
     # App control (FREEDA_APP_TOOL, default off): one tool to open, focus, close

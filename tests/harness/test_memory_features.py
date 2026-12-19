@@ -60,7 +60,7 @@ def main() -> int:
 
     import code_backend
     import freeda_sessions
-    import skill_tools
+    from freeda_app.tools import skill_tools
 
     freeda_sessions.session_dir = lambda: sessions          # type: ignore[assignment]
     freeda_sessions.INDEX_PATH = tmp / "sessions.json"      # type: ignore[assignment]
@@ -75,7 +75,7 @@ def main() -> int:
 
     from freeda_core import (access, archive, audit, compaction, extract, mem,
                              recall, retrieve)
-    from memory_tier_tools import (ForgetTool, MemoryInboxListTool,
+    from freeda_app.tools.memory_tier_tools import (ForgetTool, MemoryInboxListTool,
                                    MemoryInboxResolveTool, MemoryInspectTool,
                                    RecallTool, RememberTool)
 

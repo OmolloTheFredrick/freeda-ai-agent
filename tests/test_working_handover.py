@@ -127,7 +127,7 @@ def test_s2_pinned_constraint_survives_three_compactions(
 # --------------------------------------------------------------------------- context tools
 
 def test_context_status_reports_real_numbers(freeda_home):
-    from working_tools import ContextStatusTool
+    from freeda_app.tools.working_tools import ContextStatusTool
 
     working.set_session("s1")
     freeda_sessions.set_context("s1", {"percent": 71.0, "used": 23265,
@@ -145,7 +145,7 @@ def test_context_status_reports_real_numbers(freeda_home):
 
 
 def test_context_status_estimates_turns_from_the_delta(freeda_home):
-    from working_tools import ContextStatusTool
+    from freeda_app.tools.working_tools import ContextStatusTool
 
     working.set_session("s1")
     freeda_sessions.set_context("s1", {"percent": 30.0, "used": 9000,
@@ -162,7 +162,7 @@ def test_note_context_tracks_the_delta(freeda_home):
 
 
 def test_context_pin_creates_a_pinned_entry(freeda_home):
-    from working_tools import ContextPinTool
+    from freeda_app.tools.working_tools import ContextPinTool
 
     working.set_session("s1")
     asyncio.run(ContextPinTool().execute(

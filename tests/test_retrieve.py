@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from freeda_core import access, archive, mem, retrieve
 
-import skill_tools
+from freeda_app.tools import skill_tools
 
 # A family reader and a partner reader, each with their own scopes.
 SCOPED = """\

@@ -20,10 +20,10 @@ import types
 import pytest
 
 import approvals
-import code_task_tools
+from freeda_app.tools import code_task_tools
 import codex_agent
 import copilot_agent
-import memory_file_tools
+from freeda_app.tools import memory_file_tools
 from freeda_core import access, coding_agents
 from freeda_core.coding_agents import base
 

@@ -59,7 +59,7 @@ def _norm_id(skill_id: str) -> str:
 
 def active_entries() -> list[tuple[str, dict[str, Any]]]:
     """Every active skill as ``(scope, skill)`` across the catalogs."""
-    import skill_tools
+    from freeda_app.tools import skill_tools
 
     return [(scope, skill) for scope, skill in skill_tools.all_skills()
             if skill.get("fields", {}).get("status") == skill_tools.STATUS_ACTIVE]
@@ -95,7 +95,7 @@ def lines(query: str, *, limit: int = MAX_SUGGESTIONS) -> list[str]:
 
 def history() -> list[dict[str, Any]]:
     """Every parsed line of the skill outcome log, oldest first."""
-    import skill_tools
+    from freeda_app.tools import skill_tools
 
     try:
         raw = skill_tools.HISTORY.read_text().splitlines()
@@ -169,7 +169,7 @@ def failure_proposal(skill_id: str, *, threshold: int = 2) -> Optional[dict[str,
     revision is what creates a new draft, so an active recipe is never edited
     silently (P3).
     """
-    import skill_tools
+    from freeda_app.tools import skill_tools
 
     found = skill_tools.find(skill_id)
     if not found:
@@ -296,7 +296,7 @@ def suggest(task: str, *, principal: str = session_model.OWNER,
             sequences: Optional[dict[str, list[dict[str, Any]]]] = None
             ) -> dict[str, Any]:
     """What the catalog offers for ``task``: matches, drafts and candidates."""
-    import skill_tools
+    from freeda_app.tools import skill_tools
 
     drafts = []
     if _tokens(task):

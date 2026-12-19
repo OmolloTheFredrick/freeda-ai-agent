@@ -9,7 +9,7 @@ from datetime import datetime
 import pytest
 
 import agent
-import calendar_tools
+from freeda_app.tools import calendar_tools
 from freeda_core import access, calendar as store, reminders, tasks
 
 OWNER = access.OWNER_LOCAL
