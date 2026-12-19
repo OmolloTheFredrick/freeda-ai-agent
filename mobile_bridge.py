@@ -79,7 +79,7 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in (
         "--restart", "--reload", "--pid"):
     _control("--pid" if sys.argv[1] == "--pid" else "--restart")
 
-import mobile_media
+from freeda_app.integrations import mobile_media
 import prompts
 
 try:

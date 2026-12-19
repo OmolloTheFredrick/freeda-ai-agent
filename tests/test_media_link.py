@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import time
 
-import media_control_tool as mct
-import media_store
-import mobile_media
+from freeda_app.integrations import media_control_tool as mct
+from freeda_app.integrations import media_store
+from freeda_app.integrations import mobile_media
 
 
 def _hit(title="Bohemian Rhapsody", subtitle="Queen", target="https://youtu.be/fJ9rUzIMcZQ"):

@@ -7,7 +7,7 @@ off): with the flag off every path behaves exactly as before.
 from __future__ import annotations
 
 import apps
-import media_control_tool as mct
+from freeda_app.integrations import media_control_tool as mct
 import radio_player
 import surface
 

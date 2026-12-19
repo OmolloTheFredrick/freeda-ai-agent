@@ -109,8 +109,8 @@ import webview
 
 import inplace_restart
 import macos_app
-import media_store
-from media_core import _page, destroy_soon
+from freeda_app.integrations import media_store
+from freeda_app.integrations.media_core import _page, destroy_soon
 from music_player import MUSIC_PAGE
 
 import movie_providers
@@ -2314,7 +2314,7 @@ class MusicApi(_CommonApi):
     _kind = "music"
 
     def boot(self) -> Dict[str, Any]:
-        import song_info
+        from freeda_app.integrations import song_info
         song_info.start_warmer()  # song notes for the shared queue, made in the background
         HUB.reload_shared()
         disk = media_store.read()
@@ -2424,7 +2424,7 @@ class MusicApi(_CommonApi):
 
     # -- AI notes and questions -------------------------------------------
     def info(self, entry: Dict[str, Any], refresh: bool = False) -> Dict[str, Any]:
-        import song_info
+        from freeda_app.integrations import song_info
         song_info.start_warmer()
         try:
             rec = song_info.get(entry or {}, bool(refresh))
@@ -2434,7 +2434,7 @@ class MusicApi(_CommonApi):
 
     def tags(self) -> Dict[str, Any]:
         """Groups from the saved song notes (genre, mood, artist, label, decade...); see ``song_info.library_tags``."""
-        import song_info
+        from freeda_app.integrations import song_info
         try:
             return song_info.library_tags()
         except Exception as exc:  # noqa: BLE001
@@ -2442,7 +2442,7 @@ class MusicApi(_CommonApi):
 
     def genre(self, tag: str, exclude: str = "", kind: str = "genre") -> Dict[str, Any]:
         """Saved songs (queue, Liked, playlists) in a group (a genre by default); entries have ``tags`` and ``in``."""
-        import song_info
+        from freeda_app.integrations import song_info
         try:
             r = song_info.by_facet(str(kind or "genre"), str(tag or ""), str(exclude or ""))
         except Exception as exc:  # noqa: BLE001
@@ -2451,7 +2451,7 @@ class MusicApi(_CommonApi):
                                              for e in r["entries"]]}
 
     def ask(self, question: str, entry: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        import song_info
+        from freeda_app.integrations import song_info
         try:
             out = song_info.ask(str(question or ""), "music", entry)
         except Exception as exc:  # noqa: BLE001

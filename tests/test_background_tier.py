@@ -121,7 +121,7 @@ def test_news_summary_requests_utility(monkeypatch):
 
 
 def test_song_info_uses_utility_chain(monkeypatch):
-    import song_info
+    from freeda_app.integrations import song_info
 
     monkeypatch.delenv("FREEDA_SONGINFO_MODELS", raising=False)
     monkeypatch.setattr(brains, "chain", lambda brain: [
@@ -133,7 +133,7 @@ def test_song_info_uses_utility_chain(monkeypatch):
 
 
 def test_song_info_env_override_wins(monkeypatch):
-    import song_info
+    from freeda_app.integrations import song_info
 
     monkeypatch.setenv("FREEDA_SONGINFO_MODELS", "openrouter:x,tokenharbor:y")
     monkeypatch.setattr(brains, "chain", lambda brain: [_cand("openrouter", "z")])
@@ -141,7 +141,7 @@ def test_song_info_env_override_wins(monkeypatch):
 
 
 def test_song_info_falls_back_without_a_tier(monkeypatch):
-    import song_info
+    from freeda_app.integrations import song_info
 
     monkeypatch.delenv("FREEDA_SONGINFO_MODELS", raising=False)
 

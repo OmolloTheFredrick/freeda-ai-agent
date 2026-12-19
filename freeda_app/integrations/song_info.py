@@ -780,7 +780,7 @@ _wake = threading.Event()
 
 def _wanted() -> List[Dict[str, Any]]:
     """Tracks that should have info: the shared queue first, then playlists."""
-    import media_store
+    from . import media_store
     d = media_store.read()
     seen, out = set(), []
     for e in d["queue"]:
@@ -827,7 +827,7 @@ def library_tags() -> Dict[str, Any]:
 
 def by_facet(kind: str, value: str, exclude: str = "") -> Dict[str, Any]:
     """Library songs (queue, Liked, playlists) in one group. Each entry has its genre ``tags`` and where it lives (``in``)."""
-    import media_store
+    from . import media_store
     kind = kind if kind in FACET_KINDS else "genre"
     d, data = media_store.read(), _read()
     where: Dict[str, List[str]] = {}
@@ -975,13 +975,13 @@ def ask(question: str, kind: str = "music", item: Optional[Dict[str, Any]] = Non
 
     Returns {answer, actions, done: [what happened], play: hit|None, station: id|None}.
     """
-    import media_store
+    from . import media_store
     question = (question or "").strip()
     if not question:
         raise RuntimeError("Ask something.")
     ctx: List[str] = []
     if kind == "radio":
-        import mobile_media
+        from freeda_app.integrations import mobile_media
         st = mobile_media.radio_stations()
         names = {s["id"]: s["label"] for s in st["stations"]}
         if station and station not in names:
@@ -1025,8 +1025,8 @@ def ask(question: str, kind: str = "music", item: Optional[Dict[str, Any]] = Non
 
 
 def _act(act: Dict[str, Any], kind: str, item: Optional[Dict[str, Any]], result: Dict[str, Any]) -> None:
-    import media_store
-    import mobile_media
+    from . import media_store
+    from freeda_app.integrations import mobile_media
     t = act.get("type")
     if kind == "radio":
         if t == "station" and act.get("id"):

@@ -29,7 +29,7 @@ from memory_tier_tools import (  # M2: long-term memory store; M4: inbox
 from freeda_app.integrations.exa_tool import ExaSearchTool, ExaFetchTool, ExaAgentTool
 from freeda_app.integrations.simple_web_search_tool import SimpleWebSearchTool
 from mode_tool import SwitchModeTool
-from media_control_tool import MediaControlTool
+from freeda_app.integrations.media_control_tool import MediaControlTool
 from freeda_app.integrations.mpesa_tool import MpesaTransactionsTool
 import recent_updates
 import app_tools

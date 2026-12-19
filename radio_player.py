@@ -37,7 +37,7 @@ import webview
 import apps
 import macos_app
 import inplace_restart
-from media_core import _page, destroy_soon
+from freeda_app.integrations.media_core import _page, destroy_soon
 
 RADIO_SIZE = (410, 640)
 RADIO_MINI = (560, 108)
@@ -521,7 +521,7 @@ class RadioApi:
     def ask(self, question: str, station: str = "") -> Dict[str, Any]:
         """Freeda answers about the stations; ``station`` in the reply means switch to it."""
         try:
-            import song_info
+            from freeda_app.integrations import song_info
             return song_info.ask(str(question or ""), "radio", None, str(station or ""))
         except Exception as exc:  # noqa: BLE001
             return {"error": str(exc)[:300]}

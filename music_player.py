@@ -21,7 +21,7 @@ import sys
 from typing import List, Optional
 
 import macos_app
-from media_core import _page
+from freeda_app.integrations.media_core import _page
 
 # Dock identity (macOS): re-exec into a real "Freeda Music.app" so the tile is
 # named and iconed instead of showing the generic Python rocket.

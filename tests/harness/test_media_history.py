@@ -11,7 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
-import media_store
+from freeda_app.integrations import media_store
 
 TMP = Path(tempfile.mkdtemp(prefix="freeda-media-history-"))
 media_store.PATH = TMP / "freeda_media.json"
@@ -82,7 +82,7 @@ check("a limit is honoured", len(media_store.history(1)) == 1)
 
 print()
 print("=== history can be windowed and filtered to one kind ===")
-import media_control_tool as mct
+from freeda_app.integrations import media_control_tool as mct
 _saved_path = media_store.PATH
 media_store.PATH = TMP / "freeda_media_window.json"   # isolate from the store above
 now = time.time()
@@ -155,7 +155,7 @@ for page in ("music_player.py", "media_player.py"):
     check(f"{page} reports progress", "api().progress(" in src)
     check(f"{page} asks for the resume point", "api().resume(" in src)
 
-import media_control_tool as mct
+from freeda_app.integrations import media_control_tool as mct
 _line_when = time.time() - 7200
 check("the history line names, positions and times an item",
       mct.MediaControlTool._history_line(
@@ -180,7 +180,7 @@ check("a window reads naturally", mct._hours_text(4) == "4 hours" and mct._hours
 print()
 print("=== the phone and TV reporters and their bridge line up ===")
 mb = (repo / "mobile_bridge.py").read_text()
-mm = (repo / "mobile_media.py").read_text()
+mm = (repo / "freeda_app" / "integrations" / "mobile_media.py").read_text()
 check("the bridge routes media.progress", '"media.progress"' in mb)
 check("the bridge routes media.resume", '"media.resume"' in mb)
 check("the bridge passes a device label to media.now", 'params.get("device")' in mb)

@@ -206,7 +206,7 @@ def _media_titles(rows: Iterable[dict[str, Any]], keep: int) -> list[dict[str, s
 def gather_media(start: float, end: float, *, keep: int = 40) -> dict[str, Any]:
     """Everything played in the window — the store is shared, so any device."""
     try:
-        import media_store
+        from freeda_app.integrations import media_store
 
         rows = media_store.history(limit=max(50, keep * 4), since=start)
     except Exception:  # noqa: BLE001 - a broken store must not fail a reflection

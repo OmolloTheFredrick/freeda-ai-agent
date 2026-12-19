@@ -16,8 +16,8 @@ from typing import Any, Dict
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-import media_store
-import mobile_media
+from . import media_store
+from freeda_app.integrations import mobile_media
 import surface
 
 SHARED = ("queue", "add", "remove", "clear", "save", "unsave", "create_playlist",
@@ -247,7 +247,7 @@ class MediaControlTool(BaseTool):
                     rows = groups.get(group) or []
                     return (f"{group.capitalize()} groups in the library: " + ", ".join(
                         f"{r['tag']} ({r['count']})" for r in rows[:30]) + ".") if rows else f"No {group} groups yet."
-                import song_info
+                from . import song_info
                 return "The user's saved songs grouped (song counts):\n" + song_info.facet_summary(12)
             r = mobile_media.genre(genre, "", group)
             items = r["items"]
@@ -260,7 +260,7 @@ class MediaControlTool(BaseTool):
             hits = mobile_media.search("music", query)["items"][:1] if query else MediaControlTool._playing()
             if not hits:
                 return f"No songs found for {query!r}." if query else "Nothing is playing; tell me which song."
-            import song_info
+            from . import song_info
             return song_info.describe(song_info.get(hits[0]))
 
         if action == "history":
@@ -302,7 +302,7 @@ class MediaControlTool(BaseTool):
                 if not hits:
                     return f"No songs found for {query!r}."
                 media_store.enqueue(hits)
-                import song_info
+                from . import song_info
                 song_info.nudge()
                 said = f"Added {hits[0]['title']} to the shared queue (every Freeda device sees it)."
             here.emit("media", {"action": "sync"})

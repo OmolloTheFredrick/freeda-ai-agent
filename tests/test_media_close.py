@@ -9,7 +9,7 @@ report. The player close paths defer the destroy through
 """
 from __future__ import annotations
 
-import media_core
+from freeda_app.integrations import media_core
 import media_player
 import radio_player
 

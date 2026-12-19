@@ -13,8 +13,8 @@ import time
 import urllib.parse
 from pathlib import Path
 
-import media_store
-import song_info
+from freeda_app.integrations import media_store
+from freeda_app.integrations import song_info
 
 ROOT = Path(__file__).resolve().parent
 RADIO_TABLE = ROOT / "freeda-tv" / "radio_local.py"

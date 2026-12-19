@@ -196,7 +196,7 @@ def test_widget_prompts_are_bound_from_the_store():
 
 
 def test_music_prompts_are_bound_from_the_store():
-    import song_info
+    from freeda_app.integrations import song_info
 
     assert song_info.INFO_PROMPT == prompts.get("music.info")
     assert song_info.UPGRADE_PROMPT == prompts.get("music.upgrade")

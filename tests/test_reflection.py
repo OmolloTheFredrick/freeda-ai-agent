@@ -103,7 +103,7 @@ def test_gather_commits_reads_the_days_log(tmp_path):
 
 
 def test_gather_media_reports_every_devices_plays(tmp_path, monkeypatch):
-    import media_store
+    from freeda_app.integrations import media_store
 
     monkeypatch.setattr(media_store, "PATH", tmp_path / "freeda_media.json")
     now = time.time()
