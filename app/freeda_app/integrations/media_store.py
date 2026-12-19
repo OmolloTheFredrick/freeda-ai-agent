@@ -609,104 +609,6 @@ def _toggle_like(kind: str, hit: Dict[str, Any]) -> bool:
         return True
 
 
-# -- video (YouTube and friends) ---------------------------------------------
-def video_queue() -> Dict[str, Any]:
-    return _queue("video")
-
-
-def video_queue_set(hits: List[Dict[str, Any]], index: int = 0) -> None:
-    _queue_set("video", hits, index)
-
-
-def video_queue_add(hits: List[Dict[str, Any]]) -> None:
-    _queue_add("video", hits)
-
-
-def video_queue_remove(url: str) -> None:
-    _queue_remove("video", url)
-
-
-def video_queue_clear() -> None:
-    _queue_clear("video")
-
-
-def video_library() -> List[Dict[str, Any]]:
-    return _library("video")
-
-
-def video_playlist(name: str) -> List[Dict[str, Any]]:
-    return _playlist("video", name)
-
-
-def video_playlist_add(name: str, hit: Dict[str, Any]) -> None:
-    _playlist_add("video", name, hit)
-
-
-def video_toggle_like(hit: Dict[str, Any]) -> bool:
-    return _toggle_like("video", hit)
-
-
-def video_playlist_remove(name: str, url: str) -> None:
-    _playlist_remove("video", name, url)
-
-
-def video_playlist_create(name: str) -> bool:
-    return _playlist_create("video", name)
-
-
-def video_playlist_delete(name: str) -> None:
-    _playlist_delete("video", name)
-
-
-# -- movies and series --------------------------------------------------------
-def movie_queue() -> Dict[str, Any]:
-    return _queue("movie")
-
-
-def movie_queue_set(hits: List[Dict[str, Any]], index: int = 0) -> None:
-    _queue_set("movie", hits, index)
-
-
-def movie_queue_add(hits: List[Dict[str, Any]]) -> None:
-    _queue_add("movie", hits)
-
-
-def movie_queue_remove(url: str) -> None:
-    _queue_remove("movie", url)
-
-
-def movie_queue_clear() -> None:
-    _queue_clear("movie")
-
-
-def movie_library() -> List[Dict[str, Any]]:
-    return _library("movie")
-
-
-def movie_playlist(name: str) -> List[Dict[str, Any]]:
-    return _playlist("movie", name)
-
-
-def movie_playlist_add(name: str, hit: Dict[str, Any]) -> None:
-    _playlist_add("movie", name, hit)
-
-
-def movie_toggle_like(hit: Dict[str, Any]) -> bool:
-    return _toggle_like("movie", hit)
-
-
-def movie_playlist_remove(name: str, url: str) -> None:
-    _playlist_remove("movie", name, url)
-
-
-def movie_playlist_create(name: str) -> bool:
-    return _playlist_create("movie", name)
-
-
-def movie_playlist_delete(name: str) -> None:
-    _playlist_delete("movie", name)
-
-
 def toggle_like(url: str) -> bool:
     """Heart a track by url. Returns whether it is liked afterwards."""
     with locked() as d:
@@ -715,3 +617,33 @@ def toggle_like(url: str) -> bool:
             return False
         d["liked"].append(url)
         return True
+
+# Re-exported so attribute access (media_store.video_queue etc.) keeps working
+# after the video/movie families moved to media_store_av (the import sits at the
+# end because media_store_av imports the generic helpers from this module).
+from freeda_app.integrations.media_store_av import (  # noqa: E402,F401
+    video_queue,
+    video_queue_set,
+    video_queue_add,
+    video_queue_remove,
+    video_queue_clear,
+    video_library,
+    video_playlist,
+    video_playlist_add,
+    video_toggle_like,
+    video_playlist_remove,
+    video_playlist_create,
+    video_playlist_delete,
+    movie_queue,
+    movie_queue_set,
+    movie_queue_add,
+    movie_queue_remove,
+    movie_queue_clear,
+    movie_library,
+    movie_playlist,
+    movie_playlist_add,
+    movie_toggle_like,
+    movie_playlist_remove,
+    movie_playlist_create,
+    movie_playlist_delete,
+)
