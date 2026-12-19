@@ -34,8 +34,16 @@ from freeda_app.integrations import email_recipients
 from freeda_app.integrations import email_signature
 from freeda_app.integrations import gmail_client
 
+from freeda_app.integrations.gmail_mime import (
+    _brief,
+    _decode,
+    _extract_body,
+    _header,
+    _strip_html,
+)
+from freeda_app.integrations.gmail_spec import _MAX_RESULTS_CAP, DESCRIPTION, PARAMETERS
+
 # Keep responses small enough to read in a chat turn.
-_MAX_RESULTS_CAP = 25
 # One approval should not cover an unbounded sweep of the mailbox.
 _MAX_BATCH = 50
 
@@ -53,173 +61,10 @@ _APPLY_OPS = {
 _STYLE_LABELS = email_signature.STYLE_LABELS
 
 
-def _header(payload: dict, name: str) -> str:
-    for row in payload.get("headers", []) or []:
-        if str(row.get("name", "")).lower() == name.lower():
-            return str(row.get("value", ""))
-    return ""
-
-
-def _decode(data: str) -> str:
-    if not data:
-        return ""
-    try:
-        raw = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
-    except (ValueError, base64.binascii.Error):
-        return ""
-    return raw.decode("utf-8", errors="replace")
-
-
-def _strip_html(html: str) -> str:
-    text = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", html)
-    text = re.sub(r"(?s)<br\s*/?>", "\n", text)
-    text = re.sub(r"(?s)</p>", "\n\n", text)
-    text = re.sub(r"(?s)<[^>]+>", "", text)
-    text = unescape(text)
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
-
-
-def _extract_body(payload: dict, prefer: str = "text/plain") -> str:
-    """Best-effort plain text for a message payload."""
-    plain, html = "", ""
-
-    def walk(part: dict) -> None:
-        nonlocal plain, html
-        mime = str(part.get("mimeType", ""))
-        data = (part.get("body") or {}).get("data")
-        if mime == "text/plain" and data and not plain:
-            plain = _decode(data)
-        elif mime == "text/html" and data and not html:
-            html = _strip_html(_decode(data))
-        for child in part.get("parts", []) or []:
-            walk(child)
-
-    walk(payload)
-    if prefer == "text/html" and html:
-        return html
-    return plain or html
-
-
-def _brief(message: dict, index: Optional[int] = None) -> str:
-    payload = message.get("payload") or {}
-    sender = _header(payload, "From") or "(unknown sender)"
-    subject = _header(payload, "Subject") or "(no subject)"
-    date = _header(payload, "Date")
-    prefix = f"{index}. " if index is not None else ""
-    line = f"{prefix}[{message.get('id', '?')}] {sender} — {subject}"
-    if date:
-        line += f" ({date})"
-    snippet = message.get("snippet")
-    if snippet:
-        line += f"\n     {snippet[:160]}"
-    return line
-
-
 class GmailTool(BaseTool):
     name = "gmail"
-    description = (
-        "Read and act on the user's Gmail inbox. "
-        "action=search finds messages (Gmail search syntax, e.g. 'is:unread', "
-        "'from:alice', 'subject:invoice', 'newer_than:7d'); action=read opens one "
-        "message by id; action=thread opens a conversation; action=labels lists "
-        "labels; action=profile shows the signed-in address. "
-        "Before writing to someone, call action=recipient with their email or name "
-        "to get their relationship and the right register (a note to a girlfriend "
-        "should not read like one to a colleague, boss, or delivery service). "
-        "action=reply answers a message in its thread (mode='draft' or 'send'); "
-        "action=draft creates a new draft; action=send sends a new message; "
-        "action=apply archives, marks read/unread, stars, labels or trashes known "
-        "message ids (op=archive|read|unread|star|unstar|trash|label). "
-        "action=send with draft_id sends an existing draft as stored. "
-        "Freeda's signature is added automatically and the send card asks who "
-        "should sign it; do not write one yourself. Every send and every apply is "
-        "confirmed by the user first."
-    )
-    parameters = {
-        "type": "object",
-        "properties": {
-            "action": {
-                "type": "string",
-                "enum": [
-                    "search", "read", "thread", "recipient", "labels", "profile",
-                    "reply", "draft", "send", "apply",
-                ],
-                "description": "What to do.",
-            },
-            "query": {
-                "type": "string",
-                "description": "Gmail search query (action=search). Defaults to 'in:inbox'.",
-            },
-            "message_id": {
-                "type": "string",
-                "description": "Message id (action=read, or the message to answer for action=reply).",
-            },
-            "thread_id": {
-                "type": "string",
-                "description": "Thread id (action=thread, or to force a thread on draft/send).",
-            },
-            "name": {"type": "string", "description": "Person's name (action=recipient)."},
-            "email": {"type": "string", "description": "Person's email address (action=recipient), or the recipient for draft/send."},
-            "to": {"type": "string", "description": "Recipient(s), comma-separated (draft/send)."},
-            "cc": {"type": "string", "description": "Cc recipient(s), comma-separated."},
-            "bcc": {"type": "string", "description": "Bcc recipient(s), comma-separated."},
-            "subject": {"type": "string", "description": "Subject line (draft/send)."},
-            "body": {"type": "string", "description": "Message body, plain text."},
-            "mode": {
-                "type": "string",
-                "enum": ["draft", "send"],
-                "description": "For action=reply: prepare a draft or send it. Defaults to 'draft'.",
-            },
-            "signature_style": {
-                "type": "string",
-                "enum": ["freeda", "fred", "none"],
-                "description": (
-                    "Who signs: 'freeda' (Freeda's own signature, default), 'fred' "
-                    "(Fred's professional signature, from the identity file), or "
-                    "'none'. Leave unset to let the user choose on the send card."
-                ),
-            },
-            "signature": {
-                "type": "boolean",
-                "description": (
-                    "Shorthand for signature_style: true = 'freeda', false = 'none'. "
-                    "Prefer signature_style. Leave unset to let the user choose on "
-                    "the send card."
-                ),
-            },
-            "draft_id": {
-                "type": "string",
-                "description": "Existing Gmail draft to send unchanged (action=send).",
-            },
-            "message_ids": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "Message ids to act on (action=apply).",
-            },
-            "op": {
-                "type": "string",
-                "enum": ["archive", "read", "unread", "star", "unstar", "trash", "label"],
-                "description": "What to do to message_ids (action=apply).",
-            },
-            "labels": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "Label names to add (action=apply, op=label).",
-            },
-            "remove_labels": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "Label names to remove (action=apply, op=label).",
-            },
-            "max_results": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": _MAX_RESULTS_CAP,
-                "description": "How many results action=search returns (default 10).",
-            },
-        },
-        "required": ["action"],
-    }
+    description = DESCRIPTION
+    parameters = PARAMETERS
 
     def __init__(self):
         super().__init__()

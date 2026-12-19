@@ -4,7 +4,6 @@
   "app/freeda_app/bridges/mobile_bridge.py": 2774,
   "app/freeda_app/cli/agent.py": 1140,
   "app/freeda_app/cli/freeda_tui.py": 1291,
-  "app/freeda_app/integrations/gmail_tool.py": 784,
   "app/freeda_app/runtime/brains.py": 2406,
   "app/freeda_app/runtime/code_backend.py": 1391,
   "app/freeda_app/runtime/codex_agent.py": 1034,
