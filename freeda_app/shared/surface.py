@@ -17,7 +17,7 @@ import contextvars
 from contextlib import contextmanager
 from typing import Callable, Optional
 
-import context as ctx
+from freeda_app.runtime import context as ctx
 
 # How each face describes itself to Freeda.
 LABELS = {
@@ -239,7 +239,7 @@ def _write_desktop_mode(mode: str) -> None:
     single-mode writer (an older build).
     """
     try:
-        import assistant
+        from freeda_app.runtime import assistant
 
         writer = getattr(assistant, "set_single_mode", None)
         if callable(writer):

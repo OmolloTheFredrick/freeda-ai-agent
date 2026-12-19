@@ -14,9 +14,9 @@ import os
 import time
 from typing import Any
 
-import local_qwen_client as lqc
-import usage_metrics
-from context_utils import context_info, estimate_tokens as _estimate_tokens, tokens_per_second
+from freeda_app.runtime import local_qwen_client as lqc
+from freeda_app.runtime import usage_metrics
+from freeda_app.runtime.context_utils import context_info, estimate_tokens as _estimate_tokens, tokens_per_second
 
 from .base import (Capabilities, CodeResult, CodeTask, stamp_events,
                    status_extra)
@@ -60,8 +60,8 @@ class CopilotAgent:
             on_event, parent_call_id=task.parent_call_id,
             agent=task.agent, child_session=task.child_session)
         """One code-mode turn on GitHub Copilot, in the selected project folder."""
-        import code_backend
-        import copilot_agent
+        from freeda_app.runtime import code_backend
+        from freeda_app.runtime import copilot_agent
         if not copilot_agent.available():
             raise lqc.APIError("GitHub Copilot is not installed: pip install github-copilot-sdk")
         fa = lqc._agent()
@@ -137,7 +137,7 @@ class CopilotAgent:
         used = int(win.get("used") or 0) or (_estimate_tokens(user_text) + out_tokens)
         if win.get("limit"):
             # Copilot reports the session's real window; remember it per model.
-            import context_utils
+            from freeda_app.runtime import context_utils
             context_utils.CONTEXT_WINDOWS.setdefault("copilot", {})[used_model] = int(win["limit"])
         context = context_info("copilot", used_model, used,
                                tps=tokens_per_second(out_tokens, elapsed), elapsed=elapsed)

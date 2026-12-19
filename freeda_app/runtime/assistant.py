@@ -17,10 +17,10 @@ import mini_orb
 import markdown as md_lib
 import html as html_lib
 
-import prompts
-import context as ctx
-import surface
-from audio_client import speak as fish_speak
+from . import prompts
+from . import context as ctx
+from freeda_app.shared import surface
+from .audio_client import speak as fish_speak
 
 
 P = Path.home() / ".pyclaw/freeda_modes.json"
@@ -430,7 +430,7 @@ class B:
             carried = s._carried()
             if carried:
                 modes = set(modes) | {carried}
-        import live_turn
+        from . import live_turn
         import freeda_core.access as access
         mode_name = ctx.winning_mode(modes)
         try:
@@ -482,7 +482,7 @@ class B:
                 if callable(prompt_observer):
                     injected = ""
                     try:
-                        import attachments as _attachments
+                        from . import attachments as _attachments
                         visible, _files = _attachments.split(user_content)
                     except Exception:
                         visible = user_content

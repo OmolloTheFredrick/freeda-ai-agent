@@ -120,7 +120,7 @@ def draft(questions: list[dict[str, str]], job: dict[str, Any], cv: str, *,
     if not questions:
         return {}
     if client is None:
-        from local_qwen_client import LocalLMClient
+        from freeda_app.runtime.local_qwen_client import LocalLMClient
 
         client = LocalLMClient()
     try:

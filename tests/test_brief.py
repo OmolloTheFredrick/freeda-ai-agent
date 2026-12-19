@@ -113,7 +113,7 @@ def test_render_degrades_per_section():
 # The writer
 # ---------------------------------------------------------------------------
 def test_approvals_section_reads_cards_and_proposals(monkeypatch):
-    import approvals
+    from freeda_app.runtime import approvals
     from freeda_core import mem
 
     monkeypatch.setattr(approvals.BROKER, "pending_count", lambda: 2, raising=False)
@@ -124,7 +124,7 @@ def test_approvals_section_reads_cards_and_proposals(monkeypatch):
 def test_pending_count_tracks_a_live_request():
     import threading
 
-    import approvals
+    from freeda_app.runtime import approvals
 
     broker = approvals.ApprovalBroker()
     seen = {}

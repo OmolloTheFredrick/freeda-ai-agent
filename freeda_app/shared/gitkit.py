@@ -692,7 +692,7 @@ def _default_ai(system: str, user: str, tier: str) -> str:
     except ImportError:
         pass
     # Last resort: the client's one-shot call. UNKNOWN signature, so try the plausible shapes.
-    import local_qwen_client as q  # type: ignore
+    from freeda_app.runtime import local_qwen_client as q  # type: ignore
 
     client = getattr(q, "client", None) or q.LocalLMClient()
     fn = client.chat_no_think
@@ -710,7 +710,7 @@ def _default_ai(system: str, user: str, tier: str) -> str:
 
 def _prompt(key: str) -> str:
     try:
-        import prompts  # type: ignore
+        from freeda_app.runtime import prompts  # type: ignore
 
         text = prompts.get(key)
         if text:

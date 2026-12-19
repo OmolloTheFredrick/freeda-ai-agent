@@ -47,7 +47,7 @@ def service_url(executable: str = "opencode") -> str:
 def auth_headers() -> dict[str, str]:
     """Basic-auth headers for the service, or ``{}`` when it has no password."""
     try:
-        from opencode_permissions import _service_auth
+        from freeda_app.runtime.opencode_permissions import _service_auth
 
         return _service_auth()
     except Exception:  # noqa: BLE001

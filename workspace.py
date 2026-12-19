@@ -33,8 +33,8 @@ from freeda_app.integrations import outlook_inbox
 from freeda_app.integrations import m365_calendar
 from freeda_app.integrations import m365_session
 from freeda_app.integrations import google_calendar
-import macos_app
-import inplace_restart
+from freeda_app.shared import macos_app
+from freeda_app.runtime import inplace_restart
 import webview
 
 
@@ -5382,7 +5382,7 @@ def _bootstrap_tools() -> list[dict[str, Any]]:
     the config keeps the page in step with whatever the user has edited.
     """
     try:
-        import context as ctx
+        from freeda_app.runtime import context as ctx
 
         ctx.reload_tool_config()
         membership: dict[str, set[str]] = {}
@@ -5443,11 +5443,11 @@ def _enable_turn_recovery_page(html: str) -> str:
     stopped.
     """
     try:
-        import turn_recovery
+        from freeda_app.runtime import turn_recovery
 
         if not turn_recovery.enabled():
             return html
-        from turn_recovery_component import extra_actions_css, recovery_action_script
+        from freeda_app.runtime.turn_recovery_component import extra_actions_css, recovery_action_script
 
         html = html.replace("</style>", extra_actions_css() + "\n</style>", 1)
         host = "window.FREEDA_TURN_RECOVERY_ENABLED = true;\n" + recovery_action_script() + r"""
@@ -6118,7 +6118,7 @@ class _OpenCodeProjectService:
             return {"mime": mime, "url": f"data:{mime};base64,{data}"}
         uri = str((f.get("source") or {}).get("uri") or "")
         if uri.startswith("file://"):
-            import attachments
+            from freeda_app.runtime import attachments
 
             return attachments.preview(urllib.parse.unquote(urllib.parse.urlparse(uri).path))
         raise RuntimeError("OpenCode kept no copy of this attachment.")
@@ -6186,12 +6186,12 @@ class _OpenCodeProjectService:
                     output_tokens = int(token_usage.get("output") or 0)
                     if not output_tokens:
                         try:
-                            import context_utils
+                            from freeda_app.runtime import context_utils
                             output_tokens = context_utils.estimate_tokens(final_text_item["text"])
                         except Exception:
                             output_tokens = 0
                     try:
-                        import context_utils
+                        from freeda_app.runtime import context_utils
                         tps = context_utils.tokens_per_second(output_tokens, elapsed)
                     except Exception:
                         tps = 0.0
@@ -6248,7 +6248,7 @@ class _OpenCodeProjectService:
                     if replies:
                         reply = replies[-1]
                         try:
-                            import context_utils
+                            from freeda_app.runtime import context_utils
                             out_tokens = context_utils.estimate_tokens(reply.get("text") or "")
                             tps = context_utils.tokens_per_second(
                                 out_tokens, response_at - turn_started_at)
@@ -6734,7 +6734,7 @@ class _OpenCodeProjectService:
     def woven_messages(cls, conv: str, *, include_opencode: bool = False,
                        rows_override: Optional[list[dict[str, Any]]] = None) -> list[dict[str, Any]]:
         """Conversation turns from the shared log as transcript records."""
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         out = []
         rows = list(enumerate(rows_override if rows_override is not None
@@ -6769,7 +6769,7 @@ class _OpenCodeProjectService:
         """Interleave turns other agents (Copilot) ran in this session's
         Freeda conversation, so one transcript shows the whole conversation."""
         try:
-            import code_backend
+            from freeda_app.runtime import code_backend
 
             conv = code_backend.conversation_for("opencode", session_id)
             woven = self.woven_messages(conv) if conv else []
@@ -7005,7 +7005,7 @@ def weave_code_conversations(data: dict[str, Any], folder: str) -> None:
     newest conversation in this folder is listed. Its older siblings are still
     hidden from the native list (they are Freeda sessions, not standalone).
     """
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     conversations = code_backend.conversations_in(folder)
     visible_conversations = {row["conversation"] for row in conversations}
@@ -7126,14 +7126,14 @@ class WorkspaceApi:
         threading.Thread(target=_start_copilot, daemon=True).start()
         threading.Thread(target=self._watch_relayed_approvals, daemon=True).start()
         try:
-            import approvals
+            from freeda_app.runtime import approvals
 
             approvals.set_sink(self._approval_sink)
             approvals.on_close(self._approval_closer)
         except Exception as exc:  # pragma: no cover - defensive
             print(f"[workspace] approvals not attached: {exc}", flush=True)
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             assistant.add_sink(self._sink)
             self._registered = True
@@ -7721,7 +7721,7 @@ class WorkspaceApi:
     def detach(self) -> None:
         self._close_ide()
         try:
-            import approvals
+            from freeda_app.runtime import approvals
 
             approvals.clear_sink(self._approval_sink)
             approvals.off_close(self._approval_closer)
@@ -7732,7 +7732,7 @@ class WorkspaceApi:
         if not self._registered:
             return
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             assistant.remove_sink(self._sink)
         except Exception:
@@ -7752,7 +7752,7 @@ class WorkspaceApi:
         self._js("window.FreedaBridge && FreedaBridge.refreshProjects && "
                  "FreedaBridge.refreshProjects()")
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             m = assistant.get_modes()
         except Exception:
@@ -7766,7 +7766,7 @@ class WorkspaceApi:
 
     def get_tools(self, mode: str) -> dict[str, Any]:
         """Tools the agent would get for a mode, merged with config metadata."""
-        import context as ctx
+        from freeda_app.runtime import context as ctx
 
         mode = str(mode or "").strip().lower()
         if mode != "terminal" and mode not in self._TOGGLES:
@@ -7781,7 +7781,7 @@ class WorkspaceApi:
         if mode == "code":
             note = self._code_tools_note() or note
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             client = getattr(assistant.Z, "c", None)
             if client is None:
@@ -7804,7 +7804,7 @@ class WorkspaceApi:
     def _code_tools_note(self) -> str:
         """Tools-panel text for code mode, naming the selected backend."""
         try:
-            import code_backend
+            from freeda_app.runtime import code_backend
 
             text = self._CODE_TOOL_NOTES.get(code_backend.backend(), "")
         except Exception:
@@ -7821,7 +7821,7 @@ class WorkspaceApi:
         backend chip, which the page already tracks.
         """
         import brains
-        import context as ctx
+        from freeda_app.runtime import context as ctx
 
         mode = str(mode or "").strip().lower()
         if mode == "terminal":
@@ -7874,7 +7874,7 @@ class WorkspaceApi:
         workspace's mode.
         """
         import brains
-        import context as ctx
+        from freeda_app.runtime import context as ctx
 
         data: dict[str, Any] = {
             "mode": "terminal",
@@ -7982,7 +7982,7 @@ class WorkspaceApi:
                 return {"ok": False, "error": "Freeda is still working; try again when the turn finishes."}
         session_id = str(session_id or "")
         if session_id.startswith(self._CONV_PREFIX):
-            import code_backend
+            from freeda_app.runtime import code_backend
 
             if code_backend.delete_conversation(session_id[len(self._CONV_PREFIX):]):
                 return {"ok": True}
@@ -8003,7 +8003,7 @@ class WorkspaceApi:
         already linked to (``adopt`` only re-points sessions it has never seen),
         and the way to keep the pointer there. Returns the session now in use.
         """
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         conv = str(conversation or "")
         if conv.startswith(self._CONV_PREFIX):
@@ -8025,7 +8025,7 @@ class WorkspaceApi:
         """Filtered token/context usage for the Usage panel."""
         opts = opts if isinstance(opts, dict) else {}
         try:
-            import usage_metrics
+            from freeda_app.runtime import usage_metrics
 
             current = opts.get("current") if isinstance(opts.get("current"), dict) else None
             data = usage_metrics.summary(
@@ -8069,7 +8069,7 @@ class WorkspaceApi:
             return {"ok": False, "conversation": "", "items": [],
                     "error": "That is a subagent session; open its parent session instead."}
         try:
-            import code_backend
+            from freeda_app.runtime import code_backend
 
             conv, _created = code_backend.adopt("opencode", session_id, folder)
             # Turns typed in OpenCode itself join the shared log, so Copilot
@@ -8178,7 +8178,7 @@ class WorkspaceApi:
         return rows
 
     def _native_history_rows(self, conv: str, backend: str) -> list[dict[str, Any]]:
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         key = (conv, backend)
         if key in self._native_history_cache:
@@ -8189,7 +8189,7 @@ class WorkspaceApi:
             if backend == "opencode":
                 history = self._opencode_history_rows(session_ids)
             elif backend == "copilot" and session_ids:
-                import copilot_agent
+                from freeda_app.runtime import copilot_agent
                 if copilot_agent.available():
                     agent = copilot_agent.agent()
                     for session_id in session_ids:
@@ -8199,7 +8199,7 @@ class WorkspaceApi:
                             print(f"[workspace] Copilot history {session_id}: "
                                   f"{type(exc).__name__}: {exc}", flush=True)
             elif backend == "codex" and session_ids:
-                import codex_agent
+                from freeda_app.runtime import codex_agent
                 if codex_agent.available():
                     agent = codex_agent.agent()
                     for session_id in session_ids:
@@ -8353,7 +8353,7 @@ class WorkspaceApi:
         never break the history page.
         """
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             return live_turn.recover_turns(None, conv, rows)
         except Exception as exc:  # noqa: BLE001 - history must still render
@@ -8362,7 +8362,7 @@ class WorkspaceApi:
 
     def _open_conversation(self, conv: str, folder: str) -> dict[str, Any]:
         """Open the canonical cross-backend conversation from its shared log."""
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         rows = code_backend.read_turns(conv)
         rows = self._recover_lost_turn(conv, rows)
@@ -8387,7 +8387,7 @@ class WorkspaceApi:
         session_id = str(session_id or "")
         if session_id.startswith("chat:"):
             try:
-                import freeda_sessions as sessions
+                from freeda_app.runtime import freeda_sessions as sessions
 
                 name = session_id[len("chat:"):]
                 data = sessions.open_session(name, cursor=cursor)
@@ -8397,7 +8397,7 @@ class WorkspaceApi:
                         "items": [], "has_more": False}
         if session_id.startswith(self._CONV_PREFIX):
             try:
-                import code_backend
+                from freeda_app.runtime import code_backend
                 conv = session_id[len(self._CONV_PREFIX):]
                 rows = self._recover_lost_turn(conv, code_backend.read_turns(conv))
                 return self._conversation_page(rows, cursor, conversation=conv)
@@ -8424,7 +8424,7 @@ class WorkspaceApi:
             paths = win.create_file_dialog(kind, allow_multiple=True) or []
         except Exception as exc:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "files": []}
-        import attachments
+        from freeda_app.runtime import attachments
 
         files, errors = [], []
         for path in paths:
@@ -8438,7 +8438,7 @@ class WorkspaceApi:
     def browse_locations(self, projects: Any = None) -> dict[str, Any]:
         """Sidebar for the workspace's own file dialog."""
         try:
-            import attachments
+            from freeda_app.runtime import attachments
 
             rows = [{"name": "Freeda", "path": str(Path(__file__).resolve().parent)}]
             for item in projects if isinstance(projects, list) else []:
@@ -8450,7 +8450,7 @@ class WorkspaceApi:
 
     def browse_dir(self, path: str = "", show_hidden: bool = False) -> dict[str, Any]:
         try:
-            import attachments
+            from freeda_app.runtime import attachments
 
             if str(path or "") == ":recent":
                 return {"ok": True, **attachments.recent()}
@@ -8465,7 +8465,7 @@ class WorkspaceApi:
 
     def file_thumbnail(self, path: str) -> dict[str, Any]:
         try:
-            import attachments
+            from freeda_app.runtime import attachments
 
             return {"ok": True, **attachments.thumbnail(str(path or ""))}
         except Exception as exc:
@@ -8473,7 +8473,7 @@ class WorkspaceApi:
 
     def file_text_preview(self, path: str) -> dict[str, Any]:
         try:
-            import attachments
+            from freeda_app.runtime import attachments
 
             return {"ok": True, **attachments.text_preview(str(path or ""))}
         except Exception as exc:
@@ -8481,7 +8481,7 @@ class WorkspaceApi:
 
     def choose_files(self, paths: Any) -> dict[str, Any]:
         """The dialog's picks, described like native-picker results."""
-        import attachments
+        from freeda_app.runtime import attachments
 
         files, errors = [], []
         for path in paths if isinstance(paths, list) else []:
@@ -8512,7 +8512,7 @@ class WorkspaceApi:
     def stage_attachment(self, name: str, data: str, mime: str = "") -> dict[str, Any]:
         """Save a pasted or dropped file so it has a path the model can open."""
         try:
-            import attachments
+            from freeda_app.runtime import attachments
 
             return {"ok": True, "file": attachments.stage(str(name or ""), str(data or ""),
                                                           str(mime or ""))}
@@ -8521,7 +8521,7 @@ class WorkspaceApi:
 
     def attachment_preview(self, path: str) -> dict[str, Any]:
         try:
-            import attachments
+            from freeda_app.runtime import attachments
 
             return {"ok": True, **attachments.preview(str(path or ""))}
         except Exception as exc:
@@ -8636,14 +8636,14 @@ class WorkspaceApi:
             elif kind == "session.compaction.ended":
                 summary = str(data.get("text") or data.get("summary") or "").strip()
                 if summary:
-                    import code_backend
+                    from freeda_app.runtime import code_backend
                     code_backend.append_turn(conv, "opencode", "compaction", summary,
                                              model=_oc_model_label(data.get("model")))
                 emit_live("end", item=_oc_compaction_item(data, data.get("text")))
             elif kind == "session.compaction.failed":
                 error = _oc_error_text(data.get("error") or "Context compaction failed")
                 if error:
-                    import code_backend
+                    from freeda_app.runtime import code_backend
                     code_backend.append_turn(conv, "opencode", "compaction_error", error)
                 item = _oc_error_item(data.get("error") or "Context compaction failed")
                 if item.get("kind") == "error":
@@ -8888,7 +8888,7 @@ class WorkspaceApi:
     def _live_gauge(self, session_id: str, model_id: str, tokens: dict[str, Any]) -> None:
         """Refresh the Context window from a finished OpenCode step."""
         try:
-            import usage_metrics
+            from freeda_app.runtime import usage_metrics
 
             info = usage_metrics.opencode_context({"id": model_id}, tokens)
             past = usage_metrics.session_context("opencode", session_id) or {}
@@ -8919,7 +8919,7 @@ class WorkspaceApi:
     # best-effort: a journal failure must never disturb the live view.
     def _live_session_for(self, session_id: str) -> str:
         try:
-            import code_backend
+            from freeda_app.runtime import code_backend
 
             return code_backend.conversation_for("opencode", session_id) or str(session_id or "")
         except Exception:
@@ -8949,7 +8949,7 @@ class WorkspaceApi:
             self._live_turn_session = session
         prompt = self._live_prompt_for_session(session_id)
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             turn_id = live_turn.begin(prompt, "desktop", "code", session=session)
         except Exception:
@@ -8964,7 +8964,7 @@ class WorkspaceApi:
         if not turn_id:
             return
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             if live_turn.stop_requested(turn_id):
                 self._live_abort_local()
@@ -8981,7 +8981,7 @@ class WorkspaceApi:
         if not turn_id:
             return
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             live_turn.finish(turn_id, status, reply=reply, error=error, note=note)
         except Exception:
@@ -9004,7 +9004,7 @@ class WorkspaceApi:
         A restart that only waited on ``_active`` could cut one of those turns.
         """
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             return bool(getattr(assistant.Z, "b", False))
         except Exception:  # noqa: BLE001 - a missing assistant is not busy
@@ -9047,7 +9047,7 @@ class WorkspaceApi:
         note = "the workspace restarted"
         self._live_turn_finish("stopped", note=note)
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             live_turn.finish_all_local("stopped", note=note)
         except Exception:
@@ -9175,7 +9175,7 @@ class WorkspaceApi:
 
     def _client(self) -> Any:
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             return getattr(assistant.Z, "c", None)
         except Exception:
@@ -9184,7 +9184,7 @@ class WorkspaceApi:
     def list_sessions(self) -> list[dict[str, Any]]:
         """Sidebar rows: every stored transcript, newest first."""
         try:
-            import freeda_sessions as sessions
+            from freeda_app.runtime import freeda_sessions as sessions
 
             rows = sessions.list_sessions()
         except Exception as exc:
@@ -9207,7 +9207,7 @@ class WorkspaceApi:
             if self._active:
                 return {"ok": False, "error": "Freeda is still working; try again when the turn finishes."}
         try:
-            import freeda_sessions as sessions
+            from freeda_app.runtime import freeda_sessions as sessions
 
             raw_name = str(name or "")
             if Path(raw_name).name != raw_name:
@@ -9247,7 +9247,7 @@ class WorkspaceApi:
         if not session or not isinstance(items, list):
             return data
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             snapshots = live_turn.session_history(None, session)
         except Exception:  # noqa: BLE001 - history remains readable without the journal
@@ -9262,7 +9262,7 @@ class WorkspaceApi:
             except Exception:
                 pass
             try:
-                import attachments
+                from freeda_app.runtime import attachments
                 text, _files = attachments.split(text)
             except Exception:
                 pass
@@ -9321,7 +9321,7 @@ class WorkspaceApi:
             if self._active:
                 return {"ok": False, "error": "Freeda is still working."}
         try:
-            import freeda_sessions as sessions
+            from freeda_app.runtime import freeda_sessions as sessions
         except Exception as exc:  # pragma: no cover - defensive
             return {"ok": False, "error": str(exc)}
         try:
@@ -9354,7 +9354,7 @@ class WorkspaceApi:
 
     def rename_session(self, name: str, title: str) -> bool:
         try:
-            import freeda_sessions as sessions
+            from freeda_app.runtime import freeda_sessions as sessions
 
             return sessions.rename(name, title)
         except Exception as exc:
@@ -9429,7 +9429,7 @@ class WorkspaceApi:
             return str(self._open_conv)
         if str(getattr(self, "_mode", "") or "") == "code":
             try:
-                import code_backend
+                from freeda_app.runtime import code_backend
 
                 return str(code_backend.conversation())
             except Exception:  # noqa: BLE001
@@ -9448,7 +9448,7 @@ class WorkspaceApi:
         lost nor mistaken for this window's.
         """
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             session = str(session or "") or self._live_view_session()
             return live_turn.snapshot(None, session or None)
@@ -9464,12 +9464,12 @@ class WorkspaceApi:
         is what later enables them.
         """
         try:
-            import turn_recovery
+            from freeda_app.runtime import turn_recovery
 
             if not turn_recovery.enabled():
                 return {"html": ""}
-            import live_turn
-            from turn_recovery_component import render_extra_actions
+            from freeda_app.runtime import live_turn
+            from freeda_app.runtime.turn_recovery_component import render_extra_actions
 
             snapshot = live_turn.snapshot(None, self._live_view_session() or None)
             expected = str(turn_id or "")
@@ -9496,7 +9496,7 @@ class WorkspaceApi:
             if getattr(self, "_active", False):
                 return True
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             return bool(getattr(assistant.Z, "b", False))
         except Exception:  # noqa: BLE001 - a missing client cannot be busy
@@ -9570,14 +9570,14 @@ class WorkspaceApi:
         """
         action = str(action or "").strip()
         try:
-            import live_turn
-            import turn_recovery
+            from freeda_app.runtime import live_turn
+            from freeda_app.runtime import turn_recovery
 
             if not turn_recovery.enabled():
                 return {"ok": False, "message": "Turn recovery is currently off."}
             if action != "check_status" and action not in turn_recovery.STARTERS:
                 return {"ok": False, "message": "That action is not available."}
-            from turn_recovery_component import render_extra_actions
+            from freeda_app.runtime.turn_recovery_component import render_extra_actions
 
             session = self._live_view_session() or ""
             stopped, snapshot = live_turn.work_stopped(None, session or None)
@@ -9649,7 +9649,7 @@ class WorkspaceApi:
     def live_turn_since(self, session: str = "", seq: int = 0) -> dict[str, Any]:
         """Journal records newer than ``seq`` for a reconnecting client."""
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             session = str(session or "") or self._live_view_session()
             records = live_turn.since(None, session or None, seq)
@@ -9660,7 +9660,7 @@ class WorkspaceApi:
     def live_turn_claim(self, turn_id: str) -> dict[str, Any]:
         """JS -> Python: this window takes over the turn's approval cards."""
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             claimed = live_turn.claim(str(turn_id or ""), "workspace",
                                       None, self._live_view_session() or None)
@@ -9692,7 +9692,7 @@ class WorkspaceApi:
             journal_turn = self._chat_journal_turn_id
         if journal_turn and kind not in {"prompt_details", "status"}:
             try:
-                import live_turn
+                from freeda_app.runtime import live_turn
 
                 live_turn.event(journal_turn, kind, data)
             except Exception:
@@ -9721,8 +9721,8 @@ class WorkspaceApi:
     def _relay_approval(self, payload: dict[str, Any]) -> bool:
         """Hand a card to the phone when the turn was handed over to it."""
         try:
-            import approvals
-            import approval_relay
+            from freeda_app.runtime import approvals
+            from freeda_app.runtime import approval_relay
 
             if approval_relay.owner() != approval_relay.SURFACE_PHONE:
                 return False
@@ -9739,7 +9739,7 @@ class WorkspaceApi:
         seen: set[str] = set()
         while True:
             try:
-                import approval_relay
+                from freeda_app.runtime import approval_relay
                 cards = approval_relay.pending_for(approval_relay.SURFACE_DESKTOP)
             except Exception:
                 cards = []
@@ -9759,7 +9759,7 @@ class WorkspaceApi:
     def _on_approval_closed(self, request_id: str, reason: str) -> None:
         """A request was withdrawn (e.g. its OpenCode turn stopped): drop the card."""
         try:
-            import approval_relay
+            from freeda_app.runtime import approval_relay
             approval_relay.withdraw(request_id)
         except Exception:
             pass
@@ -9771,13 +9771,13 @@ class WorkspaceApi:
         """JS -> Python: the user answered an approval card."""
         payload = answers if isinstance(answers, dict) else {}
         try:
-            import approvals
+            from freeda_app.runtime import approvals
 
             ok = approvals.resolve(str(request_id or ""), bool(approved),
                                    option=str(option or ""), answers=payload)
             if not ok:
                 # A card handed over by the phone: answer it in the relay.
-                import approval_relay
+                from freeda_app.runtime import approval_relay
                 ok = approval_relay.answer(str(request_id or ""), bool(approved),
                                            str(option or ""), "", "workspace",
                                            answers=payload)
@@ -9799,8 +9799,8 @@ class WorkspaceApi:
             return ""
         session = ""
         try:
-            import assistant
-            import freeda_sessions as sessions
+            from freeda_app.runtime import assistant
+            from freeda_app.runtime import freeda_sessions as sessions
 
             client = getattr(assistant.Z, "c", None)
             path = client.active_session_path() if client is not None else ""
@@ -9809,7 +9809,7 @@ class WorkspaceApi:
         except Exception as exc:  # noqa: BLE001 - journaling stays best effort
             print(f"[workspace] chat journal session unavailable: {exc}", flush=True)
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             turn_id = live_turn.begin(prompt, "desktop", mode, session=session)
         except Exception:
@@ -9827,7 +9827,7 @@ class WorkspaceApi:
         if not turn_id:
             return
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             live_turn.finish(turn_id, status, reply=reply, error=error, note=note)
         except Exception:
@@ -9936,16 +9936,16 @@ class WorkspaceApi:
             conv = str(p.get("conversation") or "")
             cwd = str(p.get("cwd") or "")
             if session_id and conv:
-                import code_backend
+                from freeda_app.runtime import code_backend
                 code_backend.register_session(conv, "opencode", session_id, cwd)
                 self.watch_code_compactions(session_id, conv)
 
     # -- code backend ------------------------------------------------------
     def get_code_backend(self) -> dict[str, Any]:
         """Backend, folder and Copilot status for the composer's backend chip."""
-        import code_backend
-        import codex_agent
-        import copilot_agent
+        from freeda_app.runtime import code_backend
+        from freeda_app.runtime import codex_agent
+        from freeda_app.runtime import copilot_agent
 
         s = code_backend.settings()
         return {"backend": s["backend"], "folder": code_backend.folder(),
@@ -9956,9 +9956,9 @@ class WorkspaceApi:
                 "busy": code_backend.holder(code_backend.workdir())}
 
     def set_code_backend(self, backend: str) -> dict[str, Any]:
-        import code_backend
-        import codex_agent
-        import copilot_agent
+        from freeda_app.runtime import code_backend
+        from freeda_app.runtime import codex_agent
+        from freeda_app.runtime import copilot_agent
 
         name = code_backend.set_backend(backend)
         if name == "copilot" and copilot_agent.available():
@@ -9969,7 +9969,7 @@ class WorkspaceApi:
         return self.get_code_backend()
 
     def set_code_folder(self, path: str) -> dict[str, Any]:
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         try:
             folder = code_backend.set_folder(path)
@@ -9981,21 +9981,21 @@ class WorkspaceApi:
         return self.get_code_backend()
 
     def set_copilot_model(self, model: str) -> dict[str, Any]:
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         code_backend.update(copilot_model=str(model or ""))
         self._log(f"copilot model -> {model or 'auto'}")
         return self.get_code_backend()
 
     def set_codex_model(self, model: str) -> dict[str, Any]:
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         code_backend.update(codex_model=str(model or ""))
         self._log(f"codex model -> {model or 'default'}")
         return self.get_code_backend()
 
     def codex_models(self) -> dict[str, Any]:
-        import codex_agent
+        from freeda_app.runtime import codex_agent
 
         if not codex_agent.available():
             return {"models": [], "error": "Codex CLI not found (npm i -g @openai/codex)"}
@@ -10004,7 +10004,7 @@ class WorkspaceApi:
         return {"models": models, "error": "" if models else (cx.status().get("error") or "Codex did not list models")}
 
     def copilot_models(self) -> dict[str, Any]:
-        import copilot_agent
+        from freeda_app.runtime import copilot_agent
 
         if not copilot_agent.available():
             return {"models": [], "error": "github-copilot-sdk is not installed"}
@@ -10019,7 +10019,7 @@ class WorkspaceApi:
     def _MODE_LABELS(self) -> dict[str, str]:
         """Mode display names, from the shared config (freeda.modes.json)."""
         try:
-            import context as _ctx
+            from freeda_app.runtime import context as _ctx
 
             return dict(_ctx.MODE_LABELS)
         except Exception:  # noqa: BLE001 - a broken config must not block a switch
@@ -10034,7 +10034,7 @@ class WorkspaceApi:
         the mode dropdown and the phone read one source.
         """
         try:
-            import context as ctx
+            from freeda_app.runtime import context as ctx
 
             ctx.reload_tool_config()
             return {
@@ -10052,7 +10052,7 @@ class WorkspaceApi:
             self._mode = mode
         b, w, c = self._TOGGLES.get(mode, (0, 1, 0))
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             assistant.set_modes(b, w, c)
         except Exception as exc:
@@ -10063,7 +10063,7 @@ class WorkspaceApi:
         if self._mode:
             return self._mode
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             m = assistant.get_modes()
         except Exception:
@@ -10074,7 +10074,7 @@ class WorkspaceApi:
     def _conversation_title(self, conv: str) -> str:
         """The project session's title, for the mode-change card."""
         try:
-            import code_backend
+            from freeda_app.runtime import code_backend
 
             rows = code_backend.read_turns(conv)
         except Exception:  # noqa: BLE001 - the card still renders without it
@@ -10128,7 +10128,7 @@ class WorkspaceApi:
         a missing UI can never wedge the mode change.
         """
         try:
-            import approvals
+            from freeda_app.runtime import approvals
 
             if not approvals.has_sink():
                 return True
@@ -10178,7 +10178,7 @@ class WorkspaceApi:
         text = (text or "").strip()
         files = [f for f in (files or []) if isinstance(f, dict) and f.get("path")]
         if files:
-            import attachments
+            from freeda_app.runtime import attachments
 
             # Code agents open the files themselves; the other modes also get
             # small text files and PDF/Office text inlined (images are sent as
@@ -10204,7 +10204,7 @@ class WorkspaceApi:
         result: dict[str, Any] = {}
         response_at = 0.0
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             prompt_observer = getattr(self, "_prompt_observer", None)
             if callable(prompt_observer):
@@ -10238,7 +10238,7 @@ class WorkspaceApi:
 
             # TTS keeps assistant.busy set after the text is ready. Wait for it
             # so a quick follow-up doesn't bounce off "Freeda is still working."
-            import assistant
+            from freeda_app.runtime import assistant
 
             deadline = time.monotonic() + min(30.0, max(8.0, len(reply) * 0.06))
             while time.monotonic() < deadline:
@@ -10325,7 +10325,7 @@ class WorkspaceApi:
         self._chat_title = ""
         rotated = []
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             client = getattr(assistant.Z, "c", None)
             if client is not None:
@@ -10341,7 +10341,7 @@ class WorkspaceApi:
             self._stop = True
         aborted = False
         try:
-            import assistant
+            from freeda_app.runtime import assistant
 
             aborted = bool(assistant.stop())
         except Exception as exc:  # pragma: no cover - defensive
@@ -10350,7 +10350,7 @@ class WorkspaceApi:
             # The turn is owned by another process (the phone bridge). Drop a
             # stop marker the owner notices at its next stream event.
             try:
-                import live_turn
+                from freeda_app.runtime import live_turn
 
                 snap = live_turn.snapshot()
                 turn_id = str(snap.get("id") or "")
@@ -10370,7 +10370,7 @@ def _usage_context(source: str, session: str) -> Optional[dict[str, Any]]:
     if not session:
         return None
     try:
-        import usage_metrics
+        from freeda_app.runtime import usage_metrics
 
         return usage_metrics.session_context(source, session)
     except Exception as exc:
@@ -10383,9 +10383,9 @@ def _start_copilot() -> None:
     try:
         import atexit
 
-        import code_backend
-        import codex_agent
-        import copilot_agent
+        from freeda_app.runtime import code_backend
+        from freeda_app.runtime import codex_agent
+        from freeda_app.runtime import copilot_agent
 
         atexit.register(copilot_agent.shutdown)
         atexit.register(codex_agent.shutdown)
@@ -10399,8 +10399,8 @@ def _start_copilot() -> None:
 
 def _stop_copilot() -> None:
     try:
-        import codex_agent
-        import copilot_agent
+        from freeda_app.runtime import codex_agent
+        from freeda_app.runtime import copilot_agent
 
         threading.Thread(target=copilot_agent.shutdown, daemon=True).start()
         threading.Thread(target=codex_agent.shutdown, daemon=True).start()
@@ -10410,7 +10410,7 @@ def _stop_copilot() -> None:
 
 def _warm_usage() -> None:
     try:
-        import usage_metrics
+        from freeda_app.runtime import usage_metrics
 
         usage_metrics.turns()
     except Exception:
@@ -10435,8 +10435,8 @@ if __name__ == "__main__":
 
     print("Starting Freeda Workspace...", flush=True)
 
-    import assistant
-    from local_qwen_client import LocalLMClient
+    from freeda_app.runtime import assistant
+    from freeda_app.runtime.local_qwen_client import LocalLMClient
 
     try:
         _client = LocalLMClient()

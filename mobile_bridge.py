@@ -80,15 +80,15 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in (
     _control("--pid" if sys.argv[1] == "--pid" else "--restart")
 
 from freeda_app.integrations import mobile_media
-import prompts
+from freeda_app.runtime import prompts
 
 try:
-    import approvals
-    import assistant
-    import attachments
-    import context as ctx
-    import surface
-    from local_qwen_client import LocalLMClient
+    from freeda_app.runtime import approvals
+    from freeda_app.runtime import assistant
+    from freeda_app.runtime import attachments
+    from freeda_app.runtime import context as ctx
+    from freeda_app.shared import surface
+    from freeda_app.runtime.local_qwen_client import LocalLMClient
 except ImportError as e:
     print(f"Could not import Freeda modules: {e}")
     print("Make sure you run this from the freeda-ai directory.")
@@ -384,7 +384,7 @@ def modes_info() -> dict:
                       for m in phone_modes()],
             "models": [str(m) for m in getattr(ctx, "MODELS", [])]}
     try:
-        import code_backend
+        from freeda_app.runtime import code_backend
         info["codeBackend"] = code_backend.backend()
         info["folder"] = code_backend.workdir()
     except Exception:
@@ -419,9 +419,9 @@ def apply_phone_mode(mode: str) -> str:
 
 def code_config() -> dict:
     """Backend, folder and model choices for the phone's mode settings sheet."""
-    import code_backend
-    import codex_agent
-    import copilot_agent
+    from freeda_app.runtime import code_backend
+    from freeda_app.runtime import codex_agent
+    from freeda_app.runtime import copilot_agent
 
     s = code_backend.settings()
     return {
@@ -439,9 +439,9 @@ def code_config() -> dict:
 
 
 def set_code_backend(name: str) -> dict:
-    import code_backend
-    import codex_agent
-    import copilot_agent
+    from freeda_app.runtime import code_backend
+    from freeda_app.runtime import codex_agent
+    from freeda_app.runtime import copilot_agent
 
     chosen = code_backend.set_backend(name)
     # Starting the agent here keeps the first turn from paying for the boot.
@@ -454,7 +454,7 @@ def set_code_backend(name: str) -> dict:
 
 
 def set_code_model(backend_name: str, model: str) -> dict:
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     name = str(backend_name or "").strip().lower()
     if name not in ("copilot", "codex"):
@@ -468,7 +468,7 @@ def code_models(backend_name: str) -> dict:
     """The models the chosen backend offers, as the desktop composer lists them."""
     name = str(backend_name or "").strip().lower()
     if name == "copilot":
-        import copilot_agent
+        from freeda_app.runtime import copilot_agent
         if not copilot_agent.available():
             return {"models": [], "error": "github-copilot-sdk is not installed"}
         cp = copilot_agent.agent()
@@ -476,7 +476,7 @@ def code_models(backend_name: str) -> dict:
         return {"models": models,
                 "error": "" if models else (cp.status().get("error") or "Copilot did not list models")}
     if name == "codex":
-        import codex_agent
+        from freeda_app.runtime import codex_agent
         if not codex_agent.available():
             return {"models": [], "error": "Codex CLI not found (npm i -g @openai/codex)"}
         cx = codex_agent.agent()
@@ -675,7 +675,7 @@ def _merge_journal_turn(turn: dict, snapshot: dict) -> dict:
     recovery = snapshot.get("recovery")
     if not isinstance(recovery, dict) and str(snapshot.get("status") or "") == "error":
         try:
-            import turn_recovery
+            from freeda_app.runtime import turn_recovery
             if turn_recovery.enabled():
                 recovery = turn_recovery.classify_failure(
                     snapshot.get("error"), str(snapshot.get("mode") or turn.get("mode") or "chat"))
@@ -734,12 +734,12 @@ def _refresh_turn_recovery(snapshot: dict, session: str | None = None) -> dict:
     if not isinstance(snapshot, dict) or not snapshot.get("id"):
         return snapshot if isinstance(snapshot, dict) else {}
     try:
-        import turn_recovery
+        from freeda_app.runtime import turn_recovery
         if not turn_recovery.enabled():
             return snapshot
         if str(snapshot.get("status") or "") not in {"error", "stopped"}:
             return snapshot
-        import live_turn
+        from freeda_app.runtime import live_turn
         stopped, current = live_turn.work_stopped(None, session or snapshot.get("session"))
         same_saved_turn = str(current.get("id") or "") == str(snapshot.get("id") or "")
         if same_saved_turn:
@@ -777,7 +777,7 @@ def _backfill_journal_turns(rows: list[dict], mode: str, session: str) -> None:
     if not session:
         return
     try:
-        import live_turn
+        from freeda_app.runtime import live_turn
         snapshots = live_turn.session_history(None, session)
     except Exception:  # noqa: BLE001 - a missing journal must not hide chat history
         return
@@ -819,7 +819,7 @@ def _backfill_journal_turns(rows: list[dict], mode: str, session: str) -> None:
     # system/injection disclosure, so restore that pair instead of losing the
     # entire turn after the app restarts.
     try:
-        import prompt_store
+        from freeda_app.runtime import prompt_store
         captured = prompt_store.load(session)
     except Exception:
         captured = {}
@@ -838,7 +838,7 @@ def _backfill_journal_turns(rows: list[dict], mode: str, session: str) -> None:
             detail = captured.get(f"turn:{turn_id}")
             if not detail:
                 try:
-                    import prompt_store
+                    from freeda_app.runtime import prompt_store
                     detail = prompt_store.backfill_legacy(session, f"turn:{turn_id}", prompt)
                 except Exception:
                     detail = None
@@ -873,8 +873,8 @@ def _backfill_journal_turns(rows: list[dict], mode: str, session: str) -> None:
 def _attach_mobile_turn_metrics(rows: list[dict], mode: str, session: str = "") -> None:
     """Attach saved throughput and response times to matching mobile history turns."""
     try:
-        import live_turn
-        import usage_metrics
+        from freeda_app.runtime import live_turn
+        from freeda_app.runtime import usage_metrics
 
         sid = str(session or "")
         if sid.startswith(("conv:", "chat:")):
@@ -905,7 +905,7 @@ def _attach_mobile_turn_metrics(rows: list[dict], mode: str, session: str = "") 
         estimated = False
         if tps <= 0 and previous_user_at > 0 and response_at > previous_user_at:
             try:
-                import context_utils
+                from freeda_app.runtime import context_utils
 
                 output_tokens = context_utils.estimate_tokens(row.get("text") or "")
                 tps = context_utils.tokens_per_second(output_tokens, response_at - previous_user_at)
@@ -928,7 +928,7 @@ def chat_history(mode: str, limit: int = 30, session: str = "") -> list:
     if client is None:
         return rows
     if mode == "code":
-        import code_backend
+        from freeda_app.runtime import code_backend
         conv = client._code_conversation()
         requested = str(session or "")
         if requested.startswith("conv:"):
@@ -942,15 +942,15 @@ def chat_history(mode: str, limit: int = 30, session: str = "") -> list:
                 sent.update(slot.get("prompts") or {})
         rows_turns = code_backend.read_turns(conv)
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
             # A turn stopped, errored or cut by a restart wrote no assistant row;
             # refold it from the journal so the phone history keeps it too.
             rows_turns = live_turn.recover_turns(None, conv, rows_turns)
         except Exception:  # noqa: BLE001 - history must still render
             rows_turns = code_backend.read_turns(conv)
         try:
-            import live_turn
-            import prompt_store
+            from freeda_app.runtime import live_turn
+            from freeda_app.runtime import prompt_store
             captured = prompt_store.load(str(conv))
             user_texts = [_inject.request(str(row.get("content") or "")).casefold().strip()
                           for row in rows_turns if row.get("role") == "user"]
@@ -978,7 +978,7 @@ def chat_history(mode: str, limit: int = 30, session: str = "") -> list:
         except Exception as exc:  # noqa: BLE001 - recovery details are optional
             log(f"missing code prompt recovery unavailable: {type(exc).__name__}")
         try:
-            import prompt_store
+            from freeda_app.runtime import prompt_store
             captured = prompt_store.load(str(conv))
             snapshots = live_turn.session_history(None, str(conv))
             for snapshot in snapshots:
@@ -1104,7 +1104,7 @@ def chat_history(mode: str, limit: int = 30, session: str = "") -> list:
                 rows.append(out)
     else:
         if session:
-            import freeda_sessions
+            from freeda_app.runtime import freeda_sessions
             name = str(session)
             if name.startswith("chat:"):
                 name = name[5:]
@@ -1113,7 +1113,7 @@ def chat_history(mode: str, limit: int = 30, session: str = "") -> list:
             client.sync_shared_chat()
             path = client.active_session_path()
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
             journal_session = (Path(path).stem if session
                                else live_turn.session_for(mode, client))
         except Exception:  # noqa: BLE001 - journal enrichment is optional
@@ -1123,7 +1123,7 @@ def chat_history(mode: str, limit: int = 30, session: str = "") -> list:
         except (OSError, TypeError):
             lines = []
         try:
-            import prompt_store
+            from freeda_app.runtime import prompt_store
             prompt_details_by_anchor = prompt_store.load(Path(path).stem) if path else {}
         except Exception:  # noqa: BLE001 - prompt details are optional history metadata
             prompt_details_by_anchor = {}
@@ -1140,7 +1140,7 @@ def chat_history(mode: str, limit: int = 30, session: str = "") -> list:
                     detail = prompt_details_by_anchor.get(anchor)
                     if not isinstance(detail, dict):
                         try:
-                            import prompt_store
+                            from freeda_app.runtime import prompt_store
                             detail = prompt_store.backfill_legacy(Path(path).stem, anchor, text)
                             prompt_details_by_anchor[anchor] = detail
                         except Exception:
@@ -1164,8 +1164,8 @@ def chat_history(mode: str, limit: int = 30, session: str = "") -> list:
     # the prompt itself is deliberately never written into the event journal.
     if journal_session:
         try:
-            import live_turn
-            import prompt_store
+            from freeda_app.runtime import live_turn
+            from freeda_app.runtime import prompt_store
             saved = prompt_store.load(str(journal_session))
             for snapshot in live_turn.session_history(None, str(journal_session)):
                 detail = saved.get(f"turn:{snapshot.get('id')}")
@@ -1330,7 +1330,7 @@ def _live_session(params: dict | None = None) -> str | None:
     the same key in ``WorkspaceApi._live_view_session`` (decision 0041).
     """
     try:
-        import live_turn
+        from freeda_app.runtime import live_turn
 
         explicit = str((params or {}).get("session") or "").strip()
         if explicit:
@@ -1343,7 +1343,7 @@ def _live_session(params: dict | None = None) -> str | None:
 
 
 def list_chats(limit: int = 60) -> dict:
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
     if client is not None:
         client.sync_shared_chat()
     state = _chat_state()
@@ -1362,7 +1362,7 @@ def _chat_result() -> dict:
 
 
 def open_chat(name: str) -> dict:
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
     name = str(name or "")
     if not name or Path(name).name != name:
         raise ValueError("invalid chat name")
@@ -1379,7 +1379,7 @@ def open_chat(name: str) -> dict:
 
 def new_chat() -> dict:
     """A fresh transcript for the phone alone (the desktop's chat is untouched)."""
-    from local_qwen_client import _agent
+    from freeda_app.runtime.local_qwen_client import _agent
     folder = Path(_agent().SESSION_DIR)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"freeda-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
@@ -1418,7 +1418,7 @@ def restore_phone_chat() -> None:
 
 
 def list_projects() -> dict:
-    import code_backend
+    from freeda_app.runtime import code_backend
     current = os.path.realpath(code_backend.workdir())
     try:
         rows = _project_service().list_projects().get("projects") or []
@@ -1454,7 +1454,7 @@ def list_projects() -> dict:
 
 
 def project_sessions(project_id: str, path: str, limit: int = 40, ids: str = "") -> dict:
-    import code_backend
+    from freeda_app.runtime import code_backend
     import workspace
     wanted = str(ids or "").strip() or str(project_id or "").strip()
     data = {"sessions": []}
@@ -1477,7 +1477,7 @@ def project_sessions(project_id: str, path: str, limit: int = 40, ids: str = "")
 
 def open_project_session(session_id: str, path: str) -> dict:
     """Continue a project session in code mode (shared with the desktop)."""
-    import code_backend
+    from freeda_app.runtime import code_backend
     import workspace
     session_id = str(session_id or "")
     if session_id.startswith(workspace.CONV_PREFIX):
@@ -1694,7 +1694,7 @@ async def _restart_soon(reason: str, delay: float) -> None:
     # already does this in ``WorkspaceApi.finish_live_turns_for_restart``; a
     # phone or orb turn cut by a *bridge* restart can only be closed here.
     try:
-        import live_turn
+        from freeda_app.runtime import live_turn
 
         live_turn.finish_all_local("stopped", note="the bridge restarted")
     except Exception:  # noqa: BLE001 - a close must not stop the restart
@@ -1750,7 +1750,7 @@ async def _career_loop() -> None:
                 from freeda_core.career import daily
 
                 def _notify(notice: dict) -> None:
-                    import recent_notices
+                    from freeda_app.shared import recent_notices
 
                     recent_notices.emit([notice], push=push_event)
 
@@ -1773,7 +1773,7 @@ async def _pm_loop() -> None:
         try:
             if ak5.enabled():
                 def _notify(notice: dict) -> None:
-                    import recent_notices
+                    from freeda_app.shared import recent_notices
 
                     recent_notices.emit([notice], push=push_event)
 
@@ -1813,7 +1813,7 @@ async def _brief_loop() -> None:
                     log(f"Daily-brief career trigger skipped: {type(exc).__name__}: {exc}")
 
                 def _notify(notice: dict) -> None:
-                    import recent_notices
+                    from freeda_app.shared import recent_notices
 
                     recent_notices.emit([notice], push=push_event)
 
@@ -1833,7 +1833,7 @@ async def _on_mpesa_ingest(row) -> None:
     Runs from the M-PESA gateway after ingestion. The notice carries derived
     fields only (type, amount, counterparty), never the SMS body.
     """
-    import recent_notices
+    from freeda_app.shared import recent_notices
 
     notice = recent_notices.banking_notice(row)
     if notice:
@@ -1848,7 +1848,7 @@ def _poll_banking_notices() -> int:
     database, idempotent on the store. Returns how many banners were emitted.
     """
     from freeda_app.integrations import mpesa_messages
-    import recent_notices
+    from freeda_app.shared import recent_notices
 
     if not mpesa_messages.enabled():
         return 0
@@ -1872,7 +1872,7 @@ async def _notices_loop() -> None:
     The first poll seeds the state silently, so enabling the feature never
     replays the backlog.
     """
-    import recent_notices
+    from freeda_app.shared import recent_notices
 
     # Let startup settle (API, telegram, the phone socket) before the first ask.
     await asyncio.sleep(45)
@@ -1913,7 +1913,7 @@ def _approval_sink(payload: dict) -> bool:
     """Show a code-mode permission prompt on the device that owns the turn."""
     # A desktop turn the phone chose to work from must show its cards here.
     try:
-        import approval_relay
+        from freeda_app.runtime import approval_relay
         owner = approval_relay.owner(_access.effective())
         if owner == approval_relay.SURFACE_TELEGRAM:
             # Telegram runs in this process, so its card goes straight out
@@ -1942,7 +1942,7 @@ def _approval_sink(payload: dict) -> bool:
 def _approval_closed(request_id: str, reason: str) -> None:
     PENDING_APPROVALS.pop(request_id, None)
     try:
-        import approval_relay
+        from freeda_app.runtime import approval_relay
         approval_relay.withdraw(request_id)
     except Exception:  # noqa: BLE001 - a missing relay file is fine
         pass
@@ -2071,7 +2071,7 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
     """
     quick = _identity_reply(principal, text)
     if quick is not None:
-        import live_turn
+        from freeda_app.runtime import live_turn
         turn_id = live_turn.begin(text, source, mode, principal=principal,
                                   session=session)
         live_turn.finish(turn_id, "complete", reply=quick)
@@ -2083,7 +2083,7 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
         raise RuntimeError("The model client failed to start.")
     async with _turn_lock(principal):
         modes = modes_for(mode)
-        import live_turn
+        from freeda_app.runtime import live_turn
         if not session:
             session = live_turn.session_for(mode, active)
         turn_id = live_turn.begin(text, source, mode, principal=principal,
@@ -2105,7 +2105,7 @@ async def run_turn(text: str, mode: str, source: str = "phone", emit=None,
             # live event journal; forward it to the active phone UI only.
             if kind == "prompt_details":
                 try:
-                    import prompt_store
+                    from freeda_app.runtime import prompt_store
                     if isinstance(payload, dict):
                         prompt_store.append(str(session), f"turn:{turn_id}", payload)
                 except Exception as exc:  # noqa: BLE001 - disclosure persistence must not stop a turn
@@ -2251,7 +2251,7 @@ async def handle_request(websocket, data: dict) -> None:
             if not stopped:
                 # The turn is owned by another process (the desktop). Drop a
                 # stop marker the owner notices at its next stream event.
-                import live_turn
+                from freeda_app.runtime import live_turn
                 snap = await asyncio.to_thread(live_turn.snapshot, None,
                                                _live_session(params))
                 turn_id = str(snap.get("id") or "")
@@ -2259,7 +2259,7 @@ async def handle_request(websocket, data: dict) -> None:
                     stopped = await asyncio.to_thread(live_turn.request_stop, turn_id)
             await _reply(websocket, req_id, result={"stopped": stopped})
         elif method == "chat.live":
-            import live_turn
+            from freeda_app.runtime import live_turn
             session = _live_session(params)
             # This session's turn, plus the newest turn in *another* session (if
             # any), so the phone can badge "live in another chat" instead of
@@ -2271,14 +2271,14 @@ async def handle_request(websocket, data: dict) -> None:
                 live_turn.elsewhere, None, session)
             await _reply(websocket, req_id, result=turn)
         elif method == "chat.live.since":
-            import live_turn
+            from freeda_app.runtime import live_turn
             session = _live_session(params)
             records = await asyncio.to_thread(
                 live_turn.since, None, session, params.get("seq") or 0)
             await _reply(websocket, req_id, result={"records": records})
         elif method == "turn.recovery.action":
-            import live_turn
-            import turn_recovery
+            from freeda_app.runtime import live_turn
+            from freeda_app.runtime import turn_recovery
 
             action = str(params.get("action") or "").strip()
             turn_id = str(params.get("id") or "").strip()
@@ -2348,7 +2348,7 @@ async def handle_request(websocket, data: dict) -> None:
                 "prompt": prompt, "mode": snapshot.get("mode") or phone_mode(),
                 "message": "Recovery prompt prepared. Starting it now."})
         elif method == "live_turn_claim":
-            import live_turn
+            from freeda_app.runtime import live_turn
             turn_id = str(params.get("id") or "")
             session = _live_session(params)
             claimed = await asyncio.to_thread(live_turn.claim, turn_id, "phone",
@@ -2359,7 +2359,7 @@ async def handle_request(websocket, data: dict) -> None:
                     live_turn.snapshot, None, session),
             })
         elif method == "approvals.pending":
-            import approval_relay
+            from freeda_app.runtime import approval_relay
             cards = await asyncio.to_thread(approval_relay.pending_for, "phone")
             await _reply(websocket, req_id, result={"items": cards})
         elif method == "chat.history":
@@ -2374,7 +2374,7 @@ async def handle_request(websocket, data: dict) -> None:
                 str(params.get("session") or ""), params.get("turns_per_page") or 8)
             await _reply(websocket, req_id, result={**page, "mode": mode})
         elif method == "response.feedback.save":
-            import response_feedback
+            from freeda_app.runtime import response_feedback
             result = await asyncio.to_thread(
                 response_feedback.save,
                 str(params.get("feedback_id") or ""),
@@ -2385,7 +2385,7 @@ async def handle_request(websocket, data: dict) -> None:
             )
             await _reply(websocket, req_id, result=result)
         elif method == "response.feedback.get":
-            import response_feedback
+            from freeda_app.runtime import response_feedback
             ids = params.get("feedback_ids")
             if not isinstance(ids, list):
                 ids = []
@@ -2570,7 +2570,7 @@ async def handle_request(websocket, data: dict) -> None:
             ok = approvals.BROKER.resolve(request_id, approved, reason, option, answers)
             if not ok:
                 # A card handed over by the desktop: answer it in the relay.
-                import approval_relay
+                from freeda_app.runtime import approval_relay
                 ok = await asyncio.to_thread(
                     approval_relay.answer, request_id, approved, option, reason, "phone", answers)
             PENDING_APPROVALS.pop(request_id, None)
@@ -2685,7 +2685,7 @@ async def main():
     except Exception as exc:  # noqa: BLE001 - a warm-up must not block startup
         log(f"Movie relay warm-up skipped: {type(exc).__name__}: {exc}")
     from freeda_app.integrations.mpesa_gateway import create_app
-    import recent_notices
+    from freeda_app.shared import recent_notices
     api = create_app(MPESA_TOKEN,
                      on_ingest=_on_mpesa_ingest if recent_notices.enabled() else None)
     api_runner = web.AppRunner(api, access_log=None)

@@ -13,7 +13,7 @@ import pytest
 
 import agent
 from freeda_app.tools import app_tools
-import apps
+from freeda_app.shared import apps
 
 
 def _text(result) -> str:

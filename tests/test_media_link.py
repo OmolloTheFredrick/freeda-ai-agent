@@ -256,7 +256,7 @@ def test_relay_base_prefers_the_configured_public_url(monkeypatch, freeda_home):
 
 def test_relay_config_reads_the_files_a_tunnel_writes(monkeypatch, freeda_home):
     """Env wins; the supervisor's files are the fallback for a changing URL."""
-    import relay_config
+    from freeda_app.runtime import relay_config
 
     monkeypatch.delenv("FREEDA_RELAY_BASE_URL", raising=False)
     monkeypatch.delenv("FREEDA_RELAY_PORT", raising=False)
@@ -283,7 +283,7 @@ def test_relay_pins_the_port_from_env(monkeypatch, freeda_home):
 
 def test_relay_config_keeps_a_stable_secret(freeda_home):
     """The HMAC key is created once and reused, so tokens outlive a process."""
-    import relay_config
+    from freeda_app.runtime import relay_config
 
     first = relay_config.token_secret()
     assert len(first) >= 16 and relay_config.token_secret() == first

@@ -40,7 +40,7 @@ import os
 from pathlib import Path
 from typing import Any, List, Optional
 
-import prompts
+from . import prompts
 
 DEFAULT_MODE_TOOL_NAMES: dict[str, Optional[list[str]]] = {
     "chat": [
@@ -283,7 +283,7 @@ def _config_candidates() -> list[Path]:
     if override:
         paths.append(Path(override).expanduser())
     paths.append(Path.home() / ".freeda" / "tools.json")
-    paths.append(Path(__file__).resolve().with_name(TOOLS_CONFIG_NAME))
+    paths.append(Path(__file__).resolve().parent.parent / "data" / TOOLS_CONFIG_NAME)
     return paths
 
 
@@ -305,7 +305,7 @@ def _modes_candidates() -> list[Path]:
     if override:
         paths.append(Path(override).expanduser())
     paths.append(Path.home() / ".freeda" / "modes.json")
-    paths.append(Path(__file__).resolve().with_name(MODES_CONFIG_NAME))
+    paths.append(Path(__file__).resolve().parent.parent / "data" / MODES_CONFIG_NAME)
     return paths
 
 
@@ -892,7 +892,7 @@ _CODE_BACKEND_NAMES = {"opencode": "OpenCode", "copilot": "Copilot", "codex": "C
 def code_label() -> str:
     """Code-mode label naming the selected code backend."""
     try:
-        import code_backend
+        from . import code_backend
 
         name = _CODE_BACKEND_NAMES.get(code_backend.backend(), "OpenCode")
     except Exception:

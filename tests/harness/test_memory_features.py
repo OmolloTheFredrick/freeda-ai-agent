@@ -58,8 +58,8 @@ def main() -> int:
     skills = tmp / "skills"
     skills.mkdir()
 
-    import code_backend
-    import freeda_sessions
+    from freeda_app.runtime import code_backend
+    from freeda_app.runtime import freeda_sessions
     from freeda_app.tools import skill_tools
 
     freeda_sessions.session_dir = lambda: sessions          # type: ignore[assignment]

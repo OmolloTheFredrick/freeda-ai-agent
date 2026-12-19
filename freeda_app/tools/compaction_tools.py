@@ -25,7 +25,7 @@ def _principal() -> access.Principal:
 
 def _current_chat(principal: str) -> tuple[str, str]:
     """``(session_id, transcript_name)`` for the principal's canonical chat."""
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
 
     canonical = session_model.chat_session(principal)
     rows = freeda_sessions.list_sessions(principal)
@@ -58,7 +58,7 @@ class CompactNowTool(BaseTool):
     }
 
     async def execute(self, call_id: str, args: dict) -> ToolResult:
-        import freeda_sessions
+        from freeda_app.runtime import freeda_sessions
 
         principal = _principal().id
         session = str(args.get("session") or "").strip()
@@ -96,7 +96,7 @@ class CompactNowTool(BaseTool):
 
 def _provider() -> str:
     try:
-        import freeda_sessions
+        from freeda_app.runtime import freeda_sessions
 
         rows = freeda_sessions.list_sessions()
         if rows:

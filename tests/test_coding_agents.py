@@ -31,11 +31,11 @@ from pathlib import Path
 import pytest
 
 import agent
-import code_backend
-import codex_accounts
-import copilot_agent
-import local_qwen_client as lqc
-import usage_metrics
+from freeda_app.runtime import code_backend
+from freeda_app.runtime import codex_accounts
+from freeda_app.runtime import copilot_agent
+from freeda_app.runtime import local_qwen_client as lqc
+from freeda_app.runtime import usage_metrics
 from freeda_core import coding_agents
 from freeda_core.coding_agents import opencode as opencode_agent
 
@@ -473,7 +473,7 @@ def test_adapter_cancel_delegates_to_host_abort(monkeypatch, freeda_home):
 # --------------------------------------------------------------------------- #
 def _fake_codex(monkeypatch, result, events=None):
     fake = _FakeBackend(result, events)
-    import codex_agent
+    from freeda_app.runtime import codex_agent
     monkeypatch.setattr(codex_agent, "available", lambda: True)
     monkeypatch.setattr(codex_agent, "agent", lambda: fake)
     return fake
@@ -554,7 +554,7 @@ def test_copilot_adapter_result(monkeypatch, freeda_home, isolated_transcripts):
         "context": {"used": 10, "limit": 2000}, "tools": ["read"],
         "title": "a title", "cost": 0.02,
     })
-    import copilot_agent as cp
+    from freeda_app.runtime import copilot_agent as cp
     monkeypatch.setattr(cp, "available", lambda: True)
     monkeypatch.setattr(cp, "agent", lambda: fake)
     recorded: list[dict] = []
@@ -611,7 +611,7 @@ def test_copilot_auto_does_not_override_default_deny(monkeypatch):
 
 def test_copilot_read_is_approved_with_no_ui(monkeypatch):
     from copilot.generated.rpc import PermissionDecisionApproveOnce
-    import approvals
+    from freeda_app.runtime import approvals
     monkeypatch.delenv("FREEDA_COPILOT_PERMISSIONS", raising=False)
     monkeypatch.setattr(approvals.BROKER, "has_sink", lambda: False)
     agent_obj = copilot_agent.CopilotCodeAgent()

@@ -279,7 +279,7 @@ def ingest_pyclaw(principal: str, session: str, path: Path, *,
 
 
 def _code_rows(conv: str) -> list[dict[str, Any]]:
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     rows: list[dict[str, Any]] = []
     for turn in code_backend.read_turns(conv):
@@ -301,7 +301,7 @@ def _code_rows(conv: str) -> list[dict[str, Any]]:
 
 def ingest_code(principal: str, conv: str, *, base: int = 0) -> int:
     """Ingest one code-mode conversation log."""
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     return ingest_rows(principal, conv, session_model.segment_name(conv),
                        _code_rows(conv), base=base)
@@ -317,7 +317,7 @@ def _register_subagent_session(session: str, *, parent: str, principal: str,
     still reach it. Best effort: a session-index failure must never lose the rows.
     """
     try:
-        import freeda_sessions
+        from freeda_app.runtime import freeda_sessions
 
         freeda_sessions.patch(
             session,
@@ -409,7 +409,7 @@ def ingest_all(principal: str = session_model.OWNER, *,
     pid = str(principal or session_model.OWNER)
     counts = {"pyclaw": 0, "code": 0}
     try:
-        import freeda_sessions
+        from freeda_app.runtime import freeda_sessions
         rows = freeda_sessions.list_sessions(pid, include_hidden=include_hidden)
         for row in rows:
             if not row.get("id"):
@@ -422,7 +422,7 @@ def ingest_all(principal: str = session_model.OWNER, *,
         print(f"[freeda] pyclaw ingestion skipped: {type(exc).__name__}: {exc}",
               flush=True)
     try:
-        import code_backend
+        from freeda_app.runtime import code_backend
         for conv in code_backend.all_conversation_ids(
                 include_hidden=include_hidden, principal=pid):
             counts["code"] += ingest_code(pid, conv)
@@ -594,7 +594,7 @@ def search(principal: str, query: str, *, scope: str = "all",
 
 def _hidden(principal: str, session: str) -> bool:
     try:
-        import freeda_sessions
+        from freeda_app.runtime import freeda_sessions
         info = freeda_sessions.record(session)
         if info:
             return session_model.is_hidden(info)
@@ -982,7 +982,7 @@ def scan_transcripts(paths_: Optional[Iterable[Path]] = None) -> dict[str, Any]:
 
 def _default_transcripts() -> list[Path]:
     try:
-        import freeda_sessions
+        from freeda_app.runtime import freeda_sessions
 
         directory = freeda_sessions.session_dir()
     except Exception:  # noqa: BLE001

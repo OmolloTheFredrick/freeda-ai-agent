@@ -82,7 +82,7 @@ def _project_sessions(project: str) -> set[str]:
     if not project:
         return set()
     try:
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         return set(code_backend.conversation_ids_in(project, include_hidden=True))
     except Exception:  # noqa: BLE001
@@ -185,7 +185,7 @@ def _matching_summaries(principal: str, session: str,
 
 def _hidden(session: str) -> bool:
     try:
-        import freeda_sessions
+        from freeda_app.runtime import freeda_sessions
 
         info = freeda_sessions.record(session)
         return session_model.is_hidden(info) if info else False
@@ -209,7 +209,7 @@ def session_list(principal: str, *, kind: str = "",
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     try:
-        import freeda_sessions
+        from freeda_app.runtime import freeda_sessions
 
         for row in freeda_sessions.list_sessions(principal, include_hidden=include_hidden):
             sid = str(row.get("id") or "")
@@ -229,7 +229,7 @@ def session_list(principal: str, *, kind: str = "",
     except Exception:  # noqa: BLE001
         pass
     try:
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         for conv in code_backend.all_conversation_ids(include_hidden=include_hidden,
                                                       principal=principal):
@@ -291,7 +291,7 @@ def _window(provider: str, model: str) -> int:
     if not provider:
         return _DEFAULT_WINDOW
     try:
-        import context_utils
+        from freeda_app.runtime import context_utils
 
         return int(context_utils.get_context_window(provider, model))
     except Exception:  # noqa: BLE001

@@ -26,7 +26,7 @@ from email.utils import parseaddr
 from html import unescape
 from typing import Any, Dict, List, Optional
 
-import approvals
+from freeda_app.runtime import approvals
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-import live_turn
+from freeda_app.runtime import live_turn
 
 
 @pytest.fixture(autouse=True)
@@ -249,7 +249,7 @@ def test_open_project_session_returns_recovered_canonical_rows(monkeypatch):
     log, but returned the native page directly. The phone therefore showed the
     failed turn after restart while the improved desktop did not.
     """
-    import code_backend
+    from freeda_app.runtime import code_backend
     workspace_improved = _improved_workspace()
 
     turn = _begin(prompt="How far has the code mode improvements gone?")
@@ -334,7 +334,7 @@ def test_desktop_recovery_restores_prompt_when_append_failed_before_transcript()
 
 
 def test_phone_history_recovers_a_stopped_turn(monkeypatch):
-    import code_backend
+    from freeda_app.runtime import code_backend
     import mobile_bridge as mb
 
     turn = _begin()
@@ -435,7 +435,7 @@ def test_mobile_recovery_status_survives_live_and_history_refreshes(monkeypatch)
 
 
 def test_late_duplicate_finish_does_not_erase_recovery_status(monkeypatch):
-    import turn_recovery
+    from freeda_app.runtime import turn_recovery
 
     monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
     turn_id = live_turn.begin("recover this request", "desktop", "code", session="late-finish")
@@ -464,9 +464,9 @@ def test_mobile_live_session_key_resolves_to_workspace_journal(monkeypatch):
 
 
 def test_mobile_history_restores_missing_failed_turn_at_its_original_position(monkeypatch):
-    import live_turn
+    from freeda_app.runtime import live_turn
     import mobile_bridge as mb
-    import prompt_store
+    from freeda_app.runtime import prompt_store
 
     monkeypatch.setattr(live_turn, "session_history", lambda *_: [{
         "id": "old-failure", "prompt": "missing old prompt", "status": "error",
@@ -510,7 +510,7 @@ def test_session_history_keeps_every_turn_and_delayed_finish():
 
 
 def test_phone_history_backfills_full_turn_timeline(monkeypatch):
-    import code_backend
+    from freeda_app.runtime import code_backend
     import mobile_bridge as mb
 
     turn = _begin()
@@ -584,7 +584,7 @@ def test_phone_chat_mode_also_backfills_turn_events(tmp_path, monkeypatch):
 def test_phone_chat_history_attaches_saved_prompts_to_the_user_turn(tmp_path, monkeypatch):
     import json
     import mobile_bridge as mb
-    import prompt_store
+    from freeda_app.runtime import prompt_store
 
     session_path = tmp_path / "session-with-prompts.jsonl"
     session_path.write_text(json.dumps({
@@ -618,7 +618,7 @@ def test_phone_chat_history_attaches_saved_prompts_to_the_user_turn(tmp_path, mo
 
 
 def test_improved_project_reload_keeps_native_prompt_details(monkeypatch):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     api = _improved_workspace().ImprovedApi
     rows = [{"backend": "opencode", "role": "user", "content": "do the thing"}]
@@ -637,7 +637,7 @@ def test_improved_project_reload_keeps_native_prompt_details(monkeypatch):
 
 
 def test_improved_chat_restores_failed_prompt_and_its_captured_details(tmp_path, monkeypatch):
-    import prompt_store
+    from freeda_app.runtime import prompt_store
 
     monkeypatch.setattr(prompt_store, "STORE_DIR", tmp_path / "prompts")
     turn_id = str(live_turn.begin("please continue", "desktop", "chat",
@@ -661,7 +661,7 @@ def test_improved_chat_restores_failed_prompt_and_its_captured_details(tmp_path,
 
 
 def test_code_history_backfill_marks_unknown_provenance_without_inventing_it(tmp_path, monkeypatch):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     monkeypatch.setattr(code_backend, "CONVERSATION_DIR", tmp_path / "conversations")
     code_backend.append_turn("prompt-backfill", "opencode", "user", "legacy request")

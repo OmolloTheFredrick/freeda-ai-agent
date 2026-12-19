@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-import recent_updates
+from . import recent_updates
 
 ENV_STATE = "FREEDA_RECENT_NOTICES"
 ENV_SOURCES = "FREEDA_RECENT_NOTICES_SOURCES"

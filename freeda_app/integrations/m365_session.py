@@ -16,7 +16,7 @@ import shutil
 from pathlib import Path
 from typing import Any, List, Optional
 
-import mcp_stdio
+from freeda_app.runtime import mcp_stdio
 
 ENV_FLAG = "FREEDA_OFFICE_365"
 _TRUE = {"1", "true", "yes", "on"}

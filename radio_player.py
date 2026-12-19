@@ -34,9 +34,9 @@ from typing import Any, Dict, List, Optional
 
 import webview
 
-import apps
-import macos_app
-import inplace_restart
+from freeda_app.shared import apps
+from freeda_app.shared import macos_app
+from freeda_app.runtime import inplace_restart
 from freeda_app.integrations.media_core import _page, destroy_soon
 
 RADIO_SIZE = (410, 640)

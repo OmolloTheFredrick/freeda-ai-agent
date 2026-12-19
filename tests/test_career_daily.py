@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-import approvals
+from freeda_app.runtime import approvals
 from freeda_app.integrations import career_tools
 from freeda_core import career
 from freeda_core.career import briefing, daily, profile as prof, score

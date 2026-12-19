@@ -14,9 +14,9 @@ import os
 import time
 from typing import Any
 
-import local_qwen_client as lqc
-import usage_metrics
-from context_utils import context_info, estimate_tokens as _estimate_tokens, tokens_per_second
+from freeda_app.runtime import local_qwen_client as lqc
+from freeda_app.runtime import usage_metrics
+from freeda_app.runtime.context_utils import context_info, estimate_tokens as _estimate_tokens, tokens_per_second
 
 from .base import (Capabilities, CodeResult, CodeTask, codex_approval_policy,
                    codex_sandbox, stamp_events, status_extra)
@@ -60,8 +60,8 @@ class CodexAgent:
             on_event, parent_call_id=task.parent_call_id,
             agent=task.agent, child_session=task.child_session)
         """One code-mode turn on OpenAI Codex, in the selected project folder."""
-        import code_backend
-        import codex_agent
+        from freeda_app.runtime import code_backend
+        from freeda_app.runtime import codex_agent
         if not codex_agent.available():
             raise lqc.APIError("Codex is not installed: npm i -g @openai/codex (or set FREEDA_CODEX_PATH)")
         fa = lqc._agent()
@@ -138,7 +138,7 @@ class CodexAgent:
         out_tokens = int(usage.get("output_tokens") or 0) or _estimate_tokens(answer)
         used = int(win.get("used") or 0) or (_estimate_tokens(user_text) + out_tokens)
         if win.get("limit"):
-            import context_utils
+            from freeda_app.runtime import context_utils
             context_utils.CONTEXT_WINDOWS.setdefault("codex", {})[used_model] = int(win["limit"])
         context = context_info("codex", used_model, used,
                                tps=tokens_per_second(out_tokens, elapsed), elapsed=elapsed)

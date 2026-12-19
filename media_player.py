@@ -107,14 +107,14 @@ from typing import Any, Callable, Dict, List, Optional
 
 import webview
 
-import inplace_restart
-import macos_app
+from freeda_app.runtime import inplace_restart
+from freeda_app.shared import macos_app
 from freeda_app.integrations import media_store
 from freeda_app.integrations.media_core import _page, destroy_soon
 from music_player import MUSIC_PAGE
 
 import movie_providers
-import provider_urls
+from freeda_app.runtime import provider_urls
 
 # Dock identity (macOS): re-exec into a real "Freeda Media.app" so the hub's
 # tile is named and iconed instead of showing the generic Python rocket.

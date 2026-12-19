@@ -31,7 +31,7 @@ import sys
 import threading
 import time
 
-import relay_config
+from . import relay_config
 
 DEFAULT_PORT = 58235
 BINARY_CANDIDATES = ("cloudflared", "/opt/homebrew/bin/cloudflared",

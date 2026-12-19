@@ -13,7 +13,7 @@ from dataclasses import replace
 
 from freeda_core import access
 
-import live_turn
+from freeda_app.runtime import live_turn
 
 
 def _principal(**kw):

@@ -18,7 +18,7 @@ from pyclaw.agents.types import ToolResult
 
 from . import media_store
 from freeda_app.integrations import mobile_media
-import surface
+from freeda_app.shared import surface
 
 SHARED = ("queue", "add", "remove", "clear", "save", "unsave", "create_playlist",
           "delete_playlist", "playlists")
@@ -114,7 +114,7 @@ def _station_label(key: str, stations) -> str:
 
 def _open_desktop_radio(station: str = "") -> str:
     """Open or raise the desktop Freeda Radio window, tuning a saved station."""
-    import apps
+    from freeda_app.shared import apps
     opened = apps.open_app("radio")
     if not opened.get("open"):
         return f"I couldn't open the radio player ({opened.get('error') or 'unknown error'})."
@@ -320,7 +320,7 @@ class MediaControlTool(BaseTool):
                     if key not in {s["id"] for s in stations}:
                         return _not_saved(key, stations)
                 return _open_desktop_radio(key)
-            import apps
+            from freeda_app.shared import apps
             closed = apps.close_app("radio")
             return "Closed the radio player." if closed.get("closed") else "The radio player wasn't running."
 

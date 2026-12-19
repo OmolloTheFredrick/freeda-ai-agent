@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-import context
+from freeda_app.runtime import context
 
 
 @pytest.fixture

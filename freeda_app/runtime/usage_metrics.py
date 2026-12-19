@@ -147,7 +147,7 @@ def record_turn(*, source: str, session: str, provider: str, model: str,
     tokens = normalize_usage(usage)
     estimated = not (tokens.get("in") or tokens.get("out"))
     if estimated:
-        import context_utils
+        from . import context_utils
 
         out = context_utils.estimate_tokens(answer or "")
         used = _int((context or {}).get("used"))
@@ -326,7 +326,7 @@ def turns() -> list[dict[str, Any]]:
 
 def _freeda_titles() -> dict[str, str]:
     try:
-        import freeda_sessions
+        from . import freeda_sessions
 
         return {sid: str(rec.get("title") or "")
                 for sid, rec in freeda_sessions._load_index().items() if isinstance(rec, dict)}
@@ -339,7 +339,7 @@ def _freeda_titles() -> dict[str, str]:
 # ---------------------------------------------------------------------------
 def opencode_context(model: Any, tokens: Any, *, tps: float = 0.0) -> dict[str, Any]:
     """Gauge dict for one OpenCode step from its ``model`` and ``tokens``."""
-    import context_utils
+    from . import context_utils
 
     model = model if isinstance(model, dict) else {}
     usage = normalize_usage(tokens)
@@ -376,7 +376,7 @@ def session_context(source: str, session: str) -> Optional[dict[str, Any]]:
     """The gauge for a session: its last turn's fill plus session totals."""
     if not session:
         return None
-    import context_utils
+    from . import context_utils
 
     fam = _family(source)
     rows = [r for r in turns() if r["sid"] == session and _family(r["src"]) == fam]
@@ -420,7 +420,7 @@ def summary(*, scope: str = "all", current: Optional[dict[str, Any]] = None,
     or ``all``. ``session`` narrows the turn list to one session (a row the
     user clicked). ``days`` limits to the last N days (0 = all time).
     """
-    import context_utils
+    from . import context_utils
 
     current = current or {}
     cur_key = (_family(str(current.get("source") or "freeda")), str(current.get("id") or ""))

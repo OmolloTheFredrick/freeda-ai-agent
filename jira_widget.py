@@ -29,7 +29,7 @@ load_dotenv()
 
 from freeda_app.integrations import jira_client  # noqa: E402
 
-import apps  # noqa: E402 - the command mailbox this widget is driven through
+from freeda_app.shared import apps  # noqa: E402 - the command mailbox this widget is driven through
 
 # ---------------------------------------------------------------------------
 # Configuration

@@ -24,7 +24,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Dict, Optional
 
-import approvals
+from freeda_app.runtime import approvals
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 

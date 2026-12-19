@@ -12,7 +12,7 @@ import types
 import pytest
 
 import brains
-import context
+from freeda_app.runtime import context
 from freeda_core import extract, models, snapshot
 
 

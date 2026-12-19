@@ -697,7 +697,7 @@ def test_the_orb_card_role_is_orb_only_and_centred():
 
 
 def test_the_mode_dropdown_reads_the_shared_config(improved):
-    import context
+    from freeda_app.runtime import context
     import workspace
 
     info = workspace.WorkspaceApi().modes_info()

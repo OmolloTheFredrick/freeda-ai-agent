@@ -309,7 +309,7 @@ class CalendarTool(BaseTool):
     @staticmethod
     async def _approve(*, title: str, summary: str, meta: list,
                        approve: str, kind: str) -> tuple[bool, str]:
-        import approvals
+        from freeda_app.runtime import approvals
 
         decision = await asyncio.to_thread(
             approvals.request_approval, title=title, message=summary, code=summary,

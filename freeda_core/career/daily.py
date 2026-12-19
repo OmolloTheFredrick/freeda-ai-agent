@@ -147,7 +147,7 @@ def _announce(data: dict[str, Any], notify: Optional[Callable[[dict[str, Any]], 
             pass
         return
     try:
-        import recent_notices
+        from freeda_app.shared import recent_notices
 
         recent_notices.emit([notice])
     except Exception:  # noqa: BLE001 - a notice must not fail the run

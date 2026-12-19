@@ -7,7 +7,7 @@ import asyncio
 from types import SimpleNamespace
 
 import brains
-import local_qwen_client as lqc
+from freeda_app.runtime import local_qwen_client as lqc
 
 
 FREE_MODEL = "deepseek-v4.1-flash:free"

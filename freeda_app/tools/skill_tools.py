@@ -47,7 +47,7 @@ except ImportError:  # pragma: no cover - non-POSIX fallback
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-import approvals
+from freeda_app.runtime import approvals
 
 HOME = Path.home() / ".pyclaw"
 GLOBAL_SKILLS = HOME / "freeda_skills.md"

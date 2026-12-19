@@ -63,12 +63,12 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
-import inplace_restart
-import macos_app
+from freeda_app.runtime import inplace_restart
+from freeda_app.shared import macos_app
 import webview
 
 import workspace
-import response_feedback
+from freeda_app.runtime import response_feedback
 from workspace import WorkspaceApi
 
 
@@ -3580,8 +3580,8 @@ class ImprovedApi(WorkspaceApi):
         # event journal), keyed by the active turn so a failed turn can still
         # restore its disclosure after a restart.
         try:
-            import live_turn
-            import prompt_store
+            from freeda_app.runtime import live_turn
+            from freeda_app.runtime import prompt_store
 
             session = self._live_view_session()
             turns = live_turn.session_history(None, session) if session else []
@@ -3597,7 +3597,7 @@ class ImprovedApi(WorkspaceApi):
     def _merge_project_prompt_details(cls, conv: str, rows: list[dict[str, Any]],
                                       native_items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Preserve prompt metadata recovered from OpenCode's native history."""
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         native_prompt_rows = [item for item in native_items
                               if isinstance(item, dict) and item.get("kind") == "user"
@@ -3668,7 +3668,7 @@ class ImprovedApi(WorkspaceApi):
     def preview_attachment(self, path: str) -> dict[str, Any]:
         """Return a bounded in-window preview for a local attachment."""
         try:
-            import attachments
+            from freeda_app.runtime import attachments
 
             target = Path(str(path or "")).expanduser()
             if not target.is_file():
@@ -3800,8 +3800,8 @@ class ImprovedApi(WorkspaceApi):
         original_id = data.get("id")
         data["id"] = session_key
         try:
-            import live_turn
-            import prompt_store
+            from freeda_app.runtime import live_turn
+            from freeda_app.runtime import prompt_store
             snapshots = live_turn.session_history(None, session_key)
             items = data.get("items") if isinstance(data.get("items"), list) else []
             prompts = []
@@ -3868,7 +3868,7 @@ class ImprovedApi(WorkspaceApi):
         if not conv:
             return rows
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             snapshots = live_turn.session_history(None, conv)
         except Exception as exc:  # noqa: BLE001 - history remains readable
@@ -3930,7 +3930,7 @@ class ImprovedApi(WorkspaceApi):
         if not conv or not rows:
             return rows
         try:
-            import live_turn
+            from freeda_app.runtime import live_turn
 
             snapshots = live_turn.session_history(None, conv)
         except Exception as exc:  # noqa: BLE001 - history remains viewable
@@ -4050,15 +4050,15 @@ class ImprovedApi(WorkspaceApi):
                     conv = conv[len(prefix):]
             if conv:
                 try:
-                    import code_backend
+                    from freeda_app.runtime import code_backend
 
                     rows = code_backend.read_turns(conv)
                     rows = self._restore_missing_project_prompts(conv, rows)
                     rows = self._recover_lost_turn(conv, rows)
                     rows = self._order_project_turns_from_journal(conv, rows)
                     try:
-                        import live_turn
-                        import prompt_store
+                        from freeda_app.runtime import live_turn
+                        from freeda_app.runtime import prompt_store
                         captured = prompt_store.load(conv)
                         for snapshot in live_turn.session_history(None, conv):
                             detail = captured.get(f"turn:{snapshot.get('id')}")
@@ -4219,8 +4219,8 @@ class ImprovedApi(WorkspaceApi):
         used = 0
         tps = 0.0
         try:
-            import freeda_sessions as sessions
-            import usage_metrics
+            from freeda_app.runtime import freeda_sessions as sessions
+            from freeda_app.runtime import usage_metrics
 
             client = self._client()
             path = client.active_session_path() if client is not None else ""
@@ -4235,7 +4235,7 @@ class ImprovedApi(WorkspaceApi):
         except Exception as exc:  # noqa: BLE001 - a widget never fails
             print(f"[workspace-improved] context usage: {exc}", flush=True)
         try:
-            import context_utils
+            from freeda_app.runtime import context_utils
 
             return context_utils.context_info(provider, model, used, tps=tps)
         except Exception as exc:  # noqa: BLE001
@@ -4253,8 +4253,8 @@ def main() -> None:
 
     print("Starting Freeda Workspace (improved preview)...", flush=True)
 
-    import assistant
-    from local_qwen_client import LocalLMClient
+    from freeda_app.runtime import assistant
+    from freeda_app.runtime.local_qwen_client import LocalLMClient
 
     try:
         client = LocalLMClient()

@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 from urllib.parse import urlsplit
 
-import approvals
+from freeda_app.runtime import approvals
 from freeda_core import career, paths
 from freeda_core.career import answers as career_answers, profile as prof, store, tailor
 
@@ -467,7 +467,7 @@ def _default_ask(request: approvals.ApprovalRequest) -> approvals.ApprovalDecisi
 
 def _default_notify(notice: dict[str, Any]) -> None:
     try:
-        import recent_notices
+        from freeda_app.shared import recent_notices
 
         recent_notices.emit([notice])
     except Exception:  # noqa: BLE001 - a notice must not fail the apply

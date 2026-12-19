@@ -13,7 +13,7 @@ import asyncio
 import pytest
 
 from freeda_app.tools import code_task_tools
-import freeda_sessions
+from freeda_app.runtime import freeda_sessions
 from freeda_app.tools import memory_file_tools
 from freeda_core import access, archive, session_model
 

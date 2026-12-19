@@ -7,7 +7,7 @@ blank line the extension needs.
 """
 from __future__ import annotations
 
-import assistant
+from freeda_app.runtime import assistant
 
 
 def test_table_right_after_a_line_renders():

@@ -17,7 +17,7 @@ import tempfile
 import time
 from pathlib import Path
 
-import codex_accounts as ca
+from freeda_app.runtime import codex_accounts as ca
 
 TMP = Path(tempfile.mkdtemp(prefix="freeda-codex-acc-"))
 STATE = TMP / "codex-accounts-state.json"

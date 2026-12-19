@@ -104,7 +104,7 @@ def test_restart_closes_in_flight_turns_with_a_neutral_note(freeda_home, monkeyp
     as the desktop does (incident 005).
     """
     import mobile_bridge as mb
-    import live_turn
+    from freeda_app.runtime import live_turn
 
     calls: list[tuple[str, str, str]] = []
     real = live_turn.finish_all_local
@@ -132,7 +132,7 @@ def test_restart_closes_in_flight_turns_with_a_neutral_note(freeda_home, monkeyp
 def test_restart_closes_the_turn_even_after_the_cap_aborts_it(freeda_home, monkeypatch):
     """A turn cut at the safety cap is still closed neutrally, not as an error."""
     import mobile_bridge as mb
-    import live_turn
+    from freeda_app.runtime import live_turn
 
     monkeypatch.setattr(mb, "client", None)
     monkeypatch.setattr(mb, "_PRINCIPAL_CLIENTS", {})

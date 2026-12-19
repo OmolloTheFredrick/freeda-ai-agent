@@ -17,9 +17,9 @@ from typing import List, Tuple
 
 import webview
 
-import prompts
-import cache
-from local_qwen_client import APIError, LocalLMClient
+from freeda_app.runtime import prompts
+from freeda_app.runtime import cache
+from freeda_app.runtime.local_qwen_client import APIError, LocalLMClient
 from freeda_app.integrations.rss import Article, fetch_techcrunch
 
 # ---------------------------------------------------------------------------

@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 import agent
-import live_turn
+from freeda_app.runtime import live_turn
 
 
 def _write_fake(tmp_path: Path, *lines: str, code: int = 0) -> Path:

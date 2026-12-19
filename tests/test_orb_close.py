@@ -63,7 +63,7 @@ def test_js_api_close_paths_defer(api, monkeypatch):
 
 
 def test_orb_close_uses_the_configured_callback(monkeypatch):
-    import assistant
+    from freeda_app.runtime import assistant
 
     seen: list[int] = []
     monkeypatch.setattr(assistant.Z, "ca", lambda: seen.append(1))

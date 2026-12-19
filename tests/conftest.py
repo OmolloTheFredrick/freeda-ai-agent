@@ -84,7 +84,7 @@ def _isolate_shared_chat(monkeypatch):
     same file through ``FREEDA_HOME`` (``shared_chat_path``) and is deliberately
     left alone, because tests point *it* at ``freeda_home``.
     """
-    import local_qwen_client as lqc
+    from freeda_app.runtime import local_qwen_client as lqc
 
     monkeypatch.setattr(lqc, "SHARED_CHAT", _STATE_ROOT / "shared_chat.json")
     monkeypatch.setattr(lqc, "SHARED_CHAT_LOCK",
@@ -170,8 +170,8 @@ def isolated_transcripts(tmp_path, monkeypatch):
     Phase 4's archive ingests from both, so a test that touches recall must
     never let those modules read the real ``~/.pyclaw`` or ``~/.freeda``.
     """
-    import code_backend
-    import freeda_sessions
+    from freeda_app.runtime import code_backend
+    from freeda_app.runtime import freeda_sessions
 
     sessions = tmp_path / "sessions"
     sessions.mkdir()

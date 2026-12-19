@@ -50,8 +50,8 @@ class ListAllToolsTool(BaseTool):
         # Imported here so the agent can import this module at discovery time
         # without a circular import.
         import agent
-        from context import MODE_TOOL_NAMES, VALID_MODES
-        import surface
+        from freeda_app.runtime.context import MODE_TOOL_NAMES, VALID_MODES
+        from freeda_app.shared import surface
 
         # The mode of the device that asked (the phone's mode is not the Mac's).
         here = surface.active()

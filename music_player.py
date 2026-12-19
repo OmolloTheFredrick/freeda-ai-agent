@@ -20,7 +20,7 @@ from __future__ import annotations
 import sys
 from typing import List, Optional
 
-import macos_app
+from freeda_app.shared import macos_app
 from freeda_app.integrations.media_core import _page
 
 # Dock identity (macOS): re-exec into a real "Freeda Music.app" so the tile is
@@ -1186,7 +1186,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     # script and reopens the window where it was (see ``inplace_restart``).
     # ``mode`` keys the remembered geometry by full/mini so the two layouts can
     # never restore each other's rectangle.
-    import inplace_restart
+    from freeda_app.runtime import inplace_restart
     inplace_restart.track(lambda: media_player.window_rect(hub.music))
     inplace_restart.install(
         "music",

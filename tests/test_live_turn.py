@@ -18,10 +18,10 @@ from dataclasses import replace
 
 import pytest
 
-import surface
+from freeda_app.shared import surface
 from freeda_core import access
 
-import live_turn
+from freeda_app.runtime import live_turn
 
 
 def _principal(**kw):
@@ -327,7 +327,7 @@ def test_workspace_publisher_journals_a_watched_session(tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
     # No conversation claims the native session, so the journal is keyed by the
     # native session id (what a phone would ask for).
-    import code_backend
+    from freeda_app.runtime import code_backend
     import workspace
 
     monkeypatch.setattr(code_backend, "conversation_for",
@@ -420,7 +420,7 @@ def test_view_session_falls_back_to_the_open_conversation(monkeypatch, tmp_path)
 def test_view_session_uses_the_code_conversation_in_code_mode(monkeypatch, tmp_path):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     api = _desktop_api(monkeypatch)
     api._mode = "code"
@@ -674,7 +674,7 @@ def test_finish_all_local_closes_every_registered_turn(tmp_path, monkeypatch):
 def test_workspace_closes_its_turns_before_a_restart(monkeypatch, tmp_path):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
-    import code_backend
+    from freeda_app.runtime import code_backend
     import workspace
 
     monkeypatch.setattr(code_backend, "conversation_for",
@@ -708,7 +708,7 @@ def test_workspace_restart_waits_for_a_running_turn(monkeypatch, tmp_path):
     """
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
-    import code_backend
+    from freeda_app.runtime import code_backend
     import threading
     import workspace
 

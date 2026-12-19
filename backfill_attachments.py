@@ -15,8 +15,8 @@ import sys
 import time
 from pathlib import Path
 
-import attachments
-import code_backend
+from freeda_app.runtime import attachments
+from freeda_app.runtime import code_backend
 
 # A staged file belongs to the next user turn, which lands seconds later.
 WINDOW = 180.0

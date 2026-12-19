@@ -14,8 +14,8 @@ import pytest
 
 @pytest.fixture
 def orb(monkeypatch, tmp_path):
-    import assistant
-    import context as ctx
+    from freeda_app.runtime import assistant
+    from freeda_app.runtime import context as ctx
 
     # ``assistant.P`` and ``ctx.set_mode`` both resolve under the real home;
     # redirect them so a test never rewrites the owner's mode files.
@@ -82,7 +82,7 @@ def test_the_page_bridge_delegates(orb):
 
 
 def test_orb_api_offers_set_mode():
-    import assistant
+    from freeda_app.runtime import assistant
 
     assert hasattr(assistant.OrbApi, "set_mode")
 

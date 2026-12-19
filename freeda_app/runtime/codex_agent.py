@@ -275,7 +275,7 @@ class CodexCodeAgent:
 
     def _save_token(self) -> None:
         if self._alias and self._home:
-            import codex_accounts
+            from . import codex_accounts
             codex_accounts.save_back(self._alias)
 
     # -- account rotation ------------------------------------------------------
@@ -289,7 +289,7 @@ class CodexCodeAgent:
 
     async def _ensure_account(self, emit: Emit) -> None:
         """Run the app-server on the first usable alias of the rotation chain."""
-        import codex_accounts as ca
+        from . import codex_accounts as ca
         if not ca.enabled():
             if self._alias and not self._turns:
                 await self._switch("", None)
@@ -337,7 +337,7 @@ class CodexCodeAgent:
     def _note_limits(self, params: dict) -> None:
         if not self._alias:
             return
-        import codex_accounts as ca
+        from . import codex_accounts as ca
         ca.note_usage(self._alias, params)
         resets = ca.exhausted(params)
         if resets:
@@ -455,7 +455,7 @@ class CodexCodeAgent:
         return model_id or "default"
 
     def status(self) -> dict[str, Any]:
-        import codex_accounts
+        from . import codex_accounts
         running = self._proc is not None and self._proc.returncode is None
         return {"available": available(), "state": "ready" if running else "idle",
                 "error": self.last_error, "models": len(self._models), "binary": binary(),
@@ -473,7 +473,7 @@ class CodexCodeAgent:
     async def _thread(self, conversation: str, cwd: str, model: str, emit: Emit,
                       preamble: str, sandbox: str = "", approval: str = "") -> tuple[str, str]:
         """(thread id, model) for the conversation, resuming or creating it."""
-        import code_backend
+        from . import code_backend
         stored = code_backend.session_for(conversation, "codex", cwd)
         if stored and stored in self._loaded:
             return stored, model
@@ -532,7 +532,7 @@ class CodexCodeAgent:
                    record: str = "", grant: Any = None, sandbox: str = "",
                    approval_policy: str = "", max_tokens: int = 0,
                    approved_tools: tuple[str, ...] = ()) -> dict[str, Any]:
-        import codex_accounts
+        from . import codex_accounts
         raw_emit = emit
         event_blocks: list[dict[str, Any]] = []
 
@@ -563,7 +563,7 @@ class CodexCodeAgent:
                         grant: Any = None, sandbox: str = "", approval_policy: str = "",
                         max_tokens: int = 0,
                         approved_tools: tuple[str, ...] = ()) -> dict[str, Any]:
-        import code_backend
+        from . import code_backend
         await self._ready()
         thread_id, used_model = await self._thread(conversation, cwd, model, emit, preamble,
                                                    sandbox, approval_policy)
@@ -615,7 +615,7 @@ class CodexCodeAgent:
             self._save_token()
         answer = "".join(turn.text).strip()
         if turn.error and turn.error_kind and self._alias:
-            import codex_accounts as ca
+            from . import codex_accounts as ca
             alias = self._alias
             ca.cooldown(alias, ca.penalty(turn.error_kind, self._resets_at or None), turn.error_kind, turn.error)
             retry = not answer and not turn.tools
@@ -852,12 +852,12 @@ class CodexCodeAgent:
 
     @staticmethod
     def _error_kind(err: dict) -> str:
-        import codex_accounts
+        from . import codex_accounts
         return codex_accounts.classify(err.get("codexErrorInfo"), str(err.get("message") or ""))
 
     # -- approvals -------------------------------------------------------------
     def _ask(self, fields: dict[str, Any]) -> tuple[bool, bool, str]:
-        import approvals
+        from . import approvals
         req = approvals.ApprovalRequest(kind="codex_permission", **fields)
         req.id = f"cx-{int(time.time() * 1000)}-{os.urandom(2).hex()}"
         with self._ask_lock:
@@ -872,7 +872,7 @@ class CodexCodeAgent:
 
     def _cancel_pending(self) -> None:
         try:
-            import approvals
+            from . import approvals
         except Exception:
             return
         for rid in list(self._pending_ids):
@@ -965,7 +965,7 @@ class CodexCodeAgent:
         if target in self._always:
             return True, False
         try:
-            import approvals
+            from . import approvals
             has_ui = approvals.BROKER.has_sink()
         except Exception:
             has_ui = False

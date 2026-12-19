@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-import context
+from freeda_app.runtime import context
 from freeda_core import access, policy
 
 
@@ -101,7 +101,7 @@ def test_precedence_keeps_existing_order(tools_config):
 
 def test_client_dominant_mode_uses_the_same_precedence(tools_config):
     tools_config({})
-    import local_qwen_client as lqc
+    from freeda_app.runtime import local_qwen_client as lqc
 
     for mode in NEW_MODES:
         assert lqc.LocalLMClient._dominant_mode({"chat", mode}) == mode

@@ -64,7 +64,7 @@ def project_root() -> Optional[str]:
     Read lazily so importing this module never pulls in ``code_backend``.
     """
     try:
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         folder = code_backend.folder()
         if folder:
@@ -420,7 +420,7 @@ def _apply_patch(jail: ProjectRoot, patch: str) -> tuple[int, str]:
 
 async def _ask_patch(args: dict[str, Any], targets: list[str]) -> tuple[bool, str]:
     """Ask the owner through the broker; no UI or no answer means deny."""
-    import approvals
+    from freeda_app.runtime import approvals
 
     summary = str(args.get("summary") or "").strip()
     request = approvals.ApprovalRequest(

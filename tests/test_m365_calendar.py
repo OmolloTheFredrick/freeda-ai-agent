@@ -166,7 +166,7 @@ class _Decision:
 
 
 def _patch_approval(monkeypatch, approved=True):
-    import approvals
+    from freeda_app.runtime import approvals
 
     cards = []
 

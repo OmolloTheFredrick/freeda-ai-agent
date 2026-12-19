@@ -11,7 +11,7 @@ import signal
 import sys
 from pathlib import Path
 
-import prompts
+from freeda_app.runtime import prompts
 import pyclaw.agents.tools as tools_pkg
 from pyclaw.agents.runner import run_agent as _run_agent
 from pyclaw.agents.session import SessionManager
@@ -20,7 +20,7 @@ from pyclaw.agents.types import ModelConfig
 from freeda_app.integrations.jira_tools import JiraSearchTool, JiraGetTool, JiraCreateTool
 from freeda_app.integrations.email_tool import EmailTool
 from freeda_app.tools.reach_tools import ReachTranscribeTool, ReachFormatTool, ReachDoctorTool
-from freeda_memory import MemorySearchTool, MemoryAddTool
+from freeda_app.tools.freeda_memory import MemorySearchTool, MemoryAddTool
 from freeda_app.tools.memory_tier_tools import (  # M2: long-term memory store; M4: inbox
     RememberTool, RecallTool, MemoryUpdateTool, MemoryInspectTool, ForgetTool,
     MemoryInboxListTool, MemoryInboxResolveTool,
@@ -31,7 +31,7 @@ from freeda_app.integrations.simple_web_search_tool import SimpleWebSearchTool
 from freeda_app.tools.mode_tool import SwitchModeTool
 from freeda_app.integrations.media_control_tool import MediaControlTool
 from freeda_app.integrations.mpesa_tool import MpesaTransactionsTool
-import recent_updates
+from freeda_app.shared import recent_updates
 from freeda_app.tools import app_tools
 from freeda_core import career
 from freeda_core import sysinfo
@@ -73,7 +73,7 @@ from freeda_core.codetools import (
 from freeda_app.tools.code_task_tools import CodeTaskTool, CodeStatusTool, CodeCancelTool
 
 # Mode logic lives in context.py, shared with assistant.py and the orb.
-from context import (
+from freeda_app.runtime.context import (
     MODE_TOOL_NAMES, VALID_MODES,
     current_mode, label_for_mode, set_mode, tools_for_mode,
     reload_tool_config, code_native,
@@ -399,10 +399,10 @@ def _permission_proxy(on_notice=None):
     if OPENCODE_PERMISSIONS != "ask":
         return None
     try:
-        import approvals
+        from freeda_app.runtime import approvals
         if not approvals.has_sink():
             return None
-        import opencode_permissions
+        from freeda_app.runtime import opencode_permissions
         return opencode_permissions.start_proxy(on_notice=on_notice)
     except Exception as exc:
         print(f"[opencode] permission prompts unavailable, using defaults: {exc}", file=sys.stderr, flush=True)

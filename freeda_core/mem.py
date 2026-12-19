@@ -175,7 +175,7 @@ def _match_expr(query: str) -> Optional[str]:
         return ""
     expr = text
     try:
-        from freeda_memory import _rewrite_query
+        from freeda_app.tools.freeda_memory import _rewrite_query
 
         expr = _rewrite_query(text)
     except Exception:  # noqa: BLE001 - the store must not depend on the client

@@ -14,8 +14,8 @@ from __future__ import annotations
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-import context as ctx
-import surface
+from freeda_app.runtime import context as ctx
+from freeda_app.shared import surface
 
 
 class SwitchModeTool(BaseTool):

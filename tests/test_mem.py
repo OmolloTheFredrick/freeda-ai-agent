@@ -238,7 +238,7 @@ def test_forget_tool_previews_then_confirms(freeda_home):
 # --------------------------------------------------------------------------- legacy aliases
 
 def test_memory_add_and_search_aliases_use_the_store(freeda_home):
-    from freeda_memory import MemoryAddTool, MemorySearchTool
+    from freeda_app.tools.freeda_memory import MemoryAddTool, MemorySearchTool
 
     asyncio.run(MemoryAddTool().execute("c", {"content": "staging is port 18790"}))
     assert mem.search("owner", "staging port")

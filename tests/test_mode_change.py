@@ -14,7 +14,7 @@ import pytest
 
 @pytest.fixture
 def assistant_stub(monkeypatch):
-    import assistant
+    from freeda_app.runtime import assistant
 
     monkeypatch.setattr(assistant, "get_modes",
                         lambda: {"code": False, "work": True, "brain": False})
@@ -42,7 +42,7 @@ class _ResumedChat:
 
 
 def test_no_open_session_switches_without_a_card(api, monkeypatch):
-    import approvals
+    from freeda_app.runtime import approvals
 
     asked = []
     monkeypatch.setattr(approvals, "has_sink", lambda: True)
@@ -54,8 +54,8 @@ def test_no_open_session_switches_without_a_card(api, monkeypatch):
 
 
 def test_open_session_deny_keeps_the_previous_mode(api, monkeypatch):
-    import approvals
-    import code_backend
+    from freeda_app.runtime import approvals
+    from freeda_app.runtime import code_backend
 
     monkeypatch.setattr(approvals, "has_sink", lambda: True)
     monkeypatch.setattr(code_backend, "read_turns", lambda conv: [
@@ -75,7 +75,7 @@ def test_open_session_deny_keeps_the_previous_mode(api, monkeypatch):
 
 
 def test_open_session_approve_switches(api, monkeypatch):
-    import approvals
+    from freeda_app.runtime import approvals
 
     monkeypatch.setattr(approvals, "has_sink", lambda: True)
     monkeypatch.setattr(approvals, "request_approval", lambda **kw: True)
@@ -88,7 +88,7 @@ def test_open_session_approve_switches(api, monkeypatch):
 
 
 def test_a_missing_card_sink_does_not_wedge_the_switch(api, monkeypatch):
-    import approvals
+    from freeda_app.runtime import approvals
 
     monkeypatch.setattr(approvals, "has_sink", lambda: False)
 
@@ -105,7 +105,7 @@ def test_a_missing_card_sink_does_not_wedge_the_switch(api, monkeypatch):
 # --------------------------------------------------------------------------- resumed chat
 
 def test_resumed_chat_deny_keeps_the_previous_mode(api, monkeypatch):
-    import approvals
+    from freeda_app.runtime import approvals
 
     monkeypatch.setattr(approvals, "has_sink", lambda: True)
     cards = []
@@ -125,7 +125,7 @@ def test_resumed_chat_deny_keeps_the_previous_mode(api, monkeypatch):
 
 
 def test_resumed_chat_approve_switches(api, monkeypatch):
-    import approvals
+    from freeda_app.runtime import approvals
 
     monkeypatch.setattr(approvals, "has_sink", lambda: True)
     monkeypatch.setattr(approvals, "request_approval", lambda **kw: True)
@@ -137,8 +137,8 @@ def test_resumed_chat_approve_switches(api, monkeypatch):
 
 
 def test_resumed_chat_wins_over_the_open_project_conversation(api, monkeypatch):
-    import approvals
-    import code_backend
+    from freeda_app.runtime import approvals
+    from freeda_app.runtime import code_backend
 
     monkeypatch.setattr(approvals, "has_sink", lambda: True)
     monkeypatch.setattr(code_backend, "read_turns", lambda conv: [
@@ -181,7 +181,7 @@ def test_new_session_clears_the_chat_anchor(api, monkeypatch):
 
 def test_has_resumed_session_tracks_resume_and_unpin(monkeypatch, freeda_home,
                                                      tmp_path):
-    import local_qwen_client as lqc
+    from freeda_app.runtime import local_qwen_client as lqc
 
     sessions = tmp_path / "sessions"
     sessions.mkdir()

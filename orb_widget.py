@@ -18,7 +18,7 @@ next to this file.
 """
 from __future__ import annotations
 
-from assistant import OrbApi, set_close_callback  # noqa: F401  (re-exported for freeda.py)
+from freeda_app.runtime.assistant import OrbApi, set_close_callback  # noqa: F401  (re-exported for freeda.py)
 
 ORB_PAGE = r"""<!DOCTYPE html>
 <html><head><meta charset="utf-8">

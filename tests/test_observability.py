@@ -17,7 +17,7 @@ import asyncio
 
 from freeda_core import archive, audit, compaction, mem, recall, retrieve
 
-import freeda_sessions
+from freeda_app.runtime import freeda_sessions
 
 
 def _text(result) -> str:

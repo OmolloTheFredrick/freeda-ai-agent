@@ -15,8 +15,8 @@ import os
 import time
 from typing import Any
 
-import local_qwen_client as lqc
-from context_utils import context_info, estimate_tokens as _estimate_tokens, tokens_per_second
+from freeda_app.runtime import local_qwen_client as lqc
+from freeda_app.runtime.context_utils import context_info, estimate_tokens as _estimate_tokens, tokens_per_second
 
 from .base import Capabilities, CodeResult, CodeTask, stamp_events
 
@@ -74,7 +74,7 @@ class OpenCodeAgent:
         from freeda_core import inject as _inject
         user_text = _inject.request(host._last_user(messages) or flat_prompt)
         model_config = host._model_config(provider, agent_mode=use_tools)
-        import code_backend
+        from freeda_app.runtime import code_backend
         conv = host._code_conversation()
         folder = task.cwd or code_backend.folder() or None
         workdir = folder or os.getcwd()

@@ -293,7 +293,7 @@ def project_folder() -> str:
     if override:
         return override
     try:
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         return str(code_backend.folder() or "")
     except Exception:  # noqa: BLE001

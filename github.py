@@ -32,7 +32,7 @@ from typing import Any, Callable, Optional
 
 import webview
 
-import gitkit
+from freeda_app.shared import gitkit
 
 CACHE_TTL = 45.0
 

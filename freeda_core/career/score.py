@@ -126,7 +126,7 @@ async def score_posting(posting: dict[str, Any], cv: str, *, client: Any = None,
                         tier: str = TIER) -> dict[str, Any]:
     """One posting through the model. Never raises on a bad reply."""
     if client is None:
-        from local_qwen_client import LocalLMClient
+        from freeda_app.runtime.local_qwen_client import LocalLMClient
 
         client = LocalLMClient()
     messages = build_messages(cv, posting)

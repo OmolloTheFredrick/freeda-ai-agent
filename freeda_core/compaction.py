@@ -434,10 +434,10 @@ def build_handover(*, segment_name: str, date: str = "", goal: str = "",
 
 def _mod(session: str) -> Any:
     if str(session).startswith("c-"):
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         return code_backend
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
 
     return freeda_sessions
 
@@ -559,7 +559,7 @@ def recall_pointers(session: str, record: Mapping[str, Any]) -> list[str]:
     project = str(record.get("project") or "")
     if project:
         try:
-            import code_backend
+            from freeda_app.runtime import code_backend
 
             siblings = code_backend.conversation_ids_in(project, include_hidden=True)
             for conv in siblings[:3]:
@@ -789,7 +789,7 @@ def _default_summariser(provider: str, model: str) -> Optional[Callable[[str], s
         if routed is not None:
             return routed
     try:
-        import assistant
+        from freeda_app.runtime import assistant
 
         client = getattr(getattr(assistant, "Z", None), "c", None)
     except Exception:  # noqa: BLE001
@@ -836,7 +836,7 @@ def compact_chat_if_due(client: Any, *, provider: str = "", model: str = "") -> 
     if not raw:
         return ""
     try:
-        import freeda_sessions
+        from freeda_app.runtime import freeda_sessions
 
         path = Path(raw)
         info = freeda_sessions.describe(path)

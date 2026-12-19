@@ -672,7 +672,7 @@ def session_for(mode: str, client: Any = None) -> str:
     """
     try:
         if str(mode or "") == "code":
-            import code_backend
+            from . import code_backend
 
             return str(code_backend.conversation())
     except Exception:
@@ -1096,7 +1096,7 @@ def finish(turn_id: Optional[str], status: str = "complete", reply: str = "",
                     # Recovery guidance is opt-in and status-only until every
                     # backend can prove its entire work tree has stopped.
                     try:
-                        import turn_recovery
+                        from . import turn_recovery
 
                         if turn_recovery.enabled() and status == "error":
                             data["recovery"] = turn_recovery.classify_failure(
@@ -1226,7 +1226,7 @@ def _reconcile(data: dict[str, Any]) -> dict[str, Any]:
     error = data.get("error") or "interrupted (the process running it exited)"
     stale = {"status": "error", "stale": True, "error": error}
     try:
-        import turn_recovery
+        from . import turn_recovery
 
         if turn_recovery.enabled():
             stale["recovery"] = turn_recovery.classify_failure(

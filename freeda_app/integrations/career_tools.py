@@ -15,7 +15,7 @@ from typing import Any, Optional
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-import approvals
+from freeda_app.runtime import approvals
 from freeda_core import access
 from freeda_core import career
 from freeda_core.career import profile as prof

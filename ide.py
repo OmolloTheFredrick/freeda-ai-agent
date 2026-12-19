@@ -24,10 +24,10 @@ from typing import Any, Callable, Optional
 
 import webview
 
-import prompts
+from freeda_app.runtime import prompts
 
 try:  # shared git helpers; without them the git panel hides itself and the tree stays plain
-    import gitkit
+    from freeda_app.shared import gitkit
 
     _GitMixin = gitkit.GitApiMixin
 except Exception as _gk_exc:  # noqa: BLE001 - the IDE must still open
@@ -191,7 +191,7 @@ class Api(_GitMixin):
     # -- terminals ---------------------------------------------------------------
     def _manager(self):
         if self._terms is None:
-            import terminals
+            from freeda_app.shared import terminals
 
             self._terms = terminals.TerminalManager(self._emit)
         return self._terms
@@ -307,7 +307,7 @@ class Api(_GitMixin):
             return
 
         async def pump() -> None:
-            import code_backend
+            from freeda_app.runtime import code_backend
 
             def waiting(other: str) -> None:
                 self._chat_event(turn, "reasoning",
@@ -376,7 +376,7 @@ class Api(_GitMixin):
         if not face:
             yield
             return
-        import surface
+        from freeda_app.shared import surface
 
         with surface.claim(face, read=self.surface_read, write=self.surface_write):
             yield
@@ -388,14 +388,14 @@ class Api(_GitMixin):
         transcript; the per-tab ``_history`` carries the conversation.
         """
         if self._terminal_client is None:
-            import local_qwen_client
+            from freeda_app.runtime import local_qwen_client
 
             self._terminal_client = local_qwen_client.LocalLMClient(persist=False)
         return self._terminal_client
 
     def _run_terminal(self, turn: int, text: str, ctx: dict, _backend: str) -> None:
         try:
-            import local_qwen_client  # noqa: F401 - fail here with a clear message
+            from freeda_app.runtime import local_qwen_client  # noqa: F401 - fail here with a clear message
         except Exception as exc:  # noqa: BLE001
             self._chat_event(turn, "error", error=f"Freeda's models are unavailable: {exc}")
             self._chat_event(turn, "done")
@@ -539,8 +539,8 @@ class Api(_GitMixin):
 
     def _record_usage(self, cand: Any, usage: Any, messages: list, reply: str) -> None:
         try:
-            import context_utils
-            import usage_metrics
+            from freeda_app.runtime import context_utils
+            from freeda_app.runtime import usage_metrics
 
             tokens = usage_metrics.normalize_usage(usage)
             used = sum(tokens.values()) - tokens.get("rsn", 0) if tokens else 0

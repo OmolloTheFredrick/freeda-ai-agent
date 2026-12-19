@@ -13,7 +13,7 @@ import json
 import pytest
 
 import brains
-import context
+from freeda_app.runtime import context
 
 
 @pytest.fixture

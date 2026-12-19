@@ -119,7 +119,7 @@ def test_available_and_hint_never_raise(monkeypatch):
 
 
 def test_the_email_source_uses_the_read_layer(monkeypatch):
-    import recent_updates as ru
+    from freeda_app.shared import recent_updates as ru
 
     captured = {}
 

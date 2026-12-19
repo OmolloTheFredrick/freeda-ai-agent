@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 if TYPE_CHECKING:
-    import approvals  # annotation-only, matching the lazy imports at call time
+    from . import approvals  # annotation-only, matching the lazy imports at call time
 
 # Reply routes, v2 (``/api/session/{sid}/permission/{rid}/reply``) and the v1
 # compatibility forms (``/session/{sid}/permissions/{rid}``,
@@ -300,7 +300,7 @@ class PermissionProxy:
             return self.waited + current
 
     def cancel_pending(self, reason: str) -> None:
-        import approvals
+        from . import approvals
         with self._state:
             ids = list(self._pending)
         for request_id in ids:
@@ -365,7 +365,7 @@ class PermissionProxy:
         One card at a time (``_ask_lock``); the paused seconds let the turn's
         idle timeout ignore a person reading the card.
         """
-        import approvals
+        from . import approvals
         with self._ask_lock:
             with self._state:
                 self._pending.add(req.id)
@@ -382,14 +382,14 @@ class PermissionProxy:
 
     def _has_ui(self) -> bool:
         try:
-            import approvals
+            from . import approvals
             return approvals.has_sink()
         except Exception:
             return False
 
     def decide(self, request: dict[str, Any]) -> tuple[str, str]:
         """Show the approval card; returns ``(decision, message)``."""
-        import approvals
+        from . import approvals
         fields = describe(request)
         req = approvals.ApprovalRequest(kind="opencode_permission", **fields)
         req.id = f"oc-{request.get('id') or secrets.token_hex(4)}-{int(time.time() * 1000)}"
@@ -408,7 +408,7 @@ class PermissionProxy:
 
     def _ask_question(self, detail: dict[str, Any]) -> Optional[dict[str, Any]]:
         """Render a question form; returns the answers, or None if skipped."""
-        import approvals
+        from . import approvals
         fields = question_card(detail)
         req = approvals.ApprovalRequest(kind="opencode_question", **fields)
         req.id = f"ocq-{detail.get('id') or secrets.token_hex(4)}-{int(time.time() * 1000)}"

@@ -17,7 +17,7 @@ from typing import Any, Callable, List
 
 from pyclaw.agents.types import ToolResult
 
-import approvals
+from freeda_app.runtime import approvals
 from . import email_recipients
 from . import email_signature
 from . import m365_session

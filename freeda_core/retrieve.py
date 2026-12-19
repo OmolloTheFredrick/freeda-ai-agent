@@ -64,7 +64,7 @@ def _window(provider: str, model: str) -> int:
     if not provider:
         return DEFAULT_WINDOW
     try:
-        import context_utils
+        from freeda_app.runtime import context_utils
 
         return int(context_utils.get_context_window(provider, model))
     except Exception:  # noqa: BLE001

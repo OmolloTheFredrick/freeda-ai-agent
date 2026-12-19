@@ -21,7 +21,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
-import provider_urls
+from freeda_app.runtime import provider_urls
 
 # ``.env`` writes the path with a literal "~", which Path() would treat as a folder under the cwd.
 PATH = Path(os.path.expanduser(os.environ.get("FREEDA_MEDIA_STATE") or "~/.pyclaw/freeda_media.json"))

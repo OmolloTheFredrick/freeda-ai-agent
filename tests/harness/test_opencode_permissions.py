@@ -21,8 +21,8 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import approvals
-import opencode_permissions
+from freeda_app.runtime import approvals
+from freeda_app.runtime import opencode_permissions
 
 FAILURES: list[str] = []
 

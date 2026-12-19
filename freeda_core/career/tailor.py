@@ -195,7 +195,7 @@ async def draft_documents(job: dict[str, Any], cv: str, *, prefs: Optional[dict[
     # not just its title (``search.fence`` reads the ``snippet`` key).
     posting["snippet"] = job.get("description") or job.get("snippet") or ""
     if client is None:
-        from local_qwen_client import LocalLMClient
+        from freeda_app.runtime.local_qwen_client import LocalLMClient
 
         client = LocalLMClient()
     try:

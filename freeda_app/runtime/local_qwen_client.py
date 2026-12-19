@@ -45,13 +45,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-import prompts
-import context as ctx
+from . import prompts
+from . import context as ctx
 import freeda_core.access as access
 import freeda_core.policy as policy
-from context_utils import context_info, estimate_tokens as _estimate_tokens
-from context_utils import tokens_per_second
-import usage_metrics
+from .context_utils import context_info, estimate_tokens as _estimate_tokens
+from .context_utils import tokens_per_second
+from . import usage_metrics
 
 try:  # pragma: no cover - import guard
     from openai import RateLimitError  # type: ignore
@@ -83,7 +83,7 @@ def _load_router() -> Any:
     ``context.brain_for_modes`` mapping, so a broken router never breaks a turn.
     """
     try:
-        import router  # type: ignore
+        from . import router  # type: ignore
 
         return router
     except Exception:  # noqa: BLE001
@@ -97,7 +97,7 @@ def _load_cost() -> Any:
     caller simply skips the (opt-in) budget check.
     """
     try:
-        import cost  # type: ignore
+        from . import cost  # type: ignore
 
         return cost
     except Exception:  # noqa: BLE001
@@ -460,7 +460,7 @@ def _vision_prompt(prompt: Any) -> Any:
     if not isinstance(prompt, str) or "<attachments>" not in prompt:
         return prompt
     try:
-        import attachments
+        from . import attachments
 
         parts = attachments.image_parts(attachments.split(prompt)[1])
     except Exception as exc:  # noqa: BLE001 - images are a bonus, never a failure
@@ -813,7 +813,7 @@ def _is_reasoning_leak(text: str) -> bool:
 
 
 def _code_label(label: str) -> str:
-    import code_backend
+    from . import code_backend
     other = {"copilot": "Copilot", "codex": "Codex"}.get(code_backend.backend())
     if other:
         return label.replace("OpenCode", other) if "OpenCode" in label else f"{other} · code mode"
@@ -869,7 +869,7 @@ def _release_shared_turn_lock(fh: Any) -> None:
 def _lock_owner(backend: str) -> str:
     """Name the device + backend that holds a folder lock."""
     try:
-        import surface
+        from freeda_app.shared import surface
 
         return surface.turn_owner(backend)
     except Exception:  # noqa: BLE001 - a label must never break a turn
@@ -1401,7 +1401,7 @@ class LocalLMClient:
         Used by the per-mode tool filter, so a P5 mode must be named here too —
         otherwise its allowlist would be silently replaced by chat's.
         """
-        import context as ctx
+        from . import context as ctx
         return ctx.winning_mode(modes)
 
     def get_tools(self, modes: Optional[set[str]] = None) -> list:
@@ -1686,7 +1686,7 @@ class LocalLMClient:
         fa = _agent()
         if provider is None:
             try:
-                import code_backend
+                from . import code_backend
                 code_backend.new_conversation()
             except Exception:
                 pass
@@ -1735,7 +1735,7 @@ class LocalLMClient:
     def _surface_note(self) -> str:
         """Where this prompt came from, and what her mode means there."""
         try:
-            import surface
+            from freeda_app.shared import surface
             modes = self._turn_modes_now()
             return surface.turn_note(self._dominant_mode(modes), modes)
         except Exception:
@@ -1744,7 +1744,7 @@ class LocalLMClient:
     def _mode_note(self) -> str:
         """The P5 per-mode instruction line (empty for existing modes)."""
         try:
-            import context as ctx
+            from . import context as ctx
             return ctx.mode_note(self._turn_modes_now())
         except Exception:  # noqa: BLE001 - a note never breaks a turn
             return ""
@@ -1981,7 +1981,7 @@ class LocalLMClient:
 
     def _resolve_code_conversation(self) -> str:
         """The live current conversation: a resumed chat pin, else the backend's."""
-        import code_backend
+        from . import code_backend
         with self._session_lock:
             resumed = self._resumed
         return f"resume:{resumed}" if resumed is not None else code_backend.conversation()
@@ -1995,7 +1995,7 @@ class LocalLMClient:
         The result dict is byte-identical to what the inline path returned.
         """
         self._current_turn_provider = provider
-        import code_backend
+        from . import code_backend
 
         from freeda_core import coding_agents
 
@@ -2054,7 +2054,7 @@ class LocalLMClient:
         if plan.tools:
             tools = await loop.run_in_executor(None, self.get_tools)
             # Filter by combined mode tool set
-            import context as ctx
+            from . import context as ctx
             combined = ctx.combined_tools(self._active_modes)
             if combined is not None:
                 combined_set = set(combined)
@@ -2114,7 +2114,7 @@ class LocalLMClient:
         if callable(on_event):
             try:
                 from freeda_core import inject as _prompt_inject
-                import attachments as _prompt_attachments
+                from . import attachments as _prompt_attachments
                 visible_prompt, _prompt_files = _prompt_attachments.split(user_text)
                 authored_prompt = _prompt_inject.request(visible_prompt)
                 prompt_at = visible_prompt.find(authored_prompt) if authored_prompt else -1
@@ -2246,7 +2246,7 @@ class LocalLMClient:
         if not session_id or not context:
             return
         try:
-            import freeda_sessions
+            from . import freeda_sessions
 
             freeda_sessions.set_context(session_id, context)
         except Exception as exc:  # noqa: BLE001 - never break a turn over this
@@ -2324,7 +2324,7 @@ class LocalLMClient:
             return
         # Guest and ambient turns carry no memory: no hand-over, no notebook.
         try:
-            import context as _ctx
+            from . import context as _ctx
             if not _ctx.memory_allowed(set(getattr(self, "_active_modes", ()) or {"chat"})):
                 return
         except Exception:  # noqa: BLE001 - a guard never blocks a turn
@@ -2344,7 +2344,7 @@ class LocalLMClient:
         principal = getattr(self._turn_principal, "id", None) or "owner"
         working_block = ""
         try:
-            import freeda_sessions
+            from . import freeda_sessions
 
             raw = self.active_session_path()
             if raw:
@@ -2564,8 +2564,8 @@ class LocalLMClient:
         if not path or not detail:
             return
         try:
-            import freeda_sessions
-            import prompt_store
+            from . import freeda_sessions
+            from . import prompt_store
 
             anchor = ""
             for entry in freeda_sessions._entries(Path(path)):
@@ -2584,8 +2584,8 @@ class LocalLMClient:
         if not path or not any(str(s.get("text") or "").strip() for s in segments):
             return
         try:
-            import freeda_sessions
-            import reasoning_store
+            from . import freeda_sessions
+            from . import reasoning_store
 
             anchor = ""
             for entry in freeda_sessions._entries(Path(path)):
@@ -2631,7 +2631,7 @@ class LocalLMClient:
         """
         if text:
             self._last_turn_text = text
-        import context as ctx
+        from . import context as ctx
         mod = _load_router()
         if mod is None:
             return ctx.brain_for_modes(modes)
@@ -2662,7 +2662,7 @@ class LocalLMClient:
         use it to pin themselves to ``utility`` so they never spend a chat-mode
         turn's tier, whatever the user has configured for chat.
         """
-        import context as ctx
+        from . import context as ctx
         is_code = "code" in modes
         has_tools = ctx.needs_tools(modes) if use_tools is None else use_tools
         persistent = ctx.needs_memory(modes)
@@ -2687,7 +2687,7 @@ class LocalLMClient:
         # so this outer guard does not cancel a healthy long-running turn early.
         if plan.name == "code":
             try:
-                import code_backend
+                from . import code_backend
                 backend = code_backend.backend()
                 if backend in {"codex", "copilot"}:
                     module = __import__(f"{backend}_agent")
@@ -2710,7 +2710,7 @@ class LocalLMClient:
         if plan.name != "code" or OPENCODE_RETRIES < 1:
             return 0
         try:
-            import code_backend
+            from . import code_backend
             return OPENCODE_RETRIES if code_backend.backend() in {"opencode", "copilot", "codex"} else 0
         except Exception:  # noqa: BLE001 - never fail a turn over the retry policy
             return 0
@@ -3521,7 +3521,7 @@ class LocalLMClient:
 
         def work() -> None:
             try:
-                import freeda_sessions
+                from . import freeda_sessions
 
                 freeda_sessions.ensure_title(path, client=self)
             except Exception as exc:

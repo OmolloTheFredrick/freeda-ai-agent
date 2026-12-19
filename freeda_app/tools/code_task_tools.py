@@ -139,7 +139,7 @@ def _client() -> Any:
     client = _HOST["client"]
     if client is not None:
         return client
-    import local_qwen_client as lqc
+    from freeda_app.runtime import local_qwen_client as lqc
 
     made = lqc.LocalLMClient()
     _HOST["client"] = made
@@ -171,7 +171,7 @@ def _emit(task: TaskRun, kind: str, payload: Any = None) -> None:
     if not turn:
         return
     try:
-        import live_turn
+        from freeda_app.runtime import live_turn
 
         live_turn.event(turn, kind, data)
     except Exception:  # noqa: BLE001 - an event must never break a task
@@ -226,7 +226,7 @@ class _TaskHost:
     @staticmethod
     def _code_continuation(resume: dict[str, Any]) -> str:
         """The continuation prompt a resumed code turn uses (shared with the host)."""
-        import local_qwen_client as lqc
+        from freeda_app.runtime import local_qwen_client as lqc
 
         return lqc.LocalLMClient._code_continuation(resume)
 
@@ -271,7 +271,7 @@ def _task_grant() -> tuple[Any, Any]:
 
 
 async def _ask_start(task: TaskRun, reason: str) -> bool:
-    import approvals
+    from freeda_app.runtime import approvals
 
     request = approvals.ApprovalRequest(
         title="Freeda wants to start a code task",
@@ -295,7 +295,7 @@ async def _ask_rerun(task: TaskRun, tool: str) -> bool:
     first attempt did not already change the tree. A declined or absent owner
     leaves the task at ``needs_approval``.
     """
-    import approvals
+    from freeda_app.runtime import approvals
 
     if not approvals.BROKER.has_sink():
         return False
@@ -322,11 +322,11 @@ def _available(name: str) -> bool:
     """Whether a backend's SDK/binary is importable right now."""
     try:
         if name == "codex":
-            import codex_agent
+            from freeda_app.runtime import codex_agent
 
             return bool(codex_agent.available())
         if name == "copilot":
-            import copilot_agent
+            from freeda_app.runtime import copilot_agent
 
             return bool(copilot_agent.available())
         if name == "opencode":
@@ -352,7 +352,7 @@ def _candidates(agent: str) -> list[str]:
     if key and key != "auto":
         return [key]
     try:
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         current = str(code_backend.backend() or "opencode").strip().lower()
     except Exception:  # noqa: BLE001
@@ -389,7 +389,7 @@ async def _run_adapter(task: TaskRun, brief: str, timeout: float) -> None:
     # A code task is an isolated run: its backend session is registered under a
     # task-scoped, hidden conversation, so it can never link into the project's
     # (the stray-session poisoning of decision 0029) nor show in the browser.
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     conversation = f"code-task-{task.id}"
     code_backend.mark_internal(conversation)

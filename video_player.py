@@ -24,7 +24,7 @@ import argparse
 import sys
 from typing import List, Optional
 
-import macos_app
+from freeda_app.shared import macos_app
 
 # Dock identity (macOS): re-exec into a real "Freeda Video.app" so the tile is
 # named and iconed instead of showing the generic Python rocket. The movie
@@ -85,7 +85,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     # this script and reopens the window where it was (see ``inplace_restart``).
     # ``mode`` keys the remembered geometry by full/mini so the two layouts can
     # never restore each other's rectangle.
-    import inplace_restart
+    from freeda_app.runtime import inplace_restart
     inplace_restart.track(lambda: media_player.window_rect(hub.video))
     inplace_restart.install(
         "movie" if args.movies else "video",

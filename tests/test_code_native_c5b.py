@@ -17,7 +17,7 @@ import re
 import pytest
 
 from freeda_app.tools import code_task_tools
-import live_turn
+from freeda_app.runtime import live_turn
 from freeda_app.tools import memory_file_tools
 import mobile_bridge
 import workspace

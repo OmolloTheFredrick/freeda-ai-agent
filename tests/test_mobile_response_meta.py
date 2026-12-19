@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import mobile_bridge
-import response_feedback
+from freeda_app.runtime import response_feedback
 
 
 def test_mobile_history_metrics_attach_saved_tps(monkeypatch):

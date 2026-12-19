@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-from session_summary_prompt import SUMMARISER_PROMPT
+from freeda_app.runtime.session_summary_prompt import SUMMARISER_PROMPT
 
 HOME = Path.home() / ".pyclaw"
 SESSIONS_DIR = HOME / "freeda_sessions"
@@ -132,7 +132,7 @@ class SessionSummariseTool(BaseTool):
     }
 
     async def execute(self, call_id: str, args: dict) -> ToolResult:
-        from local_qwen_client import LocalLMClient
+        from freeda_app.runtime.local_qwen_client import LocalLMClient
 
         session_id = str(args.get("session_id", "")).strip()
         if not session_id:

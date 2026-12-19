@@ -28,11 +28,11 @@ os.environ.setdefault("TELEGRAM_ALLOWED_USER_ID", "8612431468")
 
 import aiohttp  # noqa: E402
 
-import approvals  # noqa: E402
-import approval_relay  # noqa: E402
-import live_turn  # noqa: E402
+from freeda_app.runtime import approvals  # noqa: E402
+from freeda_app.runtime import approval_relay  # noqa: E402
+from freeda_app.runtime import live_turn  # noqa: E402
 import mobile_bridge as mb  # noqa: E402
-import surface  # noqa: E402
+from freeda_app.shared import surface  # noqa: E402
 import telegram_bridge as tb  # noqa: E402
 
 FAILURES: list[str] = []

@@ -10,7 +10,7 @@ from dataclasses import replace
 
 import mobile_bridge as mb
 from freeda_core import access
-from local_qwen_client import _identity_block
+from freeda_app.runtime.local_qwen_client import _identity_block
 
 
 def _principal(**kw):

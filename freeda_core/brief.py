@@ -107,7 +107,7 @@ def _section_approvals() -> dict[str, Any]:
     """Live pending approval cards (if the UI is up) plus inbox proposals."""
     actions = 0
     try:
-        import approvals
+        from freeda_app.runtime import approvals
 
         actions = int(approvals.BROKER.pending_count())
     except Exception:  # noqa: BLE001 - a missing broker is simply zero
@@ -124,7 +124,7 @@ def _section_approvals() -> dict[str, Any]:
 
 def _section_inbox() -> dict[str, Any]:
     """Needs-action mail from Gmail (and Outlook when enabled)."""
-    import recent_updates
+    from freeda_app.shared import recent_updates
 
     count = 0
     items: list[dict[str, str]] = []

@@ -28,7 +28,7 @@ def _principal() -> access.Principal:
 def _project() -> str:
     """The current code folder, when one is set (for scope='project')."""
     try:
-        import code_backend
+        from freeda_app.runtime import code_backend
 
         return str(code_backend.folder() or "")
     except Exception:  # noqa: BLE001 - no project context is fine

@@ -38,9 +38,9 @@ import webbrowser
 from pathlib import Path
 from typing import Any, Optional
 
-import macos_app
-import inplace_restart
-import prompts
+from freeda_app.shared import macos_app
+from freeda_app.runtime import inplace_restart
+from freeda_app.runtime import prompts
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -68,7 +68,7 @@ def terminal_mode() -> str:
     except (OSError, ValueError):
         mode = ""
     try:
-        import context  # type: ignore
+        from freeda_app.runtime import context  # type: ignore
 
         valid = set(context.VISIBLE_MODES)
     except Exception:  # noqa: BLE001
@@ -78,7 +78,7 @@ def terminal_mode() -> str:
 
 def set_terminal_mode(mode: str) -> str:
     """Persist the terminal's own mode; leaves the Mac's mode untouched."""
-    import context  # type: ignore
+    from freeda_app.runtime import context  # type: ignore
 
     mode = str(mode or "").strip().lower()
     if mode not in context.VISIBLE_MODES:
@@ -409,7 +409,7 @@ class Api:
     # ------------------------------------------------------------- full-screen programs
     def _fullmgr(self):
         if self._full is None:
-            from terminals import TerminalManager
+            from freeda_app.shared.terminals import TerminalManager
             self._full = TerminalManager(self._full_event)
         return self._full
 

@@ -21,7 +21,7 @@ from typing import Any, Dict
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-import apps
+from freeda_app.shared import apps
 
 
 def enabled() -> bool:

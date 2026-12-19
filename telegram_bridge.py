@@ -567,7 +567,7 @@ def show_card(payload: dict, principal=None) -> bool:
         # Phase 2 will render these; for now forward the cancel so the tool
         # never hangs, and tell the user where to answer.
         try:
-            import approvals
+            from freeda_app.runtime import approvals
             approvals.BROKER.resolve(request_id, False, "answer this from Freeda Desktop")
         except Exception:  # noqa: BLE001 - best effort
             pass
@@ -594,8 +594,8 @@ async def _on_callback(session: aiohttp.ClientSession, query: dict) -> None:
     if not entry:
         return
     request_id, approved, option = entry
-    import approvals
-    import approval_relay
+    from freeda_app.runtime import approvals
+    from freeda_app.runtime import approval_relay
     ok = approvals.BROKER.resolve(request_id, approved, option=option)
     if not ok:
         ok = await asyncio.to_thread(approval_relay.answer, request_id, approved,

@@ -40,7 +40,7 @@ def _relay_base() -> str:
     tunnel supervisor) lets a tunnel or a Tailscale host stand in front of the
     relay — the URL handed out is built from it instead of the LAN IP.
     """
-    import relay_config
+    from freeda_app.runtime import relay_config
     return relay_config.public_base() or _lan_ip()
 
 
@@ -52,7 +52,7 @@ def warm_movie_relay() -> str:
     502 until the next movie request. When a tunnel is configured, bring the
     relay up immediately. Returns the base it exposed, or '' when there is none.
     """
-    import relay_config
+    from freeda_app.runtime import relay_config
     base = relay_config.public_base()
     if not base:
         return ""

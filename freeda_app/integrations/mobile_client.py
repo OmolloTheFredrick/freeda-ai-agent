@@ -7,8 +7,8 @@ import websockets
 
 # Import your existing Freeda logic
 try:
-    import assistant
-    from local_qwen_client import LocalLMClient
+    from freeda_app.runtime import assistant
+    from freeda_app.runtime.local_qwen_client import LocalLMClient
 except ImportError as e:
     print(f"Could not import Freeda modules: {e}")
     print("Make sure you run this from the ~/freeda-ai directory.")

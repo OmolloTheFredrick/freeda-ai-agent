@@ -91,7 +91,7 @@ def generate(job: dict[str, Any], cv: str, *, client: Any = None,
              tier: str = TIER) -> dict[str, Any]:
     """One model call. Never raises; a bad reply is ``valid: False``."""
     if client is None:
-        from local_qwen_client import LocalLMClient
+        from freeda_app.runtime.local_qwen_client import LocalLMClient
 
         client = LocalLMClient()
     try:

@@ -17,7 +17,7 @@ from typing import Any, Dict
 from pyclaw.agents.tools.file_tools import BaseTool
 from pyclaw.agents.types import ToolResult
 
-import recent_updates
+from freeda_app.shared import recent_updates
 
 _LIMIT_MAX = 20
 

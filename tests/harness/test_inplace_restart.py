@@ -34,7 +34,7 @@ def check(label: str, ok: bool, detail=None) -> None:
 WORKER = r'''
 import os, sys, time
 sys.path.insert(0, {repo!r})
-import inplace_restart
+from freeda_app.runtime import inplace_restart
 
 ledger = sys.argv[1]
 flags = sys.argv[2]

@@ -191,10 +191,10 @@ def _record_for(session: str) -> dict[str, Any]:
     """The index entry for the current session (chat or code)."""
     try:
         if str(session).startswith("c-"):
-            import code_backend
+            from freeda_app.runtime import code_backend
 
             return code_backend.record(session) or {}
-        import freeda_sessions
+        from freeda_app.runtime import freeda_sessions
 
         return freeda_sessions.record(session) or {}
     except Exception:  # noqa: BLE001 - status is best effort

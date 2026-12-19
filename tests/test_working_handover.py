@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 
-import freeda_sessions
+from freeda_app.runtime import freeda_sessions
 from freeda_core import compaction, working
 
 

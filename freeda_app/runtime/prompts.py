@@ -1,4 +1,4 @@
-"""Freeda's system prompts, loaded from ``freeda.prompts.json``.
+"""Freeda's system prompts, loaded from ``freeda_app/data/freeda.prompts.json``.
 
 The JSON at the repo root is the single place every prompt Freeda sends to a
 model is defined and edited (see ``docs/decisions/0060``). Modules read it
@@ -21,7 +21,7 @@ import threading
 from pathlib import Path
 from typing import Any, Optional
 
-_REPO = Path(__file__).resolve().parent
+_REPO = Path(__file__).resolve().parent.parent / "data"
 _DEFAULT_PATH = _REPO / "freeda.prompts.json"
 
 

@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-import prompts
+from freeda_app.runtime import prompts
 
 
 EXPECTED_KEYS = {
@@ -161,8 +161,8 @@ def test_a_missing_file_raises(monkeypatch, tmp_path):
 # --------------------------------------------------------------------------- wiring
 
 def test_core_prompts_are_bound_from_the_store():
-    import assistant
-    import local_qwen_client as lqc
+    from freeda_app.runtime import assistant
+    from freeda_app.runtime import local_qwen_client as lqc
 
     assert assistant.S == prompts.get("assistant.desktop")
     assert lqc.PLAIN_SYSTEM == prompts.get("assistant.plain")
@@ -171,8 +171,8 @@ def test_core_prompts_are_bound_from_the_store():
 
 
 def test_session_prompts_are_bound_from_the_store():
-    import local_qwen_client as lqc
-    import session_summary_prompt as ssp
+    from freeda_app.runtime import local_qwen_client as lqc
+    from freeda_app.runtime import session_summary_prompt as ssp
 
     assert lqc.TITLE_SYSTEM == prompts.get("session.title")
     assert lqc.COMPACT_SYSTEM == prompts.get("session.compact")
@@ -180,7 +180,7 @@ def test_session_prompts_are_bound_from_the_store():
 
 
 def test_mode_notes_come_from_the_store():
-    import context
+    from freeda_app.runtime import context
 
     assert context.MODE_NOTES == prompts.values("mode.notes")
 
@@ -204,7 +204,7 @@ def test_music_prompts_are_bound_from_the_store():
 
 
 def test_identity_blocks_come_from_the_store():
-    import local_qwen_client as lqc
+    from freeda_app.runtime import local_qwen_client as lqc
     import mobile_bridge as mb
 
     assert lqc.IDENTITY_BLOCKS == prompts.values("identity.blocks")

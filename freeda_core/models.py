@@ -196,7 +196,7 @@ def window(provider: str, model: str) -> int:
     if meta is not None and meta.window > 0:
         return int(meta.window)
     try:
-        import context_utils
+        from freeda_app.runtime import context_utils
 
         if context_utils.is_known_model(provider, model):
             return int(context_utils.get_context_window(provider, model))
@@ -354,7 +354,7 @@ def utility_summariser() -> Optional[Callable[[str], str]]:
     if got is None or not got.model:
         return None
     try:
-        import assistant
+        from freeda_app.runtime import assistant
 
         client = getattr(getattr(assistant, "Z", None), "c", None)
     except Exception:  # noqa: BLE001 - no client means no model summary

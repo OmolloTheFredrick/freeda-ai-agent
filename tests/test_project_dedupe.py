@@ -92,7 +92,7 @@ class _FakeService:
 
 
 def test_bridge_list_projects_folds_and_keeps_ids(monkeypatch):
-    import code_backend
+    from freeda_app.runtime import code_backend
     import mobile_bridge as mb
 
     fake = _FakeService([
@@ -126,7 +126,7 @@ def test_bridge_project_sessions_asks_every_id(monkeypatch):
 
 def test_open_project_session_refuses_a_child_session(monkeypatch):
     """Opening a subagent session must not link it and move the pointer."""
-    import code_backend
+    from freeda_app.runtime import code_backend
     import mobile_bridge as mb
 
     class _Svc:

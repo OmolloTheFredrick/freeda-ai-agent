@@ -53,17 +53,17 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-import prompts  # noqa: E402
-import cache  # noqa: E402
+from freeda_app.runtime import prompts  # noqa: E402
+from freeda_app.runtime import cache  # noqa: E402
 from freeda_app.integrations import jira_client  # noqa: E402
 import recent_work  # noqa: E402
 import mini_orb  # noqa: E402
-import macos_app  # noqa: E402
+from freeda_app.shared import macos_app  # noqa: E402
 import media_player  # noqa: E402
 import orb_widget
-import assistant  # noqa: E402
+from freeda_app.runtime import assistant  # noqa: E402
 import workspace  # noqa: E402
-from local_qwen_client import APIError, LocalLMClient  # noqa: E402
+from freeda_app.runtime.local_qwen_client import APIError, LocalLMClient  # noqa: E402
 from freeda_core import sysinfo as _sysinfo  # noqa: E402
 
 # One macOS Dock identity for both orbs (decision 0076): the launcher and the

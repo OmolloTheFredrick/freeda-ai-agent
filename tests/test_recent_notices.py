@@ -12,8 +12,8 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from freeda_app.integrations import mpesa_gateway
 from freeda_app.integrations import mpesa_store
-import recent_notices as rn
-import recent_updates as ru
+from freeda_app.shared import recent_notices as rn
+from freeda_app.shared import recent_updates as ru
 
 
 # ---------------------------------------------------------------------------

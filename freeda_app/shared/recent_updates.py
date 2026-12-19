@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 
-import preferences
+from freeda_app.runtime import preferences
 
 #: The phase flag. Off means the tool is not offered and today's behaviour holds.
 ENV_FLAG = "FREEDA_RECENT_UPDATES"

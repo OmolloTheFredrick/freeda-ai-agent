@@ -498,14 +498,14 @@ class PlaylistRelay:
     def _fixed(self) -> int:
         """The port to bind: a pin (env/file) or 0 for ephemeral."""
         if self._fixed_port is None:
-            import relay_config
+            from freeda_app.runtime import relay_config
             self._fixed_port = relay_config.pinned_port()
         return self._fixed_port
 
     def _key(self) -> bytes:
         """The HMAC key for relay tokens, stable across restarts."""
         if self._secret is None:
-            import relay_config
+            from freeda_app.runtime import relay_config
             self._secret = relay_config.token_secret()
         return self._secret
 

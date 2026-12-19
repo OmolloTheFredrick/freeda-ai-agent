@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
-from icon_kit import WHITE, tile
+from freeda_app.shared.icon_kit import WHITE, tile
 
 
 def _glyph(d: ImageDraw.ImageDraw) -> None:

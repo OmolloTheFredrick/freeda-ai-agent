@@ -36,7 +36,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-import prompts
+from freeda_app.runtime import prompts
 
 PATH = Path(os.path.expanduser(os.environ.get("FREEDA_SONGINFO_CACHE") or "~/.pyclaw/song_info.json"))
 VERSION = 1

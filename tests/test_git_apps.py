@@ -14,7 +14,7 @@ import subprocess
 
 import pytest
 
-import gitkit
+from freeda_app.shared import gitkit
 import github
 import ide
 import workspace

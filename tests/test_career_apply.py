@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-import approvals
+from freeda_app.runtime import approvals
 from freeda_app.integrations import career_browser
 from freeda_app.integrations import career_tools
 from freeda_core import access, career

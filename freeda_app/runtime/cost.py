@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 from typing import Any, Callable, Optional
 
-import context as ctx
+from . import context as ctx
 
 #: Output tokens to assume when a turn sets no ``max_tokens``.
 DEFAULT_OUT_TOKENS = 1000
@@ -69,7 +69,7 @@ def estimate_tokens(messages: list[dict[str, Any]],
     when available); the output side is the turn's ``max_tokens``, or a small
     default. It is deliberately an estimate — the cap is a guardrail, not a bill.
     """
-    import context_utils
+    from . import context_utils
 
     prompt = 0
     for message in messages or []:
@@ -160,7 +160,7 @@ def gate(brain: str, messages: list[dict[str, Any]],
     if not info.get("needs_approval"):
         return info
     if ask is None:
-        import approvals
+        from . import approvals
 
         ask = approvals.request_approval
     approved = bool(ask(

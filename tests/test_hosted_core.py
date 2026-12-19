@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-import approvals
+from freeda_app.runtime import approvals
 import freeda_server as srv
 import mobile_bridge as mb
 

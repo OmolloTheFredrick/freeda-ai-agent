@@ -66,7 +66,7 @@ _index_lock = threading.Lock()
 # agent.py access (loaded by path, same as local_qwen_client does)
 # ---------------------------------------------------------------------------
 def _agent() -> Any:
-    from local_qwen_client import _agent as loader
+    from .local_qwen_client import _agent as loader
 
     return loader()
 
@@ -538,7 +538,7 @@ def _context_for(info: dict[str, Any], items: list[dict[str, Any]],
     if not text.strip():
         return None
     try:
-        import context_utils
+        from . import context_utils
 
         used = context_utils.estimate_tokens(text)
         context = context_utils.context_info(str(info.get("provider") or ""), "", used)
@@ -553,7 +553,7 @@ def _context_for(info: dict[str, Any], items: list[dict[str, Any]],
 def _without_attachments(text: str) -> str:
     """Prompt text minus the workspace's trailing <attachments> block."""
     try:
-        import attachments
+        from . import attachments
 
         visible, files = attachments.split(text)
     except Exception:
@@ -566,7 +566,7 @@ def _without_attachments(text: str) -> str:
 
 def _with_reasoning(order: list[dict[str, Any]], path: Path) -> list[dict[str, Any]]:
     """Put each turn's saved reasoning back where the model produced it."""
-    import reasoning_store
+    from . import reasoning_store
 
     saved = reasoning_store.load(path.stem)
     out: list[dict[str, Any]] = []
@@ -602,13 +602,13 @@ def _with_reasoning(order: list[dict[str, Any]], path: Path) -> list[dict[str, A
 def _with_prompt_details(order: list[dict[str, Any]], path: Path) -> list[dict[str, Any]]:
     """Attach captured details and backfill injection text recoverable from history."""
     try:
-        import prompt_store
+        from . import prompt_store
         saved = prompt_store.load(path.stem)
     except Exception:
         saved = {}
     journal_details: list[tuple[str, dict[str, str]]] = []
     try:
-        import live_turn
+        from . import live_turn
         for turn in live_turn.session_history(None, path.stem):
             detail = saved.get(f"turn:{turn.get('id')}")
             prompt = str(turn.get("prompt") or "")
@@ -642,7 +642,7 @@ def _with_prompt_details(order: list[dict[str, Any]], path: Path) -> list[dict[s
             detail = journal_detail(str(item.get("text") or ""))
         if not detail:
             try:
-                import prompt_store
+                from . import prompt_store
                 detail = prompt_store.backfill_legacy(
                     path.stem, str(item.get("_anchor") or ""), str(item.get("text") or ""))
             except Exception:
@@ -762,7 +762,7 @@ def _attach_turn_metrics(items: list[dict[str, Any]], session_id: str) -> None:
     metric_rows: list[dict[str, Any]] = []
     if session_id:
         try:
-            import usage_metrics
+            from . import usage_metrics
 
             metric_rows = [row for row in usage_metrics.turns()
                            if row.get("sid") == session_id
@@ -799,7 +799,7 @@ def _attach_turn_metrics(items: list[dict[str, Any]], session_id: str) -> None:
         estimated = False
         if tps <= 0 and finished_at > prompt_at > 0:
             try:
-                import context_utils
+                from . import context_utils
 
                 output_tokens = int(metric.get("out") or context_utils.estimate_tokens(reply.get("text") or ""))
                 tps = context_utils.tokens_per_second(output_tokens, finished_at - prompt_at)
