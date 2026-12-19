@@ -85,7 +85,8 @@ def project_root() -> Path:
     override = os.environ.get("FREEDA_PROJECT_DIR")
     if override:
         return Path(override).expanduser().resolve()
-    return Path(__file__).resolve().parent
+    from freeda_app.paths import repo_root
+    return repo_root()
 
 
 def project_skills() -> Path:

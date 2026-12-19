@@ -280,7 +280,7 @@ print()
 print("=== the wiring is in place ===")
 repo = Path(__file__).resolve().parents[2]
 b_src = (repo / "brains.py").read_text()
-l_src = (repo / "local_qwen_client.py").read_text()
+l_src = (repo / "freeda_app" / "runtime" / "local_qwen_client.py").read_text()
 check("order ranks by recorded usage", "_usage_rank" in b_src)
 check("a 429 feeds the usage pool", "_record_usage_reset" in b_src)
 check("the rotation loop re-consults health each pass",

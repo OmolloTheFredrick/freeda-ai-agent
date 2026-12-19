@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Any
 
 #: Beside this module (the repo folder), so the file travels with the checkout.
-DEFAULT_PATH = Path(__file__).resolve().with_name("freeda.preferences.json")
+from freeda_app.paths import repo_root as _repo_root
+DEFAULT_PATH = _repo_root() / "freeda.preferences.json"
 
 #: Seeded from ``freeda.py`` (LOCATION_NAME / LATITUDE / LONGITUDE) plus the
 #: topics the owner asked to see first. Keep in step with the desktop constants.

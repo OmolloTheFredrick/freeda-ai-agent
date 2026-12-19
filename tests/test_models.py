@@ -142,8 +142,11 @@ def _fake_assistant(monkeypatch, calls):
             calls.append(model)
             return "Goal: " + text[:10]
 
-    module = types.SimpleNamespace(Z=types.SimpleNamespace(c=Client()))
-    monkeypatch.setitem(sys.modules, "assistant", module)
+    # Patch the real module attribute: ``from freeda_app.runtime import
+    # assistant`` resolves the attribute on the already-imported package, so a
+    # sys.modules insertion no longer intercepts it.
+    import freeda_app.runtime.assistant as real_assistant
+    monkeypatch.setattr(real_assistant, "Z", types.SimpleNamespace(c=Client()))
 
 
 def test_utility_summariser_routes_to_the_utility_model(monkeypatch):
@@ -158,7 +161,8 @@ def test_utility_summariser_routes_to_the_utility_model(monkeypatch):
 
 def test_utility_summariser_is_none_without_a_client(monkeypatch):
     _fake_chain(monkeypatch, {"utility": [_cand("tokenharbor", "deepseek-v4.1-flash:free")]})
-    monkeypatch.setitem(sys.modules, "assistant", None)  # import yields None
+    import freeda_app.runtime.assistant as real_assistant
+    monkeypatch.setattr(real_assistant, "Z", types.SimpleNamespace(c=None))
     assert models.utility_summariser() is None
 
 

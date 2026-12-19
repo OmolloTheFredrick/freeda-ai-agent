@@ -678,7 +678,8 @@ def _opencode_model_from_env_file() -> Optional[str]:
     reading it directly means it wins over a stale value exported in the shell
     (the orb is usually started from a shell whose env predates the change).
     """
-    path = Path(__file__).resolve().with_name(".env")
+    from freeda_app.paths import repo_root
+    path = repo_root() / ".env"
     if not path.is_file():
         return None
     try:
@@ -769,7 +770,8 @@ def _agent() -> Any:
     global _agent_module
     with _agent_lock:
         if _agent_module is None:
-            path = Path(os.environ.get("FREEDA_AGENT_PATH") or Path(__file__).resolve().with_name("agent.py"))
+            from freeda_app.paths import repo_root
+            path = Path(os.environ.get("FREEDA_AGENT_PATH") or (repo_root() / "agent.py"))
             if not path.exists():
                 raise APIError(f"agent.py not found at {path} (set FREEDA_AGENT_PATH to its location).")
             spec = importlib.util.spec_from_file_location("freeda_agent", path)

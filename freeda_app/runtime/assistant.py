@@ -687,7 +687,8 @@ class OrbApi:
         if not DL.acquire(blocking=0): return ""
         try:
             print("[Freeda] Recording (subprocess)...", flush=1)
-            worker = Path(__file__).with_name("dictate.py")
+            from freeda_app.paths import repo_root
+            worker = repo_root() / "dictate.py"
             r = subprocess.run(
                 [sys.executable, str(worker)],
                 capture_output=True, text=True, timeout=None,

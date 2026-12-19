@@ -103,7 +103,8 @@ _CALENDAR_SERVICE = None
 
 
 def _repo_dir() -> Path:
-    return Path(__file__).resolve().parent
+    from freeda_app.paths import repo_root
+    return repo_root()
 
 
 def client_secret_candidates() -> list[Path]:

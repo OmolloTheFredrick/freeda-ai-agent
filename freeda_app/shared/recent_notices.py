@@ -38,7 +38,8 @@ ENV_DESKTOP = "FREEDA_NOTIFY_DESKTOP"
 #: banner falls back to ``osascript`` (the pencil).
 _NOTIFIER_BUNDLES = ("Freeda.app", "Freeda Mini.app",
                      "Freeda Terminal.app", "Freeda Workspace.app")
-_NOTIFY_HELPER = Path(__file__).with_name("notify_helper.py")
+from freeda_app.paths import repo_root as _repo_root
+_NOTIFY_HELPER = _repo_root() / "notify_helper.py"
 
 #: Sources worth a live banner. News and work are pull-only: they have no
 #: stable "new event", so they stay in the digest and out of the banners.

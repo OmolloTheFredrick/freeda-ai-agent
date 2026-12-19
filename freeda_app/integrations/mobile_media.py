@@ -16,7 +16,8 @@ from pathlib import Path
 from freeda_app.integrations import media_store
 from freeda_app.integrations import song_info
 
-ROOT = Path(__file__).resolve().parent
+from freeda_app.paths import repo_root
+ROOT = repo_root()
 RADIO_TABLE = ROOT / "freeda-tv" / "radio_local.py"
 SEARCH_N = 8
 

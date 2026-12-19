@@ -543,7 +543,8 @@ def _exa_research(hit: Dict[str, Any]) -> Tuple[str, List[Dict[str, str]]]:
 
 def _fetch_lyrics(hit: Dict[str, Any], info: Dict[str, Any]) -> Tuple[str, str]:
     """Fetch Genius lyrics only when Genius identifies the requested title and artist."""
-    script = Path(__file__).with_name("lyric_search.py")
+    from freeda_app.paths import repo_root
+    script = repo_root() / "lyric_search.py"
     if not script.is_file():
         return "", "unavailable"
     query = {

@@ -51,7 +51,8 @@ def _tv_module():
         return importlib.import_module("freeda_cli_tv")
     except Exception:  # noqa: BLE001 - fall back to the sibling directory
         pass
-    cli = Path(__file__).resolve().parent / "freeda-cli"
+    from freeda_app.paths import repo_root
+    cli = repo_root() / "freeda-cli"
     if (cli / "freeda_cli_tv.py").is_file() and str(cli) not in sys.path:
         sys.path.insert(0, str(cli))
     return importlib.import_module("freeda_cli_tv")

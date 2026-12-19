@@ -32,7 +32,8 @@ except Exception:  # noqa: BLE001 - detection is best effort without it
 ENV_FLAG = "FREEDA_APP_TOOL"
 _TRUE = {"1", "true", "yes", "on"}
 
-_ROOT = os.path.dirname(os.path.abspath(__file__))
+from freeda_app.paths import repo_root as _repo_root
+_ROOT = str(_repo_root())
 _LOG_DIR = os.path.join(os.path.expanduser("~"), ".freeda", "logs")
 _COMMAND_DIR = os.path.join(os.path.expanduser("~"), ".freeda")
 _FREEDA_SCRIPT = "freeda.py"
