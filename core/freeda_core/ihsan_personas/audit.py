@@ -1,0 +1,108 @@
+"""Append-only, hash-chained audit journal for the offline Ihsan prototype."""
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+
+def canonical_json(value: Any) -> str:
+    """Stable JSON used for audit hashes and artifact hashes."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def digest(value: Any) -> str:
+    if isinstance(value, (bytes, bytearray)):
+        payload = bytes(value)
+    elif isinstance(value, str):
+        payload = value.encode("utf-8")
+    else:
+        payload = canonical_json(value).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+class AuditJournal:
+    """A small tamper-evident JSONL journal.
+
+    It is deliberately local and exportable. The production design requires a
+    seven-year retention policy; this prototype records that policy as metadata
+    but does not claim to be the production store.
+    """
+
+    def __init__(self, path: Path | str, *, clock: Callable[[], str] = utc_now):
+        self.path = Path(path)
+        self.clock = clock
+        self.retention_years = 7
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if not self.path.exists():
+            self.path.write_text("", encoding="utf-8")
+
+    def _last_hash(self) -> str:
+        last = "0" * 64
+        try:
+            lines = self.path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return last
+        for line in reversed(lines):
+            if not line.strip():
+                continue
+            try:
+                last = str(json.loads(line).get("hash") or last)
+            except ValueError:
+                pass
+            break
+        return last
+
+    def append(self, event_type: str, **fields: Any) -> dict[str, Any]:
+        """Append one event and return the stored row, including its hash."""
+        event = {
+            "timestamp": self.clock(),
+            "event_type": str(event_type),
+            "retention_years": self.retention_years,
+            **fields,
+        }
+        event["prev_hash"] = self._last_hash()
+        event["hash"] = digest({"event": event, "prev_hash": event["prev_hash"]})
+        with self.path.open("a", encoding="utf-8") as handle:
+            handle.write(canonical_json(event) + "\n")
+        return dict(event)
+
+    def entries(self) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                rows.append(json.loads(line))
+        return rows
+
+    def verify(self) -> dict[str, Any]:
+        """Verify hash continuity. ``valid`` is false after any mutation."""
+        previous = "0" * 64
+        errors: list[str] = []
+        rows = self.entries()
+        for index, row in enumerate(rows, start=1):
+            if row.get("prev_hash") != previous:
+                errors.append(f"row {index}: previous-hash chain break")
+            expected = dict(row)
+            stored_hash = str(expected.pop("hash", ""))
+            if digest({"event": expected, "prev_hash": expected.get("prev_hash")}) != stored_hash:
+                errors.append(f"row {index}: content hash mismatch")
+            previous = stored_hash
+        return {"valid": not errors, "entries": len(rows), "errors": errors}
+
+    def export(self, destination: Path | str) -> dict[str, Any]:
+        """Copy the journal and write a small verification manifest."""
+        dest = Path(destination)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(self.path, dest)
+        manifest = {"source": str(self.path), "export": str(dest),
+                    "verification": self.verify(), "retention_years": self.retention_years}
+        manifest_path = dest.with_suffix(dest.suffix + ".manifest.json")
+        manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        return {"path": str(dest), "manifest": str(manifest_path), **self.verify()}
