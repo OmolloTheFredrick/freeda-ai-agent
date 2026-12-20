@@ -1,3 +1,19 @@
+## 2026-12-20 — docs: Ihsan persona controlbook and machine-readable inventory
+
+- Why: the three complete Ihsan persona designs needed one normalized control model before implementation, without turning personas into permission boundaries or inventing missing client controls.
+- What changed: added `docs/ihsan/IHSAN_CONTROLBOOK.md` (rev 0.2 draft),
+  machine-readable `controlbook/` inventories for 3 personas, 53 skills and 23
+  controlled records, JSON Schemas for persona/skill/register definitions,
+  decision 0232 and validation tests. The source consultation matrix and
+  distinct approval chains are encoded; unresolved authority, template,
+  threshold, briefing-time and ERP inputs remain explicit open questions.
+- Flags: none (documentation and validation fixtures only).
+- Verification (2026-12-20): `tests/test_ihsan_controlbook.py` **17 passed**;
+  full suite **1,777 → 1,794 passed** with the same **6 pre-existing failures**;
+  evals `eval_memory` **41/41** and `eval_recall` **11/11**.
+- Rollback: revert this commit.
+- References: decision 0232.
+
 ## 2026-12-18 — docs: DeskDive desktop-control plan (DD0–DD5)
 
 - Why: the owner wants desktop control through DeskDive; grounded an implementation

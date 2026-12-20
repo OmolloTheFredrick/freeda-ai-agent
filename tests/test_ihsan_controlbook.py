@@ -1,0 +1,308 @@
+"""Validate the normalized Ihsan persona controlbook artifacts."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).resolve().parents[1]
+CONTROLBOOK = ROOT / "docs" / "ihsan" / "controlbook"
+SCHEMAS = ROOT / "docs" / "ihsan" / "schemas"
+PERSONA_IDS = {"executive-assistant", "investment-analyst", "chief-of-staff"}
+
+
+def _load(name: str):
+    return json.loads((CONTROLBOOK / name).read_text(encoding="utf-8"))
+
+
+def _schema(name: str):
+    return json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def personas():
+    return _load("personas.json")
+
+
+@pytest.fixture(scope="module")
+def skills():
+    return _load("skills.json")
+
+
+@pytest.fixture(scope="module")
+def registers():
+    return _load("registers.json")
+
+
+@pytest.mark.parametrize(
+    ("schema_name", "fixture_name"),
+    [
+        ("persona.schema.json", "personas"),
+        ("skill.schema.json", "skills"),
+        ("register.schema.json", "registers"),
+    ],
+)
+def test_inventory_rows_validate_against_schemas(schema_name, fixture_name, request):
+    rows = request.getfixturevalue(fixture_name)
+    schema = _schema(schema_name)
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
+    errors = []
+    for row in rows:
+        errors.extend(
+            f"{row.get('id')}: {error.message}"
+            for error in validator.iter_errors(row)
+        )
+    assert errors == []
+
+
+def test_every_legacy_skill_is_present_exactly_once(skills):
+    assert len(skills) == 53
+    assert len({row["id"] for row in skills}) == 53
+    for prefix, count in (("IA", 17), ("EA", 14), ("CoS", 22)):
+        refs = sorted(
+            int(row["legacy_ref"].split("-", 1)[1])
+            for row in skills
+            if row["legacy_ref"].startswith(prefix + "-")
+        )
+        assert refs == list(range(1, count + 1))
+
+
+def test_skill_owner_prefixes_and_persona_skill_lists_are_consistent(personas, skills):
+    by_owner = {persona: [] for persona in PERSONA_IDS}
+    prefixes = {"ea.": "executive-assistant", "ia.": "investment-analyst", "cos.": "chief-of-staff"}
+    for row in skills:
+        prefix = row["id"].split(".", 1)[0] + "."
+        assert prefixes[prefix] == row["owner_persona"]
+        by_owner[row["owner_persona"]].append(row["id"])
+    for persona in personas:
+        assert sorted(persona["skill_ids"]) == sorted(by_owner[persona["id"]])
+
+
+def test_record_references_resolve(personas, skills, registers):
+    register_ids = {row["id"] for row in registers}
+    assert len(register_ids) == len(registers) == 23
+    for persona in personas:
+        assert set(persona["owned_records"]) <= register_ids
+        assert set(persona["readable_records"]) <= register_ids
+    for skill in skills:
+        assert set(skill["record_updates"]) <= register_ids
+
+
+def test_register_retention_is_not_invented_from_audit_log_retention(registers):
+    for row in registers:
+        assert row["retention"]["years"] is None, row["id"]
+        assert "action/audit logs" in row["retention"]["notes"]
+
+
+def test_principal_scope_constraints_are_encoded(registers):
+    by_id = {row["id"]: row for row in registers}
+    for record_id in ("contact-directory", "calendar-meeting-state", "style-guide-corrections"):
+        assert "investment-committee-chair" not in by_id[record_id]["readers"]
+    assert "consultant" not in by_id["contact-directory"]["readers"]
+    for row in registers:
+        external_readers = set(row["readers"]) - {"executive-assistant", "investment-analyst", "chief-of-staff", "ceo"}
+        if external_readers:
+            notes = "\n".join(row["access_notes"])
+            assert "not standing access" in notes or "not a general" in notes, row["id"]
+
+
+def test_register_write_ownership_matches_owner_personas(registers):
+    expected = {
+        "executive-assistant": {
+            "contact-directory",
+            "commitments-log",
+            "calendar-meeting-state",
+            "style-guide-corrections",
+        },
+        "investment-analyst": {
+            "deal-register",
+            "deal-files",
+            "sector-playbooks",
+            "due-diligence-trackers",
+            "partner-coinvestor-register",
+            "portfolio-watchlist",
+        },
+        "chief-of-staff": {
+            "entity-register",
+            "contract-register",
+            "compliance-calendar",
+            "policy-sop-register",
+            "advisor-consultant-register",
+            "risk-register",
+            "decision-log",
+            "restructure-tracker",
+            "related-party-register",
+            "grant-register",
+            "operational-gap-register",
+            "asset-register",
+            "insurance-register",
+        },
+    }
+    actual = {persona: set() for persona in PERSONA_IDS}
+    for row in registers:
+        actual[row["owner_persona"]].add(row["id"])
+    assert actual == expected
+
+
+def test_no_skill_exposes_level_3_or_executes_external_effect_without_approval(skills):
+    for row in skills:
+        assert row["approval"]["highest_tool_level"] in (1, 2)
+        if row["approval"]["external_action_requires_approval"]:
+            assert row["approval"]["approval_owner"] != "none", row["id"]
+            assert (
+                row["approval"]["approval_chain"]
+                or row["approval"]["approval_owner"] in {"output-dependent", "to-be-decided"}
+            ), row["id"]
+        assert row["human_only_actions"]
+        joined = "\n".join(row["human_only_actions"])
+        assert "pay, transfer or release funds" in joined
+        assert "sign or execute a document" in joined
+        assert "post or approve an ERP transaction" in joined
+
+
+def test_launch_and_wave_counts_are_stable(skills):
+    counts = {}
+    for row in skills:
+        counts[row["build_wave"]] = counts.get(row["build_wave"], 0) + 1
+    assert counts == {
+        "wave-1-launch": 18,
+        "wave-2-core": 22,
+        "wave-3-erp": 10,
+        "wave-4-full-ops": 3,
+    }
+
+
+def test_known_control_gaps_are_not_invented(personas, skills):
+    all_open_questions = "\n".join(
+        question
+        for row in personas + skills
+        for question in row.get("open_questions", [])
+    )
+    assert "briefing time" in all_open_questions.lower()
+    assert "erp" in all_open_questions.lower()
+
+
+def test_source_skill_names_and_order_are_preserved(skills):
+    expected = {
+        "IA-1": "Deal intake and screening",
+        "IA-2": "Concept note",
+        "IA-3": "Market and sector research",
+        "IA-4": "Financial model",
+        "IA-5": "Stress test and risk rating",
+        "IA-6": "Business plan and feasibility study",
+        "IA-7": "Due diligence",
+        "IA-8": "Partner claims and third-party plan review",
+        "IA-9": "Deal structure and term analysis",
+        "IA-10": "Investment memo and review pack",
+        "IA-11": "Deal register and pipeline reporting",
+        "IA-12": "Project plan and deal tracking",
+        "IA-13": "Partner and co-investor tracker",
+        "IA-14": "Deal files and records",
+        "IA-15": "Portfolio monitoring (phase 3)",
+        "IA-16": "Watch list and recovery plans (phase 3)",
+        "IA-17": "Valuation, exit and post-investment review (phase 3)",
+        "EA-1": "Daily briefing",
+        "EA-2": "Voice note to action",
+        "EA-3": "Email triage and replies",
+        "EA-4": "Calendar management",
+        "EA-5": "Meeting preparation",
+        "EA-6": "Meeting follow-up",
+        "EA-7": "Commitments and follow-ups",
+        "EA-8": "Weekly look-ahead",
+        "EA-9": "Document production and editing",
+        "EA-10": "Translation",
+        "EA-11": "Travel and logistics",
+        "EA-12": "Board and meeting logistics",
+        "EA-13": "Contacts and relationships",
+        "EA-14": "Records and quick answers",
+        "CoS-1": "Board pack and board meetings",
+        "CoS-2": "Minutes, resolutions and decision log",
+        "CoS-3": "Governance framework",
+        "CoS-4": "Restructure tracker",
+        "CoS-5": "Contract drafting",
+        "CoS-6": "Contract review",
+        "CoS-7": "Legal needs check and advisor briefs",
+        "CoS-8": "Advisor and consultant management",
+        "CoS-9": "Compliance calendar",
+        "CoS-10": "Group registers",
+        "CoS-11": "Policy library",
+        "CoS-12": "Endowment partner reporting",
+        "CoS-13": "New company establishment",
+        "CoS-14": "SOP library",
+        "CoS-15": "Group finance reporting",
+        "CoS-16": "Budget and reforecast",
+        "CoS-17": "Portfolio report and business manager follow-up",
+        "CoS-18": "Financial controls and compliance spot-checks",
+        "CoS-19": "Audit preparation",
+        "CoS-20": "Tax review and support",
+        "CoS-21": "Related-party log and grants to Adeso Kenya",
+        "CoS-22": "Operational gap review",
+    }
+    actual = {row["legacy_ref"]: row["name"] for row in skills}
+    assert actual == expected
+    assert [row["legacy_ref"] for row in skills] == (
+        [f"IA-{i}" for i in range(1, 18)]
+        + [f"EA-{i}" for i in range(1, 15)]
+        + [f"CoS-{i}" for i in range(1, 23)]
+    )
+
+
+def test_conditional_approval_routes_are_not_overstated(skills):
+    by_ref = {row["legacy_ref"]: row for row in skills}
+    assert by_ref["IA-5"]["approval"]["approval_owner"] == "none"
+    assert by_ref["IA-5"]["approval"]["approval_chain"] == []
+    assert by_ref["IA-17"]["approval"]["approval_owner"] == "output-dependent"
+    assert by_ref["IA-17"]["approval"]["approval_chain"] == []
+    assert by_ref["CoS-9"]["approval"]["approval_owner"] == "none"
+    assert by_ref["CoS-9"]["approval"]["approval_chain"] == []
+    assert by_ref["CoS-10"]["approval"]["approval_owner"] == "none"
+    assert by_ref["CoS-10"]["approval"]["approval_chain"] == []
+
+
+def test_key_approval_chains_are_not_collapsed_to_ceo(skills):
+    by_id = {row["id"]: row for row in skills}
+    assert by_id["ia.financial-model"]["approval"]["approval_chain"] == ["ceo", "cfo"]
+    assert by_id["ia.investment-memo-review-pack"]["approval"]["approval_chain"] == [
+        "sharia-lead",
+        "ceo",
+        "cfo",
+        "investment-committee-chair",
+        "investment-committee",
+        "board",
+    ]
+    assert by_id["cos.minutes-resolutions-decision-log"]["approval"]["approval_chain"] == [
+        "board-chair",
+        "board-secretary",
+    ]
+    assert by_id["cos.related-party-log-grants-adeso"]["approval"]["approval_chain"] == [
+        "ceo",
+        "auditor",
+        "board",
+    ]
+
+
+def test_source_consultation_model_is_encoded(skills):
+    by_id = {row["id"]: row for row in skills}
+    memo = by_id["ia.investment-memo-review-pack"]
+    memo_roles = {role for row in memo["consultations"] for role in [row["consult"]]}
+    assert {"chief-of-staff", "executive-assistant", "sharia-lead", "cfo", "investment-committee-chair"} <= memo_roles
+
+    briefing = by_id["ea.daily-briefing"]
+    briefing_roles = {role for row in briefing["consultations"] for role in [row["consult"]]}
+    assert {"investment-analyst", "chief-of-staff"} <= briefing_roles
+
+    board_pack = by_id["cos.board-pack-board-meetings"]
+    board_roles = {role for row in board_pack["consultations"] for role in [row["consult"]]}
+    assert {"investment-analyst", "executive-assistant", "board-secretary", "cfo"} <= board_roles
+
+
+def test_every_skill_has_minimum_machine_readable_shape(skills):
+    for row in skills:
+        assert row["inputs"], row["id"]
+        assert row["steps"], row["id"]
+        assert row["outputs"], row["id"]
+        assert row["trigger"]["details"], row["id"]
+        assert row["source_notes"], row["id"]
