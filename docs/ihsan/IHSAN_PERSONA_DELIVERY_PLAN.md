@@ -474,4 +474,4 @@ The first implementation-order tasks are:
 8. Prototype the EA → IA voice-to-screening workflow.
 9. Build the acceptance-test harness before building all skills.
 
-The first three tasks are represented in the committed draft controlbook artifacts (`IHSAN_CONTROLBOOK.md`, `controlbook/` and `schemas/`); decision 0232 records that work. The offline prototype also contains a structured workbook-engine prototype and an EA → IA voice-to-screening representative workflow, but neither is production Microsoft Graph/Excel integration.
+All nine tasks now have offline implementation evidence: the controlbook artifacts and schemas cover tasks 1-5; `freeda_core/ihsan_personas` contains a local formula-live `.xlsx` workbook builder/validator (task 6), an offline SharePoint/Graph permission prototype (task 7), the EA → IA voice-to-screening representative workflow (task 8) and a repeatable acceptance harness (task 9). Decisions 0232-0234 and 0237 record the evidence. None of this is production Microsoft Graph/Excel integration, live transcription, live model regression or approved client operating policy.

@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 
+from .harness import run_acceptance_harness
 from .runner import PrototypeContext, run_all, run_phase
 
 
@@ -17,9 +18,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", type=int, default=None, help="run one phase (0-9)")
     parser.add_argument("--state-root", default=None, help="prototype state directory")
+    parser.add_argument("--acceptance", action="store_true", help="run the acceptance harness")
     args = parser.parse_args()
     context = PrototypeContext.build(args.state_root)
-    if args.phase is None:
+    if args.acceptance:
+        payload = run_acceptance_harness(context)
+    elif args.phase is None:
         results = run_all(context)
         payload = {"state_root": str(context.state_root),
                    "phases": [_compact(results[phase]) for phase in sorted(results)],

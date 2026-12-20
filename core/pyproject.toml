@@ -18,6 +18,7 @@ dependencies = [
     # requirements.txt was a stale leftover: that repo has no `agents` package.)
     "openclaw-py>=0.3.0",
     "github-copilot-sdk>=1.0.34",
+    "openpyxl>=3.1.5,<4",
 ]
 
 [tool.setuptools]

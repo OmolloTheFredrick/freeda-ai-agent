@@ -47,9 +47,12 @@ def test_phase4_builds_validated_model_and_delegates_cross_owner_risk(context):
     result = run_phase(context, 4)
     assert result["status"] == "complete"
     model_output = result["model"]["outputs"][0]["artifact"]
-    assert model_output["artifact_type"] == "structured-workbook-prototype"
+    assert model_output["artifact_type"] == "excel-workbook-prototype"
     assert list(model_output["scenarios"]["partner"]["npv"]) == ["10%", "15%", "20%", "25%"]
-    assert model_output["validation"]["inputs_only_on_assumptions_sheet"] is True
+    assert model_output["validation"]["inputs_only_on_designated_cells"] is True
+    assert model_output["validation"]["live_formulas_preserved"] is True
+    assert (context.state_root / "workbooks" / "financial-model-001.xlsx").is_file()
+    assert (context.state_root / "workbooks" / "financial-model-001.xlsx.json").is_file()
     assert result["model"]["status"] == "incomplete"
     assert "cfo" in result["model"]["missing_consultations"]
     delegated = result["stress"]["delegated_record_updates"]

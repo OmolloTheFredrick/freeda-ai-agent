@@ -10,9 +10,9 @@ Our response to the Ihsan Fund AI-agent documents. **Confidential · engagement 
 - `IHSAN_DEMO_PROGRESS.md` — build progress: gate + mock tenant + workflows + the Level 2 approval card + classification/DLP + audit view (Days 1–4), the model writer, the dashboard, the Day-5 run-through and the workspace wiring, tests, and what is next.
 - `IHSAN_SCAN_CYCLE_PLAN.md` — timed live-inbox scan-cycle plan and status: slices A-C plus the optional reminder shipped behind their flags; the remaining verification/pilot work is tracked there and in `IHSAN_DEMO_PROGRESS.md`.
 - `IHSAN_CONTROLBOOK.md` — normalized three-persona controlbook (rev 0.2, draft): modes/tiers/personas/skills/sub-agents, authority levels, consultation, record ownership, deterministic escalations and open control inputs.
-- `controlbook/` — machine-readable draft inventory: `personas.json` (3 personas), `skills.json` (53 skills) and `registers.json` (23 controlled records).
-- `schemas/` — JSON Schemas for persona, skill and controlled-record definitions.
-- `IHSAN_PERSONA_PROTOTYPE.md` — offline all-phase prototype architecture and phase coverage for `freeda_core/ihsan_personas`: persona runtime, skill engine, authority/audit/register controls, mock integration plane and explicit production limits.
+- `controlbook/` — machine-readable draft inventory: `personas.json` (3 personas), `skills.json` (53 skills), `registers.json` (23 controlled records) and `authority.json` (draft authority matrix).
+- `schemas/` — JSON Schemas for persona, skill, controlled-record, authority-matrix and audit-event definitions.
+- `IHSAN_PERSONA_PROTOTYPE.md` — offline all-phase prototype architecture and phase coverage for `freeda_core/ihsan_personas`: persona runtime, skill engine, authority/audit/register controls, offline SharePoint permission semantics, formula-live `.xlsx` prototype, model-interface harness and explicit production limits.
 - `IHSAN_PERSONA_DELIVERY_PLAN.md` — consolidated three-persona production delivery architecture: one runtime, controlled persona configuration, shared control/data planes, first-release order and critical risks.
 - `persona-phases/` — detailed phase 0-9 implementation contracts, with production status kept distinct from offline prototype evidence.
 

@@ -11,7 +11,10 @@ from __future__ import annotations
 from .audit import AuditJournal
 from .authority import Approval, AuthorityDecision, AuthorityService
 from .controlbook import Controlbook
+from .graph_access import SharePointAccessPrototype
+from .harness import run_acceptance_harness
 from .integrations import MockIntegrationPlane
+from .models import DeterministicPersonaModel, PersonaModel, run_second_model_harness
 from .personas import PersonaActivation, PersonaRuntime
 from .registers import RegisterStore
 from .runner import PrototypeContext, run_all, run_phase
@@ -20,5 +23,7 @@ from .skills import SkillEngine
 __all__ = [
     "Approval", "AuditJournal", "AuthorityDecision", "AuthorityService",
     "Controlbook", "MockIntegrationPlane", "PersonaActivation", "PersonaRuntime",
-    "PrototypeContext", "RegisterStore", "SkillEngine", "run_all", "run_phase",
+    "SharePointAccessPrototype",
+    "PrototypeContext", "RegisterStore", "SkillEngine", "DeterministicPersonaModel",
+    "PersonaModel", "run_acceptance_harness", "run_all", "run_phase", "run_second_model_harness",
 ]

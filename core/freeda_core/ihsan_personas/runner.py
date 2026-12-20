@@ -43,6 +43,7 @@ class PrototypeContext:
         plane = MockIntegrationPlane()
         personas = PersonaRuntime(controlbook, audit)
         engine = SkillEngine(controlbook, personas, authority, registers, plane, audit)
+        engine.state_root = root
         register_investment_handlers(engine)
         register_operations_handlers(engine)
         return cls(root, controlbook, audit, authority, registers, plane, personas, engine)
@@ -76,7 +77,7 @@ def run_phase3(context: PrototypeContext) -> dict[str, Any]:
 
 
 def run_phase4(context: PrototypeContext) -> dict[str, Any]:
-    """Investment Analyst core: screening evidence, structured model and stress test."""
+    """Investment Analyst core: screening evidence, formula-live model and stress test."""
     ia = context.activate("investment-analyst", mode="work")
     screening = context.engine.execute(
         "ia.deal-intake-screening",

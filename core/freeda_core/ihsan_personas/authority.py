@@ -16,28 +16,17 @@ LEVEL_ACT = 1
 LEVEL_ASK = 2
 LEVEL_NEVER = 3
 
-_DEFAULT_LEVELS = {
-    "read_internal_record": LEVEL_ACT,
-    "draft_internal_output": LEVEL_ACT,
-    "update_owned_register": LEVEL_ACT,
-    "draft_email": LEVEL_ACT,
-    "send_email": LEVEL_ASK,
-    "share_document_outside": LEVEL_ASK,
-    "submit_for_review": LEVEL_ASK,
-    "book_travel": LEVEL_ASK,
-    "change_calendar": LEVEL_ASK,
-    "contact_external_advisor": LEVEL_ASK,
-    "sign_contract": LEVEL_NEVER,
-    "pay_funds": LEVEL_NEVER,
-    "agree_terms": LEVEL_NEVER,
-    "file_with_authority": LEVEL_NEVER,
-    "change_bank_details": LEVEL_NEVER,
-    "erp_post": LEVEL_NEVER,
-    "erp_approve": LEVEL_NEVER,
-    "change_access_policy": LEVEL_NEVER,
-    "contact_government": LEVEL_NEVER,
-    "publish_external": LEVEL_NEVER,
-}
+
+def load_authority_matrix(controlbook_root) -> dict[str, Any]:
+    """Load the controlled authority matrix beside personas/skills/registers."""
+    import json
+    from pathlib import Path
+
+    path = Path(controlbook_root) / "authority.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("authority.json: expected an object")
+    return data
 
 
 @dataclass(frozen=True)
@@ -53,7 +42,8 @@ class Approval:
     def valid_for(self, artifact: Any, now: float | None = None) -> bool:
         if not self.approved:
             return False
-        if self.expires_at is not None and float(now or time.time()) > self.expires_at:
+        effective_now = time.time() if now is None else float(now)
+        if self.expires_at is not None and effective_now > self.expires_at:
             return False
         return self.artifact_hash == digest(artifact)
 
@@ -83,12 +73,24 @@ class AuthorityDecision:
 class AuthorityService:
     """Controlbook-aware authority gate. It never widens a persona's access."""
 
-    def __init__(self, controlbook: Controlbook, audit: AuditJournal | None = None,
-                 levels: dict[str, int] | None = None):
+    def __init__(self, controlbook: Controlbook, audit: AuditJournal | None = None):
         self.controlbook = controlbook
         self.audit = audit
-        self.levels = {**_DEFAULT_LEVELS, **dict(levels or {})}
-        human: set[str] = set()
+        self.matrix = load_authority_matrix(controlbook.root)
+        matrix_rows = {
+            str(row.get("action")): dict(row)
+            for row in self.matrix.get("actions") or []
+            if isinstance(row, dict) and row.get("action")
+        }
+        self.action_rows = matrix_rows
+        # The controlled matrix is authoritative. Legacy defaults must not
+        # resurrect an action that a controlled revision deliberately removed.
+        self.levels = {
+            action: int(row.get("level") or LEVEL_ACT) for action, row in matrix_rows.items()
+        }
+        human: set[str] = {
+            action for action, row in matrix_rows.items() if row.get("human_only")
+        }
         for skill in controlbook.skills.values():
             for action in skill.get("human_only_actions") or []:
                 human.add(self._normalise_action(str(action)))
@@ -109,11 +111,30 @@ class AuthorityService:
         }
         return aliases.get(text, text)
 
+    def approver_allowed(self, action: str, approval: Approval, *, external: bool) -> bool:
+        """Fail closed when the approval actor is outside the controlled matrix."""
+        row = self.action_rows.get(self._normalise_action(action), {})
+        required = str(row.get("required_approver") or "")
+        backups = set(row.get("backup_approvers") or [])
+        if not required and external:
+            required = "ceo"
+        if required and approval.approver == required and not approval.backup:
+            return True
+        return bool(approval.backup and approval.approver in backups)
+
+    def persona_allowed(self, action: str, persona: str) -> bool:
+        """Fail closed when a controlled row is restricted to another persona."""
+        row = self.action_rows.get(self._normalise_action(action), {})
+        restriction = str(row.get("persona") or "")
+        return not restriction or restriction == "any" or restriction == str(persona)
+
     def level_for(self, action: str, *, external: bool = False) -> int:
         normalised = self._normalise_action(action)
         if normalised in self.human_only_actions:
             return LEVEL_NEVER
-        level = int(self.levels.get(normalised, LEVEL_ASK if external else LEVEL_ACT))
+        # Unknown actions are not implicit level-1 permissions: the controlled
+        # matrix must name them before they can run.
+        level = int(self.levels.get(normalised, LEVEL_ASK))
         if external:
             level = max(level, LEVEL_ASK)
         return min(level, LEVEL_NEVER)
@@ -124,6 +145,9 @@ class AuthorityService:
         if level == LEVEL_NEVER:
             return AuthorityDecision(normalised, level, False, False, "refused",
                                      "human-only action: no executable tool is exposed")
+        if normalised not in self.levels:
+            return AuthorityDecision(normalised, level, False, False, "refused",
+                                     "action is not listed in the controlled authority matrix")
         if level == LEVEL_ASK:
             return AuthorityDecision(normalised, level, False, True, "held",
                                      "approval required for the exact artifact")
@@ -134,16 +158,26 @@ class AuthorityService:
             actor: str = "ceo", persona: str = "") -> tuple[AuthorityDecision, Any]:
         """Run ``fn`` only when authority allows it; return ``(decision, result)``."""
         decision = self.decide(action, external=external)
+        if decision.allowed or decision.requires_approval:
+            if not self.persona_allowed(decision.action, persona):
+                decision = AuthorityDecision(
+                    decision.action, decision.level, False, False,
+                    "refused", "active persona is not authorised for this action")
         result = None
         approver = ""
         if decision.requires_approval:
-            if approval is not None and approval.valid_for(artifact):
-                approver = approval.approver
-                decision = AuthorityDecision(decision.action, decision.level, True, True,
-                                             "approved", "approved exact artifact", approver)
-            elif approval is not None and not approval.approved:
+            if approval is not None and not approval.approved:
                 decision = AuthorityDecision(decision.action, decision.level, False, True,
                                              "declined", "declined by approver", approval.approver)
+            elif approval is not None and approval.valid_for(artifact):
+                if self.approver_allowed(decision.action, approval, external=external):
+                    approver = approval.approver
+                    decision = AuthorityDecision(decision.action, decision.level, True, True,
+                                                 "approved", "approved exact artifact", approver)
+                else:
+                    decision = AuthorityDecision(
+                        decision.action, decision.level, False, True, "held",
+                        "approval actor is not authorised for this action", approval.approver)
         if decision.allowed:
             result = fn()
         if self.audit is not None:

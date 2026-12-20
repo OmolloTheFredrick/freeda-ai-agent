@@ -28,6 +28,28 @@ def digest(value: Any) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def audit_schema_path() -> Path:
+    """Repository schema for one audit event row."""
+    return (Path(__file__).resolve().parents[3] / "docs" / "ihsan" / "schemas"
+            / "audit-event.schema.json")
+
+
+def audit_event_schema_errors(event: dict[str, Any]) -> list[str]:
+    """Validate one audit row when jsonschema is available."""
+    try:
+        import jsonschema
+    except Exception:  # noqa: BLE001 - optional validation dependency
+        return ["jsonschema-unavailable: audit schema not checked"]
+    schema = json.loads(audit_schema_path().read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(
+        schema, format_checker=jsonschema.FormatChecker())
+    errors: list[str] = []
+    for error in validator.iter_errors(event):
+        path = ".".join(str(part) for part in error.absolute_path)
+        errors.append(f"{path or '<root>'}: {error.message}")
+    return errors
+
+
 class AuditJournal:
     """A small tamper-evident JSONL journal.
 
@@ -85,6 +107,7 @@ class AuditJournal:
         """Verify hash continuity. ``valid`` is false after any mutation."""
         previous = "0" * 64
         errors: list[str] = []
+        schema_errors: list[str] = []
         rows = self.entries()
         for index, row in enumerate(rows, start=1):
             if row.get("prev_hash") != previous:
@@ -93,8 +116,11 @@ class AuditJournal:
             stored_hash = str(expected.pop("hash", ""))
             if digest({"event": expected, "prev_hash": expected.get("prev_hash")}) != stored_hash:
                 errors.append(f"row {index}: content hash mismatch")
+            for issue in audit_event_schema_errors(row):
+                schema_errors.append(f"row {index}: {issue}")
             previous = stored_hash
-        return {"valid": not errors, "entries": len(rows), "errors": errors}
+        return {"valid": not errors and not schema_errors, "entries": len(rows),
+                "errors": errors, "schema_errors": schema_errors}
 
     def export(self, destination: Path | str) -> dict[str, Any]:
         """Copy the journal and write a small verification manifest."""

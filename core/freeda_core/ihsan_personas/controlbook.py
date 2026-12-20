@@ -24,6 +24,13 @@ def _read_json(path: Path) -> list[dict[str, Any]]:
     return [row for row in data if isinstance(row, dict)]
 
 
+def _read_json_object(path: Path) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path.name}: expected a JSON object")
+    return data
+
+
 def _index(rows: list[dict[str, Any]], label: str) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for row in rows:
@@ -77,10 +84,45 @@ class Controlbook:
                 errors.append(f"{label}: missing schema {schema_path.name}")
                 continue
             schema = json.loads(schema_path.read_text(encoding="utf-8"))
+            jsonschema.Draft202012Validator.check_schema(schema)
             for rid, row in rows.items():
                 for error in jsonschema.Draft202012Validator(schema).iter_errors(row):
                     path = ".".join(str(part) for part in error.absolute_path)
                     errors.append(f"{label}:{rid}:{path or '<root>'}: {error.message}")
+
+        authority_schema_path = schema_dir / "authority.schema.json"
+        authority_path = self.root / "authority.json"
+        if not authority_schema_path.is_file():
+            errors.append("authority: missing schema authority.schema.json")
+        elif not authority_path.is_file():
+            errors.append("authority: missing controlled matrix authority.json")
+        else:
+            schema = json.loads(authority_schema_path.read_text(encoding="utf-8"))
+            jsonschema.Draft202012Validator.check_schema(schema)
+            matrix = _read_json_object(authority_path)
+            for error in jsonschema.Draft202012Validator(schema).iter_errors(matrix):
+                path = ".".join(str(part) for part in error.absolute_path)
+                errors.append(f"authority:{path or '<root>'}: {error.message}")
+            seen_actions: set[str] = set()
+            for row in matrix.get("actions") or []:
+                if not isinstance(row, dict):
+                    continue
+                action = str(row.get("action") or "")
+                if action in seen_actions:
+                    errors.append(f"authority:{action}: duplicate action row")
+                seen_actions.add(action)
+                level = row.get("level")
+                if level == 3 and row.get("human_only") is not True:
+                    errors.append(f"authority:{action}: level 3 row must be human_only")
+                if level == 2 and not row.get("required_approver"):
+                    errors.append(f"authority:{action}: level 2 row requires an approver")
+
+        audit_schema_path = schema_dir / "audit-event.schema.json"
+        if not audit_schema_path.is_file():
+            errors.append("audit-event: missing schema audit-event.schema.json")
+        else:
+            schema = json.loads(audit_schema_path.read_text(encoding="utf-8"))
+            jsonschema.Draft202012Validator.check_schema(schema)
         return errors
 
     def reference_errors(self) -> list[str]:
@@ -134,6 +176,14 @@ class Controlbook:
             "reference_errors": reference_errors,
             "valid": not schema_errors and not reference_errors,
         }
+
+    def authority_matrix(self) -> dict[str, Any]:
+        """The controlled authority matrix beside the three inventory files."""
+        return _read_json_object(self.root / "authority.json")
+
+    def schema_path(self, name: str) -> Path:
+        """Path to one controlled schema in the sibling schemas directory."""
+        return self.root.parent / "schemas" / name
 
     def versions(self) -> dict[str, str]:
         """Configuration versions, keyed with the object type for audit citations."""

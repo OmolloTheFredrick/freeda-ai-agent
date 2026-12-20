@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 from .safety import board_threshold_status, deterministic_flags
-from .workbook import build_sector_model
+from .workbook import build_excel_model
 
 
 def _parse_amount(text: str) -> float | None:
@@ -88,7 +89,7 @@ def deal_intake_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict
 
 
 def financial_model_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
-    """Build the deterministic structured workbook and one-page summary."""
+    """Build the deterministic formula-live workbook and one-page summary."""
     partner = inputs.get("partner figures and independent assumptions") or {}
     if isinstance(partner, dict) and "partner" in partner:
         independent = dict(partner.get("independent") or {})
@@ -97,9 +98,15 @@ def financial_model_handler(inputs: dict[str, Any], context: dict[str, Any]) -> 
         independent = inputs.get("independent assumptions") or {}
     parameters = inputs.get("CEO/CFO parameters file") or {}
     sector = str(inputs.get("sector") or "fisheries")
-    workbook = build_sector_model(sector=sector, partner=dict(partner or {}),
-                                  independent=dict(independent or {}),
-                                  parameters=dict(parameters or {}))
+    state_root = getattr(context.get("engine"), "state_root", None)
+    workbook_dir = (state_root / "workbooks") if state_root is not None else None
+    if workbook_dir is None:
+        import tempfile
+        workbook_dir = Path(tempfile.mkdtemp(prefix="ihsan-workbooks-"))
+    workbook = build_excel_model(
+        workbook_dir / "financial-model-001.xlsx", sector=sector,
+        partner=dict(partner or {}), independent=dict(independent or {}),
+        parameters=dict(parameters or {}))
     threshold = board_threshold_status(parameters)
     comparison = workbook["comparison"]
     summary = (
@@ -112,7 +119,7 @@ def financial_model_handler(inputs: dict[str, Any], context: dict[str, Any]) -> 
     )
     return {"outputs": [
         {"name": "live Excel workbook", "type": "workbook", "classification": "restricted",
-         "artifact": workbook, "text": "Structured workbook prototype; production Excel rendering is unresolved."},
+         "artifact": workbook, "text": "Formula-live .xlsx prototype with protected formula cells and a JSON calculation sidecar."},
         {"name": "one-page model summary", "type": "report", "classification": "confidential",
          "text": summary}],
         "record_writes": [{"register": "deal-files", "source_refs": ["model-prototype"], "row": {

@@ -126,6 +126,7 @@ Format follows the spec: question, finding, consequence.
 - `0234-ihsan-offline-persona-prototype.md` — the rev 0.2 controlbook now drives a local offline all-phase prototype (`freeda_core/ihsan_personas`): persona activation/narrowing, skill execution and consultation provenance, exact-artifact Level 2 approval, impossible Level 3 actions, single-writer registers, hash-chained audit and representative phase 0-9 workflows; production Graph/Excel/ERP/transcription/model-regression gaps remain explicit.
 - `0235-repo-structure-merge-regression-sweep.md` — the post-merge failures separated one real launcher-icon/package-metadata regression from stale exact-string tests; the newer repo-structure behaviour is preserved, `freeda-core` packages the Ihsan modules and declares `jsonschema`, and the four focused regression files pass 99 tests.
 - `0236-ihsan-persona-delivery-phase-docs.md` — the consolidated three-persona architecture and phase 0-9 production contract live in `IHSAN_PERSONA_DELIVERY_PLAN.md` plus `persona-phases/`; they are planning documents, while the offline prototype and production status remain recorded separately.
+- `0237-ihsan-controlplane-upgrade-prototypes.md` — the offline persona control plane now has authority/audit schemas, exact-approver enforcement, a real local formula-live `.xlsx` builder/validator, offline SharePoint permission enforcement, a vendor-independent model interface and a repeatable 15-check acceptance harness; live Graph/Excel/transcription/ERP/second-model gaps remain explicit.
 
 ## Template
 
