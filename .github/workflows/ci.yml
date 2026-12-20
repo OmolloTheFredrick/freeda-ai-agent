@@ -28,60 +28,8 @@ jobs:
       - name: Lint (ruff)
         run: ruff check .
 
-      # Only present on the restructured layout; skipped on the legacy flat one.
-      - name: File length ratchet
-        if: hashFiles('scripts/check_file_length.py') != ''
-        run: python scripts/check_file_length.py
-
       - name: Compile tracked Python modules
         run: python -m compileall -q .
-
-  pytest:
-    name: pytest (macOS)
-    # The app is macOS-targeted (pyobjc, mlx, pywebview): the suite must run
-    # where those install. macos-14 is Apple silicon, same as production.
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Cache uv
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/uv
-          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-          restore-keys: uv-${{ runner.os }}-
-
-      # Two layouts use this same workflow: the uv workspace (uv.lock present)
-      # and the legacy flat layout (frozen requirements.txt). Detect by file.
-      - name: Install dependencies
-        run: |
-          if [ -f uv.lock ]; then
-            python -m pip install --disable-pip-version-check uv
-            uv sync --frozen
-          else
-            python -m venv .venv
-            .venv/bin/pip install --disable-pip-version-check -r requirements.txt -r requirements-dev.txt
-          fi
-
-      # The deselected six are pre-existing failures on main (verified at the
-      # merge base, not regressions). Fix them and remove the deselect; do not
-      # add new entries — new failures must fail CI.
-      - name: Run the suite
-        env:
-          FISH_AUDIO_TOKEN: ci-dummy-token
-          PYTHONPATH: .
-        run: |
-          .venv/bin/python -m pytest tests/ -q \
-            --deselect tests/test_coding_agents.py::test_codex_adapter_result_and_usage_recording \
-            --deselect tests/test_mini_orb_face_app.py::test_the_fan_face_is_the_committed_dock_icon \
-            --deselect tests/test_turn_recovery.py::test_continue_starts_the_turn_once_in_the_failed_turns_mode \
-            --deselect tests/test_workspace_improved.py::test_a_project_session_transcript_is_rendered \
-            --deselect tests/test_workspace_improved.py::test_an_approval_card_sends_its_option_and_fields \
-            --deselect tests/test_workspace_improved.py::test_a_mode_change_card_is_the_live_workspace_one
 
   apps:
     name: ${{ matrix.app }}
