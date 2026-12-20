@@ -296,6 +296,11 @@ def _leaf_home():
     return importlib.import_module("freeda_app.surfaces.wsapi_home")
 
 
+def _leaf_career():
+    import importlib
+    return importlib.import_module("freeda_app.surfaces.wsapi_career")
+
+
 def _leaf_live():
     import importlib
     return importlib.import_module("freeda_app.surfaces.wsapi_live")
@@ -347,19 +352,19 @@ class WorkspaceApi:
     @staticmethod
     def _notification_action(*args, **kwargs): return _leaf_home()._notification_action(*args, **kwargs)
     # -- career (Home career widgets) -------------------------------------
-    def career_shortlist(self, *args, **kwargs): return _leaf_home().career_shortlist(self, *args, **kwargs)
-    def career_dismiss(self, *args, **kwargs): return _leaf_home().career_dismiss(self, *args, **kwargs)
-    def career_add_link(self, *args, **kwargs): return _leaf_home().career_add_link(self, *args, **kwargs)
-    def career_role_detail(self, *args, **kwargs): return _leaf_home().career_role_detail(self, *args, **kwargs)
-    def career_save_drafts(self, *args, **kwargs): return _leaf_home().career_save_drafts(self, *args, **kwargs)
-    def career_generate_insights(self, *args, **kwargs): return _leaf_home().career_generate_insights(self, *args, **kwargs)
-    def career_preview_form(self, *args, **kwargs): return _leaf_home().career_preview_form(self, *args, **kwargs)
+    def career_shortlist(self, *args, **kwargs): return _leaf_career().career_shortlist(self, *args, **kwargs)
+    def career_dismiss(self, *args, **kwargs): return _leaf_career().career_dismiss(self, *args, **kwargs)
+    def career_add_link(self, *args, **kwargs): return _leaf_career().career_add_link(self, *args, **kwargs)
+    def career_role_detail(self, *args, **kwargs): return _leaf_career().career_role_detail(self, *args, **kwargs)
+    def career_save_drafts(self, *args, **kwargs): return _leaf_career().career_save_drafts(self, *args, **kwargs)
+    def career_generate_insights(self, *args, **kwargs): return _leaf_career().career_generate_insights(self, *args, **kwargs)
+    def career_preview_form(self, *args, **kwargs): return _leaf_career().career_preview_form(self, *args, **kwargs)
     #: Live apply runs started from the UI, keyed by job id.
     _APPLY_THREADS: dict[str, Any] = {}
 
-    def career_apply_start(self, *args, **kwargs): return _leaf_home().career_apply_start(self, *args, **kwargs)
+    def career_apply_start(self, *args, **kwargs): return _leaf_career().career_apply_start(self, *args, **kwargs)
     @staticmethod
-    def _career_action(*args, **kwargs): return _leaf_home()._career_action(*args, **kwargs)
+    def _career_action(*args, **kwargs): return _leaf_career()._career_action(*args, **kwargs)
     def reminders_add(self, *args, **kwargs): return _leaf_home().reminders_add(self, *args, **kwargs)
     def reminders_done(self, *args, **kwargs): return _leaf_home().reminders_done(self, *args, **kwargs)
     def reminders_undo(self, *args, **kwargs): return _leaf_home().reminders_undo(self, *args, **kwargs)
