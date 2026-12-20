@@ -1,6 +1,6 @@
 """Native-session linking, turn journal and handoff for the code backends.
 
-Extracted from ``code_backend`` — one _cb().conversation shared by both backends:
+Extracted from ``code_backend`` — one conversation shared by both backends:
 the per-backend session ids, the oversized handoff tracking, the markdown
 turn journal and the handoff notice. Facade names are reached lazily through
 ``_cb()`` so this leaf is importable on its own.
@@ -75,7 +75,7 @@ def _backfill_model(data: dict[str, Any]) -> bool:
     """Add the Phase 3 session fields to every registry entry (idempotent).
 
     Project conversations get ``kind = project``; the physical canonical log is
-    the entry's one segment. Never touches a _cb().conversation log.
+    the entry's one segment. Never touches a conversation log.
     """
     changed = False
     for conv, entry in data.items():
@@ -144,7 +144,7 @@ def _entry(conv: Any = None) -> dict[str, Any]:
 
 
 def _native_session_ids(slot: Any) -> list[str]:
-    """All native sessions ever associated with one backend _cb().conversation."""
+    """All native sessions ever associated with one backend conversation."""
     if not isinstance(slot, dict):
         return []
     saved = slot.get("session_ids")
@@ -165,7 +165,7 @@ def session_for(conv: Any, backend: str, cwd: str = "") -> str:
 
 
 def session_ids_for(conv: Any, backend: str, cwd: str = "") -> list[str]:
-    """All native sessions ``backend`` has linked to this _cb().conversation."""
+    """All native sessions ``backend`` has linked to this conversation."""
     entry = _load_sessions().get(_conversation_id(conv)) or {}
     slot = (entry.get("backends") or {}).get(backend) or {}
     if cwd and slot.get("cwd") and _real(cwd) != slot["cwd"]:
@@ -191,10 +191,10 @@ def native_turns(conv: Any, backend: str) -> int:
 def link_session(conv: Any, backend: str, session_id: str, cwd: str = "") -> None:
     """Remember ``backend``'s native session id for ``conv``.
 
-    The **first** id a _cb().conversation's backend gets is pinned, so a later turn
+    The **first** id a conversation's backend gets is pinned, so a later turn
     that reports a *different* id (an in-flight turn, a stray subagent child, or
     a session ``adopt`` joined) cannot move the pointer off the session this
-    _cb().conversation is on. Only a deliberate switch --
+    conversation is on. Only a deliberate switch --
     :func:`set_backend_session` (the reader opening another session), or the
     OpenCode adapter's rotation / stale-session retry -- moves a pin.
     """
@@ -229,7 +229,7 @@ def register_session(conv: Any, backend: str, session_id: str, cwd: str = "") ->
 
     Like :func:`link_session`, the first id is pinned and a *different* id (an
     in-flight or stray turn) is ignored, so the pointer cannot drift off the
-    session the _cb().conversation is on.
+    session the conversation is on.
     """
     if not session_id:
         return
@@ -264,7 +264,7 @@ def set_backend_session(conv: Any, backend: str, session_id: str,
     whatever session a turn happened to use): the id is linked *and* pinned, so
     a later turn that reports a different id -- an in-flight turn, or a stray
     session :func:`adopt` joined -- can no longer move the pointer away. This is
-    the supported way to return a _cb().conversation to an already-linked session.
+    the supported way to return a conversation to an already-linked session.
     Returns the session now in use ("" when ``session_id`` is empty).
     """
     session_id = str(session_id or "")
@@ -366,7 +366,7 @@ def mark_oversized(conv: Any, backend: str, session_id: str) -> None:
 
     A rejected session can never be replayed -- every turn resends the whole
     history -- so future turns must not try it again: they start fresh instead.
-    Kept per _cb().conversation/backend and bounded to the most recent few ids.
+    Kept per conversation/backend and bounded to the most recent few ids.
     """
     if not session_id:
         return
@@ -421,7 +421,7 @@ def native_session_bytes(backend: str, session_id: str) -> int:
 def may_continue_latest(conv: Any) -> bool:
     """Whether OpenCode may ``--continue`` its latest session for ``conv``.
 
-    Only for conversations that predate the registry; a _cb().conversation Freeda
+    Only for conversations that predate the registry; a conversation Freeda
     started itself must never be joined to an unrelated OpenCode session.
     """
     return _conversation_id(conv) not in _load_sessions()

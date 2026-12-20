@@ -133,592 +133,6 @@ _panel_lock = threading.RLock()
 _warned: set = set()
 
 
-def attach(win: Any, widgets: Callable[[], List[Tuple[str, Any]]],
-           geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None,
-           orb_size: int = 131) -> None:
-    global window, _widgets, _geometry, _orb_size
-    window, _widgets, _geometry, _orb_size = win, widgets, geometry, orb_size
-
-
-def attach_surface(win: Any,
-                   geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None) -> None:
-    """Attach the window that carries the app fan."""
-    global surface, _surface_geometry
-    surface, _surface_geometry = win, geometry
-
-
-def attach_panel(win: Any,
-                 geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None) -> None:
-    """Attach the window that carries the prompt box (card + quick input)."""
-    global panelwin, _panel_geometry
-    panelwin, _panel_geometry = win, geometry
-
-
-def current_geometry() -> Optional[Tuple[int, int, int, int]]:
-    with _panel_lock:
-        if not _geometry:
-            return None
-        try:
-            return _geometry(panel_open, radial_open)
-        except TypeError:
-            return _geometry(panel_open)
-
-
-def _eval(win: Any, code: str) -> None:
-    if win is None:
-        return
-    try:
-        win.evaluate_js(code)
-    except Exception:
-        pass
-
-
-def _js(code: str) -> None:
-    """Run JS in the orb window."""
-    _eval(window, code)
-
-
-def _js_surface(code: str) -> None:
-    """Run JS in the app-fan window."""
-    if SPLIT:
-        _eval(surface, code)
-
-
-def _js_panel(code: str) -> None:
-    """Run the prompt-box JS in whichever window owns it."""
-    if SPLIT:
-        _eval(panelwin, code)
-    else:
-        _js(code)
-
-
-def _js_fan(code: str) -> None:
-    """Run the app-fan JS in whichever window owns it.
-
-    Split out, the fan is painted by the `surface` page; on the single window the
-    one window paints it, so the flag-off path must still receive these calls.
-    """
-    if SPLIT:
-        _eval(surface, code)
-    else:
-        _js(code)
-
-
-def _js_all(code: str) -> None:
-    """Run JS in every launcher window that exists."""
-    _js(code)
-    _js_surface(code)
-    _eval(panelwin, code)
-
-
-# ---------------------------------------------------------------------------
-# Panel: visibility rules and window geometry
-# ---------------------------------------------------------------------------
-def _want_panel() -> bool:
-    # A hide the user asked for wins over the automatic rules. Otherwise the
-    # prompt box follows state, focus and the linger timer. On the single-window
-    # launcher the fan and the box can still be up together; in the split
-    # launcher they are mutually exclusive (decision 0078).
-    if _panel_hidden:
-        return False
-    return bool(
-        _geometry is not None
-        and window is not None
-        and (_state in ("listening", "thinking", "speaking") or _mini_focused
-             or time.monotonic() < _linger_until)
-    )
-
-
-def _want_surface() -> bool:
-    """The fan window is only up while the app fan is showing."""
-    return bool(radial_open)
-
-
-def _want_panel_window() -> bool:
-    """The prompt-box window is only up while the box is showing."""
-    return bool(panel_open)
-
-
-def use_split(on: bool) -> None:
-    """Run the launcher as several windows: a fixed orb, a fan and the box."""
-    global SPLIT
-    SPLIT = bool(on)
-
-
-def _place() -> None:
-    """Fit the launcher to the current panel/fan state."""
-    if SPLIT and (surface is not None or panelwin is not None):
-        _place_surface()
-        _place_panel()
-    else:
-        _place_single()
-
-
-def _place_single() -> None:
-    """Fit the launcher window to the current panel/fan state.
-
-    Identical rects are skipped: the panel/fan toggles ask to settle more than
-    once, and each real resize makes the webview reflow and repaint the orb, so
-    re-asserting the same frame only adds flicker.
-    """
-    global _last_place
-    if window is None or _geometry is None:
-        return
-    try:
-        x, y, w, h = _geometry(panel_open, radial_open)
-    except TypeError:
-        x, y, w, h = _geometry(panel_open)
-    rect = (int(x), int(y), int(w), int(h))
-
-    def work() -> None:
-        global _last_place
-        if rect == _last_place:
-            return
-        try:
-            # One native frame change, anchored bottom-right, with both the
-            # synchronous display and the resize animation off (RESIZE_DISPLAYS,
-            # RESIZE_ANIMATES) so the orb keeps its screen corner instead of being
-            # painted at the window's top-left or sliding there.
-            try:
-                ns = _ns_window(window)
-                if ns is None:
-                    raise RuntimeError("native window unavailable")
-                from AppKit import NSMakeRect, NSScreen  # type: ignore
-                screen = NSScreen.screens()[0].frame()
-                cocoa_y = screen.origin.y + screen.size.height - (y + h)
-                ns.setFrame_display_animate_(
-                    NSMakeRect(screen.origin.x + x, cocoa_y, w, h),
-                    RESIZE_DISPLAYS, RESIZE_ANIMATES,
-                )
-            except Exception:
-                window.resize(w, h)
-                window.move(x, y)
-            _last_place = rect
-
-        except Exception as exc:
-            print(f"[panel] could not resize the launcher window: {type(exc).__name__}: {exc}", flush=True)
-
-    _on_main(work)
-
-
-def _place_surface() -> None:
-    """Fit the app-fan window to the current state.
-
-    The orb window never resizes (decision 0075); this window grows only for the
-    fan, always anchored bottom-right, and is ordered out while the fan is down,
-    so it never blocks clicks at rest. The prompt box has its own window
-    (decision 0078), so opening the box never resizes this one.
-    """
-    global _last_place, _surface_shown
-    if surface is None or _surface_geometry is None:
-        return
-    try:
-        x, y, w, h = _surface_geometry(False, radial_open)
-    except TypeError:
-        x, y, w, h = _surface_geometry(False)
-    rect = (int(x), int(y), int(w), int(h))
-    shown = _want_surface()
-
-    def work() -> None:
-        global _last_place, _surface_shown
-        ns = _ns_window(surface)
-        if not shown:
-            if ns is not None:
-                try:
-                    ns.orderOut_(None)
-                except Exception:
-                    pass
-            # An ordered-out window cannot hold key focus; dropping it here means
-            # a missing blur event cannot keep the prompt box "focused".
-            _key_windows.discard("surface")
-            _surface_shown = False
-            _last_place = None      # force a refit on the next show
-            return
-        if ns is not None:
-            try:
-                if rect != _last_place or not _surface_shown:
-                    from AppKit import NSMakeRect, NSScreen  # type: ignore
-                    screen = NSScreen.screens()[0].frame()
-                    cocoa_y = screen.origin.y + screen.size.height - (y + h)
-                    ns.setFrame_display_animate_(
-                        NSMakeRect(screen.origin.x + x, cocoa_y, w, h),
-                        RESIZE_DISPLAYS, RESIZE_ANIMATES,
-                    )
-                ns.setCollectionBehavior_(_BEHAVIOR)
-                ns.setLevel_(LEVEL_SURFACE)
-                ns.orderFrontRegardless()
-            except Exception as exc:
-                print(f"[panel] could not resize the launcher window: {type(exc).__name__}: {exc}", flush=True)
-                return
-        else:
-            try:
-                if rect != _last_place:
-                    surface.resize(w, h)
-                    surface.move(x, y)
-                surface.show()
-            except Exception as exc:
-                print(f"[panel] could not resize the launcher window: {type(exc).__name__}: {exc}", flush=True)
-                return
-        _last_place = rect
-        _surface_shown = True
-        # The orb shares the surface's bottom-right corner and must stay above
-        # it, so the card and the markers never paint over it.
-        orb = _ns_window(window)
-        if orb is not None:
-            try:
-                orb.setLevel_(LEVEL_ORB)
-                orb.orderFrontRegardless()
-            except Exception:
-                pass
-
-    _on_main(work)
-
-
-def _place_panel() -> None:
-    """Fit the prompt-box window to the current state.
-
-    The card and the quick input live here, separate from the fan and the orb
-    (decision 0078). The window is ordered out while the box is down, so it
-    never blocks clicks at rest, and it never overlaps the fan because the two
-    are mutually exclusive (opening one closes the other).
-    """
-    global _last_panel_place, _panel_shown
-    if panelwin is None or _panel_geometry is None:
-        return
-    try:
-        x, y, w, h = _panel_geometry()
-    except TypeError:
-        x, y, w, h = _panel_geometry(panel_open)
-    rect = (int(x), int(y), int(w), int(h))
-    shown = _want_panel_window()
-
-    def work() -> None:
-        global _last_panel_place, _panel_shown
-        ns = _ns_window(panelwin)
-        if not shown:
-            if ns is not None:
-                try:
-                    ns.orderOut_(None)
-                except Exception:
-                    pass
-            _key_windows.discard("panel")
-            _panel_shown = False
-            _last_panel_place = None      # force a refit on the next show
-            return
-        if ns is not None:
-            try:
-                if rect != _last_panel_place or not _panel_shown:
-                    from AppKit import NSMakeRect, NSScreen  # type: ignore
-                    screen = NSScreen.screens()[0].frame()
-                    cocoa_y = screen.origin.y + screen.size.height - (y + h)
-                    ns.setFrame_display_animate_(
-                        NSMakeRect(screen.origin.x + x, cocoa_y, w, h),
-                        RESIZE_DISPLAYS, RESIZE_ANIMATES,
-                    )
-                ns.setCollectionBehavior_(_BEHAVIOR)
-                ns.setLevel_(LEVEL_SURFACE)
-                ns.orderFrontRegardless()
-            except Exception as exc:
-                print(f"[panel] could not resize the prompt-box window: {type(exc).__name__}: {exc}", flush=True)
-                return
-        else:
-            try:
-                if rect != _last_panel_place:
-                    panelwin.resize(w, h)
-                    panelwin.move(x, y)
-                panelwin.show()
-            except Exception as exc:
-                print(f"[panel] could not resize the prompt-box window: {type(exc).__name__}: {exc}", flush=True)
-                return
-        _last_panel_place = rect
-        _panel_shown = True
-        # The orb must stay above the box, so the card never paints over it.
-        orb = _ns_window(window)
-        if orb is not None:
-            try:
-                orb.setLevel_(LEVEL_ORB)
-                orb.orderFrontRegardless()
-            except Exception:
-                pass
-
-    _on_main(work)
-
-
-def _expand() -> None:
-    _js_panel(f"setLog({json.dumps(_log_lines)})")
-    _js_panel(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
-    _js_panel(f"setBusy({json.dumps(_busy)})")
-    _js_panel(f"setRoute({json.dumps(_route)})")
-    _js_panel(f"setState({json.dumps(_state)})")
-    _js_panel("setPanel(true)")
-
-
-def _finish_collapse(generation: int) -> None:
-    with _panel_lock:
-        if not panel_open and generation == _panel_generation:
-            _place()
-
-
-def _finish_radial_close(generation: int) -> None:
-    # The fan retracts over ~.2 s; only refit the window to the orb once the
-    # markers are home, so the shrink cannot clip them mid-flight. A reopen
-    # before the timer fires bumps the generation, so the stale shrink is
-    # dropped instead of racing the growing window.
-    with _panel_lock:
-        if not radial_open and generation == _radial_generation:
-            _place()
-
-
-def _collapse(generation: int) -> None:
-    # The panel can close while the fan is still up, so the card has to be taken
-    # down and the window refitted to the fan alone.
-    _js_panel("setPanel(false)")
-    timer = threading.Timer(0.24, _finish_collapse, args=(generation,))
-    timer.daemon = True
-    timer.start()
-
-
-def refresh_panel() -> None:
-    global panel_open, _panel_generation
-    with _panel_lock:
-        want = _want_panel()
-        if want == panel_open:
-            return
-        panel_open = want
-        _panel_generation += 1
-        if on_layout:
-            threading.Thread(target=on_layout, daemon=True).start()
-        generation = _panel_generation
-        if want:
-            if SPLIT:
-                # The box and the fan have separate windows (decision 0078);
-                # opening the box retracts the fan so the two never overlap.
-                if radial_open:
-                    set_radial(False)
-                _place_panel()
-            else:
-                _place()
-            _expand()
-        else:
-            _collapse(generation)
-        if radial_open:
-            _place()
-
-
-def set_radial(opened: bool) -> bool:
-    """Show or hide the decorative app fan around the mini orb."""
-    global radial_open, _radial_generation, _panel_hidden
-    opened = bool(opened)
-    with _panel_lock:
-        if opened == radial_open:
-            return radial_open
-        radial_open = opened
-        _radial_generation += 1
-        generation = _radial_generation
-        if opened and SPLIT:
-            # The box and the fan are mutually exclusive (decision 0078): the
-            # fan takes the screen alone, so the box stays down until asked.
-            _panel_hidden = True
-    _js_fan(f"setRadial({json.dumps(opened)})")
-    refresh_panel()
-    if opened:
-        _place()
-    else:
-        # Keep the window at fan size while the markers retract, then refit to
-        # the orb: resizing in the same tick clipped the outer markers (see
-        # decision 0065). The panel collapse defers its refit the same way.
-        timer = threading.Timer(RADIAL_CLOSE_SECONDS, _finish_radial_close, args=(generation,))
-        timer.daemon = True
-        timer.start()
-    return radial_open
-
-
-def toggle_radial() -> bool:
-    return set_radial(not radial_open)
-
-
-def toggle_panel() -> bool:
-    """Flip the prompt box at the user's request (Ask marker, right click).
-
-    Opening counts as an explicit request, so the box shows even when the
-    automatic rules alone would not have brought it up; hiding it sticks until
-    the next toggle or the next prompt.
-    """
-    global _panel_hidden
-    with _panel_lock:
-        opening = not panel_open
-        _panel_hidden = not opening
-    if opening:
-        set_mini_focus(True)
-        if SPLIT:
-            focus_input()
-    else:
-        refresh_panel()
-    return opening
-
-
-# ---------------------------------------------------------------------------
-# Orb state, activity log, input
-# ---------------------------------------------------------------------------
-def set_state(name: str) -> None:
-    global _state, _linger_until
-    if name not in ("idle", "listening", "thinking", "speaking"):
-        return
-    with _panel_lock:
-        _state = name
-        linger = name == "idle" and _external_prompt
-        if linger:
-            _linger_until = time.monotonic() + LINGER_SECONDS
-    if linger:
-        timer = threading.Timer(LINGER_SECONDS, refresh_panel)
-        timer.daemon = True
-        timer.start()
-    _js_all(f"setState({json.dumps(name)})")
-    refresh_panel()
-
-
-def set_visual(name: str) -> str:
-    """Switch Freeda's look ("orb" or "face"). Returns the active look."""
-    global visual
-    name = (name or "").strip().lower()
-    if name in VISUALS:
-        visual = name
-        _js_all(f"setVisual({json.dumps(visual)})")
-    return visual
-
-
-def cycle_visual() -> str:
-    nxt = VISUALS[(VISUALS.index(visual) + 1) % len(VISUALS)]
-    print(f"[look] {nxt}", flush=True)
-    return set_visual(nxt)
-
-
-def begin_prompt(source: str) -> None:
-    global _external_prompt, _linger_until, _panel_hidden
-    with _panel_lock:
-        _external_prompt = source != "mini"
-        _linger_until = 0.0
-        # A new prompt brings the box back if the user had hidden it.
-        _panel_hidden = False
-
-
-def set_log(lines: List[str]) -> None:
-    global _log_lines
-    _log_lines = list(lines)
-    if panel_open:
-        _js_panel(f"setLog({json.dumps(_log_lines)})")
-
-
-def set_reply(text: str, error: bool = False, is_html: bool = False) -> None:
-    global _reply
-    _reply = (text or "", bool(error), bool(is_html))
-    if panel_open:
-        _js_panel(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
-
-
-def set_route(label: str) -> None:
-    global _route
-    _route = label or ""
-    if panel_open:
-        _js_panel(f"setRoute({json.dumps(_route)})")
-
-
-def set_busy(on: bool) -> None:
-    global _busy
-    _busy = bool(on)
-    if panel_open:
-        _js_panel(f"setBusy({json.dumps(_busy)})")
-
-
-def set_mini_focus(on: bool) -> None:
-    global _mini_focused, _focus_timer, _focus_generation
-    with _panel_lock:
-        _focus_generation += 1
-        generation = _focus_generation
-        if _focus_timer is not None:
-            _focus_timer.cancel()
-            _focus_timer = None
-        if on:
-            _mini_focused = True
-            refresh_panel()
-        else:
-            _focus_timer = threading.Timer(0.25, _finish_focus_loss, args=(generation,))
-            _focus_timer.daemon = True
-            _focus_timer.start()
-
-
-def activate(who: str = "orb") -> None:
-    """A press on the launcher: bring the prompt box up."""
-    _key_windows.add(who)
-    set_mini_focus(True)
-
-
-def report_focus(on: bool, who: str = "orb") -> None:
-    """Track which mini window holds key focus, without opening the box.
-
-    The box is opened by a press (``set_mini_focus``), not by focus itself, so
-    clicking the orb must not raise it. Moving between the orb window and the
-    surface window is not a loss of focus, so the box stays up while either one
-    is key (two-window launcher, decision 0075).
-    """
-    global _focus_timer, _focus_generation
-    with _panel_lock:
-        if on:
-            _key_windows.add(who)
-            if _focus_timer is not None:
-                _focus_timer.cancel()
-                _focus_timer = None
-            return
-        _key_windows.discard(who)
-        if _key_windows:
-            return
-        _focus_generation += 1
-        generation = _focus_generation
-        if _focus_timer is not None:
-            _focus_timer.cancel()
-        _focus_timer = threading.Timer(0.25, _finish_focus_loss, args=(generation,))
-        _focus_timer.daemon = True
-        _focus_timer.start()
-
-
-def _finish_focus_loss(generation: int) -> None:
-    global _mini_focused, _focus_timer
-    with _panel_lock:
-        if generation != _focus_generation:
-            return
-        _mini_focused = False
-        _focus_timer = None
-        refresh_panel()
-
-
-def on_loaded() -> None:
-    """Wire the orb page after it loads."""
-    _js(f"setOrbSize({int(_orb_size)})")
-    _js(f"setVisual({json.dumps(visual)})")
-    _js(f"setState({json.dumps(_state)})")
-
-
-def on_surface_loaded() -> None:
-    """Wire the app-fan page after it loads."""
-    _js_surface(f"setOrbSize({int(_orb_size)})")
-    _js_surface(f"setVisual({json.dumps(visual)})")
-    _js_surface(f"setState({json.dumps(_state)})")
-    _js_surface(f"setRadial({json.dumps(radial_open)})")
-    _place()
-
-
-def on_panel_loaded() -> None:
-    """Wire the prompt-box page after it loads."""
-    _js_panel(f"setOrbSize({int(_orb_size)})")
-    _js_panel(f"setVisual({json.dumps(visual)})")
-    _js_panel(f"setState({json.dumps(_state)})")
-    _js_panel(f"setLog({json.dumps(_log_lines)})")
-    _js_panel(f"setReply({json.dumps(_reply[0])}, {json.dumps(_reply[1])}, {json.dumps(_reply[2])})")
-    _js_panel(f"setBusy({json.dumps(_busy)})")
-    _js_panel(f"setRoute({json.dumps(_route)})")
-    _js_panel(f"setPanel({json.dumps(panel_open)})")
-    _place()
-
 
 # ---------------------------------------------------------------------------
 # Native window access
@@ -803,7 +217,7 @@ def apply(new_mode: int) -> None:
                 pass
 
     _on_main(work)
-    refresh_panel()
+    _facade().refresh_panel()
 
 
 def cycle() -> int:
@@ -820,7 +234,7 @@ def focus_input() -> None:
     if SPLIT:
         # Focus the input before the window is raised, so the caret is already
         # in place when the window becomes key.
-        _js_panel("var q = document.getElementById('q'); if (q) q.focus();")
+        _facade()._js_panel("var q = document.getElementById('q'); if (q) q.focus();")
 
     def work() -> None:
         try:
@@ -847,10 +261,10 @@ class Api:
         cycle()
 
     def toggle_radial(self) -> bool:
-        return toggle_radial()
+        return _facade().toggle_radial()
 
     def toggle_panel(self) -> bool:
-        return toggle_panel()
+        return _facade().toggle_panel()
 
     def ask(self, text: str) -> Dict[str, Any]:
         if on_ask is None:
@@ -882,18 +296,18 @@ class Api:
 
     def focus_changed(self, on: bool, who: str = "orb") -> None:
         if SPLIT:
-            report_focus(bool(on), who)
+            _facade().report_focus(bool(on), who)
         else:
-            set_mini_focus(bool(on))
+            _facade().set_mini_focus(bool(on))
 
     def activate(self, who: str = "orb") -> None:
-        activate(who)
+        _facade().activate(who)
 
     def cycle_visual(self) -> str:
-        return cycle_visual()
+        return _facade().cycle_visual()
 
     def set_visual(self, name: str) -> str:
-        return set_visual(name)
+        return _facade().set_visual(name)
 
 
 # ---------------------------------------------------------------------------
@@ -945,3 +359,32 @@ ORBCARD_PAGE = _role_page("orbcard")
 SURFACE_PAGE = _role_page("surface")
 PANEL_PAGE = _role_page("panel")
 PAGE = SINGLE_PAGE
+
+# Re-exported lazily (PEP 562): the leaf reaches module state back here —
+# including writes — so top-level imports would circularly break a direct leaf
+# import.
+_LEAF_NAMES = {'_collapse': 'freeda_app.surfaces.mini_orb_windows', '_eval': 'freeda_app.surfaces.mini_orb_windows', '_expand': 'freeda_app.surfaces.mini_orb_windows', '_finish_collapse': 'freeda_app.surfaces.mini_orb_windows', '_finish_focus_loss': 'freeda_app.surfaces.mini_orb_windows', '_finish_radial_close': 'freeda_app.surfaces.mini_orb_windows', '_js': 'freeda_app.surfaces.mini_orb_windows', '_js_all': 'freeda_app.surfaces.mini_orb_windows', '_js_fan': 'freeda_app.surfaces.mini_orb_windows', '_js_panel': 'freeda_app.surfaces.mini_orb_windows', '_js_surface': 'freeda_app.surfaces.mini_orb_windows', '_place': 'freeda_app.surfaces.mini_orb_windows', '_place_panel': 'freeda_app.surfaces.mini_orb_windows', '_place_single': 'freeda_app.surfaces.mini_orb_windows', '_place_surface': 'freeda_app.surfaces.mini_orb_windows', '_want_panel': 'freeda_app.surfaces.mini_orb_windows', '_want_panel_window': 'freeda_app.surfaces.mini_orb_windows', '_want_surface': 'freeda_app.surfaces.mini_orb_windows', 'activate': 'freeda_app.surfaces.mini_orb_windows', 'attach': 'freeda_app.surfaces.mini_orb_windows', 'attach_panel': 'freeda_app.surfaces.mini_orb_windows', 'attach_surface': 'freeda_app.surfaces.mini_orb_windows', 'begin_prompt': 'freeda_app.surfaces.mini_orb_windows', 'current_geometry': 'freeda_app.surfaces.mini_orb_windows', 'cycle_visual': 'freeda_app.surfaces.mini_orb_windows', 'on_loaded': 'freeda_app.surfaces.mini_orb_windows', 'on_panel_loaded': 'freeda_app.surfaces.mini_orb_windows', 'on_surface_loaded': 'freeda_app.surfaces.mini_orb_windows', 'refresh_panel': 'freeda_app.surfaces.mini_orb_windows', 'report_focus': 'freeda_app.surfaces.mini_orb_windows', 'set_busy': 'freeda_app.surfaces.mini_orb_windows', 'set_log': 'freeda_app.surfaces.mini_orb_windows', 'set_mini_focus': 'freeda_app.surfaces.mini_orb_windows', 'set_radial': 'freeda_app.surfaces.mini_orb_windows', 'set_reply': 'freeda_app.surfaces.mini_orb_windows', 'set_route': 'freeda_app.surfaces.mini_orb_windows', 'set_state': 'freeda_app.surfaces.mini_orb_windows', 'set_visual': 'freeda_app.surfaces.mini_orb_windows', 'toggle_panel': 'freeda_app.surfaces.mini_orb_windows', 'toggle_radial': 'freeda_app.surfaces.mini_orb_windows', 'use_split': 'freeda_app.surfaces.mini_orb_windows'}
+
+
+def __getattr__(name):
+    leaf = _LEAF_NAMES.get(name)
+    if leaf is not None:
+        import importlib
+        return getattr(importlib.import_module(leaf), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _facade():
+    import sys
+    mod = sys.modules.get(__name__)
+    if mod is not None:
+        return mod
+    g = _facade.__globals__
+
+    class _Shim:
+        def __getattr__(self, name):
+            if name in g:
+                return g[name]
+            return g["__getattr__"](name)
+
+    return _Shim()

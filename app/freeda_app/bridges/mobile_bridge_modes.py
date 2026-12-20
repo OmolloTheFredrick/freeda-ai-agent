@@ -35,7 +35,7 @@ try:
     _mb().assistant.configure(client=client, orb_window=lambda: None)
     _mb().log("Assistant configured successfully.")
 except Exception as e:
-    log(f"Failed to initialize LocalLMClient: {e}")
+    _mb().log(f"Failed to initialize LocalLMClient: {e}")
     client = None
 
 MODE_FILE = Path(os.environ.get("FREEDA_MOBILE_MODE_FILE")

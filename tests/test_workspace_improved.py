@@ -392,9 +392,10 @@ def test_completion_recovers_the_saved_final_reply_before_closing(improved):
     assert "updatedAt >= activeTurnStartedAt - 2000" in matcher
     done = js.split("else if (kind === 'done') {", 1)[1].split("else if (kind === 'mode')", 1)[0]
     assert "settleAssistantFromBridge.call(this, finishing, true)" in done
-    source = (ROOT / "app" / "freeda_app" / "surfaces" / "workspace.py").read_text()
-    run = source.split("    def _run(self, text: str) -> None:", 1)[1].split(
-        "    def set_mode(", 1)[0]
+    # ``_run`` lives in the extracted events leaf since the workspace split.
+    source = (ROOT / "app" / "freeda_app" / "surfaces" / "wsapi_events.py").read_text()
+    run = source.split("def _run(self, text: str) -> None:", 1)[1].split(
+        "def set_mode(", 1)[0]
     assert run.index("self._finish_chat_journal(\"error\" if error else \"complete\"") < run.index(
         "self._emit(\"done\", {})")
 

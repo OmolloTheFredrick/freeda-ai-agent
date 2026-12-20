@@ -79,6 +79,11 @@ def test_freeda_hands_the_orb_a_deferred_callback():
     # deferred helper and not ``_close_all`` itself.
     import inspect
 
+    # The implementation moved into extracted leaf modules; read them all.
     src = inspect.getsource(freeda)
-    assert "close_all=_close_all_soon" in src
+    for leaf in ("freeda_mains", "freeda_widget_loops", "freeda_widget_data",
+                 "freeda_layout", "freeda_mini_apps"):
+        mod = __import__(f"freeda_app.surfaces.{leaf}", fromlist=["x"])
+        src += inspect.getsource(mod)
+    assert "close_all=_close_all_soon" in src or "close_all=_facade()._close_all_soon" in src
     assert "close_all=_close_all," not in src

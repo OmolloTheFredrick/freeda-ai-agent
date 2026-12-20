@@ -1,9 +1,4 @@
 {
  "_comment": "File-length ratchet pins (2026-12-20). Grandfathered files may only shrink; regenerate downward with scripts/check_file_length.py --shrink. Never raise a pin.",
- "pins": {
-  "app/freeda_app/runtime/local_qwen_client.py": 3548,
-  "app/freeda_app/surfaces/freeda.py": 2009,
-  "app/freeda_app/surfaces/mini_orb.py": 947,
-  "app/freeda_app/surfaces/workspace.py": 6172
- }
+ "pins": {}
 }

@@ -482,7 +482,7 @@ def patch(conv: Any, **fields: Any) -> dict[str, Any]:
 
     Phase 5's counterpart to :func:`freeda_sessions.patch`: segments, active
     segment, compaction records, pinned items and the pending hand-over live on
-    the same entry. Saved atomically by :func:`_facade()._save_sessions`.
+    the same entry. Saved atomically by :func:`_save_sessions`.
     """
     with _facade()._sessions_lock:
         data = _facade()._load_sessions()

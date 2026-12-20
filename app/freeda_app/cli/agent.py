@@ -289,7 +289,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
     # carries only a "continuing" warning on stderr; this is the real reason.
     provider_error = ""
     # Whole text already reported per text/reasoning part, so a cumulative
-    # re-send is reduced to its new suffix (see ``_facade()._part_delta``).
+    # re-send is reduced to its new suffix (see ``_part_delta``).
     text_seen: dict[str, str] = {}
     reason_seen: dict[str, str] = {}
     # The prompt's own session id, taken from the first session the run reports.
@@ -325,7 +325,7 @@ async def stream_opencode(prompt: str, model: ModelConfig, cont: bool,
         session_id = event.get("sessionID") or event.get("session_id")
         if session_id and not _facade()._child_session_update(event):
             # First-wins: the run's own session is the first id it reports; any
-            # later id belongs to a subagent child (see ``_facade()._child_session_update``).
+            # later id belongs to a subagent child (see ``_child_session_update``).
             if not root_session_id:
                 root_session_id = str(session_id)
                 yield ("session", root_session_id)
@@ -578,7 +578,7 @@ async def chat(prompt: str, session, tools, model, debug: bool = False) -> str:
     Routes to `opencode run` for the opencode provider, and to the PyClaw
     agent loop for every other provider (lmstudio, tokenharbor, openrouter).
     Returns the concatenated visible assistant text, with reasoning blocks
-    stripped by _facade().ReasoningFilter.
+    stripped by ReasoningFilter.
     """
     if _facade()._is_opencode(model):
         full_text = ""

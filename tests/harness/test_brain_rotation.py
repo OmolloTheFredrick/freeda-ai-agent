@@ -283,7 +283,12 @@ b_src = "".join(
     (repo / "app" / "freeda_app" / "runtime" / f).read_text()
     for f in ("brains.py", "brains_config.py", "brains_chains.py", "brains_health.py",
               "brains_usage.py", "brains_probe.py"))
-l_src = (repo / "app" / "freeda_app" / "runtime" / "local_qwen_client.py").read_text()
+l_src = "".join(
+    (repo / "app" / "freeda_app" / "runtime" / f).read_text()
+    for f in ("local_qwen_client.py", "lqc_util.py", "lqc_transcript.py", "lqc_ratelimit.py",
+              "lqc_providers.py", "lqc_sessions.py", "lqc_timeout.py", "lqc_memory.py",
+              "lqc_direct.py", "lqc_summarize.py", "lqc_tools.py", "lqc_drain.py",
+              "lqc_pyclaw.py", "lqc_chat.py"))
 check("order ranks by recorded usage", "_usage_rank" in b_src)
 check("a 429 feeds the usage pool", "_record_usage_reset" in b_src)
 check("the rotation loop re-consults health each pass",

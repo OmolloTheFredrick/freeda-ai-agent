@@ -1,7 +1,7 @@
 """The window API objects for the media surfaces.
 
 Extracted wholesale from ``media_player`` — the pywebview js-api classes the
-pages call into. The shared _mp().HUB singleton, helpers and constants resolve
+pages call into. The shared HUB singleton, helpers and constants resolve
 lazily through ``_mp()`` so patching on the facade keeps working.
 """
 from __future__ import annotations

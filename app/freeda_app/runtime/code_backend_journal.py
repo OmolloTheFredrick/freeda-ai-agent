@@ -31,7 +31,7 @@ def append_turn(conv: Any, backend: str, role: str, content: str,
                 ts: Optional[float] = None, reasoning: str = "",
                 blocks: Optional[list[dict[str, Any]]] = None,
                 prompt_details: Optional[dict[str, Any]] = None) -> int:
-    """Append one message to the _cb().conversation's canonical log; return its index."""
+    """Append one message to the conversation's canonical log; return its index."""
     text = str(content or "").strip()
     if role == "user":
         # The canonical log is what the owner reads back and what a hand-off
@@ -68,7 +68,7 @@ def append_turn(conv: Any, backend: str, role: str, content: str,
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
         except OSError as exc:
-            print(f"[code] could not append _cb().conversation log: {exc}", flush=True)
+            print(f"[code] could not append conversation log: {exc}", flush=True)
             return 0
         entry["turns"] = int(entry.get("turns") or 0) + 1
         _cb()._save_sessions(_cb()._load_sessions())
@@ -76,7 +76,7 @@ def append_turn(conv: Any, backend: str, role: str, content: str,
 
 
 def read_turns(conv: Any) -> list[dict[str, Any]]:
-    """Every message in the _cb().conversation's canonical log, oldest first."""
+    """Every message in the conversation's canonical log, oldest first."""
     rows: list[dict[str, Any]] = []
     try:
         text = _log_path(conv).read_text(encoding="utf-8", errors="replace")
@@ -230,12 +230,12 @@ def handoff(conv: Any, backend: str, *, full: bool = False,
     """
     if full:
         rows = read_turns(conv)
-        header = ("Here is this Freeda _cb().conversation so far (it may have run on "
+        header = ("Here is this Freeda conversation so far (it may have run on "
                   "another agent or an earlier session); continue from it:")
     else:
         rows = _cb()._unseen(conv, backend)
         header = ("The user switched code agents. Here is the part of this same "
-                  "Freeda _cb().conversation that happened on another agent:")
+                  "Freeda conversation that happened on another agent:")
     if not rows:
         return "", 0, []
     origins = sorted({str(r.get("backend") or "freeda") for r in rows} - {backend})
@@ -276,7 +276,7 @@ def handoff_notice(count: int, origins: list[str], full: bool) -> dict[str, str]
     """The transcript chip shown when a backend is caught up on missed turns."""
     names = {"opencode": "OpenCode", "copilot": "Copilot", "codex": "Codex"}
     where = " and ".join(names.get(o, o.title()) for o in origins) or "earlier turns"
-    label = f"Caught up from {where}" if origins or not full else "Restored _cb().conversation context"
+    label = f"Caught up from {where}" if origins or not full else "Restored conversation context"
     return {"tone": "info", "icon": "history", "label": label,
             "detail": f"{count} message{'s' if count != 1 else ''} replayed"}
 
