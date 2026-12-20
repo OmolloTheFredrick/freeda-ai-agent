@@ -335,3 +335,20 @@ Ordered by risk, each its own branch + owner approval:
   harnesses green; `check_file_length.py` reports 484 files, 0 pins. Commit
   `be1a586` on `feat/repo-structure`. **R4's file-length goal is met: every
   Python file in the repository is under 700 lines.**
+
+- **2026-12-20 (merge validation on `feat/ihsan-persona-controlbook`):** merging
+  `feat/repo-structure` into the Ihsan persona branch exposed one real migration
+  regression plus stale pre-refactor test literals. The launcher face lookup still
+  probed only beside `surfaces/freeda.py` even though the committed avatar is package
+  data, and `FREEDA_IDENTITY` named a non-existent `.png`; `_launcher_face_uri` now
+  uses `Identity.icon_path()` and the committed `freeda-avatar.jpg` fallback. The
+  workspace-improved, turn-recovery and Codex failures were newer behaviour whose
+  tests still pinned old exact strings/event order; the tests now pin the current
+  semantics instead. `freeda-core` also declared neither the controlbook validator's
+  `jsonschema` dependency nor the two Ihsan subpackages in its setuptools package
+  list; both are fixed and verified in a wheel build. The six fixed tests are no
+  longer deselected in CI, and the pytest job syncs all workspace packages after a
+  dry run showed the root-only sync installed only six dev-tool packages. Decision
+  0235 records the sweep. Verification: the four focused regression files **99 passed**; full suite
+  **1,821 passed / 6 failed → 1,827 passed**; ruff clean on touched files;
+  `check_file_length.py` clean (**532 files**, zero pins).

@@ -1,3 +1,12 @@
+## 2026-12-20 — ihsan: offline all-phase persona prototype and repo-structure merge validation
+
+- Why: the owner asked for every phase of the Ihsan persona plan on `feat/ihsan-persona-controlbook`, with `feat/repo-structure` merged rather than either branch's work discarded.
+- What changed: merged the repository-structure branch, then added `freeda_core/ihsan_personas`: a local offline controlbook loader, persona runtime, skill engine, authority service, register store, hash-chained audit journal, mock integration plane, structured workbook prototype and representative phase 0-9 workflows. Added `docs/ihsan/IHSAN_PERSONA_PROTOTYPE.md`, decisions 0234/0235 and targeted tests. The merge sweep fixed the launcher's package-asset icon lookup, corrected the committed avatar filename, aligned stale tests with the newer workspace/turn-recovery/prompt-provenance behaviour, removed the six corresponding CI deselections, made the CI pytest job sync all workspace packages, declared `jsonschema` for `freeda-core`, and packaged both Ihsan core modules.
+- Flags: none added. The persona package is offline and not wired into a live Freeda surface; it runs only when imported or invoked directly. Existing flag-off behaviour is unchanged.
+- Verification (2026-12-20): all-phase CLI **phases 0-9 complete**, audit chain valid with **75 entries**; targeted persona tests **15 passed**; focused merge-regression files **99 passed**; full suite **1,821 passed / 6 failed → 1,827 passed**; evals `eval_memory` **41/41** and `eval_recall` **11/11**; `ruff` clean on touched implementation/test files; `scripts/check_file_length.py` clean (**532 files**); a `freeda-core` wheel build included both Ihsan packages and the `jsonschema` dependency.
+- Rollback: revert the prototype/documentation and merge-regression commits. The launcher icon fix is not live in an already-running launcher until the owner restarts that process.
+- References: decisions 0234 and 0235.
+
 ## 2026-12-20 — docs: complete Ihsan controlbook schema metadata
 
 - Why: rechecking the first controlbook artifacts against the original plan showed that the schemas validated the inventory but did not yet represent controlled-configuration versions, explicit core instructions or output-template provenance.
