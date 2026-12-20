@@ -1,3 +1,12 @@
+## 2026-12-20 — docs: ground the Ihsan persona demo implementation plan
+
+- Why: the owner asked what is needed to build a demo covering the three Ihsan personas and requested that plan as an implementation document grounded in this repository.
+- What changed: added `docs/ihsan/IHSAN_PERSONA_DEMO_IMPLEMENTATION.md`, mapping existing `ihsan_demo` and `ihsan_personas` modules to a staged integration plan, synthetic scenario, control tests, rehearsal boundary, and explicit non-goals. Linked it from the Ihsan docs index. Decision 0241 records the reuse-first approach.
+- Flags: documentation only; no runtime flags or behaviour changed. Existing demo/live/model flags remain untouched and default-off.
+- Verification (2026-12-20): manually checked referenced modules, CLI entry points and flag boundaries against the current branch; `git diff --check` passed. Baseline full suite: **1,841 passed / 1 failed** (known time-of-day calendar fixture failure in `tests/test_workspace_improved_home.py::test_home_html_renders_the_calendar_agenda`); evals `eval_memory` **41/41**, `eval_recall` **11/11**. No runtime code changed, so checks were not rerun after the documentation edit.
+- Rollback: revert this documentation-only change.
+- References: decision 0241.
+
 ## 2026-12-20 — fix(workspace): restore career leaf runtime imports
 
 - Why: the PR Python static check failed after the career surface extraction because `wsapi_career.py` used `json` and `Optional` without importing them. Existing tests missed the cached-form and JSON-string override branches.
@@ -3602,4 +3611,3 @@ kept here so the next entry can close them.
   rather than leaving it running. **UNKNOWN:** why the UI's 600 s error did not
   terminate the run — the timestamps prove it kept executing, the mechanism is
   not logged.
-

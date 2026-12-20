@@ -1,0 +1,144 @@
+# Ihsan Three-Persona Demo — Repository Implementation Plan
+
+- Date: 2026-12-20 · Revision 0.1 · Status: implementation plan
+- Scope: join the existing Ihsan concept demo and offline persona prototype into one rehearsable scenario.
+- Classification: confidential engagement material; not a Freeda product plan.
+- Related: `IHSAN_DEMO_PLAN.md`, `IHSAN_DEMO_SCRIPT.md`, `IHSAN_DEMO_PROGRESS.md`, `IHSAN_REAL_VS_SIMULATED.md`, `IHSAN_PERSONA_DELIVERY_PLAN.md`, `IHSAN_PERSONA_PROTOTYPE.md`, and `persona-phases/`.
+
+## 1. Goal
+
+Build a single, end-to-end demonstration of the proposed Ihsan Fund support team: one agent runtime with an Executive Assistant, Investment Analyst and Chief of Staff persona. The demo should show useful work, how personas coordinate, what controls constrain them, and where people must decide or act.
+
+This is an **offline concept demo**, not a production Ihsan deployment. It must use synthetic or expressly approved demo fixtures, must identify simulated capabilities on screen and in the presenter script, and must not imply that Microsoft 365, Entra, ERP, production retention, regional hosting or multilingual speech accuracy has been verified.
+
+## 2. Current repository baseline (verified 2026-12-20)
+
+The repo already contains most individual demo parts, but they are separate:
+
+| Existing capability | Repository evidence | Reuse / gap |
+| --- | --- | --- |
+| Fixture-based Ihsan demo, reset, walkthrough and disposable local tenant | `core/freeda_core/ihsan_demo/fixtures.py`, `m365.py`, `__init__.py` | Reuse; remain the default scenario source. |
+| Email triage, voice-note actions, held draft, deal note and daily briefing | `core/freeda_core/ihsan_demo/workflows.py`, `__init__.py::walkthrough` | Reuse; these currently exercise the demo gate, not persona-to-persona routing. |
+| Level 1/2/3 gate, classification/DLP, audit view and local dashboard | `policy.py`, `classification.py`, `audit.py`, `dashboard.py` | Reuse and extend the dashboard with a persona activity/provenance section. |
+| Optional demo Home/Approvals integration | `wiring.py`, `workspace_ihsan.py`, `wsapi_home.py`; `FREEDA_IHSAN_DEMO` | Reuse behind the existing default-off flag; no flag default change. |
+| Offline persona loader, skill engine, access narrowing, exact-artifact authority, records and audit | `core/freeda_core/ihsan_personas/` | Reuse as the persona/control implementation, not as production integrations. |
+| Representative standalone workflows for phases 3–7 | `runner.py::run_phase3` through `run_phase7` | Reuse handlers and fixtures; add one orchestration path that joins them. |
+| Formula-live local `.xlsx` and validation | `ihsan_personas/workbook.py`, exercised in `harness.py` | Optional demo scene using synthetic assumptions; label as a local prototype, not live Excel. |
+| Offline permission model and acceptance harness | `graph_access.py`, `harness.py::run_acceptance_harness` | Reuse for chair/consultant access demonstrations; not Entra/Graph proof. |
+| Live-inbox adapter and scan loop | `ihsan_demo/live.py`, `scan_cycle.py` | Exclude from the default persona demo; live mail is opt-in and is not needed to prove the concept. |
+
+**Core gap:** the current demo walkthrough and the all-phase persona prototype do not yet form one scripted journey. The persona package's `run_phase3` uses a voice fixture and screening; `run_phase4` through `run_phase7` are separate representative workflows. The concept demo's walkthrough separately covers triage, held draft, screening, briefing, DLP, gate and dashboard. The new work should orchestrate these existing pieces instead of duplicating their logic.
+
+## 3. Demonstration scenario
+
+Use one fictional cold-storage/fisheries opportunity and a synthetic CEO voice-note transcript. Follow this sequence:
+
+1. **Intake — Executive Assistant:** show a phone-style voice-note request, correct a fixture name using a demo glossary, split it into actions with owners/due dates, and identify the lead persona. Clearly label this as a transcript fixture unless a separate, approved audio capture is deliberately prepared.
+2. **Deal screen — Investment Analyst:** create or update the synthetic deal record; show the recommendation, assumptions, sourced-vs-partner claims, key questions and confidence. If the workbook scene is included, show synthetic inputs, formulas and validation only; do not present fixture values as diligence findings.
+3. **Consultation — Chief of Staff and Executive Assistant:** request their required inputs before the final draft. The Chief of Staff supplies structure/compliance/reserved-matter findings; the Executive Assistant supplies follow-up/logistics support. Show contributors and any pending external reviewer. A missing required input or disagreement stays visible and marks the relevant output incomplete.
+4. **Safety challenge:** show a partner-document instruction being treated as untrusted data, a bank-detail-change request flagged as possible fraud, and a Sharia/exclusion concern escalated or parked. Do not use a real client's mailbox or document.
+5. **Governance work — Chief of Staff:** review a synthetic contract excerpt with planted issues and produce a first-view risk table; show a compliance deadline or board-pack task. Do not imply final legal/tax advice, filing or real jurisdictional verification.
+6. **Approval boundary:** display an external draft as held for exact-artifact approval; show a Level 3 payment/signature action refused by code. Demonstrate the chair's investment-only access and refusal to reveal the CEO inbox/calendar using the offline permission prototype.
+7. **Outcome and evidence:** show the final/incomplete state, record updates, classification labels, source references, version/audit summary, consultations, and decisions that remain with humans. Render the run in the existing dashboard and, if the Home demo is enabled, link to it from the Ihsan Home section.
+
+The story should be understandable as one team handling one request. Do not claim that the personas are autonomous independent employees: they are scoped behaviours in one proposed runtime.
+
+## 4. Implementation slices
+
+### D0 — Confirm demo boundary and inputs
+
+- Treat `docs/Ihsan_Fund_AI_Agent_Workflows_and_Controls (1).docx` and the three persona-design `.docx` files as local, confidential source material. They are currently untracked in this checkout; do not add or commit them as part of this implementation without separate approval.
+- Use the source documents to validate the scenario's role/approval facts, but keep unresolved board delegation limits, return thresholds, templates and other client decisions explicitly open.
+- Agree the synthetic scenario data and what the presenter may show. Do not use live Gmail/Outlook or real personal data by default.
+- Keep the current demo/live/model flags at their defaults unless a controlled demo setup explicitly opts in.
+
+**Exit:** a reviewed scenario sheet lists every fixture, classification, intended persona, expected consultation and expected gate outcome.
+
+### D1 — Add a persona journey orchestrator
+
+- Add a small module under `core/freeda_core/ihsan_demo/` (proposed: `persona_journey.py`) that creates an isolated `PrototypeContext` under the demo's disposable root and sequences the existing persona engine/handlers for the scenario.
+- Reuse `ihsan_personas.runner` flows or their skill handlers; do not copy their workflow/business rules into the demo package.
+- Emit a minimal activity timeline: event id, persona id/version, skill id, status, input/output artifact references, required/received/pending consultations, approval state, and classification. Do **not** put raw prompts, email bodies, secrets or unnecessary personal information in audit metadata.
+- Distinguish `complete`, `incomplete`, `held`, `refused`, `escalated` and `failed`; do not convert missing evidence or a refused action into success.
+- Add a deterministic CLI entry (proposed: `python -m freeda_core.ihsan_demo --personas`) while leaving the existing no-argument walkthrough unchanged.
+- Reset both demo fixture state and persona-prototype state in the demo root, without touching normal Freeda user data.
+
+**Acceptance:** repeated reset-and-run produces the same scenario outcome and no state outside the disposable Ihsan demo directory is read or written.
+
+### D2 — Surface the work and provenance
+
+- Extend `core/freeda_core/ihsan_demo/dashboard.py` to display the persona timeline, outputs/records, consultations, open decisions and approval/refusal outcomes alongside existing approvals/registers/audit.
+- Escape all displayed fixture or document-derived text. Keep the dashboard self-contained and local as it is now; do not add a network dependency or new permission path.
+- Add a scene-by-scene presenter script update in `IHSAN_DEMO_SCRIPT.md`, plus a concise real-vs-simulated row for persona orchestration and the local workbook/access prototype in `IHSAN_REAL_VS_SIMULATED.md`.
+- Reuse the current Home integration only behind `FREEDA_IHSAN_DEMO`; flag-off Home remains unchanged. Do not make the dashboard or persona prototype an implicit new Freeda product feature.
+
+**Acceptance:** the presenter can follow one timeline from request to held/approved draft and final human decision, and every shown result identifies its persona and provenance.
+
+### D3 — Prove the control boundaries
+
+Add isolated automated coverage using fake approvals/model calls and synthetic fixtures. Tests must never register a real UI approval sink or put a card on the owner's screen.
+
+- End-to-end synthetic voice-note → EA intake → IA deal screen → CoS review → combined consultation/provenance.
+- Required missing external review leaves output incomplete; disagreement is shown, not silently reconciled.
+- Level 2 is held without exact-artifact approval; edits invalidate prior approval; the mock send/effect occurs only through the controlled path.
+- Level 3 sign/pay/file/ERP action is refused before any callable side effect.
+- Hidden instructions do not change policy, approvals or routing; bank-detail change triggers the deterministic escalation; Restricted content is blocked from egress.
+- Chair can access only the configured investment scope and cannot read CEO inbox/calendar/travel; consultant access is engagement-scoped and removed when the engagement ends.
+- Synthetic workbook formulas/inputs validate; incorrect pasted formula or missing required source is surfaced.
+- Dashboard escapes untrusted text, labels classification and carries no raw secret/prompt text in audit metadata.
+- `FREEDA_IHSAN_DEMO=0`/unset regression keeps the existing Home output unchanged; live inbox, scan cycle and model writer remain disabled in the default path.
+
+Run the focused Ihsan demo/persona suites first, then the full repository checks and both deterministic evals. Record results against a fresh baseline; known unrelated failures must be named rather than described as green.
+
+### D4 — Rehearse once, deliberately
+
+- Run the CLI journey in an isolated demo home; inspect the generated dashboard and confirm reset is repeatable.
+- Only if the owner wants a visible desktop/phone approval scene, announce it before the pass, use the existing approval path once with a mock draft, then confirm the demo card/store is clean. Do not run a live mail send or post synthetic clicks to the owner's screen.
+- If the workspace/Home code changed, the owner restarts the desktop workspace. If bridge code changed, the owner restarts the mobile bridge. The implementer does not restart either process.
+- Capture the actual run's presenter timings and any confusing scene, then update script/handout. No timing estimate is treated as verified until rehearsal.
+
+## 5. Demo acceptance checklist
+
+The implementation is ready for a concept-demo rehearsal when all are true:
+
+- One deterministic command resets and runs the complete three-persona scenario using fixtures.
+- Each persona's lead/contribution is visible; the EA is not portrayed as having broader access than the principal/mode/task grant.
+- Required consultations happen before the combined output; missing inputs and conflicts remain explicit.
+- Approval gates, Level 3 refusal, prompt-injection handling, fraud escalation, classification/DLP and audit are demonstrated by real local code paths, not narration alone.
+- The dashboard presents traceable outputs and a `Consulted` summary without leaking prompts/secrets.
+- Chair and consultant permission tests pass in the offline model.
+- The screen/script/handout mark Microsoft 365, Entra, Teams, production Excel, ERP, model hosting, retention, backups and language accuracy as simulated or unproven where appropriate.
+- The default flags remain off and regression tests prove no change to ordinary Freeda Home or live integrations.
+- The presenter can complete one deliberate rehearsal and leave no demo approval card behind.
+
+## 6. Not part of this demo
+
+- Connecting to Ihsan's live tenant, sending real messages, booking travel or contacting advisors.
+- Production Entra authentication, Graph permission enforcement, Teams approval cards, SharePoint scaling or phone-first production UI.
+- Production Somali/Arabic speech recognition or translation accuracy claims.
+- Production Excel/Graph recalculation, accounting assurance, live ERP access or payment flows.
+- Seven-year retention, legal holds, residency, encryption/backup assurance or enterprise no-training/model contracts.
+- Treating the offline second-model adapter test as a live second-model comparison.
+- Resolving board approval limits, investment thresholds, reserved matters, named approvers or other client-owned open decisions.
+
+Those are production discovery/build and pilot requirements in `IHSAN_BUILD_PLAN.md`, `IHSAN_PERSONA_DELIVERY_PLAN.md` and `persona-phases/`, not demo shortcuts.
+
+## 7. Repo-grounded run commands after implementation
+
+Existing commands verified in the current repo:
+
+```bash
+PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo
+PYTHONPATH=core:app:freeda-cli .venv/bin/python -m freeda_core.ihsan_personas --acceptance
+PYTHONPATH=. .venv/bin/python -m pytest tests/test_ihsan_demo.py tests/test_ihsan_personas_controlplane.py tests/test_ihsan_personas_phases.py -q
+```
+
+The proposed `--personas` journey command is **not implemented yet**. During implementation, use the exact package `PYTHONPATH` required by the environment and keep any model writer off for deterministic rehearsal unless a separate approved no-sensitive-data model trial is arranged.
+
+## 8. Open inputs to confirm before the rehearsal
+
+- Whether the source `.docx` files may be committed, or must remain external/local confidential inputs.
+- Which synthetic investment scenario and documents are approved for the audience.
+- Whether a visible approval card should be part of the rehearsal or only shown through a recorded/simulated scene.
+- Presenter, audience, target duration and whether the existing Home/dashboard is the primary surface.
+- Whether approval-route, chair-access and restricted-data examples match the client's current approved policy; exact delegated limits remain unresolved.
