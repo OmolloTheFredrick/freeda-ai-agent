@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-import freeda_sessions
+from freeda_app.runtime import freeda_sessions
 from freeda_core import archive, compaction, recall, segment, session_model
 
 

@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-import brief_tools
+from freeda_app.tools import brief_tools
 from freeda_core import access, brief, paths
 
 
@@ -76,14 +76,13 @@ def test_compose_uses_the_injected_sources():
     assert "5 waiting" in data["headline"]
 
 
-def test_render_has_the_five_lines():
+def test_render_has_the_four_lines():
     text = brief.render(brief.compose(now=_eat(2026, 12, 16, 9), sources=_sources()))
     assert "**Approvals:** 5 waiting (2 actions, 3 proposals)." in text
     assert "**Inbox:** 3 priority threads awaiting review." in text
     assert "**Calendar:** 2 sessions today, the first at 10:30." in text
-    assert ("**Career Discovery:** 5 matches today. Top: Senior AI Engineer @ "
-            "TechCorp (9.2). 3 drafts ready.") in text
     assert "**Yesterday's Reflection:** 14 turns." in text
+    assert "Career Discovery" not in text
 
 
 def test_calendar_failure_is_surfaced_not_hidden():
@@ -92,10 +91,12 @@ def test_calendar_failure_is_surfaced_not_hidden():
     assert "**Calendar:** unavailable (Google)." in text
 
 
-def test_career_without_matches_says_so():
+def test_the_brief_has_no_career_line():
+    """The demo drops the career line; a career source does not reappear in the text."""
     text = brief.render(brief.compose(now=_eat(2026, 12, 16, 9), sources=_sources(
         career=lambda: {"ready": True, "matches": 0, "new": 4, "top": "", "drafts": 1})))
-    assert "no role met the threshold today (4 new postings). 1 draft ready." in text
+    assert "Career Discovery" not in text
+    assert "matches today" not in text
 
 
 def test_render_degrades_per_section():
@@ -105,7 +106,6 @@ def test_render_degrades_per_section():
         reflection=lambda: {"ready": False, "turns": 0, "learned": "", "open": 0}))
     text = brief.render(data)
     assert "unavailable" in text
-    assert "no briefing today" in text
     assert "none saved" in text
 
 
@@ -113,7 +113,7 @@ def test_render_degrades_per_section():
 # The writer
 # ---------------------------------------------------------------------------
 def test_approvals_section_reads_cards_and_proposals(monkeypatch):
-    import approvals
+    from freeda_app.runtime import approvals
     from freeda_core import mem
 
     monkeypatch.setattr(approvals.BROKER, "pending_count", lambda: 2, raising=False)
@@ -124,7 +124,7 @@ def test_approvals_section_reads_cards_and_proposals(monkeypatch):
 def test_pending_count_tracks_a_live_request():
     import threading
 
-    import approvals
+    from freeda_app.runtime import approvals
 
     broker = approvals.ApprovalBroker()
     seen = {}
@@ -231,15 +231,62 @@ def _write_today_brief() -> None:
         "Top: Senior AI Engineer @ TechCorp (9.2).\n")
 
 
+def _write_structured_brief() -> None:
+    """Write today's brief with full sections (bullets/rows need real values)."""
+    day = brief.local_day()
+    data = brief.compose(sources=_sources())
+    data["day"] = day
+    paths.write_private(paths.principal_root("owner") / "briefs" / f"{day}.md",
+                        brief.render(data))
+    paths.write_private(paths.principal_root("owner") / "briefs" / f"{day}.json",
+                        json.dumps(data))
+
+
+def test_brief_lines_shared_wording():
+    rows = dict(brief.brief_lines(brief.compose(now=_eat(hour=9), sources=_sources())))
+    assert rows["Approvals"] == "5 waiting (2 actions, 3 proposals)."
+    assert rows["Inbox"] == "3 priority threads awaiting review."
+    assert rows["Calendar"] == "2 sessions today, the first at 10:30."
+
+
+def test_home_bullets_html_renders_the_brief(freeda_home, monkeypatch):
+    from freeda_app.surfaces import workspace
+
+    monkeypatch.setenv("FREEDA_DAILY_BRIEF", "1")
+    _write_structured_brief()
+    html = workspace._brief_bullets_html()
+    assert "Your brief for today is ready (" in html
+    assert "4 items" in html
+    assert "Senior AI Engineer @ TechCorp (9.2)" not in html
+
+
+def test_home_bullets_html_empty_without_the_flag(freeda_home, monkeypatch):
+    from freeda_app.surfaces import workspace
+
+    monkeypatch.delenv("FREEDA_DAILY_BRIEF", raising=False)
+    assert workspace._brief_bullets_html() == ""
+
+
+def test_approvals_counts_use_live_data(monkeypatch):
+    from freeda_app.runtime import approvals
+    from freeda_app.surfaces import workspace
+    from freeda_core import mem
+
+    monkeypatch.setattr(approvals.BROKER, "pending_count", lambda: 2, raising=False)
+    monkeypatch.setattr(mem, "proposed", lambda *a, **k: [1, 2, 3])
+    assert workspace._approvals_counts() == {"actions": 2, "weekly": 3, "plan": 0,
+                                             "ihsan": 0}
+
+
 def test_home_card_is_empty_without_the_flag(freeda_home, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.delenv("FREEDA_DAILY_BRIEF", raising=False)
     assert workspace._brief_card_html() == ""
 
 
 def test_home_card_renders_the_saved_brief(freeda_home, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setenv("FREEDA_DAILY_BRIEF", "1")
     _write_today_brief()
@@ -250,7 +297,7 @@ def test_home_card_renders_the_saved_brief(freeda_home, monkeypatch):
 def test_home_page_fills_every_marker(tmp_path, freeda_home, monkeypatch):
     import re
 
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
     monkeypatch.setenv("FREEDA_DAILY_BRIEF", "1")
@@ -258,3 +305,6 @@ def test_home_page_fills_every_marker(tmp_path, freeda_home, monkeypatch):
     page = workspace.WorkspaceApi().home_html()
     assert not re.findall(r"<!--FREEDA_[A-Z0-9_]+-->", page)
     assert "Daily brief" in page
+    assert "window.__freedaBriefHtml" in page       # the design card is wired
+    assert "window.__freedaApprovals" in page       # the approvals placeholder is wired
+    assert "across 3 projects" not in page          # the design's mock brief is gone

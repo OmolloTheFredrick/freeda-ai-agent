@@ -75,7 +75,7 @@ def test_a_failed_call_is_score_zero_not_an_exception():
 
 
 def test_route_ready_reads_brains_health(monkeypatch):
-    import brains
+    from freeda_app.runtime import brains
 
     monkeypatch.setattr(brains, "health",
                         lambda brain: {"a": {"available": False, "cooldown_s": 30.0}})

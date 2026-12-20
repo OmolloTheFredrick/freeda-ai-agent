@@ -28,8 +28,51 @@ jobs:
       - name: Lint (ruff)
         run: ruff check .
 
+      # Only present on the restructured layout; skipped on the legacy flat one.
+      - name: File length ratchet
+        if: hashFiles('scripts/check_file_length.py') != ''
+        run: python scripts/check_file_length.py
+
       - name: Compile tracked Python modules
         run: python -m compileall -q .
+
+  pytest:
+    name: pytest (macOS)
+    # The app is macOS-targeted (pyobjc, mlx, pywebview): the suite must run
+    # where those install. macos-14 is Apple silicon, same as production.
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache uv
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+
+      # Two layouts use this same workflow: the uv workspace (uv.lock present)
+      # and the legacy flat layout (frozen requirements.txt). Detect by file.
+      - name: Install dependencies
+        run: |
+          if [ -f uv.lock ]; then
+            python -m pip install --disable-pip-version-check uv
+            uv sync --frozen --all-packages
+          else
+            python -m venv .venv
+            .venv/bin/pip install --disable-pip-version-check -r requirements.txt -r requirements-dev.txt
+          fi
+
+      # The six formerly deselected failures are fixed in the merge sweep (0235).
+      - name: Run the suite
+        env:
+          FISH_AUDIO_TOKEN: ci-dummy-token
+          PYTHONPATH: .
+        run: .venv/bin/python -m pytest tests/ -q
 
   apps:
     name: ${{ matrix.app }}

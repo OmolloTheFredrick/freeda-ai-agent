@@ -8,7 +8,7 @@ was swallowed into the paragraph and the phone showed the raw ``- one`` /
 """
 from __future__ import annotations
 
-import assistant
+from freeda_app.runtime import assistant
 
 
 def test_bullet_list_right_after_a_line_renders():

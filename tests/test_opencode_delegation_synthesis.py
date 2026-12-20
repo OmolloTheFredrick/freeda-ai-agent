@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-import code_backend
-import local_qwen_client as lqc
+from freeda_app.runtime import code_backend
+from freeda_app.runtime import local_qwen_client as lqc
 from freeda_core import coding_agents
 
 

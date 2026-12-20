@@ -7,6 +7,7 @@ dependencies = []
 
 [project.scripts]
 freeda = "freeda_cli:main"
+pyclaw-use = "pyclaw_use:main"
 
 [tool.setuptools]
 py-modules = [
@@ -35,6 +36,7 @@ py-modules = [
     "freeda_cli_copilot",
     "freeda_cli_usage",
     "opencode_model",
+    "pyclaw_use",
 ]
 
 [build-system]

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from freeda_core import archive, recall
 
-import freeda_sessions
+from freeda_app.runtime import freeda_sessions
 
 
 def _ingest_fact(session="chat1", segment="chat1.jsonl", seq=0,

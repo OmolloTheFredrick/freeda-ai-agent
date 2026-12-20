@@ -130,6 +130,8 @@ one probe per interval is enough.
 - Work on a branch named for the phase (for example `feat/code-native-c2`). Confirm the branch
   is based on the current `main` (`git merge-base`) before you start and before you commit.
 - Stage only the files that belong to your task. Never `git add -A` or `git add .`.
+- Commit messages carry no tool attribution: never add `Generated with [Devin](https://devin.ai)`,
+  `Co-Authored-By: Devin` or any similar AI-tool trailer.
 - Leave these pre-existing untracked paths alone: `freeda-cli/build/`, `scripts/probe_models.py`,
   `probe_models.json`.
 - **`probe_models.json` contains account emails and key prefixes. Never commit it.** It should be
@@ -172,6 +174,12 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 - **The approvals broker denies when there is no UI and no TTY.** Use it as designed.
 - **Narrowing only.** A sub-agent's grant is the intersection of its tier and its parent's grant.
   It can never widen it.
+- **Files stay under 700 lines.** No Python file may exceed 700 lines. Files that already did
+  when the rule was adopted (2026-12-20) are pinned in `scripts/file_length_baseline.json` at
+  that size and may only shrink; everything else is held to 700. Enforced by
+  `scripts/check_file_length.py` — it runs in CI and as `tests/test_file_length.py`. When a
+  grandfathered file shrinks, run `python scripts/check_file_length.py --shrink` and commit
+  the lowered pin with the change. Never raise a pin; split the file instead.
 
 ## 8. Tests
 
@@ -212,7 +220,8 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Self-development track | `docs/FREEDA_SELF_DEVELOPMENT_PLAN.md` |
 | Ideas master (reflection, curiosity, autonomy catalog) | `docs/FREEDA_IDEAS_MASTER.md` |
 | Career agent track | `docs/CAREER_AGENT_PLAN.md` |
-| Vision / camera track | `docs/VISION_TOOL_PLAN.md` |
+| Ihsan Fund engagement (client proposal + internal build plan + persona delivery phases + persona controlbook + offline persona prototype + scan-cycle plan) | `docs/ihsan/` (engagement docs, not a Freeda product plan); `core/freeda_core/ihsan_personas/` (offline prototype) |
+| Vision / camera + Sentry mode track | `docs/VISION_TOOL_PLAN.md` (r2; `VIS0`–`VIS4`, `SEN0`–`SEN3`) |
 | Mobile launcher / home screen | `docs/MOBILE_LAUNCHER_PLAN.md` |
 | Reminder & notification events | `docs/REMINDER_EVENTS_PLAN.md` |
 | Microsoft 365 tool (proposed) | `docs/OFFICE_365_TOOL_PLAN.md`; `office_tools.py` (planned) |
@@ -221,6 +230,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Home inbox widget (proposed) | `docs/HOME_INBOX_WIDGET_PLAN.md`; `workspace.py` (`home_html`), `workspace_home.html` |
 | Narration retention brief (shipped: decisions 0135, 0136) | `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` |
 | Desktop app control | `docs/APP_CONTROL_PLAN.md`; `apps.py`, `app_tools.py` |
+| Voice-triggered computer use (planned; Open Skydive plan superseded by DeskDive) | `docs/DESKTOP_CONTROL_PLAN.md` (DC0–DC3; superseded), `docs/DESKDIVE_PLAN.md` (DD0–DD5); `deskdive_session.py`, `deskdive_tools.py` (planned) |
 | Voice fingerprinting (proposed) | `docs/VOICE_FINGERPRINT_PLAN.md`; `transcribe_mobile.py`, `mobile_bridge.py` (`transcribe_mobile_audio`) |
 | Code mode | `freeda_core/coding_agents/`, `code_task_tools.py`, `freeda_core/codetools.py`, `code_backend.py` |
 | Approvals | `approvals.py`, `approval_relay.py` |
@@ -230,6 +240,8 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Repository cleanup history | `docs/REPOCLEANUP.md` (2026-10-19 proposal, superseded) |
 | Machine and local model specs | `docs/machine-specs.txt` (owner's hardware and LM Studio note) |
 | Repository cleanup status and remaining tasks | `docs/REPO_CLEANUP_TODO.md` |
+| Structural project reference (what each part is and uses) | `docs/PROJECT_REFERENCE.md` |
+| Python robustness & best-practices proposal (R0–R5) | `docs/PYTHON_ROBUSTNESS_PLAN.md` |
 
 `docs/PROJECT_ATLAS.md` is a structural map only and is out of date on status. Do not cite it for status.
 

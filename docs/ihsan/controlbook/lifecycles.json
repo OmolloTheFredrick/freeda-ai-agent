@@ -1,0 +1,52 @@
+[
+  {
+    "schema_version": 1,
+    "id": "investment-lifecycle",
+    "name": "Investment lifecycle",
+    "applies_to_register": "deal-register",
+    "stage_field": "stage",
+    "version": "0.3.0",
+    "status": "draft",
+    "movement_rule": "Every opportunity moves through these stages in order in the deal register. The agent reports weekly on anything that has not moved in the configured stalled-deal window (14 days by default).",
+    "stages": [
+      {"position": 1, "key": "identified", "name": "Identified", "entry_criteria": "Logged with source, date and first screen.", "who_acts": "investment-analyst"},
+      {"position": 2, "key": "screening", "name": "Screening", "entry_criteria": "Screening note; CEO decision to proceed, park or decline, with reason.", "who_acts": "ceo"},
+      {"position": 3, "key": "due-diligence", "name": "Due diligence", "entry_criteria": "Checklist complete; local verification by a person or consultant; findings report.", "who_acts": "investment-analyst with local verifiers"},
+      {"position": 4, "key": "investment-committee", "name": "Investment committee", "entry_criteria": "Review pack with sharia statement and Adeso CFO and chair reviews; committee decision and minutes.", "who_acts": "investment-committee"},
+      {"position": 5, "key": "negotiation-and-legal", "name": "Negotiation and legal", "entry_criteria": "Term sheet; documents reviewed by counsel; conditions before completion tracked; Adeso Kenya consent if a reserved matter.", "who_acts": "ceo with lawyers"},
+      {"position": 6, "key": "completion", "name": "Completion", "entry_criteria": "Signed documents filed; funds released under the approved plan; company added to the registers.", "who_acts": "human signatories"},
+      {"position": 7, "key": "activation", "name": "Activation", "entry_criteria": "New company establishment running; 100-day plan.", "who_acts": "chief-of-staff"},
+      {"position": 8, "key": "operating", "name": "Operating", "entry_criteria": "Monthly monitoring and quarterly review.", "who_acts": "business-manager"},
+      {"position": 9, "key": "watch-list", "name": "Watch list", "entry_criteria": "Underperformance triggered; recovery plan in place.", "who_acts": "investment-analyst"},
+      {"position": 10, "key": "exit", "name": "Exit", "entry_criteria": "Exit decided; sale or wind-down completed; lessons recorded.", "who_acts": "ceo and board"}
+    ],
+    "notes": "For companies Ihsan acquires or invests in, company-establishment stage 1 (structure) is replaced by a gap assessment against Ihsan standards and an alignment plan."
+  },
+  {
+    "schema_version": 1,
+    "id": "company-establishment",
+    "name": "New company establishment",
+    "applies_to_register": "entity-register",
+    "stage_field": "establishment_stage",
+    "version": "0.3.0",
+    "status": "draft",
+    "movement_rule": "The agent prepares and tracks each stage; a stage only counts as complete when its confirmation is recorded, and the handover check requires every stage confirmed complete before CEO sign-off.",
+    "stages": [
+      {"position": 1, "key": "structure", "name": "Structure", "entry_criteria": "Options paper on legal form, jurisdiction, which Ihsan company holds it, ownership and tax.", "who_acts": "ceo with legal and tax advisors"},
+      {"position": 2, "key": "incorporation", "name": "Incorporation", "entry_criteria": "Document checklist; draft articles and shareholder or JV agreement; filings tracked.", "who_acts": "lawyer files"},
+      {"position": 3, "key": "registrations-and-licences", "name": "Registrations and licences", "entry_criteria": "Every registration and licence needed, with deadlines in the compliance calendar.", "who_acts": "local agent or lawyer"},
+      {"position": 4, "key": "banking", "name": "Banking", "entry_criteria": "Account opening checklist; signatory and approval-limit matrix.", "who_acts": "ceo and signatories"},
+      {"position": 5, "key": "governance", "name": "Governance", "entry_criteria": "Board composition, first resolutions, delegation of authority, reporting line.", "who_acts": "board"},
+      {"position": 6, "key": "finance-set-up", "name": "Finance set-up", "entry_criteria": "Company set up in the ERP with group chart of accounts, opening budget and month-end timetable.", "who_acts": "accountant or bookkeeper"},
+      {"position": 7, "key": "policies", "name": "Policies", "entry_criteria": "Group policies adopted with local adjustments.", "who_acts": "board"},
+      {"position": 8, "key": "sops", "name": "SOPs", "entry_criteria": "Procedures for the business type.", "who_acts": "business-manager reviews"},
+      {"position": 9, "key": "people", "name": "People", "entry_criteria": "Organisation chart, job descriptions, pay bands, contracts, payroll.", "who_acts": "ceo and business-manager"},
+      {"position": 10, "key": "contracts-and-suppliers", "name": "Contracts and suppliers", "entry_criteria": "Templates, approved suppliers, procurement thresholds.", "who_acts": "business-manager"},
+      {"position": 11, "key": "insurance-and-risk", "name": "Insurance and risk", "entry_criteria": "Insurance needs and quotes; first risk register.", "who_acts": "ceo approves cover"},
+      {"position": 12, "key": "reporting-go-live", "name": "Reporting go-live", "entry_criteria": "Sector KPIs, monthly reporting template, first reporting date.", "who_acts": "business-manager"},
+      {"position": 13, "key": "first-100-days", "name": "First 100 days", "entry_criteria": "100-day plan with milestones and weekly progress report.", "who_acts": "business-manager; ceo reviews"},
+      {"position": 14, "key": "handover-check", "name": "Handover check", "entry_criteria": "Every stage confirmed complete.", "who_acts": "ceo signs off"}
+    ],
+    "notes": "Acquisition variant: stage 1 is replaced by a gap assessment against Ihsan standards plus an alignment plan."
+  }
+]

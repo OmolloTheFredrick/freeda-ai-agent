@@ -18,7 +18,7 @@ Check `ls docs/` before relying on this list; it was written from the files know
 | Track plans: `FREEDA_MEMORY_TIERS.md`, `MEMORY_TIERS_PLAN.md`, `FREEDA_SELF_DEVELOPMENT_PLAN.md`, `MODEL_ROUTING_PLAN.md`, `LIVE_STEERING_PLAN.md`, `LIVE_TURNS_AND_CHAT_FOLDS.md`, `ROTATION_APPROVALS_PLAN.md`, `MPESA_SMS_PLAN.md`, `APP_CONTROL_PLAN.md`, `VOICE_FINGERPRINT_PLAN.md` | Detail and rationale for one track each | You, for the track you are building |
 | `FREEDA_IDEAS_MASTER.md` | Idea catalog (25 ideas, six pillars: Learn, Rhythm, Self, Know, Act, Care) collected for analysis; not approved or scheduled. | You; not an authority |
 | `CAREER_AGENT_PLAN.md` | Career-agent track: draft plan for a job-hunt agent, for owner review. | Owner review; you when building it |
-| `VISION_TOOL_PLAN.md` | Vision/camera track: draft plan for a phone-camera vision tool, for owner review. | Owner review; you when building it |
+| `VISION_TOOL_PLAN.md` | Vision/camera track (r2) + Sentry mode: the phone-camera `request_mobile_camera` tool (`VIS0`–`VIS4`) and an armed YOLO/"Laya" watcher (`SEN0`–`SEN3`), for owner review. | Owner review; you when building it |
 | `MOBILE_LAUNCHER_PLAN.md` | Mobile launcher track: draft plan to replace the phone launch screen with the HTML design (orb + rings + app fan-out). | Owner review; you when building it |
 | `REMINDER_EVENTS_PLAN.md` | Event options: how a due reminder / new notification can fire a Python hook the owner writes against. | Owner review; you when building it |
 | `OFFICE_365_TOOL_PLAN.md` | Microsoft 365 track: proposal to wrap an `office-connect` MCP server as a PyClaw tool, approval-gated. Prerequisite unverified. | Owner review; you when building it |
@@ -28,12 +28,17 @@ Check `ls docs/` before relying on this list; it was written from the files know
 | `HOSTED_FREEDA_PLAN.md` | Server hosting, accounts and tenancy track (H0–H5). H0 shipped behind `FREEDA_HOSTED_CORE`; H1–H5 proposed. | Owner review; you when building it |
 | `TASK_PLANNER_PLAN.md` | Goals/tasks track (TP1 built; TP2+ planned: due-task events, review tie-in, richer model, phone view). | Owner review; you when building it |
 | `CALENDAR_PLAN.md` | Calendar/agenda track (CAL1 built; CAL2+ planned: external sync, event recurrence, Join/prep, due-item events, phone view). | Owner review; you when building it |
+| `DESKTOP_CONTROL_PLAN.md` | Voice-triggered computer use (DC0–DC3): one gated `desktop_control` tool wrapping Open Skydive's MCP server; **superseded by `DESKDIVE_PLAN.md`** (0231), nothing built. | History only |
+| `DESKDIVE_PLAN.md` | DeskDive desktop-control track (DD0–DD5): one owner-gated `deskdive` tool over DeskDive's stdio MCP server, approval per call, never bypassing DeskDive's local Confirm gate, flag `FREEDA_DESKDIVE` off. Planned. | Owner review; you when building it |
+| `ihsan/` | Ihsan Fund engagement: client proposal (`IHSAN_FUND_PROPOSAL.md`), internal build plan (`IHSAN_BUILD_PLAN.md`), persona delivery plan (`IHSAN_PERSONA_DELIVERY_PLAN.md` plus `persona-phases/`), the draft persona controlbook (`IHSAN_CONTROLBOOK.md` plus `controlbook/` and `schemas/`), the offline persona prototype (`IHSAN_PERSONA_PROTOTYPE.md`) and the live-inbox scan cycle (`IHSAN_SCAN_CYCLE_PLAN.md`). An engagement, **not** a Freeda product plan. | You, for the engagement |
 | `NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` | Implementation brief for keeping turn narration in the fold; shipped (decisions 0135, 0136). | History; kept for reference |
 | `decisions/` | One resolved question per file, with evidence | You; append-only (section 4) |
 | `TOOLS.md` | Registry of new tools and changes to existing tools: each entry states what it does, how it is wired, its gate, its tests, and what is UNKNOWN. | You, per tool |
 | `docs/PROJECT_ATLAS.md` | Structural map only. It is out of date on status. | Refresh structure when asked; never cite it for status |
+| `PROJECT_REFERENCE.md` | Structural reference: what each part is, what it uses, how parts connect. Not a status document. | You; refresh structure when asked; never record status here |
 | `REPOCLEANUP.md` | History only: a 2026-10-19 repository cleanup proposal, now superseded. | Header note only |
 | `REPO_CLEANUP_TODO.md` | Repository cleanup status: what landed on 2026-12-07 and the remaining tasks. | You; update as items complete |
+| `PYTHON_ROBUSTNESS_PLAN.md` | Proposal: packaging, quality gates, CI testing and root consolidation (R0–R5). Not approved or scheduled. | Owner approval before execution; you when executing |
 | `machine-specs.txt` | Local hardware and LM Studio note for the owner's machine; not project architecture. | You, when the hardware changes |
 
 Authority order for a fact: **the code**, then the decision records that verified it, then the spec, then

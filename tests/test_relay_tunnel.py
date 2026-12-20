@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-import relay_tunnel
+from freeda_app.runtime import relay_tunnel
 
 
 def test_url_regex_finds_the_quick_tunnel_host():
