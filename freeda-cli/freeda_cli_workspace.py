@@ -100,11 +100,11 @@ def _find_python(script: Path) -> Path | None:
     env_path = os.environ.get("FREEDA_WORKSPACE_PYTHON")
     if env_path:
         candidates.append(Path(env_path))
-    root = script.parent
-    candidates += [
-        root / ".venv" / "bin" / "python",
-        root / ".venv" / "bin" / "python3",
-    ]
+    for root in script.resolve().parents:
+        candidates += [
+            root / ".venv" / "bin" / "python",
+            root / ".venv" / "bin" / "python3",
+        ]
     found = find_bin(["python3", "python"])
     if found:
         candidates.append(found)
@@ -321,6 +321,16 @@ def _stop(silent: bool = False) -> int:
 
 def _launch(script: Path, python: Path, debug: bool = False, log=None) -> int:
     env = os.environ.copy()
+    # Direct execution puts the surfaces directory on sys.path. Include the
+    # package root so source checkouts also resolve freeda_app imports.
+    if script.resolve().parent.name == "surfaces" and script.resolve().parent.parent.name == "freeda_app":
+        package_root = str(script.resolve().parents[2])
+        repo = script.resolve().parents[3]
+        core_root = repo / "core"
+        roots = [package_root]
+        if (core_root / "freeda_core").is_dir():
+            roots.append(str(core_root))
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, (*roots, env.get("PYTHONPATH"))))
     extra = [p for p in _EXTRA_PATH if Path(p).is_dir()]
     if extra:
         env["PATH"] = os.pathsep.join([*extra, env.get("PATH", "")])
