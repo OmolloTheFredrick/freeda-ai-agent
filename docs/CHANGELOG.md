@@ -1,3 +1,12 @@
+## 2026-12-20 — docs: Ihsan persona delivery phases
+
+- Why: the owner asked for the consolidated three-persona plan and its phase 0-9 delivery contract to be published as documentation rather than left only in the conversation.
+- What changed: added `docs/ihsan/IHSAN_PERSONA_DELIVERY_PLAN.md` and ten detailed phase files under `docs/ihsan/persona-phases/`, indexed them in the Ihsan and repository document maps, and added decision 0236. The documents distinguish production implementation contracts from offline prototype evidence and keep the higher-level `IHSAN_BUILD_PLAN.md` numbering intact.
+- Flags: none (documentation only).
+- Verification (2026-12-20): documentation-only change; manual link, privacy, whitespace and status-language checks. No runtime tests were required because no Python, JavaScript or workflow code changed.
+- Rollback: revert this commit.
+- References: decision 0236.
+
 ## 2026-12-20 — ihsan: offline all-phase persona prototype and repo-structure merge validation
 
 - Why: the owner asked for every phase of the Ihsan persona plan on `feat/ihsan-persona-controlbook`, with `feat/repo-structure` merged rather than either branch's work discarded.

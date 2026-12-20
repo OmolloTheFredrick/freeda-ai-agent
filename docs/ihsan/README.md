@@ -13,6 +13,8 @@ Our response to the Ihsan Fund AI-agent documents. **Confidential · engagement 
 - `controlbook/` — machine-readable draft inventory: `personas.json` (3 personas), `skills.json` (53 skills) and `registers.json` (23 controlled records).
 - `schemas/` — JSON Schemas for persona, skill and controlled-record definitions.
 - `IHSAN_PERSONA_PROTOTYPE.md` — offline all-phase prototype architecture and phase coverage for `freeda_core/ihsan_personas`: persona runtime, skill engine, authority/audit/register controls, mock integration plane and explicit production limits.
+- `IHSAN_PERSONA_DELIVERY_PLAN.md` — consolidated three-persona production delivery architecture: one runtime, controlled persona configuration, shared control/data planes, first-release order and critical risks.
+- `persona-phases/` — detailed phase 0-9 implementation contracts, with production status kept distinct from offline prototype evidence.
 
 Source material (not committed here): the client-provided concept/discovery documents plus the three complete persona-design `.docx` files reviewed locally on 2026-12-20. The controlbook narrative is a normalized derivative; the machine-readable persona rows carry the source-draft core-instruction annexes because those annexes are explicit implementation inputs.
 
