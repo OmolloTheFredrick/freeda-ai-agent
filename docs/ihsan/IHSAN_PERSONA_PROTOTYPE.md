@@ -108,7 +108,7 @@ These commands assume the workspace environment has been created with `uv sync -
 3. Voice input is a transcript fixture, not a Somali/mixed-language transcription benchmark.
 4. External reviews in fixtures are supplied evidence, not contact with advisors.
 5. The second-model harness uses deterministic offline adapters. It proves interface substitution and repeatable safety-invariant checks, not equivalence of two live foundation models.
-6. The missing Workflows, Controls and Operating Parameters material, board thresholds, controlled templates, briefing-time decision, delegation limits and ERP selection remain open client controls. The prototype does not invent them.
+6. Board thresholds, controlled templates, delegation limits and ERP selection remain open client controls. The prototype does not invent them. *(Update 2026-12-20: the Workflows, Controls and Operating Parameters document was supplied and normalized in controlbook rev 0.3; the briefing-time decision is resolved as 9:00 a.m. in the CEO's current time zone, and the parameters and lifecycle stage gates are now controlled configuration in `controlbook/parameters.json` and `controlbook/lifecycles.json`.)*
 7. The package is not wired into Freeda's live runtime and introduces no runtime flag. It runs only when imported or invoked directly.
 
 ## 6. Verification recorded for this revision

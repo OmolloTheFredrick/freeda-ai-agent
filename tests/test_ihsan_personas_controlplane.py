@@ -20,9 +20,17 @@ def test_controlbook_loads_and_validates_the_inventory():
     controlbook = Controlbook.load()
     report = controlbook.validation_report()
     assert report["valid"] is True
-    assert report["counts"] == {"personas": 3, "skills": 53, "registers": 23}
+    assert report["counts"] == {"personas": 3, "skills": 53, "registers": 23, "lifecycles": 2}
     assert report["schema_errors"] == []
     assert report["reference_errors"] == []
+    parameters = controlbook.parameters()
+    ids = {row["id"] for row in parameters["parameters"]}
+    assert {"daily-briefing-time", "return-thresholds", "backup-approver"} <= ids
+    assert next(row for row in parameters["parameters"]
+                if row["id"] == "return-thresholds")["value"] is None
+    investment = controlbook.lifecycles["investment-lifecycle"]
+    assert [stage["position"] for stage in investment["stages"]] == list(range(1, 11))
+    assert all(stage["entry_criteria"].strip() for stage in investment["stages"])
 
 
 def test_persona_activation_narrows_but_never_widens_access(context):

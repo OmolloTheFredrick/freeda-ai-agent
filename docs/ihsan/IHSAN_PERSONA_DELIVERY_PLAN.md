@@ -194,7 +194,7 @@ The approval queue must support:
 - resubmission after edits,
 - distinction between internal and external actions.
 
-The missing **Workflows, Controls and Operating Parameters** document is a hard dependency for the complete matrix.
+The missing **Workflows, Controls and Operating Parameters** document is a hard dependency for the complete matrix. *(Update 2026-12-20: the document was supplied and normalized in controlbook rev 0.3 — `IHSAN_CONTROLBOOK.md` sections 3.8-3.11, 7.1 and 14, plus `controlbook/parameters.json` and `controlbook/lifecycles.json`. The exact board-delegated backup actions/limits and investment thresholds remain open.)*
 
 ### 3.4 Audit log
 

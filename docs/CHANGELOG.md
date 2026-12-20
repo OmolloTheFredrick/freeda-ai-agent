@@ -1,3 +1,12 @@
+## 2026-12-20 — ihsan: master operating document normalized into controlbook rev 0.3
+
+- Why: the owner supplied the missing "Workflows, Controls and Operating Parameters" document — the first open control input of controlbook rev 0.2 — and asked for it to be incorporated.
+- What changed: `IHSAN_CONTROLBOOK.md` is now revision 0.3: users-and-access table (3.8), approval routes (3.9), operating schedules (3.10), CEO-set operating parameters (3.11), the level 2-to-1 reliability-movement rule (3.2), bank-signatory detail (3.6), lifecycle stage gates (7.1), five added quality standards (10), a pruned open-inputs list (11), and testing, trial and success measures (14). Added machine-readable `controlbook/parameters.json` (13 CEO/board-editable parameters) and `controlbook/lifecycles.json` (investment lifecycle 10 stages, company establishment 14 stages, per-stage entry criteria) with `schemas/parameter.schema.json` and `schemas/lifecycle.schema.json`. The controlbook loader now validates both artifacts, enforces sequential stage positions and cross-checks `applies_to_register`; the acceptance harness gained `parameters_valid` and `lifecycle_definitions_valid`. Dated annotations in the delivery plan, prototype document and phase-00 file point to the resolution instead of rewriting history. The sharia lead is recorded by role only, per the privacy rules.
+- Flags: none added. The persona package remains offline and is not wired into a live Freeda surface.
+- Verification (2026-12-20): acceptance harness **17 passed / 0 failed** (baseline 15/0); targeted ihsan tests **150 passed** (baseline 149 plus the updated count assertions); controlbook validation **valid, no schema or reference errors**; `ruff` clean on touched Python files; `scripts/check_file_length.py` clean (**536 files**). No secret was used.
+- Rollback: revert this commit. No process restart is required because the changed package is offline-only.
+- References: decision 0240.
+
 ## 2026-12-20 — fix(workspace): restore career leaf runtime imports
 
 - Why: the PR Python static check failed after the career surface extraction because `wsapi_career.py` used `json` and `Optional` without importing them. Existing tests missed the cached-form and JSON-string override branches.
