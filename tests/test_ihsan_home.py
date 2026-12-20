@@ -1,7 +1,7 @@
 """Ihsan demo: the Home "Ihsan Fund" widgets rendered from the demo data."""
 from __future__ import annotations
 
-import workspace
+from freeda_app.surfaces import workspace
 
 from freeda_core.ihsan_demo import CONFIDENTIAL, LiveInbox, MockM365, read_audit, reset
 from freeda_core.ihsan_demo import home as home_mod
@@ -131,8 +131,8 @@ def test_home_integration_script_is_not_cut_short(freeda_home):
     """A literal ``</script>`` inside a comment ends the block early."""
     import pathlib
 
-    html = pathlib.Path(workspace.__file__).with_name(
-        "workspace_home_claude.html").read_text(encoding="utf-8")
+    html = (pathlib.Path(workspace.__file__).parents[1] / "assets" /
+                "workspace_home_claude.html").read_text(encoding="utf-8")
     bad = [line for line in html.splitlines()
            if line.lstrip().startswith("//") and "</script>" in line.lower()]
     assert bad == [], bad

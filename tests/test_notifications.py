@@ -7,7 +7,7 @@ import types
 
 import pytest
 
-import notifications_tools
+from freeda_app.tools import notifications_tools
 from freeda_core import access, notifications as store
 
 OWNER = access.OWNER_LOCAL

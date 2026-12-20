@@ -8,8 +8,8 @@ from datetime import datetime
 
 import pytest
 
-import agent
-import calendar_tools
+from freeda_app.cli import agent
+from freeda_app.tools import calendar_tools
 from freeda_core import access, calendar as store, reminders, tasks
 
 OWNER = access.OWNER_LOCAL
@@ -221,7 +221,7 @@ def test_reminders_and_calendar_mode_placement(monkeypatch):
 # Ended events drop off the Home Calendar & Meetings widget (hidden, not deleted)
 # ---------------------------------------------------------------------------
 def test_calendar_event_over_helper():
-    import workspace
+    from freeda_app.surfaces import workspace
 
     now = 1_000
     assert workspace._calendar_event_over(
@@ -241,7 +241,7 @@ def test_calendar_event_over_helper():
 def test_home_calendar_hides_an_ended_event(monkeypatch):
     import time as _time
 
-    import workspace
+    from freeda_app.surfaces import workspace
     from freeda_core import calendar as store
 
     now = 1_760_000_000

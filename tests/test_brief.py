@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-import brief_tools
+from freeda_app.tools import brief_tools
 from freeda_core import access, brief, paths
 
 
@@ -113,7 +113,7 @@ def test_render_degrades_per_section():
 # The writer
 # ---------------------------------------------------------------------------
 def test_approvals_section_reads_cards_and_proposals(monkeypatch):
-    import approvals
+    from freeda_app.runtime import approvals
     from freeda_core import mem
 
     monkeypatch.setattr(approvals.BROKER, "pending_count", lambda: 2, raising=False)
@@ -124,7 +124,7 @@ def test_approvals_section_reads_cards_and_proposals(monkeypatch):
 def test_pending_count_tracks_a_live_request():
     import threading
 
-    import approvals
+    from freeda_app.runtime import approvals
 
     broker = approvals.ApprovalBroker()
     seen = {}
@@ -250,7 +250,7 @@ def test_brief_lines_shared_wording():
 
 
 def test_home_bullets_html_renders_the_brief(freeda_home, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setenv("FREEDA_DAILY_BRIEF", "1")
     _write_structured_brief()
@@ -261,15 +261,15 @@ def test_home_bullets_html_renders_the_brief(freeda_home, monkeypatch):
 
 
 def test_home_bullets_html_empty_without_the_flag(freeda_home, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.delenv("FREEDA_DAILY_BRIEF", raising=False)
     assert workspace._brief_bullets_html() == ""
 
 
 def test_approvals_counts_use_live_data(monkeypatch):
-    import approvals
-    import workspace
+    from freeda_app.runtime import approvals
+    from freeda_app.surfaces import workspace
     from freeda_core import mem
 
     monkeypatch.setattr(approvals.BROKER, "pending_count", lambda: 2, raising=False)
@@ -279,14 +279,14 @@ def test_approvals_counts_use_live_data(monkeypatch):
 
 
 def test_home_card_is_empty_without_the_flag(freeda_home, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.delenv("FREEDA_DAILY_BRIEF", raising=False)
     assert workspace._brief_card_html() == ""
 
 
 def test_home_card_renders_the_saved_brief(freeda_home, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setenv("FREEDA_DAILY_BRIEF", "1")
     _write_today_brief()
@@ -297,7 +297,7 @@ def test_home_card_renders_the_saved_brief(freeda_home, monkeypatch):
 def test_home_page_fills_every_marker(tmp_path, freeda_home, monkeypatch):
     import re
 
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
     monkeypatch.setenv("FREEDA_DAILY_BRIEF", "1")

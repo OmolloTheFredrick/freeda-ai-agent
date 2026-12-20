@@ -216,7 +216,7 @@ def test_send_draft_only_when_approved(freeda_home):
 
 
 def test_ask_via_ui_uses_a_local_sink(freeda_home):
-    import approvals
+    from freeda_app.runtime import approvals
 
     from freeda_core.ihsan_demo.ui import ask_via_ui
 
@@ -523,7 +523,7 @@ def test_dashboard_audit_shows_gate_outcomes(freeda_home):
 
 # ------------------------------------------------- card wait + cleanup (hardened)
 def test_relay_sink_retries_a_transient_publish_failure(monkeypatch):
-    import approval_relay
+    from freeda_app.runtime import approval_relay
 
     from freeda_core.ihsan_demo import ui as ui_mod
     calls: list[int] = []
@@ -539,7 +539,7 @@ def test_relay_sink_retries_a_transient_publish_failure(monkeypatch):
 
 
 def test_relay_sink_gives_up_after_the_retries(monkeypatch):
-    import approval_relay
+    from freeda_app.runtime import approval_relay
 
     from freeda_core.ihsan_demo import ui as ui_mod
     calls: list[int] = []
@@ -555,7 +555,7 @@ def test_relay_sink_gives_up_after_the_retries(monkeypatch):
 
 
 def test_clear_stale_cards_withdraws_only_demo_cards(monkeypatch):
-    import approval_relay
+    from freeda_app.runtime import approval_relay
 
     from freeda_core.ihsan_demo import ui as ui_mod
     monkeypatch.setattr(approval_relay, "pending_for",
@@ -569,8 +569,8 @@ def test_clear_stale_cards_withdraws_only_demo_cards(monkeypatch):
 
 
 def test_ask_via_ui_withdraws_its_own_card(monkeypatch, freeda_home):
-    import approval_relay
-    import approvals
+    from freeda_app.runtime import approval_relay
+    from freeda_app.runtime import approvals
 
     from freeda_core.ihsan_demo import ui as ui_mod
 

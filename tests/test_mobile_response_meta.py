@@ -1,13 +1,13 @@
 """Mobile history keeps response provenance and derives a safe throughput estimate."""
 from __future__ import annotations
 
-import mobile_bridge
-import response_feedback
+from freeda_app.bridges import mobile_bridge
+from freeda_app.runtime import response_feedback
 
 
 def test_mobile_history_metrics_attach_saved_tps(monkeypatch):
-    monkeypatch.setattr("live_turn.session_for", lambda mode, client: "session-a")
-    monkeypatch.setattr("usage_metrics.turns", lambda: [
+    monkeypatch.setattr("freeda_app.runtime.live_turn.session_for", lambda mode, client: "session-a")
+    monkeypatch.setattr("freeda_app.runtime.usage_metrics.turns", lambda: [
         {"sid": "session-a", "ts": 120.0, "tps": 24.5, "est": False},
         {"sid": "other", "ts": 120.0, "tps": 999.0, "est": False},
     ])
@@ -25,8 +25,8 @@ def test_mobile_history_metrics_attach_saved_tps(monkeypatch):
 
 
 def test_mobile_history_turn_metrics_without_usage_are_estimated(monkeypatch):
-    monkeypatch.setattr("live_turn.session_for", lambda mode, client: "session-a")
-    monkeypatch.setattr("usage_metrics.turns", lambda: [])
+    monkeypatch.setattr("freeda_app.runtime.live_turn.session_for", lambda mode, client: "session-a")
+    monkeypatch.setattr("freeda_app.runtime.usage_metrics.turns", lambda: [])
     rows = [
         {"role": "user", "_ts": 100.0},
         {"role": "assistant", "text": "A reply with enough text to estimate", "_ts": 120.0},

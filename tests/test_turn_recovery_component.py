@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from turn_recovery_component import recovery_action_script, render_extra_actions
+from freeda_app.runtime.turn_recovery_component import recovery_action_script, render_extra_actions
 
 
 def test_pending_cleanup_disables_retry_and_continue_but_keeps_status_action():

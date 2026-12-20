@@ -13,8 +13,8 @@ import pytest
 
 
 def test_set_and_read_a_phone_mode(tmp_path, monkeypatch):
-    import mobile_bridge as mb
-    import telegram_bridge as tb
+    from freeda_app.bridges import mobile_bridge as mb
+    from freeda_app.bridges import telegram_bridge as tb
 
     monkeypatch.setattr(tb, "MODE_FILE", tmp_path / "telegram_mode.json")
     mode = str(mb.phone_modes()[0])
@@ -23,7 +23,7 @@ def test_set_and_read_a_phone_mode(tmp_path, monkeypatch):
 
 
 def test_unknown_mode_is_refused(tmp_path, monkeypatch):
-    import telegram_bridge as tb
+    from freeda_app.bridges import telegram_bridge as tb
 
     monkeypatch.setattr(tb, "MODE_FILE", tmp_path / "telegram_mode.json")
     with pytest.raises(ValueError):
@@ -31,8 +31,8 @@ def test_unknown_mode_is_refused(tmp_path, monkeypatch):
 
 
 def test_unset_mode_returns_a_phone_mode(tmp_path, monkeypatch):
-    import mobile_bridge as mb
-    import telegram_bridge as tb
+    from freeda_app.bridges import mobile_bridge as mb
+    from freeda_app.bridges import telegram_bridge as tb
 
     monkeypatch.setattr(tb, "MODE_FILE", tmp_path / "missing.json")
     assert tb.telegram_mode() in mb.phone_modes()

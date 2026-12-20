@@ -1,7 +1,7 @@
 """Ihsan demo: scan records, their JSON slot and the demo inbox ids."""
 from __future__ import annotations
 
-import workspace
+from freeda_app.surfaces import workspace
 
 from freeda_core.ihsan_demo import home as home_mod
 from freeda_core.ihsan_demo import fixtures, read_audit, reset, scans

@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import media_control_tool as mct
+from freeda_app.integrations import media_control_tool as mct
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "freeda-cli"))
 import freeda_cli_tv as tv  # noqa: E402

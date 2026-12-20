@@ -17,7 +17,7 @@ def tool_block(call_id: str, name: str) -> dict:
 
 
 def _api():
-    import workspace
+    from freeda_app.surfaces import workspace
 
     return workspace.WorkspaceApi()
 
@@ -105,7 +105,7 @@ def test_merging_twice_adds_nothing():
 
 
 def test_the_page_shows_the_reply_as_the_turns_last_bubble(monkeypatch, freeda_home):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setattr(workspace, "_warm_usage", lambda: None)
     api = workspace.WorkspaceApi()

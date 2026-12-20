@@ -1,7 +1,7 @@
 """Launcher orb: minimize tracking, dismiss-first click, and panel hiding."""
 from __future__ import annotations
 
-import mini_orb
+from freeda_app.surfaces import mini_orb
 
 
 def test_set_minimized_tracks_and_clears():

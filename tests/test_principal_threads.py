@@ -10,7 +10,7 @@ import asyncio
 
 from freeda_core import access
 
-import local_qwen_client as lqc
+from freeda_app.runtime import local_qwen_client as lqc
 
 P = access.Principal(id="owner", name="Owner", kind="human", role="owner",
                      surface="desktop", auth="local")

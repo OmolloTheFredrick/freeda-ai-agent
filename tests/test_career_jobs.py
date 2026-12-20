@@ -5,8 +5,8 @@ import asyncio
 
 import pytest
 
-import career_tools
-import memory_file_tools
+from freeda_app.integrations import career_tools
+from freeda_app.tools import memory_file_tools
 from freeda_core import access, career
 from freeda_core.career import profile as prof, search, store
 
@@ -114,7 +114,7 @@ def test_a_new_turn_clears_the_taint_flag(freeda_home, monkeypatch):
     _fake_search(monkeypatch)
     _run("search_now", query="x")
     assert memory_file_tools._tainted() is True
-    import local_qwen_client
+    from freeda_app.runtime import local_qwen_client
 
     local_qwen_client.reset_turn_taint()
     assert memory_file_tools._tainted() is False

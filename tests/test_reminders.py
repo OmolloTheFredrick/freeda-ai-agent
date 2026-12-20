@@ -7,7 +7,7 @@ import types
 
 import pytest
 
-import reminders_tools
+from freeda_app.tools import reminders_tools
 from freeda_core import access, reminders as store
 
 OWNER = access.OWNER_LOCAL

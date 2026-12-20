@@ -31,7 +31,7 @@ from freeda_cli_backends import STARTERS, resolve_backend
 from freeda_cli_config import (
     BACKEND_DEFAULT_PORTS, config_error, load_config, load_state, update_state,
 )
-from freeda_cli_utils import format_host_port, pid_alive, port_listening, server_url
+from freeda_cli_utils import format_host_port, package_file, pid_alive, port_listening, server_url
 import freeda_cli_opencode as opencode_server
 from freeda_cli_logs import WakeLog, pump, short_path
 
@@ -59,6 +59,7 @@ _MODE_NOTES = {
 def _find_freeda_entry() -> Path | None:
     """Locate freeda.py — the orb's entry point."""
     candidates = [
+        package_file("freeda.py", "surfaces"),
         Path.cwd() / "freeda.py",
         Path(__file__).resolve().parent / "freeda.py",
     ]

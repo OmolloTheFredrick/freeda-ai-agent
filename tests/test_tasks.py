@@ -8,7 +8,7 @@ from datetime import datetime
 
 import pytest
 
-import task_planner_tools
+from freeda_app.tools import task_planner_tools
 from freeda_core import access, tasks as store
 
 OWNER = access.OWNER_LOCAL

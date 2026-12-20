@@ -4,7 +4,7 @@
  *
  * The launcher draws its own chrome with React Native components. The one thing
  * React Native cannot draw is Freeda herself, so this page is Freeda's real orb
- * and nothing else: `ORB_PAGE` is copied verbatim out of `orb_widget.py` (five
+ * and nothing else: the page is copied verbatim out of `assets/orb_widget.html` (five
  * canvas layers: ring, dots, orb, face, orbit) and the only edits are
  *
  *   - inline `freeda-face.png` / `freeda-rings.png` as data URIs — the same
@@ -33,7 +33,8 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(scriptDir, '..');
 const repoRoot = path.resolve(appDir, '..');
 
-const ORB_SOURCE = path.join(repoRoot, 'orb_widget.py');
+const ASSETS_DIR = path.join(repoRoot, 'app', 'freeda_app', 'assets');
+const ORB_SOURCE = path.join(ASSETS_DIR, 'orb_widget.html');
 const ASSETS = ['freeda-face.png', 'freeda-rings.png'];
 const OUT = path.join(appDir, 'src', 'launcher', 'orb', 'orbPage.generated.ts');
 
@@ -52,12 +53,12 @@ html, body { background: transparent !important; }
 // ---------------------------------------------------------------------------
 // Extract ORB_PAGE and strip it down to the orb.
 // ---------------------------------------------------------------------------
-const source = fs.readFileSync(ORB_SOURCE, 'utf8');
-const match = source.match(/ORB_PAGE = r"""([\s\S]*?)"""/);
-if (!match) {
-  throw new Error('Could not find ORB_PAGE in ' + ORB_SOURCE);
+// Since 2026-12-20 the page is a first-class asset (extracted out of
+// orb_widget.py, which now reads it back at import); no more regex surgery.
+if (!fs.existsSync(ORB_SOURCE)) {
+  throw new Error('Could not find ' + ORB_SOURCE);
 }
-let html = match[1];
+let html = fs.readFileSync(ORB_SOURCE, 'utf8');
 
 const replaceOnce = (needle, replacement, label) => {
   if (!html.includes(needle)) {
@@ -77,7 +78,8 @@ replaceOnce('</style></head>', `${CSS}</style></head>`, 'style');
 
 // Inline the art exactly like orb_widget._embed_asset does.
 for (const file of ASSETS) {
-  const abs = path.join(repoRoot, file);
+  let abs = path.join(ASSETS_DIR, file);
+  if (!fs.existsSync(abs)) abs = path.join(repoRoot, file);
   const b64 = fs.readFileSync(abs).toString('base64');
   const before = html.length;
   html = html.split(file).join(`data:image/png;base64,${b64}`);
@@ -88,7 +90,7 @@ fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(
   OUT,
   `// GENERATED FILE — do not edit.\n` +
-    `// Source: orb_widget.py (ORB_PAGE) + freeda-face.png + freeda-rings.png\n` +
+    `// Source: assets/orb_widget.html + freeda-face.png + freeda-rings.png\n` +
     `// Regenerate with: npm run build:orb\n` +
     `export const ORB_HTML: string = ${JSON.stringify(html)};\n` +
     `// The face artwork, reused by the small decorative orb on the apps screen.\n` +
