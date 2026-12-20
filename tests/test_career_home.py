@@ -5,11 +5,13 @@ so the real ``~/.freeda`` is never read or written.
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from freeda_core import career
 from freeda_core.career import briefing, store
-import workspace
+from freeda_app.surfaces import workspace
 
 
 def _job(url: str, title: str = "Staff ML Engineer", company: str = "Northwind",
@@ -181,33 +183,26 @@ def test_role_detail_refuses_flag_off_and_unknown(freeda_home, monkeypatch):
 def test_home_host_routes_the_role_detail_request(freeda_home):
     from pathlib import Path
 
-    js = (Path(workspace.__file__).with_name("workspace_improvements.html")
+    from freeda_app.paths import assets_dir
+
+    js = ((assets_dir() / "workspace_improvements.html")
           .read_text(encoding="utf-8"))
     assert "msg.action === 'detail'" in js
     assert "career_role_detail" in js
     assert "career_detail" in js
-    # A read-only detail must return before the home_html re-render; otherwise
-    # reloading the iframe tears down the open role modal (0179 bug, 0180).
-    detail = js.index("msg.action === 'detail'")
-    rerender = js.index("bridgeCall('home_html')", detail)
-    assert "return;" in js[detail:rerender]
-    # Generate is read-only too: route it and keep the modal in place.
-    assert "msg.action === 'generate'" in js
-    assert "career_generate_insights" in js
-    generate = js.index("msg.action === 'generate'")
-    rerender2 = js.index("bridgeCall('home_html')", generate)
-    assert "return;" in js[generate:rerender2]
-    # Save and Apply are also routed and must not reload the iframe.
-    assert "career_save_drafts" in js and "career_apply_start" in js
-    for action in ("save_draft", "apply"):
+    # A read-only detail must return before the Home re-render (HomeSync.sync), so
+    # the merge does not tear down the open role modal (0179 bug, 0180).
+    for action in ("detail", "generate", "save_draft", "apply"):
         assert "msg.action === '%s'" % action in js
         start = js.index("msg.action === '%s'" % action)
-        rr = js.index("bridgeCall('home_html')", start)
-        assert "return;" in js[start:rr]
+        sync = js.index("HomeSync.sync()", start)
+        assert "return;" in js[start:sync]
+    assert "career_generate_insights" in js
+    assert "career_save_drafts" in js and "career_apply_start" in js
     assert "msg.action === 'preview_form'" in js and "career_preview_form" in js
     pv = js.index("msg.action === 'preview_form'")
-    rr3 = js.index("bridgeCall('home_html')", pv)
-    assert "return;" in js[pv:rr3]
+    pv_sync = js.index("HomeSync.sync()", pv)
+    assert "return;" in js[pv:pv_sync]
 
 
 # ------------------------------------------------------- generated insights (CA8.2)
@@ -277,6 +272,18 @@ def test_role_detail_carries_the_drafts(freeda_home, monkeypatch):
     assert out["drafts"]["cover.md"].startswith("Dear Acme")
 
 
+def test_role_detail_reads_the_cached_form_json(freeda_home, monkeypatch):
+    from freeda_core.career import tailor
+
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/form", title="Senior Web Engineer", score=75)
+    _tailored(jid)
+    form = {"job_id": jid, "fields": [{"id": "first_name", "label": "First Name"}]}
+    (tailor.application_dir(jid) / "form.json").write_text(json.dumps(form), encoding="utf-8")
+    out = workspace.WorkspaceApi().career_role_detail(jid)
+    assert out["form"] == form
+
+
 def test_save_drafts_edits_job_local_and_keeps_tailored(freeda_home, monkeypatch):
     monkeypatch.setenv("FREEDA_CAREER", "1")
     jid = _job("https://jobs.example.com/sv", title="Senior Web Engineer", score=75)
@@ -308,7 +315,7 @@ def test_apply_start_gates_and_starts_a_thread(freeda_home, monkeypatch):
     assert api.career_apply_start(jid)["ok"] is False           # still not tailored
     _tailored(jid)
     started: list[dict] = []
-    monkeypatch.setattr("career_browser.start",
+    monkeypatch.setattr("freeda_app.integrations.career_browser.start",
                         lambda job_id, **kwargs: started.append({"job": job_id, **kwargs}))
     out = api.career_apply_start(jid, overrides={"phone": "+254711111111"})
     assert out["ok"] is True and out["status"] == "started"
@@ -317,8 +324,23 @@ def test_apply_start_gates_and_starts_a_thread(freeda_home, monkeypatch):
     assert started[0]["overrides"] == {"phone": "+254711111111"}
 
 
+def test_apply_start_accepts_a_json_override_string(freeda_home, monkeypatch):
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    monkeypatch.setenv("FREEDA_CAREER_APPLY", "1")
+    jid = _job("https://jobs.example.com/apjson", title="Senior Web Engineer", score=75)
+    _tailored(jid)
+    started: list[dict] = []
+    monkeypatch.setattr("freeda_app.integrations.career_browser.start",
+                        lambda job_id, **kwargs: started.append({"job": job_id, **kwargs}))
+    api = workspace.WorkspaceApi()
+    out = api.career_apply_start(jid, overrides='{"phone": "+254711111111"}')
+    assert out["ok"] is True and out["status"] == "started"
+    workspace.WorkspaceApi._APPLY_THREADS[jid].join(timeout=2)
+    assert started and started[0]["overrides"] == {"phone": "+254711111111"}
+
+
 def test_preview_form_returns_the_detail(freeda_home, monkeypatch):
-    import career_browser
+    from freeda_app.integrations import career_browser
 
     monkeypatch.setenv("FREEDA_CAREER", "1")
     jid = _job("https://jobs.example.com/pf", title="Senior Web Engineer", score=75)

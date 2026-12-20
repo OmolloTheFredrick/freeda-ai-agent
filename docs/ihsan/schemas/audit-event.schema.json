@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://freeda.invalid/ihsan/schemas/audit-event.schema.json",
+  "title": "Ihsan audit journal event",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "timestamp",
+    "event_type",
+    "retention_years",
+    "prev_hash",
+    "hash"
+  ],
+  "properties": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "event_type": {
+      "type": "string",
+      "minLength": 1
+    },
+    "retention_years": {
+      "type": "integer",
+      "const": 7
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1
+    },
+    "persona": {
+      "type": "string"
+    },
+    "skill_id": {
+      "type": "string"
+    },
+    "workflow": {
+      "type": "string"
+    },
+    "input_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "output_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "prompt_version": {
+          "type": "string"
+        }
+      }
+    },
+    "records_changed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "external_recipients": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "prev_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

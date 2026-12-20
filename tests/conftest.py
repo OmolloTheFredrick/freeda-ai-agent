@@ -30,6 +30,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# Test modules import each other as flat siblings (``from test_access import
+# SAMPLE``). pytest's importlib import mode does not put the test directory on
+# sys.path, so add it here once; harmless under the default prepend mode.
+TESTS_DIR = str(Path(__file__).resolve().parent)
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
+
 #: Every ``~/.freeda``-rooted store the suite may reach, and its file under the
 #: throwaway state root. Each name is a documented env override on its module.
 _ISOLATED_STATE_ENV = {
@@ -84,7 +91,7 @@ def _isolate_shared_chat(monkeypatch):
     same file through ``FREEDA_HOME`` (``shared_chat_path``) and is deliberately
     left alone, because tests point *it* at ``freeda_home``.
     """
-    import local_qwen_client as lqc
+    from freeda_app.runtime import local_qwen_client as lqc
 
     monkeypatch.setattr(lqc, "SHARED_CHAT", _STATE_ROOT / "shared_chat.json")
     monkeypatch.setattr(lqc, "SHARED_CHAT_LOCK",
@@ -148,6 +155,21 @@ def _isolate_external_calendar(monkeypatch):
     reset()
 
 
+@pytest.fixture(autouse=True)
+def _isolate_ihsan_flags(monkeypatch):
+    """Pin the Ihsan demo flags off so a developer's ``.env`` cannot leak in.
+
+    ``mobile_bridge`` and ``workspace`` call ``load_dotenv(override=True)`` at
+    import/startup, so once the real ``.env`` carries ``FREEDA_IHSAN_DEMO_LIVE=1``
+    (or the cycle flag) it would otherwise apply to every test — for example
+    ``home.inbox_rows`` would serve live rows where a test expects fixtures. A
+    test that wants the demo sets the flags itself with ``monkeypatch``.
+    """
+    for name in ("FREEDA_IHSAN_DEMO", "FREEDA_IHSAN_DEMO_LIVE",
+                 "FREEDA_IHSAN_SCAN_CYCLE"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def access_config(freeda_home):
     """Write ``config/access.toml`` under the temp home and bust the cache."""
@@ -170,8 +192,8 @@ def isolated_transcripts(tmp_path, monkeypatch):
     Phase 4's archive ingests from both, so a test that touches recall must
     never let those modules read the real ``~/.pyclaw`` or ``~/.freeda``.
     """
-    import code_backend
-    import freeda_sessions
+    from freeda_app.runtime import code_backend
+    from freeda_app.runtime import freeda_sessions
 
     sessions = tmp_path / "sessions"
     sessions.mkdir()
@@ -195,7 +217,7 @@ def isolated_transcripts(tmp_path, monkeypatch):
     monkeypatch.setattr(code_backend, "_sessions_sig", None)
 
     # M3 retrieval reads the skill catalog; keep it off the real ~/.pyclaw.
-    import skill_tools
+    from freeda_app.tools import skill_tools
 
     skills = tmp_path / "skills"
     skills.mkdir()

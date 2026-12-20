@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-import ide
+from freeda_app.surfaces import ide
 
 
 def _pins(page: str) -> dict[str, str]:

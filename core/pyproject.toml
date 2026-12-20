@@ -1,0 +1,28 @@
+# freeda-core — the Freeda kernel: memory tiers, sessions, coding agents,
+# tasks/calendar/planner, audit. Pure Python plus psutil; importable on any
+# platform, which is what makes the Linux CI test job possible.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "freeda-core"
+version = "0.1.0"
+description = "Freeda kernel — memory tiers, sessions, coding-agent backends, planner"
+requires-python = ">=3.12"
+dependencies = [
+    "psutil>=7.2.2",
+    "jsonschema>=4.26.0",
+    # The agent framework is imported as `pyclaw` but distributed on PyPI as
+    # openclaw-py. (The `-e git+.../9v2/pyclaw` line in the frozen
+    # requirements.txt was a stale leftover: that repo has no `agents` package.)
+    "openclaw-py>=0.3.0",
+    "github-copilot-sdk>=1.0.34",
+    "openpyxl>=3.1.5,<4",
+]
+
+[tool.setuptools]
+packages = [
+    "freeda_core", "freeda_core.career", "freeda_core.coding_agents",
+    "freeda_core.ihsan_demo", "freeda_core.ihsan_personas",
+]

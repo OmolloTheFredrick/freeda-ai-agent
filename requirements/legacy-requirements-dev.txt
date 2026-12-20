@@ -1,0 +1,6 @@
+# SUPERSEDED 2026-12-20: dev tools now live in the root pyproject's
+# [dependency-groups] dev (pytest, ruff); uv sync installs them automatically.
+
+# Development-only dependencies. Do not add these to the pinned
+# requirements.txt; install with:  .venv/bin/pip install -r requirements-dev.txt
+pytest>=8.0

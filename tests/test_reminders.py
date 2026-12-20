@@ -7,7 +7,7 @@ import types
 
 import pytest
 
-import reminders_tools
+from freeda_app.tools import reminders_tools
 from freeda_core import access, reminders as store
 
 OWNER = access.OWNER_LOCAL
@@ -30,6 +30,15 @@ def test_add_list_due(rem_path):
     assert store.due_count() == 2
     overdue = store.due(now=NOW + 3600)
     assert [r["id"] for r in overdue] == [b["id"]]
+
+
+def test_a_reminder_block_defaults_to_fifteen_and_floors(rem_path):
+    item = store.add(OWNER, "Pill", NOW + 60, now=NOW)
+    assert item["duration_minutes"] == 15
+    short = store.add(OWNER, "Tiny", NOW + 120, duration_minutes=5, now=NOW)
+    assert short["duration_minutes"] == 15
+    edited = store.edit(OWNER, item["id"], duration_minutes=30)
+    assert edited["duration_minutes"] == 30
 
 
 def test_file_is_private(rem_path):

@@ -1,0 +1,389 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://freeda.local/docs/ihsan/schemas/persona.schema.json",
+  "title": "Ihsan Persona Definition",
+  "description": "Versioned behavioural configuration for one Ihsan persona. A persona never widens permissions; it selects behaviour, expertise, records, skills and escalation obligations within the principal/mode/task permission boundary.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "display_name",
+    "version",
+    "status",
+    "mission",
+    "core_instructions",
+    "primary_users",
+    "stance",
+    "human_responsibilities",
+    "fixed_context",
+    "standing_questions",
+    "core_behaviours",
+    "style_rules",
+    "owned_records",
+    "readable_records",
+    "compatible_modes",
+    "default_model_tier",
+    "skill_ids",
+    "consultation_obligations",
+    "authority",
+    "escalation_rules",
+    "output_conventions",
+    "output_templates",
+    "open_questions",
+    "source_notes"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "in-review",
+        "approved",
+        "retired"
+      ]
+    },
+    "mission": {
+      "type": "string",
+      "minLength": 1
+    },
+    "primary_users": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "core_behaviours": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "style_rules": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "owned_records": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+      },
+      "uniqueItems": true
+    },
+    "readable_records": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+      },
+      "uniqueItems": true
+    },
+    "compatible_modes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "chat",
+          "plan",
+          "work",
+          "research",
+          "review",
+          "voice",
+          "code",
+          "terminal",
+          "guest",
+          "ambient"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "default_model_tier": {
+      "type": "string",
+      "enum": [
+        "base",
+        "think",
+        "terminal",
+        "code",
+        "main",
+        "deep",
+        "fast",
+        "utility",
+        "vision"
+      ]
+    },
+    "skill_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(ea|ia|cos)\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+      },
+      "uniqueItems": true
+    },
+    "consultation_obligations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "when",
+          "consult",
+          "required"
+        ],
+        "properties": {
+          "when": {
+            "type": "string",
+            "minLength": 1
+          },
+          "consult": {
+            "type": "string",
+            "enum": [
+              "executive-assistant",
+              "investment-analyst",
+              "chief-of-staff",
+              "ceo",
+              "cfo",
+              "investment-committee",
+              "investment-committee-chair",
+              "board",
+              "board-chair",
+              "board-secretary",
+              "sharia-lead",
+              "external-counsel",
+              "tax-advisor",
+              "auditor",
+              "consultant",
+              "sector-consultant",
+              "business-manager",
+              "bookkeeper",
+              "local-agent",
+              "local-verifier",
+              "surveyor-engineer",
+              "partner",
+              "fundraising-partner",
+              "co-ceo",
+              "adeso-it",
+              "human-administrator"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "authority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ceiling",
+        "effective_permission_rule",
+        "approval_required_actions",
+        "prohibited_actions"
+      ],
+      "properties": {
+        "ceiling": {
+          "type": "string",
+          "enum": [
+            "level-1-act",
+            "level-2-prepare-then-ask"
+          ]
+        },
+        "effective_permission_rule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approval_required_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "prohibited_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    "escalation_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "condition",
+          "target",
+          "priority"
+        ],
+        "properties": {
+          "condition": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "priority",
+              "immediate"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "output_conventions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "open_questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "source_notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "stance": {
+      "type": "string",
+      "minLength": 1
+    },
+    "human_responsibilities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "description": "Work that remains with people even when it is not a Level 3 software action."
+    },
+    "fixed_context": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "description": "Stable domain/context facts the persona must use, kept concise and versioned. Dynamic facts must still be checked against the knowledge base."
+    },
+    "standing_questions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "description": "Recurring questions the persona must answer whenever its main decision artifact is produced."
+    },
+    "core_instructions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "text"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "source-draft",
+            "in-review",
+            "ratified",
+            "retired"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "description": "Controlled core instruction text for the persona. source-draft means the starting annex from the persona design, not yet ratified by the CEO."
+    },
+    "output_templates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "output_type",
+          "status",
+          "reference"
+        ],
+        "properties": {
+          "output_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "source-described",
+              "missing-client-input",
+              "controlled",
+              "not-applicable"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "Principal output templates or template placeholders controlled by this persona. Entries may be placeholders where the client template is still missing; missing-client-input takes precedence where a controlled file is required but absent."
+    }
+  }
+}

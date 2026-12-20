@@ -1,0 +1,79 @@
+# freeda-app — the Freeda application: surfaces, bridges, workers, cli agent,
+# runtime, tools, integrations. macOS-targeted; the mlx/pyobjc pins carry
+# platform markers so resolution still succeeds elsewhere.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "freeda-app"
+version = "0.1.0"
+description = "Freeda — personal AI agent and desktop assistant (macOS)"
+requires-python = ">=3.12"
+dependencies = [
+    "freeda-core",
+    # desktop + system
+    "pywebview>=6.1",
+    "psutil>=7.2.2",
+    "pillow>=12.3.0",
+    "pyobjc-core>=12.1; sys_platform == 'darwin'",
+    "pyobjc-framework-Cocoa>=12.1; sys_platform == 'darwin'",
+    "pyobjc-framework-Quartz>=12.1; sys_platform == 'darwin'",
+    # server + bridge
+    "aiohttp>=3.14.5",
+    "websockets>=15",
+    # model + agent plumbing
+    "openai>=2.54.0",
+    "mcp>=1.30.0,<2",
+    "tiktoken>=0.12",
+    "prompt_toolkit>=3.0.53",
+    "python-dotenv>=1.0",
+    "requests>=2.32",
+    "cryptography>=50.0.2",
+    "markdown>=3.11.2",
+    "pygments>=2.21.0",
+    # media
+    "yt-dlp>=2025.1.1",
+    "sounddevice>=0.5",
+    "soundfile>=0.13",
+    "pyttsx3>=2.99",
+    "lyricsgenius>=3.17.0",
+    "fish-audio-sdk>=1.3.0",
+    # local models (Apple silicon only)
+    # integrations
+    "google-api-python-client>=2.202.0",
+    "google-auth>=2.62.2",
+    "google-auth-oauthlib>=1.5.0",
+    "google-auth-httplib2>=0.4.4",
+    "httplib2>=0.32.1",
+    "playwright>=1.65.3",
+    "pypdf>=6.0",
+]
+
+[project.optional-dependencies]
+mlx = [
+    "mlx>=0.32.4; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx-lm>=0.32; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx-whisper>=0.4.3; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx-audio>=0.6.1; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx-embeddings>=0.0.5; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx-openai-server>=1.8.1; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "faster-whisper>=1.2",
+]
+
+[project.scripts]
+freeda-server = "freeda_app.bridges.freeda_server:main"
+freeda-orb = "freeda_app.surfaces.freeda:main"
+
+[tool.setuptools]
+packages = [
+    "freeda_app", "freeda_app.integrations", "freeda_app.tools",
+    "freeda_app.runtime", "freeda_app.shared", "freeda_app.surfaces",
+    "freeda_app.bridges", "freeda_app.workers", "freeda_app.cli",
+]
+
+[tool.setuptools.package-data]
+freeda_app = ["data/*.json", "assets/*.html", "assets/*.css", "assets/*.js", "assets/*.jpg", "assets/*.png", "assets/*.json"]
+
+[tool.uv.sources]
+freeda-core = { workspace = true }

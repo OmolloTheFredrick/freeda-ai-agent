@@ -10,10 +10,10 @@ from datetime import datetime, timedelta, timezone
 
 from aiohttp.test_utils import TestClient, TestServer
 
-import mpesa_gateway
-import mpesa_store
-import recent_notices as rn
-import recent_updates as ru
+from freeda_app.integrations import mpesa_gateway
+from freeda_app.integrations import mpesa_store
+from freeda_app.shared import recent_notices as rn
+from freeda_app.shared import recent_updates as ru
 
 
 # ---------------------------------------------------------------------------
@@ -254,7 +254,7 @@ def test_mini_bundle_also_wears_the_portrait(monkeypatch, tmp_path):
 
 
 def test_notify_helper_rejects_missing_arguments():
-    import notify_helper
+    from freeda_app.workers import notify_helper
 
     assert notify_helper.main(["notify_helper.py"]) == 2
 

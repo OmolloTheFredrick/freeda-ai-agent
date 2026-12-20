@@ -32,6 +32,8 @@ from pathlib import Path
 
 from freeda_cli_config import WORKSPACE_STATE_PATH
 from freeda_cli_utils import (
+    package_file,
+
     find_bin,
     pid_alive,
     player_processes,
@@ -74,6 +76,7 @@ def _find_script() -> Path | None:
         candidates.append(Path(app_path).resolve().parent / "workspace.py")
     here = Path(__file__).resolve().parent
     candidates += [
+        package_file("workspace.py", "surfaces"),
         Path.cwd() / "workspace.py",
         here.parent / "workspace.py",
         here / "workspace.py",
